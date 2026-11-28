@@ -25,7 +25,10 @@ python -m pip check
 `meshloom` is the one package with compiled code. Its editable install builds the
 Rust kernel with maturin (pinned in the requirements) and the toolchain of
 `packages/meshloom/rust-toolchain.toml`, and places the extension next to its
-sources, where the tests import it. Without a build, `tests/meshloom` skips. After
+sources, where the tests import it. Without a build, `tests/meshloom` skips. That
+extension stays there until the next editable build: tests run in-process from the
+repository root import it even when a newer wheel is installed, so rebuild it after
+changing `rust/` (child-process tests and `python -I` scripts use the installed one). After
 changing `Cargo.lock` or the toolchain, regenerate the license notices with
 `python tools/build_meshloom_notices.py`; CI checks them with `--check`.
 

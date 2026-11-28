@@ -23,7 +23,10 @@ python -m pip check
 
 컴파일된 코드를 가진 패키지는 `meshloom` 하나입니다. editable 설치는 요구 사항 파일에 고정한
 maturin과 `packages/meshloom/rust-toolchain.toml`의 도구 모음으로 Rust 커널을 빌드하고, 시험이
-import하는 소스 옆에 확장 모듈을 둡니다. 빌드하지 않으면 `tests/meshloom`은 건너뜁니다.
+import하는 소스 옆에 확장 모듈을 둡니다. 빌드하지 않으면 `tests/meshloom`은 건너뜁니다. 그 확장 모듈은
+다음 editable 빌드까지 그 자리에 남습니다. 저장소 루트에서 같은 프로세스로 도는 시험은 더 새 wheel이 설치돼
+있어도 그것을 import하므로, `rust/`를 바꾼 뒤에는 다시 빌드하세요(자식 프로세스 시험과 `python -I` 스크립트는
+설치된 것을 씁니다).
 `Cargo.lock`이나 도구 모음을 바꾸면 `python tools/build_meshloom_notices.py`로 라이선스 고지를 다시
 만드세요. CI는 `--check`로 확인합니다.
 
