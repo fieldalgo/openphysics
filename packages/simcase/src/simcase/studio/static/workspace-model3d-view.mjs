@@ -92,10 +92,13 @@ export function createModel3dView(ctx){
  }
  function tree(){
   const page=ctx.ui.page,all=rows();
-  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}" ${itemAttributes(r.level,page==='Model'&&selection===r.key)} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
-   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span>${esc(r.label)}`+
-   (r.problem?`<span class="problem-badge" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
-   (r.note?`<span class="m3-note">${esc(r.note)}</span>`:'')+`</button>`;
+  // Y7: the accessible name is the visible label; the note (and a problem) describe it
+  const noteId=r=>`m3-note-${r.key.replace(/[^A-Za-z0-9_-]/g,'_')}`;
+  const described=r=>[r.problem?noteId(r)+'-problem':'',r.note?noteId(r):''].filter(Boolean).join(' ');
+  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}" ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
+   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span><span class="tree-label">${esc(r.label)}</span>`+
+   (r.problem?`<span class="problem-badge" id="${noteId(r)}-problem" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
+   (r.note?`<span class="m3-note" id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
   // Component 1 · 3D · <unit> is the group heading; Parameters, Geometry 1 and Materials sit in it
   const head=all.find(r=>r.key==='component'),name='Component 1';
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">3D model</span></div>${treeOpen()}`+

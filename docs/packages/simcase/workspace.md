@@ -366,7 +366,9 @@ project's other models, their runs and the browser recovery record are not touch
 `via-slab-3d`), and Export › Model with runs suggests the card's file name
 (`copper-via-through-a-slab-3d.json`).
 
-**The tree** (design §5.2, for this step). The group **Component 1 · 3D · µm** holds **Parameters**
+**The tree** (design §5.2, for this step). Each row's accessible name is its label alone (*Mesh 1*),
+and its note (and a problem) is its description, so a screen reader or `getByRole('treeitem', {name: 'Mesh 1'})` finds it
+by the words shown. The group **Component 1 · 3D · µm** holds **Parameters**
 (beside it the parameters, *t_ox = 10 µm · via_w = 20 µm*; every note and label shows µm, while an
 input keeps what was written, *10 um*; the Names box and the Faces list read *Face 4 · z = 510 µm*, *area
 400 µm²*), **Geometry 1** with **Domain** (each axis's range, *x 0–200 · y

@@ -1,0 +1,95 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio 3D fixes Y1–Y7 (agent round 3D-4) in a real browser, against a local Studio on this branch:
+//   node tools/studio_browser/model3d_y_browser.mjs http://127.0.0.1:8765 out-dir [Y7,Y5,...]
+// Pre-registered checks (thresholds fixed before measuring, accepted by the coordinator):
+//  Y7  card 1: getByRole('treeitem', {name, exact: true}) resolves to exactly one element and a click
+//      selects it, and getByText(name, {exact: true}) in #tree resolves, for Parameters, Geometry 1,
+//      Mesh 1, Heat transfer (3D), Fixed temperature 1: 5/5.
+// It writes report.json to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8765';
+const out = process.argv[3] || 'model3d-y-browser';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+await mkdir(out, {recursive: true});
+const CARD = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-layer-stack-3d.json'), 'utf8'));
+const CARD2 = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
+const origin = new URL(base).origin;
+const report = {base, checks: {}};
+let failed = false;
+const record = (name, ok, detail) => { report.checks[name] = {ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+
+async function open(browser, viewport = {width: 1440, height: 900}, url = '/workspace', context = null) {
+  const ctx = context || await browser.newContext({viewport, acceptDownloads: true});
+  const page = await ctx.newPage();
+  const seen = {console: [], pageErrors: [], foreign: []};
+  page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
+  page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  page.on('request', r => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== origin) seen.foreign.push(r.url()); });
+  await page.addInitScript(() => {
+    delete window.showSaveFilePicker; delete Window.prototype.showSaveFilePicker;
+    window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
+  });
+  await page.goto(base + url);
+  return {page, seen, ctx};
+}
+const checked = page => page.waitForFunction(() => { const box = document.getElementById('mp-messages');
+  return box && !box.hidden && box.dataset.m3State === 'checked' && document.querySelector('#m3-faces li'); }, null, {timeout: 30000});
+const serverCheck = (page, doc) => page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({doc: d})})).json(), doc);
+async function setField(page, key, value) {
+  const sel = `[data-m3-field="${key}"]`;
+  await page.fill(sel, value); await page.press(sel, 'Enter');
+  await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 30000});
+  await page.waitForTimeout(200);
+}
+// occurrences of a text in the page's rendered text (Details closed or open both count once)
+const occurrences = (page, text) => page.evaluate(t => document.body.innerText.split(t).length - 1 + [...document.querySelectorAll('details:not([open])')]
+  .reduce((n, d) => n + ([...d.childNodes].filter(c => c.nodeName !== 'SUMMARY').map(c => c.textContent).join('').split(t).length - 1), 0), text);
+
+async function download(page, trigger) {
+  const done = page.waitForEvent('download', {timeout: 30000});
+  await trigger();
+  const asked = await page.waitForSelector('#save-name-dialog[open]', {timeout: 3000}).then(() => true, () => false);
+  if (asked) await page.click('#save-name-download');
+  return readFile(await (await done).path(), 'utf8');
+}
+const openFile = (page, name, text) => page.setInputFiles('#session-file', {name, mimeType: 'application/json', buffer: Buffer.from(text)});
+const session = doc => JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc});
+const save = page => download(page, async () => { await page.click('#file-menu-button'); await page.click('#menu-save'); });
+const completed = (page, n) => page.waitForFunction(n => (document.getElementById('mp-messages')?.textContent || '').includes(`Run ${n} complete`)
+  && document.getElementById('m3-result-canvas'), n, {timeout: 180000});
+
+const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
+const want = name => !only || only.has(name);
+const CARD2X = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
+const browser = await chromium.launch();
+try {
+  if (want('Y7')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const names = ['Parameters', 'Geometry 1', 'Mesh 1', 'Heat transfer (3D)', 'Fixed temperature 1'];
+    const found = [];
+    for (const name of names) {
+      const item = page.getByRole('treeitem', {name, exact: true}), text = page.locator('#tree').getByText(name, {exact: true});
+      const n = await item.count(), t = await text.count();
+      let selected = false;
+      if (n === 1) { await item.click({timeout: 5000}); await page.waitForTimeout(200); selected = await item.getAttribute('aria-selected') === 'true'; }
+      found.push({name, n, t, selected});
+    }
+    const rows = found.map(f => f.n === 1 && f.t >= 1 && f.selected);
+    record('Y7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 5, found});
+    await ctx.close();
+  }
+} finally {
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  await browser.close();
+}
+if (failed) process.exit(1);
