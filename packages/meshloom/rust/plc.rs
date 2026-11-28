@@ -911,7 +911,12 @@ impl Grid {
         }
     }
 
-    /// The cells of the simplex with 1, 2 or 3 vertices `v`, sorted, without repeats.
+    /// Cells that cover the simplex with 1, 2 or 3 vertices `v` (with the margin), sorted,
+    /// without repeats. The cover may hold cells the simplex misses: its users test their
+    /// candidates exactly. A piece is split by its longest edge until its box (widened by
+    /// the margin) is at most one cell wide in its two shortest directions with one more
+    /// allowed in one of them, or is no wider than a cell in each direction, and the piece
+    /// then adds its box's cells.
     fn cells(&self, v: &[P3]) -> Vec<u64> {
         let mut out = Vec::new();
         self.cells_rec(v, 48, &mut out);
@@ -929,7 +934,11 @@ impl Grid {
                 hi[k] = hi[k].max(p[k]);
             }
         }
-        if v.len() == 1 || depth == 0 || (0..3).all(|k| hi[k] - lo[k] <= self.cell) {
+        // a thin piece along a row of cells (a long sliver of a fan) takes the row: halving
+        // it down to cell size made ~60 boxes per distinct cell on such slivers
+        let mut span: [u64; 3] = std::array::from_fn(|k| self.coord(hi[k] + self.margin, k) - self.coord(lo[k] - self.margin, k) + 1);
+        span.sort_unstable();
+        if v.len() == 1 || depth == 0 || (0..3).all(|k| hi[k] - lo[k] <= self.cell) || span[0] * span[1] <= 2 {
             self.cells_of_box(&lo, &hi, out);
             return;
         }
