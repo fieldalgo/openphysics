@@ -83,31 +83,7 @@ def _on_sphere(q, center, radius):
 def sphere_surface(pts: _Points, center, radius, h, tag):
     """Triangles (oriented outward) of a geodesic sphere; returns (triangles, frequency)."""
     n = max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)))
-    tris = []
-    for a, b, c in _ico_faces():
-
-        def point(u, v, a=a, b=b, c=c):
-            # barycentric weights n - u - v, u, v on the face's vertices a, b, c
-            weights = {}
-            for vert, w in ((a, n - u - v), (b, u), (c, v)):
-                if w:
-                    weights[vert] = weights.get(vert, 0) + w
-            key = (tag, tuple(sorted(weights.items())))
-
-            def make():
-                q = [0.0, 0.0, 0.0]
-                for vert, w in sorted(weights.items()):  # one fixed order for every face
-                    for ax in range(3):
-                        q[ax] += w * _ICO[vert][ax]
-                return _on_sphere([x / n for x in q], center, radius)
-            return pts.add(key, make)
-
-        for u in range(n):
-            for v in range(n - u):
-                tris.append((point(u, v), point(u + 1, v), point(u, v + 1)))
-                if u + v < n - 1:
-                    tris.append((point(u + 1, v), point(u + 1, v + 1), point(u, v + 1)))
-    return _orient_out(pts, tris, center), n
+    return _sphere_tris(pts, center, radius, n, tag), n
 
 
 def _orient_out(pts, tris, center):
@@ -262,6 +238,160 @@ def sphere_in_box(h, *, box=((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0)), center=(0.0, 
     seeds = [(corner, names[0]), (tuple(center), names[1])]
     return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
             "locked_facets": locked}
+
+
+
+def _check_positive(name, value):
+    if not (isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool)
+            and math.isfinite(value) and value > 0):
+        raise ValueError(f"{name} must be a finite number > 0, got {value!r}")
+    return float(value)
+
+
+def sphere_frequency(radius, h):
+    """The geodesic frequency the builders use for a sphere of ``radius`` at size ``h``:
+    each icosahedron edge is split in this many pieces, so the sphere has
+    10 n^2 + 2 points and 20 n^2 triangles, with edges of about ``SURFACE_EDGE * h``."""
+    radius, h = _check_positive("radius", radius), _check_size(h)
+    return max(1, math.ceil(_ICO_EDGE * radius / (SURFACE_EDGE * h)))
+
+
+def circle_segments(radius, h):
+    """The number of points per ring the builders use for a z-axis cylinder of ``radius``
+    at size ``h``: a multiple of 8 (an octagon with each edge split in k), with chords of
+    about ``SURFACE_EDGE * h``."""
+    radius, h = _check_positive("radius", radius), _check_size(h)
+    return 8 * max(1, math.ceil(2 * math.pi * radius / (8 * SURFACE_EDGE * h)))
+
+
+def sphere_patch(center, radius, h=None, *, frequency=None):
+    """A sphere's surface, to combine with other facets (request R1 of the geometry engine).
+
+    Returns ``points`` (n x 3), ``triangles`` (m x 3 point indices, oriented outward) and
+    ``frequency``. The frequency is ``frequency`` when given, else ``sphere_frequency(radius,
+    h)``. The points and triangles are those of ``sphere`` for the same arguments, bit for
+    bit: every point is computed from its key with +, -, *, / and sqrt only (the same on
+    every platform) and lies on the sphere to rounding, and the triangulation is strictly
+    Delaunay on the surface. Pass the triangles to ``generate3d`` as one facet each and list
+    them in ``locked_facets``, as the builders do: refinement adds no point on them.
+    """
+    center = tuple(float(c) for c in center)
+    if len(center) != 3 or not all(math.isfinite(c) for c in center):
+        raise ValueError("center must be 3 finite coordinates")
+    radius = _check_positive("radius", radius)
+    if frequency is None:
+        if h is None:
+            raise ValueError("give h or frequency")
+        frequency = sphere_frequency(radius, h)
+    elif isinstance(frequency, bool) or not isinstance(frequency, (int, np.integer)) or frequency < 1:
+        raise ValueError(f"frequency must be an integer >= 1, got {frequency!r}")
+    pts = _Points()
+    n = int(frequency)
+    tris = _sphere_tris(pts, center, radius, n, "sphere")
+    return {"points": np.array(pts.xyz), "triangles": np.array(tris, dtype=np.int64).reshape(-1, 3), "frequency": n}
+
+
+def _sphere_tris(pts, center, radius, n, tag):
+    tris = []
+    for a, b, c in _ico_faces():
+
+        def point(u, v, a=a, b=b, c=c):
+            # barycentric weights n - u - v, u, v on the face's vertices a, b, c
+            weights = {}
+            for vert, w in ((a, n - u - v), (b, u), (c, v)):
+                if w:
+                    weights[vert] = weights.get(vert, 0) + w
+            key = (tag, tuple(sorted(weights.items())))
+
+            def make():
+                q = [0.0, 0.0, 0.0]
+                for vert, w in sorted(weights.items()):  # one fixed order for every face
+                    for ax in range(3):
+                        q[ax] += w * _ICO[vert][ax]
+                return _on_sphere([x / n for x in q], center, radius)
+            return pts.add(key, make)
+
+        for u in range(n):
+            for v in range(n - u):
+                tris.append((point(u, v), point(u + 1, v), point(u, v + 1)))
+                if u + v < n - 1:
+                    tris.append((point(u + 1, v), point(u + 1, v + 1), point(u, v + 1)))
+    return _orient_out(pts, tris, center)
+
+
+#: a cylinder interval between two required ring heights is at least this many ring
+#: spacings (sqrt 3 / 2 chords) high, the smallest `via_in_slab` gives (it rounds the
+#: interval to whole spacings, and a half rounds up to one)
+_MIN_INTERVAL = 0.5
+
+
+def cylinder_side(center_xy, radius, z_levels, h=None, *, segments=None):
+    """The side of a z-axis cylinder with rings at given heights, to combine with other
+    facets (request R1 of the geometry engine).
+
+    ``z_levels`` (at least two, increasing) are the heights that must be rings, such as the
+    cylinder's ends and the layer planes it crosses; between two of them the rings are
+    spaced evenly at about sqrt 3 / 2 of a chord. ``segments`` (points per ring, a multiple
+    of 8) is ``circle_segments(radius, h)`` when not given; it is then raised, in steps of
+    8, until every interval is at least half a ring spacing high, so a thin layer does not
+    make flat triangles. Returns ``points`` (n x 3), ``triangles`` (m x 3 point indices,
+    oriented outward), ``rings`` (for each height of ``z_levels``, its points in
+    counter-clockwise order seen from +z, the loop for a planar facet there; reverse it
+    for a facet facing -z) and ``segments``.
+
+    With two heights the side is that of ``via_in_slab`` for the same size, bit for bit.
+    Every point is c + R d with d a unit direction computed with +, -, *, / and sqrt only,
+    and z is the given height or an even step between two, so the points are the same on
+    every platform; consecutive rings are rotated by half a step, so the triangulation is
+    strictly Delaunay on the surface. List the triangles in ``locked_facets``.
+    """
+    cx, cy = (float(c) for c in center_xy)
+    if not (math.isfinite(cx) and math.isfinite(cy)):
+        raise ValueError("center_xy must be 2 finite coordinates")
+    radius = _check_positive("radius", radius)
+    levels = [float(z) for z in z_levels]
+    if len(levels) < 2 or not all(math.isfinite(z) for z in levels) or any(b <= a for a, b in zip(levels, levels[1:])):
+        raise ValueError("z_levels must be at least two finite, strictly increasing heights")
+    if segments is None:
+        if h is None:
+            raise ValueError("give h or segments")
+        m = circle_segments(radius, h)
+        dz_min = min(b - a for a, b in zip(levels, levels[1:]))
+        while dz_min / (math.sqrt(3.0) / 2.0 * (2 * math.pi * radius / m)) < _MIN_INTERVAL:
+            m += 8
+    else:
+        if isinstance(segments, bool) or not isinstance(segments, (int, np.integer)) or segments < 8 or segments % 8:
+            raise ValueError(f"segments must be a positive multiple of 8, got {segments!r}")
+        m = int(segments)
+    k = m // 8
+    chord = 2 * math.pi * radius / m
+    pts = _Points()
+    rings, ring_of_level = [], []
+    j = 0
+    for li, (z0, z1) in enumerate(zip(levels, levels[1:])):
+        layers = max(1, round((z1 - z0) / (math.sqrt(3.0) / 2.0 * chord)))
+        if li == 0:
+            ring_of_level.append(0)
+        for s in range(0 if li == 0 else 1, layers + 1):
+            z = z0 + (z1 - z0) * s / layers if s < layers else z1
+            dirs = _circle(k, j % 2 == 1)
+            rings.append([pts.add(("ring", j, i), lambda d=d, z=z: (cx + radius * d[0], cy + radius * d[1], z))
+                          for i, d in enumerate(dirs)])
+            j += 1
+        ring_of_level.append(j - 1)
+    side = []
+    for j in range(len(rings) - 1):
+        lo, hi = rings[j], rings[j + 1]
+        plo = [2 * i + (j % 2) for i in range(m)]
+        phi = [2 * i + ((j + 1) % 2) for i in range(m)]
+        for i in range(m):
+            a, b = lo[i], lo[(i + 1) % m]
+            if phi[i] > plo[i]:
+                side += [(a, b, hi[i]), (hi[i], b, hi[(i + 1) % m])]
+            else:
+                side += [(a, b, hi[(i + 1) % m]), (hi[i], a, hi[(i + 1) % m])]
+    return {"points": np.array(pts.xyz), "triangles": np.array(side, dtype=np.int64).reshape(-1, 3),
+            "rings": [np.array(rings[r], dtype=np.int64) for r in ring_of_level], "segments": m}
 
 
 def triangle_surface(points, triangles, *, tags=None, region_points=None):
