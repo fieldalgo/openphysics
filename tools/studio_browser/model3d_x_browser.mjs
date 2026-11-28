@@ -31,8 +31,9 @@
 //      interface, (…) µm" for Tmax); after File › Save and opening that file in a new page (kept
 //      records, no live run), Compare's Tmax cells read "… K in <region> at (…) µm": 2/2.
 //  X6  card 1, Run 1, the Result view: the line under the surface bar reads "Colours span the surface,
-//      <lo>–<hi> K; the whole model reaches <Tmax> K (Tmax).", lo and hi the record's surface
-//      temperature_min and temperature_max and Tmax its values' temperature_max (6 significant digits): 1/1.
+//      <lo>–<hi> K" then (Y5) "." when Tmax equals hi, else "; the whole model reaches <Tmax> K (Tmax).",
+//      lo and hi the record's surface temperature_min and temperature_max and Tmax its values'
+//      temperature_max (6 significant digits): 1/1.
 //  X7  card 1, Run 1: the run table's row after Tmin reads "Heat source" with "4 W in Si (top)", equal to
 //      the record's total_source (its value and unit) and the regions of the record's document's
 //      heat_source_density: 1/1.
@@ -319,7 +320,9 @@ try {
     const line = await page.evaluate(() => document.getElementById('m3-surface-span')?.textContent ?? null);
     const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
     const six = x => String(Number(x.toPrecision(6)));
-    const want = `Colours span the surface, ${six(rec.surface.temperature_min.value)}–${six(rec.surface.temperature_max.value)} K; the whole model reaches ${six(rec.values.temperature_max.value)} K (Tmax).`;
+    // Y5: the Tmax clause only when it differs from the surface maximum as shown
+    const hi = six(rec.surface.temperature_max.value), tmax = six(rec.values.temperature_max.value);
+    const want = `Colours span the surface, ${six(rec.surface.temperature_min.value)}–${hi} K` + (tmax === hi ? '.' : `; the whole model reaches ${tmax} K (Tmax).`);
     const rows = [line === want];
     record('X6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 1, line, want});
     await ctx.close();

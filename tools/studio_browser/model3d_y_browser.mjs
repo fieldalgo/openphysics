@@ -6,6 +6,10 @@
 //  Y7  card 1: getByRole('treeitem', {name, exact: true}) resolves to exactly one element and a click
 //      selects it, and getByText(name, {exact: true}) in #tree resolves, for Parameters, Geometry 1,
 //      Mesh 1, Heat transfer (3D), Fixed temperature 1: 5/5.
+//  Y5  the line under the surface bar names the whole model's Tmax only when it differs from the surface
+//      maximum (6 significant digits), and the bar's right end reads "<max> K (surface)": card 1 as
+//      shipped (equal: "Colours span the surface, 300–1127.33 K.") and t_ox 5 µm with P05's path (face 5
+//      at 330 K; different: "…; the whole model reaches … K (Tmax).") both equal the text built from /record: 2/2.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -87,6 +91,37 @@ try {
     const rows = found.map(f => f.n === 1 && f.t >= 1 && f.selected);
     record('Y7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 5, found});
     await ctx.close();
+  }
+  if (want('Y5')) {
+    const six = x => String(Number(x.toPrecision(6)));
+    const expect = rec => { const lo = six(rec.surface.temperature_min.value), hi = six(rec.surface.temperature_max.value), t = six(rec.values.temperature_max.value);
+      return `Colours span the surface, ${lo}–${hi} K` + (t === hi ? '.' : `; the whole model reaches ${t} K (Tmax).`); };
+    const one = async p05 => {
+      const {page, seen, ctx} = await open(browser);
+      await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+      await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+      let runId = null;
+      page.on('response', async r => { if (r.url().endsWith('/api/model3d/run') && r.request().method() === 'POST') { try { runId = (await r.json()).run; } catch {} } });
+      if (p05) {
+        // t_ox 5 µm, then P05's face 5 at 330 K: the maximum is inside (P04's 362.244 / 362.299 K)
+        await page.click('#tree [data-m3-node="parameters"]'); await page.fill('[data-m3-param="t_ox"]', '5 um'); await page.press('[data-m3-param="t_ox"]', 'Enter');
+        await page.waitForTimeout(200); await checked(page);
+        await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
+        await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
+        await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
+      }
+      await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(500);
+      const shown = await page.evaluate(() => ({line: document.getElementById('m3-surface-span')?.textContent ?? null,
+        end: [...document.querySelectorAll('.m3-colourbar:not(.m3-cut-bar) > span')].at(-1)?.textContent ?? null}));
+      const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
+      await ctx.close();
+      return {shown, want: expect(rec), equal: six(rec.values.temperature_max.value) === six(rec.surface.temperature_max.value),
+        endWant: `${six(rec.surface.temperature_max.value)} K (surface)`, errors: seen.pageErrors.length};
+    };
+    const a = await one(false), b = await one(true);
+    const rows = [a.equal && a.shown.line === a.want && a.shown.end === a.endWant && !a.errors,
+      !b.equal && b.shown.line === b.want && b.shown.end === b.endWant && !b.errors];
+    record('Y5', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, a, b});
   }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
