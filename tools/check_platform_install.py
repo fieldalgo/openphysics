@@ -225,6 +225,8 @@ def main():
             # a graded size with sizes per region (h_field); its cap check reads the thin strip
             ROOT / "tests/meshloom/geometry_defect_cases.py": tests / "geometry_defect_cases.py",
             ROOT / "tests/meshloom/test_h_field.py": tests / "test_meshloom_h_field.py",
+            # the faces of each input facet (facet_faces), interior facets included
+            ROOT / "tests/meshloom/test_facet_faces.py": tests / "test_meshloom_facet_faces.py",
             # Save/I-O robustness consumers (see the module docstring).
             ROOT / "tests/simcase/test_thermal.py": tests / "test_shipped_thermal_io.py",
             ROOT / "tests/simcase/test_transient_headless_windows.py":

@@ -85,7 +85,9 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
 
     Returns the output contract: ``nodes``, ``tetrahedra``, ``regions``,
     ``region_names``, ``boundary_faces`` and ``boundary_nodes`` by facet index (wound
-    outward) by facet tag, ``interfaces`` by region pair, ``node_source`` and ``stats``.
+    outward) by facet tag, ``interfaces`` by region pair, ``facet_faces`` (one (F, 3)
+    array per input facet, interior facets included) and ``facet_faces_by_tag`` (the same
+    joined by facet tag), ``node_source`` and ``stats``.
     ``galerkin.from_mesher`` reads it directly. Errors are
     typed ``ValueError`` subclasses: ``InvalidPLC`` (with a witness), ``NotClosed``,
     ``RecoveryError``, ``RefineError`` (the point cap ``max_points``, by default derived
@@ -115,6 +117,11 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
         faces.setdefault(tags[i], []).append(m["boundary_faces"][i])
     m["boundary_faces"] = {t: np.concatenate(v) for t, v in faces.items()}
     m["boundary_nodes"] = {t: np.unique(v) for t, v in m["boundary_faces"].items()}
+    by_tag = {}
+    for i, f in enumerate(m["facet_faces"]):
+        if len(f):
+            by_tag.setdefault(tags[i], []).append(f)
+    m["facet_faces_by_tag"] = {t: np.concatenate(v) for t, v in by_tag.items()}
     return m
 
 

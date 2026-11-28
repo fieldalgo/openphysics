@@ -258,7 +258,11 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     are the domain's boundary; what repair cannot fix raises ``RoundingError``. Returns
     the fields of the plan's output contract: ``nodes``, ``tetrahedra``, ``regions``,
     ``region_names``, ``boundary_faces`` and ``boundary_nodes`` by facet index (faces
-    wound outward), ``interfaces`` keyed by region pairs (a < b, wound from a to b), and
+    wound outward), ``interfaces`` keyed by region pairs (a < b, wound from a to b),
+    ``facet_faces`` (a list with one (F, 3) array per input facet: the mesh faces on it,
+    interior facets included; a face of the boundary wound outward, one between two regions
+    from the lower region to the higher, one with a region on both sides outward from its
+    lower-numbered tetrahedron; a face on two facets is in both lists), and
     ``node_source`` (each node's global point index: input points first, then S points;
     -1 for a point the repair added), with ``stats`` counting the repair's operations.
 
@@ -415,6 +419,7 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     tets, regions = i64(out[1], -1, 4), i64(out[2], -1)
     bfacet, bfaces = i64(out[3], -1), i64(out[4], -1, 3)
     ipair, ifaces = i64(out[5], -1, 2), i64(out[6], -1, 3)
+    ffacet, ffaces = i64(out[7], -1), i64(out[8], -1, 3)
     # the faces of each facet in their order (a stable sort by facet, then split; a mask
     # per facet would cost the number of facets times the number of faces)
     order = np.argsort(bfacet, kind="stable")
@@ -423,11 +428,14 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     interfaces = {}
     for (a, b), face in zip(ipair.tolist(), ifaces):
         interfaces.setdefault((a, b), []).append(face)
+    order = np.argsort(ffacet, kind="stable")
+    counts = np.bincount(ffacet, minlength=len(facets)) if len(ffacet) else np.zeros(len(facets), dtype=np.int64)
+    facet_faces = np.split(ffaces[order], np.cumsum(counts)[:-1])
     return {"nodes": nodes, "tetrahedra": tets, "regions": regions,
             "region_names": names if names else [f"region {i}" for i in range(stats["region_count"])],
             "boundary_faces": boundary, "boundary_nodes": {k: np.unique(v) for k, v in boundary.items()},
             "interfaces": {k: np.array(v, dtype=np.int64).reshape(-1, 3) for k, v in interfaces.items()},
-            "node_source": i64(out[7], -1), "stats": stats}
+            "facet_faces": facet_faces, "node_source": i64(out[9], -1), "stats": stats}
 
 
 def delaunay(points, order=None) -> tuple[np.ndarray, np.ndarray, dict]:
