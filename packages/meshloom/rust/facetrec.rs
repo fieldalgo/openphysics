@@ -925,6 +925,31 @@ mod tests {
         Plc { points, segments: Vec::new(), facets }
     }
 
+    /// Complex::new from one sort of the faces gives the complex that adding the
+    /// tetrahedra one by one gives: the same tetrahedra, stars (in the same order) and
+    /// neighbours, so face_tets and every later use see the same thing.
+    #[test]
+    fn complex_from_sorted_faces_equals_one_by_one() {
+        for seed in 1..6u64 {
+            let mut s = seed;
+            let mut rnd = || {
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (s >> 11) as f64 / (1u64 << 53) as f64
+            };
+            let pts: Vec<[f64; 3]> = (0..400).map(|_| [rnd(), rnd(), rnd()]).collect();
+            let tets = crate::delaunay::tetrahedralize(&pts, None).unwrap().tets;
+            let a = Complex::new(pts.len(), &tets);
+            let mut b = Complex { tets: Vec::new(), alive: Vec::new(), nbr: Vec::new(), star: vec![Vec::new(); pts.len()] };
+            for t in &tets {
+                b.add(*t);
+            }
+            assert_eq!(a.tets, b.tets);
+            assert_eq!(a.alive, b.alive);
+            assert_eq!(a.nbr, b.nbr, "seed {seed}");
+            assert_eq!(a.star, b.star, "seed {seed}");
+        }
+    }
+
     #[test]
     fn missing_subfacets_are_recovered_and_verified() {
         for seed in 1..6 {
