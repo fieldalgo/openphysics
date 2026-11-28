@@ -132,6 +132,8 @@ pub(crate) struct Mesh<G: Geom> {
     rng: u64,
     stats: Stats,
     stack: Vec<u32>,
+    // the second walk of `has_edge`
+    stack_b: Vec<u32>,
     cavity: Vec<u32>,
     boundary: Vec<([u32; 4], u32, u32)>,
     // open-addressing table that pairs the new tetrahedra by cavity boundary edge;
@@ -233,14 +235,60 @@ impl<G: Geom> Mesh<G> {
         s
     }
 
-    /// True when a and b (vertices of the mesh) are joined by an edge: a walk over
-    /// the tetrahedra around a.
+    /// True when a and b (vertices of the mesh) are joined by an edge: walks over the
+    /// tetrahedra around a and around b, a step of each in turn, until one meets the
+    /// other vertex or ends (so it costs about the smaller star twice, wherever the
+    /// caller starts).
     pub(crate) fn has_edge(&mut self, a: u32, b: u32) -> bool {
         debug_assert!(self.track, "has_edge needs a mesh built with track");
         let Some(&t0) = self.vt.get(a as usize) else { return false };
         if t0 == u32::MAX || !self.verts(t0).contains(&a) {
             return false;
         }
+        let tb = self.vt.get(b as usize).copied().filter(|&t| t != u32::MAX && self.verts(t).contains(&b));
+        let Some(tb) = tb else { return self.has_edge_from(a, b, t0) };
+        self.epoch += 1;
+        // a tetrahedron that both walks reach holds a and b: the first to take it answers
+        let (seen_a, seen_b) = (2 * self.epoch, 2 * self.epoch + 1);
+        self.stack.clear();
+        self.stack_b.clear();
+        self.stack.push(t0);
+        self.mark[t0 as usize] = seen_a;
+        self.stack_b.push(tb);
+        self.mark[tb as usize] = seen_b;
+        loop {
+            if let Some(found) = self.walk_step(a, b, seen_a, false) {
+                return found;
+            }
+            if let Some(found) = self.walk_step(b, a, seen_b, true) {
+                return found;
+            }
+        }
+    }
+
+    /// One step of a walk around `x` looking for `y`: Some(true) when the tetrahedron
+    /// taken holds y, Some(false) when the walk has ended, None to go on.
+    fn walk_step(&mut self, x: u32, y: u32, seen: u32, second: bool) -> Option<bool> {
+        let Some(t) = (if second { self.stack_b.pop() } else { self.stack.pop() }) else { return Some(false) };
+        let v = self.verts(t);
+        if v.contains(&y) {
+            return Some(true);
+        }
+        for i in 0..4 {
+            if v[i] == x {
+                continue; // the face opposite x does not hold x
+            }
+            let nb = self.adj(4 * t + i as u32) >> 2;
+            if self.mark[nb as usize] != seen {
+                self.mark[nb as usize] = seen;
+                if second { self.stack_b.push(nb) } else { self.stack.push(nb) }
+            }
+        }
+        None
+    }
+
+    /// `has_edge` by a walk around a alone, from its tetrahedron t0.
+    fn has_edge_from(&mut self, a: u32, b: u32, t0: u32) -> bool {
         self.epoch += 1;
         let seen = 2 * self.epoch;
         self.stack.clear();
@@ -316,6 +364,7 @@ impl<G: Geom> Mesh<G> {
             rng: 0x9E37_79B9_7F4A_7C15,
             stats: Stats::default(),
             stack: Vec::new(),
+            stack_b: Vec::new(),
             cavity: Vec::new(),
             boundary: Vec::new(),
             glue: Vec::new(),
