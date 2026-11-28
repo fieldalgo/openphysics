@@ -464,19 +464,13 @@ pub fn recover_checked(plc: &crate::plc::Plc, checked: crate::plc::Checked, max_
             .map_err(|(_, m)| format!("facet {f} with its segment points: {m}"))?;
         subfacets.push(tris);
     }
-    let faces: std::collections::HashSet<[u32; 3]> = rec.tets.iter()
-        .flat_map(|v| (0..4).map(move |i| {
-            let mut k = [v[(i + 1) % 4], v[(i + 2) % 4], v[(i + 3) % 4]];
-            k.sort_unstable();
-            k
-        }))
-        .collect();
+    let faces = crate::facetable::sorted(&rec.tets);
     let mut missing = Vec::new();
     for (f, tris) in subfacets.iter().enumerate() {
         for t in tris {
             let mut k = *t;
             k.sort_unstable();
-            if !faces.contains(&k) {
+            if crate::facetable::find(&faces, &k).is_empty() {
                 missing.push((f as u32, *t));
             }
         }
