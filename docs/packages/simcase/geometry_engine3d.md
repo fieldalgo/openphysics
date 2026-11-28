@@ -369,10 +369,13 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
   two faces as one): between the 3e-8 tolerance and that size meshloom may not return (the
   862 pm case below), so the estimate can pass a document that never finishes meshing; Studio's
   mesh job is cancellable there.
-- Pieces thinner than about 1e-7 of the diagonal, though above the tolerance, can make meshloom
-  not return: two boxes with a face offset by 862 pm (6e-8 of a 14.4 mm diagonal) at h = 0.8 mm
-  did not mesh in 600 s, where the same boxes without the offset mesh in about a second
-  (2026-11-27; a meshloom backlog item). Studio meshes in a separate, cancellable process.
+- Pieces far thinner than the element size, though above the tolerance, may not mesh. Two
+  boxes with a face offset by 862 pm (6e-8 of a 14.4 mm diagonal) at h = 0.8 mm did not mesh in
+  600 s on 2026-11-27, where the same boxes without the offset mesh in about a second. meshloom
+  now ends such an input at once with a `RefineError` naming the thin facet when it would need
+  more points than its cap. Two faces close together with no facet joining them can still
+  refine for minutes ([meshloom limits](../meshloom/overview.md#limits)). Studio meshes in a
+  separate, cancellable process.
 - Faces and cells are listed per fine 2D cell and slab; the complex is an in-memory
   diagnostic structure, not a persisted format.
 - Python: the complex is built in pure Python with exact integers. A component with many
