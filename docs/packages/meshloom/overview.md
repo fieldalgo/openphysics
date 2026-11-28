@@ -76,6 +76,19 @@ mesh["region_names"]           # ['via', 'slab']
   instead, and the mesh never has a node off the surface; where that fails, meshing
   raises `RecoveryError`.
 - **Planar facets.** The box faces and the via's end disks are refined as usual.
+- **Composing your own.** The curved surfaces are also public on their own, to place
+  among other facets: `sphere_patch(center, radius, h)` returns `points`, `triangles`
+  (outward) and `frequency`; `cylinder_side((cx, cy), radius, z_levels, h)` returns
+  `points`, `triangles` (outward), `rings` (one loop per height of `z_levels`,
+  counter-clockwise seen from +z, to use as a planar facet's loop or hole there) and
+  `segments`. They are the builders' surfaces bit for bit and keep the same guarantees;
+  pass the triangles as facets of one triangle each and list them in `locked_facets`.
+  Between two given heights the rings are spaced about √3/2 of a chord apart; a layer
+  thinner than half that spacing raises `segments` (in steps of 8) instead of making flat
+  triangles. `sphere_frequency(radius, h)` and `circle_segments(radius, h)` give the
+  counts the builders use, and `frequency=` or `segments=` (a multiple of 8) sets them
+  explicitly. Tested: a cylinder through layer planes at z = 0.4 and z = 0.02 of a slab
+  1 thick, and a sphere inside a box, mesh with no node added on the curved surface.
 
 A closed triangle surface (an STL-like input: points and triangles, with a tag per
 triangle) goes through `builder.triangle_surface(points, triangles, tags=...,

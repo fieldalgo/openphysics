@@ -64,6 +64,15 @@ mesh["region_names"]           # ['via', 'slab']
   넣어야 할 때(삼각형이 Delaunay 면이 아닌 잠긴 표면)는 그 점을 영역 안으로 옮기므로, 메시에 곡면 밖의 노드가
   생기지 않습니다. 옮기지 못하면 `RecoveryError`를 냅니다.
 - **평면 facet.** 상자 면과 via의 끝 원판은 평소처럼 세분화합니다.
+- **직접 조합하기.** 곡면은 따로도 공개 함수로 있어서 다른 facet 사이에 놓을 수 있습니다.
+  `sphere_patch(center, radius, h)`는 `points`, 바깥을 향한 `triangles`, `frequency`를 돌려줍니다.
+  `cylinder_side((cx, cy), radius, z_levels, h)`는 `points`, 바깥을 향한 `triangles`, `rings`(`z_levels`의
+  높이마다 고리 하나, +z에서 본 반시계 순; 그 높이의 평면 facet 루프나 구멍으로 씀), `segments`를 돌려줍니다.
+  builder의 곡면과 비트 단위로 같고 같은 보장을 지킵니다. 삼각형은 하나씩 facet으로 넘기고 `locked_facets`에
+  넣으세요. 주어진 두 높이 사이의 고리 간격은 현의 약 √3/2이고, 그 간격의 절반보다 얇은 층은 납작한 삼각형을
+  만드는 대신 `segments`를 8씩 늘립니다. `sphere_frequency(radius, h)`와 `circle_segments(radius, h)`는 builder가
+  쓰는 개수를 주고, `frequency=`나 `segments=`(8의 배수)로 직접 정할 수 있습니다. 시험: 두께 1인 판의
+  z = 0.4와 z = 0.02 층 평면을 관통하는 원통과 상자 속 구가 곡면에 노드를 더하지 않고 메시됩니다.
 
 닫힌 삼각형 표면(STL 같은 입력: 점, 삼각형, 삼각형마다 태그)은
 `builder.triangle_surface(points, triangles, tags=..., region_points=...)`로 줍니다. **Experimental:** 3D 계획의 import 게이트
