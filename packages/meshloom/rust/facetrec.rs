@@ -142,8 +142,22 @@ fn slot(v: &[u32; 4], k: &[u32; 3]) -> Option<usize> {
 impl Complex {
     pub(crate) fn new(n: usize, tets: &[[u32; 4]]) -> Complex {
         let mut c = Complex { tets: Vec::new(), alive: Vec::new(), nbr: Vec::new(), star: vec![Vec::new(); n] };
-        for t in tets {
-            c.add(*t);
+        // the neighbours from one sort of the faces (slot i is the face opposite vertex i,
+        // as in `face`); a face in more than two tetrahedra is linked one by one, as `add` does
+        let sorted = crate::facetable::sorted(tets);
+        let Some(nbr) = crate::facetable::neighbours(tets, &sorted) else {
+            for t in tets {
+                c.add(*t);
+            }
+            return c;
+        };
+        c.tets = tets.to_vec();
+        c.alive = vec![true; tets.len()];
+        c.nbr = nbr.chunks_exact(4).map(|s| [s[0], s[1], s[2], s[3]]).collect();
+        for (id, v) in tets.iter().enumerate() {
+            for &x in v {
+                c.star[x as usize].push(id as u32);
+            }
         }
         c
     }
@@ -762,10 +776,9 @@ pub struct CdtReport {
 /// the hull faces `hull` (sorted vertex triples).
 pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], chains: &[Vec<u32>],
                   hull: &HashSet<[u32; 3]>) -> Result<CdtReport, String> {
+    use crate::facetable as ft;
     let n = g.len();
     let mut used = vec![false; n];
-    let mut faces: HashMap<[u32; 3], Vec<(u32, u32)>> = HashMap::default();
-    let mut edges: HashSet<(u32, u32)> = HashSet::default();
     for (t, v) in tets.iter().enumerate() {
         if v.iter().any(|&x| x as usize >= n) {
             return Err(format!("tetrahedron {t} has a vertex out of range"));
@@ -773,33 +786,34 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
         if g.orient3d(*v) <= 0 {
             return Err(format!("tetrahedron {t} is not positively oriented"));
         }
-        for i in 0..4 {
-            used[v[i] as usize] = true;
-            faces.entry(key(face(v, i))).or_default().push((t as u32, v[i]));
-            for j in i + 1..4 {
-                edges.insert((v[i].min(v[j]), v[i].max(v[j])));
-            }
+        for &x in v {
+            used[x as usize] = true;
         }
     }
     if let Some(v) = used.iter().position(|&u| !u) {
         return Err(format!("vertex {v} is in no tetrahedron"));
     }
+    // each face's slots, in tetrahedron order; the apex of slot 4 t + i is tets[t][i]
+    let faces = ft::sorted(tets);
+    let apex = |e: u128| tets[(ft::slot(e) / 4) as usize][(ft::slot(e) % 4) as usize];
     let constraints: HashSet<[u32; 3]> = subfacets.iter().flatten().map(|t| key(*t)).collect();
     let mut r = CdtReport { tets: tets.len(), ..Default::default() };
     let mut hull_now = HashSet::default();
-    for (k, list) in &faces {
-        match list.as_slice() {
+    for run in ft::runs(&faces) {
+        let k = ft::key(run[0]);
+        match *run {
             [_] => {
-                hull_now.insert(*k);
+                hull_now.insert(k);
             }
-            [(t1, w1), (_, w2)] => {
-                let a = tets[*t1 as usize];
-                if g.orient3d([k[0], k[1], k[2], *w1]) * g.orient3d([k[0], k[1], k[2], *w2]) >= 0 {
+            [e1, e2] => {
+                let a = tets[(ft::slot(e1) / 4) as usize];
+                let (w1, w2) = (apex(e1), apex(e2));
+                if g.orient3d([k[0], k[1], k[2], w1]) * g.orient3d([k[0], k[1], k[2], w2]) >= 0 {
                     return Err(format!("face {k:?}: its two tetrahedra are on one side"));
                 }
-                if constraints.contains(k) {
+                if constraints.contains(&k) {
                     r.constrained_faces += 1;
-                } else if g.insphere_sos([a[0], a[1], a[2], a[3], *w2]) > 0 {
+                } else if g.insphere_sos([a[0], a[1], a[2], a[3], w2]) > 0 {
                     return Err(format!("face {k:?} is not a subfacet and is not locally Delaunay"));
                 } else {
                     r.delaunay_faces += 1;
@@ -813,13 +827,24 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
         return Err("the hull faces changed".into());
     }
     for k in &constraints {
-        if !faces.contains_key(k) {
+        if ft::find(&faces, k).is_empty() {
             return Err(format!("subfacet {k:?} is not a face"));
         }
     }
+    // the edges, sorted: a segment piece is an edge of a tetrahedron
+    let mut edges: Vec<u64> = Vec::with_capacity(6 * tets.len());
+    for v in tets {
+        for i in 0..4 {
+            for j in i + 1..4 {
+                edges.push((v[i].min(v[j]) as u64) << 32 | v[i].max(v[j]) as u64);
+            }
+        }
+    }
+    edges.sort_unstable();
+    edges.dedup();
     for c in chains {
         for w in c.windows(2) {
-            if !edges.contains(&(w[0].min(w[1]), w[0].max(w[1]))) {
+            if edges.binary_search(&((w[0].min(w[1]) as u64) << 32 | w[0].max(w[1]) as u64)).is_err() {
                 return Err(format!("segment piece {}-{} is not an edge", w[0], w[1]));
             }
         }
@@ -829,13 +854,8 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
 
 /// Hull faces (sorted triples) of a tetrahedralization.
 pub fn hull_faces(tets: &[[u32; 4]]) -> HashSet<[u32; 3]> {
-    let mut count: HashMap<[u32; 3], u32> = HashMap::default();
-    for v in tets {
-        for i in 0..4 {
-            *count.entry(key(face(v, i))).or_default() += 1;
-        }
-    }
-    count.into_iter().filter(|(_, c)| *c == 1).map(|(k, _)| k).collect()
+    use crate::facetable as ft;
+    ft::runs(&ft::sorted(tets)).filter(|run| run.len() == 1).map(|run| ft::key(run[0])).collect()
 }
 
 /// Boundary recovery of a PLC: check, segment recovery, subfacets, facet recovery,
