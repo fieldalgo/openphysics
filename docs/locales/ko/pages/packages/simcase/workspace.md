@@ -303,7 +303,8 @@ browser recovery and keeps none.*), 그래서 그 탭을 연 탭의 복구는 �
 (`layer-stack-3d` 또는 `via-slab-3d`)를 밝히고, Export › Model with runs는 카드의 파일 이름(`copper-via-through-a-slab-3d.json`)을
 제안합니다.
 
-**트리**(설계 §5.2, 이 단계 범위). **Component 1 · 3D · µm** 묶음에 **Parameters**(옆에 매개변수,
+**트리**(설계 §5.2, 이 단계 범위). 각 행의 접근 가능한 이름은 그 라벨뿐(*Mesh 1*)이고 메모(와 문제)는 그 설명이므로,
+화면 낭독기나 `getByRole('treeitem', {name: 'Mesh 1'})`가 보이는 말로 찾습니다. **Component 1 · 3D · µm** 묶음에 **Parameters**(옆에 매개변수,
 *t_ox = 10 µm · via_w = 20 µm*; 모든 설명과 이름표는 µm로 보이고 입력 칸은 쓴 그대로 *10 um*; Names 상자와 Faces 목록은
 *Face 4 · z = 510 µm*, *area 400 µm²*), **Geometry 1**과 그 아래
 **Domain**(축마다의 범위, *x 0–200 · y 0–200 · z 0–610 µm*; 카드 2는 *x −1–1 · y −1–1 · z 0–1 m*; 또는 *x 0–200 · y 0–200 µm,
