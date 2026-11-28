@@ -51,6 +51,11 @@ pub struct TetMesh {
     pub boundary: Vec<(u32, [u32; 3])>,
     /// (region a, region b, face wound from a to b), a < b
     pub interfaces: Vec<(u32, u32, [u32; 3])>,
+    /// (facet, face) for every face of the mesh on an input facet, once per facet it lies
+    /// on: a face of the domain's boundary wound outward, a face between two regions wound
+    /// from the lower region to the higher, a face with one region on both sides wound
+    /// outward from its lower-numbered tetrahedron
+    pub facet_faces: Vec<(u32, [u32; 3])>,
     /// for each output node, its global point index (input points first, then S points)
     pub source: Vec<u32>,
     pub repair: RepairStats,
@@ -436,6 +441,18 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
     let out_key = |k: &[u32; 3]| Some(key([*new_id.get(&k[0])?, *new_id.get(&k[1])?, *new_id.get(&k[2])?]));
     let mut facet_out: HashMap<[u32; 3], u32> = facet_of.iter().filter_map(|(k, &f)| Some((out_key(k)?, f))).collect();
     let pinned: HashSet<[u32; 3]> = multiplicity.iter().filter(|(_, &m)| m > 1).filter_map(|(k, _)| out_key(k)).collect();
+    // every facet of a subfacet that lies on more than one (touching shells, coplanar
+    // overlapping facets); repair keeps those faces as they are
+    let mut facets_of_pinned: HashMap<[u32; 3], Vec<u32>> = HashMap::default();
+    for (f, tris) in b.plc.subfacets.iter().enumerate() {
+        for t in tris {
+            if multiplicity[&key(*t)] > 1 {
+                if let Some(k) = out_key(&key(*t)) {
+                    facets_of_pinned.entry(k).or_default().push(f as u32);
+                }
+            }
+        }
+    }
     let fixed_edges: HashSet<(u32, u32)> = b.plc.rec.chains.iter()
         .flat_map(|c| c.windows(2).map(|w| (w[0], w[1])))
         .filter_map(|(a, c)| Some((*new_id.get(&a)?, *new_id.get(&c)?)))
@@ -492,13 +509,15 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
         .ok_or("a face is in more than two tetrahedra after repair")?;
     let mut boundary = Vec::new();
     let mut interfaces = Vec::new();
+    let mut facet_faces = Vec::new();
     for (j, v) in out_tets.iter().enumerate() {
         for i in 0..4 {
             let f = face(v, i);
             let k = key(f);
             let outward = [f[0], f[2], f[1]];
             let r = regions[j];
-            match Some(nbr_out[4 * j + i]).filter(|&u| u != NONE).map(|u| u as usize) {
+            let across = Some(nbr_out[4 * j + i]).filter(|&u| u != NONE).map(|u| u as usize);
+            match across {
                 None => {
                     let tag = *facet_out.get(&k).ok_or_else(|| format!("boundary face {k:?} of the domain is not a subfacet"))?;
                     boundary.push((tag, outward));
@@ -506,9 +525,21 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
                 Some(u) if regions[u] > r => interfaces.push((r, regions[u], outward)),
                 Some(_) => {}
             }
+            // the face's facets, from the side that winds it: the only tetrahedron, the
+            // lower region, or with one region on both sides the lower-numbered tetrahedron
+            if across.is_none_or(|u| (r, j) < (regions[u], u)) {
+                match facets_of_pinned.get(&k) {
+                    Some(fs) => facet_faces.extend(fs.iter().map(|&fi| (fi, outward))),
+                    None => {
+                        if let Some(&fi) = facet_out.get(&k) {
+                            facet_faces.push((fi, outward));
+                        }
+                    }
+                }
+            }
         }
     }
-    Ok(TetMesh { nodes, tets: out_tets, regions, region_count, boundary, interfaces, source, repair: rs })
+    Ok(TetMesh { nodes, tets: out_tets, regions, region_count, boundary, interfaces, facet_faces, source, repair: rs })
 }
 
 #[derive(Debug, Clone, Copy, Default)]

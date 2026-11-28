@@ -515,6 +515,8 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
         i64_bytes(m.boundary.iter().flat_map(|b| b.1).collect())?,
         i64_bytes(m.interfaces.iter().flat_map(|i| [i.0, i.1]).collect())?,
         i64_bytes(m.interfaces.iter().flat_map(|i| i.2).collect())?,
+        i64_bytes(m.facet_faces.iter().map(|f| f.0).collect())?,
+        i64_bytes(m.facet_faces.iter().flat_map(|f| f.1).collect())?,
         // a point the repair added has no global index: -1
         PyBytes::new(py, &m.source.iter()
             .flat_map(|&s| (if s == u32::MAX { -1i64 } else { s as i64 }).to_le_bytes()).collect::<Vec<u8>>()),

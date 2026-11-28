@@ -277,8 +277,15 @@ names may change before the mesher's public API.
   certified: every tetrahedron positive, every face in at most two tetrahedra with
   opposite windings, and the faces used once exactly the domain's boundary. It returns `nodes`, `tetrahedra`, `regions`,
   `region_names`, `boundary_faces` and `boundary_nodes` by facet index (wound
-  outward), and `interfaces` by region pair (wound from the lower region to the
-  higher). Without refinement (below) the mesh has the input points and the points
+  outward), `interfaces` by region pair (wound from the lower region to the
+  higher), and `facet_faces`: for each input facet, interior ones included, the mesh
+  faces on it as one (F, 3) array (a boundary face wound outward, a face between two
+  regions from the lower region to the higher, a face with one region on both sides
+  outward from its lower-numbered tetrahedron; a face on two facets, as where a box
+  stands on a larger one, is in both). `generate3d` also joins them by facet tag in
+  `facet_faces_by_tag`. Tested: on each facet of the test cases the faces lie in its
+  plane, their areas sum to its area within 1e-12, every edge they use once lies on one
+  of its input edges, and they sit between the regions on its two sides. Without refinement (below) the mesh has the input points and the points
   boundary recovery needed. The plan's C10 adversarial inputs are meshed this way
   and checked against V1–V4 on every platform's installed wheel (the Schönhardt
   prism and the Chazelle polyhedron, which need Steiner points, a cospherical prism
