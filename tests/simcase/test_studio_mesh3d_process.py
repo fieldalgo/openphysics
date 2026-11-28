@@ -4,8 +4,8 @@
 
 What it checks on every platform (platform-install runs this file on Linux, macOS and Windows):
 Cancel terminates the spawn child and removes its temporary directory, keeping nothing; a job in
-meshloom's non-return (two boxes with a background strip 6e-8 of the domain diagonal wide between
-them) is still meshing long past twice its estimate and ends within 2 s of Cancel; a finished job
+meshloom's non-return (two boxes inside the background, face to face 6e-8 of the domain diagonal
+apart) is still meshing long past twice its estimate and ends within 2 s of Cancel; a finished job
 leaves no directory; a server that exits mid-job leaves no child and no directory. It needs no HTTP
 client: the routes are tested in test_studio_mesh3d_job.py, and W8 there.
 """
@@ -45,14 +45,17 @@ def card(size=None):
     return doc
 
 
-def thin_strip():
-    """Two boxes with a background strip 6e-8 of the domain diagonal wide between them: meshloom
-    does not return on it (a known meshloom defect)."""
+def thin_gap():
+    """Two boxes inside the background, face to face 6e-8 of the domain diagonal apart, with no facet
+    joining the two faces: meshloom refines towards the gap point by point and does not return for
+    minutes (its overview's limits: such a gap is not checked before refinement). The boxes that
+    touched the domain's faces, a strip of one background facet, now end at once in a RefineError
+    naming that facet, so they no longer keep a job meshing."""
     gap = 6e-8 * math.sqrt(10 ** 2 + 10 ** 2 + 2.5 ** 2)
     x = float(f"{5 + gap:.12g}")
-    return F.doc([{"name": "a", "type": "box", "xmin": 0, "xmax": 5, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5,
+    return F.doc([{"name": "a", "type": "box", "xmin": 1, "xmax": 5, "ymin": 1, "ymax": 9, "zmin": 0.5, "zmax": 2,
                    "material": "m1"},
-                  {"name": "b", "type": "box", "xmin": x, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5,
+                  {"name": "b", "type": "box", "xmin": x, "xmax": 9, "ymin": 1, "ymax": 9, "zmin": 0.5, "zmax": 2,
                    "material": "m2"}], background="bg", size="2 mm")
 
 
@@ -88,11 +91,13 @@ def test_cancel_ends_the_child_and_keeps_nothing(jobs):
 
 @needs_kernel
 def test_a_job_in_meshloom_s_non_return_is_cancellable(jobs):
-    """The thin-strip reproducer: still meshing long past twice its estimate, then cancelled."""
-    reply = jobs.start(thin_strip(), None)
-    assert reply["estimate"]["seconds"] < 1
+    """The thin-gap input: still meshing long past twice its estimate, then cancelled."""
+    reply = jobs.start(thin_gap(), None)
+    estimate = reply["estimate"]["seconds"]
+    assert estimate < 5
     job = jobs.jobs[reply["job"]]
-    status = wait(jobs, job.id, lambda s: s["step"] == "meshing" and s["elapsed_s"] > 8, limit=60)
+    past = max(8.0, 2 * estimate)
+    status = wait(jobs, job.id, lambda s: s["step"] == "meshing" and s["elapsed_s"] > past, limit=60)
     assert status["status"] == "running" and status["longer_than_estimate"] is True
     t0 = time.monotonic()
     answer = jobs.cancel_job(job.id)

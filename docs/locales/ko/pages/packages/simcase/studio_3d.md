@@ -75,8 +75,8 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   meshloom이 진행률을 알려 주지 않기 때문입니다.
 - **Cancel meshing**은 자식 프로세스를 끝내고 "Meshing cancelled; nothing kept."라고
   알립니다. 이 동작의 이름은 어디서나 Cancel 하나입니다(실행에는 그대로 "Stop run").
-  meshloom은 중간에 멈출 수 없고, 얇은 입력에서는 끝나지 않기도 합니다(예: 영역
-  대각선의 6e-8 너비 배경 띠를 사이에 둔 상자 두 개). 그런 작업을 끝내는 것이 자식
+  meshloom은 중간에 멈출 수 없고, 얇은 입력에서는 몇 분 동안 끝나지 않기도 합니다(예: 배경
+  안에서 영역 대각선의 6e-8만큼 떨어져 마주 보는 상자 두 개). 그런 작업을 끝내는 것이 자식
   프로세스입니다.
 - **한 번에 하나.** 서버는 3D 모델을 한 번에 하나만 메시합니다. 두 번째 요청에는 429
   "Studio is already meshing one 3D model; wait for it or cancel it."으로 답합니다.
