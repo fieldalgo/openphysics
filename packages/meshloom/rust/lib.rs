@@ -11,6 +11,7 @@ mod delaunay;
 #[cfg(test)]
 mod exact_ref;
 mod facet;
+mod facetable;
 mod facetrec;
 mod locked;
 mod mesh;

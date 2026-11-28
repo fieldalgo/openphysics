@@ -26,6 +26,7 @@
 // the standard tables with the fast hasher (no result depends on their order)
 use crate::facet::{FxMap as HashMap, FxSet as HashSet};
 
+use crate::facetable;
 use crate::facetrec::Boundary;
 use crate::mixed::{Mixed, MixedCounters, Pt};
 use crate::predicates::{orient3d_exact, P3};
@@ -220,11 +221,32 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
             *multiplicity.entry(key(*t)).or_default() += 1;
         }
     }
-    let mut owners: HashMap<[u32; 3], Vec<(u32, usize)>> = HashMap::with_capacity_and_hasher(2 * tets.len(), Default::default());
-    for (t, v) in tets.iter().enumerate() {
-        for i in 0..4 {
-            owners.entry(key(face(v, i))).or_default().push((t as u32, i));
+    // the faces by one sort (slot 4 t + i is the face opposite vertex i, as in `face`):
+    // the tetrahedron across each slot, and the facet and multiplicity of each face that
+    // is a subfacet, found by merging the sorted faces with the sorted subfacets
+    let sorted = facetable::sorted(tets);
+    let nbr = facetable::neighbours(tets, &sorted).ok_or("a face is in more than two tetrahedra")?;
+    let mut sub_keys: Vec<([u32; 3], u32, u32)> = facet_of.iter().map(|(k, &f)| (*k, f, multiplicity[k])).collect();
+    sub_keys.sort_unstable();
+    // per face (run of `sorted`): its first slot, its slot count, and its subfacet (facet,
+    // flip) if it is one
+    let mut faces: Vec<(u32, u8, u32, u8)> = Vec::with_capacity(sorted.len() / 2 + 1);
+    let mut sub_of_slot = vec![false; sorted.len()];
+    let mut j = 0;
+    for run in facetable::runs(&sorted) {
+        let k = facetable::key(run[0]);
+        while j < sub_keys.len() && sub_keys[j].0 < k {
+            j += 1;
         }
+        let (f, flip) = if j < sub_keys.len() && sub_keys[j].0 == k {
+            for &e in run {
+                sub_of_slot[facetable::slot(e) as usize] = true;
+            }
+            (sub_keys[j].1, (sub_keys[j].2 % 2) as u8)
+        } else {
+            (NONE, 0)
+        };
+        faces.push((facetable::slot(run[0]), run.len().min(255) as u8, f, flip));
     }
     // 1. components across faces that are not subfacets
     let mut comp = vec![NONE; tets.len()];
@@ -236,36 +258,34 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
         comp[s] = ncomp;
         let mut stack = vec![s as u32];
         while let Some(t) = stack.pop() {
-            let v = tets[t as usize];
             for i in 0..4 {
-                let k = key(face(&v, i));
-                if facet_of.contains_key(&k) {
+                let sl = 4 * t as usize + i;
+                if sub_of_slot[sl] {
                     continue;
                 }
-                for &(u, _) in &owners[&k] {
-                    if comp[u as usize] == NONE {
-                        comp[u as usize] = ncomp;
-                        stack.push(u);
-                    }
+                let u = nbr[sl];
+                if u != NONE && comp[u as usize] == NONE {
+                    comp[u as usize] = ncomp;
+                    stack.push(u);
                 }
             }
         }
         ncomp += 1;
     }
     let mut outside = vec![false; ncomp as usize];
-    for (k, list) in &owners {
-        if list.len() == 1 && !facet_of.contains_key(k) {
-            outside[comp[list[0].0 as usize] as usize] = true;
+    for &(first, count, f, _) in &faces {
+        if count == 1 && f == NONE {
+            outside[comp[(first / 4) as usize] as usize] = true;
         }
     }
     // the component graph across subfacets
     // (component, facet, parity change: the number of facets on the face, mod 2)
     let mut adj: Vec<Vec<(u32, u32, u8)>> = vec![Vec::new(); ncomp as usize];
-    for (k, list) in &owners {
-        if let (Some(&f), [(a, _), (b2, _)]) = (facet_of.get(k), list.as_slice()) {
-            let (ca, cb) = (comp[*a as usize], comp[*b2 as usize]);
+    for &(first, count, f, flip) in &faces {
+        if f != NONE && count == 2 {
+            let (a, b2) = (first / 4, nbr[first as usize]);
+            let (ca, cb) = (comp[a as usize], comp[b2 as usize]);
             if ca != cb {
-                let flip = (multiplicity[k] % 2) as u8;
                 adj[ca as usize].push((cb, f, flip));
                 adj[cb as usize].push((ca, f, flip));
             }
@@ -310,10 +330,9 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
             // hull face, crossing a facet when that face is a subfacet
             let out = ncomp as usize;
             adj.push(Vec::new());
-            for (k, list) in &owners {
-                if let ([(t, _)], Some(&f)) = (list.as_slice(), facet_of.get(k)) {
-                    let c = comp[*t as usize];
-                    let flip = (multiplicity[k] % 2) as u8;
+            for &(first, count, f, flip) in &faces {
+                if count == 1 && f != NONE {
+                    let c = comp[(first / 4) as usize];
                     adj[out].push((c, f, flip));
                     adj[c as usize].push((out as u32, f, flip));
                 }
@@ -464,12 +483,8 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
         }
     }
     // boundary faces and interfaces, from the output arrays
-    let mut owners_out: HashMap<[u32; 3], Vec<usize>> = HashMap::with_capacity_and_hasher(2 * out_tets.len(), Default::default());
-    for (j, v) in out_tets.iter().enumerate() {
-        for i in 0..4 {
-            owners_out.entry(key(face(v, i))).or_default().push(j);
-        }
-    }
+    let nbr_out = facetable::neighbours(&out_tets, &facetable::sorted(&out_tets))
+        .ok_or("a face is in more than two tetrahedra after repair")?;
     let mut boundary = Vec::new();
     let mut interfaces = Vec::new();
     for (j, v) in out_tets.iter().enumerate() {
@@ -478,7 +493,7 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
             let k = key(f);
             let outward = [f[0], f[2], f[1]];
             let r = regions[j];
-            match owners_out[&k].iter().copied().find(|&u| u != j) {
+            match Some(nbr_out[4 * j + i]).filter(|&u| u != NONE).map(|u| u as usize) {
                 None => {
                     let tag = *facet_out.get(&k).ok_or_else(|| format!("boundary face {k:?} of the domain is not a subfacet"))?;
                     boundary.push((tag, outward));
