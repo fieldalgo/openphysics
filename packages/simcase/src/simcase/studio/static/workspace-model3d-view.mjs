@@ -121,14 +121,19 @@ export function createModel3dView(ctx){
   const f=doc.geometry.components[componentName(doc)].features[i];
   const text=deletedText(doc,i);commit(deleteFeature(doc,i));selection='geometry';lastNotice={text,undo:true};ctx.render();
  }
+ const componentOf=()=>doc.geometry.components[componentName(doc)];
  function fieldInput(field){
+  // Q2: each input is named by its label alone (aria-labelledby: "cx", not "cx = 0.8 m Restore …"), so
+  // getByLabel('cx') finds it; a length shows the component's unit beside its box
   if(field.kind==='fixed'){const id='m3f-'+field.key.replace(/[^A-Za-z0-9]/g,'-');
-   return `<label class="m3-field" for="${id}"><span>${esc(field.label)}</span><input id="${id}" value="${esc(field.value)}" readonly aria-readonly="true"></label>`;}
+   return `<label class="m3-field" for="${id}"><span id="${id}-label">${esc(field.label)}</span><input id="${id}" aria-labelledby="${id}-label" value="${esc(field.value)}" readonly aria-readonly="true"></label>`;}
   const key=field.key,draft=drafts.get(key),value=draft?draft.raw:getField(doc,key);
   const shownValue=value===null||value===undefined?'':String(value);
   const si=field.kind==='length'&&!draft?fieldNote(doc,key):'';
   const id='m3f-'+key.replace(/[^A-Za-z0-9]/g,'-');
-  return `<label class="m3-field" for="${id}"><span>${esc(field.label)}${field.optional?' (optional)':''}</span><input id="${id}" data-m3-field="${esc(key)}" value="${esc(shownValue)}" spellcheck="false"${draft?' aria-invalid="true" class="invalid"':''}>`+
+  const input=`<input id="${id}" aria-labelledby="${id}-label" data-m3-field="${esc(key)}" value="${esc(shownValue)}" spellcheck="false"${draft?' aria-invalid="true" class="invalid"':''}>`;
+  const unit=field.kind==='length'?`<small class="m3-unit" aria-hidden="true">${esc(shownUnit(componentOf().length_unit))}</small>`:'';
+  return `<label class="m3-field" for="${id}"><span><span id="${id}-label">${esc(field.label)}</span>${field.optional?' (optional)':''}</span>${unit?`<span class="m3-input-unit">${input}${unit}</span>`:input}`+
    `<small class="m3-si">${esc(draft?draft.problem:si)}</small>${draft?`<button type="button" data-m3-restore="${esc(key)}">Restore last valid value</button>`:''}</label>`;
  }
  function settings(){
@@ -170,7 +175,7 @@ export function createModel3dView(ctx){
  }
  function heatField(kind,key,label,value){
   const d=drafts.get(`${kind}:${key}`),id=`m3h-${kind}-${key.replace(/[^A-Za-z0-9]/g,'-')}`;
-  return `<label class="m3-field" for="${id}"><span>${esc(label)}</span><input id="${id}" data-m3-heat="${kind}" data-m3-key="${esc(key)}" value="${esc(d?d.raw:value)}" spellcheck="false"${d?' aria-invalid="true" class="invalid"':''}>`+
+  return `<label class="m3-field" for="${id}"><span id="${id}-label">${esc(label)}</span><input id="${id}" aria-labelledby="${id}-label" data-m3-heat="${kind}" data-m3-key="${esc(key)}" value="${esc(d?d.raw:value)}" spellcheck="false"${d?' aria-invalid="true" class="invalid"':''}>`+
    `<small class="m3-si">${esc(d?d.problem:'')}</small>${d?`<button type="button" data-m3-restore="${esc(kind+':'+key)}">Restore last valid value</button>`:''}</label>`;
  }
  function conductivityTable(){
