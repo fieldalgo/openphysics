@@ -124,11 +124,15 @@ def _feature_path(comp: Component, i: int) -> str:
     return f"geometry.components.{comp.name}.features[{i}]"
 
 
-def _prisms(comp: Component, *, lone_layers: bool) -> list[_Prism]:
+def _prisms(comp: Component, *, lone_layers: bool, skip: tuple = ()) -> list[_Prism]:
+    """The prisms of a component's features in list order; ``skip`` names feature types left out
+    (the cylinders and spheres of ``geometry_curved3d``, which keeps their indices)."""
     dom = comp.domain
     out = []
     for i, f in enumerate(comp.features):
         path = _feature_path(comp, i)
+        if f.type in skip:
+            continue
         if f.type == "box":
             d = f.data
             out.append(_Prism(i, f.id, f.id, "box", f.region, f.material, f.mesh_size,
@@ -409,14 +413,14 @@ class _Builder:
 
     # -- the build ---------------------------------------------------------------------
 
-    def run(self) -> Complex3D:
+    def run(self, extra_levels=()) -> Complex3D:
+        """The complex; ``extra_levels`` (pm) are cut too (the cylinder ends of ``geometry_curved3d``)."""
         comp, P = self.comp, self.P
         zmin, zmax = self.dom[4], self.dom[5]
         levels = {zmin, zmax}
-        for p in P:
-            for z in p.bounds[4:]:
-                if zmin < z < zmax:
-                    levels.add(z)
+        for z in [z for p in P for z in p.bounds[4:]] + list(extra_levels):
+            if zmin < z < zmax:
+                levels.add(z)
         self.levels = L = sorted(levels)
         nslab = len(L) - 1
         rc = self._plan()
@@ -1628,6 +1632,9 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     if cx is None:                                  # cylinders and spheres in a meshloom builder shape
         from . import geometry_builders3d as builders
         return builders.mesh(comp, ho, info)
+    if getattr(cx, "curved", False):                # general cylinders and spheres (slice 5)
+        from . import geometry_curved3d as curved
+        return curved.mesh(cx, comp, ho, info)
     result = _mesh(cx, comp, ho)
     check_element_count(comp, len(result.mesh.tets), ho)
     result.diagnostics.append(info)
@@ -1660,6 +1667,10 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
     opts = _mesh_options(data, comp)
     from . import geometry_builders3d as builders
     if comp.dimension == "3d" and builders.has_curved(comp):
+        if builders.builder_shape(comp) is None:      # general cylinders and spheres (slice 5)
+            from . import geometry_curved3d as curved
+            cx, ho, info = curved.prepare(comp, opts)
+            return cx, comp, ho, info
         ho, info = builders.prepare(data, comp, opts)
         return None, comp, ho, info
     cx = _evaluate(comp, through_meshloom=through_meshloom)

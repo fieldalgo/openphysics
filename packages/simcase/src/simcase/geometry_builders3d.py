@@ -128,6 +128,17 @@ def recognise(comp: Component):
     return "nested_spheres", curved
 
 
+def builder_shape(comp: Component):
+    """The builder shape of a component with cylinders or spheres, or None when no builder takes it
+    (then ``geometry_curved3d`` does); the contract's touch and cross stems refuse as in ``recognise``."""
+    try:
+        return recognise(comp)[0]
+    except GeometryError as exc:
+        if str(exc).endswith(STAGED):
+            return None
+        raise
+
+
 def _staged(comp: Component, i: int):
     f = comp.features[i]
     _refuse(f"{f.type} {f.name!r} {STAGED}", _path(comp, i))
