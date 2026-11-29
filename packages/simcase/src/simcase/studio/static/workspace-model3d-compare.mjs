@@ -3,7 +3,7 @@
 // Studio 3D Compare (C3): two kept runs of the one 3D model, A and B, side by side. Everything is read
 // from the two run records (values, document, surface map); nothing is sent to the server and the pair
 // is view state. Pure helpers here; workspace-model3d-view.mjs draws the page.
-import {fieldWords,shownText,valuesRows} from './workspace-model3d.mjs';
+import {fieldWords,shownText,valuesRows,meshRelation} from './workspace-model3d.mjs';
 
 export const NEEDS_TWO='Compare needs two runs of this 3D model.';
 export const SAME_INPUTS='Same inputs.';
@@ -117,14 +117,15 @@ export function inputChanges(da,db){
 // ---- C3-3: the same mesh --------------------------------------------------------------------------
 
 /**
- * Whether two runs share a mesh: the record's mesh key (the SHA-256 of the document's canonical
- * geometry and mesh blocks; physics is not in it) and equal node and tetrahedron counts. This is
- * not a node-by-node identity; the record keeps no mesh digest.
+ * Whether two runs share a mesh: meshRelation 'same' (equal mesh digests; for a run kept without one, an equal
+ * key and equal counts). Only then is the surface ΔT drawn.
  */
-export const sameMesh=(va,vb)=>!!va?.mesh&&!!vb?.mesh&&va.mesh.key===vb.mesh.key&&va.mesh.nodes===vb.mesh.nodes&&va.mesh.tetrahedra===vb.mesh.tetrahedra;
-/** C3-3: the notice when the meshes differ, or null. */
+export const sameMesh=(va,vb)=>meshRelation(va,vb)==='same';
+/** Q11r-2: Compare's surface section when it cannot tell whether the meshes are the same. */
+export const MESH_UNKNOWN_TEXT='The older run has no mesh digest, so Studio cannot tell whether the two meshes are the same; Recompute it to settle this.';
+/** C3-3: the notice when the meshes are different (meshRelation), or null (the same, or unknown). */
 export function meshNotice(a,b){
- if(sameMesh(a.values,b.values))return null;
+ if(meshRelation(a.values,b.values)!=='different')return null;
  const one=r=>`${count(r.values.mesh.nodes)} nodes, size ${r.document?.mesh?.element_size===undefined?'—':shownText(r.document.mesh.element_size)}`;
  return `The runs have different meshes (A: ${one(a)}; B: ${one(b)}). Values are compared; the surface temperature is not compared point by point.`;
 }
@@ -142,12 +143,14 @@ const legendNumber=x=>String(sig(x)).replace('-',MINUS);
 /** The colour range of ΔT: symmetric, [−m, +m] with m the largest |ΔT|, so ΔT = 0 is the map's neutral middle. */
 /** What a run without its surface map (saved values-only, S16) reads in Compare instead of the surface ΔT. */
 export const NO_SURFACE_TEXT='Recompute to compare the surface.';
-/** The surface comparison of a pair: {notice, d, why}. notice: the meshes differ (meshNotice), else
- * null; d: surfaceDelta of both runs' maps on their shared mesh, else null; why: NO_SURFACE_TEXT when
- * the meshes are shared but d is null (a run kept without its map, or maps of different lengths).
+/** The surface comparison of a pair: {notice, d, why}. notice: the meshes are different (meshNotice),
+ * else null; d: surfaceDelta of both runs' maps on their shared mesh, else null; why: MESH_UNKNOWN_TEXT
+ * when it is not known whether the mesh is shared, NO_SURFACE_TEXT when it is shared but d is null (a run
+ * kept without its map, or maps of different lengths).
  * decode(text, Float32Array) reads a map's base64 temperatures. */
 export function surfaceComparison(a,b,decode){
  const notice=meshNotice(a,b);if(notice)return {notice,d:null,why:''};
+ if(!sameMesh(a.values,b.values))return {notice:null,d:null,why:MESH_UNKNOWN_TEXT};
  const ta=a.surface?.temperature,tb=b.surface?.temperature;
  const d=ta&&tb?surfaceDelta(decode(ta,Float32Array),decode(tb,Float32Array)):null;
  return {notice:null,d,why:d?'':NO_SURFACE_TEXT};
