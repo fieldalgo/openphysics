@@ -48,6 +48,10 @@ mesh and slab-mode checks that tell you whether to trust them.
 | Steady heat | Yes | Rectangular `thermal.steady2d` | Dedicated view; workspace heat plate |
 | Transient heat | Yes | Rectangular `thermal.transient2d` | Dedicated views |
 | Heat with material regions | Yes | `thermal.steady2d`, `thermal.transient2d` with shapes | Dedicated views, within region limits |
+| 3D steady heat | Yes | `thermal.steady3d` on a `3d` component | Experimental 3D view; workspace 3D models |
+| 3D transient heat | Yes | `thermal.transient3d` on a `3d` component | No |
+| 3D steady Joule heating | Yes | `joule.steady3d` on a `3d` component, constant σ | No |
+| 3D steady heat→thermal stress | `simcase.run`, `simcase.solve_thermoelastic3d`; solver [`galerkin.solve_thermoelasticity_3d`](packages/galerkin/thermoelasticity3d.md) | `mechanics.thermoelastic3d` on a `3d` component: fixed and roller supports, no loads, size-limited direct solve | No |
 | 3D static elasticity and prescribed-temperature thermoelasticity with optional perfect bonds | [Tetrahedral solids](packages/galerkin/elasticity3d.md) and [thermal stress](packages/galerkin/thermoelasticity3d.md) | No | No |
 | 3D structural modes of a supported solid | [Frequencies and mode shapes](packages/galerkin/structural_modes3d.md) | No | No |
 | Heat transfer through imperfect contact between 3D solids | [Steady state](packages/galerkin/thermal3d.md#finite-thermal-contact-between-solids) · [Heater pulse](packages/galerkin/transient_heat3d.md#finite-thermal-contact-during-a-pulse) | No | No |
