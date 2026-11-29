@@ -257,6 +257,7 @@ try {
     const docSize = async () => { await page.waitForFunction(() => !document.querySelector('[data-m3-mesh-refusal]'), null, {timeout: 30000}).catch(() => {}); return field(); };
     const at = async size => { const d = structuredClone(CARD); d.mesh.element_size = `${size} um`; return (await serverCheck(page, d)).mesh; };
     const N = mesh.suggested_size, M = mesh.suggested_minute;
+    const literal = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // a server number as written, in a pattern
     let useM = null, useN = null, thereM = null, thereN = null;
     if (shown.buttons.length === 2) {
       await page.click(`[data-m3-use-size="${M}"]`); await checked(page); useM = await docSize(); thereM = await at(M);
@@ -264,7 +265,7 @@ try {
       await page.click(`[data-m3-use-size="${N}"]`); await checked(page); useN = await docSize(); thereN = await at(N);
     }
     const rows = [
-      shown.text === plain && new RegExp(`Element size ${M} µm: under a minute \\(estimated up to about \\d+ s\\)\\. Finest allowed: ${N} µm, about [\\d,]+ tetrahedra \\(estimated up to about \\d+ min\\)\\.$`).test(shown.text),
+      shown.text === plain && new RegExp(`Element size ${literal(M)} µm: under a minute \\(estimated up to about \\d+ s\\)\\. Finest allowed: ${literal(N)} µm, about [\\d,]+ tetrahedra \\(estimated up to about \\d+ min\\)\\.$`).test(shown.text),
       JSON.stringify(shown.buttons) === JSON.stringify([`Use ${M} µm`, `Use ${N} µm`]) && useM === `${M} um` && thereM?.ok === true && thereM.estimate.seconds <= 45,
       useN === `${N} um` && thereN?.ok === true && thereN.estimate.tetrahedra <= mesh.limit,
     ];
