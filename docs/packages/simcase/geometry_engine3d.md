@@ -73,7 +73,7 @@ block, the same box in a block with a coarse side of 5.5 h_c, and a 10 µm slab 
 
 | Check | Case | Band | Built / estimate (Linux, 2026-11-29) |
 |---|---|---|---|
-| G-3 | card 1, SiO2 and via at 3.4, 2.4, 1.7 µm (1.7 µm on main pushes only) | 0.67–1.5 | 1.059 (142,246 / 134,278), 0.976 (312,493 / 320,062), G3_17 |
+| G-3 | card 1, SiO2 and via at 3.4, 2.4, 1.7 µm (1.7 µm on main pushes only) | 0.67–1.5 | 1.059 (142,246 / 134,278), 0.976 (312,493 / 320,062), 0.936 (734,088 / 784,513) |
 | G-4 | a 20 µm Cu box at 2 µm in a 200 µm Si block at 40 µm; card 1 with its via alone at 2 µm | 0.67–1.5 | 0.969 (17,155 / 17,709); 1.010 (19,057 / 18,869) |
 | G-5 | every component of one size: the Studio cards, card 1 at Studio's suggested sizes, G-1's cases, the G1 box sets of seeds 0–199, the thick box (214 documents), and Studio's size advice for card 1 | bit-identical to before | identical |
 
