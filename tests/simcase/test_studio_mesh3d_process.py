@@ -60,7 +60,7 @@ def thin_gap():
 
 def slow_patch():
     """Two boxes whose faces meet over a 0.2 um x 0.2 um patch, 6e-8 of the domain diagonal apart, with no
-    facet joining them. The estimate counts no feature this thin (1.67 s), and meshloom's thin-gap check
+    facet joining them. The estimate counts no feature this thin (2.72 s), and meshloom's thin-gap check
     estimates fewer points than the cap there (it is low near the cap; its overview's limits), so meshloom
     refines towards the patch for minutes: 143 s on a 2026 cloud runner before it meshes. If a later
     meshloom check refuses this input (meshloom overview, Limits, "Thin gaps between facets", which

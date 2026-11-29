@@ -72,14 +72,14 @@ a와 b는 자기 보정 집합에서 상대 잔차의 최소제곱으로 한 번
 
 검사는 `tests/simcase/test_mesh3d_estimate_transition.py`에 있으며, 위의 G-1과 G-2는 바뀌지 않았습니다.
 기본 한도에서 산화막과 비아를 1.7 µm로 제어한 카드 1은 이제 메시 전에 거부됩니다(추정 784,513).
-builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그대로 씁니다. 추정값은 메시 시간 상한([메시 시간](#메시-시간))과 함께
+builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그대로 씁니다. 추정값은 추정 메시 시간([메시 시간](#메시-시간))과 함께
 `result.diagnostics`에 `I-MESH-ESTIMATE`(정보)로 알립니다. 한도를 넘으면 추정값과 함께 문서를 거부합니다
 (`E-MESH-ESTIMATE`). 경계 선택에 거는 크기, 거리 등급(`near`, `far`, `refinement_distance`),
 `z_divisions`는 3D 구성 요소에서 이름을 밝혀 거부합니다.
 
 `simcase.estimate_mesh3d(document, component=None)`는 메시하지 않고 추정만 줍니다.
 `component`, `tetrahedra`(정수로 반올림한 T), `limit`(적용되는 `mesh.element_count_limit`),
-`seconds`(시간 상한, 2 s에 추정 사면체당 0.26 ms를 더한 값, [메시 시간](#메시-시간)),
+`seconds`(추정 시간, 2 s에 추정 사면체당 0.26 ms를 더한 값, [메시 시간](#메시-시간)),
 `diagnostics`(`build_mesh3d`가 더하는 것과 같은 `I-MESH-ESTIMATE`)를 가진
 `Mesh3DEstimate`입니다. `build_mesh3d`가 meshloom 전에 돌리는 것을 그대로 돌리므로, 메시를
 막는 거부는 모두 같은 문구로 추정도 막습니다: 한도를 넘으면 `E-MESH-ESTIMATE`, 메셔 허용
@@ -93,7 +93,7 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 `"lower bound"`; 0.468 h²는 meshine 세분이 남기는 가장 큰 삼각형, 외접원 반지름 ≤ 0.6 h). 어느 쪽이든 한도는
 메시 전에 거부합니다. 하한만 알고 그것이 한도 아래이면 `build_thermal3d_mesh`가 발자국 메시 뒤, 압출 전에 정확한
 개수를 확인하고 같은 문구의 `E-MESH-ESTIMATE`로 거부하므로, 한도를 넘는 메시는 만들어지지 않습니다. 이 경로의
-초는 대략입니다(사면체당 시간은 meshloom 경로의 것). 그 밖에는 `route`가 `"meshloom"`이나 `"builder"`, `count`가
+초는 대략입니다(이 경로는 사면체당 시간을 따로 둡니다: `EXTRUDE_SECONDS_PER_TETRAHEDRON`, 재지 않음). 그 밖에는 `route`가 `"meshloom"`이나 `"builder"`, `count`가
 `"estimate"`입니다.
 
 `simcase.geometry_engine3d.evaluate3d(model, component=None)`은 `simcase.geometry_document.parse`로 읽은
@@ -108,16 +108,39 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 
 ### 메시 시간
 
-엔진과 Studio가 meshloom과 builder 경로에 밝히는 메시 시간은 메시 단계만의 상한 추정이며 실행 전체의 시간이
-아닙니다(실행은 풀이도 합니다): 2 s에 추정 사면체당 0.26 ms를 더합니다(`mesh3d_estimate.mesh_seconds`, `START_SECONDS`, `SECONDS_PER_TETRAHEDRON`). 2 s는 메시
-작업을 시작하고 결과를 읽는 시간입니다. 한 종류의 기계(Intel Xeon 2.30 GHz, 4 vCPU, 코어당 스레드 하나인 클라우드
-컨테이너)에서 잰 추정이며 보장이 아닙니다. 더 느리거나 부하가 걸린 기계에서는 더 걸릴 수 있습니다. 기록된
-연구(`studies/mesh3d_time_bound_study.py`, 결과는 `studies/mesh3d_time_bound_results.json`: Studio 카드 1과 2를
-추정 사면체 약 8,000개부터 580,000개까지, 위의 G-3과 G-4 문서, 모두 Studio의 메시 작업으로 세 번씩)에서 상한은
-모든 경우에 가장 느린 반복 이상이었고 그 1.34–2.66배(중앙값 2.34)였습니다(main ddaf0df9, 2026-11-29). 가장
-빠듯한 경우는 산화막과 비아를 3.4 µm로 둔 G-3으로 1.34배(36.9 s 대 27.5 s)였으므로 상한은 약속이 아닙니다. 3배 이하, 중앙값 2.5 이하라는 목표는
-잰 뒤 이 데이터에서 고른 것입니다. 이전의 추정 사면체당 0.6 ms는 잰 시간의 2.5–6.1배였습니다. Studio는 상한을
-올림해서 말합니다(*up to about 18 s*). 압출 경로는 대략적인 사면체당 0.4–0.6 ms를 그대로 둡니다(재지 않음).
+엔진과 Studio가 meshloom과 builder 경로의 메시 단계에 밝히는 시간은 요소 개수로 낸 추정이며, 상한도 실행 전체의
+시간도 아닙니다(실행은 풀이도 합니다): 2 s에 추정 사면체당 0.26 ms를 더합니다(`mesh3d_estimate.mesh_seconds`,
+`START_SECONDS`, `SECONDS_PER_TETRAHEDRON`). 2 s는 메시 작업을 시작하고 결과를 읽는 시간입니다. 메시지에는 상수가
+없습니다: *meshing takes about N s (estimated from the element count; a document whose count is under-estimated,
+or a slower machine, can take longer)*. Studio와 형상 실험 페이지는 한 형식으로 말하며, 올림하므로 추정보다 작게
+보이지 않습니다: 60 s 미만은 초 단위, 60 s부터는 분 단위이므로 1분부터는 말이 추정의 두 배까지 될 수 있습니다(60.1 s는
+*about 2 min*).
+
+**잰 결과.** 한 종류의 기계(Intel Xeon 2.30 GHz, 4 vCPU, 코어당 스레드 하나인 클라우드 컨테이너)에서 기록된
+연구(`studies/mesh3d_time_bound_study.py`, 결과는 `studies/mesh3d_time_bound_results.json`: Studio 카드 1과 2를 추정
+사면체 약 8,000개부터 580,000개까지, 위의 G-3과 G-4 문서, 모두 Studio의 메시 작업으로 세 번씩; main ddaf0df9,
+2026-11-29)는 추정을 넘는 실행을 찾지 못했습니다: 추정은 가장 느린 반복의 1.34–2.66배(중앙값 2.34)였습니다. 3배
+이하, 중앙값 2.5 이하라는 목표는 잰 뒤 이 데이터에서 고른 것입니다. 이전의 추정 사면체당 0.6 ms는 잰 시간의
+2.5–6.1배였습니다.
+
+**들어맞지 않는 곳.** 추정은 개수에 기대므로 개수가 낮으면 추정도 낮습니다. 연구에서 가장 빠듯한 경우인, 산화막과
+비아를 3.4 µm로 둔 G-3(36.9 s 대 27.5 s, 여유 1.34)은 만든 수 / 추정 1.06이었습니다. 문서에 기록된 가장 높은 만든 수 /
+추정(1.40, G-2)에서는 그 여유가 약 1.0으로 떨어지고, 개수 시험이 받아들이는 범위(G-3과 G-4는 1.5까지, G-1과 G-2는
+2.0까지) 안에서는 1 아래로 내려갑니다. 더 느리거나 부하가 걸린 기계도 더 걸립니다. 부분들이 개수가 보지 못할 만큼
+얇은 조각에서 만나는 문서(저장소의 `slow_patch` 시험 문서: 추정 약 3 s)는 몇 분 동안 메시하며, Cancel이 멈춥니다.
+잇는 면 없는 얇은 틈은 meshloom의 "thin gap" 메시지로 곧바로 거부됩니다. 연구 밖에서 Studio의 메시 작업으로 한 번
+잰 결과(이 변경을 담은 main f3af49fd, meshloom 커널 sha256 e5e240fe…, 같은 종류의 기계, 한 번에 작업 하나,
+2026-11-29; `studies/mesh3d_time_outside.py`, 출력은 `studies/mesh3d_time_outside_results.jsonl`):
+
+| 문서 | 경로 | 추정 사면체 | 추정 (s) | 만든 사면체 | 걸린 시간 (s) | 결과 |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `thin_gap`(시험 문서) | meshloom | 7,083 | 3.84 | — | 0.675 | 곧바로 거부("thin gap") |
+| 상자 안의 구(2 m 안에 r 0.5 m, h 0.1 m) | builder | 50,400 | 15.1 | 42,873 | 5.231 | 안 |
+| 배포된 카드 2 | builder | 25,200 | 8.55 | 23,427 | 3.332 | 안 |
+| G-2 상자 묶음, 시드 0–9, 0.25 mm | meshloom | 2,822–9,677 | 2.73–4.52 | 3,946–12,225 | 1.372–3.034 | 안(만든 수 / 추정 1.03–1.39) |
+| `slow_patch`(시험 문서) | meshloom | 2,782 | 2.72 | — | 116.627 | **넘음**: 사면체 612,598개에서 개수 거부로 끝남(한도 600,000) |
+
+압출 경로는 따로 대략적인 사면체당 0.4–0.6 ms를 둡니다(`EXTRUDE_SECONDS_PER_TETRAHEDRON`, 재지 않음).
 
 ## 만드는 것
 

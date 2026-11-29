@@ -84,7 +84,7 @@ The checks are in `tests/simcase/test_mesh3d_estimate_transition.py`; G-1 and G-
 At the default limit, card 1 with its oxide and via at 1.7 µm is now refused before meshing (estimate
 784,513). The builder shapes keep 6.3 Σ V_r / h_r³ and the extrude route its own count. The
 estimate is reported in
-`result.diagnostics` as `I-MESH-ESTIMATE` (info), with the meshing time bound
+`result.diagnostics` as `I-MESH-ESTIMATE` (info), with the estimated meshing time
 ([meshing time](#meshing-time)); above the limit, the document is refused with the estimate
 (`E-MESH-ESTIMATE`). A size on a boundary selection, the distance
 grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by name for
@@ -92,7 +92,7 @@ grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by 
 
 `simcase.estimate_mesh3d(document, component=None)` gives the estimate without meshing:
 a `Mesh3DEstimate` with `component`, `tetrahedra` (T rounded to an integer), `limit` (the
-`mesh.element_count_limit` in effect), `seconds` (the time bound, 2 s plus 0.26 ms per estimated
+`mesh.element_count_limit` in effect), `seconds` (the estimated time, 2 s plus 0.26 ms per estimated
 tetrahedron, [meshing time](#meshing-time)) and `diagnostics` (the same `I-MESH-ESTIMATE` that
 `build_mesh3d` adds). It runs exactly what `build_mesh3d` runs before meshloom, so every
 refusal that blocks meshing blocks the estimate too, in the same words:
@@ -109,7 +109,7 @@ tetrahedra (extrude route; the exact count is known after the footprint mesh)" (
 The limit refuses either before any mesh. When only the lower bound is known and it is under the
 limit, `build_thermal3d_mesh` checks the exact count after the footprint mesh and refuses before
 extruding, with `E-MESH-ESTIMATE` in the same words, so nothing over the limit is built. On this
-route the seconds are rough: the time per tetrahedron is the meshloom route's. Elsewhere `route` is
+route the seconds are rough: the route has its own time per tetrahedron (`EXTRUDE_SECONDS_PER_TETRAHEDRON`, not measured). Elsewhere `route` is
 `"meshloom"` or `"builder"` and `count` `"estimate"`.
 
 `simcase.geometry_engine3d.evaluate3d(model, component=None)` returns the complex alone,
@@ -126,21 +126,45 @@ component, and an omitted name with no or several `3d` components are refused by
 
 ### Meshing time
 
-The meshing time the engine and Studio state for the meshloom and builder routes is an upper
-estimate of the mesh step only, not of a whole run (a run also solves): 2 s plus 0.26 ms per estimated
-tetrahedron (`mesh3d_estimate.mesh_seconds`,
-`START_SECONDS` and `SECONDS_PER_TETRAHEDRON`). The 2 s covers starting the mesh job and reading its
-result. It is an estimate, not a guarantee, measured on one machine class (a cloud container with an
-Intel Xeon at 2.30 GHz, 4 vCPU, one thread per core): a slower or a loaded machine can take longer. On the
-recorded study (`studies/mesh3d_time_bound_study.py`, its results in
-`studies/mesh3d_time_bound_results.json`: Studio cards 1 and 2 from about 8,000 to 580,000
-estimated tetrahedra and the G-3 and G-4 documents above, each through Studio's own mesh job, three
-repeats; main ddaf0df9, 2026-11-29) the bound was at least the slowest repeat in every case and
-1.34–2.66 times it (median 2.34). The tightest case, at 1.34, was G-3 with SiO2 and via at 3.4 µm (36.9
-s against 27.5 s), so the bound is not a promise; the targets of at most 3 and a median of at most 2.5 were chosen from that data after
-measuring. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times the measured time. Studio
-rounds the bound up in its words (*up to about 18 s*). The extrude route keeps its rough 0.4–0.6 ms
-per tetrahedron (not measured).
+The time the engine and Studio state for the mesh step on the meshloom and builder routes is an
+estimate from the element count, not a bound and not a whole run's time (a run also solves): 2 s plus
+0.26 ms per estimated tetrahedron (`mesh3d_estimate.mesh_seconds`, `START_SECONDS` and
+`SECONDS_PER_TETRAHEDRON`). The 2 s covers starting the mesh job and reading its result. The messages
+name no constant: *meshing takes about N s (estimated from the element count; a document whose count is
+under-estimated, or a slower machine, can take longer)*. Studio and the geometry lab page say it in one
+formatter, rounded up and never shown below the estimate: whole seconds under 60 s, whole minutes
+from 60 s, so from a minute on the words can be up to twice the estimate (60.1 s reads *about 2 min*).
+
+**Measured.** On one machine class (a cloud container with an Intel Xeon at 2.30 GHz, 4 vCPU, one thread
+per core), the recorded study (`studies/mesh3d_time_bound_study.py`, its results in
+`studies/mesh3d_time_bound_results.json`: Studio cards 1 and 2 from about 8,000 to 580,000 estimated
+tetrahedra and the G-3 and G-4 documents above, each through Studio's own mesh job, three repeats; main
+ddaf0df9, 2026-11-29) found no run above the estimate: it was 1.34–2.66 times the slowest repeat
+(median 2.34). The targets of at most 3 and a median of at most 2.5 were chosen from that data after
+measuring. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times the measured time.
+
+**Where it does not hold.** The estimate rests on the count, so it is low wherever the count is low.
+The tightest case of the study, G-3 with SiO2 and via at 3.4 µm (36.9 s against 27.5 s, a margin of
+1.34), had built / estimate 1.06; at the highest built / estimate recorded for a document (1.40, G-2)
+that margin falls to about 1.0, and inside the band the count tests accept (up to 1.5 for G-3 and G-4,
+2.0 for G-1 and G-2) it goes below 1. A slower or loaded machine takes longer too. A document whose
+parts meet over a patch too thin for the count to see (the repository's `slow_patch` test document:
+estimated about 3 s) meshes for minutes; Cancel stops it. Thin gaps with no facet joining them are
+refused at once with meshloom's "thin gap" message. Measured once through Studio's mesh job, outside
+the study (main f3af49fd with this change, meshloom kernel sha256 e5e240fe…, the same machine class,
+one job at a time, 2026-11-29; `studies/mesh3d_time_outside.py`, its output in
+`studies/mesh3d_time_outside_results.jsonl`):
+
+| Document | Route | Estimated tetrahedra | Estimate (s) | Built tetrahedra | Wall (s) | Outcome |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `thin_gap` (test document) | meshloom | 7,083 | 3.84 | — | 0.675 | refused at once ("thin gap") |
+| sphere in a box (r 0.5 m in 2 m, h 0.1 m) | builder | 50,400 | 15.1 | 42,873 | 5.231 | inside |
+| card 2 as shipped | builder | 25,200 | 8.55 | 23,427 | 3.332 | inside |
+| G-2 box sets, seeds 0–9 at 0.25 mm | meshloom | 2,822–9,677 | 2.73–4.52 | 3,946–12,225 | 1.372–3.034 | inside (built / estimate 1.03–1.39) |
+| `slow_patch` (test document) | meshloom | 2,782 | 2.72 | — | 116.627 | **exceeds**: ends in the count refusal at 612,598 tetrahedra (limit 600,000) |
+
+The extrude route keeps its own rough 0.4–0.6 ms per tetrahedron (`EXTRUDE_SECONDS_PER_TETRAHEDRON`,
+not measured).
 
 ## What it builds
 

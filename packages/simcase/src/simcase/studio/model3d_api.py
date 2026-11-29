@@ -397,7 +397,7 @@ def _estimate_advice(doc: dict, comp) -> dict:
     and (V3, X4) ``suggested_minute``: the smallest such size whose estimated time is at most
     ``MINUTE_SECONDS`` (45 s, so it reads "under a minute") and within the limit, each with its estimate (``suggested_tetrahedra``/``suggested_seconds``,
     ``minute_tetrahedra``/``minute_seconds``). ``simcase.estimate_mesh3d`` is called, not changed; its
-    seconds are the engine's time bound (2 s plus 0.26 ms per estimated tetrahedron), not a measured time. The sizes are None
+    seconds are the engine's time estimate (2 s plus 0.26 ms per estimated tetrahedron), not a measured time. The sizes are None
     when no single size is accepted (feature sizes, say); Studio's guard keeps a size at most the domain
     diagonal / 4."""
     import copy
