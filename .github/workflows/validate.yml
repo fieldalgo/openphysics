@@ -580,6 +580,26 @@ jobs:
           assert "test_g3_card1_oxide_and_via_at_1_7_um" in names, names
           print(suite.get("tests"), "tests;", len(g1), "G-1 cases,", len(g2), "G-2 seeds and G-3 at 1.7 um ran")
           PY
+      # A1' of the count refusal (geometry_engine3d.md, Use): card 1 with the oxide and via controlled to
+      # 3.4 um and mesh.element_count_limit 138,000, estimated at 134,278 and built with 142,246
+      # tetrahedra, is refused after meshing (about 30 s locally, 2026-11-29), which pull requests skip.
+      - name: Run the count refusal A1, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_count_limit.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_count_limit.py -k a1 --junitxml="$RUNNER_TEMP/g3d-out/count-limit.xml"
+          python - "$RUNNER_TEMP/g3d-out/count-limit.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = {c.get("name") for c in suite.iter("testcase")}
+          assert "test_a1_the_oxide_controlled_card_at_3_4_um_over_its_limit_is_refused_after_meshing" in names, sorted(names)
+          assert len(names) == 1, sorted(names)
+          print(suite.get("tests"), "tests; A1 ran")
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
