@@ -101,16 +101,26 @@ class _Prism:
     feature_index: int
     feature_id: str
     prefix: str                     # provenance prefix: the box id, or "<id>.<layer>"
-    kind: str                       # "box", "slab" or "extrude"
+    kind: str                       # "box", "slab", "extrude" or "footprint" (a footprint layer's feature)
     region: str
     material: object                # a name, or None for void
     mesh_size: int | None
     bounds: tuple                   # (x0, x1, y0, y1, z0, z1) in pm, as written (an extrude: its profile's box)
     profile: object = None          # an extrude's profile: (type, data without "type", part names edge by edge)
+    side_prefix: str | None = None  # a footprint prism's sides: "<id>.<layer>.<footprint feature id>"
+
+    @property
+    def profiled(self) -> bool:
+        """The prism's footprint is a profile (an extrude, or a feature of a footprint layer)."""
+        return self.kind in ("extrude", "footprint")
 
     def part(self, name: str) -> str:
         if self.kind == "box":
             return f"{self.prefix}.{name}"
+        if self.kind == "footprint":
+            if name in ("z0", "z1"):
+                return f"{self.prefix}.{'bottom' if name == 'z0' else 'top'}"
+            return f"{self.side_prefix}.{name}"
         if self.kind == "extrude":
             if name in ("z0", "z1"):
                 return f"{self.prefix}.{'bottom' if name == 'z0' else 'top'}"
@@ -139,15 +149,16 @@ def _prisms(comp: Component, *, lone_layers: bool, skip: tuple = ()) -> list[_Pr
                               tuple(d[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))))
         elif f.type == "layers":
             layers = f.data["layers"]
-            if any("footprint" in lay for lay in layers):
-                if lone_layers:
-                    _refuse(f"layers {f.name!r} has footprint layers; the meshloom route takes slab layers only "
-                            "(a lone layers feature takes the meshine.extrude route)", path)
-                _refuse(f"layers {f.name!r} has footprint layers; with other features a 3d component takes slab "
-                        "layers only, until a later slice", path)
+            if lone_layers and any("footprint" in lay for lay in layers):
+                _refuse(f"layers {f.name!r} has footprint layers; the meshloom route takes slab layers only "
+                        "(a lone layers feature takes the meshine.extrude route)", path)
             z = f.data["z0"]
             for lay in layers:
                 z1 = z + lay["thickness"]
+                if "footprint" in lay:
+                    out += _footprint_prisms(comp, i, f, lay, z, z1)
+                    z = z1
+                    continue
                 material = lay["material"]
                 region = lay.get("region") or (material if material is not None else f"{f.id}.{lay['name']}")
                 out.append(_Prism(i, f.id, f"{f.id}.{lay['name']}", "slab", region, material, f.mesh_size,
@@ -169,6 +180,57 @@ def _prisms(comp: Component, *, lone_layers: bool, skip: tuple = ()) -> list[_Pr
             from .geometry_builders3d import STAGED
             _refuse(f"{f.type} {f.name!r} {STAGED}", path)
     _check_regions(comp, out)
+    return out
+
+
+_FOOTPRINT_TAKEN = ("rect", "trapezoid", "polygon")
+
+
+def _footprint_prisms(comp: Component, i: int, f, lay: dict, z0: int, z1: int) -> list[_Prism]:
+    """A footprint layer as a later-wins stack of prisms over ``[z0, z1]`` (stage 5, slice 5b): one over
+    the domain's x-y extent for the footprint's background, then one per footprint feature in the
+    footprint's own order. Each takes the layer's ``map`` entry for its region, else the region's own
+    material (null: void), named by the explicit ``region``, else the material, as
+    ``geometry_document.layer_stack`` names extrude-route cells. Later-wins over the stack is the
+    footprint's own 2D later-wins arrangement, so the slab is the extruder's region x layer table.
+    Taken footprint features: rect, trapezoid and polygon; anything else is refused by name."""
+    path = _feature_path(comp, i)
+    name = lay["footprint"]
+    fp = comp.footprints[name]
+    if fp.finalize == "imprint":
+        _refuse(f'layers {f.name!r}: footprint {name!r} uses finalize "imprint"; beside other features a footprint '
+                'layer takes "later_wins" only', path)
+    for g in fp.features:
+        if g.type == "segment":
+            _refuse(f"layers {f.name!r}: footprint {name!r} has segment {g.name!r}; beside other features a "
+                    "footprint layer takes no segments yet", path)
+        if g.type not in _FOOTPRINT_TAKEN:
+            _refuse(f"layers {f.name!r}: footprint {name!r} has {g.type} {g.name!r}; beside other features a "
+                    "footprint layer takes rect, trapezoid and polygon features only", path)
+    mp = lay["map"] or {}
+    prefix = f"{f.id}.{lay['name']}"
+    dom = comp.domain
+
+    def cell(region_name, own):
+        material, region = mp.get(region_name, (own, None))
+        if material is None or material is _MISSING:
+            return prefix, None
+        return region or material, material
+
+    own_bg = fp.background.get("material")
+    region, material = cell("background", own_bg) if own_bg is not None else (prefix, None)
+    out = [_Prism(i, f.id, prefix, "slab", region, material, f.mesh_size,
+                  (dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"], z0, z1))]
+    for g in fp.features:
+        own = next((x.material for x in fp.features if x.region == g.region), None)
+        region, material = cell(g.region, own)
+        prof = dict(g.data)
+        pts, _ = _profile_points(g.type, prof)
+        parts = ["bottom", "right", "top", "left"] if g.type != "polygon" else list(prof["edges"])
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        out.append(_Prism(i, f.id, prefix, "footprint", region, material, f.mesh_size,
+                          (min(xs), max(xs), min(ys), max(ys), z0, z1), (g.type, prof, parts),
+                          side_prefix=f"{prefix}.{g.id}"))
     return out
 
 
@@ -200,7 +262,7 @@ def _check_regions(comp: Component, prisms: list[_Prism]) -> None:
     material_of["background"] = (bg, "background")
     name_of = {f.name: f for f in comp.features if f.type != "layers"}
     for p in prisms:
-        if p.kind == "slab":
+        if p.kind in ("slab", "footprint") and p.material is not None:
             path = _feature_path(comp, p.feature_index)
             if p.region == "background":
                 _refuse(f"{path}: layer {p.prefix!r} takes the region name 'background', which is reserved", path,
@@ -348,7 +410,7 @@ def display_complex3d(model: GeometryModel, component: str | None = None) -> Com
     return _evaluate(comp, through_meshloom=True)
 
 
-def _evaluate(comp: Component, *, through_meshloom: bool) -> Complex3D:
+def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool = False) -> Complex3D:
     if comp.dimension != "3d":
         raise GeometryError(f"component {comp.name!r}: the 3D engine takes 3d components; 2d and axisymmetric "
                             "ones go through simcase.geometry_engine")
@@ -367,7 +429,7 @@ def _evaluate(comp: Component, *, through_meshloom: bool) -> Complex3D:
         _refuse(f"layers {comp.features[0].name!r} is the component's only feature: a 3d component holding one "
                 "layers feature takes the meshine.extrude route (simcase.geometry_document.layer_stack)", path,
                 "E-CONTRACT")
-    prisms = _prisms(comp, lone_layers=lone)
+    prisms = _prisms(comp, lone_layers=lone and not lone_footprint)
     return _Builder(comp, prisms).run()
 
 
@@ -383,7 +445,7 @@ class _Builder:
     def _plan(self):
         from .geometry_engine import evaluate_component
         x0, x1, y0, y1 = self.dom[:4]
-        feats = [Feature(f"p{k}", f"p{k}", f"p{k}", p.profile[0], "m", None, p.profile[1]) if p.kind == "extrude"
+        feats = [Feature(f"p{k}", f"p{k}", f"p{k}", p.profile[0], "m", None, p.profile[1]) if p.profiled
                  else Feature(f"p{k}", f"p{k}", f"p{k}", "rect", "m", None,
                               {"x": p.bounds[0], "y": p.bounds[2], "w": p.bounds[1] - p.bounds[0],
                                "h": p.bounds[3] - p.bounds[2]}) for k, p in enumerate(self.P)]
@@ -402,8 +464,8 @@ class _Builder:
             k = int(fid[1:])
             if slab is None or self.active(k, slab):
                 p = self.P[k]
-                if p.kind == "extrude":
-                    table = _PROFILE_PARTS[p.profile[0]]
+                if p.profiled:
+                    table = _PROFILE_PARTS[p.profile[0]] if p.kind == "extrude" else None
                     side = part if table is None else table[part]
                 else:
                     side = _RECT_PART[part]
@@ -1079,13 +1141,13 @@ def _check_rounding(cx: Complex3D, comp: Component) -> None:
         lo, hi = dom[f"{axis}min"], dom[f"{axis}max"]
         named: dict = {lo: ("domain", f"domain.{axis}0", -1), hi: ("domain", f"domain.{axis}1", -1)}
         for p in cx.prisms:
-            if p.kind == "extrude" and a < 2:
+            if p.profiled and a < 2:
                 continue                    # an extrude's x and y values are its profile's vertices (below)
             for j, part in ((2 * a, f"{axis}0"), (2 * a + 1, f"{axis}1")):
                 v = p.bounds[j]
                 if lo <= v <= hi and v not in named:
                     named[v] = (p.feature_id, p.part(part), p.feature_index)
-        if a < 2 and any(p.kind == "extrude" for p in cx.prisms):
+        if a < 2 and any(p.profiled for p in cx.prisms):
             # every 2D vertex, derived ones included (intersections of sloped edges): by the smallest
             # name among the curves through a vertex with that coordinate
             names: dict = {}
@@ -1676,7 +1738,9 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
             return cx, comp, ho, info
         ho, info = builders.prepare(data, comp, opts)
         return None, comp, ho, info
-    cx = _evaluate(comp, through_meshloom=through_meshloom)
+    # the test-only hook also takes a lone stack of footprint layers through meshloom (slice 5b, E-L);
+    # display_complex3d keeps refusing it
+    cx = _evaluate(comp, through_meshloom=through_meshloom, lone_footprint=through_meshloom)
     if all(c.void for c in cx.cells):
         raise GeometryError(f"component {comp.name!r} has nothing to mesh: every cell is void (material null)",
                             path=f"geometry.components.{comp.name}")

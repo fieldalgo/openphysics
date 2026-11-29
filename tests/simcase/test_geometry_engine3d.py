@@ -404,17 +404,19 @@ REFUSALS = {
                        "zmin": 0, "zmax": 1, "material": "Cu"}], None, 1,
                 ["extrude 'pad' is not taken yet in a 3d component (an extruded circle is a cylinder); boxes, slab "
                  "layers, rect, trapezoid and polygon extrudes, cylinders and spheres are"]),
-    "footprint layers": ([BOX, {"name": "stack", "type": "layers", "z0": 0, "layers": [
+    "curved footprint layers": ([BOX, {"name": "stack", "type": "layers", "z0": 0, "layers": [
         {"name": "sub", "thickness": 1, "footprint": "plan"}]}], None, 1,
-        ["layers 'stack' has footprint layers; with other features a 3d component takes slab layers only, "
-         "until a later slice"]),
+        ["layers 'stack': footprint 'plan' has circle 'via'; beside other features a footprint layer takes rect, "
+         "trapezoid and polygon features only"]),
 }
 
 
 def _with_plan(d):
     d["geometry"]["components"]["plan"] = {"dimension": "2d", "length_unit": "mm", "depth": None,
                                            "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10},
-                                           "background": {"material": "FR4"}, "features": []}
+                                           "background": {"material": "FR4"},
+                                           "features": [{"name": "via", "type": "circle", "cx": 5, "cy": 5, "r": 1,
+                                                         "material": "Cu"}]}
     return d
 
 
