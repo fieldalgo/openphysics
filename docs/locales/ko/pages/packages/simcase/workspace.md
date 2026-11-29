@@ -570,7 +570,9 @@ inputs changed since this run*). 단면, 탐침, CSV는 서버의 실행이 필�
 **Compare.** 3D 모델이 보일 때 **Compare** 탭은 보관한 실행 둘을 나란히 놓습니다: **Run A**와 **Run B**(처음에는 가장
 새로운 둘; 실행이 하나면 *Compare needs two runs of this 3D model.*). 표는 각 실행의 값을 그 Results 페이지처럼(Tmax,
 Tmin, 고정 온도마다의 열률, 전체 열원, 수지 잔차), 그리고 메시(노드, 사면체, 경로, 요소 크기)를 보이고, 수마다
-옆에 **B − A**를 둡니다. 이 서버가 가진 실행의 Tmax와 Tmin은 실행 표와 같이 읽힙니다(*363.756 K at the SiO2 / Si (top) interface,
+옆에 **B − A**를 둡니다. Tmax, Tmin, 열률, 전체 열원은 반올림 안의 차(|B − A| ≤ 1e-12 × max(|A|, |B|))를 행의 단위로
+*0*으로 보입니다. 서로 다른 메시에서 합한 두 실행의 열원이 둘 다 4 W이면(3.9999999999999982 W와 3.9999999999999973 W)
+*−8.88178e-16 W*가 아니라 *4 W | 4 W | 0 W*로 읽힙니다. 수지 잔차는 B − A가 없고 제 자릿수를 지키며, 메시 개수는 정확히 다릅니다. 이 서버가 가진 실행의 Tmax와 Tmin은 실행 표와 같이 읽힙니다(*363.756 K at the SiO2 / Si (top) interface,
 (38.5, 163, 510) µm*, `/api/model3d/runs/{id}/extremes`에서). 파일에서 연 실행은 *in <영역>*으로 읽힙니다: 실행 기록에는 그 영역
 목록이 없습니다. 표 아래 한 줄이 열률의 부호를 읽어 줍니다: *Heat rates keep the run
 table's sign: positive into the model, negative out of it. B − A is run B minus run A, so −31.7515 W through z0 means more heat
