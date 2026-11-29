@@ -129,8 +129,10 @@ and probes. The tetrahedra and the solution never leave the server.
   table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver. Today the table
   holds `thermal.steady3d` only. A document whose one physics entry is of another kind is refused
   before anything starts, by the check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient3d documents yet; it takes thermal.steady3d.* A mesh-only document meshes with
-  the `thermal.steady3d` mesher, as before.
+  thermal.transient3d documents yet; it takes thermal.steady3d.* A `type` that is not a string is
+  shown as JSON (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in
+  quotes; this entry's type is 5. It takes thermal.steady3d.* A mesh-only document meshes with the
+  `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
   and kept for the component afterwards as **Mesh** keeps it. `solve`: `simcase.solve_thermal3d` on
