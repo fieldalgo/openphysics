@@ -51,3 +51,38 @@ The free half of the heater starts at x = 5 mm. Its cut has outward normal **−
 | 2 s, after cooling | −0.003012 | +0.003027 | −0.003186 | +0.003187 |
 
 The 4,608-element model uses linear vertex temperatures and quadratic displacements. At switch-off, the unbalanced transverse moment is +0.000903 N·mm, 3.05% of the bond moment. The coarser 864-element example gives 8.08%. With 11,520 elements the cut and bond moments are +0.030242 and −0.029661 N·mm, a 1.96% imbalance. The cut force and bond force along x sum to +0.00237 N (0.45% of the bond shear). The independently evaluated cut and bond fields provide a check on mesh resolution. [Quadratic heater convergence](quadratic_elasticity3d.md)
+
+## Check changes across meshes
+
+Pass solutions of the same problem on successively finer meshes to `check_section_mesh_convergence_3d`. Use the same material and loading, displacement order, region, geometry and time integration. Tetrahedron counts must increase. Check that refinement actually resolves the cut and that its area and centroid represent the same physical section.
+
+```python
+from galerkin.section_convergence3d import check_section_mesh_convergence_3d
+
+# Three solved thermal histories, from coarse to fine, all storing input step 64.
+report = check_section_mesh_convergence_3d(
+    [coarse, medium, fine], sample_index=64,
+    position=(.005, .004, .0015), outward_normal=(-1., 0., 0.), regions="heater",
+    relative_tolerance=.02, force_tolerance=1e-3, moment_tolerance=1e-7,
+)
+bend = report.loads["bending_moment_y"]
+print(report.time, report.element_counts, bend.values, bend.unit)
+print(bend.absolute_changes, bend.relative_changes, bend.last_two_within_tolerance)
+```
+
+The same function accepts static results and individual thermoelastic snapshots with `sample_index` omitted. With full thermal or mechanical histories it checks that the stored index denotes the same physical time on every mesh. Individual snapshots require the caller to select corresponding times. `report.sections` retains each cut's area, centroid and resultant.
+
+Read signed Cartesian components using `force_x`, `tangential_force_z`, `moment_z` or `bending_moment_y`; each vector supports x, y and z. The scalar names are `normal_force` and `torsional_moment`. Adjacent values give an absolute change in N or N·m and a fractional change relative to the magnitude of the finer value. A zero finer value gives `None` for the fraction. For a force or moment tolerance in SI, each pair passes when its absolute change is at most the absolute tolerance plus the relative tolerance times the magnitude of the finer value. With only a relative tolerance, the absolute allowance is zero. With no applicable tolerance, the trend reports measurements only. The last-two flag requires two consecutive comparisons and is `None` for fewer than three meshes.
+
+Run the three-mesh heater example from the repository root:
+
+```sh
+python examples/galerkin/section_load_convergence_3d.py
+```
+
+| Time | Cut bending moment, 864 → 4,608 → 11,520 tetrahedra (N·mm) | Adjacent changes | Finest free-body imbalance |
+|---|---|---|---|
+| Switch-off, 1 s | +0.03151633 → +0.03048039 → +0.03024171 | 3.3987% → 0.7893% | 1.9583% |
+| After cooling, 2 s | −0.00317428 → −0.00318564 → −0.00323320 | 0.3565% → 1.4711% | 0.0713% |
+
+The example uses 2% relative tolerance plus 0.0001 N·mm for moments. Only the final switch-off pair meets that criterion. Both cooling pairs meet it. Free-body imbalance compares the cut and joint loads within one mesh using `abs(cut + joint) / abs(joint)`. These diagnostics measure sensitivity to spatial resolution and load balance. Estimating the remaining error also requires a reference or further refinement. [Interpreting convergence](../../validation/convergence.md)

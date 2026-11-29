@@ -76,6 +76,13 @@ class Elasticity3DResult(ResultSurface):
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
                               "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
 
+    @property
+    def displacement_order(self):
+        """Polynomial order of the solved displacement field, when its solid mesh is available."""
+        if self._section_field is None:
+            return None
+        return 1 if self._section_field.space.basis is None else 2
+
     def section_resultant(self, *, position, outward_normal, moment_origin=None, regions=None):
         """Integrate stress on the plane through position (m), oriented out of the negative side.
 
