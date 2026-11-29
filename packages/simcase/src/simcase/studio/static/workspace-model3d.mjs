@@ -757,6 +757,15 @@ export const noNeedText=i=>`No need to run: Run ${i+1} already has these results
  * What Run's reason says when the document equals kept run i: "Run N is up to date with these inputs."
  * when it is the run just finished here (fresh: its index, cleared by any edit), else noNeedText.
  */
+/** Z1 across tabs: the server keeps the newest 10 done runs, so a run another tab pushed out answers 404 in these words. */
+export const RUN_GONE='no such 3D heat run';
+export const runGoneText=n=>`Run ${n} is no longer on the server (the server keeps the newest 10 runs); recompute it to cut, probe or export.`;
+/** The record ids after an answer for record i's run id: a 404 for that id marks the record not live (its
+ * actions would 404; it offers Recompute). {live, gone}: live a new array when gone, else the same one. */
+export function afterRunAnswer(live,i,id,error){
+ if(!id||live[i]!==id||error?.message!==RUN_GONE)return {live,gone:false};
+ const next=live.slice();next[i]=null;return {live:next,gone:true};
+}
 export const keptRunText=(i,fresh)=>i===fresh?`Run ${i+1} is up to date with these inputs.`:noNeedText(i);
 /** Q1: the dock heading of the 3D model, as the multiphysics model words it: the default before any run;
  * "Run N · solved from the current model" when kept run N holds the document; else the latest run,
