@@ -58,7 +58,7 @@ and makes selections from picked faces: see [3D models](workspace.md#3d-models-e
   removed part.
 - Refusals are the engine's own words; a feature the stage 5 engine does not take
   yet is named (`E-3D-COMBINATION`, for example `cylinder 'pin' is not taken yet in
-  a 3d component; boxes and slab layers are`).
+  a 3d component; boxes, slab layers and rect, trapezoid and polygon extrudes are, …`).
 
 The 3D view draws no mesh edges: it shows the exact geometry. The mesh is drawn
 in its own view under **Mesh**.

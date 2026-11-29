@@ -439,7 +439,7 @@ xmax.*).
 **Every edit is checked.** The whole document goes to `POST /api/model3d/check`
 ([3D view](studio_3d.md#what-it-sends-and-answers)). A refusal is shown in Messages with the engine's
 words as written and its code and path under **Details** (for example *sphere 'ball' is not taken yet
-in a 3d component; boxes and slab layers are* · `E-3D-COMBINATION` at
+in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrudes are, …* · `E-3D-COMBINATION` at
 `geometry.components.c.features[2]`); Studio adds no words of its own to them. The tree marks the
 feature it names (the later one), the view keeps the last shape that could be formed, greyed and
 labelled *Last shape that could be formed*, and Mesh says *Fix 1 problem in Messages to mesh*.

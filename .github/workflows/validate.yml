@@ -475,9 +475,10 @@ jobs:
     # the tests gate there. It also runs the cavity studies P4 and P5 of
     # tests/simcase/test_geometry_cavity3d.py (about 4 min locally, 2026-11-27), which pull
     # requests skip, and the thin-layer estimate checks G-1 and G-2 of
-    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min), and the transient 3D heat checks TH3
+    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min), the count refusal A1 of
+    # tests/simcase/test_mesh3d_count_limit.py (about 4 min), and the transient 3D heat checks TH3
     # and TH3t of tests/simcase/test_thermal_transient3d_main.py (seconds). It installs the abi3 wheel
-    # meshloom-v26-wheel builds.
+    # meshloom-v26-wheel builds. The whole job takes about 36 to 42 min (2026-11-29), hence 60.
     needs: meshloom-v26-wheel
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
