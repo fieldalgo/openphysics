@@ -341,11 +341,11 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 `y0`·`y1`이 됩니다. 그래서 압출한 사각형이 상자처럼 읽히고, 옆면이 뚜껑 `bottom`·`top`과 이름을 나누지
 않습니다. 지금 3D `extrude` 소비자가 없으므로 바뀌는 기존 문서는 없습니다.
 
-**뚜껑처럼 이름 붙인 다각형 변(2026-11-29).** 같은 까닭으로, 다각형이 압출의 프로파일이거나 `layers` 피처가
-쓰는 발자국의 피처이면 `polygon`의 변 이름은 `bottom`이나 `top`일 수 없습니다. 읽을 때 거부합니다(변에서
-`E-VALUE-FORM`). 예: "extrude 'p': profile edge 2 is named 'top', which is this extrude's cap name; choose
-another name". `z0`나 `z1`라는 변은 자기 옆면을 가리킵니다(`p.z0`). 압출이나 발자국 밖의 2D 다각형은 어떤 변
-이름이든 유지합니다. 변 이름은 사용자 자신의 이름표이며 방향과 맞는지 검사하지 않으므로, y를 향한 옆면의 변을
+**뚜껑처럼 이름 붙인 다각형 변(2026-11-29).** 같은 까닭으로, 다각형이 압출의 프로파일이면 `polygon`의 변
+이름은 `bottom`이나 `top`일 수 없습니다. 읽을 때 거부합니다(변에서 `E-VALUE-FORM`). 예: "extrude 'p': profile edge
+2 is named 'top', which is this extrude's cap name; choose another name". `z0`나 `z1`라는 변은 자기 옆면을 가리킵니다
+(`p.z0`). 발자국의 다각형은 2D 다각형처럼 어떤 변 이름이든 유지합니다. 그 옆면은 층의 뚜껑보다 한 단계 더 깊게
+이름 붙으므로(뚜껑 `stack.sub.top` 곁의 `stack.sub.pad.top`) 나누는 이름이 없습니다. 변 이름은 사용자 자신의 이름표이며 방향과 맞는지 검사하지 않으므로, y를 향한 옆면의 변을
 `x0`라 하면 `p.x0`입니다.
 
 `layers` 규칙:
