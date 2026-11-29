@@ -23,7 +23,6 @@ message while the traceback goes to the server log.
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 import uuid
@@ -33,6 +32,9 @@ import numpy as np
 
 from simcase import Document, DocumentError, multiphysics, providers, reader, run as run_single
 from .bodies import USER_FACING, diagnostics as _diagnostics, unexpected
+# A summary's exact decimals (Decimal) as the numbers their text reads as, as the thermal routes
+# write them; default=str made 2.5 the string "2.5" in replies and session files.
+from .thermal_api import json_value
 
 TEMPLATE = Path(__file__).parent / "static" / "multiphysics-template.json"
 
@@ -311,7 +313,7 @@ def _index_change(doc, res, temperature) -> list | None:
 
 
 def _physics_payload(type_name: str, res, doc) -> dict:
-    summary = json.loads(json.dumps(res.summary(), default=str))
+    summary = json_value(res.summary())
     if type_name not in ("thermal.steady2d", "em.modes2d"):    # a kind without Studio views: its summary
         return {"type": type_name, "summary": summary}
     if type_name == "thermal.steady2d":
@@ -343,7 +345,7 @@ def result_payload(result) -> dict:
 
 def single_payload(doc: Document, name: str, res) -> dict:
     """A one-physics document's result in the layout of a multiphysics reply."""
-    summary = json.loads(json.dumps(res.summary(), default=str))
+    summary = json_value(res.summary())
     return {"result": summary.get("result_format") or summary.get("field_layout"), "name": doc.si.get("name"),
             "solve_order": [[name]], "couplings": {}, "loops": [], "timing": {},
             "diagnostics": [d.as_dict() for d in doc.diagnostics], "mesh": _mesh(res),
