@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 from decimal import ROUND_HALF_UP, Decimal
 import logging
+import math
 import sys
 import threading
 import uuid
@@ -690,7 +691,20 @@ def _run_job(job_id: str, doc: Document):
                                  error=f"{type(exc).__name__}: {exc}" if isinstance(exc, USER_FACING) else UNEXPECTED)
             diagnostic = getattr(exc, "diagnostics", getattr(exc.__cause__, "diagnostics", None))
             if diagnostic is not None:
-                _jobs[job_id]["open_boundary"] = diagnostic
+                _jobs[job_id]["open_boundary"] = _finite_tree(diagnostic)
+
+
+def _finite_tree(value):
+    """A copy of a JSON-like tree with each non-finite number as null, as the runner writes them: a
+    failed search's candidate record may hold a NaN residual or fraction (physics_pml_modes keeps
+    it, and names the reason), which a JSON reply refuses, so every status poll of the job failed."""
+    if isinstance(value, dict):
+        return {key: _finite_tree(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite_tree(item) for item in value]
+    if isinstance(value, (float, np.floating)):
+        return float(value) if math.isfinite(value) else None
+    return value
 
 
 def _common_payload(res, summary: dict) -> dict:
