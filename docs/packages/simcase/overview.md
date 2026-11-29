@@ -702,7 +702,7 @@ Used by the page, usable by anything else.
 | GET | `/api/quantities` | every registry quantity a document writes, with its canonical unit and its unit menu (from `simcase.quantities`), and the length units |
 | GET | `/api/providers` | the installed physics providers (`simcase.providers.providers()`): name, version, distribution, protocol, status, error and kind names |
 | GET | `/api/materials` | physmat built-ins under their exact `physmat:` names: valid vacuum wavelengths (m), source |
-| POST | `/api/materials/preview` | n, k of a `physmat:` material over a vacuum wavelength interval in m, at `point_count` wavelengths (2 to 10,000; default 100; others 422) |
+| POST | `/api/materials/preview` | n, k of a `physmat:` material over a vacuum wavelength interval in m, at `point_count` wavelengths (2 to 10,000; default 100; others 422). Its numbers are read from the body's text: NaN or Infinity is 422 *not readable JSON*, and a number longer than 64 characters or with a power of ten outside -300 to 300 is 422 *out of range*, as on the 3D routes |
 | POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` or `{ok: false, error, diagnostics}`; `doc` is the document as sent, every number with its written digits |
 | POST | `/api/mesh` | `{doc}` -> `node_coordinates` (m) with `field_units`, `display`, triangles, regions, boundary edges, stats, `diagnostics` |
 | POST | `/api/run` | `{doc}` -> `{job}`; runs in a background thread |
