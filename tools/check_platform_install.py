@@ -265,7 +265,7 @@ def main():
             ROOT / "tests/simcase/test_steady_boundary_platform.py":
                 tests / "test_steady_boundary_platform.py",
             # the Studio 3D mesh job: a spawn child that Cancel terminates, and its temporary
-            # directory removed, on every platform (W8 itself runs on Linux in validate.yml);
+            # directory removed, on every platform (W8 itself runs on Linux in main-only.yml);
             # driven without HTTP, since the Studio pins have no httpx for TestClient
             ROOT / "tests/simcase/test_studio_mesh3d_process.py": tests / "test_studio_mesh3d_process.py",
             # and the 3D heat run's mesh step: Cancel ends that child too (W8-run is Linux-only)

@@ -1,0 +1,43 @@
+name: Validate main-only
+
+# The main-only jobs (.github/workflows/main-only.yml: meshloom's V26 in full, the stage 5 geometry
+# checks in full and the Studio 3D mesh job's W8) for a branch, without the rest of validate.yml,
+# whose pull_request run covers the other jobs. Manual dispatch only:
+#   gh workflow run validate-main-only.yml --ref <branch>
+# The jobs are written only in main-only.yml, which validate.yml also calls; nothing here repeats them.
+#
+# Its gate job is named main-only-gate, never tests (the ruleset's required check), and this is a
+# separate workflow, so no check here can be taken for a validate.yml check: GitHub does not evaluate
+# workflow_dispatch checks for a pull request's required checks at all, and the called jobs show as
+# "dispatch-main-only / <job>". A green main-only-gate means only that the main-only jobs passed on
+# that SHA; it is evidence for main-only steps only together with a green pull_request run of
+# Validate packages on the same head SHA.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-main-only-${{ github.ref }}
+  queue: single
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  dispatch-main-only:
+    uses: ./.github/workflows/main-only.yml
+
+  main-only-gate:
+    # Fails unless the called workflow succeeded; its own gate job fails it when any main-only job
+    # failed, was cancelled or was skipped.
+    name: main-only-gate
+    needs: dispatch-main-only
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the main-only jobs to succeed
+        env:
+          RESULT: ${{ needs.dispatch-main-only.result }}
+        run: test "$RESULT" = success
