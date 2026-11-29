@@ -291,6 +291,101 @@ def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end="."):
     return chosen
 
 
+def source_keys(comp, route, regions, cx, source, path) -> dict:
+    """``{key: region names}`` of a ``heat_source_density`` dict, by the contract's region-string
+    order: a named region selection, then a region name, then a feature id (the cells it owns).
+    ``regions`` are the meshed region names. Every key names whole regions. A key that is unknown,
+    ambiguous, empty, split or overlapping another is refused by name. An ambiguous key is reported
+    as boundary keys are (``_boundary_faces``): E-SELECTION-UNKNOWN at the key, the engine's words."""
+    from .geometry_document import GeometryError
+    out = {}
+    for key in source:
+        where = f"{path}.heat_source_density.{key}"
+        feature = next((f for f in comp.features if f.id == key), None)
+        selection = (comp.selections.get(key) or {}).get("region") if comp.selections else None
+        if route == "meshloom":
+            from .geometry_engine3d import _regions, _resolve_region
+            if selection is None and key not in _regions(cx, comp) and feature is None:
+                _unknown(key, regions, where)
+            try:
+                chosen = _resolve_region(cx, comp, key, where, ())
+            except GeometryError as exc:
+                _refuse(str(exc), where, "E-SELECTION-UNKNOWN")
+            cells = {i for i in chosen if not cx.cells[i].void}
+            if not cells:
+                _covered(key, where)
+            names = {cx.cells[i].region for i in cells}
+            for r in sorted(names):
+                left = sorted({c.feature for c in cx.cells if not c.void and c.region == r and c.index not in cells})
+                if left:
+                    _split(key, r, left[0], where, feature is not None and selection is None)
+            out[key] = frozenset(names)
+            continue
+        if key in regions:
+            out[key] = frozenset({key})
+        elif selection is not None:
+            _refuse(f"the {route} route takes a region name or a feature id here; a named selection needs "
+                    "the meshloom route", where, "E-SELECTION-UNKNOWN")
+        elif feature is not None:
+            if route == "extrude":
+                out[key] = frozenset(regions)
+                continue
+            shared = [g.id for g in comp.features if g is not feature and g.region == feature.region]
+            if shared:
+                _split(key, feature.region, shared[0], where, True)
+            if feature.region not in regions:
+                _covered(key, where)
+            out[key] = frozenset({feature.region})
+        else:
+            _unknown(key, regions, where)
+    keys = list(out)
+    for i, a in enumerate(keys):
+        for b in keys[i + 1:]:
+            if out[a] & out[b]:
+                where = f"{path}.heat_source_density.{b}"
+                _refuse(f"{a!r} and {b!r} select the same region {sorted(out[a] & out[b])[0]!r}; give each "
+                        "region one source", where, "E-SELECTION-UNKNOWN")
+    return out
+
+
+def _unknown(key, regions, where):
+    _refuse(f"no meshed region of that name; expected one of {plain(sorted(regions))}", where,
+            "E-SELECTION-UNKNOWN")
+
+
+def _covered(key, where):
+    _refuse(f"{key!r} selects no meshed cell: later features cover it, or it is void", where,
+            "E-SELECTION-UNKNOWN")
+
+
+def _split(key, region, other, where, is_feature):
+    who = f"feature {key!r} shares it with {other!r}" if is_feature else f"{other!r} holds the rest of it"
+    _refuse(f"{key!r} selects part of region {region!r} ({who}); a heat source key names whole regions",
+            where, "E-SELECTION-UNKNOWN")
+
+
+def source_route(doc, built) -> tuple:
+    """``(route, complex)`` of a built mesh, for ``source_keys``."""
+    if built is None:
+        return "extrude", None
+    if _builder_route(doc.component):
+        return "builder", None
+    if getattr(built.complex, "curved", False):
+        return "curved", built.complex
+    return "meshloom", built.complex
+
+
+def source_density(doc, mesh, built, source, path) -> dict:
+    """The solver's ``heat_source_density`` of a {key: Q} dict: {region: Q} over every mesh region,
+    built as before region keys (a region no key names gets 0)."""
+    route, cx = source_route(doc, built)
+    by_region = {}
+    for key, names in source_keys(doc.component, route, set(mesh.region_names), cx, source, path).items():
+        for r in names:
+            by_region[r] = source[key]
+    return {r: float(by_region.get(r, 0.0)) for r in mesh.region_names}
+
+
 def validate_thermal3d(doc) -> None:
     from physmat.units import Diagnostic
     if doc.si is None:
@@ -331,10 +426,7 @@ def validate_thermal3d(doc) -> None:
             _boundary_faces(plan, comp, key, where)
     source = p.get("heat_source_density")
     if isinstance(source, dict):
-        for region in source:
-            if region not in plan.regions:
-                _refuse(f"no meshed region of that name; expected one of {plain(sorted(plan.regions))}",
-                        f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+        source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
     for tag in sorted(plan.tags - set(prescribed)):
         where = f"{path}.prescribed_temperature.{tag}"
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
@@ -551,7 +643,7 @@ def solver_inputs(doc, mesh, built):
     kappa = {r: float(materials[m]["thermal_conductivity"]) for r, m in plan_regions.items()}
     source = p.get("heat_source_density")
     if isinstance(source, dict):
-        source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
+        source = source_density(doc, mesh, built, source, f"physics.{name}")
     elif source is not None:
         source = float(source)
     fixed, by_key = prescribed_nodes(doc, mesh, built)
