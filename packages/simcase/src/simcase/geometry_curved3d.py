@@ -591,6 +591,13 @@ class CurvedFace:
     z: tuple | None = None
     tag: str | None = None
     sphere: int | None = None
+    cell_sides: tuple = (frozenset(), frozenset())     # the region cells on the minus and plus sides
+
+    @property
+    def sides(self):
+        """(minus, plus) as sets of ``CurvedComplex3D.cells`` indices (empty: outside the domain), the
+        interface of the prism complex's faces."""
+        return self.cell_sides
 
     @property
     def minus_region(self):
@@ -599,6 +606,20 @@ class CurvedFace:
     @property
     def plus_region(self):
         return None if self.plus is None or self.plus.void else self.plus.region
+
+
+@dataclass(frozen=True)
+class RegionCell:
+    """One region of a curved complex, as a cell (``CurvedComplex3D.cells``): the faces' ``sides`` name these."""
+
+    index: int
+    region: str
+    material: object
+    feature_index: int              # the region's first owner in feature order; -1 the background
+
+    @property
+    def void(self) -> bool:
+        return self.material is None
 
 
 @dataclass
@@ -614,10 +635,14 @@ class CurvedComplex3D:
     volumes: dict                   # region -> (a, b): a + b pi pm^3
     base: object = field(repr=False, default=None)
     analysis: object = field(repr=False, default=None)
+    cells: list = field(default_factory=list)          # RegionCell per region
     curved = True
 
     def region_names(self) -> list:
-        return sorted(r for r, (a, b) in self.volumes.items() if a + b > 0 and r in self._meshed)
+        """The non-void regions in feature order, the background last (as the prism complex orders them)."""
+        order = sorted((c for c in self.cells if not c.void),
+                       key=lambda c: (len(self.cells) + 1 if c.feature_index < 0 else c.feature_index, c.index))
+        return [c.region for c in order]
 
     def volume_of_region(self, region: str) -> tuple:
         """Exact (a, b) with the volume a + b pi pm^3."""
@@ -742,6 +767,17 @@ def _build_complex(A: _Analysis) -> CurvedComplex3D:
     cx = CurvedComplex3D(comp.name, dict(comp.domain), list(L), faces, _volumes(A), cx0, A)
     cx._meshed = {o.region for f in faces for o in (f.minus, f.plus) if o is not None and not o.void} | \
         {c.region for c in cx0.cells if not c.void}
+    owners: dict = {}
+    for o in [A.cell_owner[c.index] for c in cx0.cells] + [o for f in faces for o in (f.minus, f.plus) if o]:
+        first = owners.get(o.region)
+        if first is None or (o.index >= 0 and (first.index < 0 or o.index < first.index)):
+            owners[o.region] = o
+    cell_of = {}
+    for region, o in owners.items():
+        cell_of[region] = len(cx.cells)
+        cx.cells.append(RegionCell(len(cx.cells), region, o.material, o.index))
+    for f in faces:
+        f.cell_sides = tuple(frozenset({cell_of[o.region]}) if o is not None else frozenset() for o in (f.minus, f.plus))
     return cx
 
 
