@@ -7,15 +7,22 @@
 // (the run route's /record, decision of 2026-11-28: an optional key of version 1, so a file without
 // runs is byte for byte what it was). It is written compactly, keys in this order, and read back with
 // every check before anything is used. The 16 MiB session limit applies.
+// version 2 (T1, approved 2026-11-29): the document may be thermal.transient3d and runs may be
+// thermal-transient3d-run-v1 records. A model is written as version 2 only when its document or a
+// run is transient; otherwise as version 1, byte for byte. Version 1 holds steady documents and
+// records only. Studio before T1 refuses version 2 in its own words (newer than it reads).
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 export const MODEL3D_APPLICATION='model3d';
-export const MODEL3D_SESSION_VERSION=1;
+/** The newest model3d session version this Studio reads and writes. */
+export const MODEL3D_SESSION_VERSION=2;
 const MAX_BYTES=16*1024*1024;
 const KEYS=Object.freeze(['format','version','application','document','view','runs']);
 export const RUN_RECORD='thermal-steady3d-run-v1';
+export const TRANSIENT_RECORD='thermal-transient3d-run-v1';
+export const TRANSIENT_KIND='thermal.transient3d';
 export const MAX_RUNS=10;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fail=message=>{throw new Error(message);};
@@ -39,14 +46,25 @@ export function meshIsCurrent(view,check){return !!view&&!!check?.mesh?.ok&&chec
 /** Whether a run is of the current geometry: its document's geometry equals the model's, compared canonically. */
 export function runIsCurrent(record,doc){return !!record&&!!doc&&canonicalDigest(record.document?.geometry??null)===canonicalDigest(doc.geometry);}
 
+/** The type of the document's one physics entry, or null. */
+export function documentKind(document){
+ const physics=isObject(document)&&isObject(document.physics)?Object.values(document.physics).filter(isObject):[];
+ return physics.length===1&&typeof physics[0].type==='string'?physics[0].type:null;
+}
+/** The version a model is written as: 2 when its document or a run is transient, else 1. */
+export const sessionVersion=(document,runs=[])=>
+ documentKind(document)===TRANSIENT_KIND||runs.some(r=>isObject(r)&&r.result===TRANSIENT_RECORD)?2:1;
+const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD} or ${TRANSIENT_RECORD}`;
+
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
  * kept runs when there are any. */
 export function writeModel3dSession(document,view=null,runs=[]){
  checkDocument(document);
- const out={format:'openphysics-studio-session',version:MODEL3D_SESSION_VERSION,application:MODEL3D_APPLICATION,document};
+ const version=sessionVersion(document,runs);
+ const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document};
  if(view!==null&&view!==undefined){if(!isObject(view))fail('The model3d session has an invalid view.');out.view=view;}
  if(runs.length>MAX_RUNS)fail(`The 3D model keeps at most ${MAX_RUNS} runs.`);
- runs.forEach((r,i)=>{if(!isRecord(r))fail(`Run ${i+1} of the 3D model is not a ${RUN_RECORD} record.`);});
+ runs.forEach((r,i)=>{if(!isRecord(r,version))fail(`Run ${i+1} of the 3D model is not a ${recordWords(version)} record.`);});
  if(runs.length)out.runs=runs;
  const text=sessionJson(out),bytes=byteLength(text);
  if(bytes>MAX_BYTES)fail(`The 3D model is ${sizeText(bytes)}, over the 16 MiB session limit.`);
@@ -60,29 +78,35 @@ function checkDocument(document){
 }
 
 const HEX64=/^[0-9a-f]{64}$/;
-/** A thermal-steady3d-run-v1 record as the run route's /record answers it, with its surface map
- * when maps are kept, its counts otherwise. */
 // the mesh counts are written into the run page, so a record holds them as numbers only
 const isCount=n=>Number.isSafeInteger(n)&&n>=0;
-function isRecord(r){
- if(!isObject(r)||r.result!==RUN_RECORD||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
+const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i===0||v>f[i-1]));
+/** A run record as the run route's /record answers it, with its surface map when maps are kept, its
+ * counts otherwise: thermal-steady3d-run-v1, and in a version 2 session also
+ * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes). */
+export function isRecord(r,version=1){
+ const transient=version>=2&&isObject(r)&&r.result===TRANSIENT_RECORD;
+ if(!isObject(r)||(r.result!==RUN_RECORD&&!transient)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
- if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature'].every(k=>typeof r.surface[k]==='string');
- return r.maps==='not kept'&&isObject(r.counts);
+ if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
+ if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature'].every(k=>typeof r.surface[k]==='string')
+  &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
+ return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }
 
 /** A parsed model3d session file checked: {application, version, document, view, runs}. */
 export function readModel3dSession(doc){
  if(Number.isInteger(doc.version)&&doc.version>MODEL3D_SESSION_VERSION)
   fail(`This model3d session is version ${doc.version}, newer than this Studio reads (version ${MODEL3D_SESSION_VERSION}). Open it in a newer Studio.`);
- if(doc.version!==MODEL3D_SESSION_VERSION)fail('Unsupported model3d session version.');
+ if(doc.version!==1&&doc.version!==2)fail('Unsupported model3d session version.');
  const unknown=Object.keys(doc).find(k=>!KEYS.includes(k));if(unknown!==undefined)fail(`Unknown key ${JSON.stringify(unknown)} in the model3d session.`);
  checkDocument(doc.document);
  if(Object.hasOwn(doc,'view')&&!isObject(doc.view))fail('The model3d session has an invalid view.');
  const runs=doc.runs??[];
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
- runs.forEach((r,i)=>{if(!isRecord(r))fail(`Run ${i+1} of the model3d session is not a ${RUN_RECORD} record.`);});
+ if(doc.version===1&&documentKind(doc.document)===TRANSIENT_KIND)fail('A version 1 model3d session holds no thermal.transient3d document.');
+ runs.forEach((r,i)=>{if(!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
  return {application:MODEL3D_APPLICATION,version:doc.version,document:doc.document,view:doc.view??null,runs};
 }
