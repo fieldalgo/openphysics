@@ -635,3 +635,29 @@ def test_with_no_thermal_load_the_backstop_takes_an_exact_zero(case):
     assert m3.free_residual_ratio(result.solid, dict.fromkeys(zip(result.arrays()["prescribed_node_ids"].tolist(),
                                                                    result.arrays()["prescribed_components"].tolist()), 0.0),
                                   0.0) == 0.0
+# ----------------------------------------------------------------------------- the size bound
+
+def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(monkeypatch, no_solve):
+    import simcase.mechanics3d as m3
+    for route in ("extrude", "meshloom", "builder"):
+        data = _one_material(route)
+        built = build_thermal3d_mesh(copy.deepcopy(data))
+        n = int(getattr(built, "mesh", built).num_nodes)
+        monkeypatch.setattr(m3, "MAXIMUM_UNKNOWNS", 3 * n - 1)
+        words = (f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is {3 * n - 1:,}. "
+                 "Use a coarser mesh; the elastic solve's memory and time grow quickly with size and depend on shape "
+                 "(see Limitations).")
+        for code, path, message in (_refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False)),
+                                    _refusal(lambda: solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)),
+                                                                           built, verbose=False))):
+            assert (code, path) == ("E-MESH-ESTIMATE", "mesh.element_size"), route
+            assert message.endswith(words), message
+
+
+def test_the_size_bound_takes_a_mesh_at_its_limit(monkeypatch):
+    import simcase.mechanics3d as m3
+    data = _one_material("extrude")
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    monkeypatch.setattr(m3, "MAXIMUM_UNKNOWNS", 3 * int(built.num_nodes))
+    assert np.isfinite(run(Document.from_dict(copy.deepcopy(data)), verbose=False).displacement).all()
+
