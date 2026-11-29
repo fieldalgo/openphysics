@@ -62,8 +62,14 @@ MAX_DONE = 10
 MAX_FAILED = 8
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
-#: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21")
-_DECIMAL = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+#: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21"), ASCII digits only
+_DECIMAL = re.compile(r"[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?", re.ASCII)
+#: the bound on a number the cut, probe and cut-export routes read, checked on its text before any
+#: Fraction is built: every number within it is a finite float in metres (the largest length unit is 1 m)
+MAX_NUMBER_CHARS = 64
+MAX_POWER = 300
+OUT_OF_RANGE = (f": the number is out of range (at most {MAX_NUMBER_CHARS} characters, with a power of ten "
+                f"from -{MAX_POWER} to {MAX_POWER})")
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _GALERKIN = re.compile(r"each connected component of the mesh needs a Dirichlet node or positive convection; "
                        r"components \[([0-9, ]*)\] have neither")
@@ -133,6 +139,27 @@ def mesh_digest(mesh) -> str:
         h.update(np.ascontiguousarray(a).tobytes())
     h.update(json.dumps(list(mesh.region_names)).encode())
     return h.hexdigest()
+
+
+def bounded_number(text: str, what: str, words: str) -> None:
+    """Read ``text`` (a query value, or ``str`` of a number the JSON reader gave) as the cut, probe and
+    cut-export routes do: a decimal (``_DECIMAL``) or ``Refused`` (400) in ``words``; longer than
+    ``MAX_NUMBER_CHARS`` or with a power of ten (the written exponent plus the place of the leading
+    significant digit) outside +-``MAX_POWER``, ``Refused`` (400) "<what>: the number is out of range".
+    The length is checked first, so the exponent read is short and no Fraction is built for it."""
+    if len(text) > MAX_NUMBER_CHARS:
+        raise Refused(400, what + OUT_OF_RANGE)
+    found = _DECIMAL.fullmatch(text)
+    if found is None:
+        raise Refused(400, words)
+    whole, fraction, only, exponent = found.groups()
+    digits = (whole or "") + (fraction or only or "")
+    lead = len(digits) - len(digits.lstrip("0"))
+    if lead == len(digits):                                     # zero
+        return
+    power = len(whole or "") - 1 - lead + int(exponent or 0)
+    if not -MAX_POWER <= power <= MAX_POWER:
+        raise Refused(400, what + OUT_OF_RANGE)
 
 
 def read_document(doc: dict) -> None:
@@ -552,6 +579,10 @@ async def _body(request: Request, keys):
 def _number(value, what):
     if isinstance(value, bool) or not isinstance(value, (int, float)) and type(value).__name__ != "Decimal":
         raise RequestRefused(f"{what}: a number in the component's length unit")
+    try:
+        bounded_number(str(value), what, f"{what}: a number in the component's length unit")
+    except Refused as exc:
+        raise RequestRefused(exc.message) from exc
     return value
 
 
@@ -592,8 +623,9 @@ def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str 
         if name == "cut.csv":
             if axis not in ("x", "y", "z"):
                 raise Refused(400, "axis: the cut plane is x, y or z = const")
-            if not isinstance(at, str) or not _DECIMAL.fullmatch(at):     # written into the CSV header as given
+            if not isinstance(at, str):
                 raise Refused(400, "at: the cut plane's position, a number in the component's length unit")
+            bounded_number(at, "at", "at: the cut plane's position, a number in the component's length unit")
         body, media, filename = runs.export(run_id, name, axis, at)
     except Refused as exc:
         return _refusal(exc)
