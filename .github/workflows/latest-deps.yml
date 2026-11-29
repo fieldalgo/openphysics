@@ -16,11 +16,21 @@
 # resolved by pip, so they cannot drift here), the distribution builds, meshloom's
 # Cargo tests and notices (its crates are locked), and the slow convergence studies.
 #
+# Eight parts (matrix `part`): each installs the same way and runs its share of
+# the non-slow suite, split by tools/shards/openphysics_shard.py like validate.yml's
+# source parts; part 1 also runs the license check, the preflight groups and the
+# forced-kernel files. One job ran everything until 2026-11-26 (57 min of tests);
+# the boundary-panel tests merged that day more than tripled the non-slow suite
+# (201 min of non-slow tests in the sixteen source parts of Validate packages run
+# 46212623560), so the scheduled runs of 2026-11-27, -28 and -29 reached 10-19 % of
+# it and were cancelled by the 90-minute limit.
+#
 # Reporting (report job): a failed scheduled or manual run opens the issue
 # "Latest dependencies canary failed" or comments on it if it is already open,
 # with the run URL and the resolved versions of the key packages next to the pins;
 # a passing run closes that issue. A cancelled run (including one stopped by the
-# timeout, which GitHub reports as cancelled) is not reported.
+# timeout, which GitHub reports as cancelled) is not reported, so a run that keeps
+# hitting the limit is visible only in the Actions list.
 name: Latest dependencies
 
 on:
@@ -40,11 +50,17 @@ concurrency:
 
 jobs:
   canary:
-    name: install the newest dependencies and run the checks
+    name: install the newest dependencies and run the checks (${{ matrix.part }}/8)
     runs-on: ubuntu-24.04
-    # The pinned Linux job takes 23-45 min with the slow studies; this one skips
-    # them and adds two forced-kernel passes. The limit only stops hung runs.
-    timeout-minutes: 90
+    # Eight parts of about 10-32 min of tests each by the table's assignment (from
+    # Validate's sixteen-part times; runner speed varies up to about 1.7x between
+    # jobs), plus about 7 min of install and, in part 1, about 5 min of checks.
+    # 60 min, like validate.yml's source parts; the limit only stops hung parts.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     permissions:
       contents: read
     env:
@@ -135,12 +151,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       # From here each check runs independently once the install succeeded, so one
       # failure (typically a new distribution missing from the license inventory)
-      # does not hide the others.
+      # does not hide the others. Every part installs and records its versions; the
+      # license check, the preflight groups and the forced-kernel files run in part 1.
       - name: Verify the optional array libraries import
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python -c "import array_api_compat, jax, torch; print(jax.__version__, torch.__version__)"
       - name: Check installed licenses against the reviewed inventory
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: python tools/check_licenses.py --report .validation/licenses-latest-deps.json
       - name: Record CPU model and BLAS kernel
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -149,7 +166,7 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
       - name: Check steady boundary contract
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: |
           python -m pytest -q -ra --showlocals --junitxml=.validation/steady-boundary-preflight.xml \
             tests/simcase/test_thermal.py \
@@ -161,7 +178,7 @@ jobs:
             tests/simcase/test_steady_boundary_platform.py \
             tests/simcase/test_studio_steady_boundary.py
       - name: Check transient document acceptance
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: |
           python tools/diagnose_transient_conditioning.py --report .validation/transient-conditioning.json
           python -m pytest -q -ra --showlocals --junitxml=.validation/transient-preflight.xml \
@@ -173,7 +190,7 @@ jobs:
             tests/simcase/test_transient_headless_windows.py \
             tests/simcase/test_studio_transient.py
       - name: Check steady thermal Studio
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: |
           python -m pytest -q -ra --junitxml=.validation/studio-thermal-preflight.xml \
             tests/simcase/test_studio_steady_thermal_http.py \
@@ -182,28 +199,33 @@ jobs:
             tests/simcase/test_studio_rectangle_invariants.py \
             tests/simcase/test_studio_region_http.py
       - name: Check transient thermomechanical contract and separated convergence
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: |
           python -m pytest -q --capture=tee-sys -o junit_logging=all --junitxml=.validation/transient-thermomechanical.xml \
             tests/galerkin/test_transient_thermal_mechanical.py \
             tests/galerkin/test_transient_thermal_mechanical_physics.py
       - name: Check transient thermal Studio
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         run: |
           python -m pytest -q -ra -o junit_logging=all -o junit_log_passing_tests=true --junitxml=.validation/studio-transient-preflight.xml \
             tests/simcase/test_studio_transient_server_http.py \
             tests/simcase/test_studio_transient_thermal_acceptance.py \
             tests/simcase/test_studio_transient_lifecycle.py \
             tests/simcase/test_studio_region_acceptance.py
-      - name: Run the non-slow Python tests with RII and the reference-tool comparisons
+      # Part k of 8 of the files that hold non-slow tests, balanced by the per-file
+      # times in tools/shards/durations.json (which include the slow tests, so the
+      # parts are less even than validate.yml's); together the parts run every
+      # collected non-slow test once.
+      - name: Run part ${{ matrix.part }} of 8 of the non-slow Python tests with RII and the reference-tool comparisons
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
-        run: python -m pytest -q -ra -m "not slow" --junitxml=.validation/source-tests.xml
+          PYTHONPATH: ${{ github.workspace }}/tools/shards
+        run: python -m pytest -q -ra -m "not slow" -p openphysics_shard --shard ${{ matrix.part }}/8 --junitxml=.validation/source-tests-${{ matrix.part }}.xml
       - name: Numerically sensitive tests under two forced OpenBLAS kernels
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
         env:
           # Same files as validate.yml's blas-kernels job. OPENBLAS_L2_SIZE works
           # around OpenMathLib/OpenBLAS#6021 on AVX-512 AMD runners (see #78 and
@@ -229,7 +251,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: latest-deps-results
+          name: latest-deps-results-${{ matrix.part }}-of-8
           path: .validation/
           include-hidden-files: true
           if-no-files-found: warn
@@ -238,7 +260,8 @@ jobs:
     name: open, update or close the canary issue
     needs: canary
     # Failure and success are reported; a cancelled run says nothing about the
-    # dependencies, so it leaves the issue as it is.
+    # dependencies, so it leaves the issue as it is. With the matrix, the result is
+    # failure when any part failed and success only when all eight passed.
     if: ${{ always() && (needs.canary.result == 'success' || needs.canary.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -247,10 +270,11 @@ jobs:
       issues: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        # Absent when the canary failed before recording the versions.
+        # Part 1's record (every part resolves from the same indexes within minutes);
+        # absent when it failed before recording the versions.
         continue-on-error: true
         with:
-          name: latest-deps-results
+          name: latest-deps-results-1-of-8
           path: results
       - name: Open or comment on the issue after a failure, close it after a pass
         env:
@@ -272,7 +296,7 @@ jobs:
               echo
               cat results/latest-deps-key.md
               echo
-              echo "The full \`pip freeze\`, the license report and the JUnit files are in the run's \`latest-deps-results\` artifact."
+              echo "The full \`pip freeze\` and the JUnit files are in the run's \`latest-deps-results-<part>-of-8\` artifacts, the license report in part 1's."
             else
               echo "The run produced no version record (it failed before or during the install); see the run log."
             fi
