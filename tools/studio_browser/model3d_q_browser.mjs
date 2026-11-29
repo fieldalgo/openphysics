@@ -254,6 +254,33 @@ try {
       numbers: {tetrahedra: off.tetrahedra, suggested_size: off.suggested_size, suggested_tetrahedra: off.suggested_tetrahedra, suggested_minute: off.suggested_minute, minute_seconds: off.minute_seconds}});
     await ctx.close();
   }
+  // Q10: card 2 at cx 0.8 (across x = 1 m): the shape refusal's Details start with the lead "Cylinder via in Component 1
+  // crosses the domain side x = 1 m." (the side in the main message's words); card 1 at Element size 2 µm: the mesh
+  // refusal's lead is "Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.". Neither
+  // lead holds an internal name (stack3d, the key c, E-…, geometry.components, domain.x1, features[, the formula), and
+  // each has a "For support" part holding the code and the engine's sentence: 2/2.
+  if (want('Q10')) {
+    const internal = lead => [/stack3d/, /\bc\b/, /E-[A-Z0-9-]+/, /geometry\.components/, /domain\.[xyz][01]/, /features\[/, /sum\(V/].filter(r => r.test(lead)).map(String);
+    const read = sel => (page) => page.evaluate(sel => { const d = document.querySelector(`${sel} > details`); if (d) d.open = true;
+      return {lead: d?.querySelector(':scope > p.m3-detail-lead')?.textContent ?? null, first: d?.children[1]?.className || null,
+        support: d?.querySelector(':scope > details.m3-support > summary')?.textContent ?? null,
+        supportText: d?.querySelector(':scope > details.m3-support')?.textContent ?? '', main: document.querySelector(`${sel} > p`)?.textContent ?? ''}; }, sel);
+    const a = await open(browser);
+    await card(a.page, 'via-slab-3d'); await a.page.click('#tree [data-m3-node="feature:0"]'); await setField(a.page, 'features[0].cx', '0.8');
+    await a.page.waitForSelector('[data-m3-refusal]:not([data-m3-mesh-refusal])', {timeout: 30000});
+    const shape = await read('[data-m3-refusal]:not([data-m3-mesh-refusal])')(a.page);
+    await a.ctx.close();
+    const b = await open(browser);
+    await card(b.page, 'layer-stack-3d'); await b.page.click('#tree [data-m3-node="mesh"]'); await setField(b.page, 'mesh.element_size', '2 um');
+    await b.page.waitForSelector('[data-m3-mesh-refusal]', {timeout: 30000});
+    const mesh = await read('[data-m3-mesh-refusal]')(b.page);
+    await b.ctx.close();
+    const rows = [shape.lead === 'Cylinder via in Component 1 crosses the domain side x = 1 m.' && shape.main.includes('crosses the domain side x = 1 m')
+        && !internal(shape.lead).length && shape.support === 'For support' && shape.supportText.includes('E-3D-COMBINATION') && shape.supportText.includes("cylinder 'via' crosses the side domain.x1"),
+      mesh.lead === 'Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.' && !internal(mesh.lead).length
+        && mesh.support === 'For support' && mesh.supportText.includes('E-MESH-ESTIMATE') && mesh.supportText.includes('sum(V/')];
+    record('Q10', rows.every(Boolean) && !a.seen.pageErrors.length && !b.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shape, mesh});
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
