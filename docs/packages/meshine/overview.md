@@ -105,7 +105,10 @@ interior nodes only where no incident triangle gets worse.
 
 Points are inserted in batches with a separation filter and the point set is
 re-triangulated each round, so the refinement code stays about 430 lines. A
-10k-triangle rib cross-section takes about a second.
+10k-triangle rib cross-section takes about a second. Whether a segment is in the
+triangulation and which triangles touch across an edge are read from Qhull's own
+adjacency, and the last round, where nothing is bad, gives the final triangles
+without triangulating again.
 
 The separation filter considers larger circumradii first. The default
 `generate(..., candidate_order="legacy")` preserves the existing NumPy quicksort
