@@ -496,6 +496,8 @@ checkbox per region; an unchecked region is hidden in the geometry, mesh and res
 face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden.
 While a region is hidden the control reads *Regions (1 hidden)* and a line above the view says so: *Hidden: Si (top).
 Faces shown where it was are interior.*
+The picked face's names and its **Use for** row (with **Temperature (K)** and **Apply**) sit under the
+face's name, above the Faces list, so they are in sight without scrolling past the list.
 The engine's names are unchanged. **Use for → New
 selection** with **Apply** writes `selections[<name>] = {"boundary": <name>}` with the first of the
 face's sorted names that selects that face alone (`POST /api/model3d/selection`). A face that no single
@@ -511,7 +513,9 @@ beside the select is labelled **Selection name** or **Boundary name**.
 
 **Heat transfer (3D).** Its page edits the document's `physics.heat` block (kind `thermal.steady3d`,
 [the kind](thermal_steady3d.md)): **Add fixed temperature** on a boundary name (1–2000 K, written
-`"300 K"`), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
+`"300 K"`; **Use picked face** fills the name from the face picked in the view, by the Use for rule, and
+says so: *Filled from the picked face 5: stack.top.top.*; with no face picked it is disabled with *Pick a
+face in the view first.*), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
 with its own page (the value, **Delete**). **Thermal conductivity** (*from Materials*) edits each
 material's `thermal_conductivity` (0.001–10000 W/(m K)). **Insulated** (*every other outer face*) is
 derived: it lists nothing to edit. A rejected value is a draft with the range sentence, as for the

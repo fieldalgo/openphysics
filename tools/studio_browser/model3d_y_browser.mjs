@@ -31,6 +31,11 @@
 //      temperatureColor at 0, .25, .5, .75 and 1 of their own ranges (one map); the line under the cut
 //      legend equals cutSpanText of the server's /cut answer ("Cut z = 505 µm spans … K; the colours stretch
 //      that range, so mesh-scale steps show."): 2/2. V8 (the cut's ends and saturation) is run as is.
+//  Y6  card 1: (a) after picking face 5 in the Faces list, with the page at the top, the Use for row sits
+//      under the face's name, above the Faces list, and ends within the first screen at 1440 × 900: 1/1;
+//      (b) on Heat transfer (3D), "Use picked face" is disabled with "Pick a face in the view first." before
+//      a pick, and after picking face 5 fills "stack.top.top" with "Filled from the picked face 5:
+//      stack.top.top."; 330 K and Add put "stack.top.top · 330 K" in the tree: 2/2.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -279,6 +284,33 @@ try {
       return {surface: stops(s.temperature_min.value, s.temperature_max.value), cut: stops(c.temperature_min.value, c.temperature_max.value), span: M.cutSpanText(c, 'z', 505, 'um')}; }, [rec.surface, cut]);
     const rows = [shown.surface === want.surface && shown.cut === want.cut, shown.span === want.span];
     record('Y4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shown, want});
+    await ctx.close();
+  }
+  if (want('Y6')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // (b) before any face is picked: the Heat transfer page's button is disabled and says why
+    await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+    const none = await page.evaluate(() => ({disabled: document.getElementById('m3-fixed-from-face')?.disabled ?? null, why: document.getElementById('m3-fixed-from-face-why')?.textContent ?? null}));
+    // (a) pick face 5: the Use for row sits under the face's name, above the Faces list, in the first screen
+    await page.click('#m3-faces li[data-face="5"]'); await page.waitForSelector('#m3-use');
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
+    const place = await page.evaluate(() => { const u = document.querySelector('.m3-use')?.getBoundingClientRect(), f = document.getElementById('m3-faces')?.getBoundingClientRect(),
+      t = document.querySelector('#m3-names > p')?.getBoundingClientRect();
+      return {use: u && [u.top, u.bottom], faces: f && f.top, title: t && t.bottom, inner: innerHeight, scrolled: scrollY}; });
+    // (b) Heat transfer: Use picked face fills the name and says so; Add writes it
+    await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+    await page.click('#m3-fixed-from-face');
+    const filled = await page.evaluate(() => ({name: document.querySelector('[data-m3-add-fixed] input[name=name]')?.value ?? null, line: document.getElementById('m3-fixed-from-face-why')?.textContent ?? null}));
+    await page.fill('[data-m3-add-fixed] input[name=value]', '330 K'); await page.click('[data-m3-add-fixed] button[type=submit]'); await checked(page);
+    const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:stack.top.top"] .m3-note')?.textContent ?? null);
+    const rows = [
+      !!place.use && place.use[0] > place.title - 1 && place.use[1] <= place.faces && place.use[1] <= place.inner && place.scrolled === 0,
+      none.disabled === true && none.why === 'Pick a face in the view first.' && filled.name === 'stack.top.top' && filled.line === 'Filled from the picked face 5: stack.top.top.',
+      added === 'stack.top.top · 330 K',
+    ];
+    record('Y6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, none, place, filled, added});
     await ctx.close();
   }
 } finally {

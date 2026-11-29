@@ -393,7 +393,7 @@ nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (th
 확대·축소, F는 맞춤, 1–6은 축 방향 보기, 0은 등각). 보기에서 고르거나 **Faces** 목록에서 고른(Tab, Enter) 면은 그
 이름들을 보입니다. 이름마다 *only this face* 또는 *also face 3*을 붙이고(검사의 면에서), *Any of these names selects this face.*
 줄을 둡니다. 안쪽 면은 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.*를 덧붙입니다(x나
-y를 가로지르는 면은 +x나 +y 쪽 영역). 보기 도구 막대의
+y를 가로지르는 면은 +x나 +y 쪽 영역). 고른 면의 이름과 그 **Use for** 줄(**Temperature (K)**, **Apply**)은 면 이름 바로 아래, Faces 목록 위에 있어 목록을 지나 스크롤하지 않아도 보입니다. 보기 도구 막대의
 **Regions**에는 영역마다 확인란이 있습니다. 해제한 영역은 형상, 메시, 결과 보기에서 숨겨지므로 안쪽 면을 고를 수 있습니다:
 +z 보기에서 `via.z1`은 그 위의 영역 *Si (top)*을 숨기면 골라집니다. 영역을 숨긴 동안 그 컨트롤은 *Regions (1 hidden)*로 읽히고 보기 위의 줄이 *Hidden: Si (top). Faces shown where it was are interior.*라고 알립니다. 엔진의 이름은 바뀌지 않습니다. **Use for → New selection**과 **Apply**는 그 면만 고르는 정렬된 이름 중 첫째로
 `selections[<이름>] = {"boundary": <이름>}`을 씁니다(`POST /api/model3d/selection`). 어떤 이름 하나로도 고를 수 없는 면은
@@ -406,7 +406,7 @@ temperature needs an outer face; via.z1 is inside*)을 보이며 문서는 그�
 칸에는 **Selection name** 또는 **Boundary name** 이름표가 붙습니다.
 
 **Heat transfer (3D).** 그 페이지는 문서의 `physics.heat` 블록(종류 `thermal.steady3d`, [그 종류](thermal_steady3d.md))을
-편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
+편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀; **Use picked face**는 보기에서 고른 면에서 Use for 규칙으로 이름을 채우고 *Filled from the picked face 5: stack.top.top.*라고 알리며, 고른 면이 없으면 *Pick a face in the view first.*와 함께 꺼짐), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
 W/m³, `"1e12 W/m^3"`로 씀), 각각 제 페이지(값, **Delete**)가 있습니다. **Thermal conductivity**(*from Materials*)는 재료마다
 `thermal_conductivity`(0.001–10000 W/(m K))를 편집합니다. **Insulated**(*every other outer face*)는 파생된 것이라 편집할 것이
 없습니다. 거부한 값은 형상처럼 범위 문장과 함께 초안으로 남습니다. 편집마다 검사는 Run이 읽는 대로 문서를 읽기도 합니다

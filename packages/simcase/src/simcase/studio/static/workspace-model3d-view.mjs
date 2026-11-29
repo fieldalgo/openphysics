@@ -182,7 +182,11 @@ export function createModel3dView(ctx){
    const regions=editableRegions(check);
    return `<h3>Heat transfer (3D)</h3><p class="muted">Steady heat conduction (thermal.steady3d). Every outer face without a fixed temperature is insulated.</p>`+
     (check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:'')+
-    `<form class="m3-heat-add" data-m3-add-fixed><label>Fixed temperature on <input name="name" value="z0" spellcheck="false" aria-label="boundary name"></label><label>at <input name="value" value="300 K" spellcheck="false"></label><button type="submit">Add fixed temperature</button></form>`+
+    `<form class="m3-heat-add" data-m3-add-fixed><label>Fixed temperature on <input name="name" value="z0" spellcheck="false" aria-label="boundary name"></label>`+
+    // Y6: the boundary name from the face picked in the view (the Use for rule), with a line saying so
+    `<button type="button" id="m3-fixed-from-face"${pickedFace()?'':' disabled'} aria-describedby="m3-fixed-from-face-why">Use picked face</button>`+
+    `<label>at <input name="value" value="300 K" spellcheck="false"></label><button type="submit">Add fixed temperature</button>`+
+    `<small id="m3-fixed-from-face-why">${pickedFace()?'':'Pick a face in the view first.'}</small></form>`+
     `<form class="m3-heat-add" data-m3-add-source><label>Heat source in <select name="region" aria-label="region">${regions.map(r=>`<option>${esc(r)}</option>`).join('')}</select></label><label>of <input name="value" value="1e12 W/m^3" spellcheck="false"></label><button type="submit"${regions.length?'':' disabled'}>Add heat source</button></form>`+
     (h?'':'<p>No heat physics yet: add a fixed temperature.</p>');
   }
@@ -266,6 +270,12 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedTemperature(doc,b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
+  host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
+   const f=pickedFace();if(!f)return;
+   const name=boundaryNameFor(f,doc.geometry.components[componentName(doc)].features.map(x=>x.name));
+   const why=host.querySelector('#m3-fixed-from-face-why');
+   if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
+   addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
   if(addFixed)addFixed.onsubmit=e=>{e.preventDefault();const name=addFixed.elements.name.value.trim();
    try{commit(setFixedTemperature(doc,name,addFixed.elements.value.value));selection=`heat:fixed:${name}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false};renderDock();}};
   const addSource=host.querySelector('[data-m3-add-source]');
@@ -314,8 +324,9 @@ export function createModel3dView(ctx){
    (hidden.size?`<p class="m3-notice" id="m3-hidden-note">Hidden: ${esc([...hidden].join(', '))}. Faces shown where ${hidden.size===1?'it was are':'they were are'} interior.</p>`:'')+   // X2
    `<div class="m3-stage${refused&&!onMesh&&!onResult?' stale':''}${(onMesh&&stale)||resultStale?' stale':''}"><div id="m3-canvas-slot"></div>${refused&&lastGood&&!onMesh&&!onResult?'<p class="m3-last">Last shape that could be formed</p>':''}`+
    `${onMesh&&stale?'<p class="m3-last">Mesh of an earlier geometry; mesh again to update it</p>':''}${resultStale?`<p class="m3-last">Run ${heat.shown+1}: inputs changed since this run</p>`:''}</div>`+
-   `<section class="m3-faces"><h3 id="m3-faces-heading">Faces</h3><ul id="m3-faces" aria-labelledby="m3-faces-heading"></ul></section>`+
+   // Y6: the picked face's names and its Use for row first, then the Faces list
    `<section class="m3-names" id="m3-names" aria-live="polite"></section>`+
+   `<section class="m3-faces"><h3 id="m3-faces-heading">Faces</h3><ul id="m3-faces" aria-labelledby="m3-faces-heading"></ul></section>`+
    `<p class="muted">Lengths in ${esc(shownUnit(comp.length_unit))}. A face's names say which surface of which feature it lies on.</p>`;
   host.querySelectorAll('.m3-ramp').forEach(ramp=>{ramp.style.background=ramp.dataset.ramp;});   // CSSOM, not an inline style attribute (CSP)
   const v=ensureViewer(),slot=host.querySelector('#m3-canvas-slot');
@@ -603,16 +614,22 @@ export function createModel3dView(ctx){
   });
   if(had!==null)list.querySelector(`[data-face="${had}"]`)?.focus();
  }
+ /** Y6: the face picked in the view or the Faces list, or null. */
+ function pickedFace(){return face===null||!lastGood?null:lastGood.faces[face]||null;}
  function renderNames(){
   const box=document.getElementById('m3-names');if(!box)return;
   const f=face===null||!lastGood?null:lastGood.faces[face];
+  // Y6: a pick while the Heat transfer page is shown enables its "Use picked face"
+  const from=document.getElementById('m3-fixed-from-face');
+  if(from&&from.disabled===!!f){from.disabled=!f;document.getElementById('m3-fixed-from-face-why').textContent=f?'':'Pick a face in the view first.';}
   box.dataset.face=f?String(f.id):'';
   if(!f){box.innerHTML='<h3>Names</h3><p class="muted">Pick a face in the view or in the faces list.</p>';return;}
   const raw=faceLines(lastGood,f),lines={...raw,title:shownText(raw.title),detail:shownText(raw.detail)},can=f.alone.length>0&&!refused;
-  box.innerHTML=`<h3>Names</h3><p>${esc(lines.title)}</p><p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p><ul>${nameScopes(lastGood,f).map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul><p class="muted" id="m3-names-any">${esc(NAMES_ANY)}</p>`+
-   (interiorHint(f)?`<p class="muted" id="m3-names-interior">${esc(interiorHint(f))}</p>`:'')+
+  box.innerHTML=`<h3>Names</h3><p>${esc(lines.title)}</p>`+
    `<div class="m3-use"><label>Use for <select id="m3-use"><option value="new">New selection</option><option value="fixed">Fixed temperature</option></select></label><label for="m3-use-name" id="m3-use-name-label">Selection name</label><input id="m3-use-name" value="${esc(suggestName(f))}" spellcheck="false"><span id="m3-use-temp-box" hidden><label for="m3-use-temp">Temperature (K)</label><input id="m3-use-temp" placeholder="e.g. 330" inputmode="decimal" spellcheck="false" aria-describedby="m3-use-temp-why"></span><button type="button" id="m3-use-go"${can?'':' disabled aria-describedby="m3-use-why"'}>Apply</button>`+
-   (can?'':`<small id="m3-use-why">${esc(refused?'The geometry cannot be formed; fix the problem in Messages first.':'No single name selects this face alone.')}</small>`)+`<small id="m3-use-temp-why" hidden></small></div>`;
+   (can?'':`<small id="m3-use-why">${esc(refused?'The geometry cannot be formed; fix the problem in Messages first.':'No single name selects this face alone.')}</small>`)+`<small id="m3-use-temp-why" hidden></small></div>`+
+   `<p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p><ul>${nameScopes(lastGood,f).map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul><p class="muted" id="m3-names-any">${esc(NAMES_ANY)}</p>`+
+   (interiorHint(f)?`<p class="muted" id="m3-names-interior">${esc(interiorHint(f))}</p>`:'');
   const go=box.querySelector('#m3-use-go'),use=box.querySelector('#m3-use'),nameInput=box.querySelector('#m3-use-name');
   // V1: Fixed temperature takes its value here; Apply waits for a valid one and says why
   const tempBox=box.querySelector('#m3-use-temp-box'),temp=box.querySelector('#m3-use-temp'),tempWhy=box.querySelector('#m3-use-temp-why');
