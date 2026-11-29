@@ -91,3 +91,5 @@ convergence for the quantity of interest. In a linear-pressure benchmark the
 errors at 6,144 tetrahedra were 0.97% for half-face normal force and 0.40%
 for its moment. These totals describe transferred load. A peak interfacial
 stress or a debonding load requires additional analysis.
+
+For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).

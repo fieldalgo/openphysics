@@ -1842,6 +1842,28 @@
    "places": ["result"],
    "description": {"en": "Skin depth (output).", "ko": "표피 깊이(출력)."}
   },
+  "interface_normal_stiffness": {
+   "dimension": {"M": 1, "L": -2, "T": -2},
+   "unit": "Pa/m",
+   "menu": ["Pa/m", "MPa/mm", "GPa/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Normal traction per unit normal displacement jump across an elastic interface.", "ko": "탄성 접합면 양쪽의 단위 법선 변위차당 법선 표면력."}
+  },
+  "interface_tangential_stiffness": {
+   "dimension": {"M": 1, "L": -2, "T": -2},
+   "unit": "Pa/m",
+   "menu": ["Pa/m", "MPa/mm", "GPa/mm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Tangential traction per unit tangential displacement jump across an elastic interface.", "ko": "탄성 접합면 양쪽의 단위 접선 변위차당 전단 표면력."}
+  },
   "youngs_modulus": {
    "dimension": {"M": 1, "L": -1, "T": -2},
    "unit": "Pa",
