@@ -65,7 +65,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
 meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 또는 피처 id, builder 경로에서는 태그, 외부 부분
 또는 피처 id입니다. 고정 전위가 없는 외부 면은 전기적으로 절연이고, 열 조건이 없는 외부 면은 단열입니다. 이름을
 받지 않은 기본 태그는 `I-DEFAULT-BOUNDARY`로 전기 풀이에 한 번, 열 풀이에 한 번 알립니다. 열 풀이에는 고정
-온도나 양의 대류 계수가 있어야 합니다.
+온도나 양의 대류 계수가 있어야 합니다. 메시 진단은 meshloom과 extrude 경로의 `I-THIN-LAYER`를 포함해
+[`thermal.steady3d`](thermal_steady3d.md#키)와 같습니다.
 
 말로, 코드와 경로를 붙여 거부합니다.
 

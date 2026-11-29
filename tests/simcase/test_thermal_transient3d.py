@@ -573,3 +573,26 @@ def test_nk3_one_name_in_both_maps_acts_twice_as_a_tag_does():
                           "prescribed_temperature": {"z0": "300 K"},
                           **json.loads(json.dumps(both).replace("KEY", "domain.z1"))})
     assert _history(alias)[1] == _history(plain)[1]
+
+
+# ----------------------------------------------------------------------------- I-THIN-LAYER on the extrude route
+
+def _steady_of(data):
+    data = copy.deepcopy(data)
+    data["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
+    data.pop("study")
+    return data
+
+
+def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_reports_it():
+    """E1 at 0.8 mm: the 0.5 mm core gets about 1 element through it. The run's diagnostics are the
+    reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry."""
+    data = e1()
+    thin = [(d.code, d.path, d.message) for d in run(Document.from_dict(_steady_of(data)), verbose=False).doc.diagnostics
+            if d.code == "I-THIN-LAYER"]
+    assert [m for _c, _p, m in thin] == [
+        "region 'core' is 0.5 mm thick and the mesh has about 1 element(s) through it (fewer than 2); results that "
+        "vary across it are under-resolved. Give it a smaller element size (mesh.controls) to add elements through it"]
+    read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
+    got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
+    assert got == read + thin
