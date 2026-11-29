@@ -34,6 +34,9 @@ negative; the maximum's node moves between levels ((0.021, 0.033, 1.0), (0, 0, 1
 were not changed. From then on dT_max is a regression guard: every level within 1e-2 on the main
 tier and within 5e-2 on the PR tier, with no monotonicity or order. Tm was registered fresh, before any
 value of ours was computed for it, with the gates first registered for dT_max.
+Measured on our path (Linux, 2026-11-29, main f3af49fd, meshloom kernel sha256 e5e240fe...90e8; 4,859,
+30,234 and 203,072 tetrahedra): Q 5.499e-3, 2.105e-3, 8.401e-4 (order 1.355); Tm 8.592e-3, 2.842e-3,
+8.261e-4 (order 1.689); dT_max as above. All gates hold except dT_max's two that failed.
 Counted gate, HS1-T at every level: our z0 reaction heat rate equals the source total, 360 W, within
 a relative 1e-9.
 
@@ -95,7 +98,7 @@ def via_mean_rise(result):
     via = np.asarray(mesh.regions) == list(mesh.region_names).index("via")
     rise = np.asarray(result.temperature) - 300.0
     tets = np.asarray(mesh.tets)[via]
-    volume = np.asarray(mesh.volumes)[via]
+    volume = np.abs(np.asarray(mesh.volumes()))[via]
     return float(np.sum(volume * rise[tets].mean(axis=1)) / np.sum(volume))
 
 
