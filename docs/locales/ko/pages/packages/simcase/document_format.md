@@ -231,7 +231,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로
 출력하고 `E-CONTRACT` 진단 하나로(메시지가 시작하는 경로에) 기록됩니다. 읽기의 거부는 오류마다
 한 줄을 출력합니다. `E-CONTRACT` 줄은 그 메시지, 다른 코드는 `<path>: <message> (<code>)`입니다.
-경고와 정보는 `str()`이 아니라 `.diagnostics`에 있습니다.
+한 줄은 경로를 한 번만 적습니다. 이미 `<path>: `로 시작하는 메시지는 몇 번이든 하나만 남기며, 진단은 낸
+그대로의 메시지를 지닙니다. 경고와 정보는 `str()`이 아니라 `.diagnostics`에 있습니다.
 
 ## 명령줄
 

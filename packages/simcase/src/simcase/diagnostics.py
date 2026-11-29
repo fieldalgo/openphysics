@@ -33,16 +33,22 @@ STRICT_INFOS = frozenset({"I-DATUM-ASSUMED"})
 
 def error_lines(diagnostics: Iterable[Diagnostic]) -> list[str]:
     """One line per error: an ``E-CONTRACT`` message as it is (it names its own path), any
-    other code as ``<path>: <message> (<code>)``, because registry messages do not name it."""
+    other code as ``<path>: <message> (<code>)``, because registry messages do not name it.
+    A message that already starts with ``<path>: `` (once or more, as when a kind re-raises an
+    engine refusal) keeps exactly one; the diagnostics themselves are not changed."""
     lines = []
     for d in diagnostics:
         if d.severity != "error":
             continue
         message = " ".join(d.message.split("\n"))
+        prefix = f"{d.path}: " if d.path else None
+        named = False
+        while prefix and message.startswith(prefix):
+            message, named = message[len(prefix):], True
         if d.code == "E-CONTRACT":
-            lines.append(message)
+            lines.append(f"{prefix}{message}" if named else message)
         else:
-            lines.append(f"{d.path}: {message} ({d.code})" if d.path else f"{message} ({d.code})")
+            lines.append(f"{prefix}{message} ({d.code})" if prefix else f"{message} ({d.code})")
     return lines
 
 
