@@ -1104,3 +1104,20 @@ if FULL:
                                  f"{q_ext:.10g} W ({len(ext.tets)} tetrahedra); relative difference "
                                  f"{abs(q_loom - q_ext) / abs(q_ext):.3e}")
         assert q_loom > 0 and q_ext > 0
+
+
+def test_a_general_curved_mesh_reads_back_from_its_arrays_and_solves_alike():
+    """mesh3d_to_arrays / mesh3d_from_arrays on the general route: the read-back result carries the exact
+    CurvedComplex3D rebuilt from the document, and thermal.steady3d solved on it equals simcase.run."""
+    import copy
+    from simcase import Document, mesh3d_from_arrays, mesh3d_to_arrays, run
+    from simcase.thermal3d import solve_thermal3d
+    d = e6(0.2)
+    built = build_mesh3d(d)
+    back = mesh3d_from_arrays(mesh3d_to_arrays(built, d), d)
+    assert back.complex.curved and back.complex.component == "c"
+    assert len(back.complex.faces) == len(built.complex.faces)
+    assert back.mesh.nodes.tobytes() == built.mesh.nodes.tobytes()
+    ran = run(Document.from_dict(copy.deepcopy(d)), verbose=False)
+    solved = solve_thermal3d(Document.from_dict(copy.deepcopy(d)), back, verbose=False)
+    assert np.asarray(solved.temperature).tobytes() == np.asarray(ran.temperature).tobytes()
