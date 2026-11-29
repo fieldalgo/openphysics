@@ -1,0 +1,194 @@
+# 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)
+
+[English](../../../../../packages/simcase/mechanics_thermoelastic3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.thermoelastic3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도를 풀고, 풀이한 절점 온도로
+같은 메시에서 소변형률 등방 열탄성을 풉니다. [`thermal.steady3d`](thermal_steady3d.md)처럼 얇은 종류입니다.
+형상, 메시 경로, 열 키는 같습니다. 여기에 바깥 면의 대류와 열유속,
+[2D 영역 열탄성](mechanics2d.md#재료-영역과-이름-있는-경계)의 재료 상수, 두 가지 지지가 더해집니다.
+풀이는 `galerkin.solve_steady_heat_3d`와
+[`galerkin.solve_thermoelasticity_3d`](../galerkin/thermoelasticity3d.md)입니다. 결합은 단방향이라 역학이 열로
+되먹임되지 않습니다. Studio는 아직 이 종류를 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Via in a layer stack, thermal stress",
+  "geometry": {"version": 1, "components": {"stack3d": {
+    "dimension": "3d", "length_unit": "um",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "substrate", "thickness": 2, "material": "silicon"},
+        {"name": "oxide", "thickness": 1, "material": "silicon_dioxide"},
+        {"name": "top", "thickness": 1, "material": "silicon"}]},
+      {"name": "via", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3,
+       "material": "copper"}]}}},
+  "materials": {
+    "silicon": {"thermal_conductivity": "150 W/(m K)", "youngs_modulus": "170 GPa", "poisson_ratio": 0.28,
+                "linear_expansion_coefficient": "2.6 ppm/K"},
+    "silicon_dioxide": {"thermal_conductivity": "1.4 W/(m K)", "youngs_modulus": "70 GPa", "poisson_ratio": 0.17,
+                        "linear_expansion_coefficient": "0.5 ppm/K"},
+    "copper": {"thermal_conductivity": "400 W/(m K)", "youngs_modulus": "120 GPa", "poisson_ratio": 0.34,
+               "linear_expansion_coefficient": "17 ppm/K"}},
+  "physics": {"stress": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+    "prescribed_temperature": {"z0": "300 K"},
+    "convection": {"z1": {"heat_transfer_coefficient": "1000 W/(m^2 K)", "ambient_temperature": "300 K"}},
+    "heat_source_density": {"via": "1e15 W/m^3"},
+    "supports": {"z0": "fixed", "x0": "roller", "y0": "roller"}}},
+  "mesh": {"element_size": "40 um"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via_stress.json"))
+result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3, 3) Pa, (T,) Pa
+result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}, ...}
+result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
+```
+
+## 형상과 메시
+
+형상, [메시 경로](thermal_steady3d.md#메시-경로)(`meshine.extrude`, meshloom, builder), 경계 이름은
+`thermal.steady3d`와 같습니다. 이름은 같은 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 풉니다.
+- meshloom 경로: 태그, 이름 있는 경계 선택, 출처 이름, 형상 요소 id
+- extrude 경로: `z0`, `z1`, `left`, `right`, `bottom`, `top` 가운데 하나
+- builder 경로: 태그, 바깥 부분, 형상 요소 id
+
+이 종류의 경계 키는 모두 바깥 면만 가리킵니다. 안쪽 이름은 말로 거절합니다. 예: "A support needs an outer face;
+via.z0 is inside".
+
+`simcase.build_thermal3d_mesh(document)`는 이 종류가 푸는 메시를 만듭니다. `simcase.solve_thermoelastic3d(doc, mesh)`는
+그 메시나 그 메시의 [`mesh3d_from_arrays`](thermal_steady3d.md#이미-있는-메시에서) 읽기 결과에서 풀고, `simcase.run`과
+비트까지 같은 결과를 메시 시간 없이 돌려줍니다. 다른 경로나 다른 구성 요소의 메시는 이름을 들어 거절합니다.
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.thermal_conductivity` | 재료 `m`인 모든 영역의 k > 0 |
+| `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
+| `materials.<m>.poisson_ratio` | 단위 없는 숫자, −1 < ν < 0.5(양끝 제외; 벗어나면 `E-DOMAIN`) |
+| `materials.<m>.linear_expansion_coefficient` | 유한하고 부호 있음, 예: `"17 ppm/K"` |
+| `physics.<name>.stress_free_temperature` | 필수, 0 K보다 높은 절대 온도: 물체에 열변형률이 없는 온도 |
+| `physics.<name>.prescribed_temperature` | `{경계: 온도}`; 양의 대류 계수가 온도를 고정하면 없어도 됨 |
+| `physics.<name>.inward_heat_flux` | `{경계: W/m^2}`, **물체 안쪽이 양수** |
+| `physics.<name>.convection` | `{경계: {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}` |
+| `physics.<name>.heat_source_density` | 값 하나, 또는 메시한 영역에 대한 `{영역: 값}`; 없으면 열원 없음 |
+| `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}` |
+| `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
+
+사용한 재료는 모두 네 상수를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
+coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없어 이름을 들어 거절합니다.
+
+다음은 이름을 들어 거절합니다.
+- physics 항목의 재료 상수
+- `prescribed_displacement`, `traction`, `gauge_pressure`, `body_force_density`, `gravitational_acceleration`,
+  `force`, `plane`: 이 종류는 아직 하중을 받지 않고, 열변형률만이 응력의 원천입니다.
+- `outward_heat_flux`: 안쪽 규칙으로 거절합니다.
+- 평균 팽창 계수와 체적 팽창 계수
+
+열유속이나 대류의 이름이 메시의 면 태그이면 그 태그로 galerkin에 넘깁니다. 다른 이름(예: `domain.z1`)은 그
+삼각형을 메시의 얕은 복사본에 내부 태그로 붙여 넘깁니다. 요약의 `boundary_tags`에는 메시 자신의 태그만 있습니다.
+한 면의 열유속과 대류는 더해집니다. 열 조건이 없는 바깥 면은 단열이며
+`physics.<name>.inward_heat_flux.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번 알립니다.
+
+## 지지
+
+- `"fixed"`는 경계 모든 절점의 변위 세 성분을 0으로 잡습니다.
+- `"roller"`는 법선 성분을 0으로 잡습니다. x, y, z 가운데 하나에 수직인 평면 한 장에서만 받으며, 메시에서
+  판단합니다. 그 밖에는 말로 거절합니다. 예: "a roller needs one plane face normal to x, y or z; ball.surface is
+  not one".
+- 지지가 없는 바깥 면은 traction이 없으며 `physics.<name>.supports.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번
+  알립니다.
+- 두 지지가 잡는 절점은 잡힌 성분마다 한 번씩만 잡힙니다. 그 반력은 그 성분을 잡는 지지 가운데 문서 순서로
+  첫 번째에 셉니다.
+
+**강체 운동 규칙.** 메시를 만든 뒤 어느 풀이보다 먼저, 메시의 연결된 부분마다 강체 운동 여섯 가지를 모두
+막아야 합니다. 여섯 가지는 이동 셋과 그 부분의 도심에 대한 회전 셋입니다. 판정은 잡힌 (절점, 성분) 쌍에서 본
+여섯 운동의 계수입니다. 하나라도 풀어 두는 지지는 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다:
+"Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces." 이름은 구성
+요소의 이름입니다. 고정면 하나, 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다.
+
+## 실행
+
+실행기는 메시를 한 번 만듭니다. 지지를 풀고 강체 운동 규칙을 확인한 뒤 `galerkin.solve_steady_heat_3d`를 풉니다.
+전도율은 영역별로, 처방 절점은 절점 순서로, 열유속과 대류는 면 태그로 넘깁니다. 이어서 절점 온도를
+`galerkin.solve_thermoelasticity_3d`에 넘깁니다. 이때 영역별 E, ν, α, 응력 없는 온도, 정렬한
+`prescribed_displacement = {(node, component): 0.0}`를 함께 넘깁니다. 문서 실행과 이 직접 호출은 바이트까지 같은
+배열을 줍니다.
+
+## 결과
+
+결과 형식은 `mechanics.thermoelastic3d-result-v1`, layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.
+`summary.json`에는 다음이 들어 있습니다.
+- `thermal.steady3d`의 공통 머리, 필드 지도, 경로, 영역, 재료, 메시
+- 되돌려 적은 입력: `stress_free_temperature`, `prescribed_temperature`, `inward_heat_flux`, `convection`,
+  `heat_source_density`, `supports`
+- 다음 값
+
+| 요약 키 | 뜻 |
+|---|---|
+| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary`, `prescribed_nodes` | `thermal.steady3d`와 같음 |
+| `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 열유속 면과 대류 면으로 물체 밖으로 나가는 W |
+| `heat_rate_imbalance`, `relative_conservation_residual` | 열유속과 대류를 넣은 열 수지 |
+| `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | 가장 큰 절점 \|u\|(m), 그 절점(같으면 첫 번째), 그 위치(m) |
+| `maximum_von_mises_stress_by_region` | 영역마다 사면체별 von Mises 응력의 최댓값(Pa) |
+| `reaction_force_by_support` | `{지지: {"unit": "N", "values": [Fx, Fy, Fz]}}`, 지지가 물체에 가하는 힘; 지지들의 합이 `reaction_force` |
+| `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 자유 성분의 최대 잔차(N) |
+
+`fields.npz`에 들어 있는 배열:
+- 메시: `node_coordinates`, `tetrahedra`, `tetrahedron_regions`
+- 열 단계: `temperature`, `heat_flux`, 열률 `generated_heat_rate`, `reaction_heat_rate`, `residual_heat_rate`,
+  `outward_prescribed_heat_rate`, `outward_convective_heat_rate`, 그리고 `thermal_prescribed_node_ids`와
+  `prescribed_temperature`
+- 고체: `displacement`(N, 3), galerkin이 돌려주는 대로의 전체 `strain`과 `stress`(T, 3, 3; 텐서 전단, 인장
+  양수), `von_mises_stress`(T,), 힘 `applied_force`, `reaction_force`, `residual_force`(N, 3)
+- 잡힌 성분: `prescribed_node_ids`, `prescribed_components`
+
+다른 형식으로 내보내기는 이 layout을 지원하지 않는다며 거절합니다. `fields.npz`를 읽습니다.
+
+## 검증
+
+`tests/simcase/test_mechanics_thermoelastic3d.py`에는 구현 전에 정한 확인이 있습니다.
+
+| 확인 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| TS1 | 위 문서(Studio 3D 보기의 카드 1에 고체 역학을 더함, meshloom 경로 사면체 1132개)를 `simcase.run`으로 풀어, 열 풀이와 `solve_thermoelasticity_3d`를 직접 부른 결과와 비교. `mesh3d_from_arrays` 읽기 결과에서 `solve_thermoelastic3d`로도 비교 | u, σ, 반력의 SHA-256이 같음 | 같음 |
+| TS2 | 재료 하나, 균일 350 K, 300 K에서 응력 없음, x0·y0·z0의 roller(3-2-1). extrude, meshloom, builder 경로에서 u = αΔT(x − x₀)와 비교 | \|u − u_ref\| ≤ 1e-10 상대, \|σ\| ≤ 1e-6·EαΔT | 약 2e-15와 7e-15 |
+| TS3 | 열원 Q = 1000 W/m³를 직접 준 [전원 막대](../galerkin/electrothermomechanical_3d.md)(z 방향 막대, k = 2 W/(m K), z0 300 K, z1 h = 20 W/(m² K) 대류), ν = 0, 두 끝과 네 옆면의 roller. 50, 25, 12.5 mm에서 σ = E(ε − αθ I)(ε_zz = α(θ − θ 평균))와 끝 힘 ±Eα·θ 평균·A = ±7 kN에 비교 | 가장 고운 크기에서 σ ≤ 15 %, u ≤ 5 %, 끝 힘 ≤ 3 %, 감소 | σ 22.3, 12.0, 6.2 %; u 3.2, 0.88, 0.18 %; 힘 3.1, 0.77, 0.19 % |
+| TS4 | 이동이나 회전을 풀어 두는 지지 네 가지: z0의 roller; z0과 x0의 roller; 네 옆면의 roller; 두 끝의 roller. 그리고 `linear_expansion_coefficient` 없는 재료와 ν ∈ {0.5, −1, 0.7, −1.5} | 어느 풀이보다 먼저 말로 거절 | 4/4, 두 거절 모두 |
+
+오차는 galerkin 전원 막대 시험처럼 정규화합니다. 응력은 \|σ_zz\| = 2.8 MPa로, 변위는 최대 축 변위로, 힘은 끝
+힘으로 나눕니다.
+
+**TS5(연구, 기록만, 기준 없음).** `tests/simcase/test_mechanics_thermoelastic3d_study.py`는 ν = 0, ΔT = 50 K인
+세 층 띠의 4분의 1을 모형화합니다.
+- 층: 두께 0.3, 0.4, 0.3 mm; E = 200, 70, 120 GPa; α = 12, 23, 17 ppm/K
+- 크기 10 × 1 mm. x0과 y0은 대칭 roller이고, 바닥의 0.5 × 0.5 mm 조각에 roller가 있습니다.
+
+윗면에서 맞춘 곡률을 `refsol.bimetal.curvature`(0.3910 1/m)와 비교합니다.
+
+| 요소 크기 | 사면체 | 곡률 오차 |
+|---|---|---|
+| 0.4 mm | 2346 | 20.1 % |
+| 0.2 mm | 10805 | 9.1 % |
+| 0.1 mm | 67475 | 3.1 % |
+
+관측한 기울기는 1.34입니다. 통과를 주장하지 않습니다.
+
+## 한계
+
+- P1(선형) 사면체는 굽힘에 뻣뻣하고 얇은 층에서 잠깁니다. TS5에서는 층마다 요소가 서너 개 있어도 띠 곡률이
+  3 % 어긋납니다. 굽힘이 지배하는 결과는 메시를 세분해 확인하십시오.
+- 아직 하중이 없습니다. traction, 압력, 체적력, 0이 아닌 처방 변위가 없습니다. 열변형률만이 물체에 하중을 주고,
+  지지는 0 변위만 잡습니다.
+- roller는 x, y, z에 수직인 평면에서만 받습니다. 기운 roller, 곡면 roller, 스프링, 접촉은 없습니다.
+- 단방향 결합이며 재료는 일정하고 등방적이며 선형입니다. 온도에 따라 바뀌는 상수도, 역학에서 열로의 되먹임도
+  없고, 소변형률만 다룹니다.
+- 모든 경계면이 붙어 있습니다. 정합 메시가 영역 사이 절점을 공유하므로 미끄러짐이나 떨어짐이 없습니다.
+- headless 전용입니다. Studio는 이 종류를 열지 않고, 결과는 다른 형식으로 내보내지 않습니다.
