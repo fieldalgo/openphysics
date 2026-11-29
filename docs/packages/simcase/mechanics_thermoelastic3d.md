@@ -171,9 +171,10 @@ read-back. Neither solves anything.
   by support key in document order. A fixed support holds `("x", "y", "z")`; a roller holds its
   face normal, such as `("x",)`. It refuses a support that selects no face, and a roller that is
   not one plane face normal to x, y or z, with `run`'s code, path and words.
-- `simcase.check_thermoelastic3d_supports(document, mesh)` refuses everything the first does,
-  plus the rigid-motion rule above, exactly as `run` refuses them before the solve. It returns
-  `None` when the supports hold.
+- `simcase.check_thermoelastic3d_supports(document, mesh)` refuses a mesh over the size bound
+  (see Limitations), everything the first does, and the rigid-motion rule above, with `run`'s
+  code, path and words. It returns `None` when they pass. `run` refuses one more thing before the
+  solve that this check does not: a body whose temperature nothing sets (above).
 
 ```python
 built = simcase.build_thermal3d_mesh(doc)
@@ -277,9 +278,9 @@ The observed slope is 1.34. No pass is claimed.
   formats.
 - **Size.** The elastic solve is a direct sparse factorisation, whose memory and time grow quickly
   with the mesh. After meshing and before any solve, on every route, a mesh with more than
-  **67,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-ESTIMATE` at
+  **67,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-COUNT` at
   `mesh.element_size`: "mesh.element_size: 22,589 nodes × 3 = 67,767 displacement unknowns; the
-  limit is 67,000. Use a coarser mesh; …". The bound counts unknowns and is set by the costliest
+  limit is 67,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the costliest
   shape, a compact cube. A thin part with the same unknowns needs much less (TS5's 67,475-tetrahedron
   strip, 44,490 unknowns, solves in seconds), so the bound refuses some meshes that would fit. It is
   expected to rise, or go, when the elastic solve stops being a direct factorisation; that change

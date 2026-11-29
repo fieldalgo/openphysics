@@ -163,8 +163,10 @@ ill-conditioned (free residual … of the load); check the supports and how the 
 - `simcase.thermoelastic3d_supports(document, mesh)`는 지지마다 잡는 성분을 문서 순서의 지지 키로 돌려줍니다.
   고정 지지는 `("x", "y", "z")`를, roller는 그 면의 법선(예: `("x",)`)을 잡습니다. 면을 하나도 고르지 않는
   지지와, x, y, z 가운데 하나에 수직인 평면 한 장이 아닌 roller는 `run`과 같은 코드, 경로, 문구로 거절합니다.
-- `simcase.check_thermoelastic3d_supports(document, mesh)`는 첫 함수가 거절하는 것에 더해 위의 강체 운동
-  규칙을, 풀이 전에 `run`이 거절하는 그대로 거절합니다. 지지가 몸체를 잡으면 `None`을 돌려줍니다.
+- `simcase.check_thermoelastic3d_supports(document, mesh)`는 크기 경계를 넘는 메시(제한 사항 참고), 첫 함수가
+  거절하는 것, 위의 강체 운동 규칙을 `run`과 같은 코드, 경로, 문구로 거절합니다. 모두 통과하면 `None`을
+  돌려줍니다. `run`은 이 검사가 하지 않는 것을 하나 더 풀이 전에 거절합니다. 온도를 정하는 것이 없는
+  몸체입니다(위).
 
 ```python
 built = simcase.build_thermal3d_mesh(doc)
@@ -258,8 +260,8 @@ sources and convection".
 - headless 전용입니다. Studio는 이 종류를 열지 않고, 결과는 다른 형식으로 내보내지 않습니다.
 - **크기.** 탄성 풀이는 직접 희소 분해이므로 메시가 커지면 메모리와 시간이 빠르게 늘어납니다. 메시를 만든 뒤 어느
   풀이보다 먼저, 모든 경로에서 **변위 미지수 67,000개**(3 × 절점) 넘는 메시는 `mesh.element_size`에서
-  `E-MESH-ESTIMATE`로 거절합니다: "mesh.element_size: 22,589 nodes × 3 = 67,767 displacement unknowns; the limit
-  is 67,000. Use a coarser mesh; …". 경계는 미지수를 세며 가장 비싼 모양인 꽉 찬 정육면체로 정합니다. 미지수가 같은
+  `E-MESH-COUNT`로 거절합니다: "mesh.element_size: 22,589 nodes × 3 = 67,767 displacement unknowns; the limit
+  is 67,000. Use a larger mesh.element_size; …". 경계는 미지수를 세며 가장 비싼 모양인 꽉 찬 정육면체로 정합니다. 미지수가 같은
   얇은 부품은 훨씬 덜 듭니다(TS5의 사면체 67,475개 띠, 미지수 44,490개는 몇 초에 풀림). 그래서 이 경계는 들어갈 메시도
   일부 거절합니다. 탄성 풀이가 직접 분해가 아니게 되면 올라가거나 없어질 것이며, 그때는 이 수와 이 문단을 고칩니다. 이 경계는 아래 기계에서 잰 꽉 찬 정육면체가 4 GiB를 넘은
   곳을 말합니다(통과한 가장 큰 점이 4,032 MiB로 선의 98 %). 경계 아래의 모든 모델이 4 GiB 안에 든다는 약속이 아니며
