@@ -190,6 +190,30 @@ def candidate(key, name, level):
                 error_pct={q: 100*(values[q]/ref - 1) for q, (ref, _) in quantities.items()})
 
 
+def _child(key, name, level, connection):
+    connection.send(candidate(key, name, level))
+    connection.close()
+
+
+def isolated_candidate(key, name, level):
+    """candidate() in a child process: a child the system kills (out of memory) is a failed run."""
+    import multiprocessing
+    context = multiprocessing.get_context("fork")
+    receive, send = context.Pipe(duplex=False)
+    process = context.Process(target=_child, args=(key, name, level, send))
+    process.start()
+    send.close()
+    try:
+        result = receive.recv()
+    except EOFError:
+        result = None
+    process.join()
+    if result is None:
+        return dict(candidate=name, level=level,
+                    failed=f"process ended with exit code {process.exitcode} (signal 9: killed, out of memory)")
+    return result
+
+
 # -- verdict -----------------------------------------------------------------------------------
 
 def judge(report, name, level):
@@ -277,6 +301,7 @@ def main():
     parser.add_argument("--sections", nargs="*", default=list(SECTIONS), choices=list(SECTIONS))
     parser.add_argument("--candidates", nargs="*", default=list(CANDIDATES), choices=list(CANDIDATES))
     parser.add_argument("--speed-up", help="a meshine src directory to import first (read only)")
+    parser.add_argument("--isolate", action="store_true", help="each candidate run in a child process")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args()
@@ -286,7 +311,8 @@ def main():
         entry = dict(baseline=baseline(key), candidates=[])
         for name, level in settings():
             if name in args.candidates:
-                entry["candidates"].append(candidate(key, name, level))
+                run = isolated_candidate if args.isolate else candidate
+                entry["candidates"].append(run(key, name, level))
         report["sections"][key] = entry
         print(f"done {key}", flush=True)
         if args.output:
