@@ -70,6 +70,9 @@ work that has not passed acceptance.
    targeting `main` as a **draft**. Branch pushes and draft PRs run no validation.
 2. After reviewing the change and running relevant checks, mark it **Ready for
    review**. Validation runs on Ready PRs, main pushes and explicit manual dispatch.
+   To check a branch's main-only jobs before landing, dispatch `Validate main-only`
+   (`validate-main-only.yml`); it counts as that evidence only together with a green
+   pull request run on the same head SHA.
 3. Every change, including documentation, needs the required **`tests`** check.
    Review the exact run's logs and artifacts, not only its badge. The
    [development guide](development.md#what-ci-runs) lists what it covers.

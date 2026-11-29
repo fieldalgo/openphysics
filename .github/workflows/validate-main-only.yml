@@ -1,0 +1,389 @@
+name: Validate main-only
+
+# The jobs of validate.yml that a pull_request run does not run, for a branch: meshloom's V26 in
+# full, geometry3d-full and studio-mesh3d-w8 (main pushes and manual dispatch only there), and the
+# dispatch-only units-batch-equivalence. Manual dispatch only:
+#   gh workflow run validate-main-only.yml --ref <branch>
+# It costs about a seventh of a full dispatch of validate.yml (about 820 runner-minutes on
+# 2026-11-29, run 46230358513), whose other jobs the pull_request run already covers.
+#
+# Its gate job is named main-only, never tests (the ruleset's required check), and this is a
+# separate workflow, so no check here can be taken for a validate.yml check: GitHub does not
+# evaluate workflow_dispatch checks for a pull request's required checks at all, and job names stay
+# unique across workflows.
+#
+# The jobs are copies of validate.yml's jobs of the same id. tools/tests/test_validate_main_only.py
+# compares the two files: every key of each copied job but needs and if must be equal, so a change
+# to one of these jobs in validate.yml fails that test until the copy here is updated too.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-main-only-${{ github.ref }}
+  queue: single
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  meshloom-v26-wheel:
+    # V26 of the 3D plan in full (docs/packages/meshine/validation3d.md): C1-C9 at h = 0.1,
+    # the same SHA-256 per case over 3 fresh processes and 2 runs in one process, on Python
+    # 3.12 and 3.15 with the same wheel. The source test parts run it on every pull request
+    # without C3 at h = 0.1 (about 1.27 million tetrahedra; 513 s and 2.1 GiB per run on one
+    # core, so its five runs do not fit a part) and on one Python. These three jobs add C3 and
+    # the second Python on main pushes and manual dispatch only, so pull requests allocate no
+    # runner for them, and are in the tests gate there. This one builds the abi3 wheel both
+    # Pythons install.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Build meshloom's abi3 wheel with the pinned maturin
+        run: |
+          python -m pip install -c tools/requirements-py312-linux.txt maturin
+          python -m pip wheel --no-deps --no-build-isolation -w dist packages/meshloom
+          ls dist
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: meshloom-v26-wheel
+          path: dist/meshloom-*.whl
+          if-no-files-found: error
+
+  meshloom-v26:
+    name: meshloom-v26 (Python ${{ matrix.python }})
+    needs: meshloom-v26-wheel
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    # The fresh processes run at the same time as the two runs in the test's own process, so
+    # the job takes about two C1-C9 runs: 2 x 10 min on one core here (2026-11-26), and up to
+    # about twice that on a slower runner. Four C3 meshes at once take about 8.5 GiB of the
+    # runner's 16. The limit only stops hung jobs.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12.14", "3.15"]
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the wheel, numpy and pytest
+        run: |
+          python -m pip install --only-binary=:all: -c tools/requirements-py312-linux.txt numpy pytest
+          python -m pip install --no-deps dist/meshloom-*.whl
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Run V26 with C3, and check that it ran
+        env:
+          MESHLOOM_V26_FULL: "1"
+          MESHLOOM_V26_DIGESTS: ${{ runner.temp }}/v26-out/digests-${{ matrix.python }}.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/v26" "$RUNNER_TEMP/v26-out"
+          cp tests/meshloom/*.py "$RUNNER_TEMP/v26/"
+          cd "$RUNNER_TEMP/v26"
+          python -c "import meshloom, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__)"
+          python -m pytest -q -ra -p no:cacheprovider test_determinism.py -k v26 --junitxml="$RUNNER_TEMP/v26-out/v26-${{ matrix.python }}.xml"
+          python - "$RUNNER_TEMP/v26-out/v26-${{ matrix.python }}.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("tests", "skipped", "failures", "errors")}
+          assert counts == {"tests": 1, "skipped": 0, "failures": 0, "errors": 0}, counts
+          PY
+          cat "$MESHLOOM_V26_DIGESTS"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: meshloom-v26-${{ matrix.python }}
+          path: ${{ runner.temp }}/v26-out/
+          if-no-files-found: warn
+
+  meshloom-v26-compare:
+    # V26 across Pythons: the digests by case on 3.12 and 3.15 must be the same.
+    needs: meshloom-v26
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: meshloom-v26-3*
+          path: v26
+          merge-multiple: true
+      - name: Compare the digests of Python 3.12 and 3.15
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          files = sorted(Path("v26").glob("digests-*.json"))
+          digests = {f.name: json.loads(f.read_text(encoding="utf-8")) for f in files}
+          assert len(digests) == 2, sorted(digests)
+          (a, da), (b, db) = digests.items()
+          assert sorted(da) == ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"], sorted(da)
+          assert da == db, {c: (da[c], db.get(c)) for c in da if da[c] != db.get(c)}
+          print(json.dumps(da, indent=1))
+          PY
+
+  geometry3d-full:
+    # Stage 5 check G1 of the geometry document in full (docs/packages/simcase/geometry_engine3d.md):
+    # all 200 seeded box sets against the brute-force oracle, with the rest of
+    # tests/simcase/test_geometry_engine3d.py, and slice 3's main-only volume convergence checks G8
+    # (C4's cylinder) and G9 (C1's sphere) with the rest of tests/simcase/test_geometry_engine3d_curved.py,
+    # and slice 4b's P2 (E2, a via through a slab) and P3 (E3, spherical shells) at h 0.05 with the rest
+    # of tests/simcase/test_thermal_steady3d_builders.py. The source test parts run the file on every pull
+    # request with 25 fixed seeds; this job runs all 200 (about 7 min on one core, 2026-11-27) on
+    # main pushes and manual dispatch only, so pull requests allocate no runner for it, and is in
+    # the tests gate there. It also runs the cavity studies P4 and P5 of
+    # tests/simcase/test_geometry_cavity3d.py (about 4 min locally, 2026-11-27), which pull
+    # requests skip, and the thin-layer estimate checks G-1 and G-2 of
+    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min). It installs the abi3 wheel
+    # meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The test runs from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Run G1 on all 200 sets, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py \
+            tests/simcase/test_thermal_steady3d_builders.py \
+            tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+          python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d.py test_geometry_engine3d_curved.py \
+            test_thermal_steady3d_builders.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          g1 = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1_g2_g3_later_wins_boxes")]
+          assert len(g1) == 200, len(g1)
+          g89 = [c.get("name") for c in suite.iter("testcase") if c.get("name", "").startswith(("test_g8_", "test_g9_"))]
+          assert sorted(g89) == ["test_g8_cylinder_volume_converges", "test_g9_sphere_volume_converges"], g89
+          p23 = sorted(c.get("name") for c in suite.iter("testcase") if c.get("name", "") in (
+              "test_p2_via_heat_rate_converges", "test_p3_shell_heat_rate_converges_and_equals_the_energy",
+              "test_the_kind_equals_the_direct_path_at_the_finest_size"))
+          assert len(p23) == 3, p23
+          print(suite.get("tests"), "tests,", len(g1), "G1 sets, G8, G9, P2 and P3")
+          PY
+      # P4 and P5 (slice 4a): the empty and slab-loaded cavity convergence studies, from a copy
+      # outside the checkout for the same reason; their measurements are JUnit properties.
+      - name: Run the cavity studies P4 and P5, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_cavity3d.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy test_geometry_cavity3d.py --junitxml="$RUNNER_TEMP/g3d-out/cavity3d.xml"
+          python - "$RUNNER_TEMP/g3d-out/cavity3d.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = {c.get("name") for c in suite.iter("testcase")}
+          for check in ("test_p4_empty_cavity_first_cluster_converges",
+                        "test_p5_slab_loaded_cavity_first_four_modes_converge"):
+              assert check in names, (check, sorted(names))
+          print(suite.get("tests"), "tests; P4 and P5 ran")
+          PY
+      # The thin-layer estimate checks (geometry_engine3d.md, Use): G-1's five slower card 1 cases and
+      # G-2 on G1 seeds 0-9 (about 2 min locally, 2026-11-28), which pull requests skip.
+      - name: Run the thin-layer estimate checks G-1 and G-2, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_estimate_thin.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_estimate_thin.py --junitxml="$RUNNER_TEMP/g3d-out/estimate-thin.xml"
+          python - "$RUNNER_TEMP/g3d-out/estimate-thin.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          g1 = [n for n in names if n.startswith(("test_g1_card1_", "test_g1_full_card1_"))]
+          g2 = [n for n in names if n.startswith("test_g2_g1_box_sets_")]
+          assert (len(g1), len(g2)) == (9, 10), (g1, g2)
+          print(suite.get("tests"), "tests;", len(g1), "G-1 cases and", len(g2), "G-2 seeds ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  studio-mesh3d-w8:
+    # Check W8 of the Studio 3D mesh job (docs/packages/simcase/studio_3d.md): a real Studio server
+    # meshes the card at an estimate of about 69 s and is cancelled 3 s after the job starts; the
+    # child process must have exited 2 s after Cancel, nothing is kept and the server's RSS stays
+    # within 50 MB. Since the 3D heat run (studio_3d.md, W8-run) it also starts a run of the card at
+    # an estimate of about 69 s and cancels it 3 s in, during its mesh step: the child must have
+    # exited 2 s after Cancel and the run keeps nothing.
+    # Without OPENPHYSICS_STUDIO_W8=1 the tests are not collected; this job runs them
+    # on main pushes and manual dispatch only, so pull requests allocate no runner for it, and is
+    # in the tests gate there. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The test runs from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Run W8, and check that it ran
+        env:
+          OPENPHYSICS_STUDIO_W8: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/w8" "$RUNNER_TEMP/w8-out"
+          cp tests/simcase/test_studio_mesh3d_job.py tests/simcase/test_studio_heat3d_run.py \
+            tests/simcase/model3d_fixtures.py "$RUNNER_TEMP/w8/"
+          cd "$RUNNER_TEMP/w8"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+          python -m pytest -q -ra -s -p no:cacheprovider test_studio_mesh3d_job.py test_studio_heat3d_run.py -k w8 --junitxml="$RUNNER_TEMP/w8-out/w8.xml" | tee "$RUNNER_TEMP/w8-out/w8.log"
+          python - "$RUNNER_TEMP/w8-out/w8.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("tests", "skipped", "failures", "errors")}
+          assert counts == {"tests": 2, "skipped": 0, "failures": 0, "errors": 0}, counts
+          PY
+          # the report lines, wherever they start: with -s, pytest's progress dot of the test before
+          # can share the line ('.W8-run {...}')
+          grep -o 'W8 {.*' "$RUNNER_TEMP/w8-out/w8.log"
+          grep -o 'W8-run {.*' "$RUNNER_TEMP/w8-out/w8.log"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: studio-mesh3d-w8
+          path: ${{ runner.temp }}/w8-out/
+          if-no-files-found: warn
+
+  units-batch-equivalence:
+    # Check P3-1 of the galerkin step (tools/units_batch/README.md, "Phase 3"): every example
+    # and frozen fixture, the same document on the merge-base code and on this commit, bit for
+    # bit, with every recorded call equal by parameter name under phase3_rules.json, on each OS
+    # in turn. Phase 2 (P2-1 of the units batch) needs that batch's own baseline and runs
+    # locally. Manual dispatch only (gh workflow run validate.yml --ref <branch>), so pushes and
+    # pull requests allocate no runner for it; outside the tests gate, so each platform is
+    # reported on its own.
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    # Two recordings of 87 documents took about 2.5 min on a Linux workstation (2026-11-09);
+    # the limit only stops hung jobs.
+    timeout-minutes: 60
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENPHYSICS_BATCH_PHASE: "3"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.10"
+      - name: Install the portable validation pins
+        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt
+      - name: Name the baseline (the merge base with main) and the commit under test
+        shell: bash
+        run: |
+          baseline="$(git merge-base HEAD origin/main)"
+          echo "OPENPHYSICS_BATCH_BASELINE=$baseline" >> "$GITHUB_ENV"
+          echo "baseline $baseline; HEAD $(git rev-parse HEAD); github.sha $GITHUB_SHA"
+      - name: Compare old documents on the baseline with new documents on this commit
+        env:
+          OPENPHYSICS_BATCH_REPORT: ${{ runner.temp }}/units-batch-equivalence
+        run: python -X utf8 -m pytest -q -ra -s tests/simcase/test_units_batch_equivalence.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: units-batch-equivalence-${{ matrix.os }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/units-batch-equivalence/
+          if-no-files-found: warn
+
+  main-only:
+    # The gate of this workflow. It means only that the five jobs it needs passed on this SHA:
+    # the rest of the suite did not run here. That evidence is a green pull_request run of
+    # Validate packages (its required tests check) on the same head SHA; a main-only dispatch
+    # counts as evidence for main-only steps only together with it. units-batch-equivalence stays
+    # outside this gate, as it is outside validate.yml's tests gate.
+    name: main-only
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full, studio-mesh3d-w8]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the five main-only jobs to succeed
+        env:
+          RESULTS: >-
+            ${{ needs.meshloom-v26-wheel.result }} ${{ needs.meshloom-v26.result }}
+            ${{ needs.meshloom-v26-compare.result }} ${{ needs.geometry3d-full.result }}
+            ${{ needs.studio-mesh3d-w8.result }}
+        run: test "$RESULTS" = "success success success success success"

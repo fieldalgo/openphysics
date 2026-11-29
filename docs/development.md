@@ -231,11 +231,32 @@ not run it. It has five parts, run in parallel:
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
 | `geometry3d-full` | Ubuntu 24.04; main pushes and manual dispatch only | The stage 5 geometry check G1 in full: `tests/simcase/test_geometry_engine3d.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets; pull requests run 25 in the source parts), and the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
+| `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04 (units-batch on all three OSes); manual dispatch only | Copies of the jobs a pull request run does not run (meshloom V26, `geometry3d-full`, `studio-mesh3d-w8`, `units-batch-equivalence`) and the gate `main-only`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all five parts
 succeed (all sixteen jobs of each split part and all six installed-platform jobs among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the three meshloom V26 jobs, `geometry3d-full` and `studio-mesh3d-w8` to succeed; on pull
 requests they do not run, and it needs them skipped. Every change, including documentation, needs it.
+
+**Validate main-only.** A second workflow, `.github/workflows/validate-main-only.yml`, runs on
+manual dispatch only (`gh workflow run validate-main-only.yml --ref <branch>`). It holds copies of
+the jobs a pull request run does not run: the three meshloom V26 jobs, `geometry3d-full`,
+`studio-mesh3d-w8` and the dispatch-only `units-batch-equivalence`, at about a seventh of a full
+dispatch of `validate.yml` (about 820 runner-minutes). Its gate job is named `main-only`, not
+`tests`. Its success means only that those five gated jobs passed on that SHA: the rest of the
+suite did not run there. A main-only dispatch counts as evidence for main-only steps only together
+with a green pull request run on the same head SHA. `tools/tests/test_validate_main_only.py`
+compares the two files: each copied job must equal `validate.yml`'s job of the same id in every
+key but `needs` and `if`, and the set of copied jobs must be exactly the push jobs a pull request
+run skips, so a change to one of those jobs in `validate.yml` fails the test until the copy is
+updated in the same change.
+
+Checks of a `workflow_dispatch` run never count for a pull request's required checks: GitHub does
+not evaluate them there ([troubleshooting required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)).
+A full dispatch of `validate.yml` on a pull request's head SHA posts a `tests` check too, but it
+neither satisfies nor delays the pull request's required `tests`; automatic merge waits for the
+pull request run's own `tests` (PR #463: the dispatch's `tests` passed at 06:58 UTC, the PR merged at
+08:42, 3 s after its pull request run's `tests`).
 
 **meshloom V26 jobs.** The source test parts run V26 (validation3d.md) on every pull request without C3 at
 h = 0.1 and on one Python. C3 at h = 0.1 has about 1.27 million tetrahedra (513 s and 2.1 GiB per run on one

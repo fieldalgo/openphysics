@@ -60,7 +60,9 @@ OpenPhysics는 개발 중인 프로젝트입니다. [패키지 개요](overview.
 1. 최신 `origin/main`에서 기능 브랜치를 만들고 `main`을 대상으로 pull request를
    **draft**로 엽니다. 브랜치 push와 draft PR에서는 검증이 돌지 않습니다.
 2. 변경을 검토하고 관련 검사를 돌린 뒤 **Ready for review**로 바꿉니다. 검증은 Ready PR,
-   main push, 명시적 수동 실행에서 돕니다.
+   main push, 명시적 수동 실행에서 돕니다. 반영 전에 브랜치의 main 전용 job을 확인하려면
+   `Validate main-only`(`validate-main-only.yml`)를 수동 실행합니다. 이 실행은 같은 head SHA의
+   pull request 실행이 green일 때에만 그 증거가 됩니다.
 3. 문서만 바꾼 변경을 포함해 모든 변경에 필수 검사 **`tests`**가 필요합니다. 배지만이
    아니라 해당 실행의 로그와 artifact를 확인하세요. 검사 범위는
    [개발 안내](development.md#ci가-돌리는-것)에 있습니다.
