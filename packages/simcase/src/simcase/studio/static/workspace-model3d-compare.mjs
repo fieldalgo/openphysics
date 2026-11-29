@@ -26,6 +26,27 @@ export const defaultPair=n=>n>=2?[n-2,n-1]:null;
 /** T1: Compare pairs runs of one kind: the indices of the steady (thermal-steady3d-run-v1) records,
  * the kind its rows read; a time-dependent run is not offered. */
 export const comparable=records=>records.map((r,i)=>r?.result==='thermal-steady3d-run-v1'?i:-1).filter(i=>i>=0);
+/** J1: the study type and kind of a run record (Compare pairs runs of one kind). */
+const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transient3d-run-v1':['time dependent','heat transfer'],
+ 'joule-steady3d-run-v1':['steady','Joule heating']};
+/** Why Compare does not take runs a and b (record indices), or null. */
+export function pairProblem(records,a,b){
+ const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
+ if(ta!==tb)return `Compare takes two runs of one study type; Run ${b+1} is ${tb}, Run ${a+1} is ${ta}.`;
+ if(ka!==kb)return `Compare takes two runs of one kind; Run ${b+1} is ${kb}, Run ${a+1} is ${ka}.`;
+ if(ta==='time dependent')return 'Compare of two time-dependent runs comes later.';
+ return null;
+}
+/** J1: the rows a Joule pair adds to the heat rows: the currents per terminal, R and the Joule power. */
+export function jouleCompareRows(a,b){
+ const rows=[],v=(r,f)=>r.values[f]?.value,fmt=(x,u)=>x===undefined?'—':`${Number(Number(x).toPrecision(6))} ${u}`;
+ const keys=[...new Set([...Object.keys(a.values.inward_current||{}),...Object.keys(b.values.inward_current||{})])];
+ for(const k of keys){const x=a.values.inward_current?.[k]?.value,y=b.values.inward_current?.[k]?.value;
+  rows.push([`Current into ${k}`,fmt(x,'A'),fmt(y,'A'),x===undefined||y===undefined?'—':fmt(y-x,'A')]);}
+ for(const [f,label,u] of [['resistance','Resistance','Ω'],['joule_power','Joule power','W']]){const x=v(a,f),y=v(b,f);
+  rows.push([label,fmt(x,u),fmt(y,u),x===undefined||y===undefined?'—':fmt(y-x,u)]);}
+ return rows;
+}
 
 /**
  * C3-1: the values table of two run records, [label, A, B, B − A] rows: each run's own values rows
