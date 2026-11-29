@@ -591,8 +591,9 @@ there keeps its temperature colours and is outlined in near-black; the geometry 
 draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
 over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
 mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line
-under it: *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.* The
-ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
+under it: *Colours use this cut's range, 342.405–350.836 K (8.43 K).* Its **Why steps show** (Details) says *The
+colours stretch the cut's own range, so the mesh-scale steps of the P1 field show; they halve or better when
+the element size halves.* The ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
 ring around the via their deviation from a smooth fit falls from 0.30 K (rms) at 40 µm to 0.10 K at 20 µm.
 Both legends sit above the view, in sight. The colours are
 handed to the renderer as linear light, so the drawn colours are the map's (before, they were lifted

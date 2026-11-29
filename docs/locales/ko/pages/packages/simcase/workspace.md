@@ -457,8 +457,8 @@ removes heat shows a negative rate).*, galerkin의 반력 열률은 열을 넣�
 있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K (Tmax).* 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임)은 형상 보기를 자르고,
 결과에서는 실행 장의 정확한 단면을 그립니다(*Cut z = 505 µm: 833.653–939.105 K.*). 단면은 같은 지도로 그 자신의 범위에 걸쳐 칠하고(가운데가
 밝은 지도는 흔히 범위 가운데에 몰리는 단면 온도에서 흰색처럼 보임), 면의 범례 아래에
-제 범례(*Cut z = 505 µm*, 최소와 최대)와 그 아래 한 줄 *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.*를
-둡니다. 비아 둘레 단면에 보이는 잔물결이 바로 그것입니다: 단면 값은 P1 장의 값이며(1e-13 K까지), 비아 둘레 고리에서 매끄러운
+제 범례(*Cut z = 505 µm*, 최소와 최대)와 그 아래 한 줄 *Colours use this cut's range, 342.405–350.836 K (8.43 K).*를
+둡니다. 그 **Why steps show**(Details)는 *The colours stretch the cut's own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.*라고 말합니다. 비아 둘레 단면에 보이는 잔물결이 바로 그것입니다: 단면 값은 P1 장의 값이며(1e-13 K까지), 비아 둘레 고리에서 매끄러운
 맞춤과의 차이는 40 µm에서 0.30 K(rms), 20 µm에서 0.10 K로 줄어듭니다. 두 범례는 보기 위에 있어 늘 보입니다. 색은 렌더러에 선형 빛으로 넘겨지므로
 그려진 색이 지도의 색입니다(전에는 흰색 쪽으로 들떴음). **Apply** 옆의 **Cut (CSV)**는 그 단면을
 *via-in-a-layer-stack-3d-heat-cut-z-505um.csv*로 저장하고(모델 이름, 평면, 위치; 열은 그대로 미터)
