@@ -739,6 +739,26 @@ const sci=v=>Math.abs(v)<1e-3&&v!==0?Number(v).toPrecision(3):String(sig(v));
 /** The values table of a run: [label, text] rows. */
 /** X7: the regions a document's heat source is set in (its heat_source_density keys), in order; [] without one. */
 export const heatSourceRegions=doc=>Object.keys(doc?.physics?.heat?.heat_source_density||{});
+/**
+ * Q12: the Study step's one line of the active conditions and sources: "Conditions: z0 at 300 K; heat source
+ * 1e12 W/m³ in Si (top) (4 W); every other outer face insulated." A source's power is its density times the
+ * volume of the regions it names (by material or name), from the check's exact region volumes, to 3 significant
+ * digits; without those volumes it is left out.
+ */
+export function studyConditionsText(doc,check){
+ const h=heatOf(doc);if(!h)return 'Conditions: none yet; add a fixed temperature under Heat transfer (3D).';
+ const unit=component(doc)?.length_unit,m3=UNITS[unit]**3,regions=check?.regions||null;
+ const parts=Object.entries(h.prescribed_temperature||{}).map(([name,v])=>`${name} at ${shownQuantity(v)}`);
+ const src=h.heat_source_density,list=src===undefined?[]:typeof src==='object'&&src!==null?Object.entries(src):[[null,src]];
+ for(const [region,v] of list){
+  const q=QNUM.exec(String(v).trim()),density=q?Number(q[1]):NaN;
+  const hit=regions?regions.filter(r=>!r.void&&(region===null||r.material===region||r.name===region)):[];
+  const watts=regions&&hit.length&&Number.isFinite(density)?density*hit.reduce((t,r)=>t+r.volume,0)*m3:null;
+  parts.push(`heat source ${shownQuantity(v)} in ${region===null?'every region':region}${watts===null?'':` (${String(Number(watts.toPrecision(3)))} W)`}`);
+ }
+ parts.push('every other outer face insulated');
+ return `Conditions: ${parts.join('; ')}.`;
+}
 export function valuesRows(values,unit,{expected=null,sources=[]}={}){
  const per=UNITS[unit]||1,u=shownUnit(unit);
  // a node on an interface (the live run's values name the regions around it): "at the A / B interface"
