@@ -156,6 +156,11 @@ class _Analysis:
         comp = self.comp
         self._refuse_options()
         self.P = E._prisms(comp, lone_layers=False, skip=CURVED)
+        for p in self.P:
+            if p.kind == "extrude" and p.profile[0] != "rect":
+                _refuse(f"extrude {comp.features[p.feature_index].name!r} has a {p.profile[0]} profile; beside a "
+                        "cylinder or sphere that meshloom's builder shapes do not cover, a 3d component takes only "
+                        "boxes, slab layers and rect extrudes", _path(comp, p.feature_index))
         self._curved_features()
         self._check_regions()
         extra = sorted({z for c in self.cyls for z in (c.z0, c.z1)})
@@ -308,7 +313,8 @@ class _Analysis:
             if s is not None and not self._active(k, s):
                 continue
             if best is None or self.P[k].feature_index > self.P[best[0]].feature_index:
-                best = (k, self.P[k].part(E._RECT_PART[part]))
+                sides = E._PROFILE_PARTS["rect"] if self.P[k].kind == "extrude" else E._RECT_PART
+                best = (k, self.P[k].part(sides[part]))
         return best
 
     # -- cylinders --------------------------------------------------------------------------------
