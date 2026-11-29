@@ -224,7 +224,7 @@ def _below_limit_words(ratio, oxide):
             f"(rod 10 S/m, oxide {oxide} S/m); give the poor conductor a conductivity closer to its neighbours.")
 
 
-def test_a_ratio_just_below_1e6_is_not_named_by_the_ratio():
+def test_a_ratio_just_below_1e6_gets_the_power_balance_words():
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(flipped_rod("1.1e-5 S/m")), verbose=False)
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
@@ -447,3 +447,114 @@ def test_three_terminals_two_of_them_equal_run():
     currents = {k: v[-1] for k, v in result.inward_current().items()}
     assert abs(sum(currents.values())) <= 1e-12 * max(abs(v) for v in currents.values())
     assert "resistance" not in result.summary()["balance"]
+
+
+# ----------------------------------------------------------------------------- the kind against galerkin called directly
+
+def _history_sha(heat_temperature, electric, currents):
+    import hashlib
+    h = hashlib.sha256()
+    for a in (heat_temperature, *[e.electric_potential for e in electric], *[e.joule_power_density for e in electric],
+              currents):
+        h.update(np.ascontiguousarray(np.asarray(a, dtype=float)).tobytes())
+    return h.hexdigest()
+
+
+@pytest.mark.parametrize("case", ["constant bar (extrude route)", "card 2 (builder route)"])
+def test_the_kind_equals_galerkin_called_directly_bit_for_bit(case):
+    """simcase.run against solve_transient_joule_heat_3d with inputs built here from the mesh tags, and
+    solve_joule3d on the mesh3d_from_arrays read-back: the same SHA-256 of the temperature history, the
+    potentials, the Joule power densities and the terminal currents."""
+    import io
+    from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
+    from simcase import build_joule3d_mesh, mesh3d_from_arrays, mesh3d_to_arrays, solve_joule3d
+    if case.startswith("constant"):
+        data = bar(4, sigma="10 S/m")
+        sigma, kappa, capacity, volts = {"rod": 10.0}, {"rod": 2.0}, {"rod": 1000.0}, {"z0": V, "z1": 0.0}
+        heat = {}
+    else:
+        data = card2_transient()
+        data["mesh"]["element_size"] = "0.2 m"
+        sigma, kappa = {"via": 100.0, "background": 1.0}, {"via": 100.0, "background": 1.0}
+        capacity, volts = {"via": 1e6, "background": 1e6}, {"z0": 1.0, "z1": 0.0}
+        heat = {"convection": {"z1": (20.0, 300.0)}}
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    built = build_joule3d_mesh(copy.deepcopy(data))
+    mesh = getattr(built, "mesh", built)                 # the builder and meshloom routes return a Mesh3DResult
+    regions = list(mesh.region_names)
+    fixed = None
+    if case.startswith("card"):
+        fixed = {int(n): 300.0 for n in sorted(np.unique(mesh.tagged_faces["z0"]).tolist())}
+    times = np.asarray(data["study"]["time"]["values"], dtype=float)
+    direct = solve_transient_joule_heat_3d(
+        mesh, time=times, initial_temperature=np.full(mesh.num_nodes, 300.0),
+        electrical_conductivity={r: sigma[r] for r in regions}, prescribed_electric_potential=volts,
+        thermal_conductivity={r: kappa[r] for r in regions}, volumetric_heat_capacity={r: capacity[r] for r in regions},
+        temperature_tolerance=1e-10, relative_tolerance=1e-10, iteration_limit=100, relaxation_factor=1.0,
+        prescribed_temperature=fixed, **heat)
+    expected = _history_sha(direct.heat.temperature, direct.electric,
+                            [[float(e.inward_current[k]) for k in volts] for e in direct.electric])
+
+    def sha(r):
+        return _history_sha(r.solution.heat.temperature, r.solution.electric,
+                            [[float(e.inward_current[k]) for k in volts] for e in r.solution.electric])
+
+    assert sha(result) == expected
+    buf = io.BytesIO()
+    np.savez(buf, **mesh3d_to_arrays(built, data))
+    buf.seek(0)
+    with np.load(buf) as f:
+        back = mesh3d_from_arrays({k: f[k] for k in f.files}, copy.deepcopy(data))
+    assert sha(solve_joule3d(Document.from_dict(copy.deepcopy(data)), back, verbose=False)) == expected
+
+
+# ----------------------------------------------------------------------------- routes, retagging, refusals
+
+def test_the_meshloom_route_runs_and_balances():
+    result = run(Document.from_dict(padded_bar()), verbose=False)
+    assert result.route == "meshloom"
+    current = result.inward_current()
+    np.testing.assert_allclose(current["z1"], -current["z0"], rtol=1e-12)
+    assert result.totals()["relative_energy_residual"] <= 1e-9
+
+
+def test_retagged_selectors_carry_the_steady_kinds_current():
+    """Builder parts (via.bottom, via.top) are not mesh tags: both kinds retag a copy of the mesh the same
+    way, and with a constant conductivity the transient current equals the steady one bit for bit."""
+    data = card2_transient()
+    data["mesh"]["element_size"] = "0.2 m"
+    p = data["physics"]["joule"]
+    p["prescribed_electric_potential"] = {"via.bottom": "1 V", "via.top": "0 V"}
+    del p["convection"]
+    transient = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    steady = copy.deepcopy(data)
+    del steady["study"]
+    for material in steady["materials"].values():
+        del material["volumetric_heat_capacity"]
+    steady["physics"]["joule"] = {"type": "joule.steady3d", "prescribed_electric_potential": p["prescribed_electric_potential"],
+                                  "prescribed_temperature": {"z0": "300 K"}}
+    steady_result = run(Document.from_dict(steady), verbose=False)
+    assert transient.route == steady_result.route == "builder"
+    for key in ("via.bottom", "via.top"):
+        assert transient.inward_current()[key].tolist() == [steady_result.inward_current[key]] * 3
+
+
+def test_iteration_method_is_refused():
+    data = bar(4)
+    data["physics"]["joule"]["iteration"]["method"] = "newton"
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.iteration.method")
+
+
+def test_a_fixed_potential_and_a_heat_condition_on_overlapping_faces_are_refused():
+    data = card2_transient()
+    data["mesh"]["element_size"] = "0.2 m"
+    p = data["physics"]["joule"]
+    p["convection"] = {"via.bottom": {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    p["prescribed_temperature"] = {"z1": "300 K"}
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.joule.convection.via.bottom")
+    assert _named(err.value) == ("z0 and via.bottom share some faces; joule.transient3d solves both fields on one "
+                                 "mesh, where each face carries one name: put a fixed potential and a heat flux or "
+                                 "convection on faces that do not overlap, or on the same faces under one name.")
