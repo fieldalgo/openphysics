@@ -17,6 +17,10 @@ facet, without coming near the limit.
   before it starts instead of reaching the cap point by point.
 - ``seed11``, ``seed171``: hung and failed with "subfacet ... is degenerate in doubles"
   on the geometry branch's build; they mesh on main since earlier changes, kept here.
+- ``on_edge`` (a readiness-generator terrain, E2E): failed with "subfacet ... is degenerate
+  in doubles". A right triangle's circumcentre on its hypotenuse rounded to the far side;
+  the Delaunay cavity could not be inserted, and the minimal cavity split that side alone,
+  leaving a subfacet whose area is a rounding error. Such a point is now not inserted.
 - ``seed4``: failed with "subfacet ... is degenerate in doubles". Two subfacets of one wall
   share a circumcircle; the second's circumcentre came out a few ulps from the vertex the
   first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
@@ -36,7 +40,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from geometry_defect_cases import CASES  # noqa: E402
+from geometry_defect_cases import CASES, ON_EDGE_SHA256, on_edge_case  # noqa: E402
 
 # seconds: the meshes take 5-25 s on a 2026 cloud runner; the errors are immediate
 LIMIT = 300
@@ -90,10 +94,10 @@ def check(m, case):
 def run_child(name):
     """Child process: one JSON line with the outcome of case `name`."""
     from meshloom import RefineError
-    case = CASES[name]
+    case = on_edge_case()[0] if name == "on_edge" else CASES[name]
     try:
         m = meshloom.generate3d(np.array(case["points"], dtype=float), case["facets"], h=case["h"],
-                                region_points=case["region_points"],
+                                domain=case.get("domain", "regions"), region_points=case["region_points"],
                                 facet_tags=[f"f{i}" for i in range(len(case["facets"]))],
                                 max_points=case["max_points"])
         out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"])}
@@ -122,6 +126,14 @@ def test_meshes(name):
     assert r["outcome"] == "mesh", r
     assert r["invalid"] == "", r
     assert r["regions"] == len({n for _, n in CASES[name]["region_points"]}), r
+
+
+def test_a_facet_point_on_an_edge_is_not_inserted_into_one_side():
+    case, sha = on_edge_case()
+    assert sha == ON_EDGE_SHA256, "the readiness generator changed: rebuild this case from the old commit"
+    r = outcome("on_edge", LIMIT)
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
 
 
 @pytest.mark.parametrize("name, facet, edges", [
