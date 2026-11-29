@@ -54,7 +54,10 @@ BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Run cancelled; nothing kept."
 UNANCHORED = ("Fixed temperature is missing on the connected group of regions {regions}: each connected group "
               "of regions needs one (galerkin: each connected component of the mesh needs a Dirichlet node)")
-MAX_FINISHED = 8
+#: finished runs kept for their answers, counted apart: done runs (the client keeps as many run records,
+#: workspace-model3d-session.mjs MAX_RUNS) and failed or cancelled ones, so a failure never drops a result
+MAX_DONE = 10
+MAX_FAILED = 8
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
@@ -179,9 +182,13 @@ class Heat3DRuns:
                 "mesh_job": run.mesh_job}
 
     def _prune(self) -> None:
-        finished = [k for k, r in self.runs.items() if r.status != "running"]
-        for k in finished[:-MAX_FINISHED] if len(finished) > MAX_FINISHED else []:
-            del self.runs[k]
+        """Free the oldest finished runs beyond the newest MAX_DONE done and MAX_FAILED failed or
+        cancelled runs; the caller holds the lock."""
+        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
+                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+            finished = [k for k, r in self.runs.items() if wanted(r)]
+            for k in finished[:-limit] if len(finished) > limit else []:
+                del self.runs[k]
 
     # -- the worker thread
     def _work(self, run: Run) -> None:
@@ -239,8 +246,9 @@ class Heat3DRuns:
             run.ended = time.monotonic()
             if error is not None:
                 run.status, run.error, run.kept = "error", error, None
-                return
-            run.status, run.step, run.result, run.values = "done", "done", result, values
+            else:
+                run.status, run.step, run.result, run.values = "done", "done", result, values
+            self._prune()
 
     # -- values
     def _values(self, run: Run, result, kept) -> dict:
