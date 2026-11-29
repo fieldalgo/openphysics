@@ -617,8 +617,10 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     free charge sums are exact. See docs/packages/galerkin/electrostatics_p2.md.
     curved_edges (element_order=2 only): {tag of mesh.boundary_edges: (center, radius)}
     in metres, the circle on which those edges lie; their midpoint nodes move onto it
-    and the triangles along them become isoparametric (curved). None (the default)
-    keeps every triangle straight-sided.
+    and the triangles along them become isoparametric (curved). "from-mesh" takes
+    those circles from mesh.boundary_curves (a meshine mesh with Circle boundaries,
+    through galerkin.from_mesher). None (the default) keeps every triangle
+    straight-sided.
 
     Returns an ElectrostaticsResult (planar: charges and energy per metre of
     depth) or, axisymmetric, an AxisymmetricElectrostaticsResult (charges in C,

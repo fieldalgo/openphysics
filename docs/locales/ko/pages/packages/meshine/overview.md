@@ -22,10 +22,12 @@ mesh.triangles        # (T, 3) counter-clockwise
 mesh.regions          # (T,) index into mesh.region_names == ["core", "clad"]
 mesh.boundary_edges   # {"left": (E, 2), "right": ..., "top": ..., "bottom": ...}
 mesh.interfaces       # {("clad", "core"): (E, 2)}  edges between materials
+mesh.boundary_curves  # {name: ((cx, cy), radius)} for names wholly on one Circle; {} here
 mesh.min_angle(), mesh.quality(), mesh.region_area("core")
 ```
 
 영역 사이의 공유 변과 T자 접합을 자동으로 처리합니다. 원은 정확하게 다룹니다. 세분화 중 원 경계에 삽입한 노드는 실제 원 위로 투영되므로 광섬유 코어가 실제로 둥글게 유지됩니다.
+`boundary_curves`는 모든 변이 `Circle` 하나 위에 놓인 경계 이름마다 그 원을 메타데이터로 기록합니다. 직선 변이나 다른 원 위의 변이 섞인 이름은 빠집니다. 절점과 삼각형은 이 기록과 무관합니다. `galerkin.from_mesher`가 이를 `Mesh.boundary_curves`로 넘기고, galerkin의 곡선 P2 정전기가 `curved_edges="from-mesh"`로 읽습니다.
 
 메시 생성기는 길이 단위를 알지 못하며 패키지 어디에도 절대 길이 상수가 없습니다. 점 병합과 경계 분류는 영역 경계 상자 대각선의 무차원 비율을 쓰고, 퇴화 검사는 삼각형 면적을 자체 변 길이와 비교합니다. 따라서 같은 단면을 마이크로미터 또는 킬로미터로 적어도 같은 형상을 생성합니다. 세분화의 반올림 차이 때문에 척도별 삼각형 수는 조금 달라도 되지만, 영역 면적, 각도 하한, 경계 이름은 유지됩니다.
 
