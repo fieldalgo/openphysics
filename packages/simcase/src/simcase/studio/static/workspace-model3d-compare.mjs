@@ -140,6 +140,18 @@ export function surfaceDelta(ta,tb){
 }
 const legendNumber=x=>String(sig(x)).replace('-',MINUS);
 /** The colour range of ΔT: symmetric, [−m, +m] with m the largest |ΔT|, so ΔT = 0 is the map's neutral middle. */
+/** What a run without its surface map (saved values-only, S16) reads in Compare instead of the surface ΔT. */
+export const NO_SURFACE_TEXT='Recompute to compare the surface.';
+/** The surface comparison of a pair: {notice, d, why}. notice: the meshes differ (meshNotice), else
+ * null; d: surfaceDelta of both runs' maps on their shared mesh, else null; why: NO_SURFACE_TEXT when
+ * the meshes are shared but d is null (a run kept without its map, or maps of different lengths).
+ * decode(text, Float32Array) reads a map's base64 temperatures. */
+export function surfaceComparison(a,b,decode){
+ const notice=meshNotice(a,b);if(notice)return {notice,d:null,why:''};
+ const ta=a.surface?.temperature,tb=b.surface?.temperature;
+ const d=ta&&tb?surfaceDelta(decode(ta,Float32Array),decode(tb,Float32Array)):null;
+ return {notice:null,d,why:d?'':NO_SURFACE_TEXT};
+}
 export const deltaRange=d=>{const m=Math.max(Math.abs(d.min),Math.abs(d.max));return [m?-m:0,m];};
 /** The ΔT legend's end labels: "−10 K", "+10 K". */
 export const deltaEnds=d=>{const [lo,hi]=deltaRange(d);return [`${legendNumber(lo)} K`,`${hi>0?'+':''}${legendNumber(hi)} K`];};
