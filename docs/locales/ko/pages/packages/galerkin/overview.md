@@ -39,6 +39,7 @@
 | 정적 3D 선형탄성 | `galerkin.elasticity3d.solve_elasticity_3d` | [계약과 검증](elasticity3d.md) | |
 | 3D 고체 사이의 선형 탄성 접합 | `interface_normal_stiffness`, `interface_tangential_stiffness` | [강성과 접합력](elastic_interface3d.md) | [탄성 접합 히터](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 3D 과도 구조동역학 | `galerkin.structural_transient3d.solve_structural_transient_3d` | [시간 이력과 에너지 수지](structural_transient3d.md) | [외팔보 펄스 및 자유 진동](../../../../../../examples/galerkin/structural_transient_3d.py) |

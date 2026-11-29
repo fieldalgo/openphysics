@@ -48,3 +48,5 @@ This example solves the DC and transient heat equations on the original mesh and
 The independent fourth-order brick solution gives −0.029732 N·mm. The two quadratic solid estimates above differ from it by 0.52% and 0.24%. For comparison, the earlier 138,240-element linear calculation gave −0.016553 N·mm. The positive and negative contributions to the moment nearly cancel. Both displacement and temperature resolution matter for this small net value. The finite-interface normal force converges more slowly. The refined example gives +0.818 mN, compared with +0.898 mN for the independent quadratic reference.
 
 After a further second of cooling, the refined example gives −0.00976 µm tip displacement, +0.00303 N shear and +0.00319 N·mm moment. These are quasistatic responses to the computed temperature history.
+
+The [3D section loads guide](solid_section3d.md) shows how to measure force and moment through a solid.

@@ -11,6 +11,7 @@ from scipy.sparse.linalg import splu
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
+from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
@@ -188,7 +189,10 @@ def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
 
 
 def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None):
-    gradient = np.einsum("tai,taj->tij", displacement[mesh.tets], gradients)
+    # The P1 basis gradients sum to zero. Form relative displacements first
+    # to remove even a large rigid translation before taking the gradient.
+    differences = displacement[mesh.tets[:, 1:]] - displacement[mesh.tets[:, :1]]
+    gradient = np.einsum("tai,taj->tij", differences, gradients[:, 1:])
     return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
 
 
@@ -220,6 +224,7 @@ class ElasticEquilibrium:
         self.gradients, self.volumes = element_geometry(mesh)
         young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
         self.pressure_per_strain = young / (1 - 2 * poisson)
+        self.section_space = SectionSpace(mesh, self.gradients, self.shear, self.lame)
         self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction)
@@ -297,11 +302,8 @@ class ElasticEquilibrium:
     def _bonded_fields(self, independent, thermal_strain):
         displacement = independent[self.dofs].reshape(-1, 3)
         tets = self.mesh.tets
-        # The gradients of the four P1 bases sum to zero. Forming relative
-        # displacements first removes the element's rigid translation exactly.
-        differences = displacement[tets[:, 1:]] - displacement[tets[:, :1]]
-        gradient = np.einsum("tai,taj->tij", differences, self.gradients[:, 1:])
-        strain, stress = _strain_stress_from_gradient(gradient, self.shear, self.lame, thermal_strain)
+        strain, stress = strain_stress(self.mesh, displacement, self.gradients,
+                                       self.shear, self.lame, thermal_strain)
         element_force = np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes)
         residual = -self.applied
         np.add.at(residual, tets, element_force)
@@ -317,7 +319,7 @@ class ElasticEquilibrium:
     def _add_internal_magnitudes(self, force_scale, element_force):
         np.add.at(force_scale, self.mesh.tets, np.abs(element_force))
 
-    def fields(self, thermal_strain=None):
+    def fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
         mesh = self.mesh
         rhs = self._load(thermal_strain)
         independent = self.prescribed.copy()
@@ -395,6 +397,11 @@ class ElasticEquilibrium:
             if (not np.all(np.isfinite(limit)) or np.any(self._body_maximum(np.abs(grouped)) > limit)
                     or not spring.compatible(displacement, scaled_jump)):
                 raise ValueError("elastic interface stiffness contrast leaves force or displacement equilibrium unresolved")
+        # Stress must retain the strain-producing displacement. Adding back a
+        # large support translation can round away an entire thin layer's strain.
+        section_u = displacement.copy() if self.translation is None else displacement
+        section_u.flags.writeable = False
+        section = SectionField(self.section_space, section_u, temperature_delta, expansion)
         if self.translation is not None:
             displacement = displacement + self.translation
             displacement.ravel()[self.held_copies] = self.held_values
@@ -402,20 +409,5 @@ class ElasticEquilibrium:
             raise ValueError("elasticity solve produced nonfinite results")
         return dict(displacement=displacement, strain=strain, stress=stress, applied_force=self.applied.copy(),
                     reaction_force=reaction, residual_force=residual, bond_force=bond,
+                    _section_field=section,
                     _bond_sides=self.patches.bind(face_loads) if spring is not None else self.bond_sides)
-
-
-def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
-    """Evaluate one thermal load per snapshot on the original tetrahedral nodes."""
-    reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
-    if reference < 0:
-        raise ValueError("stress_free_temperature must be nonnegative in K")
-    alpha = region_property(mesh, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
-    system = ElasticEquilibrium(mesh, **options)
-    for nodal in temperatures:
-        with np.errstate(over="ignore", invalid="ignore"):
-            mean_delta = np.sum((nodal[mesh.tets] - reference) / 4., axis=1)
-            thermal_strain = alpha * mean_delta
-        if not np.all(np.isfinite(thermal_strain)):
-            raise ValueError("thermal expansion strain exceeds floating-point range")
-        yield system.fields(thermal_strain)

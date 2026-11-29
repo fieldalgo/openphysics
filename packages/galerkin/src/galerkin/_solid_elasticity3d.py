@@ -35,16 +35,22 @@ def temperature_field(mesh, temperature, time_count=None):
 
 
 def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
-    if not isinstance(mesh, QuadraticMesh3D):
-        yield from _elasticity3d.thermoelastic_snapshots(
-            mesh, temperatures, stress_free_temperature=stress_free_temperature,
-            linear_expansion_coefficient=linear_expansion_coefficient, **options)
-        return
+    quadratic = isinstance(mesh, QuadraticMesh3D)
+    linear = mesh.linear_mesh if quadratic else mesh
     reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
     if reference < 0:
         raise ValueError("stress_free_temperature must be nonnegative in K")
-    alpha = region_property(mesh.linear_mesh, linear_expansion_coefficient, "linear_expansion_coefficient",
-                            positive=False)
-    system = QuadraticEquilibrium(mesh, **options)
+    alpha = region_property(linear, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
+    alpha.flags.writeable = False
+    system = equilibrium(mesh, **options)
     for nodal in temperatures:
-        yield system.fields(system.bulk.thermal_strain(nodal, reference, alpha))
+        delta = nodal - reference
+        delta.flags.writeable = False
+        if quadratic:
+            thermal = system.bulk.thermal_strain(delta, alpha)
+        else:
+            with np.errstate(over="ignore", invalid="ignore"):
+                thermal = alpha * np.sum(delta[linear.tets] / 4., axis=1)
+            if not np.isfinite(thermal).all():
+                raise ValueError("thermal expansion strain exceeds floating-point range")
+        yield system.fields(thermal, temperature_delta=delta, expansion=alpha)

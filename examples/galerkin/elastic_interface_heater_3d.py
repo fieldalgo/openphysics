@@ -67,6 +67,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refined", action="store_true", help="use the finer mesh for the selected displacement order")
     parser.add_argument("--quadratic", action="store_true", help="use ten-node tetrahedra for structural response")
+    parser.add_argument("--section", action="store_true", help="compare the heater midsection loads with the finite bond")
     args = parser.parse_args()
     refined, quadratic = args.refined, args.quadratic
     rate = 64 if refined or quadratic else 16
@@ -97,3 +98,15 @@ if __name__ == "__main__":
         for t, z, jump, load in zip(history.time, tip, jumps, loads):
             print(f"{name:7s} {t:7.4f} {z*1e6:13.8f} {jump[0]*1e9:12.7f} {jump[2]*1e9:12.7f}"
                   f" {load.force[0]:12.7f} {load.normal_force*1e3:12.7f} {load.moment[1]*1e3:12.7f}")
+
+    if args.section:
+        print("Free half of the heater: midsection outward normal -x, "
+              "moments about (5, 4, 1.5) mm, finite interface.")
+        print("t (s)      cut Fx (N)   bond Fx (N)      sum (N)   cut My (N·mm)  bond My (N·mm)    sum (N·mm)")
+        _, interface = heater.measure_heater_patch(mesh, finite)
+        for t, step, bond in zip(finite.time, finite.steps, interface):
+            cut = step.section_resultant(position=heater.BOND_CUT_CENTER, outward_normal=[-1., 0., 0.], regions="heater")
+            force, moment = cut.force[0], cut.moment[1] * 1e3
+            other_force, other_moment = bond.force[0], bond.moment[1] * 1e3
+            print(f"{t:6.4f} {force:13.7f} {other_force:13.7f} {force+other_force:12.7f}"
+                  f" {moment:15.7f} {other_moment:15.7f} {moment+other_moment:13.7f}")

@@ -3,7 +3,7 @@
 """Average-acceleration Newmark dynamics of linear elastic P1 tetrahedra."""
 from collections import OrderedDict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
@@ -13,6 +13,9 @@ from scipy.sparse.linalg import splu
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from ._rigid_motion3d import RigidCoordinates
+from ._solid_section3d import measure_section
+from ._solid_section_field3d import snapshot_geometry
+from .elasticity3d import SectionResultant3D
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
 
@@ -35,11 +38,35 @@ class StructuralTransient3DResult(ResultSurface):
     strain_energy: np.ndarray
     dissipated_energy: np.ndarray
     external_work: np.ndarray
+    _section_mesh: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "displacement": "m", "velocity": "m/s", "acceleration": "m/s^2",
                               "stress": "Pa", "applied_force": "N", "reaction_force": "N", "kinetic_energy": "J",
                               "strain_energy": "J", "dissipated_energy": "J", "external_work": "J"})
+
+
+    def section_resultant(self, *, sample_index, position, outward_normal, moment_origin=None, regions=None):
+        """Integrate the elastic stress at a saved input time index on an oriented plane.
+
+        Position and moment origin are in metres. The returned tractions are from
+        the physical elastic Cauchy stress of this P1 solid.
+        """
+        if self._section_mesh is None:
+            raise ValueError("section_resultant requires a solved three-dimensional solid")
+        if isinstance(sample_index, (bool, np.bool_)) or not isinstance(sample_index, (int, np.integer)):
+            raise ValueError("sample_index must be an integer from the saved time indices")
+        try:
+            row = self.sample_indices.index(sample_index)
+        except ValueError:
+            raise ValueError("sample_index must be one of the saved time indices") from None
+
+        def stress_at(elements, barycentric):
+            return self.stress[row, elements]
+
+        values = measure_section(self._section_mesh, stress_at, position=position, outward_normal=outward_normal,
+                                 moment_origin=moment_origin, regions=regions)
+        return SectionResultant3D(**values)
 
 
 class _Loads:
@@ -357,4 +384,4 @@ def solve_structural_transient_3d(
     outputs["time"] = times[list(indices)]
     for array in outputs.values():
         array.flags.writeable = False
-    return StructuralTransient3DResult(sample_indices=indices, **outputs)
+    return StructuralTransient3DResult(sample_indices=indices, _section_mesh=snapshot_geometry(mesh), **outputs)

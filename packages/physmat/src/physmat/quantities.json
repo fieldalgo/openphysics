@@ -2216,9 +2216,53 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["result"],
-   "sign": {"outward_normal": {"en": "The normal points in the direction that leaves the body through the selected surface.", "ko": "선택한 고체에서 접합 상대 고체를 향하는 방향."}},
+   "places": ["api", "result"],
+   "sign": {"outward_normal": {"en": "The normal points in the direction that leaves the body through the selected surface.", "ko": "선택한 고체 또는 단면으로 자른 고체 조각에서 바깥으로 향하는 방향."}},
    "description": {"en": "Outward unit normal of a planar surface.", "ko": "평면의 바깥쪽 단위 법선 벡터."}
+  },
+  "centroid": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Area-weighted centroid of the selected planar cross-section.", "ko": "선택한 평면 단면의 면적 도심."}
+  },
+  "moment_origin": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Reference position for the right-handed moment of a force.", "ko": "힘의 오른손 모멘트를 구하는 기준점."}
+  },
+  "bending_moment": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Component of the moment vector in the plane of a cross-section.", "ko": "단면 평면 안에 있는 모멘트 벡터 성분."}
+  },
+  "torsional_moment": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Signed component of the moment along the oriented section normal.", "ko": "방향이 있는 단면 법선을 따른 부호 있는 모멘트 성분."}
   },
   "normal_force": {
    "dimension": {"M": 1, "L": 1, "T": -2},

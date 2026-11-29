@@ -119,3 +119,5 @@ zero elastic strain. The solver represents these motions separately so that
 stiffness-proportional damping acts only on deformation. The tests include a
 free rotating body, a point support and a small elastic velocity perturbation
 on a rigid spin.
+
+The [3D section loads guide](solid_section3d.md) shows how to measure force and moment through a solid.
