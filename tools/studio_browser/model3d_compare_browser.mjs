@@ -17,6 +17,11 @@
 //  C3-6  keyboard only on Compare (the pickers by arrow keys, the tab by Enter): 0 pointer events; no
 //        console error or CSP violation; no horizontal scroll at 390 × 844 or 1440 × 900; one run:
 //        "Compare needs two runs of this 3D model.".
+//  D1    symmetric ΔT: Runs 1 and 2 (ΔT 10 K everywhere): the legend's ramp is deltaColor at the five stops
+//        of [−10, 10], its ends read "−10 K" and "+10 K", and its title is C3-5's.
+//  D2    Runs 2 and 1 (B − A = −10 K): the ends read "−10 K" / "+10 K", and the canvas's surface pixels
+//        are deltaColor's blue end (within 12/255, under the view's shades), not its middle: more than 1000
+//        blue pixels and fewer middle ones than 1 % of them.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -117,6 +122,29 @@ try {
     {same: {notice: p12.notice, canvas: p12.canvas}, different: {notice: p23.notice, canvas: p23.canvas}});
   record('C3-4', p12.legend !== null && p12.legend === e12.legend, {shown: p12.legend, direct: e12.legend});
   record('C3-5', p12.legend === 'ΔT (B − A): 10–10 K · largest |ΔT| 10 K', {legend: p12.legend});
+
+  // D1, D2: symmetric ΔT (range [−m, +m], ΔT = 0 at the neutral middle)
+  const legendOf = () => page.evaluate(() => { const l = document.getElementById('m3-compare-legend');
+    return {ramp: l?.querySelector('.m3-ramp')?.dataset.ramp || '', ends: [...(l?.querySelectorAll('.m3-cb-end') || [])].map(e => e.textContent), title: l?.querySelector('.m3-cb-title')?.textContent || ''}; });
+  const stops = (lo, hi) => page.evaluate(async ([lo, hi]) => { const M = await import('/workspace-assets/workspace-model3d.mjs');
+    return 'linear-gradient(to right,' + [0, 0.25, 0.5, 0.75, 1].map(u => lo + (hi - lo) * u).map(t => `rgb(${M.deltaColor(t, lo, hi).map(v => Math.round(v * 255)).join(',')})`).join(',') + ')'; }, [lo, hi]);
+  const pixels = () => page.evaluate(async () => { const M = await import('/workspace-assets/workspace-model3d.mjs');
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const c = document.getElementById('m3-compare-canvas'), t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
+    const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data;
+    const shades = [1, 0.85, 0.78, 0.62], near = (p, q) => Math.max(...p.map((v, k) => Math.abs(v - q[k]))) <= 12;
+    const of = col => shades.map(s => col.map(v => Math.round(v * s * 255)));
+    const blue = of(M.deltaColor(-10, -10, 10)), mid = of(M.deltaColor(0, -10, 10));
+    let nb = 0, nm = 0; for (let i = 0; i < d.length; i += 4) { const p = [d[i], d[i + 1], d[i + 2]]; if (blue.some(q => near(p, q))) nb++; else if (mid.some(q => near(p, q))) nm++; }
+    return {blue: nb, middle: nm}; });
+  await pick(page, 0, 1); await page.waitForTimeout(300);
+  const d1 = await legendOf(), want1 = await stops(-10, 10);
+  await pick(page, 1, 0); await page.waitForTimeout(500);
+  const d2 = await legendOf(), px = await pixels();
+  await page.screenshot({path: join(out, 'compare-2-1.png')});
+  record('D1', d1.ramp === want1 && JSON.stringify(d1.ends) === JSON.stringify(['−10 K', '+10 K']) && d1.title === 'ΔT (B − A): 10–10 K · largest |ΔT| 10 K', d1);
+  record('D2', JSON.stringify(d2.ends) === JSON.stringify(['−10 K', '+10 K']) && px.blue > 1000 && px.middle < px.blue / 100, {...d2, px});
+  await pick(page, 0, 0);                        // C3-6 starts from the pair it found (Run 1, Run 1)
 
   // C3-6: keyboard only on Compare; the pickers by arrow keys; widths
   await page.evaluate(() => { window.__pointer = 0; });
