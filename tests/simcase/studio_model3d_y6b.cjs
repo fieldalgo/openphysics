@@ -42,3 +42,96 @@ test('Y6b-1: the faces a node\'s boundary names, from the check\'s display: a na
  const sel=rows.filter(r=>r.key.startsWith('selection:')).map(r=>[r.key,r.label,r.note]);
  assert.deepEqual(sel,[['selection:top','top','1 face'],['selection:two','two','2 faces']]);
 });
+
+// ---- Y6b: selection lists from picked faces (§4.1, PX2) ----
+// card 1's faces as its check displays them (meshloom route); card 2's (builder route)
+const F1=[[0,'z0',['domain.z0','stack.sub.bottom']],[1,null,[]],[5,'z1',['domain.z1','stack.top.top']],[6,'x0',['stack.sub.domain.x0']],[7,'x0',['stack.oxide.domain.x0']],
+ [11,'x1',['stack.sub.domain.x1']],[12,'x1',['stack.oxide.domain.x1']],[13,'x1',['stack.top.domain.x1']],
+ [19,'y1',['stack.sub.domain.y1']],[20,'y1',['stack.oxide.domain.y1']],[21,'y1',['stack.top.domain.y1']],[30,null,['via.x0']]];
+const V1={faces:F1.map(([id,tag,alone])=>({id,tag,alone,names:[...(tag?[`domain.${tag}`]:[]),...alone]}))};
+const V2={faces:[[0,'x0',['domain.x0']],[3,'y1',['domain.y1']],[4,'z0',[]],[5,'z0',['via.bottom']],[6,'z1',[]],[7,'z1',['via.top']]]
+ .map(([id,tag,alone])=>({id,tag,alone,names:[`domain.${tag}`,...alone]}))};
+const ids1=d=>d.geometry.components.stack3d.features.map(x=>x.name);
+const ids2=d=>Object.values(d.geometry.components)[0].features.map(x=>x.name);
+const pt=d=>d.physics.heat.prescribed_temperature;
+const sels=d=>Object.values(d.geometry.components)[0].selections;
+// a hand-written document of the extrude route (one extruded profile in a box domain)
+const extrudeDoc=()=>({format:'openphysics-geometry',version:1,geometry:{components:{e:{dimension:3,length_unit:'um',
+ domain:{xmin:0,xmax:10,ymin:0,ymax:10,zmin:0,zmax:2},features:[{name:'slab',type:'extrude',zmin:0,zmax:2,material:'Si',profile:{type:'rect',x:0,y:0,w:10,h:10}}]}}},
+ materials:{Si:{thermal_conductivity:'148 W/(m K)'}},physics:{heat:{type:'thermal.steady3d',prescribed_temperature:{z0:'300 K',z1:'301 K'}}}});
+const VE={faces:[[0,'x0',['domain.x0']],[1,'y1',['domain.y1']],[2,'z0',['domain.z0']],[3,'z1',['domain.z1']]].map(([id,tag,alone])=>({id,tag,alone,names:alone}))};
+
+test('Y6b (1) meshloom: a second face turns the key into an any-selection fixed_temperature_N with one key on it, in place',()=>{
+ const r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
+ assert.deepEqual(sels(r.doc),{fixed_temperature_1:{boundary:{any:['z0','stack.sub.domain.x0']}}});
+ assert.deepEqual(pt(r.doc),{fixed_temperature_1:'300 K'});
+ assert.equal(r.key,'fixed_temperature_1');
+});
+test('Y6b (2) meshloom: further faces extend the any-list; the tree row counts its faces',()=>{
+ let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
+ r=M.addFaceToFixed(r.doc,'meshloom',r.key,20,V1,ids1(r.doc));
+ assert.deepEqual(sels(r.doc).fixed_temperature_1.boundary.any,['z0','stack.sub.domain.x0','stack.oxide.domain.y1']);
+ const row=M.treeRows(r.doc,{ok:true,regions:[],display:V1,mesh:{ok:true,estimate:{route:'meshloom'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).find(x=>x.key==='heat:fixed:fixed_temperature_1');
+ assert.deepEqual([row.label,row.note],['Fixed temperature 1','3 faces · 300 K']);
+ assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1).map(f=>[f.key,f.faces]),[['fixed_temperature_1',[0,6,20]]]);
+});
+test('Y6b (3) meshloom: back to one face restores the plain key and removes the selection',()=>{
+ let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
+ r=M.removeFaceFromFixed(r.doc,'meshloom',r.key,'z0');
+ assert.deepEqual(pt(r.doc),{'stack.sub.domain.x0':'300 K'});
+ assert.equal(sels(r.doc),undefined);
+ assert.equal(r.key,'stack.sub.domain.x0');
+});
+test('Y6b (4) builder: one key per face with the same value, next to the feature\'s keys, shown as one feature',()=>{
+ let r=M.addFaceToFixed(card2(),'builder','z0',0,V2,ids2(card2()));
+ r=M.addFaceToFixed(r.doc,'builder',r.key,3,V2,ids2(r.doc));
+ assert.deepEqual(Object.entries(pt(r.doc)),[['z0','300 K'],['x0','300 K'],['y1','300 K'],['z1','301 K']]);
+ assert.equal(sels(r.doc),undefined,'no selection on the builder route');
+ const rows=M.treeRows(r.doc,{ok:true,regions:[],display:V2,mesh:{ok:true,estimate:{route:'builder'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).filter(x=>x.key.startsWith('heat:fixed:'));
+ assert.deepEqual(rows.map(x=>[x.key,x.label,x.note]),[['heat:fixed:z0','Fixed temperature 1','4 faces · 300 K'],['heat:fixed:z1','Fixed temperature 2','z1 · 301 K']]);
+});
+test('Y6b (5) extrude: the same, one key per face, named by its side (the route\'s tags left, right, bottom, top, z0, z1)',()=>{
+ let r=M.addFaceToFixed(extrudeDoc(),'extrude','z0',0,VE,['slab']);
+ r=M.addFaceToFixed(r.doc,'extrude',r.key,1,VE,['slab']);
+ assert.deepEqual(Object.entries(pt(r.doc)),[['z0','300 K'],['left','300 K'],['top','300 K'],['z1','301 K']]);
+ assert.deepEqual(M.fixedFeatures(r.doc,'extrude',VE).map(f=>[f.key,f.keys,f.faces]),[['z0',['z0','left','top'],[0,1,2]],['z1',['z1'],[3]]]);
+ assert.throws(()=>M.addFaceToFixed(extrudeDoc(),'extrude','z0',9,{faces:[...VE.faces,{id:9,tag:null,alone:['slab.inner'],names:['slab.inner']}]},['slab']),
+  {message:'On the extrude route a fixed temperature takes a domain side; face 9 is not on one.'});
+});
+test('Y6b (6) builder and extrude: Remove drops the face\'s key; the value and Delete apply to every key of the feature',()=>{
+ let r=M.addFaceToFixed(card2(),'builder','z0',0,V2,ids2(card2()));
+ r=M.addFaceToFixed(r.doc,'builder',r.key,3,V2,ids2(r.doc));
+ const less=M.removeFaceFromFixed(r.doc,'builder','z0','z0');
+ assert.deepEqual(Object.entries(pt(less.doc)),[['x0','300 K'],['y1','300 K'],['z1','301 K']]);
+ assert.equal(less.key,'x0','the feature is named by its first key');
+ const warm=M.setFixedFeatureValue(r.doc,'builder','z0','310');
+ assert.deepEqual(Object.entries(pt(warm)),[['z0','310 K'],['x0','310 K'],['y1','310 K'],['z1','301 K']]);
+ assert.deepEqual(pt(M.removeFixedFeature(r.doc,'builder','z0')),{z1:'301 K'});
+ // meshloom: Delete takes the feature's selection too
+ const m=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
+ const gone=M.removeFixedFeature(m.doc,'meshloom',m.key);
+ assert.deepEqual([pt(gone),sels(gone)],[{},undefined]);
+});
+test('Y6b (7) grouping on builder and extrude is by equal value (no feature id in the format); meshloom keeps one feature per key',()=>{
+ const d=card2();pt(d).z1='300 K';
+ assert.deepEqual(M.fixedFeatures(d,'builder',V2).map(f=>f.keys),[['z0','z1']],'two features added separately with equal values show as one');
+ assert.deepEqual(M.fixedFeatures(d,'meshloom',V2).map(f=>f.keys),[['z0'],['z1']]);
+ assert.equal(M.routeOf(d,{mesh:{ok:true,estimate:{route:'builder'}}}),'builder');
+ assert.equal(M.routeOf(extrudeDoc(),null),'extrude','without an estimate: from the features');
+ assert.equal(M.routeOf(card1(),null),'meshloom');
+});
+test('Y6b (8) a face already in a feature is refused, with the feature\'s name',()=>{
+ assert.throws(()=>M.addFaceToFixed(card1(),'meshloom','z0',0,V1,ids1(card1())),{message:'Face 0 is already in Fixed temperature 1.'});
+ const d=card2();
+ assert.throws(()=>M.addFaceToFixed(d,'builder','z0',7,V2,ids2(d)),{message:'Face 7 is already in Fixed temperature 2.'});
+ assert.throws(()=>M.addFaceToFixed(card1(),'meshloom','z0',1,V1,ids1(card1())),{message:'No single name selects face 1 alone.'});
+});
+test('Y6b PX2 helper: Add picked face on a selection builds {"boundary": {"any": [...]}}; Remove back to one restores the plain boundary',()=>{
+ const d=card1();d.geometry.components.stack3d.selections={lid:{boundary:'stack.top.top'}};
+ let s=M.addFaceToSelection(d,'lid',6,V1,ids1(d));
+ s=M.addFaceToSelection(s,'lid',30,V1,ids1(s));
+ assert.deepEqual(sels(s).lid,{boundary:{any:['stack.top.top','stack.sub.domain.x0','via.x0']}});
+ assert.throws(()=>M.addFaceToSelection(s,'lid',5,V1,ids1(s)),{message:'Face 5 is already in lid.'});
+ s=M.removeFromSelection(M.removeFromSelection(s,'lid','via.x0'),'lid','stack.top.top');
+ assert.deepEqual(sels(s).lid,{boundary:'stack.sub.domain.x0'});
+});
