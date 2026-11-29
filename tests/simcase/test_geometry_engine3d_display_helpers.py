@@ -218,6 +218,22 @@ def test_cell_features_of_later_wins_name_every_feature_over_a_cell():
     assert hole and all(c.void and c.feature == "hole" for c in hole)
 
 
+def test_the_helpers_take_a_complex_and_an_integer_index_only():
+    import numpy as np
+    cx = complex_of(X.x2())
+    assert face_triangles3d(cx, np.int64(3)) == face_triangles3d(cx, 3)        # any integer (operator.index)
+    for bad in (None, "c", {"faces": []}, X.x2()):
+        for fn, args in ((face_triangles3d, (bad, 0)), (cell_features3d, (bad,))):
+            with pytest.raises(TypeError, match=rf"{fn.__name__} takes a Complex3D \(what display_complex3d or "
+                                                 rf"evaluate3d returns\), not {type(bad).__name__}"):
+                fn(*args)
+    for bad, name in ((True, "a bool"), (1.0, "float"), ("1", "str"), (None, "NoneType")):
+        with pytest.raises(TypeError, match=f"face is an integer index, not {name}"):
+            face_triangles3d(cx, bad)
+    with pytest.raises(IndexError, match="face 12: the complex of 'c' has faces 0 to 11"):
+        face_triangles3d(cx, np.int64(12))
+
+
 def test_a_complex_with_cylinders_or_spheres_is_refused_by_name():
     curved = display_complex3d(parse_geometry(X.x8()), "c")
     assert type(curved).__name__ == "CurvedComplex3D"

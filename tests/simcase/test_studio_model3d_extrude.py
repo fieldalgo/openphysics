@@ -422,6 +422,25 @@ def test_a_rect_extrude_beside_a_cylinder_is_checked_on_the_shapes_route(client)
     assert (pad["type"], pad["profile"], pad["z"], pad["volume"], pad["coverage"]) == ("extrude", "rect", [0.0, 2.5], 15.0, "full")
 
 
+def test_a_face_with_two_holes_is_answered_on_every_route(client):
+    """The review's document (2026-11-29): two small triangle extrudes, so the domain's z0 face has two holes.
+    Display, check and the x and y sections were refused with "internal: a pinched face of the complex
+    has no triangulation"; the mesh job is in test_studio_model3d_extrude_mesh.py."""
+    import model3d_holes_fixtures as H
+    d = H.two_triangles()
+    body = {"doc": d, "component": "c"}
+    display = client.post("/api/model3d/display", json=body).json()
+    view = client.post("/api/model3d/check", json=body).json()
+    assert display["ok"] is True and view["ok"] is True and view["mesh"]["ok"] is True
+    assert [(f["id"], f["volume"], f["coverage"]) for f in view["features"]] == [("a", 0.125, "full"), ("b", 0.125, "full")]
+    assert sum(1 for f in complex_of(d).faces if len(f.loops) == 3) == 1       # the domain's z0 face around them
+    test_w1_every_triangle_carries_its_exact_face("two triangles", d)
+    test_w2_display_areas_match_the_exact_faces("two triangles", d)
+    for axis, at, regions in (("x", 9, ["a", "background"]), ("y", 9, ["b", "background"]), ("z", 0.5, ["a", "b", "background"])):
+        test_section_outlines_lie_on_the_plane_and_have_the_exact_cut_lengths(client, "two triangles", H.two_triangles,
+                                                                              axis, at, regions)
+
+
 # ---- W4 (server part) ----------------------------------------------------------------------------
 
 # every face but the domain's z0 face around the extrude, whose one name (domain.z0) the extrude's bottom carries too
