@@ -20,7 +20,7 @@
 //  PX2b card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (Use for → Fixed temperature 300 K on the first,
 //       then Add picked face): after each the feature's faces equal the hand-typed any over them, on one key: 4/4;
 //       via.x0 is refused with the heat kind's words and the document unchanged: 1/1; then Run completes with
-//       "Heat rate through fixed_temperature_2". (300 K, z0's value: stack.sub.domain.x0 meets z0 at an edge, and
+//       "Heat rate through Fixed temperature 2 (fixed_temperature_2)" (review F6: the label and the key). (300 K, z0's value: stack.sub.domain.x0 meets z0 at an edge, and
 //       two values there are refused by the solve as conflicting temperatures.)
 //  PX2c card 2 (builder): Fixed temperature 1 (z0) + Add picked face x0 and y1: keys z0, x0, y1, each 300 K, no
 //       selection, one tree row "Fixed temperature 1 · 4 faces · 300 K" (z0 is two faces): 1/1.
@@ -239,7 +239,7 @@ try {
     await page.click('#m3-run'); const done = await completed(page, 1).then(() => true, () => false); await page.waitForTimeout(400);
     const labels = await page.evaluate(() => [...document.querySelectorAll('#m3-values tr th')].map(t => t.textContent));
     const messages = done ? null : await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-600));
-    const passed = rows.filter(r => r.ok).length, ran = done && labels.includes('Heat rate through fixed_temperature_2');
+    const passed = rows.filter(r => r.ok).length, ran = done && labels.includes('Heat rate through Fixed temperature 2 (fixed_temperature_2)');
     record('PX2b', passed === 4 && refusal.shown && refusal.unchanged && ran && /4 faces · 300 K/.test(rowNote || '') && !seen.pageErrors.length,
       {passed, of: 4, rows, rowNote, refusal, ran, runState, messages, labels, pageErrors: seen.pageErrors});
     await ctx.close();

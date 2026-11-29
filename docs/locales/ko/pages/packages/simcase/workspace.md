@@ -455,9 +455,10 @@ face)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었
 nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
 묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라가며, Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는
 다시 보입니다). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
-- **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
-  특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
-  그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
+- **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
+  N은 만들 때의 특징 위치이고, 그 이름이 이미 쓰이면 다음의 쓰지 않은 번호(쓰는 것 중 가장 큰 번호 + 1)입니다. 특징을 지워도 다시 매기지 않으므로 트리의 특징 위치와 다를
+  수 있습니다(그러면 결과는 둘 다 밝힙니다: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, 특징 페이지는 *Key:
+  fixed_temperature_2*). 그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
   remove its faces there.* 및 **Open Fixed temperature 2**와 함께 보이고, Add picked face, Remove, Delete는 없습니다. 특징을
   지우면 함께 지워집니다.
 - **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
@@ -601,7 +602,7 @@ thermal-steady3d-run-v1 record.* 3D 모델은 아직 브라우저 복구에 보�
 | C3-4 | ΔT 범례가 두 `/surface` 응답에서 바로 계산한 것과 같음 | 같은 글 | 같음 | 비교 브라우저 검사 |
 | C3-5 | 중첩: 모든 고정 온도를 + 10 K한 카드 2; 노드 전체의 \|T_B − T_A − 10 K\| 최대와 \|q_B − q_A\|/\|q_A\| | ≤ 1e-8 K; ≤ 1e-9 | 9.1e-13 K; 6.2e-13과 4.0e-13(범례 *10–10 K*) | `test_studio_model3d_compare_superposition.py`; 비교 브라우저 검사 |
 | C3-6 | Compare에서 키보드만(탭은 Enter, 고르개는 화살표), 1440 × 900과 390 × 844, 실행 하나 | 포인터 이벤트 0; 콘솔 오류·CSP 위반·가로 스크롤 없음; *Compare needs two runs of this 3D model.* | 요구대로 | 비교 브라우저 검사 |
-| PX2 | (a) 카드 1: W4의 면 10개를 하나의 이름 있는 선택에 하나씩 더함(첫 면은 Use for → New selection, 그다음 Add picked face); 더할 때마다(k) 쓴 선택의 서버 면이 손으로 친 `{"boundary": {"any": W4[0..k]}}`의 면과 같음. (b) 카드 1(meshloom): W4의 바깥 면 4개를 한 Fixed temperature(300 K, z0의 값)에, 손으로 친 any와 같고 키 하나; `via.x0`는 종류의 말로 거부되고 문서는 그대로; 그다음 Run. (c) 카드 2(builder)와 (d) 단독 layers 문서(extrude): Fixed temperature 1 + 고른 면 둘: 면마다 같은 값의 키 하나, 트리 행 하나. node: 세 경로의 더하기·빼기 도우미, 한 면으로 돌아가기, 묶는 규칙, 중복 거부 | (a) 10/10; (b) 4/4, 1/1, Run 완료; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*; (c) 키 `z0`, `x0`, `y1`; (d) 키 `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
+| PX2 | (a) 카드 1: W4의 면 10개를 하나의 이름 있는 선택에 하나씩 더함(첫 면은 Use for → New selection, 그다음 Add picked face); 더할 때마다(k) 쓴 선택의 서버 면이 손으로 친 `{"boundary": {"any": W4[0..k]}}`의 면과 같음. (b) 카드 1(meshloom): W4의 바깥 면 4개를 한 Fixed temperature(300 K, z0의 값)에, 손으로 친 any와 같고 키 하나; `via.x0`는 종류의 말로 거부되고 문서는 그대로; 그다음 Run. (c) 카드 2(builder)와 (d) 단독 layers 문서(extrude): Fixed temperature 1 + 고른 면 둘: 면마다 같은 값의 키 하나, 트리 행 하나. node: 세 경로의 더하기·빼기 도우미, 한 면으로 돌아가기, 묶는 규칙, 중복 거부 | (a) 10/10; (b) 4/4, 1/1, Run 완료; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*(이제 *Heat rate through Fixed temperature 2 (fixed_temperature_2)*, 검토 F6); (c) 키 `z0`, `x0`, `y1`; (d) 키 `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
 | W13 | 키보드만: 카드 열기, 회전, 보기 5, 면 목록에서 `via.z1` 고르기, Use for → New selection; 그다음 Mesh 1, 크기 8 µm, Mesh, Cancel meshing, Tab으로 Messages의 취소 줄에 닿음, 서버에서 작업이 *cancelled*, 크기 40 µm, 다시 Mesh해 메시 보기까지 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 브라우저 검사 |
 
 순수 도우미(`workspace-model3d.mjs`)는 `tests/simcase/studio_model3d_builder.cjs`가, 열·Run·Results는
