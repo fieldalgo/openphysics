@@ -9,6 +9,7 @@
 import {betweenText} from './workspace-inputs.mjs';
 import {canonicalJson,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspace-model3d-session.mjs';
 import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
+import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
@@ -299,11 +300,12 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],failure
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
  rows.push(...heatRows(doc,check,refused));
  rows.push(...jouleRows(doc,check,failure));     // J1: Electric currents and Multiphysics
+ rows.push(...stressRows(doc,check,failure));    // S1: Solid mechanics and Multiphysics
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  const study=studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
- runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));
+ runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:r?.result===STRESS_RECORD?`Run ${i+1} · Displacement (deformed) · von Mises stress`:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));   // S1: a stress run's row
  return rows;
 }
 
@@ -524,11 +526,11 @@ export function blockReason({refused=null,drafts=0}={}){
 // ---- heat transfer (slice D): the thermal.steady3d block of the document ------------------------
 export const HEAT='thermal.steady3d';
 /** The document's thermal.steady3d block, or null. */
-export const heatOf=doc=>[HEAT,TRANSIENT,JOULE].includes(doc?.physics?.heat?.type)?doc.physics.heat:null;   // T1, J1: any heat kind
+export const heatOf=doc=>[HEAT,TRANSIENT,JOULE,STRESS].includes(doc?.physics?.heat?.type)?doc.physics.heat:null;   // T1, J1, S1: any heat kind
 const shownQuantity=v=>String(v).replace(/W\/m\^3/g,'W/m³');
 function heatRows(doc,check,refused){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
- const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false&&!(isJoule(doc)&&check.run.path);   // J1: a path marks its own row
+ const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false&&!((isJoule(doc)||isStress(doc))&&check.run.path);   // J1, S1: a path marks its own row
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
@@ -699,7 +701,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if([RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD].includes(records[i].result)&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;

@@ -11,6 +11,7 @@
 // thermal-transient3d-run-v1 records. A model is written as version 2 only when its document or a
 // run is transient; otherwise as version 1, byte for byte. Version 1 holds steady documents and
 // records only. Studio before T1 refuses version 2 in its own words (newer than it reads).
+// S1: a mechanics.thermoelastic3d document and mechanics-thermoelastic3d-run-v1 records are version 2 too.
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
@@ -25,6 +26,8 @@ export const TRANSIENT_RECORD='thermal-transient3d-run-v1';
 export const TRANSIENT_KIND='thermal.transient3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
 export const JOULE_KIND='joule.steady3d';
+export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
+export const STRESS_KIND='mechanics.thermoelastic3d';
 const STEADY_KIND='thermal.steady3d';
 export const MAX_RUNS=10;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
@@ -51,10 +54,10 @@ export function documentKind(document){
  return physics.length===1&&typeof physics[0].type==='string'?physics[0].type:null;
 }
 /** The version a model is written as: 2 when its document or a run is of a kind after steady heat
- * (thermal.transient3d, and since J1 joule.steady3d), else 1. */
+ * (thermal.transient3d, and since J1 joule.steady3d, since S1 mechanics.thermoelastic3d), else 1. */
 export const sessionVersion=(document,runs=[])=>
- [TRANSIENT_KIND,JOULE_KIND].includes(documentKind(document))||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
-const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD}, ${TRANSIENT_RECORD} or ${JOULE_RECORD}`;
+ [TRANSIENT_KIND,JOULE_KIND,STRESS_KIND].includes(documentKind(document))||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
+const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD}, ${TRANSIENT_RECORD}, ${JOULE_RECORD} or ${STRESS_RECORD}`;
 
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
  * kept runs when there are any. */
@@ -82,13 +85,15 @@ const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i
 /** A run record as the run route's /record answers it, with its surface map when maps are kept, its
  * counts otherwise: thermal-steady3d-run-v1, and in a version 2 session also
  * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes) and (J1)
- * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle). */
+ * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle) and (S1)
+ * mechanics-thermoelastic3d-run-v1 (its map also keeps u per node and the von Mises stress per triangle). */
 export function isRecord(r,version=1){
  const transient=version>=2&&isObject(r)&&r.result===TRANSIENT_RECORD,joule=version>=2&&isObject(r)&&r.result===JOULE_RECORD;
- if(!isObject(r)||(r.result!==RUN_RECORD&&!transient&&!joule)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
+ const stress=version>=2&&isObject(r)&&r.result===STRESS_RECORD;
+ if(!isObject(r)||(r.result!==RUN_RECORD&&!transient&&!joule&&!stress)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
- if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...(joule?['electric_potential','current_density_magnitude']:[])].every(k=>typeof r.surface[k]==='string')
+ if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...(joule?['electric_potential','current_density_magnitude']:[]),...(stress?['displacement','von_mises_stress']:[])].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }

@@ -29,6 +29,7 @@ export class TemperatureView3D extends View3D{
  /** Show a surface answer (positions in metres from origin_m, one temperature per position). */
  load(surface,{keep=false}={}){
   this.positions=decode(surface.positions,Float32Array);
+  this.rest=surface.rest_positions?decode(surface.rest_positions,Float32Array):null;   // S1: a deformed surface's undeformed positions
   // the camera's radius: the half extents of the triangles about origin_m (the run's answer has no display box)
   const half=[0,0,0];for(let i=0;i<this.positions.length;i++){const a=i%3;half[a]=Math.max(half[a],Math.abs(this.positions[i]));}
   this.view={...surface,metres_per_unit:surface.metres_per_unit??UNITS[surface.unit],half_extent_m:surface.half_extent_m??half};
@@ -89,7 +90,11 @@ export class TemperatureView3D extends View3D{
  pickAt(px,py){
   if(!this.view)return null;
   const hit=pick(rayAt(this.frame(),px,py),this.positions,this.indices,this.owner,this.shownFaces(),this.section);
-  this.lastHit=hit?{face:hit.face,point:hit.point.map((x,a)=>(x+this.view.origin_m[a])/this.view.metres_per_unit)}:null;
+  // S1: on a deformed surface the probe point is the hit's place on the undeformed triangle (same u, v)
+  let point=hit?.point;
+  if(hit&&this.rest){const ix=this.indices,t=hit.triangle,a=3*ix[3*t],b=3*ix[3*t+1],c=3*ix[3*t+2],r=this.rest;
+   point=[0,1,2].map(k=>r[a+k]+hit.u*(r[b+k]-r[a+k])+hit.v*(r[c+k]-r[a+k]));}
+  this.lastHit=hit?{face:hit.face,point:point.map((x,a)=>(x+this.view.origin_m[a])/this.view.metres_per_unit)}:null;
   return hit?hit.face:null;
  }
 }

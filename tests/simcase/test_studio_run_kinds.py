@@ -136,7 +136,8 @@ def test_r0_2_zero_entries_keep_today_s_words(client):
 
 
 def test_r0_3_the_kind_table_is_one_place():
-    assert list(run_kinds.RUN_KINDS) == ["thermal.steady3d", "thermal.transient3d", "joule.steady3d"]   # T1, J1
+    assert list(run_kinds.RUN_KINDS) == ["thermal.steady3d", "thermal.transient3d", "joule.steady3d",
+                                        "mechanics.thermoelastic3d"]   # T1, J1, S1
     row = run_kinds.RUN_KINDS["thermal.steady3d"]
     assert (row.physics, row.record) == ("thermal.steady3d", "thermal-steady3d-run-v1")
     assert row.mesher is simcase.build_thermal3d_mesh and row.solver is simcase.solve_thermal3d

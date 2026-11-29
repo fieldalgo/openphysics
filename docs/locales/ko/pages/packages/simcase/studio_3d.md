@@ -274,6 +274,42 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   문서의 물리 항목 하나에서 읽습니다. 그래서 엔진의 시험처럼 `physics.joule`로 손으로 쓴 문서도 고정 전위와
   접지가 보이게 열립니다.
 
+### 고체 역학(열응력)
+
+`mechanics.thermoelastic3d` 문서([3D 구성 요소의 정상 열 후 열응력](mechanics_thermoelastic3d.md))도 같은 경로로
+실행합니다. physics 항목은 하나이고 Studio는 이를 `physics.heat`로 씁니다. 그 항목에 열 키, `supports`,
+`stress_free_temperature`가 들어갑니다.
+
+- **Studio 문구의 거절.** 읽기 거절은 검사에서 무엇이든 시작하기 전에 오며 경로를 담습니다.
+  - *Thermal expansion coefficient is missing for Cu.* *Young's modulus*, *Poisson ratio*,
+    *Thermal conductivity is missing for Cu.*도 같습니다.
+  - *Poisson ratio must be between −1 and 0.5.*
+  - 그 밖의 거절은 엔진의 문구 그대로입니다.
+- **물체를 풀어 두는 지지.** *Supports leave Component 1 free to move or turn; fix one face, or add
+  rollers on three faces.* 엔진의 검사는 메시가 있어야 합니다. 구성 요소의 메시가 문서의 재사용 키로
+  보관되어 있으면 검사 경로가 편집할 때마다 프로세스 없이 답합니다(`simcase.check_thermoelastic3d_supports`).
+  보관된 메시가 없으면 Run이 메시 단계 뒤, 풀이 전에 거절합니다. 어느 쪽이든 열이나 탄성 풀이는 돌지
+  않습니다.
+- **풀이**는 정상 열처럼 서버 스레드에서 `simcase.solve_thermoelastic3d`로 하므로 Cancel은 결과를 버립니다.
+  메시는 `build_thermal3d_mesh`의 것이므로, 한 형상의 정상·시간 의존·줄·응력 실행은 보관된 메시를 함께 씁니다.
+- **값**은 실행 기록의 정상 열 키(`heat_rate_by_selection`, `total_source`, `balance_residual`,
+  `relative_balance_residual`, `temperature_min`, `temperature_max`, `mesh`) 다음에 다음을 둡니다.
+  - `maximum_displacement`: 값(m), 절점, `position_m`, 영역
+  - `maximum_von_mises_stress_by_region`: 영역마다 값(Pa), 사면체와 그 도심
+  - `reaction_force_by_support`: 쓴 그대로의 지지 키마다 `[x, y, z]`(N)
+- **기록** `mechanics-thermoelastic3d-run-v1`: 정상 기록의 키에 더해 표면에 `displacement`(float32,
+  표면 절점 × 3)와 `von_mises_stress`(표면 삼각형마다 float32, 그 사면체의 값)를 두고,
+  `displacement_max`, `von_mises_stress_min`, `von_mises_stress_max`를 `{value, unit}`으로 둡니다. 응력
+  성분은 기록에 없습니다. 서버가 들고 있는 실행이 답하고, 파일에서 연 실행은 *Recompute this run to show*
+  다음에 그 필드를 씁니다.
+- **필드.** `surface`, `cut`, CSV 내보내기는 `field`를 받습니다.
+  - 절점(P1): `temperature`(기본), `displacement`(벡터), `displacement_magnitude`, `displacement_x`,
+    `displacement_y`, `displacement_z`
+  - 사면체(각각 상수): `von_mises_stress`, `stress_xx`, `stress_yy`, `stress_zz`, `stress_xy`,
+    `stress_yz`, `stress_xz`
+  - 열 실행의 `field` 응답은 바뀌지 않습니다.
+  - 응력 실행의 탐침은 T, u, |u|, 그 사면체의 응력 여섯 성분과 von Mises 응력을 답합니다.
+
 ## 원통과 구
 
 원통이나 구가 meshloom의 builder 모양(C4 판을 관통하는 비아, C5 상자 안의 구, C1 구, C11 동심 구;
@@ -447,6 +483,11 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | PX1(J1) | Mesh 뒤 한 기하의 정상 열 실행과 줄 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0 | `tests/simcase/test_studio_joule3d.py` |
 | PX6(J1) | Electric currents와 전도도 페이지, 양마다의 줄 실행 페이지의 W12(1440 × 900과 390 × 844); W13 키보드만 | W12, W13과 같음 | 모두 성립; 포인터 사건 0 | 브라우저 스크립트 |
 | PX7 | 줄 실행 짝과 섞인 짝의 Compare | 칸이 `/values`에 대한 짝 도우미와 같음; 섞인 짝의 문구 | 같음(줄 전력, R, 전류); *Compare takes two runs of one kind; Run 3 is heat transfer, Run 2 is Joule heating.* | 같은 곳 |
+| TS1 (S1) | 고체 역학(재료마다 E, ν, α, z0 고정, 300 K에서 응력 없음)을 더한 카드 1(`layer-stack-3d`, 40 µm, 사면체 6774개)을 `POST /api/model3d/run`으로, 경로의 보관 메시에서 `simcase.solve_thermoelastic3d`와 `simcase.run`에 비교; 경로의 기록을 직접 쓴 기록과 비교; 3D 보기 카드(`via-stack`, 사면체 1132개)도 | u, σ, 반력의 SHA-256 같음; 기록 같음 | 같음(3f0bb4f8…; 5a5c8afd…); 같음 | `tests/simcase/test_studio_stress3d.py` |
+| TS2 (S1) | 재료 하나, 균일 350 K, 300 K에서 응력 없음, 세 면에 roller, extrude·meshloom·builder 경로, 경로로 실행 | \|u − αΔT(x − x₀)\| ≤ 1e-10 상대; \|σ\| ≤ 1e-6 EαΔT | ≤ 2.0e-15; ≤ 7.4e-15 | 같은 곳 |
+| TS3 (S1) | 엔진의 가열 막대를 50, 25, 12.5 mm에서 경로로 실행 | 가장 고운 크기에서 σ ≤ 15 %, u ≤ 5 %, 끝 힘 ≤ 3 %, 각각 엄격히 감소; 절반마다 사면체 ≥ 4배; u, σ, 반력이 엔진과 같음 | 6.198 %, 0.1801 %, 0.1944 %, 감소; 48, 384, 3072; 같음 | 같은 곳 |
+| TS4 (S1) | 운동을 풀어 두는 엔진의 지지 네 가지를 보관 메시의 검사 경로와 실행 경로로; 빠진 재료 상수와 ν = 0.5, −1, 0.7, −1.5 | Studio 문구로 거절, 풀이 호출 없음; 4/4 | 4/4(*Supports leave Component 1 free to move or turn; fix one face, or add rollers on three faces.*); 6/6; 풀이 호출 0 | 같은 곳 |
+| PX1 (S1) | Mesh 뒤 한 형상의 정상·시간 의존·줄·응력 실행 | 첫 뒤 메시 자식 프로세스: 0 | 0 | 같은 곳 |
 | W1(a) 모양 | C1, C4, C5, C11과 E2 카드: 메시의 경계·경계면 삼각형마다 표시 면 id가 있고, 그 면의 이름 집합이 같은 h에서 meshloom의 builder 메시에 슬라이스 3의 태그 표를 적용한 독립 표와 같음 | 불일치 0 | 0(삼각형 720, 1614, 1662, 1220, 5658개) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) 모양 | 같은 다섯: 평면 표시 면마다 float32 이전 pm에서 `vertices[:, axis] == coord`가 정확히 성립 | 평면 밖 꼭짓점 0 | 0(평면 면 8, 6, 0, 0, 8개) | `tests/simcase/test_geometry_display3d.py` |
 | W2 모양 | 정확한 넓이에 대한 표시 넓이, s(x) = sin x / x: 직사각형 상대 오차, 원판 (A − A_h)/A ≤ 1 − s(2π/n), 고리 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)), 원통 옆면 (A − A_h)/A ≤ 1 − s(π/n), 구 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)²(각각 + 1e-12) | 직사각형 ≤ 1e-6, 각 한계 | 직사각형 0, 원판 4.14e-4, 고리 A의 3.15e-5, 옆면 1.04e-4(n = 126, 한계에 닿음), 구 1.18e-4~4.56e-4(한계 2.24e-4~8.63e-4) | 같은 곳 |
