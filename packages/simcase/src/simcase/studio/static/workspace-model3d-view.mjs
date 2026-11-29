@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -155,13 +155,13 @@ export function createModel3dView(ctx){
     fieldsOf(doc,selection).map(fieldInput).join('')+
     (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:'');
   }
-  if(selection==='geometry')return `<h3>Geometry 1</h3><p>${comp.features.length} features in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
+  if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
    FEATURE_TYPES.map(t=>t.available?`<button type="button" data-m3-add="${t.type}">${t.label}</button>`:
     `<button type="button" disabled aria-describedby="m3-why-${t.type}">${t.label}</button><small id="m3-why-${t.type}" class="muted">${esc(t.reason)}</small>`).join('')+`</div>`;
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
-   return `<h3>Form result</h3>`+(check?`<p>${check.regions.length} regions · ${check.display.faces.length} faces: the faces are listed under the view.</p><ul>${check.regions.map(r=>`<li><code>${esc(r.name)}</code> ${esc(r.void?'void':r.material)} · ${Number(r.volume.toPrecision(6))} ${esc(shownUnit(comp.length_unit))}³</li>`).join('')}</ul>`:'<p class="muted">Checking…</p>')+
+   return `<h3>Form result</h3>`+(check?`<p>${plural(check.regions.length,'region')} · ${plural(check.display.faces.length,'face')}: the faces are listed under the view.</p><ul>${check.regions.map(r=>`<li><code>${esc(r.name)}</code> ${esc(r.void?'void':r.material)} · ${Number(r.volume.toPrecision(6))} ${esc(shownUnit(comp.length_unit))}³</li>`).join('')}</ul>`:'<p class="muted">Checking…</p>')+
     `<h4>Selections</h4>`+(Object.keys(sel).length?`<ul>${Object.entries(sel).map(([n,s])=>`<li data-m3-selection="${esc(n)}"><code>${esc(n)}</code> <span class="m3-sel-entry">${esc(JSON.stringify(s))}</span> <button type="button" data-m3-unselect="${esc(n)}">Delete</button></li>`).join('')}</ul>`:'<p class="muted">Pick a face in the view or the faces list, then Use for → New selection.</p>');
   }
   if(selection==='mesh'){

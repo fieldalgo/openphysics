@@ -72,3 +72,13 @@ test('Q5: the two Cut (CSV) links have distinct accessible names',()=>{
  assert.ok(page.includes('data-m3-cut-csv aria-label="${esc(name)}"'));
  assert.ok(page.includes("cutLink(null,runCutName(i,heat.cut,componentOf().length_unit))")&&page.includes("cutLink('m3-section-csv',SECTION_CUT_NAME)"));
 });
+
+test('Q6: counts take the singular for one: "1 feature", "1 region"',()=>{
+ assert.equal(M.plural(1,'feature'),'1 feature');assert.equal(M.plural(2,'feature'),'2 features');assert.equal(M.plural(0,'face'),'0 faces');
+ const view={stats:{nodes:1551,tetrahedra:6774,regions:1}};
+ assert.equal(M.meshDoneText(view,{elapsed_s:1.2}).endsWith('6,774 tetrahedra, 1 region.'),true);
+ assert.equal(M.meshDoneText({stats:{...view.stats,regions:4}},{elapsed_s:1.2}).endsWith('6,774 tetrahedra, 4 regions.'),true);
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes("<p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p>"));
+ assert.ok(page.includes("<p>${plural(check.regions.length,'region')} · ${plural(check.display.faces.length,'face')}: the faces are listed under the view.</p>"));
+});

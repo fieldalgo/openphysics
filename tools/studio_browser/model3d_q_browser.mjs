@@ -184,6 +184,20 @@ try {
     record('Q5', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, links, sameNamed: all});
     await ctx.close();
   }
+  // Q6: card 2 (one cylinder) on Geometry 1: the line reads "1 feature in m. Add feature:"; after Add feature
+  // → Box, "2 features in m. Add feature:": 2/2.
+  if (want('Q6')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'via-slab-3d');
+    const line = async () => { await page.click('#tree [data-m3-node="geometry"]'); await page.waitForTimeout(150);
+      return page.$eval('#inspector h3 + p', p => p.textContent); };
+    const one = await line();
+    await page.click('[data-m3-add="box"]'); await settled(page);
+    const two = await line();
+    const rows = [one === '1 feature in m. Add feature:', two === '2 features in m. Add feature:'];
+    record('Q6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, one, two});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
