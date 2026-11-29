@@ -1,8 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The experimental Studio 3D steady-heat run: ``POST /api/model3d/run`` and ``/api/model3d/runs/...``.
+"""The experimental Studio 3D heat run: ``POST /api/model3d/run`` and ``/api/model3d/runs/...``.
 
-A run solves a document of a kind in ``run_kinds.RUN_KINDS`` (today ``thermal.steady3d``) in two
+A run solves a document of a kind in ``run_kinds.RUN_KINDS`` (``thermal.steady3d``, and since T1
+``thermal.transient3d``, whose reading, size check, solve child and answers at a study time are in
+``heat3d_transient``) in two
 steps, ``mesh`` and ``solve``. The mesh step is the 3D mesh job's (``mesh3d_jobs``): a request whose
 reuse key matches the component's kept mesh takes it without a process; otherwise the job's spawn
 child meshes (the kind's mesher, for ``thermal.steady3d`` ``simcase.build_thermal3d_mesh``) and keeps
@@ -11,8 +13,10 @@ the mesh for the component as Mesh does. The solve step runs the kind's solver (
 ``simcase.mesh3d_from_arrays``. A document of a kind that is not in the table is refused before
 anything starts (``E-CONTRACT``). One run at a time, and one mesh child per server: a run that needs a
 mesh is refused (429) while a mesh job runs, as a second Mesh is; a run whose mesh is kept needs no child
-and solves beside a running mesh job. Cancel in the mesh step ends the child; in the solve step (which
-cannot be interrupted) the run is marked cancelled and its result discarded when the solve returns.
+and solves beside a running mesh job, except a transient run, whose solve child takes the one child slot
+(refused while a mesh job runs; no mesh job starts while it solves). Cancel in the mesh step ends the
+child; in a steady solve step (which cannot be interrupted) the run is marked cancelled and its result
+discarded when the solve returns; a transient run's solve child is ended at once.
 
 Before any process starts the document is read as the kind reads it and the mesh estimate is checked
 against ``mesh.element_count_limit``; a refusal is answered in the reader's or the estimate's words. A
@@ -32,6 +36,7 @@ import io
 import json
 import logging
 import re
+import tempfile
 import threading
 import time
 import uuid
@@ -44,7 +49,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
-from . import heat3d_slice, mesh3d_jobs, run_kinds
+from . import heat3d_slice, heat3d_transient, mesh3d_jobs, run_kinds
 from .bodies import RequestRefused, exact_json, read_envelope
 
 _log = logging.getLogger("simcase.studio")
@@ -58,6 +63,9 @@ UNANCHORED = ("Fixed temperature is missing on the connected group of regions {r
 #: workspace-model3d-session.mjs MAX_RUNS) and failed or cancelled ones, so a failure never drops a result
 MAX_DONE = 10
 MAX_FAILED = 8
+#: run ids whose transient results were dropped over ``heat3d_transient.HELD_BYTES``, with their times
+MAX_DROPPED = 64
+STEADY_TIME = "time: a steady run has no study times"
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
 #: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21"), ASCII digits only
@@ -106,6 +114,8 @@ class Run:
     values: dict | None = field(default=None, repr=False)
     unit: str = "m"
     pm_per_unit: int = 10 ** 12
+    solve_process: object = field(default=None, repr=False)     # a transient run's solve child
+    solve_dir: str | None = None
 
 
 def _unanchored(mesh, message: str) -> str | None:
@@ -170,6 +180,9 @@ def read_document(doc: dict) -> None:
         raise Refused(400, run_kinds.no_kind())
     if run_kinds.for_document(doc) is None:
         raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
+    if kind == heat3d_transient.PHYSICS:
+        heat3d_transient.read(doc, Refused)         # Studio's guards and words, then the engine's reader
+        return
     try:
         Document.from_dict(copy.deepcopy(doc))
     except DocumentError as exc:
@@ -183,6 +196,8 @@ class Heat3DRuns:
         self.meshes = meshes
         self.lock = threading.Lock()
         self.runs: dict[str, Run] = {}
+        self.dropped: dict[str, list] = {}          # run id -> study times (s) of a dropped transient run
+        self.solve_processes_started = 0
         self._start_thread = start_thread or (lambda target, args: threading.Thread(target=target, args=args,
                                                                                     daemon=True).start())
 
@@ -207,6 +222,12 @@ class Heat3DRuns:
             run = Run(run_id, key, comp, doc, est["seconds"], unit=str(model_comp.length_unit),
                       pm_per_unit=int(model_comp.pm_per_unit))
             kept = self.meshes.kept_for(doc, comp)
+            if kept is not None and run_kinds.for_document(doc).child_solve:
+                over = heat3d_transient.size_refusal(doc, len(kept.nodes))
+                if over:                                           # the mesh is kept: before any process
+                    raise Refused(400, over, code="E-CONTRACT")
+                if self.meshes.child_running():                    # its solve child needs the one child slot
+                    raise Refused(429, mesh3d_jobs.BUSY)
             if kept is None:
                 reply = self.meshes.start(doc, component)          # 429 while a mesh job runs
                 if reply["reused"]:
@@ -248,7 +269,10 @@ class Heat3DRuns:
                     if run.status != "running":
                         return
                     run.kept, run.route, run.step = kept, kept.route, "solve"
-            self._solve_step(run)
+            if run_kinds.for_document(run.doc).child_solve:
+                self._solve_child(run)
+            else:
+                self._solve_step(run)
         except Exception:
             _log.warning("3D heat run %s failed", run.id, exc_info=True)
             self._finish(run, error={"message": "The run failed unexpectedly; the server log has the details.",
@@ -286,6 +310,83 @@ class Heat3DRuns:
         values = self._values(run, result, kept)
         self._finish(run, result=result, values=values)
 
+    def _solve_child(self, run: Run) -> None:
+        """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
+        holds the one child slot; Cancel ends it. The child's files are read back and removed."""
+        kept = run.kept
+        over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
+        if over:                                    # after the mesh step, before the solve child
+            self._finish(run, error={"message": over, "code": "E-CONTRACT"})
+            return
+        if not self.meshes.claim_slot(run.id):
+            self._finish(run, error={"message": BUSY, "code": None})
+            return
+        workdir, process, receive, outcome, finish = None, None, None, ("ended", None), None
+        try:
+            workdir = tempfile.mkdtemp(prefix="openphysics-solve3d-")
+            np.savez(f"{workdir}/{heat3d_transient.MESH}", **kept.mesh_arrays)
+            receive, send = self.meshes.ctx.Pipe(duplex=False)
+            process = self.meshes.ctx.Process(target=heat3d_transient.child,
+                                              args=(copy.deepcopy(run.doc), run.component, workdir, send),
+                                              daemon=True, name=f"openphysics-solve3d-{run.id}")
+            with self.lock:
+                if run.cancel:
+                    return
+                process.start()
+                run.solve_process, run.solve_dir = process, workdir
+                self.solve_processes_started += 1
+            send.close()
+            while not run.cancel:
+                try:
+                    message = receive.recv() if receive.poll(0.1) else None
+                except (EOFError, OSError):
+                    break
+                if message is not None and message[0] != "step":
+                    outcome = message
+                    break
+                if message is None and not process.is_alive() and not receive.poll(0):
+                    break
+            if run.cancel:
+                return
+            value = outcome[1] or {}
+            if outcome[0] == "done":
+                held = heat3d_transient.held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
+                finish = {"result": held, "values": self._values(run, held, kept)}
+            elif outcome[0] == "error" and value.get("message"):
+                finish = {"error": {"message": value["message"], "code": value.get("code")}}
+            elif outcome[0] == "error":
+                _log.warning("3D heat run %s: the solve child failed: %s", run.id, value.get("detail"))
+                finish = {"error": {"message": "The run failed unexpectedly; the server log has the details.",
+                                    "code": None}}
+            else:
+                finish = {"error": {"message": f"The solve process ended unexpectedly (exit code {process.exitcode}).",
+                                    "code": None}}
+        finally:
+            mesh3d_jobs._stop(process)
+            if receive is not None:
+                receive.close()
+            mesh3d_jobs.remove_tree(workdir)
+            self.meshes.release_slot(run.id)
+        # only now publish: a finished run has no child, no directory and does not hold the slot
+        self._finish(run, **finish)
+        if "result" in finish:
+            self._hold()
+
+    def _hold(self) -> None:
+        """Keep the finished transient runs within ``heat3d_transient.HELD_BYTES``: the oldest go first
+        (their answers then ask for a recompute); the newest is always kept."""
+        with self.lock:
+            held = [r for r in self.runs.values() if r.status == "done" and isinstance(r.result, heat3d_transient.Held)]
+            total = sum(r.result.nbytes for r in held)
+            for r in held[:-1]:
+                if total <= heat3d_transient.HELD_BYTES:
+                    break
+                total -= r.result.nbytes
+                self.dropped[r.id] = r.result.time.tolist()
+                del self.runs[r.id]
+            while len(self.dropped) > MAX_DROPPED:
+                del self.dropped[next(iter(self.dropped))]
+
     def _finish(self, run: Run, *, result=None, values=None, error=None) -> None:
         with self.lock:
             if run.cancel or run.status != "running":
@@ -299,6 +400,12 @@ class Heat3DRuns:
 
     # -- values
     def _values(self, run: Run, result, kept) -> dict:
+        if isinstance(result, heat3d_transient.Held):
+            stats = dict(kept.stats or {})
+            return heat3d_transient.values(result.summary, {
+                "run": run.id, "component": run.component, "document_sha256": document_sha256(run.doc),
+                "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
+                         "tetrahedra": int(result.mesh.num_tets), "nodes": int(result.mesh.num_nodes)}})
         mesh, T = result.mesh, np.asarray(result.temperature)
         summary = result.summary()
 
@@ -319,11 +426,18 @@ class Heat3DRuns:
                          "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes), "digest": mesh_digest(mesh)}}
 
     # -- status, cancel
-    def get(self, run_id: str) -> Run:
+    def get(self, run_id: str, time=None) -> Run:
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise Refused(404, "no such 3D heat run")
         with self.lock:
             run = self.runs.get(run_id)
+            times = self.dropped.get(run_id)
+        if run is None and times is not None:
+            try:
+                i = heat3d_transient.time_index(times, time)
+            except ValueError:
+                raise Refused(404, heat3d_transient.GONE) from None
+            raise Refused(404, heat3d_transient.RECOMPUTE.format(time=heat3d_transient.show_time(times[i], times)))
         if run is None:
             raise Refused(404, "no such 3D heat run")
         return run
@@ -353,6 +467,10 @@ class Heat3DRuns:
         reply = {"run": run.id, "status": "cancelled", "cancelled": True, "message": CANCELLED, "step": step}
         if step == "mesh" and run.mesh_job:
             reply["mesh"] = self.meshes.cancel_job(run.mesh_job)
+        if run.solve_process is not None:                   # a transient run's solve child: end it now
+            mesh3d_jobs._stop(run.solve_process)
+            mesh3d_jobs.remove_tree(run.solve_dir)
+            reply["solve"] = {"exited": not run.solve_process.is_alive()}
         return reply
 
     def shutdown(self) -> None:
@@ -361,32 +479,53 @@ class Heat3DRuns:
         for run_id in running:
             self.cancel(run_id)
 
-    def done(self, run_id: str) -> Run:
-        run = self.get(run_id)
+    def done(self, run_id: str, time=None) -> Run:
+        run = self.get(run_id, time)
         if run.status != "done":
             raise Refused(409, f"the 3D heat run is {run.status}; it has no result")
         return run
+
+    def _at(self, run: Run, time, *, allow_all=False):
+        """``(T at the request's study time, its index)``; a steady run takes no time (index None)."""
+        if not isinstance(run.result, heat3d_transient.Held):
+            if time is not None:
+                raise Refused(400, STEADY_TIME)
+            return np.asarray(run.result.temperature), None
+        try:
+            i = heat3d_transient.time_index(run.result.time, time, allow_all=allow_all)
+        except ValueError as exc:
+            raise Refused(400, str(exc)) from None
+        return (run.result.temperature if i == "all" else run.result.temperature[i]), i
 
     # -- answers
     def values(self, run_id: str) -> dict:
         return self.done(run_id).values
 
-    def extremes(self, run_id: str) -> dict:
+    def extremes(self, run_id: str, time=None) -> dict:
         """The regions around the nodes of Tmin and Tmax of a run this server holds: the distinct
-        regions of the tetrahedra sharing the node, in the mesh's region order. An HTTP view only:
-        the values answer, the exports and the stored record are unchanged."""
-        run = self.done(run_id)
+        regions of the tetrahedra sharing the node, in the mesh's region order (a transient run's at
+        the study time ``time``). An HTTP view only: the values answer, the exports and the stored
+        record are unchanged."""
+        run = self.done(run_id, time)
         mesh = run.result.mesh
+        _, i = self._at(run, time)
         out = {"run": run.id}
+        if i is not None:
+            out["time_index"] = i
         for key in ("temperature_min", "temperature_max"):
-            node = run.values[key]["node"]
+            if i is None:
+                node = run.values[key]["node"]
+            else:
+                where = "minimum_temperature_location" if key == "temperature_min" else "maximum_temperature_location"
+                node = run.values[where][i]["node"]
             ids = sorted({int(r) for r in mesh.regions[np.any(mesh.tets == node, axis=1)]})
             out[key] = {"node": node, "regions": [mesh.region_names[i] for i in ids]}
         return out
 
-    def surface(self, run_id: str) -> dict:
-        run = self.done(run_id)
-        kept, T = run.kept, np.asarray(run.result.temperature)
+    def surface(self, run_id: str, time=None) -> dict:
+        run = self.done(run_id, time)
+        T, i = self._at(run, time)
+        kept = run.kept
         answer = kept.answer
         t_surface = T[kept.surface["surface_nodes"]]
         keep = ("component", "unit", "origin_m", "faces", "regions", "region_names", "counts", "positions",
@@ -395,12 +534,39 @@ class Heat3DRuns:
         out.update({"ok": True, "run": run.id, "temperature": _b64(t_surface.astype(np.float32), "f4"),
                     "temperature_min": {"value": float(t_surface.min()), "unit": "K"},
                     "temperature_max": {"value": float(t_surface.max()), "unit": "K"}})
+        if i is not None:
+            out.update({"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"}})
+        return out
+
+    def _frames(self, run: Run, frames) -> list[int]:
+        """A transient record's kept surface maps: the first and last time and the requested ones."""
+        count = len(run.result.time)
+        chosen = {0, count - 1}
+        for value in frames or []:
+            try:
+                chosen.add(heat3d_transient.time_index(run.result.time, value))
+            except ValueError as exc:
+                raise Refused(400, "frames: " + str(exc)) from None
+        if len(chosen) > heat3d_transient.MAXIMUM_FRAMES:
+            raise Refused(400, f"frames: a record keeps at most {heat3d_transient.MAXIMUM_FRAMES} surface maps "
+                               "(the first and last time and up to ten more)")
+        return sorted(chosen)
+
+    def _surface_frames(self, run: Run, frames: list[int]) -> dict:
+        out = self.surface(run.id, frames[0])
+        for k in ("time_index", "time"):
+            out.pop(k)
+        t = run.result.temperature[np.ix_(frames, run.kept.surface["surface_nodes"])]
+        out.update({"frames": frames, "time": {"values": [float(run.result.time[i]) for i in frames], "unit": "s"},
+                    "temperature": _b64(t.astype(np.float32), "f4"),
+                    "temperature_min": {"value": float(t.min()), "unit": "K"},
+                    "temperature_max": {"value": float(t.max()), "unit": "K"}})
         return out
 
     def _metres(self, run: Run, value) -> float:
         return float(Fraction(str(value)) * run.pm_per_unit / 10 ** 12)
 
-    def _cut(self, run: Run, axis: str, at):
+    def _cut(self, run: Run, axis: str, at, T=None):
         if axis not in heat3d_slice.AXES:
             raise Refused(400, "axis: the cut plane is x, y or z = const")
         at_m = self._metres(run, at)
@@ -410,13 +576,16 @@ class Heat3DRuns:
         if not lo <= at_m <= hi:
             raise Refused(400, f"cut {axis} = {at} {run.unit} is outside the mesh ({lo * 10 ** 12 / run.pm_per_unit:g} "
                                f"to {hi * 10 ** 12 / run.pm_per_unit:g} {run.unit})")
-        return heat3d_slice.cut(nodes, run.result.mesh.tets, run.result.temperature, axis, at_m), at_m
+        values = run.result.temperature if T is None else T
+        return heat3d_slice.cut(nodes, run.result.mesh.tets, values, axis, at_m), at_m
 
-    def cut(self, run_id: str, axis: str, at) -> dict:
-        run = self.done(run_id)
-        cut, at_m = self._cut(run, axis, at)
+    def cut(self, run_id: str, axis: str, at, time=None) -> dict:
+        run = self.done(run_id, time)
+        T, i = self._at(run, time)
+        cut, at_m = self._cut(run, axis, at, T)
         origin = np.asarray(run.kept.answer["origin_m"], dtype=np.float64)
-        return {"ok": True, "run": run.id, "axis": axis, "at": at, "at_m": at_m, "unit": run.unit,
+        extra = {} if i is None else {"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"}}
+        return {"ok": True, "run": run.id, **extra, "axis": axis, "at": at, "at_m": at_m, "unit": run.unit,
                 "origin_m": origin.tolist(),
                 "counts": {"points": int(len(cut.points)), "triangles": int(len(cut.triangles))},
                 "positions": _b64((cut.points - origin).astype(np.float32), "f4"),
@@ -424,16 +593,29 @@ class Heat3DRuns:
                 "temperature_min": {"value": float(cut.values.min()), "unit": "K"} if len(cut.values) else None,
                 "temperature_max": {"value": float(cut.values.max()), "unit": "K"} if len(cut.values) else None}
 
-    def probe(self, run_id: str, point) -> dict:
-        run = self.done(run_id)
+    def probe(self, run_id: str, point, time=None) -> dict:
+        run = self.done(run_id, time)
+        T, i = self._at(run, time, allow_all=True)
         p = np.array([self._metres(run, v) for v in point], dtype=np.float64)
         mesh = run.result.mesh
-        found = heat3d_slice.probe(mesh.nodes, mesh.tets, run.result.temperature, p)
+        found = heat3d_slice.probe(mesh.nodes, mesh.tets, T[0] if i == "all" else T, p)
         if found is None:
             return {"ok": False, "point": point, "point_m": p.tolist(), "unit": run.unit,
                     "refused": f"the point ({', '.join(str(v) for v in point)}) {run.unit} is outside the meshed regions"}
+        if i is None:
+            value = {"temperature": {"value": found.value, "unit": "K"}}
+        else:
+            corners = mesh.tets[found.tetrahedron]
+            rows = run.result.temperature[:, corners] if i == "all" else T[corners][None, :]
+            series = [heat3d_transient.interpolate(found.barycentric, row) for row in rows]
+            if i == "all":
+                value = {"time_index": "all", "time": {"values": run.result.time.tolist(), "unit": "s"},
+                         "temperature": {"values": series, "unit": "K"}}
+            else:
+                value = {"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"},
+                         "temperature": {"value": series[0], "unit": "K"}}
         return {"ok": True, "run": run.id, "point": point, "point_m": p.tolist(), "unit": run.unit,
-                "temperature": {"value": found.value, "unit": "K"}, "tetrahedron": found.tetrahedron,
+                **value, "tetrahedron": found.tetrahedron,
                 "region": mesh.region_names[int(mesh.regions[found.tetrahedron])],
                 "barycentric": found.barycentric.tolist()}
 
@@ -441,8 +623,9 @@ class Heat3DRuns:
     def _header(self, run: Run, first: str) -> list[str]:
         return [f"# {first}", f"# run: {run.id}", f"# document_sha256: {run.values['document_sha256']}"]
 
-    def export(self, run_id: str, name: str, axis=None, at=None) -> tuple[bytes, str, str]:
-        run = self.done(run_id)
+    def export(self, run_id: str, name: str, axis=None, at=None, time=None, point=None) -> tuple[bytes, str, str]:
+        run = self.done(run_id, time)
+        transient = isinstance(run.result, heat3d_transient.Held)
         if name == "run.json":
             body = reader.dumps({"values": run.values, "document": run.doc}, ensure_ascii=True, allow_nan=False)
             return body.encode("utf-8"), "application/json", f"{run.id}.json"
@@ -451,8 +634,9 @@ class Heat3DRuns:
         if name == "cut.csv":
             if at is None:
                 raise Refused(400, "at: the cut plane's position, in the component's length unit")
-            cut, at_m = self._cut(run, axis, at)
-            for line in self._header(run, f"cut plane: {axis} = {at} {run.unit} ({at_m!r} m)"):
+            T, i = self._at(run, time)
+            cut, at_m = self._cut(run, axis, at, T)
+            for line in self._header(run, f"cut plane: {axis} = {at} {run.unit} ({at_m!r} m)") + self._time_line(run, i):
                 out.write(line + "\n")
             w.writerow(["x_m", "y_m", "z_m", "temperature_K"])
             for p, v in zip(cut.points.tolist(), cut.values.tolist()):
@@ -461,27 +645,62 @@ class Heat3DRuns:
         if name == "surface.csv":
             kept = run.kept
             nodes = np.asarray(run.result.mesh.nodes)[kept.surface["surface_nodes"]]
-            T = np.asarray(run.result.temperature)[kept.surface["surface_nodes"]]
+            T, i = self._at(run, time)
+            T = np.asarray(T)[kept.surface["surface_nodes"]]
             faces = {f["id"]: f for f in kept.answer["faces"]}
             first = {}
             for tri, face in zip(kept.surface["surface_triangles"].tolist(), kept.surface["surface_faces"].tolist()):
                 for n in tri:
                     first.setdefault(n, face)
             for line in self._header(run, "surface nodes; face: the provenance names of the face of the node's first "
-                                          "surface triangle"):
+                                          "surface triangle") + self._time_line(run, i):
                 out.write(line + "\n")
             w.writerow(["x_m", "y_m", "z_m", "temperature_K", "face"])
             for i, (p, v) in enumerate(zip(nodes.tolist(), T.tolist())):
                 w.writerow([repr(p[0]), repr(p[1]), repr(p[2]), repr(v), _face_name(faces[first[i]])])
             return out.getvalue().encode("utf-8"), "text/csv", f"{run.id}-surface.csv"
+        if name == "probe.csv" and transient:
+            if point is None:
+                raise Refused(400, "point: x,y,z in the component's length unit")
+            found = self.probe(run_id, point, "all")
+            if not found["ok"]:
+                raise Refused(400, found["refused"])
+            words = ", ".join(str(v) for v in point)
+            for line in self._header(run, f"probe over time: ({words}) {run.unit}") + [
+                    f"# point_m: {', '.join(repr(v) for v in found['point_m'])}",
+                    f"# region: {found['region']}"]:
+                out.write(line + "\n")
+            w.writerow(["time_s", "temperature_K"])
+            for t, v in zip(found["time"]["values"], found["temperature"]["values"]):
+                w.writerow([repr(float(t)), repr(float(v))])
+            return out.getvalue().encode("utf-8"), "text/csv", f"{run.id}-probe.csv"
+        if transient:
+            raise Refused(404, "no such export: cut.csv, surface.csv, probe.csv or run.json")
         raise Refused(404, "no such export: cut.csv, surface.csv or run.json")
 
-    def record(self, run_id: str, maps: str = "kept") -> dict:
+    def _time_line(self, run: Run, i) -> list[str]:
+        if i is None:
+            return []
+        return [f"# time: {float(run.result.time[i])!r} s (study time {i})"]
+
+    def record(self, run_id: str, maps: str = "kept", frames=None) -> dict:
         run = self.done(run_id)
         if maps not in ("kept", "not kept"):
             raise Refused(400, "maps: \"kept\" or \"not kept\"")
+        transient = isinstance(run.result, heat3d_transient.Held)
+        if frames is not None and not transient:
+            raise Refused(400, "frames: a steady run has no study times")
         out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
+        if transient:
+            chosen = self._frames(run, frames) if maps == "kept" else []
+            out["frames"] = chosen
+            if maps == "kept":
+                out["surface"] = self._surface_frames(run, chosen)
+            else:
+                out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
+                                 "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}
+            return out
         if maps == "kept":
             out["surface"] = self.surface(run_id)
         else:
@@ -554,19 +773,20 @@ def model3d_run_values(run_id: str):
 
 
 @router.get("/api/model3d/runs/{run_id}/extremes")
-def model3d_run_extremes(run_id: str):
-    return _answer(runs.extremes, run_id)
+def model3d_run_extremes(run_id: str, time: str | None = None):
+    return _answer(runs.extremes, run_id, time)
 
 
 @router.get("/api/model3d/runs/{run_id}/surface")
-def model3d_run_surface(run_id: str):
-    return _answer(runs.surface, run_id)
+def model3d_run_surface(run_id: str, time: str | None = None):
+    return _answer(runs.surface, run_id, time)
 
 
 @router.get("/api/model3d/runs/{run_id}/record")
-def model3d_run_record(run_id: str, maps: str = "kept"):
+def model3d_run_record(run_id: str, maps: str = "kept", frames: str | None = None):
     try:
-        return exact_json(runs.record(run_id, maps))     # the document keeps its numbers as written
+        chosen = None if frames is None else [v.strip() for v in frames.split(",") if v.strip()]
+        return exact_json(runs.record(run_id, maps, chosen))     # the document keeps its numbers as written
     except Refused as exc:
         return _refusal(exc)
 
@@ -593,14 +813,14 @@ def _number(value, what):
 @router.post("/api/model3d/runs/{run_id}/cut")
 async def model3d_run_cut(run_id: str, request: Request):
     try:
-        tree = await _body(request, ("axis", "at"))
+        tree = await _body(request, ("axis", "at", "time"))
         axis, at = tree.get("axis"), _number(tree.get("at"), "at")
         if axis not in ("x", "y", "z"):
             raise RequestRefused("axis: the cut plane is x, y or z = const")
     except RequestRefused as exc:
         return exc.reply()
     try:
-        return exact_json(await run_in_threadpool(runs.cut, run_id, axis, at))
+        return exact_json(await run_in_threadpool(runs.cut, run_id, axis, at, tree.get("time")))
     except Refused as exc:
         return _refusal(exc)
 
@@ -608,7 +828,7 @@ async def model3d_run_cut(run_id: str, request: Request):
 @router.post("/api/model3d/runs/{run_id}/probe")
 async def model3d_run_probe(run_id: str, request: Request):
     try:
-        tree = await _body(request, ("point",))
+        tree = await _body(request, ("point", "time"))
         point = tree.get("point")
         if not isinstance(point, list) or len(point) != 3:
             raise RequestRefused("point: [x, y, z] in the component's length unit")
@@ -616,21 +836,31 @@ async def model3d_run_probe(run_id: str, request: Request):
     except RequestRefused as exc:
         return exc.reply()
     try:
-        return exact_json(await run_in_threadpool(runs.probe, run_id, point))
+        return exact_json(await run_in_threadpool(runs.probe, run_id, point, tree.get("time")))
     except Refused as exc:
         return _refusal(exc)
 
 
 @router.get("/api/model3d/runs/{run_id}/export/{name}")
-def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str | None = None):
+def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str | None = None,
+                       time: str | None = None, point: str | None = None):
     try:
+        if point is not None:
+            try:
+                point = [v.strip() for v in point.split(",")]
+                if len(point) != 3:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise Refused(400, "point: x,y,z in the component's length unit") from None
+            for v in point:          # bounded as the cut, probe and cut-export routes read numbers (P-series)
+                bounded_number(v, "point", "point: x,y,z in the component's length unit")
         if name == "cut.csv":
             if axis not in ("x", "y", "z"):
                 raise Refused(400, "axis: the cut plane is x, y or z = const")
             if not isinstance(at, str):
                 raise Refused(400, "at: the cut plane's position, a number in the component's length unit")
             bounded_number(at, "at", "at: the cut plane's position, a number in the component's length unit")
-        body, media, filename = runs.export(run_id, name, axis, at)
+        body, media, filename = runs.export(run_id, name, axis, at, time, point)
     except Refused as exc:
         return _refusal(exc)
     return Response(body, media_type=media,
