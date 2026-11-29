@@ -29,6 +29,11 @@ state. Each nodal rate is (S−1, N) in W. For each interval, the sum of
 interval duration gives the change in `stored_heat` (J). Reaction is positive
 into the body and vanishes at free nodes. `residual_heat_rate` is storage plus
 conduction and outward rates minus generation before subtracting the reaction.
+Each interval checks that its free residual is at most 1e-10 of the interval's
+nodal heat-rate scale. That scale has the floor of the smallest normal double, as
+the steady 3D solve's has, so a long relaxation whose flows decay toward zero
+(a pulse followed by a geometric time grid to 1e5 s) is not stopped by subnormal
+rounding: the threshold never falls below about 2.2e-318 W.
 
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with
