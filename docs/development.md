@@ -952,10 +952,17 @@ its Rust crates stay at `Cargo.lock` (`--locked`). It then runs
 a reviewed inventory entry fails it, which is part of the point), the same
 preflight groups as the Linux job, the non-slow suite with the pinned RII
 database and required reference-tool comparisons, and the `blas-kernels` file
-list under both forced OpenBLAS kernels. Once the install has succeeded, each
+list under both forced OpenBLAS kernels. It runs in eight parts at once: each part
+installs the same way and runs its share of the non-slow files, assigned by
+`tools/shards/openphysics_shard.py` as for the source tests (`-m "not slow"
+--shard k/8`), and part 1 also runs the license check, the preflight groups and
+the forced-kernel files. One job ran everything until the boundary-panel tests
+(2026-11-26) more than tripled the non-slow suite; the scheduled runs of
+2026-11-27 to 2026-11-29 then stopped at the 90-minute limit with 10 to 19 % of
+it done. Each part stops at 60 minutes. Once the install has succeeded, each
 check runs even if an earlier one failed, so one failure does not hide the
-others. `pip freeze` goes to the step summary and, with the license report and
-the JUnit files, to the `latest-deps-results` artifact. Left out: the Node
+others. `pip freeze` goes to the step summary and, with the JUnit files (and in
+part 1 the license report), to the `latest-deps-results-<k>-of-8` artifacts. Left out: the Node
 Studio checks (Node is pinned by the workflow and not resolved by pip, so it
 cannot drift here), the distribution builds, meshloom's Cargo tests and notices,
 and the slow studies.
@@ -963,8 +970,8 @@ and the slow studies.
 A failed scheduled or manual run opens the issue **Latest dependencies canary
 failed**, or comments on it when it is already open, with the run URL and the
 resolved versions of the key packages next to their pins; a passing run closes
-it. A cancelled run, including one stopped by the 90-minute limit, is not
-reported. The canary is a heads-up, not a verdict on the commit: the pins in
+it. A cancelled run, including one in which a part stopped at its 60-minute
+limit, is not reported; it shows only in the Actions list. The canary is a heads-up, not a verdict on the commit: the pins in
 `tools/requirements-py312-linux*.txt` are still updated deliberately, in a
 reviewed change that reruns the source and distribution checks.
 
