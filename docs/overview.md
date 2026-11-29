@@ -84,7 +84,8 @@ supports one time or every stored time as a `.pvd` series. See [Viewing in ParaV
 - `em.modes2d` supports passive absorption and [PML/leaky/constant-radius modes](packages/simcase/pml_modes.md);
   candidates require independent PML/mesh convergence checks. Variable curvature, nonlinear
   mechanics and geometry sweeps are not supported.
-- Studio rejects 3D models and mechanics documents, takes heat documents with
+- Studio opens 3D models and runs `thermal.steady3d` documents in its 3D view; it does not yet
+  run the transient or Joule 3D kinds. It rejects mechanics documents, takes heat documents with
   material regions only within its region limits, and has no mechanics forms.
 - The VTU export rejects waveguide modes. Steady heat and Joule documents
   include their flux/Robin load arrays; complex cavity fields are written as
