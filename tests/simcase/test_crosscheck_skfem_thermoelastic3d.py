@@ -57,6 +57,7 @@ if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
 from simcase import Document, run  # noqa: E402
+import test_joule_steady3d as J  # noqa: E402
 import test_mechanics_thermoelastic3d as TS  # noqa: E402
 
 GATE = 1e-9
@@ -112,6 +113,14 @@ def _heat(sk, skmesh, nodes, kappa, source, physics):
         face_mass, face_load = h * mass.assemble(fbasis), h * ambient * unit_load.assemble(fbasis)
         stiffness, rhs = stiffness + face_mass, rhs + face_load
         convective.append((face_mass, face_load))
+    flux_in = 0.0                                                  # XS4: q int v on the face, into the body
+    for name, value in physics.get("inward_heat_flux", {}).items():
+        _ids, k, target = _face_nodes(nodes, name)
+        facets = np.flatnonzero(np.all(skmesh.p[k, skmesh.facets] == target, axis=0))
+        face_load = float(value.split()[0]) * unit_load.assemble(sk.FacetBasis(skmesh, sk.ElementTetP1(),
+                                                                                 facets=facets))
+        rhs = rhs + face_load
+        flux_in += float(face_load.sum())
     fixed = {}
     for name, value in physics.get("prescribed_temperature", {}).items():
         ids, _k, _t = _face_nodes(nodes, name)
@@ -128,7 +137,7 @@ def _heat(sk, skmesh, nodes, kappa, source, physics):
         seen.update(mine)
         rates[name] = float(reaction[mine].sum())
     outward_convective = float(sum((m @ temperature).sum() - f.sum() for m, f in convective))
-    return temperature, rates, outward_convective, generated
+    return temperature, rates, outward_convective, generated, flux_in
 
 
 def _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha, supports):
@@ -175,7 +184,7 @@ def _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha, supports
 
 # ----------------------------------------------------------------------------- the comparison
 
-def _card1_classes(nodes, tets):
+def _card1_classes(nodes, tets, mesh=None):
     """(k, E, nu, alpha, Q) per tetrahedron from its centroid and the card's layers and via box."""
     x, y, z = (nodes[tets].mean(axis=1) / UM).T
     oxide = (z > 2) & (z < 3)
@@ -185,7 +194,7 @@ def _card1_classes(nodes, tets):
     return k, e, nu, a, np.where(via, 1e15, 0.0)
 
 
-def _bar_classes(nodes, tets):
+def _bar_classes(nodes, tets, mesh=None):
     n = len(tets)
     return (np.full(n, TS.K3), np.full(n, TS.E3), np.zeros(n), np.full(n, TS.ALPHA3), np.full(n, TS.Q))
 
@@ -197,12 +206,13 @@ def _xs(case, doc, classes, *, support_gate=GATE, nodal_gate=None):
         ours = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     nodes, tets = np.asarray(ours.mesh.nodes), np.asarray(ours.mesh.tets)
     physics = next(iter(doc["physics"].values()))
-    kappa, young, poisson, alpha, source = classes(nodes, tets)
+    kappa, young, poisson, alpha, source = classes(nodes, tets, ours.mesh)
     with clock("reference"):
         skmesh = sk.MeshTet(np.ascontiguousarray(nodes.T), np.ascontiguousarray(tets.T), sort_t=False)
-        temperature, rates, convective, generated = _heat(sk, skmesh, nodes, kappa, source, physics)
+        temperature, rates, convective, generated, flux_in = _heat(sk, skmesh, nodes, kappa, source, physics)
         displacement, stress, reactions, nodal = _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha,
                                                  physics["supports"])
+    heat_scale = generated + abs(flux_in)                          # = generated in XS1-XS3 (no flux)
     summary = ours.summary()
     ours_reactions = {k: np.asarray(v["values"]) for k, v in summary["reaction_force_by_support"].items()}
     assert set(ours_reactions) == set(reactions)
@@ -233,13 +243,18 @@ def _xs(case, doc, classes, *, support_gate=GATE, nodal_gate=None):
     ours_rates = summary["reaction_heat_rate_by_boundary"]
     for name, rate in rates.items():
         mine = ours_rates[name]["value"] if isinstance(ours_rates[name], dict) else ours_rates[name]
-        observables.append(observable(f"reaction heat rate on {name}", "W", "abs diff / generated heat",
-                                      abs(mine - rate) / generated, GATE))
+        observables.append(observable(f"reaction heat rate on {name}", "W", "abs diff / (generated + |q A|)",
+                                      abs(mine - rate) / heat_scale, GATE))
     if physics.get("convection"):
         theirs = summary["outward_convective_heat_rate"]
         theirs = theirs["value"] if isinstance(theirs, dict) else theirs
-        observables.append(observable("outward convective heat rate", "W", "abs diff / generated heat",
-                                      abs(theirs - convective) / generated, GATE))
+        observables.append(observable("outward convective heat rate", "W", "abs diff / (generated + |q A|)",
+                                      abs(theirs - convective) / heat_scale, GATE))
+    if physics.get("inward_heat_flux"):
+        theirs = summary["outward_prescribed_heat_rate"]
+        theirs = theirs["value"] if isinstance(theirs, dict) else theirs
+        observables.append(observable("outward prescribed (flux) heat rate", "W", "abs diff / |q A|",
+                                      abs(theirs + flux_in) / abs(flux_in), GATE))
     observables.append(observable("total reaction, openphysics", "N", "max |sum R| / max |R|",
                                   float(np.abs(sum(ours_reactions.values())).max()) / rmax))
     observables.append(observable("total reaction, scikit-fem", "N", "max |sum R| / max |R|",
@@ -293,3 +308,39 @@ def test_xs3_card1_three_rollers_against_skfem():
     # reactions (1e-9) and each tool's support sums against its largest nodal reaction (1e-12).
     _xs("thermoelastic3d-card1-3-2-1-rollers", TS.card1({"x0": "roller", "y0": "roller", "z0": "roller"}),
         _card1_classes, support_gate=None, nodal_gate=GATE)
+
+
+# ----------------------------------------------------------------------------- XS4
+
+XS4_MATERIALS = {"slab": (1.0, 70e9, 0.3, 10e-6), "copper": (100.0, 120e9, 0.34, 17e-6)}
+
+
+def xs4():
+    """Card 2's geometry (model3d-via-slab-3d.json) on the builder route at 0.1 m, z0 at 300 K,
+    100 W/m^2 into z1, stress free at 300 K, z0 fixed and z1 roller."""
+    doc = J.card2()
+    doc["name"] = "Copper via through a slab, thermal stress"
+    doc["materials"] = TS._materials(XS4_MATERIALS)
+    doc["physics"] = {"stress": {"type": TS.KIND, "stress_free_temperature": "300 K",
+                                 "prescribed_temperature": {"z0": "300 K"},
+                                 "inward_heat_flux": {"z1": "100 W/m^2"},
+                                 "supports": {"z0": "fixed", "z1": "roller"}}}
+    return doc
+
+
+def _card2_classes(nodes, tets, mesh):
+    comp = J.card2()["geometry"]["components"]["c"]
+    feature = {f["name"]: f["material"] for f in comp["features"]}
+    names = [feature.get(name, comp["background"]["material"]) for name in mesh.region_names]
+    material = [names[r] for r in np.asarray(mesh.regions)]
+    k, e, nu, a = (np.array([XS4_MATERIALS[m][i] for m in material]) for i in range(4))
+    return k, e, nu, a, np.zeros(len(tets))
+
+
+def test_xs4_card2_builder_route_with_an_inward_flux_against_skfem():
+    # Pre-registered 2026-11-29 after XS1-XS3, before measuring. Signs: as XS (reaction force = the
+    # force the support exerts on the body; reaction heat rate into the body); the summary's
+    # outward_prescribed_heat_rate is outward positive, -q A for an inward flux.
+    doc = xs4()
+    assert doc["mesh"]["element_size"] == "0.1 m"
+    _xs("thermoelastic3d-card2-builder-inward-flux", doc, _card2_classes)
