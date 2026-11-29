@@ -1008,3 +1008,64 @@ def test_fuzz_seed11_meshes():
     """Fuzz seed 11: its pinched background cell was clipped into a 0.33 pm triangle (refused as below the
     tolerance; the input's smallest piece is 13 um). It meshes and keeps G1(a), G1(b), V1 and V2."""
     assert fuzz_outcome(11)["kind"] == "meshed", fuzz_outcome(11)
+
+
+# ----------------------------------------------------------------------------- edge names like a cap
+#
+# 2026-11-29 (a correction following A4's own reason, a side must not be named like a cap): a
+# polygon edge named "top" or "bottom" is refused at parse where the polygon is an extrude's profile or a
+# feature of a footprint used by a layers feature (E-VALUE-FORM, at the edge); an edge named "z0" or "z1" stays
+# the user's name on the face it names (it was renamed to the cap's, p.bottom / p.top); a 2D polygon outside an
+# extrude or footprint keeps any edge name.
+
+TRI = [[1, 1], [3, 1], [1, 2]]
+
+
+def _poly_extrude(edges, name="p"):
+    return {"name": name, "type": "extrude", "profile": {"type": "polygon", "points": TRI, "edges": edges},
+            "zmin": 0, "zmax": 1, "material": "Cu"}
+
+
+@pytest.mark.parametrize("cap, i", [("top", 0), ("bottom", 2)])
+def test_an_extrude_profile_edge_named_like_a_cap_is_refused(cap, i):
+    edges = ["a", "b", "c"]
+    edges[i] = cap
+    with pytest.raises(GeometryError) as err:
+        s1_model(doc([_poly_extrude(edges)], domain=(0, 4, 0, 3, 0, 2)))
+    e = err.value
+    assert (e.code, e.path) == ("E-VALUE-FORM", f"geometry.components.c.features[0].profile.edges[{i}]")
+    assert str(e) == f"extrude 'p': profile edge {i + 1} is named '{cap}', which is this extrude's cap name; " \
+                     "choose another name"
+
+
+def test_edges_named_z0_and_z1_name_the_faces_the_user_named():
+    cx = evaluate3d(s1_model(doc([_poly_extrude(["z0", "z1", "x1"])], domain=(0, 4, 0, 3, 0, 2))))
+    by = {}
+    for f in cx.faces:
+        for n in f.provenance:
+            by.setdefault(n, []).append(f)
+    (side,) = by["p.z0"]                               # the edge (1,1)-(3,1): the side y = 1
+    assert side.axis == 1 and side.coord == PM // 1000
+    (slope,) = by["p.z1"]                              # the edge (3,1)-(1,2): the sloped side
+    assert slope.axis not in (0, 1, 2)
+    assert all(f.axis == 2 for f in by["p.bottom"] + by["p.top"])     # the caps only
+
+
+def test_a_selection_on_an_edge_named_z0_picks_the_face_the_user_named():
+    d = doc([_poly_extrude(["z0", "z1", "x1"])], domain=(0, 4, 0, 3, 0, 2), size="0.5 mm",
+            component={"selections": {"s": {"boundary": "p.z0"}}})
+    result = build_mesh3d(d)
+    kind, faces = result.selections["s"]
+    assert kind == "boundary" and len(faces)
+    assert np.all(result.mesh.nodes[faces][..., 1] == 1e-3)          # on y = 1 mm, not on a cap
+
+
+def test_a_2d_polygon_keeps_any_edge_name():
+    d = {"openphysics": "0.3", "geometry": {"version": 1, "components": {"c": {
+        "dimension": "2d", "length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 3},
+        "background": {"material": "bg"},
+        "features": [{"name": "p", "type": "polygon", "points": TRI, "edges": ["top", "bottom", "z0"],
+                      "material": "Cu"}]}}}}
+    from simcase import parse_geometry
+    comp = parse_geometry(d).components["c"]
+    assert comp.features[0].data["edges"] == ["top", "bottom", "z0"]

@@ -124,6 +124,11 @@ class _Prism:
         """The prism's footprint is a profile (an extrude, or a feature of a footprint layer)."""
         return self.kind in ("extrude", "footprint")
 
+    def side(self, name: str) -> str:
+        """A profiled prism's side by its profile part name, as written: an edge the user named z0 or z1 is
+        that side, never a cap (``part`` takes z0 and z1 as the caps)."""
+        return f"{self.side_prefix if self.kind == 'footprint' else self.prefix}.{name}"
+
     def part(self, name: str) -> str:
         if self.kind == "box":
             return f"{self.prefix}.{name}"
@@ -476,10 +481,9 @@ class _Builder:
                 p = self.P[k]
                 if p.profiled:
                     table = _PROFILE_PARTS[p.profile[0]] if p.kind == "extrude" else None
-                    side = part if table is None else table[part]
+                    out.add(p.side(part if table is None else table[part]))
                 else:
-                    side = _RECT_PART[part]
-                out.add(p.part(side))
+                    out.add(p.part(_RECT_PART[part]))
         return frozenset(out)
 
     def active(self, k: int, s: int) -> bool:
