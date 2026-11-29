@@ -701,7 +701,7 @@ Used by the page, usable by anything else.
 | POST | `/api/materials/preview` | n, k of a `physmat:` material over a vacuum wavelength interval in m, at `point_count` wavelengths (2 to 10,000; default 100; others 422) |
 | POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` or `{ok: false, error, diagnostics}`; `doc` is the document as sent, every number with its written digits |
 | POST | `/api/mesh` | `{doc}` -> `node_coordinates` (m) with `field_units`, `display`, triangles, regions, boundary edges, stats, `diagnostics` |
-| POST | `/api/run` | `{doc}` -> `{job}`; runs in a background thread |
+| POST | `/api/run` | `{doc}` -> `{job}`; runs in a background thread. A document whose physics kind returns no optical result (`RunResult` not among `simcase.result_types(doc)`) gets 400 before a job starts |
 | GET | `/api/jobs/{id}` | status, log lines and `step`: the latest progress event of `run(doc, on_event=...)` while an optical job runs (`search_started`, see [From Python](#from-python)), `null` before the first event and once the job is done or failed |
 | GET | `/api/jobs/{id}/result` | `effective_index`, `group_index`, `propagation_loss` (the summary's series), `vacuum_wavelength`, fields, `node_coordinates` (m), timings, summary |
 

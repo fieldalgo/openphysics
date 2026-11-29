@@ -793,12 +793,30 @@ async def start_run(request: Request):
     return await run_in_threadpool(_start_job, tree, found)
 
 
+def _require_run_result(doc: Document):
+    """Refuse, before a job exists, a document whose kind's run gives no result this route shows.
+
+    The job reads the optical runner's ``RunResult`` (its mesh and modes); ``simcase.result_types``
+    says what a document's kind returns, so a kind added later is refused here without being named.
+    The kind the 3D model page runs (``heat3d_runs.PHYSICS``) is sent there."""
+    from simcase import RunResult, result_types
+    from . import heat3d_runs
+    if RunResult in result_types(doc):
+        return
+    physics_type = next((p.get("type") for p in doc["physics"].values() if isinstance(p, dict)), "this document")
+    if physics_type == heat3d_runs.PHYSICS:
+        raise HTTPException(400, f"{physics_type} runs as a 3D model in Studio (Model library, 3D models) or through "
+                                 "Python and the CLI; a run here shows Optical waveguide results only")
+    raise HTTPException(400, f"{physics_type} runs through Python and the CLI; Studio does not show its results")
+
+
 def _start_job(tree: dict, found: list) -> dict:
     try:
         doc = _readable(tree, found)
     except DocumentError as exc:
         raise HTTPException(400, str(exc))
     _require_studio_physics(doc)
+    _require_run_result(doc)
     job_id = uuid.uuid4().hex[:8]
     with _jobs_lock:
         if sum(job["status"] == "running" for job in _jobs.values()) >= _MAX_RUNNING_JOBS:
