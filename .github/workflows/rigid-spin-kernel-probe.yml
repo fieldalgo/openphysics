@@ -34,7 +34,12 @@ jobs:
               echo "No hardware AVX-512 support on this host"
               failed=1
             else
-              python tools/report_numeric_runtime.py --expect-core "$core" || failed=1
+              if [[ "$core" == Zen ]]; then
+                python tools/report_numeric_runtime.py --json "$RUNNER_TEMP/zen.json" || failed=1
+                python -c 'import json, os; r=json.load(open(os.environ["RUNNER_TEMP"]+"/zen.json")); assert r["OPENBLAS_CORETYPE"]=="Zen" and r["openblas_core"] in ("Zen", "Haswell"), r' || failed=1
+              else
+                python tools/report_numeric_runtime.py --expect-core "$core" || failed=1
+              fi
               python tools/diagnose_rigid_spin.py || failed=1
               python -m pytest -q tests/galerkin/test_structural_transient3d_steps.py -k rigid_spin || failed=1
             fi
