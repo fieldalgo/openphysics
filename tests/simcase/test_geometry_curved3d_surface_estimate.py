@@ -146,3 +146,26 @@ def test_a_document_refused_by_the_estimate_samples_nothing(which, monkeypatch):
             run(d)
         assert err.value.code == "E-MESH-ESTIMATE", str(err.value)
     assert calls == []
+
+
+def test_the_estimate_s_ring_count_is_the_sampler_s():
+    """s comes from the sampler's arithmetic without sampling: on every side run of the 35 G-RP2 documents
+    and of G-RX's coaxial and off-centre disks at 0.03, the estimate's m equals cylinder_side's."""
+    import test_geometry_curved3d_digests as D
+    from simcase import geometry_curved3d as G
+    from simcase.geometry_engine3d import _prepare
+    docs = list(D.documents().values()) + [rx("coaxial disks", "0.03"), rx("off-centre disks", "0.03")]
+    checked = 0
+    for d in docs:
+        try:
+            cx, _, ho, _ = _prepare(d)
+        except GeometryError:
+            continue
+        if not hasattr(ho, "runs"):
+            continue
+        A = cx.analysis
+        for run, (k, g, levels, hs, hs_m, gap) in zip(ho.runs, G._side_runs(A)):
+            r = G._m(A.columns[k][0].r)
+            assert G._side_segments(r, [G._m(z) for z in levels], hs_m) == run["segments"]
+            checked += 1
+    assert checked > 0

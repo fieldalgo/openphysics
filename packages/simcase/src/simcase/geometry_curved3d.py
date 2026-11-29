@@ -1037,18 +1037,16 @@ def _gap_caps(A):
     return cols, sphs
 
 
-def _sample(A, cx):
-    """Sample every cylinder side run and sphere with meshloom's public samplers; the two surfaces of a
-    thin nested gap at ``_thin_size`` (``_gap_caps``), so their sampled facets stay apart."""
-    from meshloom import builder
-    import numpy as np
+def _side_runs(A):
+    """The cylinder side runs the sampler samples, in its order: ``(column, pieces, levels pm, h_s pm, h_s m,
+    gap)``, h_s the smaller region size on the two sides of the run's pieces, or s_p of a thin nested gap
+    that overlaps the run (``gap`` True). ``_sample`` samples them and ``_surface_excess`` counts them."""
     L = A.L
-    col_caps, sph_caps = _gap_caps(A)
-    runs = []
+    col_caps, _ = _gap_caps(A)
     by_col: dict = {}
     for p in A.pieces:
         by_col.setdefault(p[0], []).append(p)
-    piece_face = {(f.column, f.z[0]): f.index for f in cx.faces if f.kind == "cylinder"}
+    out = []
     for k, ps in sorted(by_col.items()):
         ps.sort(key=lambda p: p[1])
         groups = [[ps[0]]]
@@ -1057,7 +1055,6 @@ def _sample(A, cx):
                 groups[-1].append(p)
             else:
                 groups.append([p])
-        d = A.columns[k][0]
         for g in groups:
             levels = sorted({L[p[1]] for p in g} | {L[p[2] + 1] for p in g})
             hs = min(_surface_size(A, p[4], p[5]) for p in g)
@@ -1065,10 +1062,104 @@ def _sample(A, cx):
             for kk, z0, z1, s_p in col_caps:
                 if kk == k and z0 < levels[-1] and levels[0] < z1 and s_p < hs_m:
                     hs_m, gap = s_p, True
-            out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m)
-            runs.append({"column": k, "levels": levels, "h": round(hs_m * PM_PER_M) if gap else hs, "gap": gap,
-                         "out": out, "segments": int(out["segments"]),
-                         "faces": [piece_face[(k, L[p[1]])] for p in g], "pieces": g})
+            out.append((k, g, levels, hs, hs_m, gap))
+    return out
+
+
+def _side_segments(r_m, levels_m, h_m) -> int:
+    """The points per ring ``builder.cylinder_side`` takes for these arguments, by its documented rule and
+    without sampling: ``circle_segments(r, h)``, raised in steps of 8 until every interval is at least
+    half a ring spacing (sqrt 3 / 2 of a chord) high."""
+    from meshloom import builder
+    m = builder.circle_segments(r_m, h_m)
+    dz = min(b - a for a, b in zip(levels_m, levels_m[1:]))
+    while dz / (math.sqrt(3.0) / 2.0 * (2 * math.pi * r_m / m)) < 0.5:
+        m += 8
+    return m
+
+
+def _surface_excess(A, cx, region_h) -> float:
+    """What fine sampled surfaces add to sum(V / h^3) (review of #487, finding 11): meshloom triangulates a
+    locked sampled surface at its own edge s and grades each side back up to that side's size, the layer
+    #471's transition terms count between planar faces of different sizes. With h_f = s and their frozen
+    constants, per sampled surface of exact area A and each side where s < h_side:
+    TRANSITION_FACE A (1/s^2 - 1/h_side^2), and per end ring of a side run (length L) TRANSITION_EDGE
+    L (1/s - 1/h_side). s is a side run's chord 2 pi r / m (m as ``cylinder_side`` takes it) or a sphere's
+    edge 1.0515 r / n (n = ``sphere_frequency``), from the sampler's arithmetic without sampling. h_side is
+    the size the estimate gives the piece on that side next to the surface, ``_thin_size(h, t)``: an
+    annulus at its least gap, a disk or ball at its diameter (a cylinder at min(height, 2r)), elsewhere h;
+    so a thin gap's side, already counted at s_p, adds nothing. A void side adds nothing."""
+    from meshloom import builder
+    face = edge = 0.0
+    pi = math.pi
+
+    def h_side(owner, t_pm):
+        if owner is None or owner.void or owner.region not in region_h:
+            return None
+        h = _m(region_h[owner.region])
+        return h if t_pm is None else _thin_size(h, _m(t_pm))
+
+    def add(area, ring, s, hs):
+        nonlocal face, edge
+        if hs is not None and s < hs:
+            face += area * (1 / s ** 2 - 1 / hs ** 2)
+            edge += ring * (1 / s - 1 / hs)
+
+    for k, g, levels, _hs, hs_m, _gap in _side_runs(A):
+        d = A.columns[k][0]
+        r = _m(d.r)
+        s = 2 * pi * r / _side_segments(r, [_m(z) for z in levels], hs_m)
+        for j, (_k, s0, s1, c, outside, inside) in enumerate(g):
+            area = 2 * pi * r * _m(A.L[s1 + 1] - A.L[s0])
+            ends = (j == 0) + (j == len(g) - 1)
+            ring = ends * 2 * pi * r
+            kids = A.disk_children(c, s0)
+            t_in = (max(0, min(_disk_gap(e, c) for e in kids)) if kids else min(c.z1 - c.z0, 2 * c.r))
+            parent = A.disk_parent(c, s0)
+            t_out = _disk_gap(c, parent) if parent is not None else None
+            add(area, ring, s, h_side(inside, t_in))
+            add(area, ring, s, h_side(outside, t_out))
+    caps = _gap_caps(A)[1]
+    by_i = {sp.i: sp for sp in A.sphs}
+    for f in cx.faces:
+        if f.kind != "sphere":
+            continue
+        sp = by_i[f.sphere]
+        r = _m(sp.r)
+        hs = _m(_surface_size(A, f.minus, f.plus))
+        n = builder.sphere_frequency(r, min(hs, caps.get(sp.i, hs)))
+        s = 1.0515 * r / n
+        kids = [c for c in A.sphs if A.sphere_parent(c) is sp]
+        t_in = max(0, min(_sphere_gap(c, sp) for c in kids)) if kids else 2 * sp.r
+        parent = A.sphere_parent(sp)
+        if parent is not None:
+            t_out = _sphere_gap(sp, parent)
+        else:
+            host, sl, cyls = A.host_sph[sp.i]
+            e = min(cyls, key=lambda c: c.r) if cyls else None
+            t_out = (int(e.r - _ceil_sqrt((e.cx - sp.c[0]) ** 2 + (e.cy - sp.c[1]) ** 2) - sp.r)
+                     if e is not None else None)
+        area = 4 * pi * r * r
+        add(area, 0.0, s, h_side(A.sphere_owner(sp), t_in))
+        add(area, 0.0, s, h_side(A.sphere_outside(sp), t_out))
+    return E.TRANSITION_FACE * face + E.TRANSITION_EDGE * edge
+
+
+def _sample(A, cx):
+    """Sample every cylinder side run and sphere with meshloom's public samplers; the two surfaces of a
+    thin nested gap at ``_thin_size`` (``_gap_caps``), so their sampled facets stay apart."""
+    from meshloom import builder
+    import numpy as np
+    L = A.L
+    _, sph_caps = _gap_caps(A)
+    runs = []
+    piece_face = {(f.column, f.z[0]): f.index for f in cx.faces if f.kind == "cylinder"}
+    for k, g, levels, hs, hs_m, gap in _side_runs(A):
+        d = A.columns[k][0]
+        out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m)
+        runs.append({"column": k, "levels": levels, "h": round(hs_m * PM_PER_M) if gap else hs, "gap": gap,
+                     "out": out, "segments": int(out["segments"]),
+                     "faces": [piece_face[(k, L[p[1]])] for p in g], "pieces": g})
     spheres = {}
     for f in cx.faces:
         if f.kind != "sphere":
@@ -1216,7 +1307,8 @@ def _handoff(A, cx) -> Handoff:
         if not c.void and c.region not in region_h:
             region_h[c.region] = _need_size(A, A.cell_owner[c.index])
     estimate = E.TETRAHEDRA_PER_VOLUME * (sum(cx.volume_m3(r) / _m(h) ** 3 for r, h in sizes.items())
-                                          + E._thin_excess(A.cx0, region_h) + _curved_thin_excess(A, region_h))
+                                          + E._thin_excess(A.cx0, region_h) + _curved_thin_excess(A, region_h)
+                                          + _surface_excess(A, cx, region_h))
     _check_estimate(A.comp, estimate, A.opts)          # before sampling: a too-thin piece is refused as thin
     runs, spheres = _sample(A, cx)
     _check_apart(A, runs, spheres)
