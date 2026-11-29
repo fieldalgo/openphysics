@@ -125,6 +125,7 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `thermal.steady3d` | `thermal.steady3d` | `heat` | `temperature` (K, node) |
 | `thermal.transient3d` | `thermal.transient3d` | `heat` | `temperature` (K, node); study 시각마다 한 행 |
 | `joule3d` | `joule.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element), `temperature` (K, node) |
+| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element), `temperature` (K, node) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, 모드마다 scalar) |
 | `em.modes2d` | `em.modes2d` | `electromagnetics` | `effective_index` (1, 모드마다 scalar) |
 
