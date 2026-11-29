@@ -644,8 +644,13 @@ model's Tmax is inside, or *Colours span the surface, 300–1127.33 K.* when the
 (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
-lists each layer of a layers feature with its evaluated z range, *oxide (stack) · 500–505 µm*, and choosing one sets z =
-502.5, the middle (z0 + z1) / 2 as the double it is, and applies it; the position is view state, not saved) clips the geometry view and, on a result,
+lists each layer of a layers feature with the part of its z range inside the domain the check evaluated,
+*oxide (stack) · 500–505 µm* (with the domain's zmax at 550 µm, *top (stack) · 510–550 µm*; a layer outside
+the domain is not listed), and choosing one sets z = 502.5, the middle (z0 + z1) / 2 as the double it is, and
+applies it. While the geometry is refused the list reads *No layers to offer: the geometry is refused (see
+Messages)*, and *No layer lies inside the domain* when none does. A section the server refuses is not drawn:
+the view and the box keep the section drawn before, and Messages gives the server's words (*section z = 560 um
+is outside the domain of 'stack3d' (0 to 550 um)*). The position is view state, not saved) clips the geometry view and, on a result,
 draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
 over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
 mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line

@@ -65,7 +65,7 @@ const browser = await chromium.launch();
 try {
   // P1: card 1 at t_ox 5 µm: choosing "oxide (stack) · 500–505 µm" in #m3-section-layer sets #m3-section-axis to z
   // and #m3-section-at to 502.5 and applies the section (its /api/model3d/section request has axis z, at 502.5);
-  // the choice is view state: Undo then takes back t_ox (no Undo step of its own): 3/3.
+  // the choice is view state: Undo then takes back t_ox (no Undo step of its own); and the P10 rows below: 6/6.
   if (want('P1')) {
     const {page, seen, ctx} = await open(browser);
     await card(page, 'layer-stack-3d'); await setParam(page, 't_ox', '5 um');
@@ -79,8 +79,37 @@ try {
     await page.click('#tree [data-m3-node="parameters"]'); await page.waitForTimeout(200);
     const tox = await page.evaluate(() => document.querySelector('[data-m3-param="t_ox"]')?.value ?? null);
     const rows = [!!chosen && chosen[1] === '502.5', shown.axis === 'z' && shown.at === '502.5' && body?.axis === 'z' && body?.at === 502.5, tox === '10 um'];
-    record('P1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, options, shown, body: body && {axis: body.axis, at: body.at}, tox});
     await ctx.close();
+    // P10: card 1 with the domain's zmax at 550 µm: the select offers the top layer clipped, "top (stack) · 510–550
+    // µm" at 530; choosing it draws z = 530. Then z = 560 typed and Apply: Messages carries the server's sentence,
+    // the box returns to 530 and the drawn view is unchanged. With zmax "t_missing" (the geometry refused) the
+    // select's one option reads "No layers to offer: the geometry is refused (see Messages)"
+    const ten = await open(browser);
+    const p = ten.page;
+    const pixels = () => p.evaluate(() => { const c = document.getElementById('m3-canvas'), q = document.createElement('canvas'); q.width = c.width; q.height = c.height;
+      const g = q.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, q.width, q.height).data; let h = 0;
+      for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] + 7 * d[i + 1] + 13 * d[i + 2]) % 1000000007; return h; });
+    await card(p, 'layer-stack-3d');
+    await p.click('#tree [data-m3-node="domain"]'); await p.waitForTimeout(200);
+    await p.fill('[data-m3-field="domain.zmax"]', '550'); await p.press('[data-m3-field="domain.zmax"]', 'Enter'); await settled(p);
+    const clipped = await p.evaluate(() => [...document.querySelectorAll('#m3-section-layer option')].map(o => [o.textContent, o.value]));
+    const top = clipped.find(o => o[0] === 'top (stack) · 510–550 µm');
+    if (top) { await p.selectOption('#m3-section-layer', top[1]); await p.waitForTimeout(500); }
+    const drawn = await pixels(), boxBefore = await p.$eval('#m3-section-at', e => e.value);
+    await p.fill('#m3-section-at', '560'); await p.click('#m3-section-go'); await p.waitForTimeout(600);
+    const after = {box: await p.$eval('#m3-section-at', e => e.value), pixels: await pixels(),
+      messages: await p.evaluate(() => document.getElementById('mp-messages')?.textContent || '')};
+    const sentence = "section z = 560 um is outside the domain of 'stack3d' (0 to 550 um)";
+    await p.click('#tree [data-m3-node="domain"]'); await p.waitForTimeout(200);
+    await p.fill('[data-m3-field="domain.zmax"]', 't_missing'); await p.press('[data-m3-field="domain.zmax"]', 'Enter');
+    await p.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 30000}); await p.waitForTimeout(300);
+    const refusedText = await p.evaluate(() => { const s = document.getElementById('m3-section-layer'); return s ? {disabled: s.disabled, options: [...s.options].map(o => o.textContent)} : null; });
+    await ten.ctx.close();
+    rows.push(!!top && top[1] === '530' && !clipped.some(o => /510–610/.test(o[0])) && boxBefore === '530',
+      after.messages.includes(sentence) && after.box === '530' && after.pixels === drawn,
+      !!refusedText && refusedText.disabled && refusedText.options.length === 1 && refusedText.options[0] === 'No layers to offer: the geometry is refused (see Messages)');
+    record('P1', rows.every(Boolean) && !seen.pageErrors.length && !ten.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, options, shown,
+      body: body && {axis: body.axis, at: body.at}, tox, clipped, boxBefore, after: {...after, messages: after.messages.slice(0, 300)}, refusedText});
   }
   // P2: in each 3D view (geometry #m3-canvas, mesh #m3-mesh-canvas, result #m3-result-canvas, Compare
   // #m3-compare-canvas) a .m3-triad sits in the canvas's container with pointer-events none, and the point at its
