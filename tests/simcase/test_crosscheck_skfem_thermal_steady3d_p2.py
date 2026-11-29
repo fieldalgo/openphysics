@@ -29,6 +29,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+from galerkin import QuadraticMesh3D  # noqa: E402
 from galerkin import _thermal3d_p2 as p2  # noqa: E402
 from simcase import Document, thermal3d  # noqa: E402
 
@@ -72,7 +73,12 @@ def compare(doc, coefficients, fixed_at):
     document = Document.from_dict(doc)
     mesh, _route, built = thermal3d.build(document)
     kwargs, by_key = thermal3d.solver_inputs(document, mesh, built)
-    ours = p2.solve_steady_heat(mesh, **kwargs)
+    # the kind's fixed nodes are the linear solver's; the quadratic space is told node by node, the
+    # mid-edge nodes of each prescribed plane included
+    points = QuadraticMesh3D(mesh).nodes
+    named = {int(dof): value for _name, value, predicate in fixed_at for dof in np.flatnonzero(predicate(points.T))}
+    assert {dof for dof in named if dof < len(mesh.nodes)} == set(kwargs["prescribed_temperature"])
+    ours = p2.solve_steady_heat(mesh, **{**kwargs, "prescribed_temperature": named})
     nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
     k, q = coefficients(mesh)
     where, temperature, reaction = skfem_p2_on(sk, nodes, tets, k, q, [(v, w) for _n, v, w in fixed_at])
