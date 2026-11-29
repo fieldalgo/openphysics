@@ -660,6 +660,30 @@ jobs:
               for k, v in props(case).items():
                   print(name.split("_")[1].upper(), k, v)
           PY
+      # D1' of slice 5-display (geometry_engine3d.md, Display of general cylinders and spheres): Studio's
+      # check, display, estimate, mesh job and Run agree on the four W5 documents and G1c seeds 0, 8 and
+      # 16; pull requests start the mesh job and Run on seed 0 only, this step on all seven (about 21 s
+      # locally, 2026-11-29).
+      - name: Run D1' on all seven documents, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          # its sibling imports: test_geometry_curved3d.py and test_geometry_engine3d.py are already there
+          cp tests/simcase/test_studio_model3d_curved_agreement.py tests/simcase/test_studio_model3d_check.py \
+            tests/simcase/test_studio_model3d_check_curved_w5.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_studio_model3d_curved_agreement.py \
+            --junitxml="$RUNNER_TEMP/g3d-out/curved-agreement.xml"
+          python - "$RUNNER_TEMP/g3d-out/curved-agreement.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          d1 = [n for n in names if n.startswith("test_d1_prime_studio_s_answers_agree")]
+          assert len(d1) == 7, names
+          print(suite.get("tests"), "tests;", len(d1), "D1' documents ran")
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
