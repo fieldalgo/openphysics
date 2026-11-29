@@ -1010,7 +1010,7 @@ fn grid_pairs(cells: &[Vec<u64>], verts: &[Verts], boxes: &[([f64; 3], [f64; 3])
             e += 1;
         }
         let items: Vec<u32> = reg[s..e].iter().map(|x| x.1).collect();
-        if !cell_pairs(&items, verts, &mut |x, y| emit(c, x, y)) {
+        if !cell_pairs(&items, verts, boxes, &mut |x, y| emit(c, x, y)) {
             return false;
         }
         s = e;
@@ -1018,19 +1018,10 @@ fn grid_pairs(cells: &[Vec<u64>], verts: &[Verts], boxes: &[([f64; 3], [f64; 3])
     true
 }
 
-fn cell_pairs(items: &[u32], verts: &[Verts], emit: &mut impl FnMut(u32, u32) -> bool) -> bool {
-    let all = |emit: &mut dyn FnMut(u32, u32) -> bool| {
-        for a in 0..items.len() {
-            for b in a + 1..items.len() {
-                if !emit(items[a], items[b]) {
-                    return false;
-                }
-            }
-        }
-        true
-    };
+fn cell_pairs(items: &[u32], verts: &[Verts], boxes: &[([f64; 3], [f64; 3])],
+              emit: &mut impl FnMut(u32, u32) -> bool) -> bool {
     if items.len() <= 32 {
-        return all(emit);
+        return sweep_pairs(items, &[], boxes, emit);
     }
     let mut count: HashMap<u32, u32> = HashMap::default();
     for &i in items {
@@ -1042,16 +1033,56 @@ fn cell_pairs(items: &[u32], verts: &[Verts], emit: &mut impl FnMut(u32, u32) ->
     }
     let (h, k) = count.iter().map(|(&v, &c)| (v, c)).max_by_key(|&(v, c)| (c, std::cmp::Reverse(v))).unwrap_or((0, 0));
     if (k as usize) * 8 <= items.len() {
-        return all(emit);
+        return sweep_pairs(items, &[], boxes, emit);
     }
     let (hub, rest): (Vec<u32>, Vec<u32>) = items.iter().partition(|&&i| verts[i as usize].contains(&h));
-    if !cell_pairs(&rest, verts, emit) {
+    if !cell_pairs(&rest, verts, boxes, emit) {
         return false;
     }
-    for &r in &rest {
-        for &x in &hub {
-            if !emit(r, x) {
-                return false;
+    sweep_pairs(&rest, &hub, boxes, emit)
+}
+
+/// Calls `emit` on the pairs whose boxes overlap in x (no other pair meets): of `a` with
+/// itself when `b` is empty, else of `a` with `b`; stops when `emit` returns false. The
+/// pairs are those of all pairs that `emit` would not reject by their boxes, in another
+/// order: a fan's cells hold hundreds of items, most of them apart in x.
+fn sweep_pairs(a: &[u32], b: &[u32], boxes: &[([f64; 3], [f64; 3])],
+               emit: &mut impl FnMut(u32, u32) -> bool) -> bool {
+    let sorted = |l: &[u32]| {
+        let mut v: Vec<(f64, u32)> = l.iter().map(|&i| (boxes[i as usize].0[0], i)).collect();
+        v.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
+        v
+    };
+    let sa = sorted(a);
+    if b.is_empty() {
+        for p in 0..sa.len() {
+            let (_, i) = sa[p];
+            let hi = boxes[i as usize].1[0];
+            for &(lo, j) in &sa[p + 1..] {
+                if lo > hi {
+                    break;
+                }
+                if !emit(i, j) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    let sb = sorted(b);
+    // each overlapping pair once, from its member first in (lo, item) order (the lists
+    // are disjoint)
+    for (xs, ys) in [(&sa, &sb), (&sb, &sa)] {
+        for &(lo, i) in xs.iter() {
+            let hi = boxes[i as usize].1[0];
+            let from = ys.partition_point(|&(l, j)| (l, j) <= (lo, i));
+            for &(l, j) in &ys[from..] {
+                if l > hi {
+                    break;
+                }
+                if !emit(i, j) {
+                    return false;
+                }
             }
         }
     }
@@ -1269,6 +1300,45 @@ mod tests {
             }
         }
         (pts, items)
+    }
+
+    #[test]
+    fn sweep_pairs_are_the_pairs_overlapping_in_x() {
+        let mut s = 3u64;
+        // boxes on a coarse grid (many touch exactly) and random ones
+        let boxes: Vec<([f64; 3], [f64; 3])> = (0..120).map(|k| {
+            let x = if k % 2 == 0 { (lcg(&mut s) * 8.0).floor() } else { lcg(&mut s) * 8.0 };
+            let w = if k % 3 == 0 { 0.0 } else { (lcg(&mut s) * 3.0).floor() };
+            ([x, 0.0, 0.0], [x + w, 1.0, 1.0])
+        }).collect();
+        let overlap = |i: u32, j: u32| boxes[i as usize].0[0] <= boxes[j as usize].1[0] && boxes[j as usize].0[0] <= boxes[i as usize].1[0];
+        let key = |i: u32, j: u32| (i.min(j), i.max(j));
+        let all: Vec<u32> = (0..120).collect();
+        let (a, b): (Vec<u32>, Vec<u32>) = all.iter().partition(|&&i| i % 3 == 1);
+        for (a, b) in [(&all, &Vec::new()), (&a, &b)] {
+            let mut got = Vec::new();
+            assert!(sweep_pairs(a, b, &boxes, &mut |i, j| { got.push(key(i, j)); true }));
+            let mut want = Vec::new();
+            if b.is_empty() {
+                for x in 0..a.len() {
+                    for y in x + 1..a.len() {
+                        if overlap(a[x], a[y]) { want.push(key(a[x], a[y])); }
+                    }
+                }
+            } else {
+                for &i in a.iter() {
+                    for &j in b.iter() {
+                        if overlap(i, j) { want.push(key(i, j)); }
+                    }
+                }
+            }
+            let n = got.len();
+            got.sort_unstable();
+            got.dedup();
+            assert_eq!(got.len(), n, "a pair twice");
+            want.sort_unstable();
+            assert_eq!(got, want);
+        }
     }
 
     #[test]
