@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import numpy as np
+
 from .geometry import Circle, Domain, box_sides, rectangle
 
 
@@ -58,3 +60,53 @@ def size_graded(size_near: float, size_far: float, dist_max: float, center=(0.0,
         r = np.hypot(x - cx, y - cy)
         return size_near + (size_far - size_near) * np.clip(r / dist_max, 0, 1)
     return h
+
+
+#: the smallest size ``corner_graded`` requests by default, relative to the domain's extent: the
+#: per-round Delaunay (scipy's Qhull) stops separating a crowd of points graded toward one point at
+#: about 1e-7 of the extent (see the Limits in meshine's documentation), so this keeps a factor 10
+QHULL_SAFE_FRACTION = 1e-6
+
+
+def corner_graded(size: float, corners, *, length: float, alpha=0.5, order: int = 2, floor: float | None = None,
+                  domain: Domain | None = None):
+    """Size function graded algebraically toward singular corners: ``size * (d / length)**mu``.
+
+    ``d`` is the distance to the nearest of ``corners`` ((K, 2) points: strip edges, re-entrant
+    corners), ``mu = 1 - alpha / order`` for a field that behaves as ``r**alpha`` there and elements
+    of polynomial ``order`` (the classical grading that restores a singular problem's smooth
+    convergence order: alpha 1/2 at a zero-thickness edge, 2/3 at a right-angled exterior corner).
+    ``alpha`` is one value or one per corner (the smallest mu then wins). The result is capped at
+    ``size`` and floored at ``floor``; by default the floor is where the graded size equals the
+    distance, ``length * (size / length)**(1 / (1 - mu))``. With ``domain``, the floor is raised to
+    ``QHULL_SAFE_FRACTION`` (1e-6) of ``domain.extent()``: finer points cannot be separated by the
+    triangulation. No corners gives ``size`` everywhere. Pass it as ``generate(..., size_fn=...)``.
+    """
+    size, length = float(size), float(length)
+    if not (np.isfinite(size) and size > 0 and np.isfinite(length) and length > 0):
+        raise ValueError("size and length must be finite and > 0")
+    if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order < 1:
+        raise ValueError("order must be an integer >= 1")
+    pts = np.asarray(corners, dtype=float).reshape(-1, 2)
+    alphas = np.broadcast_to(np.asarray(alpha, dtype=float), (len(pts),)) if len(pts) else np.zeros(0)
+    if np.any(~np.isfinite(alphas)) or np.any((alphas <= 0) | (alphas > 1)):
+        raise ValueError("alpha must lie in (0, 1]")
+    if not np.all(np.isfinite(pts)):
+        raise ValueError("corners must be finite points")
+    mus = 1 - alphas/order
+    if not len(pts):
+        return lambda x, y: np.full(np.broadcast(np.asarray(x), np.asarray(y)).shape, size)
+    if floor is None:
+        floor = float(np.min(length*np.minimum(size/length, 1.0)**(1/np.maximum(1 - mus, 1e-12))))
+    floor = float(floor)
+    if not (np.isfinite(floor) and 0 < floor <= size):
+        raise ValueError("floor must be finite, > 0 and <= size")
+    if domain is not None:
+        floor = max(floor, QHULL_SAFE_FRACTION*domain.extent())
+
+    def graded(x, y):
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        d = np.hypot(x[..., None] - pts[:, 0], y[..., None] - pts[:, 1])
+        h = size*(np.maximum(d, floor)/length)**mus
+        return np.clip(np.min(h, axis=-1), floor, size)
+    return graded

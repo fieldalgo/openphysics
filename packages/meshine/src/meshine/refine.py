@@ -369,7 +369,11 @@ def _refuse_unresolved_points(P: np.ndarray, coplanar: np.ndarray, domain: Domai
     raise MeshingError(
         f"meshine.generate: the triangulation cannot resolve {len(coplanar)} boundary point(s); "
         f"the first is ({P[i, 0]:.17g}, {P[i, 1]:.17g}), {np.linalg.norm(P[i] - P[j]):.3g} from its "
-        f"neighbour in a domain of extent {domain.extent():.6g}. Two boundaries come closer than "
+        f"neighbour in a domain of extent {domain.extent():.6g}. Scipy's Qhull, which triangulates "
+        f"every round, cannot separate a crowd of points closer than about 1e-7 of the extent "
+        f"({1e-7*domain.extent():.3g} here), as a size_fn graded toward a point requests: keep the "
+        f"smallest size above 1e-6 of the extent ({1e-6*domain.extent():.3g} here; "
+        f"shapes.corner_graded does with domain=). Two boundaries come closer than "
         f"the triangulation separates at that extent: a vertex a hair off another edge or a "
         f"sliver edge (snap them together or remove the sliver), or a sharp corner with a curved "
         f"side whose two sides kept splitting each other toward the apex (for example a coarse "
