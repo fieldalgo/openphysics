@@ -32,7 +32,7 @@ result.complex                                 # 3D 영역 구성(셀, 면, 출�
 | `mesh.element_size` | 크기를 주지 않은 모든 영역의 크기 |
 | 피처나 배경의 `element_size` | 그 피처나 배경 영역의 크기 |
 | `mesh.controls` `{"select": <영역 선택>, "element_size": h}` | 선택한 영역의 크기. 나중 항목이 이김 |
-| `mesh.element_count_limit` | 기본값 600000. 메시하기 전에 추정 T = 6.3 ∫ dV / s³(아래)와 비교하고, meshloom에는 점 상한으로 넘김 |
+| `mesh.element_count_limit` | 기본값 600000. 메시하기 전에 추정 T = 6.3 ∫ dV / s³(아래, `E-MESH-ESTIMATE`)와 비교하고, meshloom에는 점 상한(사면체가 아닌 점의 상한)으로 넘김. meshloom과 builder 경로에서는 메시한 뒤 만든 사면체 수와 다시 비교: 더 많으면 `build_mesh3d` 안에서 거부하므로(`E-MESH-COUNT`, 사면체 수·한도·추정값을 알림) 아무것도 돌려주거나 풀지 않으며, 한도와 같은 수는 받음 |
 
 영역은 셀들의 가장 작은 크기를 씁니다. 추정은 메시하는 부피에 걸친 T = 6.3 ∫ dV / s³이며,
 s = min(h_r, 1.2 lfs)는 얇은 층과 틈에서 더 작아지는 요소 크기입니다. meshloom은 영역마다 크기 하나를
