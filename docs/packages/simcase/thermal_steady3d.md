@@ -94,7 +94,7 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 | Key | Meaning |
 |---|---|
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one. |
-| `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
+| `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m` |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls` `element_size`, as [build_mesh3d](geometry_engine3d.md#use) takes them |
 
@@ -105,7 +105,8 @@ temperature.
 Refused by name:
 - a fixed temperature on an interior face (`E-CONTRACT`): `Fixed temperature needs an outer
   face; <name> is inside.` — galerkin fixes exterior nodes only;
-- a name that selects no face and a source on a region that is not meshed (`E-SELECTION-UNKNOWN`);
+- a name that selects no face (`E-SELECTION-UNKNOWN`);
+- a source key that is unknown, that is both a region and a different feature's id, that selects only part of a region (`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), that selects no meshed cell, or that selects a region another key already selects (`E-SELECTION-UNKNOWN`, at the key). Region keys and boundary keys are reported the same way: an engine refusal of the name keeps its words, with `E-SELECTION-UNKNOWN` at the key. Off the meshloom route a named selection as a key is refused naming the route;
 - `inward_heat_flux`, `convection` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
   `thermal_conductivity` on the physics entry (it comes from `materials`);
 - a material without `thermal_conductivity` (`E-PROPERTY-MISSING`);
@@ -245,6 +246,23 @@ the refined oxide, so at the default limit this document is now refused before m
 `E-MESH-ESTIMATE` (about 784,513; [3D boxes and slab layers](geometry_engine3d.md#use)). The
 after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1′ in
 `tests/simcase/test_mesh3d_count_limit.py`: estimate 134,278, built 142,246).
+
+### Source keys by region string
+
+`tests/simcase/test_thermal3d_region_keys.py` checks the `heat_source_density` keys of this kind and
+of [thermal.transient3d](thermal_transient3d.md). The checks were fixed before measuring
+(2026-11-29); a key that names whole regions reaches galerkin as the same
+`{region: Q}` dict as before, so documents keyed by region name are unchanged.
+
+| Check | Case | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|
+| R1 | card 1 with its top layer given `region` `Si_top` (material Si), keyed `Si_top`, against the shipped card (material `Si (top)`), 40 µm | the same nodes; nodal T within 1e-12 relative | holds |
+| R2 | a box keyed by its feature id against the same box keyed by its region name | identical T | identical |
+| R3 | a named selection `{"region": {"any": [...]}}` and the `layers` id against the region names they cover | identical T | identical |
+| R4 (first registration) | a box merged into a layer's region, keyed by its feature id: the source on exactly the box | source total within 1e-12 of Q × V | **failed**: 5.03e-2; the mesh does not conform to a feature inside a merged region ([geometry limits](geometry_engine3d.md#limits)) |
+| R4′ (after-result) | (1) that key is refused before any solve, on steady and transient; (2) the accepted keys of R1–R3, card 1's `layers` id and a selection `{"material": "Cu"}` heat exactly whole mesh regions | (1) code, path and words; (2) set equality; source total within 1e-12 of Q × the mesh volume and of Q × the exact volume | (1) as stated; (2) holds, at most 2.2e-16 and 2.8e-15 |
+| R5 | an unknown key, an ambiguous key, two keys on one region, a fully covered feature, on steady and transient | code, path and exact words | as stated |
+| R6 | R1's document through thermal.transient3d to 10 s against this kind | TH4's max \|T(10 s) − T_steady\| ≤ 1e-6 K | 3.3e-12 K |
 
 ## Limits
 

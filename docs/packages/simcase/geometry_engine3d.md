@@ -796,6 +796,12 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
+- The complex keeps no face between cells of one region, so the mesh does not conform to a
+  feature merged into another feature's region. A named region selection that selects part of
+  such a region (`{"feature": ...}` of the merged box) picks the tetrahedra whose centroid lies
+  in it, which is inexact: a 2 × 3 × 1 mm box merged into a layer's region at 0.8 mm gets 165
+  tetrahedra, 36 of them across its sides, and 5.03e-2 more volume than the box
+  (`tests/simcase/test_thermal3d_region_keys.py` pins it). A heat source key refuses such a split.
 - `I-THIN-LAYER` (info) names each meshed region with fewer than two elements through its
   thickness: on the meshloom route t over the median tetrahedron extent along that axis, on the
   extrude route the exact sub-layer count. Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
