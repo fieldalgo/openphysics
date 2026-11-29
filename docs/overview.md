@@ -48,7 +48,7 @@ mesh and slab-mode checks that tell you whether to trust them.
 | Steady heat | Yes | Rectangular `thermal.steady2d` | Dedicated view; workspace heat plate |
 | Transient heat | Yes | Rectangular `thermal.transient2d` | Dedicated views |
 | Heat with material regions | Yes | `thermal.steady2d`, `thermal.transient2d` with shapes | Dedicated views, within region limits |
-| 3D static elasticity and prescribed-temperature thermoelasticity | [Tetrahedral solids](packages/galerkin/elasticity3d.md) and [thermal stress](packages/galerkin/thermoelasticity3d.md) | No | No |
+| 3D static elasticity and prescribed-temperature thermoelasticity with optional perfect bonds | [Tetrahedral solids](packages/galerkin/elasticity3d.md) and [thermal stress](packages/galerkin/thermoelasticity3d.md) | No | No |
 | 3D structural modes of a supported solid | [Frequencies and mode shapes](packages/galerkin/structural_modes3d.md) | No | No |
 | Heat transfer through imperfect contact between 3D solids | [Steady state](packages/galerkin/thermal3d.md#finite-thermal-contact-between-solids) · [Heater pulse](packages/galerkin/transient_heat3d.md#finite-thermal-contact-during-a-pulse) | No | No |
 | Forced vibration of a supported 3D solid | [Complex displacement and stress](packages/galerkin/structural_harmonic3d.md) | No | No |

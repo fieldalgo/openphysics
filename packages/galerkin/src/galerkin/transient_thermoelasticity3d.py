@@ -8,10 +8,10 @@ from types import MappingProxyType
 import numpy as np
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from . import _elasticity3d
 from .core.checks import real_array
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
-from .thermoelasticity3d import solve_thermoelasticity_3d
 
 __all__ = ["ThermoelasticityHistory3DResult", "solve_thermoelasticity_history_3d"]
 
@@ -48,7 +48,7 @@ def _sample_indices(value, count):
 def solve_thermoelasticity_history_3d(
     mesh, *, time, temperature, sample_indices=None, stress_free_temperature,
     linear_expansion_coefficient, youngs_modulus, poisson_ratio, prescribed_displacement,
-    body_force_density=None, traction=None,
+    body_force_density=None, traction=None, bonded_interfaces=None,
 ):
     """Solve static elasticity at each selected time in a same-mesh temperature history.
 
@@ -57,6 +57,7 @@ def solve_thermoelasticity_history_3d(
     By default all rows are solved, including the first. Explicit sample indices
     select exact stored rows in increasing order. Material and load arguments
     have the same meaning and SI units as in solve_thermoelasticity_3d.
+    Each bonded snapshot reports net nodal bond forces on the original mesh.
     """
     for name, value in (
         ("time", time), ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
@@ -77,15 +78,13 @@ def solve_thermoelasticity_history_3d(
     if np.any(nodal < 0):
         raise ValueError("temperature must be nonnegative in K")
     indices = _sample_indices(sample_indices, times.size)
-    steps = tuple(
-        solve_thermoelasticity_3d(
-            mesh, temperature=nodal[index], stress_free_temperature=stress_free_temperature,
-            linear_expansion_coefficient=linear_expansion_coefficient, youngs_modulus=youngs_modulus,
-            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
-            body_force_density=body_force_density, traction=traction,
-        )
-        for index in indices
+    snapshots = _elasticity3d.thermoelastic_snapshots(
+        mesh, (nodal[index] for index in indices), stress_free_temperature=stress_free_temperature,
+        linear_expansion_coefficient=linear_expansion_coefficient, youngs_modulus=youngs_modulus,
+        poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
+        body_force_density=body_force_density, traction=traction, bonded_interfaces=bonded_interfaces,
     )
+    steps = tuple(Elasticity3DResult(**fields) for fields in snapshots)
     selected_times = times[list(indices)]
     selected_times.flags.writeable = False
     return ThermoelasticityHistory3DResult(selected_times, indices, steps)

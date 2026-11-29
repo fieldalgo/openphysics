@@ -13,24 +13,30 @@ else:
 
 CONTACT_CONDUCTANCE = 5000.0  # W/(m² K)
 VOLUMETRIC_HEAT_CAPACITY = {"substrate": 3.0e6, "heater": 1.65e6}  # J/(m³ K)
+ELECTRICAL_CONDUCTIVITY = {"substrate": 1.0, "heater": 5000.0}  # S/m
+THERMAL_CONDUCTIVITY = {"substrate": 25.0, "heater": 120.0}  # W/(m K)
 SWITCH_OFF = 1.0  # s
 
 
-def solve_heater_pulse(time):
-    """Return the split-node mesh and coupled histories; include 1 s in the supplied time grid."""
-    mesh = heater_stack()
+def pulse_voltage(midpoint):
+    # The substrate has its own zero-potential reference and carries no current.
+    return {"substrate_x0": 0.0, "heater_x0": 1.0 if midpoint < SWITCH_OFF else 0.0, "heater_x1": 0.0}
 
-    def voltage(midpoint):
-        # The substrate has its own zero-potential reference and carries no current.
-        return {"substrate_x0": 0.0, "heater_x0": 1.0 if midpoint < SWITCH_OFF else 0.0, "heater_x1": 0.0}
+
+def thermal_conditions(mesh):
+    return dict(thermal_conductivity=THERMAL_CONDUCTIVITY, volumetric_heat_capacity=VOLUMETRIC_HEAT_CAPACITY,
+                thermal_contact_conductance={CONTACT: CONTACT_CONDUCTANCE},
+                prescribed_temperature=dict.fromkeys(mesh.boundary["substrate_z0"], SINK_TEMPERATURE))
+
+
+def solve_heater_pulse(time, *, nx=8, ny=6, nz=4):
+    """Return the split-node mesh and coupled histories; include 1 s in the supplied time grid."""
+    mesh = heater_stack(nx, ny, nz)
 
     coupled = solve_transient_joule_heat_3d(
         mesh, time=time, initial_temperature=np.full(mesh.num_nodes, SINK_TEMPERATURE),
-        electrical_conductivity={"substrate": 1.0, "heater": 5000.0},  # S/m
-        prescribed_electric_potential=voltage, thermal_conductivity={"substrate": 25.0, "heater": 120.0},
-        volumetric_heat_capacity=VOLUMETRIC_HEAT_CAPACITY, thermal_contact_conductance={CONTACT: CONTACT_CONDUCTANCE},
-        prescribed_temperature=dict.fromkeys(mesh.boundary["substrate_z0"], SINK_TEMPERATURE),
-        temperature_tolerance=1e-10,
+        electrical_conductivity=ELECTRICAL_CONDUCTIVITY, prescribed_electric_potential=pulse_voltage,
+        temperature_tolerance=1e-10, **thermal_conditions(mesh),
     )
     return mesh, coupled
 

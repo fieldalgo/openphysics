@@ -27,3 +27,55 @@ The tests drive the actual elastic solver with an analytical heater-on/off
 history. They compare fully clamped stress and nodal reactions with the
 hydrostatic solution, and check free expansion and a two-material mesh with
 nonuniform nodal temperatures.
+
+## Bending and force during a heater pulse
+
+Pass the thermal result's original split-node mesh and temperature history to
+the mechanical solver. A mechanical bond enforces displacement continuity while
+allowing different face temperatures. The stiffness factorization is shared
+across selected times.
+
+```python
+history = solve_thermoelasticity_history_3d(
+    mesh, time=heat.time, temperature=heat.temperature, sample_indices=[0, 16, 32],
+    stress_free_temperature=300., linear_expansion_coefficient=expansion,
+    youngs_modulus=young, poisson_ratio=nu, prescribed_displacement=clamp,
+    bonded_interfaces=[("heater_z0", "substrate_z1")],
+)
+heater_nodes = mesh.boundary["heater_z0"]
+force_on_heater = history.steps[1].bond_force[heater_nodes]  # N per node, global xyz
+```
+
+The [bonded heater example](../../../examples/galerkin/bonded_heater_3d.py)
+applies 1 V for 1 s (2 J), then follows 1 s of cooling. The 10 mm × 8 mm
+substrate is 1.5 mm thick and carries a 0.5 mm heater. The substrate root is
+clamped at x = 0. Its bottom is held at 300 K and the thermal contact
+conductance is 5,000 W/(m² K). Assumed isotropic properties (substrate/heater)
+are E = 300/130 GPa, ν = 0.22/0.28 and α = 7.0/2.6 × 10⁻⁶/K.
+
+Tip displacement is the area mean of substrate end-face displacement along z,
+positive toward the heater. The free heater has no external mechanical load,
+so its whole-interface force sums to zero. The example reports the substrate
+force on the heater over the **free-end half** of the bond (5 ≤ x ≤ 10 mm,
+40 mm²). A node on the patch boundary contributes in proportion to its
+tributary area inside the patch. Negative Fx points toward the clamp.
+Fz measures normal force on that patch.
+
+From the repository root run the refined case with
+
+```sh
+python examples/galerkin/bonded_heater_3d.py --refined
+```
+
+With 138,240 linear tetrahedra and a 1/64 s time step, switch-off gives a
+tip displacement of −0.4484 µm and an axial force of −1.8900 N. After 1 s of
+cooling these reach −0.00910 µm and +0.00547 N. The smaller default example
+uses 2,304 tetrahedra and a 1/16 s step and gives −0.3238 µm and −3.4207 N
+at switch-off. Spatial refinement matters particularly for the interface force.
+
+A separate uniform-heating benchmark checks two-layer beam theory. The
+34,560-element mesh gives curvature within 1.36% and tip deflection within
+1.26% of the analytical values. A constant-traction test recovers 24 N shear
+and 64 N compression. A scikit-fem assembly with displacement constraints
+enforced by independent Lagrange multipliers checks the example's displacement,
+bond forces, reactions and per-body equilibrium during heating and cooling.

@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Matched P1 thermal contact between independently numbered tetrahedral surfaces."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -11,30 +11,7 @@ from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 
 from .core.checks import finite_scalar
 from .core.solve import scipy_solve_dirichlet
-from .mesh3d import face_keys_and_parity
-
-
-def _surface(mesh, tag, coord_ids, exterior, used):
-    """Order nodes within each triangle, and triangles on the trace, by position."""
-    faces = mesh.tagged_faces.get(tag)
-    if faces is None or not len(faces):
-        raise ValueError(f"thermal contact needs a nonempty exterior face tag, got {tag!r}")
-    node_keys, parity = face_keys_and_parity(faces)
-    for face, winding in zip(node_keys, parity):
-        key = tuple(face)
-        if exterior.get(key) != winding:
-            raise ValueError(f"thermal contact tag {tag!r} needs outward-wound exterior faces")
-        if key in used:
-            raise ValueError(f"thermal contact tag {tag!r} overlaps a contact, flux or convection face")
-        used.add(key)
-    nodes = np.unique(faces)
-    if np.unique(coord_ids[nodes]).size != nodes.size:
-        raise ValueError(f"thermal contact tag {tag!r} has ambiguous coincident nodes")
-    coordinates = coord_ids[faces]
-    keys, winding = face_keys_and_parity(coordinates)
-    order = np.lexsort(keys.T[::-1])
-    ordered_nodes = np.take_along_axis(faces, np.argsort(coordinates, axis=1), axis=1)
-    return keys[order], ordered_nodes[order], winding[order]
+from ._matched_faces3d import matched_surface_pairs
 
 
 def contact_faces(mesh, values, natural):
@@ -47,33 +24,12 @@ def contact_faces(mesh, values, natural):
     volumes = mesh.volumes()
     if not np.all(np.isfinite(mesh.nodes)) or not np.all(np.isfinite(volumes) & (volumes > 0)):
         raise ValueError("thermal contact requires finite coordinates and positive tetrahedron volumes")
-    boundary = mesh.outward_boundary_faces()
-    node_keys, parity = face_keys_and_parity(boundary)
-    exterior = dict(zip(map(tuple, node_keys), parity))
-    nodes = np.unique(boundary)
-    coord_ids = np.full(mesh.num_nodes, -1, dtype=int)
-    _, inverse = np.unique(mesh.nodes[nodes], axis=0, return_inverse=True)
-    coord_ids[nodes] = inverse.ravel()
-    # A third exterior sheet through the same triangle makes a two-sided
-    # contact ambiguous, even if the third sheet was not named in the pair.
-    multiplicity = Counter(map(tuple, np.sort(coord_ids[boundary], axis=1)))
-    used = {tuple(face) for _, faces, _, _ in natural for face in np.sort(faces, axis=1)}
     left, right, weights = [], [], []
-    for pair, value in values.items():
-        if (not isinstance(pair, tuple) or len(pair) != 2 or any(not isinstance(tag, str) for tag in pair)
-                or pair[0] == pair[1]):
-            raise ValueError("thermal_contact_conductance keys must be pairs of distinct exterior face tags")
-        h = finite_scalar(value, "thermal_contact_conductance")
+    excluded = (faces for _, faces, _, _ in natural)
+    for pair, a, b in matched_surface_pairs(mesh, values, excluded, "thermal contact"):
+        h = finite_scalar(values[pair], "thermal_contact_conductance")
         if h < 0:
             raise ValueError("thermal_contact_conductance must be nonnegative")
-        a_key, a, a_winding = _surface(mesh, pair[0], coord_ids, exterior, used)
-        b_key, b, b_winding = _surface(mesh, pair[1], coord_ids, exterior, used)
-        if not np.array_equal(a_key, b_key):
-            raise ValueError(f"thermal contact {pair!r} needs exactly matching coincident triangles")
-        if np.intersect1d(a, b).size:
-            raise ValueError(f"thermal contact {pair!r} requires independent node numbers on each side")
-        if np.any(a_winding == b_winding) or any(multiplicity[tuple(key)] != 2 for key in a_key):
-            raise ValueError(f"thermal contact {pair!r} needs exactly two oppositely oriented exterior sheets")
         points = mesh.nodes[a]
         area = 0.5 * np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
                                             points[:, 2] - points[:, 0]), axis=1)

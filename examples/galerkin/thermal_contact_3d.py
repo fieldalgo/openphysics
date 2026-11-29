@@ -13,10 +13,10 @@ POWER, SINK_TEMPERATURE = 2.0, 300.0  # W, K
 CONTACT = ("heater_z0", "substrate_z1")
 
 
-def heater_stack():
+def heater_stack(nx=8, ny=6, nz=4):
     """Build matching interface triangles with separate node IDs on each side."""
-    substrate = box_mesh(LENGTH, WIDTH, SUBSTRATE_THICKNESS, 8, 6, 4)
-    heater = box_mesh(LENGTH, WIDTH, HEATER_THICKNESS, 8, 6, 4)
+    substrate = box_mesh(LENGTH, WIDTH, SUBSTRATE_THICKNESS, nx, ny, nz)
+    heater = box_mesh(LENGTH, WIDTH, HEATER_THICKNESS, nx, ny, nz)
     shift = substrate.num_nodes
     faces = {"substrate_" + tag: triangles for tag, triangles in substrate.tagged_faces.items()}
     faces.update({"heater_" + tag: triangles + shift for tag, triangles in heater.tagged_faces.items()})

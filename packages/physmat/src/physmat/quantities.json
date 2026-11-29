@@ -2130,6 +2130,18 @@
    "hint": true,
    "description": {"en": "Force.", "ko": "힘."}
   },
+  "bond_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"bond_force": {"en": "Force exerted by the bond on the solid at this node, positive along each Cartesian axis.", "ko": "접합이 이 절점에서 고체에 가하는 힘. 각 직교 좌표축 방향이 양수."}},
+   "description": {"en": "Nodal force transmitted to a solid by a perfect mechanical bond (output).", "ko": "완전 접합을 통해 고체에 전달되는 절점력(출력)."}
+  },
   "reaction_force": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "N",

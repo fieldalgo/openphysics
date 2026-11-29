@@ -1,22 +1,23 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Shared tetrahedral equilibrium and stress recovery with optional initial strain."""
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import splu
 
+from ._matched_faces3d import matched_surface_pairs
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
-from .core.solve import scipy_solve_dirichlet
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
 
 
-def constrained_dofs(mesh, prescribed):
+def constrained_dofs(mesh, prescribed, bonds=None):
     if not isinstance(prescribed, Mapping):
         raise ValueError("prescribed_displacement must map (node, component) to metres")
     fixed = {}
@@ -28,15 +29,17 @@ def constrained_dofs(mesh, prescribed):
         if not 0 <= node < mesh.num_nodes or not 0 <= axis < 3:
             raise ValueError("prescribed_displacement node or component is out of range")
         fixed[3 * node + axis] = finite_scalar(value, "prescribed_displacement")
-    _check_constraints(mesh, fixed)
+    _check_constraints(mesh, fixed, bonds)
     return fixed
 
 
-def _check_constraints(mesh, fixed):
+def _check_constraints(mesh, fixed, bonds):
     tets = mesh.tets
     graph = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
                                (np.repeat(tets[:, 0], 4), tets.ravel())),
                               shape=(mesh.num_nodes, mesh.num_nodes))
+    if bonds is not None:
+        graph = graph + bonds
     count, labels = connected_components(graph, directed=False)
     dofs = np.array(list(fixed), dtype=int)
     nodes, axes = np.divmod(dofs, 3)
@@ -159,33 +162,119 @@ def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=Non
     return strain, stress
 
 
-def solve_fields(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                 body_force_density=None, traction=None, thermal_strain=None):
-    """Internal solve with an optional (T,) isotropic eigenstrain in mesh order."""
-    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
-                        ("prescribed_displacement", prescribed_displacement),
-                        ("body_force_density", body_force_density), ("traction", traction),
-                        ("thermal_strain", thermal_strain)):
-        refuse_text(name, value)
-    gradients, volumes = element_geometry(mesh)
-    young, poisson, shear, lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    fixed = constrained_dofs(mesh, prescribed_displacement)
-    applied = applied_load(mesh, volumes, body_force_density, traction)
-    rhs = applied.copy()
-    if thermal_strain is not None:
-        thermal_strain = real_array(thermal_strain, "thermal_strain")
-        if thermal_strain.shape != (mesh.num_tets,):
-            raise ValueError("thermal_strain must have shape (T,) in tetrahedron order")
-        pressure = young / (1 - 2 * poisson) * thermal_strain
-        np.add.at(rhs, mesh.tets, (pressure * volumes)[:, None, None] * gradients)
-    stiffness = stiffness_matrix(mesh, gradients, volumes, shear, lame)
-    displacement = scipy_solve_dirichlet(stiffness, rhs.ravel(), fixed, factor=True).reshape(-1, 3)
-    strain, stress = strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain)
-    residual = (stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
-    if not all(np.all(np.isfinite(value)) for value in (displacement, strain, stress, residual)):
-        raise ValueError("elasticity solve produced nonfinite results")
-    reaction = np.zeros_like(residual)
-    indices = np.array(list(fixed), dtype=int)
-    reaction.ravel()[indices] = residual.ravel()[indices]
-    return dict(displacement=displacement, strain=strain, stress=stress, applied_force=applied,
-                reaction_force=reaction, residual_force=residual)
+def _bond_graph(mesh, interfaces, traction):
+    if interfaces is None:
+        return None
+    if isinstance(interfaces, (str, bytes)) or not isinstance(interfaces, Sequence):
+        raise ValueError("bonded_interfaces must be a sequence of pairs of exterior face tags")
+    if not len(interfaces):
+        return None
+    excluded = (mesh.tagged_faces[tag] for tag in (traction or {}))
+    edges = [np.column_stack((a.ravel(), b.ravel()))
+             for _, a, b in matched_surface_pairs(mesh, interfaces, excluded, "bonded_interfaces")]
+    pairs = np.concatenate(edges)
+    return sparse.csr_matrix((np.ones(len(pairs), dtype=bool), pairs.T), shape=(mesh.num_nodes,) * 2)
+
+
+class ElasticEquilibrium:
+    """One elastic operator, factored on the supported independent displacements."""
+
+    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
+                 body_force_density=None, traction=None, bonded_interfaces=None):
+        for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                            ("prescribed_displacement", prescribed_displacement),
+                            ("body_force_density", body_force_density), ("traction", traction)):
+            refuse_text(name, value)
+        self.mesh = mesh
+        self.gradients, self.volumes = element_geometry(mesh)
+        young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+        self.pressure_per_strain = young / (1 - 2 * poisson)
+        self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
+        bonds = _bond_graph(mesh, bonded_interfaces, traction)
+        fixed = constrained_dofs(mesh, prescribed_displacement, bonds)
+        self.supports = np.array(sorted(fixed), dtype=int)
+        self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame)
+        reduced = self.stiffness
+        self.dofs = np.arange(reduced.shape[0])
+        self.tied_nodes = None
+        if bonds is not None:
+            count, groups = connected_components(bonds, directed=False)
+            self.tied_nodes = np.bincount(groups)[groups] > 1
+            self.dofs = (3 * groups[:, None] + np.arange(3)).ravel()
+            entries = self.stiffness.tocoo()
+            reduced = sparse.coo_matrix((entries.data, (self.dofs[entries.row], self.dofs[entries.col])),
+                                        shape=(3 * count, 3 * count)).tocsr()
+
+        held = self.dofs[self.supports]
+        if np.unique(held).size != held.size:
+            raise ValueError("prescribe each bonded displacement component on only one node of its tied group; "
+                             "multiple supports give conflicting data or an ambiguous bond force")
+        self.free = np.setdiff1d(np.arange(reduced.shape[0]), held)
+        self.prescribed = np.zeros(reduced.shape[0])
+        self.prescribed[held] = [fixed[dof] for dof in self.supports]
+        self.fixed_load = reduced[self.free][:, held] @ self.prescribed[held]
+        if not np.all(np.isfinite(reduced.data)) or not np.all(np.isfinite(self.fixed_load)):
+            raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
+        try:
+            self.factor = splu(reduced[self.free][:, self.free].tocsc()) if self.free.size else None
+        except RuntimeError as exc:
+            raise ValueError("singular supported elastic system") from exc
+
+    def fields(self, thermal_strain=None):
+        mesh = self.mesh
+        rhs = self.applied.copy()
+        if thermal_strain is not None:
+            pressure = self.pressure_per_strain * thermal_strain
+            np.add.at(rhs, mesh.tets, (pressure * self.volumes)[:, None, None] * self.gradients)
+        independent = self.prescribed.copy()
+        reduced_load = np.bincount(self.dofs, weights=rhs.ravel(), minlength=independent.size)
+        if self.factor is not None:
+            independent[self.free] = self.factor.solve(reduced_load[self.free] - self.fixed_load)
+        displacement = independent[self.dofs].reshape(-1, 3)
+        strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
+        residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
+        # Summing virtual work on equal displacements gives the external support
+        # reaction. The remaining force on each original trace node is the net
+        # force exerted on it by its neighbors, also at a multi-body junction.
+        grouped = np.bincount(self.dofs, weights=residual.ravel(), minlength=independent.size)
+        reaction = np.zeros_like(residual)
+        reaction.ravel()[self.supports] = grouped[self.dofs[self.supports]]
+        bond = None
+        if self.tied_nodes is not None:
+            bond = np.zeros_like(residual)
+            bond[self.tied_nodes] = residual[self.tied_nodes]
+            # At a supported copy the bond balances its neighbors. Summing
+            # their forces directly preserves a small bond force in the
+            # presence of a much larger load applied at the support itself.
+            bond.ravel()[self.supports] = 0.
+            neighbors = np.bincount(self.dofs, weights=bond.ravel(), minlength=independent.size)
+            bond.ravel()[self.supports] = -neighbors[self.dofs[self.supports]]
+            row_scale = abs(self.stiffness) @ np.abs(displacement.ravel()) + np.abs(rhs.ravel())
+            scale = np.bincount(self.dofs, weights=row_scale, minlength=independent.size)
+            # Measure the free residual in the infinity norm. Individual
+            # transverse equations can have zero physical load, while a
+            # nonzero prescribed translation contributes stiffness roundoff.
+            free_error = np.max(np.abs(grouped[self.free]), initial=0.)
+            if (not np.all(np.isfinite(scale)) or not np.all(np.isfinite(bond))
+                    or free_error > 1e-10 * np.max(scale[self.free], initial=0.)):
+                raise ValueError("bonded elasticity failed the normalized free equilibrium check")
+        if not all(np.all(np.isfinite(value)) for value in (displacement, strain, stress, residual, grouped)):
+            raise ValueError("elasticity solve produced nonfinite results")
+        return dict(displacement=displacement, strain=strain, stress=stress, applied_force=self.applied.copy(),
+                    reaction_force=reaction, residual_force=residual, bond_force=bond)
+
+
+def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
+    """Evaluate one thermal load per snapshot on the original tetrahedral nodes."""
+    reference = finite_scalar(stress_free_temperature, "stress_free_temperature")
+    if reference < 0:
+        raise ValueError("stress_free_temperature must be nonnegative in K")
+    alpha = region_property(mesh, linear_expansion_coefficient, "linear_expansion_coefficient", positive=False)
+    system = ElasticEquilibrium(mesh, **options)
+    for nodal in temperatures:
+        with np.errstate(over="ignore", invalid="ignore"):
+            mean_delta = np.sum((nodal[mesh.tets] - reference) / 4., axis=1)
+            thermal_strain = alpha * mean_delta
+        if not np.all(np.isfinite(thermal_strain)):
+            raise ValueError("thermal expansion strain exceeds floating-point range")
+        yield system.fields(thermal_strain)
