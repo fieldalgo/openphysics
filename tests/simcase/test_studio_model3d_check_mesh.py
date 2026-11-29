@@ -130,7 +130,9 @@ def test_w5_a_refusal_before_meshing_comes_with_the_formed_shape(client, case):
 def test_a_refusal_while_forming_keeps_its_answer(client):
     doc = card()
     doc["geometry"]["components"]["stack3d"]["features"].append(
-        {"name": "ball", "type": "sphere", "cx": 100, "cy": 100, "cz": 300, "r": 10, "material": "Cu"})
+        # crossing the stack's sub/oxide interface (z = 500 um): refused while forming. The ball at
+        # (100, 100, 300) was refused as not taken yet until slice 5-display, which takes it.
+        {"name": "ball", "type": "sphere", "cx": 30, "cy": 30, "cz": 500, "r": 10, "material": "Cu"})
     answer = check(client, doc)
     assert answer["ok"] is False and answer["code"] == "E-3D-COMBINATION" and answer["feature_index"] == 2
     assert "mesh" not in answer
