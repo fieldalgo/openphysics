@@ -22,11 +22,11 @@
 //   node tools/studio_browser/studio_project_browser.mjs --python <python> --output <dir> [--chrome <path>] [--old-python <python>]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {existsSync, realpathSync} from 'node:fs';
 import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
-import {basename, join, relative, resolve} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, libraryRestore} from './library_restore_checks.mjs';
@@ -249,7 +249,9 @@ try {
     if (last?.params.state === 'completed') {
       page.downloadsRead = page.downloads.indexOf(last) + 1;
       const file = last.params.filePath, name = basename(file), now = await listDownloads();
-      assert.equal(relative(downloads, file), name, 'the download is saved in downloads/: ' + file);
+      // both folders as the file system names them (a short 8.3 name, a symbolic link or the drive
+      // letter's case may differ between the path given and the one Chrome reports)
+      assert.equal(realpathSync.native(dirname(file)), realpathSync.native(downloads), 'the download is saved in downloads/: ' + file);
       assert.ok(name in now && before[name] !== now[name], 'the download is a new or rewritten file: ' + name);
       return name;
     }
