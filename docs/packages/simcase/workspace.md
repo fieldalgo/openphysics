@@ -519,7 +519,9 @@ view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views,
 view's bottom-left corner (geometry, mesh, result and Compare) turns with the camera, so it shows where +x points; it takes
 no pointer events and is not in the tab order. The mouse wheel zooms a 3D view only once it is engaged (a click or a
 drag on it, or Tab into it, until a press elsewhere or focus moves on) or with Ctrl or Cmd held (a trackpad pinch);
-otherwise it scrolls the page or panel. A face
+otherwise it scrolls the page or panel. The click that engages a view picks a face only if it lands on one:
+on empty space it leaves the picked face as it was, while a click on empty space of an engaged view clears
+the pick. A face
 picked in the view or chosen in the **Faces** list (Tab, Enter) shows its names from the check's faces: first, in
 bold under *Selects only this face:*, the names that select it alone (*via.z1*), then under *Shared with other
 faces:* each name another face also carries, marked *also selects face 3* (*No name selects only this face.* when
