@@ -860,6 +860,12 @@ BALL = {"name": "ball", "type": "sphere", "cx": 0, "cy": 0, "cz": 0.5, "r": 0.2,
 HALF_A = {"name": "a", "type": "box", "xmin": -1, "xmax": 0, "ymin": -1, "ymax": 1, "zmin": 0, "zmax": 0.5,
           "material": "Cu", "region": "slab"}
 HALF_B = {**HALF_A, "name": "b", "xmin": 0, "xmax": 1}
+TRAP = {"name": "tz", "type": "extrude", "profile": {"type": "trapezoid", "cx": -0.7, "y": -0.5, "w": 0.4, "w_top": 0.2,
+                                                     "h": 0.5}, "zmin": 0, "zmax": 0.5, "material": "Cu"}
+TRI = {"name": "tri", "type": "extrude", "profile": {"type": "polygon", "points": [[-1, -1], [-0.5, -1], [-1, -0.5]]},
+       "zmin": 0, "zmax": 0.5, "material": "Cu"}
+SLOPED = ("extrude '{name}' has a {t} profile; beside a cylinder or sphere that meshloom's builder shapes do not cover, "
+          "a 3d component takes only boxes, slab layers and rect extrudes")
 G6 = {
     "a cylinder crossing a box side": ([CORE, {**VIA, "cx": 0.5, "r": 0.2}], 1,
                                        "cylinder 'via' crosses the side core.x1 between z = 0 and 0.5 m; a cylinder "
@@ -892,6 +898,8 @@ G6 = {
                                                               "sphere 'ball' lies across the joint of 'a' and 'b', which "
                                                               "share the region 'slab'; a sphere across two prisms of "
                                                               "one region is not taken yet"),
+    "a trapezoid extrude beside a cylinder": ([TRAP, VIA], 0, SLOPED.format(name="tz", t="trapezoid")),
+    "a polygon extrude beside a sphere": ([TRI, {**BALL, "cz": 0.75}], 0, SLOPED.format(name="tri", t="polygon")),
 }
 
 
@@ -902,6 +910,60 @@ def test_g6_each_refusal_has_its_code_path_and_names(case):
     assert e.code == "E-3D-COMBINATION", (case, e.code, str(e))
     assert e.path == f"geometry.components.c.features[{index}]", (case, e.path)
     assert str(e) == message
+
+
+# The documents that crashed (KeyError, RegionError, IndexError) before the sloped-prism refusal, in the
+# G1 domain (mm); each now gets that refusal.
+_CYL_G1 = _cyl("via", 2, 1.5, 0.4, 0, 2, "cu")
+SLOPED_CRASHES = {
+    "a triangle beside a cylinder": ([{"name": "tri", "type": "extrude", "profile": {"type": "polygon", "points": [
+        [0, 0], [1, 0], [0, 1]]}, "zmin": 0, "zmax": 1, "material": "m1"}, _CYL_G1], "tri", "polygon"),
+    "a trapezoid around a cylinder": ([{"name": "tz", "type": "extrude", "profile": {
+        "type": "trapezoid", "cx": 2, "y": 0, "w": 4, "w_top": 3, "h": 3}, "zmin": 0, "zmax": 1, "material": "m1"},
+        _CYL_G1], "tz", "trapezoid"),
+    "a triangle beside concentric spheres": ([{"name": "tri", "type": "extrude", "profile": {
+        "type": "polygon", "points": [[0, 0], [1, 0], [0, 1]]}, "zmin": 0, "zmax": 1, "material": "m1"},
+        _sph("s", 3, 1.5, 1, 0.4, "ms"), _sph("s2", 3, 1.5, 1, 0.2, "mt")], "tri", "polygon"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(SLOPED_CRASHES))
+def test_g6_the_sloped_prism_documents_that_crashed_are_refused_by_name(case):
+    feats, name, t = SLOPED_CRASHES[case]
+    d = s1.doc(feats, domain=(0, GRID[0], 0, GRID[1], 0, GRID[2]), background="bg", size="0.25 mm")
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d)
+    assert err.value.code == "E-3D-COMBINATION" and err.value.path == "geometry.components.c.features[0]", case
+    assert str(err.value) == SLOPED.format(name=name, t=t)
+
+
+@pytest.mark.parametrize("x, w", [(0, 1.5), (2, 2)])
+def test_a_rect_extrude_beside_a_cylinder_meshes_against_the_oracle(x, w, record_property):
+    """A rect extrude apart from (x 0) and around (x 2) a cylinder; the oracle reads it as the equal box."""
+    rect = {"name": "r", "type": "extrude", "profile": {"type": "rect", "x": x, "y": 0.5, "w": w, "h": 2},
+            "zmin": 0, "zmax": 1, "material": "m1"}
+    via = _cyl("via", 3, 1.5, 0.4, 0, 2, "cu")
+    d = s1.doc([rect, via], domain=(0, GRID[0], 0, GRID[1], 0, GRID[2]), background="bg", size="0.25 mm")
+    result = build_mesh3d(d)
+    met = g1c_metrics(result, [_box("r", x, x + w, 0.5, 2.5, 0, 1, "m1"), via], "bg")
+    for key, value in met.items():
+        record_property(key, value)
+    assert met["wrong"] == 0 and met["wrong2"] == 0 and met["convex"]
+    assert met["b1_ratio"] <= 1 and met["b2"] <= 1e-12
+    assert s1.v1_bad(result.mesh) == 0 and s1.check_v2(result)
+
+
+def test_a_cylinder_crossing_a_rect_extrude_names_the_extrude_side():
+    """Slice 2's side names (contract A4: left, right, y0, y1), not a box's."""
+    rect = {"name": "r", "type": "extrude", "profile": {"type": "rect", "x": 2, "y": 0.5, "w": 1, "h": 2},
+            "zmin": 0, "zmax": 1, "material": "m1"}
+    d = s1.doc([rect, _cyl("via", 3, 1.5, 0.4, 0, 2, "cu")], domain=(0, GRID[0], 0, GRID[1], 0, GRID[2]),
+               background="bg", size="0.25 mm")
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d)
+    assert err.value.code == "E-3D-COMBINATION" and err.value.path == "geometry.components.c.features[1]"
+    assert str(err.value) == ("cylinder 'via' crosses the side r.right between z = 0 and 1 mm; a cylinder must lie "
+                              "inside or outside every side it spans")
 
 
 def test_g6_footprint_layers_with_a_cylinder_stay_refused():
