@@ -321,8 +321,10 @@ tetrahedra · up to about 1 s*, 서버의 추정), **Study 1 · Steady**, 보관
 원기둥 하나, 구 하나, 동심 구)에서만 받으며, builder가 모델을 받는지는 엔진의 말로 된 검사의 답입니다
 ([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3)). 원기둥 행은 *r 0.3 m · z 0–1 m*, 구 행은
 *r 0.3 m*로 읽힙니다. 영역에 대한 중심이나 반지름은 조합이라 서버만 검사하며, 그 거부는 범위 문장이 아닙니다. 영역 옆면을 가로지르거나 한 줄에서 닿는 원기둥은
-옆면과 r에서 계산한 Studio의 제안으로 읽힙니다: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m
-forms. Or r < 0.2 m: r = 0.19 m forms.* 경계는 엄격하고(엔진은 옆면에 닿는 원기둥을 거부), 안쪽만이며(영역 옆면 너머로 가면 원기둥이
+옆면과 r에서 계산한 Studio의 제안으로 읽힙니다: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m
+leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element size (0.1 m) to the side; r = 0.19 m forms.*
+이름 붙은 값마다 그 필드를 바꾸는 버튼(**Use cx = 0.6 m**, **Use cx = 0.69 m**, …, Undo 한 단계)이 있습니다. 각 필드의 첫 값은 공간이 있으면
+원기둥과 옆면 사이에 메시 요소 크기 하나를 남깁니다. 경계는 엄격하고(엔진은 옆면에 닿는 원기둥을 거부), 안쪽만이며(영역 옆면 너머로 가면 원기둥이
 모델을 떠남), 값은 서버 검사가 그 값으로 형상을 만들고 메시를 추정한 뒤에만 이름이 붙습니다(경계에서 한 칸 안쪽의 두 유효 숫자 값, 세
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via

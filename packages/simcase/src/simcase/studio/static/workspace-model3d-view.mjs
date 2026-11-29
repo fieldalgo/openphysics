@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,cutColor} from './workspace-model3d.mjs';
+ valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -664,8 +664,10 @@ export function createModel3dView(ctx){
   if(refused){const m=refusalMessage(refused);
    // V10: a cylinder across a domain side: the plain suggestion first, the engine's sentence and key under Details
    const a=crossingAdvice(refused,doc,lastDomain);if(a)confirmAdvice(a,refused);
-   const advice=a?adviceText(a,advised.key===refused.refused?advised.confirmed:{}):null;
-   parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
+   const mine=advised.key===refused.refused,advice=a?adviceText(a,mine?advised.confirmed:{},mine?advised.gap:{}):null;
+   // Y3: a Use button per value the server confirmed
+   const uses=a?adviceOffers(a,mine?advised.confirmed:{},mine?advised.gap:{}).map(o=>`<button type="button" data-m3-advice-use="${esc(o.field)}:${o.value}">${esc(o.label)}</button>`).join(''):'';
+   parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${uses}${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
     (m.details||advice?`<details><summary>Details</summary><code>${esc(refused.code||'')}</code>${refused.path?` at <code>${esc(refused.path)}</code>`:''}${advice?`<p>${esc(refused.refused)}</p>`:''}</details>`:'')+`</div>`);}
   const off=refused?null:meshRefusal(check);
   if(off){const m=refusalMessage(off),at=m.feature!==null?`feature:${m.feature}`:'mesh';
@@ -685,6 +687,10 @@ export function createModel3dView(ctx){
   box.innerHTML=parts.join('')||(checking?'<p class="muted">Checking the geometry…</p>':'<p class="muted">No problems: the geometry passes the check.</p>');
   box.querySelectorAll('.mp-message > p').forEach(p=>p.tabIndex=0);     // each message is reached by Tab
   box.querySelectorAll('[data-m3-show]').forEach(b=>b.onclick=()=>choose(b.dataset.m3Show));
+  box.querySelectorAll('[data-m3-advice-use]').forEach(b=>b.onclick=()=>{
+   const [field,v]=b.dataset.m3AdviceUse.split(':'),i=refused?.feature_index;
+   const next=JSON.parse(JSON.stringify(doc)),f=next.geometry.components[componentName(next)].features[i];
+   if(!f)return;f[field]=Number(v);commit(next);});
   box.querySelectorAll('[data-m3-use-size]').forEach(b=>b.onclick=()=>{
    const field=fieldsOf(doc,'mesh').find(f=>f.key==='mesh.element_size'),out=editField(doc,field,b.dataset.m3UseSize,{domain:check?.domain??null});
    if(out.problem){ctx.notice(out.problem);return;}
@@ -737,10 +743,18 @@ export function createModel3dView(ctx){
 
  // X1: the server confirms a suggested value (the shape forms and meshes) before Messages names it;
  // up to three grid values per field, each one step further inside
- let advised={key:null,confirmed:{}};
+ let advised={key:null,confirmed:{},gap:{}};
  function confirmAdvice(a,off){
   if(advised.key===off.refused)return;
-  const key=off.refused,i=off.feature_index;advised={key,confirmed:{}};
+  const key=off.refused,i=off.feature_index;advised={key,confirmed:{},gap:{}};
+  // Y3: each gap value is named only once the server's check forms it and estimates its mesh
+  for(const g of a.gaps||[])(async()=>{
+   const next=JSON.parse(JSON.stringify(doc)),comp=next.geometry.components[componentName(next)];
+   if(!comp.features[i])return;comp.features[i][g.field]=g.value;
+   let r;try{r=await ctx.request('/api/model3d/check',{doc:next,component:componentName(next)});}catch{return;}
+   if(advised.key!==key)return;
+   if(r.ok&&r.mesh?.ok===true){advised.gap[g.field]=g.value;renderDock();}
+  })();
   for(const tr of a.tries)(async()=>{
    for(const v of tr.values){
     const next=JSON.parse(JSON.stringify(doc)),comp=next.geometry.components[componentName(next)];

@@ -551,6 +551,8 @@ function stepAway(v,dir){                         // the next 2-significant-digi
  if(down?m>=a-1e-12*a:m<=a+1e-12*a)m=down?m-step:m+step;
  return Math.sign(v)*sig2(m);
 }
+/** Y3: v rounded to 2 significant digits toward dir (−1 down, +1 up), so it stays on the inside of v. */
+function sig2Toward(v,dir){const r=sig2(v);if(Math.abs(r-v)<=1e-9*Math.abs(v)||(r-v)*dir>=0)return r;return stepAway(r,dir);}   // a value within rounding of the grid is on it
 export function gridInside(bound,dir){
  const out=[];let v=bound;
  for(let k=0;k<3;k++){v=stepAway(v,dir);if(v===null)break;out.push(v);}
@@ -579,12 +581,30 @@ export function crossingAdvice(refused,doc,evaluated=null){
  else parts.push({field:null,head:`Keep ${c} ${hi?'+':'−'} r ${hi?'<':'>'} ${t(X)}`});
  const room=centre===null?null:hi?X-centre:centre-X;
  if(r!==null&&room!==null&&room>0){parts.push({field:'r',head:`Or r < ${t(room)}`});tries.push({field:'r',values:gridInside(room,-1)});}
- const a={side,parts,tries,unit:u,text:''};a.text=adviceText(a,{});return a;
+ // Y3: a value that leaves one element size between the cylinder and the side, where there is room
+ const h=inUnit(doc?.mesh?.element_size,unit),gaps=[];
+ if(h!==null&&h>0){
+  if(r!==null){const b=hi?X-r:X+r,g=sig2Toward(hi?b-h:b+h,hi?-1:1);gaps.push({field:c,value:g});}
+  if(r!==null&&room!==null&&room>h){gaps.push({field:'r',value:sig2Toward(room-h,-1)});}
+ }
+ const a={side,parts,tries,gaps,size:h!==null&&h>0?t(h):null,unit:u,text:''};a.text=adviceText(a,{});return a;
 }
-/** X1: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m forms." */
-export function adviceText(a,confirmed){
+/**
+ * X1/Y3: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves
+ * one element size (0.1 m) to the side; cx = 0.69 m forms." (gap: the confirmed Y3 values, by field).
+ */
+export function adviceText(a,confirmed,gap={}){
  const t=x=>`${String(num(x)).replace('-','−')} ${a.unit}`;
- return [a.side,...a.parts.map(p=>p.head+(p.field&&confirmed[p.field]!==undefined?`: ${p.field} = ${t(confirmed[p.field])} forms`:'')+'.')].join(' ');
+ const named=p=>[p.field&&gap[p.field]!==undefined?`${p.field} = ${t(gap[p.field])} leaves one element size (${a.size}) to the side`:null,
+  p.field&&confirmed[p.field]!==undefined?`${p.field} = ${t(confirmed[p.field])} forms`:null].filter(Boolean).join('; ');
+ return [a.side,...a.parts.map(p=>{const n=named(p);return p.head+(n?`: ${n}`:'')+'.';})].join(' ');
+}
+/** Y3: a "Use cx = 0.6 m" button per confirmed value, the gap value first in each field. */
+export function adviceOffers(a,confirmed,gap={}){
+ const t=x=>`${String(num(x)).replace('-','−')} ${a.unit}`,out=[];
+ for(const p of a.parts){if(!p.field)continue;
+  for(const v of [gap[p.field],confirmed[p.field]])if(v!==undefined&&!out.some(o=>o.field===p.field&&o.value===v))out.push({field:p.field,value:v,label:`Use ${p.field} = ${t(v)}`});}
+ return out;
 }
 /** V1: why Use for → Fixed temperature cannot apply yet (no value, or the field's own problem), or null. */
 export function useTemperatureProblem(raw){
