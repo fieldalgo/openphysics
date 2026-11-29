@@ -367,3 +367,41 @@ def test_the_result_saves_like_thermal_steady3d(tmp_path):
     assert summary["field_units"]["current_density"] == "A/m^2"
     with pytest.raises(ValueError, match="joule3d-p1-node-tet-regions-v1"):
         export_fields(out / "fields.npz", tmp_path / "x.vtu")
+
+
+# ----------------------------------------------------------------------------- balance-check refusals
+
+def _ladder(core_sigma, *, uniform=False):
+    data = layered(0.8)
+    if uniform:
+        for m in SIGMA:
+            data["materials"][m]["electrical_conductivity"] = f"{core_sigma} S/m"
+    else:
+        data["materials"]["core"]["electrical_conductivity"] = f"{core_sigma} S/m"
+    return data
+
+
+@pytest.mark.parametrize("core", ["1e-2", "1e-3"])
+def test_an_insulating_layer_up_to_a_ratio_of_1e3_runs(core):
+    result = run(Document.from_dict(_ladder(core)), verbose=False)
+    sigma = [1.0, float(core), 0.5]
+    resistance = sum(t * 1e-3 / (s * 1e-4) for t, s in zip(THICKNESS_MM, sigma))
+    assert abs(result.inward_current["z0"] * resistance - 1.0) <= 1e-12
+
+
+@pytest.mark.parametrize("core, ratio", [("1e-5", "1e5"), ("1e-10", "1e10")])
+def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
+    err = _refused(_ladder(core), at_run=True)
+    assert (err.code, err.path) == ("E-CONTRACT", "materials.core.electrical_conductivity")
+    assert _words(err) == (f"The electrical conductivity ratio between regions is about {ratio} (lower 1 S/m, core "
+                           f"{float(core):g} S/m); above about 1e3 the solve does not pass its balance checks. Give "
+                           "the insulator a larger conductivity or treat it as void.")
+
+
+def test_a_joule_heat_too_small_for_the_heat_balance_check_is_named():
+    err = _refused(_ladder("1e-6", uniform=True), at_run=True)
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential")
+    words = _words(err)
+    assert words.startswith("The Joule heat (")
+    assert words.endswith(" W) is too small for the heat solve's balance check at temperatures near 300 K; raise "
+                          "the potentials or the conductivity.")
