@@ -590,14 +590,10 @@ fn split_parameter_si(mesh: &mut Mesh<MixedPoints>, points: &[P3], s: [u32; 2], 
     let (xu, xv) = (rounded(&m, pu), rounded(&m, pv));
     // the neighbours of both ends; an end with more than HUB segments (a fan's centre)
     // is not walked, its neighbours being thousands (only the other end's count)
-    let mut cand = Vec::new();
-    for (x, d) in [(p.u, degree[0]), (p.v, degree[1])] {
-        if d <= HUB {
-            cand.extend(mesh.neighbours(x));
-        }
-    }
-    cand.sort_unstable();
-    cand.dedup();
+    // (in no order: the choice below breaks ties by vertex number)
+    let ends: Vec<u32> = [(p.u, degree[0]), (p.v, degree[1])].into_iter()
+        .filter(|&(_, d)| d <= HUB).map(|(x, _)| x).collect();
+    let cand = mesh.star_union(&ends);
     let m = mesh.g.view();
     let mut best: Option<(f64, u32, P3)> = None;
     for w in cand {
