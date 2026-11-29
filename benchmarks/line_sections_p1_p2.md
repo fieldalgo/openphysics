@@ -49,6 +49,30 @@ the seconds.
   grading: corner-graded P2 meets 0.1 % in about half a second and 0.01 % in about
   two. Uniform P2 should not replace uniform P1.
 
+## Mesh generation time
+
+The finest graded P2 mesh of the zero-thickness microstrip (`h = 0.0125 mm`, 53,410
+nodes) was timed by stage. Each column is the faster of two runs. The functions are
+wrapped with timers: Qhull is the `scipy.spatial.Delaunay` call of every round, and the
+rest is `generate`'s own loops.
+
+| stage | this branch (on `cabaa25`) | with the same-mesh speed-up (`2216eb1`, read only) |
+|---|---|---|
+| Qhull Delaunay, every round | 6.92 s in 35 rounds | 6.75 s in 34 rounds |
+| `_classify` | 1.86 s | 0.80 s |
+| `_edge_keys` | 1.10 s | (removed: edges from Qhull adjacency) |
+| `_triangle_data` | 0.75 s | 0.79 s |
+| `_separate` | 0.44 s | 0.14 s |
+| `_laplacian_smooth` | 0.25 s | 0.25 s |
+| rest of `generate` | 1.78 s | 1.11 s |
+| total (`generate` and `from_mesher`) | 13.12 s | 9.87 s (−25 %) |
+
+The two meshes are identical node for node and triangle for triangle. With the
+speed-up, Qhull's full re-triangulation of every point in every round is 68 % of the
+time. The next gain would come from inserting each round's points into the previous
+triangulation instead of re-triangulating. That changes how cocircular ties are broken,
+so its meshes would have to be checked against the current ones first.
+
 ## Notes on the numbers
 
 - The stripline reference is `eta0/(4 sqrt(eps_r)) K(k)/K(k')`, `k = sech(pi w/2b)`,
