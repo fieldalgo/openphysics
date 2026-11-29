@@ -221,5 +221,8 @@ Linux 코어 하나에서 잰 값입니다.
 - meshloom 경로는 meshloom 수용 전까지 실험 단계이며 상자와 판 층을 받습니다([3D 상자와 판 층](geometry_engine3d.md)).
   builder 경로는 meshloom builder 모양 넷을 크기 하나로 받습니다. 결과의 `mesh_route`는 `"builder"`이고, 진단에
   `I-MESH-ESTIMATE`와 표본화한 곡면마다 `I-SURFACE-SAMPLED` 하나가 담깁니다.
+- meshloom과 압출 경로에서는 두께 방향 요소가 둘보다 적은 영역을 진단이 하나씩 알립니다(`I-THIN-LAYER`,
+  정보, [정의와 한계](geometry_engine3d.md#한계)). 두께는 영역의 축 정렬 경계 상자의 가장 작은 폭이므로,
+  일부만 얇거나 축이 아닌 방향으로 얇은 영역은 찾지 못합니다. 해상도를 보증하지 않는 보조 정보입니다.
   압출 경로는 판 층으로 된 단독 스택을 받습니다.
 - `simcase export`는 이 배치를 지원하지 않는 배치로 거부합니다.
