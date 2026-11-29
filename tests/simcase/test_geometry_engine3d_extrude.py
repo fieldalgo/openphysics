@@ -1069,3 +1069,33 @@ def test_a_2d_polygon_keeps_any_edge_name():
     from simcase import parse_geometry
     comp = parse_geometry(d).components["c"]
     assert comp.features[0].data["edges"] == ["top", "bottom", "z0"]
+
+
+# ----------------------------------------------------------------------------- H1 names on the domain edge
+#
+# 2026-11-29: two rect extrudes whose close vertices lie on the domain's
+# y0 edge were refused as "domain.y0 and domain.y0 round to the same coordinate ..." at the domain: one part
+# twice, a part that does not hold the two values, and no feature. A vertex's coordinate is named by a curve
+# through it whose own defining value is that coordinate (a line of constant x for an x value); only where no
+# such curve passes (a derived vertex) by the curves that meet there.
+
+_KM = 10 ** 15
+
+
+def _west_east(y0, h):
+    return [{"name": "west", "type": "extrude", "profile": {"type": "rect", "x": 0, "y": y0, "w": 9 * _KM + 1, "h": h},
+             "zmin": 0, "zmax": _KM, "material": "Cu"},
+            {"name": "east", "type": "extrude", "profile": {"type": "rect", "x": 9 * _KM + 2, "y": y0,
+                                                             "w": 7 * 10 ** 12 - 2, "h": h},
+             "zmin": 0, "zmax": _KM, "material": "Al"}]
+
+
+@pytest.mark.parametrize("y0, h", [(0, _KM), (_KM // 4, _KM // 2)], ids=["on the domain edge", "off the edge"])
+def test_h1_names_the_two_parts_that_hold_the_values(y0, h):
+    feats = _west_east(y0, h)                       # east ends on the domain's x1 = 9007 km
+    d = doc(feats, unit="pm", domain=(0, 9_007_000_000_000_000, 0, _KM, 0, _KM), background=None, size="1 km")
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d)
+    e = err.value
+    assert (e.code, e.path) == ("E-3D-COMBINATION", "geometry.components.c.features[1]")
+    assert str(e) == "west.right and east.left round to the same coordinate 9000.000000000002 m"
