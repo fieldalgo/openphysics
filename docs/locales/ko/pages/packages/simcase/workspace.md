@@ -338,7 +338,10 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
 있습니다. Details는 페이지 자신의 말로 된 첫 줄 *Cylinder via in Component 1 crosses the domain side x = 1 m.*로 시작하고, 코드, 경로(*geometry.components.c.features[0]*), 문장은 그 **For support** 아래에 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
 deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
-없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다.
+없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다. 선택마다 Form result 아래에 자기 행도
+있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다.
+선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
+색이 다른 면에 남지 않습니다. 다른 행은 고른 면을 유지합니다: Heat transfer의 **Use picked face**가 그것을 읽습니다.
 
 **칸.** 길이 칸마다 구성 요소 단위의 수, 물리량(`0.1 mm`), 매개변수 이름 또는 식(`100 - w / 2`)을 받습니다. 옆에는
 수나 물리량의 SI 값(*= 0.00009 m*), 또는 적힌 값과 함께 매개변수(*= t_ox (10 µm)*)를 보이고, 식은 서버가 계산합니다. 칸마다 옆에

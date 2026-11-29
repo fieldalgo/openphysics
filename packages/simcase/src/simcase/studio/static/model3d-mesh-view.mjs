@@ -46,11 +46,11 @@ export class MeshView3D extends View3D{
    if(!(name in rgb)){c.set(regionColor(v,name));rgb[name]=[c.r,c.g,c.b];}return rgb[name];};
   const regionOf=t=>{
    const f=v.faces[this.owner[t]];
-   if(f.id===this.selected)return SELECTED;
+   if(this.isLit(f.id))return SELECTED;
    const own=names[this.triangleRegions[t]];
    return own!==undefined&&!this.hidden.has(own)?own:faceRegion(f,this.regionsByName,this.hidden);
   };
-  const shadeOf=t=>this.owner[t]===this.selected?1:SHADE[v.faces[this.owner[t]].axis];
+  const shadeOf=t=>this.isLit(this.owner[t])?1:SHADE[v.faces[this.owner[t]].axis];
   const tri=triangleColors(this.positions,this.indices,regionOf,colorOf,shadeOf,t=>shown.has(this.owner[t]));
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(tri.positions,3));

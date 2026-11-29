@@ -417,7 +417,11 @@ page's own words, *Cylinder via in Component 1 crosses the domain side x = 1 m.*
 code, the path (*geometry.components.c.features[0]*) and the sentence. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
 tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*); a layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
-regions and the selections, and the faces are listed under the view.
+regions and the selections, and the faces are listed under the view. Each selection also has its own
+row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
+lit in the view.*) and **Delete**. Opening a selection row or a **Fixed temperature** row lights that
+row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the pick colour is not left
+on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it.
 
 **Fields.** Each length takes a number in the component's unit, a quantity (`0.1 mm`), a parameter
 name or an expression (`100 - w / 2`). Beside it: the SI value of a number or quantity (*= 0.00009 m*),
