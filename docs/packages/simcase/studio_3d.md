@@ -132,7 +132,8 @@ and probes. The tetrahedra and the solution never leave the server.
   a server thread, on the kept mesh read back with `simcase.mesh3d_from_arrays`
   ([on an existing mesh](thermal_steady3d.md#on-an-existing-mesh)), so the result is
   `simcase.run`'s, bit for bit. The status has C's fields: `step` of `steps` `mesh`, `solve`,
-  `done`, the elapsed and expected times, `longer_than_estimate`, `route`.
+  `done`, the elapsed and expected times, `longer_than_estimate` (in the mesh step only: the expected
+  time is the mesh estimate), `route`.
 - **One run at a time**, and none while a mesh job runs: they share the child slot (429, "Studio is
   already running one 3D heat model; wait for it or cancel it.", or the mesh job's words).
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. The solve cannot be

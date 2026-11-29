@@ -117,7 +117,7 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   보관합니다. `solve`: 서버 스레드에서 `simcase.mesh3d_from_arrays`로 되읽은 보관 메시에
   `simcase.solve_thermal3d`를 돌리므로([이미 있는 메시에서](thermal_steady3d.md#이미-있는-메시에서)) 결과가
   `simcase.run`과 비트까지 같습니다. 상태는 메시 작업과 같은 필드입니다: `steps` `mesh`, `solve`, `done`
-  가운데 `step`, 경과·예상 시간, `longer_than_estimate`, `route`.
+  가운데 `step`, 경과·예상 시간, `longer_than_estimate`(메시 단계에서만: 예상 시간은 메시 추정), `route`.
 - **한 번에 실행 하나**, 메시 작업이 도는 동안에도 실행하지 않습니다. 자식 프로세스 자리를 같이 씁니다(429,
   "Studio is already running one 3D heat model; wait for it or cancel it." 또는 메시 작업의 문구).
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 풀이는 중단할 수 없으므로

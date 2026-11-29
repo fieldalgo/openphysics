@@ -533,7 +533,8 @@ below-tolerance feature, say) only the feature or Mesh 1 is marked, not Heat tra
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
 (`POST /api/model3d/run`, [the run routes](studio_3d.md#what-it-sends-and-answers)): *Meshing →
-Solving → Done*, the elapsed time and *taking longer than the estimate*. While it runs the button is
+Solving → Done*, the elapsed time and, during the mesh step only, *taking longer than the estimate* past twice
+the mesh estimate (the estimate covers the mesh step, not the solve). While it runs the button is
 **Cancel run** (*Run cancelled; nothing kept.*). When Run cannot start, the reason beside it is, in
 this order: a draft (*Correct the highlighted field or restore its last valid value first.*), a
 shape refusal (*Fix 1 problem in Messages to run*), the refusal that blocks meshing, the check's run

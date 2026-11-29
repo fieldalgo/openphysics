@@ -496,3 +496,24 @@ def w8_cancel_a_run_in_its_mesh_step_on_a_real_server(tmp_path):
 # /proc). Elsewhere it is not collected, rather than skipped: the installed-package runs fail on any skip.
 if os.environ.get("OPENPHYSICS_STUDIO_W8") == "1":
     test_w8_cancel_a_run_in_its_mesh_step_on_a_real_server = w8_cancel_a_run_in_its_mesh_step_on_a_real_server
+
+
+@pytest.mark.parametrize(("step", "flagged"), [("mesh", True), ("solve", False)])
+def test_taking_longer_than_the_estimate_is_said_of_the_mesh_step_only(step, flagged):
+    """A run's expected time is its mesh step's estimate (2 s plus 0.26 ms per estimated tetrahedron), so
+    "taking longer than the estimate" compares the elapsed time with twice that estimate during the mesh
+    step only. In the solve step the elapsed time includes a solve the estimate does not cover; a run
+    there is not taking longer than an estimate it never had."""
+    from simcase.studio import mesh3d_jobs
+    store = heat3d_runs.Heat3DRuns(mesh3d_jobs.Mesh3DJobs(), start_thread=lambda target, args: None)
+    try:
+        run = heat3d_runs.Run(id="h3d-0123456789ab", key="k", component="c", doc={}, expected=3.0, step=step)
+        run.started -= 60.0                                   # 60 s in, against an estimate of 3 s
+        store.runs[run.id] = run
+        status = store.status(run.id)
+        assert status["status"] == "running" and status["step"] == step
+        assert status["longer_than_estimate"] is flagged
+        run.started += 59.0                                   # 1 s in: not longer in any step
+        assert store.status(run.id)["longer_than_estimate"] is False
+    finally:
+        store.meshes.shutdown()
