@@ -205,9 +205,10 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
     부피(`owned`, 둘 다 구성 요소 길이 단위의 세제곱), `coverage`; 상자는 계산된 `size`(구성 요소 길이 단위의 x, y, z,
     매개변수와 식을 계산한 값)도, 층 기능은 `layers`(아래부터 각 층의 계산된 `[z0, z1]`, 같은 단위)도, 압출은 `profile` 종류와 계산된 `z`(`[zmin, zmax]`)도 가집니다. coverage는 `full`,
     `partial`("covered in part by N (id)"), `none`("covered by N (id); adds no region"),
-    `outside`("outside the domain; adds no region")입니다. N은 그 몸체와 겹치고 자기
-    부피가 남은 뒤쪽 기능 번호(1부터)입니다. 모두 복합체로 pm 단위에서 정확히
-    계산합니다(`simcase.cell_features3d`).
+    `outside`("outside the domain; adds no region")입니다. N은 영역 안에서 그 몸체와 부피를 나눠 가지고 자기
+    부피가 남은 뒤쪽 기능 번호(1부터)입니다(그래서 영역 밖에 통째로 있는 기능은 아무것도 나열하지 않습니다).
+    모두 pm 단위에서 정확히 계산합니다. 상자, 층, 압출은 복합체로(`simcase.cell_features3d`), 원통과 구 옆에서는
+    두 몸체의 정확한 판정으로 합니다(발자국과 원판, 거리의 제곱. 원통이나 구의 경계 상자는 쓰지 않습니다).
   - `parameters`: SI 값, 단위, 적은 값, 그 파라미터 이름을 쓰는 구성 요소 필드
     `used_by`.
   - `regions`, `selections`, 그리고 `display` 아래의 표시 응답.

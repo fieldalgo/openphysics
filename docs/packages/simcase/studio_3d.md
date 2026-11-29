@@ -241,8 +241,11 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     type and its evaluated `z`, `[zmin, zmax]`. The coverage is `full`, `partial`
     ("covered in part by N (id)"), `none` ("covered by N (id); adds no region") or `outside`
     ("outside the domain; adds no region"). N lists the later features (numbered
-    from 1) whose body overlaps it and that keep volume themselves. All of this is
-    computed exactly from the complex, in pm (`simcase.cell_features3d`).
+    from 1) whose body shares volume with it inside the domain and that keep volume themselves
+    (so a feature wholly outside the domain lists none). All of this is computed exactly, in pm:
+    from the complex for boxes, layers and extrudes (`simcase.cell_features3d`), and beside
+    cylinders and spheres by exact tests of the two bodies (a footprint against the disc, squared
+    distances; never a cylinder's or a sphere's bounding box).
   - `parameters`: SI value, unit, the written value, and `used_by`, the fields of
     the component that name the parameter.
   - `regions`, `selections`, and the display answer under `display`.
