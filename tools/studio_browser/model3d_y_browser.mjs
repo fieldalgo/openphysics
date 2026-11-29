@@ -27,6 +27,10 @@
 //      r < 0.2 m: r = 0.1 m leaves …; r = 0.19 m forms." with exactly the buttons Use cx = 0.6 m, Use cx =
 //      0.69 m, Use r = 0.1 m, Use r = 0.19 m; Use cx = 0.6 m sets the field to 0.6, the refusal clears and
 //      Mesh is enabled; each offered value POSTed to /check is ok with a mesh estimate: 3/3.
+//  Y4  card 1, face 5 at 330 K (P05), Run, Section z = 505: the surface bar's and the cut bar's ramps are both
+//      temperatureColor at 0, .25, .5, .75 and 1 of their own ranges (one map); the line under the cut
+//      legend equals cutSpanText of the server's /cut answer ("Cut z = 505 µm spans … K; the colours stretch
+//      that range, so mesh-scale steps show."): 2/2. V8 (the cut's ends and saturation) is run as is.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -252,6 +256,29 @@ try {
       fed.length === 4 && fed.every(Boolean),
     ];
     record('Y3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, shown, fed, after});
+    await ctx.close();
+  }
+  if (want('Y4')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    let runId = null;
+    page.on('response', async r => { if (r.url().endsWith('/api/model3d/run') && r.request().method() === 'POST') { try { runId = (await r.json()).run; } catch {} } });
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
+    await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
+    await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
+    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(500);
+    await page.selectOption('#m3-section-axis', 'z'); await page.fill('#m3-section-at', '505'); await page.click('#m3-section-go');
+    await page.waitForSelector('#m3-cut-bar', {timeout: 30000}); await page.waitForTimeout(300);
+    const shown = await page.evaluate(() => ({surface: document.querySelector('.m3-colourbar:not(.m3-cut-bar) .m3-ramp')?.dataset.ramp || '',
+      cut: document.querySelector('#m3-cut-bar .m3-ramp')?.dataset.ramp || '', span: document.getElementById('m3-cut-span')?.textContent ?? null}));
+    const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
+    const cut = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/cut`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({axis: 'z', at: 505})})).json(), runId);
+    const want = await page.evaluate(async ([s, c]) => { const M = await import('/workspace-assets/workspace-model3d.mjs');
+      const stops = (lo, hi) => 'linear-gradient(to right,' + [0, 0.25, 0.5, 0.75, 1].map(u => lo + (hi - lo) * u).map(t => `rgb(${M.temperatureColor(t, lo, hi).map(v => Math.round(v * 255)).join(',')})`).join(',') + ')';
+      return {surface: stops(s.temperature_min.value, s.temperature_max.value), cut: stops(c.temperature_min.value, c.temperature_max.value), span: M.cutSpanText(c, 'z', 505, 'um')}; }, [rec.surface, cut]);
+    const rows = [shown.surface === want.surface && shown.cut === want.cut, shown.span === want.span];
+    record('Y4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shown, want});
     await ctx.close();
   }
 } finally {

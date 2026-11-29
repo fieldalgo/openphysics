@@ -555,17 +555,21 @@ component's unit; also by clicking a surface of the result), and exports: **Surf
 at a node shared by two regions reads *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*
 (`/api/model3d/runs/{id}/extremes` names the regions around the node); a run opened from a file reads *in SiO2*
 until it is recomputed. The **Result** view shows the run's
-surface temperature, blue at the minimum and red at the maximum, with its colour bar titled *Surface
+surface temperature in one saturated map, blue at the minimum through cyan, green, amber and orange to
+red at the maximum, with its colour bar titled *Surface
 temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
 *362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
 300–362.244 K; the whole model reaches 362.299 K (Tmax).*, or *Colours span the surface, 300–1127.33 K.* when the
 whole model's Tmax is the surface maximum (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box) clips the geometry view and, on a result,
-draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured over the cut's
-own range in a saturated map of its own (blue, cyan, green, amber, red: a cut's temperatures often sit
-mid-range, where the surface map's light centre reads as white), with its legend (*Cut z = 505 µm*, its
-minimum and maximum) under the surface's; both legends sit above the view, in sight. The colours are
+draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
+over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
+mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line
+under it: *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.* The
+ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
+ring around the via their deviation from a smooth fit falls from 0.30 K (rms) at 40 µm to 0.10 K at 20 µm.
+Both legends sit above the view, in sight. The colours are
 handed to the renderer as linear light, so the drawn colours are the map's (before, they were lifted
 toward white).
 Beside **Apply**, **Cut (CSV)** saves that cut as *via-in-a-layer-stack-3d-heat-cut-z-505um.csv* (the

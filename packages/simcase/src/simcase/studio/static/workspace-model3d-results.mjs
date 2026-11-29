@@ -11,7 +11,7 @@ import {SHADE,decode,pick,rayAt,viewCamera} from '/model3d-assets/model3d-model.
 import {temperatureColor,cutColor,srgbToLinear,UNITS} from './workspace-model3d.mjs';
 
 export class TemperatureView3D extends View3D{
- constructor(canvas,options){super(canvas,options);this.cut=null;this.lastHit=null;
+ constructor(canvas,options){super(canvas,options);this.colorOf=options?.color||temperatureColor;   /* Y4: Compare's ΔT passes its own map */this.cut=null;this.lastHit=null;
   this.outlineMaterial3=new THREE.LineBasicMaterial({color:0x111827});}   // X2: near-black, on neither colour map
 
  /** X2: the selected face's boundary edges (edges of one of its triangles only), as line segments. */
@@ -54,7 +54,7 @@ export class TemperatureView3D extends View3D{
    // X2: a selected face keeps its temperature colours (red is the scale's hot end); its outline marks it
    const s=SHADE[v.faces[f].axis];
    for(let j=0;j<3;j++){
-    const i=this.indices[3*t+j],c=temperatureColor(this.temperature[i],this.tmin,this.tmax);
+    const i=this.indices[3*t+j],c=this.colorOf(this.temperature[i],this.tmin,this.tmax);
     pos.set(this.positions.subarray(3*i,3*i+3),k);col[k]=srgbToLinear(c[0]*s);col[k+1]=srgbToLinear(c[1]*s);col[k+2]=srgbToLinear(c[2]*s);k+=3;   // V8: sRGB colours as linear
    }
   }
@@ -76,7 +76,7 @@ export class TemperatureView3D extends View3D{
   const pos=new Float32Array(3*ix.length),col=new Float32Array(3*ix.length);
   // the cut's own colour range (its own legend under the view), not the surface's
   const lo=cut.temperature_min.value,hi=cut.temperature_max.value;
-  for(let q=0;q<ix.length;q++){const i=ix[q],c=cutColor(T[i],lo,hi);       // V8: the cut's saturated map, sRGB as linear
+  for(let q=0;q<ix.length;q++){const i=ix[q],c=cutColor(T[i],lo,hi);       // Y4: the surface's map over the cut's own range, sRGB as linear
    for(let a=0;a<3;a++){pos[3*q+a]=p[3*i+a]+shift[a];col[3*q+a]=srgbToLinear(c[a]);}}
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));

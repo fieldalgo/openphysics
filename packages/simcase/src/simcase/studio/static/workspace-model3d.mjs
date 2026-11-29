@@ -666,19 +666,24 @@ export const noNeedText=i=>`No need to run: Run ${i+1} already has these results
  */
 export const keptRunText=(i,fresh)=>i===fresh?`Run ${i+1} is up to date with these inputs.`:noNeedText(i);
 
-// a diverging map (cool to warm): blue at the minimum, grey in the middle, red at the maximum
-const STOPS=[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]];
+/**
+ * Y4: one colour map for the surface and the cut, each over its own range (Compare's ΔT keeps deltaColor): blue at the
+ * minimum through cyan, green, amber and orange to red at the maximum, saturated all the way (V8: a
+ * cut's temperatures often cluster mid-range, where a light-centred map reads as white).
+ */
+const MAP_STOPS=[[0.231,0.298,0.753],[0.100,0.600,0.850],[0.200,0.720,0.400],[0.950,0.800,0.200],[0.920,0.450,0.120],[0.706,0.016,0.150]];
 export function temperatureColor(t,tmin,tmax){
- const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,x=u*2,i=Math.min(1,Math.floor(x)),f=x-i;
- return STOPS[i].map((c,k)=>Number((c+(STOPS[i+1][k]-c)*f).toFixed(3)));
+ const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,n=MAP_STOPS.length-1,x=u*n,i=Math.min(n-1,Math.floor(x)),f=x-i;
+ return MAP_STOPS[i].map((c,k)=>Number((c+(MAP_STOPS[i+1][k]-c)*f).toFixed(3)));
 }
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
-/** V8: the cut's map: the surface map's blue and red ends through cyan, green, amber and orange, saturated all the way
- * (a cut's temperatures often cluster mid-range, where the surface map's light centre reads as white). */
-const CUT_STOPS=[STOPS[0],[0.100,0.600,0.850],[0.200,0.720,0.400],[0.950,0.800,0.200],[0.920,0.450,0.120],STOPS[2]];
-export function cutColor(t,tmin,tmax){
- const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,n=CUT_STOPS.length-1,x=u*n,i=Math.min(n-1,Math.floor(x)),f=x-i;
- return CUT_STOPS[i].map((c,k)=>Number((c+(CUT_STOPS[i+1][k]-c)*f).toFixed(3)));
+/** The cut's colours: the same map as the surface (Y4). */
+export const cutColor=temperatureColor;
+/** Compare's ΔT keeps its earlier cool–warm map over its own range (blue, light grey, red), as before Y4. */
+const DELTA_STOPS=[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]];
+export function deltaColor(t,tmin,tmax){
+ const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,x=u*2,i=Math.min(1,Math.floor(x)),f=x-i;
+ return DELTA_STOPS[i].map((c,k)=>Number((c+(DELTA_STOPS[i+1][k]-c)*f).toFixed(3)));
 }
 /** V8: an sRGB component (0–1) as linear light: three.js treats vertex colours as linear and converts to sRGB on output. */
 export const srgbToLinear=c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
@@ -749,6 +754,11 @@ export const surfaceSpanText=(surface,values)=>{const hi=sig6(surface.temperatur
  return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K`+(t===hi?'.':`; the whole model reaches ${t} K (Tmax).`);};
 /** Y5: the surface bar's right end is marked as the surface's maximum. */
 export const SURFACE_END='(surface)';
+/**
+ * Y4: the line under the cut legend: a cut's own range is often a few kelvin, so its colours stretch the
+ * P1 field's mesh-scale variation (it halves or better when the element size halves); the line says so.
+ */
+export const cutSpanText=(cut,axis,at,unit)=>`Cut ${axis} = ${at} ${shownUnit(unit)} spans ${sig6(cut.temperature_max.value-cut.temperature_min.value)} K; the colours stretch that range, so mesh-scale steps show.`;
 export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */

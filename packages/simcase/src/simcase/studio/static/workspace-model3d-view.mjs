@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,deltaColor,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -374,7 +374,8 @@ export function createModel3dView(ctx){
  /** U5: the cut's legend, over its own colour range. */
  function cutBar(){
   const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
-  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`;
+  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
+   `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`;      // Y4
  }
  /** U5: the shown cut as CSV (the server's export, columns in metres), saved under the model's and the plane's name. */
  function cutLink(id){const live=heat.live[heat.cut.run];
@@ -404,8 +405,7 @@ export function createModel3dView(ctx){
   document.querySelector(`#m3-regions [data-m3-region="${CSS.escape(name)}"]`)?.focus();
  }
  function colourBar(rec){
-  const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,mid=(lo+hi)/2;
-  const css=[lo,mid,hi].map(t=>`rgb(${temperatureColor(t,lo,hi).map(c=>Math.round(c*255)).join(',')})`).join(',');
+  const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
   return `<div class="m3-colourbar" role="img" aria-label="${colourBarTitle} from ${Number(lo.toPrecision(6))} K (blue) to ${Number(hi.toPrecision(6))} K (red)"><span class="m3-cb-title">${colourBarTitle}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} K ${SURFACE_END}</span></div>`+
    `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,rec.values))}</p>`;
  }
@@ -725,7 +725,7 @@ export function createModel3dView(ctx){
    `<h3 id="m3-compare-inputs-heading">Inputs that differ</h3>`+(changes.length?`<ul id="m3-compare-inputs" aria-labelledby="m3-compare-inputs-heading">${changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:`<p id="m3-compare-inputs">${esc(SAME_INPUTS)}</p>`)+
    `<h3>Surface temperature, B − A</h3>`+
    (notice?`<p class="m3-notice" id="m3-compare-mesh" role="note">${esc(notice)}</p>`:why?`<p class="muted" id="m3-compare-recompute">${esc(why)}</p>`:
-    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(d.min,d.max)})"></span></div>`);
+    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(d.min,d.max,deltaColor)})"></span></div>`);
   host.querySelectorAll('.m3-ramp').forEach(r=>{r.style.background=r.dataset.ramp;});
   const choose2=(which,i)=>{compare[which]=heat.records[i]?.run??null;ctx.render();document.getElementById(`m3-compare-${which}`)?.focus();};
   host.querySelector('#m3-compare-a').onchange=e=>choose2('a',+e.target.value);
@@ -733,7 +733,7 @@ export function createModel3dView(ctx){
   if(d){
    if(!compare.canvas){compare.canvas=document.createElement('canvas');compare.canvas.id='m3-compare-canvas';compare.canvas.tabIndex=0;
     compare.canvas.setAttribute('aria-label','Surface temperature difference B − A, blue at its minimum and red at its maximum. Arrow keys rotate, plus and minus zoom, F fits.');
-    compare.viewer=new TemperatureView3D(compare.canvas,{onPick:()=>{},onCamera:what=>{compare.canvas.dataset.camera=what;}});}
+    compare.viewer=new TemperatureView3D(compare.canvas,{color:deltaColor,onPick:()=>{},onCamera:what=>{compare.canvas.dataset.camera=what;}});}
    host.querySelector('#m3-compare-slot').append(compare.canvas);
    const key=`${A.run}|${B.run}`;
    if(compare.source!==key){compare.source=key;

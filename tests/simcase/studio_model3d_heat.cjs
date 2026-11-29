@@ -89,8 +89,9 @@ test('No need to run: exactly when the document equals a kept run\'s, key order 
 test('temperature colours, the values table and the progress line',()=>{
  assert.deepEqual(M.temperatureColor(300,300,310),[0.231,0.298,0.753]);
  assert.deepEqual(M.temperatureColor(310,300,310),[0.706,0.016,0.150]);
- assert.deepEqual(M.temperatureColor(305,300,310),[0.865,0.865,0.865]);
- assert.deepEqual(M.temperatureColor(305,305,305),[0.865,0.865,0.865],'one temperature: the middle colour');
+ // Y4: one saturated map for the surface and the cut; its middle is green-amber, not light grey
+ assert.deepEqual(M.temperatureColor(305,300,310),[0.575,0.76,0.3]);
+ assert.deepEqual(M.temperatureColor(305,305,305),[0.575,0.76,0.3],'one temperature: the middle colour');
  const rows=M.valuesRows(record().values,'um');
  assert.deepEqual(rows.map(r=>r[0]),['Temperature, max (whole model)','Temperature, min (whole model)','Heat rate through z0','Total heat source','Energy balance residual']);
  assert.equal(rows[0][1],'1127.33 K in Si (top) at (179, 0, 610) µm');
