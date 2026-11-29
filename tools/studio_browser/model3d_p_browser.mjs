@@ -169,7 +169,8 @@ try {
   // P3: card 1 at 1440 × 600 (the page scrolls): (a) the wheel over #m3-canvas without focus does not zoom
   // (dataset.camera not "zoom") and the page scrolls; (b) after a click on the canvas the wheel zooms and the page
   // does not scroll; (c) after a click outside (#m3-names) the wheel over the canvas scrolls again, no zoom; (d)
-  // Ctrl+wheel without focus zooms; (e) after Run, the same (a) and (b) on #m3-result-canvas: 5/5.
+  // Ctrl+wheel without focus zooms; (e) after Run, the same (a) and (b) on #m3-result-canvas; (f) P13's engaging
+  // click below: 6/6.
   if (want('P3')) {
     const {page, seen, ctx} = await open(browser, {width: 1440, height: 600});
     await card(page, 'layer-stack-3d');
@@ -197,8 +198,33 @@ try {
     const eb = await step('m3-result-canvas', async () => { const at = await over('m3-result-canvas'); await page.mouse.click(at[0], at[1]); await page.waitForTimeout(150); });
     const rows = [a.camera !== 'zoom' && a.moved > 0, b.camera === 'zoom' && b.moved === 0, c.camera !== 'zoom' && c.moved > 0, d.camera === 'zoom',
       ea.camera !== 'zoom' && ea.moved > 0 && eb.camera === 'zoom' && eb.moved === 0];
-    record('P3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 5, a, b, c, d, result: {a: ea, b: eb}});
     await ctx.close();
+    // P13: card 1 with Fixed temperature 1's page open and face 5 picked from the Faces list (the view not
+    // engaged): one click on an empty corner of #m3-canvas keeps face 5 picked and Add picked face enabled; a
+    // second click there (the view now engaged) clears the pick; after a press outside the view, a first click on
+    // the view's centre (a face) picks that face
+    const t = await open(browser);
+    const q = t.page;
+    await card(q, 'layer-stack-3d');
+    await q.click('#tree [data-m3-node="heat:fixed:z0"]'); await q.waitForTimeout(200);
+    await q.click('#m3-faces li[data-face="5"]'); await q.waitForTimeout(200);
+    const state = () => q.evaluate(() => ({picked: document.querySelector('#m3-faces li.active')?.dataset.face ?? null,
+      add: (b => b ? !b.disabled : null)(document.getElementById('m3-sel-add'))}));
+    const corner = async () => { await q.evaluate(() => document.getElementById('m3-canvas').scrollIntoView({block: 'center'})); await q.waitForTimeout(100);
+      const r = await q.$eval('#m3-canvas', e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }); return r; };
+    const r = await corner();
+    const start = await state();
+    await q.mouse.click(r[0] + r[2] - 12, r[1] + 12); await q.waitForTimeout(300);
+    const first = await state();
+    const r2 = await corner(); await q.mouse.click(r2[0] + r2[2] - 12, r2[1] + 12); await q.waitForTimeout(300);
+    const second = await state();
+    await q.click('#m3-names h3').catch(() => {}); await q.waitForTimeout(150);
+    const r3 = await corner(); await q.mouse.click(r3[0] + r3[2] / 2, r3[1] + r3[3] / 2); await q.waitForTimeout(300);
+    const centre = await state();
+    await t.ctx.close();
+    rows.push(start.picked === '5' && start.add === true && first.picked === '5' && first.add === true && second.picked === null && centre.picked !== null);
+    record('P3', rows.every(Boolean) && !seen.pageErrors.length && !t.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, a, b, c, d, result: {a: ea, b: eb},
+      engage: {start, first, second, centre}});
   }
 } finally {
   await browser.close();
