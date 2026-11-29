@@ -381,8 +381,8 @@ def _ladder(core_sigma, *, uniform=False):
     return data
 
 
-@pytest.mark.parametrize("core", ["1e-2", "1e-3"])
-def test_an_insulating_layer_up_to_a_ratio_of_1e3_runs(core):
+@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6"])
+def test_an_insulating_layer_up_to_a_ratio_of_1e6_runs(core):
     result = run(Document.from_dict(_ladder(core)), verbose=False)
     sigma = [1.0, float(core), 0.5]
     resistance = sum(t * 1e-3 / (s * 1e-4) for t, s in zip(THICKNESS_MM, sigma))
