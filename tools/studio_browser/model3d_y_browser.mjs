@@ -10,6 +10,11 @@
 //      maximum (6 significant digits), and the bar's right end reads "<max> K (surface)": card 1 as
 //      shipped (equal: "Colours span the surface, 300–1127.33 K.") and t_ox 5 µm with P05's path (face 5
 //      at 330 K; different: "…; the whole model reaches … K (Tmax).") both equal the text built from /record: 2/2.
+//  Y1  P04's path: card 1, Run, File › Save (a download), t_ox 5 µm (changed since); card 2 → Open model →
+//      Save and replace (Download again): the header (#project) starts "Copper via through a slab (3D heat) · not saved to a
+//      file · " and names no .json; Undo: the header names the saved file and "downloaded", not "changed
+//      since"; t_ox 6 µm, the header H; card 2 → Replace without saving: the same new header; Undo: the
+//      header equals H: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -122,6 +127,48 @@ try {
     const rows = [a.equal && a.shown.line === a.want && a.shown.end === a.endWant && !a.errors,
       !b.equal && b.shown.line === b.want && b.shown.end === b.endWant && !b.errors];
     record('Y5', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, a, b});
+  }
+  if (want('Y1')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
+    const header = () => page.evaluate(() => document.getElementById('project')?.textContent || '');
+    const file = await save(page); await page.waitForTimeout(300);
+    const savedHeader = await header();
+    const tox = async v => { await page.click('[data-page="Model"]').catch(() => {}); await page.click('#tree [data-m3-node="parameters"]');
+      await page.fill('[data-m3-param="t_ox"]', v); await page.press('[data-m3-param="t_ox"]', 'Enter'); await page.waitForTimeout(200); await checked(page); };
+    await tox('5 um');
+    const changedHeader = await header();
+    const ask = async () => { await page.click('[data-page="Applications"]'); await page.click('[data-model3d-card="via-slab-3d"]'); await page.waitForSelector('#m3-replace-dialog[open]'); };
+    const card2 = () => page.waitForFunction(() => document.querySelector('.m3-head h2')?.textContent === 'Copper via through a slab (3D heat)', null, {timeout: 30000});
+    const card1 = () => page.waitForFunction(() => document.querySelector('.m3-head h2')?.textContent === 'Via in a layer stack (3D heat)', null, {timeout: 30000});
+    const NEW = 'Copper via through a slab (3D heat) · not saved to a file · ';
+    // Save and replace
+    await ask();
+    // the file was a download: Save asks "Download again?" first (this browser cannot replace it)
+    await download(page, async () => { await page.click('#m3-replace-dialog [data-act="save"]');
+      await page.getByRole('button', {name: 'Download again', exact: true}).click(); });
+    await card2(); await checked(page); await page.waitForTimeout(300);
+    const afterSaveReplace = await header();
+    await page.click('#file-status button[data-m3-undo-replace]'); await card1(); await checked(page); await page.waitForTimeout(300);
+    const afterUndo1 = await header();
+    // Replace without saving
+    await tox('6 um');
+    const before = await header();
+    await ask(); await page.click('#m3-replace-dialog [data-act="replace"]'); await card2(); await checked(page); await page.waitForTimeout(300);
+    const afterReplace = await header();
+    await page.click('#file-status button[data-m3-undo-replace]'); await card1(); await checked(page); await page.waitForTimeout(300);
+    const afterUndo2 = await header();
+    const savedName = (savedHeader.split(' · ')[1] || '');
+    const rows = [
+      afterSaveReplace.startsWith(NEW) && !/\.json/.test(afterSaveReplace),
+      savedName.endsWith('.json') && afterUndo1.includes(savedName) && /· downloaded /.test(afterUndo1) && !/changed since/.test(afterUndo1),
+      afterReplace.startsWith(NEW) && !/\.json/.test(afterReplace) && /changed since/.test(before) && afterUndo2 === before,
+    ];
+    record('Y1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3,
+      savedHeader, changedHeader, afterSaveReplace, afterUndo1, before, afterReplace, afterUndo2, fileBytes: file.length});
+    await ctx.close();
   }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');

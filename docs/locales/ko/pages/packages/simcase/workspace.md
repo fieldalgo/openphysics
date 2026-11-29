@@ -297,8 +297,8 @@ since the last File › Save to study.json; …*, *It is saved in study.json wit
 바꿈; 아니면 *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new tab**, **Cancel**을
 둡니다. Open in a new tab은 `/workspace?card=via-slab-3d&fresh=1`을 엽니다: 그 카드로 자기 프로젝트를 시작하는 새 탭입니다. 그 탭에는 아무것도
 복구되지 않습니다: 브라우저 복구를 제안하지도 쓰지도 않으며(*This tab was opened for one 3D model: it offers no
-browser recovery and keeps none.*), 그래서 그 탭을 연 탭의 복구는 그대로입니다. Replace 뒤 Messages의
-**Undo**는 이전 3D 모델을 실행 기록과 함께 한 단계로 되돌립니다(단면이나 탐침은 실행을 다시 계산). 프로젝트의 다른 모델, 그
+browser recovery and keeps none.*), 그래서 그 탭을 연 탭의 복구는 그대로입니다. Replace 뒤 프로젝트는 더 이상 원래 파일이 아닙니다: 저장할 때까지 머리글은 새 모델 이름으로 *Copper via through a slab (3D heat) · not saved to a file · …*로 읽힙니다. Replace 뒤 Messages의
+**Undo**는 이전 이름과 프로젝트 파일과 함께 이전 3D 모델을 실행 기록과 함께 한 단계로 되돌립니다(단면이나 탐침은 실행을 다시 계산). 프로젝트의 다른 모델, 그
 실행, 브라우저 복구 기록은 건드리지 않습니다. 프로젝트 파일은 카드
 (`layer-stack-3d` 또는 `via-slab-3d`)를 밝히고, Export › Model with runs는 카드의 파일 이름(`copper-via-through-a-slab-3d.json`)을
 제안합니다.

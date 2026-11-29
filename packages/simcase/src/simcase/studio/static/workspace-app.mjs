@@ -278,13 +278,19 @@ function askReplace3d(card){
  draw();dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
  dialog.querySelector('[data-act="cancel"]').focus();
 }
+// Y1: the project fields that name it and its file; after a Replace the project starts unsaved, named
+// after the new model (it no longer is the file it came from); Undo puts them back with the model
+const PROJECT_LINK=['name','nameFrom','file','stamp','copyOf','recovered','fromFile','openedFrom','openedStamp'];
 async function replace3d(card){
- const prev={document:JSON.parse(JSON.stringify(m3View.document())),runs:m3View.records(),title:m3View.projectTitle(),card:m3View.card()};
+ const prev={document:JSON.parse(JSON.stringify(m3View.document())),runs:m3View.records(),title:m3View.projectTitle(),card:m3View.card(),
+  project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]]))};
  let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message+' Nothing was replaced.');return;}
- fileScope++;projectId('model3d');m3View.open(doc,{asTitle:card.title,card:card.id});topOfPage();refreshPersistence();
+ fileScope++;projectId('model3d');m3View.open(doc,{asTitle:card.title,card:card.id});
+ Object.assign(project,{name:card.title,nameFrom:'user',file:null,stamp:null,copyOf:null,recovered:null,fromFile:null,openedFrom:null,openedStamp:null});
+ topOfPage();refreshPersistence();
  notice(`Replaced ${prev.title} with ${card.title}. Undo brings ${prev.title} back with its ${prev.runs.length===1?'run':'runs'}.`,'',
   {label:'Undo',data:{m3UndoReplace:'1'},run:()=>{
-   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});topOfPage();refreshPersistence();
+   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});Object.assign(project,prev.project);topOfPage();refreshPersistence();
    notice(`${prev.title} is back with its ${prev.runs.length} ${prev.runs.length===1?'run':'runs'}; recompute a run to cut or probe it.`);}});
 }
 // Leaving a multiphysics model for a single-physics one (a card, an opened file, recovery,
