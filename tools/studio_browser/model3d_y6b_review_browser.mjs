@@ -1,0 +1,123 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio 3D: the independent review's findings on Y6b, reproduced in a real browser, against a local Studio:
+//   node tools/studio_browser/model3d_y6b_review_browser.mjs http://127.0.0.1:8765 out-dir [F7,...]
+// Pre-registered checks (accepted by the coordinator):
+//  F7  the Undo button of a Messages notice: on "Selection lid made from face 5." and on "Face 6 added to lid."
+//      a click raises no page error and brings the document back (its digest equals the one before the edit): 2/2.
+// It writes report.json to out-dir and exits non-zero if a check fails.
+import {createRequire} from 'node:module';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const require = createRequire(import.meta.url);
+const {chromium} = require('playwright');
+const base = process.argv[2] || 'http://127.0.0.1:8765';
+const out = process.argv[3] || 'model3d-y6b-browser';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+await mkdir(out, {recursive: true});
+const CARD = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-layer-stack-3d.json'), 'utf8'));
+const CARD2 = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
+const origin = new URL(base).origin;
+const report = {base, checks: {}};
+let failed = false;
+const record = (name, ok, detail) => { report.checks[name] = {ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}`); };
+
+async function open(browser, viewport = {width: 1440, height: 900}, url = '/workspace', context = null) {
+  const ctx = context || await browser.newContext({viewport, acceptDownloads: true});
+  const page = await ctx.newPage();
+  const seen = {console: [], pageErrors: [], foreign: []};
+  page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
+  page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  page.on('request', r => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== origin) seen.foreign.push(r.url()); });
+  await page.addInitScript(() => {
+    delete window.showSaveFilePicker; delete Window.prototype.showSaveFilePicker;
+    window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
+  });
+  await page.goto(base + url);
+  return {page, seen, ctx};
+}
+const checked = page => page.waitForFunction(() => { const box = document.getElementById('mp-messages');
+  return box && !box.hidden && box.dataset.m3State === 'checked' && document.querySelector('#m3-faces li'); }, null, {timeout: 30000});
+const serverCheck = (page, doc) => page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({doc: d})})).json(), doc);
+async function setField(page, key, value) {
+  const sel = `[data-m3-field="${key}"]`;
+  await page.fill(sel, value); await page.press(sel, 'Enter');
+  await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 30000});
+  await page.waitForTimeout(200);
+}
+// occurrences of a text in the page's rendered text (Details closed or open both count once)
+const occurrences = (page, text) => page.evaluate(t => document.body.innerText.split(t).length - 1 + [...document.querySelectorAll('details:not([open])')]
+  .reduce((n, d) => n + ([...d.childNodes].filter(c => c.nodeName !== 'SUMMARY').map(c => c.textContent).join('').split(t).length - 1), 0), text);
+
+async function download(page, trigger) {
+  const done = page.waitForEvent('download', {timeout: 30000});
+  await trigger();
+  // the first save names the file; a later one asks "Download again?" (a download cannot replace the file)
+  const asked = await Promise.race([page.waitForSelector('#save-name-dialog[open]', {timeout: 3000}).then(() => 'name'),
+    page.waitForSelector('#download-again[open]', {timeout: 3000}).then(() => 'again')]).catch(() => null);
+  if (asked === 'name') await page.click('#save-name-download');
+  if (asked === 'again') await page.getByRole('button', {name: 'Download again', exact: true}).click();
+  return readFile(await (await done).path(), 'utf8');
+}
+const openFile = (page, name, text) => page.setInputFiles('#session-file', {name, mimeType: 'application/json', buffer: Buffer.from(text)});
+const session = doc => JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc});
+const save = page => download(page, async () => { await page.click('#file-menu-button'); await page.click('#menu-save'); });
+const completed = (page, n) => page.waitForFunction(n => (document.getElementById('mp-messages')?.textContent || '').includes(`Run ${n} complete`)
+  && document.getElementById('m3-result-canvas'), n, {timeout: 180000});
+
+const W4 = ['stack.sub.domain.x0', 'stack.oxide.domain.y1', 'stack.top.domain.x1', 'stack.top.top', 'via.x0', 'via.x1',
+  'via.y0', 'via.y1', 'via.z0', 'via.z1'];
+const docNow = async page => JSON.parse(await save(page)).models.find(m => m.kind === 'model3d').session.document;
+const faceIds = async (page, doc) => Object.fromEntries((await serverCheck(page, doc)).display.faces.flatMap(f => f.alone.map(n => [n, f.id])));
+async function pickFace(page, id) {
+  await page.click(`#m3-faces li[data-face="${id}"]`);
+  await page.waitForFunction(i => document.getElementById('m3-names')?.dataset.face === String(i), id, {timeout: 10000});
+}
+async function addPicked(page, text) {
+  await page.click('#m3-sel-add');
+  await page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), text, {timeout: 30000});
+  await checked(page);
+}
+// the faces the server resolves each selection of `sels` to, in card's geometry
+async function resolveAll(page, card, sels) {
+  const doc = structuredClone(card); Object.values(doc.geometry.components)[0].selections = sels;
+  return Object.fromEntries((await serverCheck(page, doc)).selections.map(s => [s.name, s.entries]));
+}
+const note = (page, key) => page.evaluate(k => document.querySelector(`#tree [data-m3-node="${CSS.escape(k)}"]`)?.textContent ?? null, key);
+const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
+const want = name => !only || only.has(name);
+const browser = await chromium.launch();
+try {
+  if (want('F7')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const before = JSON.stringify(await docNow(page));
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'new'); await page.fill('#m3-use-name', 'lid'); await page.click('#m3-use-go');
+    await page.waitForSelector('#tree [data-m3-node="selection:lid"]', {timeout: 30000}); await checked(page);
+    const made = JSON.stringify(await docNow(page));
+    await page.click('#tree [data-m3-node="selection:lid"]'); await page.waitForSelector('#m3-sel-add');
+    await page.click('#m3-faces li[data-face="6"]'); await page.click('#m3-sel-add');
+    await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to lid.'), null, {timeout: 30000}); await checked(page);
+    const errors0 = seen.pageErrors.length;
+    await page.click('[data-m3-undo]'); await page.waitForTimeout(400); await checked(page);
+    const one = {error: seen.pageErrors.length > errors0, back: JSON.stringify(await docNow(page)) === made};
+    // the first notice again: Use for → New selection on a fresh card
+    await page.click('#tree [data-m3-node="selection:lid"]').catch(() => {});
+    const errors1 = seen.pageErrors.length;
+    await page.click('#m3-faces li[data-face="13"]'); await page.selectOption('#m3-use', 'new'); await page.fill('#m3-use-name', 'side'); await page.click('#m3-use-go');
+    await page.waitForSelector('#tree [data-m3-node="selection:side"]', {timeout: 30000}); await checked(page);
+    await page.click('[data-m3-undo]'); await page.waitForTimeout(400); await checked(page);
+    const two = {error: seen.pageErrors.length > errors1, back: JSON.stringify(await docNow(page)) === made};
+    const rows = [!one.error && one.back, !two.error && two.back];
+    record('F7', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, one, two, before: before.length, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+} finally {
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+  await browser.close();
+}
+if (failed) process.exit(1);
