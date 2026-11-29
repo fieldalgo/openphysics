@@ -685,6 +685,15 @@ def test_with_no_thermal_load_the_backstop_takes_an_exact_zero(case):
     assert m3.free_residual_ratio(result.solid, dict.fromkeys(zip(result.arrays()["prescribed_node_ids"].tolist(),
                                                                    result.arrays()["prescribed_components"].tolist()), 0.0),
                                   0.0) == 0.0
+def test_the_support_check_passes_a_body_without_temperature_that_run_refuses(no_solve):
+    # the check covers size and supports only; run also refuses a body whose temperature nothing sets
+    data = _gap("extrude", {"z0": "fixed", "left": "fixed"}, {"z0": "350 K"})
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    assert simcase.check_thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built) is None
+    assert _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False)) == (
+        "E-CONTRACT", "physics.s.prescribed_temperature", ANCHOR)
+
+
 # ----------------------------------------------------------------------------- the size bound
 
 def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(monkeypatch, no_solve):
@@ -695,12 +704,14 @@ def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(
         n = int(getattr(built, "mesh", built).num_nodes)
         monkeypatch.setattr(m3, "MAXIMUM_UNKNOWNS", 3 * n - 1)
         words = (f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is {3 * n - 1:,}. "
-                 "Use a coarser mesh; the elastic solve's memory and time grow quickly with size and depend on shape "
-                 "(see Limitations).")
+                 "Use a larger mesh.element_size; the elastic solve's memory and time grow quickly with size and "
+                 "depend on shape.")
         for code, path, message in (_refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False)),
                                     _refusal(lambda: solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)),
-                                                                           built, verbose=False))):
-            assert (code, path) == ("E-MESH-ESTIMATE", "mesh.element_size"), route
+                                                                           built, verbose=False)),
+                                    _refusal(lambda: simcase.check_thermoelastic3d_supports(
+                                        Document.from_dict(copy.deepcopy(data)), built))):
+            assert (code, path) == ("E-MESH-COUNT", "mesh.element_size"), route
             assert message.endswith(words), message
 
 
