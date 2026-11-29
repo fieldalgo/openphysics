@@ -241,3 +241,20 @@ def test_p_a_fully_prescribed_face_of_a_live_tag_enters_the_ledger_only(monkeypa
     # and it is the reactions that pay for it
     paid = with_corner.full_reaction_heat_rate.sum() - without.full_reaction_heat_rate.sum()
     assert abs(paid - extra) <= 1e-9 * abs(extra)
+
+
+# ----------------------------------------------------------------------------- the flux of a tiny rise
+
+
+@pytest.mark.parametrize("flux", [8e-7, 8e-10])
+def test_the_heat_flux_of_a_rise_far_below_the_temperature_keeps_its_digits(flux):
+    """Inward flux on z1 and convection on z0, no source: the exact heat flux is (0, 0, -flux) and
+    the rise above the 290 K ambient is of the order of flux L / k (2e-7 K and 2e-10 K here). The flux
+    is the gradient of the solved rise, not of the absolute temperature, whose last digits are
+    gone at 290 K. The linear solver's bound is the gate for both."""
+    mesh = slab()
+    kwargs = dict(thermal_conductivity=K1, inward_heat_flux={"z1": flux}, convection={"z0": (H, AMBIENT)},
+                  prescribed_temperature={})
+    for solution in (solve_steady_heat_3d(mesh, **kwargs), p2.solve_steady_heat(mesh, **kwargs)):
+        error = np.abs(solution.heat_flux - np.array([0.0, 0.0, -flux])).max() / flux
+        assert error <= 1e-9, error
