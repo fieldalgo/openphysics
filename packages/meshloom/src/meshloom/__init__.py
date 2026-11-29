@@ -58,7 +58,7 @@ ALPHA = 1.0
 
 
 def generate3d(points, facets, segments=None, *, h, domain="regions", region_points=None, facet_tags=None,
-               quality="practical", alpha=ALPHA, max_points=0, locked_facets=None):
+               quality="practical", alpha=ALPHA, max_points=0, locked_facets=None, h_field=None):
     """Tetrahedral mesh of a piecewise-linear complex.
 
     ``points`` (n x 3) and ``facets`` (each a list of loops of point indices, the first
@@ -68,7 +68,10 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
     (``ALPHA`` by default, calibrated against the plan's baseline). ``h`` may also be a
     graded size, a function from an (n, 3) float64 array of points to n sizes > 0: it
     is sampled once on a background octree (``meshloom._core.SIZE_CELL``) and read at
-    each tetrahedron's circumcentre.
+    each tetrahedron's circumcentre. ``h_field``, such a function, combines with ``h`` as
+    a number or a mapping: the size at a point is the smaller of its region's ``h`` and
+    ``h_field`` there (refining near a feature inside regions of different sizes); it is
+    refused when ``h`` is a function itself.
     ``quality`` bounds the radius-edge ratio, circumradius over shortest edge:
     ``"guaranteed"`` (``GUARANTEED_RATIO``, provably terminating without input angles
     below 90 degrees) or ``"practical"`` (``PRACTICAL_RATIO``). Near input angles below
@@ -105,7 +108,8 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
     from ._core import mesh_plc
     import numpy as np
     m = mesh_plc(points, facets, segments=segments, domain=domain, region_points=region_points, h=h,
-                 ratio=ratios[quality], alpha=alpha, max_points=max_points, locked_facets=locked_facets)
+                 ratio=ratios[quality], alpha=alpha, max_points=max_points, locked_facets=locked_facets,
+                 h_field=h_field)
     faces = {}
     for i in sorted(m["boundary_faces"]):
         faces.setdefault(tags[i], []).append(m["boundary_faces"][i])

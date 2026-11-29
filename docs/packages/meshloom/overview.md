@@ -50,6 +50,22 @@ mesh = meshloom.generate3d(points, facets, h=h)   # V8's graded cube
 - **Errors.** A function that returns the wrong shape or a size that is not finite and
   > 0, or that needs more cells than the cap, raises `ValueError`. A constant function
   meshes exactly as the number does; a number or a mapping meshes exactly as before.
+- **With sizes per region.** `h_field`, a function of the same kind, combines with `h`
+  as one number or as a mapping from region name to size: the size at a point is the
+  smaller of its region's `h` and `h_field` there. A field can then refine near a small
+  feature inside regions that keep their own sizes elsewhere:
+
+  ```python
+  spot = np.array([0.5, 0.5, 0.5])
+  near = lambda x: np.minimum(0.6, 0.08 + 0.5 * np.linalg.norm(x - spot, axis=1))
+  mesh = meshloom.generate3d(points, facets, h={"left": 0.4, "right": 0.25},
+                             h_field=near, region_points=seeds)
+  ```
+
+  `h_field` with `h` a function itself is refused (give one function). The point cap's
+  default uses the smaller of the two sizes. Tested with V8's graded gate (at least 90 %
+  of the edges with length over the size at their midpoint, divided by 1.281, in
+  [0.5, 1.5]) on two slabs with sizes 0.4 and 0.25 and the field above.
 
 Curved inputs come from `meshloom.builder`. Each builder returns the keyword arguments
 of `generate3d`: `sphere(h)` (C1), `nested_spheres(h, radii=..., names=...)` (C11; a None
@@ -446,10 +462,10 @@ See [third-party software](../../third-party.md).
   should merge at that scale, not at 1e-8. Two facets close to each other with no facet
   joining them are not checked: refinement reaches the cap point by point there, which
   can take an hour.
-- A graded size is one function for the whole domain; it cannot be combined with a
-  mapping from region name to size. Curved surfaces are limited
+- Curved surfaces are limited
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
-  them: a small curved feature needs a small h everywhere.
+  them: a small curved feature needs a small h around it (its region's size, or
+  `h_field`).
   Meshing is slow: the unit cube at h = 0.03 (190,000 tetrahedra) takes about 2 minutes
   on one core. Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
   input and recovery points (and the few points repair adds) only. A

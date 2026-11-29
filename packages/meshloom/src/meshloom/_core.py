@@ -244,7 +244,7 @@ def recover_boundary(points, segments, facets, max_depth: int = 60) -> dict:
 
 def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: int = 60,
              region_points=None, h=None, ratio: float | None = None, alpha: float = 1.0,
-             max_points: int = 0, locked_facets=None) -> dict:
+             max_points: int = 0, locked_facets=None, h_field=None) -> dict:
     """A tetrahedral mesh of a PLC: ``recover_boundary``, then (with ``h`` or ``ratio``)
     refinement, then regions, rounding and certification. ``domain="regions"`` makes every bounded
     component (tetrahedra joined across faces that are not facets) a region;
@@ -287,6 +287,12 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     ``stats`` then also counts segment, facet and volume points, rejected circumcentres and
     insertions that fell back to the smallest cavity (``minimal_cavities``).
 
+    ``h_field`` (a graded size, the same kind of function ``h`` may be) combines with ``h``
+    given as one number or as a mapping from region name to size: the size at a point is
+    the smaller of its region's ``h`` and ``h_field`` there, so a field can refine near a
+    feature inside regions of different sizes. With ``h`` itself a function, ``h_field``
+    is refused (give one function); with ``h`` None it acts as ``h``.
+
     ``locked_facets`` lists facets (by index) on which no point may be added, nor on their
     edges: curved surfaces sampled on the surface by a builder, or any surface to keep as
     given. Where recovery puts a point on one of them or on its edges, that point is moved
@@ -306,6 +312,11 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
 
     region_h = None
     size_fn = None
+    if h_field is not None:
+        if not callable(h_field):
+            raise ValueError(f"h_field must be a function of an (n, 3) array of points, got {h_field!r}")
+        if callable(h):
+            raise ValueError("h is a function already; give one function, as h or as h_field")
     if callable(h):
         size_fn, h = h, None
     elif isinstance(h, Mapping):
@@ -367,7 +378,12 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
         # region has its own size, so this number is a fallback that no region uses
         h = max(label_h)
     size_field = None
-    if size_fn is not None:
+    if h_field is not None:
+        # the region sizes (h or its mapping) stay; the field caps them pointwise
+        size_field, largest = _size_field(h_field, p)
+        if h is None:
+            h = largest
+    elif size_fn is not None:
         size_field, h = _size_field(size_fn, p)
     f = [[np.ascontiguousarray(lp, dtype="<i8").tobytes() for lp in facet] for facet in facets]
     seeds = ((np.ascontiguousarray(seed_xyz, dtype="<f8").tobytes(),
