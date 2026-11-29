@@ -3568,7 +3568,9 @@ a newer session version (or one this Studio does not read) is not offered; the p
 it, so no automatic save replaces it before a review. `recoveryReadGate` takes an optional list of
 further reads (`['model3d']`); without it the gate is the two reads as before.
 
-The tab wiring, the Library offer and the automatic saves come in a later slice;
+A run without its map (values-only) shows its positions in its document component's length unit
+(before, the values fell back to µm whatever the model's unit) and says *Recompute this run to show
+its surface map.* The tab wiring, the Library offer and the automatic saves come in a later slice;
 until then a 3D model is not kept for recovery ([3D view, limits](studio_3d.md#limits)).
 
 ## Pin reference runs
