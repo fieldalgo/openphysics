@@ -120,6 +120,28 @@ try {
     record('Q2', rows.every(Boolean) && !seen.pageErrors.length && !two.seen.pageErrors.length,
       {passed: rows.filter(Boolean).length, of: 4, cylinder: cyl, values, box, layers, mesh});
   }
+  // Q3: card 1, the face whose names include stack.oxide.top (and via.z1): #m3-names-own strong lists exactly
+  // the face's alone names (those that select only it), first; #m3-names-shared lists the other names, each
+  // "also selects face N"; no text "Any of these names" in the page: 3/3.
+  if (want('Q3')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d');
+    const CARD = JSON.parse(await readFile(join(STATIC, 'model3d-layer-stack-3d.json'), 'utf8'));
+    const answer = await page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({doc: d})})).json(), CARD);
+    const f = answer.display.faces.find(x => x.names.includes('stack.oxide.top') && x.alone.length);
+    await page.click(`#m3-faces li[data-face="${f.id}"]`); await page.waitForTimeout(150);
+    const got = await page.evaluate(() => ({own: [...document.querySelectorAll('#m3-names-own li strong code')].map(c => c.textContent),
+      first: document.querySelector('#m3-names ul')?.id || null,
+      shared: [...document.querySelectorAll('#m3-names-shared li')].map(li => [li.querySelector('code').textContent, li.querySelector('.m3-name-scope')?.textContent || '']),
+      any: document.body.innerText.includes('Any of these names')}));
+    const others = n => answer.display.faces.filter(g => g.id !== f.id && g.names.includes(n)).map(g => `face ${g.id}`);
+    const rows = [JSON.stringify(got.own) === JSON.stringify(f.names.filter(n => f.alone.includes(n))) && got.first === 'm3-names-own',
+      JSON.stringify(got.shared) === JSON.stringify(f.names.filter(n => !f.alone.includes(n)).map(n => [n, `also selects ${others(n).join(', ')}`])) && got.shared.length > 0,
+      got.any === false];
+    record('Q3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, face: f.id, names: f.names, alone: f.alone, got});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
