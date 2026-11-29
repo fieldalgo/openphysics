@@ -84,4 +84,5 @@ export function newestPairOffer(runs,ids,picked=false){
 export function compareSide(job,[a,b]){return job===a&&job===b?'A and B':job===a?'A':job===b?'B':'';}
 // n_eff everywhere (results, mode select, Compare): 8 decimals.
 export const formatIndex=value=>value.toFixed(8);
-export const formatPercent=value=>value===null?'—':value.toFixed(4)+' %';
+// a value that rounds to zero is unsigned, as formatDelta's beside it ("0.0000 %", never "-0.0000 %")
+export const formatPercent=value=>value===null?'—':(Math.abs(value).toFixed(4)===(0).toFixed(4)?(0).toFixed(4):value.toFixed(4))+' %';
