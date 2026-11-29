@@ -47,16 +47,28 @@ def card(size=None):
 
 def thin_gap():
     """Two boxes inside the background, face to face 6e-8 of the domain diagonal apart, with no facet
-    joining the two faces: meshloom refines towards the gap point by point and does not return for
-    minutes (its overview's limits: such a gap is not checked before refinement). The boxes that
-    touched the domain's faces, a strip of one background facet, now end at once in a RefineError
-    naming that facet, so they no longer keep a job meshing."""
+    joining the two faces. meshloom refined towards the gap point by point and did not return for
+    minutes; it now ends before refinement in a RefineError naming the two faces (its overview's
+    limits, "Thin parts of the input"), as it already did for boxes touching the domain's faces."""
     gap = 6e-8 * math.sqrt(10 ** 2 + 10 ** 2 + 2.5 ** 2)
     x = float(f"{5 + gap:.12g}")
     return F.doc([{"name": "a", "type": "box", "xmin": 1, "xmax": 5, "ymin": 1, "ymax": 9, "zmin": 0.5, "zmax": 2,
                    "material": "m1"},
                   {"name": "b", "type": "box", "xmin": x, "xmax": 9, "ymin": 1, "ymax": 9, "zmin": 0.5, "zmax": 2,
                    "material": "m2"}], background="bg", size="2 mm")
+
+
+def slow_patch():
+    """Two boxes whose faces meet over a 0.2 um x 0.2 um patch, 6e-8 of the domain diagonal apart, with no
+    facet joining them. The estimate counts no feature this thin (1.67 s), and meshloom's thin-gap check
+    estimates fewer points than the cap there (it is low near the cap; its overview's limits), so meshloom
+    refines towards the patch for minutes: 143 s on a 2026 cloud runner before it meshes."""
+    gap = 6e-8 * math.sqrt(10 ** 2 + 10 ** 2 + 2.5 ** 2)
+    x = float(f"{5 + gap:.12g}")
+    return F.doc([{"name": "a", "type": "box", "xmin": 1, "xmax": 5, "ymin": 1, "ymax": 5, "zmin": 0.5, "zmax": 2,
+                   "material": "m1"},
+                  {"name": "b", "type": "box", "xmin": x, "xmax": 9, "ymin": 4.9998, "ymax": 9, "zmin": 1.9998,
+                   "zmax": 2.5, "material": "m2"}], background="bg", size="2 mm")
 
 
 def wait(jobs, job, until, limit=WAIT):
@@ -91,8 +103,9 @@ def test_cancel_ends_the_child_and_keeps_nothing(jobs):
 
 @needs_kernel
 def test_a_job_in_meshloom_s_non_return_is_cancellable(jobs):
-    """The thin-gap input: still meshing long past twice its estimate, then cancelled."""
-    reply = jobs.start(thin_gap(), None)
+    """A job that meshes for minutes (slow_patch): still meshing long past twice its estimate, then
+    cancelled within 2 s."""
+    reply = jobs.start(slow_patch(), None)
     estimate = reply["estimate"]["seconds"]
     assert estimate < 5
     job = jobs.jobs[reply["job"]]
@@ -103,6 +116,19 @@ def test_a_job_in_meshloom_s_non_return_is_cancellable(jobs):
     answer = jobs.cancel_job(job.id)
     took = time.monotonic() - t0
     assert answer["cancelled"] and answer["exited"] and took < 2.0, took
+    assert not job.process.is_alive() and not Path(job.tmpdir).exists() and jobs.kept == {}
+
+
+@needs_kernel
+def test_a_thin_gap_ends_at_once_with_meshloom_s_message(jobs):
+    """The thin-gap input: the job ends in an error at once, with meshloom's message naming the gap,
+    and keeps nothing. (It used to keep a job meshing for minutes; a job that does is now slow_patch.)"""
+    reply = jobs.start(thin_gap(), None)
+    job = jobs.jobs[reply["job"]]
+    status = wait(jobs, job.id, lambda s: s["status"] != "running", limit=60)
+    assert status["status"] == "error", status
+    message = status["error"]["message"]
+    assert "thin gap: facets" in message and "are parallel" in message and "(max_points)" in message, message
     assert not job.process.is_alive() and not Path(job.tmpdir).exists() and jobs.kept == {}
 
 

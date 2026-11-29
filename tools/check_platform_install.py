@@ -255,6 +255,9 @@ def main():
             ROOT / "tests/meshloom/test_h_field.py": tests / "test_meshloom_h_field.py",
             # the faces of each input facet (facet_faces), interior facets included
             ROOT / "tests/meshloom/test_facet_faces.py": tests / "test_meshloom_facet_faces.py",
+            # thin gaps between facets: refused at once, close inputs still mesh
+            ROOT / "tests/meshloom/thin_gap_cases.py": tests / "thin_gap_cases.py",
+            ROOT / "tests/meshloom/test_thin_gap.py": tests / "test_meshloom_thin_gap.py",
             # Save/I-O robustness consumers (see the module docstring).
             ROOT / "tests/simcase/test_thermal.py": tests / "test_shipped_thermal_io.py",
             ROOT / "tests/simcase/test_transient_headless_windows.py":

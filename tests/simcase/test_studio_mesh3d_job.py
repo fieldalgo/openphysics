@@ -13,7 +13,7 @@ Pre-registered checks (fixed before implementation; never loosened):
 
 Also tested, without numeric thresholds: the 429 path, that a cancelled job keeps nothing, that
 the reuse key changes with the geometry or mesh block, and the surface answer of a finished job.
-The process-level behaviour (Cancel's termination, meshloom's non-return, temporary directories,
+The process-level behaviour (Cancel's termination, a thin gap's immediate error, temporary directories,
 a server that exits) is in test_studio_mesh3d_process.py, which needs no HTTP client and also runs
 on macOS and Windows in platform-install.
 """

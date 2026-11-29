@@ -20,7 +20,9 @@ Pre-registered (fixed before measuring):
   2026-11-27-openphysics-geometry-stage5-thin-piece-hang): the same documents at 6e-8 pass the
   check; the exact complex builds and the meshloom input (points, facets, tags, region points) is
   formed. Meshing them is not asserted: meshloom.generate3d does not return on them (meshloom
-  backlog, finding 4; reproducers ``thin_strip_6e-8`` and ``thin_gap_6e-8``).
+  backlog, finding 4; reproducers ``thin_strip_6e-8`` and ``thin_gap_6e-8``). (Note, 2026-11-29:
+  meshloom now ends both at once with a RefineError, the strip naming its thin facet and the gap
+  its two faces; R2 itself is unchanged.)
 - R3: a box whose top lies 1.5e-8 of the diagonal above a slab-layer level (a thin slab) is
   refused, naming the box.
 - R4: none of slice 1's 200 G1 sets nor E1 hits the check (they keep meshing as before; G1 and

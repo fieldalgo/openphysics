@@ -466,9 +466,25 @@ See [third-party software](../../third-party.md).
   twice the estimate. What meshes within a cap is far coarser than a rounding: at a gap
   of 1e-5 of the diagonal (144 nm) the boxes side by side meshed with 156,708 nodes and
   face to face reached the cap of 600,000 points, so a caller that merges nearby points
-  should merge at that scale, not at 1e-8. Two facets close to each other with no facet
-  joining them are not checked: refinement reaches the cap point by point there, which
-  can take an hour.
+  should merge at that scale, not at 1e-8.
+- **Thin gaps between facets.** Two parts of the input a gap d apart with no facet joining
+  them are checked the same way, before refinement, where no small-angle rule applies:
+  two facets whose planes are parallel in doubles and share no point (about
+  2 A / (5.2 d²) points over their overlap A), and an input edge that does not touch a
+  facet F while its facets meet F's plane at 60 degrees or more (about 7.6 L / d over the
+  length L near F, assuming a mesh graded with slope 1 away from the edge). Parts of an
+  estimate below 1 % of the cap (at least 1000) are not counted. When the rest exceeds
+  the cap, refinement ends with `RefineError` ("thin gap: …") naming the two facets, or
+  the edge and the facet, the gap and the estimate. It is an empirical estimate, not a
+  proven lower bound; `max_points` raises the threshold. Measured without the check
+  (2026-11-29, h = 0.25 on inputs about 3 units across): boxes in a box, free concentric
+  shells and wedges over a slab needed 1.4 to 4.3 times the estimate, and with the cap set
+  just below the estimate every run reached it. Near the cap the estimate is low enough
+  to let some inputs refine to the cap point by point (a gap of 1e-3 of the diagonal
+  between parallel faces, say). Facets that meet below 60 degrees (a sphere near a face,
+  a flat wedge) are left to the small-angle rule and meshed at every gap measured, down
+  to 1e-10. Locked facets are not checked, nor gaps within one plane (two facets in the
+  same plane, or an edge lying in a facet's plane, decided exactly).
 - Curved surfaces are limited
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
   them: a small curved feature needs a small h around it (its region's size, or
