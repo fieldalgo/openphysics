@@ -524,17 +524,20 @@ face's sorted names that selects that face alone (`POST /api/model3d/selection`)
 name selects is not made into a selection, and says so. **Use for → Fixed temperature** shows a
 **Temperature (K)** box in the same row (empty, *e.g. 330*); **Apply** waits for a valid temperature
 and says why (*Type a temperature in K to apply.*, or the field's own reason), then writes that value
-(*Fixed temperature 330 K on stack.top.top.*, one Undo step) on the face's name (the alone name of the latest feature, such as `via.z1` or `stack.top.top`) after
+(*Fixed temperature 330 K on z1.*, one Undo step) on the face's name in the model's own style: when the model
+already names a boundary by a domain-side tag (`x0` … `z1`, as card 1's `z0`) and the face carries a tag no
+other face carries, that tag (card 1's top: `z1`; `x0`, which spans three faces, never); otherwise the alone
+name of the latest feature, such as `via.z1` or `stack.top.top`. It is written after
 the server's check: a face the heat kind refuses (an inner face) is not written, and Messages shows
 the kind's words (*Fixed temperature needs an outer face; via.z1 is inside*) with the document
 unchanged. A fixed temperature that is written opens its node in Settings with **Temperature**
-focused, and Messages follows its later value (*Fixed temperature 310 K on stack.top.top.*). The box
+focused, and Messages follows its later value (*Fixed temperature 310 K on z1.*). The box
 beside the select is labelled **Selection name** or **Boundary name**.
 
 **Heat transfer (3D).** Its page edits the document's `physics.heat` block (kind `thermal.steady3d`,
 [the kind](thermal_steady3d.md)): **Add fixed temperature** on a boundary name (1–2000 K, written
 `"300 K"`; **Use picked face** fills the name from the face picked in the view, by the Use for rule, and
-says so: *Filled from the picked face 5: stack.top.top.*; with no face picked it is disabled with *Pick a
+says so: *Filled from the picked face 5: z1.*; with no face picked it is disabled with *Pick a
 face in the view first.*), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
 with its own page (the value, **Delete**). **Thermal conductivity** (*from Materials*) edits each
 material's `thermal_conductivity` (0.001–10000 W/(m K)). **Insulated** (*every other outer face*) is

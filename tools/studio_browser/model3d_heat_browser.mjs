@@ -244,7 +244,7 @@ try {
       && JSON.stringify(await page.evaluate(() => document.querySelector('[data-m3-node="heat:fixed:z0"]')?.textContent)) === before;
     steps.topSelected = await pickFromList('stack.top.top');
     steps.topUse = await useForFixed();
-    await page.waitForSelector('[data-m3-node="heat:fixed:stack.top.top"]', {timeout: 30000}); await checked(page);
+    await page.waitForSelector('[data-m3-node="heat:fixed:z1"]', {timeout: 30000}); await checked(page);     // Y6b-2: z1
     // a section: z = 300 µm
     steps.sectionAxis = await tabTo(page, () => document.activeElement?.id === 'm3-section-axis', 200) !== null;
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');   // none → x → y → z
@@ -263,10 +263,10 @@ try {
     const ok = steps.cardFocused && steps.canvasFocused && steps.rotated && steps.view5 && steps.viaSelected
       && steps.viaUse.onUse && steps.viaUse.fixed && steps.viaUse.name === 'via.z1' && steps.viaUse.onApply
       && steps.refusal === INSIDE && steps.refusalFocused && steps.unchanged
-      && steps.topSelected && steps.topUse.fixed && steps.topUse.name === 'stack.top.top' && steps.topUse.onApply
+      && steps.topSelected && steps.topUse.fixed && steps.topUse.name === 'z1' && steps.topUse.onApply
       && steps.sectionAxis && steps.section[0] === 'z' && steps.section[1] === '300' && steps.runFocused
       && JSON.stringify(steps.values.map(v => v[0])) === JSON.stringify(['Temperature, max (whole model)', 'Temperature, min (whole model)', 'Heat source', 'Heat rate through z0',
-        'Heat rate through stack.top.top', 'Total heat source', 'Energy balance residual']) && steps.source === '4 W in Si (top)' && steps.values[2][1] === steps.source && steps.pointerEvents === 0 && !seen.console.length && !seen.pageErrors.length;
+        'Heat rate through z1', 'Total heat source', 'Energy balance residual']) && steps.source === '4 W in Si (top)' && steps.values[2][1] === steps.source && steps.pointerEvents === 0 && !seen.console.length && !seen.pageErrors.length;
     record('W13', ok, {steps, console: seen.console, pageErrors: seen.pageErrors});
     await page.close();
   }

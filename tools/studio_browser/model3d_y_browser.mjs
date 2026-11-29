@@ -34,8 +34,8 @@
 //  Y6  card 1: (a) after picking face 5 in the Faces list, with the page at the top, the Use for row sits
 //      under the face's name, above the Faces list, and ends within the first screen at 1440 × 900: 1/1;
 //      (b) on Heat transfer (3D), "Use picked face" is disabled with "Pick a face in the view first." before
-//      a pick, and after picking face 5 fills "stack.top.top" with "Filled from the picked face 5:
-//      stack.top.top."; 330 K and Add put "stack.top.top · 330 K" in the tree: 2/2.
+//      a pick, and after picking face 5 fills "z1" (Y6b-2) with "Filled from the picked face 5:
+//      z1."; 330 K and Add put "z1 · 330 K" in the tree: 2/2.
 //  Y8  card 1 with Run 1 (no file holds it): File › Open of another project file (card 2's) asks first, naming
 //      "Via in a layer stack (3D heat) (1 run)", and Cancel keeps the model, its run and the header; the same
 //      for File › Open of a model3d session file (card 2); after File › Save that Open asks nothing and opens
@@ -311,11 +311,11 @@ try {
     await page.click('#m3-fixed-from-face');
     const filled = await page.evaluate(() => ({name: document.querySelector('[data-m3-add-fixed] input[name=name]')?.value ?? null, line: document.getElementById('m3-fixed-from-face-why')?.textContent ?? null}));
     await page.fill('[data-m3-add-fixed] input[name=value]', '330 K'); await page.click('[data-m3-add-fixed] button[type=submit]'); await checked(page);
-    const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:stack.top.top"] .m3-note')?.textContent ?? null);
+    const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:z1"] .m3-note')?.textContent ?? null);     // Y6b-2: z1
     const rows = [
       !!place.use && place.use[0] > place.title - 1 && place.use[1] <= place.faces && place.use[1] <= place.inner && place.scrolled === 0,
-      none.disabled === true && none.why === 'Pick a face in the view first.' && filled.name === 'stack.top.top' && filled.line === 'Filled from the picked face 5: stack.top.top.',
-      added === 'stack.top.top · 330 K',
+      none.disabled === true && none.why === 'Pick a face in the view first.' && filled.name === 'z1' && filled.line === 'Filled from the picked face 5: z1.',
+      added === 'z1 · 330 K',
     ];
     record('Y6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, none, place, filled, added});
     await ctx.close();
