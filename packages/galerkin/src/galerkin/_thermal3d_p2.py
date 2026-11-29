@@ -9,7 +9,7 @@ per mesh edge at its midpoint, the edges sorted by their endpoint pair; a tetrah
 vertices, then the edges (v0 v1), (v1 v2), (v2 v0), (v0 v3), (v1 v3), (v2 v3); a face its three
 vertices, then (v0 v1), (v1 v2), (v2 v0), keeping its winding. galerkin has one ten-node numbering,
 that class's. Lifting a mesh runs ``Mesh3D.check`` and refuses a midpoint that coincides with an
-endpoint, which the P1 solver does not. Basis functions in barycentric coordinates:
+endpoint, which the P1 solver does not; ``solve_steady_heat`` says so when the check fails. Basis functions in barycentric coordinates:
 lambda_i (2 lambda_i - 1) at the vertices and 4 lambda_i lambda_j at the edges.
 
 The mesh stays the P1 mesh: straight edges and flat faces. On a curved boundary the geometry is
@@ -53,10 +53,12 @@ from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d import element_source, natural_faces
 from .core.checks import finite_scalar
 from .core.tets import tet_gradients
-from .mesh3d import Mesh3D
+from .mesh3d import Mesh3D, MeshCheckError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
 
+_CHECK_FIRST = ("element_order=2 needs a mesh that passes Mesh3D.check() (every exterior face tagged once and wound "
+                "outward, as from_mesher and box_mesh give); element_order=1 does not:")
 _RESIDUAL_TOLERANCE = 1e-10
 _BALANCE_TOLERANCE = 1e-10
 
@@ -299,7 +301,8 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     which fix exactly the dofs they name (``prescribed_dofs``, ``refuse_vertex_only``). Data that
     is not constant on a tag is given node by node, evaluated at ``QuadraticMesh3D(mesh).nodes``.
     Raises ValueError as the P1 solver does, in its words, and on a failed residual or heat-balance
-    check."""
+    check. A mesh that fails ``Mesh3D.check`` is refused first, as that check's ``MeshCheckError``
+    with a first line that says the quadratic space needs it (the P1 solver does not run it)."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
@@ -307,7 +310,14 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
         raise TypeError("solve_steady_heat takes a galerkin.Mesh3D (use from_mesher)")
-    space_ = QuadraticMesh3D(mesh)
+    try:
+        space_ = QuadraticMesh3D(mesh)
+    except MeshCheckError as exc:
+        # The linear solver takes a mesh that fails its own check (two tags only, a sub-patch tag);
+        # the ten-node space does not. Said first, before any other input is read, with what to do.
+        refusal = MeshCheckError(exc.problems)
+        refusal.args = (_CHECK_FIRST + "\n- " + "\n- ".join(exc.problems),)
+        raise refusal from None
     # Everything below reads one mesh, the space's own positively oriented copy: the caller's may
     # have been edited in place since it was built (a mirrored coordinate, a re-listed
     # tetrahedron), and then its vertex order is not the order of ``space_.tets``.
