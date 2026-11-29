@@ -224,3 +224,11 @@ test('a run without its map: its length unit is the document component\'s, and t
  assert.equal(R.runLengthUnit(m),'m','a metre-unit model without its map is not shown in µm');
  assert.equal(R.NO_MAP_TEXT,'Recompute this run to show its surface map.');
 });
+
+test('the 3D view: a run without its map shows its document\'s unit (no µm fallback) and says how to get the map',()=>{
+ const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
+ assert.ok(!view.includes("r.surface?.unit||'um'"),'no µm fallback for a run without its map');
+ assert.equal(view.split('runLengthUnit(r)').length-1,2,'the Results list and the run pane');
+ assert.ok(view.includes("(r.surface?'':`<p class=\"muted\" id=\"m3-map-why\">${esc(NO_MAP_TEXT)}</p>`)"));
+ assert.ok(view.includes('Recompute this run to cut, probe or export CSV.'),'the existing words stay');
+});
