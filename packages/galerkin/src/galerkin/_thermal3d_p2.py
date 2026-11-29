@@ -260,13 +260,17 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
     space_ = QuadraticMesh3D(mesh)
-    size, vertices = space_.num_nodes, space_.linear_mesh.num_nodes
+    # The element data and the dof table come from one mesh, the space's own positively oriented
+    # copy: the caller's may have been edited in place since it was built (a mirrored coordinate, a
+    # re-listed tetrahedron), and then its vertex order is not the order of ``space_.tets``.
+    linear = space_.linear_mesh
+    size, vertices = space_.num_nodes, linear.num_nodes
     dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
     fixed_values = prescribed_dofs(space_, exterior_faces, prescribed, prescribed_edge_temperature)
     fixed = np.array(sorted(fixed_values), dtype=int)
-    stiffness = assemble(space_, k[:, None, None] * unit_stiffness(mesh))
+    stiffness = assemble(space_, k[:, None, None] * unit_stiffness(linear))
     load = np.zeros(size)
-    np.add.at(load, space_.tets, source[:, None] * unit_load(mesh))
+    np.add.at(load, space_.tets, source[:, None] * unit_load(linear))
     robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
     dof_offsets = offsets[dof_labels]
     rhs = load
@@ -301,7 +305,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
     if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
         raise ValueError("heat solve failed the normalized heat balance tolerance")
-    centroid = basis_gradients(tet_gradients(mesh)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
+    centroid = basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
     flux = -k[:, None] * np.einsum("tid,ti->td", centroid, temperature[space_.tets])
     return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
                      outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
