@@ -36,6 +36,9 @@ MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "lin
 PLANE_TOLERANCE = 1e-9
 #: the rank test of the six rigid motions at the constrained components, on coordinates scaled to O(1)
 RIGID_RANK_TOLERANCE = 1e-9
+#: the elastic solve's limit on displacement unknowns (3 x nodes), set from a compact cube (the costliest
+#: shape for the factorization) by the rule in docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations)
+MAXIMUM_UNKNOWNS = 67_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; each "
                  "prescribed (node, component) counts under the first support in document order that holds it")
@@ -521,6 +524,16 @@ def _check_solved(name, solid, fixed, scale):
                 "the supports and how the parts meet.", where)
 
 
+def check_size(mesh):
+    """Refuse, before any solve and on every route, a mesh whose elastic system has more than
+    ``MAXIMUM_UNKNOWNS`` displacement unknowns."""
+    n = int(mesh.num_nodes)
+    if 3 * n > MAXIMUM_UNKNOWNS:
+        _refuse(f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is "
+                f"{MAXIMUM_UNKNOWNS:,}. Use a coarser mesh; the elastic solve's memory and time grow quickly "
+                "with size and depend on shape (see Limitations).", "mesh.element_size", "E-MESH-ESTIMATE")
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -528,6 +541,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if built is not None:
         doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
     t0 = time.perf_counter()
+    check_size(mesh)
     fixed, supports, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
