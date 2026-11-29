@@ -37,7 +37,7 @@ def refusals(doc):
 def test_the_card_s_estimate():
     found = simcase.estimate_mesh3d(card())
     assert (found.component, found.tetrahedra, found.limit) == ("stack3d", 20160, 600000)
-    assert found.seconds == pytest.approx(20160 * 6e-4)
+    assert found.seconds == pytest.approx(2 + 20160 * 2.6e-4)
     (info,) = found.diagnostics
     assert info.code == "I-MESH-ESTIMATE" and "about 20160 tetrahedra" in info.message
     assert isinstance(found, simcase.Mesh3DEstimate)
@@ -128,3 +128,18 @@ def test_a_cylinder_no_builder_takes_is_refused_by_both_in_recognise_s_words():
     e = refusals(doc)
     assert e.code == "E-3D-COMBINATION" and e.path == "geometry.components.c.features[0]"
     assert str(e) == f"cylinder 'via' {G.STAGED}"
+
+
+def test_card_2_s_builder_estimate_states_the_engine_s_time_bound():
+    """Studio card 2 (curved: the builder route) states the same time model as the engine, number
+    included: 25200 estimated tetrahedra, 2 s + 0.26 ms x 25200 = 8.552 s, said as "up to about 9 s"."""
+    import pathlib
+    card2 = json.loads((pathlib.Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json")
+                       .read_text(encoding="utf-8"))
+    found = simcase.estimate_mesh3d(card2)
+    assert (found.route, found.tetrahedra) == ("builder", 25200)
+    assert found.seconds == pytest.approx(2 + 25200 * 2.6e-4)
+    (info,) = found.diagnostics
+    assert info.message == ("about 25200 tetrahedra from the element sizes (T = 6.3 sum(V/h^3)); meshing takes up to "
+                            "about 9 s (an upper estimate: 2 s plus 0.26 ms per estimated tetrahedron; "
+                            'docs/packages/simcase/geometry_engine3d.md, "Meshing time")')

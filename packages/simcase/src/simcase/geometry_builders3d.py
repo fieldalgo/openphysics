@@ -265,10 +265,10 @@ def prepare(data: dict, comp: Component, opts: dict):
     kwargs = fn(h, **args)
 
     estimate = TETRAHEDRA_PER_VOLUME * sum(v / h ** 3 for v in volumes.values())
-    lowt, hight = estimate * 4e-4, estimate * 6e-4
+    from .mesh3d_estimate import mesh_seconds_text
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
                       f"about {estimate:.0f} tetrahedra from the element sizes (T = 6.3 sum(V/h^3)); meshing takes "
-                      f"about {lowt:.3g}-{hight:.3g} s at 0.4-0.6 ms per tetrahedron")
+                      + mesh_seconds_text(estimate))
     if estimate > opts["element_count_limit"]:
         raise GeometryError(f"component {comp.name!r}: about {estimate:.0f} tetrahedra from the element sizes "
                             f"(T = 6.3 sum(V/h^3)); the limit is {opts['element_count_limit']} "

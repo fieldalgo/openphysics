@@ -13,7 +13,8 @@ cancel or a failure. One 3D mesh job runs at a time per server.
 
 Every job is preceded by the ``I-MESH-ESTIMATE`` estimate (``simcase.estimate_mesh3d``): above
 ``mesh.element_count_limit`` the request is refused in the estimate's own words before any
-process starts. The expected time is the estimate at 0.6 ms per tetrahedron.
+process starts. The expected time is the estimate's time bound (``mesh3d_estimate.mesh_seconds``: 2 s plus
+0.26 ms per estimated tetrahedron), an upper estimate, not a measured time.
 
 The server keeps up to ``MAX_KEPT`` meshes, each under its component name and the SHA-256 of the
 canonical ``geometry`` and ``mesh`` blocks (``reuse_key``), for the life of the server process; a

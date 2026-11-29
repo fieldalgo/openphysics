@@ -84,16 +84,16 @@ The checks are in `tests/simcase/test_mesh3d_estimate_transition.py`; G-1 and G-
 At the default limit, card 1 with its oxide and via at 1.7 µm is now refused before meshing (estimate
 784,513). The builder shapes keep 6.3 Σ V_r / h_r³ and the extrude route its own count. The
 estimate is reported in
-`result.diagnostics` as `I-MESH-ESTIMATE` (info), with the expected meshing time at 0.4–0.6 ms
-per tetrahedron; above the limit, the document is refused with the estimate
+`result.diagnostics` as `I-MESH-ESTIMATE` (info), with the meshing time bound
+([meshing time](#meshing-time)); above the limit, the document is refused with the estimate
 (`E-MESH-ESTIMATE`). A size on a boundary selection, the distance
 grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by name for
 3D components.
 
 `simcase.estimate_mesh3d(document, component=None)` gives the estimate without meshing:
 a `Mesh3DEstimate` with `component`, `tetrahedra` (T rounded to an integer), `limit` (the
-`mesh.element_count_limit` in effect), `seconds` (T at 0.6 ms per tetrahedron, the slow end
-of the engine's 0.4–0.6 ms) and `diagnostics` (the same `I-MESH-ESTIMATE` that
+`mesh.element_count_limit` in effect), `seconds` (the time bound, 2 s plus 0.26 ms per estimated
+tetrahedron, [meshing time](#meshing-time)) and `diagnostics` (the same `I-MESH-ESTIMATE` that
 `build_mesh3d` adds). It runs exactly what `build_mesh3d` runs before meshloom, so every
 refusal that blocks meshing blocks the estimate too, in the same words:
 `E-MESH-ESTIMATE` above the limit, `E-CONTRACT` (a piece below the mesher tolerance),
@@ -122,6 +122,25 @@ meshes nothing and changes nothing `build_mesh3d` does or refuses. `model` is wh
 `3d` component (2d footprints beside it are allowed). An unknown name, a `2d` or axisymmetric
 component, and an omitted name with no or several `3d` components are refused by name
 (`E-CONTRACT` at `geometry.components.<name>`).
+
+
+### Meshing time
+
+The meshing time the engine and Studio state for the meshloom and builder routes is an upper
+estimate of the mesh step only, not of a whole run (a run also solves): 2 s plus 0.26 ms per estimated
+tetrahedron (`mesh3d_estimate.mesh_seconds`,
+`START_SECONDS` and `SECONDS_PER_TETRAHEDRON`). The 2 s covers starting the mesh job and reading its
+result. It is an estimate, not a guarantee, measured on one machine class (a cloud container with an
+Intel Xeon at 2.30 GHz, 4 vCPU, one thread per core): a slower or a loaded machine can take longer. On the
+recorded study (`studies/mesh3d_time_bound_study.py`, its results in
+`studies/mesh3d_time_bound_results.json`: Studio cards 1 and 2 from about 8,000 to 580,000
+estimated tetrahedra and the G-3 and G-4 documents above, each through Studio's own mesh job, three
+repeats; main ddaf0df9, 2026-11-29) the bound was at least the slowest repeat in every case and
+1.34–2.66 times it (median 2.34). The tightest case, at 1.34, was G-3 with SiO2 and via at 3.4 µm (36.9
+s against 27.5 s), so the bound is not a promise; the targets of at most 3 and a median of at most 2.5 were chosen from that data after
+measuring. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times the measured time. Studio
+rounds the bound up in its words (*up to about 18 s*). The extrude route keeps its rough 0.4–0.6 ms
+per tetrahedron (not measured).
 
 ## What it builds
 
