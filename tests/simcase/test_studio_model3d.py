@@ -183,7 +183,9 @@ def test_display_route_answers_the_card_and_a_posted_document(client):
 
 
 def test_display_refusals_carry_the_engines_words(client):
-    cyl = F.doc([{"name": "pin", "type": "cylinder", "axis": "z", "cx": 5, "cy": 5, "r": 1, "zmin": 0, "zmax": 1,
+    # a cylinder crossing domain.x1 (until slice 5-display the pin at cx 5 was refused with the staging words;
+    # it is drawn now, so the refusal is a contract stem both paths give)
+    cyl = F.doc([{"name": "pin", "type": "cylinder", "axis": "z", "cx": 9.5, "cy": 5, "r": 1, "zmin": 0, "zmax": 1,
                   "material": "m"}])
     with pytest.raises(GeometryError) as engine:
         exact_complex(cyl)

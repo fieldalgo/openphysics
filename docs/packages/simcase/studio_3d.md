@@ -197,14 +197,18 @@ vertex normals.
 
 - The display, section and check answers branch on the parsed model's feature types: a component
   holding a cylinder or a sphere goes through `display_shapes3d`; every other one keeps the
-  complex's answers unchanged. A cylinder or sphere no builder takes is refused in the builder's
-  words, as before.
+  complex's answers unchanged. A component with cylinders or spheres in no builder shape (stage 5,
+  slice 5) is drawn from its exact complex
+  ([general cylinders and spheres](geometry_engine3d.md#display-of-general-cylinders-and-spheres-slice-5-display)).
+  Its mesh and run go through the meshloom route, and the mesh's face ids are the display's.
 - The display answer keeps every field. Each face gains `shape` (`plane`, `cylinder`, `sphere`) and
   `segments` (n or f, 0 for a rectangle); a curved face has `axis` and `at` null; the answer gains
   `display_note`. Sections are exact: a cylinder cut by z gives its n-gon, cut by x or y two lines
   at ±√(r² − d²); a sphere cut at d < r a circle of ρ = √(r² − d²).
 - The check (`check_view_shapes`) answers the features' coverage from exact volumes (a via is
-  `full`; in C11 each sphere but the innermost is `partial`, "covered in part by" the inner ones),
+  `full`; in C11 each sphere but the innermost is `partial`, "covered in part by" the inner ones; for
+  a general component every feature, boxes and layers included, gets the boxes' rule below from its
+  exact body and the exact volume it keeps, compared as a + bπ),
   the regions with exact volumes, no selections, slice 3's estimate under `mesh`
   (route `builder`), and `run` as for boxes and layers (below): on card 2, `{"ok": true}`; a fixed
   temperature on `via.side` gives *Fixed temperature needs an outer face; via.side is inside.*
