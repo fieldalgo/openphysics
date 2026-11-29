@@ -38,7 +38,7 @@ import scipy.sparse.linalg as spla
 
 
 def _factor(rows, cols, values, shape):
-    matrix = sp.coo_matrix((np.asarray(values), (rows, cols)), shape=shape).tocsc()
+    matrix = sp.coo_array((np.asarray(values), (rows, cols)), shape=shape).tocsc()
     try:
         return splu(matrix)
     except RuntimeError as exc:
@@ -88,7 +88,7 @@ def solve_dirichlet(terms, b, dirichlet):
     ``terms`` is a CooMatrix or a sequence of them, summed. ``dirichlet`` maps a
     tuple of node indices to a scalar or a matching array, as for
     :func:`galerkin.solver.solve_dirichlet`; a node listed twice takes its last
-    value. On NumPy the terms are converted to SciPy CSR and added left to right,
+    value. On NumPy the terms are converted to SciPy CSR arrays (``csr_array``) and added left to right,
     and that function's body solves them with SuperLU's ``splu``: the same
     numbers as its ``spsolve`` with SuperLU, and an exactly singular block raises
     ValueError without a warning, so no caller changes the process-wide warning
@@ -100,9 +100,9 @@ def solve_dirichlet(terms, b, dirichlet):
     values = [v for v in dirichlet.values()]
     xp = live_namespace(b, *(t.values for t in terms), *values)
     if backend_of(xp) is Backend.NUMPY:
-        matrix = terms[0].to_scipy()
+        matrix = terms[0].to_scipy_array()
         for term in terms[1:]:
-            matrix = matrix + term.to_scipy()
+            matrix = matrix + term.to_scipy_array()
         return scipy_solve_dirichlet(matrix, b, dirichlet, factor=True)
     A = terms[0]
     for term in terms[1:]:
