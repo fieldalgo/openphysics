@@ -23,6 +23,9 @@ function signed(d,unit=''){
 
 /** The pickers' default: the two newest runs [A, B] (indices), or null with fewer than two. */
 export const defaultPair=n=>n>=2?[n-2,n-1]:null;
+/** T1: Compare pairs runs of one kind: the indices of the steady (thermal-steady3d-run-v1) records,
+ * the kind its rows read; a time-dependent run is not offered. */
+export const comparable=records=>records.map((r,i)=>r?.result==='thermal-steady3d-run-v1'?i:-1).filter(i=>i>=0);
 
 /**
  * C3-1: the values table of two run records, [label, A, B, B − A] rows: each run's own values rows

@@ -603,3 +603,15 @@ dialog::backdrop{background:#162a4b66}
 
 /* P2: the axis triad over a 3D view (model3d-view.mjs): it takes no pointer events */
 svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;overflow:visible;z-index:1}
+/* T1: a time-dependent run's slider and graphs (workspace-model3d-time.mjs) */
+.m3-time{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;font-size:12px}
+.m3-time input[type=range]{flex:1 1 160px;min-width:120px}
+.m3-time.stale{color:#8a6414;background:#fbf4e2}
+.m3-time.stale input[type=range]{filter:grayscale(1);opacity:.6}
+.m3-graph{max-width:100%;height:auto;font-size:10px}
+.m3-graph text{fill:currentColor}
+.m3-graph-axis{stroke:#888;stroke-width:1}
+.m3-graph-mark{stroke:#555;stroke-dasharray:3 3}
+.m3-graph-line{stroke-width:1.5}
+.m3-graph-line-0{stroke:#b4041f}.m3-graph-line-1{stroke:#1a5fb4}.m3-graph-line-2{stroke:#26a269}
+.m3-graph-line-3{stroke:#c64600}.m3-graph-line-4{stroke:#613583}.m3-graph-line-5{stroke:#865e3c}
