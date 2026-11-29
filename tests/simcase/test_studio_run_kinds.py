@@ -20,6 +20,12 @@ Pre-registered checks (fixed before implementation; never loosened):
 - R0-3: the kind-to-solver table is one place in code, ``studio/run_kinds.py``: it lists
   thermal.steady3d with its record, mesher and solver, and ``heat3d_runs`` and ``mesh3d_jobs`` name
   neither ``solve_thermal3d`` nor ``build_thermal3d_mesh``.
+- R0-4 (review of #490): ``heat3d_runs`` names no kind beside the table (no ``RECORD``, no
+  ``PHYSICS``; the zero-entry words are built from ``RUN_KINDS`` and stay as R0-2 has them), and a
+  physics entry whose ``type`` is not a string (5, 1.5, true, [1, "a"], {"a": 1}) is refused by
+  ``/api/model3d/check`` and ``POST /api/model3d/run`` with ``E-CONTRACT`` in the words "Studio's 3D
+  run takes a physics type written as a name in quotes; this entry's type is <the type as JSON>. It
+  takes thermal.steady3d." (the JSON cut to 40 characters and "…"), never a Python repr.
 """
 import copy
 import json
@@ -145,3 +151,22 @@ def test_r0_3_the_kind_table_is_one_place():
         code = code.split('"""', 2)[2]                       # without the module docstring
         for name in ("solve_thermal3d", "build_thermal3d_mesh"):
             assert name not in code, (module.__name__, name)
+
+
+def test_r0_4_heat3d_runs_names_no_kind_beside_the_table():
+    assert not hasattr(heat3d_runs, "RECORD") and not hasattr(heat3d_runs, "PHYSICS")
+    assert run_kinds.no_kind() == NO_PHYSICS
+
+
+@pytest.mark.parametrize("kind, shown", [(5, "5"), (1.5, "1.5"), (True, "true"), ([1, "a"], '[1, "a"]'),
+                                         ({"a": 1}, '{"a": 1}'), (["x" * 50], '["' + "x" * 38 + "…")])
+def test_r0_4_a_type_that_is_not_a_string_is_refused_in_json_words(client, kind, shown):
+    doc = card(CARDS[0])
+    doc["physics"] = {"heat": {"type": kind}}
+    words = (f"Studio's 3D run takes a physics type written as a name in quotes; this entry's type is {shown}. "
+             "It takes thermal.steady3d.")
+    answer = client.post("/api/model3d/check", json={"doc": doc})
+    print(f"R0-4 {kind!r}: {answer.json()['run']}")
+    assert answer.json()["run"] == {"ok": False, "refused": words, "code": "E-CONTRACT"}
+    reply = client.post("/api/model3d/run", json={"doc": doc})
+    assert reply.status_code == 400 and reply.json() == {"detail": words, "code": "E-CONTRACT"}
