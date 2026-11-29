@@ -104,6 +104,16 @@ separate integral of the stress on the heater cut gave −0.02973 N·mm.
 Refining the independent model to 165,750 degrees of freedom changed its
 switch-off axial force by 0.005%, moment by 0.029% and normal force by 1.13%.
 
+An independent quadratic brick mesh with 23,166 displacement degrees of
+freedom gave −0.029731 N·mm at switch-off, within 0.023% of the finest
+quadratic tetrahedra at the same 1/64 s thermal step. Integrating the positive
+and negative contributions separately gave +0.13653 and −0.16626 N·mm on the
+brick mesh. Their cancellation makes the net moment sensitive to the spatial
+distribution of opening. On an intermediate linear mesh, replacing the
+temperature field with element averages of an independent through-thickness
+temperature solution changed the moment by only 0.000035 N·mm. Using a continuous-time thermal solution on the
+brick mesh gave −0.02935 N·mm, a 1.3% change from the fixed-step calculation.
+
 A separate heater model resolves the assumed 25 µm adhesive with two quadratic
 elements through its thickness. With matched adherend meshes, the resolved
 layer changed the switch-off tip by 0.14%, axial force by 4.3% and transverse
