@@ -205,18 +205,48 @@ def test_g2_the_pinch_meshes():
     assert set(result.mesh.region_names) == {"ms", "t0", "t1", "t3", "p", "background"}
 
 
-def test_an_internal_refusal_of_the_build_is_never_pathless(monkeypatch):
-    """No pinched cell is known to lack a triangulation any more; if one did, the refusal names the
-    component, so a page can place it. Forced here by making the triangulation fail."""
-    def no_triangulation(outer, holes):
-        raise GeometryError("internal: a pinched face of the complex has no triangulation")
-    monkeypatch.setattr(engine, "_triangulate", no_triangulation)
+def test_an_internal_refusal_of_the_build_names_the_component(monkeypatch):
+    """A refusal raised without a path inside the build (``_Builder.run``) leaves with the component's
+    path, its words, its code and its class, so a page can place it. Forced here by making the
+    triangulation fail, once with GeometryError and once with a subclass of it. (Refusals of the
+    parser are not covered by this: some of them still carry no path.)"""
+    class Narrower(GeometryError):
+        pass
     from simcase import estimate_mesh3d
-    for build in (lambda d: display_complex3d(parse_geometry(d), "c"), lambda d: estimate_mesh3d(d, "c")):
-        with pytest.raises(GeometryError) as err:
-            build(H.pinch())
-        assert str(err.value) == "internal: a pinched face of the complex has no triangulation"
-        assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+    for raised in (GeometryError, Narrower):
+        def no_triangulation(outer, holes, raised=raised):
+            raise raised("internal: a pinched face of the complex has no triangulation")
+        monkeypatch.setattr(engine, "_triangulate", no_triangulation)
+        for build in (lambda d: display_complex3d(parse_geometry(d), "c"), lambda d: estimate_mesh3d(d, "c")):
+            with pytest.raises(GeometryError) as err:
+                build(H.pinch())
+            assert type(err.value) is raised
+            assert str(err.value) == "internal: a pinched face of the complex has no triangulation"
+            assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+            assert [(d.code, d.path, d.message) for d in err.value.diagnostics] == [
+                ("E-CONTRACT", "geometry.components.c", "internal: a pinched face of the complex has no triangulation")]
+
+
+@pytest.mark.parametrize("block, where, words", [
+    ({"selections": {"s": {"region": "nothing_here"}}}, "selections.s",
+     "selection 's': 'nothing_here' is not a selection, a region or a feature id"),
+    ({"selections": {"s": {"region": {"feature": "zz"}}}}, "selections.s", "selection 's': no feature 'zz'"),
+    ({"selections": {"s": {"region": {"any": ["s"]}}}}, "selections.s", "selection 's': selection 's' refers to itself"),
+    ({"selections": {"s": {"region": {"material": "unobtainium"}}}}, "selections.s",
+     "component 'c': selection 's' selects nothing"),
+    ({"boundary_tags": [{"tag": "t", "select": {"boundary": {"feature": "zz"}}}]}, "boundary_tags[0].select",
+     "boundary_tags 't': no feature 'zz'"),
+])
+def test_a_selection_refusal_of_the_build_carries_the_selections_own_path(block, where, words):
+    """Review 2, finding 4: the component path is only for a refusal that has none. A selection or a
+    boundary tag that the build cannot resolve is refused at its own place in the document, with the
+    words it had."""
+    d = H.pinch()
+    d["geometry"]["components"]["c"].update(block)
+    with pytest.raises(GeometryError) as err:
+        display_complex3d(parse_geometry(d), "c")
+    assert type(err.value) is GeometryError
+    assert (str(err.value), err.value.code, err.value.path) == (words, "E-CONTRACT", f"geometry.components.c.{where}")
 
 
 PINCH_SEEDS = range(400) if FULL else range(40)
