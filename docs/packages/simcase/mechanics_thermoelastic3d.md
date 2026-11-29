@@ -155,19 +155,20 @@ set; give one of its faces a prescribed_temperature or a convection, or join it 
 that has one." Several such bodies are named in one message. The check is
 `simcase.thermal3d.unanchored_bodies`; only this kind calls it today.
 
-**After the solve** the displacement and stress must be finite, and the largest out-of-balance
-force at a free component must be at most 1e-8 of the thermal load's nodal force scale (the
-largest 3Kα|T − T₀|V^(2/3) over the tetrahedra). The rigid-motion rule, exact and before the solve,
-is what refuses free motions; this backstop catches a solve that failed numerically. It does not
-detect a singular system on every BLAS core: with the rank rule switched off, the edge-contact
-document's singular stiffness is refused at a free residual of 0.47 of the load on OpenBLAS's
-default (SkylakeX) core, and solved to 3.5e-14 with a result returned on its Haswell and Zen cores
-(an AVX-512 Xeon, 2026-12-01). A larger residual is refused with `E-CONTRACT` at
-`physics.<name>.supports`: "The
-elastic system is singular or ill-conditioned (free residual … of the load); check the supports and
-how the parts meet." With no thermal load (T = T₀ everywhere, or α = 0 in every region) the scale is
-0, u = 0 is returned, and the free residual must be exactly 0. This is a guard against regression: its
-denominator was fixed after the validation documents' ratios (at most 3.8e-12) were seen.
+**After the solve** the largest out-of-balance force at a free component must be at most 1e-8 of
+the thermal load's nodal force scale (the largest 3Kα|T − T₀|V^(2/3) over the tetrahedra). The
+rigid-motion rule, exact and before the solve, is what refuses free motions; this backstop catches
+a solve that failed numerically. It does not detect a singular system on every BLAS core: with the
+rank rule switched off, the edge-contact document's singular stiffness is refused at a free
+residual of 0.47 of the load on OpenBLAS's default (SkylakeX) core, and solved to 3.5e-14 with a
+result returned on its Haswell and Zen cores (an AVX-512 Xeon, 2026-12-01). A larger residual is
+refused with `E-CONTRACT` at `physics.<name>`: "physics.s: the elastic system
+is too ill-conditioned to solve accurately (free residual 3.98e-07 of the load); the supports hold
+the body. A part much longer than it is thick, or very thin layers, cause this: make the part
+shorter or thicker, or its layers thicker." With no thermal load (T = T₀ everywhere, or α = 0 in
+every region) the scale is 0, u = 0 is returned, and the free residual must be exactly 0. The
+denominator was fixed after the validation documents' ratios were seen: at most 3.8e-12 for those
+documents. Slender parts come much closer to the line (Limitations).
 
 **Checking supports without a solve.** Both functions take the document and a mesh as
 `solve_thermoelastic3d` does: `build_thermal3d_mesh`'s result, or its `mesh3d_from_arrays`
@@ -287,6 +288,16 @@ The observed slope is 1.34. No pass is claimed.
   constants, no mechanical feedback to heat, and small strain only.
 - Bonded at every interface: the conformal mesh shares nodes across regions, so there is no
   sliding or debonding.
+- **Slender parts.** The free residual grows with how slender a part is, and a long, thin part
+  can be refused as ill-conditioned though its supports hold it. Measured on a two-layer
+  cantilever strip 0.2 mm wide at 0.2 mm (one element through each layer), held at one end, 1 K
+  over its stress-free temperature, the ratio is 2.2e-11 at length/thickness 200, 1.2e-10 at 400,
+  1.03e-08 at 2,400 and 4.0e-07 at 36,000 (the line is 1e-8). Near the line the outcome can differ
+  between unit spellings of one problem and between CPUs: the 240 × 0.2 × 0.1 mm strip is refused
+  at 1.03e-08, the same strip written as 2400 × 2 × 1 µm solves at 7.09e-09, and with OpenBLAS's
+  Haswell or Zen kernel the mm spelling solves at 7.22e-09 (numpy 2.5.4, scipy's SuperLU, an
+  AVX-512 Xeon, 2026-11-29). A part this slender is better modelled shorter or thicker, or as a
+  plate.
 - Heat limits it shares with the 3D heat kinds: two different fixed temperatures on faces that
   share an edge are refused ("physics.<name>.prescribed_temperature: conflicting temperatures at
   node 46 (…)"), since the shared nodes take one temperature; and every separate body needs its own

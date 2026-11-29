@@ -150,16 +150,17 @@ its temperature is not set; give one of its faces a prescribed_temperature or a 
 to a body that has one." 그런 몸체가 여럿이면 한 메시지에 함께 부릅니다. 검사는
 `simcase.thermal3d.unanchored_bodies`이며, 지금은 이 종류만 부릅니다.
 
-**풀이 뒤에는** 변위와 응력이 유한해야 하고, 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기
-(사면체들 가운데 가장 큰 3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의
-정확한 강체 운동 규칙이며, 이 안전장치는 수치적으로 실패한 풀이를 잡습니다. 모든 BLAS 코어에서 특이한 계를
-알아내지는 못합니다. 계수 규칙을 끄면 모서리로 닿은 문서의 특이한 강성은 OpenBLAS의 기본(SkylakeX) 코어에서 자유
-잔차가 하중의 0.47로 거절되고, Haswell과 Zen 코어에서는 3.5e-14까지 풀려 결과가 돌아옵니다(AVX-512 Xeon,
-2026-12-01). 잔차가 더 크면 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다: "The elastic system is singular or
-ill-conditioned (free residual … of the load); check the supports and how the parts meet." 검증 표의
-문서들은 4e-12 아래입니다. 열하중이 없으면(어디서나 T = T₀, 또는 모든 영역에서 α = 0) 크기는 0이고 u = 0을
-돌려주며, 자유 잔차는 정확히 0이어야 합니다. 이것은 회귀를 막는 장치입니다. 분모는 검증 문서들의 비(최대 3.8e-12)를
-본 뒤에 정했습니다.
+**풀이 뒤에는** 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기(사면체들 가운데 가장 큰
+3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의 정확한 강체 운동 규칙이며, 이
+안전장치는 수치적으로 실패한 풀이를 잡습니다. 모든 BLAS 코어에서 특이한 계를 알아내지는 못합니다. 계수 규칙을 끄면
+모서리로 닿은 문서의 특이한 강성은 OpenBLAS의 기본(SkylakeX) 코어에서 자유 잔차가 하중의 0.47로 거절되고,
+Haswell과 Zen 코어에서는 3.5e-14까지 풀려 결과가 돌아옵니다(AVX-512 Xeon, 2026-12-01). 잔차가 더 크면
+`physics.<name>`에서 `E-CONTRACT`로 거절합니다: "physics.s: the elastic system is too
+ill-conditioned to solve accurately (free residual 3.98e-07 of the load); the supports hold the body. A part
+much longer than it is thick, or very thin layers, cause this: make the part shorter or thicker, or its layers
+thicker." 열하중이 없으면(어디서나 T = T₀, 또는 모든 영역에서 α = 0) 크기는 0이고 u = 0을 돌려주며, 자유 잔차는
+정확히 0이어야 합니다. 분모는 검증 문서들의 비를 본 뒤에 정했습니다. 그 문서들에서는 최대 3.8e-12입니다. 가는
+부품은 이 선에 훨씬 가까이 갑니다(한계).
 
 **풀지 않고 지지 확인하기.** 두 함수는 `solve_thermoelastic3d`처럼 문서와 메시를 받습니다. 메시는
 `build_thermal3d_mesh`의 결과나 그것을 `mesh3d_from_arrays`로 다시 읽은 것입니다. 어느 함수도 아무것도 풀지
@@ -268,6 +269,13 @@ temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다.
 - 단방향 결합이며 재료는 일정하고 등방적이며 선형입니다. 온도에 따라 바뀌는 상수도, 역학에서 열로의 되먹임도
   없고, 소변형률만 다룹니다.
 - 모든 경계면이 붙어 있습니다. 정합 메시가 영역 사이 절점을 공유하므로 미끄러짐이나 떨어짐이 없습니다.
+- **가는 부품.** 자유 잔차는 부품이 가늘수록 커지며, 길고 얇은 부품은 지지가 잡고 있어도 조건이 나쁘다고 거절될 수
+  있습니다. 폭 0.2 mm의 두 층 외팔보 띠를 0.2 mm(층마다 요소 하나)로 나누고 한 끝을 잡아 응력 없는 온도보다
+  1 K 높였을 때, 비는 길이/두께 200에서 2.2e-11, 400에서 1.2e-10, 2,400에서 1.03e-08, 36,000에서 4.0e-07입니다
+  (선은 1e-8). 선 가까이에서는 한 문제를 단위만 바꿔 쓴 것끼리, 또 CPU끼리 결과가 다를 수 있습니다.
+  240 × 0.2 × 0.1 mm 띠는 1.03e-08로 거절되고, 같은 띠를 2400 × 2 × 1 µm로 쓰면 7.09e-09로 풀리며, OpenBLAS의
+  Haswell이나 Zen 커널에서는 mm로 쓴 것도 7.22e-09로 풀립니다(numpy 2.5.4, scipy의 SuperLU, AVX-512 Xeon,
+  2026-11-29). 이렇게 가는 부품은 더 짧거나 두껍게, 또는 판으로 모델링하는 편이 낫습니다.
 - 3D 열 종류들과 함께 갖는 열의 한계: 모서리를 공유하는 면에 서로 다른 고정 온도를 주면 공유 절점이 한 온도만
   가지므로 거절합니다("physics.<name>.prescribed_temperature: conflicting temperatures at node 46 (…)"). 틈을
   건너는 열이 없으므로 따로 떨어진 몸체마다 고정 온도나 대류가 있어야 합니다(위).
