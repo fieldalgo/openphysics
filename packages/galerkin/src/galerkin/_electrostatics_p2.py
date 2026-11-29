@@ -36,6 +36,10 @@ class P2Space(NamedTuple):
     moved: dict = None
     geometry: np.ndarray = None
 
+    def curved(self, moved, geometry):
+        """This space with its curved-edge midpoints and isoparametric element nodes set."""
+        return self._replace(moved=moved, geometry=geometry)
+
 
 def space(mesh):
     tri = np.asarray(mesh.triangles)
@@ -109,7 +113,7 @@ def curve(space_, mesh, curved_edges):
             raise ValueError('curved_edges="from-mesh" needs a mesh with boundary_curves (a meshine mesh '
                              "with Circle boundaries, through galerkin.from_mesher)")
     moved = curved_midpoints(mesh, space_, curved_edges)
-    return space_._replace(moved=moved, geometry=element_nodes(mesh, space_, moved))
+    return space_.curved(moved, element_nodes(mesh, space_, moved))
 
 
 def stiffness_of(mesh, space_, axisymmetric):
