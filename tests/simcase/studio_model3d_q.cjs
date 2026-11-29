@@ -55,3 +55,11 @@ test('Q3: the Names panel shows the names that select only this face first, then
  assert.ok(!page.includes('m3-names-any'));
  assert.ok(page.includes('<ul id="m3-names-own">${own.map(n=>`<li><strong><code>${esc(n)}</code></strong></li>`).join(\'\')}</ul>'));
 });
+
+test('Q4: Regions closes on Escape (focus back on its summary) and on a press outside it',()=>{
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes("regionsBox.onkeydown=e=>{if(e.key==='Escape'&&regionsBox.open){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};"));
+ assert.ok(page.includes("globalThis.document.addEventListener('pointerdown',closeRegionsOutside,true);"));
+ assert.ok(page.includes("function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box?.open&&!box.contains(e.target))closeRegions(box);}"));
+ assert.ok(page.includes('function closeRegions(box){box.open=false;regionsOpen=false;}'));
+});
