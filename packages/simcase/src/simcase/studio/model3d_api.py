@@ -3,11 +3,13 @@
 """The experimental Studio 3D view's server side: display triangles and section outlines.
 
 ``/api/model3d/display`` answers a display tessellation of a ``3d`` component, built here from
-the exact region complex of ``simcase.geometry_engine3d`` (boxes and slab layers, stage 5
-slice 1). It is not the mesh: every face of the complex is an axis-aligned polygon, split exactly
-into rectangles (pm integers) and each rectangle into two triangles, so every triangle lies on its
-face's plane, inside its polygon, and carries that face's id; each face lists its provenance
-names. ``/api/model3d/section`` answers the outline where a plane x, y or z = const cuts the faces.
+the exact region complex of ``simcase.geometry_engine3d`` (boxes, slab layers and extrudes of rect,
+trapezoid and polygon profiles). It is not the mesh: a face whose edges are all axis-aligned is
+split exactly into rectangles (pm integers) and each rectangle into two triangles; a horizontal face
+with sloped edges and a sloped side of an extrude are split into exact triangles of their own
+vertices (``simcase.face_triangles3d``). Every triangle lies on its face's plane, inside its polygon,
+and carries that face's id; each face lists its provenance names. ``/api/model3d/section`` answers
+the outline where a plane x, y or z = const cuts the faces, and the regions the plane meets.
 A component whose cylinders or spheres are in a meshloom builder shape has no exact complex: its
 answers come from ``simcase.display_shapes3d`` (the faces the mesh's provenance names select,
 drawn by a display rule of their own) in the same fields.
@@ -379,9 +381,10 @@ def _overlap(a, b) -> int:
 
 def _bodies(cx, count: int) -> tuple[list, set]:
     """Per feature, the exact volume (pm^3) of its body inside the domain, and the pairs (i, j), i < j,
-    of features whose bodies share volume: from the complex, whose every cell lies inside or outside
-    each feature's body as a whole (``simcase.cell_features3d``). For boxes and slab layers this is
-    the overlap of their boxes."""
+    of features whose bodies share volume inside the domain: from the complex, whose every cell lies
+    inside or outside each feature's body as a whole (``simcase.cell_features3d``). For boxes and slab
+    layers this is the overlap of their boxes inside the domain: two boxes that overlap only outside
+    it share nothing here, so a feature wholly outside the domain is covered by no feature."""
     volume, pairs = [0] * count, set()
     for c, inside in zip(cx.cells, cell_features3d(cx)):
         for n, i in enumerate(inside):

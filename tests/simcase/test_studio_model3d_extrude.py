@@ -19,6 +19,9 @@ wins with a void, X6 parameters, X7 20 seeded sets of slice 2's G1-P generator):
   applies: see ``test_w2_display_areas_match_the_exact_faces``.
 - Sections: every segment on its plane, and per face the cut length against the exact length of
   plane and face computed here in rationals: <= 1e-6 relative; the regions cut are the exact set.
+  (W1 and these lengths compare with the complex's own faces: consistency with the engine. The
+  references that do not use the complex are the coverage volumes, the hand-worked lengths of
+  ``test_section_lengths_of_a_trapezoid_extrude_by_hand`` and the mesh checks.)
   Among the planes: exactly on a layer interface, on an extrude's zmin and zmax, on the domain's
   lower and upper faces, along an edge and through a single corner. The regions follow one rule: a
   region is met when the closed plane meets it in a set of positive area. A plane on a face of a
@@ -216,7 +219,7 @@ def test_w2_display_areas_match_the_exact_faces(label, doc):
 
     On the seeded sets X7, W2 as registered FAILED: 3 of the 27 documents (seeds 5, 11 and 17), 8 of
     1477 faces above 1e-6, worst 1.259e-6. Cause: float32 positions in metres from the domain centre,
-    on faces about 100 times smaller than the domain; the same triangles in float64 agree to 4.6e-15.
+    on faces about 100 times smaller than the domain; the same triangles in float64 agree to 6.6e-15.
     The amended check W2' (fixed after that result and before re-measuring) holds on every document:
     (i) the tessellation: per face, the triangles on their exact pm vertices in float64 against the
     exact area, <= 1e-12 relative; (ii) the payload: per face, the float32 triangles against the exact
@@ -356,6 +359,30 @@ def test_section_outlines_lie_on_the_plane_and_have_the_exact_cut_lengths(client
     assert worst <= 1e-6, (label, worst)
 
 
+def test_section_lengths_of_a_trapezoid_extrude_by_hand(client):
+    """An independent reference for cut lengths (the table above measures against the complex's own
+    faces): X2's trapezoid (bottom 3..7 at y = 2, top 4..6 at y = 5, z 0..1), lengths worked out by hand."""
+    def lengths(axis, at):
+        view = client.post("/api/model3d/section", json={"doc": X.x2(), "component": "c", "axis": axis, "at": at}).json()
+        segments = np.frombuffer(base64.b64decode(view["segments"]), dtype="<f4").reshape(-1, 2, 3).astype(np.float64)
+        owner = np.frombuffer(base64.b64decode(view["segment_faces"]), dtype="<u4")
+        names = {f["id"]: tuple(f["names"]) for f in model3d_api.display_view(X.x2())["faces"]}
+        out = {}
+        for seg, face in zip(segments, owner.tolist()):
+            out[names[face]] = out.get(names[face], 0.0) + float(np.linalg.norm(seg[1] - seg[0])) * 1e3   # mm
+        return out
+    at_y = lengths("y", 3.5)                         # the width at y = 3.5: 4 - 2 (1.5 / 3) = 3 mm
+    assert at_y[("pad.top",)] == pytest.approx(3.0, rel=1e-6)
+    assert at_y[("pad.left",)] == pytest.approx(1.0, rel=1e-6) and at_y[("pad.right",)] == pytest.approx(1.0, rel=1e-6)
+    at_x = lengths("x", 6.5)                         # the right side is at x = 6.5 when y = 3.5: the chord is 1.5 mm
+    assert at_x[("pad.top",)] == pytest.approx(1.5, rel=1e-6)
+    assert at_x[("pad.right",)] == pytest.approx(1.0, rel=1e-6) and at_x[("pad.y0",)] == pytest.approx(1.0, rel=1e-6)
+    at_z = lengths("z", 0.5)                         # each sloped side is sqrt(1 + 9) mm long; the bases 4 and 2
+    assert at_z[("pad.left",)] == pytest.approx(math.sqrt(10), rel=1e-6)
+    assert at_z[("pad.right",)] == pytest.approx(math.sqrt(10), rel=1e-6)
+    assert (at_z[("pad.y0",)], at_z[("pad.y1",)]) == (pytest.approx(4.0, rel=1e-6), pytest.approx(2.0, rel=1e-6))
+
+
 # ---- coverage ------------------------------------------------------------------------------------
 
 def check(client, doc):
@@ -406,6 +433,28 @@ def test_an_extrude_outside_the_domain_or_fully_covered_adds_no_region(client):
     # an extrude partly outside the domain: only the part inside counts (the triangle clipped at z 2.5)
     view = check(client, X.doc([X.extrude("tall", X.TRIANGLE, (2, 4))]))
     assert (view["features"][0]["volume"], view["features"][0]["coverage"]) == (7.5, "full")
+
+
+def test_a_feature_wholly_outside_the_domain_is_covered_by_nothing(client):
+    """A change of this slice (found by the review): the check used to list a later feature whose box
+    overlapped an earlier one anywhere, also outside the domain. ``volume``, ``owned`` and ``coverage``
+    are all about the part inside the domain, and nothing inside the model takes volume from a body
+    that has none there, so ``covered_by`` is empty for a feature wholly outside. Before: [1]."""
+    def box(name, x, z=(0, 1), material="m"):
+        return {"name": name, "type": "box", "xmin": x[0], "xmax": x[1], "ymin": 2, "ymax": 4, "zmin": z[0], "zmax": z[1],
+                "material": material}
+    view = check(client, X.doc([box("a", (11, 14)), box("b", (8, 13), material="m2")]))
+    a, b = view["features"]
+    assert (a["coverage"], a["covered_by"], a["text"], a["volume"]) == ("outside", [], "outside the domain; adds no region", 0.0)
+    assert (b["coverage"], b["covered_by"], b["volume"]) == ("full", [], 4.0)
+    above = {"name": "upper", "type": "layers", "z0": 3, "layers": [{"name": "l", "thickness": 1, "material": "ml"}]}
+    view = check(client, X.doc([above, box("b", (2, 5), z=(2, 3.5), material="m2")]))
+    top, b = view["features"]
+    assert (top["coverage"], top["covered_by"], top["text"]) == ("outside", [], "outside the domain; adds no region")
+    assert (b["coverage"], b["volume"]) == ("full", 3.0)
+    # partly outside: the overlap inside the domain still counts
+    view = check(client, X.doc([box("a", (8, 14)), box("b", (9, 16), material="m2")]))
+    assert (view["features"][0]["coverage"], view["features"][0]["covered_by"]) == ("partial", [1])
 
 
 def test_parameters_of_an_extrude_are_listed_with_the_fields_that_use_them(client):
