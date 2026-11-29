@@ -393,8 +393,11 @@ answer, in the engine's words ([builder shapes](geometry_engine3d.md#cylinders-a
 A cylinder row reads *r 0.3 m · z 0–1 m*, a sphere row *r 0.3 m*. A centre or radius against the
 domain is a combination: only the server checks it, and its refusal is not a range sentence. A
 cylinder across a domain side, or touching one along a line, reads Studio's suggestion, computed from
-the side and r: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m
-forms. Or r < 0.2 m: r = 0.19 m forms.* The bounds are strict (the engine refuses a cylinder that touches
+the side and r: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m
+leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element
+size (0.1 m) to the side; r = 0.19 m forms.*, with a button per named value (**Use cx = 0.6 m**, **Use cx =
+0.69 m**, …) that sets the field (one Undo step). The first value of each field leaves one mesh element
+size between the cylinder and the side, where there is room. The bounds are strict (the engine refuses a cylinder that touches
 a side), inside only (beyond a domain side the cylinder would leave the model), and a value is named
 only after the server's check has formed and estimated the mesh with it (a two-significant-digit value
 one step inside the bound, up to three steps). The engine's sentence (*cylinder 'via' crosses the side

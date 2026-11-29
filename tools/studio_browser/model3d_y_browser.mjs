@@ -22,6 +22,11 @@
 //      Messages." with no step list: 1/1.
 //  Y2c #m3-mesh and #m3-run keep their boxes in page coordinates (within 1 px) from the refusal to after "Use M µm" and the
 //      check, at 1440 × 900 and 390 × 844: 2/2.
+//  Y3  card 2, cx 0.8 (across x = 1 m): once the server has confirmed them, the refusal reads "… Keep cx <
+//      0.7 m (cx + r < 1 m): cx = 0.6 m leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or
+//      r < 0.2 m: r = 0.1 m leaves …; r = 0.19 m forms." with exactly the buttons Use cx = 0.6 m, Use cx =
+//      0.69 m, Use r = 0.1 m, Use r = 0.19 m; Use cx = 0.6 m sets the field to 0.6, the refusal clears and
+//      Mesh is enabled; each offered value POSTed to /check is ok with a mesh estimate: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -219,6 +224,35 @@ try {
     record('Y2b', rowsB.every(Boolean), {passed: rowsB.filter(Boolean).length, of: 1, header});
     const rowsC = [same(before1440, after1440), same(before390, after390)];
     record('Y2c', rowsC.every(Boolean) && !p2.seen.pageErrors.length, {passed: rowsC.filter(Boolean).length, of: 2, before1440, after1440, before390, after390});
+  }
+  if (want('Y3')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="via-slab-3d"]');
+    await page.click('[data-model3d-card="via-slab-3d"]'); await checked(page);
+    await page.click('[data-m3-node="feature:0"]');
+    const sel = '[data-m3-field="features[0].cx"]';
+    await page.fill(sel, '0.8'); await page.press(sel, 'Enter');
+    await page.waitForSelector('[data-m3-refusal]', {timeout: 30000});
+    // the four confirmations (cx gap, cx step, r gap, r step) arrive after the refusal
+    await page.waitForFunction(() => document.querySelectorAll('[data-m3-refusal] [data-m3-advice-use]').length >= 4, null, {timeout: 30000}).catch(() => {});
+    const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-refusal] > p')?.textContent || '',
+      buttons: [...document.querySelectorAll('[data-m3-refusal] [data-m3-advice-use]')].map(b => b.textContent)}));
+    const offered = shown.buttons.map(t => { const m = /^Use (c[xy]|r) = (−?[\d.]+) m$/.exec(t); return m ? [m[1], Number(m[2].replace('−', '-'))] : null; });
+    const fed = [];
+    for (const o of offered) { if (!o) { fed.push(null); continue; }
+      const doc = structuredClone(CARD2); doc.geometry.components.c.features[0].cx = 0.8; doc.geometry.components.c.features[0][o[0]] = o[1];
+      const a = await serverCheck(page, doc); fed.push(a.ok === true && a.mesh?.ok === true && typeof a.mesh.estimate?.tetrahedra === 'number'); }
+    await page.click('[data-m3-refusal] [data-m3-advice-use="cx:0.6"]').catch(() => {}); await checked(page); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({cx: document.querySelector('[data-m3-field="features[0].cx"]')?.value ?? null,
+      refusal: !!document.querySelector('[data-m3-refusal]'), mesh: document.getElementById('m3-mesh')?.disabled === false}));
+    const rows = [
+      JSON.stringify(shown.buttons) === JSON.stringify(['Use cx = 0.6 m', 'Use cx = 0.69 m', 'Use r = 0.1 m', 'Use r = 0.19 m'])
+        && shown.text === 'Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element size (0.1 m) to the side; r = 0.19 m forms.',
+      after.cx === '0.6' && !after.refusal && after.mesh,
+      fed.length === 4 && fed.every(Boolean),
+    ];
+    record('Y3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, shown, fed, after});
+    await ctx.close();
   }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');

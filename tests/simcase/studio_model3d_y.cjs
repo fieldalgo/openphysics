@@ -30,3 +30,26 @@ test('Y2: one mesh-time formatter, worded as an upper bound, for Messages, Mesh 
  assert.equal(M.meshingLabel({expected_s:44.9}),'Meshing (expected up to about 45 s)');
  assert.equal(M.MESH_REFUSED_STATUS,'Mesh is not available: see Messages.');
 });
+
+test('Y3: a gap value one element size inside the bound per field, worded and offered as Use buttons once confirmed',()=>{
+ const off=side=>({ok:false,code:'E-3D-COMBINATION',path:'geometry.components.c.features[0]',feature_index:0,
+  refused:`cylinder 'via' crosses the side domain.${side} between z = 0 and 1 m; a cylinder must lie inside or outside every side it spans`});
+ const at=(k,v)=>{const d=card2();d.geometry.components.c.features[0][k]=v;return d;};
+ const a=M.crossingAdvice(off('x1'),at('cx',0.8));
+ assert.deepEqual(a.gaps,[{field:'cx',value:0.6},{field:'r',value:0.1}]);
+ assert.equal(a.size,'0.1 m');
+ assert.equal(M.adviceText(a,{cx:0.69,r:0.19},{cx:0.6,r:0.1}),
+  'Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element size (0.1 m) to the side; r = 0.19 m forms.');
+ // only the X1 value confirmed: X1's words; only the gap: its words alone
+ assert.equal(M.adviceText(a,{cx:0.69},{}),'Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m forms. Or r < 0.2 m.');
+ assert.equal(M.adviceText(a,{},{cx:0.6}),'Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves one element size (0.1 m) to the side. Or r < 0.2 m.');
+ assert.deepEqual(M.adviceOffers(a,{cx:0.69,r:0.19},{cx:0.6,r:0.1}).map(o=>[o.field,o.value,o.label]),
+  [['cx',0.6,'Use cx = 0.6 m'],['cx',0.69,'Use cx = 0.69 m'],['r',0.1,'Use r = 0.1 m'],['r',0.19,'Use r = 0.19 m']]);
+ assert.deepEqual(M.adviceOffers(a,{},{}),[],'nothing confirmed: no buttons');
+ // the other sides: the gap moves inward from each bound
+ assert.deepEqual(M.crossingAdvice(off('x0'),at('cx',-0.8)).gaps,[{field:'cx',value:-0.6},{field:'r',value:0.1}]);
+ assert.deepEqual(M.crossingAdvice(off('y1'),at('cy',0.8)).gaps,[{field:'cy',value:0.6},{field:'r',value:0.1}]);
+ assert.deepEqual(M.crossingAdvice(off('y0'),at('cy',-0.8)).gaps,[{field:'cy',value:-0.6},{field:'r',value:0.1}]);
+ // no room for a gap in r (room 0.05 m < one element size): no r gap
+ assert.deepEqual(M.crossingAdvice(off('x1'),at('cx',0.95)).gaps,[{field:'cx',value:0.6}]);
+});
