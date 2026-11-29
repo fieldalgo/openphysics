@@ -79,7 +79,7 @@ Escape는 한 단계를 닫고 초점을 돌려주며, Tab은 메뉴를 모두 �
 | 종류 | 담는 것 | 이름 | 만드는 명령 |
 |---|---|---|---|
 | 프로젝트 파일 | 탭의 모든 모델을 각각 세션 파일로 한 파일에(버전 1, [3D 모델](#3d-모델실험적)이 있으면 버전 2, [프로젝트 파일](#프로젝트-파일)). | Save As에서 고른 이름, 이름 없는 프로젝트에는 `untitled-project.json` 제안 | **File › Save**, **Save As…** |
-| 세션 파일 | 한 모델의 입력과 완료한 실행, 실행 이름과 고정, 비교(광학, 버전 9, [열린 경계](#광학-작업-공간의-열린-경계)가 있으면 10), 정상 열과 Joule 가열의 입력, 또는 실행과 히터 없는 결과를 포함한 다중물리 모델(버전 8). | `<model>-session-YYYY-MM-DD-HHMM.json`, 또는 고른 이름 | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
+| 세션 파일 | 한 모델의 입력과 완료한 실행, 실행 이름과 고정, 비교(광학: 버전 7, 9–14, 16 가운데 담은 내용을 담는 가장 낮은 버전, 예를 들어 [열린 경계](#광학-작업-공간의-열린-경계)가 있으면 10, 실행이 6개를 넘으면 13, 필드가 단정밀도이면 [14](#광학-세션-파일버전-14), 실행 시각이 있으면 [16](#광학-세션-파일버전-16)), 정상 열과 Joule 가열의 입력, 또는 실행과 히터 없는 결과를 포함한 다중물리 모델(버전 8, 실행이 6개를 넘으면 [15](#다중물리-모델의-세션-파일버전-15), 압축 맵이 있으면 [17](#다중물리-모델의-세션-파일버전-17)). File › Open은 광학 버전 6도 읽습니다. | `<model>-session-YYYY-MM-DD-HHMM.json`, 또는 고른 이름 | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | 모델 파일 | 모델 입력만: 실행도 계산 결과도 없음(광학, 정상 열, Joule 가열 입력, 버전 7 또는 8, 열린 경계가 있으면 9, 또는 다중물리 문서). | 모델 이름. 예: `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | 브라우저 초안 | 광학 입력, 이 브라우저에만(파일 아님). | — | **File › Browser copy › Save browser draft** |
 | 브라우저 복구 | 완료한 실행이 있는 최근 세션, 이 브라우저에만(파일 아님). | — | 자동([노트북 자동 복구](#노트북-자동-복구)) |
@@ -234,7 +234,7 @@ File › Save하면 저장한 모든 모델의 브라우저 복구 기록이, �
 
 (여기서는 여러 줄로 보였지만 파일에는 줄바꿈이 없습니다.) `name`은 프로젝트 이름(1–80자, 파일 이름 아님)입니다.
 `savedAt`과 `studio`는 표시용입니다. `active`는 열 때 보일 모델의 id입니다. 모델마다 `id`(`m`과 숫자 1–3개, 저장해도
-유지), `kind`(`workspace`: 세션 reader가 읽는 버전 6, 7, 9, 10(열린 경계)의 광학 세션, `multiphysics`: 버전 8 세션, 이 Studio는
+유지), `kind`(`workspace`: 세션 reader가 읽는 버전 6, 7, 9–14, 16의 광학 세션, `multiphysics`: 버전 8, 15, 17 세션, 이 Studio는
 탭에 하나, 버전 1 파일에는 7개까지), 표시용 `title`과 `card`(`optical`, `heat`, `joule`, `heated-waveguide`
 또는 `null`), 그리고 바뀌지 않은 `session`이 있습니다. 그 세션을 writer로 따로 쓰면 Studio가 쓰는 세션 파일과
 바이트까지 같습니다(버전 7은 `JSON.stringify`, 버전 8과 9는 음의 0을 `-0.0`으로 유지). `bytes`와 `digest`는 그
@@ -1943,7 +1943,7 @@ C2부터 페이지가 [닫힌 창 탐색](#닫힌-창-탐색-문서optical-shape
   `group_index`는 목록 그대로입니다. slice P2가 쓴 실행에는 이 키들이 없습니다. Studio는 그 실행의 TE
   비율과 유효 면적을 저장된 장으로, `open_boundary.physical_bounds`가 주는 창에서 계산하고, 실행은
   그대로 저장합니다.
-- [프로젝트 파일](#프로젝트-파일)은 이런 세션을 작업 공간 항목으로 담습니다: 그 reader는 버전 6, 7, 9, 10의 광학 세션을 받습니다.
+- [프로젝트 파일](#프로젝트-파일)은 이런 세션을 작업 공간 항목으로 담습니다: 그 reader는 버전 6, 7, 9, 10의 광학 세션을 받습니다(지금은 6, 7, 9–14, 16).
 - 버전 9 세션은 버전 9 입력을 담지 않습니다. Studio 4b58fb7은 버전 10 파일을 *This session file is version
   10, newer than this Studio reads (versions 6–9). Open it in a newer Studio.*로 거부합니다. 다중물리
   세션은 버전 8 그대로입니다.

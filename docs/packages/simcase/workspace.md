@@ -88,7 +88,7 @@ What each kind of file holds:
 | Kind | Holds | Named | Made by |
 |---|---|---|---|
 | Project file | Every model of the tab, each as its session file, in one file (version 1, or version 2 with a [3D model](#3d-models-experimental); [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
-| Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical, version 9, or 10 with an [open boundary](#open-boundary-in-the-optical-workspace)); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8). | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
+| Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical: the lowest of versions 7 and 9 to 14 and 16 that holds what it has, for example 10 with an [open boundary](#open-boundary-in-the-optical-workspace), 13 with more than six runs, [14](#optical-session-files-version-14) with fields at single precision, [16](#optical-session-files-version-16) with run times); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8, [15](#session-files-of-multiphysics-models-version-15) with more than six runs, [17](#session-files-of-multiphysics-models-version-17) with compact maps). File › Open also reads optical version 6. | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | Model file | The model's inputs only: no runs and no computed results (optical, steady heat and Joule heating inputs, version 7 or 8, or 9 with an open boundary; or a multiphysics document). | After the model, for example `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
 | Browser recovery | The newest sessions with completed runs, in this browser only (not a file). | — | Automatic ([notebook recovery](#automatic-notebook-recovery)) |
@@ -277,8 +277,8 @@ project file.
 (shown on several lines here; the file has none). `name` is the project's name (1 to 80 characters,
 not the file name). `savedAt` and `studio` are for display only. `active` is the id of the model shown
 on open. Each model has an `id` (`m` and 1 to 3 digits, kept across saves), a `kind` (`workspace`:
-an optical session of version 6, 7, 9 or 10 (an open boundary), the versions the session reader reads; `multiphysics`: a
-session of version 8, one per tab in this Studio, up to 7 in a version 1 file), a `title` and a
+an optical session of version 6, 7, 9 to 14 or 16, the versions the session reader reads; `multiphysics`: a
+session of version 8, 15 or 17, one per tab in this Studio, up to 7 in a version 1 file), a `title` and a
 `card` (`optical`, `heat`, `joule`, `heated-waveguide` or `null`) for display, and its `session`,
 unchanged: written alone by its writer it is byte for byte the session file Studio writes (version 7
 through `JSON.stringify`, versions 8 and 9 with negative zero kept as `-0.0`). `bytes` and `digest`
@@ -2463,7 +2463,7 @@ leakage out of the window.
   stored field over the window that its `open_boundary.physical_bounds` gives, and saves the
   run as it was.
 - A [project file](#project-files) holds such a session as its workspace entry: its reader takes
-  optical sessions of version 6, 7, 9 and 10.
+  optical sessions of version 6, 7, 9 and 10 (today 6, 7, 9 to 14 and 16).
 - A version 9 session does not hold inputs of version 9. Studio 4b58fb7 refuses a version 10
   file with *This session file is version 10, newer than this Studio reads (versions 6–9). Open
   it in a newer Studio.* Multiphysics sessions stay version 8.
