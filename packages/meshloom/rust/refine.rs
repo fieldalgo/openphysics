@@ -159,6 +159,18 @@ const MAX_RETRIES: u8 = 3;
 /// and no vertex is within PROJECT_GAP alpha h of that point.
 const LARGE_EDGE: f64 = 1.5;
 const PROJECT_GAP: f64 = 0.5;
+/// A facet point within SAME_POINT times its subfacet's circumradius R of a vertex of the
+/// subfacet holding it is that vertex (split_facet_toward leaves the subfacet, counted in
+/// exempt_subfacets, as for an exact match). 2^-40 = 9.1e-13:
+/// - above the circumcentre's rounding: a few ulps of the coordinates |x| and of R; fuzz
+///   seed 4 gave 3.7e-15 R (|x| = 82 R), 250 times below. Where the coordinates' ulps
+///   exceed 2^-40 R (R < 2.4e-4 |x|) it catches no more than the exact comparison did.
+/// - below any point refinement means to place: the new edge would be 1.1e12 times shorter
+///   than R, so the subfacets on it have radius-edge ratios near 1e12 and splitting them
+///   only repeats the case at a smaller scale; and 2^-40 R is far below the smallest input
+///   feature (3e-8 of the diagonal at the geometry engine's tolerance) for R up to the
+///   domain's size.
+const SAME_POINT: f64 = 1.0 / (1u64 << 40) as f64;
 /// Lawson flips after one insertion, at most (they end on their own; this is a guard).
 const LAWSON_CAP: u32 = 10_000;
 /// Pieces of a chain on each side of a segment point's bisected position that insert checks
@@ -2971,9 +2983,16 @@ impl State<'_> {
                 return Ok(());
             }
         }
-        if cur.iter().any(|&v| self.xyz[v as usize] == self.xyz[p as usize]) {
-            // the circumcentre is (in doubles) a vertex already: an earlier split at the same
-            // point could not remove f
+        let pp = self.xyz[p as usize];
+        let rc = dot(&sub3(&o, &x[0]), &sub3(&o, &x[0])).sqrt();
+        let same = |v: &u32| { let d = sub3(&self.xyz[*v as usize], &pp); dot(&d, &d).sqrt() <= rc * SAME_POINT };
+        if cur.iter().any(same) {
+            // the circumcentre is a vertex already, up to its rounding (SAME_POINT): an earlier
+            // split at the same point could not remove f. Another subfacet on the same circle
+            // computes that point a few ulps away; inserting it there left an edge of 1e-19 next
+            // to the vertex, and splitting the skinny subfacets on that edge ran until three
+            // points met in doubles (fuzz seed 4). f stays as it is, counted; an insertion that
+            // later changes its neighbourhood queues the new subfacets again
             self.drop_point(p);
             self.stats.exempt_faces += 1;
             return Ok(());
