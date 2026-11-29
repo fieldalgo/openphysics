@@ -370,7 +370,7 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
         raw.conductor_nodes, {name: to_public(q) for name, q in raw.charge.items()}, to_public(raw.total))
 
 
-def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential):
+def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None):
     """The electrostatic solve in the kernel convention, exp(+i omega t): the body of
     solve_electrostatics before the galerkin step.
 
@@ -379,6 +379,11 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     residual, conductor node ids, conductor charges, total free charge) are too.
     Only the public functions of this module call it, under the public names, so its
     messages use them.
+
+    ``shared``: a dict kept by one caller across solves on the same mesh and
+    permittivity (capacitance_matrix's columns). On NumPy the assembled stiffness
+    and the SuperLU factor of its free block are made once and reused, which
+    gives the numbers of separate solves; with JAX or PyTorch it is unused.
     """
     p, t, area, boundary, count, labels = triangle_geometry(mesh)
     n = len(p)
@@ -418,15 +423,27 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
         offsets = xp.stack([lift(xp, o, xp.float64) for o in offsets])
     else:
         offsets = lift(xp, np.array(offsets, dtype=float))
-    stiffness, K_numbers = _stiffness(mesh, eps_r, xp)
+    numpy_shared = shared is not None and backend_of(xp) is Backend.NUMPY
+    if numpy_shared:
+        if "stiffness" not in shared:
+            shared["stiffness"] = _stiffness(mesh, eps_r, xp)
+        # On NumPy K_numbers is stiffness.to_scipy(), the matrix that
+        # core_solve.solve_dirichlet and stiffness.matvec would build anew.
+        stiffness, K_numbers = shared["stiffness"]
+    else:
+        stiffness, K_numbers = _stiffness(mesh, eps_r, xp)
     bc = {(node,): value-offsets[labels[node]]
           for node, value in (prescribed | gauges).items()}
     try:
-        increment = core_solve.solve_dirichlet(stiffness, lift(xp, load), bc)
+        if numpy_shared:
+            increment = core_solve.scipy_solve_dirichlet(K_numbers, lift(xp, load), bc, factor=True,
+                                                         cache=shared.setdefault("factors", {}))
+        else:
+            increment = core_solve.solve_dirichlet(stiffness, lift(xp, load), bc)
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned electrostatic system") from exc
     potential = increment+offsets[labels]
-    residual = stiffness.matvec(increment)-lift(xp, load)
+    residual = (K_numbers@increment if numpy_shared else stiffness.matvec(increment))-lift(xp, load)
     fixed = np.array(sorted(prescribed), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)  # Includes gauges: no hidden charge.
     increment_numbers, residual_numbers = to_numpy(increment), to_numpy(residual)
@@ -487,13 +504,15 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground):
         raise ValueError("capacitance_matrix needs ground node ids")
     names = list(conductors)
     results = []
+    # One stiffness and one factor of its free block serve every column's solve (NumPy).
+    shared = {}
     for excited in names:
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, permittivity=permittivity, conductors=spec, ground=ground, charge_density=0.0,
-                              reference_potential=None))
+                              reference_potential=None, shared=shared))
     eps_r = _relative_permittivity(mesh, permittivity)
     xp = live_namespace(eps_r)
-    stiffness, K_numbers = _stiffness(mesh, eps_r, xp)
+    stiffness, K_numbers = _stiffness(mesh, eps_r, xp)  # The energy route's own assembly.
     potentials = xp.stack([lift(xp, r.potential) for r in results], axis=1)
     if backend_of(xp) is Backend.NUMPY:
         products = K_numbers@potentials
