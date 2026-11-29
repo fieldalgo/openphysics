@@ -385,6 +385,7 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 | 원판 안에 완전히 든 프리즘(아직 받지 않음) | `box '<b>' lies inside cylinder '<a>''s disk; a prism inside a cylinder is not taken yet` |
 | 한 영역의 두 프리즘 이음매에 걸친 원판이나 구(아직 받지 않음) | `cylinder '<a>' lies across the joint of '<b>' and '<c>', which share the region '<r>'; a cylinder across two prisms of one region is not taken yet`(구도 같음) |
 | 일반 원통이나 구 곁의 사다리꼴·다각형 압출 | `extrude '<name>' has a <trapezoid\|polygon> profile; beside a cylinder or sphere that meshloom's builder shapes do not cover, a 3d component takes only boxes, slab layers and rect extrudes` |
+| 일반 원통이나 구 곁의 발자국 묶음(`layers` 피처에서) | `layers '<name>' has footprint layers; beside a cylinder or sphere that meshloom's builder shapes do not cover, a 3d component takes only boxes, slab layers and rect extrudes` |
 
 다른 피처와 함께 쓴 발자국 층은 계속 거부합니다(슬라이스 5b). H1 반올림 검사는 원통의 끝을 포함합니다. 허용
 오차 아래의 틈은 나중 피처를 대며 계약의 `E-CONTRACT` 문장으로 거부합니다. 틈은 원과 옆면, 두 원, 고리 높이,
@@ -710,6 +711,8 @@ pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를
 - 일반 원통이나 구 곁에서는 사각형 압출만 받고, 사다리꼴·다각형 압출은 이름을 밝혀 거부합니다(곡면 곁의
   기울어진 옆면은 뒤 슬라이스). 곡면과 함께인 사각형 압출은 손으로 만든 사례로만 검사합니다. G1c 생성기에는
   압출이 없습니다.
+- 일반 원통이나 구 곁의 발자국 층은 이름을 밝혀 거부합니다(슬라이스 5b의 묶음은 상자, 판 층, 압출 곁에서만
+  검사함).
 - 한 프로파일의 꼭짓점이 다른 프로파일의 기울어진 변 위에 놓이면(T자 접합) 구성에서는 정확하지만 double에서는
   아닙니다. meshloom이 그런 집합을 `RoundingError`로 거부할 수 있으며, 관련 패싯의 출처와 함께 다시
   알립니다([검증](#검증)의 검사 F). main f3af49fd(2026-11-29)에서는 퍼즈 집합 60개 가운데 그런 것이 없으며, 모두
