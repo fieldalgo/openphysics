@@ -488,8 +488,16 @@ stage 5", not frozen). Every test is exact, on the pm integers, before any round
   is conservative.
 - Two spheres: strictly disjoint or strictly nested.
 - A sphere that contains a prism: refused.
-- Footprint `layers` together with other features: refused. Alone, they keep the
-  extrude route.
+- Footprint `layers` beside other features (the slice 5b rule): a footprint layer is a
+  later-wins stack of vertical prisms over the layer's exact z range, at the `layers`
+  feature's place in list order: one prism over the domain's x–y extent for the footprint's
+  background, then one per footprint feature in the footprint's own order, each with the
+  layer's `map` entry (or the footprint's own material; null is void). Later-wins over the
+  stack is the footprint's own 2D later-wins arrangement, so the slab is the extruder's
+  region × layer table; provenance follows the footprint names above. The footprint takes
+  rect, trapezoid and polygon features with `finalize: "later_wins"`; a curved feature
+  (circle, path), a segment and `finalize: "imprint"` are refused by name. Alone, footprint
+  layers keep the extrude route.
 - A `mesh.controls` `circle_segments` entry on a 3D surface: refused.
 - Two distinct defining values of one axis that round to the same metre double
   (rule H1): refused, naming both.
@@ -510,7 +518,9 @@ are fixed:
 | a sphere meeting a face | `sphere {a!r} touches or crosses {b}.{part}; a sphere lies strictly inside one region` |
 | two spheres meeting | `spheres {a!r} and {b!r} touch or cross; they must be disjoint or strictly nested` |
 | a sphere containing a prism | `sphere {a!r} contains {b!r}; stage 5 takes spheres inside one region only` |
-| footprint layers with other features | `layers {a!r} has footprint layers; with other features a 3d component takes slab layers only` |
+| a footprint feature other than rect, trapezoid or polygon beside other features | `layers {a!r}: footprint {fp!r} has {type} {f!r}; beside other features a footprint layer takes rect, trapezoid and polygon features only` |
+| a footprint segment beside other features | `layers {a!r}: footprint {fp!r} has segment {f!r}; beside other features a footprint layer takes no segments yet` |
+| a footprint with `finalize: "imprint"` beside other features | `layers {a!r}: footprint {fp!r} uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only` |
 | `circle_segments` on a 3D surface | `mesh.controls: circle_segments on {sel!r} is not taken for 3d surfaces yet; use size` |
 | two values rounding together | `{a}.{part} and {b}.{part} round to the same coordinate {x} m` |
 
