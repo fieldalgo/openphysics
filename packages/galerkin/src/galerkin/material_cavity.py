@@ -96,6 +96,8 @@ _DEGENERATE = 1e-8
 # Stop rule of the nonlinear iteration; roundoff floors near 1e-13 with large wall terms.
 _ITERATION_RESIDUAL = 1e-10
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
+_PIVOT_IMAG_LIMIT = 1e-14           # the returned phase convention: |Im| <= 1e-14 Re at the pivot
+_PIVOT_TIE = 1e-12                  # magnitudes this close to the largest are tied candidates
 
 
 def _public_material(value, name):
@@ -512,6 +514,36 @@ def _residual_inverse_iteration(eigenvalue, vector, stiffness, mass, wall_mass, 
 
 
 
+def _returned_pivot_phase(coefficients):
+    """Per-mode unit factors that make the returned array's own largest coefficient real and positive.
+
+    The solver fixes the phase on the unscaled free-edge vector; the division by sqrt(L) then
+    re-rounds magnitudes, and on symmetric meshes (4- or 8-fold exact ties among edges of
+    opposite sign) another tied entry can become the argmax. A column that already meets the
+    convention (real part > 0, |imag| <= 1e-14 real) gets exactly 1, so its bits are unchanged.
+    Otherwise the entries within _PIVOT_TIE of the largest magnitude are tried in index order,
+    and the first whose rotation keeps it the argmax of the rotated column is used.
+    """
+    phase = np.ones(coefficients.shape[1], dtype=complex)
+    for j in range(coefficients.shape[1]):
+        column = coefficients[:, j]
+        magnitude = np.abs(column)
+        pivot = column[np.argmax(magnitude)]
+        if pivot.real > 0 and abs(pivot.imag) <= _PIVOT_IMAG_LIMIT * pivot.real:
+            continue
+        for index in np.flatnonzero(magnitude >= (1 - _PIVOT_TIE) * magnitude.max()):
+            factor = abs(column[index]) / column[index]
+            rotated = column * factor
+            if np.argmax(np.abs(rotated)) == index:
+                phase[j] = factor
+                break
+        else:
+            raise RuntimeError("cavity eigenvector has no largest coefficient that can be made real "
+                               "and positive")
+    return phase
+
+
+
 def _kernel_regions(regions):
     """The public regions as the bodies take them: ``_KernelRegion`` with ``bounds_m`` and the
     constants through ``to_kernel``."""
@@ -869,6 +901,9 @@ def _solve_material_cavity_numpy(space, eps, mu, pec, walls, conductivity, lossy
                                                             frequencies.imag)))
     coefficients /= np.sqrt(length_scale)
     electric *= field_scale
+    phase = _returned_pivot_phase(coefficients)
+    coefficients *= phase[None, :]
+    electric *= phase[:, None, None]
     if not all(np.isfinite(array).all() for array in (eigenvalues, frequencies, coefficients,
                                                       electric)):
         raise RuntimeError("cavity SI output exceeds the supported floating-point range")

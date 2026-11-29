@@ -109,7 +109,11 @@ their imaginary parts are then set to zero.
 
 Each mode is normalized with the Hermitian **vacuum** edge mass `M0` on the returned
 SI mesh, `q^H M0 q = 1`, and its largest-magnitude coefficient is made real and
-positive. This is an arbitrary mathematical normalization: not volts, V/m, energy
+positive (`|Im| <= 1e-14 Re`) in the returned array. On symmetric meshes several edges can tie in
+magnitude, and the SI scaling can re-round a one-ulp lead. The convention is therefore checked
+on the returned coefficients. A mode that breaks it is rotated by the phase of a tied entry
+(within `1e-12` of the largest) that stays the largest after the rotation. Modes that already
+meet it are unchanged bit for bit. This is an arbitrary mathematical normalization: not volts, V/m, energy
 or power. Distinct resonances are biorthogonal in the unconjugated bilinear form
 `q_i^T M(eps_r) q_j = 0`, not orthogonal in `M0`.
 
