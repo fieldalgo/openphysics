@@ -48,7 +48,7 @@ test('X3: the other 3D card opens a question naming the held model, what is lost
  assert.equal(M.NOT_SAVED_NOT_REPLACED,'Not replaced: the project file was not saved.');
 });
 
-test('X4: the estimate refusal offers a Use button per size, the smallest first',()=>{
+test('X4: the estimate refusal offers a Use button per size, the under-a-minute size first',()=>{
  const OFF={ok:false,code:'E-MESH-ESTIMATE',tetrahedra:19215000,limit:600000,suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,
   suggested_minute:13.4,minute_tetrahedra:74210,minute_seconds:44.53};
  assert.deepEqual(M.meshSizeOffers(OFF,'um'),[{size:13.4,label:'Use 13.4 µm'},{size:6.36,label:'Use 6.36 µm'}]);   // Q9: the under-a-minute size first
