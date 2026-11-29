@@ -608,7 +608,8 @@ Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's mess
   beside other features a footprint layer takes no segments yet`; with `finalize: "imprint"`:
   `… uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only`;
 - two values that round to one double: `<a>.<part> and <b>.<part> round to the same
-  coordinate <x> m`;
+  coordinate <x> m`, each value named by a part whose own value it is (a side of constant x for an
+  x value; a vertex where sloped edges cross, by the edges that meet there), at the later feature;
 - `circle_segment_count` in `mesh.controls`: `mesh.controls: circle_segments on '<select>'
   is not taken for 3d surfaces yet; use size` (at `mesh.controls[i]`).
 
