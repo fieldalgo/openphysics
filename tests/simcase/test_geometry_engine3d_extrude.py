@@ -570,8 +570,8 @@ def test_g6_a_circle_profile_is_refused_by_name():
         build_mesh3d(doc(feats))
     assert err.value.code == "E-3D-COMBINATION"
     assert err.value.path == "geometry.components.c.features[1]"
-    assert ("extrude 'pad' is not taken yet in a 3d component (an extruded circle is a cylinder); boxes, slab "
-            "layers and rect, trapezoid and polygon extrudes are") in str(err.value)
+    assert str(err.value) == ("extrude 'pad' is not taken yet in a 3d component (an extruded circle is a cylinder); "
+                              "boxes, slab layers, rect, trapezoid and polygon extrudes, cylinders and spheres are")
 
 
 def test_g6_derived_coordinates_rounding_to_one_double_are_refused_by_both_names():
