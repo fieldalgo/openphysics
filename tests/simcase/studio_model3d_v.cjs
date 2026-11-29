@@ -80,7 +80,7 @@ test('V10: a cylinder crossing a domain side gets a plain suggestion, inside onl
  assert.equal(M.crossingAdvice({...off('x1'),refused:'something else'},doc(0.8)),null);
 });
 
-test('V3: the estimate refusal gives the smallest accepted size and a size that meshes in about a minute',()=>{
+test('V3: the estimate refusal gives a size that meshes in about a minute, then the smallest accepted size',()=>{
  const OFF={ok:false,code:'E-MESH-ESTIMATE',path:'mesh.element_count_limit',refused:'…',feature_index:null,tetrahedra:19215000,limit:600000,
   suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,suggested_minute:13.4,minute_tetrahedra:74210,minute_seconds:44.53};
  assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 13.4 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).');
