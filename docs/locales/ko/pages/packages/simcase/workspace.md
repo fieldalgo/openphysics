@@ -350,7 +350,7 @@ Mesh 보기(*Mesh of an earlier geometry; mesh again to update it*)와 다른 �
 **칸.** 길이 칸마다 구성 요소 단위의 수, 물리량(`0.1 mm`), 매개변수 이름 또는 식(`100 - w / 2`)을 받습니다. 옆에는
 수나 물리량의 SI 값(*= 0.00009 m*), 또는 적힌 값과 함께 매개변수(*= t_ox (10 µm)*)를 보이고, 식은 서버가 계산합니다. 비어 있거나 단위 없는 수를 담은
 칸은 옆에 그 수의 단위인 구성 요소의 단위(*m* 또는 *µm*)를 보입니다. 물리량(*40 um*), 매개변수, 식은 자기 단위를 가지므로 보이지
-않습니다. 요소 크기(Mesh 1의 것이든 피처의 것이든)에 넣은 단위 없는 수는 구성 요소의 단위와 함께 저장됩니다(*5*는 *5 um*). 입력마다
+않습니다. 요소 크기(Mesh 1의 것이든 특징의 것이든)에 넣은 단위 없는 수는 구성 요소의 단위와 함께 저장됩니다(*5*는 *5 um*). 입력마다
 이름은 라벨 하나뿐이라(*cx*, *layer 1 thickness*, *Element size*) 화면 읽기 프로그램이나 `getByLabel('cx')`가 찾고, 옆의 단위와
 아래의 메모(SI 값이나 초안의 문제)가 입력을 설명합니다.
 서버 전에 Studio가 지키는 범위(쓸 수 있는 크기를 지키는 것이며 계약 규칙이 아님: 다른 값을 가진 파일에서 연 문서는 적힌
@@ -492,8 +492,8 @@ then use the face.*로 읽히고 아무것도 쓰지 않습니다. 첫 검사가
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
 보입니다: *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* 고정 온도는
-문서 순서대로, 열원은 밀도와 문서가 주는 영역 키로 적습니다. 이 줄은 출력을 적지 않습니다: 키가 어느 영역을 잡는지와 메시 부피는
-서버가 정하며, 출력은 서버가 메시에서 계산하는 실행의 *Total heat source*입니다. Run을 시작할 수 없을
+문서 순서대로, 열원은 밀도와 문서가 주는 영역 키로 적습니다. 이 줄은 발열량(W)을 적지 않습니다: 키가 어느 영역을 잡는지와 메시 부피는
+서버가 정하며, 발열량은 서버가 메시에서 계산하는 실행의 *Total heat source*입니다. Run을 시작할 수 없을
 때 옆의 이유는 이 순서입니다: 초안(*Correct the highlighted field or restore its last valid value first.*), 형상 거부(*Fix 1
 problem in Messages to run*), 메시를 막는 거부, 검사의 run 거부, 진행 중인 실행(*Studio is already running one 3D heat model;
 wait for it or cancel it.*), 그리고 같은 문서의 마지막 실행이 끝난 거부를 그 말 그대로(예: *Fixed temperature is missing on the
@@ -519,7 +519,7 @@ removes heat shows a negative rate).*, galerkin의 반력 열률은 열을 넣�
 영역을 밝힘), 파일에서 연 실행은 다시 계산할 때까지 *in SiO2*로 읽힙니다. **Result** 보기는 실행의 면 온도를 채도 높은 한 지도로, 최소는 파랑,
 청록, 초록, 호박색, 주황을 거쳐 최대는 빨강으로, *Surface temperature*라는 제목의 색 막대와 함께 보입니다(그 범위는 면의 것이라 표의 모델 전체 범위보다 좁을 수
 있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 이처럼 모델 전체 Tmax가 들어 있는 영역을 말합니다. 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임. **Apply** 옆의 **Middle of a layer…**는
-layers 형상의 층마다 검사가 계산한 영역 안에 드는 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고(영역의 zmax가 550 µm이면 *top (stack) · 510–550 µm*,
+layers 특징의 층마다 검사가 계산한 영역 안에 드는 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고(영역의 zmax가 550 µm이면 *top (stack) · 510–550 µm*,
 영역 밖의 층은 보이지 않음), 하나를 고르면 가운데 (z0 + z1) / 2를 그 배정밀도 값 그대로
 z = 502.5로 두고 적용합니다. 형상이 거부된 동안 목록은 *No layers to offer: the geometry is refused (see Messages)*로, 영역 안에 드는 층이 없으면
 *No layer lies inside the domain*으로 읽힙니다. 서버가 거부한 단면은 그리지 않습니다: 보기와 상자는 그 전에 그린 단면을 그대로 두고, Messages가 서버의 말을
@@ -560,9 +560,9 @@ not compared point by point.*라고 말합니다. 면 지도를 보관하지 않
 말합니다. 모든 것은 두 기록에서 오며 서버에서 계산하지 않고, 짝은 보기 상태입니다(프로젝트 파일에 없음).
 두 메시가 다르면 표 위 한 줄이 값에 대해서도 그렇다고 말합니다: *Different meshes (A: 6,774 tetrahedra, B: 19,571): the
 heat-rate rows compare runs on different meshes.*(카드 1, 40 µm, t_ox 10 다음 5 µm). 실행 페이지도 메시가 다른 다른 보관 실행마다
-같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 피처의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
+같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 특징의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
 그 줄은 설정이나 추정이 다시 바뀔 때까지 *· changed from 7,900 at the same element size because the geometry changed*를
-덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다). 피처의 요소 크기는 메시 설정이므로 그것을
+덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다). 특징의 요소 크기는 메시 설정이므로 그것을
 바꾸면 아무것도 덧붙이지 않으며, 두 추정이 유효 숫자 두 자리로 같게 읽히는 편집도 마찬가지입니다.
 
 **Undo.** 3D 모델은 다른 모델과 따로 문서 기록 하나를 갖습니다(Ctrl+Z와 Ctrl+Y는 보이는 모델을 따름). 확정한 편집마다
