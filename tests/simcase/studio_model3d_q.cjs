@@ -153,6 +153,21 @@ test('Q11: different meshes are said on the run page and above Compare\'s heat r
  assert.equal(M.otherMeshText(records,0),'Run 2 has a different mesh: 19,571 tetrahedra (this run 6,774). Run 3 has a different mesh: 19,571 tetrahedra (this run 6,774).');
  assert.equal(M.otherMeshText([rec(6774,'k'),rec(6774,'k')],0),'');
  assert.equal(M.rateMeshText(records[0],records[1]),'Different meshes (A: 6,774 tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.');
+ // three outcomes (meshRelation): the mesh digest decides when both runs have one; a run kept without one (an
+ // older Studio) is the same with an equal key, different with other counts, and unknown otherwise
+ const dig=(tets,key,digest)=>({values:{mesh:{tetrahedra:tets,nodes:1551,key,...(digest?{digest}:{})}}});
+ const R=(a,b)=>M.meshRelation(a.values,b.values);
+ assert.equal(R(dig(6774,'k1','d1'),dig(6774,'k2','d1')),'same','a selection added: another key, the same mesh');
+ assert.equal(R(dig(6774,'k1','d1'),dig(6774,'k1','d2')),'different','digests differ at equal counts');
+ assert.equal(R(dig(6774,'k1','d1'),dig(19571,'k2','d2')),'different');
+ assert.equal(R(dig(6774,'k1'),dig(6774,'k1','d1')),'same','no digest on one: an equal key');
+ assert.equal(R(dig(6774,'k1'),dig(19571,'k2','d2')),'different','no digest on one: other counts');
+ assert.equal(R(dig(6774,'k1'),dig(6774,'k2')),'unknown','no digest, another key, equal counts');
+ assert.equal(R(dig(6774,'k1'),{values:{}}),'unknown','a record without a mesh');
+ // the run page names only meshes that are different: not the same one under another key, not an unknown one
+ assert.equal(M.otherMeshText([dig(6774,'k1','d1'),dig(6774,'k2','d1')],1),'');
+ assert.equal(M.otherMeshText([dig(6774,'k1','d1'),dig(6774,'k1','d2')],1),'Run 1 has a different mesh: 6,774 tetrahedra (this run 6,774).');
+ assert.equal(M.otherMeshText([dig(6774,'k1'),dig(6774,'k2','d1')],1),'');
  // Mesh 1: the estimate changed at the same mesh settings (Mesh 1's element size and every feature's own, as
  // written: meshSettings). The estimate gives no breakdown by term, so the words name no cause beyond the
  // geometry, for a t_ox change (thin oxide) as for a move that changes nothing thin
@@ -180,8 +195,10 @@ test('Q11: different meshes are said on the run page and above Compare\'s heat r
  assert.ok(page.includes('id="m3-compare-rate-mesh" role="note">${esc(rateMeshText(A,B))}</p>'));
  assert.ok(page.includes('id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>'));
  assert.ok(page.includes('est?studioEstimateText(est)+estimateChangeText(estimateNote):'));
- // Compare's own rows, heat-rate note and mesh notice are B's (workspace-model3d-compare.mjs): not changed here
+ // Compare's own rows and heat-rate note are B's (workspace-model3d-compare.mjs); its mesh notice and the
+ // surface ΔT take the same three outcomes (studio_model3d_compare.cjs C3-3)
  assert.ok(!/rateMeshText|otherMeshText/.test(read('workspace-model3d-compare.mjs')));
+ assert.ok(read('workspace-model3d-compare.mjs').includes("export const sameMesh=(va,vb)=>meshRelation(va,vb)==='same';"));
 });
 
 test('Q12: the Study step lists the active conditions and sources: each source as its density and key, no power',()=>{
