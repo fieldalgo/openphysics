@@ -508,7 +508,8 @@ none is its own); an interior face adds
 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.* (for a
 face across x or y, the region on its +x or +y side). **Regions** in the view toolbar has a
 checkbox per region; an unchecked region is hidden in the geometry, mesh and result views, so an inner
-face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden.
+face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden. Its list
+closes on Escape (focus returns to **Regions**) and on a click outside it; a click on a checkbox keeps it open.
 While a region is hidden the control reads *Regions (1 hidden)* and a line above the view says so: *Hidden: Si (top).
 Faces shown where it was are interior.*
 The picked face's names and its **Use for** row (with **Temperature (K)** and **Apply**) sit under the
