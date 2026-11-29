@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -54,7 +54,7 @@ export function createModel3dView(ctx){
  let lastEstimate=null,estimateNote=null;   // Q11: Mesh 1's last estimate {size, tetrahedra} and its change at the same size (view state)
  let outsideBound=false;        // Q4: the page-wide press that closes Regions is bound once
  function closeRegions(box){box.open=false;regionsOpen=false;}
- function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box?.open&&!box.contains(e.target))closeRegions(box);}
+ function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box&&regionsPressAction(box.open,box.contains(e.target))==='close')closeRegions(box);}
  let pendingFocus=null;         // a Settings field to focus across the renders until the check has answered
 
  // ---- the document and the check ----
@@ -398,7 +398,7 @@ export function createModel3dView(ctx){
   const regionsBox=host.querySelector('#m3-regions');
   if(regionsBox){regionsBox.ontoggle=()=>{regionsOpen=regionsBox.open;};
    // Q4: Escape closes it and returns focus to its summary; a press outside it closes it (closeRegionsOutside)
-   regionsBox.onkeydown=e=>{if(e.key==='Escape'&&regionsBox.open){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};
+   regionsBox.onkeydown=e=>{if(regionsKeyAction(e.key,regionsBox.open)==='close-and-focus'){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};
    if(!outsideBound){outsideBound=true;globalThis.document.addEventListener('pointerdown',closeRegionsOutside,true);}
    regionsBox.querySelectorAll('[data-m3-region]').forEach(b=>b.onchange=()=>showRegion(b.dataset.m3Region,b.checked));}
   host.querySelectorAll('[data-m3-pane]').forEach(b=>b.onclick=()=>{mesh.pane=b.dataset.m3Pane;ctx.render();document.querySelector(`[data-m3-pane="${mesh.pane}"]`)?.focus();});
