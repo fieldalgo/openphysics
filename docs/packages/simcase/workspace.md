@@ -634,6 +634,12 @@ bar's ends read *−10 K* and *+10 K*. Otherwise it says *The runs have differen
 size 0.12 m). Values are compared; the surface temperature is not compared point by point.* Runs whose
 records keep no surface map say *Recompute to compare the surface.* Everything comes from the two
 records; nothing is computed on the server, and the pair is view state (not in the project file).
+When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 6,774
+tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
+5 µm). A run's page says the same of every other kept run whose mesh differs: *Run 1 has a different mesh:
+6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same element size, its line
+adds *· changed from 7,900 at the same element size because the geometry changed* until the size or the
+estimate changes again (the estimate gives no breakdown by part, so it names no cause beyond the geometry).
 
 **Undo.** The 3D model has one history of documents, apart from the other models' (Ctrl+Z and Ctrl+Y
 follow the model shown). Each committed edit is one step: a field committed with Enter or on leaving
