@@ -37,6 +37,13 @@ supports and components); nodal T; each prescribed_temperature name's reaction h
 outward convective heat rate (relative to the generated heat).
 Reported only: the total reaction of each tool against zero (the thermal load is self-equilibrated),
 relative to max |R|; and for XS2 the stress difference relative to max |sigma_zz|.
+
+Result (2026-11-29, on c29a40f): XS1 and XS2 pass every gate (<= 8.5e-13). XS3's gate (c) FAILED as
+registered: each support's net reaction is zero by statics there, so its normaliser is round-off;
+u and stress agreed to 1.4e-13. Re-registered after that result, before measuring, as XS3-n: at
+every held (node, component) |R_ours - R_ref| / max held |R_ref| <= 1e-9, and in each tool every
+support's summed reaction <= 1e-12 x that tool's largest nodal |R|. XS3's (c) is now reported only;
+the same nodal comparison is reported for XS1 and XS2.
 """
 import copy
 
@@ -162,7 +169,8 @@ def _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha, supports
     eye = np.eye(3)
     stress = (lam[:, None, None] * np.trace(strain, axis1=1, axis2=2)[:, None, None] * eye
               + 2 * mu[:, None, None] * strain - pressure[:, None, None] * eye)
-    return displacement, stress, reactions
+    nodal = {pair: float(residual[basis.nodal_dofs[pair[1], pair[0]]]) for pair in sorted(owner)}
+    return displacement, stress, reactions, nodal
 
 
 # ----------------------------------------------------------------------------- the comparison
@@ -182,7 +190,7 @@ def _bar_classes(nodes, tets):
     return (np.full(n, TS.K3), np.full(n, TS.E3), np.zeros(n), np.full(n, TS.ALPHA3), np.full(n, TS.Q))
 
 
-def _xs(case, doc, classes):
+def _xs(case, doc, classes, *, support_gate=GATE, nodal_gate=None):
     sk = _skfem()
     clock = Stopwatch()
     with clock("openphysics"):
@@ -193,7 +201,7 @@ def _xs(case, doc, classes):
     with clock("reference"):
         skmesh = sk.MeshTet(np.ascontiguousarray(nodes.T), np.ascontiguousarray(tets.T), sort_t=False)
         temperature, rates, convective, generated = _heat(sk, skmesh, nodes, kappa, source, physics)
-        displacement, stress, reactions = _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha,
+        displacement, stress, reactions, nodal = _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha,
                                                  physics["supports"])
     summary = ours.summary()
     ours_reactions = {k: np.asarray(v["values"]) for k, v in summary["reaction_force_by_support"].items()}
@@ -205,7 +213,21 @@ def _xs(case, doc, classes):
         observable("stress per tetrahedron (9 entries)", "Pa", "max abs diff / max abs", rel(ours.stress, stress), GATE)]
     for name, r in reactions.items():
         observables.append(observable(f"reaction force of support {name}", "N", "max component abs diff / max |R|",
-                                      float(np.max(np.abs(ours_reactions[name] - r))) / rmax, GATE))
+                                      float(np.max(np.abs(ours_reactions[name] - r))) / rmax, support_gate))
+    # XS3-n (re-registered 2026-11-29 after XS3's (c) failed): the nodal reactions at every held
+    # (node, component), and in each tool every support's sum against its largest nodal reaction.
+    pairs = sorted(nodal)
+    ours_nodal = np.asarray(ours.solid.reaction_force)[[n for n, _ in pairs], [c for _, c in pairs]]
+    ref_nodal = np.array([nodal[pair] for pair in pairs])
+    observables.append(observable("nodal reaction at every held component", "N",
+                                  "max abs diff / max held |R_ref|", rel(ours_nodal, ref_nodal), nodal_gate))
+    if nodal_gate is not None:
+        for tool, by_support, scale in (("openphysics", ours_reactions, np.abs(ours_nodal).max()),
+                                        ("scikit-fem", reactions, np.abs(ref_nodal).max())):
+            for name, r in by_support.items():
+                observables.append(observable(f"summed reaction of support {name}, {tool} (zero by statics)", "N",
+                                              "max |component| / that tool's max nodal |R|",
+                                              float(np.abs(r).max() / scale), 1e-12))
     observables.append(observable("nodal temperature", "K", "max abs diff / max abs",
                                   rel(ours.temperature, temperature), GATE))
     ours_rates = summary["reaction_heat_rate_by_boundary"]
@@ -264,5 +286,10 @@ def test_xs2_powered_bar_rollers_against_skfem():
 
 
 def test_xs3_card1_three_rollers_against_skfem():
+    # The registered per-support gate (c) FAILED here (x0 1.198e+00, y0 6.484e-01, z0 3.194e-01,
+    # 2026-11-29): with one roller per axis and a self-equilibrated thermal load every support's net
+    # reaction is zero by statics, so its normaliser max |R_ref| (about 4e-20 N) is round-off. By the
+    # coordinator's after-result decision (c) is reported only for XS3, and XS3-n gates the nodal
+    # reactions (1e-9) and each tool's support sums against its largest nodal reaction (1e-12).
     _xs("thermoelastic3d-card1-3-2-1-rollers", TS.card1({"x0": "roller", "y0": "roller", "z0": "roller"}),
-        _card1_classes)
+        _card1_classes, support_gate=None, nodal_gate=GATE)
