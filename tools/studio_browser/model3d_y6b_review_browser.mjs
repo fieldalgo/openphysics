@@ -12,6 +12,9 @@
 //  F8  the check of an edit delayed 3 s, and another edit made meanwhile (Fixed temperature 1 at 305 K): Add picked face
 //      (face 6 on Fixed temperature 1) and Use for → Fixed temperature (face 5, 310 K) write nothing, keep the 305 K and say
 //      "The model changed while the check ran; nothing was added. Add the face again." / "…; nothing was written.": 2/2.
+//  F5  an open Fixed temperature follows its feature: (a) card 2, Fixed temperature 2 set to 300 K (grouped with 1 on the
+//      builder route); (b) card 1, Add picked face 6 on Fixed temperature 1, then Edit › Undo: Settings shows the feature (not
+//      blank), the tree's selected row is that feature, and after Undo Messages has no line of the undone edit: 2/2.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -173,6 +176,32 @@ try {
     const rows = [saidA && JSON.stringify(ptA) === JSON.stringify({z0: '305 K'}) && !comp(a).selections,
       saidB && JSON.stringify(ptB) === JSON.stringify({z0: '300 K'})];
     record('F8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, saidA, ptA, selectionsA: comp(a).selections ?? null, saidB, ptB, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F5')) {
+    const {page, seen, ctx} = await open(browser);
+    const state = () => page.evaluate(() => ({settings: (document.getElementById('inspector')?.textContent || '').trim().slice(0, 120),
+      selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node ?? null, messages: document.getElementById('mp-messages')?.textContent || ''}));
+    // (a) card 2: Fixed temperature 2 (z1, 301 K) set to 300 K joins Fixed temperature 1 (equal values group on the builder route)
+    await page.waitForSelector('[data-model3d-card="via-slab-3d"]');
+    await page.click('[data-model3d-card="via-slab-3d"]'); await checked(page);
+    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); const s = '[data-m3-heat="fixed"][data-m3-key="z1"]';
+    await page.fill(s, '300'); await page.press(s, 'Enter'); await checked(page); await page.waitForTimeout(300);
+    const a = await state();
+    // (b) card 1 in a new page: Add picked face 6 on Fixed temperature 1, then Edit › Undo
+    const {page: p2, seen: s2} = await open(browser, undefined, '/workspace', ctx);
+    await p2.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await p2.click('[data-model3d-card="layer-stack-3d"]'); await checked(p2);
+    await p2.click('#tree [data-m3-node="heat:fixed:z0"]'); await p2.waitForSelector('#m3-sel-add');
+    await p2.click('#m3-faces li[data-face="6"]'); await p2.click('#m3-sel-add');
+    await p2.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to Fixed temperature 1.'), null, {timeout: 30000}); await checked(p2);
+    await p2.click('#undo-edit'); await checked(p2); await p2.waitForTimeout(300);
+    const b = await p2.evaluate(() => ({settings: (document.getElementById('inspector')?.textContent || '').trim().slice(0, 120),
+      selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node ?? null, messages: document.getElementById('mp-messages')?.textContent || ''}));
+    const rows = [a.selected === 'heat:fixed:z0' && /^Fixed temperature/.test(a.settings),
+      b.selected === 'heat:fixed:z0' && /^Fixed temperature/.test(b.settings) && !b.messages.includes('Face 6 added to Fixed temperature 1.')];
+    record('F5', rows.every(Boolean) && !seen.pageErrors.length && !s2.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2,
+      a: {...a, messages: a.messages.slice(0, 160)}, b: {...b, messages: b.messages.slice(0, 160)}, pageErrors: [...seen.pageErrors, ...s2.pageErrors]});
     await ctx.close();
   }
 } finally {
