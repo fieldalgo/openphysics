@@ -1142,7 +1142,8 @@ def _surface_excess(A, cx, region_h) -> float:
         area = 4 * pi * r * r
         add(area, 0.0, s, h_side(A.sphere_owner(sp), t_in))
         add(area, 0.0, s, h_side(A.sphere_outside(sp), t_out))
-    return E.TRANSITION_FACE * face + E.TRANSITION_EDGE * edge
+    # #471's frozen constants; the fallback exists only on a base without #471 and goes in the port to main
+    return getattr(E, "TRANSITION_FACE", 1.54) * face + getattr(E, "TRANSITION_EDGE", 6.7) * edge
 
 
 def _sample(A, cx):
