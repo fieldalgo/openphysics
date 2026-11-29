@@ -487,6 +487,7 @@ Values beyond about ±9.2e6 m are `E-DOMAIN`.
 | `display_groups()` | the display groups, read-only |
 | `normalize(text)` | the character map, attached forms and space rules |
 | `length_to_pm(value, length_unit)`, `pm_to_m(k)` | geometry grid |
+| `exact_number(value)` | the exact `Fraction` of a decimal literal text or a bare number, as the quantity reader reads it; `None` when far outside a double |
 | `generate_tables()` | text of `unit_tables.json` from `quantities.json` |
 | `Diagnostic`, `Fix`, `Suggestion`, `DIAGNOSTIC_CODES` | diagnostics; `Fix.patch(pointer)` gives a JSON Patch operation |
 
@@ -494,6 +495,15 @@ Values beyond about ±9.2e6 m are `E-DOMAIN`.
 not hide the builtin `format` or `physmat.names`; call them as `units.format(...)`
 and `units.names()`. `pm_to_m` takes an integer only (an `int` or a numpy
 integer).
+
+`exact_number(value)` is the quantity reader's literal value made public, for readers of other
+modules that need a bare number's exact value (simcase's version-1 geometry reads its bare numbers and
+expression literals with it). The power of ten is read on the text before any arithmetic, so no
+`Fraction` or `Decimal` of an oversized literal is built: beyond ±1000, or an integer over 1100 bits, or
+a non-finite float or `Decimal`, it returns `None`. Text that is not an ASCII decimal literal (`"1e"`,
+`"0x10"`, `" 1 "`, `"1_000"`, `"NaN"`, non-ASCII digits, `""`) raises `ValueError`; a `bool` or
+another type raises `TypeError`. A float is read through its shortest repr, as its JSON text is:
+`exact_number(0.1) == Fraction(1, 10)`.
 
 `import physmat.units` needs only the standard library: `physmat` now loads its
 other submodules and names on first use, so numpy and scipy are imported only by
