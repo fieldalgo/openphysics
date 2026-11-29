@@ -59,7 +59,7 @@ result.save("out/")
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: 증가하는 시간 둘 이상 |
 | `physics.<name>.initial_temperature` | 첫 study 시간의 균일한 온도 하나, K; 필수 |
 | `physics.<name>.electric_potential_window` | `["t_on", "t_off"]`, 둘 다 study 시간. 중점이 창 안에 있는 구간은 `prescribed_electric_potential`을 받고, 그 밖의 구간은 모든 고정 전위 면을 0 V로 둡니다(전류도 Joule 열도 없음). 없으면 모든 구간에서 켜짐. |
-| `physics.<name>.iteration` | 필수: `temperature_tolerance`(K, 필수), `relaxation_factor`(0.5), `relative_tolerance`(1e-10), `iteration_limit`(100), `joule.temperature2d`와 같음; Picard만 |
+| `physics.<name>.iteration` | 필수: `temperature_tolerance`(K, 필수), `relaxation_factor`(1, 완화 없음), `relative_tolerance`(1e-10), `iteration_limit`(100), `joule.temperature2d`와 같음; Picard만 |
 | `materials.<m>.electrical_conductivity` | 상수, 또는 `{"model": "linear_resistivity", "reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient", "valid": {"temperature": [lo, hi]}}`: σ(T) = σ_ref / (1 + α (T − T_ref)) |
 | `materials.<m>.volumetric_heat_capacity` | 모든 영역에, J/(m³ K); 필수 |
 

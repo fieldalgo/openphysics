@@ -63,7 +63,7 @@ Everything of [`joule.steady3d`](joule_steady3d.md#keys), and:
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two increasing times |
 | `physics.<name>.initial_temperature` | one uniform temperature in K at the first study time; required |
 | `physics.<name>.electric_potential_window` | `["t_on", "t_off"]`, both study times. An interval whose midpoint lies in the window takes `prescribed_electric_potential`; every other interval holds every fixed-potential face at 0 V (no current, no Joule heat). Absent: on for every interval. |
-| `physics.<name>.iteration` | required: `temperature_tolerance` (K, required), `relaxation_factor` (0.5), `relative_tolerance` (1e-10), `iteration_limit` (100), as `joule.temperature2d`; Picard only |
+| `physics.<name>.iteration` | required: `temperature_tolerance` (K, required), `relaxation_factor` (1, undamped), `relative_tolerance` (1e-10), `iteration_limit` (100), as `joule.temperature2d`; Picard only |
 | `materials.<m>.electrical_conductivity` | a constant, or `{"model": "linear_resistivity", "reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient", "valid": {"temperature": [lo, hi]}}`: σ(T) = σ_ref / (1 + α (T − T_ref)) |
 | `materials.<m>.volumetric_heat_capacity` | in J/(m³ K), for every region; required |
 

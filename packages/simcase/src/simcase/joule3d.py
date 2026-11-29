@@ -28,6 +28,7 @@ on the study times and the Picard ``iteration`` block, and solves with
 from __future__ import annotations
 
 import copy
+import re
 import time
 
 import numpy as np
@@ -133,7 +134,7 @@ def _entry_slots(kind):
                 {"pattern": f"{p}.electric_potential_window", "kind": "quantity", "quantity": "time",
                  "forms": ["SL"], "range": True},
                 obj("iteration", required=True),
-                {**q("iteration.relaxation_factor", "relaxation_factor"), "forms": ["BD", "AV"], "default": 0.5,
+                {**q("iteration.relaxation_factor", "relaxation_factor"), "forms": ["BD", "AV"], "default": 1.0,
                  "default_reason": "dimensionless default: the Picard relaxation"},
                 q("iteration.temperature_tolerance", "temperature_tolerance", required=True),
                 {**q("iteration.relative_tolerance", "relative_tolerance"), "forms": ["BD", "AV"], "default": 1e-10,
@@ -549,6 +550,25 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
         "conductivity or treat it as void.", path=path, code="E-CONTRACT")
 
 
+#: galerkin's words for an exhausted Picard iteration limit (solve_transient_joule_heat_3d)
+NOT_CONVERGED = re.compile(r"did not converge on interval (\d+) \(midpoint ([^ ]+) s\) after (\d+) iterations "
+                           r"\(temperature change ([^ ]+) K, relative conductivity change ([^)]+)\)")
+
+
+def loop_refusal(doc, exc, relaxation):
+    """``E-LOOP-DIVERGED`` at the entry's relaxation factor for an exhausted iteration limit, or None."""
+    found = NOT_CONVERGED.search(str(exc))
+    if found is None:
+        return None
+    interval, midpoint, limit, dt, ds = found.groups()
+    name = next(iter(doc.si["physics"]))
+    return DocumentError(
+        f"The temperature-dependent conductivity did not converge on interval {interval} (midpoint {midpoint} s) "
+        f"within iteration_limit {limit} (last temperature change {dt} K, conductivity change {ds}); lower "
+        f"iteration.relaxation_factor (now {relaxation:g}), for example to {relaxation / 2:g}, or shorten the time step.",
+        path=f"physics.{name}.iteration.relaxation_factor", code="E-LOOP-DIVERGED")
+
+
 def _reference_temperature(p):
     """K: the largest prescribed or ambient temperature of the entry (the level the heat solve works at)."""
     values = list((p.get("prescribed_temperature") or {}).values())
@@ -875,7 +895,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
         t_start = float(kwargs["initial_temperature"][0])
         sigma = {r: (float(np.asarray(c.evaluate(np.array([t_start])))[0]) if hasattr(c, "evaluate") else float(c))
                  for r, c in kwargs["electrical_conductivity"].items()}
-        named = balance_refusal(doc, mesh, exc, sigma)
+        named = balance_refusal(doc, mesh, exc, sigma) or loop_refusal(doc, exc, kwargs["relaxation_factor"])
         if named is not None:
             raise named from exc
         raise ValueError(f"physics.{name} ({TRANSIENT}): {exc}") from exc

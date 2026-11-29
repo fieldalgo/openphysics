@@ -238,3 +238,31 @@ def test_a_power_balance_failure_below_the_ratio_limit_is_refused_by_name():
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
     assert _named(err.value) == _below_limit_words("1e5", "0.0001")
     assert "electric solve failed discrete power balance" in str(err.value.__cause__)
+
+
+# ----------------------------------------------------------------------------- the iteration limit
+
+def hard_driven_bar(relaxation=None):
+    """The sigma(T) bar at 40 V over one 0.25 s interval (valid range widened to 600 K): undamped Picard
+    oscillates past iteration_limit 100, and relaxation 0.5 converges in 15 passes (measured 2026-11-29)."""
+    data = bar(1, end=0.25, sigma=dict(MODEL, valid={"temperature": ["298 K", "600 K"]}))
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": "40 V", "z1": "0 V"}
+    if relaxation is not None:
+        data["physics"]["joule"]["iteration"]["relaxation_factor"] = relaxation
+    return data
+
+
+def test_an_exhausted_iteration_limit_is_refused_with_advice():
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(hard_driven_bar()), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-LOOP-DIVERGED", "physics.joule.iteration.relaxation_factor")
+    message = _named(err.value)
+    assert message.startswith("The temperature-dependent conductivity did not converge on interval 0 "
+                              "(midpoint 0.125 s) within iteration_limit 100 (last temperature change ")
+    assert message.endswith("lower iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time step.")
+    assert "did not converge on interval 0" in str(err.value.__cause__)
+
+
+def test_the_same_document_converges_at_a_smaller_relaxation_factor():
+    result = run(Document.from_dict(hard_driven_bar(0.5)), verbose=False)
+    assert result.solution.iteration_count.tolist() == [15]
