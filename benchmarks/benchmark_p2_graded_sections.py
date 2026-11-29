@@ -301,23 +301,35 @@ def main():
     parser.add_argument("--sections", nargs="*", default=list(SECTIONS), choices=list(SECTIONS))
     parser.add_argument("--candidates", nargs="*", default=list(CANDIDATES), choices=list(CANDIDATES))
     parser.add_argument("--speed-up", help="a meshine src directory to import first (read only)")
+    parser.add_argument("--levels", nargs="*", type=int, help="only these levels (or edge_size scales)")
     parser.add_argument("--isolate", action="store_true", help="each candidate run in a child process")
+    parser.add_argument("--merge", nargs="*", type=Path,
+                        help="judge the union of these JSON reports (in section order) instead of running")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args()
-    report = dict(source=_harness.source_identity(Path(__file__)), machine=_harness.machine_info(),
-                  libraries=_harness.library_versions()[0], speed_up=args.speed_up, sections={}, verdicts=[])
+    if args.merge:
+        parts = [json.loads(p.read_text()) for p in args.merge]
+        report = dict(parts[0], sections={}, verdicts=[], merged=[str(p) for p in args.merge],
+                      runs=[dict(source=p["source"], sections=list(p["sections"])) for p in parts])
+        found = {k: v for p in parts for k, v in p["sections"].items()}
+        report["sections"] = {k: found[k] for k in SECTIONS if k in found}
+        args.sections = []
+    else:
+        report = dict(source=_harness.source_identity(Path(__file__)), machine=_harness.machine_info(),
+                      libraries=_harness.library_versions()[0], speed_up=args.speed_up, sections={}, verdicts=[])
     for key in args.sections:
         entry = dict(baseline=baseline(key), candidates=[])
         for name, level in settings():
-            if name in args.candidates:
+            if name in args.candidates and (not args.levels or level in args.levels):
                 run = isolated_candidate if args.isolate else candidate
                 entry["candidates"].append(run(key, name, level))
         report["sections"][key] = entry
         print(f"done {key}", flush=True)
         if args.output:
             args.output.write_text(json.dumps(report, indent=1, default=float))
-    report["verdicts"] = [judge(report, name, level) for name, level in settings() if name in args.candidates]
+    report["verdicts"] = [judge(report, name, level) for name, level in settings()
+                          if name in args.candidates and (not args.levels or level in args.levels)]
     if args.output:
         args.output.write_text(json.dumps(report, indent=1, default=float))
     text = markdown(report)
