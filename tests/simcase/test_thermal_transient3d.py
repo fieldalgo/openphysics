@@ -1,0 +1,395 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``thermal.transient3d``: transient heat on a ``3d`` geometry component (engine slice E-T).
+
+Checks (fixed before measuring; docs/packages/simcase/thermal_transient3d.md):
+
+- TH1-engine: E1 (three slab layers, the meshine.extrude route) and card 1 (the Studio card document
+  "Via in a layer stack", the meshloom route) through ``simcase.run`` against
+  ``build_thermal3d_mesh`` + ``galerkin.transient_heat3d.solve_transient_heat_3d`` called directly:
+  SHA-256 of the nodes, tetrahedra, temperature (steps x nodes) and stored heat identical, and
+  identical again through ``solve_transient_thermal3d`` on the ``mesh3d_from_arrays`` read-back.
+- TH2: card 1 with every face insulated, Q_r = 4 K/s x C_r on 0.25-1 s, times 0, 0.25, 0.75, 1, 1.5,
+  2 s, against the exact uniform rise: max |T - T_exact| <= 1e-10 K, and each stored-heat increment
+  within 1e-9 relative of sum_r C_r V_r dT_exact.
+- TH4: card 1 at 40 um, the source always on, geometric steps to 10 s, against the
+  ``thermal.steady3d`` route on the same document: max |T(10 s) - T_steady| <= 1e-6 K. The threshold
+  is reasoned, not measured.
+- TH5: the energy ledger of every interval on card 1 (fixed z0, a flux on x0, convection on z1, a
+  windowed source) and on the TH3 bar at h = 0.025 m: |dH - dt sum(generated + reaction - outward)| <=
+  1e-9 dt (|generated| + |reaction| + |outward prescribed| + |outward convective|), with the interval
+  totals (an interval where all four are zero has a zero defect); the summary's per-boundary rates add up to its outward total within the same bound.
+- TH8-engine: refusals in words with code and path: an initial temperature that differs from a fixed
+  temperature, a source window end that is not a study time, a material without
+  volumetric_heat_capacity, a time list that does not increase, more than 200 times, and more than 2e7
+  temperature values (times x nodes), refused before solving.
+
+TH3 (the heater-pulse bar against its Fourier series) is main-only:
+tests/simcase/test_thermal_transient3d_main.py.
+"""
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+import simcase  # noqa: E402
+from simcase import (Document, DocumentError, build_thermal3d_mesh, mesh3d_from_arrays,  # noqa: E402
+                     mesh3d_to_arrays, run, solve_transient_thermal3d)
+
+CARD = Path(simcase.__file__).parent / "studio" / "static" / "model3d-layer-stack-3d.json"
+#: J/(m^3 K) added to the card's materials (the card itself is a steady document)
+CARD_CAPACITY = {"Si": "1.66e6 J/(m^3 K)", "Si (top)": "1.66e6 J/(m^3 K)", "SiO2": "1.75e6 J/(m^3 K)",
+                 "Cu": "3.45e6 J/(m^3 K)"}
+E1_K = {"lower": 1.0, "core": 0.01, "upper": 1.0}
+E1_C = {"lower": 2.0e6, "core": 1.0e6, "upper": 3.0e6}
+
+
+def _times(values):
+    return {"type": "transient", "time": {"unit": "s", "values": list(values)}}
+
+
+def e1(h_mm=0.8, physics=None, times=(0, 0.5, 1, 2, 4)):
+    features = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "a", "thickness": 1, "material": "lower"},
+        {"name": "b", "thickness": 0.5, "material": "core"},
+        {"name": "c", "thickness": 1, "material": "upper"}]}]
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5},
+            "background": {"material": None}, "features": features}
+    return {"openphysics": "0.3", "name": "E1",
+            "geometry": {"version": 1, "components": {"pkg": comp}},
+            "materials": {m: {"thermal_conductivity": f"{E1_K[m]} W/(m K)",
+                              "volumetric_heat_capacity": f"{E1_C[m]} J/(m^3 K)"} for m in E1_K},
+            "physics": {"heat": physics or {"type": "thermal.transient3d", "initial_temperature": "300 K",
+                                            "prescribed_temperature": {"z0": "300 K"},
+                                            "heat_source_density": {"core": "2e5 W/m^3"},
+                                            "heat_source_window": ["0.5 s", "2 s"]}},
+            "study": _times(times),
+            "mesh": {"element_size": f"{h_mm} mm"}}
+
+
+def card(physics=None, times=(0, 1e-4, 2e-4, 5e-4, 1e-3)):
+    data = json.loads(CARD.read_text(encoding="utf-8"))
+    for m, c in CARD_CAPACITY.items():
+        data["materials"][m]["volumetric_heat_capacity"] = c
+    data["physics"] = {"heat": physics or {"type": "thermal.transient3d", "initial_temperature": "300 K",
+                                           "prescribed_temperature": {"z0": "300 K"},
+                                           "heat_source_density": {"Si (top)": "1e12 W/m^3"}}}
+    data["study"] = _times(times)
+    return data
+
+
+def _sha(nodes, tets, temperature, stored):
+    h = hashlib.sha256()
+    for a in (np.asarray(nodes, dtype=float), np.asarray(tets, dtype=np.int64),
+              np.asarray(temperature, dtype=float), np.asarray(stored, dtype=float)):
+        h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()
+
+
+def _refused(data):
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    return err.value
+
+
+# ----------------------------------------------------------------------------- TH1-engine
+
+def _direct(data, kappa, capacity, source, window):
+    """build_thermal3d_mesh, then solve_transient_heat_3d with inputs written out by hand."""
+    from galerkin.transient_heat3d import solve_transient_heat_3d
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    mesh = getattr(built, "mesh", built)
+    fixed = {int(n): 300.0 for n in np.unique(mesh.tagged_faces["z0"])}
+    density = {r: source.get(r, 0.0) for r in mesh.region_names}
+    if window is not None:
+        zero = {r: 0.0 for r in density}
+        on = density
+
+        def density(t):
+            return on if window[0] < t < window[1] else zero
+    times = np.array(data["study"]["time"]["values"], dtype=float)
+    solution = solve_transient_heat_3d(
+        mesh, thermal_conductivity={r: kappa[r] for r in mesh.region_names},
+        volumetric_heat_capacity={r: capacity[r] for r in mesh.region_names}, time=times,
+        initial_temperature=np.full(mesh.num_nodes, 300.0), prescribed_temperature=dict(sorted(fixed.items())),
+        heat_source_density=density)
+    return built, mesh, solution
+
+
+CASES = {
+    "E1-extrude": (lambda: e1(), lambda: (E1_K, E1_C, {"core": 2e5}, (0.5, 2.0))),
+    "card1-meshloom": (lambda: card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                                             "prescribed_temperature": {"z0": "300 K"},
+                                             "heat_source_density": {"Si (top)": "1e12 W/m^3"},
+                                             "heat_source_window": ["0.0001 s", "0.0005 s"]}),
+                       lambda: ({"Si": 130.0, "SiO2": 1.4, "Si (top)": 130.0, "via": 400.0},
+                                {"Si": 1.66e6, "SiO2": 1.75e6, "Si (top)": 1.66e6, "via": 3.45e6},
+                                {"Si (top)": 1e12}, (1e-4, 5e-4))),
+}
+
+
+@pytest.mark.parametrize("case", list(CASES))
+def test_th1_the_kind_equals_the_engines_called_directly_bit_for_bit(case, tmp_path):
+    make, inputs = CASES[case]
+    data = make()
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    assert result.route == ("extrude" if case.startswith("E1") else "meshloom")
+    built, mesh, solution = _direct(data, *inputs())
+    got = _sha(result.mesh.nodes, result.mesh.tets, result.temperature, result.stored_heat)
+    assert got == _sha(mesh.nodes, mesh.tets, solution.temperature, solution.stored_heat)
+    # the mesh3d_from_arrays read-back, through numpy.savez and numpy.load
+    np.savez(tmp_path / "mesh.npz", **mesh3d_to_arrays(built, data))
+    with np.load(tmp_path / "mesh.npz", allow_pickle=False) as f:
+        back = mesh3d_from_arrays({k: f[k] for k in f.files}, copy.deepcopy(data))
+    again = solve_transient_thermal3d(Document.from_dict(copy.deepcopy(data)), back, verbose=False)
+    assert _sha(again.mesh.nodes, again.mesh.tets, again.temperature, again.stored_heat) == got
+    assert again.summary()["maximum_temperature"] == result.summary()["maximum_temperature"]
+
+
+# ----------------------------------------------------------------------------- TH2
+
+def test_th2_an_insulated_card_rises_uniformly_and_exactly():
+    capacity = {"Si": 1.66e6, "SiO2": 1.75e6, "Si (top)": 1.66e6, "via": 3.45e6}
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "heat_source_density": {r: f"{4 * c!r} W/m^3" for r, c in capacity.items()},
+               "heat_source_window": ["0.25 s", "1 s"]}
+    times = [0, 0.25, 0.75, 1, 1.5, 2]
+    result = run(Document.from_dict(card(physics=physics, times=times)), verbose=False)
+    assert result.route == "meshloom" and result.summary()["insulated"] == ["x0", "x1", "y0", "y1", "z0", "z1"]
+    t = np.asarray(times, dtype=float)
+    exact = 300.0 + 4.0 * np.clip(t - 0.25, 0.0, 0.75)
+    error = float(np.max(np.abs(result.temperature - exact[:, None])))
+    assert error <= 1e-10, f"max |T - T_exact| = {error:.3e} K"
+    mesh = result.mesh
+    p = mesh.nodes[mesh.tets]
+    vol = np.abs(np.einsum("ti,ti->t", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6
+    heat_capacity = sum(capacity[r] * vol[mesh.regions == i].sum() for i, r in enumerate(mesh.region_names))
+    expected = heat_capacity * np.diff(exact)
+    got = np.diff(result.stored_heat)
+    for i, (a, b) in enumerate(zip(got, expected)):
+        assert abs(a - b) <= 1e-9 * max(abs(b), heat_capacity * 4.0 * (t[i + 1] - t[i])), (i, a, b)
+
+
+# ----------------------------------------------------------------------------- TH4
+
+def test_th4_the_long_time_state_is_the_steady_route_s():
+    times = [0.0] + np.geomspace(1e-6, 10.0, 199).tolist()
+    times[-1] = 10.0
+    data = card(times=times)
+    assert data["mesh"]["element_size"] == "40 um"
+    transient = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    steady_doc = copy.deepcopy(data)
+    del steady_doc["study"]
+    steady_doc["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"},
+                                      "heat_source_density": {"Si (top)": "1e12 W/m^3"}}}
+    steady = run(Document.from_dict(steady_doc), verbose=False)
+    assert transient.time[-1] == 10.0
+    assert np.array_equal(transient.mesh.nodes, steady.mesh.nodes)
+    error = float(np.max(np.abs(transient.temperature[-1] - steady.temperature)))
+    print(f"TH4: max |T(10 s) - T_steady| = {error:.3e} K; T_steady max {steady.temperature.max():.6f} K")
+    assert error <= 1e-6, f"max |T(10 s) - T_steady| = {error:.3e} K"
+
+
+# ----------------------------------------------------------------------------- TH5
+
+def _bar(h=0.025):
+    return {"openphysics": "0.3", "name": "Heater pulse in a bar",
+            "materials": {"bar": {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "1000 J/(m^3 K)"}},
+            "geometry": {"version": 1, "components": {"bar": {
+                "dimension": "3d", "length_unit": "m",
+                "domain": {"xmin": 0, "xmax": 0.05, "ymin": 0, "ymax": 0.05, "zmin": 0, "zmax": 0.2},
+                "background": {"material": None},
+                "features": [{"name": "stack", "type": "layers", "z0": 0,
+                              "layers": [{"name": "rod", "thickness": 0.2, "material": "bar"}]}]}}},
+            "physics": {"heat": {"type": "thermal.transient3d", "initial_temperature": "300 K",
+                                 "prescribed_temperature": {"z0": "300 K", "z1": "300 K"},
+                                 "heat_source_density": "1000 W/m^3", "heat_source_window": ["1 s", "3 s"]}},
+            "study": _times([i / 16 for i in range(113)]),
+            "mesh": {"element_size": f"{h} m"}}
+
+
+LEDGER = {
+    "card1": lambda: card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                                   "prescribed_temperature": {"z0": "300 K"},
+                                   "inward_heat_flux": {"x0": "1e5 W/m^2"},
+                                   "convection": {"z1": {"heat_transfer_coefficient": "1e4 W/(m^2 K)",
+                                                         "ambient_temperature": "290 K"}},
+                                   "heat_source_density": {"Si (top)": "1e12 W/m^3"},
+                                   "heat_source_window": ["0.0001 s", "0.0005 s"]},
+                          times=(0, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3)),
+    "TH3-bar": _bar,
+}
+
+
+@pytest.mark.parametrize("case", list(LEDGER))
+def test_th5_every_interval_closes_its_energy_ledger(case):
+    result = run(Document.from_dict(LEDGER[case]()), verbose=False)
+    s = result.solution
+    dt = np.diff(s.time)
+    dh = np.diff(s.stored_heat)
+    g, r = s.generated_heat_rate.sum(axis=1), s.reaction_heat_rate.sum(axis=1)
+    pr, cv = s.outward_prescribed_heat_rate.sum(axis=1), s.outward_convective_heat_rate.sum(axis=1)
+    scale = dt * (np.abs(g) + np.abs(r) + np.abs(pr) + np.abs(cv))
+    defect = np.abs(dh - dt * (g + r - pr - cv))
+    assert np.all(defect[scale == 0] == 0), defect[scale == 0]           # nothing flows before a window opens
+    worst = float(np.max(defect[scale > 0] / scale[scale > 0]))
+    assert worst <= 1e-9, f"{case}: worst interval relative ledger defect {worst:.3e}"
+    summary = result.summary()
+    total = np.asarray(summary["outward_heat_rate"]["values"])
+    by = sum(np.asarray(v["values"]) for v in summary["outward_heat_rate_by_boundary"].values())
+    assert np.all(np.abs(by - total) <= 1e-9 * scale / dt + 1e-300), (by, total)
+    assert max(summary["relative_conservation_residual"]["values"]) <= 1e-9
+    if case == "card1":
+        assert sorted(summary["outward_heat_rate_by_boundary"]) == ["x0", "z0", "z1"]
+        area = 200e-6 * 610e-6
+        assert summary["outward_heat_rate_by_boundary"]["x0"]["values"][0] == pytest.approx(-1e5 * area, rel=1e-12)
+
+
+# ----------------------------------------------------------------------------- TH8-engine
+
+def test_th8_an_initial_temperature_that_differs_from_a_fixed_one_is_refused():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}
+    err = _refused(e1(physics=physics))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.heat.prescribed_temperature.z1")
+    assert ("Initial temperature 300 K differs from Fixed temperature 301 K on z1; at t = 0 they must agree."
+            in str(err))
+
+
+def test_th8_a_source_window_end_that_is_not_a_study_time_is_refused():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K", "heat_source_density": "1 W/m^3",
+               "heat_source_window": ["0.3 s", "1 s"]}
+    err = _refused(e1(physics=physics))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.heat.heat_source_window[0]")
+    assert "Source window end 0.3 s is not a study time; add it to study.time." in str(err)
+
+
+def test_th8_a_material_without_volumetric_heat_capacity_is_refused():
+    data = e1()
+    del data["materials"]["core"]["volumetric_heat_capacity"]
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-PROPERTY-MISSING", "materials.core.volumetric_heat_capacity")
+    assert "materials.core.volumetric_heat_capacity: required by thermal.transient3d" in str(err)
+
+
+def test_th8_a_time_list_that_does_not_increase_is_refused():
+    err = _refused(e1(times=(0, 1, 1, 2)))
+    assert err.path == "study.time.values[2]"
+    assert "study.time step[2]: expected increasing times" in str(err)
+
+
+def test_th8_more_than_200_times_are_refused():
+    err = _refused(e1(times=[i * 0.01 for i in range(201)]))
+    assert (err.code, err.path) == ("E-CONTRACT", "study.time")
+    assert "study.time: 201 times; thermal.transient3d takes at most 200" in str(err)
+
+
+def test_th8_more_than_2e7_temperature_values_are_refused_before_solving(monkeypatch):
+    import galerkin.transient_heat3d as engine
+
+    def never(*args, **kwargs):
+        raise AssertionError("the solver ran")
+    monkeypatch.setattr(engine, "solve_transient_heat_3d", never)
+    data = _bar(0.0021)                    # 105,633 nodes, under the default element count limit
+    data["study"] = _times([i / 16 for i in range(200)])
+    doc = Document.from_dict(data)
+    with pytest.raises(DocumentError) as err:
+        run(doc, verbose=False)
+    n = build_thermal3d_mesh(copy.deepcopy(data)).num_nodes
+    assert 200 * n > 2e7
+    assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "study.time")
+    assert n == 105_633
+    assert "study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7" in str(err.value)
+
+
+# ----------------------------------------------------------------------------- reading, saving, listing
+
+def test_natural_conditions_on_a_fixed_or_an_interior_face_are_refused():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "prescribed_temperature": {"z0": "300 K"}, "convection": {
+                   "z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    err = _refused(e1(physics=physics))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.heat.convection.z0")
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "inward_heat_flux": {"via.z0": "1 W/m^2"}}
+    err = _refused(card(physics=physics))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.heat.inward_heat_flux.via.z0")
+    assert "Heat flux needs an outer face; via.z0 is inside" in str(err)
+
+
+@pytest.mark.parametrize("physics, path, code", [
+    ({"type": "thermal.transient3d", "prescribed_temperature": {"z0": "300 K"}},
+     "physics.heat.initial_temperature", "E-KEY-MISSING"),
+    ({"type": "thermal.transient3d", "initial_temperature": "300 K", "prescribed_temperature": {"lid": "300 K"}},
+     "physics.heat.prescribed_temperature.lid", "E-SELECTION-UNKNOWN"),
+    ({"type": "thermal.transient3d", "initial_temperature": "300 K", "thermal_conductivity": "1 W/(m K)"},
+     "physics.heat.thermal_conductivity", "E-CONTRACT"),
+])
+def test_refusals_name_the_path(physics, path, code):
+    err = _refused(e1(physics=physics))
+    assert (err.code, err.path) == (code, path), str(err)
+
+
+def test_insulated_boundaries_are_reported():
+    doc = Document.from_dict(e1())
+    infos = sorted(d.path for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY")
+    assert infos == [f"physics.heat.prescribed_temperature.{t}" for t in ("bottom", "left", "right", "top", "z1")]
+
+
+def test_the_result_saves_its_keys_and_arrays(tmp_path):
+    result = run(Document.from_dict(e1()), verbose=False)
+    out = result.save(tmp_path / "out")
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert (summary["result_format"], summary["field_layout"]) == (
+        "thermal.transient3d-result-v1", "thermal3d-transient-p1-node-tet-regions-v1")
+    assert summary["time"] == {"unit": "s", "values": [0.0, 0.5, 1.0, 2.0, 4.0]}
+    for key in ("minimum_temperature", "maximum_temperature", "stored_heat"):
+        assert len(summary[key]["values"]) == 5
+    for key in ("generated_heat_rate", "heat_storage_rate", "outward_heat_rate", "heat_rate_imbalance",
+                "relative_conservation_residual", "outward_reaction_heat_rate"):
+        assert len(summary[key]["values"]) == 4, key
+    assert summary["generated_heat_rate"]["values"][0] == 0.0      # the window opens at 0.5 s
+    top = summary["maximum_temperature_location"][-1]
+    assert set(top) == {"node", "position", "regions"} and top["position"]["unit"] == "m"
+    assert summary["insulated"] == ["bottom", "left", "right", "top", "z1"]
+    with np.load(out / "fields.npz", allow_pickle=False) as f:
+        assert f["temperature"].shape == (5, result.mesh.num_nodes)
+        assert f["heat_storage_rate"].shape == (4, result.mesh.num_nodes)
+        assert str(f["result_format"]) == "thermal.transient3d-result-v1"
+    assert (out / "model.json").exists() and (out / "log.txt").exists()
+
+
+def test_the_kind_is_listed_by_the_built_in_provider():
+    from simcase import providers
+    manifest = providers.builtin_provider().manifest()["kinds"]["thermal.transient3d"]
+    assert manifest["types"] == ["thermal.transient3d"] and manifest["field"] == "heat"
+
+
+def test_export_refuses_the_transient_3d_layout_by_name(tmp_path):
+    from simcase.export import export_fields
+    out = run(Document.from_dict(e1()), verbose=False).save(tmp_path / "out")
+    with pytest.raises(ValueError, match="thermal3d-transient-p1-node-tet-regions-v1"):
+        export_fields(out / "fields.npz", tmp_path / "x.vtu")
+
+
+def test_unequal_step_sizes_are_reported_once():
+    times = np.linspace(0, 1, 11).tolist()
+    n = len(set(np.diff(np.asarray(times)).tolist()))
+    assert n > 1
+    data = e1(times=times)
+    data["physics"]["heat"].pop("heat_source_window")
+    infos = [d for d in Document.from_dict(data).diagnostics if d.code == "I-STEP-SIZES"]
+    assert [(d.path, d.message) for d in infos] == [
+        ("study.time", f"{n} distinct step sizes; each of up to 8 keeps its own factorization")]
+    exact = Document.from_dict(e1(times=[i / 16 for i in range(65)]))
+    assert not [d for d in exact.diagnostics if d.code == "I-STEP-SIZES"]
