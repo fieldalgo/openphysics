@@ -378,20 +378,44 @@ def test_the_unit_is_normalised_and_never_converted():
     ({"unit": "K", "from": "400", "to": "300", "count": 2}, ["400 K", "300 K"]),
     # exact in the decimal texts: 0.1 + (0.3 - 0.1) / 2 is 0.2, not the 0.20000000000000004 of doubles
     ({"unit": "um", "from": 0.1, "to": 0.3, "count": 3}, ["0.1 um", "0.2 um", "0.3 um"]),
-    # a 13-digit interior point, exactly half way at the 12th digit: 1.000000000025 -> ...02 (half up
-    # gives ...03) and 1.000000000035 -> ...04 (half down gives ...03)
+    # an interior point that is a terminating decimal of at most 34 significant digits is written exactly,
+    # however close the ends are: the four ranges that the 12-digit rule of before moved or merged
+    ({"unit": "um", "from": "1.0000000000001", "to": "1.0000000000002", "count": 3},
+     ["1.0000000000001 um", "1.00000000000015 um", "1.0000000000002 um"]),
+    ({"unit": "nm", "from": "1550.0000000001", "to": "1550.0000000003", "count": 3},
+     ["1550.0000000001 nm", "1550.0000000002 nm", "1550.0000000003 nm"]),
+    ({"unit": "Hz", "from": 193414489032258, "to": 193414489033258, "count": 3},
+     ["193414489032258 Hz", "193414489032758 Hz", "193414489033258 Hz"]),
+    ({"from": 10 ** 15, "to": 10 ** 15 + 4, "count": 3},
+     [Decimal("1000000000000000"), Decimal("1000000000000002"), Decimal("1000000000000004")]),
     ({"unit": "um", "from": "1.00000000001", "to": "1.00000000004", "count": 3},
-     ["1.00000000001 um", "1.00000000002 um", "1.00000000004 um"]),
-    ({"unit": "um", "from": "1.00000000002", "to": "1.00000000005", "count": 3},
-     ["1.00000000002 um", "1.00000000004 um", "1.00000000005 um"]),
-    # 12 digits or fewer are exact, whatever their exponent
+     ["1.00000000001 um", "1.000000000025 um", "1.00000000004 um"]),
+    ({"unit": "um", "from": "1", "to": "1.000000000001", "count": 4},
+     ["1 um", "1.000000000000333333333333 um", "1.000000000000666666666667 um", "1.000000000001 um"]),
     ({"unit": "um", "from": "0.00000000001", "to": "0.00000000002", "count": 3},
      ["1e-11 um", "1.5e-11 um", "2e-11 um"]),
     ({"unit": "W/m^3", "from": "1e12", "to": "1e16", "count": 3},
      ["1000000000000 W/m^3", "5000500000000000 W/m^3", "1e16 W/m^3"]),
-    # the two ends are as given: more than 12 digits stay; the interior 2.11728394506172835 is rounded
+    # the two ends are as given, and so is the terminating interior 2.11728394506172835 (18 digits)
     ({"unit": "um", "from": "1.2345678901234567", "to": "3.00", "count": 3},
-     ["1.2345678901234567 um", "2.11728394506 um", "3 um"]),
+     ["1.2345678901234567 um", "2.11728394506172835 um", "3 um"]),
+    # a float is the decimal of its shortest repr: 0.1 + (0.7 - 0.1) / 3 is 0.3, not 0.30000000000000004
+    ({"unit": "um", "from": 0.1, "to": 0.7, "count": 4}, ["0.1 um", "0.3 um", "0.5 um", "0.7 um"]),
+    # a point that does not terminate is rounded at 12 significant digits of the STEP: thirds of a
+    # step of 1e-13 beside 1, and of 1 beside 1e15
+    ({"unit": "um", "from": "1", "to": "1.0000000000001", "count": 4},
+     ["1 um", "1.0000000000000333333333333 um", "1.0000000000000666666666667 um", "1.0000000000001 um"]),
+    ({"from": 10 ** 15, "to": 10 ** 15 + 1, "count": 4},
+     [Decimal("1000000000000000"), Decimal("1000000000000000.333333333333"),
+      Decimal("1000000000000000.666666666667"), Decimal("1000000000000001")]),
+    # a terminating point of more than 34 digits is rounded by the same rule, half to even: these
+    # two are exactly half way at the place (10^-11 for a step of about 1), 38 digits each; half up
+    # would give ...1.00000000001 for the first and half down ...1.00000000001 for the second
+    ({"from": "1e25", "to": "10000000000000000000000002.00000000001", "count": 3},
+     [Decimal("1E+25"), Decimal("10000000000000000000000001"), Decimal("10000000000000000000000002.00000000001")]),
+    ({"from": "1e25", "to": "10000000000000000000000002.00000000003", "count": 3},
+     [Decimal("1E+25"), Decimal("10000000000000000000000001.00000000002"),
+      Decimal("10000000000000000000000002.00000000003")]),
     # without a unit: a ratio
     ({"from": 0, "to": "0.5", "count": 3}, [Decimal("0"), Decimal("0.25"), Decimal("0.5")]),
     ({"from": -1, "to": 1, "count": 7}, [Decimal(t) for t in ("-1", "-0.666666666667", "-0.333333333333", "0",
@@ -400,6 +424,48 @@ def test_the_unit_is_normalised_and_never_converted():
 def test_a_range_is_expanded_exactly(spec, expected):
     out = sweep_values(spec)
     assert out == expected and [str(v) for v in out] == [str(v) for v in expected]
+
+
+def exact_points(spec) -> list[Fraction]:
+    lo, hi = (Fraction(Decimal(repr(v)) if isinstance(v, float) else Decimal(v)) for v in (spec["from"], spec["to"]))
+    return [lo + (hi - lo) * Fraction(i, spec["count"] - 1) for i in range(spec["count"])]
+
+
+@pytest.mark.parametrize("spec", [
+    {"from": 0, "to": 1, "count": 4}, {"from": 1, "to": 0, "count": 7}, {"from": "1", "to": "1.0000000000001", "count": 4},
+    {"from": 10 ** 15, "to": 10 ** 15 + 1, "count": 8}, {"from": "-1e-30", "to": "1e-30", "count": 12},
+    {"from": "1e25", "to": "10000000000000000000000002.00000000001", "count": 3},
+    {"from": "123456789.123456789", "to": "123456789.123456790", "count": 101},
+    {"from": 193414489032258, "to": 193414489033258, "count": 1000}, {"from": "1e1000", "to": "-1e1000", "count": 7},
+    {"from": "9.99e-1000", "to": "1e-999", "count": 4}, {"from": 0.1, "to": 0.3, "count": 100},
+], ids=lambda s: f"{s['from']}..{s['to']}x{s['count']}"[:40])
+def test_a_range_stays_inside_its_ends_in_order_and_close_to_the_exact_points(spec):
+    """Whatever the ends: the points are strictly ordered from ``from`` to ``to``, no two are one
+    number, and each is within 5e-12 of a step of the exact point. A point that is a decimal of at
+    most 34 digits is exact."""
+    out = [Fraction(v) for v in sweep_values(spec)]
+    exact = exact_points(spec)
+    step = abs(exact[1] - exact[0])
+    assert out[0] == exact[0] and out[-1] == exact[-1] and len(out) == spec["count"]
+    rising = exact[-1] > exact[0]
+    assert all((b > a) == rising and a != b for a, b in zip(out, out[1:]))
+    assert all(abs(p - e) <= Fraction(5, 10 ** 12) * step for p, e in zip(out, exact))
+    for p, e in zip(out, exact):
+        reduced = e.denominator
+        while reduced % 2 == 0:
+            reduced //= 2
+        while reduced % 5 == 0:
+            reduced //= 5
+        if reduced == 1 and len(str(abs(e.numerator * 10 ** 2000 // e.denominator)).strip("0")) <= 34:
+            assert p == e
+
+
+def test_no_tie_exists_for_a_point_that_does_not_terminate():
+    """Half to even can only decide a terminating point (a tie is a decimal): the two 38-digit rows
+    above are the evidence. A point that does not terminate is rounded to the nearer side."""
+    assert [str(v) for v in sweep_values({"from": 0, "to": 2, "count": 4})[1:3]] == ["0.666666666667", "1.333333333333"]
+    assert [str(v) for v in sweep_values({"from": 0, "to": -2, "count": 4})[1:3]] == ["-0.666666666667",
+                                                                                     "-1.333333333333"]
 
 
 M = "≠"
@@ -426,9 +492,6 @@ RANGE = f"a range needs from {M} to and a count of at least 2"
     ([0.5, Decimal("0.50")], "values[1]", "values[0] and values[1] are the same value (0.5)"),
     ({"unit": "um", "values": [0, "-0.0"]}, "values[1]", "values[0] and values[1] are the same value (0 um)"),
     ({"unit": "um", "values": ["1e16", 10 ** 16]}, "values[1]", "values[0] and values[1] are the same value (1e16 um)"),
-    # a range whose interior point rounds onto its end
-    ({"unit": "um", "from": "1", "to": "1.000000000001", "count": 4}, "values[1]",
-     "values[0] and values[1] are the same value (1 um)"),
     # a bad range
     ({"unit": "um", "from": 2, "to": 10, "count": 1}, "values", RANGE),
     ({"unit": "um", "from": 2, "to": 10, "count": 0}, "values", RANGE),
