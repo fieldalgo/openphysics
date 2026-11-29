@@ -16,6 +16,9 @@ in any release.
 
 ## Use
 
+The 3D cards of the model workspace are walked through step by step in the
+[3D tutorial](studio_3d_tutorial.md); this page covers the geometry lab.
+
 Start Studio and open the geometry lab:
 
 ```sh
