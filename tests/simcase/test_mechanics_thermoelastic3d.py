@@ -1,0 +1,408 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``mechanics.thermoelastic3d``: steady heat, then thermal stress, on a 3d component (engine slice E-S).
+
+Pre-registered checks (fixed before implementation, 2026-11-29):
+
+- TS1 (PR): card 1 ("Via in a layer stack") plus solid mechanics, through ``simcase.run``, against the
+  steady heat solve followed by ``solve_thermoelasticity_3d`` called directly: SHA-256 of u, sigma and
+  the reactions identical; also on the ``mesh3d_from_arrays`` read-back.
+- TS2 (PR): one material at a uniform 350 K, stress free at 300 K, rollers on x0, y0 and z0 (3-2-1),
+  against u = alpha dT (x - x0): |u - u_ref| <= 1e-10 relative and |sigma| <= 1e-6 E alpha dT.
+- TS3 (PR): the powered bar of docs/packages/galerkin/electrothermomechanical_3d.md as a source
+  Q = 1000 W/m^3 (bar along z, k = 2, z0 at 300 K, z1 convecting at h = 20), nu = 0, rollers on the
+  ends and the four sides, at three sizes, against the closed form written below: at the finest size
+  stress <= 15 %, displacement <= 5 %, end forces <= 3 %, and the errors decreasing.
+- TS4 (PR): four support sets that free a translation or a rotation, refused in words before any
+  solve, 4/4; also a material without a thermal expansion coefficient and a Poisson ratio outside
+  (-1, 0.5).
+- TS5 (study, recorded only, no gate) is in ``test_mechanics_thermoelastic3d_study.py``.
+"""
+
+import copy
+import hashlib
+import io
+
+import numpy as np
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+import galerkin.thermal3d  # noqa: E402
+import galerkin.thermoelasticity3d  # noqa: E402
+import simcase  # noqa: E402
+from galerkin.thermal3d import solve_steady_heat_3d  # noqa: E402
+from galerkin.thermoelasticity3d import solve_thermoelasticity_3d  # noqa: E402
+from simcase import (Document, DocumentError, build_thermal3d_mesh, mesh3d_from_arrays, mesh3d_to_arrays,  # noqa: E402
+                     run, solve_thermoelastic3d)
+
+import model3d_fixtures as fx  # noqa: E402
+
+KIND = "mechanics.thermoelastic3d"
+CARD_MATERIALS = {  # SI values of the materials below: k W/(m K), E Pa, nu, alpha 1/K
+    "silicon": (150.0, 170e9, 0.28, 2.6e-6),
+    "silicon_dioxide": (1.4, 70e9, 0.17, 0.5e-6),
+    "copper": (400.0, 120e9, 0.34, 17e-6),
+}
+
+
+def _materials(table):
+    return {m: {"thermal_conductivity": f"{k} W/(m K)", "youngs_modulus": f"{e / 1e9:g} GPa", "poisson_ratio": nu,
+                "linear_expansion_coefficient": f"{a * 1e6:g} ppm/K"} for m, (k, e, nu, a) in table.items()}
+
+
+def card1(supports=None, size="40 um"):
+    data = fx.card()
+    data["name"] = "Via in a layer stack, thermal stress"
+    data["mesh"] = {"element_size": size}
+    data["materials"] = _materials(CARD_MATERIALS)
+    data["physics"] = {"stress": {
+        "type": KIND, "stress_free_temperature": "300 K",
+        "prescribed_temperature": {"z0": "300 K"},
+        "convection": {"z1": {"heat_transfer_coefficient": "1000 W/(m^2 K)", "ambient_temperature": "300 K"}},
+        "heat_source_density": {"via": "1e15 W/m^3"},
+        "supports": supports or {"z0": "fixed", "x0": "roller", "y0": "roller"}}}
+    return data
+
+
+def _sha(*arrays):
+    h = hashlib.sha256()
+    for a in arrays:
+        h.update(np.ascontiguousarray(np.asarray(a, dtype=float)).tobytes())
+    return h.hexdigest()
+
+
+def _solid_sha(result):
+    return _sha(result.displacement, result.stress, result.reaction_force)
+
+
+def _npz(arrays):
+    buf = io.BytesIO()
+    np.savez(buf, **arrays)
+    buf.seek(0)
+    with np.load(buf, allow_pickle=False) as f:
+        return {k: f[k] for k in f.files}
+
+
+# ----------------------------------------------------------------------------- TS1
+
+def _direct_card1(mesh):
+    """Card 1 solved directly from the galerkin mesh: heat, then solve_thermoelasticity_3d."""
+    names = mesh.region_names
+    material = {"silicon": "silicon", "silicon_dioxide": "silicon_dioxide", "via": "copper"}
+    k, e, nu, alpha = ({r: CARD_MATERIALS[material[r]][i] for r in names} for i in range(4))
+    z0 = np.unique(mesh.tagged_faces["z0"])
+    heat = solve_steady_heat_3d(mesh, thermal_conductivity=k,
+                                prescribed_temperature={int(n): 300.0 for n in z0},
+                                heat_source_density={r: (1e15 if r == "via" else 0.0) for r in names},
+                                convection={"z1": (1000.0, 300.0)})
+    fixed = {(int(n), c): 0.0 for n in z0 for c in range(3)}
+    fixed.update({(int(n), 0): 0.0 for n in np.unique(mesh.tagged_faces["x0"])})
+    fixed.update({(int(n), 1): 0.0 for n in np.unique(mesh.tagged_faces["y0"])})
+    solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, stress_free_temperature=300.0,
+                                      linear_expansion_coefficient=alpha, youngs_modulus=e, poisson_ratio=nu,
+                                      prescribed_displacement=dict(sorted(fixed.items())))
+    return heat, solid
+
+
+def test_ts1_card1_run_equals_the_direct_solve_bit_for_bit_also_on_the_read_back():
+    data = card1()
+    result = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    assert result.route == "meshloom"
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    heat, solid = _direct_card1(built.mesh)
+    expected = _sha(solid.displacement, solid.stress, solid.reaction_force)
+    assert _sha(heat.temperature) == _sha(result.temperature)
+    assert _solid_sha(result) == expected
+    on_mesh = solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)), built, verbose=False)
+    assert _solid_sha(on_mesh) == expected
+    back = mesh3d_from_arrays(_npz(mesh3d_to_arrays(built, copy.deepcopy(data))), copy.deepcopy(data))
+    read_back = solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)), back, verbose=False)
+    assert _solid_sha(read_back) == expected
+    s1, s2 = result.summary(), read_back.summary()
+    assert {k: v for k, v in s1.items() if k != "timing"} == {k: v for k, v in s2.items() if k != "timing"}
+    print("TS1", expected)
+
+
+def test_ts1_summary_values_and_the_per_support_reactions():
+    result = run(Document.from_dict(card1()), verbose=False)
+    s = result.summary()
+    assert s["physics_type"] == KIND
+    assert s["result_format"] == "mechanics.thermoelastic3d-result-v1"
+    assert s["field_layout"] == "thermoelastic3d-p1-node-tet-regions-v1"
+    u = np.linalg.norm(result.displacement, axis=1)
+    i = int(np.argmax(u))
+    assert s["maximum_displacement"] == {"value": float(u[i]), "unit": "m"}
+    assert s["maximum_displacement_node"] == i
+    assert s["maximum_displacement_position"] == {"unit": "m", "values": result.mesh.nodes[i].tolist()}
+    sig = result.stress
+    vm = np.sqrt(0.5 * ((sig[:, 0, 0] - sig[:, 1, 1]) ** 2 + (sig[:, 1, 1] - sig[:, 2, 2]) ** 2
+                        + (sig[:, 2, 2] - sig[:, 0, 0]) ** 2) + 3 * (sig[:, 0, 1] ** 2 + sig[:, 1, 2] ** 2
+                                                                     + sig[:, 0, 2] ** 2))
+    np.testing.assert_allclose(result.von_mises_stress, vm, rtol=1e-14, atol=0)
+    for j, r in enumerate(result.mesh.region_names):
+        assert s["maximum_von_mises_stress_by_region"][r]["value"] == pytest.approx(vm[result.mesh.regions == j].max(),
+                                                                                    rel=1e-14)
+    # z0 (fixed) owns all three components of its nodes; x0 and y0 own only what z0 did not take
+    reaction = result.reaction_force
+    tags = result.mesh.tagged_faces
+    z0, x0, y0 = (set(np.unique(tags[t]).tolist()) for t in ("z0", "x0", "y0"))
+    want = {"z0": reaction[sorted(z0)].sum(axis=0),
+            "x0": np.array([reaction[sorted(x0 - z0), 0].sum(), 0, 0]),
+            "y0": np.array([0, reaction[sorted(y0 - z0), 1].sum(), 0])}
+    got = s["reaction_force_by_support"]
+    assert list(got) == ["z0", "x0", "y0"]
+    for key, vector in want.items():
+        assert got[key]["unit"] == "N"
+        np.testing.assert_allclose(got[key]["values"], vector, rtol=1e-12, atol=1e-30)
+    total = np.sum([v["values"] for v in got.values()], axis=0)
+    np.testing.assert_allclose(total, reaction.sum(axis=0), rtol=0, atol=1e-12 * np.abs(reaction).sum())
+    # the heat values of thermal.steady3d, with the convective loss in the balance
+    assert s["generated_heat_rate"]["value"] == pytest.approx(1e15 * 2e-6 * 2e-6 * 1e-6, rel=1e-9)
+    assert s["relative_conservation_residual"]["value"] <= 1e-10
+    assert s["outward_convective_heat_rate"]["value"] > 0
+
+
+def test_ts1_saves_the_fields_and_the_summary(tmp_path):
+    result = run(Document.from_dict(card1()), verbose=False)
+    out = result.save(tmp_path / "out")
+    with np.load(out / "fields.npz", allow_pickle=False) as f:
+        n, t = result.mesh.num_nodes, result.mesh.num_tets
+        assert f["displacement"].shape == (n, 3)
+        assert f["stress"].shape == f["strain"].shape == (t, 3, 3)
+        assert f["von_mises_stress"].shape == (t,)
+        assert f["reaction_force"].shape == (n, 3)
+        assert _sha(f["displacement"], f["stress"], f["reaction_force"]) == _solid_sha(result)
+        assert str(f["result_format"]) == "mechanics.thermoelastic3d-result-v1"
+    assert {p.name for p in out.iterdir()} == {"summary.json", "fields.npz", "model.json", "log.txt"}
+
+
+# ----------------------------------------------------------------------------- TS2
+
+E2, NU2, ALPHA2, DT2 = 200e9, 0.3, 12e-6, 50.0
+ONE = {"steel": (50.0, E2, NU2, ALPHA2)}
+
+
+def _one_material(route):
+    if route == "extrude":
+        features = [{"name": "stack", "type": "layers", "z0": 1, "layers": [
+            {"name": "a", "thickness": 2, "material": "steel"}]}]
+        domain, background = (1, 4, 2, 4, 1, 3), None
+    elif route == "meshloom":
+        features = [{"name": "block", "type": "box", "xmin": 1, "xmax": 4, "ymin": 2, "ymax": 4, "zmin": 1,
+                     "zmax": 3, "material": "steel"}, {"name": "core", "type": "box", "xmin": 2, "xmax": 3,
+                                                       "ymin": 2.5, "ymax": 3.5, "zmin": 1.5, "zmax": 2.5,
+                                                       "material": "steel"}]
+        domain, background = (1, 4, 2, 4, 1, 3), None
+    else:
+        features = [{"name": "rod", "type": "cylinder", "cx": 2.5, "cy": 3, "r": 0.6, "zmin": 1, "zmax": 3,
+                     "material": "steel"}]
+        domain, background = (1, 4, 2, 4, 1, 3), "steel"
+    keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    comp = {"dimension": "3d", "length_unit": "mm", "domain": dict(zip(keys, domain)),
+            "background": {"material": background}, "features": features}
+    tags = ("left", "bottom", "z0") if route == "extrude" else ("x0", "y0", "z0")
+    return {"openphysics": "0.3", "name": "TS2", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials(ONE),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": {tags[2]: "350 K"},
+                              "supports": dict.fromkeys(tags, "roller")}},
+            "mesh": {"element_size": "0.8 mm"}}
+
+
+@pytest.mark.parametrize("route", ["extrude", "meshloom", "builder"])
+def test_ts2_uniform_temperature_with_3_2_1_rollers_is_free_expansion(route):
+    result = run(Document.from_dict(_one_material(route)), verbose=False)
+    assert result.route == route
+    np.testing.assert_array_equal(result.temperature, 350.0)
+    x = result.mesh.nodes
+    reference = ALPHA2 * DT2 * (x - x.min(axis=0))
+    error = np.abs(result.displacement - reference).max() / np.abs(reference).max()
+    stress = np.abs(result.stress).max() / (E2 * ALPHA2 * DT2)
+    print("TS2", route, result.mesh.num_tets, error, stress)
+    assert error <= 1e-10
+    assert stress <= 1e-6
+
+
+# ----------------------------------------------------------------------------- TS3
+
+LENGTH, SIDE = 0.2, 0.05
+Q, K3, H3, AMBIENT = 1000.0, 2.0, 20.0, 300.0
+E3, ALPHA3 = 70e9, 12e-6
+SIZES = ("50 mm", "25 mm", "12.5 mm")
+# closed form (written here, independently of the solvers): -k theta'' = Q, theta(0) = 0,
+# -k theta'(L) = h theta(L); theta(z) = b z - c z^2
+CURV = Q / (2 * K3)
+SLOPE = (Q * LENGTH + H3 * CURV * LENGTH ** 2) / (K3 + H3 * LENGTH)
+MEAN_RISE = SLOPE * LENGTH / 2 - CURV * LENGTH ** 2 / 3
+PEAK_RISE = SLOPE ** 2 / (4 * CURV)
+AXIAL_STRESS = -E3 * ALPHA3 * MEAN_RISE                       # -2.8 MPa
+END_FORCE = -AXIAL_STRESS * SIDE ** 2                          # 7 kN
+
+
+def _axial_displacement(z):
+    return ALPHA3 * (SLOPE * z ** 2 / 2 - CURV * z ** 3 / 3 - MEAN_RISE * z)
+
+
+def _bar(size):
+    comp = {"dimension": "3d", "length_unit": "m",
+            "domain": {"xmin": 0, "xmax": SIDE, "ymin": 0, "ymax": SIDE, "zmin": 0, "zmax": LENGTH},
+            "background": {"material": None},
+            "features": [{"name": "bar", "type": "layers", "z0": 0,
+                          "layers": [{"name": "bar", "thickness": LENGTH, "material": "bar"}]}]}
+    return {"openphysics": "0.3", "name": "powered bar", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials({"bar": (K3, E3, 0.0, ALPHA3)}),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": {"z0": "300 K"},
+                              "convection": {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)",
+                                                    "ambient_temperature": "300 K"}},
+                              "heat_source_density": "1000 W/m^3",
+                              "supports": dict.fromkeys(("z0", "z1", "left", "right", "bottom", "top"),
+                                                        "roller")}},
+            "mesh": {"element_size": size}}
+
+
+def test_ts3_the_powered_bar_converges_to_the_closed_form():
+    extrema = np.roots([CURV, -SLOPE, MEAN_RISE])
+    peak_u = np.max(np.abs(_axial_displacement(extrema[(extrema > 0) & (extrema < LENGTH)])))
+    errors = {"stress": [], "displacement": [], "force": []}
+    for size in SIZES:
+        result = run(Document.from_dict(_bar(size)), verbose=False)
+        mesh = result.mesh
+        z = mesh.nodes[:, 2]
+        cell_z = z[mesh.tets]
+        mean_z2 = (cell_z.sum(axis=1) ** 2 + (cell_z ** 2).sum(axis=1)) / 20     # exact cell mean of z^2
+        cell_rise = SLOPE * cell_z.mean(axis=1) - CURV * mean_z2
+        strain = np.zeros_like(result.strain)
+        strain[:, 2, 2] = ALPHA3 * (cell_rise - MEAN_RISE)
+        stress = E3 * (strain - ALPHA3 * cell_rise[:, None, None] * np.eye(3))
+        errors["stress"].append(np.abs(result.stress - stress).max() / abs(AXIAL_STRESS))
+        errors["displacement"].append(np.abs(result.displacement[:, 2] - _axial_displacement(z)).max() / peak_u)
+        forces = result.summary()["reaction_force_by_support"]
+        f0, f1 = forces["z0"]["values"][2], forces["z1"]["values"][2]
+        errors["force"].append(max(abs(f0 - END_FORCE), abs(f1 + END_FORCE)) / END_FORCE)
+    print("TS3", {k: [float(f"{e:.4g}") for e in v] for k, v in errors.items()})
+    for key in ("stress", "displacement"):
+        assert errors[key][2] < errors[key][1] < errors[key][0], key
+    assert errors["stress"][-1] <= 0.15
+    assert errors["displacement"][-1] <= 0.05
+    assert errors["force"][-1] <= 0.03
+
+
+# ----------------------------------------------------------------------------- TS4
+
+WORDS = "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+LOOSE = {
+    "one roller (x, y and a turn about z free)": {"z0": "roller"},
+    "two rollers (y free)": {"z0": "roller", "x0": "roller"},
+    "four side rollers (z free)": dict.fromkeys(("x0", "x1", "y0", "y1"), "roller"),
+    "two end rollers (x, y and a turn about z free)": {"z0": "roller", "z1": "roller"},
+}
+
+
+@pytest.fixture
+def no_solve(monkeypatch):
+    def boom(*args, **kwargs):
+        raise AssertionError("a solve ran")
+    monkeypatch.setattr(galerkin.thermal3d, "solve_steady_heat_3d", boom)
+    monkeypatch.setattr(galerkin.thermoelasticity3d, "solve_thermoelasticity_3d", boom)
+
+
+@pytest.mark.parametrize("case", list(LOOSE))
+def test_ts4_supports_that_free_a_motion_are_refused_in_words_before_any_solve(case, no_solve):
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(card1(LOOSE[case])), verbose=False)
+    assert err.value.code == "E-CONTRACT"
+    assert err.value.path == "physics.stress.supports"
+    assert str(err.value).endswith(WORDS)
+
+
+def test_ts4_a_material_without_a_thermal_expansion_coefficient_is_refused_in_words():
+    data = card1()
+    del data["materials"]["copper"]["linear_expansion_coefficient"]
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data).validate()
+    assert err.value.code == "E-PROPERTY-MISSING"
+    assert err.value.path == "materials.copper.linear_expansion_coefficient"
+    assert "copper gives no thermal expansion coefficient" in str(err.value)
+
+
+@pytest.mark.parametrize("nu", [0.5, -1, 0.7, -1.5])
+def test_ts4_a_poisson_ratio_outside_the_open_range_is_refused(nu):
+    data = card1()
+    data["materials"]["silicon"]["poisson_ratio"] = nu
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data).validate()
+    assert err.value.code == "E-DOMAIN"
+    assert err.value.path == "materials.silicon.poisson_ratio"
+
+
+# ----------------------------------------------------------------------------- other refusals
+
+@pytest.mark.parametrize("key, value, path", [
+    ("prescribed_displacement", {"z0": {"x": "0 m"}}, "physics.stress.prescribed_displacement"),
+    ("traction", {"z1": ["1 MPa", "0 MPa", "0 MPa"]}, "physics.stress.traction"),
+    ("body_force_density", ["0 N/m^3", "0 N/m^3", "-1 N/m^3"], "physics.stress.body_force_density"),
+    ("youngs_modulus", "1 GPa", "physics.stress.youngs_modulus"),
+])
+def test_keys_the_kind_does_not_take_are_refused_by_name(key, value, path):
+    data = card1()
+    data["physics"]["stress"][key] = value
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data).validate()
+    assert err.value.path == path
+
+
+def test_a_support_kind_other_than_fixed_or_roller_is_refused():
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(card1({"z0": "pinned"})).validate()
+    assert err.value.path == "physics.stress.supports.z0"
+
+
+def test_a_support_inside_the_body_is_refused_in_words():
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(card1({"z0": "fixed", "via.z0": "roller"})).validate()
+    assert str(err.value).startswith("A support needs an outer face; via.z0 is inside")
+
+
+def test_a_roller_on_a_curved_face_is_refused_in_words():
+    data = _one_material("builder")
+    comp = data["geometry"]["components"]["c"]
+    comp["background"]["material"] = None
+    comp["features"] = [{"name": "ball", "type": "sphere", "cx": 2.5, "cy": 3, "cz": 2, "r": 0.9,
+                         "material": "steel"}]
+    data["physics"]["s"]["supports"] = {"ball.surface": "roller"}
+    data["physics"]["s"]["prescribed_temperature"] = {"ball.surface": "350 K"}
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert str(err.value).endswith("a roller needs one plane face normal to x, y or z; ball.surface is not one")
+
+
+def test_a_document_without_supports_is_refused():
+    data = card1()
+    del data["physics"]["stress"]["supports"]
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data).validate()
+    assert err.value.path == "physics.stress.supports"
+
+
+def test_unnamed_faces_are_reported_as_traction_free_and_insulated():
+    doc = Document.from_dict(card1())
+    doc.validate()
+    paths = {d.path for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+    assert {"physics.stress.supports.z1", "physics.stress.supports.x1", "physics.stress.supports.y1"} <= paths
+    assert "physics.stress.supports.z0" not in paths
+    assert {"physics.stress.inward_heat_flux.x0", "physics.stress.inward_heat_flux.y1"} <= paths
+
+
+def test_a_flux_on_a_selection_that_is_not_a_tag_reaches_the_heat_solve():
+    data = card1()
+    data["physics"]["stress"]["inward_heat_flux"] = {"domain.z1": "1000 W/m^2"}
+    del data["physics"]["stress"]["convection"]
+    result = run(Document.from_dict(data), verbose=False)
+    s = result.summary()
+    assert s["outward_prescribed_heat_rate"]["value"] == pytest.approx(-1000 * 1e-10, rel=1e-9)
+    assert s["relative_conservation_residual"]["value"] <= 1e-10
+    assert "selection:domain.z1" not in s["mesh"]["boundary_tags"]
