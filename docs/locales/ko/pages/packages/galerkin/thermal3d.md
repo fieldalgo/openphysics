@@ -53,10 +53,11 @@ result = solve_steady_heat_3d(
 모서리 삼각형)은 받아들여 셈에 넣습니다. 그 열유속이나 대류 하중은 고정 절점에만 가므로 반력과
 자연 경계 열류량(`outward_prescribed_heat_rate`는 태그 전체 넓이에 −q를 곱한 값)을 바꿀 뿐 자유
 절점의 온도는 바꾸지 않습니다. 고정된 면과 그 밖의 면을 함께 덮는 태그는 받아들입니다: 고정된 부분에 준 열은 반력으로
-들어오고 나갑니다. 모든 삼각형이 완전히 고정된 태그(고정된 면에 준 열유속 등)는 어떤 온도도 바꾸지
-않으므로 `ValueError`를 냅니다: *inward_heat_flux on 'z0' lies entirely on prescribed-temperature
-nodes (every face fully prescribed), so it changes no temperature; put the condition on a face that
-is not fixed*. `solve_transient_heat_3d`도
+들어오고 나갑니다. 모든 삼각형이 완전히 고정된 태그는 어떤 온도도 바꾸지 않으므로 `ValueError`를 냅니다:
+고정된 면에 준 열유속, 또는 고정되지 않았지만 고정된 두 면 사이에 요소가 한 겹뿐인 면(그 면의 모든
+절점이 두 면 중 하나에 놓임)에 준 열유속이 그렇습니다. 문구는 *inward_heat_flux on 'z0' lies entirely
+on prescribed-temperature nodes (every face fully prescribed), so it changes no temperature; it needs
+a face with at least one node that is not fixed*입니다. `solve_transient_heat_3d`도
 같은 규칙을 따릅니다. 자연 경계 입력은 정적 메시에서 지원합니다.
 요소별 줄 발열을 적용하려면 같은 메시의 1차원 J·E 배열을 `heat_source_density`로 전달합니다.
 총 발열은 `density @ mesh.volumes()`로 계산하며 단위는 W입니다.

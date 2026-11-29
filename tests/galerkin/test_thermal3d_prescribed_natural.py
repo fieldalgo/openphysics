@@ -141,7 +141,7 @@ def test_natural_condition_on_a_fixed_face_is_refused(solver, kind):
     prescribed = dirichlet_from_faces(mesh, {"z0": T_FIXED})
     label = "inward_heat_flux" if kind == "flux" else "convection"
     words = (f"{label} on 'z0' lies entirely on prescribed-temperature nodes (every face fully prescribed), "
-             "so it changes no temperature; put the condition on a face that is not fixed")
+             "so it changes no temperature; it needs a face with at least one node that is not fixed")
     with pytest.raises(ValueError, match="^" + words.replace("(", r"\(").replace(")", r"\)") + "$"):
         (steady if solver == "steady" else transient)(mesh, prescribed, "z0", kind)       # C5
 
@@ -198,3 +198,42 @@ def test_slab_transient_stays_exact(kind):
     for i in range(len(result.time) - 1):
         check_slab(mesh, exact, result.reaction_heat_rate[i], expected, result.temperature[i + 1], rates[i])
         assert np.abs(result.heat_storage_rate[i]).sum() <= 1e-10 * SLAB_Q * 1.0
+
+
+@pytest.mark.parametrize("solver", ["steady", "transient"])
+def test_a_face_whose_nodes_are_all_fixed_is_refused_though_it_is_not_fixed(solver):
+    """One element across between two fixed faces: x0 is not fixed, but every node of it lies on z0 or
+    z1, so a flux there changes no temperature. The refusal names what it needs, not a fixed face."""
+    mesh = box_mesh(1.0, 1.0, 0.1, 3, 3, 1)
+    prescribed = dirichlet_from_faces(mesh, {"z0": T_FIXED, "z1": T_FIXED})
+    words = ("inward_heat_flux on 'x0' lies entirely on prescribed-temperature nodes (every face fully "
+             "prescribed), so it changes no temperature; it needs a face with at least one node that is not fixed")
+    with pytest.raises(ValueError, match="^" + words.replace("(", r"\(").replace(")", r"\)") + "$"):
+        (steady if solver == "steady" else transient)(mesh, prescribed, "x0", "flux")
+
+
+def test_convection_on_a_corner_triangle_takes_its_consistent_share():
+    """A corner triangle whose three prescribed temperatures differ: its convective load at node i is
+    h (sum_j M_ij T_j - T_amb A/3) with the consistent M = A/12 (1 + delta_ij), which a lumped share,
+    h A/3 (T_i - T_amb), does not equal. Only the reactions at its nodes move, by that share."""
+    case = "corner"
+    mesh, reduced_mesh, uniform, corners = setup(case)
+    field = lambda n: 300.0 + 10.0 * mesh.nodes[n, 0] + 20.0 * mesh.nodes[n, 1] + 5.0 * mesh.nodes[n, 2]  # noqa: E731
+    prescribed = {n: float(field(n)) for n in uniform}
+    assert len({prescribed[int(n)] for n in corners[0]}) == 3, "the corner triangle's temperatures differ"
+    full = steady(mesh, prescribed, "z1", "convection")
+    reduced = steady(reduced_mesh, prescribed, "z1", "convection")
+    free = np.setdiff1d(np.arange(mesh.num_nodes), full.prescribed_node_ids)
+    np.testing.assert_allclose(full.temperature[free], reduced.temperature[free], rtol=0, atol=1e-12)
+    expected = np.zeros(mesh.num_nodes)
+    for tri, a in zip(corners, area(mesh, corners)):
+        t = np.array([prescribed[int(n)] for n in tri])
+        np.add.at(expected, tri, H * (a / 12 * (np.ones((3, 3)) + np.eye(3)) @ t - T_AMBIENT * a / 3))
+    lumped = np.zeros(mesh.num_nodes)
+    for tri, a in zip(corners, area(mesh, corners)):
+        np.add.at(lumped, tri, H * a / 3 * (np.array([prescribed[int(n)] for n in tri]) - T_AMBIENT))
+    scale = np.abs(expected).max()
+    assert np.abs(lumped - expected).max() > 1e-6 * scale, "the case tells consistent from lumped"
+    for moved in (full.reaction_heat_rate - reduced.reaction_heat_rate,
+                  full.outward_convective_heat_rate - reduced.outward_convective_heat_rate):
+        np.testing.assert_allclose(moved, expected, rtol=0, atol=1e-12 * scale)

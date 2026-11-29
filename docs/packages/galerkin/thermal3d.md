@@ -56,10 +56,11 @@ flux or convection load reaches only prescribed nodes, so it changes the reactio
 the natural heat rates (`outward_prescribed_heat_rate` holds −q times the tag's whole
 area), never a free temperature. A tag that covers a fixed face and more is accepted:
 the heat given on its fixed part enters and leaves through the reactions. A tag whose
-every triangle is fully prescribed, such as a flux on a fixed face, would change no
-temperature and raises `ValueError`: *inward_heat_flux on 'z0' lies entirely on
-prescribed-temperature nodes (every face fully prescribed), so it changes no
-temperature; put the condition on a face that is not fixed*. The same rule holds in
+every triangle is fully prescribed would change no temperature and raises `ValueError`:
+a flux on a fixed face, or on a face that is not fixed but one element across between two
+fixed faces (every node of it lies on one of them). The words are *inward_heat_flux on
+'z0' lies entirely on prescribed-temperature nodes (every face fully prescribed), so it
+changes no temperature; it needs a face with at least one node that is not fixed*. The same rule holds in
 `solve_transient_heat_3d`.
 Natural boundary data are supported on static meshes. For elementwise Joule
 heating, pass the one-dimensional J·E array from the same mesh as
