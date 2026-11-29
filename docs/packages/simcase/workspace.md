@@ -408,9 +408,10 @@ estimate), **Study 1 · Steady** and **Results** with the kept runs. The coverag
 **Layers**, **Cylinder** and **Sphere**; **Extrude** is greyed with its reason (*Extrude comes with a
 later geometry step*). A new cylinder runs through the whole domain height at the x–y centre, with r
 a quarter of the smaller x–y extent; a new sphere sits at the centre, with r a quarter of the
-smallest extent. Cylinders and spheres are taken in meshloom's builder shapes only (one cylinder
-through the slab, one sphere, concentric spheres); whether a builder takes the model is the check's
-answer, in the engine's words ([builder shapes](geometry_engine3d.md#cylinders-and-spheres-in-builder-shapes-slice-3)).
+smallest extent. Cylinders and spheres are taken in meshloom's builder shapes (one cylinder through
+the slab, one sphere, concentric spheres) and, among boxes and layers, on the general route; whether
+the model is taken is the check's answer, in the engine's words ([builder shapes](geometry_engine3d.md#cylinders-and-spheres-in-builder-shapes-slice-3),
+[general cylinders and spheres](geometry_engine3d.md#general-cylinders-and-spheres-slice-5)).
 A cylinder row reads *r 0.3 m · z 0–1 m*, a sphere row *r 0.3 m*. A centre or radius against the
 domain is a combination: only the server checks it, and its refusal is not a range sentence. A
 cylinder across a domain side, or touching one along a line, reads Studio's suggestion, computed from

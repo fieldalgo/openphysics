@@ -29,9 +29,9 @@ from fractions import Fraction
 from .geometry_document import Component, GeometryError
 
 CODE = "E-3D-COMBINATION"
-#: the staging message's account of what a 3d component takes (slice 3)
-TAKEN = ("boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in meshloom's "
-         "builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)")
+#: the refusal messages' account of what a 3d component takes (slice 5); STAGED, derived from it, is internal:
+#: builder_shape's sentinel for "no builder shape", which geometry_curved3d then takes
+TAKEN = "boxes, slab layers, rect, trapezoid and polygon extrudes, cylinders and spheres are"
 STAGED = f"is not taken yet in a 3d component; {TAKEN}"
 CURVED = ("cylinder", "sphere")
 _SIDES = (("x", 0, "x0"), ("x", 1, "x1"), ("y", 0, "y0"), ("y", 1, "y1"), ("z", 0, "z0"), ("z", 1, "z1"))
