@@ -116,7 +116,8 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버. 지금 표에는 `thermal.steady3d`만
   있습니다. 물리 항목 하나가 다른 종류인 문서는 확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400,
   `E-CONTRACT`): *Studio's 3D run does not take thermal.transient3d documents yet; it takes thermal.steady3d.*
-  메시만 있는 문서는 전처럼 `thermal.steady3d` 메셔로 메시합니다.
+  문자열이 아닌 `type`은 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in
+  quotes; this entry's type is 5. It takes thermal.steady3d.* 메시만 있는 문서는 전처럼 `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
   보관합니다. `solve`: 서버 스레드에서 `simcase.mesh3d_from_arrays`로 되읽은 보관 메시에
