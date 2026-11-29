@@ -780,7 +780,11 @@ export const SURFACE_END='(surface)';
  * view toolbar's the section it shows. */
 export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
 export const SECTION_CUT_NAME='Cut (CSV) of the section shown';
-export const cutSpanText=(cut,axis,at,unit)=>`Cut ${axis} = ${at} ${shownUnit(unit)} spans ${sig6(cut.temperature_max.value-cut.temperature_min.value)} K; the colours stretch that range, so mesh-scale steps show.`;
+// Q7: in plain words; why mesh-scale steps show goes under the line's Details (CUT_STEPS_HELP)
+export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value;
+ return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)} K (${String(Number((hi-lo).toPrecision(3)))} K).`;};
+export const CUT_STEPS_SUMMARY='Why steps show';
+export const CUT_STEPS_HELP='The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.';
 export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */

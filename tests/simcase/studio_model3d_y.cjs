@@ -61,7 +61,7 @@ test('Y4: one saturated colour map for the surface and the cut; the cut legend s
  assert.deepEqual(M.temperatureColor(300,300,310),[0.231,0.298,0.753],'the blue end is kept');
  assert.deepEqual(M.temperatureColor(310,300,310),[0.706,0.016,0.150],'the red end is kept');
  assert.equal(M.cutSpanText({temperature_min:{value:342.40512},temperature_max:{value:350.83554}},'z',505,'um'),
-  'Cut z = 505 µm spans 8.43042 K; the colours stretch that range, so mesh-scale steps show.');
+  'Colours use this cut\'s range, 342.405–350.836 K (8.43 K).');   // Q7: in plain words (was "Cut z = 505 µm spans 8.43042 K; the colours stretch …")
  // Compare's ΔT keeps main's map (cool–warm over [min, max]); ΔT = 0 is the light middle only when min = −max
  assert.deepEqual([0,0.5,1].map(u=>M.deltaColor(u,0,1)),[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]]);
  assert.deepEqual(M.deltaColor(0,-2,2),[0.865,0.865,0.865],'symmetric range: ΔT = 0 is the middle');
