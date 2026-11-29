@@ -1,0 +1,268 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Independent scikit-fem cross-checks for ``mechanics.thermoelastic3d`` (XS).
+
+Same discretization (pre-registered with the coordinator, 2026-11-29, before measuring, on
+claude/mechanics-thermoelastic3d-es @ c29a40f): scikit-fem assembles the heat stage (``ElementTetP1``
+stiffness, source and convection facet terms) and the solid stage (``ElementVector(ElementTetP1)``
+elasticity with lambda and mu per tetrahedron, and the thermal load) on our mesh, and solves both
+with its own solver. The solid uses the reference's own temperature, so the chain is independent.
+Coefficients come from the document by an independent classification (card 1: the tetrahedron's
+centroid against the card's layers and via box; the bar: one material). Dirichlet nodes, held
+components and convection facets come from coordinates. The gate is the repo's same-discretization
+gate, 1e-9 relative (docs/reference-comparisons.md).
+
+Engine facts the comparison relies on, read from the engine's docs and code before the first run:
+- the free strain is alpha (mean T - Tref) I with mean T the average of the tetrahedron's four
+  nodal values (docs/packages/galerkin/thermoelasticity3d.md). For P1, eps(v) is constant on a
+  tetrahedron, so the reference's load integral of (3 lambda + 2 mu) alpha dT div v is exact with
+  dT the tetrahedron mean of the reference's own nodal T minus Tref.
+- stress is tension positive, sigma = lambda tr(eps) I + 2 mu eps - (3 lambda + 2 mu) alpha dT I.
+- a fixed support holds all three components of its nodes; a roller holds the component normal to
+  its plane face (docs/packages/simcase/mechanics_thermoelastic3d.md). Both hold zero.
+- ``reaction_force`` is the force the support exerts on the body, positive along each axis:
+  the residual K u - f (f including the thermal load) at the held components, so K u = f + R
+  (galerkin ``_elasticity3d.fields``; ``simcase.mechanics3d.REACTION_SIGN``). Each (node,
+  component) counts under the first support in document order that holds it.
+  The reference uses the same sign and the same attribution.
+
+Cases:
+- XS1: TS1's card 1 plus solid mechanics at 40 um (meshloom route): z0 fixed, x0 and y0 rollers;
+  300 K on z0, convection 1000 W/(m^2 K) to 300 K on z1, 1e15 W/m^3 in the via.
+- XS2: TS3's powered bar at 25 mm (extrude route), nu = 0, rollers on all six faces.
+- XS3: card 1 as XS1 with only the 3-2-1 roller set: x0, y0 and z0 rollers.
+Gated, 1e-9: nodal u (relative to max |u|); per-tetrahedron stress, all nine entries (relative
+to max |sigma|); each support's reaction components (relative to the largest |R| over all
+supports and components); nodal T; each prescribed_temperature name's reaction heat rate and the
+outward convective heat rate (relative to the generated heat).
+Reported only: the total reaction of each tool against zero (the thermal load is self-equilibrated),
+relative to max |R|; and for XS2 the stress difference relative to max |sigma_zz|.
+"""
+import copy
+
+import numpy as np
+import pytest
+
+from crosscheck import Stopwatch, emit, make_record, observable, require_tool
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+from simcase import Document, run  # noqa: E402
+import test_mechanics_thermoelastic3d as TS  # noqa: E402
+
+GATE = 1e-9
+UM = 1e-6
+T_REF = 300.0
+AXIS = {"x": 0, "y": 1, "z": 2}
+#: outer face name -> (axis, which end): the card's tags and the extrude route's
+FACES = {"x0": ("x", 0), "x1": ("x", 1), "y0": ("y", 0), "y1": ("y", 1), "z0": ("z", 0), "z1": ("z", 1),
+         "left": ("x", 0), "right": ("x", 1), "bottom": ("y", 0), "top": ("y", 1)}
+
+
+def _skfem():
+    sk = require_tool("scikit-fem")
+    return sk
+
+
+def _per_element(basis, values):
+    return np.repeat(np.asarray(values, dtype=float)[:, None], basis.X.shape[-1], axis=1)
+
+
+def _face_nodes(nodes, name):
+    axis, end = FACES[name]
+    k = AXIS[axis]
+    target = nodes[:, k].max() if end else nodes[:, k].min()
+    return np.flatnonzero(nodes[:, k] == target), k, target
+
+
+# ----------------------------------------------------------------------------- the reference
+
+def _heat(sk, skmesh, nodes, kappa, source, physics):
+    from skfem.helpers import dot, grad
+    from skfem.models.poisson import mass, unit_load
+
+    basis = sk.Basis(skmesh, sk.ElementTetP1())
+
+    @sk.BilinearForm
+    def conduction(u, v, w):
+        return w["k"] * dot(grad(u), grad(v))
+
+    @sk.LinearForm
+    def load(v, w):
+        return w["q"] * v
+
+    stiffness = conduction.assemble(basis, k=_per_element(basis, kappa))
+    rhs = load.assemble(basis, q=_per_element(basis, source))
+    generated = float(rhs.sum())
+    convective = []
+    for name, c in physics.get("convection", {}).items():
+        h, ambient = (float(c[key].split()[0]) for key in ("heat_transfer_coefficient", "ambient_temperature"))
+        _ids, k, target = _face_nodes(nodes, name)
+        facets = np.flatnonzero(np.all(skmesh.p[k, skmesh.facets] == target, axis=0))
+        fbasis = sk.FacetBasis(skmesh, sk.ElementTetP1(), facets=facets)
+        face_mass, face_load = h * mass.assemble(fbasis), h * ambient * unit_load.assemble(fbasis)
+        stiffness, rhs = stiffness + face_mass, rhs + face_load
+        convective.append((face_mass, face_load))
+    fixed = {}
+    for name, value in physics.get("prescribed_temperature", {}).items():
+        ids, _k, _t = _face_nodes(nodes, name)
+        fixed.update(dict.fromkeys(ids.tolist(), float(value.split()[0])))
+    dofs = np.array(sorted(fixed))
+    x = np.zeros(len(nodes))
+    x[dofs] = [fixed[d] for d in dofs]
+    temperature = sk.solve(*sk.condense(stiffness, rhs, x=x, D=dofs))
+    reaction = stiffness @ temperature - rhs                       # into the body at the fixed nodes
+    rates, seen = {}, set()
+    for name in physics.get("prescribed_temperature", {}):
+        ids, _k, _t = _face_nodes(nodes, name)
+        mine = [n for n in ids.tolist() if n not in seen]
+        seen.update(mine)
+        rates[name] = float(reaction[mine].sum())
+    outward_convective = float(sum((m @ temperature).sum() - f.sum() for m, f in convective))
+    return temperature, rates, outward_convective, generated
+
+
+def _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha, supports):
+    from skfem.helpers import ddot, sym_grad, trace
+
+    basis = sk.Basis(skmesh, sk.ElementVector(sk.ElementTetP1()))
+    lam = young * poisson / ((1 + poisson) * (1 - 2 * poisson))
+    mu = young / (2 * (1 + poisson))
+    rise = temperature[tets].mean(axis=1) - T_REF                  # the tetrahedron mean of the nodal T
+    pressure = (3 * lam + 2 * mu) * alpha * rise
+
+    @sk.BilinearForm
+    def elastic(u, v, w):
+        eu, ev = sym_grad(u), sym_grad(v)
+        return w["lam"] * trace(eu) * trace(ev) + 2 * w["mu"] * ddot(eu, ev)
+
+    @sk.LinearForm
+    def thermal(v, w):
+        return w["p"] * trace(sym_grad(v))
+
+    stiffness = elastic.assemble(basis, lam=_per_element(basis, lam), mu=_per_element(basis, mu))
+    rhs = thermal.assemble(basis, p=_per_element(basis, pressure))
+    owner = {}                                                     # (node, component) -> first support
+    for name, kind in supports.items():
+        ids, k, _t = _face_nodes(nodes, name)
+        for node in ids.tolist():
+            for c in ((0, 1, 2) if kind == "fixed" else (k,)):
+                owner.setdefault((node, c), name)
+    held = np.array(sorted(int(basis.nodal_dofs[c, n]) for n, c in owner))
+    u = sk.solve(*sk.condense(stiffness, rhs, D=held))
+    residual = stiffness @ u - rhs                                 # the force the support exerts on the body
+    reactions = {name: np.zeros(3) for name in supports}
+    for (node, c), name in owner.items():
+        reactions[name][c] += residual[basis.nodal_dofs[c, node]]
+    displacement = np.stack([u[basis.nodal_dofs[c]] for c in range(3)], axis=1)
+    grad = np.moveaxis(basis.interpolate(u).grad[:, :, :, 0], 2, 0)   # (T, 3, 3), du_i/dx_j
+    strain = 0.5 * (grad + np.swapaxes(grad, 1, 2))
+    eye = np.eye(3)
+    stress = (lam[:, None, None] * np.trace(strain, axis1=1, axis2=2)[:, None, None] * eye
+              + 2 * mu[:, None, None] * strain - pressure[:, None, None] * eye)
+    return displacement, stress, reactions
+
+
+# ----------------------------------------------------------------------------- the comparison
+
+def _card1_classes(nodes, tets):
+    """(k, E, nu, alpha, Q) per tetrahedron from its centroid and the card's layers and via box."""
+    x, y, z = (nodes[tets].mean(axis=1) / UM).T
+    oxide = (z > 2) & (z < 3)
+    via = oxide & (x > 4) & (x < 6) & (y > 4) & (y < 6)
+    material = np.where(via, "copper", np.where(oxide, "silicon_dioxide", "silicon"))
+    k, e, nu, a = (np.array([TS.CARD_MATERIALS[m][i] for m in material]) for i in range(4))
+    return k, e, nu, a, np.where(via, 1e15, 0.0)
+
+
+def _bar_classes(nodes, tets):
+    n = len(tets)
+    return (np.full(n, TS.K3), np.full(n, TS.E3), np.zeros(n), np.full(n, TS.ALPHA3), np.full(n, TS.Q))
+
+
+def _xs(case, doc, classes):
+    sk = _skfem()
+    clock = Stopwatch()
+    with clock("openphysics"):
+        ours = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    nodes, tets = np.asarray(ours.mesh.nodes), np.asarray(ours.mesh.tets)
+    physics = next(iter(doc["physics"].values()))
+    kappa, young, poisson, alpha, source = classes(nodes, tets)
+    with clock("reference"):
+        skmesh = sk.MeshTet(np.ascontiguousarray(nodes.T), np.ascontiguousarray(tets.T), sort_t=False)
+        temperature, rates, convective, generated = _heat(sk, skmesh, nodes, kappa, source, physics)
+        displacement, stress, reactions = _solid(sk, skmesh, nodes, tets, temperature, young, poisson, alpha,
+                                                 physics["supports"])
+    summary = ours.summary()
+    ours_reactions = {k: np.asarray(v["values"]) for k, v in summary["reaction_force_by_support"].items()}
+    assert set(ours_reactions) == set(reactions)
+    rmax = max(float(np.abs(r).max()) for r in reactions.values())
+    rel = lambda a, b: float(np.max(np.abs(np.asarray(a) - b)) / np.max(np.abs(b)))  # noqa: E731
+    observables = [
+        observable("nodal displacement", "m", "max abs diff / max abs", rel(ours.displacement, displacement), GATE),
+        observable("stress per tetrahedron (9 entries)", "Pa", "max abs diff / max abs", rel(ours.stress, stress), GATE)]
+    for name, r in reactions.items():
+        observables.append(observable(f"reaction force of support {name}", "N", "max component abs diff / max |R|",
+                                      float(np.max(np.abs(ours_reactions[name] - r))) / rmax, GATE))
+    observables.append(observable("nodal temperature", "K", "max abs diff / max abs",
+                                  rel(ours.temperature, temperature), GATE))
+    ours_rates = summary["reaction_heat_rate_by_boundary"]
+    for name, rate in rates.items():
+        mine = ours_rates[name]["value"] if isinstance(ours_rates[name], dict) else ours_rates[name]
+        observables.append(observable(f"reaction heat rate on {name}", "W", "abs diff / generated heat",
+                                      abs(mine - rate) / generated, GATE))
+    if physics.get("convection"):
+        theirs = summary["outward_convective_heat_rate"]
+        theirs = theirs["value"] if isinstance(theirs, dict) else theirs
+        observables.append(observable("outward convective heat rate", "W", "abs diff / generated heat",
+                                      abs(theirs - convective) / generated, GATE))
+    observables.append(observable("total reaction, openphysics", "N", "max |sum R| / max |R|",
+                                  float(np.abs(sum(ours_reactions.values())).max()) / rmax))
+    observables.append(observable("total reaction, scikit-fem", "N", "max |sum R| / max |R|",
+                                  float(np.abs(sum(reactions.values())).max()) / rmax))
+    if case.startswith("thermoelastic3d-powered-bar"):
+        observables.append(observable("stress per tetrahedron, relative to max |sigma_zz|", "Pa",
+                                      "max abs diff / max |sigma_zz|",
+                                      float(np.max(np.abs(ours.stress - stress)) / np.max(np.abs(stress[:, 2, 2])))))
+    for o in observables:
+        print(f"{case}: {o['name']}: {o['value']:.3e}")
+    emit(make_record(
+        case=case, physics="steady heat then thermal stress, mechanics.thermoelastic3d",
+        api="simcase.run (mechanics.thermoelastic3d)",
+        discretization=f"P1 tetrahedra (heat and solid), {ours.route} route",
+        tool="scikit-fem",
+        tool_discretization="ElementTetP1 heat and ElementVector(ElementTetP1) elasticity on the same mesh",
+        matched=["mesh", "element (P1)", "per-tetrahedron k, Q, E, nu and alpha", "tetrahedron-mean thermal strain",
+                 "Dirichlet nodes and values", "held components", "reaction sign and support attribution"],
+        not_matched=["coefficients classified independently of simcase's region mapping",
+                     "supports and faces found by coordinate", "the reference solid uses its own temperature",
+                     "linear solver"],
+        observables=observables, analytical_acceptance="tests/simcase/test_mechanics_thermoelastic3d.py (TS2, TS3)",
+        stopwatch=clock))
+
+
+def test_xs_cases_are_the_registered_ones():
+    doc = TS.card1()
+    stack, via = doc["geometry"]["components"]["stack3d"]["features"]
+    assert [(layer["thickness"], layer["material"]) for layer in stack["layers"]] == [
+        (2, "silicon"), (1, "silicon_dioxide"), (1, "silicon")]
+    assert {k: via[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax", "material")} == {
+        "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3, "material": "copper"}
+    assert doc["mesh"]["element_size"] == "40 um"
+    bar = TS._bar("25 mm")["physics"]["s"]
+    assert bar["heat_source_density"] == "1000 W/m^3" and set(bar["supports"].values()) == {"roller"}
+
+
+def test_xs1_card1_fixed_and_rollers_against_skfem():
+    _xs("thermoelastic3d-card1-fixed-rollers", TS.card1(), _card1_classes)
+
+
+def test_xs2_powered_bar_rollers_against_skfem():
+    _xs("thermoelastic3d-powered-bar-25mm", TS._bar("25 mm"), _bar_classes)
+
+
+def test_xs3_card1_three_rollers_against_skfem():
+    _xs("thermoelastic3d-card1-3-2-1-rollers", TS.card1({"x0": "roller", "y0": "roller", "z0": "roller"}),
+        _card1_classes)
