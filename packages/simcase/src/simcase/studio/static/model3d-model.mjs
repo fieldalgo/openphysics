@@ -53,6 +53,10 @@ export function frameOf(cam,width,height){
  * a drag or Tab gives it) or with Ctrl or Cmd held (a trackpad pinch arrives with ctrlKey); otherwise the page or
  * panel scrolls. */
 export const wheelZooms=({focused=false,ctrlKey=false,metaKey=false}={})=>!!(focused||ctrlKey||metaKey);
+/** P13: what a click (a press without a drag) on a 3D view does with the pick: on a view that was not engaged
+ * before the press, a click on a face picks it and a click on empty space only engages the view ('keep'); on an
+ * engaged view a click picks what it hits ('pick', none on empty space). */
+export const clickAction=({engagedBefore=false,hit=false}={})=>engagedBefore||hit?'pick':'keep';
 
 /** P11: where the triad goes in its container: 'inset' px from the canvas's left and bottom edges, in the
  * container's coordinates ({left, top} for position:absolute), from both boxes (getBoundingClientRect) and the
