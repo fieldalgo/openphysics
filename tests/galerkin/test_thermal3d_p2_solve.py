@@ -50,6 +50,7 @@ import pytest
 from galerkin import Mesh3D, QuadraticMesh3D, box_mesh
 from galerkin import _thermal3d_p2 as p2
 from galerkin.kernels import source_load_3d
+from galerkin.mesh3d import MeshCheckError
 from galerkin.thermal3d import solve_steady_heat_3d
 
 LENGTHS = (1.0, 0.8, 0.6)
@@ -434,3 +435,59 @@ def test_o1_a_mesh_edited_after_construction_is_solved_as_it_stands(edit):
     exact_flux = -K1 * ((TB - TA) / L + Q1_SOURCE / (2 * K1) * (L - 2 * z))
     assert np.abs(solution.heat_flux[:, 2] - exact_flux).max() <= 1e-9 * np.abs(exact_flux).max()
     assert np.abs(solution.heat_flux[:, :2]).max() <= 1e-9 * np.abs(exact_flux).max()
+
+
+# ----------------------------------------------------------------------------- D6: the mesh's own check
+
+CHECK_FIRST = ("element_order=2 needs a mesh that passes Mesh3D.check() (every exterior face tagged once and wound "
+               "outward, as from_mesher and box_mesh give); element_order=1 does not: ")
+
+
+def _two_tags_only(base):
+    mesh = Mesh3D(base.nodes, base.tets, {t: base.boundary[t] for t in ("z0", "z1")})
+    mesh.tagged_faces = {t: base.tagged_faces[t] for t in ("z0", "z1")}
+    return mesh, "exterior faces carry no tag"
+
+
+def _a_sub_patch_tag(base):
+    mesh = Mesh3D(base.nodes, base.tets, dict(base.boundary, patch=np.unique(base.tagged_faces["z1"][:2])))
+    mesh.tagged_faces = dict(base.tagged_faces, patch=base.tagged_faces["z1"][:2])
+    return mesh, "tagged more than once"
+
+
+def _an_extra_node_set(base):
+    mesh = Mesh3D(base.nodes, base.tets, dict(base.boundary, probe=base.boundary["x0"][:3]))
+    mesh.tagged_faces = dict(base.tagged_faces)
+    return mesh, "boundary (node sets) and tagged_faces have different tags: ['probe']"
+
+
+def _an_inward_wound_tag(base):
+    mesh = Mesh3D(base.nodes, base.tets, dict(base.boundary))
+    mesh.tagged_faces = dict(base.tagged_faces, x1=base.tagged_faces["x1"][:, ::-1])
+    return mesh, "wound inward"
+
+
+@pytest.mark.parametrize("make", [_two_tags_only, _a_sub_patch_tag, _an_extra_node_set, _an_inward_wound_tag])
+def test_d6_a_mesh_that_fails_its_own_check_is_refused_first_and_by_name(make):
+    """The linear solver takes these meshes; the quadratic space needs one that passes the mesh's own
+    check. The refusal comes before any other input is read and says what to do."""
+    mesh, problem = make(box_mesh(*LENGTHS, 3, 3, 3))
+    kwargs = dict(thermal_conductivity=K1, heat_source_density=Q1_SOURCE)
+    linear = solve_steady_heat_3d(mesh, prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}), **kwargs)
+    exact = exact_slab(mesh.nodes[:, 2])
+    assert np.abs(linear.temperature - exact).max() <= 1e-10 * exact.max()
+    for bad in ({}, {"thermal_conductivity": float("nan")}, {"prescribed_temperature": {"nowhere": 1.0}}):
+        with pytest.raises(MeshCheckError) as err:
+            p2.solve_steady_heat(mesh, **{**kwargs, "prescribed_temperature": {"z0": TA, "z1": TB}, **bad})
+        first, *lines = str(err.value).split("\n")
+        assert first == CHECK_FIRST.rstrip() and lines and all(line.startswith("- ") for line in lines)
+        assert any(problem in line for line in lines), lines
+        assert err.value.problems == [line[2:] for line in lines]
+
+
+def test_d6_other_refusals_of_the_space_keep_their_words():
+    mesh = box_mesh(*LENGTHS, 2, 2, 2)
+    mesh.nodes[0, 0] = float("nan")
+    with pytest.raises(ValueError, match="quadratic mesh coordinates must be finite") as err:
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature={"z0": TA})
+    assert not isinstance(err.value, MeshCheckError)
