@@ -125,6 +125,12 @@ and probes. The tetrahedra and the solution never leave the server.
 - **Refused before any process**, in the reader's or the estimate's words: a document that is not
   one `thermal.steady3d` entry, a document the kind's reader refuses (with its code), and a mesh
   estimate above `mesh.element_count_limit`.
+- **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
+  table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver. Today the table
+  holds `thermal.steady3d` only. A document whose one physics entry is of another kind is refused
+  before anything starts, by the check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take
+  thermal.transient3d documents yet; it takes thermal.steady3d.* A mesh-only document meshes with
+  the `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
   and kept for the component afterwards as **Mesh** keeps it. `solve`: `simcase.solve_thermal3d` on
