@@ -402,10 +402,13 @@ This is installed acceptance, not a full macOS or Windows regression.
 On 2026-11-24 each platform's job took 28 to 30 minutes on main; its 60-minute limit only stops
 hung runs, since hosted runner speed varies. By 2026-11-29 (main run 46211872583) one job took
 33 (Ubuntu), 43 (macOS) and 44 minutes (Windows), the longest of the whole run, and the workspace
-browser check below took 18, 27 and 23 of them. Each OS therefore runs two jobs at once,
-`--part core` (everything but that check) and `--part workspace` (the same build, install and
-audits through `test_platform_install.py`, then only that check); without `--part` the script
-runs both in one process.
+browser check below took 18, 27 and 23 of them. Each OS therefore runs three jobs at once:
+`--part core` (everything but that check), and `--part workspace-a` and `workspace-b` (the same
+build, install and audits through `test_platform_install.py`, then one half of that check). The
+browser script's own `--part a` and `b` both run its stages up to the server restart and
+recovery, then a different half of the later stages, each of which opens a browser context of
+its own (a: OB, R17–R20, CW, R22; b: R27 D2, K2, R23, R24, RT). Without `--part` both scripts run
+everything once.
 It also installs the Studio extra's pins (`tools/requirements-py312-studio.txt`, the
 Linux versions) and runs the installed workspace in the runner's browser
 (`tools/studio_browser/studio_workspace_browser.mjs`): two designs, Compare, Save
@@ -994,7 +997,7 @@ Each job uploads its artifacts, even after a failure:
   `.validation/` directory with the built distributions, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, the license
   report and the cross-check records.
-- Installed platforms: `installed-packages-<os>-<part>-<run_id>` (part `core` or `workspace`) with every command's
+- Installed platforms: `installed-packages-<os>-<part>-<run_id>` (part `core`, `workspace-a` or `workspace-b`) with every command's
   exit and log, environment details, checksums, installed origins, JUnit XML and
   `numeric-runtime.json`.
 - Units-batch equivalence (manual dispatch only):

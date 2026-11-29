@@ -12,7 +12,7 @@
 // DevTools protocol with Node's built-in fetch and WebSocket; no npm package and
 // no browser download. Fails, never skips, when no browser is found.
 //
-//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--chrome <path>]
+//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--chrome <path>] [--part all|a|b]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -26,10 +26,17 @@ import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assert
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
-if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>]');
+if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--part all|a|b]');
+// --part a or b runs the stages up to the server restart and recovery (everything before OB), then
+// half of the later stages, each of which opens a browser context of its own: a = OB, R17, R18, R19,
+// R20, CW and R22; b = R27 D2, round 31 K2, R23, R24 and RT. CI runs a and b as separate jobs
+// (tools/check_platform_install.py --part); all (the default) runs every stage once.
+const part = args.part ?? 'all';
+if (!['all', 'a', 'b'].includes(part)) throw new Error('--part must be all, a or b');
+const runs = half => part === 'all' || part === half;
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});
-const report = {status: 'incomplete', node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};
+const report = {status: 'incomplete', part, node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const save = () => writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n', 'utf8');
 const stage = (name, data = {}) => { report.stages.push({name, ...data}); console.log('[workspace browser]', name, JSON.stringify(data)); };
@@ -1812,7 +1819,7 @@ try {
   // column), a session of version 10, Compare with a closed run of the template (matched on the physical
   // windows since slice P3; per-side loss headers, the note, O2's 24 px), and the leakage case built here: a
   // silicon substrate under a 500 nm BOX.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -2466,7 +2473,7 @@ try {
   // six-run limit and the dropped-run message (U2), the slow options beside Run study (U3), the
   // boundary words (U5), the Compare pickers' names (U9), the closed-window modes in the substrate
   // (U1), the status line's shape names (U14) and the best overlap of unmatched rows with O2's 24 px (U4).
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -2617,7 +2624,7 @@ try {
   // layout (X2, X3), "No need to run" (X1), the boundary tag (X6), the source of the current inputs
   // (X11), the closed-window note's shortcuts (X9), the Search near n_eff help (X12), with no
   // horizontal overflow and O2's 24 px on Compare.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -2749,7 +2756,7 @@ try {
   // R19 (round 19, pre-registered), in a browser context of its own: the shape's labels (Y7), the
   // question before the six-run limit drops a run (Y4), and the Library's restore offers, newest first,
   // with the remaining sessions listed after a restore (Y1); no horizontal overflow.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -2902,7 +2909,7 @@ try {
   // R20 (round 20, pre-registered), in a browser context of its own: Z5 the Run study box without a
   // comparable run, Z6 the scope note with either boundary, Z1 one message beside a recovered run
   // whose inputs the edit made equal; no horizontal overflow.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -2977,7 +2984,7 @@ try {
   // a substrate's edge note with Use Open boundary and Set search near 2.46 · 4 modes (K12), the core-mode
   // note at @2.46 with 4 and 2 modes; K10 a changed target needing a run and an equal one offering the
   // run; Use this run's inputs restoring the box; no horizontal overflow at 1440 × 900 and 390 × 844.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -3131,7 +3138,7 @@ try {
   // nothing; V3 Compare of T18 closed (Highest) against open saying why nothing matched, with the link
   // opening that run in Results, and no such line for matched pairs; V4 Pin naming the next drop and
   // a drop with every other earlier run pinned saying why there is no swap; no horizontal overflow.
-  {
+  if (runs('a')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -3341,7 +3348,7 @@ try {
   // Modes to return changes; Run as set gives the run the question did not change (its values and its
   // record are those of the same inputs run without the question); the first button sets the
   // warning's shortcut and runs; the warning and its buttons stay; no page overflow.
-  {
+  if (runs('b')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -3701,7 +3708,7 @@ try {
   // a closed window, and turned on after Run 2); open again: asked with the plan line's "about N";
   // Cancel; unticking the box and Run study gives Run 4 without asking. Run 2 and Run 4 are the same
   // run: the same document sent to /api/run and the same record but for its job, time and number.
-  {
+  if (runs('b')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -3801,7 +3808,7 @@ try {
   // out; P4 the drop line, the Pin notice, the dropped words and the swap button naming a closed n_g
   // run, an open run and a closed-near run with the run list's parts; P6 the inputs line naming the
   // boundary, the search, n_g and Modes to find.
-  {
+  if (runs('b')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -4000,7 +4007,7 @@ try {
   // measured open run's time). T18-G1 (design "Session versions 16 and 17", S1): File › Open of the
   // version 16 file whose Run 5 is open, no group index, with its time d5: group index on reads
   // "… · about ${aboutText(3·d5)}", off "… · last such run m:ss", and the same after a browser restore.
-  {
+  if (runs('b')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');
@@ -4145,7 +4152,7 @@ try {
   // compact fields (design "Compact field encoding") the twelve fields fit at single precision: the
   // conversion is said once, the files are version 14 from there on, and Results shows the
   // single-precision line. A run without fields, its Results block and Recompute are in M4-e.
-  {
+  if (runs('b')) {
     const devtools = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserPage = new Page(devtools.webSocketDebuggerUrl); await browserPage.ready;
     const {browserContextId} = await browserPage.call('Target.createBrowserContext');

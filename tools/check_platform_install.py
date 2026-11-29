@@ -30,9 +30,11 @@ no HTTP client: the Studio pins have no httpx) on every platform: the spawn chil
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
 
-``--part core`` runs everything but the workspace browser check and ``--part workspace``
-the build, install and audits (through test_platform_install.py) and then only that check;
-CI runs the two as separate jobs per OS. The default, ``all``, runs everything in one process.
+``--part core`` runs everything but the workspace browser check, and ``--part workspace-a``
+and ``workspace-b`` the build, install and audits (through test_platform_install.py) and
+then one half of that check (its own ``--part a`` or ``b``: both run its stages up to the
+server restart and recovery, then a different half of the later stages). CI runs the three as
+separate jobs per OS. The default, ``all``, runs everything once in one process.
 """
 import argparse
 from email.parser import BytesParser
@@ -69,12 +71,13 @@ def digest(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".validation-platform")
-    # CI runs the two parts as separate jobs per OS (platform-install.yml): the workspace
-    # browser check alone takes 18-27 min, about as long as everything else together.
-    # Both parts build, install and audit the same packages; "all" runs both in one process.
-    parser.add_argument("--part", choices=("all", "core", "workspace"), default="all",
-                        help="core: everything but the workspace browser check; workspace: the "
-                             "build, install and audits, then only that check (default: all)")
+    # CI runs the parts as separate jobs per OS (platform-install.yml): the workspace browser
+    # check alone takes 18-27 min, about as long as everything else together, so it runs in
+    # two halves (its --part a and b; both repeat its first stages, up to the server restart).
+    # Every part builds, installs and audits the same packages; "all" runs everything once.
+    parser.add_argument("--part", choices=("all", "core", "workspace-a", "workspace-b"), default="all",
+                        help="core: everything but the workspace browser check; workspace-a or -b: "
+                             "the build, install and audits, then that half of the check (default: all)")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -268,11 +271,12 @@ def main():
         env["OPENPHYSICS_INSTALL_MANIFEST"] = str(output / "package-byte-manifest.json")
         env["OPENPHYSICS_INSTALL_REPORT"] = str(output / "installed-origins.json")
         run(python, "-I", "-X", "utf8", tests / "test_platform_install.py", cwd=work)
-        if args.part == "workspace":
+        if args.part.startswith("workspace-"):
             # The installed Studio workspace in a real browser on this OS (see the docstring).
             # It fails rather than skips when no preinstalled Chrome or Edge is found.
             run("node", ROOT / "tools" / "studio_browser" / "studio_workspace_browser.mjs",
-                "--python", python, "--output", output / "studio-workspace-browser", cwd=work)
+                "--python", python, "--output", output / "studio-workspace-browser",
+                "--part", args.part.removeprefix("workspace-"), cwd=work)
             return
         run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra",
             "--confcutdir", tests, "--basetemp", output / "consumer-files",
