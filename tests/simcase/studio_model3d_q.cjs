@@ -82,3 +82,13 @@ test('Q6: counts take the singular for one: "1 feature", "1 region"',()=>{
  assert.ok(page.includes("<p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p>"));
  assert.ok(page.includes("<p>${plural(check.regions.length,'region')} · ${plural(check.display.faces.length,'face')}: the faces are listed under the view.</p>"));
 });
+
+test('Q7: the cut line says the colours\' range in plain words; why steps show is under its Details',()=>{
+ const cut=(lo,hi)=>({temperature_min:{value:lo},temperature_max:{value:hi}});
+ assert.equal(M.cutSpanText(cut(346.315,351.913),'z',505,'um'),'Colours use this cut\'s range, 346.315–351.913 K (5.6 K).');
+ assert.equal(M.cutSpanText(cut(342.40512,350.83554),'z',505,'um'),'Colours use this cut\'s range, 342.405–350.836 K (8.43 K).');
+ assert.ok(!/mesh-scale|stretch/.test(M.cutSpanText(cut(300,301),'z',1,'m')));
+ assert.equal(M.CUT_STEPS_SUMMARY,'Why steps show');
+ assert.equal(M.CUT_STEPS_HELP,'The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.');
+ assert.ok(read('workspace-model3d-view.mjs').includes('<details class="m3-help" id="m3-cut-help"><summary>${esc(CUT_STEPS_SUMMARY)}</summary><p>${esc(CUT_STEPS_HELP)}</p></details>'));
+});
