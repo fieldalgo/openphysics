@@ -1186,16 +1186,36 @@ class TransientJoule3DRunResult:
         convective = np.asarray(h.outward_convective_heat_rate).sum(axis=1)
         outward = reaction + prescribed + convective
         imbalance = storage - generated + outward          # thermal.transient3d's heat_rate_imbalance
+        # thermal.transient3d's residual: on an interval with flow |imbalance| / sum of the absolute totals, and on
+        # one with no flow at all (generated, reaction, prescribed, convective exactly 0) |imbalance| / (C Theta / dt)
+        # (the definition is the helper's; the flow intervals keep this ledger's own sum order, byte for byte)
+        from .thermal_transient3d import relative_conservation_residual
         scale = np.maximum(np.abs(storage) + np.abs(generated) + np.abs(reaction) + np.abs(prescribed)
                            + np.abs(convective), np.finfo(float).tiny)
+        no_flow = (generated == 0.0) & (reaction == 0.0) & (prescribed == 0.0) & (convective == 0.0)
+        residual = np.where(no_flow, relative_conservation_residual(
+            storage, generated, -reaction, prescribed, convective, self.conservation_scale(),
+            np.diff(np.asarray(h.time, dtype=float))), np.abs(imbalance) / scale)
         return {"inward_current": self.inward_current(),
                 "inward_electric_power": np.array([float(e.inward_electric_power) for e in electric]),
                 "joule_power": np.array([float(e.joule_power) for e in electric]),
                 "generated_heat_rate": generated, "heat_storage_rate": storage,
                 "outward_reaction_heat_rate": reaction, "outward_prescribed_heat_rate": prescribed,
                 "outward_convective_heat_rate": convective, "outward_heat_rate": outward,
-                "heat_rate_imbalance": imbalance, "relative_conservation_residual": np.abs(imbalance) / scale,
+                "heat_rate_imbalance": imbalance, "relative_conservation_residual": residual,
                 "iteration_count": np.asarray(self.solution.iteration_count, dtype=int)}
+
+    def conservation_scale(self) -> float:
+        """J: C Theta, the floor of the residual of an interval with no flow: C = 1^T M 1 = sum of C_r V_r and
+        Theta the run's temperature span (every nodal temperature at every time, the fixed temperatures and
+        the convection ambients), as thermal.transient3d defines it."""
+        vol = self.mesh.volumes()
+        capacity = sum(float(self.inputs["volumetric_heat_capacity"][r]) * float(vol[self.mesh.regions == i].sum())
+                       for i, r in enumerate(self.mesh.region_names))
+        T = np.asarray(self.solution.heat.temperature)
+        bounds = [float(T.min()), float(T.max()), *map(float, (self.inputs["prescribed_temperature"] or {}).values()),
+                  *(float(c[1]) for c in (self.inputs.get("convection") or {}).values())]
+        return capacity * (max(bounds) - min(bounds))
 
     def totals(self) -> dict:
         """Energies over the study (J) and the energy balance. The stored-heat change is the sum of the
@@ -1297,6 +1317,7 @@ class TransientJoule3DRunResult:
         for key in ("outward_reaction_heat_rate", "outward_prescribed_heat_rate", "outward_convective_heat_rate",
                     "heat_rate_imbalance", "relative_conservation_residual"):
             result[key] = ta(i[key].tolist(), key)
+        result["conservation_scale"] = vo(self.conservation_scale(), "conservation_scale")
         result.update({"reaction_sign": t3.REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
                        "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})

@@ -558,3 +558,44 @@ def test_a_fixed_potential_and_a_heat_condition_on_overlapping_faces_are_refused
     assert _named(err.value) == ("z0 and via.bottom share some faces; joule.transient3d solves both fields on one "
                                  "mesh, where each face carries one name: put a fixed potential and a heat flux or "
                                  "convection on faces that do not overlap, or on the same faces under one name.")
+
+
+# ----------------------------------------------------------------------------- the conservation residual
+
+def _window_bar():
+    data = bar(8)
+    data["physics"]["joule"]["electric_potential_window"] = ["0 s", "1 s"]
+    return data
+
+
+def test_an_interval_with_no_flow_reads_against_the_capacity_scale():
+    """The window bar: with the voltage off and the body insulated every flow is exactly 0, and the residual
+    reads |imbalance| / (C Theta / dt) (it read 1.0 on the last four intervals before)."""
+    result = run(Document.from_dict(_window_bar()), verbose=False)
+    residual = result.intervals()["relative_conservation_residual"]
+    assert residual.max() <= 1e-9
+    s = result.summary()
+    assert s["conservation_scale"]["unit"] == "J" and s["conservation_scale"]["value"] == result.conservation_scale()
+
+
+@pytest.mark.parametrize("interval", [0, 5])
+def test_a_broken_balance_is_still_seen(interval):
+    """+1 % of the generated rate (interval 0, with flow) or of the run's largest generated rate (interval 5,
+    no flow) added to the storage, through the summary's own formula: >= 1e-3 on that interval."""
+    from simcase.thermal_transient3d import relative_conservation_residual
+    result = run(Document.from_dict(_window_bar()), verbose=False)
+    i = result.intervals()
+    storage = i["heat_storage_rate"].copy()
+    storage[interval] += 0.01 * (i["generated_heat_rate"][interval] if interval == 0 else i["generated_heat_rate"].max())
+    residual = relative_conservation_residual(storage, i["generated_heat_rate"], -i["outward_reaction_heat_rate"],
+                                              i["outward_prescribed_heat_rate"], i["outward_convective_heat_rate"],
+                                              result.conservation_scale(), np.diff(np.asarray(result.solution.heat.time)))
+    assert residual[interval] >= 1e-3
+
+
+def test_an_interval_with_flow_keeps_the_sum_of_absolute_totals():
+    result = run(Document.from_dict(bar(8)), verbose=False)
+    i = result.intervals()
+    magnitude = sum(np.abs(i[k]) for k in ("heat_storage_rate", "generated_heat_rate", "outward_reaction_heat_rate",
+                                           "outward_prescribed_heat_rate", "outward_convective_heat_rate"))
+    assert i["relative_conservation_residual"].tolist() == (np.abs(i["heat_rate_imbalance"]) / magnitude).tolist()

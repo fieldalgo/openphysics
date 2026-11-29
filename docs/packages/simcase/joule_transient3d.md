@@ -107,7 +107,13 @@ shapes, so one reader serves both kinds:
   `heat_storage_rate`, `outward_heat_rate`, `outward_heat_rate_by_boundary` (per
   `prescribed_temperature`, `inward_heat_flux` and `convection` name), `outward_reaction_heat_rate`,
   `outward_prescribed_heat_rate`, `outward_convective_heat_rate`, `heat_rate_imbalance` and
-  `relative_conservation_residual`;
+  `relative_conservation_residual`, defined as in
+  [`thermal.transient3d`](thermal_transient3d.md#results): |imbalance| over the sum of the five
+  terms' magnitudes, and on an interval with no flow at all (the voltage off and the body
+  insulated) |imbalance| over C·Θ/Δt, with `conservation_scale` (J, C·Θ) reported. An interval
+  whose only flow is tiny but not exactly zero still reads against that flow: the window bar
+  convecting at h = 1e-9 W/(m² K) after the window (2.2e-12 W) reads up to 2e-4, and at 1e-12
+  W/(m² K) (2.2e-15 W) up to 0.19;
 - `insulated`, `prescribed_nodes`, `reaction_sign`, `outward_sign`, `balance_equation`,
   `stored_heat_definition`, `save_fields`.
 

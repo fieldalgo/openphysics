@@ -94,7 +94,11 @@ iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time ste
 - 구간마다(S − 1개, W, 구간 끝): `generated_heat_rate`, `heat_storage_rate`, `outward_heat_rate`,
   `outward_heat_rate_by_boundary`(`prescribed_temperature`, `inward_heat_flux`, `convection` 이름마다),
   `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate`,
-  `heat_rate_imbalance`, `relative_conservation_residual`;
+  `heat_rate_imbalance`, `relative_conservation_residual`([`thermal.transient3d`](thermal_transient3d.md#결과)와
+  같은 정의: |imbalance|를 다섯 항 크기의 합으로 나눈 값, 그리고 흐름이 전혀 없는 구간(전압이 꺼지고 물체가 단열됨)에서는
+  |imbalance|를 C·Θ/Δt로 나눈 값이며 `conservation_scale`(J, C·Θ)를 보고함). 흐름이 0은 아니지만 아주 작기만 한 구간은
+  여전히 그 흐름에 대해 읽습니다: 창 뒤에 h = 1e-9 W/(m² K)로 대류하는 창 막대(2.2e-12 W)는 2e-4까지, 1e-12 W/(m² K)
+  (2.2e-15 W)에서는 0.19까지 읽습니다;
 - `insulated`, `prescribed_nodes`, `reaction_sign`, `outward_sign`, `balance_equation`, `stored_heat_definition`,
   `save_fields`.
 
