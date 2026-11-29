@@ -107,3 +107,23 @@ test('S16-3: at the card sizes nothing is dropped and the bytes are today\'s',()
  }
  // card 1 at 40 um with ten runs, as measured: 981,736 bytes on main 2b101aa (server records)
 });
+
+test('S16-1: the project saved notice names the 3D runs saved without maps; the other models keep their words',()=>{
+ const models=[{title:'Via in a layer stack (3D heat)',parts:['the 3D model']}];
+ const say=notKept=>PF.projectSavedNotice({name:'p.json',file:'p.json',via:'picker',models,notKept});
+ assert.ok(say([{title:'Via in a layer stack (3D heat)',kind:'model3d',runs:[1]}]).endsWith(' Via in a layer stack (3D heat) keeps values only for Run 1, without maps.'));
+ assert.ok(say([{title:'Heated silicon waveguide',kind:'multiphysics',runs:[2]}]).endsWith(' Heated silicon waveguide keeps values only for Run 2, without maps.'));
+ assert.ok(say([{title:'Optical waveguide',kind:'workspace',runs:[3]}]).endsWith(' Optical waveguide keeps values only for Run 3, without fields.'));
+});
+
+test('S16-1: File › Save and the project save use the 3D save text; the dialog has the 3D Keep words',()=>{
+ const app=fs.readFileSync(path.join(STATIC_DIR,'workspace-app.mjs'),'utf8'),view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
+ assert.ok(!app.includes('m3View.sessionText()'),'no path writes the 3D session without the 16 MiB rule');
+ assert.equal(app.split('model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),').length-1,2,'session Save and project Save');
+ assert.ok(app.includes("askProjectOverflow(m,out.question,'model3d',{saveAs,keep})"));
+ assert.ok(app.includes("setOverflowKeepText('model3d')"));
+ assert.ok(app.includes("multi==='model3d'?MODEL3D_KEEP_TEXT:multi?'Keep maps for selected and pinned runs':'Keep fields for selected and pinned runs'"),'the other models\' Keep words are unchanged');
+ assert.ok(app.includes('notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;}'));
+ assert.ok(app.includes('${savedWhere(r)}.${mapsNotKeptText(out.notKept)}${r.after}'));
+ assert.ok(view.includes('shownRun:()=>heat.shown,'));
+});
