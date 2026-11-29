@@ -23,6 +23,9 @@ const KEYS=Object.freeze(['format','version','application','document','view','ru
 export const RUN_RECORD='thermal-steady3d-run-v1';
 export const TRANSIENT_RECORD='thermal-transient3d-run-v1';
 export const TRANSIENT_KIND='thermal.transient3d';
+export const JOULE_RECORD='joule-steady3d-run-v1';
+export const JOULE_KIND='joule.steady3d';
+const STEADY_KIND='thermal.steady3d';
 export const MAX_RUNS=10;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fail=message=>{throw new Error(message);};
@@ -51,10 +54,11 @@ export function documentKind(document){
  const physics=isObject(document)&&isObject(document.physics)?Object.values(document.physics).filter(isObject):[];
  return physics.length===1&&typeof physics[0].type==='string'?physics[0].type:null;
 }
-/** The version a model is written as: 2 when its document or a run is transient, else 1. */
+/** The version a model is written as: 2 when its document or a run is of a kind after steady heat
+ * (thermal.transient3d, and since J1 joule.steady3d), else 1. */
 export const sessionVersion=(document,runs=[])=>
- documentKind(document)===TRANSIENT_KIND||runs.some(r=>isObject(r)&&r.result===TRANSIENT_RECORD)?2:1;
-const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD} or ${TRANSIENT_RECORD}`;
+ [TRANSIENT_KIND,JOULE_KIND].includes(documentKind(document))||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
+const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD}, ${TRANSIENT_RECORD} or ${JOULE_RECORD}`;
 
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
  * kept runs when there are any. */
@@ -83,14 +87,15 @@ const isCount=n=>Number.isSafeInteger(n)&&n>=0;
 const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i===0||v>f[i-1]));
 /** A run record as the run route's /record answers it, with its surface map when maps are kept, its
  * counts otherwise: thermal-steady3d-run-v1, and in a version 2 session also
- * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes). */
+ * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes) and (J1)
+ * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle). */
 export function isRecord(r,version=1){
- const transient=version>=2&&isObject(r)&&r.result===TRANSIENT_RECORD;
- if(!isObject(r)||(r.result!==RUN_RECORD&&!transient)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
+ const transient=version>=2&&isObject(r)&&r.result===TRANSIENT_RECORD,joule=version>=2&&isObject(r)&&r.result===JOULE_RECORD;
+ if(!isObject(r)||(r.result!==RUN_RECORD&&!transient&&!joule)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
- if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature'].every(k=>typeof r.surface[k]==='string')
+ if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...(joule?['electric_potential','current_density_magnitude']:[])].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }
@@ -106,7 +111,7 @@ export function readModel3dSession(doc){
  const runs=doc.runs??[];
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
- if(doc.version===1&&documentKind(doc.document)===TRANSIENT_KIND)fail('A version 1 model3d session holds no thermal.transient3d document.');
+ if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);
  runs.forEach((r,i)=>{if(!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
  return {application:MODEL3D_APPLICATION,version:doc.version,document:doc.document,view:doc.view??null,runs};
 }

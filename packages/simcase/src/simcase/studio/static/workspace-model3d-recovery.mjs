@@ -11,7 +11,7 @@
 // left out (F3's values-only form of thermal-steady3d-run-v1); this module holds the store, the
 // capture and the reader; the tab wiring, the Library offer and the autosave triggers come later.
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
-import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -34,7 +34,7 @@ const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.flo
 export function valuesOnlyRecord(record){
  if(record?.maps==='not kept')return record;
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
- if((record?.result!==RUN_RECORD&&!transient)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
+ if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
  const frames=transient?record.frames.length:1;
  return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',
   ...(transient?{frames:[]}:{}),counts:{surface_nodes:base64Bytes(s.temperature)/4/frames,surface_triangles:base64Bytes(s.indices)/12}};
