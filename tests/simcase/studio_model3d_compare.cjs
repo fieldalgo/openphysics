@@ -98,3 +98,11 @@ test('V6: one line under B − A reads the heat-rate sign, with an example when 
  assert.equal(C.heatRateNote(v({z0:-1}),v({z0:-1})),`${head}.`,'no change: no example');
  assert.equal(C.heatRateNote(v({}),v({})),null,'no heat rates: no line');
 });
+
+test('Symmetric ΔT: the colour range is [−m, +m] with m the largest |ΔT|, so ΔT = 0 is the neutral middle',async()=>{
+ const M=await import(STATIC+'workspace-model3d.mjs'),MIDDLE=[0.865,0.865,0.865];
+ assert.deepEqual(C.deltaRange({min:-1,max:5}),[-5,5]);
+ assert.deepEqual(C.deltaRange({min:10,max:10}),[-10,10]);
+ assert.deepEqual(C.deltaRange({min:0,max:0}),[0,0]);
+ for(const d of [{min:-1,max:5},{min:10,max:10},{min:0,max:0}])assert.deepEqual(M.deltaColor(0,...C.deltaRange(d)),MIDDLE,JSON.stringify(d));
+});
