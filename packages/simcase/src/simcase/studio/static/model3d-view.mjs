@@ -6,7 +6,7 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- regionColor,toFrame,triadAxes,viewCamera,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ regionColor,toFrame,triadAxes,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -189,7 +189,15 @@ export class View3D{
 
  _controls(){
   const c=this.canvas;let drag=null;
-  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2};c.setPointerCapture(e.pointerId);});
+  // P3: a press on the view (a click or a drag) or its focus (Tab) engages it, so the wheel then zooms it; a press
+  // elsewhere, or focus moving to another element, ends that. Engaged is kept apart from focus, since a pick that
+  // re-renders the page moves the canvas and so drops its focus.
+  this.engaged=false;
+  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2};c.setPointerCapture(e.pointerId);
+   this.engaged=true;if(c.tabIndex>=0&&document.activeElement!==c)c.focus({preventScroll:true});});
+  c.addEventListener('focus',()=>{this.engaged=true;});
+  c.addEventListener('blur',e=>{if(e.relatedTarget)this.engaged=false;});
+  document.addEventListener('pointerdown',e=>{if(e.target!==c)this.engaged=false;},true);
   c.addEventListener('pointermove',e=>{
    if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
    if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;
@@ -202,7 +210,9 @@ export class View3D{
    drag=null;
   });
   c.addEventListener('contextmenu',e=>e.preventDefault());
-  c.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY<0?1.15:1/1.15);},{passive:false});
+  // P3: the wheel zooms only an engaged view (focused), or with Ctrl or Cmd; otherwise it is left to scroll the page
+  c.addEventListener('wheel',e=>{if(!wheelZooms({focused:this.engaged||document.activeElement===c,ctrlKey:e.ctrlKey,metaKey:e.metaKey}))return;
+   e.preventDefault();this.zoom(e.deltaY<0?1.15:1/1.15);},{passive:false});
   c.addEventListener('keydown',e=>{
    const keys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
    let done=true;
