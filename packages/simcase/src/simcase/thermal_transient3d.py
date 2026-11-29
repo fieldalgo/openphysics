@@ -249,29 +249,43 @@ def _selection_faces(doc, mesh, built, key):
 
 def _natural(doc, mesh, built):
     """``(mesh with a face tag per natural-condition name, inward_heat_flux, convection, {name: faces})``.
-    Names that are already face tags keep them; the others are added to a shallow copy of the mesh."""
+    A name's faces are found by ``thermal.steady3d``'s selector rules. When every name is a face tag of
+    exactly its faces the mesh is returned as it is; otherwise a copy is retagged so that each name is a
+    tag (``joule.steady3d``'s rule: a claimed face moves from its tag to the name). A name on faces that
+    another name or a fixed temperature holds is refused, coded, at its path; one name in both maps acts
+    on its faces twice, as a tag does."""
+    from .joule3d import _keys, _tagged
     name, p = next(iter(doc.si["physics"].items()))
-    tags, flux, conv, faces_of = {}, {}, {}, {}
-    for kind in NATURAL:
+    fixed = {}
+    for key in p.get("prescribed_temperature") or {}:
+        for f in _keys(_selection_faces(doc, mesh, built, key)):
+            fixed.setdefault(f, key)
+    flux, conv, claims, owner, where_of = {}, {}, {}, {}, {}
+    for kind, label in NATURAL.items():
         for key, value in (p.get(kind) or {}).items():
+            where = f"physics.{name}.{kind}.{key}"
             faces = _selection_faces(doc, mesh, built, key)
             if not len(faces):
-                _refuse(f"physics.{name}.{kind}.{key}: selects no mesh face", f"physics.{name}.{kind}.{key}",
-                        "E-SELECTION-UNKNOWN")
-            tag = key
-            if key not in mesh.tagged_faces:
-                tags[key] = faces
-            else:
-                faces = np.asarray(mesh.tagged_faces[key], dtype=int).reshape(-1, 3)
-            faces_of[(kind, key)] = faces
+                _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
+            keys = _keys(faces)
+            held = next((fixed[f] for f in keys if f in fixed), None)
+            if held is not None:
+                _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
+                        "cannot act on a fully prescribed-temperature face", where)
+            for f in keys:
+                other = owner.setdefault(f, key)
+                if other != key:
+                    _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
+                            where)
+            claims[key] = faces
             if kind == "inward_heat_flux":
-                flux[tag] = float(value)
+                flux[key] = float(value)
             else:
-                conv[tag] = (float(value["heat_transfer_coefficient"]), float(value["ambient_temperature"]))
-    if tags:
-        mesh = copy.copy(mesh)
-        mesh.tagged_faces = {**mesh.tagged_faces, **tags}
-    return mesh, flux, conv, faces_of
+                conv[key] = (float(value["heat_transfer_coefficient"]), float(value["ambient_temperature"]))
+            where_of[(kind, key)] = key
+    solver_mesh = _tagged(mesh, claims)
+    faces_of = {k: np.asarray(solver_mesh.tagged_faces[key], dtype=int).reshape(-1, 3) for k, key in where_of.items()}
+    return solver_mesh, flux, conv, faces_of
 
 
 def solver_inputs(doc, mesh, built):
