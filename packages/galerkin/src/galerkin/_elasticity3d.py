@@ -153,6 +153,10 @@ def elastic_moduli(mesh, youngs_modulus, poisson_ratio):
 
 def strain_stress(mesh, displacement, gradients, shear, lame, thermal_strain=None):
     gradient = np.einsum("tai,taj->tij", displacement[mesh.tets], gradients)
+    return _strain_stress_from_gradient(gradient, shear, lame, thermal_strain)
+
+
+def _strain_stress_from_gradient(gradient, shear, lame, thermal_strain):
     strain = (gradient + gradient.transpose(0, 2, 1)) / 2
     elastic_strain = strain
     if thermal_strain is not None:
@@ -220,6 +224,19 @@ class ElasticEquilibrium:
         except RuntimeError as exc:
             raise ValueError("singular supported elastic system") from exc
 
+    def _bonded_fields(self, independent, thermal_strain):
+        displacement = independent[self.dofs].reshape(-1, 3)
+        tets = self.mesh.tets
+        # The gradients of the four P1 bases sum to zero. Forming relative
+        # displacements first removes the element's rigid translation exactly.
+        differences = displacement[tets[:, 1:]] - displacement[tets[:, :1]]
+        gradient = np.einsum("tai,taj->tij", differences, self.gradients[:, 1:])
+        strain, stress = _strain_stress_from_gradient(gradient, self.shear, self.lame, thermal_strain)
+        element_force = np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes)
+        residual = -self.applied
+        np.add.at(residual, tets, element_force)
+        return displacement, strain, stress, residual
+
     def fields(self, thermal_strain=None):
         mesh = self.mesh
         rhs = self.applied.copy()
@@ -230,9 +247,19 @@ class ElasticEquilibrium:
         reduced_load = np.bincount(self.dofs, weights=rhs.ravel(), minlength=independent.size)
         if self.factor is not None:
             independent[self.free] = self.factor.solve(reduced_load[self.free] - self.fixed_load)
-        displacement = independent[self.dofs].reshape(-1, 3)
-        strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
-        residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
+        if self.tied_nodes is None:
+            displacement = independent[self.dofs].reshape(-1, 3)
+            strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
+            residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
+        else:
+            displacement, strain, stress, residual = self._bonded_fields(independent, thermal_strain)
+            if self.factor is not None:
+                # A small interface resultant can be sensitive to cancellation
+                # in the assembled stiffness and thermal load. Refine once
+                # against the physical element stresses, reusing the same LU.
+                imbalance = np.bincount(self.dofs, weights=residual.ravel(), minlength=independent.size)
+                independent[self.free] -= self.factor.solve(imbalance[self.free])
+                displacement, strain, stress, residual = self._bonded_fields(independent, thermal_strain)
         # Summing virtual work on equal displacements gives the external support
         # reaction. The remaining force on each original trace node is the net
         # force exerted on it by its neighbors, also at a multi-body junction.

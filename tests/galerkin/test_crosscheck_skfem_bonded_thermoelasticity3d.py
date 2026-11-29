@@ -11,7 +11,7 @@ from crosscheck import Stopwatch, emit, make_record, observable, relative_differ
 
 
 def _reference(sk, mesh, temperatures):
-    from skfem.helpers import div, eye, sym_grad
+    from skfem.helpers import ddot, div, eye, sym_grad
     from skfem.models.elasticity import lame_parameters, linear_elasticity, linear_stress
     from skfem.models.poisson import unit_load
 
@@ -29,6 +29,10 @@ def _reference(sk, mesh, temperatures):
     @sk.LinearForm
     def eigenstrain_load(v, w):
         return (3 * lam + 2 * mu) * alpha * w.rise * div(v)
+
+    @sk.LinearForm
+    def stress_force(v, w):
+        return ddot(w.stress, sym_grad(v))
 
     substrate_nodes = np.unique(mesh.tets[~heater])
     heater_nodes = np.unique(mesh.tets[heater])
@@ -53,6 +57,15 @@ def _reference(sk, mesh, temperatures):
     constraints = scale * jump[:, free]
     solver = splu(bmat([[stiffness[free][:, free], constraints.T], [constraints, None]], format="csc"))
 
+    def fields(solution, eigenstrain):
+        u = np.zeros(vector.N)
+        u[free] = solution[:len(free)]
+        sigma = linear_stress(lam, mu)(sym_grad(vector.interpolate(u)) - eigenstrain)
+        internal = stress_force.assemble(vector, stress=sigma)
+        # K u + J^T lambda = f, hence the bond exerts -J^T lambda.
+        bond = -scale * (jump.T @ solution[len(free):])
+        return u, sigma, internal, bond
+
     def integral_weights(facets):
         return unit_load.assemble(sk.FacetBasis(ref, sk.ElementTetP1(), facets=facets))
 
@@ -68,14 +81,16 @@ def _reference(sk, mesh, temperatures):
         rise = scalar.interpolate(temperature - 300.)
         load = eigenstrain_load.assemble(vector, rise=rise)
         solution = solver.solve(np.r_[load[free], np.zeros(len(rows))])
-        u = np.zeros(vector.N)
-        u[free] = solution[:len(free)]
-        # K u + J^T lambda = f, hence the bond exerts -J^T lambda on the solids.
-        bond = -scale * (jump.T @ solution[len(free):])
+        eigenstrain = eye(alpha * rise, 3)
+        # Use stress quadrature for iterative refinement: the small vertical
+        # resultant is sensitive to roundoff in the saddle-point factorization.
+        for _ in range(2):
+            u, _, internal, bond = fields(solution, eigenstrain)
+            correction = np.r_[(bond - internal)[free], -scale * (jump @ u)]
+            solution += solver.solve(correction)
+        u, sigma, internal, bond = fields(solution, eigenstrain)
         reaction = np.zeros(vector.N)
-        reaction[fixed] = (stiffness @ u - load - bond)[fixed]
-        strain = sym_grad(vector.interpolate(u))
-        sigma = linear_stress(lam, mu)(strain - eye(alpha * rise, 3))
+        reaction[fixed] = (internal - bond)[fixed]
         stress = ((sigma * scalar.dx).sum(axis=-1) / scalar.dx.sum(axis=-1)).transpose(2, 0, 1)
         displacement = u[vector.nodal_dofs].T
         bond_force = bond[vector.nodal_dofs].T
