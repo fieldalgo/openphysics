@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Small-strain isotropic linear elasticity with P1 tetrahedra in SI units."""
+"""Small-strain isotropic linear elasticity on linear and quadratic tetrahedra in SI units."""
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
 
-from . import _elasticity3d
+from . import _solid_elasticity3d
 from ._public import ResultSurface, refuse_text
 from .core.checks import real_array
 
@@ -33,6 +33,7 @@ class BondResultant3D(ResultSurface):
 class Elasticity3DResult(ResultSurface):
     """Nodal displacement (N, 3) and total element strain and stress (T, 3, 3).
 
+    Quadratic solids report element-volume means for strain and stress.
     Force arrays are (N, 3) in N. Applied force includes body and surface loads.
     Residual force is internal minus applied force. Reaction force is the
     external support force on prescribed components. For a perfect or finite
@@ -80,7 +81,7 @@ class Elasticity3DResult(ResultSurface):
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                         body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None):
-    """Solve static 3D elasticity on a Mesh3D in metres.
+    """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
     region names. Prescribe displacement with {(node, component): metres},
@@ -94,7 +95,7 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     traction on each side, including constrained nodes. Other face pairs
     can share displacement exactly through bonded_interfaces.
     """
-    system = _elasticity3d.ElasticEquilibrium(
+    system = _solid_elasticity3d.equilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,

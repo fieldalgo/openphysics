@@ -598,9 +598,11 @@ def test_star_import_gives_the_public_names():
     # top-level imports no longer bind. 68 before L3 commit 11a: its 27 em kernels left, and so did the
     # submodules assembly, mode_overlap, pml and waveguide, which the top-level imports no longer bind (37).
     # L3 commit 11b adds the 10 public mode names and binds assembly, mode_overlap and waveguide again
-    # (mode_coordinates too, which is not listed: its name is a kernel's). Axisymmetric electrostatics adds
-    # AxisymmetricElectrostaticsResult (51).
-    assert len(names) == 51 and {"Mesh", "EdgeSpace", "EdgeSpace3D", "core", "edge", "waveguide"} <= names
+    # (mode_coordinates too, which is not listed: its name is a kernel's).
+    # Axisymmetric electrostatics and the quadratic solid mesh each add one public type.
+    assert len(names) == 52 and {
+        "Mesh", "QuadraticMesh3D", "AxisymmetricElectrostaticsResult", "EdgeSpace", "EdgeSpace3D", "core", "edge", "waveguide"
+    } <= names
     assert PUBLIC_MODE_NAMES <= names and "mode_coordinates" not in names
     assert not names & {"assemble_stiffness", "solve_dirichlet", "tet_gradients", "assembly3d", "solver", "kernels"}
     assert not names & {n for k in ("edge", "edge3d", "waveguide", "pml", "mode_overlap") for n in MOVED_TOP_LEVEL[k]}

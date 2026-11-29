@@ -29,6 +29,7 @@
       "galerkin.postprocess",
       "galerkin.mesh",
       "galerkin.mesh3d",
+      "galerkin.quadratic_mesh3d",
       "galerkin.gmsh",
       "galerkin.interop",
       "galerkin.waveguide",
