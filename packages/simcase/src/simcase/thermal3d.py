@@ -185,26 +185,27 @@ def _builder_parts(plan):
     return exterior, set(ho.interior.values())
 
 
-def _builder_names(plan, comp, key, where):
+def _builder_names(plan, comp, key, where, need="Fixed temperature"):
     """The part names a ``prescribed_temperature`` key names on the builder route: a tag, a part, or a
-    feature id (all its parts); an interior part is refused."""
+    feature id (all its parts); an interior part is refused (``need`` names the condition)."""
     exterior, interior = _builder_parts(plan)
     if key in plan.tags or key in exterior:
         return {key}
     if key in interior:
-        _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+        _refuse(f"{need} needs an outer face; {key} is inside", where)
     if any(f.id == key for f in comp.features):
         mine = {p for p in exterior | interior if p.split(".", 1)[0] == key}
         inside = sorted(mine & interior)
         if inside:
-            _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+            _refuse(f"{need} needs an outer face; {key} is inside", where)
         return mine
     _refuse(f"{where}: {key!r} is not a tag, a part or a feature id of this component; expected one of "
             f"{sorted(plan.tags | exterior)}", where, "E-SELECTION-UNKNOWN")
 
 
-def _boundary_faces(plan, comp, key, where):
-    """The complex faces a ``prescribed_temperature`` key names (meshloom route)."""
+def _boundary_faces(plan, comp, key, where, need="Fixed temperature"):
+    """The complex faces a ``prescribed_temperature`` key names (meshloom route); an interior face is
+    refused (``need`` names the condition)."""
     from .geometry_document import GeometryError
     from .geometry_engine3d import _resolve_boundary
     cx = plan.complex
@@ -216,7 +217,7 @@ def _boundary_faces(plan, comp, key, where):
         _refuse(f"{where}: {key!r} selects no face", where, "E-SELECTION-UNKNOWN")
     inside = [i for i in chosen if not cx.faces[i].exterior]
     if inside:
-        _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+        _refuse(f"{need} needs an outer face; {key} is inside", where)
     return chosen
 
 
