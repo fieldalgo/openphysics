@@ -154,8 +154,11 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         _, body = connected_components(graph, directed=False)
         thermal_graph = graph + contact.graph(mesh.num_nodes, contact.weight > 0)
     count, labels = connected_components(thermal_graph, directed=False)
+    # Solve for the increment from each component's reference temperature, as the 2D steady and
+    # transient 3D solvers do. K annihilates constants, so the shift is exact; without it the
+    # rounding of K T at T ~ 300 K (about eps |K| |T| per row) enters the reaction and can exceed
+    # the balance gate for a small load (1e-7 W against 1e-15 W of rounding).
     offsets, anchored = _reference_temperatures(count, labels, prescribed, samples)
-    shifted = bool(samples) or contact is not None
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
@@ -180,8 +183,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         stiffness = stiffness + robin
     if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
         raise ValueError("assembled heat system exceeds floating-point range")
-    fixed_values = {node: value - node_offsets[node] if shifted else value
-                    for node, value in prescribed.items()}
+    fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
     contact_rate = None
     try:
         if contact is None:
@@ -192,10 +194,8 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                                                                    node_offsets, labels, anchored)
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    temperature = increment
-    if shifted:
-        temperature = increment + node_offsets
-        temperature[fixed] = [prescribed[node] for node in fixed]
+    temperature = increment + node_offsets
+    temperature[fixed] = [prescribed[node] for node in fixed]
     residual = stiffness @ bulk_increment - rhs
     if contact_rate is not None:
         residual += contact_rate
