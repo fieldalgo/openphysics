@@ -25,15 +25,34 @@ test('Q1: the dock heading states the last run, and says nothing is computed onl
  assert.ok(read('workspace-model3d-view.mjs').includes("sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),"));
 });
 
-test('Q2: each 3D field is named by its label alone, and a length shows its unit beside the box',()=>{
+test('Q2: each 3D field is named by its label alone; the unit shows beside a length box only where it applies',()=>{
+ // a feature's optional Element size takes a bare number in the component's unit, as Mesh 1's does
+ const c1=card1(),size=M.fieldsOf(c1,'feature:0').find(f=>f.label==='Element size');
+ assert.equal(M.editField(c1,size,'5').doc.geometry.components.stack3d.features[0].element_size,'5 um');
+ assert.equal(M.editField(c1,size,'5 um').doc.geometry.components.stack3d.features[0].element_size,'5 um');
+ assert.equal(M.editField(c1,size,'').doc.geometry.components.stack3d.features[0].element_size,undefined);
+ // the unit beside the box: an empty box or a bare number only (the component's unit applies to those)
+ const table=[['',true],['5',true],['0.8',true],['-1.5e-3',true],['40 um',false],['0.02 mm',false],['t_ox',false],['500 + t_ox',false],['100 - via_w / 2',false]];
+ for(const [value,shown] of table)assert.equal(M.unitBeside(value),shown,JSON.stringify(value));
+ // the rendered field: named by its label's span; described by the unit (when shown), the note and a draft's problem
+ const html=o=>M.lengthFieldHtml({id:'m3f-x',key:'k',label:'cx',optional:false,unit:'m',note:'',problem:'',...o});
+ const named=/<input id="m3f-x" aria-labelledby="m3f-x-label" /;
+ const bare=html({value:'0.8',note:''});
+ assert.ok(named.test(bare));assert.ok(bare.includes('<small class="m3-unit" id="m3f-x-unit">m</small>'));
+ assert.ok(bare.includes('aria-describedby="m3f-x-unit"'));assert.ok(!/aria-hidden/.test(bare));
+ const quantity=html({value:'40 um',unit:'µm',note:'= 0.00004 m'});
+ assert.ok(!quantity.includes('m3-unit'),'"40 um" shows no µm beside it');
+ assert.ok(quantity.includes('aria-describedby="m3f-x-note"')&&quantity.includes('<small class="m3-si" id="m3f-x-note">= 0.00004 m</small>'));
+ const empty=html({value:'',optional:true,label:'Element size',unit:'µm'});
+ assert.ok(empty.includes('<small class="m3-unit" id="m3f-x-unit">µm</small>')&&empty.includes('</span> (optional)</span>'));
+ const draft=html({value:'abc',problem:'A mesh size is a number or a quantity such as 20 um.',invalid:true});
+ assert.ok(draft.includes('aria-invalid="true"')&&draft.includes('aria-describedby="m3f-x-note"')&&draft.includes('id="m3f-x-note">A mesh size is a number or a quantity such as 20 um.</small>'));
+ assert.ok(!draft.includes('m3-unit'),'a draft that is not a bare number shows no unit');
+ // the page builds each length field with it; the fixed and heat fields keep their label-only names
  const view=read('workspace-model3d-view.mjs');
- // the field, the fixed field and the heat field: the input's accessible name is the label's own span
- assert.ok(view.includes('<span><span id="${id}-label">${esc(field.label)}</span>${field.optional?\' (optional)\':\'\'}</span>'));
- assert.ok(view.includes('<input id="${id}" aria-labelledby="${id}-label" data-m3-field="${esc(key)}"'));
+ assert.ok(view.includes('lengthFieldHtml({'));
  assert.ok(view.includes('<span id="${id}-label">${esc(field.label)}</span><input id="${id}" aria-labelledby="${id}-label" value="${esc(field.value)}" readonly'));
  assert.ok(view.includes('<span id="${id}-label">${esc(label)}</span><input id="${id}" aria-labelledby="${id}-label" data-m3-heat="${kind}"'));
- // a length's unit, the component's, beside the box
- assert.ok(view.includes("const unit=field.kind==='length'?`<small class=\"m3-unit\" aria-hidden=\"true\">${esc(shownUnit(componentOf().length_unit))}</small>`:'';"));
  const c2=JSON.parse(read('model3d-via-slab-3d.json'));
  assert.deepEqual(M.fieldsOf(c2,'feature:0').filter(f=>f.kind==='length').map(f=>f.label),['cx','cy','r','zmin','zmax']);
  assert.equal(M.shownUnit('um'),'µm');assert.equal(M.shownUnit('m'),'m');
