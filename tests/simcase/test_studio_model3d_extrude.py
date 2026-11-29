@@ -20,7 +20,10 @@ wins with a void, X6 parameters, X7 20 seeded sets of slice 2's G1-P generator):
 - Sections: every segment on its plane, and per face the cut length against the exact length of
   plane and face computed here in rationals: <= 1e-6 relative; the regions cut are the exact set.
   Among the planes: exactly on a layer interface, on an extrude's zmin and zmax, on the domain's
-  lower and upper faces, along an edge and through a single corner.
+  lower and upper faces, along an edge and through a single corner. The regions follow one rule: a
+  region is met when the closed plane meets it in a set of positive area. A plane on a face of a
+  region meets it (so a layer interface lists both layers); a plane that only touches a sloped
+  extrude along its corner edge does not.
 - Coverage: each feature's volume inside the domain and the volume it keeps, against volumes computed
   here from the profiles (exact); the later features that cover it, against a written table.
 - W4 (server part): each face of X2, X3 and X3b that a name selects alone: New selection writes a
@@ -316,7 +319,13 @@ SECTIONS = [("X2 trapezoid", X.x2, "x", 6.5, ["background", "pad"]),      # thro
             ("X4 beside layers", X.x4, "y", 10, ["ma", "mb"]),            # on the domain's upper y face
             ("X2 trapezoid", X.x2, "z", 0, ["background", "pad"]),        # on the extrude's zmin and the domain's z0
             ("X2 trapezoid", X.x2, "y", 2, ["background", "pad"]),        # along the trapezoid's bottom edge
-            ("X2 trapezoid", X.x2, "x", 7, ["background", "pad"])]        # through the corner (7, 2) only
+            ("X2 trapezoid", X.x2, "x", 7, ["background"]),               # touches pad along its corner edge (7, 2) only
+            ("X2 trapezoid", X.x2, "x", 3, ["background"]),               # the other bottom corner edge
+            ("X3 polygon", X.x3, "y", 7, ["background"]),                 # touches the triangle's apex edge (3, 7) only
+            ("X3 polygon", X.x3, "x", 6, ["background"]),                 # its corner edge (6, 1)
+            ("X3 polygon", X.x3, "y", 1, ["background", "pad"]),          # along its bottom side: a face, so pad is met
+            ("X3b concave polygon", X.x3b, "y", 3, ["background", "pad"]),    # through the notch's point (4, 3): pad on both sides
+            ("X3b concave polygon", X.x3b, "y", 6, ["background"])]       # touches the two upper corner edges only
 
 
 @pytest.mark.parametrize("label,make,axis,at,regions", SECTIONS, ids=[f"{s[0]} {s[2]}={s[3]}" for s in SECTIONS])
