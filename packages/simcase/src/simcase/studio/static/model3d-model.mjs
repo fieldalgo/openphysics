@@ -54,6 +54,14 @@ export function frameOf(cam,width,height){
  * panel scrolls. */
 export const wheelZooms=({focused=false,ctrlKey=false,metaKey=false}={})=>!!(focused||ctrlKey||metaKey);
 
+/** P11: where the triad goes in its container: 'inset' px from the canvas's left and bottom edges, in the
+ * container's coordinates ({left, top} for position:absolute), from both boxes (getBoundingClientRect) and the
+ * container's border and scroll. The container may hold more than the canvas (the geometry lab's #view3d holds
+ * its toolbar, Names and Mesh too), so the corner is the canvas's, not the container's. */
+export function triadPlacement(canvas,container,{size=56,inset=8,borderLeft=0,borderTop=0,scrollLeft=0,scrollTop=0}={}){
+ return {left:canvas.left-container.left-borderLeft+scrollLeft+inset,top:canvas.bottom-container.top-borderTop+scrollTop-inset-size};
+}
+
 /** P2: the axis triad: each world axis's direction on the screen, (e·x, −e·y) of the camera frame (right and down
  * positive, as SVG draws), so +x points where the model's +x does; an axis along the view is a dot. */
 export function triadAxes(frame){

@@ -51,10 +51,18 @@ test('P2: the axis triad draws each world axis where the camera shows it',async(
  for(const name of ['+x','-y','iso']){const f=frame(name);
   for(const [a,e] of [['x',[1,0,0]],['y',[0,1,0]],['z',[0,0,1]]]){const t=at(f,a);
    assert.ok(Math.abs(t.dx-G.dot(e,f.x))<1e-12&&Math.abs(t.dy+G.dot(e,f.y))<1e-12,`${name} ${a}`);}}
- const view=read('model3d-view.mjs');
- assert.ok(view.includes("svg.setAttribute('class','m3-triad');svg.setAttribute('aria-hidden','true');"));
- assert.ok(view.includes('this.drawTriad(f);'));
- for(const css of ['workspace.css','geometry-lab.css'])assert.ok(read(css).includes('svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;'),css);
+ // P11: the triad's place is the canvas's bottom-left corner, 8 px in, in its container's coordinates. The geometry
+ // lab's #view3d holds its toolbar above the canvas and Names and Mesh below it (canvas [303,195,1023,699] in a
+ // container from y = 120 to 1100): the triad goes at the canvas's corner, not the container's
+ const box=(left,top,right,bottom)=>({left,top,right,bottom});
+ assert.deepEqual(G.triadPlacement(box(303,195,1023,699),box(295,120,1031,1100)),{left:16,top:515});
+ // the workspace's stage, where the canvas fills its container: the container's corner, as before
+ assert.deepEqual(G.triadPlacement(box(586,1,1306,505),box(586,1,1306,505)),{left:8,top:440});
+ // the container's border and scroll are taken out
+ assert.deepEqual(G.triadPlacement(box(100,100,500,400),box(90,80,510,900),{borderLeft:2,borderTop:3,scrollLeft:0,scrollTop:40}),{left:16,top:293});
+ // inside the canvas's box for any canvas at least 72 px square (56 + 2 × 8)
+ for(const [w,h] of [[72,72],[720,504],[390,273]]){const c=box(10,20,10+w,20+h),at=G.triadPlacement(c,box(0,0,2000,2000));
+  assert.ok(at.left>=c.left&&at.left+56<=c.right&&at.top>=c.top&&at.top+56<=c.bottom,`${w}×${h}`);}
 });
 
 test('P3: the wheel zooms a 3D view only once it is engaged (focused), or with Ctrl or Cmd',async()=>{
