@@ -17,7 +17,7 @@ from .laplace_corner_harmonic_interactions import (
     power_panel_harmonic_separated_log as separated,
     power_panel_harmonic_constant_log_partitioned as mixed,
 )
-from .laplace_corner_assembly import offsets as _offsets
+from .laplace_corner_assembly import pair_offset as _pair_offset
 from .laplace_corner_geometry import (
     CornerPanelGeometry,
     immutable as _immutable,
@@ -25,7 +25,7 @@ from .laplace_corner_geometry import (
 
 
 def _block(g,i,j,p,q,image=False):
- a=g['direction'][i];b=g['direction'][j].copy();o=_offsets(g,i,j,image)[0]
+ a=g['direction'][i];b=g['direction'][j].copy();o=_pair_offset(g,i,j,image)
  if image:b*=np.array([1.,-1.])
  if not image and i==j:
   value=power_panel_harmonic_self_log(math.hypot(*a),p);return value,value
@@ -33,11 +33,18 @@ def _block(g,i,j,p,q,image=False):
  if lo>=4*(la+lb) and min(la,lb)/max(la,lb)>=1/64:
   result=far(a,b,o,p,q,quadrature_order=32)
  elif q==1:
+  # A corner target (p<1) with a uniform source is formed twice per assembly:
+  # for (i,j), and transposed for (j,i) by the p==1 branch below. The first
+  # call keeps the blocks in g['mixed'] (when present) and the second takes them.
+  cache=g.get('mixed') if p!=1 else None;key=(i,j,image)
+  if cache is not None and key in cache:return cache.pop(key)
   signs=np.ones(2)
   if not image and g['ends'][j] in (g['starts'][i],g['ends'][i]):
    b=-b;o=np.zeros(2) if g['ends'][j]==g['starts'][i] else a.copy();signs[1]=-1
   result=mixed(a,b,o,p)
-  return result.coarse_mean_log_distance*signs[None],result.mean_log_distance*signs[None]
+  value=result.coarse_mean_log_distance*signs[None],result.mean_log_distance*signs[None]
+  if cache is not None:cache[key]=value
+  return value
  elif p==1:
   coarse,fine=_block(g,j,i,q,p,image);return coarse.T,fine.T
  elif not image and g['starts'][i]==g['starts'][j]:result=vertex(a,b,p,q,quadrature_order=64)
@@ -52,6 +59,7 @@ def _assemble(geometry):
         direction=geometry.normalized_directions,
         starts=geometry.endpoint_ids[:, 0],
         ends=geometry.endpoint_ids[:, 1],
+        mixed={},
     )
     coarse = np.empty((2 * count, 2 * count))
     fine = np.empty_like(coarse)

@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`: **the static wedge-harmonic half-space assembly drops repeated work, with bit-identical results.** A corner-target block with a uniform source is formed once and reused, transposed, for the swapped pair; the two quadrature rules of a mixed block share one evaluation of the anchor primitives; and pair offsets are computed one pair at a time with the same compensated sums and endpoint rules. Measured on Linux with one thread, old and new run side by side: the guard-field solve at 32/48 panels went from 160.8/420.9 s to 145.4/397.3 s and the three-active solve from 159.3/427.5 s to 156.5/401.3 s; two sequential 32-panel assemblies each took 155.0/163.5 s before and 160.2/149.4 s after. The gain, about 3–6 %, is close to the run-to-run spread; counting the calls removed at 32 panels predicts about 9 s of 160 s. Checked: every result array of those guard and three-active solves is bit-identical; 1500 random mixed blocks and 4400 pair offsets are bit-identical; the harmonic galerkin tests pass with unchanged tolerances and stored values. Not checked: timings on other machines. [Harmonic interaction blocks](docs/packages/galerkin/laplace_corner_harmonic_interactions.md).
+
+## 한국어
+
+- `galerkin`: **정적 쐐기 조화 반공간 조립에서 반복 계산을 없앴고, 결과는 비트 동일합니다.** 균일 원천을 가진 모서리 대상 블록은 한 번만 만들고 뒤바뀐 쌍에 전치해 다시 씁니다. 혼합 블록의 두 구적 규칙은 기준점 원시 함수 계산 하나를 함께 쓰고, 쌍 오프셋은 같은 보정 합과 끝점 규칙으로 한 쌍씩 계산합니다. Linux 1스레드에서 이전·이후를 나란히 돌려 측정: guard 장 풀이는 32/48패널에서 160.8/420.9 s에서 145.4/397.3 s, three-active 풀이는 159.3/427.5 s에서 156.5/401.3 s가 되었습니다. 32패널 조립을 차례로 두 번씩 돌리면 이전 155.0/163.5 s, 이후 160.2/149.4 s였습니다. 약 3–6 %의 이득은 실행 간 편차에 가깝고, 32패널에서 없앤 호출 수로 따지면 160 s 중 약 9 s입니다. 검사: 그 guard·three-active 풀이의 모든 결과 배열이 비트 동일하고, 무작위 혼합 블록 1500개와 쌍 오프셋 4400개가 비트 동일하며, harmonic galerkin 시험이 허용오차와 저장값을 바꾸지 않고 통과합니다. 미검증: 다른 기계에서의 시간. [조화 상호작용 블록](packages/galerkin/laplace_corner_harmonic_interactions.md).

@@ -30,6 +30,23 @@ def _offsets(g,ii,jj,image=False):
         mask=bi==bj;values[mask]=g['direction'][ii[mask]]-g['direction'][jj[mask]]
     return values
 
+def _pair_offset(g,i,j,image=False):
+    """_offsets(g,i,j,image)[0] for one pair, without the array bookkeeping.
+
+    The same compensated sums, and the same endpoint overrides with the last
+    matching rule of _offsets taking precedence.
+    """
+    direction=g['direction']
+    if not image:
+        ai,bi,aj,bj=g['starts'][i],g['ends'][i],g['starts'][j],g['ends'][j]
+        if bi==bj:return direction[i]-direction[j]
+        if ai==bj:return -direction[j]
+        if bi==aj:return direction[i].copy()
+        if ai==aj:return np.zeros(2)
+    anchor,local=g['anchor'],g['local'];sign=-1. if image else 1.
+    return np.array([math.fsum((float(anchor[j,0]),-float(anchor[i,0]),float(local[j,0]),-float(local[i,0]))),
+                     math.fsum((float(sign*anchor[j,1]),-float(anchor[i,1]),float(sign*local[j,1]),-float(local[i,1])))])
+
 def _relative_displacements(g,sl):
     # Neumaier compensation keeps the four binary coordinate components.
     # No platform-specific extended floating-point type is required.
@@ -144,4 +161,5 @@ __all__=['CornerHalfSpaceMatrix','assemble_corner_half_space']
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 constant_half = _constant_half
 offsets = _offsets
+pair_offset = _pair_offset
 weighted_pair = _weighted_pair

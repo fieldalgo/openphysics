@@ -228,10 +228,14 @@ def _measure(exponent, cuts, order):
     return np.asarray(points), np.asarray(weights)
 
 
-def _mixed_block(a, b, o, p, cuts, order, source_length):
+def _anchors(b, o):
+    anchor = complex(*o)/complex(*b)
+    return float(_constant_segment_log(anchor)), float(_constant_linear_segment_log(anchor))
+
+
+def _mixed_block(a, b, o, p, cuts, anchors, order, source_length):
     direction = complex(*b)
-    anchor = complex(*o)/direction
-    anchor0, anchor1 = float(_constant_segment_log(anchor)), float(_constant_linear_segment_log(anchor))
+    anchor0, anchor1 = anchors
     zero, one, masses = [], [], []
     value = np.zeros((2, 2))
     for branch, exponent in enumerate((p, 2*p)):
@@ -278,8 +282,10 @@ def power_panel_harmonic_constant_log_partitioned(first, second, offset, exponen
     if not np.any(a) or not np.any(b):
         raise ValueError('normalized panel direction is unrepresentable')
     cuts = _partition(a, b, o)
-    coarse, mass0 = _mixed_block(a, b, o, p, cuts, 64, lb)
-    fine, mass1 = _mixed_block(a, b, o, p, cuts, 128, lb)
+    # The anchor primitives do not depend on the rule; both rules share them.
+    anchors = _anchors(b, o)
+    coarse, mass0 = _mixed_block(a, b, o, p, cuts, anchors, 64, lb)
+    fine, mass1 = _mixed_block(a, b, o, p, cuts, anchors, 128, lb)
     return _finish(coarse, fine, 64, len(cuts)-1, max(mass0, mass1))
 
 
