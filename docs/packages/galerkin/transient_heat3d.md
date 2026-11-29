@@ -47,15 +47,29 @@ use, up to `(sizes - 4)` of them can be factored once more than under the previo
 four extra per such set. The largest ratio to the previous rule found is 1.5 (8 → 12 for a newly
 seen set of eight sizes used twice), in 40,000 random patterns and a structured scan; it is not a
 proven bound. A rotation of more than eight distinct sizes refactors at every change, as before.
-Measured once on one machine (2026-11-29, Linux x86_64, Intel Xeon @ 2.10 GHz, 4 CPUs, Python
-3.12.3, one BLAS thread; 15,625-node box, 200 steps), peak memory was 408.75 MiB for an exactly
-binary grid, 408.70 MiB for the linspace grid, 919.51 MiB for a geometric grid and 651.68 MiB for a
-grid cycling through three step sizes, against 408.00, 1134.57, 1505.72 and 1257.18 MiB with every
-step on the exact-key path of the same code; the three-size cycle factors 3 times instead of 15.
-Memory and time depend on the machine: only the factorization counts and the direction carry
-over. A memory guard registered after an earlier result, (c′), failed as registered (919.50
-against 885.30 MiB); its formula counted two factorisations where one is alive, and no memory bound
-replaces it ([study](../../../studies/transient_heat3d_factorizations.py)).
+A grouped step costs a second triangular solve (the refinement), so a long run on a nearly
+uniform float grid, where almost every step differs from the held one in its last bits, does
+about twice the solves of the previous version while factoring once; exactly representable step
+sizes, such as `k/2ⁿ` s, need no second solve. Measured once on one machine (2026-11-29, Linux
+x86_64, Intel Xeon @ 2.10 GHz, 4 CPUs, Python 3.12.3, one BLAS thread), against the previous
+version of the code:
+
+| case | factorizations, previous → now | triangular solves | solve time | peak memory |
+| --- | --- | --- | --- | --- |
+| 15,625 nodes, binary grid, 200 steps | 1 → 1 | 200 → 200 | 6.34 → 6.82 s | 407.58 → 408.80 MiB |
+| 15,625 nodes, `linspace(0, 7, 201)` | 7 → 1 | 200 → 392 | 15.05 → 9.53 s | 1134.84 → 408.76 MiB |
+| 15,625 nodes, geometric grid, 200 steps | 200 → 200 | 200 → 200 | 282.28 → 265.23 s | 1638.14 → 919.65 MiB |
+| 15,625 nodes, three step sizes cycling, 200 steps | 15 → 3 | 200 → 395 | 26.67 → 13.75 s | 1351.43 → 651.15 MiB |
+| 2,197 nodes, `linspace(0, 7, 4001)` | 14 → 1 | 4000 → 7998 | 4.01 → 5.46 s | 585.45 → 553.72 MiB |
+| 9,261 nodes, `linspace(0, 7, 3001)` | 13 → 1 | 3000 → 5998 | 29.11 → 32.11 s | 2008.23 → 1646.96 MiB |
+
+The transient Joule solver shares this integration: on `linspace(0, 5, 101)` with a
+temperature-dependent conductivity (1500 coupling iterations) it made 1500 heat solves with 8
+factorizations before and makes 2970 with 1 now. Memory and time depend on the machine: only the
+factorization and solve counts and the direction carry over. A memory guard registered after an
+earlier result, (c′), failed as registered (919.50 against 885.30 MiB); its formula counted two
+factorisations where one is alive, and no memory bound replaces it
+([study](../../../studies/transient_heat3d_factorizations.py)).
 
 The result stores `time` (S,) and `temperature` (S, N), including the initial
 state. Each nodal rate is (S−1, N) in W. For each interval, the sum of
