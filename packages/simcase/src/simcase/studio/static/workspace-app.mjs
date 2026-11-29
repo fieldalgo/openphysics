@@ -44,7 +44,7 @@ import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
 import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
 import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
-import {model3dSaveText,MODEL3D_KEEP_TEXT,mapsNotKeptText} from './workspace-model3d-save.mjs';
+import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
@@ -2296,7 +2296,7 @@ function saveSessionFile({saveAs=false,keepSelected=false}={}){
   // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected});
   if(!out.ok){if(out.refusal)throw new Error(out.refusal);overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
-  return deliverSession(out.text,m3View.sessionFile(),{saveAs}).then(r=>notice(r.written?`${savedWhere(r)}.${mapsNotKeptText(out.notKept)}${r.after}`:r.message)).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);}return Promise.resolve();}
+  return deliverSession(out.text,m3View.sessionFile(),{saveAs}).then(r=>notice(model3dSessionSaveNotice(r,out.notKept,savedWhere))).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);}return Promise.resolve();}
  if(multiView.active())return saveMultiphysicsSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));
  try{rejectInvalidInput();return saveOpticalSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);return Promise.resolve();}
 }
