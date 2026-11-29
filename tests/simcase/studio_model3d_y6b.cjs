@@ -181,3 +181,35 @@ test('F1: a generated selection (a fixed_temperature_N a key uses) cannot be add
  const d=card1();d.geometry.components.stack3d.selections={fixed_temperature_9:{boundary:'z0'},lid:{boundary:'stack.top.top'}};
  assert.equal(M.selectionLock(d,'fixed_temperature_9'),null);assert.equal(M.selectionLock(d,'lid'),null);
 });
+
+// ---- review F6: a generated name is an identity: never renumbered; a new one is its position, or the next unused number ----
+test('F6: a new feature\'s generated name is fixed_temperature_<position> if free, else the largest in use + 1; deleting a feature renames nothing',()=>{
+ // two features of two faces: fixed_temperature_1 (z0 + x0 side face 6), fixed_temperature_2 (z1 + face 13)
+ let d=card1();pt(d).z1='300 K';
+ let r=M.addFaceToFixed(d,'meshloom','z0',6,V1,ids1(d));d=r.doc;
+ r=M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d));d=r.doc;
+ assert.deepEqual(Object.keys(pt(d)),['fixed_temperature_1','fixed_temperature_2']);
+ const kept=JSON.stringify(sels(d).fixed_temperature_2);
+ d=M.removeFixedFeature(d,'meshloom','fixed_temperature_1');
+ assert.deepEqual(Object.keys(pt(d)),['fixed_temperature_2'],'not renumbered');
+ assert.equal(JSON.stringify(sels(d).fixed_temperature_2),kept,'its entry untouched');
+ pt(d).z0='300 K';
+ r=M.addFaceToFixed(d,'meshloom','z0',20,V1,ids1(d));
+ assert.equal(r.key,'fixed_temperature_3','position 2 is taken: one more than the largest in use, never _2_2 and never 1');
+ assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1).map(f=>[f.n,f.key]),[[1,'fixed_temperature_2'],[2,'fixed_temperature_3']],'labels stay positional');
+ // the commonest case: the name is the feature's position
+ d=card1();pt(d).z1='300 K';
+ assert.equal(M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d)).key,'fixed_temperature_2','Fixed temperature 2 is fixed_temperature_2');
+});
+test('F6: results name a generated key\'s feature in that run\'s document; a plain key is as before',()=>{
+ let d=card1();pt(d).z1='300 K';
+ let r=M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d));d=M.removeFixedFeature(r.doc,'meshloom','z0');
+ const values={...JSON.parse(JSON.stringify(require(path.join(__dirname,'studio_session_fixtures','model3d-run-record.json')).values)),
+  heat_rate_by_selection:{z0:{value:-4,unit:'W'},fixed_temperature_7:{value:4,unit:'W'}}};
+ const doc=JSON.parse(JSON.stringify(d));doc.physics.heat.prescribed_temperature={z0:'300 K',fixed_temperature_7:'300 K'};
+ doc.geometry.components.stack3d.selections={fixed_temperature_7:{boundary:{any:['z1','stack.top.domain.x1']}}};
+ const labels=M.valuesRows(values,'um',{document:doc}).map(x=>x[0]);
+ assert.ok(labels.includes('Heat rate through z0'));
+ assert.ok(labels.includes('Heat rate through Fixed temperature 2 (fixed_temperature_7)'),labels.join(' | '));
+ assert.ok(M.valuesRows(values,'um').map(x=>x[0]).includes('Heat rate through fixed_temperature_7'),'without the document: the key');
+});

@@ -818,7 +818,7 @@ export function studyConditionsText(doc,check){
  parts.push('every other outer face insulated');
  return `Conditions: ${parts.join('; ')}.`;
 }
-export function valuesRows(values,unit,{expected=null,sources=[]}={}){
+export function valuesRows(values,unit,{expected=null,sources=[],document=null}={}){
  const per=UNITS[unit]||1,u=shownUnit(unit);
  // a node on an interface (the live run's values name the regions around it): "at the A / B interface"
  const at=t=>`(${t.position_m.map(x=>sig(x/per,3)).join(', ')}) ${u}`;
@@ -828,7 +828,9 @@ export function valuesRows(values,unit,{expected=null,sources=[]}={}){
  // X7: where the heat comes from: "4 W in Si (top)" (the run's total source, the regions of its document)
  if(sources.length)rows.push(['Heat source',`${sig(values.total_source.value)} ${values.total_source.unit} in ${sources.join(', ')}`]);
  for(const [name,q] of Object.entries(values.heat_rate_by_selection||{})){
-  rows.push([`Heat rate through ${name}`,`${sig(q.value)} ${q.unit}`]);
+  // review F6: a generated key names its feature in that run's document: "Fixed temperature 2 (fixed_temperature_7)"
+  const f=document?fixedFeatures(document,'meshloom',null).find(x=>x.selection===name):null;
+  rows.push([`Heat rate through ${f?`Fixed temperature ${f.n} (${name})`:name}`,`${sig(q.value)} ${q.unit}`]);
   if(name==='z0'&&expected)rows.push(['Expected heat rate',`${expected.shown} (parallel formula)`]);
  }
  rows.push(['Total heat source',`${sig(values.total_source.value)} ${values.total_source.unit}`]);
@@ -1117,7 +1119,11 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
  // the key's own entries: a boundary name, or a selection's boundary written out
  const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
  const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
- let sel=`fixed_temperature_${f.n}`;for(let i=2;taken.has(sel);i++)sel=`fixed_temperature_${f.n}_${i}`;
+ // review F6: a generated name is an identity, never renumbered. A new one is fixed_temperature_<position> when that is
+ // free; otherwise one more than the largest number in use among such names (never "_2_2", never below one in use)
+ let sel=`fixed_temperature_${f.n}`;
+ if(taken.has(sel)){let k=1+Math.max(0,...[...taken].map(x=>/^fixed_temperature_(\d+)$/.exec(x)).filter(Boolean).map(m=>Number(m[1])));
+  for(sel=`fixed_temperature_${k}`;taken.has(sel);)sel=`fixed_temperature_${++k}`;}
  comp.selections={...(comp.selections||{}),[sel]:{boundary:{any:[...first,name]}}};
  h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,sel);
  return {doc:out,key:sel};
