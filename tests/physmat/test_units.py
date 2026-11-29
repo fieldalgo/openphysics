@@ -900,11 +900,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 58 codes of the design, plus the 8 of the document reader (R-1): E-FORMAT, E-JSON, E-VALUE-FORM,
     # E-MATERIAL-UNKNOWN, E-CONTRACT, W-SHAPE-DROPPED, W-PIECE-DROPPED, I-MESH-CONTROL-RAISED,
     # E-LOOP-DIVERGED of multiphysics loops (D2), and E-3D-COMBINATION, I-MESH-ESTIMATE and
-    # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5).
-    assert len(codes) == 70
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 39
+    # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5), E-MESH-COUNT, the
+    # count of a built 3D mesh over mesh.element_count_limit, I-THIN-LAYER, a 3d region with fewer
+    # than two elements through its thickness, and I-STEP-SIZES of thermal.transient3d.
+    assert len(codes) == 73
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 18
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 13
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 15
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1194,7 +1196,8 @@ OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates":
                "scattering_parameter": "1", "skin_depth": "m", "phase_shift_per_depth": "rad/m",
                "pi_phase_shift_power": "W", "mode_power": "W", "effective_area": "m^2", "magnetic_field": "A/m",
                "resonant_frequency": "Hz", "quality_factor": "1", "wavenumber_squared": "1/m^2",
-               "relative_residual": "1", "relative_conservation_residual": "1", "transferred_power": "W",
+               "relative_residual": "1", "relative_conservation_residual": "1", "conservation_scale": "J",
+               "transferred_power": "W",
                "transferred_power_per_depth": "W/m", "wall_time": "s",
                **{f"{w}_heat_rate{d}": "W" + d.replace("_per_depth", "/m")
                   for w in ("applied", "reaction", "residual", "convective", "prescribed") for d in ("", "_per_depth")}}
@@ -1534,8 +1537,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # search added pml_search_mode_count; structural modes then added mass_normalized_displacement.
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
     # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
+    # thermal.transient3d's residual floor adds conservation_scale (J, output only): 287 and 420 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 287 and len(names) == 420
+    assert len(units._ENTRIES) == 288 and len(names) == 421
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

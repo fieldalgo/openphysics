@@ -290,13 +290,13 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 70 diagnostic codes of the
+`convert()` returns them. The registry lists all 73 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
 `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), `E-LOOP-DIVERGED` of multiphysics
-loops, and `E-3D-COMBINATION`, `I-MESH-ESTIMATE` and `I-SURFACE-SAMPLED` of the 3D
-route through meshloom. This module raises 16 of them
+loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT` and
+`I-THIN-LAYER` of the 3D routes, and `I-STEP-SIZES` of `thermal.transient3d`. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
@@ -361,7 +361,7 @@ role word (`evaluation`, `unnormalized`, `mass_normalized`) is an output: its
 places are `api` and `result` only, so `evaluation_temperature` is never read from
 a document. A role word that changes the unit makes a base of its own
 (`unnormalized_electric_field` has no unit, `mass_normalized_electric_field` is in
-1/m^(3/2)), as `reference_conductivity` does. The registry has 259 entries and 386
+1/m^(3/2)), as `reference_conductivity` does. The registry has 288 entries and 421
 names (`physmat.units.names()`). For the heat, electric and mechanics APIs of
 `galerkin` and `galerkin-refsol`, the galerkin step added `reference_electric_potential`
 and `initial_time` (role words), `design_velocity` (m per unit of a shape motion's

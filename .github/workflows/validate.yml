@@ -469,23 +469,26 @@ jobs:
           PY
 
   geometry3d-full:
-    # Stage 5 check G1 of the geometry document in full (docs/packages/simcase/geometry_engine3d.md):
-    # all 200 seeded box sets against the brute-force oracle, with the rest of
-    # tests/simcase/test_geometry_engine3d.py, and slice 3's main-only volume convergence checks G8
+    # Stage 5 checks G1 and G1-P of the geometry document in full (docs/packages/simcase/geometry_engine3d.md):
+    # all 200 seeded box sets and all 200 seeded prism sets (boxes, slab layers, rect, trapezoid and polygon
+    # extrudes) against their brute-force oracles, with the rest of tests/simcase/test_geometry_engine3d.py and
+    # tests/simcase/test_geometry_engine3d_extrude.py, and slice 3's main-only volume convergence checks G8
     # (C4's cylinder) and G9 (C1's sphere) with the rest of tests/simcase/test_geometry_engine3d_curved.py,
     # and slice 4b's P2 (E2, a via through a slab) and P3 (E3, spherical shells) at h 0.05 with the rest
-    # of tests/simcase/test_thermal_steady3d_builders.py. The source test parts run the file on every pull
-    # request with 25 fixed seeds; this job runs all 200 (about 7 min on one core, 2026-11-27) on
+    # of tests/simcase/test_thermal_steady3d_builders.py. The source test parts run these files on every pull
+    # request with 25 fixed seeds each; this job runs all 200 of each on
     # main pushes and manual dispatch only, so pull requests allocate no runner for it, and is in
     # the tests gate there. It also runs the cavity studies P4 and P5 of
     # tests/simcase/test_geometry_cavity3d.py (about 4 min locally, 2026-11-27), which pull
     # requests skip, and the thin-layer estimate checks G-1 and G-2 of
-    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min). It installs the abi3 wheel
-    # meshloom-v26-wheel builds.
+    # tests/simcase/test_mesh3d_estimate_thin.py (about 5 min with the transition check G-3), the count refusal A1 of
+    # tests/simcase/test_mesh3d_count_limit.py (about 30 s), and the transient 3D heat checks TH3
+    # and TH3t of tests/simcase/test_thermal_transient3d_main.py (seconds). It installs the abi3 wheel
+    # meshloom-v26-wheel builds. The whole job takes about 32 to 39 min (2026-11-29), hence 60.
     needs: meshloom-v26-wheel
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
@@ -509,18 +512,18 @@ jobs:
       # The test runs from a copy outside the checkout: the root conftest.py puts each
       # package's src/ first on sys.path, which would import meshloom without its compiled
       # kernel and skip the test.
-      - name: Run G1 on all 200 sets, and check that it ran
+      - name: Run G1 and G1-P on all 200 sets each, and check that they ran
         env:
           OPENPHYSICS_GEOMETRY3D_FULL: "1"
         run: |
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py \
-            tests/simcase/test_thermal_steady3d_builders.py \
+            tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/test_thermal_steady3d_builders.py \
             tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
           cd "$RUNNER_TEMP/g3d"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
           python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d.py test_geometry_engine3d_curved.py \
-            test_thermal_steady3d_builders.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d.xml"
+            test_geometry_engine3d_extrude.py test_thermal_steady3d_builders.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d.xml"
           python - "$RUNNER_TEMP/g3d-out/geometry3d.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
@@ -534,7 +537,9 @@ jobs:
               "test_p2_via_heat_rate_converges", "test_p3_shell_heat_rate_converges_and_equals_the_energy",
               "test_the_kind_equals_the_direct_path_at_the_finest_size"))
           assert len(p23) == 3, p23
-          print(suite.get("tests"), "tests,", len(g1), "G1 sets, G8, G9, P2 and P3")
+          g1p = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1p_g2_g3_later_wins_prisms")]
+          assert len(g1p) == 200, len(g1p)
+          print(suite.get("tests"), "tests,", len(g1), "G1 sets,", len(g1p), "G1-P sets, G8, G9, P2 and P3")
           PY
       # P4 and P5 (slice 4a): the empty and slab-loaded cavity convergence studies, from a copy
       # outside the checkout for the same reason; their measurements are JUnit properties.
@@ -579,6 +584,47 @@ jobs:
           assert (len(g1), len(g2)) == (9, 10), (g1, g2)
           assert "test_g3_card1_oxide_and_via_at_1_7_um" in names, names
           print(suite.get("tests"), "tests;", len(g1), "G-1 cases,", len(g2), "G-2 seeds and G-3 at 1.7 um ran")
+          PY
+      # A1' of the count refusal (geometry_engine3d.md, Use): card 1 with the oxide and via controlled to
+      # 3.4 um and mesh.element_count_limit 138,000, estimated at 134,278 and built with 142,246
+      # tetrahedra, is refused after meshing (about 30 s locally, 2026-11-29), which pull requests skip.
+      - name: Run the count refusal A1, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_count_limit.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_count_limit.py -k a1 --junitxml="$RUNNER_TEMP/g3d-out/count-limit.xml"
+          python - "$RUNNER_TEMP/g3d-out/count-limit.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = {c.get("name") for c in suite.iter("testcase")}
+          assert "test_a1_the_oxide_controlled_card_at_3_4_um_over_its_limit_is_refused_after_meshing" in names, sorted(names)
+          assert len(names) == 1, sorted(names)
+          print(suite.get("tests"), "tests; A1 ran")
+          PY
+      # TH3 and TH3t of thermal.transient3d (docs/packages/simcase/thermal_transient3d.md): the
+      # heater-pulse bar against its Fourier series at h 0.05, 0.025 and 0.0125 m, and at dt 1/8, 1/16
+      # and 1/32 s (seconds locally, 2026-11-29), which pull requests skip.
+      - name: Run the transient 3D heat checks TH3 and TH3t, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_thermal_transient3d_main.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_thermal_transient3d_main.py --junitxml="$RUNNER_TEMP/g3d-out/transient3d.xml"
+          python - "$RUNNER_TEMP/g3d-out/transient3d.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert names == ["test_the_series_tends_to_the_exact_steady_profile",
+                           "test_th3_a_heater_pulse_bar_converges_to_its_fourier_series",
+                           "test_th3t_the_pulse_error_decreases_with_the_time_step"], names
+          print(suite.get("tests"), "tests; TH3 and TH3t ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()

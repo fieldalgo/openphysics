@@ -21,6 +21,7 @@ The Python electric API supports region conductivity and explicit Neumann gauges
 ## Model documents and workflows
 
 - [Electric and Joule heating documents](../packages/simcase/electric_joule.md)
+- [Steady Joule heating on a 3D component (`joule.steady3d`)](../packages/simcase/joule_steady3d.md): constant conductivity, one-way J·E coupling, headless
 
 
 ## Python contracts and formulations

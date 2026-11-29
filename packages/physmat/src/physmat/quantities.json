@@ -205,8 +205,10 @@
   "E-BASIS": {"severity": "error", "en": "A total or per-depth value does not match the component's basis.", "ko": "합 또는 깊이당 값이 구성 요소의 기준과 맞지 않음."},
   "E-CONTAINMENT": {"severity": "error", "en": "A feature lies outside its domain.", "ko": "형상 요소가 영역 밖에 있음."},
   "E-MESH-ESTIMATE": {"severity": "error", "en": "The estimated element count exceeds the limit.", "ko": "추정 요소 수가 한도를 넘음."},
+  "E-MESH-COUNT": {"severity": "error", "en": "The built 3D mesh has more tetrahedra than the limit.", "ko": "만든 3D 메시의 사면체 수가 한도를 넘음."},
   "E-3D-COMBINATION": {"severity": "error", "en": "Valid, but outside the stage 5 combinations of a 3d component.", "ko": "유효하지만 3d 구성 요소의 5단계 조합 밖에 있음."},
   "I-MESH-ESTIMATE": {"severity": "info", "en": "The estimated tetrahedron count and meshing time of a 3d component.", "ko": "3d 구성 요소의 추정 사면체 수와 메시 시간."},
+  "I-THIN-LAYER": {"severity": "info", "en": "A meshed 3d region has fewer than two elements through its thickness.", "ko": "메시한 3d 영역의 두께 방향 요소가 둘보다 적음."},
   "I-SURFACE-SAMPLED": {"severity": "info", "en": "A curved surface of a 3d component was sampled by a meshloom builder.", "ko": "3d 구성 요소의 곡면을 meshloom builder가 표본화함."},
   "E-SCALE-MISMATCH": {"severity": "error", "en": "A mesh file's extent disagrees with expected_extent.", "ko": "메시 파일 크기가 expected_extent와 맞지 않음."},
   "E-EXPRESSION-KIND": {"severity": "error", "en": "An expression of the wrong kind in a slot.", "ko": "자리와 맞지 않는 종류의 식."},
@@ -258,7 +260,8 @@
   "I-ORDER-OF-MAGNITUDE": {"severity": "info", "en": "A library value of order-of-magnitude quality is used.", "ko": "자릿수 수준 품질의 라이브러리 값을 씀."},
   "I-OVERDETERMINED-CONSISTENT": {"severity": "info", "en": "Two consistent forms of one behaviour are given.", "ko": "한 거동의 일치하는 두 형태를 줌."},
   "I-CONSTANT-UNDER-COUPLING": {"severity": "info", "en": "A constant property is used under a coupling.", "ko": "결합 아래에서 상수 물성을 씀."},
-  "I-MESH-CONTROL-RAISED": {"severity": "info", "en": "A mesh control is raised to what the mesher needs.", "ko": "메시 제어 값을 메셔에 필요한 값으로 올림."}
+  "I-MESH-CONTROL-RAISED": {"severity": "info", "en": "A mesh control is raised to what the mesher needs.", "ko": "메시 제어 값을 메셔에 필요한 값으로 올림."},
+  "I-STEP-SIZES": {"severity": "info", "en": "A transient study has more than one step size; each keeps its own factorization.", "ko": "과도 study의 시간 간격이 여럿이며, 간격마다 분해를 따로 둠."}
  },
  "display_groups": {
   "length": {"dimension": {"L": 1}, "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "shape_numbers": true, "description": {"en": "Every length quantity and every bare shape number.", "ko": "모든 길이 물리량과 단위 없는 모든 형상 숫자."}}
@@ -3607,6 +3610,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Relative residual of a conservation balance (output).", "ko": "보존 균형의 상대 잔차(출력)."}
+  },
+  "conservation_scale": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Energy scale a conservation residual is floored by: total heat capacity times the run's temperature span (output).", "ko": "보존 잔차의 바닥을 정하는 에너지 척도: 전체 열용량 곱하기 실행의 온도 폭(출력)."}
   },
   "transferred_power": {
    "dimension": {"M": 1, "L": 2, "T": -3},
