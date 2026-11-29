@@ -111,6 +111,23 @@ def test_the_builder_is_deterministic():
         assert a["facets"] == b["facets"] and a["locked_facets"] == b["locked_facets"]
 
 
+@pytest.mark.parametrize("thickness", [1e-4, 1e-6])
+def test_a_shell_thinner_than_the_sagitta_keeps_its_seed(thickness):
+    # the shell's seed lies on a ray through common vertices of both spheres, so it is inside
+    # the shell however thin; the seed on +x lay outside it (RegionError, two seeds in one region)
+    kw = builder.nested_spheres(0.25, radii=(0.5, 0.5 + thickness, 0.9), names=("core", "shell", "outer"))
+    m = meshloom.generate3d(h=0.25, **kw)
+    assert m["region_names"] == ["core", "shell", "outer"]
+    p, t = np.asarray(m["nodes"]), np.asarray(m["tetrahedra"])
+    vol = np.einsum("ij,ij->i", np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), p[t[:, 3]] - p[t[:, 0]]) / 6
+    x = np.asarray(kw["points"])
+    inside = [abs(sum(np.dot(x[f[0][0]], np.cross(x[f[0][1]], x[f[0][2]])) / 6
+                      for f, tag in zip(kw["facets"], kw["facet_tags"]) if tag == f"sphere{i}")) for i in range(3)]
+    expected = [inside[0], inside[1] - inside[0], inside[2] - inside[1]]  # each region fills its faceted shell
+    for r in range(3):
+        assert vol[np.asarray(m["regions"]) == r].sum() == pytest.approx(expected[r], rel=1e-9, abs=1e-15), r
+
+
 def test_locked_facets_get_no_point():
     # the unit cube with its bottom face locked: refinement leaves that face as recovery made it
     pts = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], float)
