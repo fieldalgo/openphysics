@@ -11,7 +11,7 @@ from scipy.sparse.linalg import LinearOperator, aslinearoperator, onenormest, sp
 from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
-from .core.checks import finite_scalar, real_array
+from .core.checks import optional_nonnegative_scalar, real_array
 
 __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
 
@@ -33,15 +33,6 @@ class StructuralHarmonic3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "displacement": "m", "stress": "Pa",
                               "reaction_force": "N", "relative_residual": "1"})
-
-
-def _nonnegative_scalar(value, name):
-    if value is None:
-        return 0.0
-    scalar = finite_scalar(value, name)
-    if scalar < 0:
-        raise ValueError(f"{name} must be nonnegative")
-    return scalar
 
 
 def _inverse_one_norm(factor):
@@ -112,8 +103,8 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     frequencies = real_array(frequency, "frequency")
     if frequencies.ndim != 1 or not frequencies.size or np.any(frequencies < 0):
         raise ValueError("frequency must be a nonempty 1D array of nonnegative frequencies in Hz")
-    alpha = _nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
-    beta = _nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
+    alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
+    beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
     gradients, volumes = _elasticity3d.element_geometry(mesh)
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
     density = region_property(mesh, mass_density, "mass_density", positive=True)

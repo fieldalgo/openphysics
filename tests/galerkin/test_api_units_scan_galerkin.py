@@ -165,6 +165,14 @@ def _structural_harmonic_3d():
                                              stiffness_proportional_damping_coefficient=1e-4)
 
 
+def _structural_transient_3d():
+    from galerkin.structural_transient3d import solve_structural_transient_3d
+    _, kwargs = _elasticity_3d()
+    return solve_structural_transient_3d, dict(kwargs, mass_density=2000., time=[0., 0.01],
+                                              mass_proportional_damping_coefficient=1.,
+                                              stiffness_proportional_damping_coefficient=1e-4)
+
+
 def _structural_modes_3d():
     from galerkin.structural_modes3d import solve_structural_modes_3d
     from galerkin.mesh3d import box_mesh
@@ -413,6 +421,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity:constitutive_matrix": _constitutive_matrix,
                 "galerkin.elasticity:solve_elasticity": _elasticity,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
+                "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,

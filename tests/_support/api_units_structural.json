@@ -47,7 +47,7 @@
     {"name": "subdivision_count", "category": "index or count", "source": "seed"},
     {"name": "checkpoint_every", "category": "index or count", "source": "seed"},
     {"name": "time_indices", "category": "index or count", "source": "seed"},
-    {"name": "sample_indices", "category": "index or count", "source": "3D thermoelastic history", "scope": ["galerkin.transient_thermoelasticity3d"], "note": "indices of selected rows in the nodal temperature history"},
+    {"name": "sample_indices", "category": "index or count", "source": "3D time histories", "scope": ["galerkin.transient_thermoelasticity3d", "galerkin.structural_transient3d"], "note": "zero-based output indices in the supplied time grid"},
     {"name": "layer", "category": "index or count", "source": "seed"},
     {"name": "prescribed_node_ids", "category": "index or count", "source": "M1 2.2, 2.3"},
     {"name": "fixed_node_ids", "category": "index or count", "source": "M3 1.2 transient_heat"},
