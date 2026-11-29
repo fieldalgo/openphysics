@@ -412,14 +412,15 @@ y를 가로지르는 면은 +x나 +y 쪽 영역). 고른 면의 이름과 그 **
 `selections[<이름>] = {"boundary": <이름>}`을 씁니다(`POST /api/model3d/selection`). 어떤 이름 하나로도 고를 수 없는 면은
 선택으로 만들지 않고 그렇게 말합니다. **Use for → Fixed temperature**는 같은 줄에 **Temperature (K)** 상자(비어 있음, *e.g. 330*)를
 보이며, **Apply**는 올바른 온도를 기다리며 이유를 말하고(*Type a temperature in K to apply.* 또는 칸 자체의 이유), 서버 검사를 거친
-뒤 면의 이름(가장 나중 특징의 단독 이름, 예: `via.z1`, `stack.top.top`)에 그 값을 씁니다(*Fixed temperature 330 K on
-stack.top.top.*, Undo 한 단계): 열 종류가 거부하는 면(안쪽 면)은 쓰지 않고, Messages가 종류의 말(*Fixed
+뒤 모델 자신의 방식으로 면의 이름에 그 값을 씁니다(*Fixed temperature 330 K on z1.*, Undo 한 단계). 모델이 이미 영역 옆면 태그(`x0` … `z1`,
+카드 1의 `z0`처럼)로 경계를 부르고 그 면이 다른 면에 없는 태그를 지니면 그 태그(카드 1의 윗면: `z1`; 세 면에 걸친 `x0`은 쓰지 않음),
+아니면 가장 나중 특징의 단독 이름(예: `via.z1`, `stack.top.top`)입니다: 열 종류가 거부하는 면(안쪽 면)은 쓰지 않고, Messages가 종류의 말(*Fixed
 temperature needs an outer face; via.z1 is inside.*)을 보이며 문서는 그대로입니다. 쓴 고정 온도는 Settings에서 제 노드를
-**Temperature**에 초점을 둔 채 열고, Messages는 나중 값을 따라갑니다(*Fixed temperature 310 K on stack.top.top.*). select 옆의
+**Temperature**에 초점을 둔 채 열고, Messages는 나중 값을 따라갑니다(*Fixed temperature 310 K on z1.*). select 옆의
 칸에는 **Selection name** 또는 **Boundary name** 이름표가 붙습니다.
 
 **Heat transfer (3D).** 그 페이지는 문서의 `physics.heat` 블록(종류 `thermal.steady3d`, [그 종류](thermal_steady3d.md))을
-편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀; **Use picked face**는 보기에서 고른 면에서 Use for 규칙으로 이름을 채우고 *Filled from the picked face 5: stack.top.top.*라고 알리며, 고른 면이 없으면 *Pick a face in the view first.*와 함께 꺼짐), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
+편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀; **Use picked face**는 보기에서 고른 면에서 Use for 규칙으로 이름을 채우고 *Filled from the picked face 5: z1.*라고 알리며, 고른 면이 없으면 *Pick a face in the view first.*와 함께 꺼짐), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
 W/m³, `"1e12 W/m^3"`로 씀), 각각 제 페이지(값, **Delete**)가 있습니다. **Thermal conductivity**(*from Materials*)는 재료마다
 `thermal_conductivity`(0.001–10000 W/(m K))를 편집합니다. **Insulated**(*every other outer face*)는 파생된 것이라 편집할 것이
 없습니다. 거부한 값은 형상처럼 범위 문장과 함께 초안으로 남습니다. 편집마다 검사는 Run이 읽는 대로 문서를 읽기도 합니다
