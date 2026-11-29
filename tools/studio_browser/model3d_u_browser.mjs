@@ -317,12 +317,13 @@ try {
     const shown = await pickAt();
     await hide(['Si', 'SiO2']); const withoutSiSiO2 = await pickAt();
     await hide(['Si', 'SiO2', 'Si (top)']); const withoutTop = await pickAt();
-    const names = await page.evaluate(() => ({any: document.getElementById('m3-names-any')?.textContent || '',
-      list: [...document.querySelectorAll('#m3-names li code')].map(c => c.textContent)}));
+    // Q3: no "Any of these names selects this face." line; via.z1 is among the names that select only this face
+    const names = await page.evaluate(() => ({any: document.getElementById('m3-names-any')?.textContent ?? null,
+      list: [...document.querySelectorAll('#m3-names-own li code')].map(c => c.textContent)}));
     const rows = [
       JSON.stringify(boxes) === JSON.stringify(answer.display.regions.filter(r => !r.void).map(r => [r.name, true])),
       shown !== target && withoutTop === target,
-      names.any === 'Any of these names selects this face.' && names.list.includes('via.z1'),
+      names.any === null && names.list.includes('via.z1'),
     ];
     record('U7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, boxes, target, shown, withoutSiSiO2, withoutTop, names});
     await ctx.close();
