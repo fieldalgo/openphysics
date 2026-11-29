@@ -556,6 +556,62 @@ def default_boundaries(plan, comp, keys, where) -> dict:
     return out
 
 
+def bodies(mesh):
+    """The separate bodies of a mesh: the label of each node's body (tetrahedra joined by a shared node are
+    one body, as galerkin's heat solve groups them) and the body of each tetrahedron."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets = np.asarray(mesh.tets)
+    rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
+    graph = coo_matrix((np.ones(len(rows)), (rows, tets[:, 1:].ravel())), shape=(mesh.num_nodes, mesh.num_nodes))
+    _, labels = connected_components(graph, directed=False)
+    return labels, labels[tets[:, 0]]
+
+
+def _names(names) -> str:
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def body_label(doc, mesh, route, which) -> str:
+    """A body's name for a message, from the tetrahedra it holds (a boolean mask or indices): its region
+    names (meshloom and builder routes) or, on the extrude route, where a region is named by its material
+    and two bodies can share it, the names of the layers its tetrahedra lie in; "the body of a, b and c"
+    for several."""
+    if route == "extrude":
+        from .geometry_document import layer_stack
+        stack = layer_stack(doc.geometry_model, doc.component.name)
+        layers = [lay.get("name") or lay.get("region") or lay.get("material") for f in doc.component.features
+                  if f.type == "layers" for lay in f.data["layers"]]
+        levels = np.asarray(stack.levels, dtype=float) * 1e-12          # pm -> m, as the mesh
+        z = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[which]][:, :, 2].mean(axis=1)
+        index = np.clip(np.searchsorted(levels, z) - 1, 0, len(layers) - 1)
+        names = [layers[k] for k in np.unique(index)]
+    else:
+        table = list(mesh.region_names)
+        names = [table[r] for r in np.unique(np.asarray(mesh.regions)[which])]
+    return names[0] if len(names) == 1 else f"the body of {_names(names)}"
+
+
+def unanchored_bodies(doc, mesh, route, prescribed, convection, faces_of) -> list:
+    """The labels (``body_label``) of the bodies whose temperature nothing sets: no node of a prescribed
+    temperature and no face of a convection with a positive heat transfer coefficient. galerkin's steady
+    heat solve refuses such a mesh with bare text; a 3D heat kind calls this first, before any solve.
+    ``prescribed`` is ``{node: T}``; ``convection`` ``{tag: (h, T_ambient)}``; ``faces_of(tag)`` the
+    tag's triangles (node index triples). Thermal contact between bodies is not counted (the caller
+    takes none)."""
+    labels, of_tet = bodies(mesh)
+    anchored = np.zeros(int(labels.max(initial=-1)) + 1, dtype=bool)
+    if prescribed:
+        anchored[labels[np.fromiter(prescribed, dtype=np.int64)]] = True
+    for tag, (h, _ambient) in (convection or {}).items():
+        triangles = np.asarray(faces_of(tag), dtype=np.int64).reshape(-1, 3)
+        if h > 0 and len(triangles):
+            anchored[labels[triangles[:, 0]]] = True
+    used = np.unique(of_tet)
+    return [body_label(doc, mesh, route, of_tet == b) for b in used if not anchored[b]]
+
+
 def mesh_diagnostics(doc, mesh, route, built) -> list:
     """The diagnostics of the mesh a 3D heat kind solves on (thermal.steady3d, thermal.transient3d,
     joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, I-THIN-LAYER);
