@@ -353,7 +353,7 @@ class Complex3D:
     _plan: object = field(repr=False, default=None)        # the 2D complex of the footprints
     _component: object = field(repr=False, default=None)
     _rectilinear: bool = field(repr=False, default=True)   # every fine curve is axis-aligned
-    _vertex_names: list = field(repr=False, default_factory=list)   # per 2D vertex, its curves' names
+    _vertex_names: list = field(repr=False, default_factory=list)   # per 2D vertex, its curves' names by axis held
 
     def region_names(self) -> list[str]:
         """Regions in feature order, the background last (as in 2D)."""
@@ -578,13 +578,18 @@ class _Builder:
         return out
 
     def _vertex_names(self) -> list:
-        """The 3D provenance names of the fine curves at every 2D vertex (any slab)."""
-        out = [set() for _ in self.V]
+        """Per 2D vertex, the 3D provenance names of the fine curves there (any slab), by what they hold:
+        ``{0: names of curves of constant x, 1: of constant y, None: every curve}``."""
+        out = [{0: set(), 1: set(), None: set()} for _ in self.V]
         for k in self.rc.curves:
             names = self._names(k.provenance)
-            out[k.a] |= names
-            out[k.b] |= names
-        return [frozenset(n) for n in out]
+            pa, pb = self.V[k.a], self.V[k.b]
+            for v in (k.a, k.b):
+                out[v][None] |= names
+                for axis in (0, 1):
+                    if pa[axis] == pb[axis]:
+                        out[v][axis] |= names
+        return [{key: frozenset(n) for key, n in d.items()} for d in out]
 
     @staticmethod
     def _exists(sa, sb) -> bool:
@@ -1162,10 +1167,12 @@ def _check_rounding(cx: Complex3D, comp: Component) -> None:
                 if lo <= v <= hi and v not in named:
                     named[v] = (p.feature_id, p.part(part), p.feature_index)
         if a < 2 and any(p.profiled for p in cx.prisms):
-            # every 2D vertex, derived ones included (intersections of sloped edges): by the smallest
-            # name among the curves through a vertex with that coordinate
+            # every 2D vertex, derived ones included (intersections of sloped edges): named by a curve whose
+            # own value is that coordinate (a line of constant x for an x value), and only where none passes
+            # (a derived vertex) by the curves that meet there; the smallest such name
             names: dict = {}
-            for v, ns in zip(_plan_vertices(cx._plan), cx._vertex_names):
+            for v, by in zip(_plan_vertices(cx._plan), cx._vertex_names):
+                ns = by[a] or by[None]
                 if ns:
                     names[v[a]] = min(names[v[a]], min(ns)) if v[a] in names else min(ns)
             for v in sorted(names):

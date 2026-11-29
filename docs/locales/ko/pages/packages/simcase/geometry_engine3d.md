@@ -506,7 +506,9 @@ Studio는 검사의 덮임 말고는 바꾸지 않고 이런 구성 요소를 �
   선분이 있으면: `… has segment '<f>'; beside other features a footprint layer takes no segments yet`,
   `finalize: "imprint"`이면: `… uses finalize "imprint"; beside other features a footprint layer takes
   "later_wins" only`
-- 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`
+- 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`. 각 값은 그 값을 자기
+  값으로 지니는 부분으로 이름 붙이며(x 값이면 x가 일정한 옆면, 기울어진 변이 만나는 꼭짓점이면 거기서 만나는 변), 나중
+  피처에서 거부합니다
 - `mesh.controls`의 `circle_segment_count`: `mesh.controls: circle_segments on '<select>' is not taken for
   3d surfaces yet; use size`(`mesh.controls[i]`에서)
 
