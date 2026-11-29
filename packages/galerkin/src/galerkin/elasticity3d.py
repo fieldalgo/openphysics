@@ -1,15 +1,32 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Small-strain isotropic linear elasticity with P1 tetrahedra in SI units."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
 
 from . import _elasticity3d
-from ._public import ResultSurface
+from ._public import ResultSurface, refuse_text
+from .core.checks import real_array
 
-__all__ = ["Elasticity3DResult", "solve_elasticity_3d"]
+__all__ = ["BondResultant3D", "Elasticity3DResult", "solve_elasticity_3d"]
+
+
+@dataclass(frozen=True, eq=False)
+class BondResultant3D(ResultSurface):
+    """Force on the selected bond side and its right-handed moment about position."""
+
+    area: float
+    outward_normal: np.ndarray
+    force: np.ndarray
+    normal_force: float
+    tangential_force: np.ndarray
+    moment: np.ndarray
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"area": "m^2", "outward_normal": "1", "force": "N",
+                              "normal_force": "N", "tangential_force": "N", "moment": "N m"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -30,10 +47,34 @@ class Elasticity3DResult(ResultSurface):
     reaction_force: np.ndarray
     residual_force: np.ndarray
     bond_force: np.ndarray | None = None
+    _bond_sides: dict | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
                               "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
+
+    def bond_resultant(self, face_tag, *, position, face_indices=None):
+        """Measure a planar, outward-wound side of a perfect bond at its original coordinates.
+
+        Give the world-space moment reference position (3,) in m. face_indices
+        selects distinct zero-based rows of mesh.tagged_faces[face_tag], in any
+        order. Omit it to integrate the whole tag. Each node contributes the
+        fraction of its tributary area on the selected triangles. Its force acts
+        on this solid, and its moment uses the node as the point of application.
+        Complementary patches thus partition the discrete force and moment.
+        For varying traction this nodal rule approximates the continuum patch
+        integrals. Triangles touching a shared bond junction have ambiguous
+        pairwise forces and cannot be selected.
+        """
+        if not isinstance(face_tag, str) or self._bond_sides is None or face_tag not in self._bond_sides:
+            raise ValueError("face_tag must name a side of a solved mechanical bond")
+        refuse_text("position", position)
+        reference = real_array(position, "position")
+        if reference.shape != (3,):
+            raise ValueError("position must be a Cartesian vector of three coordinates in metres")
+        with np.errstate(over="ignore", invalid="ignore"):
+            values = self._bond_sides[face_tag].measure(self.bond_force, reference, face_indices)
+        return BondResultant3D(**values)
 
 
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,

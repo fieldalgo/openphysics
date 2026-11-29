@@ -47,3 +47,47 @@ A support on one side then carries the external reaction for that component.
 Use exterior, unbonded faces for applied tractions. This model assumes a
 permanent bond with no slip or opening. Predicting failure requires a separate
 interface constitutive law and strength data.
+
+### Force and moment on a planar patch
+
+Choose the side on which you want the load. For the 10 mm heater, the
+triangles between midspan and the tip form a patch on its bottom face. The
+mesh has a row of edges at midspan. The reference point below is the center
+of the cut in the original geometry, in metres.
+
+```python
+import numpy as np
+
+tag = "heater_z0"
+faces = mesh.tagged_faces[tag]
+rows = np.flatnonzero(mesh.nodes[faces, 0].min(axis=1) >= 0.005)
+load = result.bond_resultant(tag, face_indices=rows, position=(0.005, 0.004, 0.0015))
+print(load.area, load.normal_force, load.tangential_force, load.moment)
+```
+
+Omit `face_indices` to select the entire tag. Indices are distinct zero-based
+row numbers in that tag's triangle array. The tag must be planar and have a
+consistent outward normal. Triangles touching a junction shared by multiple
+bonds cannot identify the load from an individual partner.
+
+| Field | Meaning | Unit |
+| --- | --- | --- |
+| `area` | Area of the selected triangles | m² |
+| `force` | Total force exerted on the selected solid, in global coordinates | N |
+| `outward_normal` | Unit vector pointing out of this solid | 1 |
+| `normal_force` | Dot product of force and outward normal. Positive is tension | N |
+| `tangential_force` | Force minus its normal component, in global coordinates | N |
+| `moment` | Right-handed moment about `position`, in global coordinates | N m |
+
+Each node contributes the fraction of its incident tagged triangle area
+that falls inside the patch. The weighted force acts at the original node
+position. With the same reference point, complementary patches add to the
+full discrete force and moment. Moving the point by **d** changes the moment
+by **−d × force**. On the opposite side of the same two-body patch, the force,
+normal and moment reverse and the scalar normal force keeps its sign.
+
+For varying traction the patch boundary splits nodal forces, so check mesh
+convergence for the quantity of interest. In a linear-pressure benchmark the
+errors at 6,144 tetrahedra were 0.97% for half-face normal force and 0.40%
+for its moment. These totals describe transferred load. A peak interfacial
+stress or a debonding load requires additional analysis.

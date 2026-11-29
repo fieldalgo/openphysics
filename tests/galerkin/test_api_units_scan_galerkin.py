@@ -211,6 +211,20 @@ def _thermoelasticity3d():
     )
 
 
+def _bond_resultant_3d():
+    from test_thermal_contact3d import CONTACT, two_slabs
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    import numpy as np
+    mesh = two_slabs(1)
+    result = solve_thermoelasticity_3d(
+        mesh, temperature=np.full(mesh.num_nodes, 300.), stress_free_temperature=300.,
+        linear_expansion_coefficient=0., youngs_modulus=3e9, poisson_ratio=0.25,
+        prescribed_displacement={(int(node), axis): 0. for node in mesh.boundary["left_x0"] for axis in range(3)},
+        bonded_interfaces=[CONTACT],
+    )
+    return result.bond_resultant, dict(face_tag=CONTACT[0], position=[0., 0., 0.])
+
+
 def _thermoelasticity_history_3d():
     from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history_3d
     _, kwargs = _thermoelasticity3d()
@@ -397,6 +411,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.elasticity:solve_elasticity": _elasticity,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
+                "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,
                 "galerkin.thermoelasticity:freeze_temperature": _freeze,
