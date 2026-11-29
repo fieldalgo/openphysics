@@ -13,6 +13,12 @@ Pre-registered (coordinator decisions of 2026-11-29, fixed before measuring):
 - D5 sections: on 3 seeded planes per axis per G1c pull-request seed, every segment end on the exact
   intersection (straight ends exactly in the plane, circle ends within 1e-12 l of the circle), and the
   section's regions equal the brute-force oracle's non-void regions at 200 seeded points of the plane.
+  Measured: the region part failed on 8 of 225 planes, the oracle's random points missing small real
+  regions (recorded failed). D5' (after-result decision 2026-11-29-openphysics-geometry-stage5-slice5-
+  display-d5-after-result) keeps 0 mismatches over the 200 points plus witnesses: each cylinder's or
+  sphere's centre projected on the plane when the plane passes through its open interior, and one
+  interior point of each box face rectangle the plane cuts. A tangent plane gives no witness; near-tangent
+  and tangent planes are checked on their own (test_d5_near_tangent_and_tangent_planes).
 - D6: display_shapes3d of C1, C4, C5 and C11 bit-identical to main (geometry3d_display_digests.json).
 - D7: for every slice 5 refusal document (test_geometry_curved3d.py G6), display_shapes3d and build_mesh3d
   refuse with the same code, path and words: 100%.
@@ -133,11 +139,42 @@ def test_d2_d3_d4_faces_names_measures_and_vertices(seed, record_property):
 
 # ----------------------------------------------------------------------------- D5
 
-def _oracle_regions(feats, background, axis, at_mm, rng, n=200):
-    out = set()
+def _witnesses(feats, axis, at):
+    """D5' witness points (mm) on the plane axis = at: a cylinder's or sphere's centre projected on it when
+    the plane passes through the open interior, and the centre of each box face rectangle the plane cuts
+    (the box's cross-section, clipped to the domain)."""
+    out = []
+    for f in feats:
+        if f["type"] == "cylinder":
+            z0, z1 = C._clip_z(f)
+            c = [Fraction(f["cx"]), Fraction(f["cy"]), (z0 + z1) / 2]
+            r = Fraction(f["r"])
+            inside = z0 < at < z1 if axis == 2 else abs(at - c[axis]) < r and z0 < z1
+        elif f["type"] == "sphere":
+            c = [Fraction(f[k]) for k in ("cx", "cy", "cz")]
+            inside = abs(at - c[axis]) < Fraction(f["r"])
+        else:
+            lo = [max(Fraction(f[f"{a}min"]), 0) for a in "xyz"]
+            hi = [min(Fraction(f[f"{a}max"]), C.GRID[i]) for i, a in enumerate("xyz")]
+            c = [(a + b) / 2 for a, b in zip(lo, hi)]
+            inside = all(lo[i] < hi[i] for i in range(3)) and lo[axis] < at < hi[axis]
+        if inside:
+            p = list(c)
+            p[axis] = Fraction(at)
+            out.append(p)
+    return out
+
+
+def _oracle_regions(feats, background, axis, at_mm, rng, n=200, witnesses=True):
+    points = []
     for _ in range(n):
         p = [Fraction(rng.random()) * C.GRID[i] for i in range(3)]
         p[axis] = Fraction(at_mm)
+        points.append(p)
+    if witnesses:
+        points += _witnesses(feats, axis, Fraction(at_mm))
+    out = set()
+    for p in points:
         region, material = C.oracle(feats, background, [C._R(v) for v in p])
         if material is not None:
             out.add(region)
@@ -201,3 +238,30 @@ def test_d7_display_refuses_what_the_engine_refuses_in_its_words(case):
     b, s = built.value, shown.value
     assert (str(s), s.code, s.path) == (str(b), b.code, b.path) == (message, "E-3D-COMBINATION",
                                                                     f"geometry.components.c.features[{index}]")
+
+
+def test_d5_near_tangent_and_tangent_planes(record_property):
+    """D5' edge cases: planes just inside a sphere's and a cylinder's surface (the region is met and has a
+    witness), and exactly tangent planes (no witness: the section must not list the region there)."""
+    feats = [{"name": "blk", "type": "box", "xmin": 0, "xmax": 2, "ymin": 0, "ymax": 3, "zmin": 0, "zmax": 2,
+              "material": "m1"},
+             {"name": "s", "type": "sphere", "cx": 3, "cy": 1.5, "cz": 1, "r": 0.5, "material": "ms"},
+             {"name": "c", "type": "cylinder", "cx": 1, "cy": 1.5, "r": 0.5, "zmin": 0.5, "zmax": 1.5, "material": "mc"}]
+    d = C.s1.doc(feats, domain=(0, 4, 0, 3, 0, 2), background="bg", size="0.25 mm")
+    D = shapes_of(d)
+    eps = Fraction(1, 10 ** 6)                         # mm
+    cases = [("sphere near-tangent", 2, Fraction(3, 2) - eps, "s", True),
+             ("sphere tangent", 2, Fraction(3, 2), "s", False),
+             ("sphere near-tangent in x", 0, Fraction(7, 2) - eps, "s", True),
+             ("sphere tangent in x", 0, Fraction(7, 2), "s", False),
+             ("cylinder near-tangent in x", 0, Fraction(3, 2) - eps, "c", True),
+             ("cylinder tangent in x", 0, Fraction(3, 2), "c", False)]
+    bad = []
+    rng = random.Random(77)
+    for name, axis, at, region, met in cases:
+        cut = D.section(axis, int(at * 10 ** 9))
+        oracle = _oracle_regions(feats, "bg", axis, at, rng)
+        if (region in cut["regions"]) != met or set(cut["regions"]) != oracle:
+            bad.append((name, sorted(cut["regions"]), sorted(oracle)))
+    record_property("d5_tangent_mismatches", json.dumps(bad))
+    assert not bad, bad

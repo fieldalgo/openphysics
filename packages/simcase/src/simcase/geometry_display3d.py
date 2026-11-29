@@ -102,7 +102,11 @@ class Display3D:
                 segments.append(seg)
                 owner.append(f.index)
         void = {r.name for r in self.regions if r.void}
-        met = {n for f in self.faces if f._extent[a][0] <= at_pm <= f._extent[a][1] for n in f.minus + f.plus}
+        # a region is met where the plane passes through the open extent of one of its faces, or holds the
+        # face; a tangent plane (touching a face's extent at its end only) meets nothing there
+        met = {n for f in self.faces
+               if (f.axis == a and f.coord == at_pm) or f._extent[a][0] < at_pm < f._extent[a][1]
+               for n in f.minus + f.plus}
         return {"segments": np.array(segments, dtype=np.float64).reshape(-1, 2, 3),
                 "faces": np.array(owner, dtype=np.int64),
                 "regions": [r.name for r in self.regions if r.name in met and r.name not in void]}
