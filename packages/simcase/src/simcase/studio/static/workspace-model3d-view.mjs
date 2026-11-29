@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,estimateChangeText,estimateChange,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,estimateChangeText,estimateChange,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -115,6 +115,9 @@ export function createModel3dView(ctx){
    `<div class="capability-card"><span class="capability-dot" aria-hidden="true"></span><strong>3D steady heat (experimental)</strong><p>Boxes and slab layers, and cylinders and spheres in meshloom's builder shapes, checked by the server, meshed and solved in a separate process.</p></div>`;
  }
  function choose(key){
+  // Y6b-1: opening a node that names faces (a fixed temperature or a selection) ends the pick, and the
+  // view lights that node's faces; other nodes keep it (Heat transfer's Use picked face reads it)
+  if(nodeBoundary(key)){face=null;for(const x of [viewer,mesh.viewer,heat.viewer])x?.select(null);}
   selection=key;ctx.ui.page='Model';
   const m=/^run:(\d+)$/.exec(key);if(m)showRun(+m[1]-1);
   ctx.render();
@@ -163,6 +166,11 @@ export function createModel3dView(ctx){
   if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
    FEATURE_TYPES.map(t=>t.available?`<button type="button" data-m3-add="${t.type}">${t.label}</button>`:
     `<button type="button" disabled aria-describedby="m3-why-${t.type}">${t.label}</button><small id="m3-why-${t.type}" class="muted">${esc(t.reason)}</small>`).join('')+`</div>`;
+  {const m=/^selection:(.+)$/.exec(selection);const comp2=doc.geometry.components[componentName(doc)];
+   if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?boundaryFaces(lastGood,doc,n):[];
+    return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
+     `<p>${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`+
+     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`;}}
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
@@ -303,6 +311,7 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-unselect]').forEach(b=>b.onclick=()=>{
    const next=JSON.parse(JSON.stringify(doc));delete next.geometry.components[componentName(doc)].selections[b.dataset.m3Unselect];
    if(!Object.keys(next.geometry.components[componentName(doc)].selections).length)delete next.geometry.components[componentName(doc)].selections;
+   if(selection===`selection:${b.dataset.m3Unselect}`)selection='form';      // Y6b-1: its node is gone
    commit(next);
   });
  }
@@ -354,6 +363,9 @@ export function createModel3dView(ctx){
    v.select(face);
   }
   if(!onResult&&!onMesh&&lastGood)v.setSection(section,section?.outline||null);
+  // Y6b-1: the faces the open node names (a fixed temperature or a selection), lit in every view
+  const lit=lastGood&&nodeBoundary(selection)?boundaryFaces(lastGood,doc,nodeBoundary(selection)):[];
+  for(const [x,c] of [[v,canvas3d],[mesh.viewer,mesh.canvas],[heat.viewer,heat.canvas]]){x?.mark?.(lit);if(c)c.dataset.highlight=lit.join(',');}
   const active=()=>onResult?heat.viewer:onMesh?mesh.viewer:v;
   host.querySelectorAll('[data-m3-view]').forEach(b=>b.onclick=()=>active().setView(b.dataset.m3View));
   host.querySelector('[data-m3-fit]').onclick=()=>active().fit();
