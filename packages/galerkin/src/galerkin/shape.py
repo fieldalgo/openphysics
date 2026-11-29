@@ -100,20 +100,27 @@ def extend_velocity(mesh: Mesh, values, known, *, method: str = "harmonic"):
     component, the solution of a Laplace problem on the mesh with those Dirichlet values:
     ``"harmonic"`` uses unit diffusivity; ``"stiffened"`` divides it by the element area
     (volume in 3D), so small elements near curves move more rigidly. Known nodes must touch
-    every connected component."""
+    every connected component.
+
+    ``values`` may also be an (S, N, 2) or (S, N, 3) stack of S velocities on the same
+    known nodes, for example one per design parameter; the result is then (S, N, 2) or
+    (S, N, 3). The Laplace matrix is assembled and factored once for every component of
+    every velocity, and each one is solved on its own, so entry s is bit for bit
+    ``extend_velocity(mesh, values[s], known, method=method)``."""
     from scipy.sparse import coo_matrix
 
     from .core import kernels
-    from .core.solve import scipy_solve_dirichlet
+    from .core.solve import scipy_solve_dirichlet_columns
     from .mesh3d import Mesh3D
 
     values = np.asarray(values, dtype=float)
     known = np.asarray(known, dtype=bool)
     n = mesh.num_nodes
     dim = mesh.nodes.shape[1]
-    if values.shape != (n, dim) or known.shape != (n,):
-        raise ValueError(f"extend_velocity: values must be ({n}, {dim}) and known ({n},)")
-    if not np.all(np.isfinite(values[known])):
+    if values.shape[-2:] != (n, dim) or values.ndim not in (2, 3) or known.shape != (n,):
+        raise ValueError(f"extend_velocity: values must be ({n}, {dim}) or (S, {n}, {dim}) and known ({n},)")
+    stack = values.reshape(-1, n, dim)
+    if not np.all(np.isfinite(stack[:, known])):
         raise ValueError("extend_velocity: known values must be finite")
     sizes = mesh.volumes() if isinstance(mesh, Mesh3D) else mesh.areas()
     if method == "harmonic":
@@ -140,10 +147,11 @@ def extend_velocity(mesh: Mesh, values, known, *, method: str = "harmonic"):
         nodes = np.flatnonzero(np.isin(labels, unanchored))
         raise ValueError(f"extend_velocity: {len(unanchored)} connected component(s) have no known node "
                          f"(for example node {int(nodes[0])}); give every component at least one known node")
-    out = np.empty((n, dim))
-    for k in range(dim):
-        out[:, k] = scipy_solve_dirichlet(K, np.zeros(n), {(int(i),): values[i, k] for i in fixed})
-    return out
+    # Columns (s, k) in order: velocity s, component k. One factor serves them all.
+    prescribed = stack[:, fixed, :].transpose(1, 0, 2).reshape(len(fixed), -1)
+    columns = scipy_solve_dirichlet_columns(K, np.zeros((n, prescribed.shape[1])), fixed, prescribed)
+    out = columns.reshape(n, len(stack), dim).transpose(1, 0, 2)
+    return np.ascontiguousarray(out if values.ndim == 3 else out[0])
 
 
 # ----------------------------------------------------------------------------- public helpers for solver modules
