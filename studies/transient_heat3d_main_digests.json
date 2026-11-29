@@ -1,0 +1,71 @@
+{
+ "description": "SHA-256 of the 3D transient heat result arrays (box_mesh 4^3, k = 1, C = 1e6, Q = 1e3, Dirichlet 300 K on z0) on main 2b101aa, before the factorization-cache change. A record of bits on one machine, not an accuracy statement and not a CI gate: the bits depend on the OpenBLAS kernel and on NumPy's CPU dispatch (np.geomspace's inputs differ by 1 ulp between its AVX-512 and AVX2 paths).",
+ "generator": {
+  "commit": "2b101aaa29a2b926167fc12e0dfda2ae47024176",
+  "date": "2026-11-29",
+  "environment": {
+   "OPENBLAS_L2_SIZE": "2048",
+   "OPENBLAS_NUM_THREADS": "1"
+  },
+  "machine": "Linux x86_64, Intel Xeon @ 2.10GHz (AVX-512)",
+  "numpy": "2.5.4",
+  "numpy_cpu_baseline": [
+   "X86_V2"
+  ],
+  "numpy_cpu_dispatch": [
+   "X86_V3",
+   "X86_V4",
+   "AVX512_ICL",
+   "AVX512_SPR"
+  ],
+  "python": "3.12.3",
+  "scipy": "1.18.1",
+  "script": "studies/transient_heat3d_main_digests.py"
+ },
+ "kernels": {
+  "Haswell": {
+   "binary": {
+    "generated_heat_rate": "ebb418eaf0ff6e829c0c423d64b0249925477a058dd5746aadc1793337589cd7",
+    "heat_storage_rate": "b1d274b093698bb6656e380d15061f8eb01b3134802b3999f1515302ac6dac5a",
+    "outward_convective_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "outward_prescribed_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "reaction_heat_rate": "7895ba7187895abe725e80eff6abf815cfa5e64e7073dc868912179af0eb123a",
+    "residual_heat_rate": "2b457f076008a4786213207af71442dd1f820a0c34d351ee1b563a11cbba45a5",
+    "stored_heat": "f5c23d7752e9b9ada7fd701aaeffe94c7725665f5b34e5444426e0334469f11e",
+    "temperature": "9642c4d04813c4fb4bb24fadf8e645e21d0386add501a70ead6aeedf34c0d0e0"
+   },
+   "geometric": {
+    "generated_heat_rate": "ebb418eaf0ff6e829c0c423d64b0249925477a058dd5746aadc1793337589cd7",
+    "heat_storage_rate": "3ad3c39aa12b862cac1ce1fe08b1ff93505e4bbc00e7bcffefe7c8397b14d523",
+    "outward_convective_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "outward_prescribed_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "reaction_heat_rate": "a01682b7c7a90411f97adb04ed57ae1871296881c77368bcb3931f4438dcc8b5",
+    "residual_heat_rate": "c5eb7b12e55a54c7399b180f4ca7260bf3dfb2a7670c603ea5bc553281d9f28e",
+    "stored_heat": "a1190c031004fbaca931b35e3bb129221ea5c09af08fd169003e8aeef7c5f5ff",
+    "temperature": "b3e3568e0fc8a27d7d8a12b32efdc27784b304afde01f6e30c03944c80268d71"
+   }
+  },
+  "Sandybridge": {
+   "binary": {
+    "generated_heat_rate": "ebb418eaf0ff6e829c0c423d64b0249925477a058dd5746aadc1793337589cd7",
+    "heat_storage_rate": "03a17536d82114d431c12897dcd090178c81355e86b33982fe5beb7167b1af6e",
+    "outward_convective_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "outward_prescribed_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "reaction_heat_rate": "65279781a06d89251de769fdce76ef18c5208139eebdeac694e5d19aca681373",
+    "residual_heat_rate": "a84a8c640a81643adc6720ebedf151a90a450747b0b97a870503030064d22e10",
+    "stored_heat": "f5c23d7752e9b9ada7fd701aaeffe94c7725665f5b34e5444426e0334469f11e",
+    "temperature": "9642c4d04813c4fb4bb24fadf8e645e21d0386add501a70ead6aeedf34c0d0e0"
+   },
+   "geometric": {
+    "generated_heat_rate": "ebb418eaf0ff6e829c0c423d64b0249925477a058dd5746aadc1793337589cd7",
+    "heat_storage_rate": "f14896e06ba69d068cdd9c4a9d7177eb2f180959cb797b7c971a1688dce68b5f",
+    "outward_convective_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "outward_prescribed_heat_rate": "e7e2dcff542de95352682dc186432e98f0188084896773f1973276b0577d5305",
+    "reaction_heat_rate": "988cdcf6d26ba2cebda98f7f6b2f78c8c24e210574dafc4c41117fefa4665099",
+    "residual_heat_rate": "07b1c1baff7b4a27aae0e9001c9c7686c9d55eed68309a5deddf6f7e7b71ed74",
+    "stored_heat": "a1190c031004fbaca931b35e3bb129221ea5c09af08fd169003e8aeef7c5f5ff",
+    "temperature": "b3e3568e0fc8a27d7d8a12b32efdc27784b304afde01f6e30c03944c80268d71"
+   }
+  }
+ }
+}
