@@ -720,7 +720,12 @@ as in its run table (*363.756 K at the SiO2 / Si (top) interface, (38.5, 163, 51
 no region list for them. One line under the table reads the heat rates' sign: *Heat rates keep the run table's
 sign: positive into the model, negative out of it. B − A is run B minus run A, so −31.7515 W through z0
 means more heat leaves through z0 in run B.* (the example only when both rates have one sign and
-differ). **Inputs that differ** lists the document's
+differ). A heat-rate row is matched and named by its key in both runs (*Heat rate through
+fixed_temperature_2*), whatever the feature's position in each. When that key is a named selection
+whose entry differs between the two documents, the row keeps A, B and B − A and reads *fixed_temperature_2
+is defined differently in run B (see Inputs that differ)*: a reused name and a deliberate edit of the
+selection look the same, so the page says what is true and hides nothing. A tag key such as `z0` gets no
+such note. **Inputs that differ** lists the document's
 fields in the tree's words (*Fixed temperature z1: 301 K → 311 K*, *Parameter t_ox: 10 µm → 5 µm*,
 *Mesh element size: 0.1 m → 0.12 m*; *Same inputs.* when none). Two runs share a mesh when their
 records have the same mesh digest (`values.mesh.digest`, the server's SHA-256 of the mesh's node

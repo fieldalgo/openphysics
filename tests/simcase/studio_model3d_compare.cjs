@@ -117,3 +117,28 @@ test('Symmetric ΔT: the colour range is [−m, +m] with m the largest |ΔT|, so
  assert.deepEqual(C.deltaRange({min:0,max:0}),[0,0]);
  for(const d of [{min:-1,max:5},{min:10,max:10},{min:0,max:0}])assert.deepEqual(M.deltaColor(0,...C.deltaRange(d)),MIDDLE,JSON.stringify(d));
 });
+
+// ---- review F6: rows are matched and named by the key; a selection key defined differently in B says so ----
+const withFixed=(order,entry)=>{const d=card1();const c=d.geometry.components.stack3d;
+ c.selections={...(c.selections||{}),fixed_temperature_2:{boundary:{any:entry}}};
+ d.physics.heat.prescribed_temperature=Object.fromEntries(order.map(k=>[k,'300 K']));return d;};
+test('F6 Compare: the same key at another position in run B is one row, named by the key',()=>{
+ const v=values({heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},fixed_temperature_2:{value:1.0,unit:'W'}}});
+ const a=rec(withFixed(['z0','fixed_temperature_2'],['z1','stack.top.domain.x1']),v);
+ const b=rec(withFixed(['fixed_temperature_2'],['z1','stack.top.domain.x1']),values({run:'h3d-b',heat_rate_by_selection:{fixed_temperature_2:{value:1.5,unit:'W'},z0:{value:-1.5,unit:'W'}}}));
+ const rows=C.compareRows(a,b,'um').filter(r=>r[0].startsWith('Heat rate through'));
+ assert.deepEqual(rows.map(r=>r[0]),['Heat rate through z0','Heat rate through fixed_temperature_2'],'one row per key, labelled by the key');
+ assert.deepEqual(rows[1].slice(1),['1 W','1.5 W','+0.5 W']);
+ assert.deepEqual(C.keyNotes(a,b),{},'the same entry in both runs: no note');
+});
+test('F6 Compare: a selection key whose entry differs between A and B gets the note; a tag key never does',()=>{
+ const v=values({heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},fixed_temperature_2:{value:1.0,unit:'W'}}});
+ const a=rec(withFixed(['z0','fixed_temperature_2'],['z1','stack.top.domain.x1']),v);
+ const b=rec(withFixed(['z0','fixed_temperature_2'],['z0','stack.sub.domain.x0']),{...v,run:'h3d-b'});
+ assert.deepEqual(C.keyNotes(a,b),{'Heat rate through fixed_temperature_2':'fixed_temperature_2 is defined differently in run B (see Inputs that differ)'});
+ // the row itself keeps A, B and B − A
+ assert.deepEqual(C.compareRows(a,b,'um').find(r=>r[0]==='Heat rate through fixed_temperature_2').slice(1),['1 W','1 W','0 W']);
+ // z0 is a tag: a geometry change is already in the inputs list, so no note
+ const g=card1();g.geometry.parameters.t_ox.value=5;
+ assert.deepEqual(C.keyNotes(rec(card1(),values()),rec(g,values({run:'h3d-b'}))),{});
+});

@@ -40,6 +40,12 @@
 //      Apply off; (2) Fixed temperature 1 (z0) shows the same words where Add picked face was, and Heat transfer's Use picked
 //      face says them; the document is unchanged; (3) after the mesh size is 40 um, Use for → Fixed temperature fills "left",
 //      and Apply at 300 K writes the key left with no selection: 3/3.
+//  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
+//      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
+//      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
+//      "Heat rate through fixed_temperature_2" has the note "fixed_temperature_2 is defined differently in run B (see Inputs
+//      that differ)" and keeps A, B and B − A; (2) the tag key z0's row has no note; (3) Run 2 / Run 3 (the selection
+//      unchanged): no note, and Run 3's Run (JSON) export keys its heat rates z0, fixed_temperature_2 with no label: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -387,6 +393,37 @@ try {
     const three = fill === 'left' && pt.left === '300 K' && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
     record('F3', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, use, page2, from, same, fill, pt,
       selections: after.geometry.components.stack3d.selections ?? null, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F6C')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const addFixed = async (name, value) => { await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+      await page.fill('[data-m3-add-fixed] input[name=name]', name); await page.fill('[data-m3-add-fixed] input[name=value]', value);
+      await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page); };
+    const addFace = async (node, id) => { await page.click(`#tree [data-m3-node="${node}"]`); await page.waitForSelector('#m3-sel-add');
+      await page.click(`#m3-faces li[data-face="${id}"]`); await page.click('#m3-sel-add');
+      await page.waitForFunction(id => (document.getElementById('mp-messages')?.textContent || '').includes(`Face ${id} added to`), id, {timeout: 30000}); await checked(page); };
+    const run = async n => { await page.click('#m3-run'); await completed(page, n).catch(async e => { console.error('F6C messages', await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-700))); throw e; }); await page.waitForTimeout(300); };
+    await addFixed('z1', '300'); await addFace('heat:fixed:z1', 13); const k1 = Object.keys((await docNow(page)).physics.heat.prescribed_temperature); await run(1);
+    await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); await page.click('[data-m3-unfixed="fixed_temperature_2"]'); await checked(page);
+    await addFixed('z1', '300'); await addFace('heat:fixed:z1', 6); const k2 = Object.keys((await docNow(page)).physics.heat.prescribed_temperature); await run(2);
+    await page.click('#tree [data-m3-node="mesh"]'); await setField(page, 'mesh.element_size', '35 um');
+    await run(3);
+    const table = async (a, b) => { await page.click('#page-tab-Compare'); await page.waitForSelector('#m3-compare-values');
+      await page.selectOption('#m3-compare-a', String(a)); await page.waitForTimeout(150); await page.selectOption('#m3-compare-b', String(b)); await page.waitForTimeout(300);
+      return page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#m3-compare-values tbody tr')].map(tr => [tr.querySelector('th').firstChild.textContent,
+        {note: tr.querySelector('[data-m3-key-note]')?.textContent ?? null, cells: [...tr.querySelectorAll('td')].map(td => td.textContent)}]))); };
+    // the exports keep the key as before: Run (JSON) of Run 3 holds heat_rate_by_selection by key, with no label
+    await page.click('#tree [data-m3-node="run:3"]'); await page.waitForSelector('[data-m3-run-act="json"]');
+    const exported = await download(page, () => page.click('[data-m3-run-act="json"]'));
+    const exportKeys = Object.keys(JSON.parse(exported).values.heat_rate_by_selection), exportLabel = exported.includes('Fixed temperature 2 (');
+    const t12 = await table(0, 1), t23 = await table(1, 2), ft = 'Heat rate through fixed_temperature_2';
+    const one = t12[ft]?.note === 'fixed_temperature_2 is defined differently in run B (see Inputs that differ)' && t12[ft].cells.every(c => c && c !== '—');
+    const two = t12['Heat rate through z0'] && t12['Heat rate through z0'].note === null;
+    const three = t23[ft] && Object.values(t23).every(r => r.note === null) && JSON.stringify(exportKeys) === '["z0","fixed_temperature_2"]' && !exportLabel;
+    record('F6C', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, k1, k2, exportKeys, exportLabel, t12, t23, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
