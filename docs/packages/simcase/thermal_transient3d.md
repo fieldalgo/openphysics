@@ -63,6 +63,12 @@ A boundary name in the three condition maps follows the rules of
 - on the meshloom route, a tag, a named boundary selection, a provenance name or a feature id;
 - on the builder route, a tag, an exterior part or a feature id.
 
+A flux or convection name that is not a mesh tag of exactly its faces is solved on a copy of the
+mesh, retagged as `joule.steady3d` does: its faces move from their tag to the name, and every other
+face keeps its tag. So `domain.z1`, or a selection of it, gives the histories of the same document
+written with `z1`, bit for bit. One name in both maps adds its flux and its convection on the same
+faces, as a tag does.
+
 Every exterior face without a condition is insulated. Each default tag left unnamed is
 reported once as `I-DEFAULT-BOUNDARY`. The source sees each interval at its midpoint, as galerkin
 does. Because both ends of the window are study times, no interval is partly on. When the study
@@ -86,6 +92,11 @@ The following are also refused:
 - a fixed temperature, flux or convection on an interior face (`Fixed temperature needs an outer
   face; <name> is inside`, with `Heat flux` or `Convection` for the other two);
 - a flux or convection on a name that also has a fixed temperature;
+- after meshing, with `E-CONTRACT` at the name's path: a flux or convection on faces that a fixed
+  temperature holds under another name (`<path>: domain.z1 names faces that z1 holds at a fixed
+  temperature; a heat flux cannot act on a fully prescribed-temperature face`), and two flux or
+  convection names on shared faces (`domain.z1 and z1 share faces; give each outer face one heat flux
+  or convection key.`, at the later name);
 - a name that selects no face (`E-SELECTION-UNKNOWN`), and a source on a region that is not meshed;
 - `thermal_conductivity` or `volumetric_heat_capacity` on the physics entry, since both come from
   `materials`;
@@ -165,6 +176,9 @@ always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of i
 | TH3t (main) | the bar at h = 0.0125 m with the pulse on 0.5–2.5 s, on [0, 3.5] s at Δt = 1/8, 1/16, 1/32 s (29, 57, 113 times), against the same series | the full-history error decreases with Δt; observed order from 1/16 to 1/32 s ≥ 0.8 | 1.6599 %, 0.7437 %, 0.2778 % of the peak; order 1.42 |
 | TH4 | card 1, source always on, 200 geometric times to 10 s, against `thermal.steady3d` on the same document | max \|T(10 s) − T_steady\| ≤ 1e-6 K (reasoned, not measured) | 8.9e-12 K (T_steady up to 1127.33 K) |
 | TH5 | every interval of card 1 (fixed `z0`, a flux on `x0`, convection on `z1`, a window) and of the bar at 0.025 m | \|ΔH − Δt Σ(generated + reaction − outward)\| ≤ 1e-9 Δt Σ\|terms\| | 8.9e-13 and 5.5e-12; the bar's 16 intervals before the window have no flow and a zero defect |
+| NK1 | card 1, a flux of 1e6 W/m² or convection (1e4 W/(m² K), 400 K) on `domain.z1` and on a selection of it, against the same document on `z1` | the same SHA-256 of nodes, tetrahedra, temperature and stored heat; equal boundary rates | the same, in all four cases |
+| NK2 | no plain tag: `via.top` of card 2 (builder) and `tz.right` of a trapezoid extrude in a void background (meshloom), otherwise insulated, no source. A flux q against H(t) − H(0) = q A t, A the summed area of the exterior triangles found from the geometry. Convection from 300 K to 400 K at k = 1e4 W/(m K) against the lumped backward-Euler history | flux: 1e-9 relative. Convection: max \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L the domain diagonal | flux 4.3e-15 and 8.1e-14; convection 2.2e-3 K (bound 3.0e-2 K) and 1.1e-2 K (bound 1.4e-1 K) |
+| NK3 | four names on faces that a fixed temperature or another name holds; one name in both maps | the code, path and words; the both-maps run equals the same run on `z1` | as stated |
 | TH8 | the six refusals above | the words, code and path | as stated; the size refusal is checked before solving on the bar at 2.1 mm (105,633 nodes) |
 | `I-STEP-SIZES` | times `linspace(0, 1, 11)` and times i/16 s | exactly one diagnostic with the distinct count, and none | as stated |
 

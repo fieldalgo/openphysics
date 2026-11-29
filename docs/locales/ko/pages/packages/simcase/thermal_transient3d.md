@@ -60,6 +60,11 @@ result.save("out/")                                   # summary.json, fields.npz
 - meshloom 경로에서는 태그, 이름 붙은 경계 선택, 출처 이름, 특징 id 가운데 하나입니다.
 - builder 경로에서는 태그, 바깥 부분, 특징 id 가운데 하나입니다.
 
+열유속이나 대류의 이름이 정확히 그 면들의 메시 태그가 아니면 `joule.steady3d`처럼 태그를 다시 붙인 메시
+사본에서 풉니다. 그 면들은 원래 태그에서 그 이름으로 옮겨 가고, 다른 면은 모두 자기 태그를 유지합니다.
+그래서 `domain.z1`이나 그것의 선택은 같은 문서를 `z1`로 쓴 것과 비트 단위로 같은 이력을 줍니다. 두 맵에 모두
+있는 이름은 태그와 마찬가지로 같은 면에 열유속과 대류를 더합니다.
+
 조건이 없는 바깥 면은 모두 단열입니다. 이름이 주어지지 않은 기본 태그는 한 번씩 `I-DEFAULT-BOUNDARY`로
 알립니다. 열원은 galerkin처럼 각 구간을 그 중점에서 봅니다. 창의 두 끝이 study 시각이므로 일부만 켜지는 구간은
 없습니다. study 시각의 서로 다른 시간 간격이 둘 이상이면(차이의 float64 값으로 세므로 마지막 비트만 다른 간격도
@@ -82,6 +87,10 @@ result.save("out/")                                   # summary.json, fields.npz
 - 안쪽 면의 고정 온도, 열유속, 대류(`Fixed temperature needs an outer face; <name> is inside`, 나머지 둘은
   `Heat flux` 또는 `Convection`).
 - 고정 온도도 있는 이름의 열유속 또는 대류.
+- 메시를 만든 뒤 그 이름의 경로에서 `E-CONTRACT`로 거부: 다른 이름의 고정 온도가 가진 면의 열유속이나
+  대류(`<path>: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux cannot act on a
+  fully prescribed-temperature face`), 면을 공유하는 두 열유속·대류 이름(`domain.z1 and z1 share faces;
+  give each outer face one heat flux or convection key.`, 뒤의 이름에서).
 - 면을 하나도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)과 메시되지 않은 영역의 열원.
 - physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
 - 객체로 적은 초기 온도. 균일한 값만 받습니다.
@@ -158,6 +167,9 @@ Linux에서 측정했습니다(2026-11-29). `tests/simcase/test_thermal_transien
 | TH3t(main) | h = 0.0125 m 막대, 열원을 0.5–2.5 s에 켬, [0, 3.5] s에서 Δt = 1/8, 1/16, 1/32 s(시각 29, 57, 113개), 같은 급수와 비교 | Δt가 줄면 전체 이력 오차가 감소, 1/16 s에서 1/32 s까지 관측 차수 ≥ 0.8 | 최댓값의 1.6599 %, 0.7437 %, 0.2778 %, 차수 1.42 |
 | TH4 | 카드 1, 열원 항상 켬, 10 s까지 등비 시각 200개, 같은 문서의 `thermal.steady3d`와 비교 | 최대 \|T(10 s) − T_steady\| ≤ 1e-6 K(측정이 아니라 추론으로 정한 기준) | 8.9e-12 K(T_steady 최대 1127.33 K) |
 | TH5 | 카드 1(`z0` 고정, `x0` 열유속, `z1` 대류, 창)과 0.025 m 막대의 모든 구간 | \|ΔH − Δt Σ(생성 + 반력 − 바깥)\| ≤ 1e-9 Δt Σ\|항\| | 8.9e-13, 5.5e-12. 막대의 창 이전 16개 구간은 흐름이 없고 결함이 0 |
+| NK1 | 카드 1, `domain.z1`과 그것의 선택에 열유속 1e6 W/m² 또는 대류(1e4 W/(m² K), 400 K), 같은 문서를 `z1`로 쓴 것과 비교 | 절점, 사면체, 온도, 저장 열의 SHA-256이 같고 경계별 열률이 같음 | 네 경우 모두 같음 |
+| NK2 | 일반 태그가 없는 면: 카드 2의 `via.top`(builder)과 빈 배경 속 사다리꼴 extrude의 `tz.right`(meshloom), 나머지는 단열, 열원 없음. 열유속 q를 H(t) − H(0) = q A t와 비교(A는 기하로 찾은 바깥 삼각형 넓이의 합). 300 K에서 400 K로의 대류를 k = 1e4 W/(m K)에서 집중 후방 오일러 이력과 비교 | 열유속: 상대 1e-9. 대류: 최대 \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L은 도메인 대각선 | 열유속 4.3e-15, 8.1e-14. 대류 2.2e-3 K(기준 3.0e-2 K), 1.1e-2 K(기준 1.4e-1 K) |
+| NK3 | 고정 온도나 다른 이름이 가진 면의 이름 네 가지, 두 맵에 모두 있는 이름 하나 | 코드, 경로, 문구. 두 맵 실행은 `z1`로 쓴 실행과 같음 | 적은 대로 |
 | TH8 | 위의 거부 여섯 가지 | 문구, 코드, 경로 | 적은 대로. 크기 거부는 2.1 mm 막대(절점 105,633개)에서 풀기 전에 검사 |
 | `I-STEP-SIZES` | 시각 `linspace(0, 1, 11)`과 시각 i/16 s | 서로 다른 간격 수를 적은 진단 정확히 하나, 그리고 없음 | 적은 대로 |
 
