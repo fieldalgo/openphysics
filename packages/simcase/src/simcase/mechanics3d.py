@@ -388,7 +388,15 @@ def _modes(r, c):
     return modes
 
 
-def check_rigid_motions(doc, mesh, fixed):
+def _loose(doc, mesh, route, of_tet, group, several):
+    """Who the supports leave free: the component, or, when the mesh holds several separate bodies, the
+    body by its regions (``thermal3d.body_label``)."""
+    if not several:
+        return doc.component.name
+    return f"{t3.body_label(doc, mesh, route, of_tet == group)}, a separate body of {doc.component.name},"
+
+
+def check_rigid_motions(doc, mesh, fixed, route):
     """Refuse supports that leave the mesh free to move or turn, counted exactly.
 
     The mesh falls into groups joined by shared nodes. A group that is one face-connected part has the six
@@ -406,8 +414,15 @@ def check_rigid_motions(doc, mesh, fixed):
     _, labels = connected_components(graph, directed=False)
     keys = np.array(list(fixed), dtype=int).reshape(-1, 2)
     used = np.unique(tets)
-    words = f"Supports leave {doc.component.name} free to move or turn; fix one face, or add rollers on three faces."
-    for group in np.unique(labels[used]):
+    of_tet = labels[tets[:, 0]]
+    groups = np.unique(labels[used])
+    several = len(groups) > 1
+    for group in groups:
+        who = _loose(doc, mesh, route, of_tet, group, several)
+        words = (f"Supports leave {who} free to move or turn; fix one of its faces, or add rollers on three of its "
+                 "faces, normal to x, y and z." if several else
+                 f"Supports leave {who} free to move or turn; fix one face, or add rollers on three faces, "
+                 "normal to x, y and z.")
         members = used[labels[used] == group]
         x = mesh.nodes[members]
         centre = x.mean(axis=0)
@@ -446,8 +461,28 @@ def check_rigid_motions(doc, mesh, fixed):
                 blocks.append(row)
         rank = np.linalg.matrix_rank(np.vstack(blocks), tol=RIGID_RANK_TOLERANCE) if blocks else 0
         if rank < 6 * parts:
-            _refuse(f"Supports leave {doc.component.name} free to move or turn: parts of it meet only along an "
+            _refuse(f"Supports leave {who} free to move or turn: parts of it meet only along an "
                     "edge or at a point; join them by a face, or support each part.", f"physics.{name}.supports")
+
+
+def check_anchors(doc, heat_mesh, route, heat_kwargs):
+    """Refuse, before any solve, a separate body whose temperature nothing sets (``thermal3d.unanchored_bodies``):
+    E-CONTRACT at ``physics.<name>.prescribed_temperature``, naming the bodies by their regions."""
+    name = next(iter(doc.si["physics"]))
+    loose = t3.unanchored_bodies(doc, heat_mesh, route, heat_kwargs["prescribed_temperature"],
+                                 heat_kwargs.get("convection"), lambda tag: heat_mesh.tagged_faces[tag])
+    if not loose:
+        return
+    if len(loose) == 1:
+        what, give = f"{loose[0]} is a separate body", "give one of its faces"
+    else:
+        what, give = f"{t3._names(loose)} are separate bodies", "give each one a face with"
+    where = f"physics.{name}.prescribed_temperature"
+    if len(loose) == 1:
+        _refuse(f"{where}: {what} with no fixed temperature and no convection, so its temperature is not set; "
+                f"{give} a prescribed_temperature or a convection, or join it by a face to a body that has one.", where)
+    _refuse(f"{where}: {what} with no fixed temperature and no convection, so their temperature is not set; "
+            f"{give} a prescribed_temperature or a convection, or join each by a face to a body that has one.", where)
 
 
 def mechanics_inputs(doc, mesh, fixed):
@@ -528,7 +563,7 @@ def check_thermoelastic3d_supports(document, mesh) -> None:
     free to move or turn (``E-CONTRACT`` at ``physics.<name>.supports``). Nothing is solved."""
     doc, mesh, _route, built = _accepted(document, mesh, "check_thermoelastic3d_supports")
     fixed, _by_key, _axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed)
+    check_rigid_motions(doc, mesh, fixed, _route)
 
 
 def load_scale(mesh, temperature, mech) -> float:
@@ -587,8 +622,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     check_size(mesh)
     fixed, supports, _axes = support_inputs(doc, mesh, built)
-    check_rigid_motions(doc, mesh, fixed)
+    check_rigid_motions(doc, mesh, fixed, route)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
+    check_anchors(doc, heat_mesh, route, heat_kwargs)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
