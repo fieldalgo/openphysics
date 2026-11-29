@@ -237,6 +237,21 @@ succeed (all sixteen jobs of each split part and all six installed-platform jobs
 pushes and manual dispatch it also needs the three meshloom V26 jobs, `geometry3d-full` and `studio-mesh3d-w8` to succeed; on pull
 requests they do not run, and it needs them skipped. Every change, including documentation, needs it.
 
+**The gate never skips.** A job skipped by its `if` counts as passing for a required check, and
+GitHub evaluates only the newest check suite of a workflow on the head commit. So `tests` runs on
+every event (`if: always()`). On a pull request event whose payload is a draft, every other job is
+skipped and `tests` fails at once with "This run was triggered while the pull request was a draft;
+mark it ready for review to validate." A red `tests` on a draft is expected; marking the pull
+request ready for review starts the real run. A draft-payload run has its own concurrency group
+(suffix `-draft`), so it cannot cancel a real run; for pushes, manual dispatch and non-draft pull
+requests the group is unchanged. One case remains: if GitHub creates the draft-payload run after
+the ready run of the same head (on 2026-11-29 the `opened` event of #490 created its run 84 s after
+the `ready_for_review` run), that red run is the newest suite and the pull request stays blocked on
+it, even when the real run passes, until it is returned to draft and marked ready again. Before
+this, that order cancelled the real run and left `tests` skipped, which counted as passing.
+`tools/tests/test_validate_gate.py` pins the gate's `if`, the draft step, the gate's verdicts for
+each event (run with bash), the other jobs' draft skip and the concurrency group.
+
 **meshloom V26 jobs.** The source test parts run V26 (validation3d.md) on every pull request without C3 at
 h = 0.1 and on one Python. C3 at h = 0.1 has about 1.27 million tetrahedra (513 s and 2.1 GiB per run on one
 core), so the test's five runs do not fit a part. `meshloom-v26-wheel` builds the abi3 wheel with the pinned

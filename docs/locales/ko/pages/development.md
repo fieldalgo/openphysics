@@ -212,6 +212,20 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 meshloom V26 job 세 개, `geometry3d-full`, `studio-mesh3d-w8`도 성공해야 합니다. pull request에서는
 이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다.
 
+**gate는 건너뛰지 않습니다.** `if`로 건너뛴 job은 필수 검사에서 통과로 세고, GitHub는 head 커밋에서
+워크플로마다 가장 새 check suite만 평가합니다. 그래서 `tests`는 모든 이벤트에서 돕니다(`if: always()`).
+payload가 draft인 pull request 이벤트에서는 다른 job이 모두 건너뛰어지고 `tests`가 "This run was
+triggered while the pull request was a draft; mark it ready for review to validate."라는 말과 함께 바로
+실패합니다. draft의 빨간 `tests`는 정상이며, pull request를 ready for review로 바꾸면 실제 실행이
+시작됩니다. draft payload 실행은 자기 concurrency group(접미사 `-draft`)을 써서 실제 실행을 취소할 수
+없습니다. push, 수동 실행, draft가 아닌 pull request의 group은 그대로입니다. 남는 경우가 하나 있습니다.
+GitHub가 같은 head의 ready 실행보다 draft payload 실행을 나중에 만들면(2026-11-29 #490의 `opened`
+이벤트가 `ready_for_review` 실행보다 84초 늦게 실행을 만들었습니다), 그 빨간 실행이 가장 새 suite가 되어
+실제 실행이 통과해도 pull request는 draft로 돌렸다가 다시 ready로 바꿀 때까지 막혀 있습니다. 이전에는
+그 순서가 실제 실행을 취소하고 `tests`를 건너뜀으로 남겨, 통과로 셌습니다.
+`tools/tests/test_validate_gate.py`가 gate의 `if`, draft 단계, 이벤트마다 gate의 판정(bash로 실행),
+다른 job의 draft 건너뜀, concurrency group을 고정합니다.
+
 **meshloom V26 job.** 소스 시험 부분은 모든 pull request에서 V26(validation3d.md)을 C3 h = 0.1 없이 Python 하나로 돌립니다.
 C3의 h = 0.1은 사면체가 약 127만 개라(코어 하나로 한 번에 513 s, 2.1 GiB) 시험의 다섯 번 실행이 한 부분에 들어가지 않습니다.
 `meshloom-v26-wheel`은 고정한 maturin으로 abi3 wheel을 빌드합니다. `meshloom-v26`은 그 wheel을 Python 3.12와 3.15에 설치합니다.
