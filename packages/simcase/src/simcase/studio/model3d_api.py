@@ -388,7 +388,58 @@ def check_view(doc: dict, component: str | None = None) -> dict:
             "features": _coverage(comp, cx), "regions": display["regions"],
             "parameters": _parameters(doc, model, cx.component),
             "selections": display["selections"], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp)}
+            "domain": _domain(comp), **_boundary_answer(doc, comp, display, cx)}
+
+
+#: the extrude route's tags (z0, z1 and the footprint's sides) on the display complex's domain tags
+EXTRUDE_SIDES = {"left": "x0", "right": "x1", "bottom": "y0", "top": "y1", "z0": "z0", "z1": "z1"}
+
+
+def _boundary_answer(doc: dict, comp, display: dict, cx) -> dict:
+    """``boundary_keys``: for each ``physics.heat.prescribed_temperature`` key, in document order,
+    ``{key, faces}`` with the display faces the key resolves to on the document's own route, or
+    ``{key, faces: [], refused}``. meshloom: ``Complex3D.select`` on the display complex, the complex
+    the run builds (test_studio_model3d_boundary_keys.py says why). extrude: the route's tags only,
+    through ``EXTRUDE_SIDES``; builder: the display faces whose names include the key (a bare id names
+    its parts); both ``"on": "display"``. On the builder and extrude routes, which take no selections,
+    each named selection answers ``entries: None`` with the refusal."""
+    heat = (doc.get("physics") or {}).get("heat") if isinstance(doc.get("physics"), dict) else None
+    keys = list((heat or {}).get("prescribed_temperature") or {}) if isinstance(heat, dict) else []
+    faces = display["faces"]
+    route = ("builder" if cx is None else
+             "extrude" if len(comp.features) == 1 and comp.features[0].type == "layers" else "meshloom")
+    out = []
+    for key in keys:
+        if route == "meshloom":
+            try:
+                kind, chosen = cx.select(key)
+            except GeometryError as exc:
+                out.append({"key": key, "faces": [], "refused": str(exc)})
+                continue
+            if kind != "boundary":
+                out.append({"key": key, "faces": [], "refused": f"{key} names regions, not faces"})
+                continue
+            entry = {"key": key, "faces": sorted(chosen)}
+        elif route == "extrude":
+            tag = EXTRUDE_SIDES.get(key)
+            if tag is None:
+                out.append({"key": key, "faces": [], "on": "display", "refused": f"no tag of that name on the extrude "
+                            f"route; expected one of {sorted(EXTRUDE_SIDES, key=list(EXTRUDE_SIDES).index)}"})
+                continue
+            entry = {"key": key, "faces": [f["id"] for f in faces if f["tag"] == tag], "on": "display"}
+        else:
+            entry = {"key": key, "faces": [f["id"] for f in faces
+                                           if any(n == key or n.startswith(key + ".") or n == "domain." + key
+                                                  for n in f["names"])], "on": "display"}
+        if not entry["faces"]:
+            entry["refused"] = f"{key} names no face"
+        out.append(entry)
+    answer = {"boundary_keys": out}
+    if route != "meshloom":
+        named = (doc["geometry"]["components"].get(comp.name) or {}).get("selections") or {}
+        answer["selections"] = [{"name": n, "kind": "boundary", "entries": None,
+                                 "refused": f"the {route} route takes no selections"} for n in sorted(named)]
+    return answer
 
 
 def _domain(comp) -> dict:
@@ -724,7 +775,7 @@ def check_view_shapes(doc: dict, component: str | None = None) -> dict:
             "features": _coverage_shapes(comp, shapes), "regions": display["regions"],
             "parameters": _parameters(doc, model, shapes.component),
             "selections": [], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp)}
+            "domain": _domain(comp), **_boundary_answer(doc, comp, display, None)}
 
 
 # ----------------------------------------------------------------------------- the routes
