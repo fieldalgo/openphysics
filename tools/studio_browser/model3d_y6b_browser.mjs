@@ -10,6 +10,9 @@
 //       (z0's) and no face is picked; (2) meshed, pick face 5, open z0, Mesh view at Iso: no pixel in the pick
 //       colour #d1242f (within 12/255); (3) face 5 → Use for → New selection "top", then open its tree node
 //       selection:lid: the lit faces are "5": 3/3.
+//  Y6b3 a lone layers document (extrude route, card 1 without its via): pick an x0 face, Use for → Fixed
+//       temperature fills "left" (the route's side name); 300 + Apply reads "Fixed temperature 300 K on left.",
+//       and Run completes (card 1's heat source kept): 1/1.
 //  PX2a card 1: the 10 faces of W4 added one by one to one named selection (Use for → New selection on the first,
 //       then its page's Add picked face): after each add k the server's faces of the written selection equal those of
 //       {"boundary": {"any": W4[0..k]}} typed by hand: 10/10.
@@ -159,6 +162,29 @@ try {
     const three = await lit('m3-canvas');
     const rows = [one.lit === '0' && one.picked === null, red === 0, three === '5'];
     record('Y6b1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, one, red, three});
+    await ctx.close();
+  }
+  if (want('Y6b3')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // card 1's heat source kept: with every face at 300 K and no source the heat rates are all about 0, and the
+    // solve's normalized heat balance check refuses that degenerate problem
+    const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
+    comp.features = comp.features.filter(f => f.type === 'layers');
+    await openFile(page, 'lone-layers.json', session(lone)); await checked(page);
+    const ids = await faceIds(page, lone);
+    await pickFace(page, ids['stack.sub.domain.x0']); await page.selectOption('#m3-use', 'fixed');
+    const filled = await page.evaluate(() => document.getElementById('m3-use-name')?.value ?? null);
+    await page.fill('#m3-use-temp', '300'); await page.click('#m3-use-go');
+    const notice = await page.waitForFunction(() => /Fixed temperature 300 K on [^.]+\./.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000})
+      .then(() => page.evaluate(() => (document.getElementById('mp-messages')?.textContent || '').match(/Fixed temperature 300 K on [^.]+\./)[0]), () => null);
+    await checked(page);
+    let ran = false;
+    if (notice) { await page.click('#m3-run'); ran = await completed(page, 1).then(() => true, () => false); }
+    const messages = ran ? null : await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-500));
+    const ok = filled === 'left' && notice === 'Fixed temperature 300 K on left.' && ran;
+    record('Y6b3', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, filled, notice, ran, messages, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('PX2a')) {
