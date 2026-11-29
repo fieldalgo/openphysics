@@ -37,3 +37,22 @@ test('P1: the middle of each layer, from the check\'s evaluated ranges, for the 
  assert.ok(page.includes('<select id="m3-section-layer" aria-label="middle of a layer"'));
  assert.ok(page.includes("host.querySelector('#m3-section-axis').value='z';host.querySelector('#m3-section-at').value=v;applySection('z',v);"));
 });
+
+test('P2: the axis triad draws each world axis where the camera shows it',async()=>{
+ const G=await import(STATIC+'model3d-model.mjs');
+ const frame=name=>{const v=G.VIEWS[name];return G.frameOf({eye:v.eye,up:v.up,r:1,zoom:1,target:[0,0,0]},100,100);};
+ const at=(f,a)=>G.triadAxes(f).find(t=>t.axis===a);
+ // +z view (key 5): x to the right, y up on the screen (SVG's y grows down), z along the view (a dot)
+ const z=frame('+z'),close=(t,dx,dy)=>Math.abs(t.dx-dx)<1e-12&&Math.abs(t.dy-dy)<1e-12;
+ assert.ok(close(at(z,'x'),1,0)&&close(at(z,'y'),0,-1));
+ assert.ok(Math.abs(at(z,'z').dx)<1e-12&&Math.abs(at(z,'z').dy)<1e-12);
+ // +x view (key 1): x along the view; every view: (e·x, −e·y) of the frame, to 1e-12
+ const x=frame('+x');assert.ok(Math.hypot(at(x,'x').dx,at(x,'x').dy)<1e-12);
+ for(const name of ['+x','-y','iso']){const f=frame(name);
+  for(const [a,e] of [['x',[1,0,0]],['y',[0,1,0]],['z',[0,0,1]]]){const t=at(f,a);
+   assert.ok(Math.abs(t.dx-G.dot(e,f.x))<1e-12&&Math.abs(t.dy+G.dot(e,f.y))<1e-12,`${name} ${a}`);}}
+ const view=read('model3d-view.mjs');
+ assert.ok(view.includes("svg.setAttribute('class','m3-triad');svg.setAttribute('aria-hidden','true');"));
+ assert.ok(view.includes('this.drawTriad(f);'));
+ for(const css of ['workspace.css','geometry-lab.css'])assert.ok(read(css).includes('svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;'),css);
+});

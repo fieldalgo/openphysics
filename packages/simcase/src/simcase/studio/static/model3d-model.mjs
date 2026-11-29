@@ -49,6 +49,12 @@ export function frameOf(cam,width,height){
  return {x,y,z,halfWidth:hw,halfHeight:hh,position:add(cam.target,z,EYE*cam.r),near:0,far:2*EYE*cam.r,width,height};
 }
 
+/** P2: the axis triad: each world axis's direction on the screen, (e·x, −e·y) of the camera frame (right and down
+ * positive, as SVG draws), so +x points where the model's +x does; an axis along the view is a dot. */
+export function triadAxes(frame){
+ return [['x',[1,0,0]],['y',[0,1,0]],['z',[0,0,1]]].map(([axis,e])=>({axis,dx:dot(e,frame.x),dy:-dot(e,frame.y)}));
+}
+
 /** The pick ray of a canvas point (CSS pixels): {origin, direction} in the frame (m). */
 export function rayAt(frame,px,py){
  const nx=2*px/frame.width-1,ny=1-2*py/frame.height;
