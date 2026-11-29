@@ -302,8 +302,12 @@ def w8_cancel_a_long_job_on_a_real_server(tmp_path):
             except OSError:
                 assert server.poll() is None and time.monotonic() - t0 < 60, "the server did not start"
                 time.sleep(0.2)
-        doc = card("0.28 um")
+        # W8 needs a job that is still meshing when it is cancelled and polled: an estimate of at
+        # least 60 s, and in counts at least 250,000 tetrahedra within the limit, so that a change of
+        # the time constants cannot empty the precondition without this saying so
+        doc = card("0.21 um")
         est = _post(base + "/api/model3d/mesh/estimate", {"doc": doc})["estimate"]
+        assert 250_000 <= est["tetrahedra"] <= 600_000, est
         assert est["seconds"] >= 60, est
         before = _rss_bytes(server.pid)
         reply = _post(base + "/api/model3d/mesh", {"doc": doc})
