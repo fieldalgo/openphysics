@@ -167,7 +167,8 @@ requests in the component's unit, as for sections):
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | the run record `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps` (`kept` with `surface`, or `not kept` with its counts, as the [multiphysics runs' maps](workspace.md)) |
 
-The numbers `cut`, `probe` and `export/cut.csv` read (`at`, each coordinate of `point`) are read from
+The numbers `cut`, `probe`, `export/cut.csv` and the section (`POST /api/model3d/section`) read (`at`,
+each coordinate of `point`) are read from
 their text before anything is computed: a decimal with ASCII digits, at most 64 characters, with a
 power of ten from −300 to 300 (counted from the leading significant digit, so `1e300` and
 `0.001e303` are read and `1e301` is not). A number outside that answers 400 "at: the number is out
