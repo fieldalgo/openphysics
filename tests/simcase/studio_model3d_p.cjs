@@ -1,0 +1,39 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Studio 3D view backlog P1–P3 (agent round 3D-5): pure helpers and the page's own statements. The browser
+// checks of the same items are tools/studio_browser/model3d_p_browser.mjs.
+const test=require('node:test');const assert=require('node:assert/strict');
+const fs=require('node:fs');const path=require('node:path');
+const STATIC='../../packages/simcase/src/simcase/studio/static/';
+const STATIC_DIR=path.join(__dirname,'..','..','packages','simcase','src','simcase','studio','static');
+const read=name=>fs.readFileSync(path.join(STATIC_DIR,name),'utf8');
+let M;
+test.before(async()=>{M=await import(STATIC+'workspace-model3d.mjs');});
+const card1=()=>JSON.parse(read('model3d-layer-stack-3d.json'));
+// the check's features as the server answers them: a layers feature's evaluated z ranges, bottom first
+const checkOf=(...layers)=>({features:layers.map(l=>l?{type:'layers',layers:l}:{type:'box'})});
+
+test('P1: the middle of each layer, from the check\'s evaluated ranges, for the Section box',()=>{
+ const pick=rows=>rows.map(r=>[r.label,r.value]);
+ assert.deepEqual(pick(M.layerMiddles(card1(),checkOf([[0,500],[500,510],[510,610]],null))),
+  [['sub (stack) · 0–500 µm','250'],['oxide (stack) · 500–510 µm','505'],['top (stack) · 510–610 µm','560']]);
+ const t5=card1();t5.geometry.parameters.t_ox={value:'5 um'};
+ assert.deepEqual(pick(M.layerMiddles(t5,checkOf([[0,500],[500,505],[505,605]],null))),
+  [['sub (stack) · 0–500 µm','250'],['oxide (stack) · 500–505 µm','502.5'],['top (stack) · 505–605 µm','555']]);
+ // two layers features: the feature's name keeps the labels distinct
+ const two=card1();two.geometry.components.stack3d.features.push({name:'cap',type:'layers',z0:605,layers:[{name:'oxide',thickness:'10/3',material:'SiO2'}]});
+ const rows=M.layerMiddles(two,checkOf([[0,500],[500,505],[505,605]],null,[[605,605+10/3]]));
+ assert.deepEqual(rows.filter(r=>r.layer==='oxide').map(r=>r.label),['oxide (stack) · 500–505 µm','oxide (cap) · 605–608.333 µm']);
+ assert.equal(new Set(rows.map(r=>r.label)).size,rows.length);
+ // a middle that is no short decimal: the value reads back to the same double, (z0 + z1) / 2
+ const odd=M.layerMiddles(two,checkOf([[0,500],[500,505],[505,605]],null,[[0,10/3]])).find(r=>r.feature==='cap');
+ assert.equal(odd.middle,(0+10/3)/2);assert.equal(odd.value,'1.6666666666666667');assert.equal(Number(odd.value),odd.middle);
+ // no check yet, or no layers feature: none
+ assert.deepEqual(M.layerMiddles(card1(),null),[]);
+ const c2=JSON.parse(read('model3d-via-slab-3d.json'));
+ assert.deepEqual(M.layerMiddles(c2,{features:[{type:'cylinder'}]}),[]);assert.equal(M.hasLayers(c2),false);assert.equal(M.hasLayers(card1()),true);
+ // the page: the select beside the Section box applies the middle as Apply does
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes('<select id="m3-section-layer" aria-label="middle of a layer"'));
+ assert.ok(page.includes("host.querySelector('#m3-section-axis').value='z';host.querySelector('#m3-section-at').value=v;applySection('z',v);"));
+});
