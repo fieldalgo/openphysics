@@ -13,6 +13,9 @@ export const QUANTITIES=Object.freeze([
  {field:'electric_potential',label:'Electric potential',unit:'V',title:'Electric potential'},
  {field:'current_density_magnitude',label:'|J|',unit:'A/m²',title:'Current density |J|'},
  {field:'joule_power_density',label:'Joule heat density',unit:'W/m³',title:'Joule heat density'}]);
+/** The quantities of a run record's kind, keyed by its record format (a later kind adds its row). */
+const QUANTITIES_OF=Object.freeze({'joule-steady3d-run-v1':QUANTITIES});
+export const quantitiesOf=record=>QUANTITIES_OF[record?.result]||QUANTITIES.slice(0,1);
 export const NO_JOULE_MAP='Recompute this run to show its Joule heat density.';
 const TRIANGLES=new Set(['current_density_magnitude','joule_power_density']);
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
