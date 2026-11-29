@@ -144,9 +144,12 @@ analytical checks stay in `test_joule_steady3d.py` and `test_thermal_transient3d
 | XJ2 | `joule.steady3d`, three layers in series at 0.8 mm: the same quantities without convection | 1e-9 | passed (≤ 2.2e-12) |
 | XT1 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, a pulse in `Si (top)`: the whole T history; stored heat; per-interval generated and z0 reaction rates | 1e-9 | passed (≤ 8.5e-15) |
 | XT2 | `thermal.transient3d`, card 1 insulated, a uniform-rise pulse: the T history; stored heat; per-interval generated rate | 1e-9 | passed (≤ 1.2e-12) |
+| XT3 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, inward flux on z1, convection on x1, XT1's pulse: the T history; stored heat; per-interval generated, flux, convective and z0 reaction rates | 1e-9 | passed (≤ 8.0e-15) |
+| XT4 | `thermal.transient3d`, the three-layer stack at 0.8 mm (extrude route), no fixed face, convection on z1, inward flux on z0, a core pulse: the same without a reaction | 1e-9 | passed (≤ 4.2e-15) |
 
-The history difference relative to the largest rise is reported only: 2.3e-14 (XT1) and
-1.2e-10 (XT2).
+The history difference relative to the largest rise is reported only: 2.3e-14 (XT1),
+1.2e-10 (XT2), 2.1e-14 (XT3) and 5.6e-13 (XT4). XT3 and XT4 were registered after XT1 and XT2
+and before they were measured. The flux rate is outward positive, so an inward flux is negative.
 
 ## Element definitions
 
