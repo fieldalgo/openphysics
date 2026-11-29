@@ -23,7 +23,7 @@ import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,stud
 import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
-import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
+import {NEEDS_TWO,SAME_INPUTS,compareRows,keyNotes,heatRateNote,defaultPair,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
 
 const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -914,13 +914,13 @@ export function createModel3dView(ctx){
   const shownRecord=i=>{const r=heat.records[i],live=heat.live[i];return live&&heat.liveValues?.get(live)?{...r,values:withExtremes(r.values,heat.liveValues.get(live))}:r;};
   const [ia,ib]=pair,A=shownRecord(ia),B=shownRecord(ib),unit=B.surface?.unit||A.surface?.unit||doc.geometry.components[componentName(doc)].length_unit;
   const pick=(id,label,at)=>`<label>${label} <select id="${id}">${heat.records.map((r,i)=>`<option value="${i}"${i===at?' selected':''}>Run ${i+1}</option>`).join('')}</select></label>`;
-  const rows=compareRows(A,B,unit),changes=inputChanges(A.document,B.document);
+  const rows=compareRows(A,B,unit),notes=keyNotes(A,B),changes=inputChanges(A.document,B.document);
   // the surface ΔT: on a shared mesh, from both runs' surface maps (B − A per surface node)
   const {notice,d,why}=surfaceComparison(A,B,decode);
   host.innerHTML=`<h2>Compare</h2><div class="m3-compare-pick" role="group" aria-label="Runs compared">${pick('m3-compare-a','Run A',ia)}${pick('m3-compare-b','Run B',ib)}</div>`+
    (meshRelation(A.values,B.values)==='different'?`<p class="m3-notice" id="m3-compare-rate-mesh" role="note">${esc(rateMeshText(A,B))}</p>`:'')+      // Q11
    `<table class="m3-values m3-compare" id="m3-compare-values"><thead><tr><th scope="col">Quantity</th><th scope="col">Run ${ia+1} (A)</th><th scope="col">Run ${ib+1} (B)</th><th scope="col">B − A</th></tr></thead>`+
-   `<tbody>${rows.map(r=>`<tr><th scope="row">${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('')}</tbody></table>`+
+   `<tbody>${rows.map(r=>`<tr><th scope="row">${esc(r[0])}${notes[r[0]]?`<br><small class="m3-compare-note" data-m3-key-note>${esc(notes[r[0]])}</small>`:''}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('')}</tbody></table>`+
    (heatRateNote(A.values,B.values)?`<p class="muted" id="m3-compare-sign">${esc(heatRateNote(A.values,B.values))}</p>`:'')+
    `<h3 id="m3-compare-inputs-heading">Inputs that differ</h3>`+(changes.length?`<ul id="m3-compare-inputs" aria-labelledby="m3-compare-inputs-heading">${changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:`<p id="m3-compare-inputs">${esc(SAME_INPUTS)}</p>`)+
    `<h3>Surface temperature, B − A</h3>`+
