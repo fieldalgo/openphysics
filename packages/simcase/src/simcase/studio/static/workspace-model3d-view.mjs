@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,estimateChangeText,estimateChange,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,estimateChangeText,estimateChange,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -170,6 +170,8 @@ export function createModel3dView(ctx){
    if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?boundaryFaces(lastGood,doc,n):[];
     return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
      `<p>${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`+
+     (typeof comp2.selections[n].boundary==='string'||Array.isArray(comp2.selections[n].boundary?.any)?
+      selectionList(typeof comp2.selections[n].boundary==='string'?[comp2.selections[n].boundary]:comp2.selections[n].boundary.any,n):'')+
      `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`;}}
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
@@ -188,6 +190,16 @@ export function createModel3dView(ctx){
   if(selection==='materials'||selection==='heat:k')return conductivityTable();
   if(selection.startsWith('heat')||selection==='study'||selection==='results'||selection.startsWith('run:'))return heatSettings();
   return '';
+ }
+ // Y6b: a feature's Selection list: each listed name with its faces and Remove, and Add picked face
+ function selectionList(names,owner){
+  const f=pickedFace();
+  return `<section class="m3-sel-list" id="m3-sel-list" aria-label="Selection of ${esc(owner)}"><h4>Selection</h4><ul>`+
+   names.map(n=>{const ids=lastGood?boundaryFaces(lastGood,doc,n):[];
+    return `<li data-m3-sel-item="${esc(n)}"><code>${esc(n)}</code> <small>${esc(ids.map(i=>`face ${i}`).join(', '))}</small>`+
+     (names.length>1?` <button type="button" data-m3-sel-remove="${esc(n)}" aria-label="Remove ${esc(n)}">Remove</button>`:'')+`</li>`;}).join('')+
+   `</ul><button type="button" id="m3-sel-add"${f?'':' disabled'} aria-describedby="m3-sel-add-why">Add picked face</button>`+
+   `<small id="m3-sel-add-why">${f?'':'Pick a face in the view first.'}</small></section>`;
  }
  function heatField(kind,key,label,value){
   const d=drafts.get(`${kind}:${key}`),id=`m3h-${kind}-${key.replace(/[^A-Za-z0-9]/g,'-')}`;
@@ -213,8 +225,10 @@ export function createModel3dView(ctx){
     (h?'':'<p>No heat physics yet: add a fixed temperature.</p>');
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
-  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined)return `<h3>Fixed temperature</h3><p>On <code>${esc(m[1])}</code>.</p>`+heatField('fixed',m[1],'Temperature',h.prescribed_temperature[m[1]])+
-   `<div class="m3-actions"><button type="button" data-m3-unfixed="${esc(m[1])}">Delete</button></div>`;
+  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined){const f=fixedFeatures(doc,routeOf(doc,check),lastGood).find(x=>x.key===m[1]);
+   if(f)return `<h3>Fixed temperature</h3><p>On ${f.names.length===1?`<code>${esc(f.names[0])}</code>`:`${f.faces?f.faces.length:f.names.length} faces`}.</p>`+heatField('fixed',f.key,'Temperature',f.value)+
+    selectionList(f.names,`Fixed temperature ${f.n}`)+
+    `<div class="m3-actions"><button type="button" data-m3-unfixed="${esc(f.key)}">Delete</button></div>`;}
   m=/^heat:source:(.+)$/.exec(selection);
   if(m&&h?.heat_source_density!==undefined){const v=typeof h.heat_source_density==='object'?h.heat_source_density[m[1]]:h.heat_source_density;
    return `<h3>Heat source</h3><p>In <code>${esc(m[1])}</code>.</p>`+heatField('source',m[1],'Heat source density',v??'')+`<div class="m3-actions"><button type="button" data-m3-unsource="${esc(m[1])}">Delete</button></div>`;}
@@ -281,7 +295,7 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-heat]').forEach(input=>input.addEventListener('change',()=>{
    const kind=input.dataset.m3Heat,key=input.dataset.m3Key,id=`${kind}:${key}`;
    try{
-    const next=kind==='fixed'?setFixedTemperature(doc,key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
+    const next=kind==='fixed'?setFixedFeatureValue(doc,routeOf(doc,check),key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
     drafts.delete(id);commit(next);
     // Messages follows the value: the notice of a fixed temperature says the one now in the model
     if(kind==='fixed')lastNotice={text:`Fixed temperature ${heatOf(next).prescribed_temperature[key]} on ${key}.`,undo:true};
@@ -290,7 +304,7 @@ export function createModel3dView(ctx){
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
   host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
-  host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedTemperature(doc,b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
+  host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeOf(doc,check),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
   host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
@@ -308,6 +322,16 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-cut-csv]').forEach(a=>a.onclick=e=>{e.preventDefault();saveCut();});
   const probe=host.querySelector('[data-m3-probe]');
   if(probe)probe.onsubmit=e=>{e.preventDefault();probeAt(['x','y','z'].map(a=>Number(probe.elements[a].value)));};
+  host.querySelector('#m3-sel-add')?.addEventListener('click',()=>addPicked());
+  host.querySelectorAll('[data-m3-sel-remove]').forEach(b=>b.onclick=()=>{
+   const name=b.dataset.m3SelRemove,fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection);
+   try{
+    if(fixed){const r=removeFaceFromFixed(doc,routeOf(doc,check),fixed[1],name);commit(r.doc);selection=`heat:fixed:${r.key}`;}
+    else if(sel)commit(removeFromSelection(doc,sel[1],name));
+    else return;
+    lastNotice={text:`${name} removed; Undo restores it.`,undo:true};ctx.render();
+   }catch(e){lastNotice={text:e.message,undo:false};renderDock();}
+  });
   host.querySelectorAll('[data-m3-unselect]').forEach(b=>b.onclick=()=>{
    const next=JSON.parse(JSON.stringify(doc));delete next.geometry.components[componentName(doc)].selections[b.dataset.m3Unselect];
    if(!Object.keys(next.geometry.components[componentName(doc)].selections).length)delete next.geometry.components[componentName(doc)].selections;
@@ -364,7 +388,7 @@ export function createModel3dView(ctx){
   }
   if(!onResult&&!onMesh&&lastGood)v.setSection(section,section?.outline||null);
   // Y6b-1: the faces the open node names (a fixed temperature or a selection), lit in every view
-  const lit=lastGood&&nodeBoundary(selection)?boundaryFaces(lastGood,doc,nodeBoundary(selection)):[];
+  const lit=litFaces();
   for(const [x,c] of [[v,canvas3d],[mesh.viewer,mesh.canvas],[heat.viewer,heat.canvas]]){x?.mark?.(lit);if(c)c.dataset.highlight=lit.join(',');}
   const active=()=>onResult?heat.viewer:onMesh?mesh.viewer:v;
   host.querySelectorAll('[data-m3-view]').forEach(b=>b.onclick=()=>active().setView(b.dataset.m3View));
@@ -662,6 +686,8 @@ export function createModel3dView(ctx){
   // Y6: a pick while the Heat transfer page is shown enables its "Use picked face"
   const from=document.getElementById('m3-fixed-from-face');
   if(from&&from.disabled===!!f){from.disabled=!f;document.getElementById('m3-fixed-from-face-why').textContent=f?'':'Pick a face in the view first.';}
+  const add=document.getElementById('m3-sel-add');      // Y6b: and the open feature's Add picked face
+  if(add&&add.disabled===!!f){add.disabled=!f;document.getElementById('m3-sel-add-why').textContent=f?'':'Pick a face in the view first.';}
   box.dataset.face=f?String(f.id):'';
   if(!f){box.innerHTML='<h3>Names</h3><p class="muted">Pick a face in the view or in the faces list.</p>';return;}
   const raw=faceLines(lastGood,f),lines={...raw,title:shownText(raw.title),detail:shownText(raw.detail)},can=f.alone.length>0&&!refused;
@@ -685,6 +711,37 @@ export function createModel3dView(ctx){
    if(use.value==='fixed'){if(!useTemperatureProblem(temp.value))fixedOn(nameInput.value.trim(),temp.value);return;}
    newSelection(f.id,nameInput.value.trim());
   };
+ }
+ // Y6b-1: the faces the open node names; for a fixed temperature, every face of its feature
+ function litFaces(){
+  const name=lastGood?nodeBoundary(selection):null;if(!name)return [];
+  if(/^heat:fixed:/.test(selection)){const f=fixedFeatures(doc,routeOf(doc,check),lastGood).find(x=>x.key===name);if(f)return f.faces;}
+  return boundaryFaces(lastGood,doc,name);
+ }
+ // Y6b: Add picked face on the open Fixed temperature N or selection page; a fixed temperature goes to the
+ // server's check first, so a face the heat kind refuses (an inner face) is not written
+ async function addPicked(){
+  const f=pickedFace();if(!f)return;
+  const fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection),ids=doc.geometry.components[componentName(doc)].features.map(x=>x.name);
+  let next,key=null,owner;
+  try{
+   if(fixed){const route=routeOf(doc,check),feat=fixedFeatures(doc,route,lastGood).find(x=>x.key===fixed[1]);
+    const r=addFaceToFixed(doc,route,fixed[1],f.id,lastGood,ids);next=r.doc;key=r.key;owner=`Fixed temperature ${feat.n}`;}
+   else if(sel){next=addFaceToSelection(doc,sel[1],f.id,lastGood,ids);owner=sel[1];}
+   else return;
+  }catch(e){lastNotice={text:e.message,undo:false,error:true};renderDock();return;}
+  if(fixed&&!await heatAccepted(next))return;
+  commit(next);if(key)selection=`heat:fixed:${key}`;
+  lastNotice={text:`Face ${f.id} added to ${owner}.`,undo:true};ctx.render();
+ }
+ /** The server's check of a heat edit: false (with the kind's words in Messages) when Run would refuse it anew. */
+ async function heatAccepted(next){
+  let a;
+  try{a=await ctx.request('/api/model3d/check',{doc:next,component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false};renderDock();return false;}
+  if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
+   lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
+   globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return false;}
+  return true;
  }
  // Use for → Fixed temperature: the edit goes to the server's check first, and a face the heat kind
  // refuses (an inner face) is not written; Messages shows the kind's words, the document is unchanged

@@ -553,6 +553,26 @@ model without a heat block shows *not set: Add a fixed temperature* and no mark.
 refusal before meshing comes first in Run's reasons, so when the reader refuses the same document (a
 below-tolerance feature, say) only the feature or Mesh 1 is marked, not Heat transfer (3D).
 
+**Selection lists.** A **Fixed temperature** page, and a boundary selection's page, list the feature's
+faces as a **Selection**: each name with the faces it names and **Remove** (one Undo step), and
+**Add picked face**, which adds the face picked in the view (pick it with the page open; Use for stays
+under the face). The name follows the Use for rule. A face already in a fixed temperature is refused
+(*Face 5 is already in Fixed temperature 1.*), and so is a face already in the selection (*Face 5 is
+already in lid.*). An inner face is checked first and refused in the kind's words (*Fixed temperature
+needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
+feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). How the document holds
+a feature depends on the mesh route:
+- **meshloom:** a selection becomes `{"boundary": {"any": [...]}}`. A fixed temperature on a second face
+  writes the named selection `fixed_temperature_N` (N is the feature's number) with one key on it, in
+  the key's place. Back to one face, the key is that face's name again and the selection is removed.
+- **builder and extrude:** these routes take no selections
+  ([the kind](thermal_steady3d.md)), so a feature is one key per face, each with the same value, and the
+  value and **Delete** apply to all of them. On the extrude route a face is named by its side (`left`,
+  `right`, `bottom`, `top`, `z0`, `z1`), which holds all of that side's faces.
+
+*Limitation:* the format has no feature id, so on the builder and extrude routes the keys with equal
+values are one feature. Two fixed temperatures added separately with the same value show as one.
+
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
 (`POST /api/model3d/run`, [the run routes](studio_3d.md#what-it-sends-and-answers)): *Meshing →
@@ -708,6 +728,7 @@ recovery yet.
 | C3-4 | the ΔT legend equals the one computed directly from the two `/surface` answers | equal text | equal | the compare browser check |
 | C3-5 | superposition: card 2 with every fixed temperature + 10 K; max over the nodes of \|T_B − T_A − 10 K\| and \|q_B − q_A\|/\|q_A\| | ≤ 1e-8 K; ≤ 1e-9 | 9.1e-13 K; 6.2e-13 and 4.0e-13 (legend *10–10 K*) | `test_studio_model3d_compare_superposition.py`; the compare browser check |
 | C3-6 | keyboard only on Compare (tab by Enter, the pickers by arrow keys), 1440 × 900 and 390 × 844, one run | 0 pointer events; no console error, CSP violation or horizontal scroll; *Compare needs two runs of this 3D model.* | as required | the compare browser check |
+| PX2 | (a) card 1: the 10 W4 faces added one by one to one named selection (Use for → New selection on the first, then Add picked face); after each add k, the server's faces of the written selection equal those of `{"boundary": {"any": W4[0..k]}}` typed by hand. (b) card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (300 K, z0's value), equal to the hand-typed any, on one key; `via.x0` refused in the kind's words with the document unchanged; then Run. (c) card 2 (builder) and (d) a lone layers document (extrude): Fixed temperature 1 + two picked faces: one key per face, same value, one tree row. node: the add and remove helpers on the three routes, back to one face, the grouping rule and the duplicate refusal | (a) 10/10; (b) 4/4, 1/1 and Run completes; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*; (c) keys `z0`, `x0`, `y1`; (d) keys `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
 | W13 | keyboard only: open the card, rotate, view 5, select `via.z1` in the faces list, Use for → New selection; then Mesh 1, size 8 µm, Mesh, Cancel meshing, the cancel line reached in Messages by Tab and the job *cancelled* on the server, size 40 µm, Mesh again to the mesh view | no pointer event | 0 pointer events | the browser check |
 
 The pure helpers (`workspace-model3d.mjs`) are checked by `tests/simcase/studio_model3d_builder.cjs`
