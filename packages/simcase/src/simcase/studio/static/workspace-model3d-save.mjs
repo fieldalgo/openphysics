@@ -19,6 +19,10 @@ export const model3dOverflowQuestion=bytes=>`Session is ${sizeText(bytes)}; the 
 const runWords=numbers=>{const w=numbers.map(String);return (numbers.length>1?'Runs ':'Run ')+(w.length<3?w.join(' and '):w.slice(0,-1).join(', ')+' and '+w.at(-1));};
 /** What a session saved without some maps adds to its saved notice (numbers: the runs, 1-based). */
 export const mapsNotKeptText=numbers=>numbers.length?` Maps not kept for ${runWords(numbers)}; ${numbers.length>1?'their':'its'} temperatures, heat rates and mesh counts were.`:'';
+/** What Messages says after a 3D session Save: the saved line (where(result), from the app) with the
+ * runs written without maps, or the delivery's not-written message (a cancelled or failed write is
+ * said, as for the other models; before S16 the 3D session Save said nothing). */
+export const model3dSessionSaveNotice=(result,notKept,where)=>result.written?`${where(result)}.${mapsNotKeptText(notKept)}${result.after||''}`:result.message;
 
 /**
  * The text File › Save writes for a 3D model: {ok: true, text, bytes, notKept} where notKept are

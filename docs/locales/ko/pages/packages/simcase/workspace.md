@@ -531,7 +531,8 @@ and mesh counts, but not their surface maps; Recompute brings a map back.*, 단�
 값·문서·메시는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
 values only for Run 1, without maps.*, 세션 파일은 *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*),
 탭은 맵을 그대로 가집니다. 한도 안에서는 묻지 않고 파일도 전과 바이트까지 같습니다. 다시 열면 그런 실행은 *Recompute this run to
-show its surface map.*이라고 알리고, 그 실행과의 Compare는 *Recompute to compare the surface.*라고 합니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
+show its surface map.*이라고 알리고, 그 실행과의 Compare는 *Recompute to compare the surface.*라고 합니다. 세션 내보내기는 파일이 어디로 갔는지, 또는 아무것도 쓰지 않았음을
+Messages에 알립니다(*Save cancelled; nothing was written.*). 전에는 아무 말도 하지 않았습니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
 Optical waveguide (3 runs) and Via in a layer stack (3D heat) (1 run).*). 어떤 파일에도 없는 실행은 잃기 전에 묻습니다: 다른 프로젝트
 파일이나 3D 세션 파일(3D 모델만 바꾸므로 그 모델만 밝힘)의 File › Open은 먼저 *Via in a layer stack (3D heat) (1 run) has a run in no
 file. Save project first to keep it.*라고 묻고 **Save project, then open**, **Open without saving**, **Cancel**을 둡니다. File › Open은 둘 다 읽습니다. `application`이 `"model3d"`인
