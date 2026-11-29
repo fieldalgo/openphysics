@@ -1,0 +1,161 @@
+# Steady Joule heating on a 3D component (`joule.steady3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/joule_steady3d.md)
+
+[Documentation home](../../README.md)
+
+`joule.steady3d` solves steady DC conduction, −∇·(σ∇V) = 0, and then steady heat conduction,
+−∇·(k∇T) = J·E, on one `3d` component of a version 1 geometry block, in format 0.3 documents.
+The coupling is one-way: the Joule power density J·E of each tetrahedron heats the heat solve,
+and σ does not depend on the temperature. The geometry, the mesh routes and the boundary names
+are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are those of
+[`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
+[`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
+`galerkin.solve_steady_heat_3d` on the same mesh. Studio does not open the kind yet.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Copper via through a slab (3D Joule)",
+  "materials": {
+    "slab": {"electrical_conductivity": "1 S/m", "thermal_conductivity": "1 W/(m K)"},
+    "copper": {"electrical_conductivity": "100 S/m", "thermal_conductivity": "100 W/(m K)"}
+  },
+  "geometry": {"version": 1, "components": {"c": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": -1, "xmax": 1, "ymin": -1, "ymax": 1, "zmin": 0, "zmax": 1},
+    "background": {"material": "slab"},
+    "features": [{"name": "via", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.3,
+                  "zmin": 0, "zmax": 1, "material": "copper"}]}}},
+  "physics": {"joule": {
+    "type": "joule.steady3d",
+    "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+    "prescribed_temperature": {"z0": "300 K"},
+    "convection": {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}}},
+  "mesh": {"element_size": "0.1 m"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via3d.json"))
+result.electric_potential, result.temperature     # per node, V and K
+result.inward_current                             # {"z0": A, "z1": A}, positive into the model
+result.balance()["resistance"]                    # ohm, with two fixed-potential keys
+result.save("out/")                               # summary.json, fields.npz, model.json, log.txt
+```
+
+`simcase.build_joule3d_mesh(document)` makes the mesh the kind solves on (the mesh of
+`build_thermal3d_mesh`, bit for bit), and `simcase.solve_joule3d(doc, mesh)` solves on it or
+on its `mesh3d_from_arrays` read-back and returns the result `simcase.run` returns, bit for
+bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing-mesh)).
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `physics.<name>.prescribed_electric_potential` | `{boundary name: potential}` in V. Required: at least one. |
+| `physics.<name>.prescribed_temperature` | `{boundary name: temperature}` in K |
+| `physics.<name>.inward_heat_flux` | `{boundary name: flux}` in W/m², positive into the model |
+| `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m` |
+| `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
+| `mesh.element_size` | required, as for `thermal.steady3d` |
+
+A boundary name is what `thermal.steady3d` takes for `prescribed_temperature` on the route:
+a tag on the extrude route; a tag, a named boundary selection, a provenance name or a feature
+id on the meshloom route; a tag, an exterior part or a feature id on the builder route. Every
+outer face without a fixed potential is electrically insulating, and every outer face without
+a heat condition is thermally insulated; each default tag left unnamed is reported as
+`I-DEFAULT-BOUNDARY`, once for the electric solve and once for the heat solve. The heat solve
+needs a prescribed temperature or a positive convection coefficient.
+
+Refused, in words, with a code and a path:
+
+| Case | Code, path | Words |
+|---|---|---|
+| a fixed potential on an inner face | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; via.z1 is inside.` |
+| two fixed-potential names whose faces share a node (checked on the mesh, at the run) | `E-CONTRACT`, the second name | `z0 and left share nodes; choose faces that do not touch.` |
+| a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
+| a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
+| `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | a Joule document is heated by its current only |
+
+Also refused: two `inward_heat_flux` or `convection` names on one face, a temperature-dependent
+conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,
+`inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
+component, any study other than `{"type": "single"}` and `results.plots`.
+
+## Results
+
+`summary.json` has `result_format` `joule.steady3d-result-v1` and `field_layout`
+`joule3d-p1-node-tet-regions-v1`, with the shared envelope of format 0.3 results, `mesh_route`,
+the regions (material, tetrahedra, volume, `electrical_conductivity`, `thermal_conductivity`),
+the materials, the boundary values as given, and `balance`, in value objects:
+
+| Key | Unit | Meaning |
+|---|---|---|
+| `inward_current` | A | per fixed-potential name, positive into the model |
+| `current_imbalance` | A | the sum of `inward_current` |
+| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first) |
+| `inward_electric_power` | W | Σ V_k I_k, the power the terminals supply |
+| `joule_power` | W | ∫ J·E dV over the tetrahedra |
+| `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
+| `generated_heat_rate` | W | the nodal Joule load the heat solve received |
+| `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | out through fixed temperatures, out by convection, in by `inward_heat_flux` |
+| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | reaction + convective − applied; minus `generated_heat_rate`; galerkin's normalized balance |
+| `reaction_heat_rate_by_boundary` | W | per `prescribed_temperature` name, as in `thermal.steady3d` |
+| `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | extremes over the nodes |
+
+`fields.npz` holds:
+
+| Array | Shape | Unit | Location |
+|---|---|---|---|
+| `node_coordinates` | (N, 3) | m | nodes |
+| `tetrahedra`, `tetrahedron_regions` | (T, 4), (T,) | — | tetrahedra |
+| `electric_potential` | (N,) | V | nodes |
+| `electric_field`, `current_density` | (T, 3) | V/m, A/m² | tetrahedron centroids |
+| `electrical_conductivity`, `joule_power_density` | (T,) | S/m, W/m³ | tetrahedron centroids |
+| `electric_prescribed_node_ids`, `prescribed_electric_potential` | (P,) | —, V | fixed-potential nodes |
+| `temperature` | (N,) | K | nodes |
+| `heat_flux` | (T, 3) | W/m² | tetrahedron centroids |
+| `generated_heat_rate`, `reaction_heat_rate`, `residual_heat_rate`, `outward_convective_heat_rate` | (N,) | W | nodes |
+| `thermal_prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | fixed-temperature nodes |
+
+`simcase export` does not take this layout yet (refused as an unsupported layout); read `fields.npz`.
+
+## Validation
+
+Pre-registered checks JH1 to JH6 (`tests/simcase/test_joule_steady3d.py`), measured on Linux
+(2026-11-29) at the first measurement:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| JH1 bit identity | the document above (card 2 as a Joule document, builder route, 23,427 tetrahedra) through `simcase.run`, against `solve_steady_electric_3d` + `solve_steady_heat_3d` called directly; and `solve_joule3d` on the `mesh3d_from_arrays` read-back | the same SHA-256 of V, J·E, T, the terminal currents and the reaction heat rate | the same, on both |
+| JH2 three layers in series | σ = 1, 0.01, 0.5 S/m, 1, 0.5, 1 mm thick, 1 V across `z0`–`z1`, extrude route, h = 0.8 and 0.4 mm | max nodal \|V_h − V\| ≤ 1e-10 V against the piecewise-linear potential; I against ΔV / Σ d_i/(σ_i A) ≤ 1e-9 relative | passed at both sizes |
+| JH3a one shared assembly | card 2, σ_via = 100, σ_slab = 1 S/m, 1 V, against `thermal.steady3d` with k = σ and ΔT = 1 K on the same mesh | ≤ 1e-10 relative | V against T − 300 K: 1.2e-12; I against the heat rate: 1.9e-12 |
+| JH3b parallel formula | the same current against ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A | e_I ≤ 1e-2 at h = 0.1 m | 7.5e-3 (31.75 A; the faceted via) |
+| JH4 powered bar | 0.05 × 0.05 × 0.2 m along z, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0` at 300 K, `z1` convecting at h = 20 W/(m² K) to 300 K ([reference](../galerkin/electrothermomechanical_3d.md#independent-reference)); h = 0.02, 0.01, 0.005 m | I = 0.25 A and P = 0.5 W ≤ 1e-9 relative; max nodal temperature error over the largest rise ≤ 2 % at the finest size, decreasing | I and P passed at all three sizes; 2.0e-3, 5.9e-4, 1.8e-4 |
+| JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar) |
+| JH6 refusals | the four refusals above and a Joule document with its own heat source | the words, code and path | 5/5 |
+
+Measured only (no threshold): an insulating layer at a tiny conductivity. The three-layer
+stack at h = 0.8 mm with the middle layer at σ = 1e-2 and 1e-3 S/m (conductivity ratios 1e2
+and 1e3) runs, with the current within 2e-15 of the series formula. At σ = 1e-4 to 1e-6 S/m
+the run stops at galerkin's heat balance check (`heat solve failed the normalized heat balance
+tolerance`): the Joule power is below 2e-5 W against nodes at 300 K, and `thermal.steady3d`
+refuses a small source the same way on this mesh (1 W/m³ with one face at 300 K). At σ = 1e-8
+S/m and below, to a ratio of 1e20, it stops at galerkin's electric power balance check
+(`electric solve failed discrete power balance`). Each is a `ValueError` naming the physics
+entry; no result is written.
+
+## Limits
+
+- σ is one constant per material; the temperature-dependent kind is not here yet. The coupling
+  is one-way: J·E heats, and the temperature does not change σ.
+- No terminal current or current density input: every outer face without a fixed potential
+  is insulating. A fixed potential needs a group of faces that touches no other.
+- Very small Joule loads against temperatures near 300 K, and very poor conductors next to good
+  ones, stop at galerkin's balance checks: in the measured stack every conductivity ratio from
+  1e4 up stopped at one of them (see the measurement above).
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
+  open the kind, and `simcase export` refuses the layout.
