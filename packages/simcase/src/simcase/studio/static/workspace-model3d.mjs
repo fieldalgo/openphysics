@@ -1147,8 +1147,19 @@ export function removeFixedFeature(doc,route,key){
  if(f.selection){out=copy(out);const comp=comp0(out);delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
  return out;
 }
+/**
+ * Review F1: a generated selection (a fixed_temperature_N that a prescribed_temperature key uses) belongs
+ * to its fixed temperature: its faces are added and removed there, through the server-checked edit, and it
+ * is deleted with the feature. The sentence that refuses any other edit of it, or null for a selection
+ * of the user's own.
+ */
+export function selectionLock(doc,sel){
+ const f=fixedFeatures(doc,'meshloom',null).find(x=>x.selection===sel);
+ return f?`${sel} belongs to Fixed temperature ${f.n}; add or remove its faces there.`:null;
+}
 /** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
 export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
+ const locked=selectionLock(doc,sel);if(locked)throw new Error(locked);
  const s=comp0(doc).selections?.[sel],list=typeof s?.boundary==='string'?[s.boundary]:anyOf(s);
  if(!list)throw new Error(`Add picked face takes a boundary selection; ${sel} is not one.`);
  if(resolvedFaces(view,doc,check,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
@@ -1158,6 +1169,7 @@ export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
 }
 /** Y6b: Remove one entry of a boundary selection; back to one entry, the plain {"boundary": name}. */
 export function removeFromSelection(doc,sel,name){
+ const locked=selectionLock(doc,sel);if(locked)throw new Error(locked);
  const s=comp0(doc).selections?.[sel],list=anyOf(s);
  if(!list||!list.includes(name))throw new Error(`${name} is not in ${sel}.`);
  const left=list.filter(n=>n!==name),out=copy(doc);
