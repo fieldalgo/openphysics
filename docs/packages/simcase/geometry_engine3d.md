@@ -528,8 +528,8 @@ The mesh carries meshloom's guarantees on the doubles galerkin receives: exact
 Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's message stems:
 
 - an `extrude` of a circle profile: `extrude '<name>' is not taken yet in a 3d component (an
-  extruded circle is a cylinder); boxes, slab layers, rect, trapezoid and polygon extrudes,
-  cylinders and spheres are`. A `cylinder` or `sphere` in no builder shape is taken on the general
+  extruded circle is a cylinder); boxes, slab and footprint layers, rect, trapezoid and polygon
+  extrudes, cylinders and spheres are`. A `cylinder` or `sphere` in no builder shape is taken on the general
   route ([slice 5](#general-cylinders-and-spheres-slice-5)). That list is not every combination:
   a trapezoid or polygon extrude beside a general cylinder or sphere is still refused
   ([above](#general-cylinders-and-spheres-slice-5));
