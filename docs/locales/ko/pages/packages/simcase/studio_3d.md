@@ -149,6 +149,12 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | 실행 기록 `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps`(`kept`이면 `surface`, `not kept`이면 그 개수; [멀티피직스 실행의 maps](workspace.md)와 같음) |
 
+`cut`, `probe`, `export/cut.csv`가 읽는 수(`at`, `point`의 각 좌표)는 무엇을 계산하기 전에 그 글자로
+읽습니다: ASCII 숫자의 십진수, 64자 이하, 10의 거듭제곱이 −300에서 300(첫 유효 숫자부터 세므로 `1e300`과
+`0.001e303`은 읽고 `1e301`은 읽지 않습니다). 그 밖의 수는 400 "at: the number is out of range (at most 64
+characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답하므로, 읽은 수는 어느 길이 단위에서도
+미터로 유한한 길이입니다.
+
 ## 원통과 구
 
 원통이나 구가 meshloom의 builder 모양(C4 판을 관통하는 비아, C5 상자 안의 구, C1 구, C11 동심 구;
