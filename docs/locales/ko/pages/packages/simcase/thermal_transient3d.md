@@ -47,7 +47,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `materials.<m>.volumetric_heat_capacity` | 메시된 모든 영역의 재료에 필수, J/(m³ K) |
 | `physics.<name>.initial_temperature` | 필수. 모든 절점에 같은 온도 하나, 예: `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
-| `physics.<name>.heat_source_density` | 값 하나 또는 메시된 영역에 대한 `{영역: 값}`, W/m³. 없으면 열원이 없습니다 |
+| `physics.<name>.heat_source_density` | W/m³. 키는 [thermal.steady3d](thermal_steady3d.md#키)와 같습니다 |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
@@ -103,7 +103,8 @@ result.save("out/")                                   # summary.json, fields.npz
   give each outer face one heat flux or convection key.`, 뒤의 이름에서).
   고정 온도가 가진 면의 거부는 그 면 하나를 가진 고정 온도 이름 가운데 문서 순서로 첫 번째를 댑니다.
   면 공유 거부는 그보다 먼저 읽힌 이름 가운데 첫 번째를 댑니다. 열유속 이름을 문서 순서로 읽은 다음 대류 이름을 읽으므로, 대류를 먼저 적은 문서도 열유속 이름을 받습니다.
-- 면을 하나도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)과 메시되지 않은 영역의 열원.
+- 면을 하나도 고르지 않는 이름(`E-SELECTION-UNKNOWN`).
+- 알 수 없는 열원 키, 영역이면서 다른 피처의 id인 키, 영역의 일부만 고르는 키(`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), 메시된 셀을 하나도 고르지 않는 키, 다른 키가 이미 고른 영역을 고르는 키(`E-SELECTION-UNKNOWN`, 그 키에서). 영역 키와 경계 키는 같은 방식으로 알립니다. 이름에 대한 엔진의 거부는 그 말을 그대로 두고 그 키에서 `E-SELECTION-UNKNOWN`으로 냅니다. meshloom 경로가 아니면 이름 붙인 선택을 키로 쓸 때 경로 이름을 밝혀 거부합니다.
 - physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
 - 객체로 적은 초기 온도. 균일한 값만 받습니다.
 - `2d` 또는 축대칭 구성 요소, 구성 요소 여러 개.

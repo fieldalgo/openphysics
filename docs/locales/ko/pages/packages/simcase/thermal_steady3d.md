@@ -86,7 +86,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | 키 | 뜻 |
 |---|---|
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. |
-| `physics.<name>.heat_source_density` | 값 하나, 또는 메시되는 영역에 대한 `{영역: 값}`. 없으면 열원 없음 |
+| `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율 |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls` `element_size`도 받음 |
 
@@ -96,7 +96,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
 이름을 밝혀 거부하는 것:
 - 내부 면에 거는 고정 온도(`E-CONTRACT`): `Fixed temperature needs an outer face; <name> is inside.`. galerkin은
   외부 노드만 고정합니다.
-- 아무 면도 고르지 않는 이름, 메시되지 않는 영역의 열원(`E-SELECTION-UNKNOWN`)
+- 아무 면도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)
+- 알 수 없는 열원 키, 영역이면서 다른 피처의 id인 키, 영역의 일부만 고르는 키(`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), 메시된 셀을 하나도 고르지 않는 키, 다른 키가 이미 고른 영역을 고르는 키(`E-SELECTION-UNKNOWN`, 그 키에서). 영역 키와 경계 키는 같은 방식으로 알립니다. 이름에 대한 엔진의 거부는 그 말을 그대로 두고 그 키에서 `E-SELECTION-UNKNOWN`으로 냅니다. meshloom 경로가 아니면 이름 붙인 선택을 키로 쓸 때 경로 이름을 밝혀 거부합니다.
 - `inward_heat_flux`, `convection`과 2D 종류의 그 밖의 키(`E-KEY-UNKNOWN`), 물리 항목의 `thermal_conductivity`
   (`materials`에서 받음)
 - `thermal_conductivity`가 없는 재료(`E-PROPERTY-MISSING`)
@@ -228,6 +229,22 @@ Linux 코어 하나에서 잰 값입니다. 추정 열은 메시를 만들 때�
 이 문서를 메시하기 전에 `E-MESH-ESTIMATE`로 거부합니다(약 784,513, [3D 상자와 판 층](geometry_engine3d.md#사용)).
 메시한 뒤의 거부는 한도 138,000의 3.4 µm 문서가 보여 줍니다(`tests/simcase/test_mesh3d_count_limit.py`의
 A1′: 추정 134,278, 실제 142,246).
+
+### 영역 문자열로 쓰는 열원 키
+
+`tests/simcase/test_thermal3d_region_keys.py`는 이 종류와 [thermal.transient3d](thermal_transient3d.md)의
+`heat_source_density` 키를 검사합니다. 검사는 측정 전에 정했습니다(2026-11-29). 영역 전체를
+가리키는 키는 전과 같은 `{영역: Q}` 사전으로 galerkin에 가므로, 영역 이름으로 쓴 문서는 바뀌지 않습니다.
+
+| 검사 | 사례 | 기준 | 측정(Linux, 2026-11-29) |
+|---|---|---|---|
+| R1 | 위 층에 `region` `Si_top`(재료 Si)을 주고 `Si_top`으로 쓴 카드 1을 배포된 카드(재료 `Si (top)`)와 비교, 40 µm | 같은 노드, 노드 T가 상대 1e-12 안 | 성립 |
+| R2 | 피처 id로 쓴 상자를 영역 이름으로 쓴 같은 상자와 비교 | 같은 T | 같음 |
+| R3 | 이름 붙인 선택 `{"region": {"any": [...]}}`과 `layers` id를 그것이 덮는 영역 이름과 비교 | 같은 T | 같음 |
+| R4(첫 등록) | 층의 영역에 합친 상자를 피처 id로 씀: 정확히 그 상자에만 열원 | 열원 합이 Q × V의 1e-12 안 | **실패**: 5.03e-2. 합친 영역 안의 피처에 메시가 맞지 않습니다([형상 한계](geometry_engine3d.md#한계)) |
+| R4′(결과 뒤) | (1) 그 키를 정상·과도에서 풀기 전에 거부, (2) R1–R3, 카드 1의 `layers` id, 선택 `{"material": "Cu"}`의 받은 키가 메시 영역 전체만 데움 | (1) 코드, 경로, 말, (2) 집합 일치, 열원 합이 Q × 메시 부피와 Q × 정확한 부피의 1e-12 안 | (1) 그대로, (2) 성립, 최대 2.2e-16과 2.8e-15 |
+| R5 | 알 수 없는 키, 모호한 키, 한 영역의 두 키, 완전히 덮인 피처, 정상·과도 | 코드, 경로, 정확한 말 | 그대로 |
+| R6 | R1의 문서를 thermal.transient3d로 10 s까지 풀어 이 종류와 비교 | TH4의 최대 \|T(10 s) − T_steady\| ≤ 1e-6 K | 3.3e-12 K |
 
 ## 한계
 
