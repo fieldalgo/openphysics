@@ -545,8 +545,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
-    if built is not None:
-        doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
     t0 = time.perf_counter()
     check_size(mesh)
     fixed, supports, _axes = support_inputs(doc, mesh, built)

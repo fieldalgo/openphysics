@@ -239,7 +239,8 @@ The observed slope is 1.34. No pass is claimed.
 
 - P1 (linear) tetrahedra are stiff in bending and lock in thin layers. TS5 still misses the
   strip curvature by 3 % with three to four elements through each layer. Check bending-dominated
-  results by mesh refinement.
+  results by mesh refinement. A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as
+  `thermal.steady3d` notes it.
 - No loads yet: no traction, pressure, body force or prescribed nonzero displacement. Only the
   thermal strain loads the body, and supports hold only zero displacement.
 - Rollers only on plane faces normal to x, y or z; no inclined or curved rollers, no springs, no
