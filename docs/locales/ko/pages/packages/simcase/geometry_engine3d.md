@@ -443,7 +443,7 @@ Studio는 검사의 덮임 말고는 바꾸지 않고 이런 구성 요소를 �
 코드 `E-3D-COMBINATION`, 피처의 `features[i]`에서, 계약의 메시지 줄기로(메시지는 영어로 나옵니다):
 
 - 원 프로파일의 `extrude`: `extrude '<name>' is not taken yet in a 3d component (an extruded circle is a
-  cylinder); boxes, slab layers, rect, trapezoid and polygon extrudes, cylinders and spheres are`. builder 모양이
+  cylinder); boxes, slab and footprint layers, rect, trapezoid and polygon extrudes, cylinders and spheres are`. builder 모양이
   아닌 `cylinder`나 `sphere`는 일반 경로로 받습니다([슬라이스 5](#일반-원통과-구슬라이스-5)). 이 목록이 모든 조합을 뜻하지는
   않습니다. 일반 원통이나 구 곁의 사다리꼴·다각형 압출은 여전히 거부합니다([위](#일반-원통과-구슬라이스-5)).
 - 도메인 옆면을 가로지르거나 닿는 원통, 도메인 면에 닿거나 가로지르는 구, 서로 닿거나 가로지르는 두 구는 계약의

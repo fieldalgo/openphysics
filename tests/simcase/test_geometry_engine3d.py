@@ -403,7 +403,7 @@ REFUSALS = {
     "extrude": ([BOX, {"name": "pad", "type": "extrude", "profile": {"type": "circle", "cx": 7, "cy": 7, "r": 1},
                        "zmin": 0, "zmax": 1, "material": "Cu"}], None, 1,
                 ["extrude 'pad' is not taken yet in a 3d component (an extruded circle is a cylinder); boxes, slab "
-                 "layers, rect, trapezoid and polygon extrudes, cylinders and spheres are"]),
+                 "and footprint layers, rect, trapezoid and polygon extrudes, cylinders and spheres are"]),
     "curved footprint layers": ([BOX, {"name": "stack", "type": "layers", "z0": 0, "layers": [
         {"name": "sub", "thickness": 1, "footprint": "plan"}]}], None, 1,
         ["layers 'stack': footprint 'plan' has circle 'via'; beside other features a footprint layer takes rect, "
