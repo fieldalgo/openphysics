@@ -454,8 +454,9 @@ temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
-보입니다: *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.* 고정 온도는
-문서 순서대로, 열원은 그 출력과 함께(밀도 × 검사가 준 해당 영역의 정확한 부피, 유효 숫자 3자리: 실행의 *Total heat source*). Run을 시작할 수 없을
+보입니다: *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* 고정 온도는
+문서 순서대로, 열원은 밀도와 문서가 주는 영역 키로 적습니다. 이 줄은 출력을 적지 않습니다: 키가 어느 영역을 잡는지와 메시 부피는
+서버가 정하며, 출력은 서버가 메시에서 계산하는 실행의 *Total heat source*입니다. Run을 시작할 수 없을
 때 옆의 이유는 이 순서입니다: 초안(*Correct the highlighted field or restore its last valid value first.*), 형상 거부(*Fix 1
 problem in Messages to run*), 메시를 막는 거부, 검사의 run 거부, 진행 중인 실행(*Studio is already running one 3D heat model;
 wait for it or cancel it.*), 그리고 같은 문서의 마지막 실행이 끝난 거부를 그 말 그대로(예: *Fixed temperature is missing on the

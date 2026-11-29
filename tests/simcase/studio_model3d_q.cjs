@@ -172,20 +172,43 @@ test('Q11: different meshes are said on the run page and above Compare\'s heat r
  assert.ok(!/rateMeshText|otherMeshText/.test(read('workspace-model3d-compare.mjs')));
 });
 
-test('Q12: the Study step lists the active conditions and sources, with each source\'s power',()=>{
+test('Q12: the Study step lists the active conditions and sources: each source as its density and key, no power',()=>{
  const c1=card1();
- // the check's exact region volumes (µm³; the server's check gives Si (top) 4,000,000 µm³ on card 1)
+ // the check's exact region volumes, named as the server names them (µm³; Si (top) 4,000,000 µm³ on card 1)
  const check={regions:[{name:'Si',material:'Si',void:false,volume:20000000},{name:'SiO2',material:'SiO2',void:false,volume:396000},
-  {name:'Si (top)',material:'Si (top)',void:false,volume:4000000},{name:'Cu',material:'Cu',void:false,volume:4000}]};
- assert.equal(M.studyConditionsText(c1,check),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.');
- // before the check has answered: no power
- assert.equal(M.studyConditionsText(c1,null),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
+  {name:'Si (top)',material:'Si (top)',void:false,volume:4000000},{name:'via',material:'Cu',void:false,volume:4000}]};
+ const line=(doc,chk=check)=>M.studyConditionsText(doc,chk);
+ const POWER=/\(\d[^)]* W\)/;
+ // a source's power is the server's (the run's Total heat source, computed on the mesh); the line shows none
+ assert.equal(line(c1),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
+ assert.equal(line(c1,null),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
  // a fixed temperature added (P05's path): each one listed, in the document's order
  const added=card1();added.physics.heat.prescribed_temperature['stack.top.top']='330 K';
- assert.equal(M.studyConditionsText(added,check),'Conditions: z0 at 300 K; stack.top.top at 330 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.');
+ assert.equal(line(added),'Conditions: z0 at 300 K; stack.top.top at 330 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
+ // the review's cases: a) other density units (the runs: 0.004 W and 4 W), b) a box of material Si (top) inside
+ // the top layer (the run: 3.0 W), c) card 2's curved via (the run: 280.318 W on the faceted mesh)
+ const a=card1();a.physics.heat.heat_source_density={'Si (top)':'1 W/mm^3'};
+ assert.equal(line(a),'Conditions: z0 at 300 K; heat source 1 W/mm³ in Si (top); every other outer face insulated.');
+ const a2=card1();a2.physics.heat.heat_source_density={'Si (top)':'1e6 W/cm^3'};
+ assert.equal(line(a2),'Conditions: z0 at 300 K; heat source 1e6 W/cm³ in Si (top); every other outer face insulated.');
+ const b=card1();b.geometry.components.stack3d.features.push({type:'box',name:'plug',material:'Si (top)',xmin:'20 um',xmax:'60 um',ymin:'20 um',ymax:'60 um',zmin:'520 um',zmax:'600 um'});
+ assert.equal(line(b),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
  const c2=JSON.parse(read('model3d-via-slab-3d.json'));
- assert.equal(M.studyConditionsText(c2,{regions:[]}),'Conditions: z0 at 300 K; z1 at 301 K; every other outer face insulated.');
+ assert.equal(line(c2,{regions:[]}),'Conditions: z0 at 300 K; z1 at 301 K; every other outer face insulated.');
+ const c=JSON.parse(read('model3d-via-slab-3d.json'));c.physics.heat.heat_source_density={via:'1000 W/m^3'};
+ assert.equal(line(c,{regions:[{name:'slab',material:'Si',void:false,volume:3.717},{name:'via',material:'Cu',void:false,volume:0.283}]}),
+  'Conditions: z0 at 300 K; z1 at 301 K; heat source 1000 W/m³ in via; every other outer face insulated.');
+ // the one physics entry of type thermal.steady3d, whatever its key (run_kinds.kind_of): its conditions, and edits keep its key
+ const named=card1();named.physics={thermal:named.physics.heat};
+ assert.equal(line(named),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
+ assert.equal(M.heatOf(named),named.physics.thermal);
+ const edited=M.setFixedTemperature(named,'z1','330 K');
+ assert.deepEqual(Object.keys(edited.physics),['thermal']);assert.equal(edited.physics.thermal.prescribed_temperature.z1,'330 K');
+ const two=card1();two.physics.other={type:'thermal.steady3d'};
+ assert.equal(M.heatOf(two),null,'two physics entries: not a run document');
  const none=card1();delete none.physics.heat;
- assert.equal(M.studyConditionsText(none,check),'Conditions: none yet; add a fixed temperature under Heat transfer (3D).');
+ assert.equal(line(none),'Conditions: none yet; add a fixed temperature under Heat transfer (3D).');
+ // the gate: no document of the set shows a power in the line
+ for(const d of [c1,added,a,a2,b,c2,c,named])assert.ok(!POWER.test(line(d)),line(d));
  assert.ok(read('workspace-model3d-view.mjs').includes('<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>'));
 });
