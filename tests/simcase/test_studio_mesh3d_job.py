@@ -107,7 +107,7 @@ def test_w9_estimate_before_meshing_and_refusal_before_a_process(client, monkeyp
         if factor < 1:
             ok = (est["ok"] and est["estimate"]["code"] == "I-MESH-ESTIMATE"
                   and est["estimate"]["tetrahedra"] == t and est["estimate"]["limit"] == round(t / factor)
-                  and est["estimate"]["seconds"] == pytest.approx(t * 6e-4)
+                  and est["estimate"]["seconds"] == pytest.approx(2 + t * 2.6e-4)
                   and reply.status_code == 200 and reply.json()["estimate"] == est["estimate"]
                   and model3d_api.jobs.processes_started == before + 1)
             client.post(f"/api/model3d/jobs/{reply.json()['job']}/cancel")

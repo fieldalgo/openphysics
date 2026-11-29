@@ -217,8 +217,26 @@ def test_g5_one_size_documents_keep_mains_estimate_bit_for_bit():
 
 
 def test_g5_studio_mesh_size_advice_for_card1_is_unchanged():
+    """The count advice for card 1 equals main's record (the keys the count estimate decides). Four keys
+    are no longer compared with the record: ``suggested_seconds``, ``minute_seconds``, ``suggested_minute``
+    and ``minute_tetrahedra``. They follow the time model, which changed to 2 s + 0.26 ms per estimated
+    tetrahedron after this test was written (#471's G-5 protected the count advice, not the time); they
+    are checked against the time model here instead."""
     pytest.importorskip("fastapi", reason="the studio extra is not installed")
     from simcase.geometry_document import _pick, parse
+    from simcase.mesh3d_estimate import SECONDS_PER_TETRAHEDRON, mesh_seconds
     from simcase.studio import model3d_api
     card = json.loads(CARD1.read_text(encoding="utf-8"))
-    assert model3d_api._estimate_advice(card, _pick(parse(card), None)) == G5["studio_advice_card1"]
+    advice = model3d_api._estimate_advice(card, _pick(parse(card), None))
+    count_keys = ("limit", "tetrahedra", "suggested_size", "suggested_tetrahedra")
+    assert {k: advice[k] for k in count_keys} == {k: G5["studio_advice_card1"][k] for k in count_keys}
+    time_keys = ("suggested_seconds", "minute_seconds", "suggested_minute", "minute_tetrahedra")
+    assert set(advice) == set(count_keys) | set(time_keys)
+    # the advice's seconds are mesh_seconds of the unrounded estimate; its tetrahedra are rounded, so the
+    # two agree to half a tetrahedron's time
+    half = SECONDS_PER_TETRAHEDRON / 2
+    assert advice["suggested_seconds"] == pytest.approx(mesh_seconds(advice["suggested_tetrahedra"]), rel=0, abs=half)
+    assert advice["minute_seconds"] == pytest.approx(mesh_seconds(advice["minute_tetrahedra"]), rel=0, abs=half)
+    assert advice["minute_seconds"] <= model3d_api.MINUTE_SECONDS
+    # the size the docs quote: workspace.md's refusal example, "9.8 µm: under a minute" and "Use 9.8 µm"
+    assert (advice["suggested_minute"], advice["minute_tetrahedra"]) == (9.8, 165276)
