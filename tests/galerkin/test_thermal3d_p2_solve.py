@@ -70,7 +70,7 @@ def fixed_on(mesh, values):
 
 def tag_rate(solution, mesh, tag, *, with_edges=True):
     """The heat rate into the domain through a prescribed tag: its reactions summed over the tag's dofs."""
-    lifted = p2.lift_faces(solution.space, mesh.tagged_faces[tag])
+    lifted = solution.space.lift_faces(mesh.tagged_faces[tag])
     dofs = np.unique(lifted if with_edges else lifted[:, :3])
     return float(solution.full_reaction_heat_rate[dofs].sum())
 
@@ -90,9 +90,9 @@ def test_q1_a_slab_with_a_uniform_source_is_reproduced_exactly(distort):
     mesh = slab(distort=distort)
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
                                     prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
-    points = p2.dof_points(mesh, solution.space)
+    points = solution.space.nodes
     exact = exact_slab(points[:, 2])
-    assert solution.full_temperature.shape == (solution.space.size,)
+    assert solution.full_temperature.shape == (solution.space.num_nodes,)
     assert np.abs(solution.full_temperature - exact).max() <= 1e-10 * exact.max()
     assert np.array_equal(solution.temperature, solution.full_temperature[:mesh.num_nodes])
     # the heat rate into the domain through each face: -k dT/dn A
@@ -101,7 +101,7 @@ def test_q1_a_slab_with_a_uniform_source_is_reproduced_exactly(distort):
     assert abs(tag_rate(solution, mesh, "z0") - into_z0) <= 1e-10 * abs(into_z0)
     assert abs(tag_rate(solution, mesh, "z1") - into_z1) <= 1e-10 * abs(into_z0)
     assert solution.relative_conservation_residual <= 1e-10
-    assert solution.unknowns == solution.space.size - len(solution.prescribed_dofs)
+    assert solution.unknowns == solution.space.num_nodes - len(solution.prescribed_dofs)
     # the flux at the centroids is the exact one there
     z = mesh.nodes[mesh.tets][:, :, 2].mean(axis=1)
     exact_flux = -K1 * ((TB - TA) / L + Q1_SOURCE / (2 * K1) * (L - 2 * z))
@@ -166,7 +166,7 @@ def test_q3_two_materials_with_a_source_in_one():
     solution = p2.solve_steady_heat(mesh, thermal_conductivity={"lower": K_LOW, "upper": K_UP},
                                     heat_source_density={"lower": Q_LOW, "upper": 0.0},
                                     prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
-    points = p2.dof_points(mesh, solution.space)
+    points = solution.space.nodes
     want = exact(points[:, 2])
     assert np.abs(solution.full_temperature - want).max() <= 1e-10 * want.max()
     on_interface = np.abs(points[:, 2] - zi) < 1e-12
@@ -190,7 +190,7 @@ def test_a_prescribed_line_leaves_the_mid_edge_dofs_between_its_nodes_free():
         assert solution.full_temperature[node] == value
     assert sorted(solution.prescribed_dofs.tolist()) == sorted(line)        # no edge dof is fixed
     space = solution.space
-    between = [space.nodes + k for k, (a, b) in enumerate(space.edges.tolist()) if a in values and b in values]
+    between = [space.linear_mesh.num_nodes + k for k, (a, b) in enumerate(space.edges.tolist()) if a in values and b in values]
     assert len(between) == len(line) - 1
     scale = np.abs(solution.full_generated_heat_rate).max()
     assert np.abs(solution.full_residual_heat_rate[between]).max() <= 1e-9 * scale      # solved, not prescribed
@@ -203,7 +203,7 @@ def test_a_prescribed_triangle_fixes_its_mid_edge_dofs_at_the_endpoint_means():
     face = [int(i) for i in mesh.tagged_faces["z0"][0]]
     values = dict(zip(face, (300.0, 310.0, 330.0)))
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values)
-    lifted = p2.lift_faces(solution.space, [face])[0]
+    lifted = solution.space.lift_faces([face])[0]
     assert sorted(solution.prescribed_dofs.tolist()) == sorted(lifted.tolist())
     for dof, (i, j) in zip(lifted[3:], ((0, 1), (1, 2), (2, 0))):
         assert solution.full_temperature[dof] == 0.5 * (values[face[i]] + values[face[j]])
@@ -265,7 +265,7 @@ def test_a_private_edge_value_replaces_the_endpoint_mean():
     values = dict(zip(face, (300.0, 310.0, 330.0)))
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
                                     prescribed_edge_temperature={(face[1], face[0]): 307.5})
-    lifted = p2.lift_faces(solution.space, [face])[0]
+    lifted = solution.space.lift_faces([face])[0]
     assert solution.full_temperature[lifted[3]] == 307.5                         # the edge (v0 v1), either order
     assert solution.full_temperature[lifted[4]] == 320.0                         # the others keep the mean
     with pytest.raises(ValueError, match="not an edge of a fully prescribed exterior face"):
