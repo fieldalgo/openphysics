@@ -44,6 +44,7 @@ import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
 import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
 import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
+import {model3dSaveText,MODEL3D_KEEP_TEXT,mapsNotKeptText} from './workspace-model3d-save.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
@@ -2274,7 +2275,8 @@ const overflowDialog=document.createElement('dialog');overflowDialog.id='session
 overflowDialog.innerHTML='<h2 id="session-overflow-title">Session over 16 MiB</h2><p id="session-overflow-description"></p><div class="leave-actions"><button id="overflow-cancel">Cancel</button> <button id="overflow-keep">Keep maps for selected and pinned runs</button></div>';
 document.body.append(overflowDialog);
 // an optical session over 16 MiB asks the same: the fields of the selected and pinned runs only
-const setOverflowKeepText=multi=>{$('overflow-keep').textContent=multi?'Keep maps for selected and pinned runs':'Keep fields for selected and pinned runs';};
+// a 3D model ('model3d', S16) keeps the maps that fit: the run shown first, then the newest
+const setOverflowKeepText=multi=>{$('overflow-keep').textContent=multi==='model3d'?MODEL3D_KEEP_TEXT:multi?'Keep maps for selected and pinned runs':'Keep fields for selected and pinned runs';};
 // overflowProject: the question asked for a model of a project save ({saveAs, keep}), else null
 // (Export › Model with runs)
 let overflowProject=null;
@@ -2290,7 +2292,11 @@ async function saveMultiphysicsSession({saveAs=false,keepSelected=false}={}){
 // Save writes the file Save As chose; without one it asks, as Save As does. Resolves when done.
 function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
- if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());deliverSession(m3View.sessionText(),m3View.sessionFile(),{saveAs});}catch(e){notice('Session not saved: '+e.message);}return Promise.resolve();}
+ if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
+  // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
+  const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected});
+  if(!out.ok){if(out.refusal)throw new Error(out.refusal);overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
+  return deliverSession(out.text,m3View.sessionFile(),{saveAs}).then(r=>notice(r.written?`${savedWhere(r)}.${mapsNotKeptText(out.notKept)}${r.after}`:r.message)).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);}return Promise.resolve();}
  if(multiView.active())return saveMultiphysicsSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));
  try{rejectInvalidInput();return saveOpticalSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);return Promise.resolve();}
 }
@@ -2324,8 +2330,9 @@ function saveProject({saveAs,keep}){
     mark:(name,savedAt,written,projectName)=>{newModelInputs=null;if(at.shown&&!mpFlags&&JSON.stringify(inputsFile())===at.inputs)edits.markSaved();savedNotebookState=at.notebook;savedRunsState=at.runs;lastSavedFile={name,savedAt,stamp:at.stamp,recovered:false,written,projectName};loadedSession=null;}});
   }else if(m.kind==='model3d'){
    if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);
-   const text=m3View.sessionText(),ids=m3RunIds();
-   parts.push({model:m,text,recovery:null,words:model3dParts(JSON.parse(text)),notKept:[],mark:()=>{m3Slot().savedRuns=ids;}});
+   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id)}),ids=m3RunIds();
+   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);askProjectOverflow(m,out.question,'model3d',{saveAs,keep});return Promise.resolve();}
+   parts.push({model:m,text:out.text,recovery:null,words:model3dParts(JSON.parse(out.text)),notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;}});
   }else{
    const out=multiView.projectEntry({keepSelected:keep.has(m.id)});
    if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);askProjectOverflow(m,out.question,true,{saveAs,keep});return Promise.resolve();}
