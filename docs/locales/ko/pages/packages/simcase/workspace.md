@@ -406,7 +406,8 @@ nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (th
 faces:* 아래 다른 면도 가진 이름마다 *also selects face 3*을 붙입니다(자기 이름이 없으면 *No name selects only this face.*). 안쪽 면은 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.*를 덧붙입니다(x나
 y를 가로지르는 면은 +x나 +y 쪽 영역). 고른 면의 이름과 그 **Use for** 줄(**Temperature (K)**, **Apply**)은 면 이름 바로 아래, Faces 목록 위에 있어 목록을 지나 스크롤하지 않아도 보입니다. 보기 도구 막대의
 **Regions**에는 영역마다 확인란이 있습니다. 해제한 영역은 형상, 메시, 결과 보기에서 숨겨지므로 안쪽 면을 고를 수 있습니다:
-+z 보기에서 `via.z1`은 그 위의 영역 *Si (top)*을 숨기면 골라집니다. 영역을 숨긴 동안 그 컨트롤은 *Regions (1 hidden)*로 읽히고 보기 위의 줄이 *Hidden: Si (top). Faces shown where it was are interior.*라고 알립니다. 엔진의 이름은 바뀌지 않습니다. **Use for → New selection**과 **Apply**는 그 면만 고르는 정렬된 이름 중 첫째로
++z 보기에서 `via.z1`은 그 위의 영역 *Si (top)*을 숨기면 골라집니다. 그 목록은 Escape(초점은 **Regions**로 돌아감)와
+바깥 클릭에 닫히고, 확인란 클릭에는 열린 채로 있습니다. 영역을 숨긴 동안 그 컨트롤은 *Regions (1 hidden)*로 읽히고 보기 위의 줄이 *Hidden: Si (top). Faces shown where it was are interior.*라고 알립니다. 엔진의 이름은 바뀌지 않습니다. **Use for → New selection**과 **Apply**는 그 면만 고르는 정렬된 이름 중 첫째로
 `selections[<이름>] = {"boundary": <이름>}`을 씁니다(`POST /api/model3d/selection`). 어떤 이름 하나로도 고를 수 없는 면은
 선택으로 만들지 않고 그렇게 말합니다. **Use for → Fixed temperature**는 같은 줄에 **Temperature (K)** 상자(비어 있음, *e.g. 330*)를
 보이며, **Apply**는 올바른 온도를 기다리며 이유를 말하고(*Type a temperature in K to apply.* 또는 칸 자체의 이유), 서버 검사를 거친
