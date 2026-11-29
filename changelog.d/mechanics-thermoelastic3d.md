@@ -8,6 +8,7 @@
   - Supports that leave the body free to move or turn are refused in words before any solve, counted exactly: bodies that meet only along an edge or at a point can turn there. A solve whose free residual is out of balance is refused, not returned.
   - The result gives the largest displacement and its position, the largest von Mises stress per region, the reaction force per support, the heat values, and the nodal displacement and per-tetrahedron strain, stress and von Mises stress.
   - `simcase.solve_thermoelastic3d` solves on an existing mesh or its array read-back, bit for bit with `simcase.run`.
+  - A steady temperature below 0 K is refused before the elastic solve.
   - A mesh above 67,000 displacement unknowns is refused before any solve; the bound is set by a compact cube and refuses some thin meshes that would fit.
   - It takes no loads yet, and P1 tetrahedra lock in bending.
 
@@ -21,6 +22,7 @@
   - 물체가 움직이거나 돌 수 있게 두는 지지는 어느 풀이보다 먼저 말로 거절하며, 정확히 셉니다. 모서리나 한 점에서만 만나는 물체는 그곳에서 돌 수 있습니다. 자유 잔차가 맞지 않는 풀이는 결과를 돌려주지 않고 거절합니다.
   - 결과는 최대 변위와 그 위치, 영역별 최대 von Mises 응력, 지지별 반력, 열 값, 절점 변위와 사면체별 변형률·응력·von Mises 응력을 줍니다.
   - `simcase.solve_thermoelastic3d`는 기존 메시나 그 배열 읽기 결과에서 `simcase.run`과 비트까지 같게 풉니다.
+  - 0 K 아래의 정상 온도는 탄성 풀이 전에 거절합니다.
   - 변위 미지수 67,000개 넘는 메시는 어느 풀이보다 먼저 거절합니다. 경계는 꽉 찬 정육면체로 정하므로 들어갈 얇은 메시도 일부 거절합니다.
   - 아직 하중은 받지 않고, P1 사면체는 굽힘에서 잠깁니다.
 
