@@ -260,7 +260,8 @@ section 4.
 
 1. the phase is fixed by the entry of largest modulus, `v <- v conj(p)/|p|`, so
    that entry is real and positive; a real vector stays exactly real, including a
-   negative pivot;
+   negative pivot; among entries equally large within a relative `1e-12` (as on a
+   symmetric mesh) the lowest index is the pivot, so rounding does not decide it;
 2. `x` is the vector scattered back to all DOFs (zeros on the PEC ones);
 3. `et[i] = x[:n_e] / beta` are the edge line integrals of `E_t`;
    `ez[i] = x[n_e:]` with the physical `E_z = 1j * ez[i]`;

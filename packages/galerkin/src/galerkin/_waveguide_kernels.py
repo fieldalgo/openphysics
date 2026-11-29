@@ -122,6 +122,7 @@ from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # noqa: F401 (g
 from .core.backend import Backend, backend_of, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import contains_live, refuse_live
 from .core.sparse import CooMatrix
+from .core.pivots import pivot_index
 from .core.spaces import TRI_LOCAL_EDGES
 
 __all__ = ["STATIC_ROOT_TOL", "STATIC_DEFLATION_MIN_CUTOFF_DISTANCE", "assemble_mode_system", "solve_modes",
@@ -809,7 +810,7 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     ez = np.zeros((len(keep), n_n), dtype=complex)
     for i, j in enumerate(keep):
         v = vecs[:, j]
-        pivot = v[np.argmax(np.abs(v))]
+        pivot = v[pivot_index(v)]
         v = v * (pivot.conjugate() / abs(pivot))  # fix ARPACK's phase
         # A real pencil can return complex bases of a degenerate eigenspace.
         # Taking real parts column by column can collapse independent directions.
