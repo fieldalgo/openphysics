@@ -105,14 +105,45 @@ class Display3D:
                 segments.append(seg)
                 owner.append(f.index)
         void = {r.name for r in self.regions if r.void}
-        # a region is met where the plane passes through the open extent of one of its faces, or holds the
-        # face; a tangent plane (touching a face's extent at its end only) meets nothing there
-        met = {n for f in self.faces
-               if (f.axis == a and f.coord == at_pm) or f._extent[a][0] < at_pm < f._extent[a][1]
-               for n in f.minus + f.plus}
+        # a region is met where the closed plane meets it in a set of positive area (the prism route's
+        # answer): crossing its interior, holding one of its faces, or bounding it on an interface or the
+        # domain boundary; a plane tangent to a cylinder or sphere meets it in a line or a point only
+        met = {n for f in self.faces if _meets(f, a, at_pm) for n in f.minus + f.plus}
         return {"segments": np.array(segments, dtype=np.float64).reshape(-1, 2, 3),
                 "faces": np.array(owner, dtype=np.int64),
                 "regions": [r.name for r in self.regions if r.name in met and r.name not in void]}
+
+
+def _meets(f: DisplayFace, a: int, at: int) -> bool:
+    """Whether the plane ``a = at`` meets the regions beside face ``f`` in positive area, judged on ``f``: a
+    planar face on the plane; a planar face across it, or ending on it along a straight edge (its region then
+    goes on across the plane or is capped by a face on it); a cylinder piece on its closed z range (its ends
+    are cut levels or caps) or strictly within r across x or y; a sphere strictly within r. A circle's or a
+    curved surface's extreme on the plane is a tangent: a line or a point."""
+    kind = f._cut[0]
+    lo, hi = f._extent[a]
+    if kind == "sphere":
+        return lo < at < hi
+    if kind == "cylinder":
+        return lo <= at <= hi if a == 2 else lo < at < hi
+    if f.axis == a:
+        return f.coord == at
+    if lo < at < hi:
+        return True
+    if at != lo and at != hi:
+        return False
+    ua, va = (i for i in range(3) if i != f.axis)
+    k = 0 if ua == a else 1
+    if kind == "poly":
+        for lp in f._cut[3]:
+            if lp[0] == "circle":
+                continue
+            pts = [(p[ua], p[va]) for p in lp]
+            if any(p0[k] == at and p1[k] == at for p0, p1 in zip(pts, pts[1:] + pts[:1])):
+                return True
+        return False
+    circle = f._cut[5]                                  # a rectangle or an annulus has its rectangle's sides
+    return circle is None or circle[0] == "annulus"
 
 
 # ----------------------------------------------------------------------------- the rule
