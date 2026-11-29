@@ -112,6 +112,16 @@ builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그�
 
 2D와 같이 `near`가 `far`보다 커도 거부하지 않습니다.
 
+**거리보다 빠르게 커지는 크기는 거리만큼 커지는 것으로 메시합니다.** (`far` − `near`)가
+`refinement_distance`보다 크면 메셔에는 `refinement_distance` = `far` − `near`인 같은 등급을 줍니다.
+그래야 선택이 어디에 있든 메셔가 찾습니다(메셔는 크기를 팔진트리에서 표본으로 읽으므로, 그러지 않으면
+가파른 등급이 걸린 작은 선택을 놓칠 수 있음). 결과는 그런 항목마다 한 번, `build_mesh3d`와
+`estimate_mesh3d`에서 알립니다. `mesh.controls[i]`의 `I-MESH-GRADING-CAPPED`(정보)이며 문구는
+"mesh.controls[0]: the grading asks the size to go from 1 um to 40 um over 4 um, 9.75 times faster than
+the distance; it is meshed as if refinement_distance were 39 um. A refinement_distance below 39 um gives
+the same mesh"입니다. 그 거리로 쓴 문서는 비트 단위로 같은 메시를 주고 알림은 없습니다. `near` ≥ `far`인
+등급은 쓴 그대로 줍니다.
+
 **세분화 거리를 짧게 줘도 메시가 더 성기게 되지 않습니다.** 메셔는 자기 속도로, 단위 거리마다
 크기 약 0.33씩 성기게 합니다. 따라서 `refinement_distance`가 약 (`far` − `near`) / 0.33보다 짧으면
 그 거리를 준 것과 같은 밀도의 메시가 나옵니다. 200 µm 정육면체 안의 20 µm 상자에서 40 µm까지 등급을
