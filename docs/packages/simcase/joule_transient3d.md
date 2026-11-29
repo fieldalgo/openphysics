@@ -109,8 +109,9 @@ The electric additions are in `balance`, one value per interval: `electric_on` (
 and `joule_power` (W), `iteration_count`, and with exactly two names `interval_index` (the on
 intervals) with `potential_difference` (V) and `resistance` (Ω) on those intervals.
 `totals` holds `stored_heat_change`, `joule_energy` and `outward_heat` (J, summed over the
-intervals), `energy_imbalance` and `relative_energy_residual`, and the temperature extremes of the
-whole history.
+intervals: `stored_heat_change` is the sum of dt × `heat_storage_rate`, not the difference of the
+absolute stored heats, whose roundoff can exceed a small Joule energy), `energy_imbalance` and
+`relative_energy_residual`, and the temperature extremes of the whole history.
 
 `fields.npz`:
 
@@ -140,7 +141,7 @@ Pre-registered check JH7 (`tests/simcase/test_joule_transient3d.py`), measured o
 | JH7 insulated σ(T) bar | the document above without the window: 0.05 × 0.05 × 0.2 m, 2 V, σ = 10 S/m / (1 + 0.25 (T − 300 K)), k = 2 W/(m K), C = 1000 J/(m³ K), h = 0.025 m, 8, 16 and 32 intervals over 2 s, against θ + βθ²/2 = P₀t/(C·Vol) ([reference](../galerkin/temperature_dependent_heater_3d.md#independent-insulated-reference)) | largest nodal error at 32 intervals < 0.02 K; each error ratio > 1.8 | 2.96e-2, 1.51e-2, 7.59e-3 K; ratios 1.97, 1.98 |
 
 Also checked (no pre-registered threshold): the current falls as the bar heats; the energy
-residual of each JH7 run ≤ 1e-9 (measured ≤ 3.6e-14); with the window `["0 s", "1 s"]` the
+residual of each JH7 run ≤ 1e-9 (measured ≤ 9.6e-16); with the window `["0 s", "1 s"]` the
 last four of eight intervals carry no current and no Joule power and the insulated bar's stored
 heat stays constant; a bar fixed at 300 K on `z0` and convecting on `z1` balances its energy and
 its per-boundary outward rates sum to the total.
@@ -149,10 +150,9 @@ Measured only: a two-layer bar (10 S/m and an oxide layer, 0.1 m each, h = 0.025
 runs at conductivity ratios up to 1e21 (the largest measured) with the current equal to the series
 formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to it,
 the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name: with the
-ratio words from 1e6 up, and with the power-balance words below that. Where it runs, its energy residual grows as the
-Joule power shrinks against the 300 K stored heat (4.8e-13 at 1e-2 S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4
-at 1e-10 S/m, 6.4e-2 at 1e-12 S/m, and 1.0 from 1e-15 S/m, where the Joule energy is lost in the
-roundoff of the stored heat). When galerkin's balance checks do fail, the run is refused with the
+ratio words from 1e6 up, and with the power-balance words below that. Where it runs, its energy
+residual is ≤ 1.3e-15 at every oxide conductivity measured, 1e-2 to 1e-20 S/m (the Joule energy
+2e-3 to 2e-21 J against 150 J of stored heat). When galerkin's balance checks do fail, the run is refused with the
 named words of [`joule.steady3d`](joule_steady3d.md#validation); any other galerkin error is
 galerkin's own `ValueError`, naming the physics entry.
 
@@ -167,10 +167,7 @@ galerkin's own `ValueError`, naming the physics entry.
   formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to
   it, the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name:
   with the ratio words from 1e6 up, and with the power-balance words below that. Where it runs,
-  its energy residual grows as the Joule power shrinks against the stored heat: 4.8e-13 at 1e-2
-  S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4 at 1e-10 S/m, 6.4e-2 at 1e-12 S/m and 1.0 from 1e-15 S/m. Read
-  the energy balance of such a run as limited by roundoff of the stored heat; below about 1e-11
-  S/m it carries no information, and the run is not refused. The steady kind's "about 1e6" was
+  its energy residual is at roundoff (≤ 1.3e-15 from 1e-2 to 1e-20 S/m). The steady kind's "about 1e6" was
   measured on its three-layer stack and does not carry over. The datum terminal is the one
   holding the lowest-numbered fixed-potential node, not a choice of the user.
 - The limits of [`joule.steady3d`](joule_steady3d.md#limits) apply. Studio does not open the kind,

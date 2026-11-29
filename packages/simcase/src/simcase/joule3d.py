@@ -1140,11 +1140,14 @@ class TransientJoule3DRunResult:
                 "iteration_count": np.asarray(self.solution.iteration_count, dtype=int)}
 
     def totals(self) -> dict:
-        """Energies over the study (J) and the energy balance."""
+        """Energies over the study (J) and the energy balance. The stored-heat change is the sum of the
+        interval increments dt x heat_storage_rate, not stored_heat[-1] - stored_heat[0]: that difference
+        of two absolute stored heats (zero at 0 K) carries their roundoff, which can exceed a small Joule
+        energy."""
         h = self.solution.heat
         dt = np.diff(np.asarray(h.time))
         i = self.intervals()
-        stored = float(h.stored_heat[-1] - h.stored_heat[0])
+        stored = float(dt @ i["heat_storage_rate"])
         joule = float(dt @ i["joule_power"])
         outward = float(dt @ i["outward_heat_rate"])
         imbalance = joule - stored - outward

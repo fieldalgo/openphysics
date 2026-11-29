@@ -96,7 +96,8 @@ iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time ste
 전기 값은 `balance`에 구간마다 하나씩 있습니다: `electric_on`(1 또는 0), 고정 전위 이름마다 `inward_current`(A,
 모델 안쪽이 양), `inward_electric_power`와 `joule_power`(W), `iteration_count`, 그리고 이름이 정확히 둘일 때
 `interval_index`(켜진 구간)와 그 구간의 `potential_difference`(V), `resistance`(Ω). `totals`에는
-`stored_heat_change`, `joule_energy`, `outward_heat`(J, 구간에 걸친 합), `energy_imbalance`,
+`stored_heat_change`, `joule_energy`, `outward_heat`(J, 구간에 걸친 합. `stored_heat_change`는 절대 저장 열의 차가
+아니라 dt × `heat_storage_rate`의 합이며, 그 차의 반올림 오차는 작은 Joule 에너지보다 클 수 있음), `energy_imbalance`,
 `relative_energy_residual`, 그리고 전체 이력의 온도 극값이 있습니다.
 
 `fields.npz`:
@@ -125,15 +126,14 @@ iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time ste
 |---|---|---|---|
 | JH7 단열 σ(T) 막대 | 창이 없는 위 문서: 0.05 × 0.05 × 0.2 m, 2 V, σ = 10 S/m / (1 + 0.25 (T − 300 K)), k = 2 W/(m K), C = 1000 J/(m³ K), h = 0.025 m, 2 s 동안 구간 8, 16, 32개를 θ + βθ²/2 = P₀t/(C·Vol)와 비교([기준해](../galerkin/temperature_dependent_heater_3d.md#독립-단열-기준해)) | 구간 32개에서 노드 최대 오차 < 0.02 K; 오차 비마다 > 1.8 | 2.96e-2, 1.51e-2, 7.59e-3 K; 비 1.97, 1.98 |
 
-함께 검사(미리 정한 기준 없음): 막대가 데워지면서 전류가 줄어듦; JH7 실행마다 에너지 잔차 ≤ 1e-9(측정 ≤ 3.6e-14);
+함께 검사(미리 정한 기준 없음): 막대가 데워지면서 전류가 줄어듦; JH7 실행마다 에너지 잔차 ≤ 1e-9(측정 ≤ 9.6e-16);
 창 `["0 s", "1 s"]`에서 구간 여덟 개 가운데 마지막 넷은 전류도 Joule 전력도 없고 단열 막대의 저장 열이 그대로임;
 `z0`를 300 K로 고정하고 `z1`에서 대류하는 막대가 에너지 수지를 맞추고 경계별 나가는 비율의 합이 전체와 같음.
 
 측정만: 두 층 막대(10 S/m와 산화물 층, 각 0.1 m, h = 0.025 m, 구간 네 개)는 전도도 비 1e21(측정한 가장 큰 비)까지
 실행되고 전류가 직렬 공식과 1e-14로 맞습니다. 이는 산화물이 기준 단자에서 먼 끝에 있을 때이고, 산화물이 기준 단자 옆에 있으면 측정한 막대(10 S/m, 0.1 m)에서 비 약
-1e5부터 실패합니다. 이름을 밝혀 거부합니다. 1e6부터는 비 문구로, 그 아래에서는 전력 수지 문구로 거부합니다. 에너지 잔차는 Joule 전력이 300 K의 저장 열에 비해 작아질수록
-커집니다(1e-2 S/m에서 4.8e-13, 1e-5 S/m에서 1.3e-8, 1e-10 S/m에서 2.2e-4, 1e-12 S/m에서 6.4e-2, 1e-15 S/m부터
-1.0. 거기서는 Joule 에너지가 저장 열의 반올림 오차에 묻힙니다). galerkin의 수지 검사가
+1e5부터 실패합니다. 이름을 밝혀 거부합니다. 1e6부터는 비 문구로, 그 아래에서는 전력 수지 문구로 거부합니다. 실행될 때 에너지 잔차는 측정한 모든 산화물 전도도(1e-2~1e-20 S/m)에서 ≤ 1.3e-15입니다(Joule 에너지 2e-3~2e-21 J,
+저장 열 150 J). galerkin의 수지 검사가
 실패하면 [`joule.steady3d`](joule_steady3d.md#검증)의 이름 붙은 문구로 거부하고, 그 밖의 galerkin 오류는 물리 항목을
 밝힌 galerkin의 `ValueError`입니다.
 
@@ -145,10 +145,8 @@ iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time ste
 - σ(T)는 `linear_resistivity` 모델만이고, 결합은 Picard입니다(Newton 없음).
 - **도체 옆의 절연체(측정, 기준 없음):** 검증 절의 두 층 막대는 산화물이 기준 단자에서 먼 끝에 있을 때 전도도 비
   1e21까지 실행되고 전류가 직렬 공식과 1e-14로 맞습니다. 산화물이 기준 단자 옆에 있으면 측정한 막대(10 S/m, 0.1 m)에서
-  비 약 1e5부터 실패합니다. 이름을 밝혀 거부합니다. 1e6부터는 비 문구로, 그 아래에서는 전력 수지 문구로 거부합니다. 실행될 때는
-  Joule 전력이 저장 열에 비해 작아질수록 에너지 잔차가 커집니다: 1e-2 S/m에서 4.8e-13, 1e-5 S/m에서
-  1.3e-8, 1e-10 S/m에서 2.2e-4, 1e-12 S/m에서 6.4e-2, 1e-15 S/m부터 1.0. 그런 실행의 에너지 수지는 저장 열의 반올림
-  오차에 묶인 것으로 읽으십시오. 약 1e-11 S/m 아래에서는 아무 정보도 주지 않으며, 실행은 거부되지 않습니다. 정상
+  비 약 1e5부터 실패합니다. 이름을 밝혀 거부합니다. 1e6부터는 비 문구로, 그 아래에서는 전력 수지 문구로 거부합니다. 실행될 때 에너지 잔차는 반올림
+  수준입니다(1e-2~1e-20 S/m에서 ≤ 1.3e-15). 정상
   종류의 "약 1e6"은 그 세 층에서 측정한 것이며 여기에 그대로 적용되지 않습니다. 기준 단자는 번호가 가장 작은 고정
   전위 노드를 가진 단자이며 사용자가 고르지 않습니다.
 - [`joule.steady3d`](joule_steady3d.md#한계)의 한계가 적용됩니다. Studio는 이 종류를 열지 않고, `simcase export`는

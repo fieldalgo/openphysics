@@ -303,3 +303,36 @@ def test_a_history_above_the_bound_is_refused_before_any_solve(monkeypatch):
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "study.time")
     assert _named(err.value) == ("study.time: 199 intervals × 11,849 nodes = 2.36e6 interval values; "
                                  "the limit is 2e6")
+
+
+# ----------------------------------------------------------------------------- the energy residual
+
+def card2_transient():
+    """Card 2 (the copper via through a slab, builder route) as a transient, C = 1e6 J/(m^3 K): 1.2e9 J of
+    stored heat against about 950 J of Joule energy."""
+    from test_joule_steady3d import card2
+    data = card2()
+    for material in data["materials"].values():
+        material["volumetric_heat_capacity"] = "1e6 J/(m^3 K)"
+    p = data["physics"]["joule"]
+    p.update(type="joule.transient3d", initial_temperature="300 K", iteration={"temperature_tolerance": "1e-10 K"})
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 10, 20, 30]}}
+    return data
+
+
+def two_layer_rod(oxide):
+    data = flipped_rod(oxide)
+    data["geometry"]["components"]["bar"]["features"][0]["layers"].reverse()   # the oxide at the z1 end
+    return data
+
+
+@pytest.mark.parametrize("case", ["card 2, C = 1e6", "two-layer rod, 1e-20 S/m"])
+def test_the_energy_residual_is_summed_from_the_interval_increments(case):
+    """The stored-heat change is the sum of dt x heat_storage_rate. The difference of the absolute stored heats
+    gave 4.9e-11 on card 2 and 1.0 on the rod, from their roundoff (measured 2026-11-29)."""
+    data = card2_transient() if case.startswith("card") else two_layer_rod("1e-20 S/m")
+    result = run(Document.from_dict(data), verbose=False)
+    t = result.totals()
+    print(f"{case}: relative energy residual {t['relative_energy_residual']:.2e}; Joule energy "
+          f"{t['joule_energy']:.3g} J; stored heat {float(result.solution.heat.stored_heat[-1]):.3g} J")
+    assert t["relative_energy_residual"] <= 1e-9
