@@ -661,3 +661,26 @@ def test_the_size_bound_takes_a_mesh_at_its_limit(monkeypatch):
     monkeypatch.setattr(m3, "MAXIMUM_UNKNOWNS", 3 * int(built.num_nodes))
     assert np.isfinite(run(Document.from_dict(copy.deepcopy(data)), verbose=False).displacement).all()
 
+
+
+# ----------------------------------------------------------------------------- a temperature below 0 K
+
+def test_a_steady_temperature_below_zero_kelvin_is_refused_before_the_elastic_solve(monkeypatch):
+    calls = []
+    for module, name in ((galerkin.thermal3d, "solve_steady_heat_3d"),
+                         (galerkin.thermoelasticity3d, "solve_thermoelasticity_3d")):
+        real = getattr(module, name)
+
+        def counted(*args, _real=real, _name=name, **kwargs):
+            calls.append(_name)
+            return _real(*args, **kwargs)
+        monkeypatch.setattr(module, name, counted)
+    data = card1()
+    data["physics"]["stress"].pop("convection")
+    data["physics"]["stress"]["inward_heat_flux"] = {"z1": "-1e11 W/m^2"}
+    code, path, words = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    print(f"below 0 K: {code} {path} {words} {calls}")
+    assert (code, path) == ("E-DOMAIN", "physics.stress")
+    assert words.startswith("physics.stress: the steady temperature falls to ") and words.endswith(
+        " K, below 0 K; check the heat flux, sources and convection")
+    assert calls == ["solve_steady_heat_3d"]
