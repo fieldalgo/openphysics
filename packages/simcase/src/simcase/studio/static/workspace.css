@@ -552,6 +552,9 @@ dialog::backdrop{background:#162a4b66}
 .m3-field input{max-width:100%}
 .m3-field input.invalid{border-color:#a33a2c;background:#fdeeec}
 .m3-si{color:#5b6575}
+.m3-input-unit{display:flex;align-items:center;gap:6px}
+.m3-input-unit input{flex:1 1 auto;min-width:0}
+.m3-unit{color:#5b6575;white-space:nowrap}
 .m3-actions,.m3-add{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .m3-add small{flex-basis:100%}
 .m3-coverage{color:#8a5a00}
