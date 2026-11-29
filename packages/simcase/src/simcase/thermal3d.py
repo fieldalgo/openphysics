@@ -591,7 +591,8 @@ def build(doc):
         return extrude_mesh(doc), "extrude", None
     from .geometry_engine3d import build_mesh3d
     built = build_mesh3d(doc.data)
-    return built.mesh, ("builder" if _builder_route(doc.component) else "meshloom"), built
+    from .mesh3d_estimate import route_of
+    return built.mesh, route_of(doc.component), built
 
 
 def _builder_route(comp) -> bool:

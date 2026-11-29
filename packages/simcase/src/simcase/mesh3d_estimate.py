@@ -89,6 +89,33 @@ class Mesh3DEstimate:
     count: str = "estimate"
 
 
+def route_of(comp) -> str:
+    """The route that meshes a parsed ``3d`` component: "extrude" for a lone ``layers`` feature (meshine's
+    extruder), "builder" for cylinders and spheres in a meshloom builder shape, "meshloom" otherwise (boxes,
+    layers and extrudes through ``geometry_engine3d``, general cylinders and spheres through
+    ``geometry_curved3d``). The one rule ``mesh3d_route``, ``estimate_mesh3d`` and the 3D kinds use."""
+    from . import geometry_builders3d as builders
+    from . import thermal3d
+    if thermal3d.is_extrude_route(comp):
+        return "extrude"
+    if builders.has_curved(comp) and builders.builder_shape(comp) is not None:
+        return "builder"
+    return "meshloom"
+
+
+def mesh3d_route(document, component: str | None = None) -> str:
+    """``"meshloom"``, ``"builder"`` or ``"extrude"``: which route meshes the document's ``3d`` component
+    (``component`` as ``build_mesh3d`` picks it), from the parsed geometry alone, with no estimate and no
+    meshing, so it answers when the estimate is refused. A document the parser refuses raises its
+    ``GeometryError`` unchanged; a component that is not ``3d`` is refused as ``build_mesh3d`` refuses it."""
+    from .geometry_document import GeometryError, _pick, parse
+    comp = _pick(parse(getattr(document, "data", document)), component)
+    if comp.dimension != "3d":
+        raise GeometryError(f"component {comp.name!r}: the 3D engine takes 3d components; 2d and axisymmetric "
+                            "ones go through simcase.geometry_engine")
+    return route_of(comp)
+
+
 def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
     """The estimate of ``build_mesh3d(document, component)`` without meshing (experimental).
 
@@ -111,11 +138,8 @@ def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
         return _extrude_estimate(data, model, comp)
     _, comp, handoff, info = _engine._prepare(document, component)
     estimate = float(handoff.estimate)
-    from . import geometry_builders3d as builders
     return Mesh3DEstimate(comp.name, round(estimate), int(handoff.max_points),
-                          mesh_seconds(estimate), (info,),
-                          "builder" if builders.has_curved(comp) and builders.builder_shape(comp) is not None
-                          else "meshloom", "estimate")
+                          mesh_seconds(estimate), (info,), route_of(comp), "estimate")
 
 
 def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
