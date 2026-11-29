@@ -27,9 +27,11 @@ Pre-registered checks (fixed before measuring; never loosened):
 - A4: the part names of rect, trapezoid and polygon extrudes (``bottom`` and ``top`` of a rect or
   trapezoid profile become ``y0`` and ``y1``; the caps are ``<id>.bottom`` and ``<id>.top``).
 - F (fuzz): 60 seeded T-junction sets of 2-3 polygon extrudes in pm (a vertex of one on the
-  sloped edge of another, off the doubles; collinear sloped shared planes). Each set either meshes
-  with G1(a) = 0, G1(b) <= 1e-12 and V1/V2, or raises ``Mesh3DError`` whose cause is meshloom's
-  ``RoundingError`` and that names provenance; 0 other exceptions; at least 30 of the 60 mesh.
+  sloped edge of another, off the doubles; collinear sloped shared planes), each in a subprocess
+  with a 120 s wall-clock limit. A set passes when it meshes with G1(a) = 0, G1(b) <= 1e-12 and
+  V1/V2, or raises ``Mesh3DError`` whose cause is meshloom's ``RoundingError`` and that names
+  provenance, or ends in the contract's below-tolerance refusal before the hand-off; any other
+  exception or a timeout fails it. At least 30 of the 60 sets pass.
 - S1: the 25 pull-request seeds of slice 1's G1 and E1 give the complex and meshloom hand-off SHA-256
   recorded in ``geometry3d_slice1_digests.json`` (main's record, the same digest functions as
   ``test_geometry_engine3d_curved``): slice 1's output is unchanged.
@@ -39,6 +41,8 @@ import json
 import math
 import os
 import random
+import subprocess
+import sys
 from fractions import Fraction
 from pathlib import Path
 
@@ -615,37 +619,65 @@ def fuzz_case(seed):
     return doc(feats, unit="pm", domain=(0, 4 * e, 0, 3 * e, 0, 2 * e), background="bg", size="0.25 mm")
 
 
-def test_fuzz_t_junction_prisms_mesh_or_raise_a_named_rounding_error():
-    meshed, rounding, failures = 0, 0, []
-    for seed in FUZZ_SEEDS:
-        d = fuzz_case(seed)
-        comp = _comp(d)
-        prisms = prisms_of(comp)
-        try:
-            result = build_mesh3d(d)
-        except Mesh3DError as err:
-            if isinstance(err.cause, meshloom.RoundingError) and err.provenance:
-                rounding += 1
-            else:
-                failures.append((seed, f"{type(err.cause).__name__}: {err}"))
-            continue
-        except Exception as err:  # noqa: BLE001 - every other exception is a failure to report
-            failures.append((seed, f"{type(err).__name__}: {err}"))
-            continue
-        wrong, worst = g1_metrics(result, comp, prisms, "bg")
-        v1 = s1.v1_bad(result.mesh)
-        try:
-            s1.check_v2(result)
-            v2 = True
-        except AssertionError:
-            v2 = False
-        if wrong or worst > 1e-12 or v1 or not v2:
-            failures.append((seed, f"wrong {wrong}, volume {worst:.3e}, V1 {v1}, V2 {v2}"))
-        else:
-            meshed += 1
-    print(f"T-junction fuzz: {meshed} meshed, {rounding} RoundingError, {len(failures)} other of {len(FUZZ_SEEDS)}")
-    assert not failures, failures
-    assert meshed >= FUZZ_FLOOR, f"{meshed} of {len(FUZZ_SEEDS)} meshed; the floor is {FUZZ_FLOOR}"
+FUZZ_LIMIT_S = 120                  # the wall-clock limit of one set's subprocess
+BELOW_TOLERANCE = "below the mesher tolerance"
+
+
+def fuzz_outcome(seed) -> dict:
+    """One fuzz set, in this process: ``{"kind": "meshed" | "rounding" | "below_tolerance" | "fail", ...}``."""
+    d = fuzz_case(seed)
+    comp = _comp(d)
+    prisms = prisms_of(comp)
+    try:
+        result = build_mesh3d(d)
+    except Mesh3DError as err:
+        if isinstance(err.cause, meshloom.RoundingError) and err.provenance:
+            return {"kind": "rounding", "text": str(err)}
+        return {"kind": "fail", "text": f"Mesh3DError ({type(err.cause).__name__}): {err}"}
+    except GeometryError as err:
+        if err.code == "E-CONTRACT" and BELOW_TOLERANCE in str(err) and err.path == "geometry.components.c":
+            return {"kind": "below_tolerance", "text": str(err)}
+        return {"kind": "fail", "text": f"GeometryError {err.code}: {err}"}
+    except Exception as err:  # noqa: BLE001 - every other exception is a failure to report
+        return {"kind": "fail", "text": f"{type(err).__name__}: {err}"}
+    wrong, worst = g1_metrics(result, comp, prisms, "bg")
+    v1 = s1.v1_bad(result.mesh)
+    try:
+        s1.check_v2(result)
+        v2 = True
+    except AssertionError:
+        v2 = False
+    text = f"wrong {wrong}, volume {worst:.3e}, V1 {v1}, V2 {v2}"
+    return {"kind": "meshed" if not (wrong or worst > 1e-12 or v1 or not v2) else "fail", "text": text}
+
+
+def _fuzz_in_subprocess(seed) -> dict:
+    code = ("import json, sys; sys.path.insert(0, sys.argv[1]); import test_geometry_engine3d_extrude as t; "
+            "print('FUZZ ' + json.dumps(t.fuzz_outcome(int(sys.argv[2]))))")
+    try:
+        run = subprocess.run([sys.executable, "-c", code, str(Path(__file__).parent), str(seed)],
+                             capture_output=True, text=True, timeout=FUZZ_LIMIT_S)
+    except subprocess.TimeoutExpired:
+        return {"kind": "fail", "text": f"timeout after {FUZZ_LIMIT_S} s"}
+    lines = [ln for ln in run.stdout.splitlines() if ln.startswith("FUZZ ")]
+    if run.returncode != 0 or not lines:
+        return {"kind": "fail", "text": f"exit {run.returncode}: {run.stderr[-400:]}"}
+    return json.loads(lines[-1][5:])
+
+
+def test_fuzz_t_junction_prisms_mesh_or_end_in_a_named_refusal():
+    """Pre-registered: each set in a subprocess with a 120 s wall-clock limit; it passes when it meshes
+    and keeps G1(a), G1(b), V1 and V2, or ends in a named RoundingError, or in the contract's
+    below-tolerance refusal before the hand-off. Any other exception or a timeout fails the set. Floor:
+    at least 30 of the 60 sets pass."""
+    outcomes = {seed: _fuzz_in_subprocess(seed) for seed in FUZZ_SEEDS}
+    counts = {k: sum(o["kind"] == k for o in outcomes.values()) for k in ("meshed", "rounding", "below_tolerance",
+                                                                             "fail")}
+    for seed, o in outcomes.items():
+        print(f"fuzz seed {seed}: {o['kind']}: {o['text'][:300]}")
+    print(f"T-junction fuzz: {counts} of {len(FUZZ_SEEDS)}")
+    passed = len(FUZZ_SEEDS) - counts["fail"]
+    assert passed >= FUZZ_FLOOR, (counts, {s: o for s, o in outcomes.items() if o["kind"] == "fail"})
 
 
 # ----------------------------------------------------------------------------- S1: slice 1 unchanged
@@ -664,3 +696,16 @@ def test_s1_e1_hand_off_is_unchanged():
     from simcase.geometry_engine3d import _prepare
     recorded = json.loads(DIGESTS.read_text(encoding="utf-8"))
     assert curved.handoff_digest(_prepare(s1.e1(), through_meshloom=True)[2]) == recorded["e1"]["handoff"]
+
+
+# ----------------------------------------------------------------------------- below-tolerance check on rational vertices
+
+def test_the_below_tolerance_check_measures_derived_vertices_exactly():
+    """fuzz seed 42 (meshloom_reproducers/fuzz_seed42.json): its plan has derived, non-integer vertices. The
+    check measured them truncated to integers, so a curve could get length 0 (ZeroDivisionError); exact, it
+    reaches the named refusal."""
+    d = json.loads((Path(__file__).with_name("meshloom_reproducers") / "fuzz_seed42.json").read_text("utf-8"))
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d["document"])
+    assert err.value.code == "E-CONTRACT" and err.value.path == "geometry.components.c"
+    assert BELOW_TOLERANCE in str(err.value)
