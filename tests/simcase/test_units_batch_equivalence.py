@@ -854,7 +854,16 @@ if (HARNESS / "compare.py").is_file():
     # -- phase 3: the galerkin step (README "Phase 3") ------------------------------------------
 
     #: P3-1's corpus: the examples and the fixtures/v03 documents, read by both sides
-    PHASE3_CORPUS_SIZE = 87
+    PHASE3_CORPUS_SIZE = 90
+
+    def test_the_phase3_corpus_size_matches_its_documents():
+        """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
+        dispatch): an example or fixture added without updating PHASE3_CORPUS_SIZE fails here, at
+        pull request time."""
+        assert len(_phase3_documents()) == PHASE3_CORPUS_SIZE, (
+            f"{len(_phase3_documents())} documents in examples/simcase and fixtures/v03, "
+            f"PHASE3_CORPUS_SIZE = {PHASE3_CORPUS_SIZE}: update the constant and run P3-1 "
+            "(workflow_dispatch of validate.yml, job units-batch-equivalence)")
 
     def test_the_batch_phase_is_known():
         assert PHASE in ("2", "3"), f"OPENPHYSICS_BATCH_PHASE={PHASE!r}: expected 2 or 3"
@@ -1198,7 +1207,7 @@ if (HARNESS / "compare.py").is_file():
                                "(the merge base with main) and OPENPHYSICS_BATCH_PHASE=3; see "
                                "tools/units_batch/README.md")
     def test_units_batch_phase3_identity(tmp_path):
-        """P3-1: the 87 documents, the same bytes on both sides, give bit-identical saved arrays,
+        """P3-1: the 90 documents, the same bytes on both sides, give bit-identical saved arrays,
         summary leaves, VTU arrays and messages on the baseline and on this code, and every
         recorded call compares equal by parameter name under phase3_rules.json."""
         baseline = _git("rev-parse", "--verify", os.environ["OPENPHYSICS_BATCH_BASELINE"] + "^{commit}")
