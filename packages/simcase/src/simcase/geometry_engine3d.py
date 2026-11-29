@@ -51,6 +51,11 @@ TETRAHEDRA_PER_VOLUME = 6.3
 #: the estimate's element size near thin features: s = min(h, LFS_SIZE_FACTOR * lfs), lfs the
 #: distance to the second-nearest meshed face along a grid line (calibrated; see ``_thin_excess``)
 LFS_SIZE_FACTOR = 1.2
+#: the estimate's transition terms on the coarse side of a face between regions of different size:
+#: a * sum A_F (1/h_f^2 - 1/h_c^2) + b * sum L_e (1/h_f - 1/h_c) (``_transition_excess``). Fitted once on
+#: their own calibration set and frozen (studies/mesh3d_estimate_transition_calibration.py, 2026-11-29)
+TRANSITION_FACE = 1.54
+TRANSITION_EDGE = 6.7
 #: faces closer than this fraction of the domain diagonal count as one in ``_thin_excess``: such a
 #: sliver (above the mesher tolerance 3e-8) is where meshloom may not return, and no count applies
 LFS_FLOOR = 1e-6
@@ -1046,9 +1051,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     return {"size": size, "element_count_limit": limit, "controls": controls}
 
 
-def _sizes(cx: Complex3D, comp: Component, opts: dict):
-    """meshloom's ``h`` (metres: one number, or one per region) and the estimate
-    T = 6.3 (sum(V_r / h_r^3) + ``_thin_excess``): 6.3 integral(dV / s^3), s = min(h, 1.2 lfs)."""
+def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict]:
+    """``({region: h pm}, {region: volume pm^3})`` of the meshed regions: a region takes the smallest
+    size of its cells (a feature's or the background's ``element_size``, ``mesh.controls``, else
+    ``mesh.element_size``)."""
     size_of = {}
     for c in cx.cells:
         size_of[c.index] = c.mesh_size if c.mesh_size is not None else opts["size"]
@@ -1070,12 +1076,66 @@ def _sizes(cx: Complex3D, comp: Component, opts: dict):
                                 "mesh.element_size", path="mesh.element_size", code="E-KEY-MISSING")
         region_h[c.region] = min(region_h.get(c.region, h), h)
         volume[c.region] = volume.get(c.region, 0) + c.volume
+    return region_h, volume
+
+
+def _sizes(cx: Complex3D, comp: Component, opts: dict):
+    """meshloom's ``h`` (metres: one number, or one per region) and the estimate
+    T = 6.3 (sum(V_r / h_r^3) + ``_thin_excess`` + the transition terms): 6.3 integral(dV / s^3),
+    s = min(h, 1.2 lfs), plus the graded layer beside a finer region (``transition_measures``)."""
+    region_h, volume = region_sizes(cx, comp, opts)
     estimate = TETRAHEDRA_PER_VOLUME * (sum(float(Fraction(volume[r], region_h[r] ** 3)) for r in volume)
                                         + _thin_excess(cx, region_h))
+    faces, edges = transition_measures(cx, region_h)
+    if faces or edges:                  # one size everywhere: no term, the estimate is unchanged
+        estimate += TETRAHEDRA_PER_VOLUME * (TRANSITION_FACE * faces + TRANSITION_EDGE * edges)
     hs = {r: _metres(h) for r, h in region_h.items()}
     if len(set(hs.values())) == 1:
         return next(iter(hs.values())), estimate
     return hs, estimate
+
+
+def transition_measures(cx: Complex3D, region_h: dict) -> tuple[float, float]:
+    """The two sums of the estimate's transition terms, ``(sum_F A_F (1/h_f^2 - 1/h_c^2),
+    sum_e L_e (1/h_f - 1/h_c,e))``, dimensionless (pm over pm).
+
+    meshloom triangulates a face shared by a fine region (h_f) and a coarser one (h_c) at the fine size
+    and grades the coarse side back up from it; ``sum V_r / h_r^3`` does not count that layer. F runs
+    over the meshed faces between two meshed regions of different size, h_f the smaller. e runs over
+    the edges where two non-coplanar such faces of the same fine region meet (their common length), and
+    h_c,e is the smaller of their two coarse sizes. A face on the domain boundary or against void never
+    counts, so with one size everywhere both sums are 0."""
+    faces = Fraction(0)
+    runs: dict = {}                          # (fine region, line) -> [(face axis, h_c, lo, hi)]
+    for f in cx.faces:
+        if f.exterior or not f.minus or not f.plus:
+            continue
+        a = cx.cells[next(iter(f.minus))]
+        b = cx.cells[next(iter(f.plus))]
+        if a.void or b.void:
+            continue
+        ha, hb = region_h[a.region], region_h[b.region]
+        if ha == hb:
+            continue
+        fine, h_f, h_c = (a.region, ha, hb) if ha < hb else (b.region, hb, ha)
+        faces += Fraction(f.area) * (Fraction(1, h_f ** 2) - Fraction(1, h_c ** 2))
+        for loop in f.loops:
+            for p, q in zip(loop, loop[1:] + loop[:1]):
+                d = next(i for i in range(3) if p[i] != q[i])
+                line = (d,) + tuple(p[i] for i in range(3) if i != d)
+                lo, hi = sorted((p[d], q[d]))
+                runs.setdefault((fine, line), []).append((f.axis, h_c, lo, hi))
+    edges = Fraction(0)
+    for (fine, _line), segments in runs.items():
+        h_f = region_h[fine]
+        for i, (ax1, hc1, lo1, hi1) in enumerate(segments):
+            for ax2, hc2, lo2, hi2 in segments[i + 1:]:
+                if ax1 == ax2:
+                    continue
+                overlap = min(hi1, hi2) - max(lo1, lo2)
+                if overlap > 0:
+                    edges += overlap * (Fraction(1, h_f) - Fraction(1, min(hc1, hc2)))
+    return float(faces), float(edges)
 
 
 def _thin_excess(cx: Complex3D, region_h: dict) -> float:
