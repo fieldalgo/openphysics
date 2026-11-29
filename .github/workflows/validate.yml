@@ -469,10 +469,11 @@ jobs:
           PY
 
   geometry3d-full:
-    # Stage 5 checks G1 and G1-P of the geometry document in full (docs/packages/simcase/geometry_engine3d.md):
-    # all 200 seeded box sets and all 200 seeded prism sets (boxes, slab layers, rect, trapezoid and polygon
-    # extrudes) against their brute-force oracles, with the rest of tests/simcase/test_geometry_engine3d.py and
-    # tests/simcase/test_geometry_engine3d_extrude.py, and slice 3's main-only volume convergence checks G8
+    # Stage 5 checks G1, G1-P and G1-L of the geometry document in full (docs/packages/simcase/geometry_engine3d.md):
+    # all 200 seeded box sets, all 200 seeded prism sets (boxes, slab layers, rect, trapezoid and polygon
+    # extrudes) and all 200 seeded footprint-layer sets (slice 5b) against their brute-force oracles, with the
+    # rest of tests/simcase/test_geometry_engine3d.py, tests/simcase/test_geometry_engine3d_extrude.py and
+    # tests/simcase/test_geometry_engine3d_footprint.py, and slice 3's main-only volume convergence checks G8
     # (C4's cylinder) and G9 (C1's sphere) with the rest of tests/simcase/test_geometry_engine3d_curved.py,
     # and slice 4b's P2 (E2, a via through a slab) and P3 (E3, spherical shells) at h 0.05 with the rest
     # of tests/simcase/test_thermal_steady3d_builders.py. The source test parts run these files on every pull
@@ -520,12 +521,14 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py \
-            tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/test_thermal_steady3d_builders.py \
-            tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+            tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/test_geometry_engine3d_footprint.py \
+            tests/simcase/test_thermal_steady3d_builders.py tests/simcase/geometry3d_slice1_digests.json \
+            tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"
           cd "$RUNNER_TEMP/g3d"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
           python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d.py test_geometry_engine3d_curved.py \
-            test_geometry_engine3d_extrude.py test_thermal_steady3d_builders.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d.xml"
+            test_geometry_engine3d_extrude.py test_geometry_engine3d_footprint.py test_thermal_steady3d_builders.py \
+            --junitxml="$RUNNER_TEMP/g3d-out/geometry3d.xml"
           python - "$RUNNER_TEMP/g3d-out/geometry3d.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
@@ -541,7 +544,10 @@ jobs:
           assert len(p23) == 3, p23
           g1p = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1p_g2_g3_later_wins_prisms")]
           assert len(g1p) == 200, len(g1p)
-          print(suite.get("tests"), "tests,", len(g1), "G1 sets,", len(g1p), "G1-P sets, G8, G9, P2 and P3")
+          g1l = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1l_g2_g3_footprint_layers")]
+          assert len(g1l) == 200, len(g1l)
+          print(suite.get("tests"), "tests,", len(g1), "G1 sets,", len(g1p), "G1-P sets,", len(g1l),
+                "G1-L sets, G8, G9, P2 and P3")
           PY
       # P4 and P5 (slice 4a): the empty and slab-loaded cavity convergence studies, from a copy
       # outside the checkout for the same reason; their measurements are JUnit properties.
