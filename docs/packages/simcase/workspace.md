@@ -685,7 +685,21 @@ Export › Model with runs (session file)…** writes the 3D model alone as a se
 optional `view` object, an optional `runs` list (up to 10 records of format
 `thermal-steady3d-run-v1`, oldest first; a file without runs has no `runs` key and is written byte for
 byte as before) and the 16 MiB session limit. The project file's entry is that session, so the project
-keeps the runs too; project version 2 is unchanged. The Save name dialog's line, the save notice and the
+keeps the runs too; project version 2 is unchanged. Over 16 MiB (ten runs of card 1 at 6.4 µm are 17.7 MB: a run
+is 1.77 MB with its surface map and 2.5 KB without it) Save and the session export ask first, in the
+dialog the other models use: *Session is 18 MB; the limit is 16 MiB. Keep the maps of the run shown and
+of the newest runs that fit? The other runs keep their temperatures, heat rates and mesh counts, but not
+their surface maps; Recompute brings a map back.*, with **Cancel** and **Keep the maps that fit** (in a
+project save the question starts with the model's title). Keep keeps maps while the session fits: the
+run shown in Results first, then the others newest first, and from the first map that does not fit on,
+every later run in that order is written without its map, even one whose smaller map would have fitted.
+Those runs are written in the values-only form of `thermal-steady3d-run-v1` (`"maps":"not kept"` and
+the counts of the map; values, document and mesh unchanged), so no format changes. The notice says which
+runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without maps.*, or for the session
+file *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*); the tab keeps its
+maps. Under the limit nothing is asked and the file is byte for byte as before. Opened again, such a run
+says *Recompute this run to show its surface map.*, and Compare with it says *Recompute to compare the
+surface.* The Save name dialog's line, the save notice and the
 open notice name the 3D model's runs as the file holds them (*The file will hold Optical waveguide (3
 runs) and Via in a layer stack (3D heat) (1 run).*). Runs no file holds yet are asked about before they
 can be lost: File › Open of another project file, and of a 3D session file (which replaces the 3D model

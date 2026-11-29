@@ -942,6 +942,8 @@ export function createModel3dView(ctx){
   document:()=>doc,
   /** V2: the kept run records (for Replace's Undo). */
   records:()=>heat.records.slice(),
+  /** S16: the index of the run shown in Results (Save keeps its map first), or null. */
+  shownRun:()=>heat.shown,
   state:()=>({check,refused,selection,face,mesh:{job:mesh.job,status:mesh.status?.status||null,view:!!mesh.view,pane:mesh.pane},
    heat:{runs:heat.records.length,live:heat.live.slice(),running:heat.run?.id||null,status:heat.status?.status||null,shown:heat.shown,failure:heat.failure?.message||null}}),
  };
