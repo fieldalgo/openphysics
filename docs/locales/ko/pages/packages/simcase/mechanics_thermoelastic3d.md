@@ -130,12 +130,23 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 부분들은 그 절점의 변위를 함께 쓰지만 그 모서리나 점을 축으로 돌 수 있으므로, 운동을 함께 셉니다. 부분마다
 여섯, 공유 절점마다 묶고, 계수가 부분 수의 여섯 배일 때 잡힙니다. 운동을 하나라도 풀어 두는 지지는
 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다.
-- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces, normal to x, y and
+  z."
 - 부분들이 모서리나 한 점에서만 만날 때: "Supports leave c free to move or turn: parts of it meet only along an
   edge or at a point; join them by a face, or support each part."
 
-이름은 구성 요소의 이름입니다. 고정면 하나, 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는
-사면체 130,000개에서 0.2초쯤 걸립니다.
+이름은 구성 요소의 이름입니다. 메시에 따로 떨어진 몸체가 여럿이면(공유 절점이 잇지 않으면), 풀린 몸체를 그
+영역 이름으로, extrude 경로에서는 층 이름으로 부릅니다: "Supports leave membrane, a separate body of c, free to
+move or turn; fix one of its faces, or add rollers on three of its faces, normal to x, y and z." 고정면 하나,
+또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는 사면체 130,000개에서 0.2초쯤 걸립니다.
+
+**몸체마다의 온도.** 강체 운동 규칙 뒤, 어느 풀이보다 먼저, 따로 떨어진 몸체마다 온도가 정해져야 합니다.
+`prescribed_temperature`의 절점이나, 계수가 양수인 `convection`의 면이 있어야 합니다. 둘 다 없는 몸체는 위와
+같이 이름을 붙여 `physics.<name>.prescribed_temperature`에서 `E-CONTRACT`로 거절합니다:
+"physics.s.prescribed_temperature: membrane is a separate body with no fixed temperature and no convection, so
+its temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it by a face
+to a body that has one." 그런 몸체가 여럿이면 한 메시지에 함께 부릅니다. 검사는
+`simcase.thermal3d.unanchored_bodies`이며, 지금은 이 종류만 부릅니다.
 
 **풀이 뒤에는** 변위와 응력이 유한해야 하고, 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기
 (사면체들 가운데 가장 큰 3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의
