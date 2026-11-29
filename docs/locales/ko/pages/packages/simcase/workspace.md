@@ -521,7 +521,17 @@ file)…**는 3D 모델만 세션 파일로 씁니다(결정 F2):
 `{"format":"openphysics-studio-session","version":1,"application":"model3d","document":{…}}`, 선택적 `view` 객체, 선택적
 `runs` 목록(`thermal-steady3d-run-v1` 형식의 기록 최대 10개, 오래된 것부터; 실행이 없는 파일에는 `runs` 키가 없고 전과
 바이트까지 같게 씀)과 세션 한도 16 MiB. 프로젝트 파일의 항목이 그 세션이므로 프로젝트도 실행을 담으며, 프로젝트 버전 2는
-바뀌지 않습니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
+바뀌지 않습니다. 16 MiB를 넘으면(카드 1을 6.4 µm로 돌린 실행 열 개는 17.7 MB이고, 실행 하나는 표면 맵과 함께
+1.77 MB, 맵 없이 2.5 KB입니다) Save와 세션 내보내기는 다른 모델이 쓰는 대화 상자에서 먼저 묻습니다: *Session is 18 MB; the
+limit is 16 MiB. Keep the maps of the run shown and of the newest runs that fit? The other runs keep their temperatures, heat rates
+and mesh counts, but not their surface maps; Recompute brings a map back.*, 단추는 **Cancel**과 **Keep the maps that fit**입니다
+(프로젝트 저장에서는 질문이 모델 제목으로 시작합니다). Keep은 세션이 들어가는 동안 맵을 남깁니다. Results에 보이는 실행을
+먼저, 그다음 나머지를 최신순으로 남기며, 들어가지 않는 첫 맵부터는 그 순서의 이후 실행을 모두 맵 없이 씁니다. 더 작은 맵이라
+들어갈 수 있었던 실행도 마찬가지입니다. 이 실행들은 `thermal-steady3d-run-v1`의 값만 형식(`"maps":"not kept"`와 맵의 개수,
+값·문서·메시는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
+values only for Run 1, without maps.*, 세션 파일은 *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*),
+탭은 맵을 그대로 가집니다. 한도 안에서는 묻지 않고 파일도 전과 바이트까지 같습니다. 다시 열면 그런 실행은 *Recompute this run to
+show its surface map.*이라고 알리고, 그 실행과의 Compare는 *Recompute to compare the surface.*라고 합니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
 Optical waveguide (3 runs) and Via in a layer stack (3D heat) (1 run).*). 어떤 파일에도 없는 실행은 잃기 전에 묻습니다: 다른 프로젝트
 파일이나 3D 세션 파일(3D 모델만 바꾸므로 그 모델만 밝힘)의 File › Open은 먼저 *Via in a layer stack (3D heat) (1 run) has a run in no
 file. Save project first to keep it.*라고 묻고 **Save project, then open**, **Open without saving**, **Cancel**을 둡니다. File › Open은 둘 다 읽습니다. `application`이 `"model3d"`인
