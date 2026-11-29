@@ -34,16 +34,37 @@ def test_relaxation_into_subnormal_flows_runs_to_the_end():
     np.testing.assert_allclose(result.temperature[-1], 300.0, rtol=0, atol=1e-12)   # it relaxed
     stored = result.stored_heat - result.stored_heat[-1]
     assert np.all(np.diff(stored[1:]) <= 1e-12 * stored[1])          # after the pulse it only cools
-    # The per-interval ledger, generation + reaction - outward - storage, closes to within the
-    # free residual (which the solve bounds at 1e-10 of its scale) and the rounding of the sums.
-    free = np.ones(mesh.num_nodes, dtype=bool)
-    free[list(fixed)] = False
-    rates = (result.generated_heat_rate, result.reaction_heat_rate, -result.outward_prescribed_heat_rate,
-             -result.outward_convective_heat_rate, -result.heat_storage_rate)
-    imbalance = np.abs(sum(r.sum(axis=1) for r in rates))
-    throughput = sum(np.abs(r).sum(axis=1) for r in rates)
-    free_residual = np.abs(result.residual_heat_rate[:, free]).sum(axis=1)
-    assert np.all(imbalance <= free_residual + 64 * np.finfo(float).eps * throughput + 1e-10 * TINY)
+
+
+def consistent_mass(mesh, rho_c):
+    """The P1 consistent mass, assembled here: rho c V / 20 (1 + delta_ij) on each tetrahedron."""
+    mass = np.zeros((mesh.num_nodes, mesh.num_nodes))
+    local = (np.ones((4, 4)) + np.eye(4)) / 20
+    for tet, volume in zip(mesh.tets, mesh.volumes()):
+        mass[np.ix_(tet, tet)] += rho_c * volume * local
+    return mass
+
+
+def test_the_reported_storage_follows_the_temperatures_into_the_subnormal_range():
+    """The same relaxation about 0 K, so that the reported temperatures keep the subnormal increments
+    (about 300 K they round away). On every interval the reported storage rate equals M (T1 - T0) / dt
+    with M assembled here, within 1e-9 of the interval's largest storage and 8 subnormal ulps: a wrong
+    time step or a wrong reported storage in the subnormal tail (interval 92 still stores 8e-321 W)
+    shows up."""
+    side, rho_c = 1e-4, 1.63e6
+    mesh = box_mesh(side, side, side, 3, 3, 3)
+    times = np.concatenate([[0.0, 1e-3], np.geomspace(1e-2, 1e5, 150)])
+    fixed = {int(n): 0.0 for n in mesh.boundary["z0"]}
+    result = solve_transient_heat_3d(
+        mesh, thermal_conductivity=130.0, volumetric_heat_capacity=rho_c, time=times,
+        initial_temperature=np.zeros(mesh.num_nodes), prescribed_temperature=fixed,
+        heat_source_density=lambda t: 1e12 if t < 1e-3 else 0.0)
+    temperature, dt = result.temperature, np.diff(times)
+    expected = (consistent_mass(mesh, rho_c) @ (temperature[1:] - temperature[:-1]).T).T / dt[:, None]
+    assert np.abs(expected[92]).max() > 0, "the check reaches into the subnormal tail"
+    for i in range(len(dt)):
+        allowed = 1e-9 * np.abs(expected[i]).max() + 8 * 5e-324
+        assert np.abs(result.heat_storage_rate[i] - expected[i]).max() <= allowed, i
 
 
 @pytest.mark.parametrize(("residual", "scale", "failed"), [
@@ -55,6 +76,13 @@ def test_relaxation_into_subnormal_flows_runs_to_the_end():
     (1e-320, 0.0, False),
     (0.0, np.inf, True),         # a nonfinite scale still fails
     (0.0, np.nan, True),
+    (np.nan, 1.0, True),         # and so does a nonfinite residual (the solve raises before, too)
 ])
 def test_free_residual_floor_is_not_a_blanket_pass(residual, scale, failed):
     assert free_residual_failed(np.array([residual, -residual / 2]), scale) is failed
+
+
+def test_the_largest_residual_counts_whatever_its_sign():
+    assert free_residual_failed(np.array([-1e-9, 1e-12]), 1.0) is True
+    assert free_residual_failed(np.array([1e-12, -1e-9]), 1.0) is True
+    assert free_residual_failed(np.array([-1e-11, 1e-12]), 1.0) is False

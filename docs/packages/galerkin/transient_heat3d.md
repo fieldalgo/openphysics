@@ -33,7 +33,10 @@ Each interval checks that its free residual is at most 1e-10 of the interval's
 nodal heat-rate scale. That scale has the floor of the smallest normal double, as
 the steady 3D solve's has, so a long relaxation whose flows decay toward zero
 (a pulse followed by a geometric time grid to 1e5 s) is not stopped by subnormal
-rounding: the threshold never falls below about 2.2e-318 W.
+rounding: the threshold never falls below about 2.2e-318 W. The floor is an absolute
+power, so it covers models whose stiffness entries stay below roughly 1e5 W/K; a much
+stiffer or larger model (a 10 km block of k = 400 W/(m K) on a coarse mesh) can still stop
+the same way late in a relaxation. A residual below the floor passes whatever the scale.
 
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with
