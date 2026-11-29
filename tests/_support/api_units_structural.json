@@ -98,6 +98,7 @@
     {"name": "backend", "category": "enum", "source": "seed"},
     {"name": "convention", "category": "enum", "source": "seed"},
     {"name": "regions", "category": "mapping of tags", "source": "seed"},
+    {"name": "element_order", "category": "index or count", "source": "electrostatics P2", "scope": ["galerkin.electrostatics"], "note": "the polynomial degree of the Lagrange elements (1 linear, 2 quadratic)", "reviewer_note": "A discretisation choice, not a quantity."},
     {"name": "open_boundary", "category": "mapping of tags", "source": "axisymmetric open boundary", "scope": ["galerkin.electrostatics"], "note": "the boundary edge tag of the spherical arc beyond which space is open (the exact Dirichlet-to-Neumann boundary)", "reviewer_note": "This selects mesh topology and carries no physical units."},
     {"name": "face_tag", "category": "mapping of tags", "source": "3D bond patch resultants", "scope": ["galerkin.elasticity3d"], "note": "the exterior face tag recorded on the chosen side of a perfect bond", "reviewer_note": "This selects mesh topology and carries no physical units."},
     {"name": "face_indices", "category": "index or count", "source": "3D bond patch resultants", "scope": ["galerkin.elasticity3d"], "note": "row indices into the tagged triangles on a bond side", "reviewer_note": "This selects mesh topology and carries no physical units."},

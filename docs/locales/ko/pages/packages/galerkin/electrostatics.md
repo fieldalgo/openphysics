@@ -44,7 +44,8 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 이 문서는 평면 계약입니다(`coordinate_system="cartesian"`, 기본값).
 `coordinate_system="axisymmetric"`은 (r, z) 메시에서 전체 회전을 풀며 전하는 C,
 에너지는 J, 정전용량은 F입니다. [축대칭 정전기](electrostatics_axisymmetric.md)를
-보세요.
+보세요. `element_order=2`(두 함수 모두)는 2차 요소를 씁니다.
+[P2 정전기](electrostatics_p2.md)를 보세요.
 
 물리량은 키워드 전용 SI 등록부 이름입니다. 물리량에 `str`을 주면 `TypeError`입니다(SI 숫자만).
 
