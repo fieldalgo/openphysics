@@ -51,10 +51,25 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   table is in docs/packages/simcase/thermal_steady3d.md. The remaining gap is in the Si next to
   the via, which the controls left at 40 um.
 
+- X3, the distance grading (coordinator decisions 2026-11-29; the shipped card is not changed, the
+  test adds one control): card 1 with ``mesh.controls`` ``{"select": {"feature": "via"}, "near": n,
+  "far": "40 um", "refinement_distance": "200 um"}`` at n = 2, 1.5 and 1 um, same L2 reference.
+  D1: e(1.5 um) <= 1e-2 for q1-q4. D2: e strictly decreasing over n = 2, 1.5, 1 um for each of q1-q4,
+  and e(1 um) <= 0.6 e(2 um). D3: G3 and G4 on the three meshes, and X1 on the n = 2 um mesh.
+  D1's 1e-2 and D2's 0.6 were chosen AFTER a prototype measurement of the same three settings (max e
+  8.5e-3, 7.1e-3 and 4.3e-3; ratios 0.49-0.55): they are regression guards on the implementation, not
+  blind thresholds. The convergence evidence is D2's strict decrease.
+- R0: the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs),
+  |L3 - L2| / L3 <= 1e-3 for q1-q4, recorded. L2 is below L3, so gaps measured against L2 (all of
+  the above) are smaller than against L3 by that amount.
+  X1 on the graded mesh runs on pull requests; D1, D2 and R0 are the main tier (``slow``, defined
+  with OPENPHYSICS_GEOMETRY3D_FULL=1; R0 takes about 5 minutes).
+
 The measured values are printed (``-s``) for the report; the X1 cases emit crosscheck records.
 """
 import copy
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +91,7 @@ CARD1 = STATIC / "model3d-layer-stack-3d.json"
 CARD2 = STATIC / "model3d-via-slab-3d.json"
 UM = 1e-6
 T0 = 300.0
+FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 
 # Card 1 in SI (checked against the card's JSON in ``test_card1_is_the_registered_case``).
 K_SI, K_OX, K_CU = 130.0, 1.4, 400.0
@@ -336,3 +352,61 @@ def test_x2_card1_independent_mesh_against_skfem_p2(reference):
     print("G2 e(10)/e(40) (registered 0.5, not met for q3; reported):",
           {n: f"{gaps[10][n] / gaps[40][n]:.3f}" for n in NAMES})
 
+
+# ----------------------------------------------------------------------------- X3, the distance grading
+
+
+def graded_card1(near_um):
+    """Card 1 with one control added: a distance grading from its via (the shipped card is not changed)."""
+    doc = card(CARD1)
+    doc["mesh"]["controls"] = [{"select": {"feature": "via"}, "near": f"{near_um} um", "far": "40 um",
+                                "refinement_distance": "200 um"}]
+    return doc
+
+
+def test_x1_card1_graded_same_mesh_against_skfem():
+    """D3: X1 on the graded mesh (near 2 um)."""
+    _x1("thermal-steady3d-card1-layer-stack-graded-2um", graded_card1(2), card1_mesh_coefficients, CARD1_FACES)
+
+
+if FULL:
+    @pytest.mark.slow
+    def test_x3_card1_graded_from_its_via_against_skfem_p2(reference):
+        """D1-D3. D1's 1e-2 and D2's 0.6 were chosen after the prototype measurement: they guard the
+        implementation. The convergence evidence is D2's strict decrease."""
+        ref = reference
+        gaps = {}
+        for near in (2, 1.5, 1):
+            values, outward, cells = ours_card1(doc=graded_card1(near))
+            gaps[near] = {n: abs(values[n] - ref[n]) / ref[n] for n in NAMES}
+            g3 = abs(outward - SOURCE_TOTAL) / SOURCE_TOTAL
+            print(f"ours graded near {near} um ({cells} tetrahedra): "
+                  + ", ".join(f"{n} {values[n]:.6f} K (e {gaps[near][n]:.3e})" for n in NAMES)
+                  + f"; outward z0 {outward:.12f} W (G3 {g3:.1e})")
+            assert g3 <= 1e-9, (near, outward)                                        # D3
+            assert VOIGT <= values["q2_mean_top"] <= REUSS, (near, values["q2_mean_top"])
+        print("D1 e(1.5 um) (<= 1e-2):", {n: f"{gaps[1.5][n]:.3e}" for n in NAMES})
+        print("D2 e(1 um) / e(2 um) (<= 0.6):", {n: f"{gaps[1][n] / gaps[2][n]:.3f}" for n in NAMES})
+        for n in NAMES:
+            assert gaps[1.5][n] <= 1e-2, (n, gaps[1.5][n])                           # D1
+            assert gaps[2][n] > gaps[1.5][n] > gaps[1][n], (n, [gaps[k][n] for k in (2, 1.5, 1)])   # D2, the evidence
+            assert gaps[1][n] <= 0.6 * gaps[2][n], (n, gaps[1][n] / gaps[2][n])     # D2, the guard
+
+
+    @pytest.mark.slow
+    def test_r0_the_reference_one_level_finer(reference):
+        """R0: L3 (every interval of L2 halved again) against L2, recorded and bounded by 1e-3. Our gaps
+        stay measured against L2, which is below L3: they are slightly smaller than against L3."""
+        sk = require_tool("scikit-fem")
+        global LINES_XY, LINES_Z
+        coarse = LINES_XY, LINES_Z
+        try:
+            LINES_XY, LINES_Z = tuple(_refined(LINES_XY)), tuple(_refined(LINES_Z))
+            values, dofs, cells = skfem_reference(sk, 2)       # level 2 of the once-refined lines is L3
+        finally:
+            LINES_XY, LINES_Z = coarse
+        r0 = {n: (values[n] - reference[n]) / values[n] for n in NAMES}
+        print(f"skfem L3: {dofs} P2 dofs, {cells} tetrahedra (quarter): "
+              + ", ".join(f"{n} {v:.6f} K" for n, v in values.items()))
+        print("R0 (L3 - L2) / L3 (<= 1e-3):", {n: f"{v:.3e}" for n, v in r0.items()})
+        assert all(abs(v) <= 1e-3 for v in r0.values()), r0
