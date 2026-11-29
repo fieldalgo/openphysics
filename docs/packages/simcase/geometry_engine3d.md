@@ -329,6 +329,7 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
 | `region_names()` | the non-void regions in feature order, the background last, as the prism complex orders them |
 | `volumes`, `volume_of_region(r)`, `volume_m3(r)` | exact region volumes (a, b), a + bπ pm³; `volume_m3` in m³ |
 | `feature_volumes` | the exact volume each feature keeps, by feature index (−1 the background), as (a, b) for a + bπ pm³ (`Fraction`s) |
+| `coarsened` | None when drawn at the full rule; else N, the cap under which every circle was drawn over the triangle budget (general route; see Size) |
 
 **Sampling.** Each sampled surface is reported as `I-SURFACE-SAMPLED` at its feature.
 
@@ -383,12 +384,24 @@ cylinder or another sphere.
 ## Display of general cylinders and spheres (slice 5-display)
 
 `display_shapes3d` draws a component with cylinders or spheres in no builder shape as shape
-`"general"`, from its exact `CurvedComplex3D`. It runs the checks of `analyse`, not the mesh checks of
-`build_mesh3d` (`geometry_curved3d.check`: the mesher tolerance, rule H1 on cylinder ends, pieces too
-small to mesh; Studio's check reports them in its `mesh` part while the shape forms), so it can draw what
+`"general"`, from its exact `CurvedComplex3D`. It runs the checks of `geometry_curved3d.analyse`, not
+`build_mesh3d`'s mesh checks (the mesher tolerance, rule H1 on cylinder ends, pieces too small to mesh;
+Studio's check reports those in its `mesh` part while the shape forms), so it can draw what
 `build_mesh3d` refuses. What `analyse` refuses it refuses in the same code, path and words (D7). Beyond
-that it refuses only what it cannot draw, in `build_mesh3d`'s words: a component whose every cell is void,
-and two prism values that round to one double. It never raises anything else. It meshes nothing.
+that it refuses exactly these, and raises nothing but `GeometryError`:
+
+- in `build_mesh3d`'s code, path and words, what it cannot draw: a component whose every cell is void;
+  two prism values that round to one double; a nested pair closer than the mesher tolerance (for it
+  alone the display runs `build_mesh3d`'s pre-mesh checks and gives their first refusal);
+- its own, `E-CONTRACT` at the component, its two counted limits (see Size): more than 200,000
+  triangles with every circle at 12 sides or at the fewest its nesting needs; more than 16,000 sides
+  raised by nesting on one planar face;
+- its own, `E-CONTRACT` at the component: meshloom not installed; meshloom's compiled kernel not
+  available.
+
+So apart from its two counted limits it draws every document `build_mesh3d` accepts. Its words equal
+`build_mesh3d`'s when build has no earlier reason: build reads the mesh block first, so for a document
+with a bad mesh option build names that and the display names its own reason. It meshes nothing.
 
 - **Faces.** One `DisplayFace` per complex face, in the complex's order: display face i is complex
   face i, so the mesh's face ids (`result.facet_faces`) are the display's. `names` are the complex
@@ -415,12 +428,20 @@ and two prism values that round to one double. It never raises anything else. It
   drawn with fewer sides: every circle's n goes under one cap N, the largest in [12, 256] that brings
   the count within the budget (a nested pair's outer circle keeps the n it needs), and
   `Display3D.coarsened` is N (None when nothing is lowered). Spheres keep their f. Areas and volumes in
-  the answer stay the exact ones, not the polygon's. A component still over the budget with 12 sides
-  per circle is refused (`E-CONTRACT`, at the component). Measured on 4 layers with vias of r 0.2 mm at
+  the answer stay the exact ones, not the polygon's. A component still over the budget with every
+  circle at 12 sides or at the fewest its nesting needs is refused (`E-CONTRACT`, at the component),
+  naming the circle with the most sides and the pair that needs them. Such a component can be neither
+  viewed nor meshed from Studio's form, although `build_mesh3d` meshes it (400 spheres of r 0.2 mm in
+  10 × 10 × 1 mm: 512,012 triangles at the floor). The work is bounded by its cause as well: on one
+  planar face the circles that nesting raises above the rule may have at most 16,000 sides in all
+  (`geometry_display3d.NESTED_SIDES`; the facet triangulation's time grows faster than its points), so
+  one near-wall pair is always drawn and several on one face are refused, naming the face, the total and
+  the largest. A document with no raised circle is never touched by it. Measured on 4 layers with vias of r 0.2 mm at
   a 1 mm pitch: 100 vias are drawn at the full rule (72,642 triangles); 400 vias are drawn with
   N = 32 (194,442 triangles, 12.5 s instead of 24.2 s). The triangulation of a planar face of at least
-  256 loop vertices is kept, by plane, exact loops and n, in a cache of 64 faces, so a second display of
-  the same component (Studio's section requests) takes 0.3 s and 1.6 s.
+  256 loop vertices is kept, by plane, exact loops and n, in a cache of at most 64 faces and 64 MB,
+  guarded by a lock (Studio draws from a thread pool), so a second display of the same component
+  (Studio's section requests) takes 0.3 s and 1.6 s.
 - **Regions.** One `DisplayRegion` per region of the complex, with its exact volume (m³).
   `Display3D.feature_volumes` is the complex's `feature_volumes`: the exact volume each feature keeps,
   (a, b) for a + bπ pm³ by feature index, −1 the background. It is empty for the builder shapes.
@@ -429,7 +450,8 @@ and two prism values that round to one double. It never raises anything else. It
   segment of the outline, so both domain faces of every axis give their outline, as on the prism route. A region is listed where the closed plane meets
   it in a set of positive area, as on the prism route: a plane through its interior, a plane holding
   one of its faces (on an interface between two regions both are listed), and a plane on the domain
-  boundary (the regions inside it). A plane tangent to a cylinder or sphere meets it in a line or a
+  boundary (the regions inside it). A plane tangent to a cylinder's side (x or y = c ± r) gives the
+  one vertical line where it touches, a segment of zero width. A plane tangent to a cylinder or sphere meets it in a line or a
   point only, so the region is not listed there; the same holds for the builder shapes.
 
 Studio draws these components with no change of its own apart from the check's coverage
@@ -695,6 +717,9 @@ through recorded decisions; the first registrations are listed failed.
 | D-7 (review fix) | 200 seeded documents: an outer cylinder r_o ∈ [0.3, 1] mm and an inner one r_i ∈ [0.05, 0.3 r_o] at a gap log-uniform in [3e-8 diagonal, 1e-3 r_o], toward a chord midpoint (100) or at random (100), over the full z range or half of it; the gap/r decades 1e-1 … 1e-6; a 2 mm outer and 0.2 mm inner circle 1e-4 mm apart | every document `build_mesh3d`'s pre-mesh path accepts is drawn: exceptions; inner ring vertices not strictly inside the outer polygon (exact orientation test); ring vertices off their circle (1e-12 ℓ) | 0; 0; 0 | 200 of 200 accepted and drawn (108 raised before the fix); 0; 0; the largest n 5,104 (7,224 with the exact rule and the g/2 margin of review 2) |
 | D-11 (review fix) | 4 slab layers with vias of r 0.2 mm at a 1 mm pitch (100 and 400 vias); 400 spheres of r 0.2 mm; G1c seeds 8, 16 and 24 with the budget set midway between their drawing at the floor and at the full rule | drawn triangles against the budget and the estimate; D2 (names and face ids), D3 (the exact areas and volumes the display carries) and D4 (the drawn vertices) on the coarsened displays | 100 vias at the full rule; 400 vias coarsened within 200,000; the spheres refused; D2–D4 as registered | 72,642 at n 48; 194,442 at N 32, equal to the estimate; refused at 512,012; D2–D4 hold |
 | D-14 (review fix) | a cylinder 1 pm from a box side; a sliver below the tolerance between two boxes; a builder via 1 pm from the domain side; a cylinder end and a prism value that round to one double; two prism values that round to one double; every cell void | `build_mesh3d` refuses each; the display draws the first four and refuses the last two with `build_mesh3d`'s code, path and words; no other exception (also over the D-7 search) | as stated | as stated (the rounding pair crashed with “the facet's outer loop is collinear” and the all-void component drew nothing before) |
+| N1 (review 2) | 300 frozen nested pairs (150 in 4 × 3 × 2 mm, 150 in a 4 × 4 via array), gap log-uniform in [1e-4 pm, 1e-3 r_o], the triangle budget lowered in every second one | exceptions other than `GeometryError`; display refusals that are not `build_mesh3d`'s (same code, path and words) or a named display limit; inner ring vertices not strictly inside the outer polygon | 0; 0; 0 | 0; 0; 0 (55 drawn, 6 coarsened, the largest n 6,791; 245 refused in `build_mesh3d`'s words) |
+| N2 (review 2) | the D-7 and D-11 sets and the 25 G1c PR seeds without a raised circle; 8 and 16 near-wall pairs on one face; one pair at the tolerance through 12 layers | arrays against 26626aa6's; the face bound's words and numbers against the n map; the triangle budget's words | identical; as stated; as stated | identical; refused at 30,784 and 43,536 raised sides in 0.01 s (88.7 s and 121.9 s to draw before); refused by the triangle budget |
+| N3 (review 2) | four threads on the face cache with the reviewer's interleaving forced; 160 MB of faces drawn | exceptions; bytes held | 0; ≤ 64 MB | 0; ≤ 64 MB |
 | Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
 
 ## Limits

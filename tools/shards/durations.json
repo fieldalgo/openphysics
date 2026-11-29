@@ -300,7 +300,7 @@
   "tests/simcase/test_geometry_design_velocity.py": 2.6,
   "tests/simcase/test_geometry_display3d.py": 8.5,
   "tests/simcase/test_geometry_display3d_curved.py": 127.2,
-  "tests/simcase/test_geometry_display3d_fixes.py": 154.6,
+  "tests/simcase/test_geometry_display3d_fixes.py": 174.4,
   "tests/simcase/test_geometry_document.py": 0.7,
   "tests/simcase/test_geometry_engine.py": 92.3,
   "tests/simcase/test_geometry_engine3d.py": 100.2,
