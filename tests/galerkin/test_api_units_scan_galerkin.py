@@ -219,6 +219,18 @@ def _thermoelasticity3d():
     )
 
 
+def _static_section_3d():
+    solve, kwargs = _elasticity_3d()
+    return solve(**kwargs).section_resultant, dict(position=[.5, 0., 0.], outward_normal=[1., 0., 0.],
+                                                moment_origin=[.5, .5, .5])
+
+
+def _transient_section_3d():
+    solve, kwargs = _structural_transient_3d()
+    return solve(**kwargs).section_resultant, dict(sample_index=1, position=[.5, 0., 0.],
+                                                outward_normal=[1., 0., 0.], moment_origin=[.5, .5, .5])
+
+
 def _bond_resultant_3d():
     from test_thermal_contact3d import CONTACT, two_slabs
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
@@ -423,6 +435,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
+                "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
+                "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,
                 "galerkin.elasticity3d:solve_elasticity_3d": _elasticity_3d,
                 "galerkin.thermoelasticity:TemperatureSnapshot": _snapshot,

@@ -45,6 +45,7 @@ references and fixed thresholds.
 | Static 3D linear elasticity | `galerkin.elasticity3d.solve_elasticity_3d` | [Contract and validation](elasticity3d.md) | |
 | Linear elastic interface between 3D solids | `interface_normal_stiffness`, `interface_tangential_stiffness` | [Stiffness and loads](elastic_interface3d.md) | [Heater with an elastic bond](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | Ten-node tetrahedral solids | `QuadraticMesh3D.from_mesh` | [Displacements and joint moments](quadratic_elasticity3d.md) | [Heater switch-off](../../../examples/galerkin/elastic_interface_heater_3d.py) |
+| Internal planar cuts through 3D solids | `section_resultant` | [Axial force, shear, bending and torsion](solid_section3d.md) | [Heater free-body loads](../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D structural modes | `galerkin.structural_modes3d.solve_structural_modes_3d` | [Contract and cantilever verification](structural_modes3d.md) | |
 | 3D harmonic structural response | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [Contract and verification](structural_harmonic3d.md) | |
 | 3D transient structural response | `galerkin.structural_transient3d.solve_structural_transient_3d` | [Time histories and energy balance](structural_transient3d.md) | [Cantilever pulse and release](../../../examples/galerkin/structural_transient_3d.py) |

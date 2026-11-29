@@ -3,7 +3,8 @@
 """Static equilibrium of straight-sided ten-node tetrahedra with optional interfaces."""
 from ._elastic_interface3d import interface_geometry
 from ._elasticity3d import ElasticEquilibrium, refuse_mechanical_text
-from ._quadratic_bulk3d import QuadraticBulk
+from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
+from ._solid_section_field3d import SectionSpace
 
 
 class QuadraticEquilibrium(ElasticEquilibrium):
@@ -16,6 +17,7 @@ class QuadraticEquilibrium(ElasticEquilibrium):
         self.mesh = mesh
         self.bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                                   body_force_density=body_force_density, traction=traction)
+        self.section_space = SectionSpace(mesh, self.bulk.gradients, self.bulk.shear, self.bulk.lame, tet10_basis)
         self.applied, self.stiffness = self.bulk.applied, self.bulk.stiffness
         geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
                                       interface_tangential_stiffness, traction, lift_faces=mesh.lift_faces)
