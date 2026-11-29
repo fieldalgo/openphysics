@@ -28,10 +28,17 @@ test('P1 (B2): after a change, a project that came from a file says "changed sin
 
 test('P1 (B2): the page keeps the file a recovered record came from until a new project',()=>{
  const app=read('workspace-app.mjs');
- assert.ok(app.includes('const project={name:null,nameFrom:null,ids:{},next:1,file:null,stamp:null,scope:0,copyOf:null,recovered:null,fromFile:null,openedFrom:null,openedStamp:null};'));
+ assert.ok(app.includes('const project={name:null,nameFrom:null,ids:createProjectIds(),file:null,stamp:null,scope:0,copyOf:null,recovered:null,fromFile:null,openedFrom:null,openedStamp:null};'));
  assert.ok(body(app,'function resetProject(','\n}').includes('openedFrom:null,openedStamp:null,file:null,fromFile:null,stamp:null,scope:project.scope+1,copyOf:null,recovered:null});'));
  assert.ok(body(app,'function restoreProjectName(','\n}').includes('project.fromFile=next.recovered.opened||next.recovered.changed||null;'));
  assert.ok(body(app,'function projectLine(){','\n}').includes('return projectTitle({name:project.name,fromFile:project.fromFile,models:'));
+});
+
+test('P1 (B2): a fresh project starts with no model ids, and its first id is m1 (S1: createProjectIds)',async()=>{
+ const {createProjectIds}=await import(STATIC+'workspace-project-ids.mjs');
+ const ids=createProjectIds();
+ assert.deepEqual(ids.entries(),[]);assert.equal(ids.get('workspace'),null);
+ assert.equal(ids.id('workspace'),'m1');
 });
 
 test('P1 (B2, follow-up): an untitled project whose content came from File › Open of a session or model file says "changed since <file>, not saved" once changed',async()=>{
