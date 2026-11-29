@@ -81,6 +81,11 @@ def corner_graded(size: float, corners, *, length: float, alpha=0.5, order: int 
     distance, ``length * (size / length)**(1 / (1 - mu))``. With ``domain``, the floor is raised to
     ``QHULL_SAFE_FRACTION`` (1e-6) of ``domain.extent()``: finer points cannot be separated by the
     triangulation. No corners gives ``size`` everywhere. Pass it as ``generate(..., size_fn=...)``.
+
+    The function carries ``.size`` and ``.floor``: compare ``.floor`` with the generated mesh's
+    shortest edge (``mesh.edge_lengths().min()``). Where Qhull drops interior points, refinement
+    stops short of the requested size without an error, so a shortest edge many times ``.floor``
+    shows the limit was met.
     """
     size, length = float(size), float(length)
     if not (np.isfinite(size) and size > 0 and np.isfinite(length) and length > 0):
@@ -95,7 +100,10 @@ def corner_graded(size: float, corners, *, length: float, alpha=0.5, order: int 
         raise ValueError("corners must be finite points")
     mus = 1 - alphas/order
     if not len(pts):
-        return lambda x, y: np.full(np.broadcast(np.asarray(x), np.asarray(y)).shape, size)
+        def uniform(x, y):
+            return np.full(np.broadcast(np.asarray(x), np.asarray(y)).shape, size)
+        uniform.size, uniform.floor = size, size
+        return uniform
     if floor is None:
         floor = float(np.min(length*np.minimum(size/length, 1.0)**(1/np.maximum(1 - mus, 1e-12))))
     floor = float(floor)
@@ -109,4 +117,5 @@ def corner_graded(size: float, corners, *, length: float, alpha=0.5, order: int 
         d = np.hypot(x[..., None] - pts[:, 0], y[..., None] - pts[:, 1])
         h = size*(np.maximum(d, floor)/length)**mus
         return np.clip(np.min(h, axis=-1), floor, size)
+    graded.size, graded.floor = size, floor
     return graded
