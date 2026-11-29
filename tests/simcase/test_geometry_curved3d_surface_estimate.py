@@ -18,7 +18,8 @@ gives the piece on that side; L the length of a side run's end rings. No constan
 
 Gates (pre-registered with the coordinator, 2026-11-29, before any new estimate was computed; built counts on
 a kernel built from main 1ba1ab0c's meshloom):
-- calibration set C and hold-out set H (below): built / estimate in [0.5, 2.0] for every document that
+- calibration set C, hold-out set H and, for form A' (form A failed H's two off-centre rows at 0.349 and
+  0.198; re-registered with the coordinator before A' was written), the fresh off-centre set F (below): built / estimate in [0.5, 2.0] for every document that
   builds; the count within [0.67, 1.5] is reported. A document meshloom refuses is listed with its refusal
   as it reaches the user (code, path, words) and leaves the band;
 - the 25 G1c PR seeds: each whose default-limit outcome changes from meshing to E-MESH-ESTIMATE is named with
@@ -91,7 +92,32 @@ HOLD_OUT.update({f"G-RX {k} {g}": (lambda k=k, g=g: rx(k, g))
                  for k, g in (("coaxial disks", "0.01"), ("concentric spheres", "0.01"),
                               ("off-centre disks", "0.03"), ("off-centre spheres", "0.03"))})
 HOLD_OUT["reproduction 0.02"] = lambda: reproduction("0.02")
-SETS = {**{f"C: {k}": v for k, v in CALIBRATION.items()}, **{f"H: {k}": v for k, v in HOLD_OUT.items()}}
+def off_centre_array():
+    """A 3 x 3 array of nested pairs at pitch 0.4 mm (h 0.2 mm, through, in the two-layer stack): an outer
+    cylinder of r 0.15 mm and a core of r 0.1 mm whose centre is shifted by 0.3 of the clearance (0.015 mm)
+    in +x; a least gap of 0.035 mm and a widest of 0.065 mm."""
+    from fractions import Fraction
+    pitch, ro, ri = Fraction(2, 5), Fraction(3, 20), Fraction(1, 10)
+    shift = Fraction(3, 10) * (ro - ri)
+    side = 3 * pitch
+    feats = [T._box("a", 0, R._mm(side), 0, R._mm(side), 0, 1, "m1"),
+             T._box("b", 0, R._mm(side), 0, R._mm(side), 1, 2, "m2")]
+    for i in range(3):
+        for j in range(3):
+            cx, cy = (i + Fraction(1, 2)) * pitch, (j + Fraction(1, 2)) * pitch
+            feats.append(T._cyl(f"o{i}_{j}", R._mm(cx), R._mm(cy), R._mm(ro), 0, 2, "ox"))
+            feats.append(T._cyl(f"c{i}_{j}", R._mm(cx + shift), R._mm(cy), R._mm(ri), 0, 2, "cu"))
+    return T.s1.doc(feats, domain=(0, R._mm(side), 0, R._mm(side), 0, 2), background="bg", size="0.2 mm",
+                    mesh={"element_count_limit": LIMIT})
+
+
+#: A′'s evidence (the coordinator, 2026-11-29, fixed before A′ was written): H's two off-centre rows are seen
+#: values and only guard against a regression
+FRESH = {f"G-RX {k} {g}": (lambda k=k, g=g: rx(k, g))
+         for k in ("off-centre disks", "off-centre spheres") for g in ("0.02", "0.05")}
+FRESH["off-centre 3 x 3 array, shifted 0.3 of the clearance"] = off_centre_array
+SETS = {**{f"C: {k}": v for k, v in CALIBRATION.items()}, **{f"H: {k}": v for k, v in HOLD_OUT.items()},
+        **{f"F: {k}": v for k, v in FRESH.items()}}
 
 
 @pytest.mark.parametrize("name", list(SETS))
@@ -181,3 +207,18 @@ def test_the_estimate_s_ring_count_is_the_sampler_s():
             assert G._side_segments(r, [G._m(z) for z in levels], hs_m) == run["segments"]
             checked += 1
     assert checked > 0
+
+
+#: form A's estimates (2026-11-29, kernel 8787aa58...; the term does not depend on the kernel): A' must give
+#: them unchanged where every nested pair is concentric (d = 0), as registered
+FORM_A = {"C: array 2 x 2, stack": 80461, "C: array 3 x 3, stack": 181038, "C: array 4 x 4, stack": 321845,
+          "C: array 5 x 5, stack": 502883, "C: G-RX coaxial disks 0.03": 205174, "C: G-RX coaxial disks 0.02": 436257,
+          "C: G-RX concentric spheres 0.03": 251237, "C: G-RX concentric spheres 0.02": 532521,
+          "H: array 6 x 6, stack": 724152, "H: array 7 x 7, stack": 985651, "H: array 7 x 7, block": 985651,
+          "H: array 4 x 4, stack, blind": 171552, "H: G-RX coaxial disks 0.01": 1615999,
+          "H: G-RX concentric spheres 0.01": 2154675, "H: reproduction 0.02": 444627}
+
+
+@pytest.mark.parametrize("name", list(FORM_A))
+def test_concentric_and_array_estimates_are_form_a_s(name):
+    assert simcase.estimate_mesh3d(SETS[name]()).tetrahedra == FORM_A[name]
