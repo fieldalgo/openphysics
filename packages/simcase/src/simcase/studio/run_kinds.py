@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 import simcase
+from simcase import reader
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,11 @@ RUN_KINDS: dict[str, RunKind] = {
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"
 NOT_WIRED = "Studio's 3D run does not take {kind} documents yet; it takes {wired}."
+NOT_A_NAME = ("Studio's 3D run takes a physics type written as a name in quotes; this entry's type is {shown}. "
+              "It takes {wired}.")
+NO_KIND = "Run takes a {kinds} document (one physics entry of type {types})"
+#: the longest part of a non-string type the refusal shows, as JSON
+SHOWN = 40
 
 
 def kind_of(doc) -> str | None:
@@ -50,8 +56,19 @@ def for_document(doc) -> RunKind | None:
 
 
 def not_wired(kind) -> str:
-    """The refusal of a document whose one physics entry is of a kind not in the table."""
-    return NOT_WIRED.format(kind=kind, wired=", ".join(sorted(RUN_KINDS)))
+    """The refusal of a document whose one physics entry is of a kind not in the table; a type that is
+    not a string is shown as JSON (cut to ``SHOWN`` characters), never as a Python repr."""
+    wired = ", ".join(sorted(RUN_KINDS))
+    if not isinstance(kind, str):
+        shown = reader.dumps(kind, ensure_ascii=False, allow_nan=False)
+        return NOT_A_NAME.format(shown=shown if len(shown) <= SHOWN else shown[:SHOWN] + "…", wired=wired)
+    return NOT_WIRED.format(kind=kind, wired=wired)
+
+
+def no_kind() -> str:
+    """The refusal of a document with no single physics entry, naming the kinds in the table."""
+    names = sorted(RUN_KINDS)
+    return NO_KIND.format(kinds=" or ".join(names), types=" or ".join(f"'{name}'" for name in names))
 
 
 def mesher_for(doc) -> Callable:
