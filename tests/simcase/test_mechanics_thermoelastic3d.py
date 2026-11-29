@@ -4,7 +4,8 @@
 
 Pre-registered checks (fixed before implementation, 2026-11-29):
 
-- TS1 (PR): card 1 ("Via in a layer stack") plus solid mechanics, through ``simcase.run``, against the
+- TS1 (PR): ``model3d-via-stack.json``, the 3D view card ("Via in a layer stack, version 1 geometry"), plus
+  solid mechanics, through ``simcase.run``, against the
   steady heat solve followed by ``solve_thermoelasticity_3d`` called directly: SHA-256 of u, sigma and
   the reactions identical; also on the ``mesh3d_from_arrays`` read-back.
 - TS2 (PR): one material at a uniform 350 K, stress free at 300 K, rollers on x0, y0 and z0 (3-2-1),
@@ -89,7 +90,8 @@ def _npz(arrays):
 # ----------------------------------------------------------------------------- TS1
 
 def _direct_card1(mesh):
-    """Card 1 solved directly from the galerkin mesh: heat, then solve_thermoelasticity_3d."""
+    """model3d-via-stack.json, the 3D view card, solved directly from the galerkin mesh: heat, then
+    solve_thermoelasticity_3d."""
     names = mesh.region_names
     material = {"silicon": "silicon", "silicon_dioxide": "silicon_dioxide", "via": "copper"}
     k, e, nu, alpha = ({r: CARD_MATERIALS[material[r]][i] for r in names} for i in range(4))
