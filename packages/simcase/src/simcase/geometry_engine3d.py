@@ -1244,6 +1244,8 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     result = _mesh(cx, comp, ho)
     check_element_count(comp, len(result.mesh.tets), ho)
     result.diagnostics.append(info)
+    from . import mesh3d_thin
+    result.diagnostics.extend(mesh3d_thin.meshloom_route(cx, comp, result.mesh))      # I-THIN-LAYER
     return result
 
 
