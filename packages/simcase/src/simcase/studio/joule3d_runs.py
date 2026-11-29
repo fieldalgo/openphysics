@@ -141,6 +141,24 @@ def surface_fields(result, kept, tri_tets) -> dict:
             "current_density_magnitude": tet_values(result, "current_density_magnitude")[tri_tets]}
 
 
+def heat_of(result):
+    """The heat solution (its ``generated_heat_rate`` is the run's heat source, F3's ``total_source``)."""
+    return result.heat
+
+
+def probe_values(result, mesh, found) -> dict:
+    """The probe's values beside T: V (P1 in the tetrahedron), the current density of the tetrahedron, its
+    magnitude and the Joule heat density."""
+    t = found.tetrahedron
+    corners = mesh.tets[t]
+    J = np.asarray(result.current_density, dtype=np.float64)[t]
+    return {"electric_potential": {"value": float(found.barycentric @ np.asarray(
+                result.electric_potential, dtype=np.float64)[corners]), "unit": "V"},
+            "current_density": {"value": J.tolist(), "unit": "A/m^2"},
+            "current_density_magnitude": {"value": float(np.linalg.norm(J)), "unit": "A/m^2"},
+            "joule_power_density": {"value": float(np.asarray(result.joule_power_density)[t]), "unit": "W/m^3"}}
+
+
 def field_of(value) -> str:
     if value is None:
         return "temperature"
