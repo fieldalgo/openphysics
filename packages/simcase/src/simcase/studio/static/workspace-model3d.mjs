@@ -869,11 +869,11 @@ const sig6=x=>Number(Number(x).toPrecision(6));
 /** U5: the cut's own legend, for its own colour range: "Cut z = 505 µm: 300–336.051 K". */
 /** X6: the line under the surface bar: the colours' span (the surface's) and the whole model's Tmax (the record's values). */
 // Y5: the whole model's Tmax is named only when it differs from the surface maximum as shown (6 significant digits)
-// Q8: when the two differ, where the hottest point is: in the region of its node, or at the interface of the
-// regions around it (/extremes, placeWords' words), so the colours' top end is explained
+// Q8: when the two differ, the region the hottest point is inside, so the colours' top end is explained. Only a
+// node inside one region can differ: the surface map holds every interface node (Q8r), so a Tmax at an interface
+// is on the map and equals the surface maximum
 export const surfaceSpanText=(surface,values)=>{const hi=sig6(surface.temperature_max.value),t=values.temperature_max,top=sig6(t.value);
- const where=Array.isArray(t.regions)&&t.regions.length>1?placeWords(t):`inside ${t.region}`;
- return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K.`+(top===hi?'':` Hottest point ${top} K is ${where}, not on the outer surface.`);};
+ return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K.`+(top===hi?'':` Hottest point ${top} K is inside ${t.region}, not on the outer surface.`);};
 /** Y5: the surface bar's right end is marked as the surface's maximum. */
 export const SURFACE_END='(surface)';
 /**
