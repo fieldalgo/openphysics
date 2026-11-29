@@ -929,8 +929,10 @@ const SIDE_TAG=/^[xyz][01]$/;
  * Y6b-2: the boundary name to fill for a picked face, in the model's own style: when the model already
  * names a boundary by a domain-side tag (a fixed temperature key, or a selection whose boundary is one)
  * and the face carries a tag no other face carries, that tag ("z1"); otherwise boundaryNameFor's name.
+ * Y6b-3: on the extrude route, the face's side (left, right, bottom, top, z0, z1), else null.
  */
-export function styledBoundaryName(face,doc,view,featureIds){
+export function styledBoundaryName(face,doc,view,featureIds,route){
+ if(route==='extrude')return EXTRUDE_NAME[face?.tag]||null;      // Y6b-3: the route takes its sides' names only
  const comp=Object.values(doc?.geometry?.components||{})[0]||{};
  const used=[...Object.keys(doc?.physics?.heat?.prescribed_temperature||{}),
   ...Object.values(comp.selections||{}).flatMap(s=>typeof s?.boundary==='string'?[s.boundary]:Array.isArray(s?.boundary?.any)?s.boundary.any:[])].some(n=>typeof n==='string'&&SIDE_TAG.test(n));
