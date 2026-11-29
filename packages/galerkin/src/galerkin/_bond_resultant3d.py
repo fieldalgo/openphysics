@@ -38,7 +38,7 @@ def _planar_normal(points, vertices, area_vectors, twice_areas):
     return normal
 
 
-def _selected_rows(value, count):
+def selected_rows(value, count):
     refuse_live(value, "face_indices")
     if isinstance(value, (tuple, list)) and any(isinstance(i, (bool, np.bool_))
                                                  or not isinstance(i, (int, np.integer)) for i in value):
@@ -60,8 +60,31 @@ def _area_at_nodes(triangles, areas, count):
     return np.bincount(triangles.ravel(), weights=np.repeat(areas, 3), minlength=count)
 
 
+def force_moment(points, forces, areas, normal, position):
+    # Accumulate the couple locally before shifting it to the requested
+    # point, preserving a pure couple at a distant moment reference.
+    try:
+        force = np.array([fsum(component) for component in forces.T])
+        arms = points - points[0]
+        local_moments = np.cross(arms, forces)
+        moment = np.array([fsum(component) for component in local_moments.T])
+        moment += np.cross(points[0] - position, force)
+        area = fsum(areas)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("bond resultant exceeds floating-point range") from exc
+    normal_force = float(force @ normal)
+    tangential_force = force - normal_force * normal
+    if not np.all(np.isfinite([force, tangential_force, moment])) or not np.isfinite(area):
+        raise ValueError("bond resultant exceeds floating-point range")
+    outward_normal = normal.copy()
+    for array in (outward_normal, force, tangential_force, moment):
+        array.flags.writeable = False
+    return dict(area=area, outward_normal=outward_normal, force=force,
+                normal_force=normal_force, tangential_force=tangential_force, moment=moment)
+
+
 @dataclass(frozen=True, eq=False)
-class _BondSide:
+class BondSide:
     nodes: np.ndarray
     points: np.ndarray
     triangles: np.ndarray
@@ -78,7 +101,7 @@ class _BondSide:
             areas = self.areas
             forces = nodal_force[self.nodes]
         else:
-            rows = _selected_rows(face_indices, len(self.triangles))
+            rows = selected_rows(face_indices, len(self.triangles))
             areas = self.areas[rows]
             selected = _area_at_nodes(self.triangles[rows], areas, len(self.nodes))
             active = selected > 0
@@ -86,27 +109,7 @@ class _BondSide:
             forces = nodal_force[self.nodes[active]] * fraction[:, None]
         if np.any(self.junction[active]):
             raise ValueError("selected triangles touch a bond junction with ambiguous interface forces")
-        points = self.points[active]
-        # Accumulate the couple locally before shifting it to the requested
-        # point, preserving a pure couple at a distant moment reference.
-        try:
-            force = np.array([fsum(component) for component in forces.T])
-            arms = points - points[0]
-            local_moments = np.cross(arms, forces)
-            moment = np.array([fsum(component) for component in local_moments.T])
-            moment += np.cross(points[0] - position, force)
-            area = fsum(areas)
-        except (ValueError, OverflowError) as exc:
-            raise ValueError("bond resultant exceeds floating-point range") from exc
-        normal_force = float(force @ self.normal)
-        tangential_force = force - normal_force * self.normal
-        if not np.all(np.isfinite([force, tangential_force, moment])) or not np.isfinite(area):
-            raise ValueError("bond resultant exceeds floating-point range")
-        outward_normal = self.normal.copy()
-        for array in (outward_normal, force, tangential_force, moment):
-            array.flags.writeable = False
-        return dict(area=area, outward_normal=outward_normal, force=force,
-                    normal_force=normal_force, tangential_force=tangential_force, moment=moment)
+        return force_moment(self.points[active], forces, areas, self.normal, position)
 
 
 def bond_sides(mesh, interfaces, groups):
@@ -127,6 +130,6 @@ def bond_sides(mesh, interfaces, groups):
         twice_areas = np.hypot.reduce(vectors, axis=1)
         normal = _planar_normal(points, vertices, vectors, twice_areas)
         areas = twice_areas / 2
-        sides[tag] = _BondSide(nodes, points, triangles, areas, _area_at_nodes(triangles, areas, len(nodes)),
+        sides[tag] = BondSide(nodes, points, triangles, areas, _area_at_nodes(triangles, areas, len(nodes)),
                                normal, junction[nodes])
     return sides

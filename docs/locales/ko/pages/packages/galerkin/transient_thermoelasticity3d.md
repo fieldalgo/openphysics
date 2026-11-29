@@ -82,3 +82,5 @@ python examples/galerkin/bonded_heater_3d.py --refined
 가한 시험에서는 전단 24 N과 압축 64 N을 재현합니다. 독립 scikit-fem 해석은
 라그랑주 승수로 접합 구속을 적용하여 가열·냉각 중 변위, 접합력, 지지반력과
 각 고체의 평형을 검산합니다.
+
+법선·접선 방향으로 유한한 강성을 갖는 접합 모델은 [선형 탄성 접합면](elastic_interface3d.md)을 참고하세요.

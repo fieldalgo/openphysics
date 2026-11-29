@@ -45,8 +45,10 @@ def _bonded_history(mesh, time, temperature, sample_indices):
     )
 
 
-def _refined_pulse(time, sample_indices):
-    mesh = pulse.heater_stack(40, 24, 12)
+def heater_temperature_history(time, *, nx, ny, nz):
+    """Solve the on/off DC fields and transient heat once. Include the 1 s switch in time."""
+    time = np.asarray(time, dtype=float)
+    mesh = pulse.heater_stack(nx, ny, nz)
     # With temperature-independent conductivity, every energized interval has
     # the same DC field. Retain just the two source arrays and terminal powers.
     def dc_state(midpoint):
@@ -62,6 +64,11 @@ def _refined_pulse(time, sample_indices):
     ).temperature
     midpoint = (time[:-1] + time[1:]) / 2
     power = np.where(midpoint < pulse.SWITCH_OFF, power_on, power_off)
+    return mesh, temperature, power
+
+
+def _refined_pulse(time, sample_indices):
+    mesh, temperature, power = heater_temperature_history(time, nx=40, ny=24, nz=12)
     return mesh, _bonded_history(mesh, time, temperature, sample_indices), power
 
 

@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Shared tetrahedral equilibrium and stress recovery with optional initial strain."""
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 import numpy as np
 from scipy import sparse
@@ -9,7 +9,8 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from ._bond_resultant3d import bond_sides
-from ._matched_faces3d import matched_surface_pairs
+from ._elastic_interface3d import ElasticInterface, interface_geometry
+from ._elastic_patch3d import ElasticPatches
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
@@ -34,14 +35,18 @@ def constrained_dofs(mesh, prescribed, bonds=None):
     return fixed
 
 
-def _check_constraints(mesh, fixed, bonds):
+def _components(mesh, bonds):
     tets = mesh.tets
     graph = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
                                (np.repeat(tets[:, 0], 4), tets.ravel())),
                               shape=(mesh.num_nodes, mesh.num_nodes))
     if bonds is not None:
         graph = graph + bonds
-    count, labels = connected_components(graph, directed=False)
+    return connected_components(graph, directed=False)
+
+
+def _check_constraints(mesh, fixed, bonds):
+    count, labels = _components(mesh, bonds)
     dofs = np.array(list(fixed), dtype=int)
     nodes, axes = np.divmod(dofs, 3)
     basis = np.eye(3)
@@ -59,6 +64,28 @@ def _check_constraints(mesh, fixed, bonds):
                 if np.linalg.matrix_rank(np.column_stack((translation, rotation))) == 6:
                     continue
         raise ValueError(f"component {label} has unconstrained rigid-body modes")
+
+
+def _reference_translations(mesh, fixed, bonds, springs):
+    """Remove known translations before recovering small bulk strains and interface jumps."""
+    _, bodies = _components(mesh, bonds)
+    _, assembly = _components(mesh, springs if bonds is None else springs + bonds)
+    supports = np.fromiter(fixed, dtype=int)
+    nodes, axes = np.divmod(supports, 3)
+    values = np.fromiter(fixed.values(), dtype=float)
+    translation = np.zeros_like(mesh.nodes)
+    # Start with the assembly's translation for an unloaded, spring-supported
+    # body. Bodies with their own prescribed component can use its own value.
+    for labels in (assembly, bodies):
+        for axis in range(3):
+            selected = axes == axis
+            order = np.argsort(np.abs(values[selected]), kind="stable")
+            label, first = np.unique(labels[nodes[selected]][order], return_index=True)
+            offsets = np.zeros(labels.max() + 1)
+            offsets[label] = values[selected][order[first]]
+            known = np.isin(labels, label)
+            translation[known, axis] = offsets[labels[known]]
+    return translation, bodies
 
 
 def supported_dofs(mesh, prescribed):
@@ -167,25 +194,12 @@ def _strain_stress_from_gradient(gradient, shear, lame, thermal_strain):
     return strain, stress
 
 
-def _bond_graph(mesh, interfaces, traction):
-    if interfaces is None:
-        return None
-    if isinstance(interfaces, (str, bytes)) or not isinstance(interfaces, Sequence):
-        raise ValueError("bonded_interfaces must be a sequence of pairs of exterior face tags")
-    if not len(interfaces):
-        return None
-    excluded = (mesh.tagged_faces[tag] for tag in (traction or {}))
-    edges = [np.column_stack((a.ravel(), b.ravel()))
-             for _, a, b in matched_surface_pairs(mesh, interfaces, excluded, "bonded_interfaces")]
-    pairs = np.concatenate(edges)
-    return sparse.csr_matrix((np.ones(len(pairs), dtype=bool), pairs.T), shape=(mesh.num_nodes,) * 2)
-
-
 class ElasticEquilibrium:
     """One elastic operator, factored on the supported independent displacements."""
 
     def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                 body_force_density=None, traction=None, bonded_interfaces=None):
+                 body_force_density=None, traction=None, bonded_interfaces=None,
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None):
         for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                             ("prescribed_displacement", prescribed_displacement),
                             ("body_force_density", body_force_density), ("traction", traction)):
@@ -195,8 +209,12 @@ class ElasticEquilibrium:
         young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
         self.pressure_per_strain = young / (1 - 2 * poisson)
         self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
-        bonds = _bond_graph(mesh, bonded_interfaces, traction)
-        fixed = constrained_dofs(mesh, prescribed_displacement, bonds)
+        bonds, springs, interfaces, matched = interface_geometry(
+            mesh, bonded_interfaces, interface_normal_stiffness, interface_tangential_stiffness, traction)
+        connections = bonds
+        if springs is not None:
+            connections = springs if bonds is None else bonds + springs
+        fixed = constrained_dofs(mesh, prescribed_displacement, connections)
         self.supports = np.array(sorted(fixed), dtype=int)
         self.stiffness = stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame)
         reduced = self.stiffness
@@ -206,11 +224,13 @@ class ElasticEquilibrium:
         if bonds is not None:
             count, groups = connected_components(bonds, directed=False)
             self.tied_nodes = np.bincount(groups)[groups] > 1
-            self.bond_sides = bond_sides(mesh, bonded_interfaces, groups)
             self.dofs = (3 * groups[:, None] + np.arange(3)).ravel()
             entries = self.stiffness.tocoo()
             reduced = sparse.coo_matrix((entries.data, (self.dofs[entries.row], self.dofs[entries.col])),
                                         shape=(3 * count, 3 * count)).tocsr()
+        if connections is not None:
+            side_groups = groups if springs is None else connected_components(connections, directed=False)[1]
+            self.bond_sides = bond_sides(mesh, interfaces, side_groups)
 
         held = self.dofs[self.supports]
         if np.unique(held).size != held.size:
@@ -219,13 +239,42 @@ class ElasticEquilibrium:
         self.free = np.setdiff1d(np.arange(reduced.shape[0]), held)
         self.prescribed = np.zeros(reduced.shape[0])
         self.prescribed[held] = [fixed[dof] for dof in self.supports]
+        self.translation = None
+        if matched:
+            self.held_copies = np.flatnonzero(np.isin(self.dofs, held))
+            self.held_values = self.prescribed[self.dofs[self.held_copies]]
+            world_prescribed = self.prescribed.copy()
+            self.translation, bodies = _reference_translations(mesh, fixed, bonds, springs)
+            independent_bodies = np.empty(len(self.prescribed), dtype=int)
+            independent_bodies[self.dofs] = np.repeat(bodies, 3)
+            self.free_bodies = independent_bodies[self.free]
+            self.num_bodies = int(bodies.max()) + 1
+            self.prescribed[held] -= self.translation.ravel()[self.supports]
         self.fixed_load = reduced[self.free][:, held] @ self.prescribed[held]
         if not np.all(np.isfinite(reduced.data)) or not np.all(np.isfinite(self.fixed_load)):
             raise ValueError("elastic stiffness or prescribed displacement load exceeds floating-point range")
+        self.spring = None
+        self.patches = None
+        if matched:
+            self.spring = ElasticInterface(mesh, matched, self.stiffness, self.dofs,
+                                           self.free, self.prescribed, self.translation, world_prescribed)
+            self.patches = ElasticPatches(self.bond_sides, interfaces[-len(matched):], matched)
+            prescribed_scale = abs(self.stiffness) @ np.abs(self.prescribed[self.dofs])
+            grouped_scale = np.bincount(self.dofs, weights=prescribed_scale, minlength=self.prescribed.size)
+            self.prescribed_roundoff = 64 * np.finfo(float).eps * self._body_maximum(grouped_scale)
+        operator = reduced[self.free][:, self.free].tocsc()
+        if self.spring is not None and np.any(self.spring.unknown):
+            operator = self.spring.matrix(operator)
         try:
-            self.factor = splu(reduced[self.free][:, self.free].tocsc()) if self.free.size else None
+            self.factor = splu(operator) if self.free.size else None
         except RuntimeError as exc:
             raise ValueError("singular supported elastic system") from exc
+
+    def _body_maximum(self, grouped):
+        """Free-equation infinity norm on each solid connected by perfect ties."""
+        values = np.zeros(self.num_bodies)
+        np.maximum.at(values, self.free_bodies, grouped[self.free])
+        return values
 
     def _bonded_fields(self, independent, thermal_strain):
         displacement = independent[self.dofs].reshape(-1, 3)
@@ -238,7 +287,7 @@ class ElasticEquilibrium:
         element_force = np.einsum("tij,taj,t->tai", stress, self.gradients, self.volumes)
         residual = -self.applied
         np.add.at(residual, tets, element_force)
-        return displacement, strain, stress, residual
+        return displacement, strain, stress, residual, element_force
 
     def fields(self, thermal_strain=None):
         mesh = self.mesh
@@ -248,38 +297,60 @@ class ElasticEquilibrium:
             np.add.at(rhs, mesh.tets, (pressure * self.volumes)[:, None, None] * self.gradients)
         independent = self.prescribed.copy()
         reduced_load = np.bincount(self.dofs, weights=rhs.ravel(), minlength=independent.size)
+        spring = self.spring
+        scaled_jump = spring.initial.copy() if spring is not None else None
         if self.factor is not None:
-            independent[self.free] = self.factor.solve(reduced_load[self.free] - self.fixed_load)
-        if self.tied_nodes is None:
+            free_load = reduced_load[self.free] - self.fixed_load
+            solution = self.factor.solve(spring.load(free_load) if spring is not None else free_load)
+            independent[self.free] = solution[:self.free.size]
+            if spring is not None:
+                scaled_jump[spring.unknown] += solution[self.free.size:]
+        spring_force = None
+        if self.bond_sides is None:
             displacement = independent[self.dofs].reshape(-1, 3)
             strain, stress = strain_stress(mesh, displacement, self.gradients, self.shear, self.lame, thermal_strain)
             residual = (self.stiffness @ displacement.ravel() - rhs.ravel()).reshape(-1, 3)
         else:
-            displacement, strain, stress, residual = self._bonded_fields(independent, thermal_strain)
+            displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
+            if spring is not None:
+                spring_force, face_loads = spring.forces(scaled_jump)
             if self.factor is not None:
                 # A small interface resultant can be sensitive to cancellation
                 # in the assembled stiffness and thermal load. Refine once
                 # against the physical element stresses, reusing the same LU.
-                imbalance = np.bincount(self.dofs, weights=residual.ravel(), minlength=independent.size)
-                independent[self.free] -= self.factor.solve(imbalance[self.free])
-                displacement, strain, stress, residual = self._bonded_fields(independent, thermal_strain)
+                effective = residual if spring is None else residual - spring_force
+                imbalance = np.bincount(self.dofs, weights=effective.ravel(), minlength=independent.size)[self.free]
+                if spring is not None:
+                    imbalance = np.r_[imbalance, spring.compatibility_error(displacement, scaled_jump)]
+                correction = self.factor.solve(imbalance)
+                independent[self.free] -= correction[:self.free.size]
+                if spring is not None:
+                    scaled_jump[spring.unknown] -= correction[self.free.size:]
+                    spring_force, face_loads = spring.forces(scaled_jump)
+                displacement, strain, stress, residual, element_force = self._bonded_fields(independent, thermal_strain)
         # Summing virtual work on equal displacements gives the external support
         # reaction. The remaining force on each original trace node is the net
         # force exerted on it by its neighbors, also at a multi-body junction.
-        grouped = np.bincount(self.dofs, weights=residual.ravel(), minlength=independent.size)
+        effective = residual if spring is None else residual - spring_force
+        grouped = np.bincount(self.dofs, weights=effective.ravel(), minlength=independent.size)
         reaction = np.zeros_like(residual)
         reaction.ravel()[self.supports] = grouped[self.dofs[self.supports]]
-        bond = None
+        bond = spring_force
         if self.tied_nodes is not None:
             bond = np.zeros_like(residual)
-            bond[self.tied_nodes] = residual[self.tied_nodes]
+            bond[self.tied_nodes] = effective[self.tied_nodes]
             # At a supported copy the bond balances its neighbors. Summing
             # their forces directly preserves a small bond force in the
             # presence of a much larger load applied at the support itself.
             bond.ravel()[self.supports] = 0.
             neighbors = np.bincount(self.dofs, weights=bond.ravel(), minlength=independent.size)
             bond.ravel()[self.supports] = -neighbors[self.dofs[self.supports]]
+            if spring is not None:
+                bond += spring_force
+        if self.bond_sides is not None:
             row_scale = abs(self.stiffness) @ np.abs(displacement.ravel()) + np.abs(rhs.ravel())
+            if spring is not None:
+                row_scale += np.abs(spring_force.ravel())
             scale = np.bincount(self.dofs, weights=row_scale, minlength=independent.size)
             # Measure the free residual in the infinity norm. Individual
             # transverse equations can have zero physical load, while a
@@ -288,10 +359,24 @@ class ElasticEquilibrium:
             if (not np.all(np.isfinite(scale)) or not np.all(np.isfinite(bond))
                     or free_error > 1e-10 * np.max(scale[self.free], initial=0.)):
                 raise ValueError("bonded elasticity failed the normalized free equilibrium check")
+        if spring is not None:
+            # Test physical loads: a very soft spring can allow nearly rigid
+            # motion far larger than the strain-producing displacement. Using
+            # |K| |u| alone could mask a materially inaccurate free equilibrium.
+            force_scale = np.abs(self.applied) + np.abs(rhs - self.applied) + np.abs(spring_force)
+            np.add.at(force_scale, mesh.tets, np.abs(element_force))
+            local_scale = np.bincount(self.dofs, weights=force_scale.ravel(), minlength=independent.size)
+            limit = 1e-9 * self._body_maximum(local_scale) + self.prescribed_roundoff
+            if (not np.all(np.isfinite(limit)) or np.any(self._body_maximum(np.abs(grouped)) > limit)
+                    or not spring.compatible(displacement, scaled_jump)):
+                raise ValueError("elastic interface stiffness contrast leaves force or displacement equilibrium unresolved")
+            displacement = displacement + self.translation
+            displacement.ravel()[self.held_copies] = self.held_values
         if not all(np.all(np.isfinite(value)) for value in (displacement, strain, stress, residual, grouped)):
             raise ValueError("elasticity solve produced nonfinite results")
         return dict(displacement=displacement, strain=strain, stress=stress, applied_force=self.applied.copy(),
-                    reaction_force=reaction, residual_force=residual, bond_force=bond, _bond_sides=self.bond_sides)
+                    reaction_force=reaction, residual_force=residual, bond_force=bond,
+                    _bond_sides=self.patches.bind(face_loads) if spring is not None else self.bond_sides)
 
 
 def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
