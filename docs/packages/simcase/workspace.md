@@ -774,7 +774,11 @@ export CSV.* with **Recompute**, which runs its own inputs again into the same r
 **Run A** and **Run B** (the two newest at first; one run reads *Compare needs two runs of this 3D
 model.*). The table gives each run's values as its Results page writes them (Tmax, Tmin, each fixed
 temperature's heat rate, the total source, the balance residual) and its mesh (nodes, tetrahedra,
-route, element size), with **B − A** beside each number. For a run this server holds, Tmax and Tmin read
+route, element size), with **B − A** beside each number. Tmax, Tmin, the heat rates and the total
+source show a difference within rounding (|B − A| ≤ 1e-12 × max(|A|, |B|)) as *0* in the row's unit:
+two runs whose sources are both 4 W, summed over different meshes (3.9999999999999982 W and
+3.9999999999999973 W), read *4 W | 4 W | 0 W*, not *−8.88178e-16 W*. The balance residual has no
+B − A and keeps its digits; mesh counts differ exactly. For a run this server holds, Tmax and Tmin read
 as in its run table (*363.756 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*, from
 `/api/model3d/runs/{id}/extremes`); a run opened from a file reads *in <region>*, since a run record keeps
 no region list for them. One line under the table reads the heat rates' sign: *Heat rates keep the run table's
