@@ -15,9 +15,12 @@ Every job is preceded by the ``I-MESH-ESTIMATE`` estimate (``simcase.estimate_me
 ``mesh.element_count_limit`` the request is refused in the estimate's own words before any
 process starts. The expected time is the estimate at 0.6 ms per tetrahedron.
 
-The server keeps the latest mesh of each component, keyed by the SHA-256 of the canonical
-``geometry`` and ``mesh`` blocks (``reuse_key``), for the life of the server process; a request
-whose key matches is answered from it without meshing again. The tetrahedra stay on the server;
+The server keeps up to ``MAX_KEPT`` meshes, each under its component name and the SHA-256 of the
+canonical ``geometry`` and ``mesh`` blocks (``reuse_key``), for the life of the server process; a
+request whose (component, key) is kept is answered from it without meshing again. Two documents
+that share a component name (two tabs of one card with different parameters) keep a mesh each.
+Over the limit, the least recently used mesh goes: making a mesh, Mesh answering a kept one and
+Run taking one each count as a use. The tetrahedra stay on the server;
 the answer carries the mesh's surface only (``surface_answer``).
 """
 
@@ -52,7 +55,7 @@ KILL_WAIT = 1.0
 STEPS = ("forming", "meshing", "checking", "ready")
 #: finished jobs kept for their status and result; older ones are freed
 MAX_FINISHED = 8
-#: components whose latest mesh is kept for reuse; the least recently made goes first
+#: meshes kept for reuse, keyed by (component name, reuse key); the least recently used goes first
 MAX_KEPT = 4
 #: the files the child writes: fixed names only, never anything from a request
 ARRAYS = ("nodes", "tetrahedra", "tetrahedron_regions", "surface_nodes", "surface_triangles",
@@ -251,7 +254,7 @@ class Refused(Exception):
 
 @dataclass
 class Kept:
-    """The latest mesh of a component: its key, the tetrahedra (server only) and the answer."""
+    """A kept mesh of a component: its key, the tetrahedra (server only) and the answer."""
     key: str
     component: str
     nodes: np.ndarray
@@ -320,7 +323,7 @@ class Mesh3DJobs:
         self.ctx = context or multiprocessing.get_context("spawn")
         self.lock = threading.Lock()
         self.jobs: dict[str, Job] = {}
-        self.kept: dict[str, Kept] = {}
+        self.kept: dict[tuple[str, str], Kept] = {}     # (component, reuse key), least recently used first
         self.processes_started = 0
         self._start_thread = start_thread or (lambda target, args: threading.Thread(target=target, args=args,
                                                                                     daemon=True).start())
@@ -336,8 +339,7 @@ class Mesh3DJobs:
         comp = est["component"]
         job_id = JOB_PREFIX + uuid.uuid4().hex[:12]
         with self.lock:
-            kept = self.kept.get(comp)
-            if kept is not None and kept.key == key:
+            if self._use((comp, key)) is not None:
                 self._prune()
                 self.jobs[job_id] = Job(job_id, key, comp, est["seconds"], doc, status="done", step="ready",
                                         ended=time.monotonic(), reused=True)
@@ -364,6 +366,13 @@ class Mesh3DJobs:
                 raise
         self._start_thread(self._watch, (job,))
         return {"job": job_id, "status": "running", "reused": False, "estimate": est, "key": key}
+
+    def _use(self, slot: tuple[str, str]) -> Kept | None:
+        """The kept mesh of ``slot``, moved to the most recently used end; the caller holds the lock."""
+        kept = self.kept.pop(slot, None)
+        if kept is not None:
+            self.kept[slot] = kept
+        return kept
 
     def _prune(self) -> None:
         finished = [k for k, j in self.jobs.items() if j.status != "running"]
@@ -406,8 +415,9 @@ class Mesh3DJobs:
                 return
             job.ended, job.doc = time.monotonic(), None
             if kept is not None:
-                self.kept.pop(job.component, None)
-                self.kept[job.component] = kept
+                slot = (job.component, job.key)
+                self.kept.pop(slot, None)
+                self.kept[slot] = kept
                 while len(self.kept) > MAX_KEPT:
                     del self.kept[next(iter(self.kept))]
                 job.status, job.step = "done", "ready"
@@ -482,16 +492,17 @@ class Mesh3DJobs:
         if job.status != "done":
             raise Refused(409, f"the 3D mesh job is {job.status}; it has no mesh")
         with self.lock:
-            kept = self.kept.get(job.component)
-        if kept is None or kept.key != job.key:
+            kept = self.kept.get((job.component, job.key))
+        if kept is None:
             raise Refused(410, "this mesh was replaced by a later one of the same component; mesh again")
         return kept.answer
 
     def kept_for(self, doc: dict, component: str) -> Kept | None:
-        """The kept mesh of a component when its key matches the document (the later Run's reuse)."""
+        """The kept mesh of a component when its key matches the document (the later Run's reuse);
+        taking it counts as a use."""
+        key = reuse_key(doc)
         with self.lock:
-            kept = self.kept.get(component)
-        return kept if kept is not None and kept.key == reuse_key(doc) else None
+            return self._use((component, key))
 
     def shutdown(self) -> None:
         with self.lock:

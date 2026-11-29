@@ -89,11 +89,13 @@ mesh's surface. It runs no physics and changes no file.
   diagonal apart); the child process is what makes such a job end.
 - **One job at a time.** A server meshes one 3D model at a time; a second request is
   answered 429 "Studio is already meshing one 3D model; wait for it or cancel it."
-- **Reuse.** The server keeps the latest mesh of each component (up to four components),
-  keyed by the SHA-256 of the canonical `geometry` and `mesh` blocks (keys sorted, no
-  spaces, numbers as written), for the life of the server process. **Mesh** on an
-  unchanged block answers the kept mesh at once; a later Run reuses it when the key
-  matches. When the document changes, the mesh view is dimmed until the next mesh.
+- **Reuse.** The server keeps up to four meshes for the life of the server process, each
+  under its component name and the SHA-256 of the canonical `geometry` and `mesh` blocks
+  (keys sorted, no spaces, numbers as written). **Mesh** on an unchanged block answers the
+  kept mesh at once; a later Run reuses it when the component and key match. Two documents
+  that share a component name, such as two tabs of card 1 with different `t_ox`, keep a mesh
+  each. Over four, the least recently used mesh is dropped; making a mesh, **Mesh** answering
+  a kept one and Run taking one each count as a use. When the document changes, the mesh view is dimmed until the next mesh.
 - **The mesh view** draws the mesh's exterior and interface triangles coloured by
   region, with mesh edges, beside the 3D view's controls: the same keys, camera, hidden
   regions and section. A pick on it selects the same face, by the same face id, and the
@@ -356,6 +358,13 @@ the estimate limit), the 429s, the reuse of a kept mesh without a process (also 
 E1), the unanchored group named by its regions, the probe against the exact slab (1e-10 K) and
 outside, the values, the exports' headers and the record; `tests/simcase/test_studio_heat3d_process.py`
 (platform-install, Linux, macOS and Windows) cancels a run in its mesh step without HTTP.
+
+The kept meshes' own checks (`tests/simcase/test_studio_mesh3d_kept.py`, without HTTP; registered
+before the change): MC8, two documents of card 1 with `t_ox` 10 µm and 5 µm (both `stack3d`) meshed
+one after the other, then Run of each starts 0 mesh child processes (on the earlier name-only key, Run
+of the first started 1); MC9, of five meshes under two component names, the least recently used is
+dropped and **Mesh** of the other four starts 0 child processes, of the dropped one 1; MC10, the
+result of a dropped mesh's job answers 410.
 
 The job's own tests also check the 429 answer, that a cancelled job keeps nothing (no
 mesh, no directory, a 409 result), that the reuse key changes with the geometry or mesh
