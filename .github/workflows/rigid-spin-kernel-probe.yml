@@ -1,0 +1,43 @@
+name: Compare rigid spin across x86 BLAS kernels
+on:
+  push:
+    branches: [codex/rigid-spin-linux-probe]
+permissions:
+  contents: read
+jobs:
+  rigid-spin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_L2_SIZE: "2048"
+      PYTHONPATH: packages/galerkin/src:packages/galerkin-refsol/src:packages/physmat/src:packages/meshine/src
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Set up the reported numerical stack
+        run: python -m pip install numpy==2.5.5 scipy==1.18.1 pytest threadpoolctl array-api-compat
+      - name: Check kernel identity and rigid spin
+        shell: bash
+        run: |
+          git rev-parse HEAD:packages/galerkin/src/galerkin/_rigid_motion3d.py
+          python -c 'import numpy, scipy; print(numpy.__version__, scipy.__version__)'
+          lscpu
+          failed=0
+          for core in Haswell Zen Sandybridge SkylakeX; do
+            export OPENBLAS_CORETYPE="$core"
+            echo "::group::$core"
+            if [[ "$core" == SkylakeX ]] && ! grep -qw avx512f /proc/cpuinfo; then
+              echo "No hardware AVX-512 support on this host"
+              failed=1
+            else
+              python tools/report_numeric_runtime.py --expect-core "$core" || failed=1
+              python tools/diagnose_rigid_spin.py || failed=1
+              python -m pytest -q tests/galerkin/test_structural_transient3d_steps.py -k rigid_spin || failed=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
