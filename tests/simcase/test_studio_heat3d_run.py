@@ -19,6 +19,9 @@ Pre-registered checks (fixed before implementation; never loosened; decision
 - Q11r-2 (PR): a run record's ``values.mesh.digest`` is equal for two runs exactly when their meshes'
   node coordinates, tetrahedra and regions are equal (``np.array_equal``), on card pairs: the same document
   twice, a selection added (another ``key``, the same mesh), ``t_ox`` 10 -> 5 um and element size 40 -> 30 um.
+- Q8r (PR): on card 1, card 2 and E1, every interface node (a node of tetrahedra of more than one region)
+  is a node of the run's surface map (``surface_nodes``): 0 missing. So Tmax at an interface node is on the
+  map, and the surface line's "Hottest point ... is inside <region>" is the only case left.
 - W8 (main pushes and manual dispatch; ``OPENPHYSICS_STUDIO_W8=1``): a run whose mesh step is
   estimated at >= 60 s, cancelled 3 s after it starts, on a real Studio server: its child process has
   exited 2 s after Cancel, the run is cancelled and nothing is kept.
@@ -524,3 +527,22 @@ def test_q11r2_the_mesh_digest_is_equal_exactly_when_the_meshes_are(client):
     assert [r[1] for r in rows] == [True, True, False, False]
     assert [r[0] for r in rows] == [True, False, False, False], "the selection changes the key, not the mesh"
     assert all(equal_arrays == equal_digest for _, equal_arrays, equal_digest in rows)
+
+
+def test_q8r_every_interface_node_is_in_the_surface_map(client):
+    card2 = json.loads((STATIC / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+    counts = {}
+    for name, doc in (("card 1", card()), ("card 2", card2), ("E1", e1())):
+        run_id, _ = solved(client, doc)
+        run = model3d_api.runs.get(run_id)
+        mesh, kept = run.result.mesh, run.kept
+        tets, regions = np.asarray(mesh.tets), np.asarray(mesh.regions)
+        seen = {}
+        for col in range(4):
+            for node, region in zip(tets[:, col], regions):
+                seen.setdefault(int(node), set()).add(int(region))
+        interface = {n for n, r in seen.items() if len(r) > 1}
+        on_map = {int(n) for n in np.asarray(kept.surface["surface_nodes"])}
+        counts[name] = (len(interface), len(interface - on_map))
+    assert all(total > 0 for total, _ in counts.values()), counts
+    assert all(missing == 0 for _, missing in counts.values()), counts
