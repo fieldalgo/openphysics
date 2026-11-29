@@ -79,6 +79,47 @@ try {
     record('Q1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, after, changed, errors: seen.pageErrors});
     await ctx.close();
   }
+  // Q2: getByLabel(name, {exact: true}) in #inspector resolves to exactly one input whose value is the
+  // document's, with the component's unit beside it (.m3-unit): card 2's cylinder cx, cy, r, zmin, zmax
+  // ("m"), a box added to it (xmin…zmax) and a layers feature added (layer 1 thickness); card 1's Mesh 1
+  // Element size ("µm"): 4/4.
+  if (want('Q2')) {
+    const {page, seen, ctx} = await open(browser);
+    const labelled = async (names, unit) => {
+      const rows = [];
+      for (const name of names) {
+        const box = page.locator('#inspector').getByLabel(name, {exact: true});
+        const n = await box.count();
+        const got = n === 1 ? await box.evaluate(e => ({value: e.value, key: e.dataset.m3Field,
+          unit: e.parentElement?.querySelector('.m3-unit')?.textContent ?? null})) : null;
+        rows.push({name, n, ...got});
+      }
+      return {rows, ok: rows.every(r => r.n === 1 && r.unit === unit && r.value !== undefined)};
+    };
+    await card(page, 'via-slab-3d');
+    await page.click('#tree [data-m3-node="feature:0"]'); await page.waitForTimeout(200);
+    const cyl = await labelled(['cx', 'cy', 'r', 'zmin', 'zmax'], 'm');
+    const CARD2 = JSON.parse(await readFile(join(STATIC, 'model3d-via-slab-3d.json'), 'utf8'));
+    const f0 = CARD2.geometry.components.c.features[0];
+    const values = cyl.rows.every(r => String(f0[r.name]) === r.value);
+    await page.click('#tree [data-m3-node="geometry"]'); await page.click('[data-m3-add="box"]'); await settled(page);
+    await page.click('#tree [data-m3-node="feature:1"]'); await page.waitForTimeout(200);
+    const box = await labelled(['xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax'], 'm');
+    await page.click('#tree [data-m3-node="geometry"]'); await page.click('[data-m3-add="layers"]'); await settled(page);
+    await page.click('#tree [data-m3-node="feature:2"]'); await page.waitForTimeout(200);
+    const layers = await labelled(['layer 1 thickness'], 'm');
+    await ctx.close();
+    const two = await open(browser);
+    await card(two.page, 'layer-stack-3d');
+    await two.page.click('#tree [data-m3-node="mesh"]'); await two.page.waitForTimeout(200);
+    const page2 = two.page;
+    const mesh = await (async () => { const b = page2.locator('#inspector').getByLabel('Element size', {exact: true}); const n = await b.count();
+      return {n, unit: n === 1 ? await b.evaluate(e => e.parentElement?.querySelector('.m3-unit')?.textContent ?? null) : null}; })();
+    await two.ctx.close();
+    const rows = [cyl.ok && values, box.ok, layers.ok, mesh.n === 1 && mesh.unit === 'µm'];
+    record('Q2', rows.every(Boolean) && !seen.pageErrors.length && !two.seen.pageErrors.length,
+      {passed: rows.filter(Boolean).length, of: 4, cylinder: cyl, values, box, layers, mesh});
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
