@@ -130,7 +130,8 @@ test('ranges (design 5.2): the 2D range sentence; Studio guards, not contract ru
  assert.equal(es.optional,true);
  assert.equal(M.editField(numeric(),es,'1').problem,'Via element size must be between 1.68–168 µm.');
  assert.equal(M.editField(numeric(),es,'200').problem,'Via element size must be between 1.68–168 µm.');
- assert.equal(M.getField(M.editField(numeric(),es,'20').doc,'features[1].element_size'),20);
+ // Q2r: a bare number is stored with the component's unit, as Mesh 1's is (the server refuses a bare 20: E-UNIT-MISSING)
+ assert.equal(M.getField(M.editField(numeric(),es,'20').doc,'features[1].element_size'),'20 um');
  assert.equal('element_size' in M.editField(M.editField(numeric(),es,'20').doc,es,'').doc.geometry.components.stack3d.features[1],false,'empty clears it');
  // layers: 1 to 32 rows
  let many=numeric();for(let k=0;k<29;k++)many=M.addLayer(many,0);
