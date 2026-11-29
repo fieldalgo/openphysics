@@ -272,3 +272,43 @@ def test_a_private_edge_value_replaces_the_endpoint_mean():
         other = [int(i) for i in mesh.tagged_faces["z1"][0]]
         p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
                              prescribed_edge_temperature={(other[0], other[1]): 1.0})
+
+
+# ----------------------------------------------------------------------------- orientation at solve time
+
+
+def _mirrored(mesh):
+    mesh.nodes[:, 1] = LENGTHS[1] - mesh.nodes[:, 1]              # every tetrahedron negative
+
+
+def _three_relisted(mesh):
+    inside = np.flatnonzero(~np.isin(mesh.tets, np.unique(mesh.boundary_faces())).any(axis=1))
+    rows = inside[:3] if len(inside) >= 3 else np.arange(3)
+    mesh.tets[rows] = mesh.tets[rows][:, [0, 1, 3, 2]]
+
+
+def _every_other_relisted(mesh):
+    mesh.tagged_faces = {}                                        # node sets only: no winding to keep
+    mesh.tets[::2] = mesh.tets[::2][:, [0, 1, 3, 2]]
+
+
+@pytest.mark.parametrize("edit", [_mirrored, _three_relisted, _every_other_relisted])
+def test_o1_a_mesh_edited_after_construction_is_solved_as_it_stands(edit):
+    """A Mesh3D is positively oriented when it is built, and node or tetrahedron edits in place are
+    routine afterwards (a mirrored coordinate, a re-listed tetrahedron). The element matrices and
+    the dof table must come from one mesh: the P1 solve is exact on these, and so is this one."""
+    mesh = box_mesh(*LENGTHS, 3, 3, 3)
+    edit(mesh)
+    kwargs = dict(thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
+                  prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+    exact = exact_slab(mesh.nodes[:, 2])
+    linear = solve_steady_heat_3d(mesh, **kwargs)
+    assert np.abs(linear.temperature - exact).max() <= 1e-10 * exact.max()
+    solution = p2.solve_steady_heat(mesh, **kwargs)
+    full = exact_slab(solution.space.nodes[:, 2])
+    assert np.abs(solution.full_temperature - full).max() <= 1e-10 * full.max()
+    assert np.array_equal(solution.space.nodes[:mesh.num_nodes], mesh.nodes)
+    z = mesh.nodes[mesh.tets][:, :, 2].mean(axis=1)
+    exact_flux = -K1 * ((TB - TA) / L + Q1_SOURCE / (2 * K1) * (L - 2 * z))
+    assert np.abs(solution.heat_flux[:, 2] - exact_flux).max() <= 1e-9 * np.abs(exact_flux).max()
+    assert np.abs(solution.heat_flux[:, :2]).max() <= 1e-9 * np.abs(exact_flux).max()
