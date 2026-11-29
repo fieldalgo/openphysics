@@ -15,8 +15,9 @@ quantity strings (or unitless ``Decimal`` numbers) a point takes, one canonical 
 and writes the entry that equals the swept leaf's authored value as that authored text, so the
 point at the base value is the base document.
 
-docs/packages/simcase/sweep_point.md has the rules. Nothing here runs a sweep, changes the reader
-or knows a physics kind; only the standard library, ``physmat.units`` and the reader are imported.
+docs/packages/simcase/sweep_point.md has the rules. Nothing here runs a sweep or changes the
+reader. Which leaf of a physics entry is one quantity is asked of the slot table of the entry's
+own kind, the reader's own table; no kind is named here.
 """
 
 from __future__ import annotations

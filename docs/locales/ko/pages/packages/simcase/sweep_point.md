@@ -10,11 +10,13 @@
 만듭니다.
 
 ```python
-from simcase import sweep_point, sweep_values
+from simcase import examples, sweep_point, sweep_values
 
-values = sweep_values({"unit": "um", "values": [5, 10, 20]}, base="10 um")
-# ["5 um", "10 um", "20 um"]
-point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
+tree = examples.EXAMPLES["thermal_boundary"]            # 작성된 문서(dict)
+base = tree["physics"]["heat1"]["thermal_conductivity"]  # "2 W/(m K)"
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4]}, base=base)
+# ["1 W/(m K)", "2 W/(m K)", "4 W/(m K)"]
+point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 # 새 작성 트리; `tree`는 바뀌지 않습니다
 ```
 
@@ -22,18 +24,27 @@ point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
 문서이며 다른 문서처럼 읽고 실행합니다. 스윕의 점들을 실행하는 일과 Studio에 보여 주는 일은 이
 함수들의 범위가 아닙니다.
 
+두 함수는 받지 않는 값, 경로, 문서에 대해 `simcase.DocumentError`만 냅니다. 그래서 호출자는 스윕
+전체를 `except` 하나로 감쌀 수 있습니다.
+
 ## `sweep_point(document, parameter, value, *, check=True)`
 
 - **`document`** 는 작성 트리(`dict`)이거나 `simcase.Document`이며, 후자는 그 `data`를 씁니다.
   입력은 바뀌지 않습니다. 함수는 깊은 복사본에서 일합니다.
 - **결과**는 그 복사본에서 잎 하나만 바꾼 것입니다. 키 순서가 바뀌지 않고 다른 값은 다시 쓰이지
-  않습니다.
-- **`value`는 받은 그대로 씁니다.** 문자열은 그 문자열로, `int`·`float`·`Decimal`은 그 수로
-  남습니다. 숫자 한 자리도 바꾸지 않고 단위 표기도 바꾸지 않으므로, 잎의 작성 값 그대로의 점은
-  글자 그대로 기준 문서입니다.
+  않습니다. `value`가 잎의 작성 값과 같아도 결과는 새 트리입니다.
+- **`value`는 받은 그대로 씁니다.** 문자열은 그 문자열로, 수는 그 수로 남습니다(`int`, `float`,
+  `Decimal`, 또는 `numpy.int64` 같은 다른 라이브러리의 수). 숫자 한 자리도 바꾸지 않고 단위
+  표기도 바꾸지 않으므로, 잎의 작성 값 그대로의 점은 글자 그대로 기준 문서입니다.
 - **`check=True`**(기본값)는 점을 공개 리더 `simcase.Document.from_dict`로 읽고 그
   `DocumentError`를 그대로 내보냅니다. 손으로 고친 같은 문서와 코드, 경로, 문구가 같습니다.
-  **`check=False`** 는 점을 읽지 않고 돌려줍니다. 거부된 점을 기록하려는 호출자를 위한 것입니다.
+- **`check=False`** 는 아무것도 읽지 않고 점을 돌려줍니다. 거부된 점을 기록하려는 호출자를 위한
+  것입니다. 호출자가 읽지 말라고 했으므로, 리더가 다른 이유로 거부할 문서(예: 이름이 아닌 물리
+  `type`)도 점으로 돌아옵니다.
+
+트리는 수를 받은 그대로 담으며 `Decimal`도 포함합니다. `json.dumps`는 `Decimal`을 쓰지 못합니다.
+점은 모든 수를 쓰인 그대로 두는 `simcase.reader.dumps`로 쓰거나, `Document.from_dict`로 읽은 뒤
+`Document.save`를 쓰십시오.
 
 ### 어느 잎인가: 경로 규칙
 
@@ -47,35 +58,73 @@ point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
 
 경로는 `.`에서 나눕니다. `physics`, 항목, 키 순서입니다. 키가 객체를 담고 있으면 **키 뒤의 전부가
 점을 포함해 이름 하나**이고, 그 객체의 키여야 합니다. 경계 이름에는 점이 들어가므로
-`physics.heat.prescribed_temperature.via.z1`은 키 `via.z1`을 가리킵니다. 키가 값을 담고 있으면
-경로는 키에서 끝납니다.
+`physics.heat.prescribed_temperature.domain.z1`은 키 `domain.z1`을 가리킵니다. 키가 값을 담고
+있으면 경로는 키에서 끝납니다.
+
+리더가 쓰는 경로 표기도 받습니다. 리더의 거부와 `Document.resolved_inputs()`는 평범한 단어가 아닌
+이름을 따옴표로 씁니다. `physics.heat.heat_source_density["Si (top)"]`은
+`physics.heat.heat_source_density.Si (top)`과 같은 잎입니다.
+
+물리 잎은 **그 항목 자신의 종류**의 슬롯 표가 물리량으로, 또는 항목에 쓴 재료 물성으로 읽을 때
+단일 물리량입니다(리더가 `study.parameter`에 쓰는 규칙). 주석이 붙은 값
+`{"value": ..., "accept": {...}}`의 `value`도 그 물리량입니다. 열거값(`type`, `formulation`, 경계
+종류), 객체, 목록, 종류가 모르는 키는 아닙니다. 다중물리 문서는 단일 물리 문서처럼 항목별로
+판단합니다.
 
 아무 데도 쓰이지 않는 매개변수도 받고, 작성 값이 식인 매개변수도 받습니다. 점은 그 식을 값으로
 바꿉니다. 리더는 손으로 고친 문서에서 둘 다 받습니다.
+
+### 문서의 study가 이미 스윕하는 값
+
+`"study": {"type": "sweep", "parameter": ..., "values": ...}`가 있는 문서는 study의 값들을
+실행합니다. 같은 값의 점은 읽을 때는 문제없이 통과하고 실행에서는 무시됩니다. 그래서
+`sweep_point`는 두 `check` 값 모두에서 거부합니다.
+`'physics.em1.vacuum_wavelength' is already swept by this document's study
+(study.parameter); a run would use the study's values, not the point's`. 그런 문서의 다른 잎은
+받으며 `study` 블록은 그대로 둡니다.
 
 ### 식이 스윕 값이 아닌 이유
 
 `value`는 `"5 um"` 같은 물리량 문자열이거나, 비율이면 유한한 수입니다. 식(`"2 * w"`)이나
 매개변수 이름(`"w"`)은 거부합니다. 리더는 매개변수의 값으로 식을 받지만, 점은 수 하나이고 식은
-점을 다른 매개변수에 의존하게 만들기 때문입니다. 문자열은 리더가 물리량 문자열로 읽을 때 물리량
-문자열입니다(`physmat.units.is_quantity_text`: 수, 공백 하나, 표기 표에 있는 단위). 그 밖의
-문자열은 문자열로 쓴 수와 표에 없는 단위를 포함해 같은 문구로 거부합니다.
+점을 다른 매개변수에 의존하게 만들기 때문입니다.
 
-### `sweep_point`가 거부하는 것
+문자열은 리더가 물리량 문자열로 읽을 때 물리량 문자열입니다(`physmat.units.is_quantity_text`).
+수와, 표기 표나 알려진 거부 표기 목록에 있는 단위를 공백으로 나눈 것입니다. 붙여 쓴 `%`와 도
+기호, 앞뒤 공백과 겹친 공백도 읽습니다. 그 밖의 문자열을 어떻게 다루는지는 `check`에 따라
+다릅니다.
 
-아래 거부는 `sweep_point`가 직접 `DocumentError`로 냅니다. 리더에 묻기 전이며 `check` 값과
-무관합니다.
+### `sweep_point`가 거부하는 것과 리더가 먼저 말하는 때
+
+두 `check` 값 모두, 무엇을 읽기 전에:
 
 | 요청 | 코드 | 경로 | 메시지 |
 |---|---|---|---|
-| `parameter`가 문자열이 아니거나 문서에서 아무것도 가리키지 않음 | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
-| 매개변수의 `value`가 아닌 형상 경로(`.range`, `.kind`, 피처 좌표, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
+| `parameter`가 문자열이 아니거나 문서에서 아무것도 가리키지 않음(형상 경로의 오타 포함) | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
+| 문서에 있지만 매개변수의 `value`가 아닌 형상 경로(`.range`, `.kind`, 피처 좌표, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
 | `mesh`, `materials` 또는 다른 블록 아래의 경로 | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
-| 잎이 객체, 목록 또는 열거값(`type`)인 물리 경로 | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
-| `value`가 식이거나 매개변수 이름 | `E-VALUE-FORM` | `value` | `a sweep value is a quantity such as "5 um" (or a number for a ratio), not an expression` |
-| `value`가 문자열도 유한한 수도 아님(`None`, 목록, `bool`, NaN, 무한대) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string or a number` |
+| 단일 물리량이 아닌 물리 잎 | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
+| 문서의 study가 스윕하는 잎 | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
+| 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
-물리 잎은 리더의 슬롯 표가 물리량으로, 또는 항목에 쓴 재료 물성으로 읽을 때 단일 물리량입니다.
+**`check=True`이면 리더가 먼저 말합니다.** 값을 쓰고 점을 읽습니다. 리더가 거부하면 값이
+무엇이든 그 거부가 답입니다. 모르는 단위(`E-UNIT-UNKNOWN`, 그 물리량이 받는 단위와 함께), 없는
+단위, 다른 차원의 단위, `null`, 목록이 그렇습니다. `sweep_point` 자신의 거부는 리더가 받지만
+스윕은 받지 않는 것에만 남습니다.
+
+| 리더가 받은 값 | 코드 | 경로 | 메시지 |
+|---|---|---|---|
+| 식 또는 매개변수 이름 | `E-VALUE-FORM` | `value` | `'2 * via_w' is an expression; a sweep value is one quantity such as "5 um" (or a number for a ratio)` |
+| 비율에 문자열로 쓴 수 | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+
+**`check=False`이면 아무것도 읽지 않으므로** `sweep_point`가 혼자 값을 판단합니다.
+
+| 값 | 코드 | 경로 | 메시지 |
+|---|---|---|---|
+| 물리량 문자열이 아닌 문자열 | `E-VALUE-FORM` | `value` | `'350 furlong' is not a quantity string (a number, one space and a unit, such as "5 um")` |
+| 문자열로 쓴 수 | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+| 문자열도 수도 아님(`None`, 목록, `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
+| NaN 또는 무한대 | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
 
 ### 리더가 정하는 것
 
@@ -88,12 +137,13 @@ point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
 | 길이 매개변수나 단위가 있는 물리량에 단위 없는 수 | `E-UNIT-MISSING` |
 | 비율 매개변수에 물리량 문자열 | `E-VALUE-FORM` |
 | 다른 차원의 단위(길이에 `"5 K"`) | 그 잎에서 `E-UNIT-DIMENSION` |
+| 표기 표에 없는 단위 | 그 잎에서 `E-UNIT-UNKNOWN` |
 | 두께를 0 이하로 만들거나, 상자를 뒤집거나, 선택을 비우거나, 고정 온도를 안쪽 면에 두는 값 | 리더나 종류가 내는 거부, 그 거부가 가리키는 경로 |
 
 ## `sweep_values(values, base=None)`
 
 `sweep_values`는 목록이나 범위를 `sweep_point`가 받는 값으로 바꿉니다. 단위가 있으면 물리량 문자열
-`"<수> <단위>"`, 없으면 `Decimal` 수입니다.
+`"<수> <단위>"`, 없으면 수입니다.
 
 | `values` | 뜻 |
 |---|---|
@@ -101,13 +151,13 @@ point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
 | `[0.25, 0.5]` | 단순 목록: 비율이나 무차원량 |
 | `{"unit": "um", "from": 2, "to": 10, "count": 5}` | 범위: 비율이면 단위를 생략할 수 있음 |
 
-이 함수는 스윕하는 물리량을 모릅니다. 단위의 차원을 검사하지 않고(점을 읽을 때 리더가
-검사합니다) 점의 개수에 한도를 두지 않습니다.
+이 함수는 스윕하는 물리량을 모릅니다. 단위의 차원을 검사하지 않습니다(점을 읽을 때 리더가
+검사합니다). 한 번의 호출은 값을 최대 100,000개 씁니다.
 
 ### 수 하나에 표기 하나
 
 각 항목은 십진수로 읽습니다. 문자열은 그 리터럴로(물리량 문자열의 수 문법
-`[+-]?digits[.digits][e[+-]digits]`), `Decimal`은 그대로, `int`는 정확히, `float`는 가장 짧은
+`[+-]?digits[.digits][e[+-]digits]`), `Decimal`은 그대로, 정수는 정확히, `float`는 가장 짧은
 `repr`로 읽으므로 `0.1`은 십진수 0.1을 뜻합니다. 그 십진수를 하나의 정규 표기로 쓰므로 `5`,
 `5.0`, `"5.00"`은 같은 점 문서를 줍니다.
 
@@ -123,15 +173,27 @@ point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
 쓰고 변환하지 않습니다. `0.01 mm`는 `0.01 mm`로 남습니다. 수와 단위 사이에는 공백 하나가
 있습니다.
 
+단위가 없으면 항목은 그 표기의 `Decimal`입니다. 그래서 `sweep_values([2.0])`은 `Decimal("2")`를
+주며, `mode_count` 같은 개수는 이를 받지만 손으로 쓴 `2.0`은 거기서 거부됩니다. 그 차이가
+중요하면 손으로 고칠 때 넣을 값을 넘기십시오.
+
 ### 범위
 
-점은 `i = 0 … count − 1`에 대해 `from + (to − from)·i/(count − 1)`이며, 십진 표기에서 정확한
-유리수 연산으로 구합니다. 그래서 `0.1 … 0.3`의 세 점은 배정밀도의 `0.20000000000000004`가 아니라
-`0.2`를 줍니다. `count`는 2 이상의 정수이고 `from`은 `to`와 다릅니다. 내려가는 범위는 준 순서대로
-나옵니다.
+점은 `i = 0 … count − 1`에 대해 `from + (to − from)·i/(count − 1)`이며, 십진 표기에서(`float`는
+가장 짧은 `repr`로) 정확한 유리수 연산으로 구합니다. 그래서 `0.1 … 0.3`의 세 점은 배정밀도의
+`0.20000000000000004`가 아니라 `0.2`를 줍니다. `count`는 2에서 100,000까지의 정수이고 `from`은
+`to`와 다릅니다. 내려가는 범위는 준 순서대로 나옵니다. 두 끝은 받은 십진수 그대로입니다.
 
-두 끝은 받은 십진수 그대로입니다. 정확한 값의 유효 숫자가 12자리를 넘는 안쪽 점은 12자리로,
-절반은 짝수 쪽으로 반올림합니다. `0 … 1`의 네 점은 `0`, `0.333333333333`, `0.666666666667`, `1`입니다.
+안쪽 점은 다음 규칙으로 씁니다. `h`는 간격 `(to − from)/(count − 1)`입니다.
+
+1. 유효 숫자 34자리 이하의 유한 소수인 점은 정확히 씁니다. `1.0000000000001 … 1.0000000000002`의
+   세 점은 `1.00000000000015`를 줍니다.
+2. 그 밖의 점은 `m = floor(log10 |h|)`일 때 십진 자리 `10^(m − 11)`에서 절반은 짝수 쪽으로
+   반올림합니다. 점이 아니라 **간격의** 유효 숫자 12자리입니다. `0 … 1`의 네 점은 `0`,
+   `0.333333333333`, `0.666666666667`, `1`입니다.
+
+따라서 쓰인 점은 모두 정확한 값에서 `5·10⁻¹²·|h|` 안에 있고, 점들은 두 끝 사이에서 엄격히
+순서대로이며, 한 범위의 두 점이 같은 수가 되는 일은 없습니다.
 
 ### 기준값
 
@@ -150,27 +212,29 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 - 같은 단위만 해당합니다. 다른 단위로 쓴 기준값(`um` 값들에 대한 `"0.01 mm"`)은 길이가 같아도
   어느 항목과도 맞지 않습니다.
 - 식인 기준값은 어느 항목과도 맞지 않습니다.
-- 단위가 없으면 기준값은 수이고, 맞는 항목은 작성된 그 수입니다.
+- 단위가 없으면 기준값은 수이고, 맞는 항목은 작성된 그 수입니다. 이때 목록은 섞입니다. 기준값은
+  그대로(`float` 5.0은 `5.0`으로 쓰임), 나머지는 정규 `Decimal`(`5`로 쓰임)입니다.
 - 중복은 기준값을 쓰기 전에 수치 동등으로 찾으므로, 기준값의 표기 때문에 같은 값이 두 번 생기지
   않습니다.
 
 ### `sweep_values`가 거부하는 것
 
-`E-VALUE-FORM`의 `DocumentError`입니다.
+| 입력 | 코드 | 경로 | 메시지 |
+|---|---|---|---|
+| 빈 목록 | `E-VALUE-FORM` | `values` | `sweep values need at least one value` |
+| 수도 십진 리터럴도 아닌 항목(식, 물리량 문자열, `bool`) | `E-VALUE-FORM` | `values[i]` | `values[2]: a number such as 2.5; the unit is written once, in "unit"` |
+| 같은 수인 두 항목 | `E-VALUE-FORM` | `values[j]`, 뒤의 것 | `values[1] and values[3] are the same value (5 um)` |
+| NaN 또는 무한대 | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
+| 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| `count`가 2 미만이거나 정수가 아니거나 `from`이 `to`와 같은 범위 | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |
+| 점이 100,000개를 넘음 | `E-VALUE-FORM` | `values` | `a range has at most 100,000 points; its count is larger` |
+| `values`와 `from`/`to`/`count`를 함께 줌 | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |
+| `unit`, `values`, `from`, `to`, `count`가 아닌 키 | `E-KEY-UNKNOWN` | `values` | `'units' is not a key of sweep values; they take "unit" with "values", or "unit" with "from", "to" and "count"` |
+| `values`도 범위도 없거나, 범위의 키 하나가 없음 | `E-KEY-MISSING` | `values` | `a range needs "to" beside "from" and "count"` |
+| 목록도 객체도 아님; 목록이 아닌 `values`; 단위 표기가 아닌 `unit` | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not int` |
 
-| 입력 | 경로 | 메시지 |
-|---|---|---|
-| 빈 목록 | `values` | `sweep values need at least one value` |
-| 수도 십진 리터럴도 아닌 항목(식, 물리량 문자열, `bool`) | `values[i]` | `values[2]: a number such as 2.5; the unit is written once, in "unit"` |
-| 같은 수인 두 항목 | `values[j]`, 뒤의 것 | `values[1] and values[3] are the same value (5 um)` |
-| `count`가 2 미만이거나 정수가 아니거나 `from`이 `to`와 같은 범위 | `values` | `a range needs from ≠ to and a count of at least 2` |
-| `values`와 `from`/`to`/`count`를 함께 줌 | `values` | `give a list of values or a range, not both` |
-| 유한하지 않은 수 | `values[i]` | `values[0] is not a finite number` |
-
-범위의 끝이 수가 아니면 `values`에서 항목의 문구로 거부하며, 색인 자리에 `from`이나 `to`가
-들어갑니다. 1e±1000을 넘는 끝도 그렇게 거부합니다. 그런 수는 문서에 없고, 범위의 정확한 연산은
-그런 끝을 펼치지 않습니다. 다른 모양의 인자(목록도 객체도 아닌 것, 단위 표기가 아닌 `unit`)는
-`TypeError`입니다.
+범위의 끝은 `values`에서 항목의 문구로 거부하며, 색인 자리에 `from`이나 `to`가 들어갑니다. 지수의
+한도는 리더의 것입니다. 리더는 손으로 고친 문서에서도 그런 수를 거부합니다.
 
 ## 한계
 
@@ -183,8 +247,10 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
   아닙니다.
 - **유효성은 리더가 정함.** `sweep_point`는 요청을 검사하고 모델은 검사하지 않습니다. 단위, 범위,
   모든 기하학적 결과는 점을 읽을 때 검사합니다.
-- **다중물리 문서**는 이 페이지의 테스트가 다루지 않습니다.
+- **study 블록.** 문서 최상위의 `study` 블록만 봅니다.
+- **실행하지 않음.** 여기서는 점을 메시하거나 풀지 않습니다.
 
 동작은
 [`tests/simcase/test_sweep_point.py`](../../../../../../tests/simcase/test_sweep_point.py)가
-검사합니다. 이 테스트는 각 점을 손으로 고친 같은 문서와 공개 리더를 통해 비교합니다.
+검사합니다. 이 테스트는 각 점을 손으로 고친 같은 문서와 공개 리더를 통해 비교하고, 이 페이지의
+코드 블록을 실행합니다.
