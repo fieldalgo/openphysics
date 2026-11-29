@@ -463,8 +463,19 @@ def _estimate_advice(doc: dict, comp) -> dict:
     if found is None:
         return out
     out["suggested_size"], out["suggested_tetrahedra"], out["suggested_seconds"] = found[0], found[1].tetrahedra, found[1].seconds
-    minute = smallest(lambda e: e.tetrahedra <= limit and e.seconds <= MINUTE_SECONDS,
-                      max(found[0], diag / 100 * (probe.seconds / MINUTE_SECONDS) ** (1 / 3)))
+    # The minute search starts from the count the minute admits. The estimate's seconds are affine in
+    # its tetrahedra (a fixed part plus a time per tetrahedron), so the line through the probe and
+    # the limit size gives that count; seconds proportional to tetrahedra would start too high for a
+    # small probe, and on a long domain the walk down could stop short of the smallest size.
+    at_limit = found[1]
+    slope = ((at_limit.seconds - probe.seconds) / (at_limit.tetrahedra - probe.tetrahedra)
+             if at_limit.tetrahedra != probe.tetrahedra else 0.0)
+    if slope > 0:
+        count = probe.tetrahedra + (MINUTE_SECONDS - probe.seconds) / slope
+        guess = diag / 100 * (probe.tetrahedra / count) ** (1 / 3) if count > 0 else diag / 4
+    else:
+        guess = diag / 100 * (probe.seconds / MINUTE_SECONDS) ** (1 / 3)
+    minute = smallest(lambda e: e.tetrahedra <= limit and e.seconds <= MINUTE_SECONDS, max(found[0], guess))
     if minute is not None:
         out["suggested_minute"], out["minute_tetrahedra"], out["minute_seconds"] = minute[0], minute[1].tetrahedra, minute[1].seconds
     return out
