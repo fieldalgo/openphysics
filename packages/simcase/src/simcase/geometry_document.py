@@ -587,7 +587,7 @@ def _component(r: _Reader, cname: str, c: dict) -> Component:
                                                       "boundary_tags", "depth", "accept"}, path,
           reserved={"periodic"})
     dim = c["dimension"]
-    if dim not in _DOMAIN_KEYS:
+    if not isinstance(dim, str) or dim not in _DOMAIN_KEYS:
         raise GeometryError(f"{path}.dimension: expected '2d', 'axisymmetric' or '3d'", path=f"{path}.dimension",
                             code="E-VALUE-FORM")
     depth = depth_written = None
@@ -675,10 +675,10 @@ def _feature(r: _Reader, dim: str, f: dict, path: str, index: int) -> Feature:
     if not isinstance(f, dict):
         raise GeometryError(f"{path}: expected an object")
     t = f.get("type")
-    if t in _RESERVED_TYPES:
+    if isinstance(t, str) and t in _RESERVED_TYPES:
         raise GeometryError(f"{path}.type: {t!r} is reserved for a later version")
     table = _FIELDS_3D if dim == "3d" else _FIELDS_2D
-    if t not in table:
+    if not isinstance(t, str) or t not in table:
         raise GeometryError(f"{path}.type: {t!r} is not a {dim} feature; expected one of {sorted(table)}")
     required, optional = table[t]
     common = _COMMON - ({"material"} if t in ("segment", "layers") else set())
