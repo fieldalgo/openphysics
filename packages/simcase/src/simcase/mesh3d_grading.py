@@ -34,6 +34,14 @@ KEYS = ("near", "far", "refinement_distance")
 #: 2026-11-29)
 FIELD_SIZE_FACTOR = 1.06
 FIELD_SLOPE_CAP = 0.33
+#: the steepest slope of a grading handed to the mesher on its fine side (``handed``). meshloom samples
+#: the size field on an octree and splits a cell only while its edge exceeds the smallest of nine
+#: samples, its eight corners and its centre (meshloom/_core.py: ``SIZE_CELL`` = 1 and the ``split``
+#: line of ``_size_field``). A point of a cube is at most 0.559 of its edge from the nearest sample, so
+#: with a slope of at most 1 a cell of edge l that holds a point of the selection has a sample reading
+#: at most near + 0.559 l and is split whenever l > 2.27 near: the octree always reaches the selection.
+#: A steeper ramp from a small selection can read ``far`` at all nine samples and be dropped
+HANDED_SLOPE_CAP = 1.0
 #: the quadrature splits a block while an edge exceeds this many times the smallest size in it
 QUADRATURE_CELL = 1.0
 #: at most this many quadrature cells; beyond it the remaining cells are integrated as they are
@@ -114,11 +122,25 @@ def size_at(points: np.ndarray, gradings: list) -> np.ndarray:
     return out
 
 
+def handed(gradings: list) -> list:
+    """The gradings as the mesher is given them: a ramp that rises from the selection (far > near)
+    more steeply than ``HANDED_SLOPE_CAP`` has its ``refinement_distance`` lengthened to
+    (far - near) / ``HANDED_SLOPE_CAP``, so that the mesher's octree sees it wherever the selection
+    sits. A slope of at most the cap is handed over unchanged, bit for bit, and so is a grading with
+    near >= far, whose fine region is everywhere beyond its distance."""
+    out = []
+    for g in gradings:
+        longest = (g.far - g.near) / HANDED_SLOPE_CAP
+        out.append(replace(g, distance=longest) if longest > g.distance else g)
+    return out
+
+
 def size_function(gradings: list):
-    """meshloom's ``h_field``: a function of an (n, 3) array of points in metres, or None."""
+    """meshloom's ``h_field``: a function of an (n, 3) array of points in metres, or None. It is
+    the size of the ``handed`` gradings."""
     if not gradings:
         return None
-    frozen = tuple(gradings)
+    frozen = tuple(handed(gradings))
 
     def h_field(points):
         return size_at(points, frozen)

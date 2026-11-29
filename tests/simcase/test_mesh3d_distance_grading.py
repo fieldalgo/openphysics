@@ -107,9 +107,11 @@ def test_c1_two_gradings_combine_by_minimum():
     points = np.array([(5, 5, 5), (8.5, 8.5, 5), (7, 7, 5), (7.5, 8.5, 5), (1, 1, 9)], dtype=float) * MM
     core_d = [0.0, (2 * 2.5 ** 2) ** 0.5, 2.0 ** 0.5, (1.5 ** 2 + 2.5 ** 2) ** 0.5, (2 * 3 ** 2 + 3 ** 2) ** 0.5]
     pin_d = [(2 * 2 ** 2) ** 0.5, 0.0, 2.0 ** 0.5, 0.5, (2 * 7 ** 2) ** 0.5]
-    want = np.array([min(expected(0.5, 2, 4, a), expected(0.25, 3, 2, b)) for a, b in zip(core_d, pin_d)])
+    # the pin's ramp asks for a slope of 2.75 / 2 > 1; the mesher is handed a slope of 1, a distance of 2.75
+    # (mesh3d_grading.handed; the core's slope, 0.375, is handed over as written)
+    want = np.array([min(expected(0.5, 2, 4, a), expected(0.25, 3, 2.75, b)) for a, b in zip(core_d, pin_d)])
     assert np.abs(field(points) - want).max() <= 1e-12 * want.max()
-    from_pin = np.isclose(field(points), [expected(0.25, 3, 2, b) for b in pin_d], rtol=1e-12, atol=0)
+    from_pin = np.isclose(field(points), [expected(0.25, 3, 2.75, b) for b in pin_d], rtol=1e-12, atol=0)
     assert from_pin.tolist() == [False, True, False, True, False]          # each grading is the smaller somewhere
 
 
