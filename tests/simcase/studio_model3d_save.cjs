@@ -139,3 +139,27 @@ test('the 3D session Save says what happened: the saved line, or the not-written
  }
  assert.equal(SV.model3dSessionSaveNotice({written:false,message:'Save cancelled; nothing was written.'},[],where),'Save cancelled; nothing was written.');
 });
+
+test('S16-2: a file saved with Keep reads back; Compare on a run without its map says to recompute',async()=>{
+ const C=await import(STATIC+'workspace-model3d-compare.mjs');
+ const doc=card64(),runs=ten(),out=SV.model3dSaveText(doc,runs,{shown:9,keep:true});
+ const entry=PF.projectEntry({id:'m3',kind:'model3d',title:'Via in a layer stack (3D heat)',card:'layer-stack-3d',text:out.text});
+ const file=PF.writeProject({name:'Heater study',savedAt:'2026-11-29T09:00:00.000Z',studio:'0.0.2',active:'m3',entries:[entry]});assert.equal(file.ok,true);
+ const model=PF.readProject(file.text).models[0];assert.equal(model.text,out.text);
+ for(const read of [N.parseSession(model.text),M.readModel3dSession(JSON.parse(model.text))]){
+  assert.equal(read.runs.length,10);
+  assert.equal(read.runs[0].maps,'not kept');assert.deepEqual(read.runs[0].counts,{surface_nodes:23510,surface_triangles:47317});
+  read.runs.forEach((r,i)=>{for(const k of ['values','document','mesh'])assert.equal(M.canonicalDigest(r[k]),M.canonicalDigest(runs[i][k]),`Run ${i+1} ${k}`);
+   assert.equal(r.document_sha256,runs[i].document_sha256);});
+ }
+ const read=M.readModel3dSession(JSON.parse(model.text));
+ const decode=(text,Type)=>new Type(new Uint8Array(Buffer.from(text,'base64')).buffer);
+ assert.deepEqual(C.surfaceComparison(read.runs[0],read.runs[1],decode),{notice:null,d:null,why:'Recompute to compare the surface.'});
+ assert.deepEqual(C.surfaceComparison(read.runs[1],read.runs[0],decode).why,'Recompute to compare the surface.');
+ const both=C.surfaceComparison(read.runs[1],read.runs[2],decode);
+ assert.equal(both.notice,null);assert.equal(both.why,'');assert.equal(both.d.delta.length,23510);
+ // the view takes the decision from the compare module
+ const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
+ assert.ok(view.includes('const {notice,d,why}=surfaceComparison(A,B,decode);'));
+ assert.ok(!view.includes("why='Recompute to compare the surface.'"));
+});
