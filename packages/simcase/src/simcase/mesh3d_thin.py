@@ -50,6 +50,13 @@ def meshloom_route(cx, comp, mesh) -> list:
                     a, b = lo.setdefault(r, list(p)), hi.setdefault(r, list(p))
                     for k in range(3):
                         a[k], b[k] = min(a[k], p[k]), max(b[k], p[k])
+    return from_extents(lo, hi, comp, mesh)
+
+
+def from_extents(lo, hi, comp, mesh) -> list:
+    """The diagnostics of a meshloom mesh from each region's exact axis-aligned bounding box (pm):
+    ``lo[r]`` and ``hi[r]`` are its smallest and largest coordinates. The general curved route gives
+    these from its planar loops, cylinder sides and spheres (``geometry_curved3d.region_extents``)."""
     nodes = np.asarray(mesh.nodes, dtype=np.float64)
     tets = np.asarray(mesh.tets, dtype=np.int64)
     regions = np.asarray(mesh.regions, dtype=np.int64)
