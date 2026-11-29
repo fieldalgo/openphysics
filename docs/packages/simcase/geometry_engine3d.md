@@ -49,7 +49,11 @@ the grid of every x, y plane and z level; along each grid line lfs is the distan
 second-nearest meshed face (between t/2 and t inside a gap of width t, d + t at a distance d
 outside it), up to the first void, which refinement does not cross. The integral is exact per
 grid block and axis, and the three axes are added. Where no two meshed faces are closer than
-h / 1.2 the estimate is 6.3 Σ V_r / h_r³ as before. Faces closer than 1e-6 of the domain
+h / 1.2 the estimate is 6.3 Σ V_r / h_r³ as before. With general cylinders and spheres the curved pieces the
+grid does not see count the same way, each with its thickness t: a cylinder (min(height, 2r)), the gap
+between a cap and the next level, an annulus between nested cylinders (the radial gap), a sphere (2r) and a
+shell between nested spheres (the least radial gap). That estimate, and its `E-MESH-ESTIMATE` refusal, come
+before anything else is searched, so a piece too thin for its size is refused before meshloom is called. Faces closer than 1e-6 of the domain
 diagonal count as one face: a sliver that thin (above the 3e-8 tolerance, so not refused) can
 make meshloom not return, and no count describes it (see Limits). The factor 1.2 was fitted on a separate
 calibration set (thin sheets, patches and gaps; built / estimate 0.75–1.41) before the checks
