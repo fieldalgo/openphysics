@@ -141,6 +141,24 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
   작은 조각이 있는 집합(흔히 다른 프로파일의 변에서 pm 미만 떨어진 꼭짓점)은 넘기기 전에 이름을 밝혀
   거부합니다.
 
+## 다른 피처와 함께 쓴 발자국 층(슬라이스 5b)
+
+다른 피처와 함께 놓인 `layers` 피처의 발자국 층은 그 층의 정확한 z 범위에 걸친 수직 프리즘의 "나중 피처가
+이김" 묶음이며, 목록 순서에서 `layers` 피처의 자리에 놓입니다. 첫 프리즘은 도메인 x–y 범위를 덮고 발자국의
+배경을 받습니다. 이어서 발자국 피처마다 발자국 자신의 순서대로 프리즘 하나가 옵니다. 각 프리즘은 그 영역에
+대한 층의 `map` 항목, 없으면 그 영역 자신의 재료(null이면 빈 공간)를 받고, 이름은 명시한 `region`, 없으면
+재료 이름입니다. 이는 `geometry_document.layer_stack`이 압출 경로의 셀에 이름을 붙이는 방식과 같습니다.
+
+- **묶음인 까닭.** 이 묶음의 "나중 피처가 이김"은 발자국 자신의 2D 배열과 같으므로, 그 판 구간은 압출기의
+  영역 × 층 표와 같습니다. 새 배열 코드가 필요 없고, 프리즘은 압출과 같은 경로를 지납니다.
+- **이름.** 뚜껑은 `<id>.<layer>.bottom`과 `.top`, 배경의 옆면은 `<id>.<layer>.domain.<side>`, 발자국 피처의
+  옆면은 2D 부분 이름으로 `<id>.<layer>.<발자국 피처 id>.<part>`입니다(사각형은 `bottom`, `right`, `top`,
+  `left`, 다각형은 `e1` … `eN` 또는 `edges`). 셀은 `<id>.<layer>`를 지닙니다.
+- **받는 것과 거부하는 것.** 발자국은 `finalize: "later_wins"`의 사각형·사다리꼴·다각형 피처를 받습니다.
+  원이나 경로, 선분, `finalize: "imprint"`는 이름을 밝혀 거부합니다(`layers` 피처에서 `E-3D-COMBINATION`).
+- **혼자일 때.** 혼자인 발자국 묶음은 `meshine.extrude` 경로를 유지하며, `display_complex3d`는 예전처럼 이를
+  거부합니다.
+
 ## builder 모양의 원통과 구(슬라이스 3)
 
 피처가 pm 값에서 `meshloom.builder`의 공개 구성 하나와 정확히 맞는 `3d` 구성 요소는 그 builder가
@@ -254,8 +272,11 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
   touches domain.<s> at one line; …`, `sphere '<a>' touches or crosses domain.<s>; …`, `spheres '<a>' and '<b>'
   touch or cross; …`). 나머지 줄기(면에 일부만 놓인 뚜껑, 가로지르는 두 원통, 프리즘을 품는 구)는 builder
   모양에 없으므로 그런 문서는 단계 메시지를 받습니다.
-- 다른 피처와 함께 쓴 발자국 `layers`: `layers '<name>' has footprint layers; with other features a 3d
-  component takes slab layers only, until a later slice`
+- 다른 피처와 함께 쓴 발자국에 사각형·사다리꼴·다각형이 아닌 피처가 있으면: `layers '<name>': footprint '<fp>'
+  has <type> '<f>'; beside other features a footprint layer takes rect, trapezoid and polygon features only`,
+  선분이 있으면: `… has segment '<f>'; beside other features a footprint layer takes no segments yet`,
+  `finalize: "imprint"`이면: `… uses finalize "imprint"; beside other features a footprint layer takes
+  "later_wins" only`
 - 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`
 - `mesh.controls`의 `circle_segment_count`: `mesh.controls: circle_segments on '<select>' is not taken for
   3d surfaces yet; use size`(`mesh.controls[i]`에서)
@@ -367,8 +388,9 @@ G8과 G9는 main push와 수동 dispatch에서만 돕니다(`geometry3d-full`).
 ## 한계
 
 - 실험 단계: meshloom은 아직 수용되지 않았고, 메시 품질은 meshloom의 것입니다.
-- 상자, 판 층, 직선 변 프로파일의 압출을 받습니다. 발자국 층은 혼자이면 압출 경로를 쓰고, 다른 피처와
-  함께이면 뒤 슬라이스까지 거부합니다. 원통과 구는 builder 모양 넷에서만, 크기 하나로 받습니다. "나중 피처가
+- 상자, 판 층, 사각형·사다리꼴·다각형 발자국의 발자국 층, 직선 변 프로파일의 압출을 받습니다. 발자국 층은
+  혼자이면 압출 경로를 씁니다(`display_complex3d`는 거부하고, `thermal.steady3d`는 단독 발자국 묶음을 거부함).
+  원통과 구는 builder 모양 넷에서만, 크기 하나로 받습니다. "나중 피처가
   이김" 배열 안의 일반 원통, 구, 원의 압출은 meshloom의 조합 가능한 표본기를 기다립니다.
 - 한 프로파일의 꼭짓점이 다른 프로파일의 기울어진 변 위에 놓이면(T자 접합) 구성에서는 정확하지만 double에서는
   아닙니다. meshloom이 그런 집합을 `RoundingError`로 거부할 수 있으며, 관련 패싯의 출처와 함께 다시

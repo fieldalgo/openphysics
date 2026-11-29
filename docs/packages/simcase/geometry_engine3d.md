@@ -171,6 +171,29 @@ An `extrude` of a rect, trapezoid or polygon profile is a prism between its `zmi
   vertex a fraction of a pm from another profile's edge, is refused by name before the
   hand-off.
 
+## Footprint layers beside other features (slice 5b)
+
+A footprint layer of a `layers` feature that stands beside other features is a later-wins
+stack of vertical prisms over the layer's exact z range, at the `layers` feature's place in
+list order. The first prism covers the domain's x–y extent and takes the footprint's background.
+Then comes one prism per footprint feature, in the footprint's own order. Each takes the
+layer's `map` entry for its region, else the region's own material (null: void), named by the
+explicit `region`, else the material, as `geometry_document.layer_stack` names the extrude
+route's cells.
+
+- **Why a stack.** Later-wins over the stack is the footprint's own 2D later-wins arrangement,
+  so the slab equals the extruder's region × layer table. No new arrangement code is needed:
+  the prisms go through the same path as extrudes.
+- **Names.** Caps are `<id>.<layer>.bottom` and `.top`, the background's sides
+  `<id>.<layer>.domain.<side>`, and a footprint feature's sides
+  `<id>.<layer>.<footprint feature id>.<part>` with the 2D part names (a rect's `bottom`,
+  `right`, `top`, `left`; a polygon's `e1` … `eN` or its `edges`). Cells carry `<id>.<layer>`.
+- **Taken and refused.** The footprint takes rect, trapezoid and polygon features with
+  `finalize: "later_wins"`. A circle or a path, a segment and `finalize: "imprint"` are
+  refused by name (`E-3D-COMBINATION` at the `layers` feature).
+- **Alone.** A footprint stack alone keeps the `meshine.extrude` route; `display_complex3d`
+  refuses it, as before.
+
 ## Cylinders and spheres in builder shapes (slice 3)
 
 A `3d` component whose features exactly match one of `meshloom.builder`'s public
@@ -306,8 +329,11 @@ Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's mess
   and '<b>' touch or cross; …`). The other stems (a cap partly on a face, two cylinders
   crossing, a sphere containing a prism) have no builder shape: such documents get the
   staging message;
-- footprint `layers` with other features: `layers '<name>' has footprint layers; with other
-  features a 3d component takes slab layers only, until a later slice`;
+- beside other features, a footprint with a feature other than rect, trapezoid or polygon:
+  `layers '<name>': footprint '<fp>' has <type> '<f>'; beside other features a footprint layer
+  takes rect, trapezoid and polygon features only`; with a segment: `… has segment '<f>';
+  beside other features a footprint layer takes no segments yet`; with `finalize: "imprint"`:
+  `… uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only`;
 - two values that round to one double: `<a>.<part> and <b>.<part> round to the same
   coordinate <x> m`;
 - `circle_segment_count` in `mesh.controls`: `mesh.controls: circle_segments on '<select>'
@@ -425,8 +451,9 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
-- Boxes, slab layers and extrudes of straight-edged profiles. Footprint layers alone take the
-  extrude route; with other features they are refused until a later slice. Cylinders and
+- Boxes, slab layers, footprint layers of rect, trapezoid and polygon footprints, and extrudes
+  of straight-edged profiles. Footprint layers alone take the extrude route (`display_complex3d`
+  refuses them; `thermal.steady3d` refuses a lone footprint stack). Cylinders and
   spheres only in the four builder shapes, with one element size; general cylinders, spheres
   and extruded circles in a later-wins arrangement wait for meshloom's composable samplers.
 - A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
