@@ -482,3 +482,156 @@ def test_a_support_that_selects_no_mesh_face_is_refused_by_both_names_as_run_ref
     assert expected[2].endswith("selects no mesh face")
     for fn in (simcase.thermoelastic3d_supports, simcase.check_thermoelastic3d_supports):
         assert _refusal(lambda: fn(Document.from_dict(copy.deepcopy(data)), built)) == expected
+
+
+# ----------------------------------------------------------------------------- bodies that meet at an edge or a point
+
+TOUCH = ("Supports leave c free to move or turn: parts of it meet only along an edge or at a point; join them by a "
+         "face, or support each part.")
+
+
+def _boxes(boxes, supports, prescribed=None, domain=None):
+    """One steel component of boxes (mm, background null): ``boxes`` {name: (xmin, xmax, ymin, ymax, zmin, zmax)}."""
+    keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    lo = np.min([b[0::2] for b in boxes.values()], axis=0)
+    hi = np.max([b[1::2] for b in boxes.values()], axis=0)
+    bounds = domain or (lo[0], hi[0], lo[1], hi[1], lo[2], hi[2])
+    comp = {"dimension": "3d", "length_unit": "mm", "domain": dict(zip(keys, map(float, bounds))),
+            "background": {"material": None},
+            "features": [{"name": n, "type": "box", **dict(zip(keys, map(float, b))), "material": "steel"}
+                         for n, b in boxes.items()]}
+    return {"openphysics": "0.3", "name": "touching bodies", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials(ONE),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": prescribed or {"x0": "350 K"}, "supports": supports}},
+            "mesh": {"element_size": "0.5 mm"}}
+
+
+EDGE = {"a": (0, 1, 0, 1, 0, 1), "b": (1, 2, 1, 2, 0, 1)}            # touch along the edge x = 1, y = 1
+CORNER = {"a": (0, 1, 0, 1, 0, 1), "b": (1, 2, 1, 2, 1, 2)}          # touch at the point (1, 1, 1)
+CHAIN = {"p1": (0, 1, 1, 2, 0, 1), "p2": (1, 2, 0, 1, 0, 1), "p3": (2, 3, 1, 2, 1, 2)}   # edge, then corner
+
+
+def _three_ways(data):
+    """The refusal of run, of solve_thermoelastic3d on the built mesh and of check_thermoelastic3d_supports."""
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    return [_refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False)),
+            _refusal(lambda: solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)), built, verbose=False)),
+            _refusal(lambda: simcase.check_thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built))]
+
+
+@pytest.mark.parametrize("case", ["edge", "corner", "chain"])
+def test_bodies_that_meet_only_at_an_edge_or_a_point_are_refused_before_any_solve(case, no_solve):
+    boxes, supports, prescribed = {"edge": (EDGE, {"x0": "fixed"}, None), "corner": (CORNER, {"x0": "fixed"}, None),
+                                   "chain": (CHAIN, {"y0": "fixed"}, {"y0": "350 K"})}[case]
+    for code, path, words in _three_ways(_boxes(boxes, supports, prescribed)):
+        print(f"touch {case}: {code} {path} {words}")
+        assert (code, path) == ("E-CONTRACT", "physics.s.supports")
+        assert words.endswith(TOUCH)
+        assert words.count("Supports leave") == 1                 # one deficit, reported once
+
+
+@pytest.mark.parametrize("boxes", [EDGE, CORNER], ids=["edge", "corner"])
+def test_a_touching_body_held_on_its_own_solves(boxes):
+    result = run(Document.from_dict(_boxes(boxes, {"x0": "fixed", "y1": "fixed"})), verbose=False)
+    assert np.isfinite(result.displacement).all() and result.maximum_displacement < 1e-4
+
+
+def test_an_edge_contact_whose_rotation_a_roller_removes_solves():
+    # b turns about the shared edge x = 1, y = 1 only; a roller on b's y1 face (u_y = 0) removes that turn
+    touching = run(Document.from_dict(_boxes(EDGE, {"x0": "fixed", "y1": "roller"})), verbose=False)
+    bridged = run(Document.from_dict(_boxes({**EDGE, "bridge": (0.5, 1.5, 0.5, 1.5, 0, 1)},
+                                            {"x0": "fixed", "y1": "roller"})), verbose=False)
+    print(f"edge + roller: max |u| {touching.maximum_displacement!r} m; with a face-connected bridge "
+          f"{bridged.maximum_displacement!r} m (reported only)")
+    assert np.isfinite(touching.displacement).all()
+
+
+def test_two_bodies_joined_by_a_full_face_expand_freely():
+    joined = {"a": (0, 1, 0, 1, 0, 1), "b": (1, 2, 0, 1, 0, 1)}
+    result = run(Document.from_dict(_boxes(joined, dict.fromkeys(("x0", "y0", "z0"), "roller"),
+                                           {"x0": "350 K"})), verbose=False)
+    np.testing.assert_array_equal(result.temperature, 350.0)
+    x = result.mesh.nodes
+    reference = ALPHA2 * DT2 * (x - x.min(axis=0))
+    assert np.abs(result.displacement - reference).max() / np.abs(reference).max() <= 1e-10
+    assert np.abs(result.stress).max() / (E2 * ALPHA2 * DT2) <= 1e-6
+
+
+def _solid_with(monkeypatch, change):
+    """Wrap galerkin's elastic solve so that the result it hands to the kind is changed by ``change``."""
+    import copy as _copy
+    real = galerkin.thermoelasticity3d.solve_thermoelasticity_3d
+
+    def wrapped(*args, **kwargs):
+        result = _copy.copy(real(*args, **kwargs))
+        change(result)
+        return result
+    monkeypatch.setattr(galerkin.thermoelasticity3d, "solve_thermoelasticity_3d", wrapped)
+
+
+def test_the_backstop_refuses_a_solve_whose_free_residual_is_out_of_balance(monkeypatch):
+    """The backstop's mechanics, deterministic on every BLAS core: the solve's own result is taken; the same
+    result with an out-of-balance force of 1e-6 of the thermal load's scale at a free component (what a
+    wrong displacement leaves) is refused with the code, path and words."""
+    import simcase.mechanics3d as m3
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"})
+    taken = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    assert m3.free_residual_ratio(taken.solid, _held(taken), m3.load_scale(
+        taken.mesh, taken.temperature, m3.mechanics_inputs(taken.doc, taken.mesh, {}))) <= m3.RESIDUAL_TOLERANCE
+    free = int(np.setdiff1d(np.arange(taken.mesh.num_nodes), taken.arrays()["prescribed_node_ids"])[0])
+
+    def unbalance(result):
+        mech = m3.mechanics_inputs(taken.doc, taken.mesh, {})
+        residual = np.array(result.residual_force, dtype=float)
+        residual[free, 0] += 1e-6 * m3.load_scale(taken.mesh, taken.temperature, mech)
+        object.__setattr__(result, "residual_force", residual)
+    _solid_with(monkeypatch, unbalance)
+    code, path, words = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
+    assert (code, path) == ("E-CONTRACT", "physics.s.supports")
+    assert words.endswith("The elastic system is singular or ill-conditioned (free residual 1e-06 of the load); "
+                          "check the supports and how the parts meet.")
+
+
+def _held(result):
+    a = result.arrays()
+    return dict.fromkeys(zip(a["prescribed_node_ids"].tolist(), a["prescribed_components"].tolist()), 0.0)
+
+
+def test_a_singular_system_past_the_rank_rule_is_refused_or_solved_to_the_tolerance_report_only(monkeypatch):
+    """Report only: with the rank rule switched off, the edge-contact document's stiffness is singular. LU
+    with a tiny pivot may return one of its solutions with a small residual: on OpenBLAS's SkylakeX core
+    the backstop refuses it (free residual about 0.47 of the load), on Haswell and Zen a result comes back
+    with a residual near 1e-14. The rank rule is what refuses free motions; this test asserts only that
+    the outcome is a refusal or a result within the tolerance, never which, and prints it."""
+    import os
+    import simcase.mechanics3d as m3
+    monkeypatch.setattr(m3, "check_rigid_motions", lambda doc, mesh, fixed: None)
+    core = os.environ.get("OPENBLAS_CORETYPE", "default")
+    try:
+        result = run(Document.from_dict(_boxes(EDGE, {"x0": "fixed"})), verbose=False)
+    except DocumentError as err:
+        print(f"singular past the rank rule, core {core}: refused {err.code} {err.path} {err}")
+        assert (err.code, err.path) == ("E-CONTRACT", "physics.s.supports")
+        return
+    ratio = m3.free_residual_ratio(result.solid, _held(result), m3.load_scale(
+        result.mesh, result.temperature, m3.mechanics_inputs(result.doc, result.mesh, {})))
+    print(f"singular past the rank rule, core {core}: result, free residual {ratio:.3g} of the load")
+    assert ratio <= m3.RESIDUAL_TOLERANCE
+
+
+@pytest.mark.parametrize("case", ["no rise", "no expansion"])
+def test_with_no_thermal_load_the_backstop_takes_an_exact_zero(case):
+    # the scale is exactly 0 (T = T0 everywhere, or alpha = 0 in every region): u = 0 is returned and the
+    # free residual must then be exactly 0 (the ratio is not used); a nonzero residual would be refused
+    import simcase.mechanics3d as m3
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"}, {"x0": "300 K" if case == "no rise" else "350 K"})
+    if case == "no expansion":
+        data["materials"]["steel"]["linear_expansion_coefficient"] = "0 1/K"
+    result = run(Document.from_dict(data), verbose=False)
+    mech = m3.mechanics_inputs(result.doc, result.mesh, {})
+    assert m3.load_scale(result.mesh, result.temperature, mech) == 0.0
+    assert np.all(result.displacement == 0.0) and np.all(result.stress == 0.0)
+    assert m3.free_residual_ratio(result.solid, dict.fromkeys(zip(result.arrays()["prescribed_node_ids"].tolist(),
+                                                                   result.arrays()["prescribed_components"].tolist()), 0.0),
+                                  0.0) == 0.0

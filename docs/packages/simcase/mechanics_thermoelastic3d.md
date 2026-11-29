@@ -109,13 +109,34 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
 - A node held by two supports keeps each held component once. Its reaction counts under the
   first support in document order that holds it.
 
-**Rigid-motion rule.** After meshing and before any solve, every connected part of the mesh
-must be held against all six rigid motions: three translations and three rotations about the
-part's centroid. The test is the rank of the six motions at the held (node, component) pairs.
-Supports that leave one free are refused with `E-CONTRACT` at `physics.<name>.supports`:
-"Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+**Rigid-motion rule.** After meshing and before any solve, the supports must hold the mesh
+against every free motion, counted exactly. A part joined by shared tetrahedron faces moves only
+rigidly when unloaded: three translations and three rotations. A part alone is held when those six
+have rank 6 at the held (node, component) pairs. Parts that meet only along an edge or at a point
+share those nodes' displacement but can turn about the edge or the point, so their motions are
+counted together: six per part, tied at every shared node, held when the rank is six times the
+number of parts. Supports that leave a motion free are refused with `E-CONTRACT` at
+`physics.<name>.supports`:
+- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+- "Supports leave c free to move or turn: parts of it meet only along an edge or at a point; join
+  them by a face, or support each part." when parts meet only along an edge or at a point.
+
 The name is the component's. One fixed face, or rollers on three faces normal to x, y and z,
-hold a box.
+hold a box. The check takes about 0.2 s on 130,000 tetrahedra.
+
+**After the solve** the displacement and stress must be finite, and the largest out-of-balance
+force at a free component must be at most 1e-8 of the thermal load's nodal force scale (the
+largest 3Kα|T − T₀|V^(2/3) over the tetrahedra). The rigid-motion rule, exact and before the solve,
+is what refuses free motions; this backstop catches a solve that failed numerically. It does not
+detect a singular system on every BLAS core: with the rank rule switched off, the edge-contact
+document's singular stiffness is refused at a free residual of 0.47 of the load on OpenBLAS's
+default (SkylakeX) core, and solved to 3.5e-14 with a result returned on its Haswell and Zen cores
+(an AVX-512 Xeon, 2026-12-01). A larger residual is refused with `E-CONTRACT` at
+`physics.<name>.supports`: "The
+elastic system is singular or ill-conditioned (free residual … of the load); check the supports and
+how the parts meet." With no thermal load (T = T₀ everywhere, or α = 0 in every region) the scale is
+0, u = 0 is returned, and the free residual must be exactly 0. This is a guard against regression: its
+denominator was fixed after the validation documents' ratios (at most 3.8e-12) were seen.
 
 **Checking supports without a solve.** Both functions take the document and a mesh as
 `solve_thermoelastic3d` does: `build_thermal3d_mesh`'s result, or its `mesh3d_from_arrays`

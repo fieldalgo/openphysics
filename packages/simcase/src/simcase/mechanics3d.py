@@ -36,6 +36,7 @@ MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "lin
 PLANE_TOLERANCE = 1e-9
 #: the rank test of the six rigid motions at the constrained components, on coordinates scaled to O(1)
 RIGID_RANK_TOLERANCE = 1e-9
+RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; each "
                  "prescribed (node, component) counts under the first support in document order that holds it")
 _T = ["xx", "xy", "xz", "yx", "yy", "yz", "zx", "zy", "zz"]
@@ -290,10 +291,11 @@ def _roller_axis(doc, mesh, faces, where, key):
 
 
 def support_inputs(doc, mesh, built):
-    """``(prescribed_displacement {(node, component): 0.0} sorted, {support key: [(node, component)]})``:
-    each (node, component) belongs to the first support in document order that holds it."""
+    """``(prescribed_displacement {(node, component): 0.0} sorted, {support key: [(node, component)]},
+    {support key: the components it holds})``: each (node, component) belongs to the first support in
+    document order that holds it."""
     name, p = next(iter(doc.si["physics"].items()))
-    owned, by_key = {}, {}
+    owned, by_key, axes = {}, {}, {}
     for key, kind in p["supports"].items():
         where = f"physics.{name}.supports.{key}"
         faces = _faces(doc, mesh, built, key)
@@ -301,6 +303,7 @@ def support_inputs(doc, mesh, built):
             _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
         nodes = np.unique(faces).tolist()
         comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
+        axes[key] = comps
         mine = []
         for node in nodes:
             for c in comps:
@@ -308,12 +311,43 @@ def support_inputs(doc, mesh, built):
                     owned[(node, c)] = key
                     mine.append((node, c))
         by_key[key] = mine
-    return {k: 0.0 for k in sorted(owned)}, by_key
+    return {k: 0.0 for k in sorted(owned)}, by_key, axes
+
+
+def _face_parts(tets):
+    """The face-connected parts of a set of tetrahedra: (part count, part of each tetrahedron). Two
+    tetrahedra are in one part when a chain of shared triangular faces joins them."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    count = len(tets)
+    faces = np.sort(tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), axis=1)
+    owner = np.repeat(np.arange(count), 4)
+    order = np.lexsort(faces.T[::-1])
+    faces, owner = faces[order], owner[order]
+    same = np.all(faces[1:] == faces[:-1], axis=1)
+    graph = coo_matrix((np.ones(int(same.sum())), (owner[:-1][same], owner[1:][same])), shape=(count, count))
+    return connected_components(graph, directed=False)
+
+
+def _modes(r, c):
+    """The six rigid motions (three translations, three rotations u = e_a x r) at points r, component c."""
+    modes = np.zeros((len(r), 6))
+    modes[np.arange(len(r)), c] = 1.0
+    for a in range(3):
+        e = np.zeros(3)
+        e[a] = 1.0
+        modes[:, 3 + a] = np.cross(e, r)[np.arange(len(r)), c]
+    return modes
 
 
 def check_rigid_motions(doc, mesh, fixed):
-    """Refuse supports that leave a connected part of the mesh free to move or turn (rank 6 of the six
-    rigid motions at the constrained components of each part)."""
+    """Refuse supports that leave the mesh free to move or turn, counted exactly.
+
+    The mesh falls into groups joined by shared nodes. A group that is one face-connected part has the six
+    rigid motions as its only free motions: the supports hold it iff those six have rank 6 at the held
+    (node, component) pairs (as before). A group of several face-connected parts that meet only along edges
+    or at points has six motions per part, tied by one displacement at every node two parts share: the
+    supports hold it iff the held components and the shared-node ties have rank 6 x (parts)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     name = next(iter(doc.si["physics"]))
@@ -324,26 +358,48 @@ def check_rigid_motions(doc, mesh, fixed):
     _, labels = connected_components(graph, directed=False)
     keys = np.array(list(fixed), dtype=int).reshape(-1, 2)
     used = np.unique(tets)
-    for part in np.unique(labels[used]):
-        members = used[labels[used] == part]
+    words = f"Supports leave {doc.component.name} free to move or turn; fix one face, or add rollers on three faces."
+    for group in np.unique(labels[used]):
+        members = used[labels[used] == group]
         x = mesh.nodes[members]
         centre = x.mean(axis=0)
         scale = max(float(np.ptp(x, axis=0).max()), np.finfo(float).tiny)
-        mine = keys[labels[keys[:, 0]] == part] if len(keys) else keys
-        rank = 0
-        if len(mine):
-            r = (mesh.nodes[mine[:, 0]] - centre) / scale
-            c = mine[:, 1]
-            modes = np.zeros((len(mine), 6))
-            modes[np.arange(len(mine)), c] = 1.0
-            for a in range(3):                  # rotation about axis a: u = e_a x r
-                e = np.zeros(3)
-                e[a] = 1.0
-                modes[:, 3 + a] = np.cross(e, r)[np.arange(len(mine)), c]
-            rank = np.linalg.matrix_rank(modes, tol=RIGID_RANK_TOLERANCE)
-        if rank < 6:
-            _refuse(f"Supports leave {doc.component.name} free to move or turn; fix one face, or add rollers on "
-                    "three faces.", f"physics.{name}.supports")
+        mine = keys[labels[keys[:, 0]] == group] if len(keys) else keys
+        mine_tets = tets[labels[tets[:, 0]] == group]
+        parts, part_of = _face_parts(mine_tets)
+        if parts == 1:                          # one face-connected part: the rank of its six motions
+            rank = 0
+            if len(mine):
+                rank = np.linalg.matrix_rank(_modes((mesh.nodes[mine[:, 0]] - centre) / scale, mine[:, 1]),
+                                             tol=RIGID_RANK_TOLERANCE)
+            if rank < 6:
+                _refuse(words, f"physics.{name}.supports")
+            continue
+        # several parts: (node, part) pairs; each part's motions about its own centre, one scale
+        pairs = np.unique(np.column_stack([mine_tets.ravel(), np.repeat(part_of, 4)]), axis=0)
+        centres = np.array([mesh.nodes[pairs[pairs[:, 1] == q, 0]].mean(axis=0) for q in range(parts)])
+        blocks = []
+        held = np.isin(pairs[:, 0], mine[:, 0]) if len(mine) else np.zeros(len(pairs), dtype=bool)
+        for node, q in pairs[held]:             # a held component, in every part holding the node
+            comps = mine[mine[:, 0] == node, 1]
+            row = np.zeros((len(comps), 6 * parts))
+            row[:, 6 * q:6 * q + 6] = _modes(np.repeat(((mesh.nodes[node] - centres[q]) / scale)[None], len(comps), 0),
+                                             comps)
+            blocks.append(row)
+        nodes, first, count = np.unique(pairs[:, 0], return_index=True, return_counts=True)
+        for node, i, k in zip(nodes[count > 1], first[count > 1], count[count > 1]):
+            p0 = pairs[i, 1]                    # one displacement at a node two parts share
+            r0 = np.repeat(((mesh.nodes[node] - centres[p0]) / scale)[None], 3, 0)
+            for q in pairs[i + 1:i + k, 1]:
+                row = np.zeros((3, 6 * parts))
+                row[:, 6 * p0:6 * p0 + 6] = _modes(r0, np.arange(3))
+                row[:, 6 * q:6 * q + 6] -= _modes(np.repeat(((mesh.nodes[node] - centres[q]) / scale)[None], 3, 0),
+                                                  np.arange(3))
+                blocks.append(row)
+        rank = np.linalg.matrix_rank(np.vstack(blocks), tol=RIGID_RANK_TOLERANCE) if blocks else 0
+        if rank < 6 * parts:
+            _refuse(f"Supports leave {doc.component.name} free to move or turn: parts of it meet only along an "
+                    "edge or at a point; join them by a face, or support each part.", f"physics.{name}.supports")
 
 
 def mechanics_inputs(doc, mesh, fixed):
@@ -388,17 +444,13 @@ def solve_thermoelastic3d(doc, mesh, verbose=True):
     result for the document, or that mesh read back by ``mesh3d_from_arrays``. The result is
     ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route, or of another
     component, is refused."""
-    doc.validate()
-    if doc.sole_physics()[1].get("type") != PHYSICS:
-        raise DocumentError(f"solve_thermoelastic3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
-    doc = doc.copy()
-    doc.validate()
-    mesh, route, built = t3._accept(doc, mesh)
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_thermoelastic3d")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
 def _accepted(document, mesh, name):
-    """The document (validated, a copy) and the accepted mesh, as ``solve_thermoelastic3d`` reads them."""
+    """``(document validated and copied, mesh, route, built)``: the document and the accepted mesh as
+    ``solve_thermoelastic3d`` and the support checks read them."""
     from .schema import Document
     doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
     doc.validate()
@@ -406,8 +458,8 @@ def _accepted(document, mesh, name):
         raise DocumentError(f"{name} takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
-    mesh, _route, built = t3._accept(doc, mesh)
-    return doc, mesh, built
+    mesh, route, built = t3._accept(doc, mesh)
+    return doc, mesh, route, built
 
 
 def thermoelastic3d_supports(document, mesh) -> dict:
@@ -417,26 +469,56 @@ def thermoelastic3d_supports(document, mesh) -> dict:
     or that mesh read back by ``mesh3d_from_arrays``. A support that selects no face, or a roller that
     is not one plane face normal to x, y or z, is refused as ``run`` refuses it. The rigid-motion check
     is ``check_thermoelastic3d_supports``'s."""
-    doc, mesh, built = _accepted(document, mesh, "thermoelastic3d_supports")
-    support_inputs(doc, mesh, built)                       # refuses as run does
-    name, p = doc.sole_physics()
-    held = {}
-    for key, kind in p["supports"].items():
-        if kind == "fixed":
-            held[key] = ("x", "y", "z")
-        else:
-            faces = _faces(doc, mesh, built, key)
-            held[key] = ("xyz"[_roller_axis(doc, mesh, faces, f"physics.{name}.supports.{key}", key)],)
-    return held
+    doc, mesh, _route, built = _accepted(document, mesh, "thermoelastic3d_supports")
+    _fixed, _by_key, axes = support_inputs(doc, mesh, built)      # refuses as run does
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
 
 
 def check_thermoelastic3d_supports(document, mesh) -> None:
     """Refuse a ``mechanics.thermoelastic3d`` document's supports on a mesh as ``run`` refuses them before
     the solve: everything ``thermoelastic3d_supports`` refuses, and supports that leave a connected part
     free to move or turn (``E-CONTRACT`` at ``physics.<name>.supports``). Nothing is solved."""
-    doc, mesh, built = _accepted(document, mesh, "check_thermoelastic3d_supports")
-    fixed, _by_key = support_inputs(doc, mesh, built)
+    doc, mesh, _route, built = _accepted(document, mesh, "check_thermoelastic3d_supports")
+    fixed, _by_key, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed)
+
+
+def load_scale(mesh, temperature, mech) -> float:
+    """The size of the nodal forces of the thermal load: max over tetrahedra of 3K alpha |T - T0| V^(2/3)
+    (3K = E / (1 - 2 nu); T the tetrahedron's mean). galerkin's applied_force holds only body force and
+    traction, which this kind has none of."""
+    names = list(mesh.region_names)
+    regions = np.asarray(mesh.regions)
+
+    def per_tet(key):
+        return np.array([mech[key][n] for n in names], dtype=float)[regions]
+    tets = np.asarray(mesh.tets)
+    x = np.asarray(mesh.nodes, dtype=float)[tets]
+    volume = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6
+    rise = np.abs(np.asarray(temperature, dtype=float)[tets].mean(axis=1) - mech["stress_free_temperature"])
+    bulk = per_tet("youngs_modulus") / (1 - 2 * per_tet("poisson_ratio"))
+    return float(np.max(bulk * np.abs(per_tet("linear_expansion_coefficient")) * rise * volume ** (2 / 3), initial=0.0))
+
+
+def free_residual_ratio(solid, fixed, scale) -> float:
+    """max |residual force| over the free components / the thermal load's scale (0 when nothing is loaded
+    and nothing is out of balance)."""
+    residual = np.abs(np.asarray(solid.residual_force, dtype=float))
+    held = np.array(list(fixed), dtype=int).reshape(-1, 2)
+    residual[held[:, 0], held[:, 1]] = 0.0
+    worst = float(residual.max(initial=0.0))
+    return worst / scale if scale > 0 else (0.0 if worst == 0 else np.inf)
+
+
+def _check_solved(name, solid, fixed, scale):
+    """The backstop after the elastic solve: finite u and sigma, and a free residual within
+    ``RESIDUAL_TOLERANCE`` of the load; else the system was singular or ill-conditioned (E-CONTRACT)."""
+    where = f"physics.{name}.supports"
+    finite = np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
+    ratio = free_residual_ratio(solid, fixed, scale) if finite else np.inf
+    if not finite or ratio > RESIDUAL_TOLERANCE:
+        _refuse(f"The elastic system is singular or ill-conditioned (free residual {ratio:.3g} of the load); check "
+                "the supports and how the parts meet.", where)
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -446,7 +528,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if built is not None:
         doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
     t0 = time.perf_counter()
-    fixed, supports = support_inputs(doc, mesh, built)
+    fixed, supports, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
@@ -458,6 +540,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
     t_solve = time.perf_counter() - t0
+    _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
     i = result.maximum_displacement_node
