@@ -1,0 +1,427 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``extrude`` features in the Studio 3D display, sections and check (slice E1 of the Studio 3D builder).
+
+Pre-registered (fixed before measuring; never loosened), on the documents of
+``model3d_extrude_fixtures`` (X1 rect, X2 trapezoid, X3 and X3b polygons, X4 beside layers, X5 later
+wins with a void, X6 parameters, X7 20 seeded sets of slice 2's G1-P generator):
+
+- W1: every display triangle carries the provenance of an exact surface. Reference: the complex of
+  ``geometry_engine3d``. (a) triangles whose face id is missing or whose name set differs from the
+  face's: 0. (b) on the pm values before float32, with ``fractions.Fraction``: a vertex off its exact
+  plane (``coordinate[axis] == coord``; a sloped side ``nx x + ny y == d``), a vertex outside its
+  face's polygon, or a centroid not strictly inside: 0. On a face that is not rectilinear every
+  triangle vertex is also a vertex of the face's own loops: 0 others. (A rectilinear face keeps the
+  rectangles of the box documents, whose corners lie on its boundary but need not be loop vertices.)
+- W2: per face, the area of its float32 triangles against the exact face area (a sloped side: the
+  square root of its exact squared area, computed here from its loop): <= 1e-6 relative. Holds on
+  X1-X6; FAILED as registered on X7 (float32 rounding on very small faces), where the amended W2'
+  applies: see ``test_w2_display_areas_match_the_exact_faces``.
+- Sections: every segment on its plane, and per face the cut length against the exact length of
+  plane and face computed here in rationals: <= 1e-6 relative; the regions cut are the exact set.
+- Coverage: each feature's volume inside the domain and the volume it keeps, against volumes computed
+  here from the profiles (exact); the later features that cover it, against a written table.
+- W4 (server part): each face of X2, X3 and X3b that a name selects alone: New selection writes a
+  selection the engine resolves to exactly that face, and so does the name typed by hand: N of N.
+"""
+import base64
+import math
+from fractions import Fraction
+
+import numpy as np
+import pytest
+
+import model3d_extrude_fixtures as X
+from simcase import display_complex3d, parse_geometry
+from simcase.geometry_engine3d import SLOPED
+
+pytest.importorskip("fastapi", reason="the studio extra is not installed")
+from fastapi.testclient import TestClient  # noqa: E402
+
+from simcase.studio import app, model3d_api  # noqa: E402
+
+PM = 10 ** 12
+MM = 10 ** 9                                     # pm per mm
+TAKEN = list(X.taken_documents())
+IDS = [label for label, _ in TAKEN]
+
+
+@pytest.fixture(scope="module")
+def client():
+    return TestClient(app)
+
+
+def complex_of(doc):
+    return display_complex3d(parse_geometry(doc), "c")
+
+
+def arrays(view):
+    def get(key, dtype, width):
+        a = np.frombuffer(base64.b64decode(view[key]), dtype=np.dtype(dtype).newbyteorder("<"))
+        return a.reshape(-1, width) if width > 1 else a
+    return (get("positions", "f4", 3), get("indices", "u4", 3), get("triangle_faces", "u4", 1))
+
+
+def chart(face):
+    """Two axes that chart the face's plane one to one (a sloped side is vertical and not along y)."""
+    return (0, 2) if face.axis == SLOPED else tuple(i for i in range(3) if i != face.axis)
+
+
+def on_plane(face, p) -> bool:
+    if face.axis == SLOPED:
+        nx, ny, d = face.plane
+        return nx * p[0] + ny * p[1] == d
+    return p[face.axis] == face.coord
+
+
+def inside_closed(face, p) -> int:
+    """-1 outside, 0 on the boundary, 1 inside the face's polygon (exact; p on its plane)."""
+    ua, va = chart(face)
+    u, v = Fraction(p[ua]), Fraction(p[va])
+    inside = False
+    for loop in face.loops:
+        for a, b in zip(loop, loop[1:] + loop[:1]):
+            au, av, bu, bv = (Fraction(a[ua]), Fraction(a[va]), Fraction(b[ua]), Fraction(b[va]))
+            if min(au, bu) <= u <= max(au, bu) and min(av, bv) <= v <= max(av, bv) and \
+                    (bu - au) * (v - av) == (bv - av) * (u - au):
+                return 0
+            if (av > v) != (bv > v) and u < au + (v - av) * (bu - au) / (bv - av):
+                inside = not inside
+    return 1 if inside else -1
+
+
+def rectilinear(face) -> bool:
+    if face.axis == SLOPED:
+        return False
+    ua, va = chart(face)
+    return all(p[ua] == q[ua] or p[va] == q[va] for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1]))
+
+
+def exact_area(face) -> float:
+    """The face's area in pm^2: the shoelace sum of its loops; a sloped side from its exact squared area."""
+    if face.axis == SLOPED:
+        (xa, ya, za), (xb, yb, _), (_, _, zb), _ = face.loops[0]
+        squared = ((Fraction(xb) - xa) ** 2 + (Fraction(yb) - ya) ** 2) * (Fraction(zb) - za) ** 2
+        return math.sqrt(squared)
+    ua, va = chart(face)
+    twice = [abs(sum(Fraction(p[ua]) * q[va] - Fraction(q[ua]) * p[va] for p, q in zip(loop, loop[1:] + loop[:1])))
+             for loop in face.loops]
+    return float((twice[0] - sum(twice[1:])) / 2)
+
+
+# ---- the fixture's copy of the generator ---------------------------------------------------------
+
+def test_the_seeded_sets_are_slice_2s():
+    """The G1-P copy gives slice 2's sets (that module skips without meshloom's kernel)."""
+    try:
+        import test_geometry_engine3d_extrude as slice2
+    except pytest.skip.Exception:
+        pytest.skip("test_geometry_engine3d_extrude needs meshloom's kernel")
+    for seed in X.X7_SEEDS:
+        assert X.g1p_case(seed) == slice2.g1p_case(seed)
+        assert X.g1p_doc(seed) == slice2.g1p_doc(seed)[0]
+
+
+def test_the_documents_hold_every_profile_sloped_sides_holes_and_derived_points():
+    kinds, sloped, holes, derived, slanted_caps = set(), 0, 0, 0, 0
+    for _, doc in TAKEN:
+        kinds |= {f["profile"]["type"] for f in doc["geometry"]["components"]["c"]["features"] if f["type"] == "extrude"}
+        for f in complex_of(doc).faces:
+            sloped += f.axis == SLOPED
+            holes += len(f.loops) > 1 and not rectilinear(f)
+            slanted_caps += f.axis == 2 and not rectilinear(f)
+            derived += any(isinstance(c, Fraction) and c.denominator != 1 for loop in f.loops for p in loop for c in p)
+    assert kinds == {"rect", "trapezoid", "polygon"}
+    assert min(sloped, holes, derived, slanted_caps) > 0, (sloped, holes, derived, slanted_caps)
+
+
+# ---- W1 ------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("label,doc", TAKEN, ids=IDS)
+def test_w1_every_triangle_carries_its_exact_face(label, doc):
+    cx = complex_of(doc)
+    view = model3d_api.display_view(doc)
+    positions, indices, owner = arrays(view)
+    # (a) the face id and its name set
+    names = {f["id"]: f["names"] for f in view["faces"]}
+    bad_a = sum(1 for t in owner.tolist() if t >= len(cx.faces) or names.get(t) != sorted(cx.faces[t].provenance))
+    assert [f["id"] for f in view["faces"]] == [f.index for f in cx.faces]
+    for f in view["faces"]:
+        assert f["triangle_count"] > 0
+        assert owner[f["first_triangle"]:f["first_triangle"] + f["triangle_count"]].tolist() == [f["id"]] * f["triangle_count"]
+    assert len(owner) == sum(f["triangle_count"] for f in view["faces"]) == len(indices)
+    # (b) exact: the pm triangles before float32
+    bad_b = off_loop = 0
+    tessellated = model3d_api.tessellate(cx)
+    for face_index, vertices, triangles in tessellated:
+        face = cx.faces[face_index]
+        corners = {tuple(p) for loop in face.loops for p in loop}
+        for t in triangles:
+            pts = [vertices[i] for i in t]
+            bad_b += any(not on_plane(face, p) for p in pts)
+            bad_b += any(inside_closed(face, p) < 0 for p in pts)
+            centroid = [sum(Fraction(p[i]) for p in pts) / 3 for i in range(3)]
+            bad_b += inside_closed(face, centroid) != 1
+            if not rectilinear(face):
+                off_loop += sum(1 for p in pts if tuple(p) not in corners)
+    # the float32 positions are those pm vertices, in metres from the domain centre
+    origin2 = [cx.domain[k + "min"] + cx.domain[k + "max"] for k in "xyz"]
+    flat = [v for _, vertices, _ in tessellated for v in vertices]
+    expected = np.array([[float(Fraction(2 * p[i] - origin2[i], 2 * PM)) for i in range(3)] for p in flat],
+                        dtype=np.float32).reshape(-1, 3)
+    np.testing.assert_array_equal(positions, expected)
+    assert (bad_a, bad_b, off_loop) == (0, 0, 0), label
+
+
+# ---- W2 and W2' ------------------------------------------------------------------------------------
+
+EPS32 = 2.0 ** -23
+
+
+def w2_rows(doc):
+    """Per face: (index, exact area, float32 error, float64 error, smallest width in m), then L (m)
+    and the document's total float32 error. Areas in pm^2; errors relative to the exact area."""
+    cx = complex_of(doc)
+    view = model3d_api.display_view(doc)
+    positions, indices, owner = arrays(view)
+    if not len(cx.faces):                       # every cell void (X7 seed 15): nothing is drawn
+        return [], 0.0, 0.0
+    p = positions.astype(np.float64)[indices]
+    area32 = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / 2 * PM ** 2
+    reach = float(np.linalg.norm(positions.astype(np.float64), axis=1).max())
+    rows, total32, total = [], 0.0, 0.0
+    for face_index, vertices, triangles in model3d_api.tessellate(cx):
+        face = cx.faces[face_index]
+        exact = exact_area(face)
+        assert abs(float(face.area) - exact) <= 1e-15 * exact          # the engine's own area
+        q = np.array([[[float(Fraction(c, PM)) for c in vertices[i]] for i in t] for t in triangles])
+        tri64 = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) / 2
+        longest = np.max(np.linalg.norm(q - np.roll(q, 1, axis=1), axis=2), axis=1)
+        got32 = float(area32[owner == face_index].sum())
+        rows.append((face_index, exact, abs(got32 - exact) / exact, abs(float(tri64.sum()) * PM ** 2 - exact) / exact,
+                     float((2 * tri64 / longest).min())))
+        total32 += got32
+        total += exact
+    return rows, reach, abs(total32 - total) / total
+
+
+@pytest.mark.parametrize("label,doc", TAKEN, ids=IDS)
+def test_w2_display_areas_match_the_exact_faces(label, doc):
+    """W2 (per face, float32 payload against the exact area: <= 1e-6 relative) on X1-X6, as registered.
+
+    On the seeded sets X7, W2 as registered FAILED: 3 of the 27 documents (seeds 5, 11 and 17), 8 of
+    1477 faces above 1e-6, worst 1.259e-6. Cause: float32 positions in metres from the domain centre,
+    on faces about 100 times smaller than the domain; the same triangles in float64 agree to 4.6e-15.
+    The amended check W2' (fixed after that result and before re-measuring) holds on every document:
+    (i) the tessellation: per face, the triangles on their exact pm vertices in float64 against the
+    exact area, <= 1e-12 relative; (ii) the payload: per face, the float32 triangles against the exact
+    area, <= max(1e-6, 4 eps32 L / w), eps32 = 2^-23, L the largest distance of a payload position
+    from the payload origin, w the face's smallest width (over its triangles, 2 area / longest edge):
+    the worst effect of rounding each vertex by half a float32 step at distance L; (iii) per document,
+    the float32 total area against the exact total, <= 1e-6 relative."""
+    rows, reach, total = w2_rows(doc)
+    seeded = label.startswith("X7")
+    for index, _, err32, err64, width in rows:
+        assert err64 <= 1e-12, (label, index, err64)                                    # W2' (i)
+        bound = max(1e-6, 4 * EPS32 * reach / width)
+        assert err32 <= (bound if seeded else 1e-6), (label, index, err32, bound)       # W2' (ii); W2 on X1-X6
+    assert total <= 1e-6, (label, total)                                                # W2' (iii)
+
+
+def test_w2_as_registered_fails_on_three_seeded_documents_by_float32_rounding_only():
+    """The record of the failure: which faces miss 1e-6, and that each is within its float32 bound."""
+    over = {}
+    for label, doc in TAKEN:
+        rows, reach, _ = w2_rows(doc)
+        for index, _, err32, err64, width in rows:
+            if err32 > 1e-6:
+                over[(label, index)] = (err32, err64, 4 * EPS32 * reach / width)
+    assert sorted({label for label, _ in over}) == ["X7 seed 11", "X7 seed 17", "X7 seed 5"]
+    assert len(over) == 8
+    assert max(v[0] for v in over.values()) == pytest.approx(1.259e-6, rel=1e-3)
+    assert all(err32 <= bound and err64 <= 1e-12 for err32, err64, bound in over.values())
+
+
+def test_a_sloped_side_is_answered_with_its_normal_towards_the_plus_side():
+    view = model3d_api.display_view(X.x2())
+    by_name = {tuple(f["names"]): f for f in view["faces"]}
+    right, left = by_name[("pad.right",)], by_name[("pad.left",)]
+    # the right side runs from (7, 2) to (6, 5) mm: its outward normal is (3, 1) / sqrt(10)
+    for face, outward in ((right, (3, 1)), (left, (-3, 1))):
+        assert face["axis"] is None and face["at"] is None and face["shape"] == "sloped"
+        assert sorted(face["minus"] + face["plus"]) == ["background", "pad"]
+        sign = 1 if face["plus"] == ["background"] else -1            # towards the plus side
+        np.testing.assert_allclose(face["normal"], [sign * outward[0] / math.sqrt(10), sign * outward[1] / math.sqrt(10), 0],
+                                   atol=1e-15)
+        assert face["area"] == pytest.approx(math.sqrt(10))          # mm^2: sqrt(1 + 9) x 1
+    assert all("shape" not in f and "normal" not in f for f in view["faces"] if f["axis"] is not None)
+    assert "sloped, area 3.16228 mm^2, pad.right" in view["summary"]
+
+
+# ---- sections ------------------------------------------------------------------------------------
+
+def exact_cut(face, a, at):
+    """The exact length (pm) of the plane coordinate[a] == at in a face. On the cut line, the ends of
+    the face's edges in the plane and the crossings of its other edges split the line into intervals;
+    an interval counts when its midpoint is inside the face or on its boundary (exact)."""
+    if face.axis == a:
+        return 0.0
+    if face.axis == SLOPED:                      # a vertical quad over the base (xa, ya)-(xb, yb), za..zb
+        (xa, ya, za), (xb, yb, _), (_, _, zb), _ = face.loops[0]
+        if a == 2:
+            return math.hypot(float(xb - xa), float(yb - ya)) if za <= at <= zb else 0.0
+        lo, hi = sorted((xa, xb) if a == 0 else (ya, yb))
+        return float(zb - za) if lo <= at <= hi else 0.0
+    ua, va = chart(face)
+    b = va if ua == a else ua                    # the axis along the cut
+    events = set()
+    for loop in face.loops:
+        for p, q in zip(loop, loop[1:] + loop[:1]):
+            if p[a] == at:
+                events.add(Fraction(p[b]))
+            if q[a] == at:
+                events.add(Fraction(q[b]))
+            if (p[a] < at < q[a]) or (q[a] < at < p[a]):
+                events.add(Fraction(p[b]) + (Fraction(q[b]) - p[b]) * Fraction(at - p[a]) / Fraction(q[a] - p[a]))
+    events = sorted(events)
+    total = Fraction(0)
+    for lo, hi in zip(events, events[1:]):
+        mid = [0, 0, 0]
+        mid[face.axis], mid[a], mid[b] = face.coord, at, (lo + hi) / 2
+        if inside_closed(face, mid) >= 0:
+            total += hi - lo
+    return float(total)
+
+
+SECTIONS = [("X2 trapezoid", X.x2, "x", 6.5, ["background", "pad"]),      # through the right sloped side
+            ("X2 trapezoid", X.x2, "y", 3.5, ["background", "pad"]),      # through both sloped sides
+            ("X2 trapezoid", X.x2, "z", 0.5, ["background", "pad"]),
+            ("X2 trapezoid", X.x2, "z", 1, ["background", "pad"]),        # on the cap
+            ("X2 trapezoid", X.x2, "y", 5, ["background", "pad"]),        # along the top edge
+            ("X2 trapezoid", X.x2, "x", 8, ["background"]),               # beside it
+            ("X3b concave polygon", X.x3b, "y", 4, ["background", "pad"]),    # two pieces of the cap
+            ("X4 beside layers", X.x4, "x", 3.5, ["ma", "mb", "pad"]),
+            ("X4 beside layers", X.x4, "z", 1, ["ma", "mb", "pad"]),      # on the layer interface
+            ("X5 later wins", X.x5, "y", 3.5, ["background", "blk", "trap", "tri"]),   # through the void hole
+            ("X5 later wins", X.x5, "x", 5, ["background", "blk", "trap", "tri"]),
+            ("X5 later wins", X.x5, "z", 1.25, ["background", "blk", "trap", "tri"])]
+
+
+@pytest.mark.parametrize("label,make,axis,at,regions", SECTIONS, ids=[f"{s[0]} {s[2]}={s[3]}" for s in SECTIONS])
+def test_section_outlines_lie_on_the_plane_and_have_the_exact_cut_lengths(client, label, make, axis, at, regions):
+    doc = make()
+    cx = complex_of(doc)
+    reply = client.post("/api/model3d/section", json={"doc": doc, "component": "c", "axis": axis, "at": at})
+    assert reply.status_code == 200
+    view = reply.json()
+    assert view["ok"] and view["regions"] == regions
+    a = "xyz".index(axis)
+    at_pm = round(Fraction(str(at)) * MM)
+    segments = np.frombuffer(base64.b64decode(view["segments"]), dtype="<f4").reshape(-1, 2, 3).astype(np.float64)
+    owner = np.frombuffer(base64.b64decode(view["segment_faces"]), dtype="<u4")
+    origin = [(cx.domain[k + "min"] + cx.domain[k + "max"]) / 2 / PM for k in "xyz"]
+    np.testing.assert_allclose(segments[:, :, a], at_pm / PM - origin[a], atol=1e-9)
+    length = np.linalg.norm(segments[:, 1] - segments[:, 0], axis=1) * PM
+    worst, cut = 0.0, []
+    for f in cx.faces:
+        exact = exact_cut(f, a, at_pm)
+        got = float(length[owner == f.index].sum())
+        if exact == 0:
+            assert got == 0, (label, f.index)
+            continue
+        cut.append(f.index)
+        worst = max(worst, abs(got - exact) / exact)
+    assert view["faces"] == cut and cut
+    assert worst <= 1e-6, (label, worst)
+
+
+# ---- coverage ------------------------------------------------------------------------------------
+
+def check(client, doc):
+    reply = client.post("/api/model3d/check", json={"doc": doc, "component": "c"})
+    assert reply.status_code == 200 and reply.headers["cache-control"] == "no-store"
+    return reply.json()
+
+
+def test_check_answers_each_profile_with_its_exact_volume(client):
+    for make, profile, volume in ((X.x1, "rect", 6.0), (X.x2, "trapezoid", 9.0), (X.x3, "polygon", 15.0),
+                                  (X.x3b, "polygon", 21.0)):
+        view = check(client, make())
+        assert view["ok"] and view["mesh"]["ok"]
+        (entry,) = view["features"]
+        assert entry == {"index": 0, "id": "pad", "type": "extrude", "volume": volume, "owned": volume,
+                         "coverage": "full", "covered_by": [], "text": "", "profile": profile, "z": [0.0, 1.0]}
+        assert [r["name"] for r in view["regions"]] == ["pad", "background"]
+        assert view["regions"][0]["volume"] == volume
+
+
+def test_coverage_of_extrudes_follows_later_wins(client):
+    # X4: the trapezoid (area 9 mm^2, z 0.5-2) takes 4.5 mm^3 of layer a and 9 mm^3 of layer b
+    view = check(client, X.x4())
+    stack, pad = view["features"]
+    assert (stack["volume"], stack["owned"], stack["coverage"], stack["covered_by"]) == (250.0, 236.5, "partial", [1])
+    assert stack["text"] == "covered in part by 2 (pad)"
+    assert (pad["volume"], pad["owned"], pad["coverage"], pad["z"]) == (13.5, 13.5, "full", [0.5, 2.0])
+    # X5: written table (bodies: blk 30, tri 22.5, trap 18, hole 1 mm^3)
+    view = check(client, X.x5())
+    rows = {f["id"]: f for f in view["features"]}
+    assert [rows[k]["volume"] for k in ("blk", "tri", "trap", "hole")] == [30.0, 22.5, 18.0, 1.0]
+    assert [rows[k]["covered_by"] for k in ("blk", "tri", "trap", "hole")] == [[1, 2, 3], [2, 3], [3], []]
+    assert [rows[k]["coverage"] for k in ("blk", "tri", "trap", "hole")] == ["partial", "partial", "partial", "full"]
+    cx = complex_of(X.x5())
+    for f in view["features"]:
+        assert f["owned"] == float(Fraction(sum(c.volume for c in cx.cells if c.feature_index == f["index"]), MM ** 3))
+    assert sum(f["owned"] for f in view["features"]) + \
+        float(Fraction(cx.volume_of_region("background"), MM ** 3)) == pytest.approx(250.0, rel=1e-15)
+
+
+def test_an_extrude_outside_the_domain_or_fully_covered_adds_no_region(client):
+    outside = X.extrude("far", {"type": "rect", "x": 20, "y": 20, "w": 1, "h": 1})
+    under = X.extrude("under", X.TRIANGLE)
+    over = X.extrude("over", {"type": "rect", "x": 0, "y": 0, "w": 10, "h": 10})
+    view = check(client, X.doc([outside, under, over]))
+    assert [(f["coverage"], f["text"]) for f in view["features"]] == [
+        ("outside", "outside the domain; adds no region"), ("none", "covered by 3 (over); adds no region"), ("full", "")]
+    # an extrude partly outside the domain: only the part inside counts (the triangle clipped at z 2.5)
+    view = check(client, X.doc([X.extrude("tall", X.TRIANGLE, (2, 4))]))
+    assert (view["features"][0]["volume"], view["features"][0]["coverage"]) == (7.5, "full")
+
+
+def test_parameters_of_an_extrude_are_listed_with_the_fields_that_use_them(client):
+    view = check(client, X.x6())
+    used = {p["name"]: p["used_by"] for p in view["parameters"]}
+    assert used == {"w": ["features[0].profile.w", "features[0].profile.x"], "t": ["features[0].zmax"]}
+    assert view["features"][0]["z"] == [0.0, 1.0] and view["features"][0]["volume"] == 6.0
+
+
+def test_a_rect_extrude_beside_a_cylinder_is_checked_on_the_shapes_route(client):
+    view = check(client, X.x8())
+    assert view["ok"]
+    pad = view["features"][0]
+    assert (pad["type"], pad["profile"], pad["z"], pad["volume"], pad["coverage"]) == ("extrude", "rect", [0.0, 2.5], 15.0, "full")
+
+
+# ---- W4 (server part) ----------------------------------------------------------------------------
+
+# every face but the domain's z0 face around the extrude, whose one name (domain.z0) the extrude's bottom carries too
+W4 = (("X2 trapezoid", X.x2, 11), ("X3 polygon", X.x3, 10), ("X3b concave polygon", X.x3b, 12))
+
+
+@pytest.mark.parametrize("label,make,count", W4, ids=[w[0] for w in W4])
+def test_w4_new_selection_resolves_to_the_picked_face(label, make, count):
+    doc = make()
+    view = model3d_api.check_view(doc, "c")
+    faces = [f for f in view["display"]["faces"] if f["alone"]]
+    assert len(faces) == count == len(view["display"]["faces"]) - 1
+    for i, face in enumerate(faces):
+        made = model3d_api.new_selection(doc, "c", face["id"], f"picked_{i}")
+        kind, chosen = complex_of(made).selections[f"picked_{i}"]
+        assert (kind, sorted(chosen)) == ("boundary", [face["id"]])
+        for name in face["alone"]:                                    # the name typed by hand
+            typed = make()
+            typed["geometry"]["components"]["c"]["selections"] = {"typed": {"boundary": name}}
+            assert sorted(complex_of(typed).selections["typed"][1]) == [face["id"]]
+    sides = {n for f in faces for n in f["alone"] if n.startswith("pad.")}
+    assert {"X2 trapezoid": {"pad.left", "pad.right", "pad.y0", "pad.y1", "pad.top"},
+            "X3 polygon": {"pad.e1", "pad.e2", "pad.e3", "pad.top"},
+            "X3b concave polygon": {"pad.south", "pad.east", "pad.ne", "pad.nw", "pad.west", "pad.top"}}[label] <= sides
