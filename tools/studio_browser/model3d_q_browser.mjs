@@ -234,6 +234,26 @@ try {
     record('Q8', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, line, want, around});
     await ctx.close();
   }
+  // Q9: card 1 at t_ox 5 µm and Element size 2 µm: Messages' refusal equals meshRefusalText of the live /check
+  // answer (no typed numbers), names the under-a-minute size first and the other after "Finest allowed:", and its
+  // buttons are Use <minute>, then Use <finest>: 2/2.
+  if (want('Q9')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d'); await setParam(page, 't_ox', '5 um');
+    const answer = page.waitForResponse(r => r.url().endsWith('/api/model3d/check') && r.request().method() === 'POST' && r.request().postData().includes('"2 um"')).then(r => r.json());
+    await page.click('#tree [data-m3-node="mesh"]'); await setField(page, 'mesh.element_size', '2 um');
+    const off = (await answer).mesh;
+    await page.waitForSelector('[data-m3-mesh-refusal]', {timeout: 30000});
+    const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-mesh-refusal] > p')?.textContent ?? null,
+      buttons: [...document.querySelectorAll('[data-m3-mesh-refusal] [data-m3-use-size]')].map(b => b.textContent)}));
+    const want = M.meshRefusalText(off, 'um'), size = h => `${Number(Number(h).toPrecision(3))} µm`;
+    const rows = [shown.text === want && shown.text.indexOf(`Element size ${size(off.suggested_minute)}: under a minute`) >= 0
+        && shown.text.indexOf(`Finest allowed: ${size(off.suggested_size)}, about`) > shown.text.indexOf('under a minute'),
+      JSON.stringify(shown.buttons) === JSON.stringify([`Use ${size(off.suggested_minute)}`, `Use ${size(off.suggested_size)}`])];
+    record('Q9', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shown, want,
+      numbers: {tetrahedra: off.tetrahedra, suggested_size: off.suggested_size, suggested_tetrahedra: off.suggested_tetrahedra, suggested_minute: off.suggested_minute, minute_seconds: off.minute_seconds}});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));

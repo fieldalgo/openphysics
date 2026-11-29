@@ -83,7 +83,7 @@ test('V10: a cylinder crossing a domain side gets a plain suggestion, inside onl
 test('V3: the estimate refusal gives the smallest accepted size and a size that meshes in about a minute',()=>{
  const OFF={ok:false,code:'E-MESH-ESTIMATE',path:'mesh.element_count_limit',refused:'…',feature_index:null,tetrahedra:19215000,limit:600000,
   suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,suggested_minute:13.4,minute_tetrahedra:74210,minute_seconds:44.53};
- assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 13.4 µm: under a minute (estimated up to about 45 s).');
+ assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 13.4 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).');
  // one size does both: a single sentence
  assert.equal(M.meshRefusalText({...OFF,suggested_seconds:40,suggested_minute:6.36,minute_tetrahedra:597583,minute_seconds:40},'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 40 s).');
  // no minute size found: the smallest size only, with its estimate
