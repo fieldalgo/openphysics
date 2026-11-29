@@ -585,14 +585,26 @@ added. Add the face again.*, or *… nothing was written.*). An open Fixed tempe
 when an edit, Undo or Redo changes its key (equal values grouping on the builder route, or back to one
 face), and Undo takes the undone edit's line out of Messages (Redo shows it again). For a named selection
 (including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
-server check's (`/api/model3d/check`'s `selections[].entries`); the page resolves a name from the
-display faces itself only where the check gives no entry (a plain boundary key such as `z0`, or the
-builder and extrude routes, which take no selections). A selection of any other selector the server takes
+server check's (`/api/model3d/check`'s `selections[].entries`), and so are a fixed temperature's:
+the check answers `boundary_keys`, for each `prescribed_temperature` key in document order, the display
+faces it resolves to on the document's own route (meshloom: the engine's own selector, on the complex
+the run meshes; extrude: the route's tags, its sides `left`, `right`, `bottom`, `top` on the `x0`, `x1`,
+`y0`, `y1` faces, `"on": "display"`; builder: the faces whose names include the key, a bare id naming
+its parts, `"on": "display"`), or `refused` (*Si names regions, not faces*, *no tag of that name on the
+extrude route; …*). On the builder and extrude routes a named selection answers `entries: null` (*the
+builder route takes no selections*) and names no face. The page resolves a name from the display faces
+itself only before the check has answered. A selection of any other selector the server takes
 (`{"of": …}`, `{"feature": …}`, `{"provenance": …}`, a feature id, a chain of selections, a nested
 `any`) shows its entry and the server's faces, with no per-name list; Add picked face is offered for
 `{"boundary": name}` and `{"boundary": {"any": [names]}}` only. A region selection's row reads
 *region*, and its page says it names cells, not faces, so no face is lit. The 3D component is the one
-the check names, also when a 2D component comes first in the document. While a check is running the page shows no
+the check names, also when a 2D component comes first in the document. After **Use for → Fixed temperature** and **Add picked
+face**, the page compares the server's faces for the written name with the picked face (on the extrude
+route, its side) and refuses an edit that would cover more or other faces, with the document unchanged
+(*The name x1 written for face 13 covers faces 11, 12, 13 on the server, not face 13 alone; nothing was
+changed.*, *Adding face 13 to Fixed temperature 2 would also take faces 11, 12; nothing was changed.*);
+on the extrude route Messages also names the side (*left covers faces 4, 5, 6 (the x0 side).*). A feature's Selection list resolves each name the same way, so on the
+extrude route `left` lists the faces of its `x0` side. While a check is running the page shows no
 count: the selection page reads *Checking the faces…*, a selection's tree row has no note, a
 feature of several faces shows its value only, no face is lit, and Add picked face says *Wait for the
 check to answer, then add the face.* How the document holds
@@ -614,6 +626,14 @@ a feature depends on the mesh route:
 
 *Limitation:* the format has no feature id, so on the builder and extrude routes the keys with equal
 values are one feature. Two fixed temperatures added separately with the same value show as one.
+
+*Limitation:* a picked face is named for the route the server's mesh estimate names, and the page has
+no other way to know the route yet. So a boundary condition cannot be placed by face while the mesh size
+is refused: Use for → Fixed temperature, Add picked face on a fixed temperature and Heat transfer's Use
+picked face read *The mesh size is refused, so this face's name on the mesh route is not known yet; fix
+the mesh size, then use the face.* and write nothing; before the first check has answered they read
+*Wait for the check to answer, then use the face.* A key typed by name is still taken. This goes away
+when the mesh route is public.
 
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process

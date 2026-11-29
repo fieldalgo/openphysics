@@ -1020,11 +1020,32 @@ export function boundaryFaces(view,doc,name,depth=0){
  * (boundaryFaces): a check not answered yet, a plain boundary key, or the builder and extrude routes,
  * whose check answers no selections.
  */
-export function resolvedFaces(view,doc,check,name){
+export function resolvedFaces(view,doc,check,name,route=null){
  const s=(check?.selections||[]).find(x=>x.name===name);
  if(s&&s.kind!=='boundary')return [];      // review F2: a region selection names no face
- return s&&Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):boundaryFaces(view,doc,name);
+ if(s)return Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):[];      // a route that takes no selections: none
+ // the server's faces for a prescribed key (check.boundary_keys), resolved on the document's own route
+ const k=(check?.boundary_keys||[]).find(x=>x.key===name);
+ if(k&&Array.isArray(k.faces))return [...k.faces].sort((a,b)=>a-b);
+ return boundaryFaces(view,doc,route==='extrude'?EXTRUDE_TAG[name]||name:name);
 }
+const faceList=ids=>ids.join(', ');
+/**
+ * The words that refuse an edit whose written name the server resolves to other faces than the edit
+ * means (Use for → Fixed temperature: the picked face, or on the extrude route its side; Add picked face:
+ * the feature's faces with it), or null when they are the same.
+ */
+export function writtenFacesProblem({name,faceId,expected,server,feature=null}){
+ const e=[...new Set(expected)].sort((a,b)=>a-b),s=[...new Set(server)].sort((a,b)=>a-b);
+ if(e.length===s.length&&e.every((x,i)=>x===s[i]))return null;
+ const extra=s.filter(x=>!e.includes(x));
+ if(feature!==null&&extra.length)return `Adding face ${faceId} to Fixed temperature ${feature} would also take faces ${faceList(extra)}; nothing was changed.`;
+ return `The name ${name} written for face ${faceId} covers ${s.length?`faces ${faceList(s)}`:'no face'} on the server, not face ${faceId} alone; nothing was changed.`;
+}
+/** The extrude route's side, as Messages states it after a fixed temperature on it. */
+export const sideText=(name,faces,tag)=>`${name} covers faces ${faceList(faces)} (the ${tag} side).`;
+/** The display tag an extrude-route side name stands for (left → x0, …), or null. */
+export const extrudeTagOf=name=>({left:'x0',right:'x1',bottom:'y0',top:'y1',z0:'z0',z1:'z1'})[name]??null;
 /** Y6b-2: a domain-side tag (x0 … z1). */
 const SIDE_TAG=/^[xyz][01]$/;
 /**
@@ -1058,6 +1079,17 @@ const EXTRUDE_NAME={x0:'left',x1:'right',y0:'bottom',y1:'top',z0:'z0',z1:'z1'};
 const EXTRUDE_TAG={left:'x0',right:'x1',bottom:'y0',top:'y1'};
 const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x==='string')?s.boundary.any:null;
 /** Y6b: the mesh route of a document: the check's estimate, else read from its features. */
+// review F3 (interim until the route is public): a face is placed in a boundary condition only on the route the
+// server's mesh estimate names; with no answer yet, or an estimate refused, the page says so and writes nothing
+export const ROUTE_WAIT='Wait for the check to answer, then use the face.';
+export const ROUTE_REFUSED='The mesh size is refused, so this face\'s name on the mesh route is not known yet; fix the mesh size, then use the face.';
+export function knownRoute(check){return check?.mesh?.estimate?.route||null;}
+/** Why a picked face cannot be placed in a fixed temperature now (ROUTE_WAIT, ROUTE_REFUSED), or null. */
+export function faceRouteProblem(check){
+ if(!check)return ROUTE_WAIT;
+ if(check.ok===false)return null;      // the geometry is refused: its own words stand
+ return knownRoute(check)?null:ROUTE_REFUSED;
+}
 export function routeOf(doc,check){
  const r=check?.mesh?.estimate?.route;if(r)return r;
  const types=(comp0(doc).features||[]).map(f=>f.type);
@@ -1078,7 +1110,7 @@ export function fixedFeatures(doc,route,view,check=null){
   const any=!GROUPED(route)&&FIXED_SEL.test(k)?anyOf(comp.selections?.[k]):null;
   out.push({n:out.length+1,key:k,keys:[k],names:any?[...any]:[k],value:v,selection:any?k:null});
  }
- const facesOf=n=>route==='extrude'?boundaryFaces(view,doc,EXTRUDE_TAG[n]||n):resolvedFaces(view,doc,check,n);
+ const facesOf=n=>resolvedFaces(view,doc,check,n,route);
  for(const f of out)f.faces=!view?null:f.selection&&(check?.selections||[]).some(s=>s.name===f.selection)?resolvedFaces(view,doc,check,f.selection)
   :[...new Set(f.names.flatMap(facesOf))].sort((a,b)=>a-b);
  return out;
