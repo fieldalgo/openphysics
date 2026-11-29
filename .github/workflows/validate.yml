@@ -635,10 +635,10 @@ jobs:
 
   studio-mesh3d-w8:
     # Check W8 of the Studio 3D mesh job (docs/packages/simcase/studio_3d.md): a real Studio server
-    # meshes the card at an estimate of about 69 s and is cancelled 3 s after the job starts; the
+    # meshes the card at an estimate of about 73 s (272,109 tetrahedra) and is cancelled 3 s after the job starts; the
     # child process must have exited 2 s after Cancel, nothing is kept and the server's RSS stays
     # within 50 MB. Since the 3D heat run (studio_3d.md, W8-run) it also starts a run of the card at
-    # an estimate of about 69 s and cancels it 3 s in, during its mesh step: the child must have
+    # an estimate of about 70 s (260,510 tetrahedra) and cancels it 3 s in, during its mesh step: the child must have
     # exited 2 s after Cancel and the run keeps nothing.
     # Without OPENPHYSICS_STUDIO_W8=1 the tests are not collected; this job runs them
     # on main pushes and manual dispatch only, so pull requests allocate no runner for it, and is
