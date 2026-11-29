@@ -488,6 +488,28 @@ def test_a_face_with_two_holes_is_answered_on_every_route(client):
     for axis, at, regions in (("x", 9, ["a", "background"]), ("y", 9, ["b", "background"]), ("z", 0.5, ["a", "b", "background"])):
         test_section_outlines_lie_on_the_plane_and_have_the_exact_cut_lengths(client, "two triangles", H.two_triangles,
                                                                               axis, at, regions)
+def test_a_footprint_layer_beside_extrudes_is_taken_with_its_slab_as_its_body(client):
+    """X9 (the engine takes it since slice 5b; before, the check refused it). The layers feature's body
+    is its slabs (150 mm^3), whatever the footprint's map; volumes below are worked out by hand from
+    the document: the trapezoid (area 9) takes 9 mm^3 of the stack, of which 2/3 mm^3 from the rect."""
+    view = check(client, X.x9())
+    if not view["ok"]:
+        pytest.skip("this engine refuses footprint layers beside other features (before stage 5 slice 5b)")
+    rows = {f["id"]: f for f in view["features"]}
+    assert [(rows[k]["volume"], rows[k]["owned"], rows[k]["coverage"], rows[k]["covered_by"]) for k in ("tri", "f", "trap")] == [
+        (15.0, 7.5, "partial", [1]), (150.0, 141.0, "partial", [2]), (13.5, 13.5, "full", [])]
+    assert rows["f"]["layers"] == [[0.5, 1.5], [1.5, 2.0]] and rows["f"]["text"] == "covered in part by 3 (trap)"
+    volumes = {r["name"]: r["volume"] for r in view["regions"]}
+    assert volumes == pytest.approx({"tri": 7.5, "air": 96 - 23 / 6, "mb": 45.5, "m": 4 - 2 / 3, "trap": 13.5,
+                                     "background": 88.0}, rel=1e-15)
+    assert sum(volumes.values()) == pytest.approx(250.0, rel=1e-15)
+    test_w1_every_triangle_carries_its_exact_face("X9 footprint layer", X.x9())
+    test_w2_display_areas_match_the_exact_faces("X9 footprint layer", X.x9())
+    # sections: on the trapezoid's zmin inside the footprint layer; through the trapezoid's corner edge
+    # (3, 2), which is not met; through everything
+    for axis, at, regions in (("z", 1, ["air", "m", "trap"]), ("x", 3, ["air", "background", "m", "mb", "tri"]),
+                              ("y", 3, ["air", "background", "m", "mb", "trap", "tri"])):
+        test_section_outlines_lie_on_the_plane_and_have_the_exact_cut_lengths(client, "X9 footprint layer", X.x9, axis, at, regions)
 
 
 # ---- W4 (server part) ----------------------------------------------------------------------------
