@@ -22,6 +22,7 @@ Python 전기 API는 영역 전도도와 명시적 Neumann gauge를 지원합니
 
 - [전기전도·Joule heating 문서](../packages/simcase/electric_joule.md)
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md): 상수 전도도, 한 방향 J·E 결합, 헤드리스
+- [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md): 구간마다 Picard로 σ(T), 전압 창, 헤드리스
 
 
 ## Python 계약과 수식

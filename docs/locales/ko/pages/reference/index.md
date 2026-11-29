@@ -65,6 +65,7 @@
 - [3D 구성 요소의 정상 열(`thermal.steady3d`)](../packages/simcase/thermal_steady3d.md)
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
+- [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md)
 - [선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md)
 - [직사각형의 headless 정상 열전도](../packages/simcase/thermal_steady2d.md)
 - [정상 외향 열유속·대류 문서](../packages/simcase/thermal_steady_boundary2d.md)

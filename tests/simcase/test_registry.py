@@ -18,7 +18,7 @@ BUILTIN = {
     "thermal.steady2d": {"thermal.steady2d"},
     "thermal.steady3d": {"thermal.steady3d"},
     "thermal.transient3d": {"thermal.transient3d"},
-    "joule3d": {"joule.steady3d"},
+    "joule3d": {"joule.steady3d", "joule.transient3d"},
     "em.cavity3d": {"em.cavity3d"},
     "em.modes2d": {"em.modes2d"},
 }
@@ -110,7 +110,7 @@ def test_unknown_type_error_lists_every_registered_type():
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 12
+    assert len(listed) == 13
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
