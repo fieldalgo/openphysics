@@ -11,10 +11,13 @@ from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history
 
 if __package__:
     from . import transient_thermal_contact_3d as pulse
+    from .thermal_contact_3d import SUBSTRATE_THICKNESS
 else:
     import transient_thermal_contact_3d as pulse
+    from thermal_contact_3d import SUBSTRATE_THICKNESS
 
 CONTACT, LENGTH, SINK_TEMPERATURE = pulse.CONTACT, pulse.LENGTH, pulse.SINK_TEMPERATURE
+BOND_CUT_CENTER = (LENGTH / 2, pulse.WIDTH / 2, SUBSTRATE_THICKNESS)  # m
 
 
 # Assumed isotropic properties for a ceramic substrate and silicon heater.
@@ -68,22 +71,24 @@ def _nodal_areas(mesh, triangles):
     return np.bincount(triangles.ravel(), weights=np.repeat(area / 3, 3), minlength=mesh.num_nodes)
 
 
-def measure_bonded_heater(mesh, history):
-    """Return the mean substrate tip u_z (m) and substrate force on the heater's tip-half bond patch (N)."""
+def measure_heater_patch(mesh, history):
+    """Return the mean substrate tip u_z (m) and tip-half heater resultants about the cut center."""
     tip_area = _nodal_areas(mesh, mesh.tagged_faces["substrate_x1"])
     faces = mesh.tagged_faces[CONTACT[0]]
     x = mesh.nodes[faces, 0]
     if np.any((x.min(axis=1) < LENGTH/2) & (x.max(axis=1) > LENGTH/2)):
         raise ValueError("bond triangles must align with the half-span cut")
-    # A face contributes one third of its area to each vertex. On the cut line,
-    # assign the fraction of each nodal force whose associated area lies in the patch.
-    full_area = _nodal_areas(mesh, faces)
-    patch_area = _nodal_areas(mesh, faces[x.min(axis=1) >= LENGTH/2])
-    trace = mesh.boundary[CONTACT[0]]
-    fraction = patch_area[trace] / full_area[trace]
+    patch = np.flatnonzero(x.min(axis=1) >= LENGTH/2)
     tip = np.array([tip_area @ step.displacement[:, 2] / tip_area.sum() for step in history.steps])
-    force = np.array([fraction @ step.bond_force[trace] for step in history.steps])
-    return tip, force
+    loads = tuple(step.bond_resultant(CONTACT[0], face_indices=patch, position=BOND_CUT_CENTER)
+                  for step in history.steps)
+    return tip, loads
+
+
+def measure_bonded_heater(mesh, history):
+    """Return the mean substrate tip u_z (m) and substrate force on the heater's tip-half bond patch (N)."""
+    tip, loads = measure_heater_patch(mesh, history)
+    return tip, np.array([load.force for load in loads])
 
 
 if __name__ == "__main__":
@@ -98,10 +103,16 @@ if __name__ == "__main__":
         mesh, coupled, solid = solve_bonded_heater(time, sample_indices=[0, 1, 8, 16, 17, 24, 32])
         power = np.array([step.inward_electric_power for step in coupled.electric])
         print("The coarse P1 estimate uses 8×6×4 cells per layer and dt = 1/16 s. Use --refined for the finer mesh.")
-    tip, force = measure_bonded_heater(mesh, solid)
+    tip, loads = measure_heater_patch(mesh, solid)
     energy = np.r_[0.0, np.cumsum(np.diff(time) * power)]
     print("1 V for 1 s, then 0 V. Positive x points from the substrate clamp toward the tip and +z into the heater.")
     print("Bond force acts on the heater over the free-end half of the interface (x from 5 to 10 mm).")
-    print("time (s)   input (J)   tip z (µm)   bond Fx (N)   bond Fz (N)")
-    for t, i, z, (fx, _, fz) in zip(solid.time, solid.sample_indices, tip, force):
-        print(f"{t:8.4f}   {energy[i]:9.4f}   {z*1e6:12.9f}   {fx:13.9f}   {fz:13.9f}")
+    print("The heater outward normal is -z. Normal force is -Fz (negative in compression). Shear is (Fx, Fy, 0).")
+    print("Right-hand moments about the bond cut center (5, 4, 1.5) mm are in N·mm.")
+    print("time (s)   input (J)   tip z (µm)   bond Fx (N)   bond Fz (N)   normal (N)   shear Fy (N)"
+          "      Mx (N·mm)      My (N·mm)      Mz (N·mm)")
+    for t, i, z, load in zip(solid.time, solid.sample_indices, tip, loads):
+        mx, my, mz = 1e3 * load.moment
+        print(f"{t:8.4f}   {energy[i]:9.4f}   {z*1e6:12.9f}   {load.force[0]:13.9f}   {load.force[2]:13.9f}"
+              f"   {load.normal_force:12.9f}   {load.tangential_force[1]:12.9f}"
+              f"   {mx:13.9f}   {my:13.9f}   {mz:13.9f}")

@@ -59,7 +59,10 @@ so its whole-interface force sums to zero. The example reports the substrate
 force on the heater over the **free-end half** of the bond (5 ≤ x ≤ 10 mm,
 40 mm²). A node on the patch boundary contributes in proportion to its
 tributary area inside the patch. Negative Fx points toward the clamp.
-Fz measures normal force on that patch.
+The heater side faces −z, so its signed normal force is −Fz. A negative
+normal force means compression. The shear vector uses global coordinates.
+The example reports all three moment components about the center of the
+cut, (5, 4, 1.5) mm in the undeformed mesh.
 
 From the repository root run the refined case with
 
@@ -72,6 +75,13 @@ tip displacement of −0.4484 µm and an axial force of −1.8900 N. After 1 s o
 cooling these reach −0.00910 µm and +0.00547 N. The smaller default example
 uses 2,304 tetrahedra and a 1/16 s step and gives −0.3238 µm and −3.4207 N
 at switch-off. Spatial refinement matters particularly for the interface force.
+
+At switch-off the refined model gives −2.678 mN normal force and −0.3182 N·mm
+moment about the transverse y-axis. After one second of cooling they reach
+−0.06572 mN and +0.004345 N·mm. This sign change is about the same fixed point.
+The geometry and loading are symmetric across the width. The smaller lateral
+shear and x- and z-moments in the full-width table are sensitive to the
+asymmetry of the tetrahedral mesh.
 
 A separate uniform-heating benchmark checks two-layer beam theory. The
 34,560-element mesh gives curvature within 1.36% and tip deflection within

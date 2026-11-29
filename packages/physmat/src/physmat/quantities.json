@@ -2130,6 +2130,52 @@
    "hint": true,
    "description": {"en": "Force.", "ko": "힘."}
   },
+  "outward_normal": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"outward_normal": {"en": "The normal points in the direction that leaves the body through the selected surface.", "ko": "선택한 고체에서 접합 상대 고체를 향하는 방향."}},
+   "description": {"en": "Outward unit normal of a planar surface.", "ko": "평면의 바깥쪽 단위 법선 벡터."}
+  },
+  "normal_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"normal_force": {"en": "Positive pulls this side outward and negative pushes it inward.", "ko": "양수는 접합면을 바깥으로 당기고 음수는 안으로 누름."}},
+   "description": {"en": "Signed force along the outward surface normal.", "ko": "면의 바깥쪽 법선 방향으로 투영한 부호 있는 힘."}
+  },
+  "tangential_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Force projected onto the plane of the surface.", "ko": "면의 접평면에 투영한 힘 벡터."}
+  },
+  "moment": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Right-handed moment of force about the specified position.", "ko": "지정한 위치에 대한 오른손 규약의 힘 모멘트."}
+  },
   "bond_force": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "N",

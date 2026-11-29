@@ -8,6 +8,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
+from ._bond_resultant3d import bond_sides
 from ._matched_faces3d import matched_surface_pairs
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
@@ -201,9 +202,11 @@ class ElasticEquilibrium:
         reduced = self.stiffness
         self.dofs = np.arange(reduced.shape[0])
         self.tied_nodes = None
+        self.bond_sides = None
         if bonds is not None:
             count, groups = connected_components(bonds, directed=False)
             self.tied_nodes = np.bincount(groups)[groups] > 1
+            self.bond_sides = bond_sides(mesh, bonded_interfaces, groups)
             self.dofs = (3 * groups[:, None] + np.arange(3)).ravel()
             entries = self.stiffness.tocoo()
             reduced = sparse.coo_matrix((entries.data, (self.dofs[entries.row], self.dofs[entries.col])),
@@ -288,7 +291,7 @@ class ElasticEquilibrium:
         if not all(np.all(np.isfinite(value)) for value in (displacement, strain, stress, residual, grouped)):
             raise ValueError("elasticity solve produced nonfinite results")
         return dict(displacement=displacement, strain=strain, stress=stress, applied_force=self.applied.copy(),
-                    reaction_force=reaction, residual_force=residual, bond_force=bond)
+                    reaction_force=reaction, residual_force=residual, bond_force=bond, _bond_sides=self.bond_sides)
 
 
 def thermoelastic_snapshots(mesh, temperatures, *, stress_free_temperature, linear_expansion_coefficient, **options):
