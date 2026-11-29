@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -46,7 +46,7 @@ export function createModel3dView(ctx){
  const mesh={job:null,timer:null,status:null,view:null,viewer:null,canvas:null,pane:'geometry'};
  // the runs: the kept records (saved with the model), the server run of each record when this page
  // ran it (cut, probe and CSV need it), the run going, the refusal the last run ended with, the run shown
- const heat={records:[],live:[],fresh:null,liveValues:new Map(),run:null,timer:null,status:null,failure:null,shown:null,viewer:null,canvas:null,cut:null,probe:null};
+ const heat={records:[],live:[],gone:new WeakSet(),fresh:null,liveValues:new Map(),run:null,timer:null,status:null,failure:null,shown:null,viewer:null,canvas:null,cut:null,probe:null};
  // C3: the Compare page's pair (the two records' run ids, view state; not in the file) and its ΔT view
  const compare={a:null,b:null,canvas:null,viewer:null,source:null};
  let section=null;              // the geometry view's section {axis, at} (document units), view state
@@ -250,7 +250,7 @@ export function createModel3dView(ctx){
     `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
     `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+(otherMeshText(heat.records,i)?`<p class="m3-notice" id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>`:'')+
     `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
-    (live?'':`<p class="muted" id="m3-recompute-why">Recompute this run to cut, probe or export CSV.</p>`)+(r.surface?'':`<p class="muted" id="m3-map-why">${esc(NO_MAP_TEXT)}</p>`)+
+    (live?'':`<p class="muted" id="m3-recompute-why">${esc(heat.gone.has(r)?runGoneText(i+1):'Recompute this run to cut, probe or export CSV.')}</p>`)+(r.surface?'':`<p class="muted" id="m3-map-why">${esc(NO_MAP_TEXT)}</p>`)+
     `<form class="m3-probe" data-m3-probe><fieldset${live?'':' disabled'}><legend>Probe (${esc(u)})</legend>${['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(heat.probe?.point?.[k]??'')}" inputmode="decimal" aria-label="probe ${a}"></label>`).join('')}<button type="submit">Probe</button></fieldset></form>`+
     `<p id="m3-probe-result" aria-live="polite">${esc(heat.probe?.text||'')}</p>`+
     `<p class="m3-exports">Export: ${live?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv" download>Surface (CSV)</a> · ${heat.cut&&heat.cut.run===i?`${cutLink(null,runCutName(i,heat.cut,componentOf().length_unit))} · `:''}`:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
@@ -456,10 +456,10 @@ export function createModel3dView(ctx){
   const c=heat.cut;if(!c)return;const rec=heat.records[c.run],live=heat.live[c.run];
   const name=cutFileName(rec.document?.name??doc.name,c.axis,c.at,rec.surface.unit);
   try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}`);
-   if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{t=(await r.json()).refused||t;}catch{}throw new Error(t);}
+   if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{const a=await r.json();t=a.refused||(r.status===404&&a.detail===RUN_GONE?RUN_GONE:t);}catch{}throw new Error(t);}
    const url=URL.createObjectURL(await r.blob()),a=globalThis.document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    lastNotice={text:`Cut (CSV) saved as ${name}.`,undo:false};}
-  catch(e){lastNotice={text:e.message,undo:false};}
+  catch(e){if(!runGone(c.run,live,e))lastNotice={text:e.message,undo:false};}
   renderDock();
  }
  /** U7: Regions in the view toolbar: a checkbox per region; unchecked hides it in every view (setHidden). */
@@ -495,10 +495,11 @@ export function createModel3dView(ctx){
   section={axis,at};
   try{const outline=await ctx.request('/api/model3d/section',{doc,component:componentName(doc),axis,at});if(outline.ok!==false)section.outline=outline;}catch{}
   if(mesh.pane==='result'&&heat.shown!==null&&heat.live[heat.shown]){
-   try{const cut=await ctx.request(`/api/model3d/runs/${encodeURIComponent(heat.live[heat.shown])}/cut`,{axis,at});
+   const i=heat.shown,id=heat.live[i];
+   try{const cut=await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/cut`,{axis,at});
     heat.cut={run:heat.shown,axis,at,answer:cut};heat.viewer?.setCut(cut);
     lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} K.`,undo:false};}
-   catch(e){lastNotice={text:e.message,undo:false};}
+   catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false};}
   }else if(mesh.pane==='result'&&heat.shown!==null)lastNotice={text:'Recompute this run to cut, probe or export CSV.',undo:false};
   ctx.render();
  }
@@ -515,7 +516,18 @@ export function createModel3dView(ctx){
   const run=heat.run;heat.run=null;
   if(run)ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}).catch(()=>{});
  }
- function showRun(i){heat.shown=i;mesh.pane='result';if(heat.cut&&heat.cut.run!==i)heat.cut=null;heat.probe=null;}
+ function showRun(i){heat.shown=i;mesh.pane='result';if(heat.cut&&heat.cut.run!==i)heat.cut=null;heat.probe=null;
+  // Z1 across tabs: ask whether the server still holds the shown run, so its actions are not offered when they would 404
+  const id=heat.live[i];if(id)ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}`).catch(e=>{if(runGone(i,id,e))ctx.render();});
+ }
+ /** A 404 for record i's run id: the record is no longer live, offers Recompute, and Messages says why. */
+ function runGone(i,id,error){
+  const r=afterRunAnswer(heat.live,i,id,error);if(!r.gone)return false;
+  heat.live=r.live;heat.gone.add(heat.records[i]);
+  if(heat.cut?.run===i){heat.cut=null;heat.viewer?.setCut(null);}
+  if(heat.shown===i)heat.probe=null;
+  lastNotice={text:runGoneText(i+1),undo:false};return true;
+ }
  async function startRun(document=null,replace=null){
   const target=document||doc;
   if(heat.run)return;
@@ -582,7 +594,7 @@ export function createModel3dView(ctx){
   const u=shownUnit(heat.records[i].surface.unit);
   try{const a=await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/probe`,{point});
    heat.probe={point,text:a.ok===false?a.refused:`T = ${Number(a.temperature.value.toPrecision(6))} K at (${point.map(x=>Number(Number(x).toPrecision(4))).join(', ')}) ${u}, in ${a.region}.`};}
-  catch(e){heat.probe={point,text:e.message};}
+  catch(e){if(!runGone(i,id,e))heat.probe={point,text:e.message};}
   ctx.render();
  }
  function runAction(act){
