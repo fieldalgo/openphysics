@@ -625,7 +625,9 @@ Tmax is (*… is at the SiO2 / Si (top) interface, …* at a node two regions sh
 Studio holds), or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
 (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
-**Section** (x, y or z = a position in the component's unit, shown beside the box) clips the geometry view and, on a result,
+**Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
+lists each layer of a layers feature with its evaluated z range, *oxide (stack) · 500–505 µm*, and choosing one sets z =
+502.5, the middle (z0 + z1) / 2 as the double it is, and applies it; the position is view state, not saved) clips the geometry view and, on a result,
 draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
 over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
 mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line
