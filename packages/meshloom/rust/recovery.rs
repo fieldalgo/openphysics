@@ -396,7 +396,7 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             // segments at each neighbour, except that at a vertex with many segments (a
             // fan's centre) only its pieces to other neighbours
             // (in no order: only sets of segments are built from them)
-            let nb = mesh.star_union(&[id]);
+            let nb = mesh.inserted_neighbours(id);
             for &w in &nb {
                 if (w as usize) >= n {
                     next.insert(seg_of_s[w as usize - n] as usize);
