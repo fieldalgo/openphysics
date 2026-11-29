@@ -458,6 +458,25 @@ const thousands=n=>Number(n).toLocaleString('en-US');
 export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
 /** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
 const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
+/** Q11: the change of Mesh 1's estimate at the same element size ({from, to}), or null: prev and now are
+ * {size, tetrahedra}, size as written. The estimate gives no breakdown by term, so the words say only that the
+ * geometry changed it (estimateChangeText), not which part. */
+export function estimateChange(prev,now){
+ if(!prev||!now||prev.size!==now.size||prev.tetrahedra===now.tetrahedra)return null;
+ return {from:prev.tetrahedra,to:now.tetrahedra};
+}
+export const estimateChangeText=c=>c?` · changed from ${twoFigures(c.from)} at the same element size because the geometry changed`:'';
+/** Q11: on Run N's page, the other kept runs whose mesh differs from this one's (values.mesh.key), with the counts:
+ * "Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571)."; '' when none does. */
+export function otherMeshText(records,i){
+ const m=records[i]?.values?.mesh;if(!m)return '';
+ const n=x=>Number(x).toLocaleString('en-US');
+ const others=records.map((r,j)=>({j,mesh:r.values?.mesh})).filter(o=>o.j!==i&&o.mesh&&o.mesh.key!==m.key);
+ return others.map(o=>`Run ${o.j+1} has a different mesh: ${n(o.mesh.tetrahedra)} tetrahedra (this run ${n(m.tetrahedra)}).`).join(' ');
+}
+/** Q11: above Compare's table when the two runs' meshes differ (meshNotice): the heat-rate rows compare runs on different meshes. */
+export const rateMeshText=(a,b)=>{const n=x=>Number(x).toLocaleString('en-US');
+ return `Different meshes (A: ${n(a.values.mesh.tetrahedra)} tetrahedra, B: ${n(b.values.mesh.tetrahedra)}): the heat-rate rows compare runs on different meshes.`;};
 /** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
 export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
 /** Y2: the header's meshing step: "Meshing (expected up to about 45 s)". */
