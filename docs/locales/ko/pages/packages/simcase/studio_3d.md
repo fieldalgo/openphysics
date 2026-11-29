@@ -51,7 +51,7 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   윤곽을 서버가 빨간 선으로 그립니다. 면 고르기는 지운 부분을 무시합니다.
 - 거부 메시지는 엔진의 문구 그대로입니다. 5단계 엔진이 아직 받지 않는 기능은 이름으로
   말합니다(`E-3D-COMBINATION`, 예: `cylinder 'pin' is not taken yet in a 3d component;
-  boxes and slab layers are`).
+  boxes, slab layers and rect, trapezoid and polygon extrudes are, …`).
 
 3D 보기는 메시 모서리를 그리지 않습니다. 정확한 형상을 보여 줍니다. 메시는
 **Mesh** 아래 자기 보기에 그립니다.
