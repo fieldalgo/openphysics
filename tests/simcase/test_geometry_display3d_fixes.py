@@ -581,7 +581,7 @@ def test_d11_a_document_over_the_budget_at_the_floor_is_refused():
         shapes_of(C.s1.doc(balls, domain=(0, 10, 0, 10, 0, 1), background="bg", size="0.25 mm"))
     e = err.value
     assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
-    assert str(e) == ("component 'c': the display would draw about 512012 triangles even with 12 sides per circle "
+    assert str(e) == ("component 'c': the display would draw about 512012 triangles with every circle at 12 sides "
                       "(planar faces V + 2H - 2, cylinder pieces 2n, spheres 20 f^2); display_shapes3d draws at "
                       "most 200000")
 
@@ -827,3 +827,102 @@ def test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words(mon
 
 def drawn_count(D):
     return sum(len(f.triangles) for f in D.faces)
+
+
+
+# ----------------------------------------------------------------------------- review 2, commit B (N2)
+#
+# Pre-registered (coordinator, 2026-11-29): the floor refusal says what was tried; the work is bounded by its cause,
+# the sides that nesting raises above the rule, summed per planar face, at most NESTED_SIDES (16,000): a document
+# with no raised circle is never touched by it. N2: (i) every document of the D-7 and D-11 sets and the G1c PR
+# seeds with no raised circle is drawn with arrays identical to 26626aa6's (geometry3d_display_review2_digests.json,
+# recorded there); (ii) the reviewer's 8- and 16-pair rows are refused by the face bound in its words, with numbers
+# that match the n map; (iii) one pair at the tolerance through 12 layers is refused by the triangle budget in the
+# floor words (stated before running), numbers checked. Seconds are reported, never gated.
+
+REVIEW2 = Path(__file__).parent / "geometry3d_display_review2_digests.json"
+
+
+def _arrays_digest(D):
+    import hashlib
+    import json as _json
+    h = hashlib.sha256()
+    for f in D.faces:
+        h.update(_json.dumps(list(f.names)).encode())
+        for a in (f.vertices, f.triangles, f.edges):
+            h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()
+
+
+def _raised(D):
+    from simcase import geometry_display3d as G
+    return any(f.shape == "cylinder" and f.segments > G.ring_segments(f._cut[3], D.length) for f in D.faces)
+
+
+def test_n2_documents_without_a_raised_circle_are_drawn_as_at_26626aa6():
+    import json as _json
+    recorded = _json.loads(REVIEW2.read_text(encoding="utf-8"))
+    docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases())}
+    docs.update({f"vias-{k}": via_doc(k) for k in (4, 10, 20)})
+    docs.update({f"g1c-{s}": C.g1c_doc(s)[0] for s in SEEDS})
+    compared, differ = 0, []
+    for key, d in docs.items():
+        D = shapes_of(d)
+        if _raised(D):
+            continue
+        compared += 1
+        if _arrays_digest(D) != recorded[key]:
+            differ.append(key)
+    assert compared >= 28 and not differ, (compared, differ)
+
+
+def _pairs_doc(k, gap):
+    feats = []
+    for i in range(k):
+        feats.append({**_cyl(f"big{i}", 0.5 + i, 0.5, 0.45, 0, 1), "region": f"big{i}"})
+        feats.append({**_cyl(f"small{i}", round(0.5 + i + 0.45 - 0.1 - gap, 9), 0.5, 0.1, 0, 1, "Al"),
+                      "region": f"small{i}"})
+    return C.s1.doc(feats, domain=(0, k, 0, 1, 0, 1), background="bg", size="0.5 mm")
+
+
+@pytest.mark.parametrize("k, gap", [(8, 3e-7), (16, 6e-7)])
+def test_n2_several_near_wall_pairs_on_one_face_are_refused_by_the_face_bound(k, gap):
+    from simcase import geometry_display3d as G
+    from simcase import geometry_curved3d as curved
+    from simcase.geometry_document import GeometryError
+    d = _pairs_doc(k, gap)
+    assert _premesh(d) is None                         # build accepts it
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    e, msg = err.value, str(err.value)
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    comp = parse_geometry(d).components["c"]
+    A = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[0]
+    dom = comp.domain
+    diag = math.sqrt(sum((dom[a + "max"] - dom[a + "min"]) ** 2 for a in "xyz"))
+    why = {}
+    full, nested, _ = G.nested_segments(A.cyls, diag / 200, 3e-8 * diag, why)
+    raised = {key: full[key] for key in full if nested[key] > G.ring_segments(key[2], diag / 200)}
+    total = sum(raised.values())                       # the z0 face holds every big circle as a hole
+    most = max(raised, key=lambda key: raised[key])
+    assert f"has circles that nesting raises to {total} sides in all" in msg
+    assert f"(the most: {why[most][0]!r} at {raised[most]} sides for {why[most][1]!r}" in msg
+    assert msg.endswith("display_shapes3d draws at most 16000 such sides on one face")
+
+
+def test_n2_one_pair_at_the_tolerance_through_12_layers_is_refused_by_the_triangle_budget():
+    from simcase.geometry_document import GeometryError
+    layers = {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": f"l{i}", "thickness": 0.25 if i < 4 else 0.125, "material": f"m{i % 2}", "region": f"l{i}"}
+        for i in range(12)]}
+    tol = 3e-8 * DIAG
+    d = C.s1.doc([layers, _cyl("big", 2, 1.5, 1.4, 0, 2), _cyl("small", round(2 + 1.4 - 0.2 - 1.01 * tol, 9), 1.5,
+                                                               0.2, 0, 2, "Al")],
+                 background="bg", domain=(0, 4, 0, 3, 0, 2), size="0.5 mm")
+    assert _premesh(d) is None
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    msg = str(err.value)
+    assert "triangles with every circle at 12 sides or at the fewest its nesting needs (the most: 'big' at" in msg
+    n = int(msg.split("'big' at ")[1].split(" ")[0])
+    assert 9000 < n < 12_900 and "for 'small' " in msg and msg.endswith("display_shapes3d draws at most 200000")

@@ -45,6 +45,9 @@ FREQUENCY = (8, 64)
 #: n is lowered under one cap, down to COARSE_FLOOR (D-11)
 DISPLAY_TRIANGLES = 200_000
 COARSE_FLOOR = 12
+#: the most sides that nesting raises above the rule, summed over the circles of one planar face (review 2,
+#: finding 3: the facet triangulation's cost grows faster than its points; one near-wall pair stays below it)
+NESTED_SIDES = 16_000
 NOTE = "Shape drawn for display; the mesh follows it to within its size"
 _SIDES = (("x", 0), ("x", 1), ("y", 0), ("y", 1), ("z", 0), ("z", 1))
 
@@ -566,13 +569,16 @@ def nested_minimum(o, i, tolerance) -> tuple:
     return (n, gap)
 
 
-def nested_segments(cyls, length, tolerance=0) -> tuple:
+def nested_segments(cyls, length, tolerance=0, why=None) -> tuple:
     """(n by circle, nested minimum by circle, undrawable pairs) of the general route's cylinder circles
     (cx, cy, r): the rule's n, raised to a nested pair's outer circle's ``nested_minimum``; the minimum (0 for a
     circle that holds no nested circle) wins over any lowering. Only pairs whose z ranges share a plane count.
-    The undrawable pairs are those whose gap is below ``tolerance``."""
+    The undrawable pairs are those whose gap is below ``tolerance``. ``why``, a dict, receives by circle the
+    pair that sets its minimum: (outer name, inner name, gap pm)."""
+    why = {} if why is None else why
     rule = {(c.cx, c.cy, c.r): ring_segments(c.r, length) for c in cyls}
     minimum = dict.fromkeys(rule, 0)
+    why.clear()
     undrawable = []
     for o in cyls:
         for i in cyls:
@@ -586,7 +592,9 @@ def nested_segments(cyls, length, tolerance=0) -> tuple:
                 undrawable.append((o, i, gap))
                 continue
             key = (o.cx, o.cy, o.r)
-            minimum[key] = max(minimum[key], n)
+            if n > minimum[key]:
+                minimum[key] = n
+                why[key] = (o.f.name, i.f.name, gap)
     return {k: max(rule[k], minimum[k]) for k in rule}, minimum, undrawable
 
 
@@ -769,26 +777,47 @@ def _general_shapes(comp) -> Display3D:
                 loops.append(("circle", d0.cx, d0.cy, d0.r))
             plan.append(("plane", loops))
     from .geometry_document import MESHER_RELATIVE_TOLERANCE
-    full, nested, undrawable = nested_segments(A.cyls, length, MESHER_RELATIVE_TOLERANCE * diag)
+    why: dict = {}
+    full, nested, undrawable = nested_segments(A.cyls, length, MESHER_RELATIVE_TOLERANCE * diag, why)
     if undrawable:                                     # a nested pair too close to draw: build refuses it, so the
         _build_refusal(A, comp)                        # display gives build's first refusal, in its words
-        full, nested, still = nested_segments(A.cyls, length, 1)    # none did: drawn at its tightest n
+        full, nested, still = nested_segments(A.cyls, length, 1, why)    # none did: drawn at its tightest n
         if still:                                      # (a gap under 1 pm that build takes: not met so far)
             o, i, _g = still[0]
             raise GeometryError(f"component {comp.name!r}: cylinder {i.f.name!r} lies within 1 pm of the wall of "
                                 f"{o.f.name!r}; the display cannot draw it", path=f"geometry.components.{comp.name}",
                                 code="E-CONTRACT")
     rule = {k: ring_segments(k[2], length) for k in full}
+    for f, (kind, data) in zip(cx.faces, plan):     # the work bound: sides that nesting raised, per face
+        # (a nested minimum is never lowered, so this is decided before the budget)
+        if kind != "plane":
+            continue
+        raised = [lp[1:] for lp in data if lp[0] == "circle" and nested[lp[1:]] > rule[lp[1:]]]
+        total = sum(full[k] for k in raised)
+        if total > NESTED_SIDES:
+            key = max(raised, key=lambda k: full[k])
+            big, small, gap = why[key]
+            raise GeometryError(f"component {comp.name!r}: face {', '.join(sorted(f.provenance))} has circles that "
+                                f"nesting raises to {total} sides in all (the most: {big!r} at {full[key]} sides for "
+                                f"{small!r} {_length(gap, comp)} from its wall); display_shapes3d draws at most "
+                                f"{NESTED_SIDES} such sides on one face", path=f"geometry.components.{comp.name}",
+                                code="E-CONTRACT")
     nseg, coarsened = full, None
     estimate = _estimate(plan, nseg, length)
     if estimate > DISPLAY_TRIANGLES:
         lo, hi = COARSE_FLOOR, SEGMENTS[1]
         if _estimate(plan, _capped(rule, nested, lo), length) > DISPLAY_TRIANGLES:
             est = _estimate(plan, _capped(rule, nested, lo), length)
-            raise GeometryError(f"component {comp.name!r}: the display would draw about {est} triangles even with "
-                                f"{COARSE_FLOOR} sides per circle (planar faces V + 2H - 2, cylinder pieces 2n, "
-                                f"spheres 20 f^2); display_shapes3d draws at most {DISPLAY_TRIANGLES}",
-                                path=f"geometry.components.{comp.name}", code="E-CONTRACT")
+            fewest = f"with every circle at {COARSE_FLOOR} sides"
+            if any(nested[k] > COARSE_FLOOR for k in nested):
+                key = max(nested, key=lambda k: nested[k])
+                big, small, gap = why[key]
+                fewest += (f" or at the fewest its nesting needs (the most: {big!r} at {nested[key]} sides, for "
+                           f"{small!r} {_length(gap, comp)} from its wall)")
+            raise GeometryError(f"component {comp.name!r}: the display would draw about {est} triangles {fewest} "
+                                "(planar faces V + 2H - 2, cylinder pieces 2n, spheres 20 f^2); display_shapes3d "
+                                f"draws at most {DISPLAY_TRIANGLES}", path=f"geometry.components.{comp.name}",
+                                code="E-CONTRACT")
         while lo < hi:                                 # the largest cap within the budget
             mid = (lo + hi + 1) // 2
             if _estimate(plan, _capped(rule, nested, mid), length) <= DISPLAY_TRIANGLES:
@@ -825,6 +854,12 @@ def _general_shapes(comp) -> Display3D:
         shown.append(DisplayRegion(c.region, c.material, c.void, volume, on))
     return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown),
                      feature_volumes=dict(cx.feature_volumes), coarsened=coarsened)
+
+
+def _length(pm, comp) -> str:
+    """A length in the component's unit, as the refusals write it."""
+    from fractions import Fraction
+    return f"{float(Fraction(pm) / comp.pm_per_unit):.6g} {comp.length_unit}"
 
 
 def _build_refusal(A, comp) -> None:
