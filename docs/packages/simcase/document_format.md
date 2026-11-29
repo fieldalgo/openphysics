@@ -46,6 +46,7 @@ Units, menus, codes and the exact conversion are those of
 | a leading UTF-8 byte order mark | accepted and dropped |
 | a duplicate key at any depth | `E-KEY-DUPLICATE` at the object's path |
 | a number literal longer than 1000 characters | `E-DOMAIN` at its path, before any arithmetic |
+| objects and arrays nested more than 64 deep (the outermost is level 1) | `E-JSON` ("the JSON nesting is too deep") |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
 `Document.from_dict` reads a Python object the same way: a float through its shortest
