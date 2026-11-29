@@ -53,3 +53,17 @@ test('Y3: a gap value one element size inside the bound per field, worded and of
  // no room for a gap in r (room 0.05 m < one element size): no r gap
  assert.deepEqual(M.crossingAdvice(off('x1'),at('cx',0.95)).gaps,[{field:'cx',value:0.6}]);
 });
+
+test('Y4: one saturated colour map for the surface and the cut; the cut legend says what its colours stretch',()=>{
+ for(let i=0;i<=20;i++)assert.deepEqual(M.temperatureColor(i/20,0,1),M.cutColor(i/20,0,1),`one map at ${i/20}`);
+ const sat=c=>{const mx=Math.max(...c),mn=Math.min(...c);return mx?(mx-mn)/mx:0;};
+ for(let i=0;i<=20;i++)assert.ok(sat(M.temperatureColor(i/20,0,1))>=0.5,`saturated at ${i/20}`);
+ assert.deepEqual(M.temperatureColor(300,300,310),[0.231,0.298,0.753],'the blue end is kept');
+ assert.deepEqual(M.temperatureColor(310,300,310),[0.706,0.016,0.150],'the red end is kept');
+ assert.equal(M.cutSpanText({temperature_min:{value:342.40512},temperature_max:{value:350.83554}},'z',505,'um'),
+  'Cut z = 505 µm spans 8.43042 K; the colours stretch that range, so mesh-scale steps show.');
+ // Compare's ΔT keeps main's map (cool–warm over [min, max]); ΔT = 0 is the light middle only when min = −max
+ assert.deepEqual([0,0.5,1].map(u=>M.deltaColor(u,0,1)),[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]]);
+ assert.deepEqual(M.deltaColor(0,-2,2),[0.865,0.865,0.865],'symmetric range: ΔT = 0 is the middle');
+ assert.notDeepEqual(M.deltaColor(0,-1,5),[0.865,0.865,0.865],'as on main: an asymmetric range does not put ΔT = 0 at the middle');
+});
