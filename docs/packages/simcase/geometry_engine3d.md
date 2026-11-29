@@ -95,6 +95,13 @@ estimate is reported in
 grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by name for
 3D components.
 
+`simcase.mesh3d_route(document, component=None)` names the route that meshes the component, from the
+parsed geometry alone, with no estimate and no meshing, so it answers when the estimate is refused:
+`"extrude"` for a lone `layers` feature (meshine's extruder), `"builder"` for cylinders and spheres in a
+meshloom builder shape, `"meshloom"` otherwise (prisms, and general cylinders and spheres). It is the one
+rule `estimate_mesh3d` (its `route`) and the 3D kinds use; a document the parser refuses raises the
+parser's `GeometryError`.
+
 `simcase.estimate_mesh3d(document, component=None)` gives the estimate without meshing:
 a `Mesh3DEstimate` with `component`, `tetrahedra` (T rounded to an integer), `limit` (the
 `mesh.element_count_limit` in effect), `seconds` (the estimated time, 2 s plus 0.26 ms per estimated
