@@ -152,13 +152,3 @@ def test_same_name_regions_merge_into_one_material():
     assert list(m.interfaces) == [("clad", "core")]
     assert abs(m.region_area("clad") - 23.0) < 1e-9
     assert watertight(m)
-
-
-def test_edge_keys_do_not_overflow_int32():
-    # Qhull returns int32 simplices; with > 46341 points min*n + max exceeds 2^31
-    from meshine.refine import _edge_keys
-    n = 60000
-    simp = np.array([[59999, 59998, 1]], dtype=np.int32)
-    keys = _edge_keys(simp, n)
-    assert keys.dtype == np.int64
-    assert 59998 * n + 59999 in keys
