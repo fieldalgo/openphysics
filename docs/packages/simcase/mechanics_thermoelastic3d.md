@@ -200,6 +200,13 @@ A steady temperature below 0 K (for example, a strong outward flux) stops the ru
 solve and before the elastic one, with `E-DOMAIN` at `physics.<name>`: "physics.<name>: the steady
 temperature falls to … K, below 0 K; check the heat flux, sources and convection".
 
+Nothing out of floating-point range is returned. A steady temperature that is not finite is refused
+after the heat solve ("physics.<name>: the steady temperature is not finite; check the heat flux,
+sources and convection"); a thermal strain, displacement, strain, stress, von Mises stress or
+reaction that is not finite is refused before or after the elastic solve ("physics.<name>: the
+thermal strain or the elastic solve is not finite; check linear_expansion_coefficient,
+youngs_modulus and the temperatures"), each with `E-DOMAIN` at `physics.<name>`.
+
 ## Results
 
 The result format is `mechanics.thermoelastic3d-result-v1`, layout

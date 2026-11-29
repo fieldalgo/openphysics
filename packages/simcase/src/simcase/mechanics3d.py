@@ -635,14 +635,31 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
     except ValueError as exc:
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+    if not np.isfinite(heat.temperature).all():
+        _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
+                f"physics.{name}", "E-DOMAIN")
     coldest = float(np.min(heat.temperature))
     if coldest < 0:                        # the elastic solve takes absolute temperature
         _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
+    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
+                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
+    with np.errstate(over="ignore", invalid="ignore"):
+        strain = load_scale(mesh, heat.temperature, mech_kwargs)
+    if not np.isfinite(strain):
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     try:
         solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, **mech_kwargs)
     except ValueError as exc:
+        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+    with np.errstate(over="ignore", invalid="ignore"):
+        finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
+                  and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
+                  and np.isfinite(np.asarray(solid.reaction_force)).all())
+    if not finite:
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
