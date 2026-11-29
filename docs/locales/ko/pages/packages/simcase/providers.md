@@ -122,6 +122,7 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `mechanics` | `mechanics.elasticity2d`, `mechanics.thermoelastic2d` | `structure` | `displacement` (m, node), `strain` (1, element), `stress` (Pa, element) |
 | `thermal.transient2d` | `thermal.transient2d` | `heat` | `temperature` (K, node), `heat_flux` (W/m^2, element); 출력 시각마다 한 행 |
 | `thermal.steady2d` | `thermal.steady2d` | `heat` | `temperature` (K, node), `heat_flux` (W/m^2, element) |
+| `joule3d` | `joule.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element), `temperature` (K, node) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, 모드마다 scalar) |
 | `em.modes2d` | `em.modes2d` | `electromagnetics` | `effective_index` (1, 모드마다 scalar) |
 

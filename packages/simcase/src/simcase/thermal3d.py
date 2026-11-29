@@ -121,14 +121,14 @@ class _Plan:
         self.handoff = handoff              # builder route: geometry_builders3d.Handoff
 
 
-def _plan(doc) -> _Plan:
+def _plan(doc, kind=PHYSICS) -> _Plan:
     from .geometry_document import GeometryError, layer_stack
     comp = doc.component
     if is_extrude_route(comp):
         f = comp.features[0]
         where = f"geometry.components.{comp.name}"
         if any("footprint" in lay for lay in f.data["layers"]):
-            _refuse(f"{where}.features[0]: layers {f.name!r} has footprint layers; thermal.steady3d takes a lone "
+            _refuse(f"{where}.features[0]: layers {f.name!r} has footprint layers; {kind} takes a lone "
                     "layers feature of slab layers on the extrude route (footprint layers are not taken yet)",
                     f"{where}.features[0]")
         if comp.selections or comp.boundary_tags:
@@ -185,25 +185,25 @@ def _builder_parts(plan):
     return exterior, set(ho.interior.values())
 
 
-def _builder_names(plan, comp, key, where):
+def _builder_names(plan, comp, key, where, label="Fixed temperature", end=""):
     """The part names a ``prescribed_temperature`` key names on the builder route: a tag, a part, or a
     feature id (all its parts); an interior part is refused."""
     exterior, interior = _builder_parts(plan)
     if key in plan.tags or key in exterior:
         return {key}
     if key in interior:
-        _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+        _refuse(f"{label} needs an outer face; {key} is inside{end}", where)
     if any(f.id == key for f in comp.features):
         mine = {p for p in exterior | interior if p.split(".", 1)[0] == key}
         inside = sorted(mine & interior)
         if inside:
-            _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+            _refuse(f"{label} needs an outer face; {key} is inside{end}", where)
         return mine
     _refuse(f"{where}: {key!r} is not a tag, a part or a feature id of this component; expected one of "
             f"{sorted(plan.tags | exterior)}", where, "E-SELECTION-UNKNOWN")
 
 
-def _boundary_faces(plan, comp, key, where):
+def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end=""):
     """The complex faces a ``prescribed_temperature`` key names (meshloom route)."""
     from .geometry_document import GeometryError
     from .geometry_engine3d import _resolve_boundary
@@ -216,7 +216,7 @@ def _boundary_faces(plan, comp, key, where):
         _refuse(f"{where}: {key!r} selects no face", where, "E-SELECTION-UNKNOWN")
     inside = [i for i in chosen if not cx.faces[i].exterior]
     if inside:
-        _refuse(f"Fixed temperature needs an outer face; {key} is inside", where)
+        _refuse(f"{label} needs an outer face; {key} is inside{end}", where)
     return chosen
 
 
