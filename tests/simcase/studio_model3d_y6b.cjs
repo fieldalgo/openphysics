@@ -145,3 +145,27 @@ test('Y6b-3: on the extrude route the fill is the face\'s side (left, right, bot
  assert.equal(M.styledBoundaryName(f(1),lone,V1,ids1(lone),'extrude'),null,'not on a side: no name the route takes');
  assert.equal(M.styledBoundaryName(f(6),card1(),V1,ids1(card1()),'meshloom'),'stack.sub.domain.x0','other routes as before');
 });
+
+// ---- Y6b-4: a named selection's faces are the server's (check.selections[].entries) ----
+test('Y6b-4: a named selection lights, counts, lists and refuses by the server\'s entries; the client\'s own resolution only without one',()=>{
+ const doc=card1();doc.geometry.components.stack3d.selections={lid:{boundary:'stack.top.top'}};
+ // a hand-made check answer whose entries differ from what the display faces would give (client: [5])
+ const check={ok:true,regions:[],display:V1,mesh:{ok:true,estimate:{route:'meshloom'}},selections:[{name:'lid',kind:'boundary',entries:[5,6]}]};
+ assert.deepEqual(M.boundaryFaces(V1,doc,'lid'),[5],'the client alone');
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'lid'),[5,6],'the server\'s entries');
+ assert.deepEqual(M.resolvedFaces(V1,doc,{...check,selections:[]},'lid'),[5],'no entry: the client\'s');
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'z0'),[0],'a plain key: the client\'s (the check resolves named selections only)');
+ const W={estimateText:()=>'',meshBlocked:()=>null};
+ assert.equal(M.treeRows(doc,check,null,W).find(r=>r.key==='selection:lid').note,'2 faces');
+ // a fixed temperature on a fixed_temperature_N selection: its faces and the duplicate refusal follow the server
+ let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
+ const c2={...check,selections:[{name:'fixed_temperature_1',kind:'boundary',entries:[0,6,7]}]};
+ assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1,c2)[0].faces,[0,6,7]);
+ assert.equal(M.treeRows(r.doc,c2,null,W).find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'3 faces · 300 K');
+ assert.throws(()=>M.addFaceToFixed(r.doc,'meshloom',r.key,7,V1,ids1(r.doc),c2),{message:'Face 7 is already in Fixed temperature 1.'});
+ assert.throws(()=>M.addFaceToSelection(doc,'lid',6,V1,ids1(doc),check),{message:'Face 6 is already in lid.'});
+ // while a check is running, no count the page cannot back: the selection row has no note; the feature shows its value only
+ const busy=M.treeRows(r.doc,c2,null,W,{checking:true});
+ assert.equal(M.treeRows(doc,check,null,W,{checking:true}).find(x=>x.key==='selection:lid').note,'');
+ assert.equal(busy.find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'300 K');
+});
