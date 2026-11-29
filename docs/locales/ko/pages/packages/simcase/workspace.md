@@ -336,7 +336,7 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 원기둥과 옆면 사이에 메시 요소 크기 하나를 남깁니다. 경계는 엄격하고(엔진은 옆면에 닿는 원기둥을 거부), 안쪽만이며(영역 옆면 너머로 가면 원기둥이
 모델을 떠남), 값은 서버 검사가 그 값으로 형상을 만들고 메시를 추정한 뒤에만 이름이 붙습니다(경계에서 한 칸 안쪽의 두 유효 숫자 값, 세
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
-있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
+있습니다. Details는 페이지 자신의 말로 된 첫 줄 *Cylinder via in Component 1 crosses the domain side x = 1 m.*로 시작하고, 코드, 경로(*geometry.components.c.features[0]*), 문장은 그 **For support** 아래에 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
 deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
 없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다.
 
@@ -384,8 +384,8 @@ tetrahedra (estimated up to about 6 min).* 먼저 나오는 크기는 추정 시
 그것을 말함). 크기마다 같은 순서로 버튼(**Use 12.9 µm**, **Use 6.36 µm**)이
 있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며, 추정이 잰 시간보다 3–4배쯤 높으므로 상한으로 읽힙니다. 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
-*too fine*으로 읽힙니다. 엔진의 문장과 그 키는 **Details** 아래에
-있습니다. Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
+*too fine*으로 읽힙니다. **Details**는 *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*로
+시작하고, 엔진의 문장(공식 *T = 6.3 sum(V/s^3)* 포함)과 그 키는 그 **For support** 아래에 있습니다. 첫 줄은 언제나 구성 요소를 트리처럼 부릅니다(키가 아니라 *Component 1*). Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
 말합니다. 크기 칸의 이름은 **Element size**입니다.
 
 **Mesh 1.** 그 페이지는 추정과 문서 mesh 블록의 `element_size`(물리량; 수만 쓰면 구성 요소 단위; 특징처럼 대각선/400 ~
