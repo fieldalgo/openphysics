@@ -11,8 +11,9 @@ slab layers and a trapezoid extrude across their interface) of ``model3d_extrude
   0 triangles without a face, 0 mismatches. Through the mesh job, every face is meshed and its
   triangles lie on its plane (a sloped side: on the plane of its normal).
 - run: X4 through ``POST /api/model3d/run`` with 300 K on z0 and 301 K on z1 answers; with no source
-  the heat rates of z0 and z1 balance (relative residual <= 1e-10, the tolerance the thermal checks
-  use). With one conductivity everywhere the exact answer is linear in z, which P1 holds: max nodal
+  the heat rates of z0 and z1 balance (relative residual <= 1e-10). The 3D route has no balance
+  tolerance of its own; 1e-10 is the one the thermal checks use (``relative_conservation_residual``
+  in tests/simcase/test_thermal*.py), taken here with the coordinator's acceptance. With one conductivity everywhere the exact answer is linear in z, which P1 holds: max nodal
   \\|T_h - T\\| <= 1e-10 K and the top heat rate within 1e-9 relative (W7's thresholds).
 """
 import base64
