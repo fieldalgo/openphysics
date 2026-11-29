@@ -132,14 +132,13 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | JH5 전력 수지 | 막대 셋과 카드 2 | Σ V_k I_k, ∫ J·E dV, 발생 열, 나가는 열이 상대 ≤ 1e-9로 일치 | 가장 큰 차이 1.8e-13(가장 고운 막대) |
 | JH6 거부 | 위의 네 거부와 자체 열원이 있는 Joule 문서 | 문구, 코드, 경로 | 5/5 |
 
-측정만(기준 없음): 아주 작은 전도도의 절연층. h = 0.8 mm의 세 층에서 가운데 층을 σ = 1e-2와 1e-3 S/m(전도도 비
-1e2와 1e3)로 두면 실행되고 전류가 직렬 공식과 2e-15 안에서 맞습니다. σ = 1e-4~1e-6 S/m에서는 galerkin의 열 수지
-검사에서 멈춥니다(`heat solve failed the normalized heat balance tolerance`). Joule 전력이 300 K인 노드에 비해
-2e-5 W보다 작고, 이 메시에서 `thermal.steady3d`도 작은 열원(면 하나를 300 K로 두고 1 W/m³)을 같은 방식으로
-거부합니다. σ = 1e-8 S/m 이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve
-failed discrete power balance`). 결과를 쓰지 않습니다. 2026-11-29 전까지 둘 다 `simcase run`에 맨
-`ValueError`로 나왔습니다(`error: physics.joule (joule.steady3d): heat solve failed the normalized heat balance
-tolerance`, 종료 상태 1). 이제 이 종류가 이름을 밝혀 거부합니다(`E-CONTRACT`).
+측정만(기준 없음): 아주 작은 전도도의 절연층. h = 0.8 mm의 세 층에서 가운데 층을 σ = 1e-2~1e-6 S/m(전도도 비
+1e2~1e6)로 두면 실행되고, 전류가 직렬 공식과 2e-15 안에서, 전력 수지가 5e-11 안에서 맞습니다. σ = 1e-7 S/m
+이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve failed discrete power
+balance`). 결과를 쓰지 않습니다. galerkin의 열 수지 수정 뒤 2026-11-29에 측정했습니다. 그 전에는 비 1e4~1e6도 열
+수지 검사에서 멈췄습니다. 2026-11-29 전까지 이 실패는 `simcase run`에 맨 `ValueError`로 나왔습니다(`error:
+physics.joule (joule.steady3d): electric solve failed discrete power balance`, 종료 상태 1). 이제 이 종류가
+이름을 밝혀 거부합니다(`E-CONTRACT`).
 
 - 영역 사이 전도도 비가 1e6 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
   `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
@@ -157,9 +156,8 @@ tolerance`, 종료 상태 1). 이제 이 종류가 이름을 밝혀 거부합니
   온도는 σ를 바꾸지 않습니다.
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
-- **도체 옆의 절연체**: 전도도 비 1e3까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e4~1e6에서는
-  galerkin의 열 수지 허용치를, 1e8~1e20에서는 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다
-  (`E-CONTRACT`, 위 문구). 절연 영역의 전도도는 이웃과 1e3 안으로 두거나 void로 두십시오. 300 K 근처 온도에
-  비해 너무 작은 Joule 열(열이 전혀 없는 경우 포함)도 열 검사에서 같은 방식으로 거부합니다.
+- **도체 옆의 절연체**: 전도도 비 1e6까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e7~1e20에서는
+  galerkin의 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는
+  이웃과 1e6 안으로 두거나 void로 두십시오.
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
   `simcase export`는 이 배치를 거부합니다.
