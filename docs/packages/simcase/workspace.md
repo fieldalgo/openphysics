@@ -617,7 +617,13 @@ Export › Model with runs (session file)…** writes the 3D model alone as a se
 optional `view` object, an optional `runs` list (up to 10 records of format
 `thermal-steady3d-run-v1`, oldest first; a file without runs has no `runs` key and is written byte for
 byte as before) and the 16 MiB session limit. The project file's entry is that session, so the project
-keeps the runs too; project version 2 is unchanged. File › Open reads both; a session whose `application` is `"model3d"` is read by its own rules
+keeps the runs too; project version 2 is unchanged. The Save name dialog's line, the save notice and the
+open notice name the 3D model's runs as the file holds them (*The file will hold Optical waveguide (3
+runs) and Via in a layer stack (3D heat) (1 run).*). Runs no file holds yet are asked about before they
+can be lost: File › Open of another project file, and of a 3D session file (which replaces the 3D model
+only, so its question names that model alone), ask first: *Via in a layer stack (3D heat) (1 run) has a
+run in no file. Save project first to keep it.*, with **Save project, then open**, **Open without
+saving** and **Cancel**. File › Open reads both; a session whose `application` is `"model3d"` is read by its own rules
 before the version rules of the optical and multiphysics sessions, which are unchanged (a version 1
 file of before the units batch keeps its refusal). Its refusals name the file: *This model3d session
 is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, *Unknown key

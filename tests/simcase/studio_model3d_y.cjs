@@ -67,3 +67,21 @@ test('Y4: one saturated colour map for the surface and the cut; the cut legend s
  assert.deepEqual(M.deltaColor(0,-2,2),[0.865,0.865,0.865],'symmetric range: ΔT = 0 is the middle');
  assert.notDeepEqual(M.deltaColor(0,-1,5),[0.865,0.865,0.865],'as on main: an asymmetric range does not put ΔT = 0 at the middle');
 });
+
+test('Y8: the Save line and the save/open notices name a 3D model\'s runs as the written entry holds them, beside an optical workspace too',async()=>{
+ const S=await import(STATIC+'workspace-model3d-session.mjs'),PF=await import(STATIC+'workspace-project-file.mjs'),F=await import(STATIC+'workspace-files.mjs');
+ const rec=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'studio_session_fixtures','model3d-run-record.json'),'utf8'));
+ const title='Via in a layer stack (3D heat)',words=n=>n?`${n} ${n===1?'run':'runs'}`:'no runs';
+ for(const n of [0,1,10]){
+  const records=Array.from({length:n},(_,i)=>({...rec(),run:`h3d-${i}`}));
+  const entry=JSON.parse(S.writeModel3dSession(card1(),null,records)),held=(entry.runs||[]).length;
+  assert.equal(held,n);
+  // the Save name dialog's line, alone and beside an optical workspace with 3 runs
+  assert.equal(F.fileHoldsText(PF.projectRunCounts([{kind:'model3d',title}],{model3d:held})),`The file will hold ${title} (${words(n)}).`);
+  assert.equal(F.fileHoldsText(PF.projectRunCounts([{kind:'workspace',card:'optical',title:'Optical waveguide'},{kind:'model3d',title}],{optical:3,model3d:held})),
+   `The file will hold Optical waveguide (3 runs) and ${title} (${words(n)}).`);
+  // the save and open notices' words for the 3D model: its runs, from the entry it writes or reads
+  assert.deepEqual(PF.model3dParts(entry),PF.modelParts({runs:n}));
+ }
+ assert.deepEqual(PF.model3dParts({}),['no runs']);
+});

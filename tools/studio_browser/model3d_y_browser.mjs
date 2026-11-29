@@ -36,6 +36,10 @@
 //      (b) on Heat transfer (3D), "Use picked face" is disabled with "Pick a face in the view first." before
 //      a pick, and after picking face 5 fills "stack.top.top" with "Filled from the picked face 5:
 //      stack.top.top."; 330 K and Add put "stack.top.top · 330 K" in the tree: 2/2.
+//  Y8  card 1 with Run 1 (no file holds it): File › Open of another project file (card 2's) asks first, naming
+//      "Via in a layer stack (3D heat) (1 run)", and Cancel keeps the model, its run and the header; the same
+//      for File › Open of a model3d session file (card 2); after File › Save that Open asks nothing and opens
+//      card 2: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -311,6 +315,43 @@ try {
       added === 'stack.top.top · 330 K',
     ];
     record('Y6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, none, place, filled, added});
+    await ctx.close();
+  }
+  if (want('Y8')) {
+    // another project file: card 2 alone, saved from its own page
+    const other = await open(browser);
+    await other.page.waitForSelector('[data-model3d-card="via-slab-3d"]');
+    await other.page.click('[data-model3d-card="via-slab-3d"]'); await checked(other.page);
+    const otherProject = await save(other.page); await other.ctx.close();
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
+    const state = () => page.evaluate(() => ({title: document.querySelector('.m3-head h2')?.textContent || '', runs: document.querySelectorAll('#tree [data-m3-node^="run:"]').length,
+      header: document.getElementById('project')?.textContent || ''}));
+    const question = () => page.evaluate(() => { const d = document.getElementById('leave-confirm'); return d?.open ? {title: d.querySelector('h2')?.textContent || '', text: document.getElementById('leave-confirm-description')?.textContent || ''} : null; });
+    const before = await state();
+    // (1) File › Open of another project file asks, naming the 3D model and its run; Cancel keeps all
+    await openFile(page, 'other-project.json', otherProject); await page.waitForTimeout(800);
+    const q1 = await question();
+    if (q1) { await page.click('#leave-stay'); await page.waitForTimeout(300); }
+    const after1 = await state();
+    // (2) the same for File › Open of a model3d session file
+    await openFile(page, 'card2.json', session(CARD2)); await page.waitForTimeout(800);
+    const q2 = await question();
+    if (q2) { await page.click('#leave-stay'); await page.waitForTimeout(300); }
+    const after2 = await state();
+    // (3) after File › Save the same Open asks nothing and opens card 2
+    await save(page); await page.waitForTimeout(300);
+    await openFile(page, 'card2.json', session(CARD2)); await page.waitForTimeout(800);
+    const q3 = await question();
+    if (q3) await page.click('#leave-stay');
+    await page.waitForFunction(() => document.querySelector('.m3-head h2')?.textContent === 'Copper via through a slab (3D heat)', null, {timeout: 15000}).catch(() => {});
+    const after3 = await state();
+    const named = q => !!q && q.text.includes('Via in a layer stack (3D heat) (1 run)');
+    const same = a => a.title === before.title && a.runs === 1 && a.header === before.header;
+    const rows = [named(q1) && same(after1), named(q2) && same(after2), q3 === null && after3.title === 'Copper via through a slab (3D heat)'];
+    record('Y8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, q1, after1, q2, after2, q3, after3});
     await ctx.close();
   }
 } finally {
