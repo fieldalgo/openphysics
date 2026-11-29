@@ -225,6 +225,16 @@ FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (g
     ("geometry.parameters.t_ox.range", "'geometry.parameters.t_ox.range'" + FEEDS),
     ("geometry.parameters.t_ox.kind", "'geometry.parameters.t_ox.kind'" + FEEDS),
     ("geometry.parameters.t_ox", "'geometry.parameters.t_ox'" + FEEDS),
+    ("geometry.version", "'geometry.version'" + FEEDS),
+    # a geometry path that is not in the document names nothing: a typo is not sent to a parameter
+    ("geometry.parameters.t_ox.value ", "'geometry.parameters.t_ox.value ' names no value of this document" + NAMES),
+    ("geometry.parameters.t_ox.Value", "'geometry.parameters.t_ox.Value' names no value of this document" + NAMES),
+    ("geometry.nope", "'geometry.nope' names no value of this document" + NAMES),
+    ("geometry.components.stack3d.features[7].xmin",
+     "'geometry.components.stack3d.features[7].xmin' names no value of this document" + NAMES),
+    ("geometry.components.stack3d.domain.zmax.x",
+     "'geometry.components.stack3d.domain.zmax.x' names no value of this document" + NAMES),
+    ("geometry", "'geometry'" + FEEDS),
     ("geometry.components.stack3d.features[1].xmin", "'geometry.components.stack3d.features[1].xmin'" + FEEDS),
     ("geometry.components.stack3d.domain.zmax", "'geometry.components.stack3d.domain.zmax'" + FEEDS),
     # another block
@@ -243,6 +253,7 @@ FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (g
 def test_request_refusals_of_the_parameter(parameter, words):
     tree = card()
     tree["physics"]["heat"]["heat_source_density"]["listed"] = ["1 W/m^3", "2 W/m^3"]     # a vector, never read
+    tree["geometry"]["parameters"]["t_ox"].update(range=["5 um", "20 um"], kind="length")
     kept = copy.deepcopy(tree)
     for check in (True, False):
         assert refusal(lambda: sweep_point(tree, parameter, "5 um", check=check)) == ("E-CONTRACT", "parameter", words)
@@ -456,6 +467,142 @@ def test_check_false_returns_a_point_the_reader_refuses():
     assert read(point) == read(hand_edited(tree, T_OX, "0 um"))
 
 
+def example(name) -> dict:
+    tree = simcase.examples.EXAMPLES[name]
+    tree = tree() if callable(tree) else tree
+    return copy.deepcopy(tree.data if isinstance(tree, Document) else tree)
+
+
+def multiphysics_template() -> dict:
+    return json.loads((CARD.parent / "multiphysics-template.json").read_text(encoding="utf-8"))
+
+
+def test_a_leaf_is_judged_by_its_own_entry_s_kind_in_a_multiphysics_document():
+    """The slot table asked is the entry's own kind's: an enum of an entry of a multiphysics document
+    is refused as it is in a single-physics document, under both ``check`` values."""
+    tree = multiphysics_template()
+    assert tree["physics"]["modes1"]["formulation"] in ("scalar", "vector") and "heat1" in tree["physics"]
+    for check in (True, False):
+        for path in ("physics.modes1.formulation", "physics.modes1.type", "physics.heat1.type", "physics.modes1"):
+            assert refusal(lambda: sweep_point(tree, path, "5 um", check=check)) == (
+                "E-CONTRACT", "parameter", f"'{path}' is not a single quantity")
+    point = sweep_point(tree, "physics.modes1.vacuum_wavelength", "1.31 um")
+    assert differences(tree, point) == [("physics", "modes1", "vacuum_wavelength")]
+    assert read(point)[0] == "accepted"
+    single = example("soi_strip")
+    (entry,) = single["physics"]
+    assert refusal(lambda: sweep_point(single, f"physics.{entry}.formulation", "5 um", check=False)) == (
+        "E-CONTRACT", "parameter", f"'physics.{entry}.formulation' is not a single quantity")
+    assert tree == multiphysics_template()
+
+
+def test_every_leaf_of_a_kind_with_a_slot_table_is_a_quantity_or_refused():
+    """Not by fall-through: an enum that is not ``type``, a count that is a quantity, a key the kind
+    does not know, and the value of an annotated value."""
+    tree = example("vector_slab_sweep")
+    del tree["study"]
+    em = tree["physics"]["em1"]
+    assert em["formulation"] == "vector" and em["mode_count"] == 1
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(tree, "physics.em1.formulation", "5 um", check=check)) == (
+            "E-CONTRACT", "parameter", "'physics.em1.formulation' is not a single quantity")
+        assert refusal(lambda: sweep_point(tree, "physics.em1.boundary.left", "5 um", check=check)) == (
+            "E-CONTRACT", "parameter", "'physics.em1.boundary.left' is not a single quantity")
+    assert differences(tree, sweep_point(tree, "physics.em1.mode_count", 2)) == [("physics", "em1", "mode_count")]
+    assert differences(tree, sweep_point(tree, "physics.em1.effective_index_threshold", Decimal("1.5"))) == [
+        ("physics", "em1", "effective_index_threshold")]
+    unknown = copy.deepcopy(tree)
+    unknown["physics"]["em1"]["wavelenght"] = "1.55 um"                         # a key the kind does not know
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(unknown, "physics.em1.wavelenght", "1.5 um", check=check)) == (
+            "E-CONTRACT", "parameter", "'physics.em1.wavelenght' is not a single quantity")
+    # the value of an annotated value {"value", "accept"} is the quantity itself
+    annotated = copy.deepcopy(tree)
+    annotated["physics"]["em1"]["vacuum_wavelength"] = {"value": "1.55 um", "accept": {"W-MAGNITUDE": "checked"}}
+    assert read(annotated)[0] == "accepted"
+    point = sweep_point(annotated, "physics.em1.vacuum_wavelength.value", "1.31 um")
+    assert point["physics"]["em1"]["vacuum_wavelength"] == {"value": "1.31 um", "accept": {"W-MAGNITUDE": "checked"}}
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(annotated, "physics.em1.vacuum_wavelength.accept", "5 um", check=check)) == (
+            "E-CONTRACT", "parameter", "'physics.em1.vacuum_wavelength.accept' is not a single quantity")
+        assert refusal(lambda: sweep_point(annotated, "physics.em1.vacuum_wavelength", "5 um", check=check)) == (
+            "E-CONTRACT", "parameter", "'physics.em1.vacuum_wavelength' is not a single quantity")
+
+
+def test_a_leaf_of_an_entry_no_kind_claims_is_left_to_the_reader():
+    """The only fall-through: a type no registered kind claims has no slot table to ask. (Every
+    registered kind has one, so the case is made here.)"""
+    tree = card()
+    tree["physics"]["heat"]["type"] = "thermal.of_no_kind"
+    by_hand = read(hand_edited(tree, T_Z0, "350 K"))
+    assert by_hand[0] == "refused"
+    with pytest.raises(DocumentError) as caught:
+        sweep_point(tree, T_Z0, "350 K")
+    first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+    assert ("refused", first.code, first.path, first.message) == by_hand
+    assert differences(sweep_point(tree, T_Z0, "350 K", check=False), hand_edited(tree, T_Z0, "350 K")) == []
+
+
+def physics_inputs(tree) -> list[str]:
+    return [p for p in Document.from_dict(tree).resolved_inputs() if p.startswith("physics.")]
+
+
+@pytest.mark.parametrize("name", ["card", "soi_strip", "vector_slab_sweep", "thermal_boundary", "thermal_regions",
+                                  "joule_rectangle", "elastic_plate", "cavity_box"])
+def test_the_reader_s_own_spelling_of_a_path_is_taken(name):
+    """``resolved_inputs()`` and a refusal's path quote a name that is not a plain word
+    (``physics.heat.heat_source_density["Si (top)"]``). Every physics path the reader names is
+    answered as the same path in dotted form is."""
+    tree = card() if name == "card" else example(name)
+    tree.pop("study", None)
+    paths = physics_inputs(tree)
+    assert paths
+    taken = 0
+    for path in paths:
+        keys = simcase.reader.split_path(path)
+        dotted = ".".join(str(k) for k in keys)
+        node = tree
+        for key in keys:
+            node = node[key]
+        answers = []
+        for spelling in (path, dotted):
+            try:
+                answers.append(sweep_point(tree, spelling, node, check=False))
+            except DocumentError as exc:
+                answers.append((exc.code, exc.path, str(exc).replace(spelling, "<path>")))
+        if all(isinstance(k, str) for k in keys):
+            assert answers[0] == answers[1], path
+        taken += isinstance(answers[0], dict)
+    assert taken, "no physics path of the document is sweepable"
+    if name == "card":
+        assert 'physics.heat.heat_source_density["Si (top)"]' in paths
+        point = sweep_point(tree, 'physics.heat.heat_source_density["Si (top)"]', "2e12 W/m^3")
+        assert differences(tree, point) == [LEAVES[Q_TOP][0]]
+        assert sweep_point(tree, 'geometry.parameters["t_ox"].value', "5 um") == sweep_point(tree, T_OX, "5 um")
+        assert refusal(lambda: sweep_point(tree, 'physics.heat.heat_source_density["Si"]', "1 W/m^3")) == (
+            "E-CONTRACT", "parameter", "'physics.heat.heat_source_density[\"Si\"]' names no value of this document"
+            + NAMES)
+
+
+def test_a_value_the_document_s_own_study_sweeps_is_refused():
+    """A document whose ``study`` sweeps a value runs the study's values: a point of that value would
+    be accepted and then ignored."""
+    tree = example("vector_slab_sweep")
+    assert tree["study"]["type"] == "sweep" and tree["study"]["parameter"] == "physics.em1.vacuum_wavelength"
+    words = ("'physics.em1.vacuum_wavelength' is already swept by this document's study (study.parameter); "
+             "a run would use the study's values, not the point's")
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(tree, "physics.em1.vacuum_wavelength", "1.31 um", check=check)) == (
+            "E-CONTRACT", "parameter", words)
+    # another value of the same document is taken, and the study stays as it is
+    point = sweep_point(tree, "physics.em1.effective_index_threshold", Decimal("1.5"))
+    assert differences(tree, point) == [("physics", "em1", "effective_index_threshold")]
+    single = copy.deepcopy(tree)
+    single["study"] = {"type": "single"}
+    assert differences(single, sweep_point(single, "physics.em1.vacuum_wavelength", "1.31 um")) == [
+        ("physics", "em1", "vacuum_wavelength")]
+
+
 def test_a_document_that_is_not_an_object_is_the_readers_refusal():
     for check in (True, False):
         with pytest.raises(DocumentError, match="document: expected an object"):
@@ -617,7 +764,6 @@ RANGE = f"a range needs from {M} to and a count of at least 2"
 @pytest.mark.parametrize("values, path, words", [
     ([], "values", "sweep values need at least one value"),
     ({"unit": "um", "values": []}, "values", "sweep values need at least one value"),
-    ({"unit": "um"}, "values", "sweep values need at least one value"),
     # an entry that is not a number or a decimal literal
     ({"unit": "um", "values": [1, 2, "2 * w"]}, "values[2]",
      'values[2]: a number such as 2.5; the unit is written once, in "unit"'),
@@ -640,8 +786,6 @@ RANGE = f"a range needs from {M} to and a count of at least 2"
     ({"unit": "um", "from": 2, "to": 10, "count": 2.5}, "values", RANGE),
     ({"unit": "um", "from": 2, "to": 10, "count": 3.0}, "values", RANGE),
     ({"unit": "um", "from": 2, "to": 10, "count": True}, "values", RANGE),
-    ({"unit": "um", "from": 2, "to": 10}, "values", RANGE),
-    ({"unit": "um", "from": 2, "count": 3}, "values", RANGE),
     ({"unit": "um", "from": 2, "to": "2.0", "count": 3}, "values", RANGE),
     # both a list and a range
     ({"unit": "um", "values": [1, 2], "from": 1, "to": 2, "count": 2}, "values",
@@ -754,11 +898,80 @@ def test_a_physics_type_that_is_not_a_name_is_the_readers_refusal(bad, where):
         assert differences(point, hand_edited(tree, path, LEAVES[path][1].replace("1", "2"))) == []
 
 
-def test_a_shape_that_is_not_sweep_values_is_a_type_error():
-    for values in (5, "1 2 3", None, {"unit": "um", "values": 5}, {"unit": 5, "values": [1]},
-                   {"unit": " ", "values": [1]}):
-        with pytest.raises(TypeError):
-            sweep_values(values)
+KEYS = 'they take "unit" with "values", or "unit" with "from", "to" and "count"'
+
+
+@pytest.mark.parametrize("values, key", [
+    ({"units": "um", "values": [1, 2]}, "units"),                 # a misspelled "unit" must not make a ratio
+    ({"unit": "um", "value": [1, 2]}, "value"),
+    ({"unit": "um", "from": 1, "to": 2, "count": 2, "step": 1}, "step"),
+    ({"start": 1, "stop": 2, "num": 3}, "start"),
+    ({"unit": "um", "values": [1], "base": "1 um"}, "base"),
+    ({"unit": "um", "values": [1], 5: 1}, 5),
+])
+def test_an_unknown_key_of_the_values_is_refused_by_name(values, key):
+    assert refusal(lambda: sweep_values(values)) == (
+        "E-KEY-UNKNOWN", "values", f"{key!r} is not a key of sweep values; {KEYS}")
+
+
+@pytest.mark.parametrize("values, words", [
+    ({"unit": "um"}, 'sweep values need "values", or "from", "to" and "count"'),
+    ({}, 'sweep values need "values", or "from", "to" and "count"'),
+    ({"unit": "um", "from": 2, "to": 10}, 'a range needs "count" beside "from" and "to"'),
+    ({"unit": "um", "from": 2, "count": 3}, 'a range needs "to" beside "from" and "count"'),
+    ({"count": 3}, 'a range needs "from" and "to" beside "count"'),
+])
+def test_a_spec_without_its_keys_says_which_are_missing(values, words):
+    assert refusal(lambda: sweep_values(values)) == ("E-KEY-MISSING", "values", words)
+
+
+@pytest.mark.parametrize("values, words", [
+    (5, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not int'),
+    ("1 2 3", 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not str'),
+    (None, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not NoneType'),
+    ({"unit": "um", "values": 5}, 'the "values" of sweep values are a list, not int'),
+    ({"unit": "um", "values": "1 2"}, 'the "values" of sweep values are a list, not str'),
+    ({"unit": 5, "values": [1]}, 'the "unit" of sweep values is a unit text such as "um", not int'),
+    ({"unit": " ", "values": [1]}, 'the "unit" of sweep values is a unit text such as "um", not an empty text'),
+])
+def test_a_shape_that_is_not_sweep_values_is_one_kind_of_error(values, words):
+    """A caller wraps a sweep in one ``except DocumentError``: a content mistake is never a TypeError."""
+    assert refusal(lambda: sweep_values(values)) == ("E-VALUE-FORM", "values", words)
+
+
+def test_the_number_of_points_is_limited_before_anything_is_built():
+    from simcase import sweep
+    assert sweep.MAX_POINTS == 100_000
+    assert len(sweep_values({"from": 0, "to": 1, "count": 100_000})) == 100_000
+    built = []
+    original = sweep._interior
+    sweep._interior = lambda *a: built.append(a) or original(*a)
+    try:
+        for count in (100_001, 10 ** 7, 10 ** 400, 10 ** 5000):
+            assert refusal(lambda: sweep_values({"unit": "um", "from": 0, "to": 1, "count": count})) == (
+                "E-VALUE-FORM", "values", "a range has at most 100,000 points; its count is larger")
+    finally:
+        sweep._interior = original
+    assert built == []
+    assert refusal(lambda: sweep_values(range(100_001)))[2].startswith("sweep values are a list")
+    assert refusal(lambda: sweep_values(list(range(100_001)))) == (
+        "E-VALUE-FORM", "values", "sweep values hold at most 100,000 values; 100,001 were given")
+    assert len(sweep_values(list(range(100_000)))) == 100_000
+
+
+def test_numbers_of_another_library_are_values_a_count_and_a_base():
+    np = pytest.importorskip("numpy")
+    assert sweep_values({"unit": "um", "values": np.array([2, 5]).tolist() + [np.int64(7), np.float64(0.5)]}) == [
+        "2 um", "5 um", "7 um", "0.5 um"]
+    assert sweep_values({"unit": "um", "from": np.float64(2), "to": np.int32(10), "count": np.int64(5)}) == [
+        "2 um", "4 um", "6 um", "8 um", "10 um"]
+    base = np.int64(2)
+    out = sweep_values([2, 3], base=base)
+    assert out[0] is base and out[1] == 3 and type(out[1]) is Decimal
+    assert sweep_values([np.float32(0.5), 1]) == [Decimal("0.5"), Decimal("1")]
+    assert refusal(lambda: sweep_values([np.bool_(True)]))[1] == "values[0]"
+    assert refusal(lambda: sweep_values({"from": 0, "to": 1, "count": np.float64(3)})) == (
+        "E-VALUE-FORM", "values", RANGE)
 
 
 # -- the values and the points together -----------------------------------------------------------
