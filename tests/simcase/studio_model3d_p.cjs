@@ -56,3 +56,21 @@ test('P2: the axis triad draws each world axis where the camera shows it',async(
  assert.ok(view.includes('this.drawTriad(f);'));
  for(const css of ['workspace.css','geometry-lab.css'])assert.ok(read(css).includes('svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;'),css);
 });
+
+test('P3: the wheel zooms a 3D view only once it is engaged (focused), or with Ctrl or Cmd',async()=>{
+ const G=await import(STATIC+'model3d-model.mjs');
+ assert.equal(G.wheelZooms({focused:true}),true);
+ assert.equal(G.wheelZooms({ctrlKey:true}),true);
+ assert.equal(G.wheelZooms({metaKey:true}),true);
+ assert.equal(G.wheelZooms({}),false);
+ assert.equal(G.wheelZooms({focused:false,ctrlKey:false,metaKey:false}),false);
+ const view=read('model3d-view.mjs');
+ // the one wheel handler leaves an unengaged wheel to the page (no preventDefault before the rule)
+ assert.ok(view.includes("c.addEventListener('wheel',e=>{if(!wheelZooms({focused:this.engaged||document.activeElement===c,ctrlKey:e.ctrlKey,metaKey:e.metaKey}))return;\n   e.preventDefault();this.zoom(e.deltaY<0?1.15:1/1.15);},{passive:false});"));
+ assert.equal(view.split("addEventListener('wheel'").length-1,1);
+ // a press or focus engages the view; a press elsewhere or focus moving to another element ends it
+ assert.ok(view.includes("this.engaged=true;if(c.tabIndex>=0&&document.activeElement!==c)c.focus({preventScroll:true});"));
+ assert.ok(view.includes("c.addEventListener('focus',()=>{this.engaged=true;});"));
+ assert.ok(view.includes("c.addEventListener('blur',e=>{if(e.relatedTarget)this.engaged=false;});"));
+ assert.ok(view.includes("document.addEventListener('pointerdown',e=>{if(e.target!==c)this.engaged=false;},true);"));
+});
