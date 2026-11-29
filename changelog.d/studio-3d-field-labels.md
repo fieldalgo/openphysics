@@ -6,4 +6,4 @@
 
 ## 한국어
 
-- Studio: 3D 형상, Mesh 1, Heat transfer (3D)의 칸마다 이름이 라벨 하나뿐이라(*cx*, *layer 1 thickness*, *Element size*) 화면 읽기 프로그램이나 `getByLabel('cx')`가 입력을 찾습니다. 이전에는 이름에 SI 메모와 Restore 버튼까지 들어가 아무것과도 맞지 않았습니다. 비어 있거나 단위 없는 수를 담은 길이 칸은 옆에 구성 요소의 단위를 보입니다. [3D 모델](packages/simcase/workspace.md#3d-모델실험적).
+- Studio: 3D 특징, Mesh 1, Heat transfer (3D)의 칸마다 이름이 라벨 하나뿐이라(*cx*, *layer 1 thickness*, *Element size*) 화면 읽기 프로그램이나 `getByLabel('cx')`가 입력을 찾습니다. 이전에는 이름에 SI 메모와 Restore 버튼까지 들어가 아무것과도 맞지 않았습니다. 비어 있거나 단위 없는 수를 담은 길이 칸은 옆에 구성 요소의 단위를 보입니다. [3D 모델](packages/simcase/workspace.md#3d-모델실험적).
