@@ -1,0 +1,434 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "c9_block_cavity",
+ "physics": "em.cavity3d PEC eigenmodes of the C9 block-loaded cavity: the first four k^2",
+ "comparison": "different-discretization",
+ "role": "two-level code-to-code reference with an independent mesh and solve; it CANNOT GATE: no third level finished, so there is no extrapolation and 3 e_R exceeds every design value",
+ "references": [
+  {
+   "tool": "gmsh",
+   "version": "4.15.2",
+   "build": "PyPI wheel gmsh-4.15.2, the gmsh command",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "GPL-2.0-or-later",
+   "source": "https://gmsh.info",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install gmsh==4.15.2",
+    "lock": null
+   },
+   "settings": {
+    "command": "gmsh -3 case.geo -format msh41 -clmax h -v 1 -o case.msh",
+    "kernel": "OpenCASCADE, BooleanFragments into one conforming mesh",
+    "size": "uniform -clmax h; sizes from points, curvature and boundary extension off",
+    "geo": "SetFactory(\"OpenCASCADE\");\nMesh.MeshSizeFromPoints = 0;\nMesh.MeshSizeFromCurvature = 0;\nMesh.MeshSizeExtendFromBoundary = 0;\nBox(1) = {0, 0, 0, 1, 1, 1};\nBox(2) = {0.25, 0.25, 0, 0.5, 0.5, 0.5};\nBooleanFragments{ Volume{1}; Delete; }{ Volume{2}; Delete; }\ne = 1e-6;\nblk() = Volume In BoundingBox{0.25 - e, 0.25 - e, -e, 0.75 + e, 0.75 + e, 0.5 + e};\nall() = Volume{:};\nbg() = all();\nbg() -= blk();\nPhysical Volume(\"block\") = blk();\nPhysical Volume(\"background\") = bg();\n"
+   },
+   "discretization": {
+    "kind": "unstructured linear tetrahedra (Gmsh default 3D Delaunay)"
+   },
+   "arrays": [
+    "tetrahedra"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true,
+    "note": "the .msh is read by gmshio's parser (first-party); no product mesher or solver"
+   }
+  },
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "forms": "curl-curl stiffness; eps_r-weighted mass by physical volume",
+    "boundary": "PEC by removing every boundary edge DOF (basis.get_dofs())",
+    "eigen": "scipy.sparse.linalg.eigsh shift-invert, OPinv = SuperLU of K - sigma M",
+    "ordering": "MMD_AT_PLUS_A",
+    "sigma": 4.0,
+    "which": "LA",
+    "k": 6,
+    "tol": 1e-12,
+    "kept": "the four smallest",
+    "null_cut": "|k^2| < 1e-06 x the smallest positive k^2 counted as null space"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec edge elements (ElementTetN0) on Gmsh tetrahedra",
+    "levels_h_m": [
+     0.12,
+     0.06
+    ]
+   },
+   "arrays": [
+    "grid_h_m",
+    "k2",
+    "k2_reference",
+    "k2_e_R"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true
+   }
+  }
+ ],
+ "generator": {
+  "path": "studies/geometry3d_slice6_reference_values.py",
+  "sha256": "ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb",
+  "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases c9 --levels 0.12 0.06",
+  "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
+  "clean": true
+ },
+ "generated_utc": "2026-11-29T16:47:30Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 104.3,
+  "wall_time_s": 104.7,
+  "peak_rss_mb": 1525.7,
+  "threads": null,
+  "not_measured": [
+   "BLAS thread count"
+  ],
+  "per_level": {
+   "h=0.12 m": {
+    "tetrahedra": 3571,
+    "edges": 5044,
+    "unknowns": 3334,
+    "factor": {
+     "ordering": "MMD_AT_PLUS_A",
+     "lu_nonzeros": 623782,
+     "factor_s": 0.1,
+     "rss_mb_after_factor": 101.5
+    },
+    "mesh_s": 0.2,
+    "solve_s": 0.3,
+    "peak_rss_mb_so_far": 108.8
+   },
+   "h=0.06 m": {
+    "tetrahedra": 23006,
+    "edges": 29872,
+    "unknowns": 23656,
+    "factor": {
+     "ordering": "MMD_AT_PLUS_A",
+     "lu_nonzeros": 14229178,
+     "factor_s": 94.5,
+     "rss_mb_after_factor": 1358.1
+    },
+    "mesh_s": 0.5,
+    "solve_s": 103.3,
+    "peak_rss_mb_so_far": 1525.7
+   }
+  },
+  "rss_watch": {
+   "mem_total_mb": 16087.2,
+   "limit_mb": 12869.8,
+   "peak_mb": 1501.4
+  },
+  "rss_samples_s_mb_every_60_s": [
+   [
+    0.0,
+    61.7
+   ],
+   [
+    60.0,
+    866.8
+   ]
+  ]
+ },
+ "matched": [
+  "geometry: the unit cube and the block [0.25,0.75]^2 x [0,0.5]",
+  "eps_r 4 in the block, 1 outside",
+  "PEC on every face",
+  "the quantity: the first four k^2, ascending"
+ ],
+ "not_matched": [
+  "mesher: Gmsh Delaunay against the meshloom route",
+  "element: lowest-order Nedelec here",
+  "eigen solver"
+ ],
+ "reference_self_check": [
+  "empty cavity (eps_r = 1) on the h = 0.12 m Gmsh mesh: k^2 [19.60437, 19.61681, 19.63974, 29.50346] against pi^2 (2, 3, 3, 3), largest relative error 3.37e-01",
+  "no null-space eigenvalue among the 6 returned at any level (shift 4.0, which=LA)",
+  "block volume per level: 0.125000000000, 0.125000000000 (exact 0.125)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "h = 0.03 (the registered finest level) was not run: predicted 31-40 GB of factor memory on a 16 GB machine; the first attempt (COLAMD) was stopped unfinished at about 20 min and 4.3 GB",
+  "h = 0.04 (the fallback finest level) was stopped by the 80 % RSS rule: RSS 13331.3 MB passed 80 % of 16087 MB after about 49 min of the MMD_AT_PLUS_A factor; no value exists",
+  "macOS and Windows",
+  "a repeated run for determinism"
+ ],
+ "consumers": [
+  "tests/simcase/test_reference_geometry3d_slice6.py"
+ ],
+ "provenance_status": "complete",
+ "regeneration": [
+  {
+   "date": "2026-12-01",
+   "mode": "restamp",
+   "reason": "provenance only: plain wording in the generator and in the record's failed_or_discarded texts, and the generator's compare-by-default command line (generator sha256 a1ccff808cc8c91d3b8e82936c624c763a67d6920aa1834645ece2dd85eb305a -> ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb)",
+   "previous_content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+   "content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "independent review of the slice 6 records, 2026-12-01",
+   "approval": "approved by the maintainer's process on 2026-12-01; provenance only, values unchanged"
+  }
+ ],
+ "inputs": {
+  "document": {
+   "openphysics": "0.3",
+   "name": "C9 block-loaded cavity",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "c9": {
+      "dimension": "3d",
+      "length_unit": "m",
+      "domain": {
+       "xmin": 0,
+       "xmax": 1,
+       "ymin": 0,
+       "ymax": 1,
+       "zmin": 0,
+       "zmax": 1
+      },
+      "background": {
+       "material": null
+      },
+      "features": [
+       {
+        "name": "block",
+        "type": "box",
+        "xmin": 0.25,
+        "xmax": 0.75,
+        "ymin": 0.25,
+        "ymax": 0.75,
+        "zmin": 0,
+        "zmax": 0.5,
+        "material": null
+       }
+      ]
+     }
+    }
+   },
+   "mesh": {
+    "element_size": "<h> m"
+   }
+  },
+  "eps_r": {
+   "block": 4.0,
+   "background": 1.0
+  },
+  "mu_r": 1.0,
+  "boundary": "PEC (tangential E = 0) on every face",
+  "kept_modes": 4,
+  "quantity": "the first four k^2 (1/m^2), ascending",
+  "status": "cannot gate",
+  "finest_level_attempts": {
+   "h=0.03 m": {
+    "status": "not run",
+    "statement": "h = 0.03 (the registered finest level) was not run: predicted 31-40 GB of factor memory on a 16 GB machine; the first attempt (COLAMD) was stopped unfinished at about 20 min and 4.3 GB",
+    "mesh": {
+     "tetrahedra": 171792,
+     "edges": 211284,
+     "unknowns": 187455
+    }
+   },
+   "h=0.04 m": {
+    "status": "stopped by the memory rule, did not finish",
+    "statement": "h = 0.04 (the fallback finest level) was stopped by the 80 % RSS rule: RSS 13331.3 MB passed 80 % of 16087 MB after about 49 min of the MMD_AT_PLUS_A factor; no value exists",
+    "mesh": {
+     "tetrahedra": 73833,
+     "edges": 92435,
+     "unknowns": 79067
+    },
+    "predictions": {
+     "first, WRONG": "92-107 M LU nonzeros at 12 B each: peak RSS 1.5-3 GB; numeric factor 20-70 min",
+     "corrected during the run, EXCEEDED": "about 90 B per nonzero (measured at h = 0.06): 8.5-10 GB",
+     "measured": "more than 13,331 MB, still in the factor at about 49 min"
+    }
+   },
+   "machine for the registered levels (estimates, not measurements)": "at least about 125 B per LU nonzero (13.3 GB over at most 107 M nonzeros): h = 0.03 with 0.34-0.44 G nonzeros needs about 45-55 GB plus margin; h = 0.04 at least 16-20 GB plus margin",
+   "what would make C9 gate": "a third level: the registered levels on a larger machine, or a reference that does not need a full sparse factor; neither is planned here"
+  },
+  "levels_h_m": [
+   0.12,
+   0.06
+  ],
+  "richardson": {
+   "k2_1": {
+    "q": [
+     9.638332168920014,
+     9.717905979079362
+    ],
+    "h": [
+     0.12,
+     0.06
+    ],
+    "observed_order": null,
+    "q_star": 9.717905979079362,
+    "e_R": 0.0245651101165169,
+    "extrapolated": false,
+    "rule": "two levels: cannot gate",
+    "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
+   },
+   "k2_2": {
+    "q": [
+     12.838977470089059,
+     12.947677819348845
+    ],
+    "h": [
+     0.12,
+     0.06
+    ],
+    "observed_order": null,
+    "q_star": 12.947677819348845,
+    "e_R": 0.02518606443018202,
+    "extrapolated": false,
+    "rule": "two levels: cannot gate",
+    "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
+   },
+   "k2_3": {
+    "q": [
+     12.847729835530753,
+     12.950195995337166
+    ],
+    "h": [
+     0.12,
+     0.06
+    ],
+    "observed_order": null,
+    "q_star": 12.950195995337166,
+    "e_R": 0.02373697506430953,
+    "extrapolated": false,
+    "rule": "two levels: cannot gate",
+    "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
+   },
+   "k2_4": {
+    "q": [
+     23.512124706268935,
+     23.706748336725823
+    ],
+    "h": [
+     0.12,
+     0.06
+    ],
+    "observed_order": null,
+    "q_star": 23.706748336725823,
+    "e_R": 0.024628889760733196,
+    "extrapolated": false,
+    "rule": "two levels: cannot gate",
+    "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
+   }
+  }
+ },
+ "values": [
+  {
+   "name": "grid_h_m",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    0.12,
+    0.06
+   ]
+  },
+  {
+   "name": "k2",
+   "unit": "1/m^2",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    4
+   ],
+   "data": [
+    9.638332168920014,
+    12.838977470089059,
+    12.847729835530753,
+    23.512124706268935,
+    9.717905979079362,
+    12.947677819348845,
+    12.950195995337166,
+    23.706748336725823
+   ]
+  },
+  {
+   "name": "tetrahedra",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    2
+   ],
+   "data": [
+    3571,
+    23006
+   ]
+  },
+  {
+   "name": "k2_reference",
+   "unit": "1/m^2",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    9.717905979079362,
+    12.947677819348845,
+    12.950195995337166,
+    23.706748336725823
+   ]
+  },
+  {
+   "name": "k2_e_R",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0.0245651101165169,
+    0.02518606443018202,
+    0.02373697506430953,
+    0.024628889760733196
+   ]
+  }
+ ],
+ "values_sha256": "ea7f82507694cdb0e787a3f95dc1b6719cbd3bd01233484048cc299d0e52b5a5",
+ "content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator",
+  "inputs.document.geometry.components.c9.background.material": "null in the case document itself (a region with no material; the record's inputs give the coefficient by region); source: the case document",
+  "inputs.document.geometry.components.c9.features[0].material": "null in the case document itself (a region with no material; the record's inputs give the coefficient by region); source: the case document",
+  "inputs.richardson.k2_1.observed_order": "no observed order: the differences change sign, one is zero, or their ratio has no root of R(p) on [0.01, 10]; source: generator",
+  "inputs.richardson.k2_2.observed_order": "no observed order: the differences change sign, one is zero, or their ratio has no root of R(p) on [0.01, 10]; source: generator",
+  "inputs.richardson.k2_3.observed_order": "no observed order: the differences change sign, one is zero, or their ratio has no root of R(p) on [0.01, 10]; source: generator",
+  "inputs.richardson.k2_4.observed_order": "no observed order: the differences change sign, one is zero, or their ratio has no root of R(p) on [0.01, 10]; source: generator",
+  "references[0].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment; source: generator",
+  "references[1].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment; source: generator"
+ }
+}

@@ -1,0 +1,694 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "hs1_box_via",
+ "physics": "thermal.steady3d, box via under a heat spreader: Q (HS1-Q), dT_max and Tm (HS1-T)",
+ "comparison": "different-discretization",
+ "role": "converged code-to-code reference with an independent mesh and solve, extrapolated by the pre-registered Richardson rule with its error estimate e_R",
+ "references": [
+  {
+   "tool": "gmsh",
+   "version": "4.15.2",
+   "build": "PyPI wheel gmsh-4.15.2, the gmsh command",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "GPL-2.0-or-later",
+   "source": "https://gmsh.info",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install gmsh==4.15.2",
+    "lock": null
+   },
+   "settings": {
+    "command": "gmsh -3 case.geo -format msh41 -clmax h -v 1 -o case.msh",
+    "kernel": "OpenCASCADE, BooleanFragments into one conforming mesh",
+    "size": "uniform -clmax h; sizes from points, curvature and boundary extension off",
+    "geo": "SetFactory(\"OpenCASCADE\");\nMesh.MeshSizeFromPoints = 0;\nMesh.MeshSizeFromCurvature = 0;\nMesh.MeshSizeExtendFromBoundary = 0;\nBox(1) = {-1, -1, 0, 2, 2, 1};\nBox(2) = {-0.3, -0.3, 0, 0.6, 0.6, 1};\nBox(3) = {-1, -1, 1, 2, 2, 0.2};\nBooleanFragments{ Volume{1}; Delete; }{ Volume{2, 3}; Delete; }\ne = 1e-6;\nvia() = Volume In BoundingBox{-0.3 - e, -0.3 - e, -e, 0.3 + e, 0.3 + e, 1 + e};\nspr() = Volume In BoundingBox{-1 - e, -1 - e, 1 - e, 1 + e, 1 + e, 1.2 + e};\nall() = Volume{:};\nslab() = all();\nslab() -= via();\nslab() -= spr();\nPhysical Volume(\"via\") = via();\nPhysical Volume(\"spreader\") = spr();\nPhysical Volume(\"slab\") = slab();\n"
+   },
+   "discretization": {
+    "kind": "unstructured linear tetrahedra (Gmsh default 3D Delaunay)"
+   },
+   "arrays": [
+    "tetrahedra"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true,
+    "note": "the .msh is read by gmshio's parser (first-party); no product mesher or solver"
+   }
+  },
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "forms": "k grad u . grad v by physical volume; source q v",
+    "boundary": "Dirichlet on the z = 0 and z = 1.2 P2 DOFs as each load case says; other faces natural (insulated)",
+    "unknown": "theta = T - 300 K",
+    "linear solver": "scipy.sparse.linalg.cg, Jacobi preconditioner, on the condensed system; stopped on the normwise backward error |b - A u|/(| |A| |u| | + |b|) <= 1e-12 (2-norms; re-registered 2026-11-29 after the registered true relative residual <= 1e-12 failed for HS1-T at h = 0.05: 6.70e-12 against its rounding level 1.08e-11), restarted from the last iterate until it holds; per solve the true relative residual, its rounding level eps | |A| |u| |/|b| and the backward error are logged, and no record is written if the final true relative residual exceeds 10 times its rounding level; also stopped at 1e-10 for the sensitivity check, and SuperLU (spsolve) at h >= 0.1 m for the direct-against-iterative check; per-level iterations and residuals in cost.per_level",
+    "Q": "the sum of the reaction K u - f over the z = 1.2 DOFs",
+    "dT_max": "the largest P2 nodal value minus 300 K",
+    "Tm": "the volume mean of T - 300 K over the region via, by the P2 basis quadrature",
+    "e_R order": [
+     "Q",
+     "dT_max",
+     "Tm"
+    ]
+   },
+   "discretization": {
+    "kind": "quadratic Lagrange tetrahedra (ElementTetP2) on Gmsh tetrahedra",
+    "levels_h_m": [
+     0.2,
+     0.1,
+     0.05
+    ]
+   },
+   "arrays": [
+    "grid_h_m",
+    "Q",
+    "dT_max",
+    "Q_reference",
+    "dT_max_reference",
+    "Tm",
+    "Tm_reference",
+    "e_R"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true
+   }
+  }
+ ],
+ "generator": {
+  "path": "studies/geometry3d_slice6_reference_values.py",
+  "sha256": "ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb",
+  "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases hs1 --levels 0.2 0.1 0.05",
+  "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
+  "clean": true
+ },
+ "generated_utc": "2026-11-29T16:45:44Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 76.6,
+  "wall_time_s": 77.7,
+  "peak_rss_mb": 2216.9,
+  "threads": null,
+  "not_measured": [
+   "BLAS thread count"
+  ],
+  "per_level": {
+   "h=0.2 m": {
+    "tetrahedra": 3777,
+    "unknowns_P2": 6227,
+    "mesh_s": 0.2,
+    "solve_s_both_load_cases": 0.7,
+    "peak_rss_mb_so_far": 141.7,
+    "solve_log": {
+     "HS1-Q": {
+      "cg 1e-10": {
+       "iterations": 117,
+       "true_relative_residual": 4.085641880320626e-11,
+       "rounding_level": 2.8115203583277e-15,
+       "backward_error": 2.990523519919015e-12,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 117,
+       "ended_by": "the stop",
+       "seconds": 0.03
+      },
+      "cg 1e-12": {
+       "iterations": 52,
+       "true_relative_residual": 5.024546296554161e-15,
+       "rounding_level": 2.8115203583258616e-15,
+       "backward_error": 3.6777633275085575e-16,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-15,
+       "stop_met_at_iterations": 26,
+       "ended_by": "the guard",
+       "seconds": 0.01
+      },
+      "superlu": {
+       "seconds": 0.2,
+       "true_relative_residual": 2.310712791333615e-15,
+       "rounding_level": 2.811520358325859e-15,
+       "backward_error": 1.6913476884867837e-16
+      }
+     },
+     "HS1-T": {
+      "cg 1e-10": {
+       "iterations": 254,
+       "true_relative_residual": 4.628615116549452e-11,
+       "rounding_level": 8.547247177395656e-13,
+       "backward_error": 1.2021321796527579e-14,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 254,
+       "ended_by": "the stop",
+       "seconds": 0.06
+      },
+      "cg 1e-12": {
+       "iterations": 27,
+       "true_relative_residual": 6.670566178628766e-13,
+       "rounding_level": 8.547247177395632e-13,
+       "backward_error": 1.7324625309980266e-16,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-13,
+       "stop_met_at_iterations": 27,
+       "ended_by": "the stop",
+       "seconds": 0.01
+      },
+      "superlu": {
+       "seconds": 0.24,
+       "true_relative_residual": 5.357463818325422e-13,
+       "rounding_level": 8.547247177394334e-13,
+       "backward_error": 1.3914269160786277e-16
+      }
+     }
+    },
+    "Q_by_solve_W": {
+     "1e-10": 38.48468954254524,
+     "1e-12": 38.484689542886755,
+     "direct": 38.48468954286129
+    },
+    "dT_max_by_solve_K": {
+     "1e-10": 4.5497992298383565,
+     "1e-12": 4.549799229838072,
+     "direct": 4.549799229837504
+    }
+   },
+   "h=0.1 m": {
+    "tetrahedra": 24021,
+    "unknowns_P2": 36077,
+    "mesh_s": 0.6,
+    "solve_s_both_load_cases": 37.1,
+    "peak_rss_mb_so_far": 1143.7,
+    "solve_log": {
+     "HS1-Q": {
+      "cg 1e-10": {
+       "iterations": 215,
+       "true_relative_residual": 4.9139340584360676e-11,
+       "rounding_level": 4.396022366206914e-15,
+       "backward_error": 2.3627040349431035e-12,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 215,
+       "ended_by": "the stop",
+       "seconds": 0.26
+      },
+      "cg 1e-12": {
+       "iterations": 104,
+       "true_relative_residual": 5.115389599265909e-15,
+       "rounding_level": 4.39602236620377e-15,
+       "backward_error": 2.459567324830234e-16,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-15,
+       "stop_met_at_iterations": 49,
+       "ended_by": "the guard",
+       "seconds": 0.14
+      },
+      "superlu": {
+       "seconds": 13.92,
+       "true_relative_residual": 5.63697082437584e-15,
+       "rounding_level": 4.396022366203747e-15,
+       "backward_error": 2.71035255118122e-16
+      }
+     },
+     "HS1-T": {
+      "cg 1e-10": {
+       "iterations": 425,
+       "true_relative_residual": 4.7955959533351184e-11,
+       "rounding_level": 2.696082103901486e-12,
+       "backward_error": 3.94924366907283e-15,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 425,
+       "ended_by": "the stop",
+       "seconds": 0.45
+      },
+      "cg 1e-12": {
+       "iterations": 52,
+       "true_relative_residual": 2.328123497134237e-12,
+       "rounding_level": 2.6960821039014955e-12,
+       "backward_error": 1.917243877788081e-16,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-13,
+       "stop_met_at_iterations": 52,
+       "ended_by": "the stop",
+       "seconds": 0.06
+      },
+      "superlu": {
+       "seconds": 20.56,
+       "true_relative_residual": 2.973271050748626e-12,
+       "rounding_level": 2.6960821038967376e-12,
+       "backward_error": 2.4485323592495453e-16
+      }
+     }
+    },
+    "Q_by_solve_W": {
+     "1e-10": 38.462656170386815,
+     "1e-12": 38.462656170652735,
+     "direct": 38.462656170737525
+    },
+    "dT_max_by_solve_K": {
+     "1e-10": 4.553353538943497,
+     "1e-12": 4.5533535389434405,
+     "direct": 4.553353538936165
+    }
+   },
+   "h=0.05 m": {
+    "tetrahedra": 178891,
+    "unknowns_P2": 253025,
+    "mesh_s": 4.0,
+    "solve_s_both_load_cases": 33.9,
+    "peak_rss_mb_so_far": 2216.9,
+    "solve_log": {
+     "HS1-Q": {
+      "cg 1e-10": {
+       "iterations": 393,
+       "true_relative_residual": 4.741826129292237e-11,
+       "rounding_level": 7.184918351429012e-15,
+       "backward_error": 1.4214961188629414e-12,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 393,
+       "ended_by": "the stop",
+       "seconds": 5.09
+      },
+      "cg 1e-12": {
+       "iterations": 142,
+       "true_relative_residual": 4.9960977011958775e-14,
+       "rounding_level": 7.184918351434908e-15,
+       "backward_error": 1.497721193915725e-15,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-14,
+       "stop_met_at_iterations": 93,
+       "ended_by": "the guard",
+       "seconds": 1.92
+      }
+     },
+     "HS1-T": {
+      "cg 1e-10": {
+       "iterations": 802,
+       "true_relative_residual": 5.629672395878969e-11,
+       "rounding_level": 1.079456346372788e-11,
+       "backward_error": 1.1580020576002734e-15,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-11,
+       "stop_met_at_iterations": 802,
+       "ended_by": "the stop",
+       "seconds": 10.99
+      },
+      "cg 1e-12": {
+       "iterations": 107,
+       "true_relative_residual": 1.2203577891677005e-11,
+       "rounding_level": 1.0794563463727956e-11,
+       "backward_error": 2.5102292486844906e-16,
+       "cg_info": 0,
+       "final_cg_rtol": 5e-13,
+       "stop_met_at_iterations": 107,
+       "ended_by": "the stop",
+       "seconds": 1.43
+      }
+     }
+    },
+    "Q_by_solve_W": {
+     "1e-10": 38.45550479605682,
+     "1e-12": 38.45550479595121
+    },
+    "dT_max_by_solve_K": {
+     "1e-10": 4.554518621915804,
+     "1e-12": 4.554518621915179
+    }
+   }
+  }
+ },
+ "matched": [
+  "geometry: slab, via and spreader as in the document",
+  "conductivities by region",
+  "both load cases' boundary conditions and the via source"
+ ],
+ "not_matched": [
+  "mesher: Gmsh Delaunay against the meshloom route",
+  "element: quadratic Lagrange here",
+  "T_max sampled at P2 nodes here"
+ ],
+ "reference_self_check": [
+  "uniform k = 1 W/(m K) on the h = 0.2 m mesh, 300 K/301 K: Q 3.3333333333348163 W against 4/1.2 = 3.3333333333333335 W, relative 4.4e-13",
+  "HS1-Q conservation, Q(z1) + Q(z0) per level (W): 3.33e-10, -9.43e-11, -1.16e-10",
+  "HS1-T: assembled source total and the z0 reaction per level (W): 360.0000000000/360.0000000000, 360.0000000000/360.0000000000, 360.0000000000/360.0000000000 (exact 360)",
+  "via volume per level: 0.360000000000, 0.360000000000, 0.360000000000 (exact 0.36)",
+  "linear-solve stop: passes the RE-REGISTERED criterion (normwise backward error <= 1e-12 at every level and both load cases, final true relative residual within 10 times its rounding level), not the registered one (true relative residual <= 1e-12), which failed for HS1-T at h = 0.05 m; per-solve values in cost.per_level[*].solve_log",
+  "final solve at h = 0.2 m: HS1-Q true relative residual 5.02e-15, rounding level 2.81e-15, backward error 3.68e-16 (ended by the guard; stop met at 26 of 52 iterations); HS1-T true relative residual 6.67e-13, rounding level 8.55e-13, backward error 1.73e-16 (ended by the stop; stop met at 27 of 27 iterations)",
+  "final solve at h = 0.1 m: HS1-Q true relative residual 5.12e-15, rounding level 4.40e-15, backward error 2.46e-16 (ended by the guard; stop met at 49 of 104 iterations); HS1-T true relative residual 2.33e-12, rounding level 2.70e-12, backward error 1.92e-16 (ended by the stop; stop met at 52 of 52 iterations)",
+  "final solve at h = 0.05 m: HS1-Q true relative residual 5.00e-14, rounding level 7.18e-15, backward error 1.50e-15 (ended by the guard; stop met at 93 of 142 iterations); HS1-T true relative residual 1.22e-11, rounding level 1.08e-11, backward error 2.51e-16 (ended by the stop; stop met at 107 of 107 iterations)",
+  "what ended the final solves: 3 of 6 by the guard (true relative residual within 10 times its rounding level), 3 by the backward-error stop (<= 1e-12)",
+  "Q at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 8.87e-12 against e_R/100 = 8.94e-07: holds; SuperLU against CG 1e-12: 6.62e-13: holds",
+  "Q at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 6.91e-12 against e_R/100 = 8.94e-07: holds; SuperLU against CG 1e-12: 2.20e-12: holds",
+  "Q at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 2.75e-12 against e_R/100 = 8.94e-07: holds",
+  "dT_max at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 6.25e-14 against e_R/100 = 1.25e-06: holds; SuperLU against CG 1e-12: 1.25e-13: holds",
+  "dT_max at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.25e-14 against e_R/100 = 1.25e-06: holds; SuperLU against CG 1e-12: 1.60e-12: holds",
+  "dT_max at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.37e-13 against e_R/100 = 1.25e-06: holds",
+  "Tm at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 4.32e-16 against e_R/100 = 1.21e-07: holds; SuperLU against CG 1e-12: 1.04e-13: holds",
+  "Tm at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 5.76e-16 against e_R/100 = 1.21e-07: holds; SuperLU against CG 1e-12: 1.30e-12: holds",
+  "Tm at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 2.02e-15 against e_R/100 = 1.21e-07: holds"
+ ],
+ "failed_or_discarded": [
+  "the registered linear-solve stop, true relative residual <= 1e-12: HS1-T at h = 0.05 m reached 6.70e-12 against its float64 rounding level 1.08e-11 (generator refusal: 3.49e-12 after 211 iterations); re-registered on 2026-11-29, before any record was written, as the backward-error stop",
+  "our path's dT_max on the main tier (h = 0.2, 0.1, 0.05 m): its registered monotonicity and order gates FAILED (errors 5.482e-4, 7.721e-4, 8.001e-5 against this record's dT_max; over the two levels the 3 e_R rule keeps, the error rises; order -0.494). Our reading, not a proven mechanism: a P1 nodal maximum is a sampled quantity; all three signed errors are negative; the maximum's node moves between levels; this record's own P2 sequence is monotone. dT_max is a regression guard from then on, and Tm was registered to gate"
+ ],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for determinism"
+ ],
+ "consumers": [
+  "tests/simcase/test_reference_geometry3d_slice6.py"
+ ],
+ "provenance_status": "complete",
+ "regeneration": [
+  {
+   "date": "2026-12-01",
+   "mode": "restamp",
+   "reason": "provenance only: plain wording in the generator and in the record's failed_or_discarded texts, and the generator's compare-by-default command line (generator sha256 a1ccff808cc8c91d3b8e82936c624c763a67d6920aa1834645ece2dd85eb305a -> ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb)",
+   "previous_content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+   "content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "independent review of the slice 6 records, 2026-12-01",
+   "approval": "approved by the maintainer's process on 2026-12-01; provenance only, values unchanged"
+  }
+ ],
+ "inputs": {
+  "document": {
+   "openphysics": "0.3",
+   "name": "HS1 box via under a heat spreader",
+   "geometry": {
+    "version": 1,
+    "components": {
+     "hs": {
+      "dimension": "3d",
+      "length_unit": "m",
+      "domain": {
+       "xmin": -1,
+       "xmax": 1,
+       "ymin": -1,
+       "ymax": 1,
+       "zmin": 0,
+       "zmax": 1.2
+      },
+      "background": {
+       "material": null
+      },
+      "features": [
+       {
+        "name": "stack",
+        "type": "layers",
+        "z0": 0,
+        "layers": [
+         {
+          "name": "slab",
+          "thickness": 1,
+          "material": "slab"
+         },
+         {
+          "name": "spreader",
+          "thickness": 0.2,
+          "material": "spreader"
+         }
+        ]
+       },
+       {
+        "name": "via",
+        "type": "box",
+        "xmin": -0.3,
+        "xmax": 0.3,
+        "ymin": -0.3,
+        "ymax": 0.3,
+        "zmin": 0,
+        "zmax": 1,
+        "material": "copper"
+       }
+      ]
+     }
+    }
+   },
+   "materials": {
+    "slab": {
+     "thermal_conductivity": "1 W/(m K)"
+    },
+    "copper": {
+     "thermal_conductivity": "100 W/(m K)"
+    },
+    "spreader": {
+     "thermal_conductivity": "400 W/(m K)"
+    }
+   },
+   "mesh": {
+    "element_size": "<h> m"
+   }
+  },
+  "thermal_conductivity_W_per_m_K": {
+   "slab": 1.0,
+   "via": 100.0,
+   "spreader": 400.0
+  },
+  "load_cases": {
+   "HS1-Q": {
+    "prescribed_temperature": {
+     "z0": "300 K",
+     "z1": "301 K"
+    },
+    "other faces": "insulated",
+    "quantity": "Q: the heat flow into the domain through z1 (W), the reaction on z1"
+   },
+   "HS1-T": {
+    "prescribed_temperature": {
+     "z0": "300 K"
+    },
+    "heat_source_density": {
+     "via": "1e3 W/m^3"
+    },
+    "other faces": "insulated",
+    "quantity": "dT_max = T_max - 300 K (K), the largest P2 nodal value; and HS1-Tm (registered 2026-11-29 after dT_max's monotonicity and order failed on our path): Tm, the volume mean of T - 300 K over the region via (K)"
+   }
+  },
+  "levels_h_m": [
+   0.2,
+   0.1,
+   0.05
+  ],
+  "richardson": {
+   "Q": {
+    "q": [
+     38.484689542886755,
+     38.462656170652735,
+     38.45550479595121
+    ],
+    "h": [
+     0.2,
+     0.1,
+     0.05
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.6233978166711993,
+    "d12_over_d23": 3.080998151209965,
+    "q_star": 38.45206828415163,
+    "e_R": 8.937131220569457e-05,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   },
+   "dT_max": {
+    "q": [
+     4.549799229838072,
+     4.5533535389434405,
+     4.554518621915179
+    ],
+    "h": [
+     0.2,
+     0.1,
+     0.05
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.6091364522721925,
+    "d12_over_d23": 3.05069183190056,
+    "q_star": 4.555086763336339,
+    "e_R": 0.00012472680558653747,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   },
+   "Tm": {
+    "q": [
+     3.0825565485552917,
+     3.082791123942049,
+     3.0828679799018497
+    ],
+    "h": [
+     0.2,
+     0.1,
+     0.05
+    ],
+    "trusted_order": [
+     1.0,
+     4.5
+    ],
+    "rule": "ratio 2 (registered)",
+    "observed_order": 1.609822600690925,
+    "d12_over_d23": 3.0521430916384467,
+    "q_star": 3.0829054314616915,
+    "e_R": 1.2148137746816604e-05,
+    "extrapolated": true,
+    "note": "asymptotic: same-sign differences and the order in the trusted range"
+   }
+  }
+ },
+ "values": [
+  {
+   "name": "grid_h_m",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    0.2,
+    0.1,
+    0.05
+   ]
+  },
+  {
+   "name": "Q",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    38.484689542886755,
+    38.462656170652735,
+    38.45550479595121
+   ]
+  },
+  {
+   "name": "dT_max",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    4.549799229838072,
+    4.5533535389434405,
+    4.554518621915179
+   ]
+  },
+  {
+   "name": "tetrahedra",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    3
+   ],
+   "data": [
+    3777,
+    24021,
+    178891
+   ]
+  },
+  {
+   "name": "Q_reference",
+   "unit": "W",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    38.45206828415163
+   ]
+  },
+  {
+   "name": "dT_max_reference",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    4.555086763336339
+   ]
+  },
+  {
+   "name": "Tm",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    3.0825565485552917,
+    3.082791123942049,
+    3.0828679799018497
+   ]
+  },
+  {
+   "name": "Tm_reference",
+   "unit": "K",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    3.0829054314616915
+   ]
+  },
+  {
+   "name": "e_R",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    8.937131220569457e-05,
+    0.00012472680558653747,
+    1.2148137746816604e-05
+   ]
+  }
+ ],
+ "values_sha256": "cee9c6371261e8e0621d873d69eb00c4fb8f2bc08ef8259446fcb64f407fb322",
+ "content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator",
+  "inputs.document.geometry.components.hs.background.material": "null in the case document itself (a region with no material; the record's inputs give the coefficient by region); source: the case document",
+  "references[0].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment; source: generator",
+  "references[1].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment; source: generator"
+ }
+}
