@@ -1,0 +1,9 @@
+{
+ "source": "display_shapes3d of tests/simcase/test_geometry_display3d.py's c1, c4, c5, c11 on main c358762 (before slice 5-display), digest as in test_geometry_display3d_curved.py, 2026-11-29",
+ "digests": {
+  "C1": "d390f77fce41854aea230cd0104649ba6dc7692a86afe62e866c29cd6f13267c",
+  "C4": "0cd57df537c4ba14d4cf2887d22d083c2ed67440586f8446901664e4ced94d55",
+  "C5": "118259613aee17e3960001036572dd9f67a99682aa515d0187aa127751de44cb",
+  "C11": "4c3da01d72a8cbb9ed2cbb751493136611039d1761d19de56829701afba72ca1"
+ }
+}

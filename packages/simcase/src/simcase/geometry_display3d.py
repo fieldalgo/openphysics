@@ -86,6 +86,9 @@ class Display3D:
     faces: tuple
     regions: tuple
     note: str = NOTE
+    #: general curved components only (shape "general"): the exact volume each feature keeps, by feature
+    #: index (-1 the background), as (a, b) for a + b pi pm^3 (Fractions); empty for the builder shapes
+    feature_volumes: dict = field(default_factory=dict)
 
     def section(self, axis, at_pm: int) -> dict:
         """The outline where the plane ``axis = at_pm`` (``"x"``, ``"y"``, ``"z"`` or 0-2; pm) cuts the
@@ -102,7 +105,11 @@ class Display3D:
                 segments.append(seg)
                 owner.append(f.index)
         void = {r.name for r in self.regions if r.void}
-        met = {n for f in self.faces if f._extent[a][0] <= at_pm <= f._extent[a][1] for n in f.minus + f.plus}
+        # a region is met where the plane passes through the open extent of one of its faces, or holds the
+        # face; a tangent plane (touching a face's extent at its end only) meets nothing there
+        met = {n for f in self.faces
+               if (f.axis == a and f.coord == at_pm) or f._extent[a][0] < at_pm < f._extent[a][1]
+               for n in f.minus + f.plus}
         return {"segments": np.array(segments, dtype=np.float64).reshape(-1, 2, 3),
                 "faces": np.array(owner, dtype=np.int64),
                 "regions": [r.name for r in self.regions if r.name in met and r.name not in void]}
@@ -284,6 +291,8 @@ def _section(face: DisplayFace, a: int, at: int, length: float) -> list:
             p[2], q[2] = float(z0), float(z1)
             out.append([p, q])
         return out
+    if kind == "poly":                                  # a planar face of the general route
+        return _poly_section(face, a, at)
     # a plane: a rectangle, a disc or an annulus
     _, axis, coord, lo, hi, circle = face._cut
     if axis == a:
@@ -327,8 +336,8 @@ class _Faces:
         tag = None
         if exterior:
             tag = next((n.split(".", 1)[1] for n in sorted(names) if n.startswith("domain.")), "void")
-        axis = cut[1] if cut[0] == "plane" else None
-        coord = cut[2] if cut[0] == "plane" else None
+        axis = cut[1] if cut[0] in ("plane", "poly") else None
+        coord = cut[2] if cut[0] in ("plane", "poly") else None
         v, t, e = mesh
         self.faces.append(DisplayFace(len(self.faces), shape, axis, coord, tuple(sorted(names)), tag, exterior,
                                       tuple(minus), tuple(plus), area, segments, v, t, e, cut, extent))
@@ -413,6 +422,8 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
         raise GeometryError(f"component {comp.name!r} holds no cylinder or sphere: display_shapes3d draws cylinders "
                             "and spheres in meshloom's builder shapes; simcase.display_complex3d draws boxes and "
                             "slab layers", path=f"geometry.components.{comp.name}", code="E-CONTRACT")
+    if builders.builder_shape(comp) is None:            # general cylinders and spheres (slice 5-display)
+        return _general_shapes(comp)
     shape, curved = builders.recognise(comp)
     dom, feats = comp.domain, comp.features
     span = [(dom[k + "max"] - dom[k + "min"]) / PM for k in AXES]
@@ -459,3 +470,130 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
         on = tuple(f.index for f in faces if name in f.minus or name in f.plus)
         shown.append(DisplayRegion(name, material, material is None, volume, on))
     return Display3D(comp.name, shape, dict(dom), length, faces, tuple(shown))
+
+
+# ----------------------------------------------------------------------------- general cylinders and spheres
+#
+# Stage 5, slice 5-display: a component with cylinders or spheres in no builder shape is drawn from its exact
+# CurvedComplex3D (geometry_curved3d), one display face per complex face, in the complex's order (so the
+# mesh's face ids, the complex's, are the display's), by the same rule: circles as the inscribed n-gon of
+# ring_segments, spheres as the geodesic grid of sphere_frequency, every vertex on its exact surface. A planar
+# face is its exact polygon (straight edges exact, circles as n-gons) triangulated by meshloom's
+# constrained Delaunay triangulation of a facet.
+
+def _polygon_face(axis, coord, loops, length):
+    """(vertices pm, triangles, edges) of a planar face whose loops are pm point lists and circles
+    ("circle", cu, cv, r): the outer loop first, then holes."""
+    from meshloom._core import triangulate_facet
+    ua, va = (i for i in range(3) if i != axis)
+    rings, n_used = [], 0
+    for j, lp in enumerate(loops):
+        if lp[0] == "circle":
+            _, cu, cv, r = lp
+            n = ring_segments(r, length)
+            n_used = max(n_used, n)
+            ring = _ring(cu, cv, r, n)
+        else:
+            ring = np.array([(p[ua], p[va]) for p in lp], dtype=np.float64)
+        area2 = float(np.sum(ring[:, 0] * np.roll(ring[:, 1], -1) - np.roll(ring[:, 0], -1) * ring[:, 1]))
+        if (area2 < 0) == (j == 0):                    # outer counter-clockwise, holes clockwise
+            ring = ring[::-1]
+        rings.append(ring)
+    uv = np.vstack(rings)
+    flat = np.column_stack([uv / PM, np.zeros(len(uv))])
+    start = np.cumsum([0] + [len(r) for r in rings])
+    tris, _ = triangulate_facet(flat, [np.arange(start[k], start[k + 1]) for k in range(len(rings))])
+    v = _lift(uv, axis, coord)
+    edges = np.concatenate([_loop_edges(v[start[k]:start[k + 1]]) for k in range(len(rings))])
+    return v, np.asarray(tris, dtype=np.int64), edges, n_used
+
+
+def _poly_section(face, a, at):
+    """The segments where the line ``a = at`` crosses a planar face of the general route: even-odd over its
+    straight edges (half-open) and circles (exact chord ends)."""
+    _, axis, coord, loops = face._cut
+    if axis == a:
+        return []
+    ua, va = (i for i in range(3) if i != axis)
+    k_at = 0 if ua == a else 1
+    along = va if ua == a else ua
+    cross = []
+    for lp in loops:
+        if lp[0] == "circle":
+            _, cu, cv, r = lp
+            c_at, c_al = (cu, cv) if k_at == 0 else (cv, cu)
+            d = at - c_at
+            if abs(d) < r:
+                half = math.sqrt(r * r - d * d)
+                cross += [c_al - half, c_al + half]
+            continue
+        pts = [(p[ua], p[va]) for p in lp]
+        for (p0, p1) in zip(pts, pts[1:] + pts[:1]):
+            u0, u1 = p0[k_at], p1[k_at]
+            if (u0 > at) != (u1 > at):
+                w0, w1 = p0[1 - k_at], p1[1 - k_at]
+                cross.append(w0 + (w1 - w0) * (at - u0) / (u1 - u0))
+    cross.sort()
+    out = []
+    for s0, s1 in zip(cross[::2], cross[1::2]):
+        p, q = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+        p[axis] = q[axis] = float(coord)
+        p[a] = q[a] = float(at)
+        p[along], q[along] = float(s0), float(s1)
+        out.append([p, q])
+    return out
+
+
+def _general_shapes(comp) -> Display3D:
+    """The display shape of a general curved component (``geometry_curved3d``): its exact complex, drawn."""
+    from . import geometry_curved3d as curved
+    cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+    A = cx.analysis
+    dom = comp.domain
+    diag = math.sqrt(sum((dom[k + "max"] - dom[k + "min"]) ** 2 for k in AXES))
+    length = diag / 200
+    out = _Faces(comp, length)
+    out.voids = {c.region for c in cx.cells if c.void}
+    cyl = {c.i: c for c in A.cyls}
+    sph = {s.i: s for s in A.sphs}
+    for f in cx.faces:
+        minus = () if f.minus is None else (f.minus.region,)
+        plus = () if f.plus is None else (f.plus.region,)
+        area = (float(f.area[0]) + float(f.area[1]) * math.pi) / PM ** 2
+        if f.kind == "cylinder":
+            c = cyl[f.feature]
+            n = ring_segments(c.r, length)
+            za, zb = f.z
+            out.add("cylinder", f.provenance, minus, plus, area, n, _cylinder_side(c.cx, c.cy, c.r, za, zb, n),
+                    ("cylinder", c.cx, c.cy, c.r, za, zb, n),
+                    ((c.cx - c.r, c.cx + c.r), (c.cy - c.r, c.cy + c.r), (za, zb)))
+        elif f.kind == "sphere":
+            s = sph[f.sphere]
+            k = sphere_frequency(s.r, length)
+            out.add("sphere", f.provenance, minus, plus, area, k, _sphere(s.c, s.r, k), ("sphere", s.c, s.r),
+                    tuple((s.c[i] - s.r, s.c[i] + s.r) for i in range(3)))
+        else:
+            loops = []
+            for lp in f.loops:
+                if isinstance(lp, tuple):
+                    d0 = A.columns[lp[1]][0]
+                    loops.append(("circle", d0.cx, d0.cy, d0.r))
+                else:
+                    loops.append(lp)
+            for k, _z in f.holes:
+                d0 = A.columns[k][0]
+                loops.append(("circle", d0.cx, d0.cy, d0.r))
+            v, t, e, n = _polygon_face(f.axis, f.coord, loops, length)
+            ext = [(float(v[:, i].min()), float(v[:, i].max())) for i in range(3)]
+            ext[f.axis] = (f.coord, f.coord)
+            out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops),
+                    tuple(ext))
+    faces = tuple(out.faces)
+    shown = []
+    for c in cx.cells:
+        a, b = cx.volumes.get(c.region, (0, 0))
+        volume = float(a) / PM ** 3 + float(b) / PM ** 3 * math.pi
+        on = tuple(f.index for f in faces if c.region in f.minus or c.region in f.plus)
+        shown.append(DisplayRegion(c.region, c.material, c.void, volume, on))
+    return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown),
+                     feature_volumes=dict(cx.feature_volumes))
