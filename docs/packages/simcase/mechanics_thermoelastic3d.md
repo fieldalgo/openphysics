@@ -207,12 +207,16 @@ the engine's sign and attribution. These are code-to-code checks, not convergenc
 | XS3, card 1 at 40 µm | x0, y0 and z0 rollers (3-2-1) | u, stress, T and heat rates | passed (≤ 1.4e-13) |
 | XS3, check (c) | | the reaction of each support, relative to the largest one | **failed** as registered (0.32 to 1.2); now reported only |
 | XS3-n | | nodal reactions at every held component; each support's sum against that tool's largest nodal reaction (1e-12) | passed (1.5e-13; ≤ 2.3e-14) |
+| XS4, card 2 geometry at 0.1 m (builder route), 100 W/m² into z1, no source | z0 fixed, z1 roller | u; stress; reaction of each support; T; z0 heat rate; flux rate against q A | passed (≤ 3.2e-13) |
 
 In XS3 every axis is held by one roller and the thermal load is self-equilibrated, so each
 support's net reaction is zero by statics. Both tools give about 1e-20 N against nodal
 reactions of 1.7e-6 N. Check (c) divided by that round-off, so it could not pass. XS3-n was
 registered after that result and before it was measured. The nodal-reaction comparison is also
 reported for XS1 (9.1e-14) and XS2 (8.2e-13).
+Before XS4's first run, the normaliser of the heat-rate gates was corrected. It was the
+generated heat, which is zero in a source-free case, and is now the generated heat plus |q A|.
+XS1–XS3 have no flux, so their values did not change.
 
 ## Limitations
 

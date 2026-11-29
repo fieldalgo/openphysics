@@ -44,6 +44,15 @@ u and stress agreed to 1.4e-13. Re-registered after that result, before measurin
 every held (node, component) |R_ours - R_ref| / max held |R_ref| <= 1e-9, and in each tool every
 support's summed reaction <= 1e-12 x that tool's largest nodal |R|. XS3's (c) is now reported only;
 the same nodal comparison is reported for XS1 and XS2.
+
+XS4 (pre-registered 2026-11-29 after XS1-XS3, before measuring): card 2's geometry on the builder
+route at 0.1 m (slab k 1, E 70 GPa, nu 0.3, alpha 10 ppm/K; copper k 100, E 120 GPa, nu 0.34,
+alpha 17 ppm/K), z0 at 300 K, 100 W/m^2 into z1, no source, z0 fixed and z1 roller; gated as XS
+(a)-(d) plus the flux rate |outward_prescribed_ours + q A_ref| / |q A_ref| <= 1e-9; the nodal
+reactions are reported. Before XS4's first run (coordinator's decision, 2026-11-29) the normaliser
+of (d)'s heat-rate gates was corrected from the generated heat to generated + |q A|: the generated
+heat is zero in a source-free case, so the registered normaliser could not be evaluated. XS1-XS3
+have no flux, so their normaliser and values are unchanged.
 """
 import copy
 
