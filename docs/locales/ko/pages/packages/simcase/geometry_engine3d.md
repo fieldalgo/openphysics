@@ -203,8 +203,8 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 
 | 문서 | builder | 출처 |
 |---|---|---|
-| `zmin`·`zmax`가 도메인의 것이고 x–y에서 도메인 안에 엄격히 있는 `cylinder` 하나, 재료가 있는 배경(판) | `via_in_slab`(C4) | `<id>.side`, `<id>.bottom`과 `<id>.top`(`domain.z0`, `domain.z1`과 함께), `domain.x0` … `domain.z1` |
-| 도메인 안에 엄격히 있는 `sphere` 하나, 재료가 있는 배경 | `sphere_in_box`(C5) | `<id>.surface`, `domain.x0` … `domain.z1` |
+| 재료가 있고 `zmin`·`zmax`가 도메인의 것이며 x–y에서 도메인 안에 엄격히 있는 `cylinder` 하나, 재료가 있는 배경(판) | `via_in_slab`(C4) | `<id>.side`, `<id>.bottom`과 `<id>.top`(`domain.z0`, `domain.z1`과 함께), `domain.x0` … `domain.z1` |
+| 재료가 있고 도메인 안에 엄격히 있는 `sphere` 하나, 재료가 있는 배경 | `sphere_in_box`(C5) | `<id>.surface`, `domain.x0` … `domain.z1` |
 | `sphere` 하나, 배경 `material: null`(도메인은 경계만 줌) | `sphere`(C1) | `<id>.surface` |
 | 가장 바깥 것부터 적은 동심 구(나중 피처가 이겨 껍질이 됨), 배경 `material: null`, 가장 안쪽은 `material: null`(구멍) 가능 | `nested_spheres`(C11) | 각 구의 `<id>.surface` |
 
