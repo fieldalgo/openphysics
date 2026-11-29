@@ -147,8 +147,27 @@ from 64 to 128 panels per edge the faces of the strip change by 2.4e-3 (bottom),
 density is divided between two edges; refine `panels_per_edge` for the faces you use. No
 corner-power density is offered for these two wall conditions. The grounded wall's
 current is one surface and has no spatial split. The checks above are
-closed relations and comparisons between the three panel kernels; the per-edge values of
-these two solvers were not compared with an independent volume solution. Solve time is
+closed relations and comparisons between the three panel kernels.
+
+**Against a volume solution.** The per-edge values of all three wall conditions were then
+compared with quadratic finite elements on grids graded to the conductor corners
+([plan, criterion and tables](../../../benchmarks/panel_edge_currents_volume.md); the
+criterion was committed before the results). On a microstrip, coupled microstrips, an
+open-box coplanar line and a stripline, all with 35 µm strips, the 44 face entries at 128
+panels per edge differ from the volume reference by 1.3e-5 – 6.7e-3, within the reference
+uncertainty (1.0e-3 – 5.4e-3) plus the panels' own change from 64 to 128 for every entry.
+The panel error dominates: the values converge at first order in the panel count, and
+their limit from 64, 128 and 256 panels agrees with the reference to 4.6e-6 – 4.0e-4. Side
+faces converge from above and wide faces from below, so at 128 panels the side faces'
+share is about 0.6 % too large. Linear elements at cells of 1/2 to 1/8 of the strip
+thickness put 6 – 25 % too much of a strip's Gram on its wide face towards the ground and
+7 – 38 % too little on its side faces while their capacitance is within 0.2 – 2 %, which is
+the size of an earlier 10 % difference between a P1 volume path and the panel values; that
+path's own mesh was not reproduced.
+`tests/galerkin/test_crosscheck_skfem_panel_edge_currents.py` runs a small version (two
+grid levels, 64 and 128 panels) on the microstrip and the open box: the values at those
+resolutions agree to 1.1e-2 (bound 2e-2) and the limits of the two sequences to 7.8e-4
+(bound 2e-3). Solve time is
 unchanged for the plain solvers and the same with edges (best of three, interleaved
 runs, before / after / with edges, s): strip at 64 panels 0.384 / 0.394 / 0.393, coupled
 strips at 64 0.957 / 0.943 / 0.967, 1.6 mm strip at 128 0.869 / 0.870 / 0.867, open
