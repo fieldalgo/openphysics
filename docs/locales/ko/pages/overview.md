@@ -44,6 +44,10 @@ Python API를 직접 호출하거나, 지원하는 모델을 JSON으로 실행�
 | 정상 열전도 | 지원 | 직사각형 `thermal.steady2d` | 전용 화면; workspace 열 판 |
 | 과도 열전도 | 지원 | 직사각형 `thermal.transient2d` | 전용 화면 |
 | 재료 영역이 있는 열전도 | 지원 | 도형이 있는 `thermal.steady2d`, `thermal.transient2d` | 영역 한도 안에서 전용 화면 |
+| 3D 정상 열전도 | 지원 | `3d` 구성 요소의 `thermal.steady3d` | 실험적 3D 보기; workspace 3D 모델 |
+| 3D 과도 열전도 | 지원 | `3d` 구성 요소의 `thermal.transient3d` | 미지원 |
+| 3D 정상 Joule heating | 지원 | `3d` 구성 요소의 `joule.steady3d`, 상수 σ | 미지원 |
+| 3D 정상 열전도→열응력 | `simcase.run`, `simcase.solve_thermoelastic3d`; 솔버 [`galerkin.solve_thermoelasticity_3d`](packages/galerkin/thermoelasticity3d.md) | `3d` 구성 요소의 `mechanics.thermoelastic3d`: 고정·롤러 지지, 하중 없음, 크기 제한 직접 풀이 | 미지원 |
 | 3D 정적 탄성·지정 온도 열탄성 및 선택적 완전 접합 | [사면체 고체](packages/galerkin/elasticity3d.md)와 [열응력](packages/galerkin/thermoelasticity3d.md) | 미지원 | 미지원 |
 | 구속된 고체의 3D 고유진동 | [주파수와 모드 형상](packages/galerkin/structural_modes3d.md) | 미지원 | 미지원 |
 | 3D 고체 사이의 불완전 접촉을 통한 열전달 | [정상 상태](packages/galerkin/thermal3d.md#고체-사이의-유한한-열접촉) · [히터 펄스](packages/galerkin/transient_heat3d.md#히터-펄스-동안의-열접촉) | 미지원 | 미지원 |
