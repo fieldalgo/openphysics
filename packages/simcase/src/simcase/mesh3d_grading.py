@@ -14,19 +14,34 @@ Several gradings combine by minimum. meshloom takes the result as ``h_field`` an
 region's own size with it pointwise, so the size at a point is the smallest of its region's size
 and every grading there.
 
-The estimate does not count the grading yet: ``E-MESH-COUNT`` after meshing is the check until it
-does. Lengths are metres here (doubles); the engine's exact pm values are converted once.
+The estimate's term (``excess``) is the integral over the meshed volume of
+1 / min(s0, c f_g)^3 - 1 / s0^3, with s0 = min(h_r, 1.2 lfs) (lfs the smallest over the three axes
+of the engine's line feature size), c ``FIELD_SIZE_FACTOR`` and f_g the grading's size with its
+slope capped at ``FIELD_SLOPE_CAP`` (``capped``). Lengths are metres here (doubles); the engine's
+exact pm values are converted once.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
 #: the keys of a distance grading, given together
 KEYS = ("near", "far", "refinement_distance")
+#: the estimate's model of the mesh under a grading: its size is ``FIELD_SIZE_FACTOR`` times the
+#: grading's size with the slope capped at ``FIELD_SLOPE_CAP`` (``excess``, ``capped``). Fitted once,
+#: jointly, on their own calibration set and frozen (studies/mesh3d_estimate_grading_calibration.py,
+#: 2026-11-29)
+FIELD_SIZE_FACTOR = 1.06
+FIELD_SLOPE_CAP = 0.33
+#: the quadrature splits a block while an edge exceeds this many times the smallest size in it
+QUADRATURE_CELL = 1.0
+#: at most this many quadrature cells; beyond it the remaining cells are integrated as they are
+#: (the count is then coarse, and far above any limit a mesh could meet)
+QUADRATURE_MAX_CELLS = 2_000_000
 #: points times blocks evaluated at once in the distance (bounds the temporary arrays)
 _CHUNK = 2_000_000
+_GAUSS = 0.5 / np.sqrt(3.0)
 
 
 @dataclass(frozen=True)
@@ -108,3 +123,121 @@ def size_function(gradings: list):
     def h_field(points):
         return size_at(points, frozen)
     return h_field
+
+
+def capped(gradings: list, cap: float | None = None) -> list:
+    """The gradings as the estimate counts them: the same ramps with ``refinement_distance`` replaced
+    by max(refinement_distance, |far - near| / g), g ``cap`` (``FIELD_SLOPE_CAP``). The mesher does not
+    coarsen faster than about g per unit distance, whatever a shorter distance asks. The mesher is
+    still handed the document's own grading."""
+    g = FIELD_SLOPE_CAP if cap is None else float(cap)
+    return [replace(x, distance=max(x.distance, abs(x.far - x.near) / g)) for x in gradings]
+
+
+def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap: float | None = None) -> float:
+    """What the gradings add to the estimate's sum(V / s^3): the integral over the meshed volume of
+    1 / min(s0, c f_g)^3 - 1 / s0^3 (dimensionless), s0 = min(h_r, 1.2 lfs), f_g ``size_at`` of the
+    ``capped`` gradings and c ``factor`` (``FIELD_SIZE_FACTOR``). ``region_h`` maps each meshed region
+    to its size in metres.
+
+    Each meshed grid block of the complex is cut in halves along every edge longer than
+    ``QUADRATURE_CELL`` times a lower bound of c f_g in it (the smallest of its eight corners and its
+    centre less the grading's steepest slope times the half diagonal), and dropped where that bound
+    is at least the region's size (the integrand is zero there). Each remaining cell is integrated
+    with the 2 x 2 x 2 Gauss rule. The rule and the order are fixed, so the value is reproducible."""
+    if not gradings:
+        return 0.0
+    gradings = capped(gradings, cap)
+    c = FIELD_SIZE_FACTOR if factor is None else float(factor)
+    slope = c * max(abs(g.far - g.near) / g.distance for g in gradings)
+    floor = c * min(min(g.near, g.far) for g in gradings)
+    blocks = _grid_blocks(cx, region_h)
+    if not blocks:
+        return 0.0
+    lo = np.array([b[0] for b in blocks], dtype=np.float64)
+    hi = np.array([b[1] for b in blocks], dtype=np.float64)
+    owner = np.arange(len(blocks))
+    h = np.array([b[2] for b in blocks], dtype=np.float64)
+    corners = np.array([[i & 1, i >> 1 & 1, i >> 2 & 1] for i in range(8)], dtype=np.float64)
+    done_lo, done_hi, done_owner = [], [], []
+    count = 0
+    while len(lo):
+        edge = hi - lo
+        samples = np.concatenate([(lo[:, None, :] + edge[:, None, :] * corners[None, :, :]).reshape(-1, 3),
+                                  0.5 * (lo + hi)])
+        f = c * size_at(samples, gradings)
+        n = len(lo)
+        smallest = np.minimum(f[:8 * n].reshape(n, 8).min(axis=1), f[8 * n:])
+        bound = np.maximum(smallest - slope * 0.5 * np.sqrt((edge * edge).sum(axis=1)), floor)
+        keep = bound < h[owner]
+        lo, hi, owner, edge, bound = lo[keep], hi[keep], owner[keep], edge[keep], bound[keep]
+        split = edge > QUADRATURE_CELL * bound[:, None]
+        leaf = ~split.any(axis=1)
+        if count + len(lo) > QUADRATURE_MAX_CELLS:
+            leaf[:] = True
+        done_lo.append(lo[leaf]); done_hi.append(hi[leaf]); done_owner.append(owner[leaf])
+        count += int(leaf.sum())
+        lo, hi, owner, split = lo[~leaf], hi[~leaf], owner[~leaf], split[~leaf]
+        for axis in range(3):                       # halve along each marked axis in turn
+            cut = split[:, axis]
+            mid = 0.5 * (lo[cut, axis] + hi[cut, axis])
+            lo2, hi2 = lo[cut].copy(), hi[cut].copy()
+            lo2[:, axis] = mid
+            hi = hi.copy()
+            hi[cut, axis] = mid
+            lo, hi = np.concatenate([lo, lo2]), np.concatenate([hi, hi2])
+            owner, split = np.concatenate([owner, owner[cut]]), np.concatenate([split, split[cut]])
+    lo, hi, owner = np.concatenate(done_lo), np.concatenate(done_hi), np.concatenate(done_owner)
+    if not len(lo):
+        return 0.0
+    order = np.argsort(owner, kind="stable")
+    lo, hi, owner = lo[order], hi[order], owner[order]
+    centre, half = 0.5 * (lo + hi), hi - lo
+    volume = half.prod(axis=1)
+    total = 0.0
+    for sign in corners * 2.0 - 1.0:
+        q = centre + sign * _GAUSS * half
+        s0 = _base_size(blocks, owner, q, h)
+        s = np.minimum(s0, c * size_at(q, gradings))
+        total += float((volume * (1.0 / s ** 3 - 1.0 / s0 ** 3)).sum()) / 8.0
+    return total
+
+
+def _grid_blocks(cx, region_h: dict) -> list:
+    """The meshed grid blocks of the complex: ``(lo, hi, h, crossings)`` in metres, ``crossings`` the
+    sorted crossings of the block's run along each axis (``geometry_engine3d._grid_runs``)."""
+    from . import geometry_engine3d as E
+    coords = [[E._metres(v) for v in line] for line in (*E._grid_lines(cx), cx.levels)]
+    found: dict = {}
+    for a, ib, ic, _area, pos, m, e, line, cross in E._grid_runs(cx):
+        b, c = [d for d in range(3) if d != a]
+        for q in range(m, e):
+            idx = [0, 0, 0]
+            idx[a], idx[b], idx[c] = q, ib, ic
+            entry = found.setdefault(tuple(idx), [line[q], [None, None, None]])
+            entry[1][a] = np.array([E._metres(x) for x in cross], dtype=np.float64)
+    out = []
+    for idx in sorted(found):
+        region, crossings = found[idx]
+        out.append(([coords[d][idx[d]] for d in range(3)], [coords[d][idx[d] + 1] for d in range(3)],
+                    float(region_h[region]), crossings))
+    return out
+
+
+def _base_size(blocks: list, owner: np.ndarray, points: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """s0 = min(h_r, 1.2 lfs) at points sorted by their block: lfs is the smallest over the axes of
+    the distance to the second-nearest crossing of the block's run along that axis."""
+    from .geometry_engine3d import LFS_SIZE_FACTOR
+    out = h[owner].copy()
+    starts = np.flatnonzero(np.diff(owner, prepend=-1))
+    ends = np.append(starts[1:], len(owner))
+    for a0, a1 in zip(starts, ends):
+        crossings = blocks[int(owner[a0])][3]
+        for axis in range(3):
+            cross = crossings[axis]
+            if cross is None or len(cross) < 2:
+                continue
+            gaps = np.abs(points[a0:a1, axis, None] - cross[None, :])
+            second = np.partition(gaps, 1, axis=1)[:, 1]
+            out[a0:a1] = np.minimum(out[a0:a1], LFS_SIZE_FACTOR * second)
+    return out
