@@ -106,3 +106,22 @@ test('Symmetric ΔT: the colour range is [−m, +m] with m the largest |ΔT|, so
  assert.deepEqual(C.deltaRange({min:0,max:0}),[0,0]);
  for(const d of [{min:-1,max:5},{min:10,max:10},{min:0,max:0}])assert.deepEqual(M.deltaColor(0,...C.deltaRange(d)),MIDDLE,JSON.stringify(d));
 });
+
+test('A difference within rounding (|B − A| ≤ 1e-12 × max(|A|, |B|)) is shown as 0 in the row\'s unit; larger ones keep their sign',()=>{
+ // the measured pair: card 1, face 5 (z1) at 330 K, t_ox 10 µm (A) and 5 µm (B); both sources are 4 W
+ const A=3.9999999999999982,B=3.9999999999999973;
+ assert.equal(B-A,-8.881784197001252e-16,'the per-mesh sums differ by one ulp');
+ const by=(va,vb)=>Object.fromEntries(C.compareRows(rec(card1(),values(va)),rec(card1(),values(vb)),'um').map(r=>[r[0],r.slice(1)]));
+ const src=v=>({total_source:{value:v,unit:'W'}});
+ assert.deepEqual(by(src(A),src(B))['Total heat source'],['4 W','4 W','0 W']);
+ assert.equal(by(src(4),src(4*(1+1e-9)))['Total heat source'][2],'+4e-9 W','1e-9 relative is a change');
+ assert.equal(by(src(0),src(0))['Total heat source'][2],'0 W','both 0: an exact 0');
+ const tmax=v=>({temperature_max:{...values().temperature_max,value:v}});
+ assert.equal(by(tmax(300),tmax(300+1e-13))['Temperature, max (whole model)'][2],'0 K');
+ const rate=v=>({heat_rate_by_selection:{z0:{value:v,unit:'W'},z1:{value:1.0,unit:'W'}}});
+ assert.equal(by(rate(-4),rate(-4+8.9e-16))['Heat rate through z0'][2],'0 W');
+ // rows the rule does not touch: the residual keeps its digits (no B − A cell); counts are exact
+ const res=by({balance_residual:{value:1e-12,unit:'W'}},{balance_residual:{value:2e-12,unit:'W'}})['Energy balance residual'];
+ assert.equal(res[2],'');assert.notEqual(res[0],res[1]);
+ assert.equal(C.shownDelta(B,A),0);assert.equal(C.shownDelta(4.5,4),0.5);assert.equal(C.delta(B,A),B-A,'delta() is unchanged');
+});

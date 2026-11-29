@@ -14,6 +14,10 @@ const MINUS='−';
 const count=n=>Number(n).toLocaleString('en-US');
 /** B − A, computed directly. */
 export const delta=(b,a)=>b-a;
+/** The B − A a values row shows: 0 when the two differ by no more than rounding (|B − A| ≤ 1e-12 ×
+ * max(|A|, |B|); two runs' 4 W sources summed over different meshes differ by one ulp), else delta.
+ * Both 0: only an exact 0. Counts, residuals and heatRateNote use the difference as it is. */
+export function shownDelta(b,a){const d=delta(b,a);return Math.abs(d)<=1e-12*Math.max(Math.abs(a),Math.abs(b))?0:d;}
 /** A signed difference as shown: "+4.5 K", "−0.25 W", "0 K". */
 function signed(d,unit=''){
  const tail=unit?` ${unit}`:'';
@@ -45,7 +49,7 @@ export function compareRows(a,b,unit){
  for(const k of Object.keys(tb))if(!labels.includes(k))labels.splice(labels.indexOf('Total heat source'),0,k);
  const rows=labels.map(label=>{
   const na=number(va,label),nb=number(vb,label);
-  return [label,ta[label]??'—',tb[label]??'—',na&&nb?signed(delta(nb[0],na[0]),nb[1]):''];
+  return [label,ta[label]??'—',tb[label]??'—',na&&nb?signed(shownDelta(nb[0],na[0]),nb[1]):''];
  });
  const size=r=>r.document?.mesh?.element_size===undefined?'—':shownText(r.document.mesh.element_size);
  rows.push(['Mesh nodes',count(va.mesh.nodes),count(vb.mesh.nodes),signed(delta(vb.mesh.nodes,va.mesh.nodes))]);
