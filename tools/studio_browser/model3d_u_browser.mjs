@@ -12,8 +12,8 @@
 //      engine's sentence under Details; typing S (the server's suggestion, read at test time)
 //      enables Mesh: 100%.
 //  U2  card 1, stack.top.top from the faces list, Use for → Fixed temperature, Apply: the tree selects
-//      heat:fixed:stack.top.top, its Temperature input has the focus, typing 310 + Enter makes Messages
-//      read "Fixed temperature 310 K on stack.top.top." with no 300 K line left, and the name box
+//      heat:fixed:z1 (Y6b-2: the model's style), its Temperature input has the focus, typing 310 + Enter makes Messages
+//      read "Fixed temperature 310 K on z1." with no 300 K line left, and the name box
 //      beside the select has a label element as its accessible name: 4/4.
 //  U4  card 1, Run: right after Run 1 completes #m3-run-why reads "Run 1 is up to date with these
 //      inputs."; after an edit and Undo it reads "No need to run: Run 1 already has these results.": 2/2.
@@ -146,7 +146,7 @@ try {
       return {aria: i.getAttribute('aria-label'), labels: [...(i.labels || [])].map(l => l.textContent.trim())}; });
     await page.fill('#m3-use-temp', '300');            // V1: the temperature is typed in the Use row
     await page.click('#m3-use-go');
-    await page.waitForSelector('[data-m3-node="heat:fixed:stack.top.top"]', {timeout: 30000});
+    await page.waitForSelector('[data-m3-node="heat:fixed:z1"]', {timeout: 30000});     // Y6b-2: the fill is the model's style, z1
     await page.waitForTimeout(300);
     const state = await page.evaluate(() => ({selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node,
       focus: document.activeElement?.dataset?.m3Heat + ':' + document.activeElement?.dataset?.m3Key}));
@@ -155,9 +155,9 @@ try {
     await page.waitForTimeout(300);
     const messages = await page.evaluate(() => document.getElementById('mp-messages').textContent);
     const rows = [
-      state.selected === 'heat:fixed:stack.top.top',
-      state.focus === 'fixed:stack.top.top',
-      messages.includes('Fixed temperature 310 K on stack.top.top.') && !messages.includes('300 K on stack.top.top'),
+      state.selected === 'heat:fixed:z1',
+      state.focus === 'fixed:z1',
+      messages.includes('Fixed temperature 310 K on z1.') && !messages.includes('300 K on z1'),
       label.aria === null && label.labels.length === 1 && label.labels[0].length > 0,
     ];
     record('U2', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, state, label, messages: messages.slice(0, 300)});
