@@ -427,7 +427,7 @@ def _decimal(doc, path):
 
 def _study(doc, name, p, path):
     st = doc.si["study"]
-    if st["type"] not in ("single", "sweep"):
+    if st.get("type") not in ("single", "sweep"):           # a study without a type is not one of them either
         _refuse('study.type: em.modes2d takes "single" or "sweep"', "study.type")
     tracking = (doc.data.get("study") or {}).get("tracking")
     if st["type"] != "sweep":
