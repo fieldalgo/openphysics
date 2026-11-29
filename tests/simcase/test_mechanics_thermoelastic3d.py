@@ -785,3 +785,57 @@ def test_the_extrude_route_reports_a_thin_layer_as_thermal_steady3d_does():
     assert codes == ["I-DEFAULT-BOUNDARY", "I-THIN-LAYER"]
     thin = [(d.code, d.path, d.message) for d in mine if d.code == "I-THIN-LAYER"]
     assert thin == [(d.code, d.path, d.message) for d in heat if d.code == "I-THIN-LAYER"] and thin
+
+
+# ----------------------------------------------------------------------------- heat conditions that overlap
+
+def _heat_case(case):
+    data = card1()
+    p = data["physics"]["stress"]
+    if case == "convection on the fixed face":
+        p["convection"] = {"z0": p["convection"]["z1"]}
+    elif case == "flux on the fixed face":
+        p.pop("convection")
+        p["inward_heat_flux"] = {"z0": "1 W/m^2"}
+    elif case == "flux on a face fixed by another name":
+        p.pop("convection")
+        p["prescribed_temperature"] = {"domain.z1": "300 K"}
+        p["inward_heat_flux"] = {"z1": "1 W/m^2"}
+    elif case == "two names on one face":
+        p.pop("convection")
+        p["inward_heat_flux"] = {"z1": "1 W/m^2", "domain.z1": "1 W/m^2"}
+    else:                                            # a void bottom layer on the extrude route: z0 holds no face
+        data = _one_material("extrude")
+        data["geometry"]["components"]["c"]["features"][0]["layers"] = [
+            {"name": "gap", "thickness": 0.5, "material": None}, {"name": "a", "thickness": 1.5, "material": "steel"}]
+        data["physics"]["s"]["prescribed_temperature"] = {"top": "350 K"}
+        data["physics"]["s"]["convection"] = {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)",
+                                                    "ambient_temperature": "300 K"}}
+        data["physics"]["s"]["supports"] = {"left": "fixed"}
+    return data
+
+
+HEAT_REFUSALS = {
+    "convection on the fixed face": ("E-CONTRACT", "physics.stress.convection.z0",
+                                     "physics.stress.convection.z0: z0 has a fixed temperature; a convection cannot act "
+                                     "on a fully prescribed-temperature face"),
+    "flux on the fixed face": ("E-CONTRACT", "physics.stress.inward_heat_flux.z0",
+                               "physics.stress.inward_heat_flux.z0: z0 has a fixed temperature; a heat flux cannot act "
+                               "on a fully prescribed-temperature face"),
+    "flux on a face fixed by another name": ("E-CONTRACT", "physics.stress.inward_heat_flux.z1",
+                                             "physics.stress.inward_heat_flux.z1: z1 names faces that domain.z1 holds at a "
+                                             "fixed temperature; a heat flux cannot act on a fully prescribed-temperature face"),
+    "two names on one face": ("E-CONTRACT", "physics.stress.inward_heat_flux.domain.z1",
+                              "z1 and domain.z1 share faces; give each outer face one heat flux or convection key."),
+    "a name with no face": ("E-SELECTION-UNKNOWN", "physics.s.convection.z0",
+                            "physics.s.convection.z0: selects no mesh face"),
+}
+
+
+@pytest.mark.parametrize("case", list(HEAT_REFUSALS))
+def test_heat_conditions_that_overlap_or_select_nothing_are_refused_coded_before_any_solve(case, no_solve):
+    code, path, words = _refusal(lambda: run(Document.from_dict(_heat_case(case)), verbose=False))
+    print(f"heat {case}: {code} {path} {words}")
+    want = HEAT_REFUSALS[case]
+    assert (code, path) == want[:2]
+    assert words.endswith(want[2])
