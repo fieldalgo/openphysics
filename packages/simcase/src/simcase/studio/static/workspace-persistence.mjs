@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {designSummary} from './workspace-shapes.mjs';
-import {downloadAgainName} from './workspace-files.mjs';
+import {downloadAgainName,keptFileName} from './workspace-files.mjs';
 
 // A session file name from the application and the local date-time, e.g.
 // optical-waveguide-session-2026-11-21-1305.json (.json, so Open accepts it).
@@ -10,12 +10,13 @@ export function sessionFileName(application,date=new Date()){
  const p=n=>String(n).padStart(2,'0');
  return `${application}-session-${date.getFullYear()}-${p(date.getMonth()+1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
 }
-// The last session file this notebook was saved to, as browser recovery keeps it:
+// The last session file this notebook was saved to, as browser recovery keeps it (a name
+// workspace-files.mjs keptFileName accepts, so a picked 설계.json keeps its recovery link):
 // {name, savedAt, current, projectName?}; current means the notebook still matched that file;
 // projectName, that the file is a project file (File › Save) of that project name.
 export function validateSavedFile(value){
  if(value==null)return null;
- if(typeof value!=='object'||typeof value.name!=='string'||!/^[A-Za-z0-9._ ()-]{1,200}\.json$/.test(value.name)||typeof value.savedAt!=='string'||!Number.isFinite(Date.parse(value.savedAt))||typeof value.current!=='boolean')return null;
+ if(typeof value!=='object'||typeof value.name!=='string'||!keptFileName(value.name)||typeof value.savedAt!=='string'||!Number.isFinite(Date.parse(value.savedAt))||typeof value.current!=='boolean')return null;
  // projectName (optional, round 16): the file is a project file of that name; a malformed one is ignored
  const project=typeof value.projectName==='string'&&/^[^\u0000-\u001f\u007f]{1,80}$/u.test(value.projectName)&&value.projectName.trim()===value.projectName?{projectName:value.projectName}:{};
  return {name:value.name,savedAt:value.savedAt,current:value.current,...project};

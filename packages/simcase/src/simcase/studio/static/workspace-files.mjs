@@ -57,9 +57,19 @@ export function pickerOptions(suggestedName, handle = null, description = null) 
 // name, and a picker handle with it, is dropped. how: 'picker' (handle kept), 'download', 'opened',
 // or 'recovered' (a browser restore whose record still matched the session file it names).
 
-/** The current file record, or null for a name the name dialog would not accept. */
+/** Whether a file name the browser gave (the save picker's file, File › Open's file, a name the
+ * name dialog produced) can be a current file: a .json name of at most 200 characters before the
+ * extension with no path separator, no control character and none of the characters Windows
+ * reserves in file names (< > : " | ? *), which no save picker or opened file gives there. Other
+ * letters and punctuation are kept: 설계.json, Prüfung.json, a+b.json, run#2.json. The ASCII rule belongs to the names Studio's own
+ * name dialog types (sanitizeFileName), not to a name the user picked. */
+export function keptFileName(name) {
+  return typeof name === 'string' && /^[^\u0000-\u001f\u007f/\\<>:"|?*]{1,200}\.json$/iu.test(name) && !/^\.\.?$/.test(name);
+}
+
+/** The current file record, or null for a name keptFileName refuses. */
 export function rememberFile({name, handle = null, how, scope}) {
-  if (typeof name !== 'string' || !/^[A-Za-z0-9._ ()-]{1,200}\.json$/i.test(name) || !['picker', 'download', 'opened', 'recovered'].includes(how)) return null;
+  if (!keptFileName(name) || !['picker', 'download', 'opened', 'recovered'].includes(how)) return null;
   return {name, handle: how === 'picker' ? handle : null, how, scope};
 }
 /** The current file of the model whose scope is given, or null when it belongs to another one. */
