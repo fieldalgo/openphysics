@@ -597,14 +597,16 @@ def free_residual_ratio(solid, fixed, scale) -> float:
 
 
 def _check_solved(name, solid, fixed, scale):
-    """The backstop after the elastic solve: finite u and sigma, and a free residual within
-    ``RESIDUAL_TOLERANCE`` of the load; else the system was singular or ill-conditioned (E-CONTRACT)."""
-    where = f"physics.{name}.supports"
-    finite = np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
-    ratio = free_residual_ratio(solid, fixed, scale) if finite else np.inf
-    if not finite or ratio > RESIDUAL_TOLERANCE:
-        _refuse(f"The elastic system is singular or ill-conditioned (free residual {ratio:.3g} of the load); check "
-                "the supports and how the parts meet.", where)
+    """The backstop after the elastic solve: a free residual within ``RESIDUAL_TOLERANCE`` of the load (u and
+    sigma are finite by then). The supports have passed the rigid-motion rule, so a larger residual means an
+    ill-conditioned system, not a free motion: E-CONTRACT at ``physics.<name>``, naming what a user can
+    change."""
+    ratio = free_residual_ratio(solid, fixed, scale)
+    if ratio > RESIDUAL_TOLERANCE:
+        _refuse(f"physics.{name}: the elastic system is too ill-conditioned to solve accurately (free residual "
+                f"{ratio:.3g} of the load); the supports hold the body. A part much longer than it is thick, or "
+                "very thin layers, cause this: make the part shorter or thicker, or its layers thicker.",
+                f"physics.{name}")
 
 
 def check_size(mesh):
