@@ -18,6 +18,8 @@ from typing import Callable
 import simcase
 from simcase import reader
 
+from . import joule3d_runs
+
 
 @dataclass(frozen=True)
 class RunKind:
@@ -26,6 +28,7 @@ class RunKind:
     mesher: Callable            #: ``mesher(document, component)``: the mesh the kind solves on
     solver: Callable            #: ``solver(Document, mesh, verbose=False)``: the kind's solve on that mesh
     child_solve: bool = False   #: solve in a spawn child that Cancel ends (``heat3d_transient``), not a thread
+    answers: object = None      #: a module with the kind's reading, values, fields and probe (J1: ``joule3d_runs``)
 
 
 #: the kinds the Studio 3D run takes
@@ -36,7 +39,7 @@ RUN_KINDS: dict[str, RunKind] = {
                                    simcase.build_thermal3d_mesh, simcase.solve_transient_thermal3d,
                                    child_solve=True),
     "joule.steady3d": RunKind("joule.steady3d", "joule-steady3d-run-v1",
-                              simcase.build_joule3d_mesh, simcase.solve_joule3d),
+                              simcase.build_joule3d_mesh, simcase.solve_joule3d, answers=joule3d_runs),
 }
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"
