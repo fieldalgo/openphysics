@@ -5,6 +5,10 @@
 // Pre-registered checks (accepted by the coordinator):
 //  F7  the Undo button of a Messages notice: on "Selection lid made from face 5." and on "Face 6 added to lid."
 //      a click raises no page error and brings the document back (its digest equals the one before the edit): 2/2.
+//  F1  card 1: face 5 → Use for → Fixed temperature 310, Add picked face 11 (Fixed temperature 2 on the generated
+//      selection fixed_temperature_2); its selection page shows "fixed_temperature_2 belongs to Fixed temperature 2; add or
+//      remove its faces there." with no Add picked face, Remove or Delete, and its Open button opens Fixed temperature 2;
+//      the document is unchanged by visiting it, and the run line reads as before: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -114,6 +118,28 @@ try {
     const two = {error: seen.pageErrors.length > errors1, back: JSON.stringify(await docNow(page)) === made};
     const rows = [!one.error && one.back, !two.error && two.back];
     record('F7', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, one, two, before: before.length, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F1')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed'); await page.fill('#m3-use-temp', '310'); await page.click('#m3-use-go');
+    await page.waitForSelector('#tree [data-m3-node="heat:fixed:z1"]', {timeout: 30000}); await checked(page);
+    await page.click('#m3-faces li[data-face="11"]'); await page.click('#m3-sel-add');
+    await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 11 added to Fixed temperature 2.'), null, {timeout: 30000}); await checked(page);
+    const before = JSON.stringify(await docNow(page));
+    const runLine = () => page.evaluate(() => document.getElementById('m3-study-why')?.textContent ?? document.getElementById('m3-run-why')?.textContent ?? '');
+    const line0 = await runLine();
+    await page.click('#tree [data-m3-node="selection:fixed_temperature_2"]'); await page.waitForTimeout(300);
+    const pageState = await page.evaluate(() => ({locked: document.getElementById('m3-sel-locked')?.textContent ?? null,
+      add: !!document.getElementById('m3-sel-add'), remove: document.querySelectorAll('[data-m3-sel-remove]').length, del: document.querySelectorAll('[data-m3-unselect]').length}));
+    await page.click('#m3-sel-owner'); await page.waitForTimeout(300);
+    const opened = await page.evaluate(() => document.querySelector('#tree [aria-current="true"], #tree .selected, #tree [aria-selected="true"]')?.dataset.m3Node ?? null);
+    const after = JSON.stringify(await docNow(page)), line1 = await runLine();
+    const rows = [pageState.locked === 'fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.' && !pageState.add && pageState.remove === 0 && pageState.del === 0,
+      opened === 'heat:fixed:fixed_temperature_2', after === before && line1 === line0];
+    record('F1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, pageState, opened, line0, line1, same: after === before, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
