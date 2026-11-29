@@ -450,7 +450,9 @@ temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고
 builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
-행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add picked
+face)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
+nothing was added. Add the face again.*, 또는 *… nothing was written.*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
   특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
   그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or

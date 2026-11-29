@@ -9,6 +9,9 @@
 //      selection fixed_temperature_2); its selection page shows "fixed_temperature_2 belongs to Fixed temperature 2; add or
 //      remove its faces there." with no Add picked face, Remove or Delete, and its Open button opens Fixed temperature 2;
 //      the document is unchanged by visiting it, and the run line reads as before: 3/3.
+//  F8  the check of an edit delayed 3 s, and another edit made meanwhile (Fixed temperature 1 at 305 K): Add picked face
+//      (face 6 on Fixed temperature 1) and Use for → Fixed temperature (face 5, 310 K) write nothing, keep the 305 K and say
+//      "The model changed while the check ran; nothing was added. Add the face again." / "…; nothing was written.": 2/2.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -140,6 +143,36 @@ try {
     const rows = [pageState.locked === 'fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.' && !pageState.add && pageState.remove === 0 && pageState.del === 0,
       opened === 'heat:fixed:fixed_temperature_2', after === before && line1 === line0];
     record('F1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, pageState, opened, line0, line1, same: after === before, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F8')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // the next check request is answered 3 s late; the ones after it at once
+    let hold = 0;
+    await page.route('**/api/model3d/check', async route => { if (hold > 0) { hold--; await new Promise(r => setTimeout(r, 3000)); } await route.continue(); });
+    // Fixed temperature 1's value, whatever its key is by then
+    const setFirst = async v => { await page.click('#tree [data-m3-node^="heat:fixed:"]'); const s = '[data-m3-heat="fixed"]';
+      await page.waitForSelector(s); await page.fill(s, v); await page.press(s, 'Enter'); };
+    const edit305 = () => setFirst('305');
+    const say = t => page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), t, {timeout: 30000}).then(() => true, () => false);
+    // (a) Add picked face waits for its check; meanwhile Fixed temperature 1 goes to 305 K
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
+    await page.click('#m3-faces li[data-face="6"]'); hold = 1; await page.click('#m3-sel-add'); await page.waitForTimeout(300);
+    await edit305();
+    const saidA = await say('The model changed while the check ran; nothing was added. Add the face again.'); await page.waitForTimeout(3500); await checked(page);
+    const a = await docNow(page);
+    // (b) Use for → Fixed temperature waits for its check; meanwhile Fixed temperature 1 goes to 300 K again (the edit)
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed'); await page.fill('#m3-use-temp', '310');
+    hold = 1; await page.click('#m3-use-go'); await page.waitForTimeout(300);
+    await setFirst('300');
+    const saidB = await say('The model changed while the check ran; nothing was written.'); await page.waitForTimeout(3500); await checked(page);
+    const b = await docNow(page);
+    const ptA = a.physics.heat.prescribed_temperature, ptB = b.physics.heat.prescribed_temperature, comp = d => d.geometry.components.stack3d;
+    const rows = [saidA && JSON.stringify(ptA) === JSON.stringify({z0: '305 K'}) && !comp(a).selections,
+      saidB && JSON.stringify(ptB) === JSON.stringify({z0: '300 K'})];
+    record('F8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, saidA, ptA, selectionsA: comp(a).selections ?? null, saidB, ptB, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {

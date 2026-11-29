@@ -575,7 +575,10 @@ under the face). The name follows the Use for rule. A face already in a fixed te
 (*Face 5 is already in Fixed temperature 1.*), and so is a face already in the selection (*Face 5 is
 already in lid.*). An inner face is checked first and refused in the kind's words (*Fixed temperature
 needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
-feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). For a named selection
+feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). An edit that waits
+for the server's check (Use for → Fixed temperature, Add picked face) is written only if the model has not
+changed meanwhile; otherwise nothing is written (*The model changed while the check ran; nothing was
+added. Add the face again.*, or *… nothing was written.*). For a named selection
 (including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
 server check's (`/api/model3d/check`'s `selections[].entries`); the page resolves a name from the
 display faces itself only where the check gives no entry (a plain boundary key such as `z0`, or the
