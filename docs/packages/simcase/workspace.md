@@ -861,7 +861,10 @@ file of before the units batch keeps its refusal). Its refusals name the file: *
 is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, *Unknown key
 "results" in the model3d session.*, *The model3d session holds no document.*, *The model3d session holds
 a document that is not format 0.3.*, *The model3d session holds a document without a version 1
-geometry block.*, *The model3d session has an invalid view.*, *The model3d session has runs that are
+geometry block.*, *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does
+not run; it runs thermal.steady3d, thermal.transient3d and joule.steady3d documents.* (a document of a
+kind this Studio does not run, in any version, with or without runs; the kinds are the server's run
+table's), *The model3d session has an invalid view.*, *The model3d session has runs that are
 not a list.*, *The model3d session holds 11 runs; at most 10 are kept.*, *Run 1 of the model3d session
 is not a thermal-steady3d-run-v1 record.* A record is refused in that last way also when its
 `mesh.nodes` or `mesh.tetrahedra` is not a non-negative integer: the run page writes them, and only
