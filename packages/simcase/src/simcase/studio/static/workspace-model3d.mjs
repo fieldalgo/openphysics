@@ -524,8 +524,12 @@ export function blockReason({refused=null,drafts=0}={}){
 // ---- heat transfer (slice D): the thermal.steady3d block of the document ------------------------
 export const HEAT='thermal.steady3d';
 /** The document's thermal.steady3d block, or null. */
-export const heatOf=doc=>doc?.physics?.heat?.type===HEAT?doc.physics.heat:null;
-const shownQuantity=v=>String(v).replace(/W\/m\^3/g,'W/m³');
+// Q12: the document's one physics entry, whatever its key, as Run reads it (run_kinds.kind_of): the heat block
+// when it is of type thermal.steady3d, else null; heatKey is that entry's key, or 'heat' for a new one
+const onlyPhysics=doc=>{const p=doc?.physics,keys=p&&typeof p==='object'?Object.keys(p).filter(k=>p[k]&&typeof p[k]==='object'):[];return keys.length===1?keys[0]:null;};
+export const heatOf=doc=>{const k=onlyPhysics(doc);return k!==null&&doc.physics[k].type===HEAT?doc.physics[k]:null;};
+const heatKey=doc=>heatOf(doc)?onlyPhysics(doc):'heat';
+const shownQuantity=v=>String(v).replace(/\^3/g,'³');
 function heatRows(doc,check,refused){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
  const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false;
@@ -563,9 +567,10 @@ function withHeat(doc){
  if(!heatOf(out))out.physics.heat={type:HEAT};
  return out;
 }
+const heatIn=out=>out.physics[heatKey(out)];
 /** Set (or add) the fixed temperature on a boundary name: "300" or "300 K", 1 to 2000 K. */
 export function setFixedTemperature(doc,name,raw){
- const value=quantity(raw,T_FIELD),out=withHeat(doc),h=out.physics.heat;
+ const value=quantity(raw,T_FIELD),out=withHeat(doc),h=heatIn(out);
  h.prescribed_temperature={...(h.prescribed_temperature||{}),[name]:value};return out;
 }
 // X1: two-significant-digit grid values strictly beyond a bound, three of them, moving away from it
@@ -663,7 +668,7 @@ export function removeFixedTemperature(doc,name){
 }
 /** Set (or add) a heat source on a meshed region: W/m^3, -1e15 to 1e15. */
 export function setHeatSource(doc,region,raw){
- const value=quantity(raw,Q_FIELD),out=withHeat(doc),h=out.physics.heat;
+ const value=quantity(raw,Q_FIELD),out=withHeat(doc),h=heatIn(out);
  const src=typeof h.heat_source_density==='object'&&h.heat_source_density!==null?h.heat_source_density:{};
  h.heat_source_density={...src,[region]:value};return out;
 }
@@ -746,21 +751,16 @@ const sci=v=>Math.abs(v)<1e-3&&v!==0?Number(v).toPrecision(3):String(sig(v));
 export const heatSourceRegions=doc=>Object.keys(doc?.physics?.heat?.heat_source_density||{});
 /**
  * Q12: the Study step's one line of the active conditions and sources: "Conditions: z0 at 300 K; heat source
- * 1e12 W/m³ in Si (top) (4 W); every other outer face insulated." A source's power is its density times the
- * volume of the regions it names (by material or name), from the check's exact region volumes, to 3 significant
- * digits; without those volumes it is left out.
+ * 1e12 W/m³ in Si (top); every other outer face insulated." Each source is its density and its key as the
+ * document writes them. The line states no power: which regions a key takes and their meshed volume are the
+ * server's, and the power is the run's Total heat source (total_source), computed on the mesh. check is unused
+ * and kept for the caller.
  */
 export function studyConditionsText(doc,check){
  const h=heatOf(doc);if(!h)return 'Conditions: none yet; add a fixed temperature under Heat transfer (3D).';
- const unit=component(doc)?.length_unit,m3=UNITS[unit]**3,regions=check?.regions||null;
  const parts=Object.entries(h.prescribed_temperature||{}).map(([name,v])=>`${name} at ${shownQuantity(v)}`);
  const src=h.heat_source_density,list=src===undefined?[]:typeof src==='object'&&src!==null?Object.entries(src):[[null,src]];
- for(const [region,v] of list){
-  const q=QNUM.exec(String(v).trim()),density=q?Number(q[1]):NaN;
-  const hit=regions?regions.filter(r=>!r.void&&(region===null||r.material===region||r.name===region)):[];
-  const watts=regions&&hit.length&&Number.isFinite(density)?density*hit.reduce((t,r)=>t+r.volume,0)*m3:null;
-  parts.push(`heat source ${shownQuantity(v)} in ${region===null?'every region':region}${watts===null?'':` (${String(Number(watts.toPrecision(3)))} W)`}`);
- }
+ for(const [region,v] of list)parts.push(`heat source ${shownQuantity(v)} in ${region===null?'every region':region}`);
  parts.push('every other outer face insulated');
  return `Conditions: ${parts.join('; ')}.`;
 }
