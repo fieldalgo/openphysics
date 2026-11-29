@@ -194,7 +194,7 @@ sources and convection".
 
 | 확인 | 경우 | 기준 | 측정 |
 |---|---|---|---|
-| TS1 | 위 문서(Studio 3D 보기의 카드 1에 고체 역학을 더함, meshloom 경로 사면체 1132개)를 `simcase.run`으로 풀어, 열 풀이와 `solve_thermoelasticity_3d`를 직접 부른 결과와 비교. `mesh3d_from_arrays` 읽기 결과에서 `solve_thermoelastic3d`로도 비교 | u, σ, 반력의 SHA-256이 같음 | 같음 |
+| TS1 | 위 문서(3D 보기 카드 `model3d-via-stack.json` "Via in a layer stack, version 1 geometry"에 고체 역학을 더함, meshloom 경로 사면체 1132개)를 `simcase.run`으로 풀어, 열 풀이와 `solve_thermoelasticity_3d`를 직접 부른 결과와 비교. `mesh3d_from_arrays` 읽기 결과에서 `solve_thermoelastic3d`로도 비교 | u, σ, 반력의 SHA-256이 같음 | 같음 |
 | TS2 | 재료 하나, 균일 350 K, 300 K에서 응력 없음, x0·y0·z0의 roller(3-2-1). extrude, meshloom, builder 경로에서 u = αΔT(x − x₀)와 비교 | \|u − u_ref\| ≤ 1e-10 상대, \|σ\| ≤ 1e-6·EαΔT | 약 2e-15와 7e-15 |
 | TS3 | 열원 Q = 1000 W/m³를 직접 준 [전원 막대](../galerkin/electrothermomechanical_3d.md)(z 방향 막대, k = 2 W/(m K), z0 300 K, z1 h = 20 W/(m² K) 대류), ν = 0, 두 끝과 네 옆면의 roller. 50, 25, 12.5 mm에서 σ = E(ε − αθ I)(ε_zz = α(θ − θ 평균))와 끝 힘 ±Eα·θ 평균·A = ±7 kN에 비교 | 가장 고운 크기에서 σ ≤ 15 %, u ≤ 5 %, 끝 힘 ≤ 3 %, 감소 | σ 22.3, 12.0, 6.2 %; u 3.2, 0.88, 0.18 %; 힘 3.1, 0.77, 0.19 % |
 | TS4 | 이동이나 회전을 풀어 두는 지지 네 가지: z0의 roller; z0과 x0의 roller; 네 옆면의 roller; 두 끝의 roller. 그리고 `linear_expansion_coefficient` 없는 재료와 ν ∈ {0.5, −1, 0.7, −1.5} | 어느 풀이보다 먼저 말로 거절 | 4/4, 두 거절 모두 |
