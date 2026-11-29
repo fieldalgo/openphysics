@@ -28,7 +28,10 @@ The solver checks the undamped temperature change against
 against `relative_tolerance`. The relative change divides the absolute
 difference by the larger of the two positive conductivities. Use
 `relaxation_factor` in (0, 1] to damp updates. An invalid model state or
-exhausted `iteration_limit` raises an interval-specific error.
+exhausted `iteration_limit` raises an interval-specific error. When no
+conductivity is a `ConductivityModel`, conductivity does not depend on
+temperature: each interval takes its first DC solve and heat step, one pass
+(`iteration_count` 1), whatever `relaxation_factor` is.
 
 The result exposes `heat`, `electric`, and `iteration_count`. Thermal
 temperatures include the initial row. Electric results and counts have one

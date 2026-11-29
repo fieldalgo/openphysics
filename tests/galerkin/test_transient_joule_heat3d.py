@@ -90,3 +90,16 @@ def test_model_range_and_invalid_voltage_are_interval_errors():
 def test_invalid_iteration_controls(options):
     with pytest.raises(ValueError):
         run(model=2., **options)
+
+
+@pytest.mark.parametrize("model", [2., {"domain": 2.}])
+def test_a_temperature_independent_conductivity_takes_one_pass_per_interval(model):
+    """With no ConductivityModel the first electric solve is the converged one: one pass per interval, and
+    the relaxation factor cannot change the result."""
+    _, undamped = run(model=model)
+    _, damped = run(model=model, relaxation_factor=.5)
+    assert undamped.iteration_count.tolist() == damped.iteration_count.tolist() == [1, 1, 1]
+    np.testing.assert_array_equal(undamped.heat.temperature, damped.heat.temperature)
+    for a, b in zip(undamped.electric, damped.electric):
+        np.testing.assert_array_equal(a.electric_potential, b.electric_potential)
+        assert a.inward_current == b.inward_current
