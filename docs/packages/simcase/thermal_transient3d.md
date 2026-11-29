@@ -140,11 +140,50 @@ and tags, and the echoed inputs. Its own keys:
 | `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (a node fixed by two names counts under the first), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
-| `relative_conservation_residual` | interval | \|imbalance\| over the sum of the five terms' magnitudes |
+| `relative_conservation_residual` | interval | \|imbalance\| over the sum of the five terms' magnitudes; on an interval whose net totals are all exactly 0, \|imbalance\| over C·Θ/Δt (below) |
+| `conservation_scale` | — | J, C·Θ: the total heat capacity C = 1ᵀ M 1 times the run's temperature span Θ |
 | `insulated` | — | the sorted exterior names with no condition |
 
 Rates are sampled at the interval end, as galerkin samples them. The change in `stored_heat` over
 an interval is its duration times `heat_storage_rate`.
+
+**The relative residual on an interval with no flow.**
+- *No flow* means that the net generated, reaction, prescribed and convective totals are all exactly 0: a
+  source window that is off, and no fixed temperature or convection exchanging heat. The test is
+  exact equality, with no threshold.
+- Then the storage is the imbalance itself, and it is rounding. Dividing it by the interval's terms
+  would read 1. Instead the key divides it by C·Θ/Δt, where:
+  - C = 1ᵀ M 1 is the total heat capacity in J/K;
+  - Θ is the run's temperature span in K: max − min over every nodal temperature at every time, the
+    fixed temperatures and the convection ambients;
+  - Δt is the interval.
+- The key then measures the spurious temperature change in that step as a fraction of the run's span,
+  not against that interval's flows. It reads 0 when the imbalance or C·Θ is 0.
+- `conservation_scale` reports C·Θ.
+- Every interval with flow keeps |imbalance| over the sum of the five terms' magnitudes.
+- Measured: card 1 insulated, with the source on from 0.25 to 1 s, read 1 on its two later intervals
+  before this rule and reads 1.1e-12 and 9.4e-13 with it. A storage error of 1 % of the run's largest
+  generated rate on such an interval reads 6.7e-3.
+
+**What the key does not measure.** The key divides the imbalance by the magnitudes of the interval's
+net totals (generated, reaction, prescribed, convective, storage), not by the heat that crosses each
+boundary. So on a correct solve it reads about 1 whenever those totals cancel, or have decayed to
+rounding. Measured on card 1:
+- a body settling at an ambient that is not its initial temperature (convection on `z1`, 300 K → 400 K,
+  no source): largest key 1.000, on 25 intervals above 1e-9, with |imbalance| at most 2.5e-14 W;
+- a wall between two convection ambients (300 K on `z0`, 400 K on `z1`) at steady state, with
+  1.917e-2 W passing through: key 1.000 on 28 of 60 intervals, while |imbalance| over the gross
+  boundary flow is 2.962e-13;
+- a flux of +1e3 W/m² on `z1` and −1e3 W/m² on `z0`: key 0.991 on 6 of 6 intervals.
+
+The no-flow branch tests the net totals. On the extrude stack the same ± flux is classed as an
+interval with no flow, because its totals cancel exactly, even though 0.1 W passes through the
+body. In these cases the key is not a pass/fail measure of the solve. The solve's own check is
+galerkin's free residual, which every interval must pass. Read `heat_rate_imbalance` (W) against
+the boundary rates in `outward_heat_rate_by_boundary`. A benign case also exists: card 1 with a
+1 ms source and convection at h = 1e4 W/(m² K) to 300 K, by 20 s. There the convective rate fell
+to 2e-18 W and the imbalance to 6e-29 W, and the key stayed at most 1.6e-11, because the storage
+rate is formed from the temperature step and its rounding shrinks with it.
 
 `fields.npz` holds:
 
