@@ -424,7 +424,10 @@ regions and the selections, and the faces are listed under the view. Each select
 row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
 lit in the view.*) and **Delete**. Opening a selection row or a **Fixed temperature** row lights that
 row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the pick colour is not left
-on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it.
+on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it. A Mesh view
+of an earlier geometry (*Mesh of an earlier geometry; mesh again to update it*) and the Result view of a
+run of another geometry mark neither lit faces nor the pick, and a click there picks nothing: their
+faces are not the current model's.
 
 **Fields.** Each length takes a number in the component's unit, a quantity (`0.1 mm`), a parameter
 name or an expression (`100 - w / 2`). Beside it: the SI value of a number or quantity (*= 0.00009 m*),
