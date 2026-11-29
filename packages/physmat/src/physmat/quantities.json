@@ -3611,16 +3611,16 @@
    "places": ["result"],
    "description": {"en": "Relative residual of a conservation balance (output).", "ko": "보존 균형의 상대 잔차(출력)."}
   },
-  "conservation_scale": {
-   "dimension": {"M": 1, "L": 2, "T": -2},
-   "unit": "J",
-   "menu": ["J"],
+  "largest_gross_heat_rate": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
    "kind": "ordinary",
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
    "places": ["result"],
-   "description": {"en": "Energy scale a conservation residual is floored by: total heat capacity times the run's temperature span (output).", "ko": "보존 잔차의 바닥을 정하는 에너지 척도: 전체 열용량 곱하기 실행의 온도 폭(출력)."}
+   "description": {"en": "The run's largest gross heat rate: per interval, the sum over nodes of the magnitudes of storage, source, reaction and boundary heat rates; the maximum over intervals (output).", "ko": "실행의 가장 큰 총 열률: 구간마다 저장, 열원, 반력, 경계 열률의 크기를 절점마다 더한 합의, 구간들에 대한 최댓값(출력)."}
   },
   "transferred_power": {
    "dimension": {"M": 1, "L": 2, "T": -3},
