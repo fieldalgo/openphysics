@@ -1067,7 +1067,7 @@ def _check_small_pieces(cx: Complex3D, comp: Component) -> None:
 
     found = []                                  # (size^2, name)
     rc = cx._plan
-    V = [(int(x.a), int(y.a)) for x, y in rc.vertices]
+    V = _plan_vertices(rc)                      # exact rationals: an extrude derives non-integer vertices
     names_at = [set() for _ in V]
     for k in rc.curves:
         for v in (k.a, k.b):
