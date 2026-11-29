@@ -361,7 +361,7 @@ role word (`evaluation`, `unnormalized`, `mass_normalized`) is an output: its
 places are `api` and `result` only, so `evaluation_temperature` is never read from
 a document. A role word that changes the unit makes a base of its own
 (`unnormalized_electric_field` has no unit, `mass_normalized_electric_field` is in
-1/m^(3/2)), as `reference_conductivity` does. The registry has 259 entries and 386
+1/m^(3/2)), as `reference_conductivity` does. The registry has 288 entries and 421
 names (`physmat.units.names()`). For the heat, electric and mechanics APIs of
 `galerkin` and `galerkin-refsol`, the galerkin step added `reference_electric_potential`
 and `initial_time` (role words), `design_velocity` (m per unit of a shape motion's
