@@ -82,6 +82,44 @@ try {
     record('P1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, options, shown, body: body && {axis: body.axis, at: body.at}, tox});
     await ctx.close();
   }
+  // P2: in each 3D view (geometry #m3-canvas, mesh #m3-mesh-canvas, result #m3-result-canvas, Compare
+  // #m3-compare-canvas) a .m3-triad sits in the canvas's container with pointer-events none, and the point at its
+  // centre is the canvas; in the geometry view, after key 5 (+z) the x line ends right of centre and the y line
+  // above it, and after key 1 (+x) the x line is a dot (under 1 px): 4/4.
+  if (want('P2')) {
+    const {page, seen, ctx} = await open(browser);
+    const triad = id => page.evaluate(id => { const c = document.getElementById(id), t = c?.parentElement?.querySelector('.m3-triad');
+      if (!c || !t) return {present: false};
+      t.scrollIntoView({block: 'center'});
+      const b = t.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const line = a => { const l = t.querySelector(`line[data-axis="${a}"]`); return ['x1', 'y1', 'x2', 'y2'].map(k => Number(l.getAttribute(k))); };
+      const cb = c.getBoundingClientRect();
+      return {present: true, pointer: getComputedStyle(t).pointerEvents, hidden: t.getAttribute('aria-hidden'), throughToCanvas: hit === c, x: line('x'), y: line('y'),
+        hit: hit ? `${hit.tagName}#${hit.id}.${hit.className?.baseVal ?? hit.className}` : null, triadBox: [b.left, b.top, b.width, b.height].map(Math.round),
+        canvasBox: [cb.left, cb.top, cb.width, cb.height].map(Math.round), parent: `${t.parentElement.tagName}#${t.parentElement.id}.${t.parentElement.className}`}; }, id);
+    const ok = t => t.present && t.pointer === 'none' && t.hidden === 'true' && t.throughToCanvas && t.triadBox[2] === 56 && t.triadBox[3] === 56;
+    await card(page, 'layer-stack-3d');
+    await page.focus('#m3-canvas'); await page.keyboard.press('5'); await page.waitForTimeout(150);
+    const plusZ = await triad('m3-canvas');
+    await page.keyboard.press('1'); await page.waitForTimeout(150);
+    const plusX = await triad('m3-canvas');
+    const geometry = ok(plusZ) && plusZ.x[2] > plusZ.x[0] + 5 && Math.abs(plusZ.x[3] - plusZ.x[1]) < 1 && plusZ.y[3] < plusZ.y[1] - 5
+      && plusX.present && Math.hypot(plusX.x[2] - plusX.x[0], plusX.x[3] - plusX.x[1]) < 1;
+    await page.click('#m3-mesh');
+    await page.waitForFunction(() => /Meshed Component 1/.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 120000});
+    await page.click('[data-m3-pane="mesh"]'); await page.waitForTimeout(300);
+    const meshT = await triad('m3-mesh-canvas');
+    await run(page, 1); await page.waitForTimeout(300);
+    const result = await triad('m3-result-canvas');
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.fill('[data-m3-heat="fixed"][data-m3-key="z0"]', '310');
+    await page.press('[data-m3-heat="fixed"][data-m3-key="z0"]', 'Enter'); await settled(page);
+    await run(page, 2);
+    await page.click('[data-page="Compare"]'); await page.waitForSelector('#m3-compare-canvas', {timeout: 30000}).catch(() => {}); await page.waitForTimeout(500);
+    const compare = await triad('m3-compare-canvas');
+    const rows = [geometry, ok(meshT), ok(result), ok(compare)];
+    record('P2', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, plusZ, plusX, mesh: meshT, result, compare, errors: seen.pageErrors});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
