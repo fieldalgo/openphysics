@@ -25,6 +25,7 @@ metres (``pm_to_m``), an annotated value its value. The authored tree is never c
 from __future__ import annotations
 
 import copy
+import sys
 import difflib
 import json
 from decimal import Decimal
@@ -766,6 +767,16 @@ class _Walker:
             self.error("E-KEY-MISSING", ["geometry", "depth"], "a planar geometry block gives its depth: a length "
                                                                "such as \"40 mm\", or null for per metre of depth")
 
+    def double(self, value, authored, path):
+        """The double of a bare ratio, or None with ``E-DOMAIN`` when it is finite and fits none."""
+        from .geometry_document import shown_number
+        try:
+            return float(value)
+        except OverflowError:
+            largest = f"{sys.float_info.max:.1e}".replace("e+", "e")
+            self.error("E-DOMAIN", path, f"{shown_number(authored)} is beyond the largest double (about {largest}).")
+            return None
+
     def version_1(self) -> None:
         from .geometry_document import GeometryError, _pick, parse, to_flat
         try:
@@ -794,10 +805,14 @@ class _Walker:
             where = display_path(path)
             if path[-1] == "range":
                 bounds = [units.convert(v, "length").value if isinstance(v, str) and units.is_quantity_text(v)
-                          else float(v) if _number(v) else v for v in _lookup(self.tree, path)]
+                          else self.double(v, v, path + [i]) if _number(v) else v
+                          for i, v in enumerate(_lookup(self.tree, path))]
                 _assign(self.r.si, path, bounds)
                 continue
-            si = float(Fraction(value) / 10 ** 12) if kind == "length" else float(value)
+            si = float(Fraction(value) / 10 ** 12) if kind == "length" else \
+                self.double(value, _lookup(self.tree, path), path)
+            if si is None:
+                continue
             self.r.exact[where] = Fraction(value) / 10 ** 12 if kind == "length" else Fraction(value)
             self.r.authored[where] = copy.deepcopy(_lookup(self.tree, path))
             self.r.inputs[where] = {"authored": self.r.authored[where], "value": si,

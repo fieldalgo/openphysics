@@ -46,6 +46,9 @@ Units, menus, codes and the exact conversion are those of
 | a leading UTF-8 byte order mark | accepted and dropped |
 | a duplicate key at any depth | `E-KEY-DUPLICATE` at the object's path |
 | a number literal longer than 1000 characters | `E-DOMAIN` at its path, before any arithmetic |
+| a Python number whose text would be longer than 1000 characters (`Document.from_dict`) | the same `E-DOMAIN`, by its length alone; an integer of more than 4300 digits is never written out |
+| a bare number, or a literal of an expression, with a decimal exponent beyond 1000 on a geometry parameter or shape number | `E-DOMAIN` at its path ("far outside the range of a double"), before any exact conversion, as for a quantity string |
+| a ratio parameter's value or range bound that is finite but fits no double | `E-DOMAIN` at its path ("beyond the largest double") |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
 `Document.from_dict` reads a Python object the same way: a float through its shortest

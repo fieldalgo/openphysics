@@ -220,11 +220,28 @@ def _clean(node, segments, found):
     if isinstance(node, list):
         return [_clean(v, segments + [i], found) for i, v in enumerate(node)]
     if isinstance(node, _Oversized):
-        found.append(Diagnostic("E-DOMAIN", display_path(segments),
-                                f"a number of {len(node.text)} characters is longer than the {MAX_NUMBER_CHARS} "
-                                "this reader takes"))
+        found.append(_too_long(display_path(segments), len(node.text)))
         return None
     return node
+
+
+def _too_long(where: str, characters: int) -> Diagnostic:
+    return Diagnostic("E-DOMAIN", where, f"a number of {characters} characters is longer than the "
+                                         f"{MAX_NUMBER_CHARS} this reader takes")
+
+
+def _integer_characters(n: int) -> int:
+    """The length of an integer's text, without writing it: Python refuses to show an integer of
+    more than 4300 digits, and a number that long is refused here by its length alone."""
+    size = abs(n)
+    if size < 10 ** MAX_NUMBER_CHARS:
+        return len(str(n))
+    digits = size.bit_length() * 30103 // 100000 + 1
+    while 10 ** digits <= size:
+        digits += 1
+    while 10 ** (digits - 1) > size:
+        digits -= 1
+    return digits + (n < 0)
 
 
 def loads(raw):
@@ -262,10 +279,18 @@ def _read(node, segments, found, active):
     if node is None or isinstance(node, (bool, str)):
         return node
     if isinstance(node, numbers.Integral):
-        return int(node)
+        node = int(node)
+        characters = _integer_characters(node)
+        if characters > MAX_NUMBER_CHARS:
+            found.append(_too_long(where, characters))
+            return None
+        return node
     if isinstance(node, Decimal):
         if not node.is_finite():
             found.append(Diagnostic("E-JSON", where, f"{node} is not JSON; a document holds finite numbers only"))
+            return None
+        if len(str(node)) > MAX_NUMBER_CHARS:
+            found.append(_too_long(where, len(str(node))))
             return None
         return node
     if isinstance(node, numbers.Real):

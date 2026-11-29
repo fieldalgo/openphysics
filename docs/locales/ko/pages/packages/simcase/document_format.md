@@ -44,6 +44,9 @@
 | 맨 앞의 UTF-8 바이트 순서 표시 | 받아들이고 버림 |
 | 어느 깊이에서든 중복 키 | 그 객체 경로의 `E-KEY-DUPLICATE` |
 | 1000자를 넘는 숫자 리터럴 | 어떤 계산보다 먼저 그 경로의 `E-DOMAIN` |
+| 텍스트로 쓰면 1000자를 넘는 Python 수(`Document.from_dict`) | 길이만으로 같은 `E-DOMAIN`. 4300자리를 넘는 정수도 글자로 쓰지 않습니다 |
+| 형상 매개변수나 형상 수에서 십진 지수가 1000을 넘는 단위 없는 수 또는 식 안의 리터럴 | 물리량 문자열과 마찬가지로, 정확한 변환보다 먼저 그 경로의 `E-DOMAIN`("far outside the range of a double") |
+| 유한하지만 배정밀도에 담기지 않는 비율 매개변수의 값이나 범위 경계 | 그 경로의 `E-DOMAIN`("beyond the largest double") |
 | `-0`, `-0.0` | 해석한 트리에서 +0.0 |
 
 `Document.from_dict`는 Python 객체를 같은 방식으로 읽습니다. float은 가장 짧은 `repr`로 읽고

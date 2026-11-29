@@ -178,16 +178,56 @@ def pm_per_length_unit(unit, path: str) -> tuple[str, Fraction]:
     return grid.unit, Fraction(grid.picometres)
 
 
+#: A decimal exponent beyond this is outside a double for every unit factor: ``physmat.units``
+#: refuses a quantity string on the same bound, from its digits and exponent alone. A bare number
+#: and a literal of an expression are refused on it here, before any exact conversion: the
+#: fraction of ``1e999999999`` has a billion digits.
+MAX_EXPONENT = 1000
+_DECIMAL_LITERAL = re.compile(r"(\d*)\.?(\d*)(?:[eE]([+-]?)(\d+))?")
+
+
+def shown_number(raw) -> str:
+    """A document number as a message shows it: a text quoted, a number as written, and a number
+    of more than 64 characters by its length (an integer of more than 4300 digits has no text)."""
+    if isinstance(raw, str):
+        return repr(raw) if len(raw) <= 64 else f"a text of {len(raw)} characters"
+    if isinstance(raw, int) and not isinstance(raw, bool) and abs(raw) >= 10 ** 64:
+        return f"an integer of {raw.bit_length()} bits"
+    text = str(raw)
+    return text if len(text) <= 64 else f"a number of {len(text)} characters"
+
+
+def _far_outside(shown: str, path: str) -> GeometryError:
+    return GeometryError(f"{path}: {shown} is far outside the range of a double; no value can be stored.",
+                         path=path, code="E-DOMAIN")
+
+
+def _literal(text: str, path: str) -> Fraction:
+    """The exact value of a decimal literal of an expression, bounded on its text first."""
+    whole, fraction, sign, exponent = _DECIMAL_LITERAL.fullmatch(text).groups()
+    digits = (whole + fraction).lstrip("0")
+    if not digits:
+        return Fraction(0)
+    exponent = (exponent or "0").lstrip("0") or "0"
+    if len(exponent) > 6 or abs(int((sign or "") + exponent) - len(fraction) + len(digits) - 1) > MAX_EXPONENT:
+        raise _far_outside(text, path)
+    return Fraction(text)
+
+
 def _number(value, path: str) -> Fraction:
     """A JSON number, read as the shortest decimal that round-trips its double (a ``Decimal``
     of the exact reader, exactly)."""
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise GeometryError(f"{path}: {value} is not finite", path=path, code="E-JSON")
-        return Fraction(value)
+        if value and abs(value.adjusted()) > MAX_EXPONENT:
+            raise _far_outside(shown_number(value), path)
+        return Fraction(value) if value else Fraction(0)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GeometryError(f"{path}: expected a number, got {value!r}", path=path, code="E-VALUE-FORM")
     if isinstance(value, int):
+        if abs(value) >= 10 ** (MAX_EXPONENT + 1):
+            raise _far_outside(shown_number(value), path)
         return Fraction(value)
     if value != value or value in (float("inf"), float("-inf")):
         raise GeometryError(f"{path}: {value!r} is not finite", path=path, code="E-JSON")
@@ -261,7 +301,7 @@ class _Evaluator:
                 lo, hi = (self.parameter_value(v, f"geometry.parameters.{name}.range[{i}]", kind)[0]
                           for i, v in enumerate(lo_hi))
                 if not lo <= value <= hi:
-                    shown = (lambda x: float(x) / 10 ** 12) if kind == "length" else float
+                    shown = (lambda x: float(x) / 10 ** 12) if kind == "length" else _approximate
                     unit = " m" if kind == "length" else ""
                     raise GeometryError(f"geometry.parameters.{name}: value {shown(value)}{unit} is outside its "
                                         f"range [{shown(lo)}, {shown(hi)}]{unit}",
@@ -366,7 +406,7 @@ class _Evaluator:
             raise GeometryError(f"{self._path}: expression {self._text!r} ends early")
         self._i += 1
         if kind == "num":
-            return Fraction(tok), _LITERAL
+            return _literal(tok, self._path), _LITERAL
         if kind == "name":
             saved = (self._toks, self._i, self._path, self._text)
             value = self.parameter(tok, self._path)
@@ -382,7 +422,15 @@ class _Evaluator:
 
 
 def _shown(raw) -> str:
-    return repr(raw) if isinstance(raw, str) else str(raw)
+    return shown_number(raw)
+
+
+def _approximate(value: Fraction):
+    """A ratio as a message shows it: its double, or words when no double holds it."""
+    try:
+        return float(value)
+    except OverflowError:
+        return "a value beyond the largest double"
 
 
 def _unit_in_expression(path: str, name: str) -> GeometryError:
