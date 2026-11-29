@@ -834,6 +834,10 @@ and, for heat, Run and Results, `tests/simcase/studio_model3d_heat.cjs`; the bro
 checks with `node tools/studio_browser/model3d_heat_browser.mjs http://127.0.0.1:8765 out-dir`;
 Compare's pure helpers (`workspace-model3d-compare.mjs`) by `tests/simcase/studio_model3d_compare.cjs`, and
 its browser checks with `node tools/studio_browser/model3d_compare_browser.mjs http://127.0.0.1:8765 out-dir`.
+The face helpers' tests (`tests/simcase/studio_model3d_y6b.cjs`) read the server's own check answers for
+card 1, card 2 and the lone layers document, recorded in `tests/simcase/studio_session_fixtures/model3d-check-*.json`
+by `python tests/simcase/model3d_check_answers.py`; `tests/simcase/test_studio_model3d_check_fixtures.py`
+asserts that each recorded answer still equals the server's.
 
 ## First optical study
 
