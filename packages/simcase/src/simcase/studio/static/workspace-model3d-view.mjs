@@ -85,6 +85,7 @@ export function createModel3dView(ctx){
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
   check=null;refused=null;lastGood=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
+  ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
  }
  // ---- the tree ----
  function rows(){return treeRows(doc,check,refused,WORDS,{runs:heat.records});}
@@ -873,6 +874,8 @@ export function createModel3dView(ctx){
   document:()=>doc,
   /** V2: the kept run records (for Replace's Undo). */
   records:()=>heat.records.slice(),
+  /** R2: the run shown in Results (its index), or null: browser recovery keeps its map first. */
+  shownRun:()=>Number.isInteger(heat.shown)?heat.shown:null,
   state:()=>({check,refused,selection,face,mesh:{job:mesh.job,status:mesh.status?.status||null,view:!!mesh.view,pane:mesh.pane},
    heat:{runs:heat.records.length,live:heat.live.slice(),running:heat.run?.id||null,status:heat.status?.status||null,shown:heat.shown,failure:heat.failure?.message||null}}),
  };

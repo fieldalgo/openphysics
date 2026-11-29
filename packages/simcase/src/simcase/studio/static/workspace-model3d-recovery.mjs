@@ -9,7 +9,9 @@
 // The record is version 1 with today's keys (version, savedAt, session, savedFile?, openedFile?,
 // openedCurrent?, project?, revision); 16 MiB per record. Over the limit the maps of some runs are
 // left out (F3's values-only form of thermal-steady3d-run-v1); this module holds the store, the
-// capture and the reader; the tab wiring, the Library offer and the autosave triggers come later.
+// capture and the reader. R2: the tab writes the record (model3dRecoveryWanted, model3dStamp,
+// model3dRecordExtra) through a second NotebookAutosave, says so in the footer (model3dFooter) and
+// restores it from Workspace tools (restoredModel3dText).
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
 import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
@@ -103,3 +105,31 @@ export function runLengthUnit(record){
  const comp=isObject(comps)?(name in comps?comps[name]:Object.values(comps)[0]):null;
  return typeof comp?.length_unit==='string'?comp.length_unit:'m';
 }
+
+// ---- R2: the tab's writes ----
+/** R2 (4.2): whether the tab keeps a 3D record: while the project holds a 3D model that has a run or a
+ * committed edit since it was opened (a card just opened, or a file opened without runs, writes
+ * nothing); never in a ?fresh=1 tab. */
+export const model3dRecoveryWanted=({inProject,runs,committedSinceOpen,fresh})=>!!inProject&&!fresh&&(runs>0||!!committedSinceOpen);
+/** R2 (4.2): the autosave stamp: the view's content stamp with the saved file, the opened file's match
+ * and the project, so a save, a rename or a file change writes the record again. */
+export const model3dStamp=(content,{savedFile=null,openedCurrent=null,project=null}={})=>JSON.stringify([content,savedFile,openedCurrent,project]);
+/** R2: the record's file fields from the project file ({name, how: 'saved'|'opened', savedAt?}) and
+ * whether the project still matches it. */
+export function model3dRecordExtra({file,current,project}){
+ const read=file&&(file.how==='opened'||file.how==='recovered');      // rememberFile's how: picker/download are saves
+ const saved=file&&!read?{name:file.name,savedAt:file.savedAt??null,current:!!current}:null;
+ const opened=read?file.name:null;
+ return {savedFile:saved,openedFile:opened,openedCurrent:opened?!!current:null,project:project??null};
+}
+const RECOVERY_WORDS=Object.freeze({kept:'kept for recovery in this browser',updating:'updating browser recovery',unavailable:'browser recovery unavailable'});
+/** R2 (4.7): the footer while the 3D model is shown: saved in the project file as before; unsaved, with
+ * what browser recovery holds (recovery: 'kept', 'updating', 'unavailable' or null, or the words). */
+export function model3dFooter({saved,recovery}){
+ if(saved)return '3D model saved in the project file';
+ const words=RECOVERY_WORDS[recovery]??(typeof recovery==='string'&&recovery?recovery:null);
+ return '3D model · not saved to a file'+(words?' · '+words:'');
+}
+const runsWords=n=>n?`${n} ${n===1?'run':'runs'}`:'no runs';
+/** R2 (4.6): Messages after a restore. */
+export const restoredModel3dText=(title,runs)=>`Restored ${title} (${runsWords(runs)}) from this browser, not recomputed.`;
