@@ -76,17 +76,17 @@ def compare(doc, coefficients, fixed_at):
     nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
     k, q = coefficients(mesh)
     where, temperature, reaction = skfem_p2_on(sk, nodes, tets, k, q, [(v, w) for _n, v, w in fixed_at])
-    order = match(p2.dof_points(mesh, ours.space), where)
+    order = match(ours.space.nodes, where)
     found = {"nodal and mid-edge temperature": relative_difference(ours.full_temperature, temperature[order])}
     lowest = min(value for _name, value, _where in fixed_at)
     rise = np.abs(temperature - lowest).max()
     over_rise = np.abs(ours.full_temperature - temperature[order]).max() / rise
     for (name, _value, predicate) in fixed_at:
-        points = p2.dof_points(mesh, ours.space)
+        points = ours.space.nodes
         mine = np.flatnonzero(predicate(points.T))
         theirs = reaction[order][mine].sum()
         found[f"reaction heat rate on {name}"] = abs(ours.full_reaction_heat_rate[mine].sum() - theirs) / abs(theirs)
-    print(f"{len(tets)} tetrahedra, {ours.space.size} dofs ({ours.unknowns} unknowns): "
+    print(f"{len(tets)} tetrahedra, {ours.space.num_nodes} dofs ({ours.unknowns} unknowns): "
           + ", ".join(f"{name} {value:.2e}" for name, value in found.items())
           + f"; reported: temperature difference over the largest rise ({rise:.6g} K) {over_rise:.2e}")
     for name, value in found.items():

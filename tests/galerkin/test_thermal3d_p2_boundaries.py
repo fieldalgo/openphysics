@@ -31,6 +31,7 @@ Pre-registered (2026-11-29, before the implementation):
 import numpy as np
 import pytest
 
+from galerkin import QuadraticMesh3D
 from galerkin import _thermal3d_p2 as p2
 from galerkin.thermal3d import solve_steady_heat_3d
 
@@ -47,7 +48,7 @@ def exact(z, h=H, ambient=AMBIENT, flux=FLUX, source=Q1_SOURCE, k=K1):
 
 
 def tag_sum(solution, mesh, tag, values, *, with_edges=True):
-    lifted = p2.lift_faces(solution.space, mesh.tagged_faces[tag])
+    lifted = solution.space.lift_faces(mesh.tagged_faces[tag])
     return float(values[np.unique(lifted if with_edges else lifted[:, :3])].sum())
 
 
@@ -56,18 +57,18 @@ def tag_sum(solution, mesh, tag, values, *, with_edges=True):
 
 def test_f1_face_mass_and_load_are_exact_for_quadratics():
     mesh = slab(distort="xyz")
-    space = p2.space(mesh)
+    space = QuadraticMesh3D(mesh)
     faces = mesh.tagged_faces["z1"]
-    lifted = p2.lift_faces(space, faces)
+    lifted = space.lift_faces(faces)
     points = mesh.nodes[faces]
     area = 0.5 * np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
-    mass = np.zeros((space.size, space.size))
-    load = np.zeros(space.size)
+    mass = np.zeros((space.num_nodes, space.num_nodes))
+    load = np.zeros(space.num_nodes)
     local = area[:, None, None] * p2.FACE_MASS
     for row, m, a in zip(lifted, local, area):
         mass[np.ix_(row, row)] += m
         load[row] += a * p2.FACE_LOAD
-    dofs = p2.dof_points(mesh, space)
+    dofs = space.nodes
 
     def on_top(coefficients):                    # the restriction to z = L, as a polynomial in x, y
         out = {}
@@ -100,10 +101,10 @@ def solve(mesh, **kwargs):
 def test_q2_flux_and_convection_reproduce_the_quadratic_slab(distort):
     mesh = slab(distort=distort)
     solution = solve(mesh, inward_heat_flux={"z1": FLUX}, convection={"z0": (H, AMBIENT)})
-    points = p2.dof_points(mesh, solution.space)
+    points = solution.space.nodes
     want = exact(points[:, 2])
     assert np.abs(solution.full_temperature - want).max() <= 1e-10 * want.max()
-    assert len(solution.prescribed_dofs) == 0 and solution.unknowns == solution.space.size
+    assert len(solution.prescribed_dofs) == 0 and solution.unknowns == solution.space.num_nodes
     leaving = (FLUX + Q1_SOURCE * L) * AREA
     assert abs(solution.full_outward_convective_heat_rate.sum() - leaving) <= 1e-10 * leaving
     assert abs(solution.full_outward_prescribed_heat_rate.sum() + FLUX * AREA) <= 1e-10 * leaving
@@ -117,7 +118,7 @@ def test_q2_with_a_prescribed_face_and_convection_on_another():
     mesh = slab(distort="xyz")
     top = float(exact(np.array(L)))
     solution = solve(mesh, prescribed_temperature=fixed_on(mesh, {"z1": top}), convection={"z0": (H, AMBIENT)})
-    want = exact(p2.dof_points(mesh, solution.space)[:, 2])
+    want = exact(solution.space.nodes[:, 2])
     assert np.abs(solution.full_temperature - want).max() <= 1e-10 * want.max()
     assert abs(solution.full_reaction_heat_rate.sum() - FLUX * AREA) <= 1e-10 * (FLUX + Q1_SOURCE * L) * AREA
     assert solution.relative_conservation_residual <= 1e-10
@@ -129,7 +130,7 @@ def test_q2_a_rise_of_microkelvins_above_the_ambient_keeps_its_digits():
     flux, source = 1e-6, 2e-6
     solution = solve(mesh, heat_source_density=source, inward_heat_flux={"z1": flux},
                      convection={"z0": (H, AMBIENT)})
-    points = p2.dof_points(mesh, solution.space)
+    points = solution.space.nodes
     want = exact(points[:, 2], flux=flux, source=source)
     rise = want - AMBIENT
     assert rise.max() < 1e-5
@@ -213,7 +214,7 @@ def test_p_a_fully_prescribed_face_of_a_live_tag_enters_the_ledger_only(monkeypa
         monkeypatch.setattr(p2, "natural_faces", listed(keep))
         return solve(mesh, prescribed_temperature=fixed, convection={"x0": (H, AMBIENT)})
     with_corner, without = run(np.ones(len(faces), dtype=bool)), run(~corner)
-    free = np.setdiff1d(np.arange(with_corner.space.size), with_corner.prescribed_dofs)
+    free = np.setdiff1d(np.arange(with_corner.space.num_nodes), with_corner.prescribed_dofs)
     assert np.array_equal(with_corner.prescribed_dofs, without.prescribed_dofs)
     scale = np.abs(with_corner.full_temperature).max()
     assert np.abs(with_corner.full_temperature[free] - without.full_temperature[free]).max() <= 1e-12 * scale
