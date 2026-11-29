@@ -1,0 +1,298 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Independent scikit-fem cross-checks for joule.steady3d (XJ) and thermal.transient3d (XT).
+
+Same discretization (pre-registered 2026-11-29, before measuring): scikit-fem
+assembles its own P1 stiffness, consistent mass, loads and facet terms on our mesh and solves with
+its own solver. Coefficients come from the document by an independent classification (card 1: the
+tetrahedron's centroid against the card's boxes and layers; card 2: the mesh region's feature in the
+document; the stack: the centroid's z). Dirichlet nodes and convection facets come from coordinates.
+The gate is the repo's same-discretization gate, 1e-9 relative (docs/reference-comparisons.md).
+
+Engine facts the comparison relies on, read from the code:
+- joule.steady3d solves P1 DC conduction, then steady heat with ``heat_source_density`` =
+  ``joule_power_density``, one value per tetrahedron. For P1, sigma |grad V|^2 is constant per
+  tetrahedron, so any quadrature of order >= 1 integrates it against P1 exactly.
+- thermal.transient3d (galerkin.transient_heat3d) is backward Euler with the CONSISTENT P1 capacity
+  matrix (``assemble_mass_3d``), not a lumped one: (M/dt + K) T_{n+1} = M/dt T_n + f_n. The source
+  window is evaluated once per interval at its midpoint, so it is on exactly for the intervals inside
+  [t_on, t_off]. scikit-fem's ``mass`` form is the consistent mass too.
+
+Cases:
+- XJ1: card 2 at 0.1 m (builder route) with CARD2_PHYSICS (1 V on z0, 0 V on z1, 300 K on z0,
+  convection h = 20 W/(m^2 K) at 300 K on z1), sigma 100 (via) and 1 S/m (slab).
+- XJ2: the three-layer extrude stack of test_joule_steady3d at h = 0.8 mm (1 V on z0, 0 V on z1,
+  300 K on z0, other faces insulated).
+  Gated: nodal V; per-tetrahedron joule_power_density; nodal T; each terminal's inward current
+  (relative to max |I|); the z0 reaction heat rate and the convective outward rate (relative to the
+  generated Joule power).
+- XT1: card 1 at 40 um with CARD_CAPACITY, 300 K on z0, 1e12 W/m^3 in Si (top) over [1e-4, 5e-4] s,
+  times (0, 1e-4, 2e-4, 5e-4, 1e-3) (TH1's card1-meshloom case).
+- XT2: TH2's insulated pulse on card 1: 4 c W/m^3 per region over [0.25, 1] s, times
+  (0, 0.25, 0.75, 1, 1.5, 2), every face insulated.
+  Gated: the whole temperature history (relative to max |T|); stored_heat at each time; per
+  interval the generated rate and (XT1) the z0 reaction rate, relative to max |generated|.
+  Reported only: the history difference relative to the largest rise max |T - 300 K|.
+"""
+import numpy as np
+import pytest
+
+from crosscheck import Stopwatch, emit, make_record, observable, relative_difference, require_tool
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+from simcase import Document, run  # noqa: E402
+import test_joule_steady3d as J  # noqa: E402
+import test_thermal_transient3d as TT  # noqa: E402
+
+GATE = 1e-9
+UM = 1e-6
+
+
+def _skfem():
+    sk = require_tool("scikit-fem")
+    from skfem.models.poisson import laplace, mass, unit_load
+    return sk, laplace, mass, unit_load
+
+
+def _assemble(sk, form, basis, coefficient):
+    """sum over the distinct values c of c * form on the tetrahedra holding c."""
+    out = None
+    for value in np.unique(coefficient):
+        part = value * form.assemble(basis.with_elements(np.flatnonzero(coefficient == value)))
+        out = part if out is None else out + part
+    return out
+
+
+def _load(sk, basis, density):
+    """int q v over the mesh with q constant per tetrahedron (exact for P1)."""
+    @sk.LinearForm
+    def form(v, w):
+        return w["q"] * v
+    q = np.repeat(np.asarray(density, dtype=float)[:, None], basis.X.shape[-1], axis=1)
+    return form.assemble(basis, q=q)
+
+
+def _solve_dirichlet(sk, matrix, rhs, fixed):
+    dofs = np.array(sorted(fixed))
+    x = np.zeros(matrix.shape[0])
+    x[dofs] = [fixed[d] for d in dofs]
+    return sk.solve(*sk.condense(matrix, rhs, x=x, D=dofs))
+
+
+def _mesh(sk, mesh):
+    nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
+    return nodes, tets, sk.MeshTet(np.ascontiguousarray(nodes.T), np.ascontiguousarray(tets.T), sort_t=False)
+
+
+def _centroids(nodes, tets):
+    return nodes[tets].mean(axis=1)
+
+
+# ----------------------------------------------------------------------------- XJ, joule.steady3d
+
+def _card2_coefficients(doc, mesh):
+    comp = doc["geometry"]["components"]["c"]
+    feature = {f["name"]: f["material"] for f in comp["features"]}
+    material = [feature.get(name, comp["background"]["material"]) for name in mesh.region_names]
+    value = lambda key: np.array([float(doc["materials"][m][key].split()[0]) for m in material])  # noqa: E731
+    regions = np.asarray(mesh.regions)
+    return value("electrical_conductivity")[regions], value("thermal_conductivity")[regions]
+
+
+def _stack_coefficients(doc, nodes, tets):
+    z = _centroids(nodes, tets)[:, 2] * 1e3                     # mm
+    bounds, names = np.cumsum([0.0] + J.THICKNESS_MM), list(J.SIGMA)   # layer i uses material names[i]
+    layer = np.searchsorted(bounds, z) - 1
+    material = [doc["materials"][names[i]] for i in layer]
+    return (np.array([float(m["electrical_conductivity"].split()[0]) for m in material]),
+            np.array([float(m["thermal_conductivity"].split()[0]) for m in material]))
+
+
+def _xj(case, doc, coefficients, top, convection=None):
+    sk, laplace, mass, unit_load = _skfem()
+    clock = Stopwatch()
+    with clock("openphysics"):
+        ours = run(Document.from_dict(doc), verbose=False)
+    nodes, tets, skmesh = _mesh(sk, ours.mesh)
+    sigma, kappa = coefficients(nodes, tets, ours.mesh)
+    bottom_nodes = np.flatnonzero(nodes[:, 2] == 0.0)
+    top_nodes = np.flatnonzero(nodes[:, 2] == top)
+    with clock("reference"):
+        basis = sk.Basis(skmesh, sk.ElementTetP1())
+        k_sigma = _assemble(sk, laplace, basis, sigma)
+        fixed_v = {**dict.fromkeys(bottom_nodes.tolist(), 1.0), **dict.fromkeys(top_nodes.tolist(), 0.0)}
+        potential = _solve_dirichlet(sk, k_sigma, np.zeros(len(nodes)), fixed_v)
+        current = k_sigma @ potential                            # current into the body at the fixed nodes
+        grad = basis.interpolate(potential).grad[:, :, 0]          # constant per tetrahedron for P1
+        joule = sigma * np.einsum("ie,ie->e", grad, grad)
+        k_heat = _assemble(sk, laplace, basis, kappa)
+        rhs = _load(sk, basis, joule)
+        convective_load = None
+        if convection is not None:
+            h, ambient = convection
+            facets = np.flatnonzero(np.all(skmesh.p[2, skmesh.facets] == top, axis=0))
+            fbasis = sk.FacetBasis(skmesh, sk.ElementTetP1(), facets=facets)
+            k_heat = k_heat + h * mass.assemble(fbasis)
+            convective_load = h * ambient * unit_load.assemble(fbasis)
+            rhs = rhs + convective_load
+        temperature = _solve_dirichlet(sk, k_heat, rhs, dict.fromkeys(bottom_nodes.tolist(), 300.0))
+        reaction = k_heat @ temperature - rhs
+    balance = ours.balance()
+    generated = float(np.sum(_load(sk, basis, joule)))
+    terminal = balance["inward_current"]
+    mine_current = {"z0": float(current[bottom_nodes].sum()), "z1": float(current[top_nodes].sum())}
+    imax = max(abs(v) for v in mine_current.values())
+    observables = [
+        observable("nodal electric potential", "V", "max abs diff / max abs",
+                   relative_difference(ours.electric_potential, potential), GATE),
+        observable("joule power density per tetrahedron", "W/m^3", "max abs diff / max abs",
+                   relative_difference(ours.joule_power_density, joule), GATE),
+        observable("nodal temperature", "K", "max abs diff / max abs",
+                   relative_difference(ours.temperature, temperature), GATE)]
+    for key in ("z0", "z1"):
+        observables.append(observable(f"inward current at {key}", "A", "abs diff / max |I|",
+                                      abs(terminal[key] - mine_current[key]) / imax, GATE))
+    observables.append(observable("reaction heat rate on z0", "W", "abs diff / generated power",
+                                  abs(balance["reaction_heat_rate_by_boundary"]["z0"]
+                                      - float(reaction[bottom_nodes].sum())) / generated, GATE))
+    if convection is not None:
+        mine_convective = float(convection[0] * (mass.assemble(fbasis) @ temperature).sum()
+                                - convective_load.sum())
+        observables.append(observable("outward convective heat rate on z1", "W", "abs diff / generated power",
+                                      abs(balance["outward_convective_heat_rate"] - mine_convective) / generated,
+                                      GATE))
+    for o in observables:
+        print(f"{case}: {o['name']}: {o['value']:.3e}")
+    emit(make_record(
+        case=case, physics="steady Joule heating, joule.steady3d", api="simcase.run (joule.steady3d)",
+        discretization=f"P1 tetrahedra, {ours.route} route; electric then heat",
+        tool="scikit-fem", tool_discretization="ElementTetP1 on the same mesh; per-tetrahedron sigma|grad V|^2 source",
+        matched=["mesh", "element (P1)", "per-tetrahedron sigma, k and Joule source", "Dirichlet nodes and values",
+                 "convection facets"],
+        not_matched=["coefficients classified independently of simcase's region mapping",
+                     "Dirichlet nodes and facets found by coordinate", "linear solver"],
+        observables=observables, analytical_acceptance="tests/simcase/test_joule_steady3d.py", stopwatch=clock))
+
+
+def test_xj1_card2_joule_against_skfem():
+    doc = J.card2()
+    assert doc["mesh"]["element_size"] == "0.1 m"
+
+    def coefficients(nodes, tets, mesh):
+        return _card2_coefficients(doc, mesh)
+    conv = doc["physics"]["joule"]["convection"]["z1"]
+    _xj("joule-steady3d-card2-0.1m", doc, coefficients, top=1.0,
+        convection=(float(conv["heat_transfer_coefficient"].split()[0]),
+                    float(conv["ambient_temperature"].split()[0])))
+
+
+def test_xj2_three_layer_stack_joule_against_skfem():
+    doc = J.layered(0.8)
+
+    def coefficients(nodes, tets, mesh):
+        return _stack_coefficients(doc, nodes, tets)
+    _xj("joule-steady3d-stack-0.8mm", doc, coefficients, top=2.5e-3)
+
+
+# ----------------------------------------------------------------------------- XT, thermal.transient3d
+
+K_CARD1 = {"Si": 130.0, "SiO2": 1.4, "Si (top)": 130.0, "Cu": 400.0}
+
+
+def _card1_regions(nodes, tets):
+    """'Si', 'SiO2', 'Si (top)' or 'Cu' per tetrahedron, from its centroid and the card's geometry."""
+    x, y, z = (_centroids(nodes, tets) / UM).T
+    out = np.where(z < 500, "Si", np.where(z < 510, "SiO2", "Si (top)")).astype(object)
+    via = (np.abs(x - 100) < 10) & (np.abs(y - 100) < 10) & (z > 500) & (z < 510)
+    out[via] = "Cu"
+    return out
+
+
+def _capacity(name):
+    return float(TT.CARD_CAPACITY[name].split()[0])
+
+
+def _xt(case, doc, source_of, window, fixed_bottom):
+    sk, laplace, mass, _unit_load = _skfem()
+    clock = Stopwatch()
+    with clock("openphysics"):
+        ours = run(Document.from_dict(doc), verbose=False)
+    nodes, tets, skmesh = _mesh(sk, ours.mesh)
+    materials = _card1_regions(nodes, tets)
+    kappa = np.array([K_CARD1[m] for m in materials])
+    capacity = np.array([_capacity(m) for m in materials])
+    q = np.array([source_of(m) for m in materials])
+    times = np.asarray(doc["study"]["time"]["values"], dtype=float)
+    bottom = np.flatnonzero(nodes[:, 2] == 0.0)
+    with clock("reference"):
+        basis = sk.Basis(skmesh, sk.ElementTetP1())
+        k = _assemble(sk, laplace, basis, kappa)
+        m = _assemble(sk, mass, basis, capacity)
+        f_on = _load(sk, basis, q)
+        history = [np.full(len(nodes), 300.0)]
+        generated, reactions = [], []
+        for t0, t1 in zip(times[:-1], times[1:]):
+            dt = t1 - t0
+            f = f_on if (window[0] <= t0 and t1 <= window[1]) else np.zeros(len(nodes))
+            a = m / dt + k
+            b = m @ history[-1] / dt + f
+            if fixed_bottom:
+                new = _solve_dirichlet(sk, a, b, dict.fromkeys(bottom.tolist(), 300.0))
+            else:
+                new = sk.solve(a, b)
+            residual = m @ (new - history[-1]) / dt + k @ new - f   # heat the constraint must supply
+            history.append(new)
+            generated.append(float(f.sum()))
+            reactions.append(float(residual[bottom].sum()) if fixed_bottom else 0.0)   # into the body
+        history = np.array(history)
+        stored = np.array([float((m @ h).sum()) for h in history])
+    ours_t = np.asarray(ours.temperature)
+    arrays = ours.arrays()
+    gmax = max(abs(g) for g in generated)
+    observables = [
+        observable("temperature history", "K", "max abs diff / max abs", relative_difference(ours_t, history), GATE),
+        observable("stored heat at each time", "J", "max abs diff / max abs",
+                   relative_difference(np.asarray(ours.stored_heat), stored), GATE),
+        observable("generated heat rate per interval", "W", "max abs diff / max generated",
+                   float(np.max(np.abs(arrays["generated_heat_rate"].sum(axis=1) - generated))) / gmax, GATE)]
+    if fixed_bottom:
+        observables.append(observable("z0 reaction heat rate per interval", "W", "max abs diff / max generated",
+                                      float(np.max(np.abs(arrays["reaction_heat_rate"].sum(axis=1) - reactions)))
+                                      / gmax, GATE))
+    rise = float(np.max(np.abs(history - 300.0)))
+    reported = float(np.max(np.abs(ours_t - history))) / rise
+    observables.append(observable("temperature history, relative to the largest rise", "K",
+                                  "max abs diff / max |T - 300 K|", reported))
+    for o in observables:
+        print(f"{case}: {o['name']}: {o['value']:.3e}")
+    emit(make_record(
+        case=case, physics="transient heat conduction, thermal.transient3d", api="simcase.run (thermal.transient3d)",
+        discretization=f"P1 tetrahedra, consistent capacity, backward Euler, {ours.route} route",
+        tool="scikit-fem", tool_discretization="ElementTetP1 consistent mass and stiffness, backward Euler in the test",
+        matched=["mesh", "element (P1)", "consistent capacity matrix", "backward Euler on the same times",
+                 "per-tetrahedron k, c and Q", "source window per interval", "Dirichlet nodes and values"],
+        not_matched=["coefficients classified independently of simcase's region mapping",
+                     "Dirichlet nodes found by coordinate", "linear solver"],
+        observables=observables, analytical_acceptance="tests/simcase/test_thermal_transient3d.py (TH2, TH3)",
+        stopwatch=clock))
+
+
+def test_xt1_card1_pulse_with_a_fixed_face_against_skfem():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"Si (top)": "1e12 W/m^3"},
+               "heat_source_window": ["0.0001 s", "0.0005 s"]}
+    doc = TT.card(physics=physics)
+    assert doc["mesh"]["element_size"] == "40 um"
+    _xt("thermal-transient3d-card1-fixed", doc, lambda m: 1e12 if m == "Si (top)" else 0.0, (1e-4, 5e-4), True)
+
+
+def test_xt2_card1_insulated_pulse_against_skfem():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "heat_source_density": {r: f"{4 * c!r} W/m^3" for r, c in
+                                       {"Si": 1.66e6, "SiO2": 1.75e6, "Si (top)": 1.66e6, "via": 3.45e6}.items()},
+               "heat_source_window": ["0.25 s", "1 s"]}
+    doc = TT.card(physics=physics, times=[0, 0.25, 0.75, 1, 1.5, 2])
+    _xt("thermal-transient3d-card1-insulated", doc, lambda m: 4 * _capacity(m), (0.25, 1.0), False)
