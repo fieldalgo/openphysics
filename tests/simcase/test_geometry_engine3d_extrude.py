@@ -711,13 +711,239 @@ def test_the_below_tolerance_check_measures_derived_vertices_exactly():
     assert BELOW_TOLERANCE in str(err.value)
 
 
-# ----------------------------------------------------------------------------- pinched cells: no new slivers
+# ----------------------------------------------------------------------------- pinched cells: the best triangulation
+#
+# Coordinator decision 2026-11-29 (pinched cell, after the result). A pinched cell is triangulated by the
+# triangulation, on its own vertices, whose smallest altitude (2 area / longest edge) is largest. The
+# first registered bound (no triangle thinner than the plan's smallest vertex-to-curve distance) FAILED
+# and cannot be met: even the optimum is thinner in G1-P 175 and fuzz 1, 24, 27, 53. Re-registered:
+# (c) the engine's optimum equals an independent DP below (no engine code), and a brute-force
+#     enumeration of all triangulations for cells of at most 10 vertices;
+# (d) every pinched-cell triangle is at least MESHER_RELATIVE_TOLERANCE of the diagonal thick, or the
+#     set ends in the below-tolerance refusal before the hand-off.
 
-def _pinched_cell_thinness(d):
-    """``(thinnest triangle of a pinched cell, smallest vertex-to-curve distance of the plan)``, both squared
-    and exact (pm^2); the first is None when no cell is pinched. A triangle's thickness is its smallest
-    altitude, 2 area / longest edge."""
+def _o(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _alt2(a, b, c):
+    """Squared smallest altitude of triangle abc (exact)."""
+    s = _o(a, b, c)
+    return Fraction(s * s) / max((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in ((a, b), (b, c), (c, a)))
+
+
+def _seg_meet(a, b, c, d):
+    """Closed segments ab and cd share a point other than one common end point."""
+    common = {a, b} & {c, d}
+    if len(common) == 2:
+        return True
+    if common:
+        o = common.pop()
+        p, q = (a if b == o else b), (c if d == o else d)
+        return _o(o, p, q) == 0 and (p[0] - o[0]) * (q[0] - o[0]) + (p[1] - o[1]) * (q[1] - o[1]) > 0
+
+    def on(p, q, r):
+        return _o(p, q, r) == 0 and min(p[0], q[0]) <= r[0] <= max(p[0], q[0]) and \
+            min(p[1], q[1]) <= r[1] <= max(p[1], q[1])
+    o1, o2, o3, o4 = _o(a, b, c), _o(a, b, d), _o(c, d, a), _o(c, d, b)
+    return (o1 * o2 < 0 and o3 * o4 < 0) or on(a, b, c) or on(a, b, d) or on(c, d, a) or on(c, d, b)
+
+
+def _inside(p, loops):
+    x, y = p
+    n_cross = 0
+    for lp in loops:
+        for i in range(len(lp)):
+            (x0, y0), (x1, y1) = lp[i], lp[(i + 1) % len(lp)]
+            if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * Fraction(x1 - x0) / (y1 - y0):
+                n_cross += 1
+    return n_cross % 2 == 1
+
+
+def _area2(lp):
+    return sum(lp[i][0] * lp[(i + 1) % len(lp)][1] - lp[(i + 1) % len(lp)][0] * lp[i][1] for i in range(len(lp)))
+
+
+def _cell_polygons(loops):
+    """The cell (outer counter-clockwise, holes clockwise) as weakly simple polygons: itself without a hole;
+    with one hole, one polygon per valid bridge (every triangulation holds some hole-to-outer edge)."""
+    loops = [[tuple(Fraction(c) for c in p) for p in lp] for lp in loops]
+    outer = loops[0] if _area2(loops[0]) > 0 else loops[0][::-1]
+    holes = [h if _area2(h) < 0 else h[::-1] for h in loops[1:]]
+    assert len(holes) <= 1, "these sets have pinched cells with at most one hole"
+    rings = [outer] + holes
+    edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in rings for i in range(len(lp))]
+    if not holes:
+        return [(outer, edges)], rings
+    out = []
+    for hi, m in enumerate(holes[0]):
+        for pi, q in enumerate(outer):
+            if m != q and not any(_seg_meet(m, q, a, b) for a, b in edges) and \
+                    _inside(((m[0] + q[0]) / 2, (m[1] + q[1]) / 2), rings):
+                h = holes[0]
+                out.append((outer[:pi + 1] + h[hi:] + h[:hi + 1] + outer[pi:pi + 1] + outer[pi + 1:],
+                            edges + [(m, q)]))
+    return out, rings
+
+
+def _chords(poly, edges, rings):
+    n = len(poly)
+    ok = set()
+    for i in range(n):
+        for j in range(i + 2, n):
+            if (i, j) == (0, n - 1):
+                continue
+            a, b = poly[i], poly[j]
+            if a != b and not any(_seg_meet(a, b, c, d) for c, d in edges) and \
+                    _inside(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rings):
+                ok.add((i, j))
+    return ok
+
+
+def independent_optimum(loops):
+    """The largest smallest squared altitude over all triangulations of the cell (DP, no engine code)."""
+    best = None
+    polys, rings = _cell_polygons(loops)
+    for poly, edges in polys:
+        n = len(poly)
+        ch = _chords(poly, edges, rings)
+        side = lambda i, j: j - i == 1 or (i, j) == (0, n - 1) or (i, j) in ch  # noqa: E731
+        f = {}
+        for span in range(2, n):
+            for i in range(n - span):
+                j = i + span
+                vals = [min([_alt2(poly[i], poly[k], poly[j])] + [f[s] for s in ((i, k), (k, j)) if s[1] - s[0] > 1])
+                        for k in range(i + 1, j)
+                        if _o(poly[i], poly[k], poly[j]) > 0 and side(i, k) and side(k, j)
+                        and all(s[1] - s[0] == 1 or s in f for s in ((i, k), (k, j)))]
+                if vals:
+                    f[(i, j)] = max(vals)
+        if (0, n - 1) in f and (best is None or f[(0, n - 1)] > best):
+            best = f[(0, n - 1)]
+    return best
+
+
+def brute_force_optimum(loops):
+    """The same optimum by enumerating every triangulation of the cell on its own points: every set of
+    counter-clockwise triangles on its distinct points, each inside the cell with no other point in or on
+    it, pairwise without overlap, that covers the cell exactly (each boundary side once, each inner edge
+    twice). The enumeration grows from the first uncovered side or open edge."""
+    rings = _cell_polygons(loops)[1]
+    pts = sorted({p for lp in rings for p in lp})
+    sides = {frozenset((lp[i], lp[(i + 1) % len(lp)])) for lp in rings for i in range(len(lp))}
+    edges = [tuple(e) for e in sides]
+    cell2 = sum(_area2(lp) for lp in rings)
+
+    def edge_ok(a, b):
+        return frozenset((a, b)) in sides or (not any(_seg_meet(a, b, c, d) for c, d in edges)
+                                               and _inside(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rings))
+
+    def strictly_in(p, t):
+        a, b, c = t
+        return _o(a, b, p) > 0 and _o(b, c, p) > 0 and _o(c, a, p) > 0
+
+    def in_or_on(p, t):
+        a, b, c = t
+        return _o(a, b, p) >= 0 and _o(b, c, p) >= 0 and _o(c, a, p) >= 0
+
+    cands = []
+    for a, b, c in __import__("itertools").combinations(pts, 3):
+        if _o(a, b, c) < 0:
+            b, c = c, b
+        t = (a, b, c)
+        if _o(*t) == 0 or not all(edge_ok(p, q) for p, q in ((a, b), (b, c), (c, a))):
+            continue
+        g = ((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3)
+        if not _inside(g, rings) or any(p not in t and in_or_on(p, t) for p in pts):
+            continue
+        cands.append(t)
+
+    def overlap(t, u):
+        if set(t) == set(u):
+            return True
+        for i in range(3):
+            for k in range(3):
+                a, b, c, d = t[i], t[(i + 1) % 3], u[k], u[(k + 1) % 3]
+                if _o(a, b, c) * _o(a, b, d) < 0 and _o(c, d, a) * _o(c, d, b) < 0:
+                    return True
+        gu = tuple(sum(p[i] for p in u) / Fraction(3) for i in range(2))
+        gt = tuple(sum(p[i] for p in t) / Fraction(3) for i in range(2))
+        return strictly_in(gu, t) or strictly_in(gt, u)
+
+    tri_edges = {t: [frozenset((t[i], t[(i + 1) % 3])) for i in range(3)] for t in cands}
+    best, count = None, 0
+
+    def grow(chosen, uses, area):
+        nonlocal best, count
+        need = [e for e in sides if uses.get(e, 0) == 0] + [e for e, n in uses.items() if n == 1 and e not in sides]
+        if not need:
+            assert area == cell2
+            count += 1
+            q = min(_alt2(*t) for t in chosen)
+            best = q if best is None else max(best, q)
+            return
+        e = min(need, key=lambda f: sorted(f))
+        for t in cands:
+            if e in tri_edges[t] and all(not overlap(t, u) for u in chosen) and \
+                    all(uses.get(f, 0) < (1 if f in sides else 2) for f in tri_edges[t]):
+                nu = dict(uses)
+                for f in tri_edges[t]:
+                    nu[f] = nu.get(f, 0) + 1
+                grow(chosen + [t], nu, area + _o(*t))
+
+    grow([], {}, 0)
+    assert count > 0
+    return best
+
+
+def _pinched(d):
+    """``[(cell loops, the engine's triangles)]`` for every pinched cell of the document's plan, and the
+    squared diagonal (pm^2)."""
     from simcase.geometry_engine3d import _cell_faces, _cell_loops, _evaluate, _pick, _plan_vertices, parse
+    cx = _evaluate(_pick(parse(d), None), through_meshloom=False)
+    rc = cx._plan
+    V = _plan_vertices(rc)
+    out = []
+    for ci in range(len(rc.cells)):
+        loops = _cell_loops(rc, V, ci)
+        pts = [p for lp in loops for p in lp]
+        if len(pts) != len(set(pts)):
+            out.append((loops, [t for (t,) in _cell_faces(rc, V, ci)]))
+    dom = cx.domain
+    return out, sum((dom[f"{a}max"] - dom[f"{a}min"]) ** 2 for a in "xyz")
+
+
+def _all_sets():
+    return [("g1p", s, g1p_doc(s)[0]) for s in range(200)] + [("fuzz", s, fuzz_case(s)) for s in FUZZ_SEEDS]
+
+
+def test_c_the_engine_s_pinched_cell_triangulation_is_the_optimum():
+    """(c): over G1-P 200 and fuzz 60, every pinched cell's triangles have the smallest altitude the
+    independent DP finds, exactly; for cells of at most 10 vertices, also the brute-force optimum."""
+    cells = brute = 0
+    ratios = []
+    for source, seed, d in _all_sets():
+        cases, _ = _pinched(d)
+        for loops, tris in cases:
+            cells += 1
+            engine = min(_alt2(*(tuple(Fraction(c) for c in p) for p in t)) for t in tris)
+            ind = independent_optimum(loops)
+            assert engine == ind, (source, seed, math.sqrt(engine), math.sqrt(ind))
+            if sum(len(lp) for lp in loops) <= 10:
+                brute += 1
+                assert brute_force_optimum(loops) == engine, (source, seed)
+        if cases:
+            _, plan = _pinched_cell_plan(d)
+            ratios.append((source, seed, math.sqrt(min(min(_alt2(*(tuple(Fraction(c) for c in p) for p in t))
+                                                            for t in tr) for _, tr in cases) / plan)))
+    print(f"(c) {cells} pinched cells, {brute} also by brute force; optimum / plan per set: "
+          + ", ".join(f"{s} {n} {r:.3f}" for s, n, r in ratios))
+    assert cells > 0 and brute > 0
+
+
+def _pinched_cell_plan(d):
+    """The plan's smallest vertex-to-curve distance, squared (pm^2), reported against the optimum."""
+    from simcase.geometry_engine3d import _evaluate, _pick, _plan_vertices, parse
     cx = _evaluate(_pick(parse(d), None), through_meshloom=False)
     rc = cx._plan
     V = _plan_vertices(rc)
@@ -731,35 +957,29 @@ def _pinched_cell_thinness(d):
             t = min(max(Fraction((px - ax) * dx + (py - ay) * dy, 1) / (dx * dx + dy * dy), Fraction(0)), Fraction(1))
             d2 = (ax + t * dx - px) ** 2 + (ay + t * dy - py) ** 2
             plan = d2 if plan is None else min(plan, d2)
-    thinnest = None
-    for ci in range(len(rc.cells)):
-        pts = [p for lp in _cell_loops(rc, V, ci) for p in lp]
-        if len(pts) == len(set(pts)):
-            continue
-        for (tri,) in _cell_faces(rc, V, ci):
-            a, b, c = (tuple(Fraction(x) for x in p) for p in tri)
-            area2 = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
-            longest = max((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in ((a, b), (b, c), (c, a)))
-            h2 = area2 * area2 / longest
-            thinnest = h2 if thinnest is None else min(thinnest, h2)
-    return thinnest, plan
+    return None, plan
 
 
-@pytest.mark.parametrize("source", ["g1p", "fuzz"])
-def test_pinched_cell_triangles_are_no_thinner_than_the_plan(source):
-    """Pre-registered (coordinator decision B): over all 200 G1-P sets and the 60 fuzz sets, no triangle of
-    a pinched cell is thinner than the plan's own smallest vertex-to-curve distance."""
-    cases = [g1p_doc(s)[0] for s in range(200)] if source == "g1p" else [fuzz_case(s) for s in FUZZ_SEEDS]
-    bad, pinched = [], 0
-    for seed, d in enumerate(cases):
-        thinnest, plan = _pinched_cell_thinness(d)
-        if thinnest is None:
+def test_d_pinched_cell_triangles_are_above_the_tolerance_or_the_set_is_refused():
+    """(d): every pinched-cell triangle altitude is at least MESHER_RELATIVE_TOLERANCE of the diagonal; a
+    set whose optimum is below that ends in the below-tolerance refusal before the hand-off."""
+    from simcase.geometry_document import MESHER_RELATIVE_TOLERANCE
+    from simcase.geometry_engine3d import _prepare
+    below = []
+    for source, seed, d in _all_sets():
+        cases, diag2 = _pinched(d)
+        if not cases:
             continue
-        pinched += 1
-        if thinnest < plan:
-            bad.append((seed, math.sqrt(thinnest), math.sqrt(plan)))
-    print(f"{source}: {pinched} sets with a pinched cell; thinner than the plan: {bad}")
-    assert not bad, bad
+        floor2 = Fraction(MESHER_RELATIVE_TOLERANCE) ** 2 * diag2
+        thinnest = min(_alt2(*(tuple(Fraction(c) for c in p) for p in t)) for _, tris in cases for t in tris)
+        if thinnest >= floor2:
+            continue
+        below.append((source, seed))
+        with pytest.raises(GeometryError) as err:
+            _prepare(d)
+        assert err.value.code == "E-CONTRACT" and BELOW_TOLERANCE in str(err.value), (source, seed, str(err.value))
+    print(f"(d) sets whose pinched-cell optimum is below the tolerance (refused before the hand-off): "
+          f"{len(below)} {below}")
 
 
 def test_fuzz_seed11_meshes():
