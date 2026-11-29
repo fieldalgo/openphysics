@@ -105,7 +105,7 @@ export function createModel3dView(ctx){
   const head=all.find(r=>r.key==='component'),name='Component 1';
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">3D model</span></div>${treeOpen()}`+
    `<section class="tree-group" role="none">${groupHeading(name,!treeView.collapsed.has(name),head.label)}${all.filter(r=>r.key!=='component').map(item).join('')}</section></div>`+
-   `<div class="capability-card"><span class="capability-dot" aria-hidden="true"></span><strong>3D steady heat (experimental)</strong><p>Boxes and slab layers, and cylinders and spheres in meshloom's builder shapes, checked by the server, meshed and solved in a separate process.</p></div>`;
+   `<div class="capability-card"><span class="capability-dot" aria-hidden="true"></span><strong>3D steady heat (experimental)</strong><p>Boxes, slab layers, extrudes, cylinders and spheres, checked by the server, meshed and solved in a separate process.</p></div>`;
  }
  function choose(key){
   selection=key;ctx.ui.page='Model';
@@ -798,7 +798,7 @@ export function createModel3dView(ctx){
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display=page==='Model'?'flex':'none';
   $('breadcrumb').textContent='Model / '+(rows().find(r=>r.key===selection)?.label||'Geometry 1');
-  document.querySelector('.workspace > .note').textContent='A 3D model of boxes, slab layers, cylinders and spheres: Mesh 1 meshes it, Run solves steady heat.';
+  document.querySelector('.workspace > .note').textContent='A 3D model of boxes, slab layers, extrudes, cylinders and spheres: Mesh 1 meshes it, Run solves steady heat.';
   $('solver-log').hidden=true;$('workflow').hidden=true;
   for(const id of ['run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
   // V11: the ribbon's Compute has Run for the 3D model (it runs, or Messages gives the header's reason)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The 3D model in the workspace (slice B of the Studio 3D view; docs/packages/simcase/workspace.md,
 // "3D models"): pure helpers, no DOM and no network, so Node tests them. The model is a format 0.3
-// document with one 3d component of boxes and slab layers; every edit returns a new document, which
+// document with one 3d component of boxes, slab layers, extrudes, cylinders and spheres; every edit returns a new document, which
 // the page sends to /api/model3d/check, so the server's exact complex decides coverage and refusals.
 // The ranges here are Studio's own guards against unusable sizes (design 5.2), not contract rules: a
 // document opened from a file with other values is read as written.
