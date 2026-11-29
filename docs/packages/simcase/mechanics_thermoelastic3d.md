@@ -134,12 +134,25 @@ share those nodes' displacement but can turn about the edge or the point, so the
 counted together: six per part, tied at every shared node, held when the rank is six times the
 number of parts. Supports that leave a motion free are refused with `E-CONTRACT` at
 `physics.<name>.supports`:
-- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces, normal
+  to x, y and z."
 - "Supports leave c free to move or turn: parts of it meet only along an edge or at a point; join
   them by a face, or support each part." when parts meet only along an edge or at a point.
 
-The name is the component's. One fixed face, or rollers on three faces normal to x, y and z,
-hold a box. The check takes about 0.2 s on 130,000 tetrahedra.
+The name is the component's. When the mesh holds several separate bodies (no shared node joins
+them), the loose one is named by its regions, or on the extrude route by its layers: "Supports
+leave membrane, a separate body of c, free to move or turn; fix one of its faces, or add rollers on
+three of its faces, normal to x, y and z." One fixed face, or rollers on three faces normal to x,
+y and z, hold a box. The check takes about 0.2 s on 130,000 tetrahedra.
+
+**Temperature of each body.** After the rigid-motion rule and before any solve, every separate
+body must have its temperature set: a node of a `prescribed_temperature`, or a face of a
+`convection` with a positive coefficient. A body with neither is refused with `E-CONTRACT` at
+`physics.<name>.prescribed_temperature`, named as above: "physics.s.prescribed_temperature:
+membrane is a separate body with no fixed temperature and no convection, so its temperature is not
+set; give one of its faces a prescribed_temperature or a convection, or join it by a face to a body
+that has one." Several such bodies are named in one message. The check is
+`simcase.thermal3d.unanchored_bodies`; only this kind calls it today.
 
 **After the solve** the displacement and stress must be finite, and the largest out-of-balance
 force at a free component must be at most 1e-8 of the thermal load's nodal force scale (the

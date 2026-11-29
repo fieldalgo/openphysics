@@ -295,7 +295,7 @@ def test_ts3_the_powered_bar_converges_to_the_closed_form():
 
 # ----------------------------------------------------------------------------- TS4
 
-WORDS = "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+WORDS = "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces, normal to x, y and z."
 LOOSE = {
     "one roller (x, y and a turn about z free)": {"z0": "roller"},
     "two rollers (y free)": {"z0": "roller", "x0": "roller"},
@@ -567,10 +567,103 @@ def test_two_bodies_joined_by_a_full_face_expand_freely():
     assert np.abs(result.stress).max() / (E2 * ALPHA2 * DT2) <= 1e-6
 
 
+# ----------------------------------------------------------------------------- separate bodies
+
+SI = {"si": (150.0, 170e9, 0.28, 2.6e-6)}
+
+
+def _gap(route, supports, prescribed, layers=(("substrate", 4), ("gap", 2), ("membrane", 1))):
+    """Silicon bodies a void gap apart (um, 20 x 20 in plan): extrude-route layers (a layer named gap* is
+    void), or meshloom-route boxes at the same levels."""
+    keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    top = float(sum(t for _, t in layers))
+    comp = {"dimension": "3d", "length_unit": "um", "domain": dict(zip(keys, (0.0, 20.0, 0.0, 20.0, 0.0, top))),
+            "background": {"material": None}}
+    if route == "extrude":
+        comp["features"] = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": n, "thickness": t, "material": None if n.startswith("gap") else "si"} for n, t in layers]}]
+    else:
+        comp["features"], z = [], 0.0
+        for n, t in layers:
+            if not n.startswith("gap"):
+                comp["features"].append({"name": n, "type": "box", **dict(zip(keys, (0.0, 20.0, 0.0, 20.0, z, z + t))),
+                                         "material": "si"})
+            z += t
+    return {"openphysics": "0.3", "name": "separate bodies", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials(SI),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": prescribed, "supports": supports}},
+            "mesh": {"element_size": "4 um"}}
+
+
+SIDE_FACE = {"extrude": "left", "meshloom": "x0"}     # a side face every body has
+ANCHOR = ("physics.s.prescribed_temperature: membrane is a separate body with no fixed temperature and no "
+          "convection, so its temperature is not set; give one of its faces a prescribed_temperature or a "
+          "convection, or join it by a face to a body that has one.")
+
+
+@pytest.mark.parametrize("route", ["extrude", "meshloom"])
+def test_a_separate_body_with_no_temperature_is_refused_by_name_before_any_solve(route, no_solve):
+    data = _gap(route, {"z0": "fixed", SIDE_FACE[route]: "fixed"}, {"z0": "350 K"})
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    for code, path, words in (
+            _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False)),
+            _refusal(lambda: solve_thermoelastic3d(Document.from_dict(copy.deepcopy(data)), built, verbose=False))):
+        print(f"anchor {route}: {code} {path} {words}")
+        assert (code, path, words) == ("E-CONTRACT", "physics.s.prescribed_temperature", ANCHOR)
+
+
+@pytest.mark.parametrize("route", ["extrude", "meshloom"])
+def test_a_separate_body_with_its_own_temperature_solves(route):
+    result = run(Document.from_dict(_gap(route, {"z0": "fixed", SIDE_FACE[route]: "fixed"},
+                                         {"z0": "350 K", "z1": "350 K"})), verbose=False)
+    assert np.isfinite(result.displacement).all() and result.maximum_displacement > 0
+
+
+def test_several_separate_bodies_are_named_together():
+    data = _gap("extrude", {"left": "fixed"}, {"z0": "350 K"},
+                layers=(("substrate", 4), ("gap", 2), ("membrane", 1), ("gap2", 2), ("lid", 1)))
+    assert _refusal(lambda: run(Document.from_dict(data), verbose=False)) == (
+        "E-CONTRACT", "physics.s.prescribed_temperature",
+        "physics.s.prescribed_temperature: membrane and lid are separate bodies with no fixed temperature and no "
+        "convection, so their temperature is not set; give each one a face with a prescribed_temperature or a "
+        "convection, or join each by a face to a body that has one.")
+
+
+def test_a_body_of_several_regions_is_named_by_them():
+    data = _boxes({"base": (0, 1, 0, 1, 0, 1), "membrane": (0, 1, 0, 1, 1.5, 2), "cap": (0, 1, 0, 1, 2, 2.5)},
+                  {"x0": "fixed"}, {"z0": "350 K"})
+    code, path, words = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    assert (code, path) == ("E-CONTRACT", "physics.s.prescribed_temperature")
+    assert words.startswith("physics.s.prescribed_temperature: the body of membrane and cap is a separate body ")
+
+
+def test_a_convection_anchors_a_body_only_with_a_positive_coefficient():
+    import simcase.mechanics3d as m3
+    import simcase.thermal3d as t3
+    data = _gap("meshloom", {"z0": "fixed", "x0": "fixed"}, {"z0": "350 K"})
+    doc = Document.from_dict(data)
+    doc.validate()
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    mesh = built.mesh
+    fixed, _by_key = t3.prescribed_nodes(doc, mesh, built)
+    for h, loose in ((1.0, []), (0.0, ["membrane"])):
+        assert t3.unanchored_bodies(doc, mesh, "meshloom", fixed, {"z1": (h, 300.0)},
+                                    lambda tag: mesh.tagged_faces[tag]) == loose
+
+
+@pytest.mark.parametrize("route", ["extrude", "meshloom"])
+def test_supports_that_leave_a_separate_body_free_name_it(route, no_solve):
+    words = ("Supports leave membrane, a separate body of c, free to move or turn; fix one of its faces, or add "
+             "rollers on three of its faces, normal to x, y and z.")
+    for code, path, got in _three_ways(_gap(route, {"z0": "fixed"}, {"z0": "350 K", "z1": "350 K"})):
+        assert (code, path, got) == ("E-CONTRACT", "physics.s.supports", words)
+
+
 def test_the_backstop_refuses_a_singular_system_the_check_would_miss(monkeypatch):
     # with the rigid-motion check switched off, the edge document's singular system is caught after the solve
     import simcase.mechanics3d as m3
-    monkeypatch.setattr(m3, "check_rigid_motions", lambda doc, mesh, fixed: None)
+    monkeypatch.setattr(m3, "check_rigid_motions", lambda doc, mesh, fixed, route: None)
     code, path, words = _refusal(lambda: run(Document.from_dict(_boxes(EDGE, {"x0": "fixed"})), verbose=False))
     print(f"backstop: {code} {path} {words}")
     assert (code, path) == ("E-CONTRACT", "physics.s.supports")
