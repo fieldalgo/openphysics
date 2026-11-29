@@ -389,3 +389,143 @@ def test_d9_the_reviewer_s_counts():
     n = {k: len(D.section(ax, at)["segments"]) for k, ax, at in
          (("z0", "z", 0), ("z1", "z", 2 * PM_PER_MM), ("x0", "x", 0), ("x1", "x", 6 * PM_PER_MM))}
     assert n["z0"] == n["z1"] > 0 and n["x0"] == n["x1"] > 0, n
+
+
+# ----------------------------------------------------------------------------- D-7: a nested disk near the wall
+#
+# Pre-registered: the outer circle of a nested pair is drawn with n_outer = max(rule(r_o), n_min),
+# n_min = ceil(pi / acos((d + r_i) / r_o)) + 1, on every face and section of its column, so the inner circle
+# (and its inscribed polygon) lies strictly inside the outer polygon's incircle r_o cos(pi / n). A seeded search
+# of 200 documents (4 x 3 x 2 mm, h 0.25 mm): an outer cylinder of r_o in [0.3, 1] mm at (2, 1.5) over the full
+# z range, an inner one of r_i in [0.05, 0.3 r_o] at gap g = r_o - d - r_i, log-uniform in [3e-8 diag,
+# 1e-3 r_o], toward a chord midpoint of the outer rule's n-gon (100) or a random direction (100), over the full
+# z range or z 0..1 (half each). Every document build_mesh3d's pre-mesh path accepts is drawn: 0 exceptions,
+# every inner ring vertex strictly inside the outer polygon (exact orientation test on the doubles), D4 (ring
+# vertices on their circle within 1e-12 l). Plus the gap/r decades 1e-1 ... 1e-6 and the reviewer's case.
+
+DIAG = math.sqrt(4 ** 2 + 3 ** 2 + 2 ** 2)
+
+
+def nested_doc(r_o, r_i, gap, theta, partial, domain=(0, 4, 0, 3, 0, 2), centre=(2, 1.5)):
+    d = r_o - r_i - gap
+    cx = round(centre[0] + d * math.cos(theta), 9)
+    cy = round(centre[1] + d * math.sin(theta), 9)
+    outer = {"name": "big", "type": "cylinder", "cx": centre[0], "cy": centre[1], "r": r_o, "zmin": domain[4],
+             "zmax": domain[5], "material": "Cu"}
+    inner = {"name": "small", "type": "cylinder", "cx": cx, "cy": cy, "r": r_i, "zmin": domain[4],
+             "zmax": (domain[4] + domain[5]) / 2 if partial else domain[5], "material": "Al"}
+    return _doc([outer, inner], domain=domain)
+
+
+def nested_cases():
+    import random
+    rng = random.Random(7_000_007)
+    out = []
+    for k in range(200):
+        r_o = round(rng.uniform(0.3, 1.0), 3)
+        r_i = round(rng.uniform(0.05, 0.3 * r_o), 3)
+        gap = 10 ** rng.uniform(math.log10(3e-8 * DIAG), math.log10(1e-3 * r_o))
+        if k < 100:
+            n = min(256, max(48, math.ceil(2 * math.pi * r_o / (DIAG / 200))))
+            theta = 2 * math.pi * (rng.randrange(n) + 0.5) / n
+        else:
+            theta = rng.uniform(0, 2 * math.pi)
+        out.append((r_o, r_i, gap, theta, k % 2 == 1))
+    return out
+
+
+def _orient2(a, b, p):
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def nested_violations(D):
+    """(inner ring vertices not strictly inside the outer polygon, ring vertices off their circle beyond
+    1e-12 l) over every planar face that holds both circles and every cylinder side."""
+    out_bad, off = 0, 0
+    sides = [f for f in D.faces if f.shape == "cylinder"]
+    rings = {}
+    for f in sides:
+        _, cx, cy, r, z0, z1, n = f._cut
+        ring = f.vertices[:n, :2]
+        rings[(cx, cy, r)] = ring
+        off += int(np.sum(np.abs(np.hypot(ring[:, 0] - cx, ring[:, 1] - cy) - r) > 1e-12 * D.length))
+    (ko, outer), (ki, inner) = sorted(rings.items(), key=lambda kv: -kv[0][2])
+    from fractions import Fraction as F
+    poly = [(F(p[0]), F(p[1])) for p in outer]
+    for p in inner:
+        q = (F(p[0]), F(p[1]))
+        if not all(_orient2(poly[j], poly[(j + 1) % len(poly)], q) > 0 for j in range(len(poly))):
+            out_bad += 1
+    return out_bad, off
+
+
+def _premesh(d):
+    """None when build_mesh3d's pre-mesh path accepts the document (its estimate aside), else the refusal."""
+    from simcase.geometry_document import GeometryError
+    from simcase.geometry_engine3d import _prepare
+    try:
+        _prepare(d)
+    except GeometryError as e:
+        if e.code != "E-MESH-ESTIMATE":
+            return e
+    return None
+
+
+def _check_nested(cases):
+    from simcase.geometry_document import GeometryError
+    drawn, refused, failures = 0, 0, []
+    for case in cases:
+        d = nested_doc(*case)
+        built = _premesh(d)
+        try:
+            D = shapes_of(d)
+        except GeometryError as e:
+            if built is None:
+                failures.append((case, f"display refused a document build accepts: {e}"))
+            refused += 1
+            continue
+        except Exception as e:                        # noqa: BLE001 - the defect this test is for
+            failures.append((case, f"{type(e).__name__}: {e}"))
+            continue
+        drawn += 1
+        bad, off = nested_violations(D)
+        if bad or off:
+            failures.append((case, f"{bad} inner vertices outside, {off} off their circle"))
+    return drawn, refused, failures
+
+
+def test_d7_seeded_nested_disks_near_the_wall_are_drawn(record_property):
+    drawn, refused, failures = _check_nested(nested_cases())
+    record_property("d7_drawn", drawn)
+    record_property("d7_refused", refused)
+    assert not failures, f"D-7: {len(failures)} failures, first {failures[:3]}"
+
+
+@pytest.mark.parametrize("decade", [1, 2, 3, 4, 5, 6])
+def test_d7_gap_over_r_decades(decade):
+    r_o = 1.0
+    drawn, refused, failures = _check_nested([(r_o, 0.2, r_o * 10 ** -decade, 2 * math.pi * 0.5 / 128, False)])
+    assert not failures and drawn == 1, failures
+
+
+def test_d7_the_reviewer_s_case():
+    """Outer r 2 mm (n 176), inner r 0.2 mm toward a chord midpoint, gap 1e-4 mm: drawn (it raised
+    "ValueError: loop edges ... intersect")."""
+    domain = (0, 6, 0, 6, 0, 1)
+    length = math.sqrt(36 + 36 + 1) / 200
+    n = min(256, max(48, math.ceil(2 * math.pi * 2 / length)))
+    case = (2.0, 0.2, 1e-4, 2 * math.pi * 0.5 / n, False)
+    d = nested_doc(*case, domain=domain, centre=(3, 3))
+    D = shapes_of(d)
+    assert nested_violations(D) == (0, 0)
+
+
+def test_d7b_without_the_kernel_the_general_display_is_refused_by_name(monkeypatch):
+    from simcase.geometry_document import GeometryError
+    monkeypatch.setattr(meshloom, "kernel_available", lambda: False)
+    with pytest.raises(GeometryError) as err:
+        shapes_of(nested_doc(1.0, 0.2, 0.1, 0.0, False))
+    e = err.value
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    assert str(e) == ("component 'c': drawing its planar faces needs meshloom's compiled kernel, which is not "
+                      "available here (meshloom.kernel_available() is False)")
