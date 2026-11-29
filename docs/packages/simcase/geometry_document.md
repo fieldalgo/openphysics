@@ -173,7 +173,10 @@ chosen separately. The grid is fixed and documents cannot change it.
    the parsed double. The unit conversion reads numbers this way today
    (`packages/simcase/src/simcase/units.py:322-325`). So a literal with more than
    17 significant digits is read as its double.
-2. **Evaluation.** Expressions are evaluated in exact rational arithmetic.
+2. **Evaluation.** Expressions are evaluated in exact rational arithmetic. Each bare number and each
+   literal in an expression is first read with `physmat.units.exact_number`, the quantity reader's bound:
+   one whose power of ten is beyond ±1000 is refused, `E-DOMAIN` *<path>: <raw> is far outside the pm
+   grid*, before any arithmetic.
 3. **Scaling.** The result is multiplied by the exact ratio of the document
    length unit to 1 pm. For decimal units (nm, um, mm, m and the others in
    `packages/simcase/src/simcase/units.py:35-37`), an integer value in the

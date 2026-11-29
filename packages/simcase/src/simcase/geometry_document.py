@@ -180,18 +180,25 @@ def pm_per_length_unit(unit, path: str) -> tuple[str, Fraction]:
 
 def _number(value, path: str) -> Fraction:
     """A JSON number, read as the shortest decimal that round-trips its double (a ``Decimal``
-    of the exact reader, exactly)."""
+    of the exact reader, exactly), bounded on its text by the quantity reader (qty.exact_number)."""
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise GeometryError(f"{path}: {value} is not finite", path=path, code="E-JSON")
-        return Fraction(value)
+        return _bounded(qty.exact_number(value), value, path)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GeometryError(f"{path}: expected a number, got {value!r}", path=path, code="E-VALUE-FORM")
     if isinstance(value, int):
-        return Fraction(value)
+        return _bounded(qty.exact_number(value), value, path)
     if value != value or value in (float("inf"), float("-inf")):
         raise GeometryError(f"{path}: {value!r} is not finite", path=path, code="E-JSON")
-    return Fraction(repr(value))
+    return _bounded(qty.exact_number(value), value, path)
+
+
+def _bounded(exact, raw, path: str) -> Fraction:
+    """A literal's exact value, or E-DOMAIN when the quantity reader's bound leaves it far outside."""
+    if exact is None:
+        raise GeometryError(f"{path}: {raw!r} is far outside the pm grid", path=path, code="E-DOMAIN")
+    return exact
 
 
 def is_unit_symbol(name: str) -> bool:
@@ -366,7 +373,9 @@ class _Evaluator:
             raise GeometryError(f"{self._path}: expression {self._text!r} ends early")
         self._i += 1
         if kind == "num":
-            return Fraction(tok), _LITERAL
+            # _TOKEN's \d takes any decimal digit (Fraction read "١٢٠" as 120): the same digits in ASCII
+            ascii_tok = "".join(str(int(c)) if c.isdecimal() else c for c in tok)
+            return _bounded(qty.exact_number(ascii_tok), self._text, self._path), _LITERAL
         if kind == "name":
             saved = (self._toks, self._i, self._path, self._text)
             value = self.parameter(tok, self._path)
