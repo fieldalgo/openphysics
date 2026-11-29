@@ -464,11 +464,12 @@ round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in M
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
-tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6
-min). 12.9 µm: under a minute (estimated up to about 45 s).* The first size is the smallest on a
-three-significant-digit grid that the same estimate accepts; the second the smallest whose estimated
-time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000 tetrahedra; not a
-measured time). Each size has a button, **Use 6.36 µm** and **Use 12.9 µm**, that sets Mesh 1's
+tetrahedra; the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest
+allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).* The size named first is the smallest
+whose estimated time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000
+tetrahedra; not a measured time); the *finest allowed* is the smallest on a three-significant-digit grid that
+the same estimate accepts (when one size is both, one sentence names it). Each size has a button, in the same
+order, **Use 12.9 µm** and **Use 6.36 µm**, that sets Mesh 1's
 **Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
 (expected up to about 45 s)*) is one formatter and reads as an upper bound, since the estimate runs about

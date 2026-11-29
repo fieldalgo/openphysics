@@ -25,7 +25,7 @@ test('Y2: one mesh-time formatter, worded as an upper bound, for Messages, Mesh 
  assert.equal(M.meshTimeText(358.5),'up to about 6 min');
  const OFF={ok:false,code:'E-MESH-ESTIMATE',tetrahedra:19215000,limit:600000,suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,
   suggested_minute:12.9,minute_tetrahedra:74830,minute_seconds:44.9};
- assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 12.9 µm: under a minute (estimated up to about 45 s).');
+ assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).');
  assert.equal(M.studioEstimateText({tetrahedra:74830,seconds:44.9}),'Estimate 75,000 tetrahedra · up to about 45 s');
  assert.equal(M.meshingLabel({expected_s:44.9}),'Meshing (expected up to about 45 s)');
  assert.equal(M.MESH_REFUSED_STATUS,'Mesh is not available: see Messages.');
