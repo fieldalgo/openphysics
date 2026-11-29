@@ -646,7 +646,7 @@ def summary_joule3d(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name="joule3d", types=frozenset(TYPES), precedence=36,
+    name="joule3d", types=frozenset(TYPES), precedence=37,
     validate=validate_joule3d, run=run_joule3d, summary=summary_joule3d,
     result_types=(Joule3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for joule.steady3d",
