@@ -2,15 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """The experimental Studio 3D steady-heat run: ``POST /api/model3d/run`` and ``/api/model3d/runs/...``.
 
-A run solves a ``thermal.steady3d`` document in two steps, ``mesh`` and ``solve``. The mesh step is
-the 3D mesh job's (``mesh3d_jobs``): a request whose reuse key matches the component's kept mesh takes
-it without a process; otherwise the job's spawn child meshes (the kind's own route choice,
-``simcase.build_thermal3d_mesh``) and keeps the mesh for the component as Mesh does. The solve step
-runs ``simcase.solve_thermal3d`` on a server thread, on the kept mesh read back with
-``simcase.mesh3d_from_arrays``. One run at a time, and one mesh child per server: a run that needs a mesh
-is refused (429) while a mesh job runs, as a second Mesh is; a run whose mesh is kept needs no child and
-solves beside a running mesh job. Cancel in the mesh step ends the child; in the solve step (which cannot
-be interrupted) the run is marked cancelled and its result discarded when the solve returns.
+A run solves a document of a kind in ``run_kinds.RUN_KINDS`` (today ``thermal.steady3d``) in two
+steps, ``mesh`` and ``solve``. The mesh step is the 3D mesh job's (``mesh3d_jobs``): a request whose
+reuse key matches the component's kept mesh takes it without a process; otherwise the job's spawn
+child meshes (the kind's mesher, for ``thermal.steady3d`` ``simcase.build_thermal3d_mesh``) and keeps
+the mesh for the component as Mesh does. The solve step runs the kind's solver (for
+``thermal.steady3d`` ``simcase.solve_thermal3d``) on a server thread, on the kept mesh read back with
+``simcase.mesh3d_from_arrays``. A document of a kind that is not in the table is refused before
+anything starts (``E-CONTRACT``). One run at a time, and one mesh child per server: a run that needs a
+mesh is refused (429) while a mesh job runs, as a second Mesh is; a run whose mesh is kept needs no child
+and solves beside a running mesh job. Cancel in the mesh step ends the child; in the solve step (which
+cannot be interrupted) the run is marked cancelled and its result discarded when the solve returns.
 
 Before any process starts the document is read as the kind reads it and the mesh estimate is checked
 against ``mesh.element_count_limit``; a refusal is answered in the reader's or the estimate's words. A
@@ -41,14 +43,13 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from simcase import (Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader,
-                     solve_thermal3d)
-from . import heat3d_slice, mesh3d_jobs
+from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
+from . import heat3d_slice, mesh3d_jobs, run_kinds
 from .bodies import RequestRefused, exact_json, read_envelope
 
 _log = logging.getLogger("simcase.studio")
 
-RECORD = "thermal-steady3d-run-v1"
+RECORD = run_kinds.RUN_KINDS["thermal.steady3d"].record
 PHYSICS = "thermal.steady3d"
 STEPS = ("mesh", "solve", "done")
 BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
@@ -123,13 +124,15 @@ def _unanchored(mesh, message: str) -> str | None:
 
 
 def read_document(doc: dict) -> None:
-    """Read ``doc`` as Run does before it starts anything: one ``thermal.steady3d`` physics entry,
-    then the document as the kind reads it; ``Refused`` (400) in the reader's words. The builder's
+    """Read ``doc`` as Run does before it starts anything: one physics entry of a kind in
+    ``run_kinds.RUN_KINDS``, then the document as the kind reads it; ``Refused`` (400) in the reader's
+    words. One entry of a kind not in the table is refused by name (``E-CONTRACT``). The builder's
     check calls this too, so Run's reason is known on every edit."""
-    physics = doc.get("physics") if isinstance(doc, dict) else None
-    kinds = [p.get("type") for p in physics.values() if isinstance(p, dict)] if isinstance(physics, dict) else []
-    if kinds != [PHYSICS]:
+    kind = run_kinds.kind_of(doc)
+    if kind is None:
         raise Refused(400, f"Run takes a {PHYSICS} document (one physics entry of type {PHYSICS!r})")
+    if run_kinds.for_document(doc) is None:
+        raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
     try:
         Document.from_dict(copy.deepcopy(doc))
     except DocumentError as exc:
@@ -232,7 +235,7 @@ class Heat3DRuns:
         mesh = None                                     # a ValueError of mesh3d_from_arrays comes before it
         try:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
-            result = solve_thermal3d(Document.from_dict(doc), mesh, verbose=False)
+            result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
         except (DocumentError, GeometryError) as exc:
             self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None)})
             return
@@ -434,7 +437,7 @@ class Heat3DRuns:
         run = self.done(run_id)
         if maps not in ("kept", "not kept"):
             raise Refused(400, "maps: \"kept\" or \"not kept\"")
-        out = {"result": RECORD, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
+        out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
         if maps == "kept":
             out["surface"] = self.surface(run_id)
