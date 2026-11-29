@@ -158,7 +158,7 @@ balance`, exit status 1); the kind now refuses them by name (`E-CONTRACT`):
 - a conductivity ratio of 1e6 or more between regions, at
   `materials.<lowest-conductivity material>.electrical_conductivity`: `The electrical conductivity
   ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
-  not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
+  not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
 
 - a power balance failure below that ratio, at the same path: `The electric solve did not pass
   its power balance check at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m);
@@ -186,7 +186,8 @@ limit (1e-4 and 1.1e-5 S/m) and at a ratio of 1e6 by its inputs (1e-5 S/m).
 - **An insulator next to a conductor**: conductivity ratios up to 1e6 run, with the current
   equal to the series formula to ≤ 2e-15; from 1e7 to 1e20 the run fails galerkin's electric
   power balance and is refused by name (`E-CONTRACT`, the words above). Give an insulating
-  region a conductivity within 1e6 of its neighbours, or make it void. "About 1e6" is the
+  region a conductivity within 1e6 of its neighbours (a void region in series leaves no conducting
+  path). "About 1e6" is the
   three-layer stack's number, not a general limit: below it a run can still fail its power
   balance, and is refused by name with the words above, when a poor conductor sits next to the datum terminal (the two-layer rod of
   [`joule.transient3d`](joule_transient3d.md#limits) fails from about 1e5), and which terminal

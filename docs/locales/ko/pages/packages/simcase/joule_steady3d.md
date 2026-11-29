@@ -148,7 +148,7 @@ physics.joule (joule.steady3d): electric solve failed discrete power balance`, �
 
 - 영역 사이 전도도 비가 1e6 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
   `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
-  1e6 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
+  1e6 the solve does not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
 
 - 그 비보다 낮은데 전력 수지에서 실패할 때, 같은 경로에서: `The electric solve did not pass its power balance check
   at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m); give the poor conductor a conductivity closer
@@ -172,7 +172,7 @@ galerkin의 메시지는 거부의 원인으로 이어 붙습니다. 그 밖의 
   닿지 않는 면 묶음이 있어야 합니다.
 - **도체 옆의 절연체**: 전도도 비 1e6까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e7~1e20에서는
   galerkin의 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는
-  이웃과 1e6 안으로 두거나 void로 두십시오. "약 1e6"은 세 층의 수치이지 일반적인 한계가 아닙니다. 그 아래에서도
+  이웃과 1e6 안으로 두십시오(직렬인 void 영역은 전도 경로를 남기지 않음). "약 1e6"은 세 층의 수치이지 일반적인 한계가 아닙니다. 그 아래에서도
   나쁜 도체가 기준 단자 옆에 있으면 전력 수지에서 실패할 수 있고(위 문구로 이름을 밝혀 거부; [`joule.transient3d`](joule_transient3d.md#한계)의
   두 층 막대는 약 1e5부터 실패), 어느 단자가 기준인지는 사용자가 고르지 않습니다(번호가 가장 작은 고정 전위 노드를
   가진 단자).

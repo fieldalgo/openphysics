@@ -396,7 +396,7 @@ def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
     assert (err.code, err.path) == ("E-CONTRACT", "materials.core.electrical_conductivity")
     assert _words(err) == (f"The electrical conductivity ratio between regions is about {ratio} (lower 1 S/m, core "
                            f"{float(core):g} S/m); above about 1e6 the solve does not pass its balance checks. Give "
-                           "the insulator a larger conductivity or treat it as void.")
+                           "the insulator a conductivity closer to its neighbours.")
 
 
 def test_a_tiny_joule_heat_near_300_k_runs_and_balances():

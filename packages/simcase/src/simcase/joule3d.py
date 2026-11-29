@@ -575,7 +575,7 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
         return DocumentError(
             f"The electrical conductivity ratio between regions is about 1e{round(np.log10(ratio))} "
             f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
-            "pass its balance checks. Give the insulator a larger conductivity or treat it as void.",
+            "pass its balance checks. Give the insulator a conductivity closer to its neighbours.",
             path=path, code="E-CONTRACT")
     if sigma[hi] == sigma[lo]:
         return DocumentError(
