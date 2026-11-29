@@ -900,9 +900,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 58 codes of the design, plus the 8 of the document reader (R-1): E-FORMAT, E-JSON, E-VALUE-FORM,
     # E-MATERIAL-UNKNOWN, E-CONTRACT, W-SHAPE-DROPPED, W-PIECE-DROPPED, I-MESH-CONTROL-RAISED,
     # E-LOOP-DIVERGED of multiphysics loops (D2), and E-3D-COMBINATION, I-MESH-ESTIMATE and
-    # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5).
-    assert len(codes) == 70
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 39
+    # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5), and E-MESH-COUNT, the
+    # count of a built 3D mesh over mesh.element_count_limit.
+    assert len(codes) == 71
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 18
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 13
     for code, c in codes.items():

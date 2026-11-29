@@ -34,7 +34,7 @@ block (the component may be left out when there is one) and its `mesh` block:
 | `mesh.element_size` | the size of every region that gives none |
 | feature or background `element_size` | the size of that feature's or the background's regions |
 | `mesh.controls` `{"select": <region selection>, "element_size": h}` | the size of the selected regions; later entries win |
-| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below) and passed to meshloom as its point cap |
+| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and passed to meshloom as its point cap (a cap on points, not tetrahedra); checked again after meshing against the tetrahedra built, on the meshloom and builder routes: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
 
 A region takes the smallest size of its cells. The estimate is T = 6.3 ∫ dV / s³ over the
 meshed volume, where s = min(h_r, 1.2 lfs) is the element size, smaller in thin layers and gaps.
