@@ -449,8 +449,20 @@ const thousands=n=>Number(n).toLocaleString('en-US');
  * A refusal that blocks meshing, as Messages shows it: an estimate refusal in plain words, with the
  * smallest element size the server's estimate accepts; any other refusal in the engine's words.
  */
-/** V3: an estimated time in round words: "about 40 s", "about 6 min" (the engine's estimate, not a measurement). */
-const roughTime=s=>s<45?`about ${Math.max(1,Math.round(s))} s`:`about ${Math.max(1,Math.round(s/60))} min`;
+/**
+ * Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header): an upper
+ * bound, since the engine's estimate (0.6 ms per tetrahedron) runs about 3–4× above the measured time:
+ * "up to about 45 s", "up to about 6 min".
+ */
+export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
+/** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
+const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
+/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
+export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
+/** Y2: the header's meshing step: "Meshing (expected up to about 45 s)". */
+export const meshingLabel=status=>`Meshing (expected ${meshTimeText(status.expected_s)})`;
+/** Y2: the header's mesh line while the mesh is refused (no stale Ready or Meshing). */
+export const MESH_REFUSED_STATUS='Mesh is not available: see Messages.';
 export function meshRefusalText(off,unit){
  if(!plainEstimate(off))return off?.refused??'';
  const u=shownUnit(unit),size=h=>`${Number(Number(h).toPrecision(3))} ${u}`;
@@ -458,9 +470,9 @@ export function meshRefusalText(off,unit){
  // V3: with the estimates of both sizes, the smallest the limit takes and one that meshes in about a minute
  if(typeof off.suggested_size==='number'&&typeof off.suggested_tetrahedra==='number'){
   // X4: the second size is the server's "under a minute" one (estimated at most 45 s)
-  advice=`Element size ${size(off.suggested_size)}: about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${roughTime(off.suggested_seconds)}).`;
+  advice=`Element size ${size(off.suggested_size)}: about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${meshTimeText(off.suggested_seconds)}).`;
   if(typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size)
-   advice+=` ${size(off.suggested_minute)}: under a minute (estimated ${roughTime(off.minute_seconds)}).`;
+   advice+=` ${size(off.suggested_minute)}: under a minute (estimated ${meshTimeText(off.minute_seconds)}).`;
  }
  return `Component 1 needs about ${thousands(off.tetrahedra)} tetrahedra; the limit is ${thousands(off.limit)}. ${advice}`;
 }

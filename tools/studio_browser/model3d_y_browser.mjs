@@ -15,6 +15,13 @@
 //      file · " and names no .json; Undo: the header names the saved file and "downloaded", not "changed
 //      since"; t_ox 6 µm, the header H; card 2 → Replace without saving: the same new header; Undo: the
 //      header equals H: 3/3.
+//  Y2a card 1 at 2 µm: with M the refusal's under-a-minute size and W = meshTimeText(its seconds), Messages
+//      reads "M µm: under a minute (estimated W).", after "Use M µm" Mesh 1's estimate line ends with W,
+//      and while meshing the header's step reads "Meshing (expected W)": 3/3.
+//  Y2b card 1 meshed (Ready), then 2 µm: the header's mesh line reads "Mesh is not available: see
+//      Messages." with no step list: 1/1.
+//  Y2c #m3-mesh and #m3-run keep their boxes in page coordinates (within 1 px) from the refusal to after "Use M µm" and the
+//      check, at 1440 × 900 and 390 × 844: 2/2.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -169,6 +176,49 @@ try {
     record('Y1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3,
       savedHeader, changedHeader, afterSaveReplace, afterUndo1, before, afterReplace, afterUndo2, fileBytes: file.length});
     await ctx.close();
+  }
+  if (want('Y2')) {
+    const M3 = page => page.evaluate(() => import('/workspace-assets/workspace-model3d.mjs').then(() => true));
+    const boxes = page => page.evaluate(() => ['m3-mesh', 'm3-run'].map(id => { const r = document.getElementById(id)?.getBoundingClientRect(); return r ? [r.x + scrollX, r.y + scrollY, r.width, r.height].map(v => Math.round(v * 10) / 10) : null; }));
+    const same = (a, b) => a.every((r, i) => r && b[i] && r.every((v, k) => Math.abs(v - b[i][k]) <= 1));
+    // (a) one formatter: Messages, Mesh 1 after "Use M µm", the header while meshing; (c) at 1440 × 900
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page); await M3(page);
+    await page.click('[data-m3-node="mesh"]'); await setField(page, 'mesh.element_size', '2');
+    await page.waitForSelector('[data-m3-mesh-refusal]');
+    const doc = structuredClone(CARD); doc.mesh.element_size = '2 um';
+    const mesh = (await serverCheck(page, doc)).mesh, M = mesh.suggested_minute;
+    const want = await page.evaluate(async s => (await import('/workspace-assets/workspace-model3d.mjs')).meshTimeText(s), mesh.minute_seconds);
+    const messages = await page.evaluate(() => document.querySelector('[data-m3-mesh-refusal] > p')?.textContent || '');
+    const before1440 = await boxes(page);
+    await page.click(`[data-m3-use-size="${M}"]`); await checked(page); await page.waitForTimeout(300);
+    const after1440 = await boxes(page);
+    await page.click('[data-m3-node="mesh"]');
+    const estimate = await page.evaluate(() => document.getElementById('m3-estimate')?.textContent || '');
+    await page.click('#m3-mesh');
+    await page.waitForFunction(() => [...document.querySelectorAll('#m3-mesh-steps li')].some(l => /^Meshing \(expected /.test(l.textContent)), null, {timeout: 30000});
+    const meshing = await page.evaluate(() => [...document.querySelectorAll('#m3-mesh-steps li')].map(l => l.textContent).find(t => /^Meshing/.test(t)) || '');
+    await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
+    // (b) after a refusal the header shows no stale "Ready (…)" / "Meshing (…)"
+    await page.click('[data-m3-node="mesh"]'); await setField(page, 'mesh.element_size', '2'); await page.waitForSelector('[data-m3-mesh-refusal]'); await page.waitForTimeout(300);
+    const header = await page.evaluate(() => ({progress: document.getElementById('m3-mesh-progress')?.textContent ?? null, steps: document.querySelectorAll('#m3-mesh-steps li').length}));
+    await ctx.close();
+    // (c) at 390 × 844
+    const p2 = await open(browser, {width: 390, height: 844});
+    await p2.page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await p2.page.click('[data-model3d-card="layer-stack-3d"]'); await checked(p2.page);
+    await p2.page.click('[data-m3-node="mesh"]'); await setField(p2.page, 'mesh.element_size', '2'); await p2.page.waitForSelector('[data-m3-mesh-refusal]');
+    const before390 = await boxes(p2.page);
+    await p2.page.click(`[data-m3-use-size="${M}"]`); await checked(p2.page); await p2.page.waitForTimeout(300);
+    const after390 = await boxes(p2.page);
+    await p2.ctx.close();
+    const rowsA = [messages.includes(`${M} µm: under a minute (estimated ${want}).`), estimate.endsWith(want), meshing === `Meshing (expected ${want})`];
+    record('Y2a', rowsA.every(Boolean) && !seen.pageErrors.length, {passed: rowsA.filter(Boolean).length, of: 3, want, messages, estimate, meshing, M, seconds: mesh.minute_seconds});
+    const rowsB = [header.progress === 'Mesh is not available: see Messages.' && header.steps === 0];
+    record('Y2b', rowsB.every(Boolean), {passed: rowsB.filter(Boolean).length, of: 1, header});
+    const rowsC = [same(before1440, after1440), same(before390, after390)];
+    record('Y2c', rowsC.every(Boolean) && !p2.seen.pageErrors.length, {passed: rowsC.filter(Boolean).length, of: 2, before1440, after1440, before390, after390});
   }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');

@@ -12,11 +12,11 @@
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
-import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList,estimateText} from '/model3d-assets/model3d-mesh-model.mjs';
+import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList} from '/model3d-assets/model3d-mesh-model.mjs';
 import {decode,faceLines,regionColor} from '/model3d-assets/model3d-model.mjs';
 import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restoreTreeFocus} from './workspace-tree.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
-import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
+import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
  valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,cutColor} from './workspace-model3d.mjs';
@@ -24,7 +24,7 @@ import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-s
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,encodeF32,inputChanges,meshNotice,surfaceDelta} from './workspace-model3d-compare.mjs';
 
-const WORDS={estimateText,meshBlocked};      // slice C's words, passed to the pure helpers
+const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
 /**
@@ -157,7 +157,7 @@ export function createModel3dView(ctx){
   }
   if(selection==='mesh'){
    const off=refused?null:meshRefusal(check),est=!refused&&check?.mesh?.ok?check.mesh.estimate:null;
-   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?estimateText(est):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
+   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?studioEstimateText(est):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
     `<p class="muted">The mesh runs in a separate process on the Studio server; Cancel meshing ends it and keeps nothing. The mesh is not saved in the project file: mesh again after opening it.</p>`+
     fieldsOf(doc,'mesh').map(fieldInput).join('')+
     (mesh.view&&keptMeshLabel(mesh.view,check)?`<h4 id="m3-kept-mesh">${esc(keptMeshLabel(mesh.view,check))}</h4>`:'')+
@@ -515,8 +515,11 @@ export function createModel3dView(ctx){
  // ---- slice C's mesh job: start, poll, cancel, the result ----
  function meshJob(){
   const s=mesh.status;if(!s)return '';
-  const steps=stepList(s);
-  return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress"${longer(s)?' class="longer"':''}>${esc(progressText(s))}</p>`+
+  // Y2: while the mesh is refused the header says so, not a stale Ready or Meshing line
+  if(!mesh.job&&(refused||meshRefusal(check)))return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress">${esc(MESH_REFUSED_STATUS)}</p></div>`;
+  const steps=stepList(s).map(t=>t.key==='meshing'?{...t,label:meshingLabel(s)}:t);
+  const line=progressText(s).replace(/^Meshing \(expected [^)]*\)/,meshingLabel(s));
+  return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress"${longer(s)?' class="longer"':''}>${esc(line)}</p>`+
    (s.status==='cancelled'?'':`<ol id="m3-mesh-steps">${steps.map(t=>`<li class="${t.state}"${t.state==='current'?' aria-current="step"':''}>${esc(t.label)}</li>`).join('')}</ol>`)+`</div>`;
  }
  function stopJob(){
