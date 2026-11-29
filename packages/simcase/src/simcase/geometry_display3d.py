@@ -29,6 +29,7 @@ not the drawn ones. Curved faces have the outside as ``minus`` and the inside as
 from __future__ import annotations
 
 import math
+import threading
 from collections import OrderedDict
 from decimal import Decimal, localcontext
 from dataclasses import dataclass, field
@@ -600,6 +601,8 @@ def nested_segments(cyls, length, tolerance=0, why=None) -> tuple:
 
 _FACE_CACHE: OrderedDict = OrderedDict()               # the drawn planar faces, least recently used first
 FACE_CACHE_SIZE = 64
+FACE_CACHE_BYTES = 64 * 2 ** 20                        # the cached arrays' bytes, at most
+_FACE_LOCK = threading.Lock()                          # every read, write and eviction of the cache
 FACE_CACHE_VERTICES = 256                              # faces with fewer loop vertices are cheap: not cached
 
 
@@ -610,25 +613,41 @@ def _polygon_face(axis, coord, loops, length, segments=None):
 
     Cached by what the drawing depends on and nothing else: the plane (axis, coord), the exact loops in
     order and each circle's n. Region names, provenance, sides and areas are not drawn, so two faces equal
-    in those keys draw the same; the cached arrays are read-only. Only faces of at least
+    in those keys draw the same; the cached arrays are read-only. One lock guards every read, write and eviction
+    (Studio draws from a thread pool); the cache holds at most ``FACE_CACHE_SIZE`` faces and
+    ``FACE_CACHE_BYTES`` of arrays, least recently used out first. Only faces of at least
     ``FACE_CACHE_VERTICES`` loop vertices are kept (the costly ones: a component has hundreds of small faces,
     which would push them out of the 64 entries)."""
     ns = tuple((segments or {}).get(lp[1:]) or ring_segments(lp[3], length) if lp[0] == "circle" else 0
                for lp in loops)
     key = (axis, coord, tuple(tuple(lp) if lp[0] == "circle" else tuple(tuple(p) for p in lp) for lp in loops), ns)
-    hit = _FACE_CACHE.get(key)
-    if hit is not None:
-        _FACE_CACHE.move_to_end(key)
-        return hit
-    out = _draw_polygon_face(axis, coord, loops, ns)
+    with _FACE_LOCK:
+        hit = _FACE_CACHE.get(key)
+        if hit is not None:
+            _FACE_CACHE.move_to_end(key)
+            return hit
+    out = _draw_polygon_face(axis, coord, loops, ns)    # drawn outside the lock
     if sum(ns) + sum(len(lp) for lp in loops if lp[0] != "circle") < FACE_CACHE_VERTICES:
         return out
     for arr in out[:3]:
         arr.setflags(write=False)
-    _FACE_CACHE[key] = out
-    if len(_FACE_CACHE) > FACE_CACHE_SIZE:
-        _FACE_CACHE.popitem(last=False)
+    size = sum(a.nbytes for a in out[:3])
+    if size > FACE_CACHE_BYTES:
+        return out
+    with _FACE_LOCK:
+        _FACE_CACHE[key] = out
+        _FACE_CACHE.move_to_end(key)
+        held = sum(sum(a.nbytes for a in e[:3]) for e in _FACE_CACHE.values())
+        while len(_FACE_CACHE) > FACE_CACHE_SIZE or held > FACE_CACHE_BYTES:
+            _, old = _FACE_CACHE.popitem(last=False)
+            held -= sum(a.nbytes for a in old[:3])
     return out
+
+
+def _clear_face_cache() -> None:
+    """Empty the planar-face cache (tests)."""
+    with _FACE_LOCK:
+        _FACE_CACHE.clear()
 
 
 def _draw_polygon_face(axis, coord, loops, ns):
