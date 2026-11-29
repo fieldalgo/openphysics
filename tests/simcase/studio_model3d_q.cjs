@@ -92,3 +92,17 @@ test('Q7: the cut line says the colours\' range in plain words; why steps show i
  assert.equal(M.CUT_STEPS_HELP,'The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.');
  assert.ok(read('workspace-model3d-view.mjs').includes('<details class="m3-help" id="m3-cut-help"><summary>${esc(CUT_STEPS_SUMMARY)}</summary><p>${esc(CUT_STEPS_HELP)}</p></details>'));
 });
+
+test('Q8: when the hottest point is not on the surface, the line says where it is',()=>{
+ const surface=hi=>({temperature_min:{value:300,unit:'K'},temperature_max:{value:hi,unit:'K'}});
+ const inside={temperature_max:{value:362.2991,unit:'K',region:'Si (top)'}};
+ assert.equal(M.surfaceSpanText(surface(362.24412),inside),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.');
+ // at a node two regions share (/extremes), in placeWords' words
+ const shared={temperature_max:{value:362.2991,unit:'K',region:'SiO2',regions:['SiO2','Si (top)']}};
+ assert.equal(M.surfaceSpanText(surface(362.24412),shared),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is at the SiO2 / Si (top) interface, not on the outer surface.');
+ assert.equal(M.placeWords(shared.temperature_max),'at the SiO2 / Si (top) interface');
+ // equal to 6 significant digits: no second sentence
+ assert.equal(M.surfaceSpanText(surface(1127.3312),{temperature_max:{value:1127.3349,unit:'K',region:'Si (top)'}}),'Colours span the surface, 300–1127.33 K.');
+ // the page passes the regions around Tmax of a run it holds
+ assert.ok(read('workspace-model3d-view.mjs').includes('surfaceSpanText(s,withExtremes(rec.values,heat.live[heat.shown]&&heat.liveValues.get(heat.live[heat.shown])))'));
+});

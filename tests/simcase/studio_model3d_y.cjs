@@ -14,7 +14,7 @@ test('Y5: the whole model\'s Tmax is named only when it differs from the surface
  const surface=(hi)=>({temperature_min:{value:300,unit:'K'},temperature_max:{value:hi,unit:'K'}});
  const values=(t)=>({temperature_max:{value:t,unit:'K',region:'Si (top)'}});
  assert.equal(M.surfaceSpanText(surface(1127.3312),values(1127.3349)),'Colours span the surface, 300–1127.33 K.');
- assert.equal(M.surfaceSpanText(surface(362.24412),values(362.2991)),'Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K (Tmax).');
+ assert.equal(M.surfaceSpanText(surface(362.24412),values(362.2991)),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.');   // Q8 (was "…; the whole model reaches 362.299 K (Tmax).")
  assert.equal(M.SURFACE_END,'(surface)');
 });
 

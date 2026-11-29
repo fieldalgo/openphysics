@@ -124,8 +124,10 @@ try {
   }
   if (want('Y5')) {
     const six = x => String(Number(x.toPrecision(6)));
-    const expect = rec => { const lo = six(rec.surface.temperature_min.value), hi = six(rec.surface.temperature_max.value), t = six(rec.values.temperature_max.value);
-      return `Colours span the surface, ${lo}–${hi} K` + (t === hi ? '.' : `; the whole model reaches ${t} K (Tmax).`); };
+    // Q8: where the hottest point is, from the regions around its node (/extremes), when it is not on the surface
+    const expect = (rec, ext) => { const lo = six(rec.surface.temperature_min.value), hi = six(rec.surface.temperature_max.value), t = six(rec.values.temperature_max.value);
+      const around = ext.temperature_max?.regions || [], where = around.length > 1 ? `at the ${around.join(' / ')} interface` : `inside ${rec.values.temperature_max.region}`;
+      return `Colours span the surface, ${lo}–${hi} K.` + (t === hi ? '' : ` Hottest point ${t} K is ${where}, not on the outer surface.`); };
     const one = async p05 => {
       const {page, seen, ctx} = await open(browser);
       await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
@@ -144,8 +146,9 @@ try {
       const shown = await page.evaluate(() => ({line: document.getElementById('m3-surface-span')?.textContent ?? null,
         end: [...document.querySelectorAll('.m3-colourbar:not(.m3-cut-bar) > span')].at(-1)?.textContent ?? null}));
       const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
+      const ext = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/extremes`)).json(), runId);
       await ctx.close();
-      return {shown, want: expect(rec), equal: six(rec.values.temperature_max.value) === six(rec.surface.temperature_max.value),
+      return {shown, want: expect(rec, ext), equal: six(rec.values.temperature_max.value) === six(rec.surface.temperature_max.value),
         endWant: `${six(rec.surface.temperature_max.value)} K (surface)`, errors: seen.pageErrors.length};
     };
     const a = await one(false), b = await one(true);
