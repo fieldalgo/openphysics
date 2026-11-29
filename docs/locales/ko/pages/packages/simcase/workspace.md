@@ -453,6 +453,9 @@ picked face는 *Wait for the check to answer, then add the face.*라고 알립�
 행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
   특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
+  그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
+  remove its faces there.* 및 **Open Fixed temperature 2**와 함께 보이고, Add picked face, Remove, Delete는 없습니다. 특징을
+  지우면 함께 지워집니다.
 - **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
   값과 **Delete**는 그 모두에 적용됩니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
   불리며, 그 옆면의 모든 면을 담습니다.
