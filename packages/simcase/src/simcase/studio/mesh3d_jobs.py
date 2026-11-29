@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The experimental Studio 3D mesh job: the ``thermal.steady3d`` kind's mesh (``simcase.build_thermal3d_mesh``:
-``meshine.extrude`` for a lone slab ``layers`` component, else ``simcase.build_mesh3d``) in a cancellable
+"""The experimental Studio 3D mesh job: the document kind's mesh (``run_kinds.mesher_for``; for
+``thermal.steady3d`` and for a mesh-only document ``simcase.build_thermal3d_mesh``: ``meshine.extrude``
+for a lone slab ``layers`` component, else ``simcase.build_mesh3d``) in a cancellable
 child process. The child also writes the whole mesh as ``simcase.mesh3d_to_arrays`` arrays
 (``mesh.npz``), which a later 3D heat run (``heat3d_runs``) solves on.
 
@@ -41,8 +42,9 @@ from pathlib import Path
 
 import numpy as np
 
-from simcase import (GeometryError, Mesh3DResult, build_thermal3d_mesh, display_complex3d, estimate_mesh3d,
+from simcase import (GeometryError, Mesh3DResult, display_complex3d, estimate_mesh3d,
                      mesh3d_to_arrays, parse_geometry, reader)
+from . import run_kinds
 
 _log = logging.getLogger("simcase.studio")
 
@@ -206,7 +208,7 @@ def child(doc: dict, component: str | None, outdir: str, conn) -> None:
         shapes = builder_shapes(model, component)          # cylinders or spheres in a builder shape
         cx = display_complex3d(model, component) if shapes is None else None
         conn.send(("step", "meshing"))
-        built = build_thermal3d_mesh(doc, component)       # the thermal.steady3d kind's route choice
+        built = run_kinds.mesher_for(doc)(doc, component)  # the kind's mesher (run_kinds), its route choice
         conn.send(("step", "checking"))
         if isinstance(built, Mesh3DResult):
             mesh, route = built.mesh, ("meshloom" if built.complex is not None else "builder")
