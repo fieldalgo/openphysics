@@ -842,9 +842,14 @@ fn verify_cdt_faces(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u3
     if &hull_now != hull {
         return Err("the hull faces changed".into());
     }
-    for k in &constraints {
-        if ft::find(&faces, k).is_empty() {
-            return Err(format!("subfacet {k:?} is not a face"));
+    // every subfacet is a face: each distinct constraint was counted once above, as an
+    // interior face or a hull face; when some is missing, find it as before
+    let hull_constrained = hull_now.iter().filter(|k| constraints.contains(*k)).count();
+    if r.constrained_faces + hull_constrained != constraints.len() {
+        for k in &constraints {
+            if ft::find(&faces, k).is_empty() {
+                return Err(format!("subfacet {k:?} is not a face"));
+            }
         }
     }
     // a segment piece is an edge of a tetrahedron: the pieces in a table, each

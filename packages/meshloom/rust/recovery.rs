@@ -504,14 +504,18 @@ pub fn recover_checked(plc: &crate::plc::Plc, checked: crate::plc::Checked, max_
         subfacets.push(tris);
     }
     let faces = crate::facetable::sorted(&rec.tets);
+    // the subfacets that are not faces, in subfacet order (one merge with the table)
+    let keys: Vec<[u32; 3]> = subfacets.iter().flatten()
+        .map(|t| { let mut k = *t; k.sort_unstable(); k }).collect();
+    let present = crate::facetable::faces_present(&faces, &keys);
     let mut missing = Vec::new();
+    let mut at = 0;
     for (f, tris) in subfacets.iter().enumerate() {
         for t in tris {
-            let mut k = *t;
-            k.sort_unstable();
-            if crate::facetable::find(&faces, &k).is_empty() {
+            if !present[at] {
                 missing.push((f as u32, *t));
             }
+            at += 1;
         }
     }
     clock.lap("subfacets");
