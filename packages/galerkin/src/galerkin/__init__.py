@@ -33,7 +33,7 @@ from .cavity import CavityResult, solve_cavity, solve_cavity_box
 from .material_cavity import (CavityMaterialRegion, MaterialCavityResult,
                               solve_material_cavity, solve_material_cavity_box)
 from .postprocess import element_gradient, l2_error
-from .electrostatics import (ElementPermittivity, ElectrostaticsResult,
+from .electrostatics import (ElementPermittivity, ElectrostaticsResult, AxisymmetricElectrostaticsResult,
                              solve_electrostatics, capacitance_matrix)
 
 # The public names: those imported above, then the submodules those imports bind. The kernels
@@ -47,7 +47,7 @@ __all__ = ["Mesh", "rectangle_mesh", "annulus_mesh", "disk_mesh", "Mesh3D", "Qua
            "mode_coupling_efficiency", "mode_confinement_factor", "mode_effective_area", "CavityResult",
            "solve_cavity", "solve_cavity_box", "CavityMaterialRegion", "MaterialCavityResult",
            "solve_material_cavity", "solve_material_cavity_box", "element_gradient", "l2_error",
-           "ElementPermittivity", "ElectrostaticsResult", "solve_electrostatics",
+           "ElementPermittivity", "ElectrostaticsResult", "AxisymmetricElectrostaticsResult", "solve_electrostatics",
            "capacitance_matrix",
            "assembly", "cavity", "core", "coupling", "edge", "edge3d", "electrostatics", "gmsh", "interop",
            "material_cavity", "materials", "mesh", "mesh3d", "mode_overlap", "postprocess", "waveguide"]

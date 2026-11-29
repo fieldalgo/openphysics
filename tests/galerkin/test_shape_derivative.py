@@ -442,6 +442,71 @@ def test_review_extension_refuses_a_component_without_known_nodes():
         extend_velocity(m, np.zeros((m.num_nodes, 2)), known)
 
 
+def _boundary_known(m):
+    lo, hi = m.nodes.min(axis=0), m.nodes.max(axis=0)
+    return np.any(np.isclose(m.nodes, lo) | np.isclose(m.nodes, hi), axis=1)
+
+
+@pytest.mark.parametrize("method", ["harmonic", "stiffened"])
+@pytest.mark.parametrize("dim", [2, 3])
+def test_extension_of_a_stack_is_each_extension_bit_for_bit(dim, method):
+    from galerkin.mesh3d import box_mesh
+    m = rectangle_mesh(1.0, 0.5, 12, 7) if dim == 2 else box_mesh(1.0, 0.8, 0.6, 5, 4, 3)
+    known = _boundary_known(m)
+    stack = np.random.default_rng(3).normal(size=(4, m.num_nodes, dim))
+    out = extend_velocity(m, stack, known, method=method)
+    assert out.shape == stack.shape and out.flags["C_CONTIGUOUS"]
+    for s in range(len(stack)):
+        single = extend_velocity(m, stack[s], known, method=method)
+        assert single.tobytes() == out[s].tobytes()
+        assert np.array_equal(out[s][known], stack[s][known])
+    assert extend_velocity(m, stack[:0], known, method=method).shape == (0, m.num_nodes, dim)
+
+
+def test_extension_of_a_stack_reproduces_affine_motions():
+    m = rectangle_mesh(2.0, 1.0, 10, 6)
+    x, y = m.nodes[:, 0], m.nodes[:, 1]
+    affine = np.stack([np.stack([0.3 + 0.1 * x - 0.2 * y, 0.05 * x + 0.4 * y], axis=1),
+                       np.stack([-0.7 * y, 0.2 + 0.0 * x], axis=1)])
+    out = extend_velocity(m, np.where(_boundary_known(m)[None, :, None], affine, 9.0), _boundary_known(m))
+    assert np.max(abs(out - affine)) <= 1e-12
+
+
+def test_extension_stack_shapes_are_refused():
+    m = rectangle_mesh(1.0, 1.0, 3, 3)
+    known = _boundary_known(m)
+    for bad in (np.zeros(m.num_nodes), np.zeros((2, m.num_nodes, 3)), np.zeros((1, 2, m.num_nodes, 2))):
+        with pytest.raises(ValueError, match="values must be"):
+            extend_velocity(m, bad, known)
+    stack = np.zeros((2, m.num_nodes, 2))
+    stack[1, np.flatnonzero(known)[0], 1] = np.nan
+    with pytest.raises(ValueError, match="finite"):
+        extend_velocity(m, stack, known)
+
+
+@pytest.mark.parametrize("complex_values", [False, True])
+def test_dirichlet_columns_are_each_single_solve_bit_for_bit(complex_values):
+    from galerkin.assembly import assemble_stiffness
+    from galerkin.core.solve import scipy_solve_dirichlet, scipy_solve_dirichlet_columns
+    m = rectangle_mesh(1.0, 0.7, 9, 6)
+    K = assemble_stiffness(m, 1.0 + m.triangles[:, 0] % 3)
+    fixed = np.flatnonzero(_boundary_known(m))
+    rng = np.random.default_rng(5)
+    loads, values = rng.normal(size=(m.num_nodes, 3)), rng.normal(size=(len(fixed), 3))
+    if complex_values:
+        values = values + 1j * rng.normal(size=values.shape)
+    out = scipy_solve_dirichlet_columns(K, loads, fixed, values)
+    for j in range(3):
+        # spsolve (factor=False) and one SuperLU factor give the same numbers
+        for factor in (False, True):
+            single = scipy_solve_dirichlet(K, loads[:, j], {tuple(fixed.tolist()): values[:, j]}, factor=factor)
+            assert single.tobytes() == out[:, j].tobytes()
+    with pytest.raises(ValueError, match="values must have shape"):
+        scipy_solve_dirichlet_columns(K, loads, fixed, values[:, :2])
+    with pytest.raises(ValueError, match="singular"):
+        scipy_solve_dirichlet_columns(0 * K, loads, fixed, values)
+
+
 def test_review_messages_name_the_input():
     xp = _xp("jax")
     m, W = _slab()

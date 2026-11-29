@@ -416,6 +416,66 @@ def admit_polygons(polygons, width, height, count, *, max_aspect):
     return (accepted, unit, w, h)
 
 
+def entrywise_relative(a, b):
+    """Largest entry difference relative to that entry's own size, without a diagonal floor."""
+    difference = abs(a - b)
+    scale = np.maximum(abs(a), abs(b))
+    if not np.isfinite(difference).all():
+        return float('inf')
+    return float(np.max(np.divide(difference, scale, out=np.zeros_like(difference), where=scale != 0)))
+
+
+def edge_currents(current, a, b, owners, count, unit, whole_gram, whole_integrals):
+    """Split each conductor's current Gram and signed current over its straight edges.
+
+    ``current`` holds the panel currents of a finished solve (panels x basis), in
+    the order of ``panels``: ``count`` consecutive panels per edge, edges in each
+    conductor's admitted counter-clockwise order. An edge Gram is the same panel
+    sum as the conductor's, restricted to that edge; nothing is solved again.
+    ``whole_gram`` and ``whole_integrals`` are the conductors' rows of the whole
+    result. The edge sums must reproduce them at entrywise relative 1e-10 (no
+    diagonal floor) and absolute 1e-10; each edge Gram must be symmetric and
+    positive semidefinite at scaled 1e-10. Failure raises ValueError.
+
+    Returns edge owners, start and end points in metres, Grams in 1/metre, signed
+    integrals and the measured partition error.
+    """
+    length = np.linalg.norm(b - a, axis=1)
+    grams, currents = [], []
+    for first in range(0, len(a), count):
+        selected = slice(first, first + count)
+        j = current[selected]
+        grams.append(j.T @ (j / length[selected, None]) / unit)
+        currents.append(j.sum(axis=0))
+    grams, currents = np.asarray(grams), np.asarray(currents)
+    edge_owners = owners[::count]
+    if not np.isfinite(grams).all() or not np.isfinite(currents).all():
+        raise ValueError('edge currents must be finite')
+    conductors = range(len(whole_gram))
+    combined = np.asarray([grams[edge_owners == i].sum(axis=0) for i in conductors])
+    integrated = np.asarray([currents[edge_owners == i].sum(axis=0) for i in conductors])
+    partition = entrywise_relative(combined, whole_gram)
+    current_error = float(np.max(abs(integrated - whole_integrals)))
+    if partition > 1e-10 or current_error > 1e-10:
+        raise ValueError('edge partition does not preserve whole-surface currents')
+    symmetry = entrywise_relative(grams, grams.swapaxes(-1, -2))
+    scale = np.max(abs(grams), axis=(-1, -2))
+    eigenvalues = np.linalg.eigvalsh(grams)
+    scaled = np.divide(eigenvalues, scale[:, None], out=np.zeros_like(eigenvalues), where=scale[:, None] != 0)
+    if symmetry > 1e-10 or np.min(scaled) < -1e-10:
+        raise ValueError('edge current Gram must be reciprocal and positive semidefinite')
+    return edge_owners, a[::count] * unit, b[count - 1::count] * unit, grams, currents, partition
+
+
+def freeze_edges(result):
+    """Replace the edge arrays of a frozen edges result by read-only snapshots."""
+    for name in ('edge_owners', 'edge_starts', 'edge_ends', 'edge_current_gram', 'edge_current_integrals'):
+        dtype = np.int64 if name == 'edge_owners' else float
+        value = np.asarray(getattr(result, name), dtype=dtype)
+        frozen = np.frombuffer(value.tobytes(), dtype=dtype).reshape(value.shape)
+        object.__setattr__(result, name, frozen)
+
+
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 dd = _dd
 dd_minus_half = _dd_minus_half

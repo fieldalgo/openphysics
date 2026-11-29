@@ -65,7 +65,10 @@ optional skips; a passing subset does not replace the required CI check.
 work that has not passed acceptance.
 
 1. Create a feature branch from current `origin/main` and open a pull request
-   targeting `main` as a **draft**. Branch pushes and draft PRs run no validation.
+   targeting `main` as a **draft**. Branch pushes and draft PRs run no validation:
+   on a draft the required `tests` check fails at once with "This run was triggered
+   while the pull request was a draft; mark it ready for review to validate." That
+   red check is expected; marking the PR ready for review starts the real run.
 2. After reviewing the change and running relevant checks, mark it **Ready for
    review**. Validation runs on Ready PRs, main pushes and explicit manual dispatch.
 3. Every change, including documentation, needs the required **`tests`** check.

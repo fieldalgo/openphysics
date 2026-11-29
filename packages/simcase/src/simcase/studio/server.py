@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 from decimal import ROUND_HALF_UP, Decimal
 import logging
+import math
 import sys
 import threading
 import uuid
@@ -77,8 +78,12 @@ class MaterialPreview(BaseModel):
     name: str                                   # "physmat:<Name>"
     vacuum_wavelength_minimum: float = 4e-7
     vacuum_wavelength_maximum: float = 2e-6
-    point_count: int = 100
+    point_count: int = 100                      # 2 to PREVIEW_POINT_LIMIT (the route refuses others)
 
+
+#: the most wavelengths a material preview samples: a curve, not a table (5,000,000 points were a
+#: 226 MB reply, and -1 a server error)
+PREVIEW_POINT_LIMIT = 10_000
 
 #: the optical window of the workspace adapters, its element sizes and wavelength band: quantity
 #: strings under registry names (format 0.3 values), as the workspace builder writes them
@@ -513,6 +518,9 @@ def list_materials():
 @app.post("/api/materials/preview")
 def material_preview(body: MaterialPreview):
     """n and k (n + i k, k >= 0 for loss under exp(-i omega t)) over a vacuum wavelength interval in m."""
+    if not 2 <= body.point_count <= PREVIEW_POINT_LIMIT:
+        raise HTTPException(422, f"point_count is the number of wavelengths to sample, from 2 to "
+                                 f"{PREVIEW_POINT_LIMIT}; {body.point_count} was asked")
     if not body.name.startswith("physmat:"):
         raise HTTPException(404, f'{body.name!r}: a library material is written "physmat:<Name>"')
     try:
@@ -683,7 +691,20 @@ def _run_job(job_id: str, doc: Document):
                                  error=f"{type(exc).__name__}: {exc}" if isinstance(exc, USER_FACING) else UNEXPECTED)
             diagnostic = getattr(exc, "diagnostics", getattr(exc.__cause__, "diagnostics", None))
             if diagnostic is not None:
-                _jobs[job_id]["open_boundary"] = diagnostic
+                _jobs[job_id]["open_boundary"] = _finite_tree(diagnostic)
+
+
+def _finite_tree(value):
+    """A copy of a JSON-like tree with each non-finite number as null, as the runner writes them: a
+    failed search's candidate record may hold a NaN residual or fraction (physics_pml_modes keeps
+    it, and names the reason), which a JSON reply refuses, so every status poll of the job failed."""
+    if isinstance(value, dict):
+        return {key: _finite_tree(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite_tree(item) for item in value]
+    if isinstance(value, (float, np.floating)):
+        return float(value) if math.isfinite(value) else None
+    return value
 
 
 def _common_payload(res, summary: dict) -> dict:

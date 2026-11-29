@@ -32,7 +32,8 @@ class Mesh:
                  regions: np.ndarray | None = None,
                  region_names: list[str] | None = None,
                  provenance_edges: dict[str, np.ndarray] | None = None,
-                 selection_edges: dict[str, np.ndarray] | None = None):
+                 selection_edges: dict[str, np.ndarray] | None = None,
+                 boundary_curves: dict | None = None):
         self.nodes = np.asarray(nodes, dtype=float)
         self.triangles = np.asarray(triangles, dtype=int)
         self.boundary = {k: np.asarray(v, dtype=int) for k, v in boundary.items()}
@@ -53,6 +54,12 @@ class Mesh:
         #: ``boundary_edges`` tag of the same name for flux and convection data.
         self.selection_edges = (None if selection_edges is None else
                                 {k: np.asarray(v, dtype=int).reshape(-1, 2) for k, v in selection_edges.items()})
+        #: optional, from a mesher (meshine): boundary_edges tag -> ((cx, cy), radius), the circle on
+        #: which every edge of that tag lies. galerkin.electrostatics reads it with
+        #: curved_edges="from-mesh"; nothing else uses it.
+        self.boundary_curves = (None if boundary_curves is None else
+                                {str(k): ((float(c[0]), float(c[1])), float(r)) for k, (c, r) in
+                                 boundary_curves.items()})
         self._fix_orientation()   # reorders vertices only, so regions stays aligned
 
     @property

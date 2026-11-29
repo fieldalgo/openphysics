@@ -449,8 +449,20 @@ const thousands=n=>Number(n).toLocaleString('en-US');
  * A refusal that blocks meshing, as Messages shows it: an estimate refusal in plain words, with the
  * smallest element size the server's estimate accepts; any other refusal in the engine's words.
  */
-/** V3: an estimated time in round words: "about 40 s", "about 6 min" (the engine's estimate, not a measurement). */
-const roughTime=s=>s<45?`about ${Math.max(1,Math.round(s))} s`:`about ${Math.max(1,Math.round(s/60))} min`;
+/**
+ * Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header): an upper
+ * bound, since the engine's estimate (0.6 ms per tetrahedron) runs about 3–4× above the measured time:
+ * "up to about 45 s", "up to about 6 min".
+ */
+export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
+/** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
+const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
+/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
+export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
+/** Y2: the header's meshing step: "Meshing (expected up to about 45 s)". */
+export const meshingLabel=status=>`Meshing (expected ${meshTimeText(status.expected_s)})`;
+/** Y2: the header's mesh line while the mesh is refused (no stale Ready or Meshing). */
+export const MESH_REFUSED_STATUS='Mesh is not available: see Messages.';
 export function meshRefusalText(off,unit){
  if(!plainEstimate(off))return off?.refused??'';
  const u=shownUnit(unit),size=h=>`${Number(Number(h).toPrecision(3))} ${u}`;
@@ -458,9 +470,9 @@ export function meshRefusalText(off,unit){
  // V3: with the estimates of both sizes, the smallest the limit takes and one that meshes in about a minute
  if(typeof off.suggested_size==='number'&&typeof off.suggested_tetrahedra==='number'){
   // X4: the second size is the server's "under a minute" one (estimated at most 45 s)
-  advice=`Element size ${size(off.suggested_size)}: about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${roughTime(off.suggested_seconds)}).`;
+  advice=`Element size ${size(off.suggested_size)}: about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${meshTimeText(off.suggested_seconds)}).`;
   if(typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size)
-   advice+=` ${size(off.suggested_minute)}: under a minute (estimated ${roughTime(off.minute_seconds)}).`;
+   advice+=` ${size(off.suggested_minute)}: under a minute (estimated ${meshTimeText(off.minute_seconds)}).`;
  }
  return `Component 1 needs about ${thousands(off.tetrahedra)} tetrahedra; the limit is ${thousands(off.limit)}. ${advice}`;
 }
@@ -539,6 +551,8 @@ function stepAway(v,dir){                         // the next 2-significant-digi
  if(down?m>=a-1e-12*a:m<=a+1e-12*a)m=down?m-step:m+step;
  return Math.sign(v)*sig2(m);
 }
+/** Y3: v rounded to 2 significant digits toward dir (−1 down, +1 up), so it stays on the inside of v. */
+function sig2Toward(v,dir){const r=sig2(v);if(Math.abs(r-v)<=1e-9*Math.abs(v)||(r-v)*dir>=0)return r;return stepAway(r,dir);}   // a value within rounding of the grid is on it
 export function gridInside(bound,dir){
  const out=[];let v=bound;
  for(let k=0;k<3;k++){v=stepAway(v,dir);if(v===null)break;out.push(v);}
@@ -567,12 +581,30 @@ export function crossingAdvice(refused,doc,evaluated=null){
  else parts.push({field:null,head:`Keep ${c} ${hi?'+':'−'} r ${hi?'<':'>'} ${t(X)}`});
  const room=centre===null?null:hi?X-centre:centre-X;
  if(r!==null&&room!==null&&room>0){parts.push({field:'r',head:`Or r < ${t(room)}`});tries.push({field:'r',values:gridInside(room,-1)});}
- const a={side,parts,tries,unit:u,text:''};a.text=adviceText(a,{});return a;
+ // Y3: a value that leaves one element size between the cylinder and the side, where there is room
+ const h=inUnit(doc?.mesh?.element_size,unit),gaps=[];
+ if(h!==null&&h>0){
+  if(r!==null){const b=hi?X-r:X+r,g=sig2Toward(hi?b-h:b+h,hi?-1:1);gaps.push({field:c,value:g});}
+  if(r!==null&&room!==null&&room>h){gaps.push({field:'r',value:sig2Toward(room-h,-1)});}
+ }
+ const a={side,parts,tries,gaps,size:h!==null&&h>0?t(h):null,unit:u,text:''};a.text=adviceText(a,{});return a;
 }
-/** X1: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m forms." */
-export function adviceText(a,confirmed){
+/**
+ * X1/Y3: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves
+ * one element size (0.1 m) to the side; cx = 0.69 m forms." (gap: the confirmed Y3 values, by field).
+ */
+export function adviceText(a,confirmed,gap={}){
  const t=x=>`${String(num(x)).replace('-','−')} ${a.unit}`;
- return [a.side,...a.parts.map(p=>p.head+(p.field&&confirmed[p.field]!==undefined?`: ${p.field} = ${t(confirmed[p.field])} forms`:'')+'.')].join(' ');
+ const named=p=>[p.field&&gap[p.field]!==undefined?`${p.field} = ${t(gap[p.field])} leaves one element size (${a.size}) to the side`:null,
+  p.field&&confirmed[p.field]!==undefined?`${p.field} = ${t(confirmed[p.field])} forms`:null].filter(Boolean).join('; ');
+ return [a.side,...a.parts.map(p=>{const n=named(p);return p.head+(n?`: ${n}`:'')+'.';})].join(' ');
+}
+/** Y3: a "Use cx = 0.6 m" button per confirmed value, the gap value first in each field. */
+export function adviceOffers(a,confirmed,gap={}){
+ const t=x=>`${String(num(x)).replace('-','−')} ${a.unit}`,out=[];
+ for(const p of a.parts){if(!p.field)continue;
+  for(const v of [gap[p.field],confirmed[p.field]])if(v!==undefined&&!out.some(o=>o.field===p.field&&o.value===v))out.push({field:p.field,value:v,label:`Use ${p.field} = ${t(v)}`});}
+ return out;
 }
 /** V1: why Use for → Fixed temperature cannot apply yet (no value, or the field's own problem), or null. */
 export function useTemperatureProblem(raw){
@@ -634,19 +666,24 @@ export const noNeedText=i=>`No need to run: Run ${i+1} already has these results
  */
 export const keptRunText=(i,fresh)=>i===fresh?`Run ${i+1} is up to date with these inputs.`:noNeedText(i);
 
-// a diverging map (cool to warm): blue at the minimum, grey in the middle, red at the maximum
-const STOPS=[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]];
+/**
+ * Y4: one colour map for the surface and the cut, each over its own range (Compare's ΔT keeps deltaColor): blue at the
+ * minimum through cyan, green, amber and orange to red at the maximum, saturated all the way (V8: a
+ * cut's temperatures often cluster mid-range, where a light-centred map reads as white).
+ */
+const MAP_STOPS=[[0.231,0.298,0.753],[0.100,0.600,0.850],[0.200,0.720,0.400],[0.950,0.800,0.200],[0.920,0.450,0.120],[0.706,0.016,0.150]];
 export function temperatureColor(t,tmin,tmax){
- const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,x=u*2,i=Math.min(1,Math.floor(x)),f=x-i;
- return STOPS[i].map((c,k)=>Number((c+(STOPS[i+1][k]-c)*f).toFixed(3)));
+ const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,n=MAP_STOPS.length-1,x=u*n,i=Math.min(n-1,Math.floor(x)),f=x-i;
+ return MAP_STOPS[i].map((c,k)=>Number((c+(MAP_STOPS[i+1][k]-c)*f).toFixed(3)));
 }
 const sig=(v,n=6)=>Number(Number(v).toPrecision(n));
-/** V8: the cut's map: the surface map's blue and red ends through cyan, green, amber and orange, saturated all the way
- * (a cut's temperatures often cluster mid-range, where the surface map's light centre reads as white). */
-const CUT_STOPS=[STOPS[0],[0.100,0.600,0.850],[0.200,0.720,0.400],[0.950,0.800,0.200],[0.920,0.450,0.120],STOPS[2]];
-export function cutColor(t,tmin,tmax){
- const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,n=CUT_STOPS.length-1,x=u*n,i=Math.min(n-1,Math.floor(x)),f=x-i;
- return CUT_STOPS[i].map((c,k)=>Number((c+(CUT_STOPS[i+1][k]-c)*f).toFixed(3)));
+/** The cut's colours: the same map as the surface (Y4). */
+export const cutColor=temperatureColor;
+/** Compare's ΔT keeps its earlier cool–warm map over its own range (blue, light grey, red), as before Y4. */
+const DELTA_STOPS=[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]];
+export function deltaColor(t,tmin,tmax){
+ const u=tmax>tmin?Math.min(1,Math.max(0,(t-tmin)/(tmax-tmin))):0.5,x=u*2,i=Math.min(1,Math.floor(x)),f=x-i;
+ return DELTA_STOPS[i].map((c,k)=>Number((c+(DELTA_STOPS[i+1][k]-c)*f).toFixed(3)));
 }
 /** V8: an sRGB component (0–1) as linear light: three.js treats vertex colours as linear and converts to sRGB on output. */
 export const srgbToLinear=c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
@@ -712,7 +749,16 @@ export const NAMES_ANY='Any of these names selects this face.';
 const sig6=x=>Number(Number(x).toPrecision(6));
 /** U5: the cut's own legend, for its own colour range: "Cut z = 505 µm: 300–336.051 K". */
 /** X6: the line under the surface bar: the colours' span (the surface's) and the whole model's Tmax (the record's values). */
-export const surfaceSpanText=(surface,values)=>`Colours span the surface, ${sig6(surface.temperature_min.value)}–${sig6(surface.temperature_max.value)} K; the whole model reaches ${sig6(values.temperature_max.value)} K (Tmax).`;
+// Y5: the whole model's Tmax is named only when it differs from the surface maximum as shown (6 significant digits)
+export const surfaceSpanText=(surface,values)=>{const hi=sig6(surface.temperature_max.value),t=sig6(values.temperature_max.value);
+ return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K`+(t===hi?'.':`; the whole model reaches ${t} K (Tmax).`);};
+/** Y5: the surface bar's right end is marked as the surface's maximum. */
+export const SURFACE_END='(surface)';
+/**
+ * Y4: the line under the cut legend: a cut's own range is often a few kelvin, so its colours stretch the
+ * P1 field's mesh-scale variation (it halves or better when the element size halves); the line says so.
+ */
+export const cutSpanText=(cut,axis,at,unit)=>`Cut ${axis} = ${at} ${shownUnit(unit)} spans ${sig6(cut.temperature_max.value-cut.temperature_min.value)} K; the colours stretch that range, so mesh-scale steps show.`;
 export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */

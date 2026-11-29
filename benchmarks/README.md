@@ -15,7 +15,10 @@ result can be compared with another run.
 | `benchmark_derivatives.py` | [Cost of derivatives](../docs/benchmark_derivatives.md): forward solve, adjoint gradient (JAX, PyTorch) and central differences |
 | `benchmark_extrude.py` | [Layered tetrahedral meshes](../docs/packages/meshine/overview.md#layered-tetrahedral-meshes) (V33 of the [3D plan](../docs/packages/meshine/validation3d.md)) |
 | `benchmark_delaunay.py` | [meshloom kernel building blocks](../docs/packages/meshloom/overview.md#kernel-building-blocks) (V17 throughput and V15 counters of the [3D plan](../docs/packages/meshine/validation3d.md)) |
+| `benchmark_panel_edge_currents.py` | [Panel edge currents against a volume solution](panel_edge_currents_volume.md): the plan and pass criterion, committed first, and the results. Needs scikit-fem and meshine |
 | `benchmark_recovery.py` | [meshloom kernel building blocks](../docs/packages/meshloom/overview.md#kernel-building-blocks) (segment recovery V15 counters of the [3D plan](../docs/packages/meshine/validation3d.md) on C3 and a C1 stand-in) |
+| `benchmark_line_sections.py` | [P1 against P2 on PCB line cross-sections](line_sections_p1_p2.md): Z0 and eps_eff accuracy, unknowns and time on uniform and corner-graded meshes |
+| `qhull_resolution.py` | [meshine Limits](../docs/packages/meshine/overview.md#limits): how close scipy's Qhull separates points, isolated and in graded clusters |
 
 Run them from the repository root in the pinned environment of the
 [development guide](../docs/development.md), and write results outside the

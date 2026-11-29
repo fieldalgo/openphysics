@@ -207,8 +207,11 @@ python -m pip install -r tools/requirements-py312-windows-thermal.txt
 python -X utf8 tools/check_platform_install.py
 ```
 
-The requirements file's historical name does not limit it to Windows. Its last step,
-the installed Studio workspace browser check, needs Node 22 or newer on `PATH` and a
+The requirements file's historical name does not limit it to Windows. `--shard`
+runs part of the checks after the shared setup (builds, install and audits, which always
+run): `workspace` runs the installed Studio workspace browser check, `consumers` every
+other check, and the default `all` runs them all in one process. Its Studio browser
+checks, the workspace check among them, need Node 22 or newer on `PATH` and a
 preinstalled Chrome, Chromium or Edge (found in the usual places, or named by
 `CHROME_PATH`); without them the check fails rather than skips.
 
@@ -224,15 +227,30 @@ not run it. It has five parts, run in parallel:
 | `linux-py312-tests` | Ubuntu 24.04, sixteen jobs | The full source suite with the pinned RII database, in sixteen time-balanced parts run at the same time |
 | `installed-tests` | Ubuntu 24.04, sixteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eight time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), fiber-reference and length-unit independence tests under two forced OpenBLAS kernels |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022 | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, two jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout; on each OS one job runs the Studio workspace browser check and the other every other check, both after the same builds and install |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
 | `geometry3d-full` | Ubuntu 24.04; main pushes and manual dispatch only | The stage 5 geometry check G1 in full: `tests/simcase/test_geometry_engine3d.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets; pull requests run 25 in the source parts), and the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
 
 The single required check is **`tests`**. It passes only when all five parts
-succeed (all sixteen jobs of each split part among them); a failed, cancelled or skipped part fails it. On main
+succeed (all sixteen jobs of each split part and all six installed-platform jobs among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the three meshloom V26 jobs, `geometry3d-full` and `studio-mesh3d-w8` to succeed; on pull
 requests they do not run, and it needs them skipped. Every change, including documentation, needs it.
+
+**The gate never skips.** A job skipped by its `if` counts as passing for a required check, and
+GitHub evaluates only the newest check suite of a workflow on the head commit. So `tests` runs on
+every event (`if: always()`). On a pull request event whose payload is a draft, every other job is
+skipped and `tests` fails at once with "This run was triggered while the pull request was a draft;
+mark it ready for review to validate." A red `tests` on a draft is expected; marking the pull
+request ready for review starts the real run. A draft-payload run has its own concurrency group
+(suffix `-draft`), so it cannot cancel a real run; for pushes, manual dispatch and non-draft pull
+requests the group is unchanged. One case remains: if GitHub creates the draft-payload run after
+the ready run of the same head (on 2026-11-29 the `opened` event of #490 created its run 84 s after
+the `ready_for_review` run), that red run is the newest suite and the pull request stays blocked on
+it, even when the real run passes, until it is returned to draft and marked ready again. Before
+this, that order cancelled the real run and left `tests` skipped, which counted as passing.
+`tools/tests/test_validate_gate.py` pins the gate's `if`, the draft step, the gate's verdicts for
+each event (run with bash), the other jobs' draft skip and the concurrency group.
 
 **meshloom V26 jobs.** The source test parts run V26 (validation3d.md) on every pull request without C3 at
 h = 0.1 and on one Python. C3 at h = 0.1 has about 1.27 million tetrahedra (513 s and 2.1 GiB per run on one
@@ -952,10 +970,17 @@ its Rust crates stay at `Cargo.lock` (`--locked`). It then runs
 a reviewed inventory entry fails it, which is part of the point), the same
 preflight groups as the Linux job, the non-slow suite with the pinned RII
 database and required reference-tool comparisons, and the `blas-kernels` file
-list under both forced OpenBLAS kernels. Once the install has succeeded, each
+list under both forced OpenBLAS kernels. It runs in eight parts at once: each part
+installs the same way and runs its share of the non-slow files, assigned by
+`tools/shards/openphysics_shard.py` as for the source tests (`-m "not slow"
+--shard k/8`), and part 1 also runs the license check, the preflight groups and
+the forced-kernel files. One job ran everything until the boundary-panel tests
+(2026-11-26) more than tripled the non-slow suite; the scheduled runs of
+2026-11-27 to 2026-11-29 then stopped at the 90-minute limit with 10 to 19 % of
+it done. Each part stops at 60 minutes. Once the install has succeeded, each
 check runs even if an earlier one failed, so one failure does not hide the
-others. `pip freeze` goes to the step summary and, with the license report and
-the JUnit files, to the `latest-deps-results` artifact. Left out: the Node
+others. `pip freeze` goes to the step summary and, with the JUnit files (and in
+part 1 the license report), to the `latest-deps-results-<k>-of-8` artifacts. Left out: the Node
 Studio checks (Node is pinned by the workflow and not resolved by pip, so it
 cannot drift here), the distribution builds, meshloom's Cargo tests and notices,
 and the slow studies.
@@ -963,8 +988,8 @@ and the slow studies.
 A failed scheduled or manual run opens the issue **Latest dependencies canary
 failed**, or comments on it when it is already open, with the run URL and the
 resolved versions of the key packages next to their pins; a passing run closes
-it. A cancelled run, including one stopped by the 90-minute limit, is not
-reported. The canary is a heads-up, not a verdict on the commit: the pins in
+it. A cancelled run, including one in which a part stopped at its 60-minute
+limit, is not reported; it shows only in the Actions list. The canary is a heads-up, not a verdict on the commit: the pins in
 `tools/requirements-py312-linux*.txt` are still updated deliberately, in a
 reviewed change that reruns the source and distribution checks.
 
@@ -982,7 +1007,8 @@ Each job uploads its artifacts, even after a failure:
   `.validation/` directory with the built distributions, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, the license
   report and the cross-check records.
-- Installed platforms: `installed-packages-<os>-<run_id>` with every command's
+- Installed platforms: `installed-packages-<os>-<shard>-<run_id>` for each OS and
+  shard (`workspace`, `consumers`), with every command's
   exit and log, environment details, checksums, installed origins, JUnit XML and
   `numeric-runtime.json`.
 - Units-batch equivalence (manual dispatch only):

@@ -26,12 +26,18 @@ mesh.triangles        # (T, 3) counter-clockwise
 mesh.regions          # (T,) index into mesh.region_names == ["core", "clad"]
 mesh.boundary_edges   # {"left": (E, 2), "right": ..., "top": ..., "bottom": ...}
 mesh.interfaces       # {("clad", "core"): (E, 2)}  edges between materials
+mesh.boundary_curves  # {name: ((cx, cy), radius)} for names wholly on one Circle; {} here
 mesh.min_angle(), mesh.quality(), mesh.region_area("core")
 ```
 
 Shared edges and T-junctions between regions are resolved automatically.
 Circles are exact: nodes the refinement inserts on a circular boundary are
 projected onto the true circle, so a fiber core really is round.
+`boundary_curves` records, as metadata, the circle of each boundary name all of
+whose edges lie on one `Circle`. A name that also has a straight side, or edges on
+a second circle, is left out. The nodes and triangles do not depend on it.
+`galerkin.from_mesher` carries it into `Mesh.boundary_curves`, which galerkin's
+curved P2 electrostatics reads with `curved_edges="from-mesh"`.
 
 The mesher is never told what a length is, and there is no absolute length
 constant anywhere in the package. Point merging and boundary classification are
@@ -53,6 +59,36 @@ d.add_region("air", Circle((0, 0), 4.0), holes=[Circle((0, 0), 1.0)])
 mesh = generate(d, lambda mid: "pec" if abs(complex(*mid)) < 2 else "abc")
 ```
 
+## Corner-graded sizes
+
+A conductor edge or a re-entrant corner makes the field singular: near a
+zero-thickness strip edge the potential behaves as `r^(1/2)`, and near a
+right-angled exterior corner as `r^(2/3)`. On uniform meshes this limits even
+quadratic elements to about first order in `h`. `shapes.corner_graded` returns a
+size function graded algebraically toward such points, which restores the smooth
+order:
+
+```python
+size_fn = shapes.corner_graded(h, [(-w/2, y), (w/2, y)], length=b, alpha=0.5, order=2, domain=d)
+mesh = generate(d, "wall", size_fn=size_fn)
+```
+
+The size is `h (d/length)^mu`, with `mu = 1 - alpha/order` and `d` the distance to
+the nearest corner. `alpha` is the singular exponent: one value, or one per corner.
+The size is capped at `h` and floored where it equals the distance; pass `floor=`
+to choose another floor. The returned function carries `.size` and `.floor`. With `domain=`, the floor is at least 1e-6 of the domain's
+extent (`QHULL_SAFE_FRACTION`), the triangulation's limit (see Limits). Without
+corners the function is `h` everywhere and gives the uniform mesh.
+
+Use it with galerkin's quadratic elements (`element_order=2`). On PCB line cross-sections,
+[the P1 against P2 study](../../../benchmarks/line_sections_p1_p2.md)
+found that uniform meshes hold P1 and P2 alike to about first order. Graded P2
+recovers order 4 in `h` and reaches 0.01 % in Z0 in about 2 s, against an
+extrapolated 20 to 30 s for graded P1. Graded meshes are what P2 needs; P1 gains
+less from them, about 0.9 per unknown. In `tests/meshine/test_corner_graded.py` the
+measured edge lengths fall with distance at slope 0.753 for `mu = 0.75` and 0.538
+for `mu = 0.5`.
+
 ## How it works
 
 Each round: triangulate all points (Qhull); split any input segment that is
@@ -69,7 +105,10 @@ interior nodes only where no incident triangle gets worse.
 
 Points are inserted in batches with a separation filter and the point set is
 re-triangulated each round, so the refinement code stays about 430 lines. A
-10k-triangle rib cross-section takes about a second.
+10k-triangle rib cross-section takes about a second. Whether a segment is in the
+triangulation and which triangles touch across an edge are read from Qhull's own
+adjacency, and the last round, where nothing is bad, gives the final triangles
+without triangulating again.
 
 The separation filter considers larger circumradii first. The default
 `generate(..., candidate_order="legacy")` preserves the existing NumPy quicksort
@@ -347,6 +386,8 @@ written on the component, and region sizes become `element_size` strings in it. 
 - A sharp corner with a side on a meshine `Circle` can be treated although the earlier meshine meshed it: each split of a curved side is projected onto the circle and turns the first piece by up to 180°/n toward the tangent, so a corner that is acute or incompatible on its input chord can widen and finish on its own. Such an input now gets a different mesh; in every one measured, all angles stayed at least `min_angle` (28.05° and up at 28). A triangle inside a 16-gon `Circle`, touching it at a vertex with 33° corners and a side ratio of 1.5, gave 660 nodes before and 661 now; of 121 such triangles (n = 8 to 32, corners of 16° to 42°) that meshed before, the 85 with a treated vertex all changed. simcase never passes a touching `Circle`, so its documents are not affected.
 - The halving-compatibility test is exact for straight sides only. A corner between `min_angle` and 60° with a side on a meshine `Circle` that the test calls compatible is not treated, and its sides can keep splitting each other toward the apex; it then ends with the unresolved-point error instead of a mesh. Measured: two `Circle`s with n = 8, 10 or 12 that touch each other and n = 32 touching n = 8 (chord corners of 28.1° to 45° at `min_angle` 28), an n = 8 `Circle` touching a side at `min_angle` 20, and a polygon edge that leaves an n = 32 `Circle` vertex at a 39.3° chord corner, each within about 4 s. Touching `Circle`s of n = 16, 32 and 64 mesh.
 - An edge between `SNAP_EPS` and the triangulation's resolution gets the unresolved-point error instead of a mesh (measured from 3.5e-8 to 1.5e-7 of the diagonal, on edges the earlier meshine never finished either). The resolution depends on the layout: the shortest edges the earlier meshine finished were 4.5e-8 of the diagonal next to a 90° corner and 1.4e-7 at a 45° corner. The drop handles only a vertex with two segments of the same owners and curve, and only where removing it keeps every boundary name; a short edge with no such end gets the error too. Where both ends are corners and no name changes, one corner is cut, by less than the edge's length. A vertex about 1e-9 to 1e-7 of the diagonal off an edge it does not belong to also gets the error; snap it onto the edge.
+- Scipy's Qhull, which triangulates every round, cannot separate a crowd of points closer than about 1e-7 of the domain's extent. Measured with scipy alone (`benchmarks/qhull_resolution.py`), graded rings around a point resolve down to 1.0e-7 to 1.2e-7 of the box side, wherever the point lies, while two isolated points resolve down to 1.1e-13. A `size_fn` graded toward a point below that size ends with the unresolved-point error when Qhull drops a boundary point. Measured on a 3.2 mm microstrip section, a 0.2 nm floor (6e-8 of the extent) fails and a 2 nm floor meshes. When Qhull drops only interior points, refinement stops short of the requested size without an error: on a 13 mm stripline the shortest edge stayed at 6e-10 m (4.6e-8 of the extent) for any smaller floor. Keep the smallest size above 1e-6 of the extent; `shapes.corner_graded(..., domain=)` does. To notice a short stop, compare the size function's `.floor` (set by `corner_graded`) with `mesh.edge_lengths().min()`: a shortest edge many times the floor means the limit was met.
+- Follow-up candidate: an exact-arithmetic 2D Delaunay in place of Qhull would lift this limit, once its meshes are checked against the current ones.
 - The unresolved-point check raises whenever Qhull drops a boundary point. That never happened in a mesh that finished before, but Qhull's choice is not guaranteed to be stable.
 - The cap now holds in every round, so a run whose segment rounds passed `max_points` just before a final round with nothing bad, which the old check accepted, is refused. An input domain that already has more than `max_points` points is refused before refinement, including one that needs no insertion, which used to come back over the cap.
 - Node-for-node identity and the dropped-point behaviour were measured on Linux with numpy 2.5.4 and scipy 1.18.1. Other Qhull builds may differ; macOS and Windows are unverified.

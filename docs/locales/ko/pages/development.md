@@ -183,7 +183,9 @@ python -m pip install -r tools/requirements-py312-windows-thermal.txt
 python -X utf8 tools/check_platform_install.py
 ```
 
-마지막 단계인 설치된 Studio 작업 공간 브라우저 점검에는 `PATH`에 Node 22 이상과 미리 설치된
+`--shard`는 공통 준비(빌드, 설치, 감사는 늘 실행) 뒤의 검사 일부를 실행합니다. `workspace`는 설치된
+Studio 작업 공간 브라우저 점검을, `consumers`는 나머지 검사 모두를 실행하고, 기본값 `all`은 모두를 한
+프로세스에서 실행합니다. 작업 공간 점검을 포함한 Studio 브라우저 점검에는 `PATH`에 Node 22 이상과 미리 설치된
 Chrome, Chromium 또는 Edge가 필요합니다(흔한 위치에서 찾거나 `CHROME_PATH`로 지정). 없으면
 건너뛰지 않고 실패합니다.
 
@@ -201,14 +203,28 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `linux-py312-tests` | Ubuntu 24.04, job 열여섯 개 | 고정 RII 데이터베이스로 전체 소스 시험을 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `installed-tests` | Ubuntu 24.04, job 열여섯 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·광섬유 기준·길이 단위 독립성 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험 |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 두 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험; OS마다 한 작업은 Studio 작업 공간 브라우저 점검을, 다른 작업은 나머지 검사를 같은 빌드와 설치 뒤에 실행 |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
 | `geometry3d-full` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`를 실행(시드 고정 상자 집합 200개 모두, pull request에서는 소스 부분이 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5도 실행(pull request에서는 건너뜀), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 69초인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
 
-필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩 모두 포함) 모두 성공해야 통과하며, 하나라도
+필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩과 설치 플랫폼 job 여섯 개 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 meshloom V26 job 세 개, `geometry3d-full`, `studio-mesh3d-w8`도 성공해야 합니다. pull request에서는
 이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다.
+
+**gate는 건너뛰지 않습니다.** `if`로 건너뛴 job은 필수 검사에서 통과로 세고, GitHub는 head 커밋에서
+워크플로마다 가장 새 check suite만 평가합니다. 그래서 `tests`는 모든 이벤트에서 돕니다(`if: always()`).
+payload가 draft인 pull request 이벤트에서는 다른 job이 모두 건너뛰어지고 `tests`가 "This run was
+triggered while the pull request was a draft; mark it ready for review to validate."라는 말과 함께 바로
+실패합니다. draft의 빨간 `tests`는 정상이며, pull request를 ready for review로 바꾸면 실제 실행이
+시작됩니다. draft payload 실행은 자기 concurrency group(접미사 `-draft`)을 써서 실제 실행을 취소할 수
+없습니다. push, 수동 실행, draft가 아닌 pull request의 group은 그대로입니다. 남는 경우가 하나 있습니다.
+GitHub가 같은 head의 ready 실행보다 draft payload 실행을 나중에 만들면(2026-11-29 #490의 `opened`
+이벤트가 `ready_for_review` 실행보다 84초 늦게 실행을 만들었습니다), 그 빨간 실행이 가장 새 suite가 되어
+실제 실행이 통과해도 pull request는 draft로 돌렸다가 다시 ready로 바꿀 때까지 막혀 있습니다. 이전에는
+그 순서가 실제 실행을 취소하고 `tests`를 건너뜀으로 남겨, 통과로 셌습니다.
+`tools/tests/test_validate_gate.py`가 gate의 `if`, draft 단계, 이벤트마다 gate의 판정(bash로 실행),
+다른 job의 draft 건너뜀, concurrency group을 고정합니다.
 
 **meshloom V26 job.** 소스 시험 부분은 모든 pull request에서 V26(validation3d.md)을 C3 h = 0.1 없이 Python 하나로 돌립니다.
 C3의 h = 0.1은 사면체가 약 127만 개라(코어 하나로 한 번에 513 s, 2.1 GiB) 시험의 다섯 번 실행이 한 부분에 들어가지 않습니다.
@@ -738,17 +754,23 @@ Library를 읽습니다. 복원 버튼은 `checkVisibility()`가 참일 때만 �
 crate는 `Cargo.lock`에 고정합니다(`--locked`). 이어서 `python -m pip check`, 라이선스 검사(검토
 목록에 없는 새 전이 의존성이 있으면 실패하며, 그것이 이 검사의 목적 중 하나입니다), Linux
 job과 같은 사전 검사 묶음, 고정 RII 데이터베이스와 필수 레퍼런스 교차 검사를 포함한
-non-slow 시험, `blas-kernels` 파일 목록을 강제 OpenBLAS 커널 두 개로 돌립니다. 설치가
+non-slow 시험, `blas-kernels` 파일 목록을 강제 OpenBLAS 커널 두 개로 돌립니다. 이 일은
+여덟 부분으로 나뉘어 동시에 돕니다. 각 부분은 같은 방식으로 설치하고, 소스 시험처럼
+`tools/shards/openphysics_shard.py`가 나눠 준 non-slow 파일 몫을 돌리며(`-m "not slow"
+--shard k/8`), 1번 부분은 라이선스 검사, 사전 검사 묶음, 강제 커널 파일도 돌립니다.
+경계 패널 시험(2026-11-26)이 non-slow 시험을 세 배 넘게 늘리기 전까지는 한 job이 모두
+돌렸고, 그 뒤 2026-11-27부터 2026-11-29까지의 예약 실행은 10–19 %만 마친 채 90분 제한에
+걸려 멈췄습니다. 각 부분은 60분에 멈춥니다. 설치가
 성공하면 앞 단계가 실패해도 각 검사는 그대로 돌아서 한 실패가 다른 실패를 가리지
-않습니다. `pip freeze`는 step summary에 적고, 라이선스 보고서·JUnit 파일과 함께
-`latest-deps-results` 아티팩트로 올립니다. 돌리지 않는 것: Studio Node 검사(Node는 워크플로가
+않습니다. `pip freeze`는 step summary에 적고, JUnit 파일(1번 부분은 라이선스 보고서도)과 함께
+`latest-deps-results-<k>-of-8` 아티팩트로 올립니다. 돌리지 않는 것: Studio Node 검사(Node는 워크플로가
 고정하고 pip이 고르지 않으므로 여기서 바뀔 수 없음), 배포물 빌드, meshloom의 Cargo 시험과
 notices, slow 연구.
 
 예약 실행이나 수동 실행이 실패하면 **Latest dependencies canary failed** 이슈를 열고, 이미
 열려 있으면 그 이슈에 댓글을 남깁니다. 본문에는 실행 URL과 주요 패키지의 해석된 버전을
-고정 버전과 나란히 적습니다. 통과한 실행은 그 이슈를 닫습니다. 취소된 실행(90분 제한에
-걸려 멈춘 실행 포함)은 보고하지 않습니다. 카나리는 미리 알리는 신호이지 커밋에 대한
+고정 버전과 나란히 적습니다. 통과한 실행은 그 이슈를 닫습니다. 취소된 실행(한 부분이
+60분 제한에 걸려 멈춘 실행 포함)은 보고하지 않으며 Actions 목록에만 보입니다. 카나리는 미리 알리는 신호이지 커밋에 대한
 판정이 아닙니다. `tools/requirements-py312-linux*.txt`의 고정 버전은 여전히 소스·배포 검사를
 다시 돌리는 검토된 변경에서 의도적으로 올립니다.
 
@@ -763,7 +785,7 @@ notices, slow 연구.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-16`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
   기록이 든 `.validation/` 디렉터리입니다.
-- 설치 플랫폼: `installed-packages-<os>-<run_id>`. 모든 명령의 종료 코드와 로그,
+- 설치 플랫폼: OS와 shard(`workspace`, `consumers`)마다 `installed-packages-<os>-<shard>-<run_id>`. 모든 명령의 종료 코드와 로그,
   환경 정보, 체크섬, 설치 위치, JUnit XML, `numeric-runtime.json`이 들어 있습니다.
 - 단위 배치 동등성(수동 실행 전용): `units-batch-equivalence-<os>-<run_id>`. 비교
   보고서(문서와 배열마다의 SHA-256 표와 적용한 규칙 항목), 문서 목록, 양쪽 기록의 manifest가

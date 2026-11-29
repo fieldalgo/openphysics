@@ -44,7 +44,13 @@ Conventions:
 from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivity
 ```
 
-`solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None)`
+`solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, coordinate_system="cartesian")`
+
+This page is the planar contract (`coordinate_system="cartesian"`, the default).
+`coordinate_system="axisymmetric"` solves on an (r, z) mesh over the full
+revolution, with charges in C, energy in J and capacitance in F; see
+[axisymmetric electrostatics](electrostatics_axisymmetric.md). `element_order=2`
+(both functions) uses quadratic elements; see [P2 electrostatics](electrostatics_p2.md).
 
 Quantities are keyword-only SI registry names; a `str` given for one raises
 `TypeError` (SI numbers only).
@@ -85,7 +91,7 @@ balance `abs(sum(reaction) + sum(load)) <= 1e-10 (sum(abs(reaction)) + sum(abs(l
 singular systems. Nothing is repaired. A refusal names the public argument
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`).
 
-`capacitance_matrix(mesh, *, relative_permittivity, conductors, ground)` returns the Maxwell
+`capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")` returns the Maxwell
 capacitance matrix in F/m (a `capacitance_per_depth`) of the conductors `{name: node ids}` in their dictionary
 order, against the required nonempty `ground`. Column `j` is the solve with
 conductor `j` at 1 V and every other conductor and the ground at 0 V. Entry

@@ -80,6 +80,9 @@ export function chooseFieldsAtArrival(input,runs,selected,comparison,view,option
 export const COMPACT_NOTE='When fields would not all fit, they are kept at single precision.';
 /** Results, under the field view of a run whose field is compact. */
 export const COMPACT_RESULTS_TEXT='Field at single precision (float32). The values above are the engine\'s.';
+/** The Export this run notice of a run whose fields were let go (values only): the file holds its
+ * inputs and values, and no fields. */
+export const exportValuesOnlyText=name=>`Run file ${name} sent to the browser's downloads, with the run's inputs and values; it holds no fields (this run keeps its values only). Add runs from file adds it to a session. The current design is unchanged.`;
 /** Export this run, after "with the run's inputs and fields" for a compact run. */
 export const COMPACT_EXPORT_TEXT=' (fields at single precision)';
 /** The Export this run notice of a compact run: today's words with COMPACT_EXPORT_TEXT after "fields". */

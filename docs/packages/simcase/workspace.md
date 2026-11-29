@@ -88,7 +88,7 @@ What each kind of file holds:
 | Kind | Holds | Named | Made by |
 |---|---|---|---|
 | Project file | Every model of the tab, each as its session file, in one file (version 1, or version 2 with a [3D model](#3d-models-experimental); [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
-| Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical, version 9, or 10 with an [open boundary](#open-boundary-in-the-optical-workspace)); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8). | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
+| Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical: the lowest of versions 7 and 9 to 14 and 16 that holds what it has, for example 10 with an [open boundary](#open-boundary-in-the-optical-workspace), 13 with more than six runs, [14](#optical-session-files-version-14) with fields at single precision, [16](#optical-session-files-version-16) with run times); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8, [15](#session-files-of-multiphysics-models-version-15) with more than six runs, [17](#session-files-of-multiphysics-models-version-17) with compact maps). File › Open also reads optical version 6. | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | Model file | The model's inputs only: no runs and no computed results (optical, steady heat and Joule heating inputs, version 7 or 8, or 9 with an open boundary; or a multiphysics document). | After the model, for example `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
 | Browser recovery | The newest sessions with completed runs, in this browser only (not a file). | — | Automatic ([notebook recovery](#automatic-notebook-recovery)) |
@@ -277,8 +277,8 @@ project file.
 (shown on several lines here; the file has none). `name` is the project's name (1 to 80 characters,
 not the file name). `savedAt` and `studio` are for display only. `active` is the id of the model shown
 on open. Each model has an `id` (`m` and 1 to 3 digits, kept across saves), a `kind` (`workspace`:
-an optical session of version 6, 7, 9 or 10 (an open boundary), the versions the session reader reads; `multiphysics`: a
-session of version 8, one per tab in this Studio, up to 7 in a version 1 file), a `title` and a
+an optical session of version 6, 7, 9 to 14 or 16, the versions the session reader reads; `multiphysics`: a
+session of version 8, 15 or 17, one per tab in this Studio, up to 7 in a version 1 file), a `title` and a
 `card` (`optical`, `heat`, `joule`, `heated-waveguide` or `null`) for display, and its `session`,
 unchanged: written alone by its writer it is byte for byte the session file Studio writes (version 7
 through `JSON.stringify`, versions 8 and 9 with negative zero kept as `-0.0`). `bytes` and `digest`
@@ -360,13 +360,17 @@ tab** and **Cancel**. Open in a new tab opens
 `/workspace?card=via-slab-3d&fresh=1`: a new tab whose own project starts with that card. Nothing is
 restored into it: it offers no browser recovery and writes none (*This tab was opened for one 3D
 model: it offers no browser recovery and keeps none.*), so the recovery of the tab it came from stays
-as it is. After Replace, Messages' **Undo** brings
-the earlier 3D model back with its run records in one step (recompute a run to cut or probe it); the
+as it is. After Replace the project is no longer the file it came from: the header reads *Copper via
+through a slab (3D heat) · not saved to a file · …*, named after the new model, until it is saved. After
+Replace, Messages' **Undo** brings the earlier 3D model back with its run records, its project name
+and project file in one step (recompute a run to cut or probe it); the
 project's other models, their runs and the browser recovery record are not touched. The project file names the card (`layer-stack-3d` or
 `via-slab-3d`), and Export › Model with runs suggests the card's file name
 (`copper-via-through-a-slab-3d.json`).
 
-**The tree** (design §5.2, for this step). The group **Component 1 · 3D · µm** holds **Parameters**
+**The tree** (design §5.2, for this step). Each row's accessible name is its label alone (*Mesh 1*),
+and its note (and a problem) is its description, so a screen reader or `getByRole('treeitem', {name: 'Mesh 1'})` finds it
+by the words shown. The group **Component 1 · 3D · µm** holds **Parameters**
 (beside it the parameters, *t_ox = 10 µm · via_w = 20 µm*; every note and label shows µm, while an
 input keeps what was written, *10 um*; the Names box and the Faces list read *Face 4 · z = 510 µm*, *area
 400 µm²*), **Geometry 1** with **Domain** (each axis's range, *x 0–200 · y
@@ -377,7 +381,7 @@ wins: *1 Layers stack* · *sub · 0–500 µm · oxide · 500–510 µm · top �
 µm*) and **Form result** (*4 regions · 22 faces*, from the server's check), **Materials** (*Si ·
 Si (top) · SiO2 · Cu*), **Heat transfer (3D)** with **Thermal conductivity** (*from Materials*), each
 **Fixed temperature N** (*z0 · 300 K*), each **Heat source N** (*Si (top) · 1e12 W/m³*) and **Insulated**
-(*every other outer face*), **Mesh 1** (*size 40 µm · Estimate 2,400 tetrahedra · about 1 s*, the server's
+(*every other outer face*), **Mesh 1** (*size 40 µm · Estimate 2,400 tetrahedra · up to about 1 s*, the server's
 estimate), **Study 1 · Steady** and **Results** with the kept runs. The coverage words come from the exact complex: *covered in part by 2 (via)*, or
 *covered by 2 (b), 3 (c); adds no region* when later features take all of it. Geometry 1 offers **Add feature** with **Box**,
 **Layers**, **Cylinder** and **Sphere**; **Extrude** is greyed with its reason (*Extrude comes with a
@@ -389,8 +393,11 @@ answer, in the engine's words ([builder shapes](geometry_engine3d.md#cylinders-a
 A cylinder row reads *r 0.3 m · z 0–1 m*, a sphere row *r 0.3 m*. A centre or radius against the
 domain is a combination: only the server checks it, and its refusal is not a range sentence. A
 cylinder across a domain side, or touching one along a line, reads Studio's suggestion, computed from
-the side and r: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.69 m
-forms. Or r < 0.2 m: r = 0.19 m forms.* The bounds are strict (the engine refuses a cylinder that touches
+the side and r: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m
+leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element
+size (0.1 m) to the side; r = 0.19 m forms.*, with a button per named value (**Use cx = 0.6 m**, **Use cx =
+0.69 m**, …) that sets the field (one Undo step). The first value of each field leaves one mesh element
+size between the cylinder and the side, where there is room. The bounds are strict (the engine refuses a cylinder that touches
 a side), inside only (beyond a domain side the cylinder would leave the model), and a value is named
 only after the server's check has formed and estimated the mesh with it (a two-significant-digit value
 one step inside the bound, up to three steps). The engine's sentence (*cylinder 'via' crosses the side
@@ -444,12 +451,16 @@ round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in M
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
-tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated about 6
-min). 12.9 µm: under a minute (estimated about 45 s).* The first size is the smallest on a
+tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6
+min). 12.9 µm: under a minute (estimated up to about 45 s).* The first size is the smallest on a
 three-significant-digit grid that the same estimate accepts; the second the smallest whose estimated
 time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000 tetrahedra; not a
 measured time). Each size has a button, **Use 6.36 µm** and **Use 12.9 µm**, that sets Mesh 1's
-**Element size** to it (one Undo step). The check finds both (`suggested_size` and `suggested_minute`, each with its
+**Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
+the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
+(expected up to about 45 s)*) is one formatter and reads as an upper bound, since the estimate runs about
+3–4× above the measured time; while the mesh is refused the header reads *Mesh is not available: see
+Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
 tree's Mesh 1 row reads *too fine*. The engine's sentence and its key are
 under **Details**. Mesh and Run say *Fix 1 problem in Messages to mesh* (*… to run*), and Mesh 1's page
@@ -461,7 +472,7 @@ The ribbon's **Run** (under Compute) runs as the header's **Run** does, or Messa
 ribbon's **Mesh** opens Mesh 1 and meshes, as the header's **Mesh** does, when meshing is allowed;
 otherwise Messages gives the header's reason (a 2D model's ribbon Mesh is unchanged).
 **Mesh** in the graphics header runs Studio's mesh job (the [3D view's mesh routes](studio_3d.md#what-it-sends-and-answers))
-in a separate process: the steps (*Forming geometry → Meshing (expected about 1 s) → Checking the
+in a separate process: the steps (*Forming geometry → Meshing (expected up to about 1 s) → Checking the
 mesh → Ready*), the elapsed time and *taking longer than the estimate* past twice the estimate. While
 it runs, the button is **Cancel meshing**; a cancel ends the process and keeps nothing (*Meshing
 cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.8 s: 2,176
@@ -485,6 +496,8 @@ checkbox per region; an unchecked region is hidden in the geometry, mesh and res
 face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden.
 While a region is hidden the control reads *Regions (1 hidden)* and a line above the view says so: *Hidden: Si (top).
 Faces shown where it was are interior.*
+The picked face's names and its **Use for** row (with **Temperature (K)** and **Apply**) sit under the
+face's name, above the Faces list, so they are in sight without scrolling past the list.
 The engine's names are unchanged. **Use for → New
 selection** with **Apply** writes `selections[<name>] = {"boundary": <name>}` with the first of the
 face's sorted names that selects that face alone (`POST /api/model3d/selection`). A face that no single
@@ -500,7 +513,9 @@ beside the select is labelled **Selection name** or **Boundary name**.
 
 **Heat transfer (3D).** Its page edits the document's `physics.heat` block (kind `thermal.steady3d`,
 [the kind](thermal_steady3d.md)): **Add fixed temperature** on a boundary name (1–2000 K, written
-`"300 K"`), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
+`"300 K"`; **Use picked face** fills the name from the face picked in the view, by the Use for rule, and
+says so: *Filled from the picked face 5: stack.top.top.*; with no face picked it is disabled with *Pick a
+face in the view first.*), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
 with its own page (the value, **Delete**). **Thermal conductivity** (*from Materials*) edits each
 material's `thermal_conductivity` (0.001–10000 W/(m K)). **Insulated** (*every other outer face*) is
 derived: it lists nothing to edit. A rejected value is a draft with the range sentence, as for the
@@ -544,16 +559,21 @@ component's unit; also by clicking a surface of the result), and exports: **Surf
 at a node shared by two regions reads *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*
 (`/api/model3d/runs/{id}/extremes` names the regions around the node); a run opened from a file reads *in SiO2*
 until it is recomputed. The **Result** view shows the run's
-surface temperature, blue at the minimum and red at the maximum, with its colour bar titled *Surface
-temperature* (its range is the surface's, which can be narrower than the whole model's in the table). A line under it
-says so with the run record's numbers: *Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K
-(Tmax).* A face selected
+surface temperature in one saturated map, blue at the minimum through cyan, green, amber and orange to
+red at the maximum, with its colour bar titled *Surface
+temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
+*362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
+300–362.244 K; the whole model reaches 362.299 K (Tmax).*, or *Colours span the surface, 300–1127.33 K.* when the
+whole model's Tmax is the surface maximum (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box) clips the geometry view and, on a result,
-draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured over the cut's
-own range in a saturated map of its own (blue, cyan, green, amber, red: a cut's temperatures often sit
-mid-range, where the surface map's light centre reads as white), with its legend (*Cut z = 505 µm*, its
-minimum and maximum) under the surface's; both legends sit above the view, in sight. The colours are
+draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
+over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
+mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line
+under it: *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.* The
+ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
+ring around the via their deviation from a smooth fit falls from 0.30 K (rms) at 40 µm to 0.10 K at 20 µm.
+Both legends sit above the view, in sight. The colours are
 handed to the renderer as linear light, so the drawn colours are the map's (before, they were lifted
 toward white).
 Beside **Apply**, **Cut (CSV)** saves that cut as *via-in-a-layer-stack-3d-heat-cut-z-505um.csv* (the
@@ -597,7 +617,13 @@ Export › Model with runs (session file)…** writes the 3D model alone as a se
 optional `view` object, an optional `runs` list (up to 10 records of format
 `thermal-steady3d-run-v1`, oldest first; a file without runs has no `runs` key and is written byte for
 byte as before) and the 16 MiB session limit. The project file's entry is that session, so the project
-keeps the runs too; project version 2 is unchanged. File › Open reads both; a session whose `application` is `"model3d"` is read by its own rules
+keeps the runs too; project version 2 is unchanged. The Save name dialog's line, the save notice and the
+open notice name the 3D model's runs as the file holds them (*The file will hold Optical waveguide (3
+runs) and Via in a layer stack (3D heat) (1 run).*). Runs no file holds yet are asked about before they
+can be lost: File › Open of another project file, and of a 3D session file (which replaces the 3D model
+only, so its question names that model alone), ask first: *Via in a layer stack (3D heat) (1 run) has a
+run in no file. Save project first to keep it.*, with **Save project, then open**, **Open without
+saving** and **Cancel**. File › Open reads both; a session whose `application` is `"model3d"` is read by its own rules
 before the version rules of the optical and multiphysics sessions, which are unchanged (a version 1
 file of before the units batch keeps its refusal). Its refusals name the file: *This model3d session
 is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, *Unknown key
@@ -2437,7 +2463,7 @@ leakage out of the window.
   stored field over the window that its `open_boundary.physical_bounds` gives, and saves the
   run as it was.
 - A [project file](#project-files) holds such a session as its workspace entry: its reader takes
-  optical sessions of version 6, 7, 9 and 10.
+  optical sessions of version 6, 7, 9 and 10 (today 6, 7, 9 to 14 and 16).
 - A version 9 session does not hold inputs of version 9. Studio 4b58fb7 refuses a version 10
   file with *This session file is version 10, newer than this Studio reads (versions 6–9). Open
   it in a newer Studio.* Multiphysics sessions stay version 8.
@@ -3542,6 +3568,36 @@ Recovery captures input, run metadata, selection and view when an update is
 queued. Later model edits or opening an empty session cannot change that queued
 snapshot. Large result arrays remain read-only and are serialized after the
 coalescing delay; changing inputs does not copy field arrays on every keystroke.
+
+### 3D models in browser recovery (store and capture)
+
+Decision 2026-11-29 (option C1) keeps the 3D model in the same database
+(`openphysics-studio-notebook`, version 1, store `snapshots`; no upgrade) under keys of its own:
+`model3d` (the latest record) and `model3d-earlier` (at most three, newest first). The optical and
+multiphysics recovery reads and writes `latest` and `earlier` only, and the 3D store touches only its
+two keys (`workspace-model3d-recovery.mjs`: `model3dRecoveryStore` is `indexedNotebookStore` with
+`keys: {latest: 'model3d', earlier: 'model3d-earlier'}`; without the option the store is unchanged).
+Moves to the earlier records, the `sessionKey` comparison and the `recovery-conflict` check in the
+write transaction are the same as for the other models. The record is version 1 with today's keys
+(no `page`), and its session is the 3D session text exactly as Save writes it
+(`writeModel3dSession(document, null, records)`, [3D model session](#3d-models-experimental)), so its SHA-256 is
+the project entry's digest. No file format changes.
+
+Over 16 MiB (16,777,216 bytes), `model3dRecoveryText` keeps maps while the text fits: the run shown
+in Results first, then the others newest first; from the first map that does not fit, each run is
+written in the values-only form of `thermal-steady3d-run-v1` (`maps: "not kept"`, `counts:
+{surface_nodes, surface_triangles}` from its map, `document`, `document_sha256`, `values` and `mesh`
+unchanged), as the run route's `/record?maps=not kept` writes it. It returns the names of the runs
+left out for the header (*kept for recovery in this browser without the maps of Run 1*). When even the
+values-only text is over the limit nothing is written (`recovery-over-limit`). A stored 3D record of
+a newer session version (or one this Studio does not read) is not offered; the page does not adopt
+it, so no automatic save replaces it before a review. `recoveryReadGate` takes an optional list of
+further reads (`['model3d']`); without it the gate is the two reads as before.
+
+A run without its map (values-only) shows its positions in its document component's length unit
+(before, the values fell back to µm whatever the model's unit) and says *Recompute this run to show
+its surface map.* The tab wiring, the Library offer and the automatic saves come in a later slice;
+until then a 3D model is not kept for recovery ([3D view, limits](studio_3d.md#limits)).
 
 ## Pin reference runs
 

@@ -194,6 +194,16 @@ const isProject=isProjectDocument;
 export function modelsText(items){
  return andList(items.map(m=>m.parts.length?`${m.title} (${m.parts.join(', ')})`:m.title));
 }
+/**
+ * Y8: each model's run count as the project file holds it: an optical workspace its runs, the
+ * multiphysics model its runs, a 3D model its runs (the heat and Joule heating workspaces write none).
+ * models: [{kind, card, title}] -> [{title, runs}] for fileHoldsText.
+ */
+export function projectRunCounts(models,{optical=0,multiphysics=0,model3d=0}={}){
+ return models.map(m=>({title:m.title,runs:m.kind==='multiphysics'?multiphysics:m.kind==='model3d'?model3d:m.card==='optical'?optical:0}));
+}
+/** Y8: the words of a 3D model in the save and open notices, from the session it writes or reads. */
+export const model3dParts=session=>modelParts({runs:Array.isArray(session?.runs)?session.runs.length:0});
 /** The words of one model's contents: its runs, then what else it holds. */
 export function modelParts({runs=0,comparison=false,baseline=false,inputsOnly=false}){
  if(inputsOnly)return ['inputs'];

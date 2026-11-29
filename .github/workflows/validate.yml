@@ -16,8 +16,13 @@ on:
 permissions:
   contents: read
 
+# A run triggered by a pull_request event whose payload is a draft has its own group (the -draft
+# suffix), so it can never cancel a real run of the same pull request. On 2026-11-29 the opened
+# event of #490 (a draft) created its run 84 s after the ready_for_review run of the same head and
+# cancelled it; that skipped run left the required tests check skipped, which counts as passing.
+# For push, manual dispatch and non-draft pull requests the group string is unchanged.
 concurrency:
-  group: validation-${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.pull_request.draft && '-draft' || '' }}
   queue: ${{ github.ref == 'refs/heads/main' && 'max' || 'single' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -551,14 +556,17 @@ jobs:
           print(suite.get("tests"), "tests; P4 and P5 ran")
           PY
       # The thin-layer estimate checks (geometry_engine3d.md, Use): G-1's five slower card 1 cases and
-      # G-2 on G1 seeds 0-9 (about 2 min locally, 2026-11-28), which pull requests skip.
-      - name: Run the thin-layer estimate checks G-1 and G-2, and check that they ran
+      # G-2 on G1 seeds 0-9 (about 2 min locally, 2026-11-28), and the transition check G-3 at 1.7 um
+      # (about 4 min locally, 2026-11-29), which pull requests skip.
+      - name: Run the estimate checks G-1, G-2 and G-3 at 1.7 um, and check that they ran
         env:
           OPENPHYSICS_GEOMETRY3D_FULL: "1"
         run: |
-          cp tests/simcase/test_mesh3d_estimate_thin.py "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_mesh3d_estimate_thin.py tests/simcase/test_mesh3d_estimate_transition.py \
+            tests/simcase/mesh3d_estimate_g5_main.json "$RUNNER_TEMP/g3d/"
           cd "$RUNNER_TEMP/g3d"
-          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_estimate_thin.py --junitxml="$RUNNER_TEMP/g3d-out/estimate-thin.xml"
+          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_estimate_thin.py test_mesh3d_estimate_transition.py \
+            --junitxml="$RUNNER_TEMP/g3d-out/estimate-thin.xml"
           python - "$RUNNER_TEMP/g3d-out/estimate-thin.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
@@ -568,7 +576,8 @@ jobs:
           g1 = [n for n in names if n.startswith(("test_g1_card1_", "test_g1_full_card1_"))]
           g2 = [n for n in names if n.startswith("test_g2_g1_box_sets_")]
           assert (len(g1), len(g2)) == (9, 10), (g1, g2)
-          print(suite.get("tests"), "tests;", len(g1), "G-1 cases and", len(g2), "G-2 seeds ran")
+          assert "test_g3_card1_oxide_and_via_at_1_7_um" in names, names
+          print(suite.get("tests"), "tests;", len(g1), "G-1 cases,", len(g2), "G-2 seeds and G-3 at 1.7 um ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
@@ -646,10 +655,19 @@ jobs:
     name: tests
     needs: [linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms,
             meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full, studio-mesh3d-w8]
-    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # The required check runs on every event, drafts included, and never concludes skipped: a
+    # skipped job counts as passing for a required check. On a pull_request event whose payload is
+    # a draft every other job is skipped, so this gate fails with words instead; marking the pull
+    # request ready for review starts the real run.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Refuse a run triggered while the pull request was a draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "::error::This run was triggered while the pull request was a draft; mark it ready for review to validate."
+          exit 1
       - name: Require complete Linux and installed-platform validation
         env:
           VALIDATION_RESULT: ${{ needs.linux-py312.result }}

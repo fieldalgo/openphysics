@@ -66,6 +66,13 @@ export function builderBoundary(ob,shapes){
  if(!ob||!hasOpenEdge(ob))return null;
  return checkOpenBoundary({edges:ob.edges,thickness:PML_THICKNESS_DEFAULT_NM,target:effectiveTarget(ob,shapes)},shapes);
 }
+/** The open-boundary part of a run's job record: {openBoundary: {edges, target}} and
+ * {pmlCheck: true} when the PML check follows the run, or {} for a closed window. A copy, taken
+ * when the run's document is made, so a later Open/Closed or PML-check toggle does not reach it. */
+export function openRunRecord(ob,shapes,pmlCheck){
+ const b=builderBoundary(ob,shapes);
+ return b?{openBoundary:{edges:{...b.edges},target:b.target},...(pmlCheck===true?{pmlCheck:true}:{})}:{};
+}
 /** The open boundary of the page in a run's settings form {open_edges, target}, the part of the
  * study signature a run is compared by; null for a closed window or a target out of range. */
 export function signaturePml(ob,shapes){

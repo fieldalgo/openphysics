@@ -532,9 +532,9 @@ dialog::backdrop{background:#162a4b66}
 .cards-3d p{font-size:12px;margin:8px 0}
 .cards-3d .card-scope{font-size:11px;color:#718197;display:block}
 .cards-3d .card-action{display:block;margin-top:auto;padding-top:14px;font-size:12px;font-weight:600;color:#2f5f9e}
-.m3-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.m3-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:flex-start}
 .m3-head h2{margin:0}
-.m3-run{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.m3-run{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 20em;min-width:0}   /* Y2: the buttons keep their place */
 .m3-run small{color:var(--muted,#5b6575);max-width:32em}
 .m3-views{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
 .m3-stage{position:relative}

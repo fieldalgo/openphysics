@@ -25,6 +25,10 @@
 | `current_integrals` | `(n,s)`: 신호는 단위 행렬, 접지들이 −1을 나눠 가진다. 벽에는 전류가 없다. |
 | `signal_indices`, `ground_indices` | 신호와 접지의 입력 위치. |
 
+`solve_open_rectangle_edges`는 같은 레코드를 `whole`로 돌려주고, 같은 풀이에서 접지 도체를
+포함한 모든 도체의 직선 변마다 전류 Gram과 부호 있는 전류를 더한다.
+[변 전류](panel_electrostatics.md#변-전류)를 본다.
+
 방법은 상수 Galerkin 경계 이산화다. 모든 벽의 법선 플럭스가 0인 직사각형의
 그린 함수(Neumann 함수)를 닫힌 형태로 조립한다: 높이 두 배 주기의 띠 함수에
 `y'`, `−y'` 영상(위아래 벽)과 `2nW ± x'` 거울 사본(옆벽)을 더한다. 자유 공간

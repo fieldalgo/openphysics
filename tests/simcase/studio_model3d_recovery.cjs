@@ -1,0 +1,234 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Browser recovery of the 3D model, slice R1 (decision 2026-11-29, option C1): the store on its own
+// keys (model3d, model3d-earlier) in the notebook recovery database, the capped capture and the
+// reader. Pre-registered checks (fixed before implementation; never loosened):
+// - RC1: the record text for cards 1 and 2 with 0, 1 and 10 runs is byte for byte
+//   writeModel3dSession's, and its SHA-256 is projectEntry's digest.
+// - RC2: ten records with 1.8 MB maps, Run 4 shown: the record is at most 16,777,216 bytes; maps kept
+//   for Run 4, then 10, 9, … while they fit; the rest values-only, read back by readModel3dSession;
+//   canonicalDigest of values, document and mesh equal.
+// - RC3 (browser half; the server half is test_studio_model3d_recovery_values_only.py): the
+//   values-only form of the fixture is F3's (maps "not kept", counts from its map).
+// - RC4: with the fake IndexedDB, 3D saves, conflicts, moves and reviews leave latest/earlier
+//   unchanged; 2D sequences leave model3d* unchanged; the first save after a read moves the stored
+//   record (at most 3, by sessionKey); a conflicting write is recovery-conflict and writes nothing.
+// - RC5: today's reader reads 2D exactly as without model3d* keys; a model3d record of a newer
+//   session version is not offered and is replaced only after review.
+const {test,before}=require('node:test');const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');const fs=require('node:fs');const path=require('node:path');
+const STATIC='../../packages/simcase/src/simcase/studio/static/';
+const STATIC_DIR=path.join(__dirname,'..','..','packages','simcase','src','simcase','studio','static');
+const FIXTURE=path.join(__dirname,'studio_session_fixtures','model3d-run-record.json');
+let R,M,NR,PF,A;
+before(async()=>{
+ R=await import(STATIC+'workspace-model3d-recovery.mjs');M=await import(STATIC+'workspace-model3d-session.mjs');
+ NR=await import(STATIC+'workspace-notebook-recovery.mjs');PF=await import(STATIC+'workspace-project-file.mjs');A=await import(STATIC+'workspace-applications.mjs');
+});
+const LIMIT=16777216;
+const cardDoc=name=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,name),'utf8'));
+const CARDS=[['layer-stack-3d','model3d-layer-stack-3d.json'],['via-slab-3d','model3d-via-slab-3d.json']];
+const sha=text=>createHash('sha256').update(text,'utf8').digest('hex');
+const fixture=()=>JSON.parse(fs.readFileSync(FIXTURE,'utf8'));
+// the fixture with a distinct run id (h3d- and 12 hex digits)
+function runRecord(i,base=fixture()){
+ const id='h3d-'+(0xa00000000000+i).toString(16);
+ const r=structuredClone(base);r.run=id;r.values.run=id;if(r.surface)r.surface.run=id;return r;
+}
+// a record whose map is 1.8 MB: n surface nodes and 2n triangles (base64 of f4 temperature,
+// 3n f4 positions, 6n u4 indices, 2n u4 triangle faces and regions: 4/3 * 56 n bytes)
+function bigRecord(i){
+ const r=runRecord(i),n=24100,b64=bytes=>Buffer.alloc(bytes,i+1).toString('base64');
+ Object.assign(r.surface,{temperature:b64(4*n),positions:b64(12*n),indices:b64(24*n),triangle_faces:b64(4*2*n),triangle_regions:b64(4*2*n)});
+ return r;
+}
+
+// The fake IndexedDB of studio_workspace_notebook_recovery.cjs (keyed values; requests in one
+// transaction are ordered; the transaction completes after the last request's handler has run;
+// abort discards its writes), started from any keys.
+function database(initial={}){
+ const data=new Map(Object.entries(initial));let tail=Promise.resolve();
+ return {data,open(){const opening={};queueMicrotask(()=>{
+  opening.result={close(){},transaction(){
+   let finish,aborted=false,pending=0;const writes=new Map();
+   const ready=tail;tail=new Promise(resolve=>finish=resolve);
+   const settle=()=>queueMicrotask(()=>{if(pending>0)return;if(!aborted){for(const [key,value] of writes)data.set(key,value);tx.oncomplete?.();}finish();});
+   const tx={objectStore:()=>({get(key){const request={};pending++;ready.then(()=>{
+    const value=writes.has(key)?writes.get(key):data.get(key);request.result=value===undefined?undefined:structuredClone(value);
+    request.onsuccess?.();pending--;settle();
+   });return request;},put(record,key){writes.set(key,structuredClone(record));}}),abort(){aborted=true;queueMicrotask(()=>tx.onabort?.());}};
+   return tx;
+  }};opening.onsuccess();
+ });return opening;}};
+}
+const snapshot=(db,keys)=>JSON.stringify(keys.map(k=>[k,db.data.get(k)]));
+const rec2d=(session,savedAt='2026-11-29T00:00:00Z')=>({version:1,savedAt,session});
+const rec3d=(text,savedAt='2026-11-29T01:00:00Z')=>({version:1,savedAt,session:text});
+const session3d=(doc,runs=[])=>M.writeModel3dSession(doc,null,runs);
+
+test('RC1: the record text is Save\'s text for cards 1 and 2 with 0, 1 and 10 runs, and projectEntry\'s digest',()=>{
+ for(const [card,file] of CARDS){
+  const doc=cardDoc(file);
+  for(const n of [0,1,10]){
+   const runs=Array.from({length:n},(_,i)=>runRecord(i));
+   assert.equal(new Set(runs.map(r=>r.run)).size,n);
+   const saved=M.writeModel3dSession(doc,null,runs),out=R.model3dRecoveryText(doc,runs,{shown:n?0:null});
+   assert.equal(out.ok,true);assert.deepEqual(out.notKept,[]);
+   assert.ok(Buffer.from(out.text,'utf8').equals(Buffer.from(saved,'utf8')),`${card}, ${n} runs: bytes`);
+   assert.equal(out.bytes,Buffer.byteLength(saved,'utf8'));
+   const entry=PF.projectEntry({id:'m3',kind:'model3d',title:doc.name,card,text:saved});
+   assert.equal('sha256:'+sha(out.text),entry.digest,`${card}, ${n} runs: digest`);
+  }
+ }
+});
+
+test('RC2: ten 1.8 MB maps, Run 4 shown: at most 16 MiB, maps of Run 4 then 10, 9, … while they fit',()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json'),runs=Array.from({length:10},(_,i)=>bigRecord(i));
+ for(const r of runs){const map=Buffer.byteLength(JSON.stringify(r.surface));assert.ok(map>1.79e6&&map<1.81e6,String(map));}
+ assert.throws(()=>M.writeModel3dSession(doc,null,runs),/over the 16 MiB session limit/);
+ const out=R.model3dRecoveryText(doc,runs,{shown:3});
+ assert.equal(out.ok,true);
+ const bytes=Buffer.byteLength(out.text,'utf8');assert.ok(bytes<=LIMIT,String(bytes));assert.equal(out.bytes,bytes);
+ const read=M.readModel3dSession(JSON.parse(out.text));
+ assert.equal(read.runs.length,10);
+ const order=[3,9,8,7,6,5,4,2,1,0];
+ const kept=order.filter(i=>read.runs[i].maps==='kept');
+ assert.ok(kept.length>0&&kept.length<10);
+ assert.deepEqual(kept,order.slice(0,kept.length),'kept maps are Run 4, then the newest first');
+ // the next run of the order would not have fit
+ const next=order[kept.length],more=runs.map((r,i)=>kept.includes(i)||i===next?r:R.valuesOnlyRecord(r));
+ const moreBytes=Buffer.byteLength(JSON.stringify({format:'openphysics-studio-session',version:1,application:'model3d',document:doc,runs:more}),'utf8');
+ assert.ok(moreBytes>LIMIT,String(moreBytes));
+ assert.deepEqual(out.notKept,order.slice(kept.length).sort((a,b)=>a-b).map(i=>`Run ${i+1}`));
+ read.runs.forEach((r,i)=>{
+  if(kept.includes(i))assert.equal(JSON.stringify(r),JSON.stringify(runs[i]));
+  else{assert.equal(r.maps,'not kept');assert.equal('surface' in r,false);assert.deepEqual(r.counts,{surface_nodes:24100,surface_triangles:48200});}
+  for(const k of ['values','document','mesh'])assert.equal(M.canonicalDigest(r[k]),M.canonicalDigest(runs[i][k]),`Run ${i+1} ${k}`);
+  assert.equal(r.document_sha256,runs[i].document_sha256);
+ });
+ assert.match(R.notKeptText(out.notKept),/^kept for recovery in this browser without the maps of Run 1$|^kept for recovery in this browser without the maps of Run .+ and Run \d+$/);
+});
+
+test('RC2: over 16 MiB even values-only, nothing is written (recovery-over-limit)',()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json'),runs=[runRecord(0)];
+ const out=R.model3dRecoveryText(doc,runs,{shown:0,limit:2000});
+ assert.equal(out.ok,false);assert.equal(out.code,'recovery-over-limit');assert.equal('text' in out,false);
+ assert.match(out.message,/over the 16 MiB recovery limit/);
+});
+
+test('RC3 (browser): the values-only form of the fixture is F3\'s',()=>{
+ const kept=fixture(),bare=R.valuesOnlyRecord(kept);
+ assert.deepEqual(Object.keys(bare),['result','run','document','document_sha256','values','mesh','maps','counts']);
+ assert.equal(bare.maps,'not kept');
+ const count=(b64,size)=>Buffer.from(b64,'base64').length/size;
+ assert.deepEqual(bare.counts,{surface_nodes:count(kept.surface.temperature,4),surface_triangles:count(kept.surface.indices,4)/3});
+ assert.equal(bare.counts.surface_triangles,kept.surface.counts.triangles);
+ const {surface,maps,...rest}=kept;
+ for(const k of Object.keys(rest))assert.deepEqual(bare[k],rest[k],k);
+ assert.equal(R.valuesOnlyRecord(bare),bare,'a values-only record is returned as it is');
+ M.readModel3dSession(JSON.parse(M.writeModel3dSession(cardDoc('model3d-layer-stack-3d.json'),null,[bare])));
+});
+
+test('RC4: 3D saves, moves, conflicts and reviews leave latest/earlier unchanged',async()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json');
+ const db=database({latest:rec2d('{"optical":"A"}'),earlier:[rec2d('{"optical":"E1"}'),rec2d('{"multi":"E2"}')]});
+ const before2d=snapshot(db,['latest','earlier']);
+ // page 1: reads, saves twice
+ let page=R.model3dRecoveryStore(db);page.adopt(await page.load());
+ await page.save(rec3d(session3d(doc)));await page.save(rec3d(session3d(doc,[runRecord(0)])));
+ // pages 2 to 5 each save new work after a read: the stored record moves (at most 3, newest first)
+ for(let n=2;n<=5;n++){page=R.model3dRecoveryStore(db);page.adopt(await page.load());await page.save(rec3d(session3d(doc,Array.from({length:n},(_,i)=>runRecord(i)))));}
+ const earlier=await page.loadEarlier();
+ assert.equal(earlier.length,3);
+ assert.deepEqual(earlier.map(r=>M.readModel3dSession(JSON.parse(r.session)).runs.length),[4,3,2]);
+ assert.equal(M.readModel3dSession(JSON.parse((await page.load()).session)).runs.length,5);
+ // the same session saved again after a read is not kept twice (sessionKey)
+ const same=session3d(doc,Array.from({length:5},(_,i)=>runRecord(i)));
+ page=R.model3dRecoveryStore(db);page.adopt(await page.load());await page.save(rec3d(same,'2026-11-29T02:00:00Z'));
+ assert.deepEqual((await page.loadEarlier()).map(r=>M.readModel3dSession(JSON.parse(r.session)).runs.length),[4,3,2]);
+ // a move between models (keepPrevious) keeps the stored record on the next save
+ page.keepPrevious();await page.save(rec3d(session3d(cardDoc('model3d-via-slab-3d.json'))));
+ assert.deepEqual((await page.loadEarlier()).map(r=>M.readModel3dSession(JSON.parse(r.session)).runs.length),[5,4,3]);
+ // a conflicting write: recovery-conflict, nothing written on either 3D key
+ const other=R.model3dRecoveryStore(db);other.adopt(await other.load());await page.save(rec3d(session3d(doc,[runRecord(7)])));
+ const before3d=snapshot(db,['model3d','model3d-earlier']);
+ await assert.rejects(other.save(rec3d(session3d(doc))),{code:'recovery-conflict'});
+ assert.equal(snapshot(db,['model3d','model3d-earlier']),before3d);
+ // a review replaces it
+ const saver=new NR.NotebookAutosave(other,{setTimer:()=>1,clearTimer:()=>{}});
+ await saver.replaceReviewed(await other.load(),'reviewed',()=>session3d(doc,[runRecord(9)]));
+ assert.equal(M.readModel3dSession(JSON.parse((await other.load()).session)).runs[0].run,runRecord(9).run);
+ // relink on the 3D keys names the file on 3D records only
+ await other.relink([session3d(doc,[runRecord(9)])],{name:'p.json',savedAt:'2026-11-29T03:00:00Z',current:true});
+ assert.equal(snapshot(db,['latest','earlier']),before2d,'latest/earlier unchanged by every 3D step');
+});
+
+test('RC4: 2D saves, moves, conflicts, reviews and relinks leave model3d* unchanged',async()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json');
+ const db=database({model3d:rec3d(session3d(doc,[runRecord(0)])),'model3d-earlier':[rec3d(session3d(doc))]});
+ const before3d=snapshot(db,['model3d','model3d-earlier']);
+ let page=NR.indexedNotebookStore(db);page.adopt(await page.load());await page.save(rec2d('A1'));await page.save(rec2d('A2'));
+ for(const name of ['B','C','D','E']){page=NR.indexedNotebookStore(db);page.adopt(await page.load());await page.save(rec2d(name));}
+ assert.deepEqual((await page.loadEarlier()).map(r=>r.session),['D','C','B']);
+ page.keepPrevious();await page.save(rec2d('F'));
+ const other=NR.indexedNotebookStore(db);other.adopt(await other.load());await page.save(rec2d('G'));
+ await assert.rejects(other.save(rec2d('H')),{code:'recovery-conflict'});
+ const saver=new NR.NotebookAutosave(other,{setTimer:()=>1,clearTimer:()=>{}});
+ await saver.replaceReviewed(await other.load(),'r',()=>'reviewed');
+ await other.relink(['reviewed'],{name:'p.json',savedAt:'2026-11-29T03:00:00Z',current:true});
+ assert.equal((await other.load()).savedFile.name,'p.json');
+ assert.equal(snapshot(db,['model3d','model3d-earlier']),before3d,'model3d* unchanged by every 2D step');
+});
+
+test('RC5: today\'s reader reads 2D exactly as without model3d* keys',async()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json');
+ const two={latest:rec2d('{"optical":"A"}','2026-11-29T00:00:02Z'),earlier:[rec2d('{"optical":"E1"}','2026-11-29T00:00:01Z')]};
+ const plain=database(structuredClone(two)),mixed=database({...structuredClone(two),model3d:rec3d(session3d(doc,[runRecord(0)]),'2026-11-29T09:00:00Z'),'model3d-earlier':[rec3d(session3d(doc))]});
+ const a=NR.indexedNotebookStore(plain),b=NR.indexedNotebookStore(mixed);
+ assert.deepEqual(await b.load(),await a.load());assert.deepEqual(await b.loadEarlier(),await a.loadEarlier());
+ assert.deepEqual(NR.distinctRecords(await b.load(),await b.loadEarlier()),NR.distinctRecords(await a.load(),await a.loadEarlier()));
+});
+
+test('RC5: a model3d record of a newer session version is not offered and is replaced only after review',async()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json');
+ const newer=rec3d(JSON.stringify({format:'openphysics-studio-session',version:2,application:'model3d',document:doc}));
+ const db=database({model3d:{...newer,revision:'r-newer'}});
+ const store=R.model3dRecoveryStore(db),read=await R.loadModel3dRecovery(store);
+ assert.equal(read.offer,null);assert.equal(read.review,true);assert.match(read.message,/version 2, newer than this Studio reads/);
+ // the automatic save is refused (the record was not adopted) and the stored record stays
+ const phases=[];const saver=new NR.NotebookAutosave(store,{setTimer:()=>1,clearTimer:()=>{},onState:s=>phases.push(s)});
+ saver.schedule('a',()=>session3d(doc));await saver.flush();
+ assert.equal(phases.at(-1).phase,'error');assert.equal(db.data.get('model3d').revision,'r-newer');
+ // after review it is replaced
+ await saver.replaceReviewed(read.record,'b',()=>session3d(doc));
+ assert.equal(db.data.get('model3d').session,session3d(doc));
+ // a readable record is offered and adopted
+ const ok=await R.loadModel3dRecovery(R.model3dRecoveryStore(db));
+ assert.equal(ok.review,false);assert.deepEqual(ok.offer.session.document,doc);
+ assert.deepEqual(R.readModel3dRecovery(null),{offer:null,review:false,message:''});
+});
+
+test('the read gate: without extra reads it is today\'s gate; with them it waits for each',()=>{
+ const plain=A.recoveryReadGate();
+ assert.deepEqual(Object.keys(plain),['latestRead','earlierRead','ready']);
+ const gate=A.recoveryReadGate(['model3d']);
+ gate.latestRead();gate.earlierRead();assert.equal(gate.ready,false);
+ gate.read('model3d');assert.equal(gate.ready,true);
+ const none=A.recoveryReadGate([]);none.latestRead();none.earlierRead();assert.equal(none.ready,true);
+});
+
+test('a run without its map: its length unit is the document component\'s, and the words for the map',()=>{
+ const metres=runRecord(0),bare=R.valuesOnlyRecord(metres);
+ assert.equal(R.runLengthUnit(metres),'um');assert.equal(R.runLengthUnit(bare),'um');
+ const m=structuredClone(bare);m.document.geometry.components.stack3d.length_unit='m';
+ assert.equal(R.runLengthUnit(m),'m','a metre-unit model without its map is not shown in µm');
+ assert.equal(R.NO_MAP_TEXT,'Recompute this run to show its surface map.');
+});
+
+test('the 3D view: a run without its map shows its document\'s unit (no µm fallback) and says how to get the map',()=>{
+ const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
+ assert.ok(!view.includes("r.surface?.unit||'um'"),'no µm fallback for a run without its map');
+ assert.equal(view.split('runLengthUnit(r)').length-1,2,'the Results list and the run pane');
+ assert.ok(view.includes("(r.surface?'':`<p class=\"muted\" id=\"m3-map-why\">${esc(NO_MAP_TEXT)}</p>`)"));
+ assert.ok(view.includes('Recompute this run to cut, probe or export CSV.'),'the existing words stay');
+});

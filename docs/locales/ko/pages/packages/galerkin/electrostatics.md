@@ -39,7 +39,13 @@
 from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivity
 ```
 
-`solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None)`
+`solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None, coordinate_system="cartesian")`
+
+이 문서는 평면 계약입니다(`coordinate_system="cartesian"`, 기본값).
+`coordinate_system="axisymmetric"`은 (r, z) 메시에서 전체 회전을 풀며 전하는 C,
+에너지는 J, 정전용량은 F입니다. [축대칭 정전기](electrostatics_axisymmetric.md)를
+보세요. `element_order=2`(두 함수 모두)는 2차 요소를 씁니다.
+[P2 정전기](electrostatics_p2.md)를 보세요.
 
 물리량은 키워드 전용 SI 등록부 이름입니다. 물리량에 `str`을 주면 `TypeError`입니다(SI 숫자만).
 
@@ -78,7 +84,7 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 특이 계. 어떤 것도 고쳐 쓰지 않습니다. 거절 메시지는 공개 인자 이름
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`)을 씁니다.
 
-`capacitance_matrix(mesh, *, relative_permittivity, conductors, ground)`는 도체
+`capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")`는 도체
 `{name: node ids}`의 사전 순서대로, 필수이며 비어 있지 않은 `ground`에 대한
 Maxwell 정전용량 행렬(F/m, `capacitance_per_depth`)을 돌려줍니다. 열 `j`는 도체 `j`를 1 V, 나머지 도체와
 접지를 0 V로 둔 해입니다. 항 `(i, j)`는 **전하 경로**, 즉 도체 `i`의 반력 합입니다.

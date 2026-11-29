@@ -54,7 +54,8 @@ export function heatDocument(raw){
  return {openphysics:'0.3',name:'Workspace steady heat',geometry:{length_unit:'mm',depth:null,domain:{xmin:0,xmax:t.width,ymin:0,ymax:t.height}},materials:{},
   physics:{heat1:p},mesh:{subdivision_count:[t.nx,t.ny]},study:{type:'single'},results:{save_fields:true,plots:false}};
 }
-const fmt=v=>String(Math.round(v*1e6)/1e6);
+// six significant digits, as the Joule view writes its values: a flux of 1e-7 W/m² reads 1e-7, not 0
+const fmt=v=>String(Number(Number(v).toPrecision(6)));
 export function sideText(c){
  if(c.type==='insulated')return 'insulated';
  if(c.type==='temperature')return `T = ${fmt(c.temperature)} K`;

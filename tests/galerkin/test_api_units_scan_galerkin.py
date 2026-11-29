@@ -397,6 +397,7 @@ _THREE = [[[0.003425, 0.0006], [0.003775, 0.0006], [0.00375, 0.00065], [0.00345,
 #: the smallest admitted harmonic corner solve of _THREE (16 subdivisions); each takes about 27 s
 _PANEL_CASES = {
     "solve_grounded_rectangle": _panel("solve_grounded_rectangle", [_SQUARE], panels_per_edge=8),
+    "solve_grounded_rectangle_edges": _panel("solve_grounded_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle": _panel("solve_two_ground_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle_edges": _panel("solve_two_ground_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_corner_rectangle_edges": _panel("solve_two_ground_corner_rectangle_edges", [_SQUARE],
@@ -411,6 +412,8 @@ _PANEL_CASES = {
         "solve_two_ground_harmonic_corner_single_active_edges", _THREE, panels_per_edge=16, signal_index=2),
     "solve_open_rectangle": _panel("solve_open_rectangle", [_SQUARE, _SECOND], panels_per_edge=8,
                                    ground_indices=(1,)),
+    "solve_open_rectangle_edges": _panel("solve_open_rectangle_edges", [_SQUARE, _SECOND], panels_per_edge=8,
+                                         ground_indices=(1,)),
 }
 
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
@@ -610,8 +613,10 @@ def test_star_import_gives_the_public_names():
     # submodules assembly, mode_overlap, pml and waveguide, which the top-level imports no longer bind (37).
     # L3 commit 11b adds the 10 public mode names and binds assembly, mode_overlap and waveguide again
     # (mode_coordinates too, which is not listed: its name is a kernel's).
-    # The straight-sided quadratic solid mesh adds one public mesh type.
-    assert len(names) == 51 and {"Mesh", "QuadraticMesh3D", "EdgeSpace", "EdgeSpace3D", "core", "edge", "waveguide"} <= names
+    # Axisymmetric electrostatics and the quadratic solid mesh each add one public type.
+    assert len(names) == 52 and {
+        "Mesh", "QuadraticMesh3D", "AxisymmetricElectrostaticsResult", "EdgeSpace", "EdgeSpace3D", "core", "edge", "waveguide"
+    } <= names
     assert PUBLIC_MODE_NAMES <= names and "mode_coordinates" not in names
     assert not names & {"assemble_stiffness", "solve_dirichlet", "tet_gradients", "assembly3d", "solver", "kernels"}
     assert not names & {n for k in ("edge", "edge3d", "waveguide", "pml", "mode_overlap") for n in MOVED_TOP_LEVEL[k]}

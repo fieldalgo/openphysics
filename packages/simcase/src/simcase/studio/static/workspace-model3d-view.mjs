@@ -12,19 +12,20 @@
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
-import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList,estimateText} from '/model3d-assets/model3d-mesh-model.mjs';
+import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList} from '/model3d-assets/model3d-mesh-model.mjs';
 import {decode,faceLines,regionColor} from '/model3d-assets/model3d-model.mjs';
 import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restoreTreeFocus} from './workspace-tree.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
-import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
+import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,cutColor} from './workspace-model3d.mjs';
+ valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,deltaColor,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
+import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,encodeF32,inputChanges,meshNotice,surfaceDelta} from './workspace-model3d-compare.mjs';
 
-const WORDS={estimateText,meshBlocked};      // slice C's words, passed to the pure helpers
+const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
 /**
@@ -92,10 +93,13 @@ export function createModel3dView(ctx){
  }
  function tree(){
   const page=ctx.ui.page,all=rows();
-  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}" ${itemAttributes(r.level,page==='Model'&&selection===r.key)} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
-   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span>${esc(r.label)}`+
-   (r.problem?`<span class="problem-badge" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
-   (r.note?`<span class="m3-note">${esc(r.note)}</span>`:'')+`</button>`;
+  // Y7: the accessible name is the visible label; the note (and a problem) describe it
+  const noteId=r=>`m3-note-${r.key.replace(/[^A-Za-z0-9_-]/g,'_')}`;
+  const described=r=>[r.problem?noteId(r)+'-problem':'',r.note?noteId(r):''].filter(Boolean).join(' ');
+  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}" ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
+   `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span><span class="tree-label">${esc(r.label)}</span>`+
+   (r.problem?`<span class="problem-badge" id="${noteId(r)}-problem" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
+   (r.note?`<span class="m3-note" id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
   // Component 1 · 3D · <unit> is the group heading; Parameters, Geometry 1 and Materials sit in it
   const head=all.find(r=>r.key==='component'),name='Component 1';
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">3D model</span></div>${treeOpen()}`+
@@ -154,7 +158,7 @@ export function createModel3dView(ctx){
   }
   if(selection==='mesh'){
    const off=refused?null:meshRefusal(check),est=!refused&&check?.mesh?.ok?check.mesh.estimate:null;
-   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?estimateText(est):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
+   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?studioEstimateText(est):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
     `<p class="muted">The mesh runs in a separate process on the Studio server; Cancel meshing ends it and keeps nothing. The mesh is not saved in the project file: mesh again after opening it.</p>`+
     fieldsOf(doc,'mesh').map(fieldInput).join('')+
     (mesh.view&&keptMeshLabel(mesh.view,check)?`<h4 id="m3-kept-mesh">${esc(keptMeshLabel(mesh.view,check))}</h4>`:'')+
@@ -179,7 +183,11 @@ export function createModel3dView(ctx){
    const regions=editableRegions(check);
    return `<h3>Heat transfer (3D)</h3><p class="muted">Steady heat conduction (thermal.steady3d). Every outer face without a fixed temperature is insulated.</p>`+
     (check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:'')+
-    `<form class="m3-heat-add" data-m3-add-fixed><label>Fixed temperature on <input name="name" value="z0" spellcheck="false" aria-label="boundary name"></label><label>at <input name="value" value="300 K" spellcheck="false"></label><button type="submit">Add fixed temperature</button></form>`+
+    `<form class="m3-heat-add" data-m3-add-fixed><label>Fixed temperature on <input name="name" value="z0" spellcheck="false" aria-label="boundary name"></label>`+
+    // Y6: the boundary name from the face picked in the view (the Use for rule), with a line saying so
+    `<button type="button" id="m3-fixed-from-face"${pickedFace()?'':' disabled'} aria-describedby="m3-fixed-from-face-why">Use picked face</button>`+
+    `<label>at <input name="value" value="300 K" spellcheck="false"></label><button type="submit">Add fixed temperature</button>`+
+    `<small id="m3-fixed-from-face-why">${pickedFace()?'':'Pick a face in the view first.'}</small></form>`+
     `<form class="m3-heat-add" data-m3-add-source><label>Heat source in <select name="region" aria-label="region">${regions.map(r=>`<option>${esc(r)}</option>`).join('')}</select></label><label>of <input name="value" value="1e12 W/m^3" spellcheck="false"></label><button type="submit"${regions.length?'':' disabled'}>Add heat source</button></form>`+
     (h?'':'<p>No heat physics yet: add a fixed temperature.</p>');
   }
@@ -193,18 +201,18 @@ export function createModel3dView(ctx){
   if(selection==='study'){const i=keptRunFor(doc,heat.records);
    return `<h3>Study 1 · Steady</h3><p>Run meshes the component (Mesh 1, reused when unchanged) and solves Heat transfer (3D) in a separate process.</p>`+
     `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
-  if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${esc(valuesRows(r.values,r.surface?.unit||'um')[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
+  if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${esc(valuesRows(r.values,runLengthUnit(r))[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
   if(m){const i=+m[1]-1,r=heat.records[i];if(!r)return '';
-   const unit=r.surface?.unit||'um',live=heat.live[i],u=shownUnit(unit);
+   const unit=runLengthUnit(r),live=heat.live[i],u=shownUnit(unit);
    const same=keptRunFor(doc,heat.records)===i;
    return `<h3>Run ${i+1} · Temperature</h3>`+
     `<table class="m3-values" id="m3-values"><tbody>${valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{expected:expectedHeatRate(r.document),sources:heatSourceRegions(r.document)}).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
     `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
     `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+
     `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
-    (live?'':`<p class="muted" id="m3-recompute-why">Recompute this run to cut, probe or export CSV.</p>`)+
+    (live?'':`<p class="muted" id="m3-recompute-why">Recompute this run to cut, probe or export CSV.</p>`)+(r.surface?'':`<p class="muted" id="m3-map-why">${esc(NO_MAP_TEXT)}</p>`)+
     `<form class="m3-probe" data-m3-probe><fieldset${live?'':' disabled'}><legend>Probe (${esc(u)})</legend>${['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(heat.probe?.point?.[k]??'')}" inputmode="decimal" aria-label="probe ${a}"></label>`).join('')}<button type="submit">Probe</button></fieldset></form>`+
     `<p id="m3-probe-result" aria-live="polite">${esc(heat.probe?.text||'')}</p>`+
     `<p class="m3-exports">Export: ${live?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv" download>Surface (CSV)</a> · ${heat.cut&&heat.cut.run===i?`${cutLink()} · `:''}`:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
@@ -263,6 +271,12 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedTemperature(doc,b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
+  host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
+   const f=pickedFace();if(!f)return;
+   const name=boundaryNameFor(f,doc.geometry.components[componentName(doc)].features.map(x=>x.name));
+   const why=host.querySelector('#m3-fixed-from-face-why');
+   if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
+   addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
   if(addFixed)addFixed.onsubmit=e=>{e.preventDefault();const name=addFixed.elements.name.value.trim();
    try{commit(setFixedTemperature(doc,name,addFixed.elements.value.value));selection=`heat:fixed:${name}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false};renderDock();}};
   const addSource=host.querySelector('[data-m3-add-source]');
@@ -311,8 +325,9 @@ export function createModel3dView(ctx){
    (hidden.size?`<p class="m3-notice" id="m3-hidden-note">Hidden: ${esc([...hidden].join(', '))}. Faces shown where ${hidden.size===1?'it was are':'they were are'} interior.</p>`:'')+   // X2
    `<div class="m3-stage${refused&&!onMesh&&!onResult?' stale':''}${(onMesh&&stale)||resultStale?' stale':''}"><div id="m3-canvas-slot"></div>${refused&&lastGood&&!onMesh&&!onResult?'<p class="m3-last">Last shape that could be formed</p>':''}`+
    `${onMesh&&stale?'<p class="m3-last">Mesh of an earlier geometry; mesh again to update it</p>':''}${resultStale?`<p class="m3-last">Run ${heat.shown+1}: inputs changed since this run</p>`:''}</div>`+
-   `<section class="m3-faces"><h3 id="m3-faces-heading">Faces</h3><ul id="m3-faces" aria-labelledby="m3-faces-heading"></ul></section>`+
+   // Y6: the picked face's names and its Use for row first, then the Faces list
    `<section class="m3-names" id="m3-names" aria-live="polite"></section>`+
+   `<section class="m3-faces"><h3 id="m3-faces-heading">Faces</h3><ul id="m3-faces" aria-labelledby="m3-faces-heading"></ul></section>`+
    `<p class="muted">Lengths in ${esc(shownUnit(comp.length_unit))}. A face's names say which surface of which feature it lies on.</p>`;
   host.querySelectorAll('.m3-ramp').forEach(ramp=>{ramp.style.background=ramp.dataset.ramp;});   // CSSOM, not an inline style attribute (CSP)
   const v=ensureViewer(),slot=host.querySelector('#m3-canvas-slot');
@@ -370,7 +385,8 @@ export function createModel3dView(ctx){
  /** U5: the cut's legend, over its own colour range. */
  function cutBar(){
   const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
-  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`;
+  return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
+   `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`;      // Y4
  }
  /** U5: the shown cut as CSV (the server's export, columns in metres), saved under the model's and the plane's name. */
  function cutLink(id){const live=heat.live[heat.cut.run];
@@ -400,9 +416,8 @@ export function createModel3dView(ctx){
   document.querySelector(`#m3-regions [data-m3-region="${CSS.escape(name)}"]`)?.focus();
  }
  function colourBar(rec){
-  const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,mid=(lo+hi)/2;
-  const css=[lo,mid,hi].map(t=>`rgb(${temperatureColor(t,lo,hi).map(c=>Math.round(c*255)).join(',')})`).join(',');
-  return `<div class="m3-colourbar" role="img" aria-label="${colourBarTitle} from ${Number(lo.toPrecision(6))} K (blue) to ${Number(hi.toPrecision(6))} K (red)"><span class="m3-cb-title">${colourBarTitle}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
+  const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
+  return `<div class="m3-colourbar" role="img" aria-label="${colourBarTitle} from ${Number(lo.toPrecision(6))} K (blue) to ${Number(hi.toPrecision(6))} K (red)"><span class="m3-cb-title">${colourBarTitle}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} K ${SURFACE_END}</span></div>`+
    `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,rec.values))}</p>`;
  }
  async function applySection(axis,raw){
@@ -512,8 +527,11 @@ export function createModel3dView(ctx){
  // ---- slice C's mesh job: start, poll, cancel, the result ----
  function meshJob(){
   const s=mesh.status;if(!s)return '';
-  const steps=stepList(s);
-  return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress"${longer(s)?' class="longer"':''}>${esc(progressText(s))}</p>`+
+  // Y2: while the mesh is refused the header says so, not a stale Ready or Meshing line
+  if(!mesh.job&&(refused||meshRefusal(check)))return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress">${esc(MESH_REFUSED_STATUS)}</p></div>`;
+  const steps=stepList(s).map(t=>t.key==='meshing'?{...t,label:meshingLabel(s)}:t);
+  const line=progressText(s).replace(/^Meshing \(expected [^)]*\)/,meshingLabel(s));
+  return `<div class="m3-mesh-job" aria-live="polite"><p id="m3-mesh-progress"${longer(s)?' class="longer"':''}>${esc(line)}</p>`+
    (s.status==='cancelled'?'':`<ol id="m3-mesh-steps">${steps.map(t=>`<li class="${t.state}"${t.state==='current'?' aria-current="step"':''}>${esc(t.label)}</li>`).join('')}</ol>`)+`</div>`;
  }
  function stopJob(){
@@ -597,16 +615,22 @@ export function createModel3dView(ctx){
   });
   if(had!==null)list.querySelector(`[data-face="${had}"]`)?.focus();
  }
+ /** Y6: the face picked in the view or the Faces list, or null. */
+ function pickedFace(){return face===null||!lastGood?null:lastGood.faces[face]||null;}
  function renderNames(){
   const box=document.getElementById('m3-names');if(!box)return;
   const f=face===null||!lastGood?null:lastGood.faces[face];
+  // Y6: a pick while the Heat transfer page is shown enables its "Use picked face"
+  const from=document.getElementById('m3-fixed-from-face');
+  if(from&&from.disabled===!!f){from.disabled=!f;document.getElementById('m3-fixed-from-face-why').textContent=f?'':'Pick a face in the view first.';}
   box.dataset.face=f?String(f.id):'';
   if(!f){box.innerHTML='<h3>Names</h3><p class="muted">Pick a face in the view or in the faces list.</p>';return;}
   const raw=faceLines(lastGood,f),lines={...raw,title:shownText(raw.title),detail:shownText(raw.detail)},can=f.alone.length>0&&!refused;
-  box.innerHTML=`<h3>Names</h3><p>${esc(lines.title)}</p><p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p><ul>${nameScopes(lastGood,f).map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul><p class="muted" id="m3-names-any">${esc(NAMES_ANY)}</p>`+
-   (interiorHint(f)?`<p class="muted" id="m3-names-interior">${esc(interiorHint(f))}</p>`:'')+
+  box.innerHTML=`<h3>Names</h3><p>${esc(lines.title)}</p>`+
    `<div class="m3-use"><label>Use for <select id="m3-use"><option value="new">New selection</option><option value="fixed">Fixed temperature</option></select></label><label for="m3-use-name" id="m3-use-name-label">Selection name</label><input id="m3-use-name" value="${esc(suggestName(f))}" spellcheck="false"><span id="m3-use-temp-box" hidden><label for="m3-use-temp">Temperature (K)</label><input id="m3-use-temp" placeholder="e.g. 330" inputmode="decimal" spellcheck="false" aria-describedby="m3-use-temp-why"></span><button type="button" id="m3-use-go"${can?'':' disabled aria-describedby="m3-use-why"'}>Apply</button>`+
-   (can?'':`<small id="m3-use-why">${esc(refused?'The geometry cannot be formed; fix the problem in Messages first.':'No single name selects this face alone.')}</small>`)+`<small id="m3-use-temp-why" hidden></small></div>`;
+   (can?'':`<small id="m3-use-why">${esc(refused?'The geometry cannot be formed; fix the problem in Messages first.':'No single name selects this face alone.')}</small>`)+`<small id="m3-use-temp-why" hidden></small></div>`+
+   `<p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p><ul>${nameScopes(lastGood,f).map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul><p class="muted" id="m3-names-any">${esc(NAMES_ANY)}</p>`+
+   (interiorHint(f)?`<p class="muted" id="m3-names-interior">${esc(interiorHint(f))}</p>`:'');
   const go=box.querySelector('#m3-use-go'),use=box.querySelector('#m3-use'),nameInput=box.querySelector('#m3-use-name');
   // V1: Fixed temperature takes its value here; Apply waits for a valid one and says why
   const tempBox=box.querySelector('#m3-use-temp-box'),temp=box.querySelector('#m3-use-temp'),tempWhy=box.querySelector('#m3-use-temp-why');
@@ -657,8 +681,10 @@ export function createModel3dView(ctx){
   if(refused){const m=refusalMessage(refused);
    // V10: a cylinder across a domain side: the plain suggestion first, the engine's sentence and key under Details
    const a=crossingAdvice(refused,doc,lastDomain);if(a)confirmAdvice(a,refused);
-   const advice=a?adviceText(a,advised.key===refused.refused?advised.confirmed:{}):null;
-   parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
+   const mine=advised.key===refused.refused,advice=a?adviceText(a,mine?advised.confirmed:{},mine?advised.gap:{}):null;
+   // Y3: a Use button per value the server confirmed
+   const uses=a?adviceOffers(a,mine?advised.confirmed:{},mine?advised.gap:{}).map(o=>`<button type="button" data-m3-advice-use="${esc(o.field)}:${o.value}">${esc(o.label)}</button>`).join(''):'';
+   parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${uses}${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
     (m.details||advice?`<details><summary>Details</summary><code>${esc(refused.code||'')}</code>${refused.path?` at <code>${esc(refused.path)}</code>`:''}${advice?`<p>${esc(refused.refused)}</p>`:''}</details>`:'')+`</div>`);}
   const off=refused?null:meshRefusal(check);
   if(off){const m=refusalMessage(off),at=m.feature!==null?`feature:${m.feature}`:'mesh';
@@ -678,6 +704,10 @@ export function createModel3dView(ctx){
   box.innerHTML=parts.join('')||(checking?'<p class="muted">Checking the geometry…</p>':'<p class="muted">No problems: the geometry passes the check.</p>');
   box.querySelectorAll('.mp-message > p').forEach(p=>p.tabIndex=0);     // each message is reached by Tab
   box.querySelectorAll('[data-m3-show]').forEach(b=>b.onclick=()=>choose(b.dataset.m3Show));
+  box.querySelectorAll('[data-m3-advice-use]').forEach(b=>b.onclick=()=>{
+   const [field,v]=b.dataset.m3AdviceUse.split(':'),i=refused?.feature_index;
+   const next=JSON.parse(JSON.stringify(doc)),f=next.geometry.components[componentName(next)].features[i];
+   if(!f)return;f[field]=Number(v);commit(next);});
   box.querySelectorAll('[data-m3-use-size]').forEach(b=>b.onclick=()=>{
    const field=fieldsOf(doc,'mesh').find(f=>f.key==='mesh.element_size'),out=editField(doc,field,b.dataset.m3UseSize,{domain:check?.domain??null});
    if(out.problem){ctx.notice(out.problem);return;}
@@ -712,7 +742,7 @@ export function createModel3dView(ctx){
    `<h3 id="m3-compare-inputs-heading">Inputs that differ</h3>`+(changes.length?`<ul id="m3-compare-inputs" aria-labelledby="m3-compare-inputs-heading">${changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:`<p id="m3-compare-inputs">${esc(SAME_INPUTS)}</p>`)+
    `<h3>Surface temperature, B − A</h3>`+
    (notice?`<p class="m3-notice" id="m3-compare-mesh" role="note">${esc(notice)}</p>`:why?`<p class="muted" id="m3-compare-recompute">${esc(why)}</p>`:
-    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(d.min,d.max)})"></span></div>`);
+    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(d.min,d.max,deltaColor)})"></span></div>`);
   host.querySelectorAll('.m3-ramp').forEach(r=>{r.style.background=r.dataset.ramp;});
   const choose2=(which,i)=>{compare[which]=heat.records[i]?.run??null;ctx.render();document.getElementById(`m3-compare-${which}`)?.focus();};
   host.querySelector('#m3-compare-a').onchange=e=>choose2('a',+e.target.value);
@@ -720,7 +750,7 @@ export function createModel3dView(ctx){
   if(d){
    if(!compare.canvas){compare.canvas=document.createElement('canvas');compare.canvas.id='m3-compare-canvas';compare.canvas.tabIndex=0;
     compare.canvas.setAttribute('aria-label','Surface temperature difference B − A, blue at its minimum and red at its maximum. Arrow keys rotate, plus and minus zoom, F fits.');
-    compare.viewer=new TemperatureView3D(compare.canvas,{onPick:()=>{},onCamera:what=>{compare.canvas.dataset.camera=what;}});}
+    compare.viewer=new TemperatureView3D(compare.canvas,{color:deltaColor,onPick:()=>{},onCamera:what=>{compare.canvas.dataset.camera=what;}});}
    host.querySelector('#m3-compare-slot').append(compare.canvas);
    const key=`${A.run}|${B.run}`;
    if(compare.source!==key){compare.source=key;
@@ -730,10 +760,18 @@ export function createModel3dView(ctx){
 
  // X1: the server confirms a suggested value (the shape forms and meshes) before Messages names it;
  // up to three grid values per field, each one step further inside
- let advised={key:null,confirmed:{}};
+ let advised={key:null,confirmed:{},gap:{}};
  function confirmAdvice(a,off){
   if(advised.key===off.refused)return;
-  const key=off.refused,i=off.feature_index;advised={key,confirmed:{}};
+  const key=off.refused,i=off.feature_index;advised={key,confirmed:{},gap:{}};
+  // Y3: each gap value is named only once the server's check forms it and estimates its mesh
+  for(const g of a.gaps||[])(async()=>{
+   const next=JSON.parse(JSON.stringify(doc)),comp=next.geometry.components[componentName(next)];
+   if(!comp.features[i])return;comp.features[i][g.field]=g.value;
+   let r;try{r=await ctx.request('/api/model3d/check',{doc:next,component:componentName(next)});}catch{return;}
+   if(advised.key!==key)return;
+   if(r.ok&&r.mesh?.ok===true){advised.gap[g.field]=g.value;renderDock();}
+  })();
   for(const tr of a.tries)(async()=>{
    for(const v of tr.values){
     const next=JSON.parse(JSON.stringify(doc)),comp=next.geometry.components[componentName(next)];

@@ -1,0 +1,191 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Tests that validate.yml's required tests gate never concludes skipped on a pull request.
+
+A job skipped by its if reports success for a required check, and GitHub evaluates only the
+newest check suite of a workflow on the head commit. On 2026-11-29 the opened event of #490 (a
+draft) created its run after the ready_for_review run of the same head, cancelled it through the
+concurrency group and skipped every job, the gate included, so the pull request read as mergeable
+with no test run. These tests pin the fix:
+
+(a) the gate job's if is always(), with no draft term;
+(b) its first step refuses a draft-payload pull_request run with words and exit 1;
+(c) the gate's steps, run with bash for simulated job results, fail a draft-payload run and keep
+    today's verdicts for push, manual dispatch and non-draft pull requests;
+(d) every other job is still skipped on a draft-payload run;
+(e) the concurrency group is today's string for push, dispatch and non-draft pull requests and a
+    different one (suffix -draft) for a draft-payload run, so it cannot cancel a real run;
+(f) queue and cancel-in-progress are unchanged.
+"""
+
+import copy
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
+GATE = "tests"
+DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
+                 "mark it ready for review to validate.")
+PR_JOBS = ["linux-py312", "linux-py312-tests", "installed-tests", "blas-kernels", "installed-platforms"]
+MAIN_ONLY_JOBS = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "geometry3d-full",
+                  "studio-mesh3d-w8"]
+
+
+def load(path=VALIDATE):
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    workflow["on"] = workflow.pop(True, workflow.get("on"))
+    return workflow
+
+
+def context(event, ref, draft=False, needs=None):
+    return {"github.event_name": event, "github.ref": ref, "github.workflow": "Validate packages",
+            "github.event.pull_request.draft": draft if event == "pull_request" else None,
+            "inputs.panel_studies": False if event == "workflow_dispatch" else None,
+            **{f"needs.{job}.result": result for job, result in (needs or {}).items()}}
+
+
+def evaluate(expression, names):
+    """GitHub expression subset: names, quoted strings, == != && || ! () and always()."""
+    text = expression.strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2]
+
+    def lookup(match):
+        name = match.group(0)
+        if name in ("always", "true", "false", "null"):
+            return {"always": "always", "true": "True", "false": "False", "null": "None"}[name]
+        if name not in names:
+            raise ValueError(f"unknown name: {name}")  # never an AssertionError
+        return repr(names[name])
+
+    parts = re.split(r"('[^']*')", text)
+    for i in range(0, len(parts), 2):
+        part = re.sub(r"[A-Za-z_][\w-]*(?:\.[\w-]+)*", lookup, parts[i])
+        part = part.replace("&&", " and ").replace("||", " or ")
+        parts[i] = re.sub(r"!(?!=)", " not ", part)
+    # Python's and/or return an operand, as GitHub's && and || do.
+    return eval("".join(parts), {"__builtins__": {}}, {"always": lambda: True})
+
+
+def render(template, names):
+    """Replace every ${{ ... }} in a string, as GitHub does for env and group values."""
+    def value(match):
+        result = evaluate(match.group(1), names)
+        return "" if result is None else str(result)
+    return re.sub(r"\$\{\{(.*?)\}\}", value, str(template))
+
+
+def run_gate(workflow, names):
+    """Run the gate's steps with bash in order, as a job does; return (exit code, output)."""
+    gate = workflow["jobs"][GATE]
+    output = ""
+    for step in gate["steps"]:
+        if "if" in step and not evaluate(str(step["if"]), names):
+            continue
+        env = {**os.environ, **{key: render(value, names) for key, value in step.get("env", {}).items()}}
+        result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
+        output += result.stdout + result.stderr
+        if result.returncode:
+            return result.returncode, output
+    return 0, output
+
+
+def needs(pr="success", main_only="success", **overrides):
+    results = {job: pr for job in PR_JOBS}
+    results.update({job: main_only for job in MAIN_ONLY_JOBS})
+    results.update(overrides)
+    return results
+
+
+PUSH = ("push", "refs/heads/main", False)
+DISPATCH = ("workflow_dispatch", "refs/heads/some-branch", False)
+PULL_REQUEST = ("pull_request", "refs/pull/490/merge", False)
+DRAFT = ("pull_request", "refs/pull/490/merge", True)
+GATE_CASES = [
+    # (event, job results, passes)
+    (PUSH, needs(), True),
+    (PUSH, needs(**{"installed-tests": "failure"}), False),
+    (PUSH, needs(main_only="skipped"), False),
+    (DISPATCH, needs(), True),
+    (DISPATCH, needs(**{"geometry3d-full": "cancelled"}), False),
+    (PULL_REQUEST, needs(main_only="skipped"), True),
+    (PULL_REQUEST, needs(main_only="skipped", **{"blas-kernels": "failure"}), False),
+    (PULL_REQUEST, needs(main_only="skipped", **{"installed-platforms": "skipped"}), False),
+    (PULL_REQUEST, needs(), False),
+    (DRAFT, needs(pr="skipped", main_only="skipped"), False),
+]
+
+
+def check(workflow):
+    jobs = workflow["jobs"]
+    gate = jobs[GATE]
+    # (a)
+    assert gate["if"] == "${{ always() }}", gate["if"]
+    assert "draft" not in gate["if"]
+    # (b)
+    first = gate["steps"][0]
+    assert first.get("if") == "github.event_name == 'pull_request' && github.event.pull_request.draft", first.get("if")
+    assert DRAFT_MESSAGE in first.get("run", "") and "exit 1" in first.get("run", ""), first.get("run")
+    # (c)
+    for (event, ref, draft), results, passes in GATE_CASES:
+        names = context(event, ref, draft, results)
+        code, output = run_gate(workflow, names)
+        assert (code == 0) == passes, (event, draft, results, code, output)
+        if draft:
+            assert DRAFT_MESSAGE in output, output
+    # (d) every other job is skipped on a draft-payload run, and runs on a ready one where it did
+    draft_names = context(*DRAFT)
+    for job_id, job in jobs.items():
+        if job_id == GATE:
+            continue
+        assert "if" in job and not evaluate(str(job["if"]), draft_names), job_id
+    # (e)
+    group = workflow["concurrency"]["group"]
+    for event, ref, draft in (PUSH, DISPATCH, PULL_REQUEST):
+        assert render(group, context(event, ref, draft)) == f"validation-Validate packages-{ref}", (event, ref)
+    assert render(group, context(*DRAFT)) == "validation-Validate packages-refs/pull/490/merge-draft"
+    # (f)
+    assert workflow["concurrency"]["queue"] == "${{ github.ref == 'refs/heads/main' && 'max' || 'single' }}"
+    assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.ref != 'refs/heads/main' }}"
+    assert render(workflow["concurrency"]["queue"], context(*PUSH)) == "max"
+    assert render(workflow["concurrency"]["cancel-in-progress"], context(*PUSH)) == "False"
+
+
+def test_the_required_gate_never_skips_and_drafts_cannot_cancel_real_runs():
+    check(load())
+
+
+def gate_regains_draft_term(workflow):
+    workflow["jobs"][GATE]["if"] = ("${{ always() && (github.event_name != 'pull_request' || "
+                                    "!github.event.pull_request.draft) }}")
+
+
+def draft_step_removed(workflow):
+    workflow["jobs"][GATE]["steps"].pop(0)
+
+
+def draft_step_does_not_exit(workflow):
+    workflow["jobs"][GATE]["steps"][0]["run"] = workflow["jobs"][GATE]["steps"][0]["run"].replace("exit 1", "true")
+
+
+def concurrency_suffix_removed(workflow):
+    workflow["concurrency"]["group"] = "validation-${{ github.workflow }}-${{ github.ref }}"
+
+
+def other_job_loses_draft_term(workflow):
+    workflow["jobs"]["blas-kernels"]["if"] = "${{ always() }}"
+
+
+@pytest.mark.parametrize("change", [gate_regains_draft_term, draft_step_removed, draft_step_does_not_exit,
+                                    concurrency_suffix_removed, other_job_loses_draft_term])
+def test_mutations_fail(change):
+    workflow = copy.deepcopy(load())
+    change(workflow)
+    with pytest.raises(AssertionError):
+        check(workflow)
