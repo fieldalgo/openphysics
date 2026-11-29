@@ -367,9 +367,13 @@ stack (3D heat); a project holds one 3D model.*) and what is dropped, from the
 state Studio holds: *Replacing drops Via in a layer stack (3D heat) from this project: its document and
 its 1 run.*, then *It is not saved to any file, so all of it is lost unless you save first.* (or *It has
 changes since the last File › Save to study.json; …*, or *It is saved in study.json with no changes
-since.*), that 3D models are not kept in browser recovery, and that the other models stay as they are.
+since.*, or, after a save over 16 MiB that kept some maps out, *It is saved in study.json without the
+surface maps of Run 1; if you replace this model, reopening that file gives Run 1 with values only, and
+Recompute brings its map back.*), that 3D models are not kept in browser recovery, and that the other models stay as they are.
 It offers **Save and replace** (File › Save, then Replace once the 3D model reads saved in the file;
-otherwise *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new
+over 16 MiB it waits for the size question, and Keep's file, which names the runs it holds without
+maps, counts as saved; when the save ends without writing, Cancel included, *Not replaced: the project
+file was not saved.*), **Replace without saving**, **Open in a new
 tab** and **Cancel**. Open in a new tab opens
 `/workspace?card=via-slab-3d&fresh=1`: a new tab whose own project starts with that card. Nothing is
 restored into it: it offers no browser recovery and writes none (*This tab was opened for one 3D
@@ -766,12 +770,15 @@ optional `view` object, an optional `runs` list (up to 10 records of format
 byte as before) and the 16 MiB session limit. The project file's entry is that session, so the project
 keeps the runs too; project version 2 is unchanged. Over 16 MiB (ten runs of card 1 at 6.4 µm are 17.7 MB: a run
 is 1.77 MB with its surface map and 2.5 KB without it) Save and the session export ask first, in the
-dialog the other models use: *Session is 18 MB; the limit is 16 MiB. Keep the maps of the run shown and
-of the newest runs that fit? The other runs keep their temperatures, heat rates and mesh counts, but not
-their surface maps; Recompute brings a map back.*, with **Cancel** and **Keep the maps that fit** (in a
+dialog the other models use, naming the runs Keep writes without maps: *Session is 18 MB; the limit is
+16 MiB. Keep the maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat
+rates and mesh counts; Recompute brings a map back.* (for several, *… save Runs 1 and 2 without their
+surface maps? They keep their …*), with **Cancel** and **Keep the maps that fit** (in a
 project save the question starts with the model's title). Keep keeps maps while the session fits: the
 run shown in Results first, then the others newest first, and from the first map that does not fit on,
 every later run in that order is written without its map, even one whose smaller map would have fitted.
+Keep writes only the runs the question named without maps: if they changed meanwhile (another run
+shown, a run added), Save asks again with the new runs.
 Those runs are written in the values-only form of `thermal-steady3d-run-v1` (`"maps":"not kept"` and
 the counts of the map; values, document and mesh unchanged), so no format changes. The notice says which
 runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without maps.*, or for the session

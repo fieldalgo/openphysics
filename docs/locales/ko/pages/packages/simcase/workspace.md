@@ -303,9 +303,12 @@ follows it to within its size*가 붙음). Mesh 1과 Run은 카드 1처럼 받�
 담긴 모델(*This project holds Via in a layer stack (3D heat); a project holds one 3D model.*)과 Studio가 가진 상태에서 무엇이
 빠지는지 밝힙니다: *Replacing drops Via in a layer stack (3D heat) from this project: its
 document and its 1 run.*, 그다음 *It is not saved to any file, so all of it is lost unless you save first.*(또는 *It has changes
-since the last File › Save to study.json; …*, *It is saved in study.json with no changes since.*), 3D 모델은 브라우저 복구에
+since the last File › Save to study.json; …*, *It is saved in study.json with no changes since.*, 또는 16 MiB를 넘어 맵 일부를 빼고
+저장한 뒤에는 *It is saved in study.json without the surface maps of Run 1; if you replace this model, reopening that file gives
+Run 1 with values only, and Recompute brings its map back.*), 3D 모델은 브라우저 복구에
 보관되지 않는다는 것, 다른 모델은 그대로라는 것. **Save and replace**(File › Save 뒤, 파일에 3D 모델이 저장된 것으로 읽힐 때만
-바꿈; 아니면 *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new tab**, **Cancel**을
+바꿈; 16 MiB를 넘으면 크기 질문의 답을 기다리며, 맵 없이 담은 실행을 밝히는 Keep의 파일은 저장된 것으로 칩니다; 저장이 Cancel을 포함해
+아무것도 쓰지 않고 끝나면 *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new tab**, **Cancel**을
 둡니다. Open in a new tab은 `/workspace?card=via-slab-3d&fresh=1`을 엽니다: 그 카드로 자기 프로젝트를 시작하는 새 탭입니다. 그 탭에는 아무것도
 복구되지 않습니다: 브라우저 복구를 제안하지도 쓰지도 않으며(*This tab was opened for one 3D model: it offers no
 browser recovery and keeps none.*), 그래서 그 탭을 연 탭의 복구는 그대로입니다. Replace 뒤 프로젝트는 더 이상 원래 파일이 아닙니다: 저장할 때까지 머리글은 새 모델 이름으로 *Copper via through a slab (3D heat) · not saved to a file · …*로 읽힙니다. Replace 뒤 Messages의
@@ -575,12 +578,13 @@ file)…**는 3D 모델만 세션 파일로 씁니다(결정 F2):
 `runs` 목록(`thermal-steady3d-run-v1` 형식의 기록 최대 10개, 오래된 것부터; 실행이 없는 파일에는 `runs` 키가 없고 전과
 바이트까지 같게 씀)과 세션 한도 16 MiB. 프로젝트 파일의 항목이 그 세션이므로 프로젝트도 실행을 담으며, 프로젝트 버전 2는
 바뀌지 않습니다. 16 MiB를 넘으면(카드 1을 6.4 µm로 돌린 실행 열 개는 17.7 MB이고, 실행 하나는 표면 맵과 함께
-1.77 MB, 맵 없이 2.5 KB입니다) Save와 세션 내보내기는 다른 모델이 쓰는 대화 상자에서 먼저 묻습니다: *Session is 18 MB; the
-limit is 16 MiB. Keep the maps of the run shown and of the newest runs that fit? The other runs keep their temperatures, heat rates
-and mesh counts, but not their surface maps; Recompute brings a map back.*, 단추는 **Cancel**과 **Keep the maps that fit**입니다
+1.77 MB, 맵 없이 2.5 KB입니다) Save와 세션 내보내기는 다른 모델이 쓰는 대화 상자에서 Keep이 맵 없이 쓸 실행을 밝히며 먼저 묻습니다: *Session is 18 MB; the
+limit is 16 MiB. Keep the maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and mesh
+counts; Recompute brings a map back.*(여럿이면 *… save Runs 1 and 2 without their surface maps? They keep their …*), 단추는 **Cancel**과 **Keep the maps that fit**입니다
 (프로젝트 저장에서는 질문이 모델 제목으로 시작합니다). Keep은 세션이 들어가는 동안 맵을 남깁니다. Results에 보이는 실행을
 먼저, 그다음 나머지를 최신순으로 남기며, 들어가지 않는 첫 맵부터는 그 순서의 이후 실행을 모두 맵 없이 씁니다. 더 작은 맵이라
-들어갈 수 있었던 실행도 마찬가지입니다. 이 실행들은 `thermal-steady3d-run-v1`의 값만 형식(`"maps":"not kept"`와 맵의 개수,
+들어갈 수 있었던 실행도 마찬가지입니다. Keep은 질문이 밝힌 실행만 맵 없이 씁니다: 그 사이에 바뀌면(다른 실행을 보이거나
+실행을 더하면) Save는 새 실행으로 다시 묻습니다. 이 실행들은 `thermal-steady3d-run-v1`의 값만 형식(`"maps":"not kept"`와 맵의 개수,
 값·문서·메시는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
 values only for Run 1, without maps.*, 세션 파일은 *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*),
 탭은 맵을 그대로 가집니다. 한도 안에서는 묻지 않고 파일도 전과 바이트까지 같습니다. 다시 열면 그런 실행은 *Recompute this run to
