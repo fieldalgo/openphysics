@@ -22,6 +22,9 @@
 //  D2    Runs 2 and 1 (B − A = −10 K): the ends read "−10 K" / "+10 K", and the canvas's surface pixels
 //        are deltaColor's blue end (within 12/255, under the view's shades), not its middle: more than 1000
 //        blue pixels and fewer middle ones than 1 % of them.
+//  D3    a difference within rounding: card 1 with z0 300 K and z1 330 K, Run 1 at t_ox 10 µm, Run 2 at 5 µm
+//        (total sources 3.9999999999999982 W and 3.9999999999999973 W, one ulp apart): the "Total heat source"
+//        row reads "4 W | 4 W | 0 W": 1/1.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -170,6 +173,23 @@ try {
     && needs === 'Compare needs two runs of this 3D model.' && !one.seen.console.length && !one.seen.pageErrors.length,
     {keyed, narrow, needs, console: seen.console, pageErrors: seen.pageErrors});
   await page.close();
+
+  // D3: a difference within rounding is shown as 0 (|B − A| ≤ 1e-12 × max(|A|, |B|))
+  {
+    const {page: p3} = await open(browser, {width: 1440, height: 900});
+    await p3.click('[data-model3d-card="layer-stack-3d"]'); await checked(p3);
+    await p3.click('#tree [data-m3-node="heat:fixed:z0"]');
+    await p3.click('#tree [data-m3-node="heat"]'); await p3.waitForSelector('[data-m3-add-fixed]');
+    await p3.fill('[data-m3-add-fixed] input[name=name]', 'z1'); await p3.fill('[data-m3-add-fixed] input[name=value]', '330');
+    await p3.click('[data-m3-add-fixed] button[type=submit]'); await p3.waitForTimeout(200); await checked(p3);
+    await run(p3, 1);
+    await p3.click('#tree [data-m3-node="parameters"]'); await setInput(p3, '[data-m3-param="t_ox"]', '5 um');
+    await run(p3, 2);
+    await toCompare(p3); await pick(p3, 0, 1);
+    const row = (await shownPage(p3)).rows.find(r => r[0] === 'Total heat source');
+    record('D3', JSON.stringify(row) === JSON.stringify(['Total heat source', '4 W', '4 W', '0 W']), {row});
+    await p3.close();
+  }
 } finally {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   await browser.close();
