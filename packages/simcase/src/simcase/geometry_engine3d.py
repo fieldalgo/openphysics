@@ -43,6 +43,7 @@ from .geometry_document import (_MISSING, MESHER_RELATIVE_TOLERANCE, PM_PER_M, C
                                 GeometryModel, _keys, _pick, _Reader, parse, small_feature_error)
 
 __all__ = ["Complex3D", "Cell3D", "Face3D", "Mesh3DResult", "Mesh3DError", "evaluate3d", "display_complex3d",
+           "face_triangles3d", "cell_features3d",
            "build_mesh3d",
            "SIDE_TAGS", "VOID_TAG", "TETRAHEDRA_PER_VOLUME", "DEFAULT_ELEMENT_COUNT_LIMIT"]
 
@@ -403,6 +404,63 @@ def display_complex3d(model: GeometryModel, component: str | None = None) -> Com
                             "display_complex3d takes a 3d component (2d and axisymmetric components go through "
                             "simcase.evaluate_geometry)", path=f"geometry.components.{component}.dimension")
     return _evaluate(comp, through_meshloom=True)
+
+
+def _prism_complex(complex3d, what: str) -> Complex3D:
+    """``complex3d`` when it is the complex of prisms (boxes, slab layers, extrudes); the complex of a
+    component with cylinders or spheres (curved faces) is refused by name."""
+    if isinstance(complex3d, Complex3D):
+        return complex3d
+    name = getattr(complex3d, "component", None)
+    _refuse(f"geometry.components.{name}: {what} takes the complex of boxes, slab layers and extrudes; "
+            f"component {name!r} holds cylinders or spheres, whose faces are curved "
+            "(simcase.display_shapes3d draws them)", f"geometry.components.{name}", "E-CONTRACT")
+
+
+def face_triangles3d(complex3d: Complex3D, face: int) -> list[tuple]:
+    """The exact triangles of face ``face`` (its index in ``complex3d.faces``), for display.
+
+    Each triangle is three ``(x, y, z)`` points in pm, exact (``int`` or ``fractions.Fraction``), and
+    every point is a vertex of the face's own loops: no point is added, so the outline of the
+    triangles is the outline of the face. The triangles do not overlap, cover the face and have
+    positive area. It takes any face of the complex: an axis-aligned polygon with holes, or a sloped
+    side of an extrude. The result is the same for the same complex; the order of the triangles and
+    their winding carry no meaning. It is the triangulation whose smallest altitude is largest, as
+    for pinched cells, taken in the face's own plane (a sloped side: in x and z).
+
+    ``complex3d`` is what ``display_complex3d`` or ``evaluate3d`` returns for a component of boxes,
+    slab layers and extrudes; the complex of a component with cylinders or spheres is refused by name
+    (``E-CONTRACT`` at ``geometry.components.<name>``). An index outside the faces raises ``IndexError``."""
+    cx = _prism_complex(complex3d, "face_triangles3d")
+    if not isinstance(face, int) or isinstance(face, bool) or not 0 <= face < len(cx.faces):
+        raise IndexError(f"face {face!r}: the complex of {cx.component!r} has faces 0 to {len(cx.faces) - 1}")
+    f = cx.faces[face]
+    ua, va = (0, 2) if f.axis == SLOPED else tuple(i for i in range(3) if i != f.axis)
+    back = {(p[ua], p[va]): tuple(p) for loop in f.loops for p in loop}
+    flat = [[(p[ua], p[va]) for p in loop] for loop in f.loops]
+    return [tuple(back[q] for q in t) for t in _triangulate(flat[0], flat[1:])]
+
+
+def cell_features3d(complex3d: Complex3D) -> list[tuple]:
+    """Per cell of the complex (the order and length of ``complex3d.cells``), the sorted indices, in
+    the component's ``features`` list, of every feature whose body holds that cell.
+
+    Exact: a cell is a fine 2D cell times one slab, and lies inside or outside each prism as a whole.
+    The cell's owner (``cell.feature_index``, the last feature that holds it: later wins) is the
+    largest index listed; an empty tuple is a background cell that no feature holds. With
+    ``cell.volume`` this gives each feature's exact volume inside the domain (the sum over the cells
+    that list it) and which features share volume (two indices in one tuple).
+
+    ``complex3d`` as for ``face_triangles3d``; the complex of a component with cylinders or spheres
+    is refused by name (``E-CONTRACT`` at ``geometry.components.<name>``)."""
+    cx = _prism_complex(complex3d, "cell_features3d")
+    levels, prisms, plan = cx.levels, cx.prisms, cx._plan
+    out = []
+    for c in cx.cells:
+        lo, hi = levels[c.slab], levels[c.slab + 1]
+        out.append(tuple(sorted({prisms[k].feature_index for k in plan.cells[c.fine].membership
+                                 if k >= 0 and prisms[k].bounds[4] <= lo and hi <= prisms[k].bounds[5]})))
+    return out
 
 
 def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool = False) -> Complex3D:

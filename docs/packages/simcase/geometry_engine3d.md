@@ -108,6 +108,31 @@ meshes nothing and changes nothing `build_mesh3d` does or refuses. `model` is wh
 component, and an omitted name with no or several `3d` components are refused by name
 (`E-CONTRACT` at `geometry.components.<name>`).
 
+Two helpers read that complex exactly, for display; they build nothing and change nothing above:
+
+- `simcase.face_triangles3d(complex3d, face)` returns the exact triangles of face `face` (its index
+  in `complex3d.faces`): a list of three `(x, y, z)` points each, in pm, `int` or
+  `fractions.Fraction`. Every point is a vertex of the face's own loops, so the triangles' outline
+  is the face's outline; they do not overlap, cover the face and have positive area. It takes an
+  axis-aligned polygon with holes and a sloped side alike (the triangulation whose smallest
+  altitude is largest, in the face's own plane). The order and the winding carry no meaning. An
+  index outside the faces raises `IndexError`.
+- `simcase.cell_features3d(complex3d)` returns, per cell (the order of `complex3d.cells`), the
+  sorted indices in the component's `features` list of every feature whose body holds that cell.
+  A cell lies inside or outside each prism as a whole, so the answer is exact. The largest index
+  listed is the cell's owner (`cell.feature_index`: later wins); an empty tuple is a background
+  cell. With `cell.volume` this gives each feature's exact volume inside the domain and which
+  features share volume.
+
+Both take the complex of boxes, slab layers and extrudes. The complex of a component with
+cylinders or spheres ([slice 5](#general-cylinders-and-spheres-slice-5)) is refused by name
+(`E-CONTRACT` at `geometry.components.<name>`); `simcase.display_shapes3d` draws those. Checked in
+`tests/simcase/test_geometry_engine3d_display_helpers.py` on 29 documents (rect, trapezoid and
+polygon extrudes, 20 seeded sets of slice 2's generator, a box with a hole, slab layers): the
+triangles' areas sum exactly to each face's area and every corner is a loop vertex on the exact
+plane; per feature, the volume of the cells that list it equals the volume of its prism clipped
+to the domain, computed from the document.
+
 ## What it builds
 
 - **Prisms.** Every `box`, every slab layer (a layer with a `material` and no
