@@ -641,3 +641,30 @@ def test_el2_two_materials_in_one_layer_both_routes_reported():
         print(f"E-L2 h={h_mm} mm: extrude {a:.9e} W, meshloom {b:.9e} W, relative difference {diff:.3e}")
     print("E-L2 shrinks:", all(r1[3] >= r2[3] for r1, r2 in zip(rows, rows[1:])))
     assert all(np.isfinite(r[1]) and np.isfinite(r[2]) for r in rows)
+
+
+@pytest.mark.parametrize("cap, i", [("top", 1), ("bottom", 0)])
+def test_a_footprint_polygon_edge_named_like_a_cap_is_refused(cap, i):
+    edges = ["a", "b", "c"]
+    edges[i] = cap
+    pad = {"name": "pad", "type": "polygon", "points": [[1, 1], [3, 1], [1, 2]], "edges": edges, "material": "Cu"}
+    d = fdoc([BOX, STACK], _plan([pad], "FR4"), size="0.5 mm")
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d, "c")
+    e = err.value
+    assert (e.code, e.path) == ("E-VALUE-FORM", f"geometry.components.fp.features[0].edges[{i}]")
+    assert str(e) == (f"layers 'stack': footprint 'fp' polygon 'pad' edge {i + 1} is named '{cap}', which is a "
+                      "layer's cap name; choose another name")
+
+
+def test_footprint_edges_named_z0_and_z1_name_the_faces_the_user_named():
+    pad = {"name": "pad", "type": "polygon", "points": [[1, 1], [3, 1], [1, 2]], "edges": ["z0", "z1", "x1"],
+           "material": "Cu"}
+    from simcase.geometry_engine3d import _build
+    result = _build(fdoc([BOX, STACK], _plan([pad], "FR4"), size="0.5 mm"), "c", through_meshloom=True)
+    by = {}
+    for f in result.complex.faces:
+        for n in f.provenance:
+            by.setdefault(n, []).append(f)
+    assert by["stack.sub.pad.z0"] and all(f.axis == 1 and f.coord == 10 ** 9 for f in by["stack.sub.pad.z0"])
+    assert all(f.axis == 2 for f in by["stack.sub.bottom"] + by["stack.sub.top"])
