@@ -75,6 +75,8 @@ does. Because both ends of the window are study times, no interval is partly on.
 times have more than one distinct step size (the float64 values of their differences, so steps
 that differ only in the last bits count), the reader reports once `I-STEP-SIZES` at `study.time`:
 `<n> distinct step sizes; each of up to 8 keeps its own factorization`.
+The mesh's diagnostics are those of [`thermal.steady3d`](thermal_steady3d.md#keys): `I-MESH-ESTIMATE` and
+`I-SURFACE-SAMPLED` from a `build_mesh3d` result, and `I-THIN-LAYER` on the meshloom and extrude routes.
 
 Refused, with code and path:
 

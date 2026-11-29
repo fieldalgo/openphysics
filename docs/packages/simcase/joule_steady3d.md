@@ -68,7 +68,8 @@ id on the meshloom route; a tag, an exterior part or a feature id on the builder
 outer face without a fixed potential is electrically insulating, and every outer face without
 a heat condition is thermally insulated; each default tag left unnamed is reported as
 `I-DEFAULT-BOUNDARY`, once for the electric solve and once for the heat solve. The heat solve
-needs a prescribed temperature or a positive convection coefficient.
+needs a prescribed temperature or a positive convection coefficient. The mesh's diagnostics are
+those of [`thermal.steady3d`](thermal_steady3d.md#keys), `I-THIN-LAYER` on the meshloom and extrude routes included.
 
 Refused, in words, with a code and a path:
 
