@@ -24,9 +24,13 @@ before any run: that gate was ill-posed. The reaction sum over a face's dofs inc
 its boundary edges, which also lie on the neighbouring prescribed faces and carry their flux
 through a strip one element high. Beside z1 the side faces' flux is O(1), so the sum reaches z1's
 true rate at order 1, for any element order. Towards z0 the side faces' flux vanishes linearly, so
-the strip contributes O(h^2): z0's rate is the re-stated quantity, expected order 2, limited by
-this attribution and not by the element. Its gates were fixed before any run and are not raised
-after seeing the value. The z1 sum's observed order is REPORTED for P1 and P2, without a gate, as
+the strip contributes O(h^2): z0's rate is the re-stated quantity. Its gates (1.7 and 1.8) were
+fixed before any run from an expected order of 2 and are not raised after seeing the value. That
+expectation was wrong: the measured orders are 3.851 and 3.960 for P2 and 1.927 and 1.986 for P1,
+twice the element's degree, which holds here only because the side faces' flux vanishes towards
+z0 in this field. The gates therefore sit far below what is observed and would pass a drop to
+order 2 (noted by the independent review; a tighter gate needs its own registration).
+The z1 sum's observed order is REPORTED for P1 and P2, without a gate, as
 the measured row behind the statement that a per-face rate summed from reactions is exact for the
 union of the prescribed faces, and for one face alone only when it shares no edge with another.
 """
