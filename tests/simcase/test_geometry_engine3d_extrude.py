@@ -709,3 +709,60 @@ def test_the_below_tolerance_check_measures_derived_vertices_exactly():
         build_mesh3d(d["document"])
     assert err.value.code == "E-CONTRACT" and err.value.path == "geometry.components.c"
     assert BELOW_TOLERANCE in str(err.value)
+
+
+# ----------------------------------------------------------------------------- pinched cells: no new slivers
+
+def _pinched_cell_thinness(d):
+    """``(thinnest triangle of a pinched cell, smallest vertex-to-curve distance of the plan)``, both squared
+    and exact (pm^2); the first is None when no cell is pinched. A triangle's thickness is its smallest
+    altitude, 2 area / longest edge."""
+    from simcase.geometry_engine3d import _cell_faces, _cell_loops, _evaluate, _pick, _plan_vertices, parse
+    cx = _evaluate(_pick(parse(d), None), through_meshloom=False)
+    rc = cx._plan
+    V = _plan_vertices(rc)
+    plan = None
+    for k in rc.curves:
+        (ax, ay), (bx, by) = V[k.a], V[k.b]
+        dx, dy = bx - ax, by - ay
+        for v, (px, py) in enumerate(V):
+            if v in (k.a, k.b):
+                continue
+            t = min(max(Fraction((px - ax) * dx + (py - ay) * dy, 1) / (dx * dx + dy * dy), Fraction(0)), Fraction(1))
+            d2 = (ax + t * dx - px) ** 2 + (ay + t * dy - py) ** 2
+            plan = d2 if plan is None else min(plan, d2)
+    thinnest = None
+    for ci in range(len(rc.cells)):
+        pts = [p for lp in _cell_loops(rc, V, ci) for p in lp]
+        if len(pts) == len(set(pts)):
+            continue
+        for (tri,) in _cell_faces(rc, V, ci):
+            a, b, c = (tuple(Fraction(x) for x in p) for p in tri)
+            area2 = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+            longest = max((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in ((a, b), (b, c), (c, a)))
+            h2 = area2 * area2 / longest
+            thinnest = h2 if thinnest is None else min(thinnest, h2)
+    return thinnest, plan
+
+
+@pytest.mark.parametrize("source", ["g1p", "fuzz"])
+def test_pinched_cell_triangles_are_no_thinner_than_the_plan(source):
+    """Pre-registered (coordinator decision B): over all 200 G1-P sets and the 60 fuzz sets, no triangle of
+    a pinched cell is thinner than the plan's own smallest vertex-to-curve distance."""
+    cases = [g1p_doc(s)[0] for s in range(200)] if source == "g1p" else [fuzz_case(s) for s in FUZZ_SEEDS]
+    bad, pinched = [], 0
+    for seed, d in enumerate(cases):
+        thinnest, plan = _pinched_cell_thinness(d)
+        if thinnest is None:
+            continue
+        pinched += 1
+        if thinnest < plan:
+            bad.append((seed, math.sqrt(thinnest), math.sqrt(plan)))
+    print(f"{source}: {pinched} sets with a pinched cell; thinner than the plan: {bad}")
+    assert not bad, bad
+
+
+def test_fuzz_seed11_meshes():
+    """Fuzz seed 11: its pinched background cell was clipped into a 0.33 pm triangle (refused as below the
+    tolerance; the input's smallest piece is 13 um). It meshes and keeps G1(a), G1(b), V1 and V2."""
+    assert fuzz_outcome(11)["kind"] == "meshed", fuzz_outcome(11)
