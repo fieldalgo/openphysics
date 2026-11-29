@@ -137,14 +137,14 @@ def test_ts1_summary_values_and_the_per_support_reactions():
     assert s["maximum_displacement"] == {"value": float(u[i]), "unit": "m"}
     assert s["maximum_displacement_node"] == i
     assert s["maximum_displacement_position"] == {"unit": "m", "values": result.mesh.nodes[i].tolist()}
-    sig = result.stress
-    vm = np.sqrt(0.5 * ((sig[:, 0, 0] - sig[:, 1, 1]) ** 2 + (sig[:, 1, 1] - sig[:, 2, 2]) ** 2
-                        + (sig[:, 2, 2] - sig[:, 0, 0]) ** 2) + 3 * (sig[:, 0, 1] ** 2 + sig[:, 1, 2] ** 2
-                                                                     + sig[:, 0, 2] ** 2))
-    np.testing.assert_allclose(result.von_mises_stress, vm, rtol=1e-14, atol=0)
+    # von Mises from the principal stresses (numpy's eigenvalues of each symmetric sigma), independently
+    principal = np.linalg.eigvalsh(result.stress)
+    s1, s2, s3 = principal[:, 0], principal[:, 1], principal[:, 2]
+    vm = np.sqrt(((s1 - s2) ** 2 + (s2 - s3) ** 2 + (s3 - s1) ** 2) / 2)
+    assert np.abs(result.von_mises_stress - vm).max() <= 1e-9 * vm.max()
     for j, r in enumerate(result.mesh.region_names):
-        assert s["maximum_von_mises_stress_by_region"][r]["value"] == pytest.approx(vm[result.mesh.regions == j].max(),
-                                                                                    rel=1e-14)
+        mine = result.von_mises_stress[result.mesh.regions == j]
+        assert s["maximum_von_mises_stress_by_region"][r]["value"] == float(mine.max())
     # z0 (fixed) owns all three components of its nodes; x0 and y0 own only what z0 did not take
     reaction = result.reaction_force
     tags = result.mesh.tagged_faces
@@ -284,7 +284,7 @@ def test_ts3_the_powered_bar_converges_to_the_closed_form():
         f0, f1 = forces["z0"]["values"][2], forces["z1"]["values"][2]
         errors["force"].append(max(abs(f0 - END_FORCE), abs(f1 + END_FORCE)) / END_FORCE)
     print("TS3", {k: [float(f"{e:.4g}") for e in v] for k, v in errors.items()})
-    for key in ("stress", "displacement"):
+    for key in ("stress", "displacement", "force"):
         assert errors[key][2] < errors[key][1] < errors[key][0], key
     assert errors["stress"][-1] <= 0.15
     assert errors["displacement"][-1] <= 0.05
@@ -341,18 +341,25 @@ def test_ts4_a_poisson_ratio_outside_the_open_range_is_refused(nu):
 
 # ----------------------------------------------------------------------------- other refusals
 
-@pytest.mark.parametrize("key, value, path", [
-    ("prescribed_displacement", {"z0": {"x": "0 m"}}, "physics.stress.prescribed_displacement"),
-    ("traction", {"z1": ["1 MPa", "0 MPa", "0 MPa"]}, "physics.stress.traction"),
-    ("body_force_density", ["0 N/m^3", "0 N/m^3", "-1 N/m^3"], "physics.stress.body_force_density"),
-    ("youngs_modulus", "1 GPa", "physics.stress.youngs_modulus"),
+NO_LOADS = "mechanics.thermoelastic3d does not take loads yet; the supports and the thermal strain are its only data"
+
+
+@pytest.mark.parametrize("key, value, path, words", [
+    ("prescribed_displacement", {"z0": {"x": "0 m"}}, "physics.stress.prescribed_displacement",
+     'mechanics.thermoelastic3d takes supports: {boundary: "fixed" | "roller"}; a prescribed nonzero displacement '
+     "is not taken yet"),
+    ("traction", {"z1": ["1 MPa", "0 MPa", "0 MPa"]}, "physics.stress.traction", NO_LOADS),
+    ("body_force_density", ["0 N/m^3", "0 N/m^3", "-1 N/m^3"], "physics.stress.body_force_density", NO_LOADS),
+    ("youngs_modulus", "1 GPa", "physics.stress.youngs_modulus", "mechanics.thermoelastic3d takes it from materials.<m>"),
 ])
-def test_keys_the_kind_does_not_take_are_refused_by_name(key, value, path):
+def test_keys_the_kind_does_not_take_are_refused_by_name(key, value, path, words):
     data = card1()
     data["physics"]["stress"][key] = value
     with pytest.raises(DocumentError) as err:
         Document.from_dict(data).validate()
-    assert err.value.path == path
+    errors = [d for d in err.value.diagnostics if d.severity == "error"]
+    assert err.value.path == path and err.value.code == "E-CONTRACT"
+    assert len(errors) == 1 and errors[0].message == f"{path}: {words}"
 
 
 def test_a_support_kind_other_than_fixed_or_roller_is_refused():
@@ -692,3 +699,54 @@ def test_the_summary_counts_say_which_nodes_are_held_for_heat_and_which_componen
     assert "prescribed_nodes" not in summary
     assert summary["thermal_prescribed_nodes"] == len(arrays["thermal_prescribed_node_ids"]) == 49
     assert summary["prescribed_dofs"] == len(arrays["prescribed_node_ids"]) == len(arrays["prescribed_components"]) == 208
+
+
+# ----------------------------------------------------------------------------- TS6
+
+E6, NU6, ALPHA6, DT6, SIDE6 = 200e9, 0.3, 12e-6, 50.0, 10e-3
+
+
+def _ts6(route):
+    """A 10 mm steel cube at a uniform 350 K, stress free at 300 K, rollers on x0, x1, y0, y1 and z0."""
+    keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    box = dict(zip(keys, (0, 10, 0, 10, 0, 10)))
+    if route == "extrude":
+        features = [{"name": "cube", "type": "layers", "z0": 0, "layers": [{"name": "cube", "thickness": 10,
+                                                                           "material": "steel"}]}]
+        tags = {"x0": "left", "x1": "right", "y0": "bottom", "y1": "top", "z0": "z0"}
+    else:
+        features = [{"name": "cube", "type": "box", **box, "material": "steel"}]
+        tags = {t: t for t in ("x0", "x1", "y0", "y1", "z0")}
+    comp = {"dimension": "3d", "length_unit": "mm", "domain": box, "background": {"material": None},
+            "features": features}
+    return {"openphysics": "0.3", "name": "TS6", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials({"steel": (50.0, E6, NU6, ALPHA6)}),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": {tags["x0"]: "350 K"},
+                              "supports": {tags[t]: "roller" for t in ("x0", "x1", "y0", "y1", "z0")}}},
+            "mesh": {"element_size": "2.5 mm"}}, tags
+
+
+@pytest.mark.parametrize("route", ["extrude", "meshloom"])
+def test_ts6_a_cube_held_on_five_sides_matches_the_closed_form_with_poisson_coupling(route):
+    """TS6 (PR, pre-registered 2026-11-29 after the #492 review): nu = 0.3 against the closed form
+    sigma_xx = sigma_yy = -E alpha dT / (1 - nu), sigma_zz = shear = 0, eps_zz = alpha dT (1 + nu) / (1 - nu),
+    von Mises = E alpha dT / (1 - nu), reactions +-|sigma| A on x0/x1 and y0/y1; each <= 1e-9 relative."""
+    data, tags = _ts6(route)
+    result = run(Document.from_dict(data), verbose=False)
+    np.testing.assert_array_equal(result.temperature, 350.0)
+    sxx = -E6 * ALPHA6 * DT6 / (1 - NU6)
+    want = np.diag([sxx, sxx, 0.0])
+    stress_error = np.abs(result.stress - want).max() / abs(sxx)
+    ezz = ALPHA6 * DT6 * (1 + NU6) / (1 - NU6)
+    strain_error = np.abs(result.strain[:, 2, 2] - ezz).max() / ezz
+    vm_error = np.abs(result.von_mises_stress - abs(sxx)).max() / abs(sxx)
+    force = -sxx * SIDE6 ** 2
+    got = result.reaction_force_by_support()
+    reactions = {"x0": (0, force), "x1": (0, -force), "y0": (1, force), "y1": (1, -force)}
+    force_error = max(abs(got[tags[k]][c] - f) / force for k, (c, f) in reactions.items())
+    print("TS6", route, result.mesh.num_tets, stress_error, strain_error, vm_error, force_error)
+    assert stress_error <= 1e-9
+    assert strain_error <= 1e-9
+    assert vm_error <= 1e-9
+    assert force_error <= 1e-9
