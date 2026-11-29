@@ -17,6 +17,7 @@ import time
 import numpy as np
 from simcase import Document, DocumentError, ThermalRunResult
 from simcase import reader
+from . import limits as studio_limits
 from .bodies import USER_FACING, reply_text, unexpected
 
 KIND = "thermal.steady2d"
@@ -270,6 +271,8 @@ async def read_request(request, limits, *, for_run, preflight=None, runtime_chec
         tags = {"client_revision": _counter(raw["client_revision"], "client_revision"),
                 "request_seq": _counter(raw["request_seq"], "request_seq")}
         exact = raw["doc"]
+        if (bound := studio_limits.feature_count_refusal(exact)) is not None:
+            raise ThermalAPIError("invalid_document", bound[1], 400 if for_run else 200, path=bound[0])
         try:
             # the doubles of the authored numbers (what the request reader gave before it kept their
             # digits): the route checks and caps read these, the document reads the exact tree

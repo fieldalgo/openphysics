@@ -38,6 +38,18 @@ server. The server refuses them before any route runs:
   `/api/run`, `/api/materials/preview`) accept only `Content-Type:
   application/json` (else 415, without echoing the body) of at most 1 MiB
   (else 413). The thermal routes keep their own limits.
+- **Geometry size.** Evaluating a version 1 component costs about the square
+  of its feature count, and more when features overlap. Studio therefore takes
+  at most 256 features in a 2D or axisymmetric component, on every route that
+  reads a document. The count is the raw length of `features`, before any
+  parameter is evaluated or any feature dropped. A larger component is refused
+  before any geometry is evaluated, with *component 'xs': 257 features; Studio
+  takes at most 256 per component.* at `geometry.components.xs.features`.
+  - The document, mesh, run, multiphysics, geometry lab and 3D model routes
+    answer 400 with an `E-DOMAIN` diagnostic.
+  - The heat, transient heat and Joule routes answer `invalid_document`, with
+    the status their other document refusals use.
+  - This is Studio's limit: Python and the command line take more.
 - **Optical jobs.** At most 4 optical jobs run at once (more get 429); the
   server keeps the newest 16 finished optical jobs and frees older ones (an
   older job then answers 404, also to the workspace's Resume button). A
