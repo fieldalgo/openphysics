@@ -501,6 +501,53 @@ def test_g6_footprint_refusals_are_named(case):
     assert str(err.value) == message
 
 
+
+# A footprint stack beside a cylinder or sphere outside meshloom's builder shapes (slice 5's general route) is
+# refused by name (2026-11-29); before the refusal a trapezoid footprint ended in an unnamed
+# meshloom RegionError and a rect footprint meshed untested.
+PAD = {"name": "pad", "type": "rect", "x": 0.5, "y": 0.5, "w": 1, "h": 1, "material": "Cu"}
+TZ = {"name": "tz", "type": "trapezoid", "cx": 3, "y": 0.5, "w": 1, "w_top": 0.5, "h": 1, "material": "Cu"}
+VIA = {"name": "via", "type": "cylinder", "cx": 2, "cy": 1.5, "r": 0.4, "zmin": 1, "zmax": 2, "material": "Cu"}
+BALL = {"name": "ball", "type": "sphere", "cx": 2, "cy": 1.5, "cz": 1.5, "r": 0.4, "material": "Cu"}
+CURVED = ("layers 'stack' has footprint layers; beside a cylinder or sphere that meshloom's builder shapes do not "
+          "cover, a 3d component takes only boxes, slab layers and rect extrudes")
+G6_CURVED = {
+    "a rect footprint beside a cylinder": ([STACK, VIA], [PAD]),
+    "a trapezoid footprint beside a cylinder": ([STACK, VIA], [TZ]),
+    "a rect footprint beside a sphere": ([STACK, BALL], [PAD]),
+    "a rect footprint after a sphere": ([BALL, STACK], [PAD]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(G6_CURVED))
+def test_g6_a_footprint_stack_beside_a_general_cylinder_or_sphere_is_refused_by_name(case):
+    feats, plan_feats = G6_CURVED[case]
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(fdoc(feats, _plan(plan_feats)), "c")
+    assert err.value.code == "E-3D-COMBINATION"
+    assert err.value.path == f"geometry.components.c.features[{feats.index(STACK)}]"
+    assert str(err.value) == CURVED
+
+
+def test_the_same_footprint_stack_alone_still_meshes():
+    for plan_feats in ([PAD], [TZ]):
+        from simcase.geometry_document import layer_stack, parse
+        from simcase.geometry_engine3d import _build
+        d = fdoc([STACK], _plan(plan_feats))
+        stack = layer_stack(parse(d), "c")              # the extrude route's table
+        assert stack.table_for(["background", plan_feats[0]["name"]]) is not None
+        entries, bg, _ = entries_of(d)                  # and the slice 5b stack through meshloom
+        wrong, worst = g1_metrics(_build(d, "c", through_meshloom=True), d, entries, bg)
+        assert wrong == 0 and worst <= 1e-12
+
+
+def test_the_same_footprint_stack_beside_a_box_still_meshes():
+    for plan_feats in ([PAD], [TZ]):
+        d = fdoc([STACK, {**BOX, "zmin": 1, "zmax": 2}], _plan(plan_feats))
+        entries, bg, _ = entries_of(d)
+        wrong, worst = g1_metrics(build_mesh3d(d, "c"), d, entries, bg)
+        assert wrong == 0 and worst <= 1e-12
+
 def test_a_footprint_layer_beside_a_box_is_taken_with_its_names():
     """The stack's provenance: caps <id>.<layer>.bottom|top, the background's domain sides, a footprint
     feature's sides <id>.<layer>.<feature>.<part> (2D part names), cells named by the map."""
