@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 흡수 경계 또는 원통형 PML을 쓰는 2D 정전기·주파수 영역 파동 | 내부 `galerkin.kernels`(`radial_pml_coeffs`, `assemble_stiffness`, `solve_dirichlet`) | [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/coax_convergence.py`, `examples/galerkin/cylinder_scattering_pml.py` |
 | 절점 집합 도체·자유 전하·절연 외부 경계의 2D 정전기; 에너지·전하 경로로 검사한 Maxwell 정전용량 행렬, 실수 또는 손실 복소 유전율 | `solve_electrostatics`, `capacitance_matrix` | [계약과 기준](electrostatics.md) | — |
+| (r, z) 메시의 축대칭 정전기: 전체 회전의 전하(C), 에너지(J), 정전용량 행렬(F); 축에는 조건이 필요 없음 | `solve_electrostatics(..., coordinate_system="axisymmetric")` → `AxisymmetricElectrostaticsResult`, `capacitance_matrix(..., coordinate_system="axisymmetric")` | [계약과 검증](electrostatics_axisymmetric.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | 벡터·스칼라 모드의 전력(Faraday 경로 Poynting 적분), 장 중첩, 정규화, 결합 효율, 구속 계수, 유효 면적 | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area`(SI, exp(−iωt)); `galerkin.kernels`의 `galerkin.mode_overlap` 커널(`vector_power`, `normalize_vector`, 스칼라 쌍) | [계약과 검증](mode_overlap.md) | — |
 | 3D 진공 직육면체 PEC 공진기 고유모드, SI 주파수와 원시 변 장 | `solve_cavity_box` | [공진기 API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -212,3 +213,5 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [정상 전기전도: Python API, Joule 발열과 Neumann 기준 전위](electric_steady2d.md).
 
 [2D 정전기와 정전용량 행렬: 절점 집합 도체, 전하와 기준](electrostatics.md).
+
+[축대칭 정전기: (r, z) 메시, 축, F 단위 정전용량과 검증](electrostatics_axisymmetric.md).

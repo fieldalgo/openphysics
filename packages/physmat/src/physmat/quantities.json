@@ -1522,6 +1522,51 @@
    "places": ["result"],
    "description": {"en": "Nodal charge residual per metre of depth of the discrete electrostatic balance (output).", "ko": "이산 정전 균형의 깊이 1 m당 절점 전하 잔차(출력)."}
   },
+  "applied_charge": {
+   "dimension": {"I": 1, "T": 1},
+   "unit": "C",
+   "menu": ["C"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Nodal charge from the free charge density over the full revolution of an axisymmetric model (output).", "ko": "축대칭 모델의 전체 회전에 대한 자유 전하 밀도에서 온 절점 전하(출력)."}
+  },
+  "reaction_charge": {
+   "dimension": {"I": 1, "T": 1},
+   "unit": "C",
+   "menu": ["C"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"reaction_charge": {"en": "Charge the fixed conductor potential holds on a conductor node; positive is positive charge.", "ko": "고정된 도체 전위가 도체 절점에 붙드는 전하. 양수는 양전하."}},
+   "description": {"en": "Nodal conductor charge over the full revolution of an axisymmetric model, the reaction of the fixed potentials (output).", "ko": "축대칭 모델의 전체 회전에 대한 절점 도체 전하. 고정 전위의 반력(출력)."}
+  },
+  "residual_charge": {
+   "dimension": {"I": 1, "T": 1},
+   "unit": "C",
+   "menu": ["C"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Nodal charge residual of the discrete electrostatic balance over the full revolution of an axisymmetric model (output).", "ko": "축대칭 모델의 전체 회전에 대한 이산 정전 균형의 절점 전하 잔차(출력)."}
+  },
+  "free_charge": {
+   "dimension": {"I": 1, "T": 1},
+   "unit": "C",
+   "menu": ["C"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Free charge: the free charge density integrated over the full revolution of an axisymmetric model (output).", "ko": "자유 전하. 자유 전하 밀도를 축대칭 모델의 전체 회전에서 적분한 값(출력)."}
+  },
   "free_charge_per_depth": {
    "dimension": {"I": 1, "T": 1, "L": -1},
    "unit": "C/m",
