@@ -189,6 +189,12 @@ simcase.check_thermoelastic3d_supports(doc, built) # None, 또는 run과 같은 
 `E-DOMAIN`으로 멈춥니다: "physics.<name>: the steady temperature falls to … K, below 0 K; check the heat flux,
 sources and convection".
 
+부동소수점 범위를 벗어난 값은 돌려주지 않습니다. 유한하지 않은 정상 온도는 열 풀이 뒤에 거절합니다
+("physics.<name>: the steady temperature is not finite; check the heat flux, sources and convection"). 유한하지
+않은 열 변형률, 변위, 변형률, 응력, von Mises 응력, 반력은 탄성 풀이 전이나 뒤에 거절합니다("physics.<name>:
+the thermal strain or the elastic solve is not finite; check linear_expansion_coefficient, youngs_modulus and the
+temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다.
+
 ## 결과
 
 결과 형식은 `mechanics.thermoelastic3d-result-v1`, layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.

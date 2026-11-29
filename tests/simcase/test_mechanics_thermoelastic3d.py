@@ -746,6 +746,20 @@ def test_the_support_check_passes_a_body_without_temperature_that_run_refuses(no
         "E-CONTRACT", "physics.s.prescribed_temperature", ANCHOR)
 
 
+@pytest.mark.parametrize("case", ["heat source 1e300 W/m^3", "expansion 1e300 1/K"])
+def test_a_result_out_of_floating_point_range_is_refused_coded_and_nothing_nonfinite_is_returned(case):
+    data = card1()
+    if case.startswith("heat"):
+        data["physics"]["stress"]["heat_source_density"] = {"via": "1e300 W/m^3"}
+    else:
+        data["materials"]["copper"]["linear_expansion_coefficient"] = "1e300 1/K"
+    code, path, words = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    print(f"nonfinite, {case}: {code} {path} {words}")
+    assert (code, path) == ("E-DOMAIN", "physics.stress")
+    assert words.startswith("physics.stress: the ")
+    assert "not finite" in words
+
+
 # ----------------------------------------------------------------------------- the size bound
 
 def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(monkeypatch, no_solve):
