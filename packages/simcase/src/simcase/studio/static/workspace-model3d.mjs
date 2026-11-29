@@ -532,8 +532,10 @@ function heatRows(doc,check,refused){
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
- Object.entries(h.prescribed_temperature||{}).forEach(([name,v],i)=>
-  rows.push({key:`heat:fixed:${name}`,label:`Fixed temperature ${i+1}`,level:3,note:`${name} · ${shownQuantity(v)}`,problem:false}));
+ // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
+ for(const f of fixedFeatures(doc,routeOf(doc,check),check?.display||null))
+  rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
+   note:`${f.names.length===1?f.names[0]:plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
  const src=h.heat_source_density;
  if(src!==undefined){
   const list=typeof src==='object'&&src!==null?Object.entries(src):[['every region',src]];
@@ -931,7 +933,7 @@ const SIDE_TAG=/^[xyz][01]$/;
 export function styledBoundaryName(face,doc,view,featureIds){
  const comp=Object.values(doc?.geometry?.components||{})[0]||{};
  const used=[...Object.keys(doc?.physics?.heat?.prescribed_temperature||{}),
-  ...Object.values(comp.selections||{}).map(s=>typeof s?.boundary==='string'?s.boundary:null)].some(n=>n&&SIDE_TAG.test(n));
+  ...Object.values(comp.selections||{}).flatMap(s=>typeof s?.boundary==='string'?[s.boundary]:Array.isArray(s?.boundary?.any)?s.boundary.any:[])].some(n=>typeof n==='string'&&SIDE_TAG.test(n));
  const tag=face?.tag;
  if(used&&tag&&SIDE_TAG.test(tag)&&(view?.faces||[]).filter(f=>f.tag===tag).length===1)return tag;
  return boundaryNameFor(face,featureIds);
@@ -940,4 +942,124 @@ export function boundaryNameFor(face,featureIds){
  const alone=face?.alone||[];if(!alone.length)return null;
  const rank=n=>featureIds.indexOf(n.split('.')[0]);
  return [...alone].sort((a,b)=>rank(b)-rank(a))[0];
+}
+
+// ---- Y6b: selection lists from picked faces (§4.1) ----
+const comp0=d=>Object.values(d?.geometry?.components||{})[0]||{};
+const GROUPED=route=>route==='builder'||route==='extrude';
+const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
+// the extrude route's faces carry its tags only: z0, z1 and the footprint's sides (thermal_steady3d.md)
+const EXTRUDE_NAME={x0:'left',x1:'right',y0:'bottom',y1:'top',z0:'z0',z1:'z1'};
+const EXTRUDE_TAG={left:'x0',right:'x1',bottom:'y0',top:'y1'};
+const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x==='string')?s.boundary.any:null;
+/** Y6b: the mesh route of a document: the check's estimate, else read from its features. */
+export function routeOf(doc,check){
+ const r=check?.mesh?.estimate?.route;if(r)return r;
+ const types=(comp0(doc).features||[]).map(f=>f.type);
+ return types.includes('extrude')?'extrude':types.some(t=>t==='cylinder'||t==='sphere')?'builder':'meshloom';
+}
+/**
+ * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
+ * listed face), value, selection, faces}. On the meshloom route each key is a feature, and a key on a
+ * fixed_temperature_N selection {"boundary": {"any": [...]}} lists the any-entries. The builder and extrude
+ * routes take no selections: there a feature is one key per face, and keys with equal values are one
+ * feature (the format has no feature id, so two features added separately with equal values show as one).
+ */
+export function fixedFeatures(doc,route,view){
+ const comp=comp0(doc),out=[];
+ for(const [k,v] of Object.entries(heatOf(doc)?.prescribed_temperature||{})){
+  const g=GROUPED(route)?out.find(f=>f.value===v):null;
+  if(g){g.keys.push(k);g.names.push(k);continue;}
+  const any=!GROUPED(route)&&FIXED_SEL.test(k)?anyOf(comp.selections?.[k]):null;
+  out.push({n:out.length+1,key:k,keys:[k],names:any?[...any]:[k],value:v,selection:any?k:null});
+ }
+ const facesOf=n=>boundaryFaces(view,doc,route==='extrude'?EXTRUDE_TAG[n]||n:n);
+ for(const f of out)f.faces=view?[...new Set(f.names.flatMap(facesOf))].sort((a,b)=>a-b):null;
+ return out;
+}
+function featureOf(doc,route,view,key){
+ const all=fixedFeatures(doc,route,view),f=all.find(x=>x.key===key);
+ if(!f)throw new Error(`No fixed temperature on ${key}.`);
+ return [f,all];
+}
+const renamed=(obj,from,to)=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k===from?to:k,v]));
+function pickedName(doc,view,faceId,featureIds,route){
+ const face=(view?.faces||[]).find(x=>x.id===faceId);
+ if(route==='extrude'){                // a domain side by its extrude name: all of that side's faces
+  const name=EXTRUDE_NAME[face?.tag];
+  if(!name)throw new Error(`On the extrude route a fixed temperature takes a domain side; face ${faceId} is not on one.`);
+  return name;
+ }
+ const name=face?styledBoundaryName(face,doc,view,featureIds):null;
+ if(!name)throw new Error(`No single name selects face ${faceId} alone.`);
+ return name;
+}
+/**
+ * Y6b: Add picked face on Fixed temperature N: {doc, key} with the face's name (Y6b-2's rule) added. Meshloom:
+ * a second face turns the key into selections[fixed_temperature_N] = {"boundary": {"any": [...]}} with one key
+ * on it, in the key's place. Builder and extrude: one key per face, same value, after the feature's keys;
+ * on the extrude route the key is the face's side (left, right, bottom, top, z0, z1), which holds all its faces.
+ * A face already in a fixed temperature is refused ("Face 5 is already in Fixed temperature 1.").
+ */
+export function addFaceToFixed(doc,route,key,faceId,view,featureIds){
+ const [f,all]=featureOf(doc,route,view,key);
+ const owner=all.find(x=>x.faces?.includes(faceId));
+ if(owner)throw new Error(`Face ${faceId} is already in Fixed temperature ${owner.n}.`);
+ const name=pickedName(doc,view,faceId,featureIds,route),out=copy(doc),h=heatOf(out);
+ if(GROUPED(route)){
+  const list=Object.entries(h.prescribed_temperature),at=list.findIndex(([k])=>k===f.keys.at(-1));
+  list.splice(at+1,0,[name,f.value]);h.prescribed_temperature=Object.fromEntries(list);
+  return {doc:out,key:f.key};
+ }
+ const comp=comp0(out);
+ if(f.selection){comp.selections[f.selection].boundary.any.push(name);return {doc:out,key:f.key};}
+ // the key's own entries: a boundary name, or a selection's boundary written out
+ const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
+ const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
+ let sel=`fixed_temperature_${f.n}`;for(let i=2;taken.has(sel);i++)sel=`fixed_temperature_${f.n}_${i}`;
+ comp.selections={...(comp.selections||{}),[sel]:{boundary:{any:[...first,name]}}};
+ h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,sel);
+ return {doc:out,key:sel};
+}
+/** Y6b: Remove one listed face of Fixed temperature N: {doc, key}; back to one face, meshloom's key is that face's name again. */
+export function removeFaceFromFixed(doc,route,key,name){
+ const [f]=featureOf(doc,route,null,key);
+ if(!f.names.includes(name))throw new Error(`${name} is not in Fixed temperature ${f.n}.`);
+ if(f.names.length<2)throw new Error(`Fixed temperature ${f.n} keeps at least one face; Delete removes it.`);
+ const out=copy(doc),h=heatOf(out);
+ if(GROUPED(route)){delete h.prescribed_temperature[name];return {doc:out,key:f.keys.find(k=>k!==name)};}
+ const comp=comp0(out),left=f.names.filter(n=>n!==name);
+ if(left.length>1){comp.selections[f.selection].boundary.any=left;return {doc:out,key:f.key};}
+ delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;
+ h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,left[0]);
+ return {doc:out,key:left[0]};
+}
+/** Y6b: the value of Fixed temperature N, on every key of the feature. */
+export function setFixedFeatureValue(doc,route,key,raw){
+ const [f]=featureOf(doc,route,null,key);
+ return f.keys.reduce((d,k)=>setFixedTemperature(d,k,raw),doc);
+}
+/** Y6b: Delete Fixed temperature N: its keys, and on meshloom its selection. */
+export function removeFixedFeature(doc,route,key){
+ const [f]=featureOf(doc,route,null,key);
+ let out=f.keys.reduce((d,k)=>removeFixedTemperature(d,k),doc);
+ if(f.selection){out=copy(out);const comp=comp0(out);delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
+ return out;
+}
+/** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
+export function addFaceToSelection(doc,sel,faceId,view,featureIds){
+ const s=comp0(doc).selections?.[sel],list=typeof s?.boundary==='string'?[s.boundary]:anyOf(s);
+ if(!list)throw new Error(`Add picked face takes a boundary selection; ${sel} is not one.`);
+ if(boundaryFaces(view,doc,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
+ const name=pickedName(doc,view,faceId,featureIds),out=copy(doc);
+ comp0(out).selections[sel]={...s,boundary:{any:[...list,name]}};
+ return out;
+}
+/** Y6b: Remove one entry of a boundary selection; back to one entry, the plain {"boundary": name}. */
+export function removeFromSelection(doc,sel,name){
+ const s=comp0(doc).selections?.[sel],list=anyOf(s);
+ if(!list||!list.includes(name))throw new Error(`${name} is not in ${sel}.`);
+ const left=list.filter(n=>n!==name),out=copy(doc);
+ comp0(out).selections[sel]={...s,boundary:left.length===1?left[0]:{any:left}};
+ return out;
 }
