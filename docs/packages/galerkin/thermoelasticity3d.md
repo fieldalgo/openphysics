@@ -25,3 +25,25 @@ The independent checks use a free uniform expansion, a fully fixed unit
 tetrahedron with hydrostatic stress −E α ΔT/(1 − 2ν), and support reactions
 equal to volume times stress acting on each barycentric basis gradient. The
 tests also cover zero temperature rise and signed region-specific expansion.
+
+## Perfect mechanical bonds
+
+Pass `bonded_interfaces=[("heater_z0", "substrate_z1")]` for two matching
+triangulated surfaces with separate node numbers. The bond enforces the same
+three displacement components at each pair of coincident nodes. Each solid
+keeps its own temperatures and expansion coefficient. A finite thermal contact
+conductance can therefore sustain a temperature jump across a mechanical bond.
+
+The result's `bond_force` array has shape `(N, 3)` in newtons. Each vector is
+the force that the bond exerts on that solid at the original node. For a
+two-sided interface the corresponding vectors sum to zero. At a junction the
+vector gives the combined force of all bonds on that node. To measure load
+transferred to one solid, sum on that side over the region of interest, keeping
+the sign of each component. `reaction_force` gives the external support force.
+Omitting the bonds returns `None` for `bond_force`.
+
+Prescribe a displacement component on at most one node of each tied group.
+A support on one side then carries the external reaction for that component.
+Use exterior, unbonded faces for applied tractions. This model assumes a
+permanent bond with no slip or opening. Predicting failure requires a separate
+interface constitutive law and strength data.

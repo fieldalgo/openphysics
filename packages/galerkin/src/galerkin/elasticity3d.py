@@ -17,8 +17,10 @@ class Elasticity3DResult(ResultSurface):
     """Nodal displacement (N, 3) and total element strain and stress (T, 3, 3).
 
     Force arrays are (N, 3) in N. Applied force includes body and surface loads.
-    Residual force is internal minus applied force, and reaction force is its
-    restriction to prescribed components, with zero at all other components.
+    Residual force is internal minus applied force. Reaction force is the
+    external support force on prescribed components. For a bonded thermomechanical
+    solve, bond_force gives the net force exerted on each original node by its
+    bonded neighbors. It is zero off the bonded traces and None without bonds.
     """
 
     displacement: np.ndarray
@@ -27,10 +29,11 @@ class Elasticity3DResult(ResultSurface):
     applied_force: np.ndarray
     reaction_force: np.ndarray
     residual_force: np.ndarray
+    bond_force: np.ndarray | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
-                              "applied_force": "N", "reaction_force": "N", "residual_force": "N"})
+                              "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
 
 
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
@@ -44,8 +47,8 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     is a constant Cartesian vector in N/m^3. Traction maps exterior face
     tags to constant Cartesian vectors in Pa. All quantities are SI numbers.
     """
-    fields = _elasticity3d.solve_fields(
+    system = _elasticity3d.ElasticEquilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction)
-    return Elasticity3DResult(**fields)
+    return Elasticity3DResult(**system.fields())
