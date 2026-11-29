@@ -244,3 +244,53 @@ def test_a_complex_with_cylinders_or_spheres_is_refused_by_name():
         assert str(err.value) == (f"geometry.components.c: {fn.__name__} takes the complex of boxes, slab layers and "
                                   "extrudes; component 'c' holds cylinders or spheres, whose faces are curved "
                                   "(simcase.display_shapes3d draws them)")
+
+
+# ---- footprint layers (stage 5, slice 5b) ----------------------------------------------------------
+
+FOOTPRINT_SEEDS = tuple(range(20))
+
+
+def footprint_documents():
+    """Slice 5b's seeded sets: a stack with footprint layers (rect, trapezoid and polygon footprint
+    features, maps, voids) among boxes and extrudes. That module needs meshloom's kernel."""
+    try:
+        import test_geometry_engine3d_footprint as slice5b
+    except pytest.skip.Exception:
+        pytest.skip("test_geometry_engine3d_footprint needs meshloom's kernel")
+    return [slice5b.g1l_doc(seed)[0] for seed in FOOTPRINT_SEEDS]
+
+
+def test_the_helpers_are_exact_on_footprint_layers():
+    """A footprint layer is a stack of prisms of one feature (its background over the domain, then one
+    per footprint feature). ``cell_features3d`` lists that feature once for every cell in the layer's
+    slab, so its volume is the whole slab's inside the domain, whatever the map makes void; the
+    owner rule and the triangles' exactness hold as for the other documents."""
+    kinds, cells, faces = set(), 0, 0
+    for d in footprint_documents():
+        cx = complex_of(d)
+        kinds |= {p.kind for p in cx.prisms}
+        held = cell_features3d(cx)
+        count = len(d["geometry"]["components"]["c"]["features"])
+        volumes = [Fraction(0)] * count
+        for cell, listed in zip(cx.cells, held):
+            assert list(listed) == sorted(set(listed)) and all(type(i) is int and 0 <= i < count for i in listed)
+            assert (max(listed) if listed else -1) == cell.feature_index
+            assert (listed == ()) == (cell.feature == "background")
+            for i in listed:
+                volumes[i] += cell.volume
+        assert [v / MM ** 3 for v in volumes] == prism_volumes(d)
+        cells += len(held)
+        for face in cx.faces:
+            triangles = face_triangles3d(cx, face.index)
+            corners = {tuple(p) for loop in face.loops for p in loop}
+            ua, va = chart(face)
+            total = Fraction(0)
+            for a, b, c in triangles:
+                assert {a, b, c} <= corners and all(on_plane(face, p) for p in (a, b, c))
+                total += abs((Fraction(b[ua]) - a[ua]) * (Fraction(c[va]) - a[va])
+                             - (Fraction(b[va]) - a[va]) * (Fraction(c[ua]) - a[ua]))
+            assert total == chart_area2(face, face.loops)
+        faces += len(cx.faces)
+    assert "footprint" in kinds
+    print(f"footprint layers: {len(FOOTPRINT_SEEDS)} documents, {cells} cells, {faces} faces, prism kinds {sorted(kinds)}")
