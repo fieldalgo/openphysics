@@ -594,6 +594,22 @@ export function crossingAdvice(refused,doc,evaluated=null){
  const a={side,parts,tries,gaps,size:h!==null&&h>0?t(h):null,unit:u,text:''};a.text=adviceText(a,{});return a;
 }
 /**
+ * Q10: the first line of a geometry or mesh refusal's Details, in the words the page shows: the feature by its
+ * kind and name, the side as the main message names it, the component as the tree does ("Component 1", never
+ * its key). The engine's code, path and sentence (with its formula) follow under "For support".
+ */
+export function refusalLead(refusal,doc,evaluated=null){
+ if(!refusal)return '';
+ const a=crossingAdvice(refusal,doc,evaluated);
+ if(a)return a.side.replace(/^Cylinder (.+?) (crosses|touches) /,(m,n,v)=>`Cylinder ${n} in Component 1 ${v} `);
+ if(plainEstimate(refusal))return `Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, ${thousands(refusal.limit)}.`;
+ if(/has nothing to mesh/.test(refusal.refused||''))return 'Component 1 has nothing to mesh: every region is void (no material).';
+ const i=refusal.feature_index??/features\[(\d+)\]/.exec(refusal.path||'')?.[1],f=i===undefined||i===null?null:component(doc)?.features?.[+i];
+ const words=String(refusal.refused||'').replace(/component '[^']*'/g,'Component 1');
+ return `${f?`${TYPE_LABEL[f.type]||f.type} ${f.name} in Component 1`:'Component 1'}: ${words}`;
+}
+export const FOR_SUPPORT='For support';
+/**
  * X1/Y3: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves
  * one element size (0.1 m) to the side; cx = 0.69 m forms." (gap: the confirmed Y3 values, by field).
  */
