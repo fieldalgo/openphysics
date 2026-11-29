@@ -700,3 +700,59 @@ def test_ts6_a_cube_held_on_five_sides_matches_the_closed_form_with_poisson_coup
     assert strain_error <= 1e-9
     assert vm_error <= 1e-9
     assert force_error <= 1e-9
+
+
+# ----------------------------------------------------------------------------- default-boundary notes by faces
+
+def _notes(data):
+    doc = Document.from_dict(data)
+    doc.validate()
+    return sorted((d.path, d.message) for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY")
+
+
+def test_a_face_named_by_a_selection_or_provenance_name_is_not_reported_unsupported_or_insulated():
+    # the reviewer's box: every condition names its face by provenance (domain.z0, domain.z1), not by tag
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"domain.z0": "fixed"}, {"domain.z0": "350 K"})
+    data["physics"]["s"]["inward_heat_flux"] = {"domain.z1": "1 W/m^2"}
+    notes = _notes(data)
+    print("notes", notes)
+    paths = {p for p, _m in notes}
+    for tag in ("z0", "z1"):
+        assert f"physics.s.inward_heat_flux.{tag}" not in paths
+    assert "physics.s.supports.z0" not in paths
+    for tag in ("x0", "x1", "y0", "y1"):
+        assert f"physics.s.inward_heat_flux.{tag}" in paths and f"physics.s.supports.{tag}" in paths
+    assert "physics.s.supports.z1" in paths
+
+
+def test_tag_named_documents_keep_their_default_boundary_notes():
+    import test_mechanics_thermoelastic3d_study as s5
+    expected = {
+        "card1": [("physics.stress.inward_heat_flux.x0", "boundary 'x0' has no thermal condition: it is insulated"),
+                  ("physics.stress.inward_heat_flux.x1", "boundary 'x1' has no thermal condition: it is insulated"),
+                  ("physics.stress.inward_heat_flux.y0", "boundary 'y0' has no thermal condition: it is insulated"),
+                  ("physics.stress.inward_heat_flux.y1", "boundary 'y1' has no thermal condition: it is insulated"),
+                  ("physics.stress.supports.x1", "boundary 'x1' has no support: it is traction free"),
+                  ("physics.stress.supports.y1", "boundary 'y1' has no support: it is traction free"),
+                  ("physics.stress.supports.z1", "boundary 'z1' has no support: it is traction free")]}
+    assert _notes(card1()) == expected["card1"]
+    strip = _notes(s5.strip("0.4 mm"))
+    print("strip notes", strip)
+    # patch.z0 is part of z0: z0 is partly supported, with the plan's face count, and not listed as unsupported
+    assert ("physics.s.supports.z0", "boundary 'z0' is partly supported: 1 of 2 faces have no support; they are "
+            "traction free") in strip
+    assert ("physics.s.supports.z0", "boundary 'z0' has no support: it is traction free") not in strip
+
+
+def test_the_shared_default_boundary_count_counts_the_plan_s_faces_by_route():
+    from simcase import thermal3d as t3
+    strip = Document.from_dict(__import__("test_mechanics_thermoelastic3d_study").strip("0.4 mm"))
+    strip.validate()
+    plan = t3._plan(strip)
+    got = t3.default_boundaries(plan, strip.component, ["patch.z0", "x0"], "physics.s.supports")
+    assert got["z0"] == (1, 2) and got["x0"] == (0, got["x0"][1]) and got["z1"][0] == got["z1"][1] > 0
+    extrude = Document.from_dict(_one_material("extrude"))
+    extrude.validate()
+    plan = t3._plan(extrude)
+    assert t3.default_boundaries(plan, extrude.component, ["left"], "w") == {t: (0 if t == "left" else 1, 1)
+                                                                            for t in plan.tags}
