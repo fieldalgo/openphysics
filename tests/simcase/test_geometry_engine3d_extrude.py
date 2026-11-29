@@ -701,12 +701,12 @@ def test_s1_e1_hand_off_is_unchanged():
 # ----------------------------------------------------------------------------- below-tolerance check on rational vertices
 
 def test_the_below_tolerance_check_measures_derived_vertices_exactly():
-    """fuzz seed 42 (meshloom_reproducers/fuzz_seed42.json): its plan has derived, non-integer vertices. The
-    check measured them truncated to integers, so a curve could get length 0 (ZeroDivisionError); exact, it
-    reaches the named refusal."""
-    d = json.loads((Path(__file__).with_name("meshloom_reproducers") / "fuzz_seed42.json").read_text("utf-8"))
+    """fuzz seed 42 (the document of meshloom_reproducers/fuzz_seed42.json, built here from the generator so
+    the test needs no data file): its plan has derived, non-integer vertices. The check measured them
+    truncated to integers, so a curve could get length 0 (ZeroDivisionError); exact, it reaches the named
+    refusal."""
     with pytest.raises(GeometryError) as err:
-        build_mesh3d(d["document"])
+        build_mesh3d(fuzz_case(42))
     assert err.value.code == "E-CONTRACT" and err.value.path == "geometry.components.c"
     assert BELOW_TOLERANCE in str(err.value)
 
