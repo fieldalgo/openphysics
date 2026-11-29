@@ -128,7 +128,7 @@ def _stack_coefficients(doc, nodes, tets):
             np.array([float(m["thermal_conductivity"].split()[0]) for m in material]))
 
 
-def _xj(case, doc, coefficients, top, convection=None):
+def _xj(case, doc, coefficients, top, convection=None, inward_flux=None):
     sk, laplace, mass, unit_load = _skfem()
     clock = Stopwatch()
     with clock("openphysics"):
@@ -155,6 +155,11 @@ def _xj(case, doc, coefficients, top, convection=None):
             k_heat = k_heat + h * mass.assemble(fbasis)
             convective_load = h * ambient * unit_load.assemble(fbasis)
             rhs = rhs + convective_load
+        flux_load = None
+        if inward_flux is not None:                              # q on the z1 facets, into the body
+            facets = np.flatnonzero(np.all(skmesh.p[2, skmesh.facets] == top, axis=0))
+            flux_load = inward_flux * unit_load.assemble(sk.FacetBasis(skmesh, sk.ElementTetP1(), facets=facets))
+            rhs = rhs + flux_load
         temperature = _solve_dirichlet(sk, k_heat, rhs, dict.fromkeys(bottom_nodes.tolist(), 300.0))
         reaction = k_heat @ temperature - rhs
     balance = ours.balance()
@@ -181,6 +186,16 @@ def _xj(case, doc, coefficients, top, convection=None):
         observables.append(observable("outward convective heat rate on z1", "W", "abs diff / generated power",
                                       abs(balance["outward_convective_heat_rate"] - mine_convective) / generated,
                                       GATE))
+    if inward_flux is not None:
+        applied = float(flux_load.sum())                          # q A, into the body
+        observables.append(observable("applied (inward flux) heat rate on z1", "W",
+                                      "abs diff / (generated power + |q A|)",
+                                      abs(balance["applied_heat_rate"] - applied) / (generated + abs(applied)), GATE))
+        observables.append(observable("heat balance, openphysics", "W", "|imbalance| / (generated + |q A|)",
+                                      abs(balance["heat_rate_imbalance"]) / (generated + abs(applied))))
+        observables.append(observable("heat balance, scikit-fem", "W", "|imbalance| / (generated + |q A|)",
+                                      abs(-float(reaction[bottom_nodes].sum()) - generated - applied)
+                                      / (generated + abs(applied))))
     for o in observables:
         print(f"{case}: {o['name']}: {o['value']:.3e}")
     emit(make_record(
@@ -204,6 +219,19 @@ def test_xj1_card2_joule_against_skfem():
     _xj("joule-steady3d-card2-0.1m", doc, coefficients, top=1.0,
         convection=(float(conv["heat_transfer_coefficient"].split()[0]),
                     float(conv["ambient_temperature"].split()[0])))
+
+
+def test_xj3_three_layer_stack_with_an_inward_flux_against_skfem():
+    # Pre-registered 2026-11-29 after XJ1/XJ2, before measuring. Signs, from joule3d.balance():
+    # applied_heat_rate = -sum(outward_prescribed_heat_rate), positive into the body; the reaction
+    # is positive into the body; the reference's flux load q int v is into the body.
+    physics = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+               "prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"z1": "500 W/m^2"}}
+    doc = J.layered(0.8, physics=physics)
+
+    def coefficients(nodes, tets, mesh):
+        return _stack_coefficients(doc, nodes, tets)
+    _xj("joule-steady3d-stack-0.8mm-inward-flux", doc, coefficients, top=2.5e-3, inward_flux=500.0)
 
 
 def test_xj2_three_layer_stack_joule_against_skfem():
