@@ -294,7 +294,7 @@ export const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
  * answer for this document (or null); refused: the last refusal ({feature_index}) or null.
  * Each row: {key, label, level, note, problem}.
  */
-export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
+export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checking=false}={}){
  const comp=component(doc),rows=[],u=shownUnit(comp.length_unit),d=comp.domain||{};
  const params=Object.entries(doc.geometry.parameters||{});
  rows.push({key:'component',label:`Component 1 · 3D · ${u}`,level:1,note:'',problem:false});
@@ -318,11 +318,11 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
   problem:!!refused&&refused.feature_index===null&&!/^geometry\.parameters\b/.test(refused.path||'')});
  // Y6b-1: each named selection is a node under Form result, with the faces it resolves to in the check's display
  for(const name of Object.keys(comp.selections||{}))
-  rows.push({key:`selection:${name}`,label:name,level:4,note:check?.display?plural(boundaryFaces(check.display,doc,name).length,'face'):'',problem:false});
+  rows.push({key:`selection:${name}`,label:name,level:4,note:check?.display&&!checking?plural(resolvedFaces(check.display,doc,check,name).length,'face'):'',problem:false});
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- rows.push(...heatRows(doc,check,refused));
+ rows.push(...heatRows(doc,check,refused,checking));
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  rows.push({key:'study',label:'Study 1 · Steady',level:2,note:'',problem:false});
@@ -574,16 +574,17 @@ const onlyPhysics=doc=>{const p=doc?.physics,keys=p&&typeof p==='object'?Object.
 export const heatOf=doc=>{const k=onlyPhysics(doc);return k!==null&&doc.physics[k].type===HEAT?doc.physics[k]:null;};
 const heatKey=doc=>heatOf(doc)?onlyPhysics(doc):'heat';
 const shownQuantity=v=>String(v).replace(/\^3/g,'³');
-function heatRows(doc,check,refused){
+function heatRows(doc,check,refused,checking=false){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
  const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false;
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
  // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
- for(const f of fixedFeatures(doc,routeOf(doc,check),check?.display||null))
+ // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
+ for(const f of fixedFeatures(doc,routeOf(doc,check),check?.display||null,check))
   rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
-   note:`${f.names.length===1?f.names[0]:plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
+   note:f.names.length===1?`${f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
  const src=h.heat_source_density;
  if(src!==undefined){
   const list=typeof src==='object'&&src!==null?Object.entries(src):[['every region',src]];
@@ -994,6 +995,16 @@ export function boundaryFaces(view,doc,name,depth=0){
  add(own&&depth<4?own.boundary:name);
  return [...out].sort((a,b)=>a-b);
 }
+/**
+ * Y6b-4: the faces a name resolves to: the server's (check.selections[].entries) for a named boundary
+ * selection the check answered; otherwise the client's own resolution from the display faces
+ * (boundaryFaces): a check not answered yet, a plain boundary key, or the builder and extrude routes,
+ * whose check answers no selections.
+ */
+export function resolvedFaces(view,doc,check,name){
+ const s=(check?.selections||[]).find(x=>x.name===name&&x.kind==='boundary');
+ return s&&Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):boundaryFaces(view,doc,name);
+}
 /** Y6b-2: a domain-side tag (x0 … z1). */
 const SIDE_TAG=/^[xyz][01]$/;
 /**
@@ -1038,7 +1049,7 @@ export function routeOf(doc,check){
  * routes take no selections: there a feature is one key per face, and keys with equal values are one
  * feature (the format has no feature id, so two features added separately with equal values show as one).
  */
-export function fixedFeatures(doc,route,view){
+export function fixedFeatures(doc,route,view,check=null){
  const comp=comp0(doc),out=[];
  for(const [k,v] of Object.entries(heatOf(doc)?.prescribed_temperature||{})){
   const g=GROUPED(route)?out.find(f=>f.value===v):null;
@@ -1046,12 +1057,13 @@ export function fixedFeatures(doc,route,view){
   const any=!GROUPED(route)&&FIXED_SEL.test(k)?anyOf(comp.selections?.[k]):null;
   out.push({n:out.length+1,key:k,keys:[k],names:any?[...any]:[k],value:v,selection:any?k:null});
  }
- const facesOf=n=>boundaryFaces(view,doc,route==='extrude'?EXTRUDE_TAG[n]||n:n);
- for(const f of out)f.faces=view?[...new Set(f.names.flatMap(facesOf))].sort((a,b)=>a-b):null;
+ const facesOf=n=>route==='extrude'?boundaryFaces(view,doc,EXTRUDE_TAG[n]||n):resolvedFaces(view,doc,check,n);
+ for(const f of out)f.faces=!view?null:f.selection&&(check?.selections||[]).some(s=>s.name===f.selection)?resolvedFaces(view,doc,check,f.selection)
+  :[...new Set(f.names.flatMap(facesOf))].sort((a,b)=>a-b);
  return out;
 }
-function featureOf(doc,route,view,key){
- const all=fixedFeatures(doc,route,view),f=all.find(x=>x.key===key);
+function featureOf(doc,route,view,key,check=null){
+ const all=fixedFeatures(doc,route,view,check),f=all.find(x=>x.key===key);
  if(!f)throw new Error(`No fixed temperature on ${key}.`);
  return [f,all];
 }
@@ -1074,8 +1086,8 @@ function pickedName(doc,view,faceId,featureIds,route){
  * on the extrude route the key is the face's side (left, right, bottom, top, z0, z1), which holds all its faces.
  * A face already in a fixed temperature is refused ("Face 5 is already in Fixed temperature 1.").
  */
-export function addFaceToFixed(doc,route,key,faceId,view,featureIds){
- const [f,all]=featureOf(doc,route,view,key);
+export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
+ const [f,all]=featureOf(doc,route,view,key,check);
  const owner=all.find(x=>x.faces?.includes(faceId));
  if(owner)throw new Error(`Face ${faceId} is already in Fixed temperature ${owner.n}.`);
  const name=pickedName(doc,view,faceId,featureIds,route),out=copy(doc),h=heatOf(out);
@@ -1120,10 +1132,10 @@ export function removeFixedFeature(doc,route,key){
  return out;
 }
 /** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
-export function addFaceToSelection(doc,sel,faceId,view,featureIds){
+export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
  const s=comp0(doc).selections?.[sel],list=typeof s?.boundary==='string'?[s.boundary]:anyOf(s);
  if(!list)throw new Error(`Add picked face takes a boundary selection; ${sel} is not one.`);
- if(boundaryFaces(view,doc,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
+ if(resolvedFaces(view,doc,check,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
  const name=pickedName(doc,view,faceId,featureIds),out=copy(doc);
  comp0(out).selections[sel]={...s,boundary:{any:[...list,name]}};
  return out;
