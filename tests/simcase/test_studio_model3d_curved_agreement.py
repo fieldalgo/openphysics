@@ -10,6 +10,9 @@ everywhere or refused everywhere with the same code and words: 7/7.
   refused before forming with Run's own words (it takes thermal.steady3d documents only).
 - For a document without a mesh block the check's ``mesh`` part is the check's answer for meshing: it, the
   estimate and the mesh job refuse with the same code and words.
+Studio's /mesh/estimate and /mesh replies carry no path, so path is compared at the engine refusal they
+are built from (``simcase.estimate_mesh3d``, which both routes call): its code, path and words equal the
+check's ``mesh`` part's.
 Pull requests start the mesh job and Run on G1c seed 0 only; OPENPHYSICS_GEOMETRY3D_FULL=1 (geometry3d-full)
 starts them on all seven.
 """
@@ -92,6 +95,12 @@ def test_d1_prime_studio_s_answers_agree(client, name, record_property):
     meshing = ("ok",) if m["ok"] else _refusal(m["code"], m["refused"])
     estimated = ("ok",) if estimate["ok"] else _refusal(estimate["code"], estimate["refused"])
     assert meshing == estimated, (meshing, estimated)
+    if not m["ok"]:                                     # path, at the engine refusal both routes report
+        import simcase
+        with pytest.raises(simcase.GeometryError) as engine:
+            simcase.estimate_mesh3d(doc)
+        e = engine.value
+        assert (e.code, e.path, str(e)) == (m["code"], m["path"], m["refused"])
     start = FULL or name == "G1c seed 0"
     if not start:
         return

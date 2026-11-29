@@ -928,12 +928,13 @@ def test_g6_a_gap_below_the_mesher_tolerance_is_refused_naming_the_later_feature
     assert "feature 'via' is" in str(e) and "below the mesher tolerance 3e-08" in str(e)
 
 
-def test_evaluate_and_display_keep_refusing_a_curved_component():
+def test_evaluate_and_display_return_the_curved_complex():
+    # refused with the staging words until slice 5-display
     from simcase import display_complex3d, parse_geometry
+    from simcase.geometry_engine3d import evaluate3d
     d = s1.doc(STAGED_NOW["short cylinder"][0], unit="m", domain=(-1, 1, -1, 1, 0, 1), background="FR4", size="0.2 m")
-    with pytest.raises(GeometryError) as err:
-        display_complex3d(parse_geometry(d))
-    assert err.value.code == "E-3D-COMBINATION" and err.value.path == "geometry.components.c.features[0]"
+    for cx in (display_complex3d(parse_geometry(d)), evaluate3d(parse_geometry(d))):
+        assert cx.curved and cx.component == "c" and "via" in cx.region_names()
 
 
 # ----------------------------------------------------------------------------- heat: P6 (main), X1 (reported)

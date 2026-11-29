@@ -212,11 +212,13 @@ W5 = {      # (features, the features[i] refused, whether the document needs the
     "extrude not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)),
                                     {"name": "e", "type": "extrude", "zmin": 0, "zmax": 1, "material": "m",
                                      "profile": {"type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}], 1, False),
-    "cylinder not taken yet (S3)": ([{"name": "pin", "type": "cylinder", "axis": "z", "cx": 5, "cy": 5, "r": 1,
-                                      "zmin": 0, "zmax": 1, "material": "m"}], 0, False),
-    "sphere not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)), box("b1", (1, 1, 1), (2, 2, 2)),
-                                   {"name": "ball", "type": "sphere", "cx": 5, "cy": 5, "cz": 2, "r": 1,
-                                    "material": "m"}], 2, False),
+    # slice 5-display draws the cylinder at (5, 5) and the sphere at z 2, refused as not taken yet until then;
+    # these rows keep the shapes, moved across a domain side or face, which both paths refuse
+    "cylinder crosses a side (S3)": ([{"name": "pin", "type": "cylinder", "axis": "z", "cx": 9.5, "cy": 5, "r": 1,
+                                       "zmin": 0, "zmax": 1, "material": "m"}], 0, False),
+    "sphere crosses a face (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)), box("b1", (1, 1, 1), (2, 2, 2)),
+                                    {"name": "ball", "type": "sphere", "cx": 5, "cy": 5, "cz": 4.5, "r": 1,
+                                     "material": "m"}], 2, False),
 }
 
 
