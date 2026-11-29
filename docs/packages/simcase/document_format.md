@@ -248,8 +248,9 @@ document errors (also unreadable JSON and a missing file), **3** refused only be
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly
 that message and is recorded as one `E-CONTRACT` diagnostic (at the path the message starts
 with). A refusal of the reader prints one line per error: an `E-CONTRACT` line as its
-message, any other code as `<path>: <message> (<code>)`. Warnings and infos are in
-`.diagnostics`, not in `str()`.
+message, any other code as `<path>: <message> (<code>)`. A line names its path once: a
+message that already starts with `<path>: `, once or more, keeps one, and the diagnostics keep
+their messages as raised. Warnings and infos are in `.diagnostics`, not in `str()`.
 
 ## Command line
 
