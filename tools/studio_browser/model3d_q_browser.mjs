@@ -164,6 +164,26 @@ try {
     record('Q4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, opened, escape, outside, inside});
     await ctx.close();
   }
+  // Q5: card 1, Run 1, Section z = 505, Run 1's page: getByRole('link', {name, exact: true}) resolves to exactly one
+  // link for "Cut (CSV) of Run 1 at z = 505 µm" (Settings) and for "Cut (CSV) of the section shown" (toolbar), and
+  // their hrefs are equal: 1/1.
+  if (want('Q5')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d'); await run(page, 1);
+    await page.selectOption('#m3-section-axis', 'z'); await page.fill('#m3-section-at', '505'); await page.click('#m3-section-go');
+    await page.waitForSelector('#m3-section-csv', {timeout: 60000});
+    await page.click('#tree [data-m3-node="run:1"]'); await page.waitForTimeout(300);
+    const links = {};
+    for (const name of ['Cut (CSV) of Run 1 at z = 505 µm', 'Cut (CSV) of the section shown']) {
+      const l = page.getByRole('link', {name, exact: true}); const n = await l.count();
+      links[name] = {n, href: n === 1 ? await l.getAttribute('href') : null};
+    }
+    const all = await page.getByRole('link', {name: 'Cut (CSV)', exact: true}).count();
+    const [a, b] = Object.values(links);
+    const ok = a.n === 1 && b.n === 1 && a.href === b.href && all === 0;
+    record('Q5', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, links, sameNamed: all});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
