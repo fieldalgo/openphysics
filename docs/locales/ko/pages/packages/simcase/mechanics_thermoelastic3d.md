@@ -198,6 +198,7 @@ sources and convection".
 | TS2 | 재료 하나, 균일 350 K, 300 K에서 응력 없음, x0·y0·z0의 roller(3-2-1). extrude, meshloom, builder 경로에서 u = αΔT(x − x₀)와 비교 | \|u − u_ref\| ≤ 1e-10 상대, \|σ\| ≤ 1e-6·EαΔT | 약 2e-15와 7e-15 |
 | TS3 | 열원 Q = 1000 W/m³를 직접 준 [전원 막대](../galerkin/electrothermomechanical_3d.md)(z 방향 막대, k = 2 W/(m K), z0 300 K, z1 h = 20 W/(m² K) 대류), ν = 0, 두 끝과 네 옆면의 roller. 50, 25, 12.5 mm에서 σ = E(ε − αθ I)(ε_zz = α(θ − θ 평균))와 끝 힘 ±Eα·θ 평균·A = ±7 kN에 비교 | 가장 고운 크기에서 σ ≤ 15 %, u ≤ 5 %, 끝 힘 ≤ 3 %, 감소 | σ 22.3, 12.0, 6.2 %; u 3.2, 0.88, 0.18 %; 힘 3.1, 0.77, 0.19 % |
 | TS4 | 이동이나 회전을 풀어 두는 지지 네 가지: z0의 roller; z0과 x0의 roller; 네 옆면의 roller; 두 끝의 roller. 그리고 `linear_expansion_coefficient` 없는 재료와 ν ∈ {0.5, −1, 0.7, −1.5} | 어느 풀이보다 먼저 말로 거절 | 4/4, 두 거절 모두 |
+| TS6 | 10 mm 강철 정육면체(E 200 GPa, ν 0.3, α 12 ppm/K), 균일 350 K, 300 K에서 응력 없음, x0, x1, y0, y1, z0에 roller, extrude와 meshloom 경로, σ_xx = σ_yy = −EαΔT/(1 − ν), σ_zz = 0, ε_zz = αΔT(1 + ν)/(1 − ν), von Mises EαΔT/(1 − ν), 반력 ±\|σ_xx\|A에 비교 | 각각 ≤ 1e-9 상대 | ≤ 9.5e-15 |
 
 오차는 galerkin 전원 막대 시험처럼 정규화합니다. 응력은 \|σ_zz\| = 2.8 MPa로, 변위는 최대 축 변위로, 힘은 끝
 힘으로 나눕니다.
