@@ -360,8 +360,10 @@ tab** and **Cancel**. Open in a new tab opens
 `/workspace?card=via-slab-3d&fresh=1`: a new tab whose own project starts with that card. Nothing is
 restored into it: it offers no browser recovery and writes none (*This tab was opened for one 3D
 model: it offers no browser recovery and keeps none.*), so the recovery of the tab it came from stays
-as it is. After Replace, Messages' **Undo** brings
-the earlier 3D model back with its run records in one step (recompute a run to cut or probe it); the
+as it is. After Replace the project is no longer the file it came from: the header reads *Copper via
+through a slab (3D heat) · not saved to a file · …*, named after the new model, until it is saved. After
+Replace, Messages' **Undo** brings the earlier 3D model back with its run records, its project name
+and project file in one step (recompute a run to cut or probe it); the
 project's other models, their runs and the browser recovery record are not touched. The project file names the card (`layer-stack-3d` or
 `via-slab-3d`), and Export › Model with runs suggests the card's file name
 (`copper-via-through-a-slab-3d.json`).
