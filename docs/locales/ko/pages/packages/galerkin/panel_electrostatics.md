@@ -97,7 +97,7 @@ panels_per_edge=64)`의 `edge_current_gram[:, 0, 0]`이 스트립의 아래, 오
   `whole.current_gram`에 벽 면은 없다.
 - **양면 접지**(`solve_two_ground_rectangle_edges`): [양면 접지 변 전류](two-ground-edges.md)를 본다.
 
-2026-11-29에 측정했다(Linux, Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1,
+2026-11-29에 측정했다(Linux, Python 3.12.3, NumPy 2.5.4, SciPy 1.18.1,
 `tests/galerkin/test_panel_edge_currents.py`). 같은 시험이 다각형 목록 하나를 세 변 전류
 계산기에 모두 넣어 소유자와 끝점이 변마다 같은지도 검사한다. 따로 적지 않으면 스트립은 0.3 mm × 35 µm이고
 6 mm × 3 mm 상자의 아래 벽에서 0.2 mm 위에 있다.
