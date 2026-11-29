@@ -393,3 +393,183 @@ def test_unequal_step_sizes_are_reported_once():
         ("study.time", f"{n} distinct step sizes; each of up to 8 keeps its own factorization")]
     exact = Document.from_dict(e1(times=[i / 16 for i in range(65)]))
     assert not [d for d in exact.diagnostics if d.code == "I-STEP-SIZES"]
+
+
+# ----------------------------------------------------------------------------- natural-condition names
+# inward_heat_flux and convection take every boundary name thermal.steady3d's selector rules take: a mesh
+# tag, a provenance name (domain.z1), a selection, a builder part (via.top) and an extrude side (tz.right).
+# Fixed before measuring:
+# - NK1: on card 1, domain.z1 and a selection of it give the histories of the same document written with
+#   the plain tag z1, bit for bit (temperature and stored heat), for a flux and for convection.
+# - NK2: where no plain tag names the faces (via.top on card 2, the builder route; tz.right of a trapezoid
+#   extrude in a void background, the meshloom route), the body is otherwise insulated, with no source:
+#   - a flux q gives H(t_n) - H(0) = q A t_n within 1e-9 relative, A the summed mesh area of the exterior
+#     triangles on that face, found from the geometry (z = 1 m and r <= 0.3 m; x + y/4 = 7.5 mm);
+#   - convection (h, T_a) from T_0 gives the lumped backward-Euler history C T_(n+1) = C T_n + dt h A
+#     (T_a - T_(n+1)), C = sum C_r V_r over the tetrahedra, at every node within (h L / k)(T_a - T_0), L
+#     the domain diagonal and k the conductivity (Biot-number bound; k set large for the check).
+# - NK3: a name whose faces another natural-condition name or a fixed temperature already holds is a
+#   coded refusal at its path; one name in both maps acts on its faces twice, as with a tag.
+
+NK_CONVECTION = {"heat_transfer_coefficient": "1e4 W/(m^2 K)", "ambient_temperature": "400 K"}
+CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"
+
+
+def _nk(kind, key, value, fixed=True):
+    p = {"type": "thermal.transient3d", "initial_temperature": "300 K", kind: {key: value}}
+    if fixed:
+        p["prescribed_temperature"] = {"z0": "300 K"}
+    return p
+
+
+def _history(data):
+    r = run(Document.from_dict(data), verbose=False)
+    return r, _sha(r.mesh.nodes, r.mesh.tets, r.solution.temperature, r.solution.stored_heat)
+
+
+@pytest.mark.parametrize("kind, value", [("inward_heat_flux", "1e6 W/m^2"), ("convection", NK_CONVECTION)])
+@pytest.mark.parametrize("form", ["domain.z1", "selection"])
+def test_nk1_a_provenance_name_or_a_selection_runs_as_its_plain_tag(kind, value, form):
+    _plain, want = _history(card(physics=_nk(kind, "z1", value)))
+    data = card(physics=_nk(kind, "domain.z1" if form == "domain.z1" else "hot", value))
+    if form == "selection":
+        data["geometry"]["components"]["stack3d"]["selections"] = {"hot": {"boundary": "domain.z1"}}
+    result, got = _history(data)
+    assert got == want
+    name = next(iter(result.doc.si["physics"]["heat"][kind]))
+    assert np.array_equal(result.outward_heat_rate_by_boundary()[name],
+                          _plain.outward_heat_rate_by_boundary()["z1"])
+
+
+def _exterior(mesh):
+    faces = np.sort(np.asarray(mesh.tets)[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    uniq, count = np.unique(faces, axis=0, return_counts=True)
+    return uniq[count == 1]
+
+
+def _area(nodes, faces):
+    p = nodes[faces]
+    return float(0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+
+
+def _volume_capacity(mesh, capacity):
+    p = np.asarray(mesh.nodes)[np.asarray(mesh.tets)]
+    vol = np.abs(np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0])) / 6
+    return float(sum(capacity[mesh.region_names[r]] * v for r, v in zip(np.asarray(mesh.regions), vol)))
+
+
+def _card2(physics, k):
+    data = json.loads(CARD2.read_text(encoding="utf-8"))
+    data["materials"] = {"slab": {"thermal_conductivity": f"{k} W/(m K)", "volumetric_heat_capacity": "2e6 J/(m^3 K)"},
+                         "copper": {"thermal_conductivity": f"{k} W/(m K)",
+                                    "volumetric_heat_capacity": "3.45e6 J/(m^3 K)"}}
+    data["physics"] = {"heat": physics}
+    data["study"] = _times((0, 1e5, 3e5, 1e6))
+    return data, {"background": 2e6, "via": 3.45e6}, 3.0
+
+
+def _trapezoid(physics, k):
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5},
+            "background": {"material": None},
+            "features": [{"name": "tz", "type": "extrude", "profile": {"type": "trapezoid", "cx": 5, "y": 2, "w": 4,
+                                                                       "w_top": 2, "h": 4},
+                          "zmin": 0, "zmax": 2.5, "material": "Cu"}]}
+    data = {"openphysics": "0.3", "name": "Trapezoid", "geometry": {"version": 1, "components": {"pkg": comp}},
+            "materials": {"Cu": {"thermal_conductivity": f"{k} W/(m K)", "volumetric_heat_capacity": "3.45e6 J/(m^3 K)"}},
+            "physics": {"heat": physics}, "study": _times((0, 1, 3, 10)), "mesh": {"element_size": "1 mm"}}
+    return data, {"tz": 3.45e6}, float(np.sqrt(10 ** 2 + 10 ** 2 + 2.5 ** 2)) * 1e-3
+
+
+NK2 = {"via.top": (_card2, lambda n: (np.abs(n[:, 2] - 1) < 1e-12) & (np.hypot(n[:, 0], n[:, 1]) <= 0.3 + 1e-12)),
+       "tz.right": (_trapezoid, lambda n: np.abs(n[:, 0] + n[:, 1] / 4 - 7.5e-3) < 1e-15)}
+
+
+def _faces_on(mesh, on):
+    nodes = np.asarray(mesh.nodes)
+    faces = _exterior(mesh)
+    return faces[np.all(on(nodes[faces].reshape(-1, 3)).reshape(-1, 3), axis=1)]
+
+
+@pytest.mark.parametrize("key", list(NK2))
+def test_nk2_a_flux_on_a_named_face_without_a_tag_adds_q_a_t(key):
+    make, on = NK2[key]
+    q = 1e3
+    data, _cap, _L = make(_nk("inward_heat_flux", key, f"{q} W/m^2", fixed=False), 1)
+    result = run(Document.from_dict(data), verbose=False)
+    faces = _faces_on(result.mesh, on)
+    area = _area(np.asarray(result.mesh.nodes), faces)
+    assert len(faces) and area > 0
+    t = np.asarray(result.solution.time)
+    gained = np.asarray(result.solution.stored_heat) - result.solution.stored_heat[0]
+    print(f"NK2 flux {key}: {len(faces)} triangles, A = {area:.12g} m^2, "
+          f"max relative |dH - q A t| = {np.max(np.abs(gained[1:] - q * area * t[1:]) / (q * area * t[1:])):.3e}")
+    assert np.all(np.abs(gained[1:] - q * area * t[1:]) <= 1e-9 * q * area * t[1:])
+
+
+@pytest.mark.parametrize("key", list(NK2))
+def test_nk2_convection_on_a_named_face_without_a_tag_follows_the_lumped_history(key):
+    make, on = NK2[key]
+    h, ambient, start, k = (1.0, 400.0, 300.0, 1e4) if key == "via.top" else (1e3, 400.0, 300.0, 1e4)
+    value = {"heat_transfer_coefficient": f"{h} W/(m^2 K)", "ambient_temperature": f"{ambient} K"}
+    data, capacity, L = make(_nk("convection", key, value, fixed=False), k)
+    result = run(Document.from_dict(data), verbose=False)
+    mesh = result.mesh
+    area = _area(np.asarray(mesh.nodes), _faces_on(mesh, on))
+    C = _volume_capacity(mesh, capacity)
+    t = np.asarray(result.solution.time)
+    lumped = [start]
+    for dt in np.diff(t):
+        lumped.append((C * lumped[-1] + dt * h * area * ambient) / (C + dt * h * area))
+    T = np.asarray(result.solution.temperature)
+    bound = h * L / k * (ambient - start)
+    err = np.max(np.abs(T - np.asarray(lumped)[:, None]))
+    print(f"NK2 convection {key}: A = {area:.12g} m^2, C = {C:.12g} J/K, T_lumped(end) = {lumped[-1]:.9g} K, "
+          f"max |T - T_lumped| = {err:.3e} K, bound {bound:.3e} K")
+    assert lumped[-1] - start > 10 * bound
+    assert err <= bound
+
+
+def _run_refused(data):
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    return err.value
+
+
+FLUX = "1e6 W/m^2"
+
+
+@pytest.mark.parametrize("physics, selections, code, path, words", [
+    ({"prescribed_temperature": {"z1": "300 K"}, "inward_heat_flux": {"domain.z1": FLUX}}, None,
+     "E-CONTRACT", "physics.heat.inward_heat_flux.domain.z1",
+     "physics.heat.inward_heat_flux.domain.z1: domain.z1 names faces that z1 holds at a fixed temperature; a heat "
+     "flux cannot act on a fully prescribed-temperature face"),
+    ({"prescribed_temperature": {"domain.z1": "300 K"}, "convection": {"z1": NK_CONVECTION}}, None,
+     "E-CONTRACT", "physics.heat.convection.z1",
+     "physics.heat.convection.z1: z1 names faces that domain.z1 holds at a fixed temperature; a convection "
+     "cannot act on a fully prescribed-temperature face"),
+    ({"prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"domain.z1": FLUX},
+      "convection": {"z1": NK_CONVECTION}}, None, "E-CONTRACT", "physics.heat.convection.z1",
+     "domain.z1 and z1 share faces; give each outer face one heat flux or convection key."),
+    ({"prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"z1": FLUX, "hot": FLUX}},
+     {"hot": {"boundary": "domain.z1"}}, "E-CONTRACT", "physics.heat.inward_heat_flux.hot",
+     "z1 and hot share faces; give each outer face one heat flux or convection key."),
+])
+def test_nk3_a_name_on_faces_another_name_holds_is_refused(physics, selections, code, path, words):
+    data = card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K", **physics})
+    if selections:
+        data["geometry"]["components"]["stack3d"]["selections"] = selections
+    err = _run_refused(data)
+    assert (err.code, err.path) == (code, path)
+    assert str(err) == words
+
+
+def test_nk3_one_name_in_both_maps_acts_twice_as_a_tag_does():
+    both = {"inward_heat_flux": {"KEY": FLUX}, "convection": {"KEY": NK_CONVECTION}}
+    plain = card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                          "prescribed_temperature": {"z0": "300 K"},
+                          **json.loads(json.dumps(both).replace("KEY", "z1"))})
+    alias = card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                          "prescribed_temperature": {"z0": "300 K"},
+                          **json.loads(json.dumps(both).replace("KEY", "domain.z1"))})
+    assert _history(alias)[1] == _history(plain)[1]
