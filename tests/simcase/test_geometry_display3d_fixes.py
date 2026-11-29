@@ -529,3 +529,94 @@ def test_d7b_without_the_kernel_the_general_display_is_refused_by_name(monkeypat
     assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
     assert str(e) == ("component 'c': drawing its planar faces needs meshloom's compiled kernel, which is not "
                       "available here (meshloom.kernel_available() is False)")
+
+
+# ----------------------------------------------------------------------------- D-11: the display's own cost
+#
+# Pre-registered (2026-11-29: coarsen, do not refuse for size alone): the display estimates its
+# triangles (planar face V + 2H - 2, cylinder piece 2n, sphere 20 f^2); above DISPLAY_TRIANGLES (200,000) every
+# circle's n goes under one cap N, the largest in [12, 256] within the budget (a nested pair's minimum still
+# wins); still over at the floor, E-CONTRACT. Gates: the 100-via document drawn at the full rule; the 400-via
+# document drawn coarsened within the budget; a document over the budget at the floor refused; D2-D4 on
+# coarsened displays; D6 digests unchanged (test_geometry_display3d_curved.py). Times and sizes are reported in
+# the commit, not asserted.
+
+
+def via_doc(k, layers=4):
+    feats = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": f"l{i}", "thickness": 1, "material": f"m{i % 2}", "region": f"l{i}"} for i in range(layers)]}]
+    feats += [{"name": f"v{i}_{j}", "type": "cylinder", "cx": 0.5 + i, "cy": 0.5 + j, "r": 0.2, "zmin": 0,
+               "zmax": layers, "material": "Cu", "region": "via"} for i in range(k) for j in range(k)]
+    return C.s1.doc(feats, domain=(0, k, 0, k, 0, layers), background="bg", size="0.25 mm")
+
+
+def drawn(D):
+    return sum(len(f.triangles) for f in D.faces)
+
+
+def test_d11_100_vias_are_drawn_at_the_full_rule():
+    from simcase import geometry_display3d as G
+    D = shapes_of(via_doc(10))
+    assert D.coarsened is None and drawn(D) == 72_642 <= G.DISPLAY_TRIANGLES
+    assert {f.segments for f in D.faces if f.shape == "cylinder"} == {48}
+
+
+def test_d11_400_vias_are_drawn_coarsened_within_the_budget():
+    from simcase import geometry_display3d as G
+    D = shapes_of(via_doc(20))
+    assert D.coarsened == 32 and drawn(D) <= G.DISPLAY_TRIANGLES
+    assert {f.segments for f in D.faces if f.shape == "cylinder"} == {32}
+    assert drawn(D) == 194_442                         # the estimate, exactly: the CDT adds no point
+
+
+def test_d11_a_document_over_the_budget_at_the_floor_is_refused():
+    from simcase.geometry_document import GeometryError
+    balls = [{"name": f"s{i}_{j}", "type": "sphere", "cx": 0.25 + 0.5 * i, "cy": 0.25 + 0.5 * j, "cz": 0.5,
+              "r": 0.2, "material": "Cu", "region": "ball"} for i in range(20) for j in range(20)]
+    with pytest.raises(GeometryError) as err:
+        shapes_of(C.s1.doc(balls, domain=(0, 10, 0, 10, 0, 1), background="bg", size="0.25 mm"))
+    e = err.value
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    assert str(e) == ("component 'c': the display would draw about 512012 triangles even with 12 sides per circle "
+                      "(planar faces V + 2H - 2, cylinder pieces 2n, spheres 20 f^2); display_shapes3d draws at "
+                      "most 200000")
+
+
+@pytest.mark.parametrize("seed", [8, 16, 24])
+def test_d11_d2_d3_d4_hold_on_a_coarsened_display(seed, monkeypatch):
+    """D2 reads the names and face ids (not the polygon), D3 the exact areas and volumes the display carries
+    (not the polygon's), D4 the drawn vertices (the polygon): each must hold when the circles are coarsened.
+    The budget is set midway between the seed's drawing at the floor and at the full rule, so that it coarsens
+    (seeds with cylinders: 8, 16, 24)."""
+    import test_geometry_display3d_curved as DC
+    from simcase import geometry_display3d as G
+    full = drawn(shapes_of(C.g1c_doc(seed)[0]))
+    monkeypatch.setattr(G, "DISPLAY_TRIANGLES", 0)
+    with pytest.raises(Exception) as err:             # the floor's count, from the refusal's words
+        shapes_of(C.g1c_doc(seed)[0])
+    at_floor = int(str(err.value).split("about ")[1].split(" ")[0])
+    assert at_floor < full, f"seed {seed} has nothing to coarsen"
+    monkeypatch.setattr(G, "DISPLAY_TRIANGLES", (at_floor + full) // 2)
+    D = shapes_of(C.g1c_doc(seed)[0])
+    assert D.coarsened is not None and drawn(D) <= G.DISPLAY_TRIANGLES
+    DC.test_d2_d3_d4_faces_names_measures_and_vertices(seed, lambda *a: None)
+
+
+def test_d11_the_face_cache_does_not_mix_documents():
+    """Two documents with equal faces and different regions: the second display reuses the drawn arrays (same
+    plane, loops and n) and keeps its own names, sides and areas, which the cache key leaves out because they
+    are not drawn."""
+    a = via_doc(4)
+    b = via_doc(4)
+    for f in b["geometry"]["components"]["c"]["features"]:
+        if f["type"] == "cylinder":
+            f["region"] = "other"
+        else:
+            for lay in f["layers"]:
+                lay["region"] += "_b"
+    Da, Db = shapes_of(a), shapes_of(b)
+    pairs = [(fa, fb) for fa, fb in zip(Da.faces, Db.faces) if fa.shape == "plane" and len(fa.vertices) >= 256]
+    assert pairs and all(fa.vertices is fb.vertices and fa.triangles is fb.triangles for fa, fb in pairs)
+    assert all(set(fb.minus + fb.plus) & {"other", "l0_b", "l1_b", "l2_b", "l3_b", "background"} for _, fb in pairs)
+    assert not any("via" in fb.minus + fb.plus for fb in Db.faces)
+    assert all(not fb.vertices.flags.writeable for _, fb in pairs)
