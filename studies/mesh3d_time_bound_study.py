@@ -35,7 +35,9 @@ slowest repeat 1.34-2.66, median 2.34 (T2's targets met). The previous constant,
 tetrahedron with no fixed part, was 2.51-6.07 times the slowest repeat (median 5.22).
 
 Run from the repository root (about 45 minutes on that machine):
-``python studies/mesh3d_time_bound_study.py [repeats]``. One JSON line per run, then the summary.
+``python studies/mesh3d_time_bound_study.py [repeats] [--out FILE]``. One JSON line per run (the keys of
+the results file's ``runs``), then the summary line; ``--out`` writes the recorded-run file in the format
+of ``mesh3d_time_bound_results.json`` (its header, ``summary``, ``skipped`` and ``runs``).
 """
 from __future__ import annotations
 
@@ -61,8 +63,9 @@ def _controlled(base, controls):
     return d
 
 
-def cases():
-    """(label, document) of the study, in order."""
+def cases(skipped=None):
+    """(label, document) of the study, in order; a target whose estimate's floor at the largest size is
+    above it is left out and, when ``skipped`` is a list, recorded there."""
     import simcase
     from simcase.studio import mesh3d_jobs
     static = Path(simcase.__file__).parent / "studio" / "static"
@@ -89,9 +92,12 @@ def cases():
             h = size_for(base, unit, hmax, target)
             if h is not None:
                 out.append((f"{label} ~{target // 1000}k", _sized(base, h, unit)))
+            elif skipped is not None:
+                skipped.append({"case": f"{label} ~{target // 1000}k",
+                                "reason": "the estimate's floor at the largest size is above the target",
+                                "floor_estimated_tetrahedra": mesh3d_jobs.estimate(_sized(base, hmax, unit), None)["tetrahedra"]})
     oxide = lambda h: [{"select": "SiO2", "element_size": f"{h} um"}, {"select": "via", "element_size": f"{h} um"}]
     out.append(("G-3 SiO2+via 3.4 um", _controlled(card1, oxide(3.4))))
-    out.append(("G-3 SiO2+via 2.4 um", _controlled(card1, oxide(2.4))))
     out.append(("G-4 Cu box 2 um", {
         "openphysics": "0.3", "name": "G-4 Cu box in Si block",
         "geometry": {"version": 1, "components": {"c": {
@@ -104,6 +110,7 @@ def cases():
         "mesh": {"element_size": "40 um", "element_count_limit": 3_000_000,
                  "controls": [{"select": "cu", "element_size": "2 um"}]}}))
     out.append(("G-4 via 2 um", _controlled(card1, [{"select": "via", "element_size": "2 um"}])))
+    out.append(("G-3 SiO2+via 2.4 um", _controlled(card1, oxide(2.4))))   # last, as in the recorded run
     return out
 
 
@@ -112,13 +119,46 @@ def words_up(seconds):
     return math.ceil(seconds) if seconds < 60 else 60 * math.ceil(seconds / 60)
 
 
-def main(repeats=3):
+def _header():
+    """The recorded run's fields: what was measured, where and with what."""
+    import hashlib
+    import os
+    import platform
+    import subprocess
+    import meshloom
+    kernel = Path(meshloom.__file__).parent / "_kernel.abi3.so"
+    try:
+        main_sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        main_sha = "unknown"
+    try:
+        cpu = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                   if line.startswith("model name"))
+    except (OSError, StopIteration):
+        cpu = platform.processor() or "unknown"
+    threads = {k: os.environ[k] for k in ("OMP_NUM_THREADS", "RAYON_NUM_THREADS", "MKL_NUM_THREADS",
+                                          "OPENBLAS_NUM_THREADS") if k in os.environ}
+    return {"study": "studies/mesh3d_time_bound_study.py", "date": time.strftime("%Y-%m-%d", time.gmtime()),
+            "main": main_sha,
+            "kernel": (f"meshloom _kernel.abi3.so sha256 {hashlib.sha256(kernel.read_bytes()).hexdigest()}"
+                       if kernel.exists() else "meshloom kernel not found"),
+            "machine": f"{cpu}, {os.cpu_count()} CPUs, {platform.system()} {platform.release()}",
+            "python": platform.python_version(),
+            "threads": (", ".join(f"{k}={v}" for k, v in threads.items()) or "no OMP/RAYON/MKL/OPENBLAS variables set")
+                       + "; one mesh job at a time"}
+
+
+def main(repeats=3, out=None):
+    """Measure every case; print one JSON line per run, then the summary line; with ``out``, write the
+    recorded-run file in the format of ``mesh3d_time_bound_results.json``."""
     from simcase.mesh3d_estimate import SECONDS_PER_TETRAHEDRON, START_SECONDS
     from simcase.studio import mesh3d_jobs
+    skipped = []
+    studied = cases(skipped)
     jobs = mesh3d_jobs.Mesh3DJobs()
-    summary = []
+    runs, summary = [], []
     try:
-        for label, doc in cases():
+        for label, doc in studied:
             est = mesh3d_jobs.estimate(doc, None)
             walls, built = [], None
             for r in range(repeats):
@@ -128,21 +168,39 @@ def main(repeats=3):
                     time.sleep(0.05)
                 if status["status"] != "done":
                     raise SystemExit(f"{label}: the mesh job ended {status['status']}: {status['error']}")
-                built = int(len(next(iter(jobs.kept.values())).tetrahedra))
+                kept = next(iter(jobs.kept.values()))
+                built = int(len(kept.tetrahedra))
                 walls.append(status["elapsed_s"])
-                print(json.dumps({"case": label, "size": doc["mesh"]["element_size"], "repeat": r + 1,
-                                  "estimated_tetrahedra": est["tetrahedra"], "seconds": round(est["seconds"], 2),
-                                  "tetrahedra": built, "wall_s": status["elapsed_s"]}), flush=True)
+                row = {"case": label, "size": doc["mesh"]["element_size"], "repeat": r + 1, "route": kept.route,
+                       "estimated_tetrahedra": est["tetrahedra"], "tetrahedra": built, "wall_s": status["elapsed_s"]}
+                runs.append(row)
+                print(json.dumps(row), flush=True)
             bound = START_SECONDS + SECONDS_PER_TETRAHEDRON * est["tetrahedra"]
-            summary.append((label, bound, max(walls), words_up(bound) >= max(walls)))
+            old = 6e-4 * est["tetrahedra"]
+            summary.append({"case": label, "estimated_tetrahedra": est["tetrahedra"], "tetrahedra": built,
+                            "wall_s_max": max(walls), "bound_s": round(bound, 2), "words_s": words_up(bound),
+                            "bound_over_wall": round(bound / max(walls), 2), "old_bound_s": round(old, 2),
+                            "old_bound_over_wall": round(old / max(walls), 2)})
     finally:
         jobs.shutdown()
-    ratios = [b / w for _, b, w, _ in summary]
-    violations = [label for label, b, w, words in summary if b < w or not words]
-    print(json.dumps({"T1_violations": violations, "bound_over_wall_min": round(min(ratios), 2),
-                      "bound_over_wall_max": round(max(ratios), 2), "bound_over_wall_median": round(statistics.median(ratios), 2),
-                      "T2_targets_met": max(ratios) <= 3.0 and statistics.median(ratios) <= 2.5}))
+    ratios = [row["bound_s"] / row["wall_s_max"] for row in summary]
+    violations = [row["case"] for row in summary if row["bound_s"] < row["wall_s_max"] or row["words_s"] < row["wall_s_max"]]
+    totals = {"T1_violations": violations,
+              "bound_over_wall": {"min": round(min(ratios), 2), "max": round(max(ratios), 2),
+                                  "median": round(statistics.median(ratios), 2)}}
+    print(json.dumps({**totals, "T2_targets_met": max(ratios) <= 3.0 and statistics.median(ratios) <= 2.5}), flush=True)
+    if out:
+        record = {**_header(), "bound": "2 s + 0.26 ms x estimated tetrahedra (meshloom and builder routes)", **totals,
+                  "T2_targets": "bound / wall <= 3.0 in every case, median <= 2.5; chosen from this data after measuring, "
+                                "not evidence",
+                  "summary": summary, "skipped": skipped, "runs": runs}
+        Path(out).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 3)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("repeats", nargs="?", type=int, default=3)
+    parser.add_argument("--out", help="write the recorded-run file (the format of mesh3d_time_bound_results.json)")
+    args = parser.parse_args()
+    main(args.repeats, args.out)
