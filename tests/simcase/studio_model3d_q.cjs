@@ -145,3 +145,29 @@ test('Q10: a refusal\'s Details start in the page\'s words; codes, paths and the
  const page=read('workspace-model3d-view.mjs');
  assert.ok(page.includes('<details><summary>Details</summary><p class="m3-detail-lead">${esc(lead)}</p><details class="m3-support"><summary>${esc(FOR_SUPPORT)}</summary>'));
 });
+
+test('Q11: different meshes are said on the run page and above Compare\'s heat rates; Mesh 1 says its estimate changed',()=>{
+ const rec=(tets,key)=>({values:{mesh:{tetrahedra:tets,nodes:1,key}}});
+ const records=[rec(6774,'k10'),rec(19571,'k5'),rec(19571,'k5')];
+ assert.equal(M.otherMeshText(records,1),'Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).');
+ assert.equal(M.otherMeshText(records,0),'Run 2 has a different mesh: 19,571 tetrahedra (this run 6,774). Run 3 has a different mesh: 19,571 tetrahedra (this run 6,774).');
+ assert.equal(M.otherMeshText([rec(6774,'k'),rec(6774,'k')],0),'');
+ assert.equal(M.rateMeshText(records[0],records[1]),'Different meshes (A: 6,774 tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.');
+ // Mesh 1: the estimate changed at the same element size. The estimate gives no breakdown by term, so the words
+ // name no cause beyond the geometry, for a t_ox change (thin oxide) as for a move that changes nothing thin
+ const toxChange=M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:3100});
+ const moveChange=M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:2460});
+ assert.deepEqual(toxChange,{from:2400,to:3100});assert.deepEqual(moveChange,{from:2400,to:2460});
+ for(const c of [toxChange,moveChange]){const t=M.estimateChangeText(c);
+  assert.equal(t,' · changed from 2,400 at the same element size because the geometry changed');assert.ok(!/thin/.test(t));}
+ assert.equal(M.estimateChange({size:'40 um',tetrahedra:2400},{size:'20 um',tetrahedra:19000}),null,'another element size: not a change at the same size');
+ assert.equal(M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:2400}),null,'a move that leaves the estimate as it was: nothing said');
+ assert.equal(M.estimateChange(null,{size:'40 um',tetrahedra:2400}),null);
+ assert.equal(M.estimateChangeText(null),'');
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes('id="m3-compare-rate-mesh" role="note">${esc(rateMeshText(A,B))}</p>'));
+ assert.ok(page.includes('id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>'));
+ assert.ok(page.includes('est?studioEstimateText(est)+estimateChangeText(estimateNote):'));
+ // Compare's own rows, heat-rate note and mesh notice are B's (workspace-model3d-compare.mjs): not changed here
+ assert.ok(!/rateMeshText|otherMeshText/.test(read('workspace-model3d-compare.mjs')));
+});
