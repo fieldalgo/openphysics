@@ -3,9 +3,12 @@
 """2D electrostatics with conductors as node sets and a Maxwell capacitance matrix.
 
 Solves ``-div(eps0 eps_r grad V) = rho`` on conforming P1 triangles per metre of
-depth (planar); see docs/packages/galerkin/electrostatics.md for the SI
-contract. Conductors are node sets held at a potential (zero-thickness traces
-are interior node lines), the exterior boundary away from a conductor is
+depth (planar), or over the full revolution of an (r, z) mesh with
+``coordinate_system="axisymmetric"`` (the 2 pi r measure of galerkin.core.measure);
+see docs/packages/galerkin/electrostatics.md and
+docs/packages/galerkin/electrostatics_axisymmetric.md for the SI contract.
+Conductors are node sets held at a potential (zero-thickness traces are interior
+node lines), the exterior boundary away from a conductor is
 insulated (zero normal D) and conductor charges are read from the assembled
 reactions, so the energy and charge forms of the capacitance agree to solver
 precision and are checked against each other.
@@ -40,13 +43,14 @@ from .core import solve as core_solve
 from .core.backend import (Backend, backend_of, is_live, lift, live_namespace, namespace,
                            require_float64, scatter_add, to_numpy)
 from .core.checks import readonly_copy, real_value
+from .core.measure import ScalarMeasure
 from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 
-__all__ = ["ElementPermittivity", "ElectrostaticsResult", "solve_electrostatics",
-           "capacitance_matrix"]
+__all__ = ["ElementPermittivity", "ElectrostaticsResult", "AxisymmetricElectrostaticsResult",
+           "solve_electrostatics", "capacitance_matrix"]
 
 _MESH_MISMATCH = "element permittivity mesh geometry, ordering or regions do not match"
 _ROUTE_TOLERANCE = 1e-10
@@ -107,6 +111,7 @@ class ElectrostaticsResult(ResultSurface):
     charge_per_depth: dict
     free_charge_per_depth: float
 
+    coordinate_system = "cartesian"
     BASIS = "planar"
     PER_DEPTH_KIND = "charges and energies"
     UNITS = MappingProxyType({
@@ -114,6 +119,46 @@ class ElectrostaticsResult(ResultSurface):
         "relative_permittivity": "1", "stored_energy_per_depth": "J/m", "applied_charge_per_depth": "C/m",
         "reaction_charge_per_depth": "C/m", "residual_charge_per_depth": "C/m", "charge_per_depth": "C/m",
         "free_charge_per_depth": "C/m"})
+
+
+@dataclass(frozen=True)
+class AxisymmetricElectrostaticsResult(ResultSurface):
+    """An axisymmetric electrostatic result on an (r, z) mesh: nodal volts, element V/m and
+    C/m^2; charges in C and energy in J over the full revolution.
+
+    The fields are those of ``ElectrostaticsResult`` without ``_per_depth``:
+    electric_potential (N,) V; electric_field (M,2) and electric_flux_density (M,2),
+    the (r, z) components; relative_permittivity (M,); stored_energy, V^T K V / 2 in J
+    with the 2 pi r measure in K; applied_charge, reaction_charge and residual_charge
+    (N,) in C; conductor_node_ids; charge, {name: C}; free_charge in C. Asking for a
+    ``_per_depth`` name raises AttributeError that says why. ``.units`` maps every
+    quantity field to its SI unit.
+    """
+    mesh: Mesh
+    electric_potential: np.ndarray
+    electric_field: np.ndarray
+    electric_flux_density: np.ndarray
+    relative_permittivity: np.ndarray
+    stored_energy: float
+    applied_charge: np.ndarray
+    reaction_charge: np.ndarray
+    residual_charge: np.ndarray
+    conductor_node_ids: dict
+    charge: dict
+    free_charge: float
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "charges and energies"
+    UNITS = MappingProxyType({
+        "electric_potential": "V", "electric_field": "V/m", "electric_flux_density": "C/m^2",
+        "relative_permittivity": "1", "stored_energy": "J", "applied_charge": "C", "reaction_charge": "C",
+        "residual_charge": "C", "charge": "C", "free_charge": "C"})
+
+
+def _result_class(coordinate_system):
+    """The result class of a solve in ``coordinate_system`` (validated by ScalarMeasure)."""
+    return AxisymmetricElectrostaticsResult if coordinate_system == "axisymmetric" else ElectrostaticsResult
 
 
 class _Raw(NamedTuple):
@@ -219,10 +264,17 @@ def _relative_permittivity(mesh, value):
     return np.broadcast_to(np.asarray(scalar), (count,))
 
 
-def _stiffness(mesh, eps_r, xp):
-    """``int eps0 eps_r grad phi_j . grad phi_i`` as a CooMatrix in ``xp``, and its NumPy CSR."""
+def _stiffness(mesh, eps_r, xp, measure=None):
+    """``int eps0 eps_r grad phi_j . grad phi_i`` as a CooMatrix in ``xp``, and its NumPy CSR.
+
+    With an axisymmetric ``measure`` the integrand carries 2 pi r; the P1 gradients are
+    constant, so the centroid value of the linear r makes it exact. The Cartesian
+    coefficient is exactly the one computed before the axisymmetric form."""
     cells = np.asarray(mesh.triangles)
-    stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, lift(xp, eps_r) * epsilon_0),
+    coefficient = lift(xp, eps_r) * epsilon_0
+    if measure is not None and measure.axisymmetric:
+        coefficient = coefficient * xp.asarray(measure.cell_factor())
+    stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, coefficient),
                              (len(mesh.nodes), len(mesh.nodes)))
     numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
                         stiffness.shape).to_scipy()
@@ -300,8 +352,12 @@ def _gauges(reference_potential, n):
     return out
 
 
-def _charge_load(mesh, charge_density):
-    """Consistent P1 load ``int rho phi_i`` (C/m), centroid rule, NumPy or live."""
+def _charge_load(mesh, charge_density, measure=None):
+    """Consistent P1 load ``int rho phi_i`` (C/m), centroid rule, NumPy or live.
+
+    With an axisymmetric ``measure`` it is ``int rho phi_i 2 pi r`` (C), exact for rho
+    constant on each triangle: ``2 pi rho A (r_1 + r_2 + r_3 + r_i) / 12``; a callback
+    then receives (r, z) at the centroids."""
     count = len(mesh.triangles)
     if callable(charge_density):
         centroid = mesh.nodes[mesh.triangles].mean(axis=1)
@@ -312,7 +368,25 @@ def _charge_load(mesh, charge_density):
         rho = region_property(mesh, charge_density, "free_charge_density", live=True)
     rho = element_values(mesh, rho)
     cells = np.asarray(mesh.triangles)
+    if measure is not None and measure.axisymmetric:
+        radius = mesh.nodes[cells, 0]
+        weights = 2*np.pi*mesh.areas()[:, None]*(radius.sum(axis=1)[:, None]+radius)/12.0
+        xp = live_namespace(rho)
+        local = lift(xp, rho)[:, None]*xp.asarray(weights)
+        return forms.vector(cells, local, len(mesh.nodes))
     return forms.vector(cells, kernels.p1_load(mesh, rho), len(mesh.nodes), order="columns")
+
+
+def _check_axis_conductors(nodes, sets):
+    """Reject a conductor (or the ground) whose nodes all lie on the symmetry axis r = 0.
+
+    A line on the axis has no surface in the revolution: its capacitance vanishes as
+    the mesh is refined, so a discrete charge on it would be a mesh artifact."""
+    for name, (ids, _) in sets.items():
+        if np.all(nodes[ids, 0] == 0):
+            label = "ground" if name == "ground" else f"conductor {name!r}"
+            raise ValueError(f"{label} lies only on the symmetry axis r = 0, which has no surface in the "
+                             "revolution; give it nodes with r > 0")
 
 
 # -- solve ----------------------------------------------------------------------
@@ -333,7 +407,7 @@ def _refuse_text(relative_permittivity, conductors, free_charge_density=None, re
 
 
 def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None,
-                         reference_electric_potential=None):
+                         reference_electric_potential=None, coordinate_system="cartesian"):
     """Solve ``-div(eps0 eps_r grad V) = rho`` on a conforming 2D P1 mesh in metres, in SI.
 
     relative_permittivity: eps_r: a scalar, an exact region-name table or a
@@ -352,9 +426,15 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
         component without a conductor; such a component must carry zero net
         free charge to 1e-12 relative to ``sum(abs(load))``.
     Exterior boundary not on a conductor is insulated (zero normal D).
+    coordinate_system="axisymmetric" interprets the coordinates as (r, z), r >= 0,
+    and integrates the full revolution with the 2 pi r measure; the symmetry axis
+    r = 0 needs no condition (its regularity is natural) and a conductor or ground
+    whose nodes all lie on the axis is rejected. A free_charge_density callback
+    then receives (r, z).
 
     Returns an ElectrostaticsResult (planar: charges and energy per metre of
-    depth). A str for a quantity raises TypeError (SI numbers only). The solve runs
+    depth) or, axisymmetric, an AxisymmetricElectrostaticsResult (charges in C,
+    energy in J). A str for a quantity raises TypeError (SI numbers only). The solve runs
     in exp(+i omega t); a complex permittivity is converted once on entry and every
     complex output once on exit (galerkin._conventions), so the result is in
     exp(-i omega t).
@@ -362,15 +442,16 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     _refuse_text(relative_permittivity, conductors, free_charge_density, reference_electric_potential)
     raw = _solve(mesh, permittivity=_kernel_permittivity(relative_permittivity), conductors=conductors,
                  ground=ground, charge_density=0.0 if free_charge_density is None else free_charge_density,
-                 reference_potential=reference_electric_potential)
-    return ElectrostaticsResult(
+                 reference_potential=reference_electric_potential, coordinate_system=coordinate_system)
+    return _result_class(coordinate_system)(
         raw.mesh, *(_frozen(to_public(v)) for v in (raw.potential, raw.electric_field, raw.flux_density,
                                                     raw.permittivity)),
         to_public(raw.energy), *(_frozen(to_public(v)) for v in (raw.load, raw.reaction, raw.residual)),
         raw.conductor_nodes, {name: to_public(q) for name, q in raw.charge.items()}, to_public(raw.total))
 
 
-def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None):
+def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None,
+           coordinate_system="cartesian"):
     """The electrostatic solve in the kernel convention, exp(+i omega t): the body of
     solve_electrostatics before the galerkin step.
 
@@ -387,10 +468,13 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     """
     p, t, area, boundary, count, labels = triangle_geometry(mesh)
     n = len(p)
+    measure = ScalarMeasure(mesh, coordinate_system)
     eps_r = _relative_permittivity(mesh, permittivity)
     sets = _conductors(conductors, ground, n)
+    if measure.axisymmetric:
+        _check_axis_conductors(p, sets)
     gauges = _gauges(reference_potential, n)
-    load = _charge_load(mesh, charge_density)
+    load = _charge_load(mesh, charge_density, measure)
     prescribed = {int(node): volts for nodes, volts in sets.values() for node in nodes}
     for node in gauges:
         if node in prescribed:
@@ -426,12 +510,12 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     numpy_shared = shared is not None and backend_of(xp) is Backend.NUMPY
     if numpy_shared:
         if "stiffness" not in shared:
-            shared["stiffness"] = _stiffness(mesh, eps_r, xp)
+            shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure)
         # On NumPy K_numbers is stiffness.to_scipy(), the matrix that
         # core_solve.solve_dirichlet and stiffness.matvec would build anew.
         stiffness, K_numbers = shared["stiffness"]
     else:
-        stiffness, K_numbers = _stiffness(mesh, eps_r, xp)
+        stiffness, K_numbers = _stiffness(mesh, eps_r, xp, measure)
     bc = {(node,): value-offsets[labels[node]]
           for node, value in (prescribed | gauges).items()}
     try:
@@ -476,9 +560,10 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
 
 # -- capacitance ----------------------------------------------------------------
 
-def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground):
+def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian"):
     """Maxwell capacitance matrix per metre of depth (F/m, capacitance_per_depth) of the
-    named conductors against ``ground``.
+    named conductors against ``ground``; with coordinate_system="axisymmetric" the
+    capacitance (F) over the full revolution of an (r, z) mesh, as solve_electrostatics.
 
     relative_permittivity: as for solve_electrostatics. conductors: ``{name: node
     ids}`` in matrix order; ground: node ids at 0 V (required, nonempty). Column j
@@ -509,10 +594,11 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground):
     for excited in names:
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, permittivity=permittivity, conductors=spec, ground=ground, charge_density=0.0,
-                              reference_potential=None, shared=shared))
+                              reference_potential=None, shared=shared, coordinate_system=coordinate_system))
     eps_r = _relative_permittivity(mesh, permittivity)
     xp = live_namespace(eps_r)
-    stiffness, K_numbers = _stiffness(mesh, eps_r, xp)  # The energy route's own assembly.
+    # The energy route's own assembly.
+    stiffness, K_numbers = _stiffness(mesh, eps_r, xp, ScalarMeasure(mesh, coordinate_system))
     potentials = xp.stack([lift(xp, r.potential) for r in results], axis=1)
     if backend_of(xp) is Backend.NUMPY:
         products = K_numbers@potentials
