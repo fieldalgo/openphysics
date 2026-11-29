@@ -634,10 +634,11 @@ function opticalHold(){
 }
 // The dock heading says what the last optical run computed, with the same run as the footer;
 // while Run is held it repeats the footer's words, so the two never disagree. The multiphysics
-// model sets its own heading, and the other models keep the default words.
+// model sets its own heading, the 3D model's view gives its own, and the other models keep the default words.
 function refreshSequenceHeading(){
  if(multiView.active())return;const heading=document.querySelector('.dock-title>span');if(!heading)return;
- const text=applicationChosen()&&isOptical()?opticalHold()||opticalSequenceHeading(opticalFreshness(current(),runs,viewedRun(),state.modeCount,state.groupIndex,pmlNow(),closedTargetNow())):opticalSequenceHeading({state:'none'});
+ // Q1: the 3D model says what its last run computed, as the multiphysics model does
+ const text=m3View.active()?m3View.sequenceHeading():applicationChosen()&&isOptical()?opticalHold()||opticalSequenceHeading(opticalFreshness(current(),runs,viewedRun(),state.modeCount,state.groupIndex,pmlNow(),closedTargetNow())):opticalSequenceHeading({state:'none'});
  if(heading.textContent!==text)heading.textContent=text;
 }
 function refreshInputIssues(){

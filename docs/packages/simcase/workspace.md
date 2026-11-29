@@ -553,7 +553,10 @@ When the document equals a kept run's (key order aside, for the same result form
 next edit, the same place says *Run 1 is up to date with these inputs.* instead. Done, Messages says *Run 1
 complete: maximum 1127.33 K in Si (top). Its results belong to that run; editing the model does not
 change them.*, with the place in the values table's words: a maximum at a node two regions share reads
-*… K at the SiO2 / Si (top) interface.*
+*… K at the SiO2 / Si (top) interface.* The dock's Study sequence heading says the state of the model and its last
+run, in the multiphysics model's words: *Nothing is computed until you press Run* only before any run, *Run 1 ·
+solved from the current model* while a kept run holds the document, and otherwise *Run 2 · the model changed
+since; press Run to update* (the latest run).
 
 **Results.** **Study 1 · Steady** and **Results** follow Mesh 1 in the tree, and each kept run is a
 row **Run N · Temperature (surfaces)** (up to 10; the oldest goes first). A run's page has its values
