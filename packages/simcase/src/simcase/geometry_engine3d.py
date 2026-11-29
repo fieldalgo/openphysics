@@ -1327,12 +1327,11 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
     _check_small_pieces(cx, comp)
     ho = _handoff(cx, comp, opts)
     from physmat.units import Diagnostic
-    from .mesh3d_estimate import mesh_seconds
+    from .mesh3d_estimate import mesh_seconds_text
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
                       f"about {ho.estimate:.0f} tetrahedra from the element sizes "
                       f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); meshing takes "
-                      f"up to about {math.ceil(mesh_seconds(ho.estimate))} s (an upper estimate: 2 s plus 0.26 ms per estimated "
-                      'tetrahedron; docs/packages/simcase/geometry_engine3d.md, "Meshing time")')
+                      + mesh_seconds_text(ho.estimate))
     if ho.estimate > opts["element_count_limit"]:
         raise GeometryError(f"component {comp.name!r}: about {ho.estimate:.0f} tetrahedra from the element sizes "
                             "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "

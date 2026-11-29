@@ -15,11 +15,13 @@ leaves to the ``meshine.extrude`` route, is counted on that route instead (``_ex
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from . import geometry_engine3d as _engine
 
-__all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TETRAHEDRON", "mesh_seconds"]
+__all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TETRAHEDRON", "mesh_seconds",
+           "mesh_seconds_text"]
 
 #: The meshing time bound of the meshloom and builder routes, an upper estimate: START_SECONDS (the
 #: mesh job's start and its result read) plus SECONDS_PER_TETRAHEDRON per estimated tetrahedron.
@@ -34,6 +36,14 @@ EXTRUDE_SECONDS_PER_TETRAHEDRON = 6e-4
 def mesh_seconds(tetrahedra: float) -> float:
     """The time bound (s) of a meshloom or builder mesh of ``tetrahedra`` estimated tetrahedra."""
     return START_SECONDS + SECONDS_PER_TETRAHEDRON * tetrahedra
+
+
+def mesh_seconds_text(tetrahedra: float) -> str:
+    """The end of the engine's and the builder route's ``I-MESH-ESTIMATE``: the bound, rounded up, and
+    the two constants it is made of (one definition for both routes)."""
+    return (f"up to about {math.ceil(mesh_seconds(tetrahedra))} s (an upper estimate: {START_SECONDS:g} s plus "
+            f"{SECONDS_PER_TETRAHEDRON * 1e3:g} ms per estimated tetrahedron; docs/packages/simcase/geometry_engine3d.md, "
+            '"Meshing time")')
 
 
 @dataclass(frozen=True)

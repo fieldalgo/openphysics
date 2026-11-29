@@ -124,15 +124,17 @@ component, and an omitted name with no or several `3d` components are refused by
 ### Meshing time
 
 The meshing time the engine and Studio state for the meshloom and builder routes is an upper
-estimate: 2 s plus 0.26 ms per estimated tetrahedron (`mesh3d_estimate.mesh_seconds`,
+estimate of the mesh step only, not of a whole run (a run also solves): 2 s plus 0.26 ms per estimated
+tetrahedron (`mesh3d_estimate.mesh_seconds`,
 `START_SECONDS` and `SECONDS_PER_TETRAHEDRON`). The 2 s covers starting the mesh job and reading its
-result. It was measured on one machine class (a cloud container with an Intel Xeon at 2.30 GHz, 4
-vCPU, one thread per core), not guaranteed: a slower or a loaded machine can take longer. On the
+result. It is an estimate, not a guarantee, measured on one machine class (a cloud container with an
+Intel Xeon at 2.30 GHz, 4 vCPU, one thread per core): a slower or a loaded machine can take longer. On the
 recorded study (`studies/mesh3d_time_bound_study.py`, its results in
 `studies/mesh3d_time_bound_results.json`: Studio cards 1 and 2 from about 8,000 to 580,000
 estimated tetrahedra and the G-3 and G-4 documents above, each through Studio's own mesh job, three
-repeats) the bound was at least the slowest repeat in every case and 1.34–2.66 times it (median
-2.34); the targets of at most 3 and a median of at most 2.5 were chosen from that data after
+repeats; main ddaf0df9, 2026-11-29) the bound was at least the slowest repeat in every case and
+1.34–2.66 times it (median 2.34). The tightest case, at 1.34, was G-3 with SiO2 and via at 3.4 µm (36.9
+s against 27.5 s), so the bound is not a promise; the targets of at most 3 and a median of at most 2.5 were chosen from that data after
 measuring. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times the measured time. Studio
 rounds the bound up in its words (*up to about 18 s*). The extrude route keeps its rough 0.4–0.6 ms
 per tetrahedron (not measured).
