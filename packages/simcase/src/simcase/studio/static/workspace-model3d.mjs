@@ -903,15 +903,31 @@ export const SURFACE_END='(surface)';
  * [] until the check has answered, or without a layers feature.
  */
 export function layerMiddles(doc,check){
- const comp=component(doc);if(!comp||!Array.isArray(check?.features))return [];
+ const comp=component(doc),d=check?.domain;if(!comp||!Array.isArray(check?.features)||!Number.isFinite(d?.zmin)||!Number.isFinite(d?.zmax))return [];
  const u=shownUnit(comp.length_unit),out=[];
  comp.features.forEach((f,i)=>{
   const ranges=check.features[i]?.layers;
   if(f.type!=='layers'||!Array.isArray(ranges)||ranges.length!==f.layers.length)return;
-  f.layers.forEach((l,j)=>{const [z0,z1]=ranges[j],middle=(z0+z1)/2;
+  // P10: the part of each layer the model holds, its range clipped to the check's domain; none, not offered
+  f.layers.forEach((l,j)=>{const z0=Math.max(ranges[j][0],d.zmin),z1=Math.min(ranges[j][1],d.zmax);if(!(z1>z0))return;
+   const middle=(z0+z1)/2;
    out.push({feature:f.name,layer:l.name,z0,z1,middle,value:String(middle),label:`${l.name} (${f.name}) · ${num(z0)}–${num(z1)} ${u}`});});
  });
  return out;
+}
+/** P10: the select of the layers' middles beside the Section box. state: 'checking' (no answer yet), 'refused'
+ * (the geometry is refused) or 'checked'; without rows its one disabled option says which. */
+export function layerSelectHtml(rows,state){
+ const first=rows.length?'Middle of a layer…':state==='refused'?'No layers to offer: the geometry is refused (see Messages)':state==='checked'?'No layer lies inside the domain':'Checking…';
+ return `<select id="m3-section-layer" aria-label="middle of a layer"${rows.length?'':' disabled'}><option value="">${escHtml(first)}</option>`+
+  rows.map(r=>`<option value="${escHtml(r.value)}">${escHtml(r.label)}</option>`).join('')+`</select>`;
+}
+/** P10: the section after the server's /section answer (an outline, {ok:false, refused} or a thrown error): a
+ * refused section is not applied, so the drawn one stays (the box shows it) and Messages carries the words. */
+export function sectionAnswer(before,asked,answer){
+ if(answer instanceof Error)return {section:before,notice:answer.message};
+ if(!answer||answer.ok===false)return {section:before,notice:answer?.refused??'The section could not be drawn.'};
+ return {section:{...asked,outline:answer},notice:null};
 }
 export const hasLayers=doc=>!!component(doc)?.features?.some(f=>f.type==='layers');
 /** Q5: the accessible names of the two Cut (CSV) links: the run page's names the run and the cut, the

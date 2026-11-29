@@ -490,8 +490,11 @@ removes heat shows a negative rate).*, galerkin의 반력 열률은 열을 넣�
 영역을 밝힘), 파일에서 연 실행은 다시 계산할 때까지 *in SiO2*로 읽힙니다. **Result** 보기는 실행의 면 온도를 채도 높은 한 지도로, 최소는 파랑,
 청록, 초록, 호박색, 주황을 거쳐 최대는 빨강으로, *Surface temperature*라는 제목의 색 막대와 함께 보입니다(그 범위는 면의 것이라 표의 모델 전체 범위보다 좁을 수
 있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 이처럼 모델 전체 Tmax가 들어 있는 영역을 말합니다. 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임. **Apply** 옆의 **Middle of a layer…**는
-layers 형상의 층마다 계산된 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고, 하나를 고르면 가운데 (z0 + z1) / 2를 그 배정밀도 값 그대로
-z = 502.5로 두고 적용합니다. 위치는 보기 상태이며 저장되지 않음)은 형상 보기를 자르고,
+layers 형상의 층마다 검사가 계산한 영역 안에 드는 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고(영역의 zmax가 550 µm이면 *top (stack) · 510–550 µm*,
+영역 밖의 층은 보이지 않음), 하나를 고르면 가운데 (z0 + z1) / 2를 그 배정밀도 값 그대로
+z = 502.5로 두고 적용합니다. 형상이 거부된 동안 목록은 *No layers to offer: the geometry is refused (see Messages)*로, 영역 안에 드는 층이 없으면
+*No layer lies inside the domain*으로 읽힙니다. 서버가 거부한 단면은 그리지 않습니다: 보기와 상자는 그 전에 그린 단면을 그대로 두고, Messages가 서버의 말을
+보입니다(*section z = 560 um is outside the domain of 'stack3d' (0 to 550 um)*). 위치는 보기 상태이며 저장되지 않음)은 형상 보기를 자르고,
 결과에서는 실행 장의 정확한 단면을 그립니다(*Cut z = 505 µm: 833.653–939.105 K.*). 단면은 같은 지도로 그 자신의 범위에 걸쳐 칠하고(가운데가
 밝은 지도는 흔히 범위 가운데에 몰리는 단면 온도에서 흰색처럼 보임), 면의 범례 아래에
 제 범례(*Cut z = 505 µm*, 최소와 최대)와 그 아래 한 줄 *Colours use this cut's range, 342.405–350.836 K (8.43 K).*를
