@@ -358,7 +358,7 @@ stack.oxide thickness, via xmin, via xmax.*).
 
 **편집마다 검사합니다.** 문서 전체가 `POST /api/model3d/check`로 갑니다([3D 보기](studio_3d.md#보내는-것과-응답)).
 거부는 Messages에 엔진의 말 그대로 보이고, 그 코드와 경로는 **Details** 아래에 있습니다(예: *sphere 'ball' is not taken
-yet in a 3d component; boxes and slab layers are* · `geometry.components.c.features[2]`의 `E-3D-COMBINATION`). Studio는
+yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrudes are, …* · `geometry.components.c.features[2]`의 `E-3D-COMBINATION`). Studio는
 거기에 제 말을 더하지 않습니다. 트리는 거부가 가리키는 (나중) 특징을 표시하고, 보기는 만들 수 있었던 마지막 형상을 흐리게
 *Last shape that could be formed*라는 이름과 함께 유지하며, Mesh는 *Fix 1 problem in Messages to mesh*라고 말합니다.
 
