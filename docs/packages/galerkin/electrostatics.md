@@ -49,7 +49,8 @@ from galerkin import solve_electrostatics, capacitance_matrix, ElementPermittivi
 This page is the planar contract (`coordinate_system="cartesian"`, the default).
 `coordinate_system="axisymmetric"` solves on an (r, z) mesh over the full
 revolution, with charges in C, energy in J and capacitance in F; see
-[axisymmetric electrostatics](electrostatics_axisymmetric.md).
+[axisymmetric electrostatics](electrostatics_axisymmetric.md). `element_order=2`
+(both functions) uses quadratic elements; see [P2 electrostatics](electrostatics_p2.md).
 
 Quantities are keyword-only SI registry names; a `str` given for one raises
 `TypeError` (SI numbers only).

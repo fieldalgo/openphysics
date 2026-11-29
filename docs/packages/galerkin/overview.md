@@ -22,6 +22,7 @@ references and fixed thresholds.
 | 2D electrostatics with conductors as node sets, free charge and insulated exterior; Maxwell capacitance matrix checked by the energy and charge routes, real or lossy complex permittivity | `solve_electrostatics`, `capacitance_matrix` | [Contract and gates](electrostatics.md) | — |
 | Axisymmetric electrostatics on (r, z) meshes: charges in C, energy in J and the capacitance matrix in F over the full revolution; no condition on the axis | `solve_electrostatics(..., coordinate_system="axisymmetric")` → `AxisymmetricElectrostaticsResult`, `capacitance_matrix(..., coordinate_system="axisymmetric")` | [Contract and validation](electrostatics_axisymmetric.md) | — |
 | Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann map on a sphere or hemisphere (insulated or grounded plane), `V -> 0` at infinity | `solve_electrostatics(..., open_boundary=tag)`, `capacitance_matrix(..., open_boundary=tag)` | [Contract and validation](electrostatics_open_boundary.md) | — |
+| Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | Mode power (Faraday-route Poynting integral), field overlaps, normalisation, coupling efficiency, confinement factor and effective area of vector and scalar modes | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area` (SI, exp(−iωt)); the kernels of `galerkin.mode_overlap` in `galerkin.kernels` (`vector_power`, `normalize_vector`, scalar twins) | [Contract and validation](mode_overlap.md) | — |
 | 3D vacuum rectangular PEC cavity eigenmodes, SI frequencies and raw edge fields | `solve_cavity_box` | [Cavity API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -240,3 +241,5 @@ project.
 [Axisymmetric electrostatics: (r, z) meshes, the axis, capacitance in F and its validation](electrostatics_axisymmetric.md).
 
 [Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann boundary](electrostatics_open_boundary.md).
+
+[Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
