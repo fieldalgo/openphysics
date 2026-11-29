@@ -44,6 +44,10 @@ OpenPhysics는 개발 중입니다. 보안 수정은 `main`에서 진행하며 �
   상태와 코드를 그대로 두고 고정 메시지 "Studio failed unexpectedly; the details are in
   the server log"로 응답합니다. 예외의 종류, 문구, traceback은 서버 로그(logger
   `simcase.studio`)에만 남습니다.
+  어느 경로에서든 경로가 처리하지 못한 예외는 같은 메시지, 코드 `unexpected`,
+  `Cache-Control: no-store`, 아래의 헤더와 함께 500을 받습니다. 로그 기록은 메서드,
+  경로의 경로 패턴, 예외의 종류(문구는 아님)를 담은 한 줄과 traceback의 가장 안쪽
+  20개 프레임입니다.
 - **페이지.** 서버 경로의 응답과 거부 응답 모두에 Content-Security-Policy를 붙입니다. 스크립트는 서버 자신과
   고전 편집기의 해시된 인라인 스크립트 하나만 허용하고, 플러그인과 프레임 삽입은
   막으며(`frame-ancestors 'none'`, `X-Frame-Options: DENY`), 네트워크 요청은 같은

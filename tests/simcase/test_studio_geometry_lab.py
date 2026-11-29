@@ -322,6 +322,7 @@ def test_only_engine_refusals_reach_the_page_never_a_traceback(monkeypatch):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from simcase.studio import app, geometry_api
+    from simcase.studio.bodies import UNEXPECTED
     quiet = TestClient(app, raise_server_exceptions=False)
     # a units string was a reader bug (AttributeError) until 2026-11-09; since C11a such a document
     # (no format key) is refused by name, and a length_unit that is not a unit symbol is a refusal
@@ -339,7 +340,7 @@ def test_only_engine_refusals_reach_the_page_never_a_traceback(monkeypatch):
     monkeypatch.setattr(geometry_api, "evaluate_view", bug)
     response = quiet.post("/api/geometry-lab/evaluate", json={"doc": {"units": {"length": "um"}}})
     assert response.status_code == 500
-    assert response.text == "Internal Server Error"
+    assert response.json() == {"detail": UNEXPECTED, "code": "unexpected"}
     assert "Traceback" not in response.text and "AttributeError" not in response.text and ".py" not in response.text
     source = (Path(simcase.__file__).parent / "studio" / "geometry_api.py").read_text(encoding="utf-8")
     # the two specific refusals: the engine's, and the reader's for unreadable request bytes (units batch C10)
