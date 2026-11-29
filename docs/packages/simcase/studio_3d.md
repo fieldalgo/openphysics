@@ -253,6 +253,10 @@ UI slice.
   run's answers ask for a recompute: *Recompute this run to show t = 0.5 ms.*
 - **Kept frames** are float32 of the solve's float64 nodal temperature at their index, exactly, so
   within 2⁻²⁴ of each value; the record's `frames` are strictly increasing.
+- **Session.** A model whose document or a run is time-dependent is saved as model3d session
+  version 2 ([F2](workspace.md)). Otherwise it is saved as version 1, byte for byte as before.
+  Studio before T1 refuses version 2 in its own words (*newer than this Studio reads*). The
+  project envelope (F1) is unchanged.
 
 ## Cylinders and spheres
 
@@ -467,6 +471,8 @@ Pre-registered (fixed before measuring; never loosened):
 | TH7 | Cancel 3 s into a solve measured at 211 s (the TH3 bar at h = 2.1 mm, 105,633 nodes, 150 times), on a real server process | the solve child has exited 2 s after Cancel; nothing kept; RSS within 50 MB | all hold (RSS +7.0 MB, no file left) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI job `studio-mesh3d-w8` |
 | TH8 | the refusals in Studio's words: initial ≠ fixed, a window end that is not a study time, a missing heat capacity, times that do not increase, and the size of a kept mesh (200 times × 105,633 nodes) | words as written; no process started | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX1 | Mesh, then a steady and a transient run of one geometry | mesh child processes after the first: 0 | 0 (solve children: steady 0, transient 1) | `tests/simcase/test_studio_heat3d_transient.py` |
+| PX3 | the steady record of both cards and the version 1 session of the run fixture, against main 1749b6ed | bytes identical; a steady-only model is written as version 1 | identical (records 2/2, sessions 3/3) | `tests/simcase/studio_model3d_session_v2.cjs` (the comparison once, in the pull request) |
+| PX4 | version 2 sessions with each new record: Save and Open; a Studio before T1 opening one | digests equal; refused in its own words, tab unchanged | equal; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, unchanged | same, and the browser script |
 | TH11 | `record?frames=1,3` of card 1: each kept surface value against the solve's float64 nodal temperature at its index | float32 of it exactly, so within 2⁻²⁴ relative; `frames` strictly increasing | equal; worst 5.716e-08 (2⁻²⁴ = 5.960e-08); frames 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | a `thermal.transient3d` document posted to the 2D thermal routes (validate and run, steady and transient) | refused there (`unsupported_physics`); no job starts | 4 / 4 | same |
 | TH13 | the size refusal, the 200-times guard and the heat-capacity and initial-temperature ranges with their constants changed | the numbers follow the guards' constants | as stated | same |
