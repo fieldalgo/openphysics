@@ -25,6 +25,11 @@
 //      delete the via, open Fixed temperature (z1): (1) the Mesh view of the earlier geometry marks nothing (data-highlight "",
 //      0 pick-colour pixels); (2) the Result view of Run 1 marks nothing; (3) after Mesh again, the current mesh marks z1
 //      (data-highlight = the node's faces, more than 0 pick-colour pixels from the top view): 3/3.
+//  F2  any selector the server takes, on the review's documents: card 1 with around {of via}, cu {region}, mixed {any [z0,
+//      {of via}]}, feat (a feature id), f2 {feature}, prov {provenance} and a chain a → b → c → d → z1: each tree note and page
+//      count equals the server's entries (a region selection reads "region" and lights nothing), each page's lit faces are the
+//      entries, and "[object Object]" appears 0 times; and with a 2D component first, Add picked face on lid writes into the 3D
+//      component: 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -279,6 +284,44 @@ try {
     const current = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), z1};
     const rows = [mesh.lit === '' && mesh.red === 0, result.lit === '' && result.red === 0, !!current.lit && current.lit === z1 && current.red > 0];
     record('F4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, mesh, result, current, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F2')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const doc = structuredClone(CARD), sel = doc.geometry.components.stack3d.selections = {around: {boundary: {of: 'via'}}, cu: {region: {material: 'Cu'}},
+      mixed: {boundary: {any: ['z0', {of: 'via'}]}}, feat: {boundary: 'via'}, f2: {boundary: {feature: 'via'}}, prov: {boundary: {provenance: 'stack.top.top'}},
+      a: {boundary: 'b'}, b: {boundary: 'c'}, c: {boundary: 'd'}, d: {boundary: 'z1'}};
+    await openFile(page, 'selections.json', session(doc)); await checked(page);
+    const server = Object.fromEntries((await serverCheck(page, doc)).selections.map(s => [s.name, s]));
+    const rows = [];let objects = 0;
+    for (const name of Object.keys(sel)) {
+      const rowNote = await note(page, `selection:${name}`);
+      await page.click(`#tree [data-m3-node="selection:${name}"]`); await page.waitForTimeout(250);
+      const got = await page.evaluate(() => ({faces: document.getElementById('m3-sel-faces')?.textContent ?? '', lit: document.getElementById('m3-canvas')?.dataset.highlight ?? null,
+        text: document.getElementById('inspector')?.textContent ?? ''}));
+      objects += got.text.split('[object Object]').length - 1;
+      const s = server[name], region = s.kind === 'region', n = s.entries.length;
+      const want = region ? 'region' : `${n} face${n === 1 ? '' : 's'}`;
+      rows.push({name, note: rowNote, faces: got.faces, lit: got.lit, entries: s.entries,
+        counts: (rowNote || '').endsWith(want) && (region ? /region selection/.test(got.faces) : got.faces.startsWith(want)),
+        lights: region ? got.lit === '' : got.lit === s.entries.join(',')});
+    }
+    const one = rows.every(r => r.counts), two = rows.every(r => r.lights) && objects === 0;
+    // a 2D component first: the 3D component is the one written
+    const twoDoc = structuredClone(CARD);
+    twoDoc.geometry.components = {fp: {dimension: '2d', length_unit: 'um', depth: null, domain: {xmin: 0, xmax: 1, ymin: 0, ymax: 1}, background: {material: 'Si'}, features: []}, ...twoDoc.geometry.components};
+    twoDoc.geometry.components.stack3d.selections = {lid: {boundary: 'stack.top.top'}};
+    await openFile(page, 'two-components.json', session(twoDoc)); await checked(page);
+    const lidNote = await note(page, 'selection:lid');
+    await page.click('#tree [data-m3-node="selection:lid"]'); await page.waitForSelector('#m3-sel-add');
+    await page.click('#m3-faces li[data-face="6"]'); await page.click('#m3-sel-add');
+    const added = await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to lid.'), null, {timeout: 30000}).then(() => true, () => false);
+    await checked(page).catch(() => {});
+    const after = await docNow(page);
+    const three = added && /1 face$/.test(lidNote || '') && JSON.stringify(after.geometry.components.stack3d.selections.lid) === JSON.stringify({boundary: {any: ['stack.top.top', 'stack.sub.domain.x0']}}) && !after.geometry.components.fp.selections;
+    record('F2', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, rows, objects, lidNote, added, lid: after.geometry.components.stack3d.selections.lid, fp: after.geometry.components.fp.selections ?? null, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
