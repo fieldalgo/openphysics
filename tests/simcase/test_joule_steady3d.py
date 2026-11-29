@@ -42,8 +42,10 @@ if not meshloom.kernel_available():
 from simcase import (Document, DocumentError, build_joule3d_mesh, mesh3d_from_arrays, mesh3d_to_arrays,  # noqa: E402
                      run, solve_joule3d)
 
-CARD2 = (Path(__file__).resolve().parents[2] / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
-         / "model3d-via-slab-3d.json")
+import simcase  # noqa: E402
+
+#: the installed package's copy, so the installed-wheel suite (tests copied without the source tree) reads it
+CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"
 CARD2_PHYSICS = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
                  "prescribed_temperature": {"z0": "300 K"},
                  "convection": {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}}
