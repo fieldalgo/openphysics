@@ -8,8 +8,14 @@ Pre-registered checks (fixed before implementation; never loosened):
   cancelled runs never push one out: 10 done runs with 3 failed runs among them answer probe,
   surface and ``export/surface.csv`` with 200 for all 10; an 11th done run drops run 1 (404) and
   keeps runs 2 to 11.
+- Z2: at most one mesh child per server and one run at a time; a run whose mesh is kept solves
+  without a child, so it runs beside a mesh job: while a mesh job runs, a run of a kept-mesh
+  document answers 200, reused, and finishes with no new child process, and a run that needs a mesh
+  answers 429 in the mesh job's words.
 """
+import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -20,8 +26,9 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from simcase.studio import app, model3d_api  # noqa: E402
+from simcase.studio import app, mesh3d_jobs, model3d_api  # noqa: E402
 
+STATIC = Path(model3d_api.__file__).parent / "static"
 WAIT = 300.0
 
 
@@ -50,6 +57,12 @@ def unanchored():
              {"name": "B", "type": "box", "xmin": 6, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5,
               "material": "upper"}]
     return e1(features=boxes, fixed={"x0": "300 K"})
+
+
+def card(size):
+    doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+    doc["mesh"]["element_size"] = size
+    return doc
 
 
 @pytest.fixture
@@ -100,4 +113,24 @@ def test_z1_ten_done_runs_stay_answerable(client):
     print("Z1 after an 11th:", after)
     assert after[1] == (404, 404, 404)
     assert all(after[i] == (200, 200, 200) for i in range(2, 12)), after
+
+
+def test_z2_a_kept_mesh_run_beside_a_mesh_job(client):
+    kept = e1()
+    run(client, kept)                                       # E1's mesh is now kept
+    slow = client.post("/api/model3d/mesh", json={"doc": card("11 um")}).json()
+    try:
+        assert slow["status"] == "running", slow
+        started = model3d_api.jobs.processes_started
+        reply = client.post("/api/model3d/run", json={"doc": e1("305 K")})
+        assert reply.status_code == 200 and reply.json()["reused"] is True, reply.text
+        status = wait(client, f"/api/model3d/runs/{reply.json()['run']}")
+        assert status["status"] == "done" and model3d_api.jobs.processes_started == started, status
+        assert client.get(f"/api/model3d/jobs/{slow['job']}").json()["status"] == "running"
+        other = card("20 um")
+        other["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
+        needs = client.post("/api/model3d/run", json={"doc": other})
+        assert needs.status_code == 429 and needs.json()["detail"] == mesh3d_jobs.BUSY, needs.text
+    finally:
+        client.post(f"/api/model3d/jobs/{slow['job']}/cancel")
 
