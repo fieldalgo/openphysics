@@ -144,13 +144,12 @@ tolerance`, 종료 상태 1). 이제 이 종류가 이름을 밝혀 거부합니
 - 영역 사이 전도도 비가 1e6 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
   `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
   1e6 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
-- 그 비보다 낮은데 Joule 열이 열 검사에 너무 작을 때, `physics.<n>.prescribed_electric_potential`에서:
-  `The Joule heat (… W) is too small for the heat solve's balance check at temperatures near 300 K; raise the
-  potentials or the conductivity.`
 
-그 밖의 galerkin 오류는 그대로 지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`에 있습니다(구간마다
-하나: 가운데 층 1e-5와 1e-10 S/m, 그리고 모두 1e-6 S/m인 층; 비 1e2와 1e3은 여전히 실행되고 전류가 직렬
-공식과 1e-12 안에서 맞음).
+그 비보다 낮은 열 수지 실패를 포함해 그 밖의 galerkin 오류는 물리 항목을 밝힌 galerkin의 `ValueError`로 그대로
+지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`에 있습니다: 가운데 층 1e-7과 1e-10 S/m에서의 거부; 비
+1e2~1e6은 여전히 실행되고 전류가 직렬 공식과 1e-12 안에서 맞음; 모두 1e-12 S/m인 층(300 K 근처에서 Joule 열
+약 4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에 있음(측정 3.3e-15); 대체한 열 수지 실패가 galerkin의 오류로
+호출자에게 전달됨.
 
 ## 한계
 

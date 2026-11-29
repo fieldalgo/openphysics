@@ -505,7 +505,7 @@ def transient_inputs(doc, mesh, built):
     return solve_mesh, kwargs, by_key, terminals, faces_of, on
 
 
-#: the galerkin balance checks a very poor conductor beside a good one, or a very small Joule heat, fails
+#: the messages of the galerkin balance checks a very poor conductor beside a good one fails
 ELECTRIC_BALANCE = "electric solve failed discrete power balance"
 HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
 #: above about this conductivity ratio between regions the balance checks fail (measured; the
@@ -513,14 +513,12 @@ HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
 RATIO_LIMIT = 1e6
 
 
-def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
-    """The named refusal of a galerkin balance-check failure (``DocumentError``), or None for any other
-    error. ``sigma`` is ``{region: S/m}``; ``joule_power`` (W) and ``temperature`` (K) word the
-    small-heat case."""
+def balance_refusal(doc, mesh, exc, sigma):
+    """The named refusal of a galerkin balance-check failure (``DocumentError``) at a conductivity ratio
+    of ``RATIO_LIMIT`` or more, or None for any other error. ``sigma`` is ``{region: S/m}``."""
     text = str(exc)
     if ELECTRIC_BALANCE not in text and HEAT_BALANCE not in text:
         return None
-    name, p = next(iter(doc.si["physics"].items()))
     table = t3._region_materials(doc, mesh)
     hi = max(sigma, key=lambda r: sigma[r])
     lo = min(sigma, key=lambda r: sigma[r])
@@ -531,21 +529,7 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
             f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
             "pass its balance checks. Give the insulator a larger conductivity or treat it as void.",
             path=f"materials.{table[lo]}.electrical_conductivity", code="E-CONTRACT")
-    if HEAT_BALANCE in text and joule_power is not None:
-        return DocumentError(
-            f"The Joule heat ({joule_power:.3g} W) is too small for the heat solve's balance check at temperatures "
-            f"near {temperature:.4g} K; raise the potentials or the conductivity.",
-            path=f"physics.{name}.prescribed_electric_potential", code="E-CONTRACT")
     return None
-
-
-def _reference_temperature(p):
-    """K: the largest prescribed or ambient temperature of the entry (the level the heat solve works at)."""
-    values = list((p.get("prescribed_temperature") or {}).values())
-    values += [c["ambient_temperature"] for c in (p.get("convection") or {}).values()]
-    if p.get("initial_temperature") is not None:
-        values.append(p["initial_temperature"])
-    return max(values) if values else float("nan")
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -569,8 +553,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw)
     except ValueError as exc:
-        named = balance_refusal(doc, mesh, exc, sigma, electric.joule_power,
-                                _reference_temperature(next(iter(doc.si["physics"].values()))))
+        named = balance_refusal(doc, mesh, exc, sigma)
         if named is not None:
             raise named from exc
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc

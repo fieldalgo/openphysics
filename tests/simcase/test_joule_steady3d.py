@@ -43,6 +43,7 @@ from simcase import (Document, DocumentError, build_joule3d_mesh, mesh3d_from_ar
                      run, solve_joule3d)
 
 import simcase  # noqa: E402
+from simcase.joule3d import HEAT_BALANCE  # noqa: E402
 
 #: the installed package's copy, so the installed-wheel suite (tests copied without the source tree) reads it
 CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"
@@ -398,15 +399,28 @@ def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
                            "the insulator a larger conductivity or treat it as void.")
 
 
-def test_a_joule_heat_too_small_for_the_heat_balance_check_is_named():
-    """A uniform 1e-6 S/m stack: about 2e-8 W of Joule heat against nodes at 300 K fails galerkin's
-    heat balance check (solve_steady_heat_3d shifts temperatures by the reference only with natural
-    boundary data, so with fixed temperatures alone the residual roundoff at T ~ 300 K exceeds the
-    load; thermal.steady3d is refused the same way). When galerkin fixes that, this document may stop
-    failing: then replace it with one that still fails the check, or drop the test if none does."""
-    err = _refused(_ladder("1e-6", uniform=True), at_run=True)
-    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential")
-    words = _words(err)
-    assert words.startswith("The Joule heat (")
-    assert words.endswith(" W) is too small for the heat solve's balance check at temperatures near 300 K; raise "
-                          "the potentials or the conductivity.")
+def test_a_tiny_joule_heat_near_300_k_runs_and_balances():
+    """A uniform 1e-12 S/m stack: about 4e-14 W of Joule heat against nodes at 300 K. Before the galerkin
+    heat-balance fix (#475) a uniform 1e-6 S/m stack already failed the heat balance check; now it runs,
+    and its power balance holds to the JH5 bound (measured 2026-11-29: spread 3.3e-15)."""
+    result = run(Document.from_dict(_ladder("1e-12", uniform=True)), verbose=False)
+    values = _power_balance(result)
+    spread = (max(values) - min(values)) / max(abs(v) for v in values)
+    print(f"uniform 1e-12 S/m: Joule power {values[1]:.3e} W; spread {spread:.3e}")
+    assert 1e-14 < values[1] < 1e-13
+    assert spread <= 1e-9
+
+
+def test_a_heat_balance_failure_surfaces_as_galerkins_error(monkeypatch):
+    """No document is known to fail the heat balance check now; a stub stands in for one. The kind names
+    no refusal for it: galerkin's ValueError reaches the caller, naming the physics entry."""
+    import galerkin.thermal3d
+
+    def failing(*args, **kwargs):
+        raise ValueError(HEAT_BALANCE + ": stub")
+
+    monkeypatch.setattr(galerkin.thermal3d, "solve_steady_heat_3d", failing)
+    with pytest.raises(ValueError) as err:
+        run(Document.from_dict(_ladder("1e-12", uniform=True)), verbose=False)
+    assert not isinstance(err.value, DocumentError)
+    assert str(err.value) == f"physics.joule (joule.steady3d): {HEAT_BALANCE}: stub"

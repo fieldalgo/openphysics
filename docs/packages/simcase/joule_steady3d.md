@@ -154,13 +154,13 @@ failed the normalized heat balance tolerance`, exit status 1); the kind now refu
   `materials.<lowest-conductivity material>.electrical_conductivity`: `The electrical conductivity
   ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
   not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
-- a Joule heat too small for the heat check below that ratio, at
-  `physics.<n>.prescribed_electric_potential`: `The Joule heat (… W) is too small for the heat
-  solve's balance check at temperatures near 300 K; raise the potentials or the conductivity.`
 
-Every other galerkin error passes through unchanged. The checks are in
-`tests/simcase/test_joule_steady3d.py` (one per band: core 1e-5 and 1e-10 S/m, and a uniform
-1e-6 S/m stack; ratios 1e2 and 1e3 still run, the current within 1e-12 of the series formula).
+Every other galerkin error, a heat balance failure below that ratio included, passes through
+unchanged as galerkin's `ValueError` naming the physics entry. The checks are in
+`tests/simcase/test_joule_steady3d.py`: the refusal at core 1e-7 and 1e-10 S/m; ratios 1e2 to
+1e6 still run, the current within 1e-12 of the series formula; a uniform 1e-12 S/m stack (about
+4e-14 W of Joule heat near 300 K) runs with its power balance within the JH5 bound (measured
+3.3e-15); and a stubbed heat balance failure reaches the caller as galerkin's error.
 
 ## Limits
 
