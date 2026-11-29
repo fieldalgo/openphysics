@@ -128,6 +128,26 @@ G1 and G2 fail because the card's meshes resolve the 10 µm oxide with one or tw
 layers. The same-mesh comparison (X1) rules out the solver. X2′ fails because the Si next to the
 via stays at 40 µm.
 
+### 3D Joule heating and transient heat
+
+`tests/simcase/test_crosscheck_skfem_joule_transient3d.py` compares `joule.steady3d` and
+`thermal.transient3d`, run through `simcase.run`, with scikit-fem P1 on the same mesh. Its
+thresholds were fixed before measuring. scikit-fem assembles its own stiffness, consistent mass,
+loads and convection facet terms, and the test runs backward Euler itself. Coefficients come from
+the document by an independent classification, and Dirichlet nodes and facets are found by
+coordinate. These are code-to-code checks of the kind layer, not convergence evidence. The
+analytical checks stay in `test_joule_steady3d.py` and `test_thermal_transient3d.py`.
+
+| Case | Comparison | Gate | Result |
+|---|---|---|---|
+| XJ1 | `joule.steady3d`, card 2 at 0.1 m, σ 100 / 1 S/m, z1 convecting: nodal V; per-tetrahedron σ\|∇V\|²; nodal T; terminal currents; z0 reaction and z1 convective heat rates | 1e-9 | passed (≤ 6.1e-12) |
+| XJ2 | `joule.steady3d`, three layers in series at 0.8 mm: the same quantities without convection | 1e-9 | passed (≤ 2.2e-12) |
+| XT1 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, a pulse in `Si (top)`: the whole T history; stored heat; per-interval generated and z0 reaction rates | 1e-9 | passed (≤ 8.5e-15) |
+| XT2 | `thermal.transient3d`, card 1 insulated, a uniform-rise pulse: the T history; stored heat; per-interval generated rate | 1e-9 | passed (≤ 1.2e-12) |
+
+The history difference relative to the largest rise is reported only: 2.3e-14 (XT1) and
+1.2e-10 (XT2).
+
 ## Element definitions
 
 [symfem](https://github.com/mscroggs/symfem) builds finite elements from their
