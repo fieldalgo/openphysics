@@ -422,12 +422,20 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `display_groups()` | 표시 묶음(읽기 전용) |
 | `normalize(text)` | 문자 대응표, 붙임 형태, 공백 규칙 |
 | `length_to_pm(value, length_unit)`, `pm_to_m(k)` | 형상 격자 |
+| `exact_number(value)` | 십진 리터럴 문자열이나 맨 숫자의 정확한 `Fraction`(물리량 읽기와 같게 읽음). double 범위를 한참 벗어나면 `None` |
 | `generate_tables()` | `quantities.json`에서 만든 `unit_tables.json` 텍스트 |
 | `Diagnostic`, `Fix`, `Suggestion`, `DIAGNOSTIC_CODES` | 진단. `Fix.patch(pointer)`는 JSON Patch 연산 하나 |
 
 `format`과 `names`는 `__all__`에 없으므로 `from physmat.units import *`가 내장 `format`이나
 `physmat.names`를 가리지 않습니다. `units.format(...)`, `units.names()`처럼 모듈 이름을 붙여
 부릅니다. `pm_to_m`은 정수(`int`나 numpy 정수)만 받습니다.
+
+`exact_number(value)`는 물리량 읽기의 리터럴 값을 공개한 것으로, 맨 숫자의 정확한 값이 필요한 다른 모듈의
+읽기가 씁니다(simcase의 버전 1 형상은 맨 숫자와 식의 리터럴을 이것으로 읽습니다). 10의 거듭제곱을 계산 전에
+글에서 읽으므로 너무 큰 리터럴의 `Fraction`이나 `Decimal`을 만들지 않습니다. ±1000을 넘거나, 1100비트를 넘는
+정수거나, 유한하지 않은 float나 `Decimal`이면 `None`을 돌려줍니다. ASCII 십진 리터럴이 아닌 글(`"1e"`, `"0x10"`,
+`" 1 "`, `"1_000"`, `"NaN"`, ASCII가 아닌 숫자, `""`)은 `ValueError`, `bool`이나 다른 형은 `TypeError`를
+일으킵니다. float는 JSON 글처럼 가장 짧은 repr로 읽습니다: `exact_number(0.1) == Fraction(1, 10)`.
 
 `import physmat.units`는 표준 라이브러리만 있으면 됩니다. 이제 `physmat`은 다른 하위 모듈과
 이름을 처음 쓸 때 읽으므로 numpy와 scipy는 재료 모듈만 가져옵니다.

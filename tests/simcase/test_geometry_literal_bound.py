@@ -1,0 +1,137 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A version-1 geometry's bare numbers and expression literals are bounded on their text.
+
+``geometry_document._number`` (a bare JSON or Python number) and the expression parser's ``_atom``
+(a literal inside an expression) built ``Fraction(...)`` of the literal before the grid range check,
+so the time grew with the exponent: ``"xmax": 1e4000000`` took 1.8 s and ``1e999999999`` gave no
+answer within 20 s on /api/multiphysics/validate, /api/geometry-lab/evaluate and /api/model3d/check.
+Both now read the literal with ``physmat.units.exact_number`` (the quantity reader's bound: a power
+of ten within +-1000), and one outside is refused with E-DOMAIN "<path>: <raw> is far outside the pm
+grid", the quantity path's words. 1e300 to 1e1000 are read as before and refused by the grid range.
+
+The gate is counted, not timed: ``Fraction`` in geometry_document and physmat.units raises for an
+oversized literal, so a test that builds one fails at once.
+"""
+import copy
+import json
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from simcase import GeometryError, geometry_document, parse_geometry
+from physmat import units
+
+STATIC = Path(geometry_document.__file__).parent / "studio" / "static"
+CARD = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+FAR = "is far outside the pm grid"
+GRID = "is outside the grid range |k| < 2^63 pm"
+
+
+def _oversized(arg) -> bool:
+    text = str(arg).strip().lower()
+    if "e" not in text:
+        return False
+    try:
+        return abs(int(text.split("e", 1)[1].lstrip("+"))) > 1000
+    except ValueError:
+        return False
+
+
+@pytest.fixture(autouse=True)
+def guarded(monkeypatch):
+    """Fraction that raises for an oversized literal, in the two modules that read one. A Decimal of such
+    a literal is cheap (it keeps the exponent); the cost is the Fraction's integer, 10 ** exponent."""
+    for module in (geometry_document, units):
+        def fraction(*args, _real=module.Fraction):
+            if any(_oversized(a) for a in args):
+                raise AssertionError(f"Fraction built for an oversized literal {args!r}")
+            return _real(*args)
+        monkeypatch.setattr(module, "Fraction", fraction)
+
+
+def doc_with(path, value):
+    d = copy.deepcopy(CARD)
+    cur = d
+    for k in path[:-1]:
+        cur = cur[k]
+    cur[path[-1]] = value
+    return d
+
+
+XMAX = ["geometry", "components", "stack3d", "domain", "xmax"]
+
+
+def refusal(doc):
+    with pytest.raises(GeometryError) as exc:
+        parse_geometry(doc)
+    return exc.value
+
+
+@pytest.mark.parametrize("value,raw", [(Decimal("1E+999999999"), "Decimal('1E+999999999')"),
+                                       (Decimal("-1E+999999999"), "Decimal('-1E+999999999')"),
+                                       (Decimal("1E-999999999"), "Decimal('1E-999999999')"),
+                                       (Decimal("1E+1001"), "Decimal('1E+1001')")])
+def test_a_bare_number_out_of_the_bound_is_far_outside(value, raw):
+    e = refusal(doc_with(XMAX, value))
+    assert e.code == "E-DOMAIN" and str(e) == f"geometry.components.stack3d.domain.xmax: {raw} {FAR}"
+
+
+@pytest.mark.parametrize("text", ["1e4000000", "1e400000 * 1e400000", "2 * (1e999999999)", "100 - 1e-999999999"])
+def test_a_literal_in_an_expression_out_of_the_bound_is_far_outside(text):
+    e = refusal(doc_with(XMAX, text))
+    assert e.code == "E-DOMAIN" and str(e) == f"geometry.components.stack3d.domain.xmax: {text!r} {FAR}"
+
+
+def test_a_ratio_parameter_s_value_out_of_the_bound_is_far_outside():
+    d = copy.deepcopy(CARD)
+    d["geometry"]["parameters"]["k"] = {"kind": "ratio", "value": Decimal("1E+999999999")}
+    d["geometry"]["parameters"]["k2"] = {"kind": "ratio", "value": "3 * 1e999999999"}
+    d["geometry"]["components"]["stack3d"]["domain"]["xmax"] = "200 * k / k2"
+    e = refusal(d)
+    assert e.code == "E-DOMAIN" and FAR in str(e) and str(e).startswith("geometry.parameters.k")
+
+
+@pytest.mark.parametrize("value", [Decimal("1E+300"), Decimal("1E+999"), Decimal("1E+1000"), "1e1000", 1e308])
+def test_the_bound_s_inside_is_read_and_refused_by_the_grid_range_as_before(value):
+    e = refusal(doc_with(XMAX, value))
+    assert e.code == "E-DOMAIN" and GRID in str(e)
+
+
+def test_a_python_float_inf_keeps_its_words():
+    e = refusal(doc_with(XMAX, float("inf")))
+    assert e.code == "E-JSON" and str(e) == "geometry.components.stack3d.domain.xmax: inf is not finite"
+
+
+def test_accepted_values_are_read_as_before():
+    # the card as shipped, a float, an int, a small exponent and an expression with literals
+    for value in (200, 200.0, Decimal("200"), Decimal("2E+2"), "2e2", "100 + 1e2", Decimal("200.0000000000000000001"),
+                  "١٢٠", "１２０", "1٢0"):
+        parse_geometry(doc_with(XMAX, value))
+    # non-ASCII decimal digits in an expression keep the value Fraction gave them
+    key = "geometry.components.stack3d.domain.xmax"
+    assert {v: parse_geometry(doc_with(XMAX, v)).pm_values[key] for v in ("١٢٠", "１２０", "120")} == \
+        {"١٢٠": 120_000_000, "１２０": 120_000_000, "120": 120_000_000}
+    parse_geometry(CARD)
+
+
+def test_the_three_routes_answer_the_refusal():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import server
+    client = TestClient(server.app, raise_server_exceptions=False)
+    body = json.dumps({"doc": doc_with(XMAX, "__V__"), "component": "stack3d"}).replace('"__V__"', "1e999999999")
+    for route in ("/api/geometry-lab/evaluate", "/api/model3d/check"):
+        reply = client.post(route, content=body.encode(), headers={"Content-Type": "application/json"}).json()
+        assert reply["ok"] is False and reply["refused"] == f"geometry.components.stack3d.domain.xmax: Decimal('1E+999999999') {FAR}", (route, reply)
+    mp = client.get("/api/multiphysics/template").json()
+    mp = mp.get("doc", mp)
+    mp_text = json.dumps({"doc": mp})
+    component = next(iter(mp["geometry"]["components"]))
+    tree = json.loads(mp_text)
+    tree["doc"]["geometry"]["components"][component]["domain"]["xmax"] = "__V__"
+    reply = client.post("/api/multiphysics/validate", content=json.dumps(tree).replace('"__V__"', "1e999999999").encode(),
+                        headers={"Content-Type": "application/json"}).json()
+    assert reply["ok"] is False and any(d["code"] == "E-DOMAIN" and FAR in d["message"] for d in reply["diagnostics"]), reply
