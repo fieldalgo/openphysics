@@ -292,6 +292,9 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
  const faces=check?.display?.faces?.length;
  rows.push({key:'form',label:'Form result',level:3,note:refused?'refused':check?`${plural(check.regions.length,'region')}${faces===undefined?'':' · '+plural(faces,'face')}`:'',
   problem:!!refused&&refused.feature_index===null&&!/^geometry\.parameters\b/.test(refused.path||'')});
+ // Y6b-1: each named selection is a node under Form result, with the faces it resolves to in the check's display
+ for(const name of Object.keys(comp.selections||{}))
+  rows.push({key:`selection:${name}`,label:name,level:4,note:check?.display?plural(boundaryFaces(check.display,doc,name).length,'face'):'',problem:false});
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
@@ -900,6 +903,24 @@ export function runProgress(s){
  * The boundary name "Use for → Fixed temperature" writes for a picked face: of the names that select
  * it alone, the one of the latest feature (later features win where they meet), else the first.
  */
+/** Y6b-1: the boundary name an open tree node stands for (a fixed temperature or a selection), or null. */
+export function nodeBoundary(key){const m=/^(?:heat:fixed|selection):(.+)$/.exec(key||'');return m?m[1]:null;}
+/**
+ * Y6b-1: the faces (ids, ascending) a boundary name resolves to in the check's display: a selection of the
+ * document by its boundary (a name, or {"any": [...]}), else the faces whose names or tag include the name.
+ */
+export function boundaryFaces(view,doc,name,depth=0){
+ const comp=Object.values(doc?.geometry?.components||{})[0]||{},out=new Set();
+ const add=sel=>{
+  if(typeof sel==='string'){
+   if(depth<4&&comp.selections?.[sel]&&sel!==name)for(const id of boundaryFaces(view,doc,sel,depth+1))out.add(id);
+   else for(const f of view?.faces||[])if(f.tag===sel||(f.names||f.alone||[]).includes(sel))out.add(f.id);
+  }else if(Array.isArray(sel?.any))sel.any.forEach(add);
+ };
+ const own=comp.selections?.[name];
+ add(own&&depth<4?own.boundary:name);
+ return [...out].sort((a,b)=>a-b);
+}
 /** Y6b-2: a domain-side tag (x0 … z1). */
 const SIDE_TAG=/^[xyz][01]$/;
 /**

@@ -24,3 +24,21 @@ test('Y6b-2: a filled boundary name follows the model\'s style: its tag when the
  const view2={faces:[{id:1,tag:'z1',alone:['domain.z1']}]};
  assert.equal(M.styledBoundaryName(view2.faces[0],card2(),view2,ids(card2())),'z1','card 2 (z0 and z1 held)');
 });
+
+test('Y6b-1: the faces a node\'s boundary names, from the check\'s display: a name, a tag, a selection and an any-list',()=>{
+ const view={faces:[{id:0,tag:'z0',names:['domain.z0','stack.sub.bottom']},{id:5,tag:'z1',names:['domain.z1','stack.top.top']},
+  {id:6,tag:'x0',names:['stack.sub.domain.x0']},{id:7,tag:'x0',names:['stack.oxide.domain.x0']}]};
+ const doc=card1();doc.geometry.components.stack3d.selections={top:{boundary:'stack.top.top'},two:{boundary:{any:['z0','stack.sub.domain.x0']}}};
+ assert.deepEqual(M.boundaryFaces(view,doc,'z0'),[0],'a tag');
+ assert.deepEqual(M.boundaryFaces(view,doc,'x0'),[6,7],'a tag on several faces');
+ assert.deepEqual(M.boundaryFaces(view,doc,'stack.top.top'),[5],'a name');
+ assert.deepEqual(M.boundaryFaces(view,doc,'top'),[5],'a selection');
+ assert.deepEqual(M.boundaryFaces(view,doc,'two'),[0,6],'an any-list');
+ assert.deepEqual(M.nodeBoundary('heat:fixed:z0'),'z0');
+ assert.deepEqual(M.nodeBoundary('selection:top'),'top');
+ assert.equal(M.nodeBoundary('mesh'),null);
+ // the tree: a node per selection under Form result, with its face count
+ const rows=M.treeRows(doc,{ok:true,regions:[],display:view},null,{estimateText:()=>'',meshBlocked:()=>null});
+ const sel=rows.filter(r=>r.key.startsWith('selection:')).map(r=>[r.key,r.label,r.note]);
+ assert.deepEqual(sel,[['selection:top','top','1 face'],['selection:two','two','2 faces']]);
+});
