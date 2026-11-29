@@ -191,10 +191,16 @@ A steady run's answers take no `time` and refuse one (400, *time: a steady run h
 
 ### Time dependent
 
-The run route takes a `thermal.transient3d` document ([3D transient heat](thermal_transient3d.md))
-as it takes a `thermal.steady3d` one; the page's Time dependent study comes with the 3D model's
-UI slice.
+**Study 1 · Time dependent** writes one `thermal.transient3d` document
+([3D transient heat](thermal_transient3d.md)); **Steady** writes `thermal.steady3d`. Switching is
+one edit and one Undo step. Switching to Steady removes the keys the steady reader refuses
+(`initial_temperature`, `heat_source_window`, `inward_heat_flux`, `convection` and the study),
+with *Time settings removed; Undo restores them.* Earlier runs keep their own documents, and
+**Use this run's inputs** brings one back.
 
+- **Tree.** Under Heat transfer (3D): **Heat capacity** (from Materials, J/(m³ K); marked while a
+  material has none), **Initial temperature**, and each heat source's window (*always on*, or *on
+  0–2 ms*). Study 1 reads *Time dependent 0–20 ms · 40 steps*.
 - **Times.** A range (from, to, steps) or a list, written as `study.time`
   `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
 - **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
@@ -251,6 +257,18 @@ UI slice.
 - **Held runs.** Finished time-dependent runs held in server memory are capped at 512 MiB in total
   (`heat3d_transient.HELD_BYTES`); the oldest go first and the newest is always kept. A dropped
   run's answers ask for a recompute: *Recompute this run to show t = 0.5 ms.*
+- **Results.** A time slider over the exact study times, the surface map at that time, and one
+  colour range over the whole run (or *This time*). The values table at that time, graphs of T
+  max(t) and of the heat rate per boundary, and **Probe over time** with its graph and CSV. A run
+  opened from a file shows its kept frames; the others read *Recompute this run to show t = 0.1
+  ms.* Compare pairs runs of one kind: it offers steady runs only.
+- **Energy balance line.** At a step the values table reads *Energy balance residual: <imbalance> W (<key>
+  of <D> W, the largest gross heat rate of the run)*: `heat_rate_imbalance`, then
+  `relative_conservation_residual` over `largest_gross_heat_rate`
+  ([the definition](thermal_transient3d.md#results)). A note under the table says what *gross* means
+  and that the residual checks the run's balance at the scale of its largest flows, not each step's
+  own accuracy. A record written before the engine reported `largest_gross_heat_rate` keeps its words:
+  *(… of the summed heat rates)*.
 - **Kept frames** are float32 of the solve's float64 nodal temperature at their index, exactly, so
   within 2⁻²⁴ of each value; the record's `frames` are strictly increasing.
 - **Session.** A model whose document or a run is time-dependent is saved as model3d session
@@ -470,9 +488,13 @@ Pre-registered (fixed before measuring; never loosened):
 | TH6 | the cut (z = 550 µm, x = 123.4 µm) and the probe (6 points) at frames 2 and 5 against the rational P1 slice (W17's method) and the P1 interpolant; the probe series | ≤ 1e-12 K; first sample equals the initial temperature exactly | 2.841e-14 K, 3.477e-14 K; probe 5.124e-14 K; exact | same |
 | TH7 | Cancel 3 s into a solve measured at 211 s (the TH3 bar at h = 2.1 mm, 105,633 nodes, 150 times), on a real server process | the solve child has exited 2 s after Cancel; nothing kept; RSS within 50 MB | all hold (RSS +7.0 MB, no file left) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI job `studio-mesh3d-w8` |
 | TH8 | the refusals in Studio's words: initial ≠ fixed, a window end that is not a study time, a missing heat capacity, times that do not increase, and the size of a kept mesh (200 times × 105,633 nodes) | words as written; no process started | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH9 | the time slider of a run in 6 states: first, last, middle, after Save and Open, after Recompute, after an edit | the values rows equal `/values` (or the record's values) at that index; greyed when stale or not kept | 6 / 6 | `tools/studio_browser/model3d_transient_browser.mjs` |
 | PX1 | Mesh, then a steady and a transient run of one geometry | mesh child processes after the first: 0 | 0 (solve children: steady 0, transient 1) | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX3 | the steady record of both cards and the version 1 session of the run fixture, against main 1749b6ed | bytes identical; a steady-only model is written as version 1 | identical (records 2/2, sessions 3/3) | `tests/simcase/studio_model3d_session_v2.cjs` (the comparison once, in the pull request) |
 | PX4 | version 2 sessions with each new record: Save and Open; a Studio before T1 opening one | digests equal; refused in its own words, tab unchanged | equal; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, unchanged | same, and the browser script |
+| PX5 | card 1 at 40 µm with 200 times | run time, RSS and record size recorded; tab JS heap ≤ 300 MB | 6.57 s, 1,551 nodes, server RSS 119 → 131 MB (solve child peak 163 MB), record 213,765 bytes, 2.74 MB held; heap 8.1 MB | the browser script |
+| PX6 | W12 (1440 × 900 and 390 × 844) and W13 (keyboard only) for the Study, Heat capacity and run pages | as W12 and W13 | all hold; 0 pointer events | same |
+| TH10 | the energy balance line of a step: the page's text against the server's values through the page's formatter; a record written before `largest_gross_heat_rate` | *<imbalance> W (<key> of <D> W, the largest gross heat rate of the run)* with the shown D = sig(`largest_gross_heat_rate`) exactly; the older record keeps *of the summed heat rates* | as stated | `tests/simcase/studio_model3d_transient.cjs` |
 | TH11 | `record?frames=1,3` of card 1: each kept surface value against the solve's float64 nodal temperature at its index | float32 of it exactly, so within 2⁻²⁴ relative; `frames` strictly increasing | equal; worst 5.716e-08 (2⁻²⁴ = 5.960e-08); frames 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | a `thermal.transient3d` document posted to the 2D thermal routes (validate and run, steady and transient) | refused there (`unsupported_physics`); no job starts | 4 / 4 | same |
 | TH13 | the size refusal, the 200-times guard and the heat-capacity and initial-temperature ranges with their constants changed | the numbers follow the guards' constants | as stated | same |
@@ -537,6 +559,7 @@ a running Studio:
 python -m simcase.studio --no-browser --port 8765 &
 node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
+node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 ```
 
 ## Limits
@@ -596,10 +619,11 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   the page when the run is pushed out still answers 404 (*no such 3D heat run*); showing the record
   again replaces it.
 - Time-dependent runs (T1): at most 200 study times and 20,000,000 temperature values per run; one
-  source window for all heat sources; no time between study times.
+  source window for all heat sources; no time between study times; Compare takes steady runs only.
   The held-byte cap of 512 MiB was set from PX5: a card run holds 2.74 MB, and a run at the value
   cap holds about 170 MB, so the cap keeps all ten finished card runs or the three newest runs at
-  the value cap.
+  the value cap. The Study sequence line follows the study; the card's status line still reads
+  *3D steady heat*.
 - Components in meshloom's builder shapes (cylinders, spheres) are drawn from a display shape, not
   an exact complex: the drawn rings and spheres are within the display rule's bounds (W2) of the
   exact surfaces, and the mesh follows them to within its own size. A selection cannot be made
