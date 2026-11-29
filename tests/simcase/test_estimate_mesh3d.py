@@ -37,7 +37,7 @@ def refusals(doc):
 def test_the_card_s_estimate():
     found = simcase.estimate_mesh3d(card())
     assert (found.component, found.tetrahedra, found.limit) == ("stack3d", 20160, 600000)
-    assert found.seconds == pytest.approx(20160 * 6e-4)
+    assert found.seconds == pytest.approx(2 + 20160 * 2.6e-4)
     (info,) = found.diagnostics
     assert info.code == "I-MESH-ESTIMATE" and "about 20160 tetrahedra" in info.message
     assert isinstance(found, simcase.Mesh3DEstimate)
