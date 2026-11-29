@@ -220,6 +220,9 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
   응답은 다시 계산하라고 합니다: *Recompute this run to show t = 0.5 ms.*
 - **보관한 프레임**은 풀이의 float64 절점 온도를 그 인덱스에서 float32로 바꾼 값과 정확히 같으므로, 각 값에서
   2⁻²⁴ 이내입니다. 기록의 `frames`는 순증가합니다.
+- **세션.** 문서나 실행 하나가 시간 의존이면 model3d 세션 버전 2([F2](workspace.md))로 저장합니다. 아니면
+  버전 1로, 전과 바이트까지 같게 저장합니다. T1 이전 Studio는 버전 2를 자기 문구로 거부합니다(*newer than
+  this Studio reads*). 프로젝트 봉투(F1)는 그대로입니다.
 
 ## 원통과 구
 
@@ -402,6 +405,8 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | TH7 | 211초로 잰 풀이(h = 2.1 mm의 TH3 막대, 노드 105,633개, 시각 150개)를 실제 서버 프로세스에서 3초 뒤 Cancel | Cancel 2초 뒤 풀이 자식 종료; 남긴 것 없음; RSS 50 MB 안 | 모두 성립(RSS +7.0 MB, 남은 파일 없음) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI 작업 `studio-mesh3d-w8` |
 | TH8 | Studio 문구의 거부: 초기 ≠ 고정, 연구 시각이 아닌 창 끝, 빠진 열용량, 증가하지 않는 시각, 보관 메시의 크기(시각 200 × 노드 105,633) | 적힌 문구; 프로세스 시작 없음 | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX1 | Mesh 뒤 한 기하의 정상 실행과 과도 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0(풀이 자식: 정상 0, 과도 1) | `tests/simcase/test_studio_heat3d_transient.py` |
+| PX3 | 두 카드의 정상 기록과 실행 픽스처의 버전 1 세션을 main 1749b6ed와 비교 | 바이트까지 같음; 정상만 있는 모델은 버전 1로 씀 | 같음(기록 2/2, 세션 3/3) | `tests/simcase/studio_model3d_session_v2.cjs`(비교는 pull request에서 한 번) |
+| PX4 | 새 기록마다 버전 2 세션: Save와 Open; T1 이전 Studio가 그것을 열기 | 다이제스트 같음; 자기 문구로 거부, 탭 그대로 | 같음; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, 그대로 | 같은 곳과 브라우저 스크립트 |
 | TH11 | 카드 1의 `record?frames=1,3`: 보관한 겉면 값마다 그 인덱스의 풀이 float64 절점 온도와 비교 | 그것의 float32와 정확히 같아 상대 2⁻²⁴ 이내; `frames` 순증가 | 같음; 최악 5.716e-08(2⁻²⁴ = 5.960e-08); 프레임 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | 2D 열 경로(정상·과도의 validate와 run)에 보낸 `thermal.transient3d` 문서 | 그곳에서 거부(`unsupported_physics`); 작업 시작 없음 | 4 / 4 | 같은 곳 |
 | TH13 | 상수를 바꾼 크기 거부, 200 시각 가드, 열용량과 초기 온도 범위 | 수가 가드의 상수를 따름 | 적은 대로 | 같은 곳 |
