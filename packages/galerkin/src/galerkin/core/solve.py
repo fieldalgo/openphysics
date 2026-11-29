@@ -371,6 +371,30 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     return V
 
 
+def scipy_solve_dirichlet_columns(K, loads, fixed, values):
+    """Several :func:`scipy_solve_dirichlet` solves with one ``K``, one fixed node set and one factor.
+
+    ``loads`` is (n, k), ``fixed`` the (m,) distinct fixed node indices and
+    ``values`` their (m, k) prescribed values. Column j of the (n, k) result is
+    ``scipy_solve_dirichlet(K, loads[:, j], {tuple(fixed): values[:, j]}, factor=True)``
+    bit for bit, which is also ``spsolve``'s SuperLU result: the free block is
+    factored once and every column is solved on its own, because one SuperLU
+    solve of several columns rounds differently. An exactly singular free block
+    raises ValueError. NumPy and SciPy data only.
+    """
+    loads, values, fixed = np.asarray(loads), np.asarray(values), np.asarray(fixed, dtype=int)
+    n = K.shape[0]
+    if loads.ndim != 2 or loads.shape[0] != n:
+        raise ValueError(f"loads must have shape ({n}, k), got {loads.shape}")
+    if fixed.ndim != 1 or values.shape != (len(fixed), loads.shape[1]):
+        raise ValueError(f"values must have shape ({fixed.size}, {loads.shape[1]}) for "
+                         f"{fixed.size} fixed nodes, got {values.shape}")
+    nodes, cache = tuple(fixed.tolist()), {}
+    columns = [scipy_solve_dirichlet(K, loads[:, j], {nodes: values[:, j]}, factor=True, cache=cache)
+               for j in range(loads.shape[1])]
+    return np.stack(columns, axis=1) if columns else np.zeros((n, 0), dtype=np.result_type(K.dtype, loads, values))
+
+
 def _superlu_factor(A, dtype):
     """SuperLU's factor of ``A`` in ``dtype``; ValueError for an exactly singular ``A``."""
     try:
