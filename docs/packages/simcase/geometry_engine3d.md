@@ -641,6 +641,33 @@ vertices can meet it in G1-P seed 175 (the best is 300 µm against 500 µm) and 
 24, 27 and 53. The optimum is 0.60–1.89 times that distance over the pinched sets. Pull
 requests run 25 of the G1-P seeds; `geometry3d-full` runs all 200.
 
+Slice 5b, pre-registered (2026-11-29), run by
+`tests/simcase/test_geometry_engine3d_footprint.py`:
+
+| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|---|
+| G1-L | 200 seeded later-wins sets: one `layers` feature of 1–3 layers, at least one a footprint layer over a 2D footprint of 1–4 rect, trapezoid and polygon features whose `map` sometimes sends a region to null and sometimes merges two regions by material, with 1–5 boxes and extrudes before and after it; 4 × 3 × 2 mm, 0.5 mm grid, h = 0.25 mm; a brute-force oracle (the last entry wins; a footprint layer answers with the footprint's own 2D later-wins through `map`) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 4.5e-15 (all 200 meshed, 2,295–53,288 tetrahedra) |
+| G2, G3 | every G1-L mesh | as for G1-P | 0; all hold | 0; all hold |
+| G6 | a circle, a path with an arc, a segment and `finalize: "imprint"` in a footprint beside other features | code, path, names | 100% | 100% |
+| S1 | slice 1's 25 pull-request G1 seeds and E1; the 25 pull-request G1-P seeds | complex and hand-off SHA-256 against main's records (`geometry3d_slice1_digests.json`, `geometry3d_slice2_digests.json`) | identical | identical |
+| E-L | a lone stack of three footprint layers whose regions map to one material per layer, which is E1, through meshloom and on the extrude route, against `refsol.thermal3d.layered_slab` | max nodal \|T_h − T\|; relative error of the top heat rate | ≤ 1e-10; ≤ 1e-9 | below |
+
+E-L, measured:
+
+| Route | h (mm) | Tetrahedra | max \|T_h − T\| | top heat rate |
+|---|---|---|---|---|
+| meshloom | 0.8 | 4,891 | 1.6e-15 | 1.7e-15 |
+| meshloom | 0.4 | 28,284 | 2.3e-15 | 1.4e-14 |
+| `meshine.extrude` | 0.8 | 9,600 | 2.3e-15 | 1.3e-14 |
+| `meshine.extrude` | 0.4 | 59,424 | 3.2e-15 | 2.5e-14 |
+
+E-L2, reported only: the same stack with the core layer mapping the pad (4 × 4 mm) to k = 1 and
+the rest to k = 0.01. It has no closed form; the top heat rates of the two routes differ by
+2.5e-2, 5.3e-3 and 6.2e-3 (relative) at h = 0.8, 0.6 and 0.4 mm, so the difference does not
+shrink monotonically. E-L and E-L2 call
+`galerkin.solve_steady_heat_3d` as P1 does, because `thermal.steady3d` refuses a lone
+footprint stack. Pull requests run 25 of the G1-L seeds; `geometry3d-full` runs all 200.
+
 Slice 3, pre-registered with the adopted design (2026-11-27), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
 [3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
