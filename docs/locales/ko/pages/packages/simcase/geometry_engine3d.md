@@ -81,6 +81,11 @@ builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그�
 (`E-MESH-ESTIMATE`). 경계 선택에 거는 크기, 거리 등급(`near`, `far`, `refinement_distance`),
 `z_divisions`는 3D 구성 요소에서 이름을 밝혀 거부합니다.
 
+`simcase.mesh3d_route(document, component=None)`는 구성 요소를 메시할 경로를, 추정도 메시도 없이 해석한 형상만으로
+알려 주므로 추정이 거부되어도 답합니다. 단독 `layers` 피처는 `"extrude"`(meshine 압출기), meshloom builder 모양의
+원통과 구는 `"builder"`, 그 밖은 `"meshloom"`(프리즘, 일반 원통과 구)입니다. `estimate_mesh3d`(그 `route`)와 3D
+종류가 쓰는 하나의 규칙이며, 파서가 거부하는 문서는 파서의 `GeometryError`를 그대로 냅니다.
+
 `simcase.estimate_mesh3d(document, component=None)`는 메시하지 않고 추정만 줍니다.
 `component`, `tetrahedra`(정수로 반올림한 T), `limit`(적용되는 `mesh.element_count_limit`),
 `seconds`(추정 시간, 2 s에 추정 사면체당 0.26 ms를 더한 값, [메시 시간](#메시-시간)),
