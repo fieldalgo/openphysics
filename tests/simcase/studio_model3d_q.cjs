@@ -63,3 +63,12 @@ test('Q4: Regions closes on Escape (focus back on its summary) and on a press ou
  assert.ok(page.includes("function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box?.open&&!box.contains(e.target))closeRegions(box);}"));
  assert.ok(page.includes('function closeRegions(box){box.open=false;regionsOpen=false;}'));
 });
+
+test('Q5: the two Cut (CSV) links have distinct accessible names',()=>{
+ assert.equal(M.runCutName(0,{axis:'z',at:505},'um'),'Cut (CSV) of Run 1 at z = 505 µm');
+ assert.equal(M.SECTION_CUT_NAME,'Cut (CSV) of the section shown');
+ assert.notEqual(M.runCutName(0,{axis:'z',at:505},'um'),M.SECTION_CUT_NAME);
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes('data-m3-cut-csv aria-label="${esc(name)}"'));
+ assert.ok(page.includes("cutLink(null,runCutName(i,heat.cut,componentOf().length_unit))")&&page.includes("cutLink('m3-section-csv',SECTION_CUT_NAME)"));
+});
