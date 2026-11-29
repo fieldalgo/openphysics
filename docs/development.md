@@ -278,8 +278,13 @@ runner). Since 2026-11-28 the table keeps each file's slowest time over eleven c
 sets of parts (`--slowest`, below): about 398 minutes, or about 25 minutes per part on the
 slowest runner seen, against 12 to 38 minutes per job in the same runs by a one-run
 table. Since files are assigned whole, the largest file is a part's floor
-(`tests/galerkin/test_laplace_corner_linear_field.py`, 23.4 minutes on the slowest runner
-seen); the 5.5-minute M3 slab refinement study has its own file
+(`tests/galerkin/test_laplace_corner_harmonic_field.py`, 21.7 minutes on the slowest runner
+seen). It was `tests/galerkin/test_laplace_corner_linear_field.py` (23.4 minutes) until
+2026-11-29, when its unequal-pair tests, which share no cached solve with the single
+rectangle's, moved to `test_laplace_corner_linear_field_pair.py` (about 18 minutes; the
+table divides the old time by the per-test shares of main run 46211872583). With sixteen
+parts of about 25 minutes by the table this changes no part yet; it lets more parts be
+shorter. The 5.5-minute M3 slab refinement study has its own file
 (`tests/galerkin/test_cavity_mesh_slab_refinement.py`) for this reason. The corner-field
 modules share each dense solve between their tests through a cache, so they are split by
 the cached solve their tests share, never test by test, which would repeat those solves in

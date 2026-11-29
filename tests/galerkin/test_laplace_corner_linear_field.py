@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Physical invariants and numerical refusals of the explicit linear field.
 
-The tests here share the cached 64-panel solves and their reflections (calculated(index) and
-calculated(index,reflect=True)), so each of those solves runs once per CI test part. The
-32-panel tests are in test_laplace_corner_linear_field_32_panel.py and the circular limit,
-which shares no cached solve, in test_laplace_corner_linear_field_circular.py.
+The tests here share the cached 64-panel solve of the single rectangle and its reflection
+(calculated(0) and calculated(0,reflect=True)), so each of those solves runs once per CI test
+part. The same two tests for the unequal pair, which share calculated(1) and its reflection and
+take about four times as long, are in test_laplace_corner_linear_field_pair.py; the 32-panel
+tests are in test_laplace_corner_linear_field_32_panel.py and the circular limit, which shares
+no cached solve, in test_laplace_corner_linear_field_circular.py. The dispatch-only panel study
+stays here for both geometries.
 """
 from functools import lru_cache
 
@@ -58,7 +61,7 @@ if STUDIES:  # dispatch-only convergence study (tests/_support/panel_studies.py)
         record_property('linear_corner_resolution',repr((index,panel,changes)))
 
 
-@pytest.mark.parametrize('index',range(2))
+@pytest.mark.parametrize('index',[0])
 def test_cheapest_study_resolution_reproduces_the_recorded_values(index):
     """The study above runs only on dispatch (tests/_support/panel_studies.py); the resolution
     the tests below solve (64 panels, 8 mm) must keep the values recorded with it."""
@@ -66,7 +69,7 @@ def test_cheapest_study_resolution_reproduces_the_recorded_values(index):
         assert matrix_relative(value,reference)<=1e-9
 
 
-@pytest.mark.parametrize('index',range(2))
+@pytest.mark.parametrize('index',[0])
 def test_horizontal_reflection_preserves_each_current_entry_without_floor(index):
     original,reflected=calculated(index),calculated(index,reflect=True)
     n=len(GEOMETRIES[index]['polygons']);cap,faces,whole=quantities(reflected)

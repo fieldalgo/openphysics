@@ -1,5 +1,5 @@
 {
- "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat",
+ "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; test_laplace_corner_linear_field.py split by geometry index (2026-11-29), its time divided by the per-test shares of run 46211872583 (index 1 tests 1086.1 of 1411.4 s)",
  "seconds": {
   "tests/galerkin/test_api_units_scan_galerkin.py": 131.3,
   "tests/galerkin/test_arpack_rng.py": 0.6,
@@ -93,9 +93,10 @@
   "tests/galerkin/test_laplace_corner_linear_assembly.py": 303.9,
   "tests/galerkin/test_laplace_corner_linear_constant.py": 0.2,
   "tests/galerkin/test_laplace_corner_linear_far.py": 0.2,
-  "tests/galerkin/test_laplace_corner_linear_field.py": 1402.1,
+  "tests/galerkin/test_laplace_corner_linear_field.py": 323.2,
   "tests/galerkin/test_laplace_corner_linear_field_32_panel.py": 488.8,
   "tests/galerkin/test_laplace_corner_linear_field_circular.py": 231.6,
+  "tests/galerkin/test_laplace_corner_linear_field_pair.py": 1078.9,
   "tests/galerkin/test_laplace_corner_linear_moments.py": 0.8,
   "tests/galerkin/test_laplace_corner_linear_separated.py": 0.3,
   "tests/galerkin/test_laplace_corner_linear_vertex.py": 0.1,
