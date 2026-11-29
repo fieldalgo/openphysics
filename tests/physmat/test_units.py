@@ -1191,7 +1191,8 @@ OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates":
                "scattering_parameter": "1", "skin_depth": "m", "phase_shift_per_depth": "rad/m",
                "pi_phase_shift_power": "W", "mode_power": "W", "effective_area": "m^2", "magnetic_field": "A/m",
                "resonant_frequency": "Hz", "quality_factor": "1", "wavenumber_squared": "1/m^2",
-               "relative_residual": "1", "relative_conservation_residual": "1", "transferred_power": "W",
+               "relative_residual": "1", "relative_conservation_residual": "1", "conservation_scale": "J",
+               "transferred_power": "W",
                "transferred_power_per_depth": "W/m", "wall_time": "s",
                **{f"{w}_heat_rate{d}": "W" + d.replace("_per_depth", "/m")
                   for w in ("applied", "reaction", "residual", "convective", "prescribed") for d in ("", "_per_depth")}}
@@ -1524,8 +1525,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # index added wavelength_step (the step of results.group_index), 261 and 388 until the open-boundary
     # search added pml_search_mode_count; structural modes then added mass_normalized_displacement.
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
+    # thermal.transient3d's residual floor adds conservation_scale (J, output only): 272 and 399 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 272 and len(names) == 399
+    assert len(units._ENTRIES) == 273 and len(names) == 400
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
