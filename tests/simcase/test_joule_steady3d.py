@@ -367,3 +367,21 @@ def test_the_result_saves_like_thermal_steady3d(tmp_path):
     assert summary["field_units"]["current_density"] == "A/m^2"
     with pytest.raises(ValueError, match="joule3d-p1-node-tet-regions-v1"):
         export_fields(out / "fields.npz", tmp_path / "x.vtu")
+
+
+# ----------------------------------------------------------------------------- I-THIN-LAYER on the extrude route
+
+def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_reports_it():
+    """The three layers at 0.8 mm: the 0.5 mm core gets about 1 element through it. The run's diagnostics
+    are the reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry."""
+    data = layered()
+    steady = copy.deepcopy(data)
+    steady["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
+    thin = [(d.code, d.path, d.message) for d in run(Document.from_dict(steady), verbose=False).doc.diagnostics
+            if d.code == "I-THIN-LAYER"]
+    assert [m for _c, _p, m in thin] == [
+        "region 'core' is 0.5 mm thick and the mesh has about 1 element(s) through it (fewer than 2); results that "
+        "vary across it are under-resolved. Give it a smaller element size (mesh.controls) to add elements through it"]
+    read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
+    got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
+    assert got == read + thin
