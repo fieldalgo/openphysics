@@ -60,6 +60,23 @@ pub fn find<'a>(sorted: &'a [u128], k: &[u32; 3]) -> &'a [u128] {
     &sorted[lo..hi]
 }
 
+/// For each key of `keys`, whether it is a face in `sorted(..)`: `find(..)` non-empty, by
+/// one merge of the sorted keys with the table instead of a binary search each.
+pub fn faces_present(sorted: &[u128], keys: &[[u32; 3]]) -> Vec<bool> {
+    let mut order: Vec<u32> = (0..keys.len() as u32).collect();
+    order.sort_unstable_by_key(|&i| keys[i as usize]);
+    let mut out = vec![false; keys.len()];
+    let mut j = 0;
+    for i in order {
+        let k = keys[i as usize];
+        while j < sorted.len() && key(sorted[j]) < k {
+            j += 1;
+        }
+        out[i as usize] = j < sorted.len() && key(sorted[j]) == k;
+    }
+    out
+}
+
 /// Whether `sorted` is `sorted(tets)` (a table kept from before, checked in one pass
 /// instead of sorting again): one entry per slot, in increasing order, each with its
 /// slot's face.
@@ -92,6 +109,32 @@ pub fn neighbours(tets: &[[u32; 4]], sorted: &[u128]) -> Option<Vec<u32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// faces_present agrees with find on faces, non-faces and repeated keys.
+    #[test]
+    fn faces_present_is_find_for_every_key() {
+        let mut s = 9u64;
+        let mut rnd = || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let pts: Vec<[f64; 3]> = (0..300).map(|_| [rnd(), rnd(), rnd()]).collect();
+        let tets = crate::delaunay::tetrahedralize(&pts, None).unwrap().tets;
+        let table = sorted(&tets);
+        let mut keys: Vec<[u32; 3]> = Vec::new();
+        for (k, t) in tets.iter().enumerate().step_by(3) {
+            keys.push(key_of(t, k % 4));
+            let mut x = [t[0], t[1], (t[2] + 1 + k as u32) % 300];
+            x.sort_unstable();
+            keys.push(x);
+        }
+        keys.extend(keys.clone().iter().rev().step_by(5));
+        let got = faces_present(&table, &keys);
+        for (k, &g) in keys.iter().zip(&got) {
+            assert_eq!(g, !find(&table, k).is_empty(), "{k:?}");
+        }
+        assert!(got.iter().any(|&g| g) && got.iter().any(|&g| !g));
+    }
 
     #[test]
     fn two_tetrahedra_share_one_face() {
