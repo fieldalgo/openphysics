@@ -490,6 +490,28 @@ def test_a_face_with_two_holes_is_answered_on_every_route(client):
                                                                               axis, at, regions)
 
 
+@pytest.mark.parametrize("name", ["D1", "A", "B", "C"])
+def test_two_extrudes_touching_at_a_vertex_beside_another_are_answered_on_every_route(client, name):
+    """The second review's documents (2026-11-29): two extrudes touch at one vertex, beside a third.
+    Display, check and sections answered 200 with the refusal "internal: a pinched face of the
+    complex has no triangulation"."""
+    import model3d_holes_fixtures as H
+    d = H.pinched_hole_written()[name]
+    body = {"doc": d, "component": "c"}
+    display = client.post("/api/model3d/display", json=body).json()
+    view = client.post("/api/model3d/check", json=body).json()
+    assert display["ok"] is True and view["ok"] is True and view["mesh"]["ok"] is True, (display, view)
+    assert all(f["coverage"] == "full" for f in view["features"][1:])
+    test_w1_every_triangle_carries_its_exact_face(name, d)
+    rows, reach, total = w2_rows(d)                  # W2' (B and C have faces a few um wide: not W2's 1e-6)
+    for index, _, err32, err64, width in rows:
+        assert err64 <= 1e-12 and err32 <= max(1e-6, 4 * EPS32 * reach / width), (name, index, err32, err64)
+    assert total <= 1e-6, (name, total)
+    for axis, at in (("x", 5), ("y", 2.25), ("z", 0.5)):
+        section = client.post("/api/model3d/section", json={**body, "axis": axis, "at": at}).json()
+        assert section["ok"] is True, section
+
+
 def test_a_footprint_layer_beside_extrudes_is_taken_with_its_slab_as_its_body(client):
     """X9 (the engine takes it since slice 5b; before, the check refused it). The layers feature's body
     is its slabs (150 mm^3), whatever the footprint's map; volumes below are worked out by hand from

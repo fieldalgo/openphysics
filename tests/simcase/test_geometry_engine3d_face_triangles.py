@@ -21,7 +21,16 @@ met at one vertex. Pre-registered gates (fixed before the fix):
   at most 60 x 512^2 at 512; plates with 4, 16 and 64 holes are reported. The ear clipping never
   falls back to the dynamic programme on any document here.
 
-Five seeds per layout run in the pull-request tier, all of them with OPENPHYSICS_GEOMETRY3D_FULL=1.
+The second review (2026-11-29) found the class not closed: 28 of its 4,120 documents were still
+refused, each with a hole loop that passes through a vertex twice (two extrudes touching at that
+vertex) beside another hole. Its four written documents, a family of my own that makes the shared
+vertex the nearest bridge end (apex_nearest: 155 of 300 seeds refused) and a family of polygons
+touching on a lattice (lattice_touch: 28 of 300 refused) are T1-T3 below, with an exact check of
+every triangulation the build makes that uses none of the engine's code. What is claimed is what
+these families measure, not that every pinched cell has a triangulation.
+
+Five seeds per layout run in the pull-request tier, all of them with OPENPHYSICS_GEOMETRY3D_FULL=1
+(40 per G3 layout, 400 pinch sets, 300 each of apex_nearest and lattice_touch).
 """
 import itertools
 import math
@@ -313,3 +322,194 @@ def test_b2_the_work_of_a_plate_with_many_holes_is_reported():
     powers = [math.log(counts[b][1] / counts[a][1]) / math.log(counts[b][0] / counts[a][0]) for a, b in ((4, 16), (16, 64))]
     print(f"B2 plates: holes -> (vertices, orientation tests) {counts}; power in the vertex count {[round(p, 2) for p in powers]}")
     assert all(p <= 3.2 for p in powers)             # the stated worst case is cubic with many holes
+
+
+# ---- a hole loop that passes through a vertex twice (the second review, 2026-11-29) ------------------
+#
+# Two extrudes that touch at one vertex make ONE hole loop of the cell around them, and that loop
+# passes through the shared vertex twice. Beside another hole, the bridge from such a loop could
+# enter it at the wrong one of the two occurrences. Pre-registered pass rules: the four written
+# documents and every seed of apex_nearest and lattice_touch form (0 refused); every triangulation
+# the build makes for them is exact by cell_problems below, which uses nothing of the engine.
+
+APEX_SEEDS = tuple(range(300)) if FULL else (1, 4, 5, 6, 8)             # all five refused before the fix
+LATTICE_SEEDS = tuple(range(300)) if FULL else (6, 20, 41, 47, 48)      # all five refused before the fix
+
+
+def cell_problems(outer, holes, triangles) -> list:
+    """[] when the triangles are exactly the cell: (i) corners on the loops' vertices, (ii) positive
+    orientation, (iii) no two share interior area, (iv) each lies in the cell (no loop edge passes
+    through its open interior, its centroid is inside the outer loop and outside every hole) and
+    (v) their areas sum to the cell's. Exact; a hole loop may pass through a vertex twice."""
+    loops = [list(outer)] + [list(h) for h in holes]
+    corners = {tuple(p) for lp in loops for p in lp}
+    tris = [tuple(tuple(p) for p in t) for t in triangles]
+    problems = []
+    if any(p not in corners for t in tris for p in t):
+        problems.append("(i) a corner is not a loop vertex")
+    if any(H.orient(*t) <= 0 for t in tris):
+        problems.append("(ii) a triangle is not of positive orientation")
+    if any(H.tri_overlap(s, t) for s, t in itertools.combinations(tris, 2)):
+        problems.append("(iii) two triangles overlap")
+
+    def passes_through(a, b, t):
+        lo, hi = Fraction(0), Fraction(1)           # the part of ab strictly inside t is lo < s < hi
+        for p, q in zip(t, t[1:] + t[:1]):
+            fa, fb = H.orient(p, q, a), H.orient(p, q, b)
+            if fa <= 0 and fb <= 0:
+                return False
+            if fa <= 0:
+                lo = max(lo, Fraction(-fa, fb - fa))
+            elif fb <= 0:
+                hi = min(hi, Fraction(fa, fa - fb))
+        return lo < hi
+    edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in loops for i in range(len(lp))]
+    if any(passes_through(a, b, t) for t in tris for a, b in edges):
+        problems.append("(iv) a loop edge passes through a triangle")
+    if any(not strictly_inside(loops, [sum(Fraction(p[i]) for p in t) / 3 for i in range(2)]) for t in tris):
+        problems.append("(iv) a centroid is not inside the cell")
+
+    def area2(lp):
+        return abs(sum(lp[i][0] * lp[(i + 1) % len(lp)][1] - lp[(i + 1) % len(lp)][0] * lp[i][1] for i in range(len(lp))))
+    if sum(H.orient(*t) for t in tris) != area2(loops[0]) - sum(area2(lp) for lp in loops[1:]):
+        problems.append("(v) the areas do not sum to the cell's")
+    return problems
+
+
+def test_the_exact_checker_refuses_wrong_triangulations():
+    """cell_problems on a square with a square hole: the right triangles pass; a missing triangle, one
+    over the hole, a flipped one and a doubled one are each named."""
+    outer, hole = [(0, 0), (6, 0), (6, 6), (0, 6)], [(2, 2), (2, 4), (4, 4), (4, 2)]
+    a, b, c, d = outer
+    e, f, g, h = (2, 2), (4, 2), (4, 4), (2, 4)
+    good = [(a, b, f), (a, f, e), (b, c, g), (b, g, f), (c, d, h), (c, h, g), (d, a, e), (d, e, h)]
+    assert cell_problems(outer, [hole], good) == []
+    assert cell_problems(outer, [hole], good[:-1]) == ["(v) the areas do not sum to the cell's"]
+    assert "(iv) a centroid is not inside the cell" in cell_problems(outer, [hole], good + [(e, f, g)])
+    assert "(ii) a triangle is not of positive orientation" in cell_problems(outer, [hole], [(a, f, b)] + good[1:])
+    assert "(iii) two triangles overlap" in cell_problems(outer, [hole], good + good[:1])
+    assert "(iv) a loop edge passes through a triangle" in cell_problems(outer, [hole], [(a, b, g)])
+    assert "(i) a corner is not a loop vertex" in cell_problems(outer, [hole], [(a, b, (3, 1))])
+
+
+@pytest.fixture
+def triangulations(monkeypatch):
+    """Every (outer, holes, triangles) the build asks of the engine's pinched-cell triangulation."""
+    made, inner = [], engine._triangulate
+
+    def recorded(outer, holes):
+        triangles = inner(outer, holes)
+        made.append((outer, holes, triangles))
+        return triangles
+    monkeypatch.setattr(engine, "_triangulate", recorded)
+    return made
+
+
+def mm3(value) -> Fraction:
+    return Fraction(value) * MM ** 3
+
+
+def area_mm2(points) -> Fraction:
+    """The area of a polygon written in mm, exactly from its decimal numbers (shoelace)."""
+    pts = [(Fraction(str(x)), Fraction(str(y))) for x, y in points]
+    return abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+                   for i in range(len(pts)))) / 2
+
+
+def on_slab_volumes(d) -> dict:
+    """Region volumes of a slab 0..1 with separate polygon extrudes on it (z 1..2), from the document."""
+    areas = {f["name"]: area_mm2(f["profile"]["points"]) for f in d["geometry"]["components"]["c"]["features"][1:]}
+    return {"ms": mm3(100), "background": mm3(150 - sum(areas.values())), **{n: mm3(a) for n, a in areas.items()}}
+
+
+def in_plate_volumes(d) -> dict:
+    """Region volumes of a polygon plate 0..1 with separate polygon extrudes inside it, from the document."""
+    plate, *holes = d["geometry"]["components"]["c"]["features"]
+    areas = {f["name"]: area_mm2(f["profile"]["points"]) for f in holes}
+    whole = area_mm2(plate["profile"]["points"])
+    return {"plate": mm3(whole - sum(areas.values())), "background": mm3(250 - whole), **{n: mm3(a) for n, a in areas.items()}}
+
+
+def volumes(cx) -> dict:
+    return {r: cx.volume_of_region(r) for r in cx.region_names()}
+
+
+@pytest.mark.parametrize("name", ["D1", "A", "B", "C"])
+def test_t1_the_written_documents_with_a_pinched_hole_loop_form_with_their_exact_volumes(name, triangulations):
+    from simcase import estimate_mesh3d
+    d = H.pinched_hole_written()[name]
+    cx = complex_of(d)
+    assert volumes(cx) == (on_slab_volumes(d) if name == "D1" else in_plate_volumes(d))
+    assert estimate_mesh3d(d, "c").tetrahedra > 0
+    loops = [[outer] + holes for outer, holes, _ in triangulations]
+    assert any(len(set(h)) < len(h) for cell in loops for h in cell[1:]), "no hole loop passes through a vertex twice"
+    for outer, holes, triangles in triangulations:
+        assert cell_problems(outer, holes, triangles) == []
+    check_document(d)
+
+
+def test_t1_the_smallest_written_document_meshes_with_its_region_volumes():
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    import numpy as np
+    from simcase import build_mesh3d
+    d = H.pinched_hole_written()["D1"]
+    mesh = build_mesh3d(d).mesh
+    p = mesh.nodes[mesh.tets]                                     # metres
+    vol = np.abs(np.einsum("ij,ij->i", p[:, 1] - p[:, 0], np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]))) / 6
+    measured = {name: float(vol[mesh.regions == i].sum()) for i, name in enumerate(mesh.region_names)}
+    expected = {k: float(v / MM ** 3) * 1e-9 for k, v in on_slab_volumes(d).items() if k != "p8"}     # p8 is void
+    assert measured == pytest.approx(expected, rel=1e-12)
+
+
+def test_t2_apex_nearest_forms_with_its_exact_volumes(triangulations):
+    """My own family: the repeated vertex is the nearest bridge end (asserted inside the generator).
+    155 of its seeds 0-299 were refused before the fix."""
+    cells = 0
+    for seed in APEX_SEEDS:
+        d = H.apex_nearest(seed)
+        del triangulations[:]
+        try:
+            cx = complex_of(d)
+        except GeometryError as exc:
+            pytest.fail(f"apex_nearest({seed}) raised: {exc}")
+        assert volumes(cx) == on_slab_volumes(d), seed
+        assert any(len(set(h)) < len(h) for _, holes, _ in triangulations for h in holes), seed
+        for outer, holes, triangles in triangulations:
+            assert cell_problems(outer, holes, triangles) == [], seed
+        cells += len(triangulations)
+    print(f"T2 apex_nearest: {len(APEX_SEEDS)} seeds, 0 refused, {cells} pinched cells exact")
+
+
+def test_t3_lattice_touch_forms_and_every_pinched_cell_is_exact(triangulations):
+    """The second review's family (28 of its seeds 0-299 were refused before the fix): 0 refused,
+    the region volumes sum to the domain's exactly, every triangulation exact."""
+    cells = repeated = 0
+    for seed in LATTICE_SEEDS:
+        d = H.lattice_touch(seed)
+        del triangulations[:]
+        try:
+            cx = complex_of(d)
+        except GeometryError as exc:
+            pytest.fail(f"lattice_touch({seed}) raised: {exc}")
+        assert sum(volumes(cx).values()) == mm3(250), seed
+        for outer, holes, triangles in triangulations:
+            assert cell_problems(outer, holes, triangles) == [], seed
+            repeated += any(len(set(h)) < len(h) for h in holes)
+        cells += len(triangulations)
+    assert repeated >= len(LATTICE_SEEDS) // 20
+    print(f"T3 lattice_touch: {len(LATTICE_SEEDS)} seeds, 0 refused, {cells} pinched cells exact "
+          f"({repeated} with a hole loop through a vertex twice)")
+
+
+def test_the_interior_angle_at_each_occurrence_of_a_repeated_hole_vertex():
+    """A hole loop runs clockwise, so the cell is on the left of its edges, as for the outer loop:
+    the same rule gives the angle of the cell at a hole's vertex. Two triangles that touch at T make
+    one loop through T twice; a point is in the angle of exactly one of the two occurrences."""
+    T = (0, 0)
+    hole = [T, (-2, 0), (-1, 1), T, (0, -1), (-1, -1)]      # clockwise: the upper left triangle, then the lower
+    assert engine._signed_area2(hole) < 0
+    narrow, wide = (-3, -1), (5, 0)                          # between the two triangles on the left; on the right
+    assert [engine._in_wedge(hole, i, narrow) for i in (0, 3)] == [True, False]
+    assert [engine._in_wedge(hole, i, wide) for i in (0, 3)] == [False, True]

@@ -144,7 +144,15 @@ and a plate with 2 to 16 random box holes (5 seeds each on a pull request, 40 in
 none raises, and every face's triangles are pairwise disjoint, inside the face and sum exactly
 to its area. The same file checks the engine's own pinched cells beside further holes (a slab,
 two triangles sharing an apex and more triangles: 40 seeded sets, 400 in the full tier, each with
-its exact region volumes) and counts the work: the exact orientation tests for a polygon cap of
+its exact region volumes), and cells with a hole loop that passes through a vertex twice (two
+extrudes touching at one vertex, beside another hole): four written documents, a family built
+so that the shared vertex is the nearest end for a bridge and a family of polygons touching on a
+lattice (5 seeds each, 300 in the full tier). Before the bridge rule held at both of its ends,
+4 of 4, 155 of 300 and 28 of 300 of these were refused with "internal: a pinched face of the
+complex has no triangulation"; now none is, and every triangulation the build makes for them is
+exact by a check written without the engine's code (corners on the loops' vertices, positive
+orientation, pairwise disjoint, inside the cell, areas summing to the cell's). That is a
+measurement on these families, not a proof for every pinched cell. The file also counts the work: the exact orientation tests for a polygon cap of
 64, 128, 256 and 512 points grow by at most 4.5 at each doubling (measured 3.75, 3.87, 3.93).
 
 ## What it builds
