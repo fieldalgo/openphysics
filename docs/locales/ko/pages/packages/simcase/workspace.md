@@ -444,7 +444,11 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 그것이 가리키는 면과 **Remove**(Undo 한 단계), 그리고 보기에서 고른 면을 더하는 **Add picked face**(페이지를 연 채로 고름; Use for는
 면 아래에 그대로)가 있습니다. 이름은 Use for 규칙을 따릅니다. 이미 고정 온도에 든 면은 거부되고(*Face 5 is already in Fixed
 temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
-temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 여러 면의 특징은 트리
+temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
+(`/api/model3d/check`의 `selections[].entries`)이며, 검사가 항목을 주지 않는 곳(`z0` 같은 단순 경계 키, 또는 선택을 받지 않는
+builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
+페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
+picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
 행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
   특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
