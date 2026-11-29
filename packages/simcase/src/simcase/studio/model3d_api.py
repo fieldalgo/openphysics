@@ -782,8 +782,13 @@ async def model3d_section(request: Request):
         axis, at = tree.get("axis"), tree.get("at")
         if axis not in ("x", "y", "z"):
             raise RequestRefused("axis: the section plane is x, y or z = const")
+        words = "at: the plane's position is a number in the component's length unit"
         if isinstance(at, bool) or not isinstance(at, (int, float)) and type(at).__name__ != "Decimal":
-            raise RequestRefused("at: the plane's position is a number in the component's length unit")
+            raise RequestRefused(words)
+        try:                                  # the cut's, probe's and cut export's bounded number reader
+            heat3d_runs.bounded_number(str(at), "at", words)
+        except mesh3d_jobs.Refused as exc:
+            raise RequestRefused(exc.message) from exc
     except RequestRefused as exc:
         return exc.reply()
     if found:
