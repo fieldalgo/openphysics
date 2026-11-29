@@ -142,6 +142,28 @@ try {
     record('Q3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, face: f.id, names: f.names, alone: f.alone, got});
     await ctx.close();
   }
+  // Q4: card 1's Regions (view toolbar), opened by its summary: Escape closes it with focus on its summary;
+  // reopened, a click on #m3-names (outside) closes it; reopened, a click on a region checkbox (inside) keeps
+  // it open: 3/3.
+  if (want('Q4')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d');
+    const box = '.m3-views #m3-regions', isOpen = () => page.$eval(box, d => d.open);
+    // each step starts closed and opens it by its summary, so one step's outcome does not set the next's
+    const reopen = async () => { if (await isOpen()) await page.$eval(box, d => { d.open = false; }); await page.waitForTimeout(50);
+      await page.click(`${box} > summary`); await page.waitForTimeout(50); return isOpen(); };
+    const opened = await reopen();
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    const escape = {open: await isOpen(), focus: await page.evaluate(() => document.activeElement?.tagName === 'SUMMARY' && !!document.activeElement.closest('#m3-regions'))};
+    const opened2 = await reopen(); await page.click('#m3-names'); await page.waitForTimeout(100);
+    const outside = await isOpen();
+    const opened3 = await reopen(); const first = page.locator(`${box} [data-m3-region]`).first();
+    await first.click(); await page.waitForTimeout(300); const inside = await isOpen();
+    await page.locator(`${box} [data-m3-region]`).first().click(); await page.waitForTimeout(300);
+    const rows = [opened && !escape.open && escape.focus, opened2 && !outside, opened3 && inside];
+    record('Q4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, opened, escape, outside, inside});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));

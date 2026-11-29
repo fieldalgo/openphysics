@@ -51,6 +51,9 @@ export function createModel3dView(ctx){
  const compare={a:null,b:null,canvas:null,viewer:null,source:null};
  let section=null;              // the geometry view's section {axis, at} (document units), view state
  let regionsOpen=false;         // U7: the Regions control is open (view state)
+ let outsideBound=false;        // Q4: the page-wide press that closes Regions is bound once
+ function closeRegions(box){box.open=false;regionsOpen=false;}
+ function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box?.open&&!box.contains(e.target))closeRegions(box);}
  let pendingFocus=null;         // a Settings field to focus across the renders until the check has answered
 
  // ---- the document and the check ----
@@ -350,6 +353,9 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-fit]').onclick=()=>active().fit();
   const regionsBox=host.querySelector('#m3-regions');
   if(regionsBox){regionsBox.ontoggle=()=>{regionsOpen=regionsBox.open;};
+   // Q4: Escape closes it and returns focus to its summary; a press outside it closes it (closeRegionsOutside)
+   regionsBox.onkeydown=e=>{if(e.key==='Escape'&&regionsBox.open){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};
+   if(!outsideBound){outsideBound=true;globalThis.document.addEventListener('pointerdown',closeRegionsOutside,true);}
    regionsBox.querySelectorAll('[data-m3-region]').forEach(b=>b.onchange=()=>showRegion(b.dataset.m3Region,b.checked));}
   host.querySelectorAll('[data-m3-pane]').forEach(b=>b.onclick=()=>{mesh.pane=b.dataset.m3Pane;ctx.render();document.querySelector(`[data-m3-pane="${mesh.pane}"]`)?.focus();});
   host.querySelector('#m3-mesh')?.addEventListener('click',()=>startMesh());
