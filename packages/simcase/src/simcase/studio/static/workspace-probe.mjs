@@ -20,3 +20,11 @@ export function probeField(field,values,x,y){
  const value=values[triangle.index];if(!Number.isFinite(value))throw new Error('Invalid probe sample.');
  return {...triangle,value,x,y};
 }
+// A coordinate typed in nm, as the µm the field view stores, or null when it is not a finite
+// number. The decimal exponent is shifted, not divided, so "150" is exactly 0.15 and an input
+// written with its own exponent ("1.5e2") keeps it: appending "e-3" to the text made it NaN.
+export function nmInputMicrometres(text){
+ const value=String(text).trim();if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(value))return null;
+ const [digits,power='0']=value.split(/e/i);const um=Number(`${digits}e${Number(power)-3}`);
+ return Number.isFinite(um)?um:null;
+}

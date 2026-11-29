@@ -6,7 +6,7 @@ import {lineProfile,profileCsv,drawProfile} from './workspace-profile.mjs';
 import {OpticalPreflight} from './workspace-preflight.mjs';
 import {opticalWorkflow,opticalFreshness,opticalSequenceHeading,opticalReadyStatus,inputsDifferText,runInputsLine,opticalInputParts,studyInputParts,runTitle,SAME_INPUTS,nextRunText,numberRuns,droppedRunText,runPlanText,lastComparableRun,groupIndexEstimate,runTime as runTimeMs,shortcutRun,nextDropped,dropWarningText,matchingRunMessage,importNumbersText,inNumberOrder,droppedBy,dropWhileRunningText,droppedAfterText,keepInsteadLabel,keptInsteadText,swapCandidate,swapDropped,pinnedDropText,droppedNoSwapText,GROUP_CARRY_TITLE,GROUP_CARRY_BUTTONS,groupCarryText,groupCarryMemory,currentInputsText} from './workspace-workflow.mjs';
 import {MeshPreview,drawMesh} from './workspace-mesh.mjs';
-import {probeField} from './workspace-probe.mjs';
+import {probeField,nmInputMicrometres} from './workspace-probe.mjs';
 import {OpticalJobMonitor,readPending,storePending,validatePending} from './workspace-job.mjs';
 import {readRecovery,writeRecovery} from './workspace-recovery.mjs';
 import {installShapeEditor,SNAP_STEPS} from './workspace-shape-editor.mjs';
@@ -1675,7 +1675,7 @@ function addProbeControls(host,redraw){
  const form=document.createElement('form');form.className='probe-controls';
  form.innerHTML='<strong>Inspect displayed sample</strong><label>x [nm]<input id="probe-x" type="number" step="any" min="-1500" max="1500" required></label><label>y [nm]<input id="probe-y" type="number" step="any" min="-1200" max="1200" required></label><button type="submit">Inspect point</button><button type="button" id="clear-probe">Clear point</button><span>Click a plot or enter coordinates. Values belong to triangle centroids; no interpolation.</span>';
  host.append(form);$('probe-x').value=nmValue(fieldProbe.x);$('probe-y').value=nmValue(fieldProbe.y);
- form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;fieldProbe.x=Number($('probe-x').value+'e-3');fieldProbe.y=Number($('probe-y').value+'e-3');fieldProbe.active=true;redraw();refreshPersistence();};
+ form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;const x=nmInputMicrometres($('probe-x').value),y=nmInputMicrometres($('probe-y').value);if(x===null||y===null){notice('Probe coordinates must be finite numbers in nm.');return;}fieldProbe.x=x;fieldProbe.y=y;fieldProbe.active=true;redraw();refreshPersistence();};
  $('clear-probe').onclick=()=>{fieldProbe.active=false;redraw();refreshPersistence();};
 }
 // A µm view coordinate as an nm input value (0.1 nm resolution, a plain number for the field).
@@ -1752,7 +1752,7 @@ function renderLineProfile(host,profileRuns,updateFields=()=>drawField(),shownMo
   legend.replaceChildren();series.forEach((item,i)=>{const line=document.createElement('p');line.style.color=i?'#e7bc73':'#80d7c0';line.textContent=`${i?'B':'A'} · ${runLabel(item.run)} · ${item.segments.length} intervals`;legend.append(line);});
   drawProfile(canvas,series,profileState.axis,profileState.coordinate);csv.disabled=!series.some(item=>item.segments.length);png.disabled=csv.disabled;
  }catch(error){description.textContent='Profile unavailable: '+error.message;csv.disabled=true;png.disabled=true;}};
- form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;profileState.axis=$('profile-axis').value;profileState.coordinate=Number($('profile-coordinate').value+'e-3');profileRedraw();updateFields();refreshPersistence();};
+ form.onsubmit=event=>{event.preventDefault();if(!form.reportValidity())return;const coordinate=nmInputMicrometres($('profile-coordinate').value);if(coordinate===null){notice('The profile coordinate must be a finite number in nm.');return;}profileState.axis=$('profile-axis').value;profileState.coordinate=coordinate;profileRedraw();updateFields();refreshPersistence();};
  details.ontoggle=()=>{if(!details.isConnected)return;profileState.open=details.open;profileRedraw();updateFields();refreshPersistence();};
  csv.onclick=()=>downloadFile(new Blob([profileCsv(series,profileState.axis,profileState.coordinate,fieldView.mode,fieldView.component)],{type:'text/csv'}),'studio-profile.csv');
  png.onclick=()=>{
