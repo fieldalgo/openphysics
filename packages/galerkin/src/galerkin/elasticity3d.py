@@ -35,9 +35,9 @@ class Elasticity3DResult(ResultSurface):
 
     Force arrays are (N, 3) in N. Applied force includes body and surface loads.
     Residual force is internal minus applied force. Reaction force is the
-    external support force on prescribed components. For a bonded thermomechanical
-    solve, bond_force gives the net force exerted on each original node by its
-    bonded neighbors. It is zero off the bonded traces and None without bonds.
+    external support force on prescribed components. For a perfect or finite
+    interface, bond_force gives the net force exerted on each original node by
+    its neighbors. It is zero off the coupled traces and None without interfaces.
     """
 
     displacement: np.ndarray
@@ -54,17 +54,17 @@ class Elasticity3DResult(ResultSurface):
                               "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
 
     def bond_resultant(self, face_tag, *, position, face_indices=None):
-        """Measure a planar, outward-wound side of a perfect bond at its original coordinates.
+        """Measure a planar side of a perfect or elastic interface at its original coordinates.
 
         Give the world-space moment reference position (3,) in m. face_indices
         selects distinct zero-based rows of mesh.tagged_faces[face_tag], in any
-        order. Omit it to integrate the whole tag. Each node contributes the
-        fraction of its tributary area on the selected triangles. Its force acts
-        on this solid, and its moment uses the node as the point of application.
-        Complementary patches thus partition the discrete force and moment.
-        For varying traction this nodal rule approximates the continuum patch
-        integrals. Triangles touching a shared bond junction have ambiguous
-        pairwise forces and cannot be selected.
+        order. Omit it to integrate the whole tag. For finite stiffness the
+        result integrates the P1 traction and its moment over the selected
+        triangles. On a perfect bond, each node contributes the fraction of
+        its tributary area on the selected triangles, with its original nodal
+        moment arm. For varying perfect-bond traction this approximates the
+        continuum patch integrals. Perfect-bond triangles touching a shared
+        bond junction have ambiguous pairwise forces and cannot be selected.
         """
         if not isinstance(face_tag, str) or self._bond_sides is None or face_tag not in self._bond_sides:
             raise ValueError("face_tag must name a side of a solved mechanical bond")
@@ -78,7 +78,8 @@ class Elasticity3DResult(ResultSurface):
 
 
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                        body_force_density=None, traction=None):
+                        body_force_density=None, traction=None, bonded_interfaces=None,
+                        interface_normal_stiffness=None, interface_tangential_stiffness=None):
     """Solve static 3D elasticity on a Mesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -87,9 +88,15 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     component must have all six rigid modes constrained. Body force density
     is a constant Cartesian vector in N/m^3. Traction maps exterior face
     tags to constant Cartesian vectors in Pa. All quantities are SI numbers.
+    For linear, reversible springs on matching split triangular surfaces,
+    map each ordered tag pair to both a positive normal and a positive
+    tangential stiffness in Pa/m. Their displacement difference sets the
+    traction on each side, including constrained nodes. Other face pairs
+    can share displacement exactly through bonded_interfaces.
     """
     system = _elasticity3d.ElasticEquilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
-        traction=traction)
+        traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
+        interface_tangential_stiffness=interface_tangential_stiffness)
     return Elasticity3DResult(**system.fields())

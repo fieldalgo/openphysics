@@ -49,6 +49,7 @@ def solve_thermoelasticity_history_3d(
     mesh, *, time, temperature, sample_indices=None, stress_free_temperature,
     linear_expansion_coefficient, youngs_modulus, poisson_ratio, prescribed_displacement,
     body_force_density=None, traction=None, bonded_interfaces=None,
+    interface_normal_stiffness=None, interface_tangential_stiffness=None,
 ):
     """Solve static elasticity at each selected time in a same-mesh temperature history.
 
@@ -57,7 +58,8 @@ def solve_thermoelasticity_history_3d(
     By default all rows are solved, including the first. Explicit sample indices
     select exact stored rows in increasing order. Material and load arguments
     have the same meaning and SI units as in solve_thermoelasticity_3d.
-    Each bonded snapshot reports net nodal bond forces on the original mesh.
+    Each snapshot reports net nodal interface forces on the original mesh
+    for both perfect bonds and finite linear elastic interfaces.
     """
     for name, value in (
         ("time", time), ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
@@ -83,6 +85,7 @@ def solve_thermoelasticity_history_3d(
         linear_expansion_coefficient=linear_expansion_coefficient, youngs_modulus=youngs_modulus,
         poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
         body_force_density=body_force_density, traction=traction, bonded_interfaces=bonded_interfaces,
+        interface_normal_stiffness=interface_normal_stiffness, interface_tangential_stiffness=interface_tangential_stiffness,
     )
     steps = tuple(Elasticity3DResult(**fields) for fields in snapshots)
     selected_times = times[list(indices)]

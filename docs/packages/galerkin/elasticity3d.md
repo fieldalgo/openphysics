@@ -27,3 +27,5 @@ Validation covers uniaxial traction and Poisson contraction, simple shear,
 force and moment balance, and three refinements of a quadratic manufactured
 displacement. An independent scikit-fem P1 solve compares displacement, stress,
 and reactions under both volume and surface loading.
+
+For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).

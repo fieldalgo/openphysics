@@ -89,3 +89,5 @@ A separate uniform-heating benchmark checks two-layer beam theory. The
 and 64 N compression. A scikit-fem assembly with displacement constraints
 enforced by independent Lagrange multipliers checks the example's displacement,
 bond forces, reactions and per-body equilibrium during heating and cooling.
+
+For a bond with finite normal and tangential stiffness, see [linear elastic interfaces](elastic_interface3d.md).

@@ -15,7 +15,7 @@ __all__ = ["solve_thermoelasticity_3d"]
 def solve_thermoelasticity_3d(
     mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
     youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
-    bonded_interfaces=None,
+    bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on P1 tetrahedra.
 
@@ -28,6 +28,9 @@ def solve_thermoelasticity_3d(
     triangles and separate node numbers. They share displacement and retain
     their original temperatures. Prescribe each tied displacement component on
     at most one copy. bond_force (N, 3) gives the net force in N on each copy.
+    For a finite elastic interface, map the same ordered tag pairs to positive
+    normal and tangential stiffnesses in Pa/m. Both copies can be prescribed
+    independently. Each triangle uses its undeformed normal.
     """
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
@@ -50,6 +53,7 @@ def solve_thermoelasticity_3d(
         linear_expansion_coefficient=linear_expansion_coefficient,
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
-        traction=traction, bonded_interfaces=bonded_interfaces,
+        traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
+        interface_tangential_stiffness=interface_tangential_stiffness,
     )
     return Elasticity3DResult(**fields)

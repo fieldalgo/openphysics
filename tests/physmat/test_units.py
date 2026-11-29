@@ -1160,6 +1160,7 @@ DESIGN_MENUS = {
     **_menus("traction stress von_mises_stress", STRESS),
     "body_force_density": ("N/m^3", "kN/m^3", "N/mm^3"), "gravitational_acceleration": ("m/s^2",),
     **_menus("strain elastic_strain thermal_strain engineering_shear_strain_xy", ("1", "ppm")),
+    **_menus("interface_normal_stiffness interface_tangential_stiffness", ("Pa/m", "MPa/mm", "GPa/mm")),
     **_menus("force reaction_force bond_force normal_force tangential_force", ("mN", "N", "kN")),
     "outward_normal": BARE, "moment": ("N mm", "N m"),
     **_menus("force_per_depth reaction_force_per_depth", ("N/m", "N/mm", "kN/m")),
@@ -1523,7 +1524,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # search added pml_search_mode_count; structural modes then added mass_normalized_displacement.
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 272 and len(names) == 399
+    assert len(units._ENTRIES) == 274 and len(names) == 401
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
