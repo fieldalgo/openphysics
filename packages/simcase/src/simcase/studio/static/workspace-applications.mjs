@@ -193,9 +193,13 @@ export const CHOOSER_CHOICE='Choosing a model sets which physics it solves. Dime
 // The restore box waits until the stored records have been read: the latest record and the
 // earlier ones. Until both are read the newest offer is not final (it could restore one model of a
 // pair a moment before it becomes the pair), so the Library is drawn without the box.
-export function recoveryReadGate(){
+// extra (optional): the names of further reads the box waits for (the 3D model's record, 'model3d'),
+// each opened with read(name); without it the gate is the two reads above, as before.
+export function recoveryReadGate(extra){
  let latest=false,earlier=false;
- return {latestRead(){latest=true;},earlierRead(){earlier=true;},get ready(){return latest&&earlier;}};
+ if(extra===undefined)return {latestRead(){latest=true;},earlierRead(){earlier=true;},get ready(){return latest&&earlier;}};
+ const waiting=new Set(extra);
+ return {latestRead(){latest=true;},earlierRead(){earlier=true;},read(name){waiting.delete(name);},get ready(){return latest&&earlier&&waiting.size===0;}};
 }
 // "Open file…" has one place, at the top of the Library: it opens a project file, a session file or
 // a model file (File › Open), whatever the cards below offer.

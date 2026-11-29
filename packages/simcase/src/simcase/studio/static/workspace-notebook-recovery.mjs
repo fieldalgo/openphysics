@@ -84,12 +84,14 @@ export function recoveryRevision(record){return record==null?null:record.revisio
 // record moves that record here instead of dropping it, so a session the user did
 // not recover (for example after missing the prompt) survives the next session.
 export const EARLIER_SESSIONS=3;
-export function indexedNotebookStore(factory=globalThis.indexedDB){
+// keys: the store keys of the latest record and of the earlier ones; today's by default (the 3D
+// model keeps its own, workspace-model3d-recovery.mjs). Each store reads and writes its two keys only.
+export function indexedNotebookStore(factory=globalThis.indexedDB,{keys:{latest:LATEST='latest',earlier:EARLIER='earlier'}={}}={}){
  let expected,epoch=0,wroteSinceAdopt=false,movedOnLastSave=false;
  // kept: the page continues this very record (it recovered the latest session), so its
  // next save replaces it instead of keeping it as an earlier session
  const adopt=(record,{kept=false}={})=>{expected=recoveryRevision(record);epoch++;wroteSinceAdopt=kept;};
- const transact=(mode,record,key='latest')=>new Promise((resolve,reject)=>{
+ const transact=(mode,record,key=LATEST)=>new Promise((resolve,reject)=>{
   if(!factory){reject(new Error('Browser database unavailable.'));return;}
   if(mode==='readwrite'&&expected===undefined){reject(new Error('Read browser recovery before saving.'));return;}
   const baseline=expected,startedEpoch=epoch,keepPrevious=!wroteSinceAdopt;let moved=false;
@@ -107,8 +109,8 @@ export function indexedNotebookStore(factory=globalThis.indexedDB){
      if(recoveryRevision(request.result)!==baseline){
       failure=Object.assign(new Error('Another tab changed browser recovery. Save this session to a file, then recover the latest browser session before continuing automatic recovery.'),{code:'recovery-conflict'});tx.abort();return;
      }
-     if(!keepPrevious||request.result==null){snapshots.put(saved,'latest');return;}
-     const earlier=snapshots.get('earlier');
+     if(!keepPrevious||request.result==null){snapshots.put(saved,LATEST);return;}
+     const earlier=snapshots.get(EARLIER);
      earlier.onsuccess=()=>{
       // when the stored record is kept as an earlier session (the first save of a page, or after a
       // move between models), a session is kept once (sessionKey): an earlier copy of the session
@@ -118,8 +120,8 @@ export function indexedNotebookStore(factory=globalThis.indexedDB){
       const keep=latestKey!==savedKey&&recoveryRevision(stored[0])!==recoveryRevision(request.result);
       // the record moved in front stands for its session, so an older copy of it goes too
       const list=stored.filter(r=>{const key=sessionKey(r?.session);return key!==savedKey&&!(keep&&key===latestKey);});
-      if(keep||list.length!==stored.length){snapshots.put((keep?[request.result,...list]:list).slice(0,EARLIER_SESSIONS),'earlier');moved=true;}
-      snapshots.put(saved,'latest');
+      if(keep||list.length!==stored.length){snapshots.put((keep?[request.result,...list]:list).slice(0,EARLIER_SESSIONS),EARLIER);moved=true;}
+      snapshots.put(saved,LATEST);
      };
     };
    }catch(error){db.close();reject(error);return;}
@@ -128,7 +130,7 @@ export function indexedNotebookStore(factory=globalThis.indexedDB){
    tx.onerror=()=>{}; // Abort is the final failure event; the prior record remains atomic.
   };
  });
- const loadEarlier=async()=>{const list=await transact('readonly',null,'earlier');return Array.isArray(list)?list:[];};
+ const loadEarlier=async()=>{const list=await transact('readonly',null,EARLIER);return Array.isArray(list)?list:[];};
  // whether the last committed save moved a record to the earlier sessions
  const movedEarlier=()=>movedOnLastSave;
  // keepPrevious: the next save keeps the stored record as an earlier session (the tab moved
@@ -143,9 +145,9 @@ export function indexedNotebookStore(factory=globalThis.indexedDB){
   opening.onblocked=()=>reject(new Error('Browser database upgrade is blocked by another tab.'));
   opening.onsuccess=()=>{
    const db=opening.result;let tx,result=false;
-   try{tx=db.transaction('snapshots','readwrite');const snapshots=tx.objectStore('snapshots'),latest=snapshots.get('latest'),earlier=snapshots.get('earlier');
+   try{tx=db.transaction('snapshots','readwrite');const snapshots=tx.objectStore('snapshots'),latest=snapshots.get(LATEST),earlier=snapshots.get(EARLIER);
     earlier.onsuccess=()=>{const out=relinkRecords(latest.result??null,earlier.result,sessions,savedFile);result=out.changed;
-     if(out.changed){if(out.latest)snapshots.put(out.latest,'latest');if(Array.isArray(out.earlier))snapshots.put(out.earlier,'earlier');}};
+     if(out.changed){if(out.latest)snapshots.put(out.latest,LATEST);if(Array.isArray(out.earlier))snapshots.put(out.earlier,EARLIER);}};
    }catch(error){db.close();reject(error);return;}
    tx.oncomplete=()=>{db.close();resolve(result);};tx.onabort=()=>{db.close();reject(tx.error||new Error('Browser recovery transaction aborted.'));};tx.onerror=()=>{};
   };

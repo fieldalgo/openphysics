@@ -3543,6 +3543,34 @@ queued. Later model edits or opening an empty session cannot change that queued
 snapshot. Large result arrays remain read-only and are serialized after the
 coalescing delay; changing inputs does not copy field arrays on every keystroke.
 
+### 3D models in browser recovery (store and capture)
+
+Decision 2026-11-29 (option C1) keeps the 3D model in the same database
+(`openphysics-studio-notebook`, version 1, store `snapshots`; no upgrade) under keys of its own:
+`model3d` (the latest record) and `model3d-earlier` (at most three, newest first). The optical and
+multiphysics recovery reads and writes `latest` and `earlier` only, and the 3D store touches only its
+two keys (`workspace-model3d-recovery.mjs`: `model3dRecoveryStore` is `indexedNotebookStore` with
+`keys: {latest: 'model3d', earlier: 'model3d-earlier'}`; without the option the store is unchanged).
+Moves to the earlier records, the `sessionKey` comparison and the `recovery-conflict` check in the
+write transaction are the same as for the other models. The record is version 1 with today's keys
+(no `page`), and its session is the 3D session text exactly as Save writes it
+(`writeModel3dSession(document, null, records)`, [3D model session](#3d-models-experimental)), so its SHA-256 is
+the project entry's digest. No file format changes.
+
+Over 16 MiB (16,777,216 bytes), `model3dRecoveryText` keeps maps while the text fits: the run shown
+in Results first, then the others newest first; from the first map that does not fit, each run is
+written in the values-only form of `thermal-steady3d-run-v1` (`maps: "not kept"`, `counts:
+{surface_nodes, surface_triangles}` from its map, `document`, `document_sha256`, `values` and `mesh`
+unchanged), as the run route's `/record?maps=not kept` writes it. It returns the names of the runs
+left out for the header (*kept for recovery in this browser without the maps of Run 1*). When even the
+values-only text is over the limit nothing is written (`recovery-over-limit`). A stored 3D record of
+a newer session version (or one this Studio does not read) is not offered; the page does not adopt
+it, so no automatic save replaces it before a review. `recoveryReadGate` takes an optional list of
+further reads (`['model3d']`); without it the gate is the two reads as before.
+
+The tab wiring, the Library offer and the automatic saves come in a later slice;
+until then a 3D model is not kept for recovery ([3D view, limits](studio_3d.md#limits)).
+
 ## Pin reference runs
 
 Naming a run pins it: new runs do not replace it. There is no separate Pin button;
