@@ -412,7 +412,8 @@ nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (th
 확대·축소, F는 맞춤, 1–6은 축 방향 보기, 0은 등각). 3D 보기마다(형상, 메시, 결과, Compare) 왼쪽 아래의 x/y/z 축 표시가
 카메라를 따라 돌아 +x가 어느 쪽인지 보여 줍니다. 포인터 이벤트를 받지 않고 탭 순서에도 없습니다. 마우스 휠은 3D 보기가 활성일 때(그 위를 클릭하거나 끌거나 Tab으로 들어간 뒤,
 다른 곳을 누르거나 초점이 옮겨 갈 때까지)나 Ctrl 또는 Cmd를 누른 채일 때(트랙패드 오므리기)만 확대·축소하고, 그 밖에는
-페이지나 패널을 스크롤합니다. 보기에서 고르거나 **Faces** 목록에서 고른(Tab, Enter) 면은 그
+페이지나 패널을 스크롤합니다. 보기를 활성으로 만드는 클릭은 면 위에 떨어질 때만 그 면을 고릅니다. 빈 곳이면 고른 면을
+그대로 두고, 이미 활성인 보기의 빈 곳을 클릭하면 고른 면이 지워집니다. 보기에서 고르거나 **Faces** 목록에서 고른(Tab, Enter) 면은 그
 이름들을 검사의 면에서 보입니다: 먼저 *Selects only this face:* 아래 굵게 그 면만 고르는 이름(*via.z1*), 그다음 *Shared with other
 faces:* 아래 다른 면도 가진 이름마다 *also selects face 3*을 붙입니다(자기 이름이 없으면 *No name selects only this face.*). 안쪽 면은 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.*를 덧붙입니다(x나
 y를 가로지르는 면은 +x나 +y 쪽 영역). 고른 면의 이름과 그 **Use for** 줄(**Temperature (K)**, **Apply**)은 면 이름 바로 아래, Faces 목록 위에 있어 목록을 지나 스크롤하지 않아도 보입니다. 보기 도구 막대의

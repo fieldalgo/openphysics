@@ -6,7 +6,7 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- regionColor,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ clickAction,regionColor,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -197,7 +197,7 @@ export class View3D{
   // elsewhere, or focus moving to another element, ends that. Engaged is kept apart from focus, since a pick that
   // re-renders the page moves the canvas and so drops its focus.
   this.engaged=false;
-  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2};c.setPointerCapture(e.pointerId);
+  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2,engagedBefore:this.engaged||document.activeElement===c};c.setPointerCapture(e.pointerId);
    this.engaged=true;if(c.tabIndex>=0&&document.activeElement!==c)c.focus({preventScroll:true});});
   c.addEventListener('focus',()=>{this.engaged=true;});
   c.addEventListener('blur',e=>{if(e.relatedTarget)this.engaged=false;});
@@ -210,7 +210,9 @@ export class View3D{
    if(drag.pan)this.pan(-2*dx/w,2*dy/h);else this.orbit(-dx*0.01,-dy*0.01);
   });
   c.addEventListener('pointerup',e=>{
-   if(drag&&!drag.moved){const r=c.getBoundingClientRect();const face=this.pickAt(e.clientX-r.left,e.clientY-r.top);this.select(face);this.onPick(face);}
+   // P13: the click that engages the view picks only a face it hits; on empty space it leaves the pick
+   if(drag&&!drag.moved){const r=c.getBoundingClientRect();const face=this.pickAt(e.clientX-r.left,e.clientY-r.top);
+    if(clickAction({engagedBefore:drag.engagedBefore,hit:face!==null})==='pick'){this.select(face);this.onPick(face);}}
    drag=null;
   });
   c.addEventListener('contextmenu',e=>e.preventDefault());
