@@ -265,3 +265,14 @@ def test_d5_near_tangent_and_tangent_planes(record_property):
             bad.append((name, sorted(cut["regions"]), sorted(oracle)))
     record_property("d5_tangent_mismatches", json.dumps(bad))
     assert not bad, bad
+
+
+def test_d5_a_builder_shape_at_a_tangent_plane():
+    """The open-extent rule on a builder shape (C4: via r = 0.3 m at the origin through [-1, 1]^2 x [0, 1]):
+    a plane 1 um inside the via's side lists it, the tangent plane x = 0.3 m does not (before slice
+    5-display it did)."""
+    import test_geometry_display3d as G
+    D = shapes_of(G.c4())
+    inside = next(f for f in D.faces if f.shape == "cylinder").plus[0]     # the via's region
+    assert inside in D.section("x", 3 * 10 ** 11 - 10 ** 6)["regions"]
+    assert inside not in D.section("x", 3 * 10 ** 11)["regions"]

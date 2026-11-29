@@ -636,6 +636,7 @@ class CurvedComplex3D:
     base: object = field(repr=False, default=None)
     analysis: object = field(repr=False, default=None)
     cells: list = field(default_factory=list)          # RegionCell per region
+    feature_volumes: dict = field(default_factory=dict)  # feature index (-1 background) -> (a, b): a + b pi pm^3
     curved = True
 
     def region_names(self) -> list:
@@ -764,7 +765,9 @@ def _build_complex(A: _Analysis) -> CurvedComplex3D:
         faces.append(CurvedFace(len(faces), "sphere", prov, outside, inside, ext,
                                 (Fraction(0), Fraction(4 * sp.r * sp.r)), sphere=sp.i, tag=_tag(prov, ext)))
 
-    cx = CurvedComplex3D(comp.name, dict(comp.domain), list(L), faces, _volumes(A), cx0, A)
+    volumes, by_feature = _volumes(A)
+    cx = CurvedComplex3D(comp.name, dict(comp.domain), list(L), faces, volumes, cx0, A,
+                         feature_volumes=by_feature)
     cx._meshed = {o.region for f in faces for o in (f.minus, f.plus) if o is not None and not o.void} | \
         {c.region for c in cx0.cells if not c.void}
     owners: dict = {}
@@ -822,29 +825,33 @@ def _cut_hole(A, faces, base_face, k, z):
         return
 
 
-def _volumes(A) -> dict:
+def _volumes(A) -> tuple:
+    """Exact volumes, a + b pi pm^3, as ``(by region, by owner feature index)`` (-1 the background): the
+    prism complex's cells, less the disks and spheres they hold, plus each disk piece and sphere shell."""
     vol: dict = {}
+    by_feature: dict = {}
 
-    def add(region, a=0, b=0):
-        v = vol.setdefault(region, [Fraction(0), Fraction(0)])
-        v[0] += a
-        v[1] += b
+    def add(owner, a=0, b=0):
+        for table, key in ((vol, owner.region), (by_feature, owner.index)):
+            v = table.setdefault(key, [Fraction(0), Fraction(0)])
+            v[0] += a
+            v[1] += b
 
     for c in A.cx0.cells:
-        add(c.region, c.volume)
+        add(A.cell_owner[c.index], c.volume)
     for s in range(A.nslab):
         dz = A.L[s + 1] - A.L[s]
         for c in A.active(s):
             if A.disk_parent(c, s) is None:
-                add(A.host(c, s).region, 0, -c.r * c.r * dz)
+                add(A.host(c, s), 0, -c.r * c.r * dz)
             inner = sum(e.r * e.r for e in A.disk_children(c, s))
-            add(A.disk_owner(c, s).region, 0, (c.r * c.r - inner) * dz)
+            add(A.disk_owner(c, s), 0, (c.r * c.r - inner) * dz)
     for sp in A.sphs:
         if A.sphere_parent(sp) is None:
-            add(A.sphere_outside(sp).region, 0, -Fraction(4, 3) * sp.r ** 3)
+            add(A.sphere_outside(sp), 0, -Fraction(4, 3) * sp.r ** 3)
         inner = sum(t.r ** 3 for t in A.sphs if A.sphere_parent(t) is sp)
-        add(A.sphere_owner(sp).region, 0, Fraction(4, 3) * (sp.r ** 3 - inner))
-    return {r: (a, b) for r, (a, b) in vol.items()}
+        add(A.sphere_owner(sp), 0, Fraction(4, 3) * (sp.r ** 3 - inner))
+    return ({r: (a, b) for r, (a, b) in vol.items()}, {i: (a, b) for i, (a, b) in by_feature.items()})
 
 
 # ----------------------------------------------------------------------------- sampling and the hand-off

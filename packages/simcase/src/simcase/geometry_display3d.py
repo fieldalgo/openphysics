@@ -86,6 +86,9 @@ class Display3D:
     faces: tuple
     regions: tuple
     note: str = NOTE
+    #: general curved components only (shape "general"): the exact volume each feature keeps, by feature
+    #: index (-1 the background), as (a, b) for a + b pi pm^3 (Fractions); empty for the builder shapes
+    feature_volumes: dict = field(default_factory=dict)
 
     def section(self, axis, at_pm: int) -> dict:
         """The outline where the plane ``axis = at_pm`` (``"x"``, ``"y"``, ``"z"`` or 0-2; pm) cuts the
@@ -592,4 +595,5 @@ def _general_shapes(comp) -> Display3D:
         volume = float(a) / PM ** 3 + float(b) / PM ** 3 * math.pi
         on = tuple(f.index for f in faces if c.region in f.minus or c.region in f.plus)
         shown.append(DisplayRegion(c.region, c.material, c.void, volume, on))
-    return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown))
+    return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown),
+                     feature_volumes=dict(cx.feature_volumes))
