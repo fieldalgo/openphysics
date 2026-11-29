@@ -91,6 +91,8 @@ def test_a_check_starts_no_run_and_no_mesh_job(client):
 def test_a_refusal_while_forming_answers_no_run_part(client):
     doc = card(prescribed_temperature={"z0": "300 K"})
     doc["geometry"]["components"]["stack3d"]["features"].append(
-        {"name": "ball", "type": "sphere", "cx": 100, "cy": 100, "cz": 300, "r": 10, "material": "Cu"})
+        # crossing the stack's sub/oxide interface (z = 500 um): refused while forming. The ball at
+        # (100, 100, 300) was refused as not taken yet until slice 5-display, which takes it.
+        {"name": "ball", "type": "sphere", "cx": 30, "cy": 30, "cz": 500, "r": 10, "material": "Cu"})
     answer = check(client, doc)
     assert answer["ok"] is False and "run" not in answer
