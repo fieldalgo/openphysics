@@ -230,7 +230,16 @@ try {
   };
   const stopBrowser = async page => { try { await page.call('Browser.close'); } catch {} await Promise.race([page.process.done, sleep(10000)]); };
   const listDownloads = async () => Object.fromEntries(await Promise.all((await readdir(downloads)).filter(n => n.endsWith('.json')).map(async n => [n, (await stat(join(downloads, n))).mtimeMs])));
-  const newDownload = async before => { for (let i = 0; i < 300; i++) { const now = await listDownloads(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await sleep(500); return f; } await sleep(100); } throw new Error('no new download'); };
+  const newDownload = async before => { for (let i = 0; i < 300; i++) { const now = await listDownloads(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await sleep(500); return f; } await sleep(100); }
+    // the step fails as before (the same 30 s, no retry); first it keeps the page's state for the artifact
+    // (main run 46194215735, Windows: "no new download" at R16 S5 with nothing else recorded)
+    try {
+      report.missingDownload = {after: report.stages.at(-1)?.name ?? null, downloads: Object.keys(await listDownloads()),
+        ...await page.eval("({status:document.getElementById('file-status')?.textContent??null,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.textContent.slice(0,600)),active:document.activeElement?.id||document.activeElement?.tagName||null})")};
+      console.log('[project browser] missing download', JSON.stringify(report.missingDownload));
+      await page.screenshot('missing-download'); await save();
+    } catch (e) { report.missingDownload = {...report.missingDownload, recordError: String(e)}; }
+    throw new Error('no new download'); };
   const withoutTime = text => String(text).replace(/"savedAt":"[^"]*"/, '"savedAt":""');
 
   let server = await startServer('server-1');
