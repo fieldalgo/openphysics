@@ -377,7 +377,8 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
         raise ValueError("heat solve failed the normalized heat balance tolerance")
     centroid = basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
-    flux = -k[:, None] * np.einsum("tid,ti->td", centroid, temperature[space_.tets])
+    # of the solved rise: a tetrahedron lies in one component, whose reference temperature has no gradient
+    flux = -k[:, None] * np.einsum("tid,ti->td", centroid, increment[space_.tets])
     return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
                      outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
                      lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed, len(free))
