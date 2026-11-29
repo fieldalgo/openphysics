@@ -94,8 +94,19 @@ the inward rule; the mean and volumetric expansion coefficients are refused by n
 
 A flux or convection name that is a face tag of the mesh is passed to galerkin as that tag.
 Any other name, such as `domain.z1`, is passed as its triangles under an internal tag on a
-shallow copy of the mesh; the summary's `boundary_tags` list only the mesh's own tags. Flux
-and convection on one face add. An outer face with no thermal condition is insulated and is
+shallow copy of the mesh; the summary's `boundary_tags` list only the mesh's own tags. One name
+in both `inward_heat_flux` and `convection` acts on its faces twice, and the two add. Before any
+solve, with `thermal.transient3d`'s rules and words:
+- the same name as a fixed temperature: "…: z0 has a fixed temperature; a heat flux cannot act on a
+  fully prescribed-temperature face";
+- faces a fixed temperature holds under another name: "…: z1 names faces that domain.z1 holds at a
+  fixed temperature; a heat flux cannot act on a fully prescribed-temperature face";
+- two flux or convection names on one face: "z1 and domain.z1 share faces; give each outer face one
+  heat flux or convection key.";
+  each `E-CONTRACT` at the name's path. A name that selects no mesh face is refused with
+  `E-SELECTION-UNKNOWN`: "…: selects no mesh face".
+
+An outer face with no thermal condition is insulated and is
 reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`.
 
 ## Supports
