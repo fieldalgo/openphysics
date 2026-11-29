@@ -421,6 +421,7 @@ slice 5 rule, not the contract's meaning):
 | a sphere containing a prism or a cylinder | `sphere '<a>' contains '<b>'; stage 5 takes spheres inside one region only` |
 | a prism wholly inside a disk (not taken yet) | `box '<b>' lies inside cylinder '<a>''s disk; a prism inside a cylinder is not taken yet` |
 | a disk or sphere across the joint of two prisms of one region (not taken yet) | `cylinder '<a>' lies across the joint of '<b>' and '<c>', which share the region '<r>'; a cylinder across two prisms of one region is not taken yet` (and the same for a sphere) |
+| a trapezoid or polygon extrude beside a general cylinder or sphere | `extrude '<name>' has a <trapezoid\|polygon> profile; beside a cylinder or sphere that meshloom's builder shapes do not cover, a 3d component takes only boxes, slab layers and rect extrudes` |
 
 Footprint layers with other features stay refused (slice 5b). The H1 rounding check covers the
 cylinder ends. Below-tolerance clearances are refused with the contract's `E-CONTRACT` sentence,
@@ -697,12 +698,16 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   (`tests/simcase/test_mesh3d_thin_layer.py`).
 - Boxes, slab layers, extrudes of straight-edged profiles, z cylinders and spheres. Footprint
   layers alone take the extrude route; with other features they are refused until a later slice
-  (5b). An extruded circle is refused (it is a cylinder). The builder shapes take one element size; the general route takes feature and background sizes, but no `mesh.controls`,
+  (5b). An extruded circle is refused (it is a cylinder). The builder shapes take one element
+  size; the general route takes feature and background sizes, but no `mesh.controls`,
   `selections` or `boundary_tags` with a sampled surface yet.
 - Not taken yet on the general route (slice 5's conservative rule, decision 2026-11-29; the contract
   allows them): a prism wholly inside a cylinder's disk, and a disk or sphere across the joint of two
   prisms of one region. A cylinder covered by a later feature in the slabs beside one of its caps
   names no face at that cap.
+- Beside a general cylinder or sphere only rect extrudes are taken; trapezoid and polygon extrudes
+  are refused by name (sloped sides beside a curved shape are a later slice). Rect extrudes with
+  curved shapes are checked by hand cases only: G1c's generator has no extrudes.
 - A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
   complex but not in doubles: meshloom may refuse such a set with `RoundingError`, re-reported
   with the provenance of the facets involved (check F under [validation](#validation)). None of
