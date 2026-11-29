@@ -372,8 +372,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.electric3d import solve_steady_electric_3d
     from galerkin.thermal3d import solve_steady_heat_3d
     name, _p = doc.sole_physics()
-    if built is not None:
-        doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     emesh, ekw, hmesh, hkw, by_key, terminals = solver_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
