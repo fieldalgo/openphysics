@@ -33,6 +33,22 @@ Cases:
   Gated: the whole temperature history (relative to max |T|); stored_heat at each time; per
   interval the generated rate and (XT1) the z0 reaction rate, relative to max |generated|.
   Reported only: the history difference relative to the largest rise max |T - 300 K|.
+- XT3 and XT4 (pre-registered 2026-11-29 after XT1 and XT2, before measuring): thermal.transient3d
+  with inward_heat_flux and convection. XT3: card 1 at 40 um (meshloom route), 300 K on z0,
+  inward_heat_flux 1e6 W/m^2 on z1, convection h = 1e4 W/(m^2 K) to 300 K on x1, and XT1's pulse
+  and times. XT4: the E1 stack (extrude route) at 0.8 mm with no fixed face, convection h = 50
+  W/(m^2 K) to 300 K on z1 (the only anchor), inward_heat_flux 1e3 W/m^2 on z0, and E1's core
+  source, window and times. The reference adds the facet mass h M_f to the matrix and
+  h T_a int v + q int v (on the facets found by coordinate) to the right-hand side.
+  Gated: the temperature history; stored heat; per interval the generated, outward prescribed
+  (flux) and outward convective rates and (XT3) the z0 reaction rate, each relative to the largest
+  |generated + flux in| over the intervals. Reported only: the history difference relative to the
+  largest rise.
+  Sign conventions, from galerkin's TransientHeat3DResult and _thermal3d (read before the first
+  run): generation and reaction are positive into the body; ``outward_prescribed_heat_rate`` is
+  outward positive, -q int v on a flux face, so an inward flux gives a negative rate;
+  ``outward_convective_heat_rate`` is h int (T - T_a) v at the interval-end temperature, outward
+  positive. The reference uses the same signs.
 """
 import numpy as np
 import pytest
@@ -296,3 +312,138 @@ def test_xt2_card1_insulated_pulse_against_skfem():
                "heat_source_window": ["0.25 s", "1 s"]}
     doc = TT.card(physics=physics, times=[0, 0.25, 0.75, 1, 1.5, 2])
     _xt("thermal-transient3d-card1-insulated", doc, lambda m: 4 * _capacity(m), (0.25, 1.0), False)
+
+
+# ----------------------------------------------------------------------------- XT3, XT4
+
+FACE_AXIS = {"x0": (0, 0), "x1": (0, 1), "y0": (1, 0), "y1": (1, 1), "z0": (2, 0), "z1": (2, 1)}
+
+
+def _e1_classes(nodes, tets):
+    """(k, c, q) per tetrahedron of the E1 stack from its centroid z: lower 0-1, core 1-1.5, upper 1.5-2.5 mm."""
+    z = _centroids(nodes, tets)[:, 2] * 1e3
+    material = np.where(z < 1.0, "lower", np.where(z < 1.5, "core", "upper"))
+    return (np.array([TT.E1_K[m] for m in material]), np.array([TT.E1_C[m] for m in material]),
+            np.where(material == "core", 2e5, 0.0))
+
+
+def _card1_classes(nodes, tets):
+    materials = _card1_regions(nodes, tets)
+    return (np.array([K_CARD1[m] for m in materials]), np.array([_capacity(m) for m in materials]),
+            np.where(materials == "Si (top)", 1e12, 0.0))
+
+
+def _facet_basis(sk, skmesh, nodes, name):
+    k, end = FACE_AXIS[name]
+    target = nodes[:, k].max() if end else nodes[:, k].min()
+    facets = np.flatnonzero(np.all(skmesh.p[k, skmesh.facets] == target, axis=0))
+    return sk.FacetBasis(skmesh, sk.ElementTetP1(), facets=facets), np.flatnonzero(nodes[:, k] == target)
+
+
+def _xt_natural(case, doc, classes, window, fixed, fluxes, convection):
+    sk, laplace, mass, unit_load = _skfem()
+    clock = Stopwatch()
+    with clock("openphysics"):
+        ours = run(Document.from_dict(doc), verbose=False)
+    nodes, tets, skmesh = _mesh(sk, ours.mesh)
+    kappa, capacity, q = classes(nodes, tets)
+    times = np.asarray(doc["study"]["time"]["values"], dtype=float)
+    with clock("reference"):
+        basis = sk.Basis(skmesh, sk.ElementTetP1())
+        k = _assemble(sk, laplace, basis, kappa)
+        m = _assemble(sk, mass, basis, capacity)
+        f_on = _load(sk, basis, q)
+        flux_load = np.zeros(len(nodes))
+        for name, value in fluxes.items():
+            fb, _ids = _facet_basis(sk, skmesh, nodes, name)
+            flux_load = flux_load + value * unit_load.assemble(fb)
+        robin = None
+        ambient = np.zeros(len(nodes))
+        for name, (h, t_a) in convection.items():
+            fb, _ids = _facet_basis(sk, skmesh, nodes, name)
+            part = h * mass.assemble(fb)
+            robin = part if robin is None else robin + part
+            ambient = ambient + h * t_a * unit_load.assemble(fb)
+        fixed_nodes = np.array([], dtype=int)
+        for name in fixed:
+            _fb, ids = _facet_basis(sk, skmesh, nodes, name)
+            fixed_nodes = np.union1d(fixed_nodes, ids)
+        history = [np.full(len(nodes), 300.0)]
+        generated, prescribed, convective, reactions, inflow = [], [], [], [], []
+        for t0, t1 in zip(times[:-1], times[1:]):
+            dt = t1 - t0
+            f = f_on if (window[0] <= t0 and t1 <= window[1]) else np.zeros(len(nodes))
+            a = m / dt + k + robin
+            b = m @ history[-1] / dt + f + flux_load + ambient
+            if len(fixed_nodes):
+                new = _solve_dirichlet(sk, a, b, dict.fromkeys(fixed_nodes.tolist(), 300.0))
+            else:
+                new = sk.solve(a, b)
+            residual = a @ new - b                                  # into the body at the fixed nodes
+            history.append(new)
+            generated.append(float(f.sum()))
+            prescribed.append(-float(flux_load.sum()))              # outward positive
+            convective.append(float((robin @ new).sum() - ambient.sum()))
+            reactions.append(float(residual[fixed_nodes].sum()))
+            inflow.append(abs(float(f.sum()) + float(flux_load.sum())))
+        history = np.array(history)
+        stored = np.array([float((m @ h).sum()) for h in history])
+    arrays = ours.arrays()
+    scale = max(inflow)
+    per_interval = lambda key, ref: float(np.max(np.abs(arrays[key].sum(axis=1) - np.asarray(ref)))) / scale  # noqa: E731
+    observables = [
+        observable("temperature history", "K", "max abs diff / max abs",
+                   relative_difference(np.asarray(ours.temperature), history), GATE),
+        observable("stored heat at each time", "J", "max abs diff / max abs",
+                   relative_difference(np.asarray(ours.stored_heat), stored), GATE),
+        observable("generated heat rate per interval", "W", "max abs diff / max |generated + flux in|",
+                   per_interval("generated_heat_rate", generated), GATE),
+        observable("outward prescribed (flux) heat rate per interval", "W", "max abs diff / max |generated + flux in|",
+                   per_interval("outward_prescribed_heat_rate", prescribed), GATE),
+        observable("outward convective heat rate per interval", "W", "max abs diff / max |generated + flux in|",
+                   per_interval("outward_convective_heat_rate", convective), GATE)]
+    if fixed:
+        observables.append(observable("z0 reaction heat rate per interval", "W",
+                                      "max abs diff / max |generated + flux in|",
+                                      per_interval("reaction_heat_rate", reactions), GATE))
+    observables.append(observable("temperature history, relative to the largest rise", "K",
+                                  "max abs diff / max |T - 300 K|",
+                                  float(np.max(np.abs(np.asarray(ours.temperature) - history)))
+                                  / float(np.max(np.abs(history - 300.0)))))
+    for o in observables:
+        print(f"{case}: {o['name']}: {o['value']:.3e}")
+    emit(make_record(
+        case=case, physics="transient heat conduction with flux and convection, thermal.transient3d",
+        api="simcase.run (thermal.transient3d)",
+        discretization=f"P1 tetrahedra, consistent capacity, backward Euler, {ours.route} route",
+        tool="scikit-fem",
+        tool_discretization="ElementTetP1 consistent mass, stiffness and facet mass, backward Euler in the test",
+        matched=["mesh", "element (P1)", "consistent capacity matrix", "backward Euler on the same times",
+                 "per-tetrahedron k, c and Q", "source window per interval", "flux and convection facets",
+                 "Dirichlet nodes and values"],
+        not_matched=["coefficients classified independently of simcase's region mapping",
+                     "faces and Dirichlet nodes found by coordinate", "linear solver"],
+        observables=observables, analytical_acceptance="tests/simcase/test_thermal_transient3d.py (TH2-TH5)",
+        stopwatch=clock))
+
+
+def test_xt3_card1_with_flux_and_convection_against_skfem():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"Si (top)": "1e12 W/m^3"},
+               "heat_source_window": ["0.0001 s", "0.0005 s"], "inward_heat_flux": {"z1": "1e6 W/m^2"},
+               "convection": {"x1": {"heat_transfer_coefficient": "1e4 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    doc = TT.card(physics=physics)
+    assert doc["mesh"]["element_size"] == "40 um"
+    _xt_natural("thermal-transient3d-card1-flux-convection", doc, _card1_classes, (1e-4, 5e-4), ["z0"],
+                {"z1": 1e6}, {"x1": (1e4, 300.0)})
+
+
+def test_xt4_e1_stack_anchored_by_convection_only_against_skfem():
+    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
+               "heat_source_density": {"core": "2e5 W/m^3"}, "heat_source_window": ["0.5 s", "2 s"],
+               "inward_heat_flux": {"z0": "1e3 W/m^2"},
+               "convection": {"z1": {"heat_transfer_coefficient": "50 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    doc = TT.e1(physics=physics)
+    assert doc["mesh"]["element_size"] == "0.8 mm" and doc["study"]["time"]["values"] == [0, 0.5, 1, 2, 4]
+    _xt_natural("thermal-transient3d-e1-flux-convection-only", doc, _e1_classes, (0.5, 2.0), [],
+                {"z0": 1e3}, {"z1": (50.0, 300.0)})
