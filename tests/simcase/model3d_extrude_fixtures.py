@@ -188,13 +188,24 @@ def _with_footprint(d, feature):
     return d
 
 
+def x9():
+    """A footprint layer beside extrudes (taken since stage 5 slice 5b): a triangle extrude (z 0-1), then
+    a stack from z 0.5 of a footprint layer ``a`` (1 mm; the footprint holds one rect, 2-4 x 2-4 mm, of
+    material m in a background of air) and a slab layer ``b`` (0.5 mm), then a trapezoid extrude (z 1-2.5)."""
+    stack = {"name": "f", "type": "layers", "z0": 0.5,
+             "layers": [{"name": "a", "thickness": 1, "footprint": "fp"}, {"name": "b", "thickness": 0.5, "material": "mb"}]}
+    d = doc([extrude("tri", TRIANGLE, (0, 1), "m1"), stack, extrude("trap", TRAPEZOID, (1, 2.5), "m2")])
+    return _with_footprint(d, {"name": "fpad", "type": "rect", "x": 2, "y": 2, "w": 2, "h": 2, "material": "m"})
+
+
 def r1():
     """An extruded circle: the staging stem at the extrude."""
     return doc([extrude("pad", RECT), extrude("e", {"type": "circle", "cx": 7, "cy": 7, "r": 1})])
 
 
 def r2():
-    """Footprint layers (a circle footprint) beside an extrude: the stem at the layers feature."""
+    """Footprint layers with a circle in the footprint, beside an extrude: refused at the layers feature
+    (before slice 5b as footprint layers beside other features, since then for the circle)."""
     foot = {"name": "f", "type": "layers", "z0": 0, "layers": [{"name": "a", "thickness": 1, "footprint": "fp"}]}
     return _with_footprint(doc([extrude("pad", RECT), foot]),
                            {"name": "dot", "type": "circle", "cx": 5, "cy": 5, "r": 1, "material": "m"})
