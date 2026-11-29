@@ -149,7 +149,12 @@ analytical checks stay in `test_joule_steady3d.py` and `test_thermal_transient3d
 
 The history difference relative to the largest rise is reported only: 2.3e-14 (XT1),
 1.2e-10 (XT2), 2.1e-14 (XT3) and 5.6e-13 (XT4). XT3 and XT4 were registered after XT1 and XT2
-and before they were measured. The flux rate is outward positive, so an inward flux is negative.
+and before they were measured. The flux rate is outward positive, so an inward flux is negative. The z0 reaction rate of XT1 and
+XT3 is gated per interval at |ΔR| ≤ max(1e-9 × the registered scale, 10 ε S). Here S is the sum
+of the absolute values of the residual's terms on the fixed nodes' rows. A reaction is the small
+difference of large capacity terms M/dt · T, so a pure ratio gate can fall below its round-off
+floor. That happened for a joule.transient3d case. Here the floor changes nothing: both use
+about 5e-6 of the allowance.
 
 ## Element definitions
 
