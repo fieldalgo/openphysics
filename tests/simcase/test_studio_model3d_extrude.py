@@ -226,7 +226,12 @@ def test_w2_display_areas_match_the_exact_faces(label, doc):
     area, <= max(1e-6, 4 eps32 L / w), eps32 = 2^-23, L the largest distance of a payload position
     from the payload origin, w the face's smallest width (over its triangles, 2 area / longest edge):
     the worst effect of rounding each vertex by half a float32 step at distance L; (iii) per document,
-    the float32 total area against the exact total, <= 1e-6 relative."""
+    the float32 total area against the exact total, <= 1e-6 relative.
+
+    w comes from the drawn triangles, so a sliver triangle loosens (ii) for its face (the second
+    review's note 10). Measured outside this test on 46,627 faces of 671 documents: worst error /
+    bound 0.158; the bound exceeds 1 (says nothing) on 24 faces about 1 pm wide of lattice_touch,
+    and (i) fails on 7 of those. None of them is in this test's documents."""
     rows, reach, total = w2_rows(doc)
     seeded = label.startswith("X7")
     for index, _, err32, err64, width in rows:
