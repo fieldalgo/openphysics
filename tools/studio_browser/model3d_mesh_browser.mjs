@@ -209,7 +209,7 @@ try {
       await openDocument(page, withMesh({element_size: '0.28 um'}), 'long.json');
       const longEstimate = await page.textContent('#mesh-estimate');
       await page.click('#mesh-start');
-      await page.waitForFunction(() => /Meshing \(expected about 1 min\) · 0:0[3-9]/.test(document.querySelector('#mesh-progress').textContent), null, {timeout: 60000});
+      await page.waitForFunction(() => /Meshing \(expected about 32 s\) · 0:0[3-9]/.test(document.querySelector('#mesh-progress').textContent), null, {timeout: 60000});
       const during = {progress: await page.textContent('#mesh-progress'), cancel: await page.isVisible('#mesh-cancel'),
         cancelLabel: await page.textContent('#mesh-cancel'), percent: await page.$$eval('progress, [role=progressbar]', l => l.length)};
       await page.screenshot({path: join(out, 'meshing-progress.png')});
@@ -219,7 +219,7 @@ try {
         meshEnabled: await page.isEnabled('#mesh-start')};
       await page.screenshot({path: join(out, 'meshing-cancelled.png')});
       record('estimate, refusal, steps and cancel (smoke)', blocked.disabled && /^Mesh is not available: .*about 20160 tetrahedra.*the limit is 10000/.test(blocked.text)
-        && /^Estimate 110,000 tetrahedra · about 1 min$/.test(longEstimate) && during.cancel && during.cancelLabel === 'Cancel meshing'
+        && /^Estimate 110,000 tetrahedra · about 32 s$/.test(longEstimate) && during.cancel && during.cancelLabel === 'Cancel meshing'
         && during.percent === 0 && after.cancelHidden && after.meshEnabled && /^Estimate 48,000|^Estimate 20,000/.test(estimate),
       {estimate, blocked, longEstimate, during, after});
     }

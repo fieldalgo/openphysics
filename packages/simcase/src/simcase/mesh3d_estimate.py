@@ -34,16 +34,17 @@ EXTRUDE_SECONDS_PER_TETRAHEDRON = 6e-4
 
 
 def mesh_seconds(tetrahedra: float) -> float:
-    """The time bound (s) of a meshloom or builder mesh of ``tetrahedra`` estimated tetrahedra."""
+    """The estimated time (s) of a meshloom or builder mesh of ``tetrahedra`` estimated tetrahedra."""
     return START_SECONDS + SECONDS_PER_TETRAHEDRON * tetrahedra
 
 
 def mesh_seconds_text(tetrahedra: float) -> str:
-    """The end of the engine's and the builder route's ``I-MESH-ESTIMATE``: the bound, rounded up, and
-    the two constants it is made of (one definition for both routes)."""
-    return (f"up to about {math.ceil(mesh_seconds(tetrahedra))} s (an upper estimate: {START_SECONDS:g} s plus "
-            f"{SECONDS_PER_TETRAHEDRON * 1e3:g} ms per estimated tetrahedron; docs/packages/simcase/geometry_engine3d.md, "
-            '"Meshing time")')
+    """The end of the engine's and the builder route's ``I-MESH-ESTIMATE`` (one definition for both
+    routes): the estimate, rounded up, and what it rests on. It names no constant and no path, so
+    the words stay true when the constants move; the constants, the measured documents and where
+    the estimate does not hold are in docs/packages/simcase/geometry_engine3d.md, "Meshing time"."""
+    return (f"about {math.ceil(mesh_seconds(tetrahedra))} s (estimated from the element count; a document whose "
+            "count is under-estimated, or a slower machine, can take longer)")
 
 
 @dataclass(frozen=True)
