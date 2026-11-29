@@ -49,7 +49,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `materials.<m>.volumetric_heat_capacity` | required for every meshed region's material, J/(m³ K) |
 | `physics.<name>.initial_temperature` | required; one temperature for every node, such as `"300 K"` |
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`, constant in time; it must equal `initial_temperature`. Default `{}` |
-| `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions, W/m³; absent: no source |
+| `physics.<name>.heat_source_density` | W/m³; the keys of [thermal.steady3d](thermal_steady3d.md#keys) |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, such as `["1 s", "3 s"]`, with t_on < t_off. Both ends must be study times. The source is on in the intervals inside the window and off elsewhere. Absent: always on |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
@@ -112,7 +112,8 @@ The following are also refused:
   faces.
   The shared refusal names the first name read before it, heat-flux names in document order and then
   convection names, so a document that lists convection first still gets the flux name.
-- a name that selects no face (`E-SELECTION-UNKNOWN`), and a source on a region that is not meshed;
+- a name that selects no face (`E-SELECTION-UNKNOWN`);
+- a source key that is unknown, that is both a region and a different feature's id, that selects only part of a region (`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), that selects no meshed cell, or that selects a region another key already selects (`E-SELECTION-UNKNOWN`, at the key). Region keys and boundary keys are reported the same way: an engine refusal of the name keeps its words, with `E-SELECTION-UNKNOWN` at the key. Off the meshloom route a named selection as a key is refused naming the route;
 - `thermal_conductivity` or `volumetric_heat_capacity` on the physics entry, since both come from
   `materials`;
 - an initial temperature that is an object (only a uniform value is taken);
