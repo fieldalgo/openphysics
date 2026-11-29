@@ -40,6 +40,7 @@ from scipy.integrate import quad
 from galerkin import disk_mesh, rectangle_mesh
 from galerkin.kernels import assemble_edge_mass, solve_modes, assemble_mass, assemble_stiffness
 from galerkin.core.quadrature import triangle_product_rule, triangle_symmetric_rule
+from galerkin.core.pivots import pivot_index
 from galerkin.edge import EdgeSpace
 from galerkin.mode_overlap import (_quartic_integral, _scalar_density, _vector_density, centroid_field,
                                    confinement_factor, coupling_efficiency, effective_area, interpolate_vector_field,
@@ -536,7 +537,7 @@ def test_scalar_normalisation_conventions():
     expected = (1 + 2j) / abs(1 + 2j) / np.sqrt(scalar_power(mesh, phi[0]))
     assert p[np.argmax(abs(p))] / phi[0][np.argmax(abs(p))] == pytest.approx(expected)
     q = normalize_scalar(mesh, (1 + 2j) * phi[0], "peak")
-    assert q[np.argmax(abs(q))] == pytest.approx(1.0)
+    assert q[pivot_index(q)] == pytest.approx(1.0)
     assert np.allclose(normalize_scalar(mesh, q, "peak"), q)
     with pytest.raises(ValueError, match="convention"):
         normalize_scalar(mesh, phi[0], "mass")

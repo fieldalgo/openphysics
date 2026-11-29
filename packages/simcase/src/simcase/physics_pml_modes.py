@@ -5,6 +5,7 @@ import numpy as np
 from galerkin import Mesh, EdgeSpace
 from galerkin.kernels import (assemble_edge_mass, assemble_mass, assemble_mode_system, eval_edge_field,
                               mode_coordinates, scalar_coordinate_system, solve_modes, solve_scalar_coordinates)
+from ._pivots import pivot_index
 from .fields import VectorField
 
 
@@ -248,7 +249,7 @@ def solve(mesh, eps, wavelength, boundary, num_modes, formulation, n_target, pml
     else:
         chosen=field[:,keep].copy()
         indices=np.flatnonzero(c.physical_nodes)
-        pivot=indices[np.argmax(abs(chosen[indices]),axis=0)]
+        pivot=indices[pivot_index(chosen[indices],axis=0)]
         peak = chosen[pivot,np.arange(len(keep))]
         if not np.isfinite(peak).all() or np.any(peak == 0):
             raise ModeSelectionError('zero or nonfinite physical field', diagnostics)
