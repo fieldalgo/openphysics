@@ -21,7 +21,7 @@ test('Y5: the whole model\'s Tmax is named only when it differs from the surface
 test('Y2: one mesh-time formatter, worded as an upper bound, for Messages, Mesh 1 and the header',()=>{
  assert.equal(M.meshTimeText(44.9),'up to about 45 s');
  assert.equal(M.meshTimeText(0.4),'up to about 1 s');
- assert.equal(M.meshTimeText(59.4),'up to about 59 s');
+ assert.equal(M.meshTimeText(59.4),'up to about 60 s');
  assert.equal(M.meshTimeText(358.5),'up to about 6 min');
  const OFF={ok:false,code:'E-MESH-ESTIMATE',tetrahedra:19215000,limit:600000,suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,
   suggested_minute:12.9,minute_tetrahedra:74830,minute_seconds:44.9};
