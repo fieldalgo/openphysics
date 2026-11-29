@@ -171,3 +171,21 @@ test('Q11: different meshes are said on the run page and above Compare\'s heat r
  // Compare's own rows, heat-rate note and mesh notice are B's (workspace-model3d-compare.mjs): not changed here
  assert.ok(!/rateMeshText|otherMeshText/.test(read('workspace-model3d-compare.mjs')));
 });
+
+test('Q12: the Study step lists the active conditions and sources, with each source\'s power',()=>{
+ const c1=card1();
+ // the check's exact region volumes (µm³; the server's check gives Si (top) 4,000,000 µm³ on card 1)
+ const check={regions:[{name:'Si',material:'Si',void:false,volume:20000000},{name:'SiO2',material:'SiO2',void:false,volume:396000},
+  {name:'Si (top)',material:'Si (top)',void:false,volume:4000000},{name:'Cu',material:'Cu',void:false,volume:4000}]};
+ assert.equal(M.studyConditionsText(c1,check),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.');
+ // before the check has answered: no power
+ assert.equal(M.studyConditionsText(c1,null),'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.');
+ // a fixed temperature added (P05's path): each one listed, in the document's order
+ const added=card1();added.physics.heat.prescribed_temperature['stack.top.top']='330 K';
+ assert.equal(M.studyConditionsText(added,check),'Conditions: z0 at 300 K; stack.top.top at 330 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.');
+ const c2=JSON.parse(read('model3d-via-slab-3d.json'));
+ assert.equal(M.studyConditionsText(c2,{regions:[]}),'Conditions: z0 at 300 K; z1 at 301 K; every other outer face insulated.');
+ const none=card1();delete none.physics.heat;
+ assert.equal(M.studyConditionsText(none,check),'Conditions: none yet; add a fixed temperature under Heat transfer (3D).');
+ assert.ok(read('workspace-model3d-view.mjs').includes('<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>'));
+});
