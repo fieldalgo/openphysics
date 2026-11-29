@@ -508,7 +508,9 @@ it is neither in Undo nor in the project or session file, and leaving or closing
 a running job.
 
 **The view and selections.** The view is the [3D view](studio_3d.md) with its controls (keys on the
-view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric). A face
+view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric). An x/y/z triad in each 3D
+view's bottom-left corner (geometry, mesh, result and Compare) turns with the camera, so it shows where +x points; it takes
+no pointer events and is not in the tab order. A face
 picked in the view or chosen in the **Faces** list (Tab, Enter) shows its names from the check's faces: first, in
 bold under *Selects only this face:*, the names that select it alone (*via.z1*), then under *Shared with other
 faces:* each name another face also carries, marked *also selects face 3* (*No name selects only this face.* when
