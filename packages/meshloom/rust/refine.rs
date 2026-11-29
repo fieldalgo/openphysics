@@ -3557,6 +3557,30 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             if r < SLIVER_FILTER * st.opt.alpha * hs && !fixed {
                 continue;
             }
+            // a sliver below the size filter is split above only because it is `fixed`; such a
+            // sliver whose shortest edge is seditious (two segment points at the same distance
+            // from the apex of a small input angle, the concentric shells) is thin because of
+            // that angle, the rule `quality` applies to it too, and is left. Splitting it put a
+            // point inside the angle whose circumcentres encroached the segments, and the shells
+            // halved towards the apex until points met in doubles (a terrain wall corner at 0.57
+            // degrees, E2E readiness inputs)
+            if r < SLIVER_FILTER * st.opt.alpha * hs {
+                let v = st.cx.tets[t as usize];
+                let (mut lmin, mut short) = (f64::INFINITY, (v[0], v[1]));
+                for i in 0..4 {
+                    for j in i + 1..4 {
+                        let d = sub3(&x[i], &x[j]);
+                        let l = dot(&d, &d).sqrt();
+                        if l < lmin {
+                            lmin = l;
+                            short = (v[i], v[j]);
+                        }
+                    }
+                }
+                if st.seditious(short.0, short.1) {
+                    continue;
+                }
+            }
             let before = (st.g.s.len(), st.stats.volume_points);
             st.split_tet(t)?;
             if st.g.s.len() > before.0 {
