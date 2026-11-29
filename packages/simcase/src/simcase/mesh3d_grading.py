@@ -71,7 +71,6 @@ def resolve(cx, comp, entries: list) -> list:
     if not entries:
         return []
     V = E._plan_vertices(cx._plan)
-    rectangles: dict = {}
     out = []
     for entry in entries:
         path = entry["path"]
@@ -86,22 +85,45 @@ def resolve(cx, comp, entries: list) -> list:
             raise GeometryError(f"{path}: select {select!r} selects no region of component {comp.name!r}; a "
                                 "distance grading needs a region to measure the distance from", path=path,
                                 code="E-CONTRACT")
-        blocks = []
+        by_slab: dict = {}
         for ci in sorted(chosen):
-            cell = cx.cells[ci]
-            if cell.fine not in rectangles:
-                loops = E._cell_loops(cx._plan, V, cell.fine)
-                rectangles[cell.fine] = E._rectangles(loops) if all(E._axis_aligned(lp) for lp in loops) else None
-            if rectangles[cell.fine] is None:
-                raise GeometryError(f"{path}: a distance grading measures the distance to cells with axis-aligned "
-                                    f"sides; the selection holds {cell.provenance!r}, which has a sloped side",
-                                    path=path)
-            z0, z1 = cx.levels[cell.slab], cx.levels[cell.slab + 1]
-            for rect in rectangles[cell.fine]:
-                (x0, y0), (x1, y1) = rect[0], rect[2]
+            by_slab.setdefault(cx.cells[ci].slab, {})[cx.cells[ci].fine] = cx.cells[ci]
+        blocks = []
+        for slab in sorted(by_slab):
+            z0, z1 = cx.levels[slab], cx.levels[slab + 1]
+            for x0, y0, x1, y1 in _outline_rectangles(cx._plan, V, by_slab[slab], path):
                 blocks.append([E._metres(v) for v in (x0, y0, z0, x1, y1, z1)])
         out.append(Grading(E._metres(entry["near"]), E._metres(entry["far"]), E._metres(entry["distance"]),
                            np.array(blocks, dtype=np.float64).reshape(-1, 6), path))
+    return out
+
+
+def _outline_rectangles(plan, V, group: dict, path: str) -> list:
+    """The union of the plan cells ``group`` ({fine cell: its selected 3D cell}) of one slab, as
+    rectangles (x0, y0, x1, y1) in pm: one per strip between consecutive outline x values and interval
+    inside it. "Sloped" is decided here, on the outline of the selection in this slab: a curve of the
+    plan inside the union (a sloped extrude at another height cuts the plan there) does not count. An
+    outline edge that is not axis-aligned refuses the selection, naming the cell it bounds."""
+    from .geometry_document import GeometryError
+    horizontals, xs = [], set()
+    for k in plan.curves:
+        left, right = k.left in group, k.right in group
+        if left == right:
+            continue                    # inside the union, or outside it
+        (xa, ya), (xb, yb) = V[k.a], V[k.b]
+        if xa != xb and ya != yb:
+            cell = group[k.left if left else k.right]
+            raise GeometryError(f"{path}: a distance grading measures the distance to cells with axis-aligned "
+                                f"sides; the selection holds {cell.provenance!r}, which has a sloped side",
+                                path=path)
+        xs.update((xa, xb))
+        if ya == yb:
+            horizontals.append((min(xa, xb), max(xa, xb), ya))
+    xs = sorted(xs)
+    out = []
+    for xa, xb in zip(xs, xs[1:]):
+        ys = sorted(y for lo, hi, y in horizontals if lo <= xa and xb <= hi)
+        out.extend((xa, ya, xb, yb) for ya, yb in zip(ys[::2], ys[1::2]))
     return out
 
 
