@@ -595,7 +595,8 @@ file. Save project first to keep it.*라고 묻고 **Save project, then open**, 
 *The model3d session holds a document that is not format 0.3.*, *The model3d session holds a document without a version 1
 geometry block.*, *The model3d session has an invalid view.*, *The model3d session has runs that are not a
 list.*, *The model3d session holds 11 runs; at most 10 are kept.*, *Run 1 of the model3d session is not a
-thermal-steady3d-run-v1 record.* 3D 모델은 아직 브라우저 복구에 보관하지 않습니다.
+thermal-steady3d-run-v1 record.* 기록의 `mesh.nodes`나 `mesh.tetrahedra`가 음이 아닌 정수가 아닐 때도 이 마지막 말로
+거부됩니다. 실행 페이지가 그 값을 쓰며, 이스케이프한 숫자만 페이지에 닿습니다. 3D 모델은 아직 브라우저 복구에 보관하지 않습니다.
 
 **검사.** 측정 전에 미리 정했습니다:
 
