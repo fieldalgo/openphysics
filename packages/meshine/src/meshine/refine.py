@@ -78,6 +78,7 @@ proved; an input the rules miss ends with one of the errors above.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable
 from typing import NamedTuple
@@ -245,7 +246,6 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         simp = tri.simplices.astype(np.int64)
 
         # -- 2. segments: present and unencroached -------------------------------
-        to_split: list[Segment] = []
         seg_arr = np.array([(s.a, s.b) for s in segs.values()], dtype=np.int64)
         seg_objs = list(segs.values())
         keys = np.minimum(seg_arr[:, 0], seg_arr[:, 1]) * len(P) + np.maximum(seg_arr[:, 0], seg_arr[:, 1])
@@ -254,9 +254,13 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         mids = 0.5 * (P[seg_arr[:, 0]] + P[seg_arr[:, 1]])
         half = 0.5 * np.linalg.norm(P[seg_arr[:, 0]] - P[seg_arr[:, 1]], axis=1)
         near_all = tree.query_ball_point(mids, half * (1 - 1e-9))
-        for i, s in enumerate(seg_objs):
-            if missing[i] or any(j not in (s.a, s.b) for j in near_all[i]):
-                to_split.append(s)
+        # a segment is encroached when a vertex other than its ends is in its diametral circle
+        count = np.fromiter(map(len, near_all), dtype=np.int64, count=len(near_all))
+        near = np.fromiter(itertools.chain.from_iterable(near_all), dtype=np.int64, count=int(count.sum()))
+        owner = np.repeat(np.arange(len(seg_objs)), count)
+        other = (near != seg_arr[owner, 0]) & (near != seg_arr[owner, 1])
+        flagged = missing | (np.bincount(owner[other], minlength=len(seg_objs)) > 0)
+        to_split = [seg_objs[i] for i in np.flatnonzero(flagged)]
         if to_split:
             split(to_split)
             if verbose:
@@ -693,13 +697,12 @@ def _separate(cand: np.ndarray, R: np.ndarray, factor: float = 0.7, *, stable: b
     every previously accepted candidate exceeds ``factor`` times their own radius.
     With ``stable``, equal radii retain input order independently of quicksort."""
     order = np.argsort(-R, kind="stable" if stable else "quicksort")
-    tree = cKDTree(cand)
-    accepted = np.zeros(len(cand), dtype=bool)
-    for i in order:
-        near = tree.query_ball_point(cand[i], factor * R[i])
-        if not any(accepted[j] for j in near if j != i):
+    near_all = cKDTree(cand).query_ball_point(cand, factor * R)   # each with its own radius, at once
+    accepted = [False] * len(cand)
+    for i in order.tolist():
+        if not any(accepted[j] for j in near_all[i] if j != i):
             accepted[i] = True
-    return accepted
+    return np.array(accepted, dtype=bool)
 
 
 def _orient_ccw(P: np.ndarray, T: np.ndarray) -> np.ndarray:

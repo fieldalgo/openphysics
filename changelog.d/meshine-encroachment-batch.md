@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `meshine`: **the encroached-segment check and the circumcenter separation filter query their trees once per round**, with the same meshes: the segments whose diametral circle holds a vertex other than their ends are flagged with array operations instead of a Python loop over every segment, and the separation filter asks the candidate tree for all candidates at once, each with its own radius, before accepting them in the same order. Measured on Linux with one thread, interleaved best of three, on 44 SIPI template cross-sections: `generate` is 1.48 times faster than before the point-in-region change at the median (1.28–1.74), 1.04 times faster than the previous step; 434 s became 291 s in total. Checked: the meshes of the 178 SIPI template cases have the same SHA-256 as before and the four cases above the point cap raise the same error; the meshine tests pass; the galerkin, simcase, gmshio and sipi tests that use meshine pass except three import tests that fail the same way before the change in this environment. Not checked: other operating systems, numpy or scipy versions; the meshloom tests (its extension was not built). [How meshine works](docs/packages/meshine/overview.md#how-it-works).
+
+## 한국어
+
+- `meshine`: **침범 선분 검사와 외심 간격 필터가 반복마다 트리를 한 번만 질의합니다.** 메시는 같습니다. 지름 원 안에 양 끝 말고 다른 꼭짓점이 있는 선분을 모든 선분에 대한 Python 반복 대신 배열 연산으로 표시하고, 간격 필터는 후보마다 자기 반지름으로 모든 후보를 한꺼번에 질의한 뒤 같은 순서로 받아들입니다. Linux 1스레드, 교차 실행 3회 최소, SIPI 템플릿 단면 44개 측정: `generate`가 영역 내부 점 판정 변경 이전보다 중앙값 1.48배(1.28–1.74), 앞 단계보다 1.04배 빨라졌고 합계는 434 s에서 291 s가 되었습니다. 검사: SIPI 템플릿 178사례의 메시 SHA-256이 이전과 같고 점 상한을 넘는 4사례는 같은 오류를 냅니다. meshine 시험이 통과하고, meshine을 쓰는 galerkin·simcase·gmshio·sipi 시험은 이 환경에서 변경 전에도 같은 방식으로 실패하는 import 시험 3개를 빼고 통과합니다. 미검증: 다른 운영체제, numpy·scipy 버전, meshloom 시험(확장 미빌드). [meshine 동작 방식](packages/meshine/overview.md#동작-방식).
