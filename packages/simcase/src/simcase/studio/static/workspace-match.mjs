@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {coreModes,firstModeEdgeShape,degenerateGroups,physicalBounds,physicalWindow,polarizationWord,polarizationShare,tePercent,modeTableRows,opticalModes,areaText,lossText,lossColumn,groupIndexCell,AREA_HELP,AREA_MEAN_NOTE,AREA_PAIR_NOTE} from './workspace-modes.mjs';
-import {isOpenRun,openLoss,LOSS_FLOOR,FLOOR_TEXT,FLOOR_HELP} from './workspace-open-run.mjs';
+import {isOpenRun,openLoss,FLOOR_TEXT,FLOOR_HELP} from './workspace-open-run.mjs';
 
 // Matching the modes of two runs by field overlap, in Studio only (the engine never sees both
 // runs). Each run keeps its own centroid samples, so the overlap is taken on a common grid:
@@ -230,9 +230,14 @@ export function unitArea(run,unit){
  const mean=values.reduce((t,v)=>t+v,0)/values.length;
  return {text:'mean '+areaText(mean),value:mean,title:AREA_HELP+'. '+AREA_MEAN_NOTE};
 }
+export const PAIR_LOSS_NOTE='Each member of the pair reads as in Results; no mean is shown.';
+export const PAIR_FLOOR_NOTE='A member below 0.01 dB/cm counts as 0 in the mean.';
 /** The absorption loss of one unit of a run, {text, value, title}, as its modes table shows it:
  * the mode's ("0 dB/cm" for Im n_eff exactly 0), or for a degenerate pair "mean x dB/cm" of the
- * members' dB/cm ("0 dB/cm" when every member is lossless); "—" without a unit or a value. The
+ * members' dB/cm ("0 dB/cm" when every member is lossless); "—" without a unit or a value. An
+ * open run's pair follows each member's Results cell (openLoss with its attenuation_status): a
+ * member not resolved gives its "not resolved" text, every member below the floor "< 0.01 dB/cm",
+ * neither with a mean; a member below the floor counts as 0 in a mean. The
  * values come from the saved indices, so a run without fields has them too. */
 export function unitLoss(run,unit){
  // each side's own column: absorption only for a closed window, with leakage for an open boundary
@@ -240,9 +245,17 @@ export function unitLoss(run,unit){
  if(!unit)return {text:'—',value:null,title:help};
  if(isOpenRun(run)){
   const lambda0=run.input.model.wavelength*1e-9,im=run.effective_index_im;
-  if(unit.length===1){const i=unit[0],c=run.open_boundary.candidates.find(x=>x.selected&&x.effective_index.re===run.effective_index[i]&&x.effective_index.im===im[i]),cell=openLoss(im[i],lambda0,c?.attenuation_status??null);return {text:cell.text,value:cell.value,title:cell.title};}
-  const cells=unit.map(i=>openLoss(im[i],lambda0)),mean=cells.reduce((t,c)=>t+c.value,0)/cells.length;
-  return mean>=LOSS_FLOOR?{text:'mean '+mean.toPrecision(4)+' dB/cm',value:mean,title:help}:{text:'mean '+FLOOR_TEXT,value:mean,title:FLOOR_HELP};
+  // each member's cell as Results shows it, with its candidate's attenuation_status
+  const cells=unit.map(i=>{const c=run.open_boundary.candidates.find(x=>x.selected&&x.effective_index.re===run.effective_index[i]&&x.effective_index.im===im[i]);return openLoss(im[i],lambda0,c?.attenuation_status??null);});
+  if(unit.length===1){const [cell]=cells;return {text:cell.text,value:cell.value,title:cell.title};}
+  // a pair: no mean of a member that is not resolved (Results' "not resolved", the largest bound)
+  // or below the floor ("< 0.01 dB/cm" counts as 0); "< 0.01 dB/cm" when no member is above it
+  if(cells.some(c=>c.value===null))return {text:'—',value:null,title:help};
+  const unresolved=cells.filter(c=>!c.floor&&c.value<0).sort((a,b)=>a.value-b.value)[0];
+  if(unresolved)return {text:unresolved.text,value:null,title:unresolved.title+' '+PAIR_LOSS_NOTE};
+  if(cells.every(c=>c.floor))return {text:FLOOR_TEXT,value:null,title:FLOOR_HELP+' '+PAIR_LOSS_NOTE};
+  const mean=cells.reduce((t,c)=>t+(c.floor?0:c.value),0)/cells.length;
+  return {text:'mean '+mean.toPrecision(4)+' dB/cm',value:mean,title:help+(cells.some(c=>c.floor)?' '+PAIR_FLOOR_NOTE:'')};
  }
  const modes=opticalModes(run),members=unit.map(i=>modes[i]);
  if(members.every(m=>m.im===0))return {text:'0 dB/cm',value:0,title:help};
