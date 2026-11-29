@@ -514,9 +514,10 @@ not compared point by point.*라고 말합니다. 면 지도를 보관하지 않
 말합니다. 모든 것은 두 기록에서 오며 서버에서 계산하지 않고, 짝은 보기 상태입니다(프로젝트 파일에 없음).
 두 메시가 다르면 표 위 한 줄이 값에 대해서도 그렇다고 말합니다: *Different meshes (A: 6,774 tetrahedra, B: 19,571): the
 heat-rate rows compare runs on different meshes.*(카드 1, 40 µm, t_ox 10 다음 5 µm). 실행 페이지도 메시가 다른 다른 보관 실행마다
-같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 요소 크기에서 Mesh 1의 추정을 바꾸면
-그 줄은 크기나 추정이 다시 바뀔 때까지 *· changed from 7,900 at the same element size because the geometry changed*를
-덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다).
+같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 피처의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
+그 줄은 설정이나 추정이 다시 바뀔 때까지 *· changed from 7,900 at the same element size because the geometry changed*를
+덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다). 피처의 요소 크기는 메시 설정이므로 그것을
+바꾸면 아무것도 덧붙이지 않으며, 두 추정이 유효 숫자 두 자리로 같게 읽히는 편집도 마찬가지입니다.
 
 **Undo.** 3D 모델은 다른 모델과 따로 문서 기록 하나를 갖습니다(Ctrl+Z와 Ctrl+Y는 보이는 모델을 따름). 확정한 편집마다
 한 단계입니다: Enter나 칸을 떠날 때 확정한 칸, 추가, 삭제, 복제, 이동, 층 추가·삭제, 매개변수, 골라서 만든 선택. 서버가

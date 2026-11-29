@@ -461,11 +461,18 @@ const thousands=n=>Number(n).toLocaleString('en-US');
 export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
 /** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
 const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
-/** Q11: the change of Mesh 1's estimate at the same element size ({from, to}), or null: prev and now are
- * {size, tetrahedra}, size as written. The estimate gives no breakdown by term, so the words say only that the
- * geometry changed it (estimateChangeText), not which part. */
+/** Q11: a document's mesh settings as one text: Mesh 1's block and each feature's own element size, as written
+ * (a feature without one writes null). Equal texts: the estimate can change only through the geometry. */
+export function meshSettings(doc){
+ const comp=doc?.geometry?.components?.[Object.keys(doc?.geometry?.components||{})[0]];
+ return JSON.stringify([doc?.mesh??null,(comp?.features||[]).map(f=>f.element_size??null)]);
+}
+/** Q11: the change of Mesh 1's estimate at the same mesh settings ({from, to}), or null: prev and now are
+ * {settings, tetrahedra}, settings meshSettings(doc). Nothing is said when the settings differ (an element size
+ * changed, Mesh 1's or a feature's) or when both estimates read the same to two figures. The estimate gives no
+ * breakdown by term, so the words say only that the geometry changed it (estimateChangeText), not which part. */
 export function estimateChange(prev,now){
- if(!prev||!now||prev.size!==now.size||prev.tetrahedra===now.tetrahedra)return null;
+ if(!prev||!now||prev.settings!==now.settings||twoFigures(prev.tetrahedra)===twoFigures(now.tetrahedra))return null;
  return {from:prev.tetrahedra,to:now.tetrahedra};
 }
 export const estimateChangeText=c=>c?` · changed from ${twoFigures(c.from)} at the same element size because the geometry changed`:'';
