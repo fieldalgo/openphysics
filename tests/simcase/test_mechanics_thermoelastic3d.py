@@ -23,6 +23,7 @@ Pre-registered checks (fixed before implementation, 2026-11-29):
 import copy
 import hashlib
 import io
+import re
 
 import numpy as np
 import pytest
@@ -666,8 +667,8 @@ def test_the_backstop_refuses_a_singular_system_the_check_would_miss(monkeypatch
     monkeypatch.setattr(m3, "check_rigid_motions", lambda doc, mesh, fixed, route: None)
     code, path, words = _refusal(lambda: run(Document.from_dict(_boxes(EDGE, {"x0": "fixed"})), verbose=False))
     print(f"backstop: {code} {path} {words}")
-    assert (code, path) == ("E-CONTRACT", "physics.s.supports")
-    assert "The elastic system is singular or ill-conditioned (free residual" in words
+    assert (code, path) == ("E-CONTRACT", "physics.s")
+    assert words.startswith("physics.s: the elastic system is too ill-conditioned to solve accurately (free residual ")
 
 
 @pytest.mark.parametrize("case", ["no rise", "no expansion"])
@@ -733,6 +734,40 @@ def test_the_rank_tolerance_holds_a_rotation_held_by_a_lever_of_1e_7_of_the_size
     monkeypatch.setattr(m3, "RIGID_RANK_TOLERANCE", 1e-6)
     with pytest.raises(DocumentError):
         m3.check_rigid_motions(doc, mesh, fixed, "meshloom")
+
+
+def _strip(length, thickness):
+    """A two-layer cantilever strip, 0.2 mm wide, its two layers each half the thickness (mm), held at its
+    left end, its z0 face at 301 K and stress free at 300 K, at 0.2 mm (one element through each layer)."""
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": length, "ymin": 0, "ymax": 0.2, "zmin": 0, "zmax": thickness},
+            "background": {"material": None},
+            "features": [{"name": "strip", "type": "layers", "z0": 0, "layers": [
+                {"name": "lower", "thickness": thickness / 2, "material": "a"},
+                {"name": "upper", "thickness": thickness / 2, "material": "b"}]}]}
+    return {"openphysics": "0.3", "name": "strip", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": _materials({"a": (10.0, 200e9, 0.3, 12e-6), "b": (10.0, 70e9, 0.33, 23e-6)}),
+            "physics": {"s": {"type": KIND, "stress_free_temperature": "300 K",
+                              "prescribed_temperature": {"z0": "301 K"}, "supports": {"left": "fixed"}}},
+            "mesh": {"element_size": "0.2 mm"}}
+
+
+ILL = re.compile(r"physics\.s: the elastic system is too ill-conditioned to solve accurately \(free residual "
+                 r"[0-9.e+-]+ of the load\); the supports hold the body\. A part much longer than it is thick, or "
+                 r"very thin layers, cause this: make the part shorter or thicker, or its layers thicker\.")
+
+
+def test_the_residual_tolerance_by_a_refused_and_an_accepted_strip_each_10x_from_it():
+    """RESIDUAL_TOLERANCE = 1e-8 by two strips at least 10x from the line under every CPU setting measured
+    (OpenBLAS kernels Haswell and Zen, numpy without X86_V4 or X86_V3 dispatch): 360 x 0.2 x 0.01 mm
+    (L/t 36,000), free residual 2.7e-7 to 8.2e-7 of the load, refused; 40 x 0.2 x 0.1 mm (L/t 400),
+    7.6e-11 to 1.2e-10, solved. A tolerance of 1e-6 accepts the first, one of 1e-10 refuses the second."""
+    code, path, words = _refusal(lambda: run(Document.from_dict(_strip(360, 0.01)), verbose=False))
+    print(f"ill-conditioned: {code} {path} {words}")
+    assert (code, path) == ("E-CONTRACT", "physics.s")
+    assert ILL.fullmatch(words), words
+    result = run(Document.from_dict(_strip(40, 0.1)), verbose=False)
+    assert np.isfinite(result.displacement).all() and result.maximum_displacement > 0
 
 
 def test_the_load_scale_is_3k_alpha_rise_times_the_volume_to_the_two_thirds():
