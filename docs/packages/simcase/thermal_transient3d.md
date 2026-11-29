@@ -152,7 +152,8 @@ an interval is its duration times `heat_storage_rate`.
 
 Measured on Linux (2026-11-29), `tests/simcase/test_thermal_transient3d.py` (pull requests) and
 `tests/simcase/test_thermal_transient3d_main.py` (main pushes and manual dispatch, job
-`geometry3d-full`). Card 1 is the Studio card document "Via in a layer stack (3D heat)" at
+`geometry3d-full`). That file also checks its reference on every run: the series with the source
+always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of its peak. Card 1 is the Studio card document "Via in a layer stack (3D heat)" at
 40 µm (1,551 nodes, 6,774 tetrahedra on the meshloom route). The test adds capacities of
 1.66e6 (Si), 1.75e6 (SiO2) and 3.45e6 (Cu) J/(m³ K).
 

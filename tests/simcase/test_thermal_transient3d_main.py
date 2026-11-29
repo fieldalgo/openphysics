@@ -20,9 +20,12 @@ the same bar at h = 0.0125 m with the pulse on 0.5-2.5 s instead, on [0, 3.5] s 
 1/32 s (29, 57 and 113 times), against the same series for that window: the full-history error
 decreases with dt, and the observed order log2(e(1/16) / e(1/32)) is at least 0.8.
 
-The tests are defined only with OPENPHYSICS_GEOMETRY3D_FULL=1 (no skip): the geometry3d-full job runs
-it on main pushes and manual dispatch and checks in its JUnit report that it ran. The file is
-self-contained, so that job can run it from a copy outside the checkout.
+TH3 and TH3t are defined only with OPENPHYSICS_GEOMETRY3D_FULL=1 (no skip): the geometry3d-full job
+runs them on main pushes and manual dispatch and checks in its JUnit report that they ran. The file is
+self-contained, so that job can run it from a copy outside the checkout. One check runs everywhere, so
+the file always reports a result (the installed-test runner requires one per file): the series with the
+source on for good tends to the exact steady profile Q z (L - z) / (2k), within 1e-9 of its peak. It
+checks the reference, not the kind.
 """
 
 import os
@@ -62,6 +65,13 @@ def fourier_rise(t, z, terms=4001, on=1.0, off=3.0):
     b = np.maximum(t - off, 0.0)
     amplitude = 4.0 * Q / (C * n * np.pi * lam) * (1.0 - np.exp(-lam * a)) * np.exp(-lam * b)
     return (amplitude * np.sin(n * np.pi * np.asarray(z, dtype=float)[None, :, None] / L)).sum(axis=2)
+
+
+def test_the_series_tends_to_the_exact_steady_profile():
+    z = np.linspace(0.0, L, 41)
+    steady = Q * z * (L - z) / (2.0 * K)
+    late = fourier_rise([1000.0], z, on=0.0, off=2000.0)[0]
+    assert float(np.max(np.abs(late - steady))) <= 1e-9 * float(steady.max())
 
 
 if FULL:

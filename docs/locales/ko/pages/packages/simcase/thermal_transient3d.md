@@ -145,6 +145,8 @@ result.save("out/")                                   # summary.json, fields.npz
 
 Linux에서 측정했습니다(2026-11-29). `tests/simcase/test_thermal_transient3d.py`는 풀 리퀘스트에서,
 `tests/simcase/test_thermal_transient3d_main.py`는 main 푸시와 수동 실행 때 `geometry3d-full` 작업에서 돕니다.
+그 파일은 매 실행마다 기준값도 검사합니다. 열원을 계속 켠 급수는 정확한 정상 분포 Q z (L − z)/(2k)에 최댓값의 1e-9
+이내로 다가갑니다.
 카드 1은 40 µm의 Studio 카드 문서 "Via in a layer stack (3D heat)"입니다(meshloom 경로, 절점 1,551개, 사면체
 6,774개). 테스트가 열용량 1.66e6(Si), 1.75e6(SiO2), 3.45e6(Cu) J/(m³ K)를 더합니다.
 

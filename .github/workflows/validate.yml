@@ -587,7 +587,8 @@ jobs:
           counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
           assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
           names = [c.get("name", "") for c in suite.iter("testcase")]
-          assert names == ["test_th3_a_heater_pulse_bar_converges_to_its_fourier_series",
+          assert names == ["test_the_series_tends_to_the_exact_steady_profile",
+                           "test_th3_a_heater_pulse_bar_converges_to_its_fourier_series",
                            "test_th3t_the_pulse_error_decreases_with_the_time_step"], names
           print(suite.get("tests"), "tests; TH3 and TH3t ran")
           PY
