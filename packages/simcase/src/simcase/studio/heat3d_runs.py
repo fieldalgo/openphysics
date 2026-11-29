@@ -49,8 +49,6 @@ from .bodies import RequestRefused, exact_json, read_envelope
 
 _log = logging.getLogger("simcase.studio")
 
-RECORD = run_kinds.RUN_KINDS["thermal.steady3d"].record
-PHYSICS = "thermal.steady3d"
 STEPS = ("mesh", "solve", "done")
 BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Run cancelled; nothing kept."
@@ -169,7 +167,7 @@ def read_document(doc: dict) -> None:
     check calls this too, so Run's reason is known on every edit."""
     kind = run_kinds.kind_of(doc)
     if kind is None:
-        raise Refused(400, f"Run takes a {PHYSICS} document (one physics entry of type {PHYSICS!r})")
+        raise Refused(400, run_kinds.no_kind())
     if run_kinds.for_document(doc) is None:
         raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
     try:
