@@ -912,6 +912,9 @@ function rejectInvalidInput(){
 function applyProject(doc,{saved=true,resetHistory=false,quiet=false}={}){
   fileScope++;
   doc=edits.replace(doc,{saved,resetHistory});shortcutModes.clear();workspaceLoads.invalidate();numericDrafts.clear();heatDrafts.clear();heatController?.invalidate();jouleView.reset();
+  // a file, project or recovery replaces the inputs: the heat result of the plate before goes, as
+  // the Joule view's does (Restore run inputs would otherwise write it into the new model)
+  heatRun=null;heatProbe=null;
   pick.boundary=null;pick.mode='Bodies';Object.assign(state,doc.model);setStudy(doc);Object.assign(ui,{page:'Model',selection:'Study',view:'Section'});
   Object.assign(setup,doc.setup);ui.body='Core';
   checkpointRecovery();render();updateHistory();refreshPersistence();
