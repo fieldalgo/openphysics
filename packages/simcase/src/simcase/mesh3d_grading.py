@@ -79,6 +79,13 @@ def resolve(cx, comp, entries: list) -> list:
         if kind != "region":
             raise GeometryError(f"{path}: a distance grading on a boundary selection is not taken yet for 3d "
                                 "components; select a region", path=path)
+        if not chosen:
+            select = entry["select"]
+            if isinstance(select, str) and comp.selections.get(select, {}).get("optional", False):
+                continue                # the document allows this selection to be empty: nothing to grade from
+            raise GeometryError(f"{path}: select {select!r} selects no region of component {comp.name!r}; a "
+                                "distance grading needs a region to measure the distance from", path=path,
+                                code="E-CONTRACT")
         blocks = []
         for ci in sorted(chosen):
             cell = cx.cells[ci]
