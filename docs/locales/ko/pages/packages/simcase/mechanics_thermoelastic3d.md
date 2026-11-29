@@ -120,7 +120,9 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
   조건이 있는 것)으로 셉니다. `domain.z0`은 `z0`을 덮습니다. 면의 일부만 골린 태그는
   "boundary 'z0' is partly supported: 1 of 2 faces have no support; they are traction free"를 받습니다(열이면
   "… is partly insulated: n of m faces have no thermal condition"). TS5에서 `patch.z0`이 `z0`에 주는 것이
-  이것입니다. 면은 3D 열 종류들이 함께 쓰는 `simcase.thermal3d.default_boundaries`가 셉니다.
+  이것입니다. 면은 `simcase.thermal3d.default_boundaries`가 세며, 지금은 이 종류만 이 함수를 부릅니다. 3D 열
+  종류들은 아직 태그를 이름으로 비교합니다. `domain.z0`이라 부른 같은 면을 `thermal.steady3d`는 단열이라고 알리고
+  이 종류는 알리지 않습니다.
 - 두 지지가 잡는 절점은 잡힌 성분마다 한 번씩만 잡힙니다. 그 반력은 그 성분을 잡는 지지 가운데 문서 순서로
   첫 번째에 셉니다.
 
@@ -266,6 +268,9 @@ temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다.
 - 단방향 결합이며 재료는 일정하고 등방적이며 선형입니다. 온도에 따라 바뀌는 상수도, 역학에서 열로의 되먹임도
   없고, 소변형률만 다룹니다.
 - 모든 경계면이 붙어 있습니다. 정합 메시가 영역 사이 절점을 공유하므로 미끄러짐이나 떨어짐이 없습니다.
+- 3D 열 종류들과 함께 갖는 열의 한계: 모서리를 공유하는 면에 서로 다른 고정 온도를 주면 공유 절점이 한 온도만
+  가지므로 거절합니다("physics.<name>.prescribed_temperature: conflicting temperatures at node 46 (…)"). 틈을
+  건너는 열이 없으므로 따로 떨어진 몸체마다 고정 온도나 대류가 있어야 합니다(위).
 - headless 전용입니다. Studio는 이 종류를 열지 않고, 결과는 다른 형식으로 내보내지 않습니다.
 - **크기.** 탄성 풀이는 직접 희소 분해이므로 메시가 커지면 메모리와 시간이 빠르게 늘어납니다. 메시를 만든 뒤 어느
   풀이보다 먼저, 모든 경로에서 **변위 미지수 67,000개**(3 × 절점) 넘는 메시는 `mesh.element_size`에서
