@@ -30,6 +30,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 ## JSON/CLI documents
 
 - [Linear elasticity and thermoelastic documents](../packages/simcase/mechanics2d.md)
+- [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
+  one `3d` component, per-material E, ν and α, fixed and roller supports, no loads yet
 
 ## Python contracts and formulations
 
