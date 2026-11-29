@@ -222,3 +222,26 @@ FORM_A = {"C: array 2 x 2, stack": 80461, "C: array 3 x 3, stack": 181038, "C: a
 @pytest.mark.parametrize("name", list(FORM_A))
 def test_concentric_and_array_estimates_are_form_a_s(name):
     assert simcase.estimate_mesh3d(SETS[name]()).tetrahedra == FORM_A[name]
+
+
+def test_the_off_centre_integrals_are_the_quadrature_s():
+    """Form A′'s closed forms (geometry_curved3d._offset_gap) against a trapezoid rule on 400,001 points, for
+    40 random off-centre gaps of each kind: within 1e-3 relative (the grid's resolution at the thin edge)."""
+    import math
+    import random
+    import numpy as np
+    from simcase import geometry_curved3d as G
+    k = 1.2
+    rng = random.Random(1)
+    for _ in range(40):
+        a = rng.uniform(1e-5, 1e-3)
+        d = rng.uniform(0.01, 0.99) * a
+        h = rng.uniform(0.3, 3) * a * k
+        for sphere in (False, True):
+            _, *closed = G._offset_gap(a, d, h, sphere)
+            x = np.linspace(-1, 1, 400001) if sphere else np.linspace(0, 2 * math.pi, 400001)
+            t = a - d * (x if sphere else np.cos(x))
+            thin = k * t < h
+            numeric = [np.trapezoid(thin * f, x) for f in (1.0, 1 / t, 1 / t ** 2, t)]
+            for c, n in zip(closed, numeric):
+                assert abs(c - n) <= 1e-3 * abs(n) + 1e-12, (a, d, h, sphere, closed, numeric)

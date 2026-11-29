@@ -956,6 +956,54 @@ def _nested_gaps(A) -> list:
     return out
 
 
+def _offset_gap(a, d, h, sphere):
+    """Form A′ (review of #487, finding 11): the integrals of an off-centre gap of local thickness
+    t = a - d cos(angle) (a = R - r, d the centre offset, metres) over the angle, in closed form. The angle is
+    theta in [0, 2 pi) around a disk pair and u = cos(phi) in [-1, 1] over a sphere pair (sin phi d phi = du).
+    "Thin" is where s = LFS_SIZE_FACTOR t < h. Returns (M, I0, I1, I2, J): the whole measure (2 pi or 2), the
+    thin part's measure, and over the thin part the integrals of 1/t, 1/t^2 and t."""
+    k = E.LFS_SIZE_FACTOR
+    tc = h / k                                         # thin where t < tc
+    lo, hi = a - d, a + d
+    if sphere:
+        t1 = min(hi, tc)
+        if t1 <= lo:
+            return 2.0, 0.0, 0.0, 0.0, 0.0
+        # u from (a - t1) / d to 1 is t from t1 down to lo; du = -dt / d
+        return (2.0, (t1 - lo) / d, math.log(t1 / lo) / d, (1 / lo - 1 / t1) / d, (t1 ** 2 - lo ** 2) / (2 * d))
+    if tc <= lo:
+        return 2 * math.pi, 0.0, 0.0, 0.0, 0.0
+    c = 1.0 if tc >= hi else (a - tc) / d             # thin where cos theta > c
+    th = math.pi if tc >= hi else math.acos(max(-1.0, min(1.0, c)))
+    q = math.sqrt(a * a - d * d)
+    # F1 = int dtheta / (a - d cos theta), F2 = int dtheta / (a - d cos theta)^2, from 0 to th (th <= pi)
+    f1 = (2 / q) * (math.pi / 2 if th >= math.pi else math.atan(math.sqrt((a + d) / (a - d)) * math.tan(th / 2)))
+    f2 = d * math.sin(th) / (q * q * (a - d * math.cos(th))) + a / (q * q) * f1
+    return 2 * math.pi, 2 * th, 2 * f1, 2 * f2, 2 * (a * th - d * math.sin(th))
+
+
+def _offset_thin(volume_m3, a, d, h, sphere):
+    """Form A′'s thin term of an off-centre gap: the integral of 1/s^3 - 1/h^3 over its volume, s =
+    LFS_SIZE_FACTOR t, the volume spread over the angle in proportion to t (so it totals the exact volume)."""
+    k = E.LFS_SIZE_FACTOR
+    M, I0, I1, I2, J = _offset_gap(a, d, h, sphere)
+    w = volume_m3 / (M * a)
+    return w * (I2 / k ** 3 - J / h ** 3)
+
+
+def _offset_side(area_m2, ring_m, s, a, d, h, sphere):
+    """Form A′'s grading sums of one sampled surface's side facing an off-centre gap: the face sum
+    A (1/s^2 - 1/h_side^2) and the ring sum L (1/s - 1/h_side) with h_side = LFS_SIZE_FACTOR t where the gap is
+    thin and h elsewhere, A and L spread evenly over the angle. Returns (face, edge)."""
+    k = E.LFS_SIZE_FACTOR
+    M, I0, I1, I2, J = _offset_gap(a, d, h, sphere)
+    rest = (1 / h ** 2) if s < h else (1 / s ** 2)
+    rest1 = (1 / h) if s < h else (1 / s)
+    face = area_m2 / M * max(0.0, M / s ** 2 - I2 / k ** 2 - (M - I0) * rest)
+    edge = ring_m / M * max(0.0, M / s - I1 / k - (M - I0) * rest1)
+    return face, edge
+
+
 def _curved_thin_excess(A, region_h) -> float:
     """What thin curved pieces add to sum(V / h^3), as ``E._thin_excess`` adds thin prism gaps: each piece's
     volume V_p counts 1 / s_p^3 - 1 / h^3 with s_p = min(h, LFS_SIZE_FACTOR t_p), h its region's size.
@@ -997,13 +1045,25 @@ def _curved_thin_excess(A, region_h) -> float:
                 continue
             o = A.disk_owner(p, s)
             if not o.void:
-                add(pi * (_m(p.r) ** 2 - _m(c.r) ** 2) * _m(A.L[s + 1] - A.L[s]), _disk_gap(c, p), o.region)
+                v = pi * (_m(p.r) ** 2 - _m(c.r) ** 2) * _m(A.L[s + 1] - A.L[s])
+                d = math.hypot(_m(p.cx - c.cx), _m(p.cy - c.cy))
+                h = region_h.get(o.region)
+                if d > 0 and h is not None:            # form A′: at the local thickness
+                    total += _offset_thin(v, _m(p.r - c.r), d, _m(h), sphere=False)
+                else:
+                    add(v, _disk_gap(c, p), o.region)
     for sp in A.sphs:
         if not sp.owner.void:
             add(4 / 3 * pi * _m(sp.r) ** 3, 2 * sp.r, sp.owner.region)
         p = A.sphere_parent(sp)
         if p is not None and not p.owner.void:
-            add(4 / 3 * pi * (_m(p.r) ** 3 - _m(sp.r) ** 3), max(_sphere_gap(sp, p), 1), p.owner.region)
+            v = 4 / 3 * pi * (_m(p.r) ** 3 - _m(sp.r) ** 3)
+            d = math.sqrt(sum(_m(p.c[a] - sp.c[a]) ** 2 for a in range(3)))
+            h = region_h.get(p.owner.region)
+            if d > 0 and h is not None:                # form A′: at the local thickness
+                total += _offset_thin(v, _m(p.r - sp.r), d, _m(h), sphere=True)
+            else:
+                add(v, max(_sphere_gap(sp, p), 1), p.owner.region)
     return total
 
 
@@ -1105,6 +1165,18 @@ def _surface_excess(A, cx, region_h) -> float:
             face += area * (1 / s ** 2 - 1 / hs ** 2)
             edge += ring * (1 / s - 1 / hs)
 
+    def side(area, ring, s, owner, t_pm, pair, sphere):
+        """One side: at the local thickness of its gap when that gap is off-centre (form A′: ``pair`` is
+        (a, d) in metres with d > 0), else at ``h_side(owner, t_pm)`` (form A)."""
+        nonlocal face, edge
+        if pair is not None and pair[1] > 0 and owner is not None and not owner.void \
+                and owner.region in region_h:
+            f_, e_ = _offset_side(area, ring, s, pair[0], pair[1], _m(region_h[owner.region]), sphere)
+            face += f_
+            edge += e_
+        else:
+            add(area, ring, s, h_side(owner, t_pm))
+
     for k, g, levels, _hs, hs_m, _gap in _side_runs(A):
         d = A.columns[k][0]
         r = _m(d.r)
@@ -1117,8 +1189,13 @@ def _surface_excess(A, cx, region_h) -> float:
             t_in = (max(0, min(_disk_gap(e, c) for e in kids)) if kids else min(c.z1 - c.z0, 2 * c.r))
             parent = A.disk_parent(c, s0)
             t_out = _disk_gap(c, parent) if parent is not None else None
-            add(area, ring, s, h_side(inside, t_in))
-            add(area, ring, s, h_side(outside, t_out))
+            # an off-centre gap at its local thickness (form A′): one child, or the parent
+            p_in = ((_m(c.r - kids[0].r), math.hypot(_m(c.cx - kids[0].cx), _m(c.cy - kids[0].cy)))
+                    if len(kids) == 1 else None)
+            p_out = ((_m(parent.r - c.r), math.hypot(_m(parent.cx - c.cx), _m(parent.cy - c.cy)))
+                     if parent is not None else None)
+            side(area, ring, s, inside, t_in, p_in, sphere=False)
+            side(area, ring, s, outside, t_out, p_out, sphere=False)
     caps = _gap_caps(A)[1]
     by_i = {sp.i: sp for sp in A.sphs}
     for f in cx.faces:
@@ -1140,8 +1217,11 @@ def _surface_excess(A, cx, region_h) -> float:
             t_out = (int(e.r - _ceil_sqrt((e.cx - sp.c[0]) ** 2 + (e.cy - sp.c[1]) ** 2) - sp.r)
                      if e is not None else None)
         area = 4 * pi * r * r
-        add(area, 0.0, s, h_side(A.sphere_owner(sp), t_in))
-        add(area, 0.0, s, h_side(A.sphere_outside(sp), t_out))
+        dist = lambda u, v: math.sqrt(sum(_m(u.c[a] - v.c[a]) ** 2 for a in range(3)))  # noqa: E731
+        p_in = (_m(sp.r - kids[0].r), dist(sp, kids[0])) if len(kids) == 1 else None
+        p_out = (_m(parent.r - sp.r), dist(parent, sp)) if parent is not None else None
+        side(area, 0.0, s, A.sphere_owner(sp), t_in, p_in, sphere=True)
+        side(area, 0.0, s, A.sphere_outside(sp), t_out, p_out, sphere=True)
     # #471's frozen constants; the fallback exists only on a base without #471 and goes in the port to main
     return getattr(E, "TRANSITION_FACE", 1.54) * face + getattr(E, "TRANSITION_EDGE", 6.7) * edge
 
