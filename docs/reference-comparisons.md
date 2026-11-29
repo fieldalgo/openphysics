@@ -147,9 +147,10 @@ analytical checks stay in `test_joule_steady3d.py` and `test_thermal_transient3d
 | XT2 | `thermal.transient3d`, card 1 insulated, a uniform-rise pulse: the T history; stored heat; per-interval generated rate | 1e-9 | passed (≤ 1.2e-12) |
 | XT3 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, inward flux on z1, convection on x1, XT1's pulse: the T history; stored heat; per-interval generated, flux, convective and z0 reaction rates | 1e-9 | passed (≤ 8.0e-15) |
 | XT4 | `thermal.transient3d`, the three-layer stack at 0.8 mm (extrude route), no fixed face, convection on z1, inward flux on z0, a core pulse: the same without a reaction | 1e-9 | passed (≤ 4.2e-15) |
+| XT5 | `thermal.transient3d`, card 2 at 0.1 m (builder route), 300 K on z0, convection on z1, a via source on for two intervals and off for two: the T history; stored heat; per-interval generated and convective rates; the z0 reaction with the floor term | 1e-9; reaction max(1e-9 · max generated, 10 ε S) | passed (≤ 3.0e-14; reaction 5.3e-3 of the allowance) |
 
 The history difference relative to the largest rise is reported only: 2.3e-14 (XT1),
-1.2e-10 (XT2), 2.1e-14 (XT3) and 5.6e-13 (XT4). XT3 and XT4 were registered after XT1 and XT2
+1.2e-10 (XT2), 2.1e-14 (XT3), 5.6e-13 (XT4) and 4.1e-8 (XT5, where a rise of about 1e-4 K sits on 300 K). XT3 and XT4 were registered after XT1 and XT2
 and before they were measured. The flux rate is outward positive, so an inward flux is negative. The z0 reaction rate of XT1 and
 XT3 is gated per interval at |ΔR| ≤ max(1e-9 × the registered scale, 10 ε S). Here S is the sum
 of the absolute values of the residual's terms on the fixed nodes' rows. A reaction is the small
