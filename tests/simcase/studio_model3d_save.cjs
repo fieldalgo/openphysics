@@ -63,7 +63,7 @@ test('S16-1: ten 6.4 um runs: Save asks, then Keep writes at most 16 MiB without
  const doc=card64(),runs=ten();
  assert.throws(()=>M.writeModel3dSession(doc,null,runs),/The 3D model is 18 MB, over the 16 MiB session limit\./,'today\'s refusal');
  const ask=SV.model3dSaveText(doc,runs,{shown:9});
- assert.deepEqual(ask,{ok:false,bytes:17713607,question:'Session is 18 MB; the limit is 16 MiB. Keep the maps of the run shown and of the newest runs that fit? The other runs keep their temperatures, heat rates and mesh counts, but not their surface maps; Recompute brings a map back.'});
+ assert.deepEqual(ask,{ok:false,bytes:17713607,notKept:[1],question:'Session is 18 MB; the limit is 16 MiB. Keep the maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and mesh counts; Recompute brings a map back.'});
  assert.equal(SV.MODEL3D_KEEP_TEXT,'Keep the maps that fit');
  for(const [shown,keptRuns] of [[9,[10,9,8,7,6,5,4,3,2]],[3,[4,10,9,8,7,6,5,3,2]],[null,[10,9,8,7,6,5,4,3,2]]]){
   const out=SV.model3dSaveText(doc,runs,{shown,keep:true});
@@ -116,6 +116,9 @@ test('S16-1: the project saved notice names the 3D runs saved without maps; the 
  assert.ok(say([{title:'Optical waveguide',kind:'workspace',runs:[3]}]).endsWith(' Optical waveguide keeps values only for Run 3, without fields.'));
 });
 
+// This test guards source strings of the wiring only. The behaviour (the 16 MiB question, Keep, Cancel,
+// a failed write, and Save and replace waiting for them) is checked in a real browser by
+// tools/studio_browser/model3d_overflow_browser.mjs (B1a-B1f).
 test('S16-1: File › Save and the project save use the 3D save text; the dialog has the 3D Keep words',()=>{
  const app=fs.readFileSync(path.join(STATIC_DIR,'workspace-app.mjs'),'utf8'),view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
  assert.ok(!app.includes('m3View.sessionText()'),'no path writes the 3D session without the 16 MiB rule');
@@ -162,4 +165,29 @@ test('S16-2: a file saved with Keep reads back; Compare on a run without its map
  const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
  assert.ok(view.includes('const {notice,d,why}=surfaceComparison(A,B,decode);'));
  assert.ok(!view.includes("why='Recompute to compare the surface.'"));
+});
+
+// S16 review finding 12 (R2, R3): the question names the runs Keep writes without maps, and Keep writes
+// nothing the question did not name; the Replace question says when the file lacks maps the tab holds.
+test('S16 R3: the size question names every run Keep leaves without its map, and Keep writes only what it named',()=>{
+ const doc=card64(),big=record64();big.surface.positions+='A'.repeat(4*40000);   // a 1.93 MB record
+ const runs=[withId(json('model3d-run-record.json'),0),...Array.from({length:9},(_,i)=>withId(big,i+1))];
+ const ask=SV.model3dSaveText(doc,runs,{shown:9});
+ assert.deepEqual(ask.notKept,[1,2]);
+ assert.equal(ask.question.split('; the limit is 16 MiB. ')[1],'Keep the maps that fit and save Runs 1 and 2 without their surface maps? They keep their temperatures, heat rates and mesh counts; Recompute brings a map back.');
+ const kept=SV.model3dSaveText(doc,runs,{shown:9,keep:true,named:[1,2]});
+ assert.equal(kept.ok,true);assert.deepEqual(kept.notKept,ask.notKept,'the runs named are the runs written without maps');
+ const read=M.readModel3dSession(JSON.parse(kept.text));
+ assert.deepEqual(read.runs.map((r,i)=>r.maps==='not kept'?i+1:null).filter(Boolean),[1,2]);
+ // the capped result changed after the question (another run shown): Keep asks again, naming the new runs
+ const again=SV.model3dSaveText(doc,runs,{shown:0,keep:true,named:[1,2]});
+ assert.equal(again.ok,false);assert.deepEqual(again.notKept,[2]);assert.match(again.question,/save Run 2 without its surface map\?/);
+});
+
+test('S16 R2: the Replace question says a file was saved without maps the tab holds',async()=>{
+ const W=await import(STATIC+'workspace-model3d.mjs');
+ const base={from:'Via in a layer stack (3D heat)',runs:2,file:'untitled-project.json'};
+ assert.equal(W.replaceLines({...base,saved:'mapless',mapless:[1]})[1],'It is saved in untitled-project.json without the surface maps of Run 1; if you replace this model, reopening that file gives Run 1 with values only, and Recompute brings its map back.');
+ assert.equal(W.replaceLines({...base,saved:'mapless',mapless:[1,2]})[1],'It is saved in untitled-project.json without the surface maps of Runs 1 and 2; if you replace this model, reopening that file gives Runs 1 and 2 with values only, and Recompute brings their maps back.');
+ assert.deepEqual(W.openOtherQuestion({...base,to:'Copper via through a slab (3D heat)',saved:'mapless',mapless:[1]}).lines.slice(1),W.replaceLines({...base,saved:'mapless',mapless:[1]}));
 });
