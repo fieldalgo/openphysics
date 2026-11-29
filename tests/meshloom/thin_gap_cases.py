@@ -51,12 +51,8 @@ def box_in_box(rel, h=0.25):
 def shells(rel, h=0.25):
     d = rel * math.sqrt(12.0)
     a = builder.nested_spheres(h, radii=(0.5, 0.5 + d, 0.9), names=("core", "shell", "outer"))
-    pts = np.asarray(a["points"], dtype=float)
-    # the shell's seed on the ray through an inner vertex (both spheres put theirs on the same rays)
-    v = pts[a["facets"][[i for i, t in enumerate(a["facet_tags"]) if t == "sphere0"][0]][0][0]]
-    seeds = [(tuple(a["region_points"][0][0]), "core"), (tuple(v * (0.5 + d / 2) / np.linalg.norm(v)), "shell"),
-             (tuple(a["region_points"][2][0]), "outer")]
-    return dict(points=a["points"], facets=a["facets"], h=h, facet_tags=a["facet_tags"], region_points=seeds)
+    return dict(points=a["points"], facets=a["facets"], h=h, facet_tags=a["facet_tags"],
+                region_points=a["region_points"])
 
 
 def sphere_near_face(rel, h=0.25):

@@ -203,8 +203,12 @@ def nested_spheres(h, *, center=(0.0, 0.0, 0.0), radii=(0.5, 0.75, 1.0), names=(
         _add_sphere(pts, facets, tags, locked, center, r, h, f"sphere{i}")
     seeds = [((center[0], center[1], center[2]), names[0])]
     for i in range(1, len(radii)):
+        # each shell's seed on the ray through an icosahedron vertex, a vertex of every
+        # sphere whatever its frequency: the shell's two surfaces cross that ray at exactly
+        # their radii, so the midpoint lies inside however thin the shell (on +x, between
+        # vertices, a shell thinner than the facets' sagitta left the seed outside)
         rm = 0.5 * (radii[i - 1] + radii[i])
-        seeds.append(((center[0] + rm, center[1], center[2]), names[i]))
+        seeds.append((_on_sphere(_ICO[8], center, rm), names[i]))
     return {"points": np.array(pts.xyz), "facets": facets, "facet_tags": tags, "region_points": seeds,
             "locked_facets": locked}
 
