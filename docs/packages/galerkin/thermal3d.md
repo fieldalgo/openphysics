@@ -77,7 +77,13 @@ Nodal heat rates are watts, not per depth, so the fields have no `_per_depth`
 (asking for one raises an `AttributeError` that says why); `.units` maps each
 quantity field to its SI unit. The solver raises `ValueError` when
 the free residual exceeds `1e-10` of the system scale or the heat balance exceeds
-`1e-10`, so a returned result has passed both. JAX or PyTorch values raise
+`1e-10`, so a returned result has passed both. The solver works with the increment from each
+connected component's reference temperature (with thermal contact, of each strongly linked
+region): its first prescribed temperature, or the ambient of a positive convection when it has none. The stiffness annihilates constants, so the shift is
+exact. The residual and the reactions then carry rounding of the increment instead of the
+absolute temperature, so a small load near 300 K balances. Before this change a solve with only
+prescribed temperatures used absolute temperature. A 10 x 10 x 1 mm plate with 1 W/m^3 (1e-7 W)
+then gave a balance of 1.15e-8 and was refused; it now gives 6.6e-17. JAX or PyTorch values raise
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
@@ -121,6 +127,8 @@ box (no Gmsh), with the pre-registered gates of the 3D opening:
 | Sine product, k = 2.5, sizes 0.2, 0.1, 0.05 m, source at centroids | L2 order >= 1.8, H1 order >= 0.9 (least-squares slope over the three meshes) | L2 errors 6.12e-2, 1.70e-2, 4.46e-3 (order 1.889); H1 errors 8.17e-1, 4.30e-1, 2.20e-1 (order 0.946) |
 | Three-layer slab 0.2 / 0.1 / 0.3 m with k = 1, 0.01, 0.5, 320 K to 300 K, size 0.15 m | temperature error <= 1e-10 of the 20 K drop; flux <= 1e-9; hot-face reaction = flux x area | passes (roundoff) |
 | Every solve | `relative_conservation_residual <= 1e-10` | enforced by the solver |
+| Small loads with only prescribed temperatures (`test_thermal3d_reference_shift.py`, `tests/simcase/test_thermal_steady3d_small_load.py`): 1 W/m^3 and 1e-3 W/m^3 at 300 K; the heat stage of a Joule plate with a conductivity ratio of 1e4 and 1e6 | balance <= 1e-14, reaction = generated heat to 1e-12, equal to the 0 K solve + 300 K to 1e-12 of 300 K; a hidden sink of 1e-6 of the diagonal is still refused | passes |
+| The reproducer plate against the 1D slab `T = 300 + q (2 L z - z^2) / (2 k)`, element size 1, 0.5, 0.25 mm | max nodal error / peak rise <= 0.15, 0.05, 0.015, decreasing, order >= 1.5 (set after measuring: a regression guard on the discretization, not new evidence) | 0.102, 0.0319, 0.00942 |
 
 `tests/refsol/test_thermal3d_reference.py` checks the references themselves:
 flux and source against finite differences, the slab against the series formula,
