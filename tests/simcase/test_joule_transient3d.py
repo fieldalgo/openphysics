@@ -141,7 +141,8 @@ def test_the_steady_kind_still_refuses_a_conductivity_model():
                                 "prescribed_temperature": {"z0": "300 K"}}
     del data["study"]
     err = _refused(data)
-    assert err.path == "materials.rod.electrical_conductivity" and "only joule.temperature2d" in str(err)
+    assert err.path == "materials.rod.electrical_conductivity"
+    assert _named(err) == 'materials.rod.electrical_conductivity: a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"'
 
 
 # ----------------------------------------------------------------------------- saved results

@@ -12,6 +12,7 @@ measurement recorded with the commit, not a test.
 """
 import copy
 import math
+import re
 
 import numpy as np
 import pytest
@@ -264,8 +265,8 @@ REFUSALS = [
      "takes electrical_conductivity from materials", "E-CONTRACT", "physics.j.electrical_conductivity"),
     ("physics-entry thermal conductivity", lambda raw: raw["physics"]["j"].update(thermal_conductivity="1 W/(m K)"),
      "takes thermal_conductivity from materials", "E-CONTRACT", "physics.j.thermal_conductivity"),
-    ("model in joule.steady2d", _model_in("joule.steady2d"), "only joule.temperature2d", "E-CONTRACT", E),
-    ("model in electric.steady2d", _model_in("electric.steady2d"), "only joule.temperature2d", "E-CONTRACT", E),
+    ("model in joule.steady2d", _model_in("joule.steady2d"), "^" + re.escape('materials.A.electrical_conductivity: a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"') + "$", "E-CONTRACT", E),
+    ("model in electric.steady2d", _model_in("electric.steady2d"), "^" + re.escape('materials.A.electrical_conductivity: a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"') + "$", "E-CONTRACT", E),
     ("prescribed outside the intersection", _narrow_b, "outside the intersection of the conductivity models",
      "E-OUTSIDE-VALID", "physics.j.prescribed_temperature.right"),
     ("initial outside", lambda raw: raw["physics"]["j"].update(initial_temperature="700 K"),
@@ -411,7 +412,7 @@ def test_a_material_model_is_refused_by_name_where_the_physics_does_not_read_it(
         raw["materials"]["C"] = {"electrical_conductivity": linear_resistivity(1.0, 1e-3),
                                  "thermal_conductivity": "1 W/(m K)"}
         where = "materials.C.electrical_conductivity"
-    with pytest.raises(DocumentError, match="only joule.temperature2d") as error:
+    with pytest.raises(DocumentError, match=re.escape('a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"') + "$") as error:
         Document.from_dict(raw)
     assert [(d.code, d.path) for d in error.value.diagnostics if d.severity == "error"] == [("E-CONTRACT", where)]
 

@@ -471,7 +471,7 @@ def test_p2_8_refusal_messages_name_the_unit_the_new_key_and_the_negation():
     found = refusal("joule_rectangle", E+"heat_source_density", "1 W/m^3")
     assert "heated by its current only" in found.message
     found = refusal("electric_rectangle", E+"electrical_conductivity", {"model": "linear_resistivity"})
-    assert "only joule.temperature2d" in found.message
+    assert found.message == 'physics.electric.electrical_conductivity: this kind takes one constant value such as "2 S/m"; a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have'
     found = refusal("joule_j1_series", "geometry.components.xs.background.material", "physmat:cu")
     assert 'Did you mean "physmat:Cu"' in found.message
 

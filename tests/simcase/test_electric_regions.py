@@ -14,6 +14,7 @@ into the body, negated exactly), so each threshold keeps its value.
 """
 import copy
 import math
+import re
 
 import numpy as np
 import pytest
@@ -162,7 +163,7 @@ MODEL = {"model": "linear_resistivity", "reference_conductivity": "2 S/m", "refe
     (lambda raw: raw["physics"]["e"].update(prescribed_electric_potential={"nowhere": "1 V"}),
      "nowhere", "E-SELECTION-UNKNOWN", "physics.e.prescribed_electric_potential.nowhere"),
     # a conductivity model is read by region joule.temperature2d only (simcase.joule_temperature_regions)
-    (lambda raw: raw["materials"]["B"].update(electrical_conductivity=MODEL), "only joule.temperature2d",
+    (lambda raw: raw["materials"]["B"].update(electrical_conductivity=MODEL), "^" + re.escape('materials.B.electrical_conductivity: a conductivity model needs an evaluation temperature, which only joule.temperature2d and joule.transient3d have; give one constant value such as "2 S/m"') + "$",
      "E-CONTRACT", "materials.B.electrical_conductivity"),
 ])
 def test_e7_refusals_name_what_is_wrong(change, message, code, path):
