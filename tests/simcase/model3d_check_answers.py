@@ -1,0 +1,85 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The server's /api/model3d/check answers that the Y6b pure-helper tests read
+(tests/simcase/studio_model3d_y6b.cjs), recorded so those tests use the server's faces, not hand-written ones.
+
+Each fixture is studio_session_fixtures/model3d-check-<name>.json: the document's source, the component, and the
+answer cut to what the helpers read (ok, the mesh estimate's route, the display faces without their triangles,
+boundary_keys and selections). Write them again from the repository root with
+
+    python tests/simcase/model3d_check_answers.py
+
+test_studio_model3d_check_fixtures.py asserts that each recorded answer equals the server's current one.
+"""
+import copy
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+FIXTURES = HERE / "studio_session_fixtures"
+FACE_KEYS = ("id", "axis", "at", "names", "alone", "minus", "plus", "exterior", "tag")
+
+
+def _static():
+    import simcase
+
+    return Path(simcase.__file__).parent / "studio" / "static"
+
+
+def card(name):
+    return json.loads((_static() / name).read_text(encoding="utf-8"))
+
+
+def lone_layers():
+    """Card 1 without its via and its heat source: a lone layers feature, which takes the extrude route."""
+    doc = card("model3d-layer-stack-3d.json")
+    comp = doc["geometry"]["components"]["stack3d"]
+    comp["features"] = [f for f in comp["features"] if f["type"] == "layers"]
+    doc["physics"]["heat"].pop("heat_source_density", None)
+    return doc
+
+
+CASES = {
+    "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
+    "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
+    "lone-layers": ("model3d-layer-stack-3d.json without its via and heat source", "stack3d", lone_layers),
+}
+
+
+def cut(answer):
+    """The part of a check answer the helpers read."""
+    estimate = (answer.get("mesh") or {}).get("estimate") or {}
+    return {
+        "ok": answer.get("ok"),
+        "mesh": {"ok": (answer.get("mesh") or {}).get("ok"), "estimate": {"route": estimate.get("route")}},
+        "display": {"faces": [{k: f.get(k) for k in FACE_KEYS} for f in answer["display"]["faces"]]},
+        "boundary_keys": answer.get("boundary_keys"),
+        "selections": answer.get("selections"),
+    }
+
+
+def answer(client, name):
+    source, component, make = CASES[name]
+    doc = make()
+    body = {"doc": copy.deepcopy(doc)}
+    if component:
+        body["component"] = component
+    reply = client.post("/api/model3d/check", json=body)
+    reply.raise_for_status()
+    return {"source": source, "component": component, "answer": cut(reply.json())}
+
+
+def main():
+    from fastapi.testclient import TestClient
+
+    from simcase.studio import app
+
+    client = TestClient(app)
+    for name in CASES:
+        path = FIXTURES / f"model3d-check-{name}.json"
+        path.write_text(json.dumps(answer(client, name), indent=1) + "\n", encoding="utf-8")
+        print(path)
+
+
+if __name__ == "__main__":
+    main()
