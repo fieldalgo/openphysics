@@ -15,7 +15,8 @@
 //       and Run completes (card 1's heat source kept): 1/1.
 //  PX2a card 1: the 10 faces of W4 added one by one to one named selection (Use for → New selection on the first,
 //       then its page's Add picked face): after each add k the server's faces of the written selection equal those of
-//       {"boundary": {"any": W4[0..k]}} typed by hand: 10/10.
+//       {"boundary": {"any": W4[0..k]}} typed by hand, and (Y6b-4) the faces lit in the view (#m3-canvas
+//       data-highlight) are those server entries: 10/10.
 //  PX2b card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (Use for → Fixed temperature 300 K on the first,
 //       then Add picked face): after each the feature's faces equal the hand-typed any over them, on one key: 4/4;
 //       via.x0 is refused with the heat kind's words and the document unchanged: 1/1; then Run completes with
@@ -200,8 +201,10 @@ try {
       const written = JSON.parse(await page.evaluate(() => document.querySelector('.m3-sel-entry').textContent));
       const got = await resolveAll(page, CARD, {made: written, hand: {boundary: {any: W4.slice(0, k + 1)}}});
       const want = W4.slice(0, k + 1).map(n => ids[n]).sort((a, b) => a - b);
-      rows.push({k: k + 1, written, made: got.made, hand: got.hand,
-        ok: JSON.stringify(got.made) === JSON.stringify(got.hand) && JSON.stringify(got.made) === JSON.stringify(want)});
+      // Y6b-4: the faces lit in the view are the server's entries for the selection
+      const lit = await page.evaluate(() => (document.getElementById('m3-canvas')?.dataset.highlight || '').split(',').filter(Boolean).map(Number));
+      rows.push({k: k + 1, written, made: got.made, hand: got.hand, lit,
+        ok: JSON.stringify(got.made) === JSON.stringify(got.hand) && JSON.stringify(got.made) === JSON.stringify(want) && JSON.stringify(lit) === JSON.stringify(got.made)});
     }
     const passed = rows.filter(r => r.ok).length;
     record('PX2a', passed === 10 && !seen.pageErrors.length, {passed, of: 10, rows, pageErrors: seen.pageErrors});
