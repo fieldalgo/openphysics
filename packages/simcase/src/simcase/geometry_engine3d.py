@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import operator
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -411,7 +412,11 @@ def _prism_complex(complex3d, what: str) -> Complex3D:
     component with cylinders or spheres (curved faces) is refused by name."""
     if isinstance(complex3d, Complex3D):
         return complex3d
-    name = getattr(complex3d, "component", None)
+    from .geometry_curved3d import CurvedComplex3D
+    if not isinstance(complex3d, CurvedComplex3D):
+        raise TypeError(f"{what} takes a Complex3D (what display_complex3d or evaluate3d returns), "
+                        f"not {type(complex3d).__name__}")
+    name = complex3d.component
     _refuse(f"geometry.components.{name}: {what} takes the complex of boxes, slab layers and extrudes; "
             f"component {name!r} holds cylinders or spheres, whose faces are curved "
             "(simcase.display_shapes3d draws them)", f"geometry.components.{name}", "E-CONTRACT")
@@ -423,22 +428,42 @@ def face_triangles3d(complex3d: Complex3D, face: int) -> list[tuple]:
     Each triangle is three ``(x, y, z)`` points in pm, exact (``int`` or ``fractions.Fraction``), and
     every point is a vertex of the face's own loops: no point is added, so the outline of the
     triangles is the outline of the face. The triangles do not overlap, cover the face and have
-    positive area. It takes any face of the complex: an axis-aligned polygon with holes, or a sloped
-    side of an extrude. The result is the same for the same complex; the order of the triangles and
-    their winding carry no meaning. It is the triangulation whose smallest altitude is largest, as
-    for pinched cells, taken in the face's own plane (a sloped side: in x and z).
+    positive area. It takes every face of the complex: an axis-aligned polygon with any number of
+    holes, or a sloped side of an extrude. The result is the same for the same complex; the order of
+    the triangles, their winding and their shape carry no meaning (it is a triangulation by ear
+    clipping in the face's own plane, a sloped side in x and z; not the one of best shape). The work
+    is quadratic in the face's vertex count for a face without holes.
 
     ``complex3d`` is what ``display_complex3d`` or ``evaluate3d`` returns for a component of boxes,
     slab layers and extrudes; the complex of a component with cylinders or spheres is refused by name
-    (``E-CONTRACT`` at ``geometry.components.<name>``). An index outside the faces raises ``IndexError``."""
+    (``E-CONTRACT`` at ``geometry.components.<name>``), and anything else is a ``TypeError``.
+    ``face`` is an integer (``operator.index``); one outside the faces raises ``IndexError``."""
     cx = _prism_complex(complex3d, "face_triangles3d")
-    if not isinstance(face, int) or isinstance(face, bool) or not 0 <= face < len(cx.faces):
-        raise IndexError(f"face {face!r}: the complex of {cx.component!r} has faces 0 to {len(cx.faces) - 1}")
-    f = cx.faces[face]
+    if isinstance(face, bool):
+        raise TypeError("face_triangles3d: face is an integer index, not a bool")
+    try:
+        index = operator.index(face)
+    except TypeError:
+        raise TypeError(f"face_triangles3d: face is an integer index, not {type(face).__name__}") from None
+    if not 0 <= index < len(cx.faces):
+        raise IndexError(f"face {index}: the complex of {cx.component!r} has faces 0 to {len(cx.faces) - 1}")
+    f = cx.faces[index]
     ua, va = (0, 2) if f.axis == SLOPED else tuple(i for i in range(3) if i != f.axis)
     back = {(p[ua], p[va]): tuple(p) for loop in f.loops for p in loop}
     flat = [[(p[ua], p[va]) for p in loop] for loop in f.loops]
-    return [tuple(back[q] for q in t) for t in _triangulate(flat[0], flat[1:])]
+    area2 = abs(_signed_area2(flat[0])) - sum(abs(_signed_area2(lp)) for lp in flat[1:])
+    tris = _ear_triangulation(flat[0], flat[1:])
+    if tris is None or any(_orient(*t) <= 0 for t in tris) or sum(_orient(*t) for t in tris) != area2:
+        _FACE_WORK["fallbacks"] += 1                 # not expected: the dynamic programme, then a true refusal
+        try:
+            tris = _triangulate(flat[0], flat[1:])
+        except GeometryError:
+            tris = None
+    if tris is None:
+        _refuse(f"geometry.components.{cx.component}: internal: no triangulation was found for face {index} "
+                f"({sum(len(lp) for lp in flat)} vertices, {len(flat) - 1} holes)",
+                f"geometry.components.{cx.component}", "E-CONTRACT")
+    return [tuple(back[q] for q in t) for t in tris]
 
 
 def cell_features3d(complex3d: Complex3D) -> list[tuple]:
@@ -913,11 +938,11 @@ def _triangulate(outer: list, holes: list) -> list:
     loops_all = [outer] + holes
     edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in loops_all for i in range(len(lp))]
 
-    def bridges(poly, hole):
+    def bridges(poly, hole, earlier=(), wedge=False):
         out = []
         for hi, m in enumerate(hole):
             for pi, q in enumerate(poly):
-                if _chord(m, q, edges, loops_all):
+                if _chord(m, q, edges + list(earlier), loops_all) and (not wedge or _in_wedge(poly, pi, m)):
                     out.append(((m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2, hi, pi))
         if not out:
             raise GeometryError("internal: no bridge from a hole to its outer loop")
@@ -936,7 +961,10 @@ def _triangulate(outer: list, holes: list) -> list:
     else:
         poly, extra = list(outer), []
         for hole in sorted(holes, key=lambda h: -max(p[0] for p in h)):
-            _, hi, pi = min(bridges(poly, hole))
+            # a bridge crosses no earlier bridge, and it ends on the occurrence of a repeated vertex (the
+            # end of an earlier bridge) whose interior angle holds it: otherwise the joined polygon
+            # overlaps itself and has no triangulation
+            _, hi, pi = min(bridges(poly, hole, extra, wedge=True))
             poly, bridge = joined(poly, hole, hi, pi)
             extra.append(bridge)
         best = _best_triangulation(poly, edges + extra, loops_all)
@@ -945,6 +973,121 @@ def _triangulate(outer: list, holes: list) -> list:
     tris = best[1]
     if sum(_orient(*t) for t in tris) != sum(_signed_area2(lp) for lp in loops_all):
         raise GeometryError("internal: a pinched face's triangles do not cover it")
+    return tris
+
+
+def _in_wedge(poly: list, i: int, m) -> bool:
+    """Whether the direction from ``poly[i]`` to ``m`` lies strictly inside the interior angle of the
+    counter-clockwise, weakly simple polygon at that occurrence of the vertex (exact). A vertex that
+    occurs more than once (the end of a bridge to a hole) has one interior angle per occurrence."""
+    prev, cur, nxt = poly[i - 1], poly[i], poly[(i + 1) % len(poly)]
+    left_of_out, left_of_in = _orient(cur, nxt, m) > 0, _orient(prev, cur, m) > 0
+    return (left_of_out and left_of_in) if _orient(prev, cur, nxt) > 0 else (left_of_out or left_of_in)
+
+
+#: work counted for the tests: exact orientation tests of ``_ear_triangulation``, and how often
+#: ``face_triangles3d`` had to fall back to the dynamic programme
+_FACE_WORK = {"orientations": 0, "fallbacks": 0}
+
+
+def _ear_triangulation(outer: list, holes: list):
+    """Triangles (counter-clockwise, on the loops' own vertices) of a polygon with holes, by exact ear
+    clipping, or None when it finds none. The loops are simple and do not touch each other (a face of
+    the complex). Each hole is joined to the boundary by the nearest vertex its rightmost vertex sees
+    (holes from the right first), ending on the occurrence of a repeated vertex whose interior angle
+    holds the bridge (``_in_wedge``). An ear is a strictly convex vertex whose closed triangle holds
+    no other vertex of the polygon; another occurrence of one of its corners blocks it when one of
+    that occurrence's edges runs into the triangle. No promise about the triangles' shape. The work is
+    quadratic in the vertex count for a polygon without holes (ear status is kept per vertex)."""
+    if _signed_area2(outer) < 0:
+        outer = outer[::-1]
+    holes = [h[::-1] if _signed_area2(h) > 0 else list(h) for h in holes]
+    loops_all = [outer] + holes
+    edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in loops_all for i in range(len(lp))]
+    count = 0
+
+    def orient(a, b, c):
+        nonlocal count
+        count += 1
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    poly = list(outer)
+    for hole in sorted(holes, key=lambda h: -max(p[0] for p in h)):
+        found = None
+        for hi in sorted(range(len(hole)), key=lambda k: (-hole[k][0], hole[k][1])):
+            m = hole[hi]
+            near = sorted(range(len(poly)), key=lambda k: ((poly[k][0] - m[0]) ** 2 + (poly[k][1] - m[1]) ** 2, k))
+            for pi in near:
+                count += 3                           # the wedge test
+                if poly[pi] == m or not _in_wedge(poly, pi, m):
+                    continue
+                count += 4 * len(edges)              # the chord test: four orientations per edge
+                if _chord(m, poly[pi], edges, loops_all):
+                    found = (hi, pi)
+                    break
+            if found:
+                break
+        if not found:
+            _FACE_WORK["orientations"] += count
+            return None
+        hi, pi = found
+        edges.append((hole[hi], poly[pi]))
+        poly = poly[:pi + 1] + hole[hi:] + hole[:hi + 1] + poly[pi:]
+
+    n = len(poly)
+    nxt, prv = list(range(1, n)) + [0], [n - 1] + list(range(n - 1))
+
+    def is_ear(i):
+        a, b, c = poly[prv[i]], poly[i], poly[nxt[i]]
+        if orient(a, b, c) <= 0:
+            return False
+        j = nxt[nxt[i]]
+        while j != prv[i]:
+            p = poly[j]
+            if p == a or p == b or p == c:           # another occurrence of a corner
+                x, y, z = (a, b, c) if p == a else (b, c, a) if p == b else (c, a, b)
+                for w in (poly[prv[j]], poly[nxt[j]]):
+                    if orient(x, y, w) > 0 and orient(x, z, w) < 0:
+                        return False
+            elif orient(a, b, p) >= 0 and orient(b, c, p) >= 0 and orient(c, a, p) >= 0:
+                return False
+            j = nxt[j]
+        return True
+
+    ear = [is_ear(i) for i in range(n)]
+    queue = [i for i in range(n) if ear[i]]
+    alive, gone, tris = n, [False] * n, []
+    while alive > 3:
+        while queue and (gone[queue[-1]] or not ear[queue[-1]]):
+            queue.pop()
+        if not queue:                                # none known: look at every vertex once more
+            start = next(i for i in range(n) if not gone[i])
+            i, fresh = start, []
+            while True:
+                ear[i] = is_ear(i)
+                if ear[i]:
+                    fresh.append(i)
+                i = nxt[i]
+                if i == start:
+                    break
+            if not fresh:
+                _FACE_WORK["orientations"] += count
+                return None
+            queue = fresh
+            continue
+        i = queue.pop()
+        a, c = prv[i], nxt[i]
+        tris.append([poly[a], poly[i], poly[c]])
+        gone[i], ear[i] = True, False
+        nxt[a], prv[c] = c, a
+        alive -= 1
+        for k in (a, c):
+            ear[k] = alive > 3 and is_ear(k)
+            if ear[k]:
+                queue.append(k)
+    last = next(i for i in range(n) if not gone[i])
+    tris.append([poly[prv[last]], poly[last], poly[nxt[last]]])
+    _FACE_WORK["orientations"] += count
     return tris
 
 
