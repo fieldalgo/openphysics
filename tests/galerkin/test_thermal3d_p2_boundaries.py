@@ -32,6 +32,7 @@ import numpy as np
 import pytest
 
 from galerkin import QuadraticMesh3D
+from galerkin.mesh3d import MeshCheckError
 from galerkin import _thermal3d_p2 as p2
 from galerkin.thermal3d import solve_steady_heat_3d
 
@@ -117,7 +118,7 @@ def test_q2_flux_and_convection_reproduce_the_quadratic_slab(distort):
 def test_q2_with_a_prescribed_face_and_convection_on_another():
     mesh = slab(distort="xyz")
     top = float(exact(np.array(L)))
-    solution = solve(mesh, prescribed_temperature=fixed_on(mesh, {"z1": top}), convection={"z0": (H, AMBIENT)})
+    solution = solve(mesh, prescribed_temperature={"z1": top}, convection={"z0": (H, AMBIENT)})
     want = exact(solution.space.nodes[:, 2])
     assert np.abs(solution.full_temperature - want).max() <= 1e-10 * want.max()
     assert abs(solution.full_reaction_heat_rate.sum() - FLUX * AREA) <= 1e-10 * (FLUX + Q1_SOURCE * L) * AREA
@@ -164,12 +165,15 @@ def test_q12_a_natural_tags_rate_takes_its_vertices_and_its_edge_dofs():
 
 
 def same_refusal(mesh, **kwargs):
+    """The same refusal from both solvers; z1 is prescribed unless stated, by its nodes for the linear
+    solver and by its tag for the quadratic one."""
     kwargs.setdefault("thermal_conductivity", K1)
-    kwargs.setdefault("prescribed_temperature", fixed_on(mesh, {"z1": 300.0}))
+    tags = {} if "prescribed_temperature" in kwargs else {"z1": 300.0}
+    kwargs.setdefault("prescribed_temperature", {})
     with pytest.raises(ValueError) as linear:
-        solve_steady_heat_3d(mesh, **kwargs)
+        solve_steady_heat_3d(mesh, **{**kwargs, "prescribed_temperature": fixed_on(mesh, tags)})
     with pytest.raises(ValueError) as quadratic:
-        p2.solve_steady_heat(mesh, **kwargs)
+        p2.solve_steady_heat(mesh, **{**kwargs, "prescribed_temperature": tags})
     assert str(quadratic.value) == str(linear.value)
     return str(linear.value)
 
@@ -185,33 +189,43 @@ def test_n_natural_data_is_refused_in_the_p1_words():
     same_refusal(mesh, prescribed_temperature={}, convection={"z0": (0.0, AMBIENT)})     # h = 0 anchors nothing
     doubled = slab()
     doubled.tagged_faces = dict(doubled.tagged_faces, twice=np.vstack([doubled.tagged_faces["z0"][:1]] * 2))
-    assert "includes a duplicate face" in same_refusal(doubled, inward_heat_flux={"twice": 1.0})
+    # a face listed twice: the linear solver refuses the tag; the quadratic one needs a mesh that
+    # passes the mesh's own check and is stopped there, before any tag is read
+    with pytest.raises(ValueError, match="includes a duplicate face"):
+        solve_steady_heat_3d(doubled, thermal_conductivity=K1, inward_heat_flux={"twice": 1.0},
+                             prescribed_temperature=fixed_on(doubled, {"z1": 300.0}))
+    with pytest.raises(MeshCheckError, match="1 exterior faces are tagged more than once"):
+        p2.solve_steady_heat(doubled, thermal_conductivity=K1, inward_heat_flux={"twice": 1.0},
+                             prescribed_temperature={"z1": 300.0})
 
 
 # ----------------------------------------------------------------------------- P
 
 
 def test_p_a_fully_prescribed_face_of_a_live_tag_enters_the_ledger_only(monkeypatch):
-    """Dirichlet on z0 and on the three nodes of one triangle of x0, convection on x0: that triangle
-    of the live tag is fully prescribed. The face list is made permissive here, as the natural-face
+    """Dirichlet on z0 and on the six nodes of one triangle of x0, convection on x0: that triangle of
+    the live tag is fully prescribed. The face list is made permissive here, as the natural-face
     change under review makes it; on main the validator still refuses such a tag for both orders."""
     mesh = slab()
+    space = QuadraticMesh3D(mesh)
     faces = mesh.tagged_faces["x0"]
-    fixed = fixed_on(mesh, {"z0": 320.0})
-    fixed.update({int(node): 320.0 for node in faces[np.argmax(mesh.nodes[faces][:, :, 2].min(axis=1))]})
-    corner = np.array([all(int(v) in fixed for v in face) for face in faces])
+    fixed = {"z0": 320.0}
+    highest = faces[[np.argmax(mesh.nodes[faces][:, :, 2].min(axis=1))]]
+    fixed.update(dict.fromkeys(space.lift_faces(highest)[0].tolist(), 320.0))
+    named = set(np.unique(space.tagged_faces["z0"]).tolist()) | {k for k in fixed if k != "z0"}
+    corner = np.array([all(int(v) in named for v in face) for face in space.lift_faces(faces)])
     assert 0 < corner.sum() < len(faces)
 
     def listed(keep):
-        def natural_faces(mesh_, exterior, prescribed, inward_heat_flux, convection):
+        def natural_samples(quad, exterior, fixed_dofs, inward_heat_flux, convection):
             chosen = faces[keep]
-            points = mesh_.nodes[chosen]
+            points = quad.linear_mesh.nodes[chosen]
             area = 0.5 * np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
-            yield "convection", chosen, area, (H, AMBIENT)
-        return natural_faces
+            return [("convection", chosen, area, (H, AMBIENT))]
+        return natural_samples
 
     def run(keep):
-        monkeypatch.setattr(p2, "natural_faces", listed(keep))
+        monkeypatch.setattr(p2, "natural_samples", listed(keep))
         return solve(mesh, prescribed_temperature=fixed, convection={"x0": (H, AMBIENT)})
     with_corner, without = run(np.ones(len(faces), dtype=bool)), run(~corner)
     free = np.setdiff1d(np.arange(with_corner.space.num_nodes), with_corner.prescribed_dofs)

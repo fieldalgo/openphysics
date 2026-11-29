@@ -19,30 +19,39 @@ The stiffness integrand (a product of two linear gradients) has degree 2 and is 
 symmetric four-point rule, exact for it; the load of a constant source is closed-form, so both are
 exact for coefficients constant on each tetrahedron.
 
-``solve_steady_heat`` is the private entry of the solve. Its inputs, their checks and their
-refusals are the P1 solver's (``galerkin.thermal3d.solve_steady_heat_3d``): the same helper
-functions validate them. Prescribed temperatures are nodal and are taken as linear along an edge:
-the mid-edge dof of an edge of an exterior triangle whose three vertices are all prescribed is
-fixed at the mean of its endpoints. Two prescribed nodes that span no such triangle (a single
-node, a line of nodes) leave the dof between them free. The residual and heat-balance checks are
-the P1 solver's, with its constants, on the full dof vector.
+``solve_steady_heat`` is the private entry of the solve. Its material, source and natural-boundary
+inputs, their checks and their refusals are the P1 solver's
+(``galerkin.thermal3d.solve_steady_heat_3d``): the same helper functions validate them. The
+residual and heat-balance checks are the P1 solver's, with its constants, on the full dof vector.
+
+Prescribed temperatures fix exactly the dofs their keys name (``prescribed_dofs``): a face tag
+gives one temperature to every vertex and mid-edge node of the tag's faces, an integer is one node
+of the quadratic space. Nothing is inferred from a set of vertices: three prescribed vertices of a
+triangle do not make its mid-edge nodes prescribed, because that triangle may lie on a face nobody
+prescribed (one layer of tetrahedra between two prescribed faces has such triangles all around
+it). A dict in the P1 form, vertices only, that names both ends of an exterior edge is refused
+with the remedy (``refuse_vertex_only``), since it would leave the nodes between them free.
 
 Inward flux and convection are constant on a tag, as for P1, and exact on the 6-node faces
-(``FACE_LOAD``, ``FACE_MASS``). Every face the validator yields is assembled. A face whose six
+(``FACE_LOAD``, ``FACE_MASS``). A natural tag with a face whose six nodes are all prescribed is
+refused in the P1 solver's words (``natural_samples``); every face it yields is assembled. A face whose six
 dofs are all prescribed loads prescribed rows only: it enters the reactions and the heat-rate
 ledger and never a free equation. With natural data the system is solved for the rise above a
 reference temperature per connected component (its first prescribed value, or the ambient of a
 convecting face), as the P1 solver does, so that a rise far smaller than the temperature keeps
 its digits.
 """
+from collections.abc import Mapping
 from dataclasses import dataclass
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from ._public import refuse_text
-from ._tetra_materials import region_property
-from ._thermal3d import element_source, natural_faces, prescribed_nodes
+from ._tetra_materials import refuse_live_3d, region_property
+from ._thermal3d import element_source, natural_faces
+from .core.checks import finite_scalar
 from .core.tets import tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -174,30 +183,80 @@ def _reference_temperatures(count, labels, prescribed, samples):
     return offsets, anchored
 
 
-def prescribed_dofs(quad, exterior_faces, prescribed, edge_values=None) -> dict:
-    """{dof: temperature}: the prescribed nodes, and the mid-edge dof of every edge of an exterior
-    triangle whose three vertices are prescribed, at the mean of its endpoints (data linear along
-    the edge). ``edge_values`` {(i, j): T} gives such an edge its own value instead (private: data
-    that is not linear along an edge)."""
-    fixed = dict(prescribed)
-    if not prescribed:
-        return fixed
-    n = quad.linear_mesh.num_nodes
-    member = np.zeros(n, dtype=bool)
-    member[list(prescribed)] = True
-    faces = np.asarray(exterior_faces)
-    full = faces[member[faces].all(axis=1)]
-    values = np.zeros(n)
-    values[list(prescribed)] = list(prescribed.values())
-    for dof in np.unique(quad.lift_faces(full)[:, 3:]).tolist():
-        a, b = quad.edges[dof - n]
-        fixed[dof] = 0.5 * (values[a] + values[b])
-    for (a, b), value in (edge_values or {}).items():
-        dof = int(edge_nodes(quad, [a, b]))
-        if dof not in fixed:
-            raise ValueError(f"edge ({a}, {b}) is not an edge of a fully prescribed exterior face")
-        fixed[dof] = float(value)
+def prescribed_dofs(quad, exterior_faces, prescribed) -> dict:
+    """{dof: temperature}: exactly the dofs the keys of ``prescribed`` name. A text key is an exterior
+    face tag with faces: every vertex and mid-edge node of its faces takes the value. An integer key
+    is one node of the quadratic space (the mesh nodes, then the mid-edge nodes) on the exterior.
+    A dof given two different temperatures is refused, naming both sources; the same value twice
+    is one entry. No dof is fixed that no key names."""
+    if not isinstance(prescribed, Mapping):
+        raise ValueError("prescribed_temperature must map exterior node indices to temperatures in K")
+    linear = quad.linear_mesh
+    exterior = np.zeros(quad.num_nodes, dtype=bool)
+    exterior[quad.lift_faces(exterior_faces)] = True
+    fixed, origin = {}, {}
+
+    def put(dofs, value, source):
+        for dof in dofs:
+            if fixed.setdefault(dof, value) != value:
+                raise ValueError(f"prescribed_temperature gives node {dof} two temperatures: {fixed[dof]!r} K from "
+                                 f"{origin[dof]} and {value!r} K from {source}")
+            origin.setdefault(dof, source)
+
+    for key, value in prescribed.items():
+        if isinstance(key, str):
+            if key not in linear.tagged_faces or not len(linear.tagged_faces[key]):
+                tags = sorted(tag for tag, faces in linear.tagged_faces.items() if len(faces))
+                raise ValueError(f"prescribed_temperature names {key!r}, which is not a tag with faces on this mesh "
+                                 f"(tags with faces: {tags}); name its node ids instead, numbered as "
+                                 "galerkin.QuadraticMesh3D(mesh).nodes")
+            dofs = np.unique(quad.tagged_faces[key])
+            if not exterior[dofs].all():
+                raise ValueError(f"prescribed_temperature on {key!r} includes a non-exterior face")
+            refuse_live_3d(value, "Dirichlet temperature")
+            put(dofs.tolist(), finite_scalar(value, "Dirichlet temperature"), f"tag {key!r}")
+            continue
+        if isinstance(key, (bool, np.bool_)) or not isinstance(key, (int, np.integer)):
+            raise ValueError("Dirichlet node indices must be integers")
+        if not 0 <= key < quad.num_nodes or not exterior[key]:
+            raise ValueError(f"Dirichlet node {key} must lie on the exterior mesh boundary")
+        refuse_live_3d(value, "Dirichlet temperature")
+        put([int(key)], finite_scalar(value, "Dirichlet temperature"), "its own entry")
     return fixed
+
+
+def refuse_vertex_only(quad, exterior_faces, prescribed, fixed) -> None:
+    """Refuse the P1 form of a prescribed face or line: no tag, no mid-edge node, and both ends of
+    an exterior edge named. Taken as written it would fix the two ends and leave the node between
+    them free. Vertices that share no exterior edge are taken as written."""
+    n = quad.linear_mesh.num_nodes
+    if not fixed or any(isinstance(key, str) for key in prescribed) or max(fixed) >= n:
+        return
+    member = np.zeros(n, dtype=bool)
+    member[list(fixed)] = True
+    edges = quad.edges[np.unique(quad.lift_faces(exterior_faces)[:, 3:]) - n]
+    both = edges[member[edges].all(axis=1)]
+    if len(both):
+        a, b = (int(i) for i in both[0])
+        count = f"{len(both)} exterior edge" + ("s" if len(both) > 1 else "")
+        raise ValueError(f"prescribed_temperature names both ends of {count} (e.g. ({a}, {b})) and no mid-edge "
+                         "node; with element_order=2 give the face tag ({'z0': 300.0}) or the mid-edge nodes as "
+                         "well, numbered as galerkin.QuadraticMesh3D(mesh).nodes")
+
+
+def natural_samples(quad, exterior_faces, fixed, inward_heat_flux, convection) -> list:
+    """The P1 validator's samples (``natural_faces``) for the natural tags. A face counts as
+    prescribed when its six nodes are all fixed, not when its three vertices are; a tag with such a
+    face is refused in the P1 solver's words."""
+    samples = list(natural_faces(quad.linear_mesh, exterior_faces, {}, inward_heat_flux, convection))
+    names = [f"{kind} on {tag!r}" for kind, data in (("inward_heat_flux", inward_heat_flux), ("convection", convection))
+             for tag in (data or {})]
+    member = np.zeros(quad.num_nodes, dtype=bool)
+    member[list(fixed)] = True
+    for label, (_kind, faces, _area, _value) in zip(names, samples):
+        if member[quad.lift_faces(faces)].all(axis=1).any():
+            raise ValueError(f"{label} overlaps a fully prescribed temperature face")
+    return samples
 
 
 @dataclass(frozen=True, eq=False)
@@ -229,16 +288,18 @@ class Tet10Heat:
 
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
-                      inward_heat_flux=None, convection=None, prescribed_edge_temperature=None) -> Tet10Heat:
+                      inward_heat_flux=None, convection=None) -> Tet10Heat:
     """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
     10-node space of ``mesh``.
 
     The inputs are ``solve_steady_heat_3d``'s (SI numbers; ``thermal_conductivity`` and
-    ``heat_source_density`` constant on each tetrahedron; ``prescribed_temperature`` {exterior node:
-    K}; ``inward_heat_flux`` {exterior face tag: W/m^2}; ``convection`` {exterior face tag:
-    (h W/(m^2 K), ambient K)}). ``prescribed_edge_temperature`` {(i, j): K} is private: the value of the mid-edge dof of a
-    fully prescribed exterior face's edge when the data is not linear along it. Raises ValueError as
-    the P1 solver does, in its words, and on a failed residual or heat-balance check."""
+    ``heat_source_density`` constant on each tetrahedron; ``inward_heat_flux`` {exterior face tag:
+    W/m^2}; ``convection`` {exterior face tag: (h W/(m^2 K), ambient K)}), except
+    ``prescribed_temperature``: {exterior face tag: K} and {node of ``QuadraticMesh3D(mesh)``: K},
+    which fix exactly the dofs they name (``prescribed_dofs``, ``refuse_vertex_only``). Data that
+    is not constant on a tag is given node by node, evaluated at ``QuadraticMesh3D(mesh).nodes``.
+    Raises ValueError as the P1 solver does, in its words, and on a failed residual or heat-balance
+    check."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
@@ -246,27 +307,27 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
         raise TypeError("solve_steady_heat takes a galerkin.Mesh3D (use from_mesher)")
-    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
-    source = element_source(mesh, 0.0 if heat_source_density is None else heat_source_density)
-    exterior_faces = mesh.boundary_faces()
-    prescribed = prescribed_nodes(mesh, exterior_faces, prescribed_temperature)
-    pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-    graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(mesh.num_nodes,) * 2)
-    samples = list(natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection))
+    space_ = QuadraticMesh3D(mesh)
+    # Everything below reads one mesh, the space's own positively oriented copy: the caller's may
+    # have been edited in place since it was built (a mirrored coordinate, a re-listed
+    # tetrahedron), and then its vertex order is not the order of ``space_.tets``.
+    linear = space_.linear_mesh
+    size, vertices = space_.num_nodes, linear.num_nodes
+    k = region_property(linear, thermal_conductivity, "thermal_conductivity", positive=True)
+    source = element_source(linear, 0.0 if heat_source_density is None else heat_source_density)
+    exterior_faces = linear.boundary_faces()
+    fixed_values = prescribed_dofs(space_, exterior_faces, prescribed_temperature)
+    refuse_vertex_only(space_, exterior_faces, prescribed_temperature, fixed_values)
+    pairs = linear.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(vertices,) * 2)
+    samples = natural_samples(space_, exterior_faces, fixed_values, inward_heat_flux, convection)
     count, labels = connected_components(graph, directed=False)
-    offsets, anchored = _reference_temperatures(count, labels, prescribed, samples)
+    dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
+    offsets, anchored = _reference_temperatures(count, dof_labels, fixed_values, samples)
     shifted = bool(samples)
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
-    space_ = QuadraticMesh3D(mesh)
-    # The element data and the dof table come from one mesh, the space's own positively oriented
-    # copy: the caller's may have been edited in place since it was built (a mirrored coordinate, a
-    # re-listed tetrahedron), and then its vertex order is not the order of ``space_.tets``.
-    linear = space_.linear_mesh
-    size, vertices = space_.num_nodes, linear.num_nodes
-    dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
-    fixed_values = prescribed_dofs(space_, exterior_faces, prescribed, prescribed_edge_temperature)
     fixed = np.array(sorted(fixed_values), dtype=int)
     stiffness = assemble(space_, k[:, None, None] * unit_stiffness(linear))
     load = np.zeros(size)
