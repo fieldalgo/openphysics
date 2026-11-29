@@ -318,7 +318,8 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!refused&&refused.feature_index===null&&!/^geometry\.parameters\b/.test(refused.path||'')});
  // Y6b-1: each named selection is a node under Form result, with the faces it resolves to in the check's display
  for(const name of Object.keys(comp.selections||{}))
-  rows.push({key:`selection:${name}`,label:name,level:4,note:check?.display&&!checking?plural(resolvedFaces(check.display,doc,check,name).length,'face'):'',problem:false});
+  rows.push({key:`selection:${name}`,label:name,level:4,problem:false,      // review F2: a region selection names cells, not faces
+   note:check?.display&&!checking?((check.selections||[]).find(s=>s.name===name)?.kind==='region'?'region':plural(resolvedFaces(check.display,doc,check,name).length,'face')):''});
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
@@ -1002,7 +1003,7 @@ export function nodeBoundary(key){const m=/^(?:heat:fixed|selection):(.+)$/.exec
  * document by its boundary (a name, or {"any": [...]}), else the faces whose names or tag include the name.
  */
 export function boundaryFaces(view,doc,name,depth=0){
- const comp=Object.values(doc?.geometry?.components||{})[0]||{},out=new Set();
+ const comp=doc?.geometry?.components?.[componentName(doc)]||{},out=new Set();
  const add=sel=>{
   if(typeof sel==='string'){
    if(depth<4&&comp.selections?.[sel]&&sel!==name)for(const id of boundaryFaces(view,doc,sel,depth+1))out.add(id);
@@ -1020,7 +1021,8 @@ export function boundaryFaces(view,doc,name,depth=0){
  * whose check answers no selections.
  */
 export function resolvedFaces(view,doc,check,name){
- const s=(check?.selections||[]).find(x=>x.name===name&&x.kind==='boundary');
+ const s=(check?.selections||[]).find(x=>x.name===name);
+ if(s&&s.kind!=='boundary')return [];      // review F2: a region selection names no face
  return s&&Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):boundaryFaces(view,doc,name);
 }
 /** Y6b-2: a domain-side tag (x0 … z1). */
@@ -1033,7 +1035,7 @@ const SIDE_TAG=/^[xyz][01]$/;
  */
 export function styledBoundaryName(face,doc,view,featureIds,route){
  if(route==='extrude')return EXTRUDE_NAME[face?.tag]||null;      // Y6b-3: the route takes its sides' names only
- const comp=Object.values(doc?.geometry?.components||{})[0]||{};
+ const comp=doc?.geometry?.components?.[componentName(doc)]||{};
  const used=[...Object.keys(doc?.physics?.heat?.prescribed_temperature||{}),
   ...Object.values(comp.selections||{}).flatMap(s=>typeof s?.boundary==='string'?[s.boundary]:Array.isArray(s?.boundary?.any)?s.boundary.any:[])].some(n=>typeof n==='string'&&SIDE_TAG.test(n));
  const tag=face?.tag;
@@ -1047,7 +1049,8 @@ export function boundaryNameFor(face,featureIds){
 }
 
 // ---- Y6b: selection lists from picked faces (§4.1) ----
-const comp0=d=>Object.values(d?.geometry?.components||{})[0]||{};
+// review F2: the 3D component the check names (componentName), not the first component of the document
+const comp0=d=>d?.geometry?.components?.[componentName(d)]||{};
 const GROUPED=route=>route==='builder'||route==='extrude';
 const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
 // the extrude route's faces carry its tags only: z0, z1 and the footprint's sides (thermal_steady3d.md)
@@ -1166,13 +1169,16 @@ export function selectionLock(doc,sel){
 /** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
 export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
  const locked=selectionLock(doc,sel);if(locked)throw new Error(locked);
- const s=comp0(doc).selections?.[sel],list=typeof s?.boundary==='string'?[s.boundary]:anyOf(s);
- if(!list)throw new Error(`Add picked face takes a boundary selection; ${sel} is not one.`);
+ const s=comp0(doc).selections?.[sel],list=listedNames(s);
+ if(!list)throw new Error(`Add picked face takes a boundary selection of names; ${sel} is not one.`);
  if(resolvedFaces(view,doc,check,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
  const name=pickedName(doc,view,faceId,featureIds),out=copy(doc);
  comp0(out).selections[sel]={...s,boundary:{any:[...list,name]}};
  return out;
 }
+/** Review F2: the names a selection lists one by one ({"boundary": name} or {"boundary": {"any": [names]}}), or null for any
+ * other selector ({"of": …}, {"feature": …}, nested any, a region selection): its page shows the entry and the server's faces. */
+export function listedNames(sel){const b=sel?.boundary;return typeof b==='string'?[b]:Array.isArray(b?.any)&&b.any.every(x=>typeof x==='string')?[...b.any]:null;}
 /** Y6b: Remove one entry of a boundary selection; back to one entry, the plain {"boundary": name}. */
 export function removeFromSelection(doc,sel,name){
  const locked=selectionLock(doc,sel);if(locked)throw new Error(locked);

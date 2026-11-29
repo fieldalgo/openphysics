@@ -587,7 +587,12 @@ face), and Undo takes the undone edit's line out of Messages (Redo shows it agai
 (including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
 server check's (`/api/model3d/check`'s `selections[].entries`); the page resolves a name from the
 display faces itself only where the check gives no entry (a plain boundary key such as `z0`, or the
-builder and extrude routes, which take no selections). While a check is running the page shows no
+builder and extrude routes, which take no selections). A selection of any other selector the server takes
+(`{"of": …}`, `{"feature": …}`, `{"provenance": …}`, a feature id, a chain of selections, a nested
+`any`) shows its entry and the server's faces, with no per-name list; Add picked face is offered for
+`{"boundary": name}` and `{"boundary": {"any": [names]}}` only. A region selection's row reads
+*region*, and its page says it names cells, not faces, so no face is lit. The 3D component is the one
+the check names, also when a 2D component comes first in the document. While a check is running the page shows no
 count: the selection page reads *Checking the faces…*, a selection's tree row has no note, a
 feature of several faces shows its value only, no face is lit, and Add picked face says *Wait for the
 check to answer, then add the face.* How the document holds
