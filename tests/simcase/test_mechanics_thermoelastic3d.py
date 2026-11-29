@@ -854,6 +854,20 @@ def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(
             assert message.endswith(words), message
 
 
+def test_the_size_limit_is_67_000_unknowns_by_the_size_check_alone():
+    """MAXIMUM_UNKNOWNS by the real constant (the only place its digits are typed): 22,333 nodes (66,999
+    unknowns) are taken and 22,334 nodes (67,002) refused, through check_size alone, nothing meshed or
+    solved."""
+    from types import SimpleNamespace
+    import simcase.mechanics3d as m3
+    assert m3.check_size(SimpleNamespace(num_nodes=22_333)) is None
+    with pytest.raises(DocumentError) as err:
+        m3.check_size(SimpleNamespace(num_nodes=22_334))
+    assert (err.value.code, err.value.path) == ("E-MESH-COUNT", "mesh.element_size")
+    assert str(err.value).startswith("mesh.element_size: 22,334 nodes × 3 = 67,002 displacement unknowns; the "
+                                     "limit is 67,000.")
+
+
 def test_the_size_bound_takes_a_mesh_at_its_limit(monkeypatch):
     import simcase.mechanics3d as m3
     data = _one_material("extrude")
