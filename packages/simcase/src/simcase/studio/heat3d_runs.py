@@ -171,8 +171,10 @@ def bounded_number(text: str, what: str, words: str) -> None:
         raise Refused(400, what + OUT_OF_RANGE)
 
 
-def _is_joule(run) -> bool:
-    return run_kinds.kind_of(run.doc) == joule3d_runs.PHYSICS
+def _answers(run):
+    """The run's kind's answers module (``run_kinds.RunKind.answers``; J1: ``joule3d_runs``), or None."""
+    row = run_kinds.for_document(run.doc)
+    return row.answers if row is not None else None
 
 
 def read_document(doc: dict) -> None:
@@ -188,8 +190,9 @@ def read_document(doc: dict) -> None:
     if kind == heat3d_transient.PHYSICS:
         heat3d_transient.read(doc, Refused)         # Studio's guards and words, then the engine's reader
         return
-    if kind == joule3d_runs.PHYSICS:
-        joule3d_runs.read(doc, Refused)             # J1: the engine's words, with the refusal's path
+    answers = run_kinds.for_document(doc).answers
+    if answers is not None:
+        answers.read(doc, Refused)                  # J1: the kind's reader words, with the refusal's path
         return
     try:
         Document.from_dict(copy.deepcopy(doc))
@@ -310,10 +313,11 @@ class Heat3DRuns:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
             result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
         except ValueError as exc:                           # DocumentError and GeometryError included
-            if _is_joule(run) and isinstance(exc, (DocumentError, GeometryError)):
+            answers = _answers(run)
+            if answers is not None and isinstance(exc, (DocumentError, GeometryError)):
                 # J1: the engine's words, its keys as the tree's labels
                 errors = [d for d in getattr(exc, "diagnostics", None) or [] if getattr(d, "severity", None) == "error"]
-                words = joule3d_runs.studio_words(run.doc, errors[0].message if len(errors) == 1 else str(exc))
+                words = answers.studio_words(run.doc, errors[0].message if len(errors) == 1 else str(exc))
                 self._finish(run, error={"message": words, "code": getattr(exc, "code", None)})
                 return
             # the solve's refusal of an unanchored group (E-CONTRACT at physics.<n>) is said in region names
@@ -421,8 +425,9 @@ class Heat3DRuns:
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
                          "tetrahedra": int(result.mesh.num_tets), "nodes": int(result.mesh.num_nodes)}})
         mesh, T = result.mesh, np.asarray(result.temperature)
-        joule = _is_joule(run)
-        summary = joule3d_runs.balance_values(result) if joule else result.summary()
+        answers = _answers(run)
+        joule = answers is not None
+        summary = answers.balance_values(result) if joule else result.summary()
 
         def extreme(i: int, name: str) -> dict:
             tets = np.flatnonzero(np.any(mesh.tets == i, axis=1))
@@ -433,7 +438,7 @@ class Heat3DRuns:
                **(summary if joule else {}),          # J1: the engine's balance keys, then F3's heat keys
                 "heat_rate_by_selection": {k: {"value": v, "unit": "W"} for k, v in result.heat_rates_by_boundary().items()},
                 "heat_rate_rule": result.heat_rate_rule,
-                "total_source": {"value": float(np.sum((result.heat if joule else result.solution).generated_heat_rate)),
+                "total_source": {"value": float(np.sum((answers.heat_of(result) if joule else result.solution).generated_heat_rate)),
                                  "unit": "W"},
                 "balance_residual": summary["heat_rate_imbalance"],
                 "relative_balance_residual": summary["relative_conservation_residual"],
@@ -518,23 +523,24 @@ class Heat3DRuns:
     def _field(self, run: Run, value) -> str:
         """The requested field (``temperature`` when none is named); a heat run takes temperature only."""
         try:
-            name = joule3d_runs.field_of(value)
+            name = (_answers(run) or joule3d_runs).field_of(value)
         except ValueError as exc:
             raise Refused(400, str(exc)) from None
-        if name != "temperature" and not _is_joule(run):
+        if name != "temperature" and _answers(run) is None:
             raise Refused(400, joule3d_runs.HEAT_ONLY)
         return name
 
     def _tri_tets(self, run: Run) -> np.ndarray:
         if run.tri_tets is None:
-            run.tri_tets = joule3d_runs.triangle_tetrahedra(run.result.mesh, run.kept)
+            run.tri_tets = _answers(run).triangle_tetrahedra(run.result.mesh, run.kept)
         return run.tri_tets
 
     def _field_surface(self, run: Run, name: str) -> np.ndarray:
         """A Joule run's field at the surface: per surface node or per surface triangle."""
-        if joule3d_runs.FIELDS[name][0] == "nodes":
-            return joule3d_runs.node_values(run.result, name)[run.kept.surface["surface_nodes"]]
-        return joule3d_runs.tet_values(run.result, name)[self._tri_tets(run)]
+        a = _answers(run)
+        if a.FIELDS[name][0] == "nodes":
+            return a.node_values(run.result, name)[run.kept.surface["surface_nodes"]]
+        return a.tet_values(run.result, name)[self._tri_tets(run)]
 
     # -- answers
     def values(self, run_id: str) -> dict:
@@ -586,7 +592,7 @@ class Heat3DRuns:
         keep = ("component", "unit", "origin_m", "faces", "regions", "region_names", "counts", "positions",
                 "indices", "triangle_faces", "triangle_regions")
         values = self._field_surface(run, name)
-        where, unit, _ = joule3d_runs.FIELDS[name]
+        where, unit, _ = _answers(run).FIELDS[name]
         out = {k: answer[k] for k in keep if k in answer}
         out.update({"ok": True, "run": run.id, "field": name, "location": where, "values": _b64(values.astype(np.float32), "f4"),
                     "minimum": {"value": float(values.min()), "unit": unit},
@@ -654,15 +660,16 @@ class Heat3DRuns:
     def _cut_field(self, run: Run, axis: str, at, name: str):
         """J1: ``(cut, values, at_m)``: V's exact P1 slice (values per point), or a tetrahedron field per cut
         triangle (constant in each tetrahedron)."""
-        if joule3d_runs.FIELDS[name][0] == "nodes":
-            cut, at_m = self._cut(run, axis, at, joule3d_runs.node_values(run.result, name))
+        a = _answers(run)
+        if a.FIELDS[name][0] == "nodes":
+            cut, at_m = self._cut(run, axis, at, a.node_values(run.result, name))
             return cut, cut.values, at_m
         cut, at_m = self._cut(run, axis, at)
-        return cut, joule3d_runs.tet_values(run.result, name)[cut.tetrahedra], at_m
+        return cut, a.tet_values(run.result, name)[cut.tetrahedra], at_m
 
     def _cut_of(self, run: Run, axis: str, at, name: str) -> dict:
         cut, values, at_m = self._cut_field(run, axis, at, name)
-        where, unit, _ = joule3d_runs.FIELDS[name]
+        where, unit, _ = _answers(run).FIELDS[name]
         origin = np.asarray(run.kept.answer["origin_m"], dtype=np.float64)
         return {"ok": True, "run": run.id, "field": name, "location": "points" if where == "nodes" else "triangles",
                 "axis": axis, "at": at, "at_m": at_m, "unit": run.unit, "origin_m": origin.tolist(),
@@ -693,16 +700,8 @@ class Heat3DRuns:
             else:
                 value = {"time_index": i, "time": {"value": float(run.result.time[i]), "unit": "s"},
                          "temperature": {"value": series[0], "unit": "K"}}
-        if _is_joule(run):                          # J1: T, V, the current density of the tetrahedron
-            t = found.tetrahedron
-            corners = mesh.tets[t]
-            J = np.asarray(run.result.current_density, dtype=np.float64)[t]
-            value.update({"electric_potential": {"value": float(found.barycentric @ np.asarray(
-                              run.result.electric_potential, dtype=np.float64)[corners]), "unit": "V"},
-                          "current_density": {"value": J.tolist(), "unit": "A/m^2"},
-                          "current_density_magnitude": {"value": float(np.linalg.norm(J)), "unit": "A/m^2"},
-                          "joule_power_density": {"value": float(np.asarray(run.result.joule_power_density)[t]),
-                                                  "unit": "W/m^3"}})
+        if _answers(run) is not None:               # J1: the kind's values at the point (T, V, J for Joule)
+            value.update(_answers(run).probe_values(run.result, mesh, found))
         return {"ok": True, "run": run.id, "point": point, "point_m": p.tolist(), "unit": run.unit,
                 **value, "tetrahedron": found.tetrahedron,
                 "region": mesh.region_names[int(mesh.regions[found.tetrahedron])],
@@ -774,7 +773,7 @@ class Heat3DRuns:
     def _export_field(self, run: Run, name: str, field: str, axis, at) -> tuple[bytes, str, str]:
         """J1: cut.csv and surface.csv of a Joule field: point rows for V, triangle-centroid rows for |J|
         and the Joule heat density; positions in metres."""
-        where, unit, column = joule3d_runs.FIELDS[field]
+        where, unit, column = _answers(run).FIELDS[field]
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")
         if name == "cut.csv":
@@ -824,8 +823,8 @@ class Heat3DRuns:
             return out
         if maps == "kept":
             out["surface"] = self.surface(run_id)
-            if _is_joule(run):                      # J1: the approved fields, V per node and |J| per triangle
-                for name in joule3d_runs.RECORD_FIELDS:
+            if _answers(run) is not None:           # J1: the approved fields, V per node and |J| per triangle
+                for name in _answers(run).RECORD_FIELDS:
                     out["surface"][name] = _b64(self._field_surface(run, name).astype(np.float32), "f4")
         else:
             out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
