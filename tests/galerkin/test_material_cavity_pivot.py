@@ -71,6 +71,8 @@ def test_without_a_consistent_pivot_the_first_tied_coefficient_is_made_real_with
     assert abs(q[1, 0]) == abs(q[2, 0])
     with pytest.warns(RuntimeWarning, match="cavity mode 0") as caught:
         phase = _returned_pivot_phase(q)
+    # The warning skips the galerkin package directory with warnings.warn(skip_file_prefixes=...),
+    # which needs Python >= 3.12 (the declared minimum), so it names this, the caller's, line.
     assert caught[0].filename == __file__        # the caller's line, not the package's
     first = q[1, 0] * phase[0]
     assert first.real > 0 and abs(first.imag) <= 1e-14 * first.real
