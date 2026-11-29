@@ -1,0 +1,151 @@
+# 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)
+
+[English](../../../../../packages/simcase/joule_steady3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`joule.steady3d`는 형식 0.3 문서에서 버전 1 형상 블록의 `3d` 구성 요소 하나에 대해 정상 직류 전도
+−∇·(σ∇V) = 0을 푼 뒤 정상 열전도 −∇·(k∇T) = J·E를 풉니다. 결합은 한 방향입니다. 사면체마다의 Joule 전력 밀도
+J·E가 열 풀이를 가열하고, σ는 온도에 따라 바뀌지 않습니다. 형상, 메시 경로와 경계 이름은
+[`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
+[`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
+[`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
+Studio는 아직 이 종류를 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Copper via through a slab (3D Joule)",
+  "materials": {
+    "slab": {"electrical_conductivity": "1 S/m", "thermal_conductivity": "1 W/(m K)"},
+    "copper": {"electrical_conductivity": "100 S/m", "thermal_conductivity": "100 W/(m K)"}
+  },
+  "geometry": {"version": 1, "components": {"c": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": -1, "xmax": 1, "ymin": -1, "ymax": 1, "zmin": 0, "zmax": 1},
+    "background": {"material": "slab"},
+    "features": [{"name": "via", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.3,
+                  "zmin": 0, "zmax": 1, "material": "copper"}]}}},
+  "physics": {"joule": {
+    "type": "joule.steady3d",
+    "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+    "prescribed_temperature": {"z0": "300 K"},
+    "convection": {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}}},
+  "mesh": {"element_size": "0.1 m"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via3d.json"))
+result.electric_potential, result.temperature     # 노드마다, V와 K
+result.inward_current                             # {"z0": A, "z1": A}, 모델 안쪽이 양
+result.balance()["resistance"]                    # 고정 전위 이름이 둘일 때, ohm
+result.save("out/")                               # summary.json, fields.npz, model.json, log.txt
+```
+
+`simcase.build_joule3d_mesh(document)`는 이 종류가 푸는 메시(`build_thermal3d_mesh`의 메시와 비트 단위로 같음)를
+만들고, `simcase.solve_joule3d(doc, mesh)`는 그 메시나 그 메시를 `mesh3d_from_arrays`로 다시 읽은 것에서 풀어
+`simcase.run`이 돌려주는 결과를 메시 시간 없이 비트 단위로 같게 돌려줍니다
+([이미 있는 메시에서](thermal_steady3d.md#이미-있는-메시에서)).
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `physics.<name>.prescribed_electric_potential` | `{경계 이름: 전위}`, V. 필수: 하나 이상. |
+| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`, K |
+| `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 모델 안쪽이 양 |
+| `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
+| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼 |
+| `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
+| `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
+
+경계 이름은 그 경로에서 `thermal.steady3d`가 `prescribed_temperature`에 받는 것입니다. extrude 경로에서는 태그,
+meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 또는 피처 id, builder 경로에서는 태그, 외부 부분
+또는 피처 id입니다. 고정 전위가 없는 외부 면은 전기적으로 절연이고, 열 조건이 없는 외부 면은 단열입니다. 이름을
+받지 않은 기본 태그는 `I-DEFAULT-BOUNDARY`로 전기 풀이에 한 번, 열 풀이에 한 번 알립니다. 열 풀이에는 고정
+온도나 양의 대류 계수가 있어야 합니다.
+
+말로, 코드와 경로를 붙여 거부합니다.
+
+| 경우 | 코드, 경로 | 문구 |
+|---|---|---|
+| 내부 면의 고정 전위 | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; via.z1 is inside.` |
+| 면이 노드를 공유하는 고정 전위 이름 둘(실행할 때 메시에서 검사) | `E-CONTRACT`, 두 번째 이름 | `z0 and left share nodes; choose faces that do not touch.` |
+| `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
+| 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
+| `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | Joule 문서는 전류로만 가열됨 |
+
+또 거부합니다: 한 면에 `inward_heat_flux`나 `convection` 이름 둘, 온도 의존 전도도 모델, physics 항목의
+`electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),
+`outward_heat_flux`, `2d` 구성 요소, `{"type": "single"}`이 아닌 study, `results.plots`.
+
+## 결과
+
+`summary.json`의 `result_format`은 `joule.steady3d-result-v1`, `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
+형식 0.3 결과가 공유하는 봉투, `mesh_route`, 영역(재료, 사면체, 부피, `electrical_conductivity`,
+`thermal_conductivity`), 재료, 주어진 경계 값, 그리고 값 객체로 된 `balance`를 담습니다.
+
+| 키 | 단위 | 뜻 |
+|---|---|---|
+| `inward_current` | A | 고정 전위 이름마다, 모델 안쪽이 양 |
+| `current_imbalance` | A | `inward_current`의 합 |
+| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째) |
+| `inward_electric_power` | W | Σ V_k I_k, 단자가 공급하는 전력 |
+| `joule_power` | W | 사면체에 걸친 ∫ J·E dV |
+| `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
+| `generated_heat_rate` | W | 열 풀이가 받은 노드 Joule 하중 |
+| `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | 고정 온도로 나감, 대류로 나감, `inward_heat_flux`로 들어옴 |
+| `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | 반력 + 대류 − 인가; 그것에서 `generated_heat_rate`를 뺀 값; galerkin의 정규화한 수지 |
+| `reaction_heat_rate_by_boundary` | W | `prescribed_temperature` 이름마다, `thermal.steady3d`와 같음 |
+| `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | 노드에 걸친 극값 |
+
+`fields.npz`에는 다음이 있습니다.
+
+| 배열 | 모양 | 단위 | 위치 |
+|---|---|---|---|
+| `node_coordinates` | (N, 3) | m | 노드 |
+| `tetrahedra`, `tetrahedron_regions` | (T, 4), (T,) | — | 사면체 |
+| `electric_potential` | (N,) | V | 노드 |
+| `electric_field`, `current_density` | (T, 3) | V/m, A/m² | 사면체 중심 |
+| `electrical_conductivity`, `joule_power_density` | (T,) | S/m, W/m³ | 사면체 중심 |
+| `electric_prescribed_node_ids`, `prescribed_electric_potential` | (P,) | —, V | 고정 전위 노드 |
+| `temperature` | (N,) | K | 노드 |
+| `heat_flux` | (T, 3) | W/m² | 사면체 중심 |
+| `generated_heat_rate`, `reaction_heat_rate`, `residual_heat_rate`, `outward_convective_heat_rate` | (N,) | W | 노드 |
+| `thermal_prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | 고정 온도 노드 |
+
+`simcase export`는 아직 이 배치를 받지 않습니다(지원하지 않는 배치로 거부). `fields.npz`를 읽으십시오.
+
+## 검증
+
+미리 정한 검사 JH1~JH6(`tests/simcase/test_joule_steady3d.py`), Linux(2026-11-29)에서 첫 측정:
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| JH1 비트 동일성 | 위 문서(Joule 문서로 만든 카드 2, builder 경로, 사면체 23,427개)를 `simcase.run`으로, `solve_steady_electric_3d` + `solve_steady_heat_3d` 직접 호출과 비교; `mesh3d_from_arrays`로 다시 읽은 메시에서 `solve_joule3d`도 | V, J·E, T, 단자 전류, 반력 열 비율의 SHA-256이 같음 | 둘 다 같음 |
+| JH2 직렬 세 층 | σ = 1, 0.01, 0.5 S/m, 두께 1, 0.5, 1 mm, `z0`–`z1`에 1 V, extrude 경로, h = 0.8과 0.4 mm | 조각별 선형 전위와 노드 최대 \|V_h − V\| ≤ 1e-10 V; I와 ΔV / Σ d_i/(σ_i A) ≤ 상대 1e-9 | 두 크기 모두 통과 |
+| JH3a 하나의 공유 조립 | 카드 2, σ_via = 100, σ_slab = 1 S/m, 1 V를 같은 메시에서 k = σ, ΔT = 1 K인 `thermal.steady3d`와 비교 | 상대 ≤ 1e-10 | V와 T − 300 K: 1.2e-12; I와 열 비율: 1.9e-12 |
+| JH3b 병렬 공식 | 같은 전류를 ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A와 비교 | h = 0.1 m에서 e_I ≤ 1e-2 | 7.5e-3(31.75 A; 다면체 비아) |
+| JH4 전력이 들어가는 막대 | z 방향 0.05 × 0.05 × 0.2 m, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0`는 300 K, `z1`은 h = 20 W/(m² K)로 300 K에 대류([기준해](../galerkin/electrothermomechanical_3d.md#독립-기준해)); h = 0.02, 0.01, 0.005 m | I = 0.25 A와 P = 0.5 W ≤ 상대 1e-9; 가장 큰 상승에 대한 노드 최대 온도 오차가 가장 고운 크기에서 ≤ 2 %, 감소 | I와 P는 세 크기 모두 통과; 2.0e-3, 5.9e-4, 1.8e-4 |
+| JH5 전력 수지 | 막대 셋과 카드 2 | Σ V_k I_k, ∫ J·E dV, 발생 열, 나가는 열이 상대 ≤ 1e-9로 일치 | 가장 큰 차이 1.8e-13(가장 고운 막대) |
+| JH6 거부 | 위의 네 거부와 자체 열원이 있는 Joule 문서 | 문구, 코드, 경로 | 5/5 |
+
+측정만(기준 없음): 아주 작은 전도도의 절연층. h = 0.8 mm의 세 층에서 가운데 층을 σ = 1e-2와 1e-3 S/m(전도도 비
+1e2와 1e3)로 두면 실행되고 전류가 직렬 공식과 2e-15 안에서 맞습니다. σ = 1e-4~1e-6 S/m에서는 galerkin의 열 수지
+검사에서 멈춥니다(`heat solve failed the normalized heat balance tolerance`). Joule 전력이 300 K인 노드에 비해
+2e-5 W보다 작고, 이 메시에서 `thermal.steady3d`도 작은 열원(면 하나를 300 K로 두고 1 W/m³)을 같은 방식으로
+거부합니다. σ = 1e-8 S/m 이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve
+failed discrete power balance`). 모두 physics 항목을 밝히는 `ValueError`이며 결과를 쓰지 않습니다.
+
+## 한계
+
+- σ는 재료마다 상수 하나입니다. 온도 의존 종류는 아직 여기에 없습니다. 결합은 한 방향입니다. J·E가 가열하고
+  온도는 σ를 바꾸지 않습니다.
+- 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
+  닿지 않는 면 묶음이 있어야 합니다.
+- 300 K 근처 온도에 비해 아주 작은 Joule 하중, 그리고 좋은 도체 옆의 아주 나쁜 도체는 galerkin의 수지 검사에서
+  멈춥니다. 측정한 층에서 전도도 비 1e4 이상은 모두 둘 가운데 하나에서 멈췄습니다(위 측정).
+- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
+  `simcase export`는 이 배치를 거부합니다.
