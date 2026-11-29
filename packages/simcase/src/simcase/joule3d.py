@@ -583,9 +583,8 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
             f"({table[lo]} {sigma[lo]:g} S/m); report this document.", path=path, code="E-CONTRACT")
     return DocumentError(
         "The electric solve did not pass its power balance check at a conductivity ratio of about "
-        f"1e{round(np.log10(ratio))} ({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m): a poor "
-        "conductor next to the reference terminal can cause this below 1e6. Give the insulator a larger "
-        "conductivity or treat it as void.", path=path, code="E-CONTRACT")
+        f"1e{round(np.log10(ratio))} ({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); give the poor "
+        "conductor a conductivity closer to its neighbours.", path=path, code="E-CONTRACT")
 
 
 #: galerkin's words for an exhausted Picard iteration limit (solve_transient_joule_heat_3d)

@@ -150,10 +150,9 @@ physics.joule (joule.steady3d): electric solve failed discrete power balance`, �
   `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
   1e6 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 
-- 그 비보다 낮은데 전력 수지에서 실패할 때(나쁜 도체가 기준 단자 옆에 있음), 같은 경로에서: `The electric solve did
-  not pass its power balance check at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m): a poor
-  conductor next to the reference terminal can cause this below 1e6. Give the insulator a larger conductivity or
-  treat it as void.` (전도도가 하나뿐이면: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
+- 그 비보다 낮은데 전력 수지에서 실패할 때, 같은 경로에서: `The electric solve did not pass its power balance check
+  at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m); give the poor conductor a conductivity closer
+  to its neighbours.` (전도도가 하나뿐이면: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
 - 열 수지에서 실패할 때, `physics.<n>`에서: `The heat solve did not pass its heat balance check; report this
   document. Joule heat … W against temperatures near 300 K.` galerkin의 열 수지 수정 뒤로는 여기에 이르는 문서가
   알려져 있지 않습니다.

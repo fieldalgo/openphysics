@@ -221,8 +221,7 @@ def _named(err):
 
 def _below_limit_words(ratio, oxide):
     return (f"The electric solve did not pass its power balance check at a conductivity ratio of about {ratio} "
-            f"(rod 10 S/m, oxide {oxide} S/m): a poor conductor next to the reference terminal can cause this "
-            "below 1e6. Give the insulator a larger conductivity or treat it as void.")
+            f"(rod 10 S/m, oxide {oxide} S/m); give the poor conductor a conductivity closer to its neighbours.")
 
 
 def test_a_ratio_just_below_1e6_is_not_named_by_the_ratio():

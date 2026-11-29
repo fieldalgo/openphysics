@@ -160,10 +160,9 @@ balance`, exit status 1); the kind now refuses them by name (`E-CONTRACT`):
   ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
   not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 
-- a power balance failure below that ratio (a poor conductor next to the datum terminal), at the
-  same path: `The electric solve did not pass its power balance check at a conductivity ratio of
-  about 1e5 (rod 10 S/m, oxide 0.0001 S/m): a poor conductor next to the reference terminal can
-  cause this below 1e6. Give the insulator a larger conductivity or treat it as void.` (with one
+- a power balance failure below that ratio, at the same path: `The electric solve did not pass
+  its power balance check at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m);
+  give the poor conductor a conductivity closer to its neighbours.` (with one
   conductivity: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
 - a heat balance failure, at `physics.<n>`: `The heat solve did not pass its heat balance check;
   report this document. Joule heat … W against temperatures near 300 K.` No document is known to
