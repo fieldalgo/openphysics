@@ -1,0 +1,219 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""Sampled surfaces of nested pairs are kept apart (review of #487, finding (b)).
+
+A cylinder side is sampled as inscribed rings, a sphere as an inscribed geodesic polyhedron. In a nested
+pair (a disk in its parent disk, a sphere in a sphere, a sphere in a cylinder) the outer surface's facets lie
+up to a sagitta inside its exact surface, and with a thin gap they crossed the inner one. meshloom then
+refused the hand-off in its own words (InvalidPLC "segment ... and facet ... intersect", or a RecoveryError).
+Both surfaces of a nested pair with least gap t are now sampled at s_p = min(h_s, 1.2 t), the size the
+estimate already counts that gap at; an inscribed ring of chord s_p has sagitta s_p^2 / (8R) = 0.18 t^2 / R,
+below t for t < 5.5 R. prepare asserts on every hand-off that the sampled surfaces of nested pairs do not
+meet, and refuses by name if they ever do.
+
+Gate G-RX (pre-registered with the coordinator, 2026-11-29, before measuring): 5 kinds x 6 gaps (gap / R =
+1e-1 ... 1e-6, R = 1 mm, h 1 mm):
+- on every hand-off (built with the element limit raised to 1e9, prepare only), no sampled point of an inner
+  surface lies outside or on its outer surface's sampled solid (exact orientation tests per convex band);
+- at the default limit each document meshes with G1c (a) 0 wrong-region tetrahedra and b1 <= 1, or is refused
+  by name: by E-MESH-ESTIMATE, by the rule's words, or (a sphere in a cylinder, until review finding 12) by the
+  bounding-box stem;
+- the reproduction documents (nested cylinders, gaps 0.05, 0.02, 0.01 mm, the inner one blind, limit 1e7) no
+  longer reach meshloom with crossing rings.
+"""
+
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's kernel is not built", allow_module_level=True)
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_geometry_curved3d as T  # noqa: E402
+from simcase.geometry_document import GeometryError  # noqa: E402
+from simcase.geometry_engine3d import _prepare, build_mesh3d  # noqa: E402
+
+DOMAIN = (0, 6, 0, 6, 0, 3)
+GAPS = ["0.1", "0.01", "0.001", "0.0001", "0.00001", "0.000001"]
+FAR = T._box("far", 0, 0.5, 0, 0.5, 0, 0.5, "m2")           # keeps concentric spheres off the builder route
+
+
+def _mm(v):
+    v = Fraction(v)
+    return int(v) if v.denominator == 1 else float(v)
+
+
+def kind(name, gap):
+    g = Fraction(gap)
+    if name == "coaxial disks":
+        return [T._cyl("ring", 3, 3, 1, 0, 2, "m1"), T._cyl("core", 3, 3, _mm(1 - g), 0, 1, "cu")]
+    if name == "off-centre disks":
+        return [T._cyl("ring", 3, 3, 1, 0, 2, "m1"), T._cyl("core", _mm(3 + Fraction(1, 2) - g), 3, 0.5, 0, 1, "cu")]
+    if name == "concentric spheres":
+        return [FAR, T._sph("shell", 3, 3, 1.5, 1, "m1"), T._sph("core", 3, 3, 1.5, _mm(1 - g), "cu")]
+    if name == "off-centre spheres":
+        return [FAR, T._sph("shell", 3, 3, 1.5, 1, "m1"), T._sph("pea", _mm(3 + Fraction(1, 2) - g), 3, 1.5, 0.5, "cu")]
+    return [T._cyl("can", 3, 3, 1, 0, 3, "m1"), T._sph("ball", 3, 3, 1.5, _mm(1 - g), "cu")]
+
+
+KINDS = ["coaxial disks", "off-centre disks", "concentric spheres", "off-centre spheres", "a sphere in a cylinder"]
+RULE = "closer than their sampling"
+BBOX = "a sphere lies strictly inside one region"
+
+
+def _doc(feats, limit=None):
+    return T.s1.doc(feats, domain=DOMAIN, background="bg", size="1 mm",
+                    mesh=None if limit is None else {"element_count_limit": limit})
+
+
+# ----------------------------------------------------------------------------- an independent hand-off check
+
+def _q(p):
+    return tuple(Fraction(float(c)) for c in p)
+
+
+def _orient(a, b, c, d):
+    """The sign of det(b - a, c - a, d - a), exact."""
+    ux, uy, uz = (b[i] - a[i] for i in range(3))
+    vx, vy, vz = (c[i] - a[i] for i in range(3))
+    wx, wy, wz = (d[i] - a[i] for i in range(3))
+    det = ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx)
+    return (det > 0) - (det < 0)
+
+
+def _solids(ho):
+    """Each sampled surface as (feature index, [(z range, points, triangles)]): a cylinder run as one convex band
+    per pair of consecutive rings, a sphere as one convex solid."""
+    out = []
+    for run in ho.runs:
+        pts = np.asarray(run["out"]["points"], float)
+        tri = np.asarray(run["out"]["triangles"])
+        zs = sorted(set(pts[:, 2].tolist()))
+        bands = []
+        for za, zb in zip(zs, zs[1:]):
+            mine = [t for t in tri.tolist() if min(pts[t, 2]) >= za and max(pts[t, 2]) <= zb]
+            bands.append(((za, zb), pts, mine))
+        out.append(("cylinder", run["column"], bands))
+    for i, sd in ho.spheres.items():
+        pts = np.asarray(sd["out"]["points"], float)
+        out.append(("sphere", i, [((-np.inf, np.inf), pts, np.asarray(sd["out"]["triangles"]).tolist())]))
+    return out
+
+
+def _strictly_inside(p, band):
+    (za, zb), pts, tris = band
+    centre = _q(pts[[v for t in tris for v in t]].mean(axis=0))
+    q = _q(p)
+    for t in tris:
+        a, b, c = (_q(pts[v]) for v in t)
+        side = _orient(a, b, c, q)
+        if side == 0 or side != _orient(a, b, c, centre):
+            return False
+    return True
+
+
+def _inradius(band, axis):
+    """The least distance from ``axis`` (the mean of the band's points over the axes it spans) to the band's
+    facet planes, over x, y for a cylinder band (a hull of two rings contains the cylinder of its rings'
+    inradius) and x, y, z for a sphere."""
+    (za, zb), pts, tris = band
+    t = np.asarray(tris)
+    a, b, c = pts[t[:, 0]], pts[t[:, 1]], pts[t[:, 2]]
+    if axis == 2:                                     # the ring edges: horizontal triangle edges
+        edges = [(p, q) for p, q in ((a, b), (b, c), (c, a))]
+        centre = pts[:, :2].mean(axis=0)
+        best = np.inf
+        for p, q in edges:
+            flat = np.isclose(p[:, 2], q[:, 2], rtol=0, atol=0)
+            e = (q - p)[flat][:, :2]
+            if len(e):
+                d = np.abs(e[:, 0] * (centre[1] - p[flat][:, 1]) - e[:, 1] * (centre[0] - p[flat][:, 0]))
+                best = min(best, float(np.min(d / np.linalg.norm(e, axis=1))))
+        return centre, best
+    centre = pts.mean(axis=0)
+    n = np.cross(b - a, c - a)
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    return centre, float(np.min(np.abs(np.einsum("ij,ij->i", a - centre, n))))
+
+
+def crossings(ho) -> int:
+    """Sampled points of one surface that lie on or outside a surface they should be inside: every point of a
+    smaller surface whose exact centre axis lies within a larger one, within that one's z range. A point
+    within the band's inradius less a 1e-9 relative margin is inside; every other point is decided by the
+    exact orientation tests."""
+    solids = _solids(ho)
+    count = 0
+    for ka, ia, bands_a in solids:
+        for kb, ib, bands_b in solids:
+            if (ka, ia) == (kb, ib):
+                continue
+            pts_a = np.concatenate([b[1] for b in bands_a])
+            pts_b = np.concatenate([b[1] for b in bands_b])
+            if np.ptp(pts_a[:, 0]) >= np.ptp(pts_b[:, 0]):
+                continue                                  # a is not the smaller
+            inside_box = all(pts_b[:, k].min() <= pts_a[:, k].min() and pts_a[:, k].max() <= pts_b[:, k].max()
+                             for k in range(2))
+            if not inside_box:
+                continue
+            pts_a = np.unique(pts_a, axis=0)
+            for band in bands_b:
+                (za, zb), _, _ = band
+                mine = pts_a[(pts_a[:, 2] >= za) & (pts_a[:, 2] <= zb)]
+                if not len(mine):
+                    continue
+                dims = 2 if kb == "cylinder" else 3
+                centre, rin = _inradius(band, 2 if kb == "cylinder" else 3)
+                far = np.linalg.norm(mine[:, :dims] - centre, axis=1) >= rin * (1 - 1e-9)
+                for p in mine[far]:
+                    if not _strictly_inside(p, band):
+                        count += 1
+    return count
+
+
+# ----------------------------------------------------------------------------- G-RX
+
+@pytest.mark.parametrize("gap", GAPS)
+@pytest.mark.parametrize("name", KINDS)
+def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, monkeypatch):
+    feats = kind(name, gap)
+    try:
+        _, _, ho, _ = _prepare(_doc(feats, limit=10 ** 9))
+    except GeometryError as err:
+        record_property("hand-off", f"refused: {err.code} {err}")
+        assert err.code in ("E-MESH-ESTIMATE", "E-3D-COMBINATION"), str(err)
+        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err) or BBOX in str(err), str(err)
+    else:
+        n = crossings(ho)
+        record_property("crossings", n)
+        assert n == 0
+    monkeypatch.setattr(T, "GRID", DOMAIN[1::2])
+    try:
+        result = build_mesh3d(_doc(feats))
+    except GeometryError as err:
+        record_property("mesh", f"refused: {err.code}")
+        assert err.code in ("E-MESH-ESTIMATE", "E-3D-COMBINATION"), str(err)
+        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err) or BBOX in str(err), str(err)
+        return
+    met = T.g1c_metrics(result, feats, "bg")
+    record_property("wrong", met["wrong"])
+    record_property("b1_ratio", met["b1_ratio"])
+    assert met["wrong"] == 0 and met["b1_ratio"] <= 1, met
+
+
+@pytest.mark.parametrize("gap", ["0.05", "0.02", "0.01"])
+def test_the_reproduction_documents_no_longer_cross(gap):
+    feats = [T._cyl("ring", 3, 3, _mm(1 + Fraction(gap)), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
+    try:
+        result = build_mesh3d(_doc(feats, limit=10 ** 7))
+    except GeometryError as err:
+        assert "InvalidPLC" not in str(err) and "RecoveryError" not in str(err), str(err)
+        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err), str(err)
+        return
+    assert crossings(result.handoff) == 0
+    assert len(result.mesh.tets) > 0

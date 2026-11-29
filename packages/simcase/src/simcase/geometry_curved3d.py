@@ -909,6 +909,53 @@ def _check_estimate(comp, estimate, opts) -> None:
                             path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
 
 
+def _thin_size(h, t):
+    """s_p = min(h, LFS_SIZE_FACTOR t), in metres from h and t in metres: the size a piece of thickness t is meshed at, which the estimate
+    counts it at and the sampler samples a thin nested gap at (one function for both)."""
+    return min(h, E.LFS_SIZE_FACTOR * t)
+
+
+def _ceil_sqrt(n: int) -> int:
+    r = math.isqrt(int(n))
+    return r if r * r == n else r + 1
+
+
+def _disk_gap(c, p) -> int:
+    """The least gap (pm, rounded down) between disk c and its parent disk p: p.r - c.r - |centre offset|."""
+    return int(p.r - c.r - _ceil_sqrt((p.cx - c.cx) ** 2 + (p.cy - c.cy) ** 2))
+
+
+def _sphere_gap(sp, p) -> int:
+    """The least gap (pm, rounded down) between sphere sp and its parent sphere p."""
+    return int(p.r - sp.r - _ceil_sqrt(sum((p.c[a] - sp.c[a]) ** 2 for a in range(3))))
+
+
+def _nested_gaps(A) -> list:
+    """Every nested pair whose sampled surfaces could meet: ``(outer, inner, t, owner, z0, z1)`` with surfaces
+    named ``("column", k)`` or ``("sphere", i)``, t the exact least gap (pm, rounded down), owner the gap's region
+    owner and z0..z1 (pm) where the pair is nested. A disk in its parent disk (per slab), a sphere in its parent sphere, and a sphere in its innermost
+    cylinder (when no sphere holds it)."""
+    out = []
+    for c in A.cyls:
+        for s in c.slabs:
+            p = A.disk_parent(c, s)
+            if p is not None:
+                out.append((("column", p.column), ("column", c.column), _disk_gap(c, p), A.disk_owner(p, s),
+                            A.L[s], A.L[s + 1]))
+    for sp in A.sphs:
+        p = A.sphere_parent(sp)
+        if p is not None:
+            out.append((("sphere", p.i), ("sphere", sp.i), _sphere_gap(sp, p), A.sphere_owner(p),
+                        sp.c[2] - sp.r, sp.c[2] + sp.r))
+            continue
+        host, s, cyls = A.host_sph[sp.i]
+        if cyls:
+            e = min(cyls, key=lambda c: c.r)
+            t = int(e.r - _ceil_sqrt((e.cx - sp.c[0]) ** 2 + (e.cy - sp.c[1]) ** 2) - sp.r)
+            out.append((("column", e.column), ("sphere", sp.i), t, A.disk_owner(e, s), sp.c[2] - sp.r, sp.c[2] + sp.r))
+    return out
+
+
 def _curved_thin_excess(A, region_h) -> float:
     """What thin curved pieces add to sum(V / h^3), as ``E._thin_excess`` adds thin prism gaps: each piece's
     volume V_p counts 1 / s_p^3 - 1 / h^3 with s_p = min(h, LFS_SIZE_FACTOR t_p), h its region's size.
@@ -917,14 +964,13 @@ def _curved_thin_excess(A, region_h) -> float:
     slab (the radial gap); each sphere (2r) and each shell between a sphere and its parent (the least
     radial gap). ``_thin_excess`` sees only faces of the prism complex, which has none of these, so no
     volume is counted twice; a piece thicker than h / LFS_SIZE_FACTOR adds nothing."""
-    k = E.LFS_SIZE_FACTOR
     total = 0.0
 
     def add(volume_m3, t_pm, region):
         h = region_h.get(region)
         if h is None or volume_m3 <= 0 or t_pm <= 0:
             return
-        hm, s = _m(h), min(_m(h), k * _m(t_pm))
+        hm, s = _m(h), _thin_size(_m(h), _m(t_pm))
         if s < hm:
             nonlocal total
             total += volume_m3 * (1 / s ** 3 - 1 / hm ** 3)
@@ -951,15 +997,13 @@ def _curved_thin_excess(A, region_h) -> float:
                 continue
             o = A.disk_owner(p, s)
             if not o.void:
-                add(pi * (_m(p.r) ** 2 - _m(c.r) ** 2) * _m(A.L[s + 1] - A.L[s]), p.r - c.r, o.region)
+                add(pi * (_m(p.r) ** 2 - _m(c.r) ** 2) * _m(A.L[s + 1] - A.L[s]), _disk_gap(c, p), o.region)
     for sp in A.sphs:
         if not sp.owner.void:
             add(4 / 3 * pi * _m(sp.r) ** 3, 2 * sp.r, sp.owner.region)
         p = A.sphere_parent(sp)
         if p is not None and not p.owner.void:
-            off = math.sqrt(sum(float(sp.c[a] - p.c[a]) ** 2 for a in range(3)))
-            gap = int(p.r - sp.r - off)
-            add(4 / 3 * pi * (_m(p.r) ** 3 - _m(sp.r) ** 3), max(gap, 1), p.owner.region)
+            add(4 / 3 * pi * (_m(p.r) ** 3 - _m(sp.r) ** 3), max(_sphere_gap(sp, p), 1), p.owner.region)
     return total
 
 
@@ -975,11 +1019,31 @@ def _surface_size(A, *owners):
     return min(h for h in (_need_size(A, o) for o in owners) if h is not None)
 
 
+def _gap_caps(A):
+    """The sampling size each nested thin gap asks of its two surfaces: ``_thin_size(h, t)`` with h the gap
+    region's size, where that is below h. Columns as ``[(column, z0, z1, size m)]`` (z in pm), spheres as
+    ``{index: size m}``. A document without a thin nested gap gets none, so its sampling is unchanged."""
+    cols, sphs = [], {}
+    for outer, inner, t, owner, z0, z1 in _nested_gaps(A):
+        h = _size(A, owner)
+        if h is None or t <= 0 or _thin_size(_m(h), _m(t)) >= _m(h):
+            continue
+        s_p = _thin_size(_m(h), _m(t))
+        for kind, k in (outer, inner):
+            if kind == "sphere":
+                sphs[k] = min(sphs.get(k, s_p), s_p)
+            else:
+                cols.append((k, z0, z1, s_p))
+    return cols, sphs
+
+
 def _sample(A, cx):
-    """Sample every cylinder side run and sphere with meshloom's public samplers."""
+    """Sample every cylinder side run and sphere with meshloom's public samplers; the two surfaces of a
+    thin nested gap at ``_thin_size`` (``_gap_caps``), so their sampled facets stay apart."""
     from meshloom import builder
     import numpy as np
     L = A.L
+    col_caps, sph_caps = _gap_caps(A)
     runs = []
     by_col: dict = {}
     for p in A.pieces:
@@ -997,7 +1061,11 @@ def _sample(A, cx):
         for g in groups:
             levels = sorted({L[p[1]] for p in g} | {L[p[2] + 1] for p in g})
             hs = min(_surface_size(A, p[4], p[5]) for p in g)
-            out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=_m(hs))
+            hs_m = _m(hs)
+            for kk, z0, z1, s_p in col_caps:
+                if kk == k and z0 < levels[-1] and levels[0] < z1 and s_p < hs_m:
+                    hs_m = s_p
+            out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m)
             runs.append({"column": k, "levels": levels, "h": hs, "out": out, "segments": int(out["segments"]),
                          "faces": [piece_face[(k, L[p[1]])] for p in g], "pieces": g})
     spheres = {}
@@ -1006,7 +1074,7 @@ def _sample(A, cx):
             continue
         sp = next(t for t in A.sphs if t.i == f.sphere)
         hs = _surface_size(A, f.minus, f.plus)
-        n = builder.sphere_frequency(_m(sp.r), _m(hs))
+        n = builder.sphere_frequency(_m(sp.r), min(_m(hs), sph_caps.get(sp.i, _m(hs))))
         out = builder.sphere_patch(tuple(_m(v) for v in sp.c), _m(sp.r), frequency=n)
         pts, tri = out["points"], out["triangles"]
         c = np.array([_m(v) for v in sp.c])
@@ -1015,6 +1083,77 @@ def _sample(A, cx):
         inradius = float(np.min(np.abs(np.einsum("ij,ij->i", pts[tri[:, 0]] - c, nrm))))
         spheres[sp.i] = {"face": f.index, "h": hs, "out": out, "frequency": n, "inradius": inradius}
     return runs, spheres
+
+
+def _ring_inradius(out, cx_m, cy_m) -> float:
+    """The least distance from the axis to a sampled side's ring edges: the side's convex bands (each the
+    hull of two rings) contain the cylinder of this radius."""
+    import numpy as np
+    pts = np.asarray(out["points"], float)
+    ring = np.asarray(out["rings"][0])
+    a, b = pts[ring, :2], pts[np.roll(ring, -1), :2]
+    e = b - a
+    cross = np.abs(e[:, 0] * (cy_m - a[:, 1]) - e[:, 1] * (cx_m - a[:, 0]))
+    return float(np.min(cross / np.linalg.norm(e, axis=1)))
+
+
+def _check_apart(A, runs, spheres) -> None:
+    """The hand-off assertion of rule (b): every sampled point of the inner surface of a nested pair lies
+    strictly inside the outer surface's sampled solid, which contains the cylinder (or ball) of its inradius.
+    ``_gap_caps`` samples thin gaps finely enough that this holds; if it ever does not, the document is
+    refused here, naming both features, rather than handed to meshloom with crossing facets."""
+    import numpy as np
+    comp = A.comp
+    margin = 1e-9                                       # relative; far above the float error of the distances
+    by_i = {sp.i: sp for sp in A.sphs}
+
+    def side(k, z0, z1):
+        return [r for r in runs if r["column"] == k and r["levels"][0] < z1 and z0 < r["levels"][-1]]
+
+    def points(surface, z0, z1):
+        kind, k = surface
+        if kind == "sphere":
+            return [np.asarray(spheres[k]["out"]["points"], float)] if k in spheres else []
+        out = []
+        for r in side(k, z0, z1):
+            p = np.asarray(r["out"]["points"], float)
+            out.append(p[(p[:, 2] >= _m(z0)) & (p[:, 2] <= _m(z1))])
+        return out
+
+    def feature(surface, z0, z1):
+        kind, k = surface
+        if kind == "sphere":
+            return by_i[k]
+        return next(A.cyl_in(k, s) for s in range(A.nslab) if A.L[s] < z1 and z0 < A.L[s + 1]
+                    and A.cyl_in(k, s) is not None)
+
+    for outer, inner, t, owner, z0, z1 in _nested_gaps(A):
+        inner_pts = points(inner, z0, z1)
+        if not inner_pts:
+            continue
+        q = np.concatenate(inner_pts)
+        if outer[0] == "sphere":
+            if outer[1] not in spheres:
+                continue
+            o = by_i[outer[1]]
+            c = np.array([_m(v) for v in o.c])
+            pairs = [(spheres[outer[1]]["inradius"], _m(o.r), np.linalg.norm(q - c, axis=1))]
+        else:
+            d = A.columns[outer[1]][0]
+            c = np.array([_m(d.cx), _m(d.cy)])
+            dist = np.linalg.norm(q[:, :2] - c, axis=1)
+            pairs = [(_ring_inradius(r["out"], c[0], c[1]), _m(d.r), dist) for r in side(outer[1], z0, z1)]
+        for inradius, radius, dist in pairs:
+            if dist.size and float(dist.max()) >= inradius * (1 - margin):
+                a, b = feature(outer, z0, z1), feature(inner, z0, z1)
+                kinds = {("column", "column"): "cylinders", ("sphere", "sphere"): "spheres"}
+                what = kinds.get((outer[0], inner[0]))
+                words = (f"{what} {a.f.name!r} and {b.f.name!r}" if what else
+                         f"sphere {b.f.name!r} and cylinder {a.f.name!r}")
+                unit = comp.pm_per_unit
+                sag = (radius - inradius) * PM_PER_M / unit
+                _refuse(f"{words} are {_num(t, comp)} {comp.length_unit} apart, closer than their sampling "
+                        f"({sag:.3g} {comp.length_unit}) can keep apart", _path(comp, b.i))
 
 
 def _edge_points(loops_of):
@@ -1055,7 +1194,23 @@ def _edge_points(loops_of):
 
 def _handoff(A, cx) -> Handoff:
     import numpy as np
+    sizes: dict = dict.fromkeys(_region_order(A))
+    owners = [A.cell_owner[c.index] for c in A.cx0.cells] + [c.owner for c in A.cyls] + [s.owner for s in A.sphs]
+    owners += [A.disk_owner(c, s) for c in A.cyls for s in c.slabs] + [A.sphere_owner(s) for s in A.sphs]
+    for o in owners:
+        if o.void or o.region not in sizes:
+            continue
+        h = _need_size(A, o)
+        sizes[o.region] = h if sizes[o.region] is None else min(sizes[o.region], h)
+    region_h = dict(sizes)
+    for c in A.cx0.cells:
+        if not c.void and c.region not in region_h:
+            region_h[c.region] = _need_size(A, A.cell_owner[c.index])
+    estimate = E.TETRAHEDRA_PER_VOLUME * (sum(cx.volume_m3(r) / _m(h) ** 3 for r, h in sizes.items())
+                                          + E._thin_excess(A.cx0, region_h) + _curved_thin_excess(A, region_h))
+    _check_estimate(A.comp, estimate, A.opts)          # before sampling: a too-thin piece is refused as thin
     runs, spheres = _sample(A, cx)
+    _check_apart(A, runs, spheres)
     planar = [f for f in cx.faces if f.kind == "plane"]
     pm_loops = [[lp for lp in f.loops if not isinstance(lp, tuple)] for f in planar]
     allpts, pm_facets = _edge_points(pm_loops)
@@ -1098,21 +1253,6 @@ def _handoff(A, cx) -> Handoff:
         locked.append(len(facets))
         facets.append([tri])
         face_of_facet.append(fi)
-    sizes: dict = dict.fromkeys(_region_order(A))
-    owners = [A.cell_owner[c.index] for c in A.cx0.cells] + [c.owner for c in A.cyls] + [s.owner for s in A.sphs]
-    owners += [A.disk_owner(c, s) for c in A.cyls for s in c.slabs] + [A.sphere_owner(s) for s in A.sphs]
-    for o in owners:
-        if o.void or o.region not in sizes:
-            continue
-        h = _need_size(A, o)
-        sizes[o.region] = h if sizes[o.region] is None else min(sizes[o.region], h)
-    region_h = dict(sizes)
-    for c in A.cx0.cells:
-        if not c.void and c.region not in region_h:
-            region_h[c.region] = _need_size(A, A.cell_owner[c.index])
-    estimate = E.TETRAHEDRA_PER_VOLUME * (sum(cx.volume_m3(r) / _m(h) ** 3 for r, h in sizes.items())
-                                          + E._thin_excess(A.cx0, region_h) + _curved_thin_excess(A, region_h))
-    _check_estimate(A.comp, estimate, A.opts)          # before the region points: a too-thin piece is refused as thin
     A.point_search = []
     region_points = _region_points(A, cx, runs, spheres)
     cx.point_search = A.point_search
