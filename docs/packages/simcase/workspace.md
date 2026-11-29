@@ -574,7 +574,9 @@ model, negative out of it (a fixed temperature that removes heat shows a negativ
 reaction heat rate being positive when it injects heat), its mesh,
 **Use this run's inputs** (one Undo step) when the document differs, a **Probe** (x, y, z in the
 component's unit; also by clicking a surface of the result), and exports: **Surface (CSV)**, **Cut
-(CSV)** of the section shown and **Run (JSON)** (the record). On a run this Studio holds, Tmax or Tmin
+(CSV)** of the section shown and **Run (JSON)** (the record). The run page's **Cut (CSV)** and the one
+beside the toolbar's **Apply** download the same file under distinct accessible names, *Cut (CSV) of Run 1 at
+z = 505 µm* and *Cut (CSV) of the section shown*. On a run this Studio holds, Tmax or Tmin
 at a node shared by two regions reads *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*
 (`/api/model3d/runs/{id}/extremes` names the regions around the node); a run opened from a file reads *in SiO2*
 until it is recomputed. The **Result** view shows the run's
