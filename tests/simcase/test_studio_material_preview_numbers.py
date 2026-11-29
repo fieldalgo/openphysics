@@ -1,0 +1,91 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The material preview reads its numbers from the body's text, bounded, before pydantic.
+
+FastAPI read the body with ``json.loads``: ``1e400`` became ``inf`` and ``NaN`` a float ``nan``, so
+``point_count`` 1e400, 1e999999999, NaN and Infinity answered 500 (pydantic's 422 for a non-finite
+input could not be written as JSON), and a wavelength bound of 1e400 read "material physmat:Si has no
+data in [inf, 2e-06] m". The route now reads the body with ``simcase.reader.parse`` (exact numbers;
+NaN and Infinity refused) and each number with ``heat3d_runs.bounded_number``, the reader of the 3D
+routes, so no float inf or nan is built. Every body it cannot use answers 422, as before, in the
+``detail`` list shape of a validation error.
+"""
+import math
+
+import pytest
+
+OUT_OF_RANGE = "the number is out of range (at most 64 characters, with a power of ten from -300 to 300)"
+BASE = '{"name": "physmat:Si", "vacuum_wavelength_minimum": %s, "vacuum_wavelength_maximum": %s, "point_count": %s}'
+
+
+@pytest.fixture(scope="module")
+def client():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def post(client, minimum="4e-7", maximum="2e-6", count="100"):
+    return client.post("/api/materials/preview", content=(BASE % (minimum, maximum, count)).encode(),
+                       headers={"Content-Type": "application/json"})
+
+
+def detail(reply):
+    assert reply.status_code == 422, reply.text
+    body = reply.json()["detail"]
+    assert isinstance(body, list) and len(body) == 1
+    return body[0]
+
+
+@pytest.mark.parametrize("count", ["1e400", "1e999999999", "-1e400", "9" * 999])
+def test_a_count_out_of_the_bounded_range_is_422_out_of_range(client, count):
+    d = detail(post(client, count=count))
+    assert d["loc"] == ["body", "point_count"] and d["msg"] == "point_count: " + OUT_OF_RANGE
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_a_non_finite_constant_is_422_not_readable_json(client, constant):
+    for reply in (post(client, count=constant), post(client, minimum=constant), post(client, maximum=constant)):
+        d = detail(reply)
+        assert d["type"] == "json_invalid" and d["loc"] == ["body", 0]
+        assert d["msg"] == f"the request is not readable JSON: {constant} is not JSON; a document holds finite numbers only"
+
+
+@pytest.mark.parametrize("field,minimum,maximum", [("vacuum_wavelength_minimum", "1e400", "2e-6"),
+                                                   ("vacuum_wavelength_maximum", "4e-7", "1e400"),
+                                                   ("vacuum_wavelength_maximum", "4e-7", "1e999999999")])
+def test_a_wavelength_bound_out_of_range_is_422_and_never_reads_inf(client, field, minimum, maximum):
+    reply = post(client, minimum=minimum, maximum=maximum)
+    d = detail(reply)
+    assert d["loc"] == ["body", field] and d["msg"] == f"{field}: " + OUT_OF_RANGE
+    assert "inf" not in reply.text and "nan" not in reply.text
+
+
+def test_the_handler_never_receives_a_non_finite_float(client):
+    # preview_request is what the route hands its body to: a MaterialPreview or the 422 reply, never a model
+    # holding inf or nan
+    from simcase.studio import server
+    bodies = [("1e400", "2e-6", "100"), ("4e-7", "1e400", "100"), ("4e-7", "2e-6", "1e400"), ("NaN", "2e-6", "100"),
+              ("4e-7", "Infinity", "100"), ("4e-7", "2e-6", "NaN"), ("-1e400", "2e-6", "100"), ("4e-7", "2e-6", "100")]
+    models = []
+    for minimum, maximum, count in bodies:
+        model, refusal = server.preview_request((BASE % (minimum, maximum, count)).encode())
+        assert (model is None) != (refusal is None)
+        if model is not None:
+            models.append(model)
+            assert math.isfinite(model.vacuum_wavelength_minimum) and math.isfinite(model.vacuum_wavelength_maximum)
+            assert isinstance(model.point_count, int)
+        else:
+            assert refusal.status_code == 422
+    assert len(models) == 1 and models[0].point_count == 100
+    reply = post(client)
+    assert reply.status_code == 200 and len(reply.json()["vacuum_wavelength"]["values"]) == 100
+
+
+def test_unusable_bodies_keep_their_422(client):
+    # wrong types and the count's range words are as before; a body of spaces is unreadable JSON
+    assert detail(post(client, count='"x"'))["loc"] == ["body", "point_count"]
+    assert post(client, count="5000000").json()["detail"] == (
+        "point_count is the number of wavelengths to sample, from 2 to 10000; 5000000 was asked")
+    assert detail(client.post("/api/materials/preview", content=b"   ", headers={"Content-Type": "application/json"}))["type"] == "json_invalid"
