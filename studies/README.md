@@ -8,6 +8,7 @@ the tests in `tests/` and the checks in `tools/` are.
 |---|---|
 | `cavity3d_convergence_diagnosis.py` | [Rectangular PEC 111 doublet convergence diagnosis](../docs/packages/galerkin/cavity3d_convergence_diagnosis.md) |
 | `mesh3d_estimate_transition_calibration.py` | The interface-transition coefficient c_t of the 3D mesh estimate, fitted on its own calibration set ([3D boxes and slab layers](../docs/packages/simcase/geometry_engine3d.md#use)) |
+| `thermal_steady3d_card1_box_shells.py` | Studio card 1 with box features that split the Si around the via: tetrahedra, time and the gap to the scikit-fem reference, and what a box left out of `heat_source_density` costs ([3D steady heat, limits](../docs/packages/simcase/thermal_steady3d.md#limits)) |
 | `mesh3d_estimate_grading_calibration.py` | The two constants of the 3D mesh estimate under a distance grading, fitted on their own calibration set, and its check set ([3D boxes, slab layers and extrudes](../docs/packages/simcase/geometry_engine3d.md)) |
 
 Run a study from the repository root in the pinned environment of the
