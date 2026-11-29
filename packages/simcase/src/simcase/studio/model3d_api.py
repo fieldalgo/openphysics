@@ -21,6 +21,7 @@ the engine's own words (``E-3D-COMBINATION`` names the feature).
 from __future__ import annotations
 
 import base64
+import json
 import math
 import re
 import sys
@@ -50,6 +51,50 @@ ASSETS = {name: (STATIC / name, mime) for name, mime in (
     ("model3d-via-slab-3d.json", "application/json"))}
 #: feature types meshed in meshloom's builder shapes; their components are drawn by ``display_shapes3d``
 CURVED = ("cylinder", "sphere")
+#: the most built displays kept (review of #487, finding 11): a section request cuts the display the
+#: display request built instead of building it again
+DISPLAY_CACHE_SIZE = 8
+_DISPLAYS: "OrderedDict" = None
+_DISPLAYS_LOCK = None
+#: Studio's sentence when the display lowered its circles to stay within its triangle budget
+COARSENED_NOTE = ("Drawn with at most {n} sides per circle to stay within the 3D view's budget of 200,000 "
+                  "triangles; areas and volumes are the exact ones.")
+
+
+def _display_key(kind: str, doc: dict, component):
+    """What a built display depends on: the kind (the prism complex or the shapes), the component named
+    and the document itself, as canonical JSON (sorted keys; numbers as the request wrote them)."""
+    import hashlib
+    text = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    return kind, component, hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _cached(kind: str, doc: dict, component, build):
+    """``build()``, or the value a request for the same key built; at most ``DISPLAY_CACHE_SIZE`` are kept,
+    the least recently used dropped first. A refusal is raised and not kept."""
+    global _DISPLAYS, _DISPLAYS_LOCK
+    import threading
+    from collections import OrderedDict
+    if _DISPLAYS is None:
+        _DISPLAYS, _DISPLAYS_LOCK = OrderedDict(), threading.Lock()
+    key = _display_key(kind, doc, component)
+    with _DISPLAYS_LOCK:
+        if key in _DISPLAYS:
+            _DISPLAYS.move_to_end(key)
+            return _DISPLAYS[key]
+    value = build()
+    with _DISPLAYS_LOCK:
+        _DISPLAYS[key] = value
+        while len(_DISPLAYS) > DISPLAY_CACHE_SIZE:
+            _DISPLAYS.popitem(last=False)
+    return value
+
+
+def clear_display_cache() -> None:
+    """Drop every kept display (tests)."""
+    if _DISPLAYS is not None:
+        with _DISPLAYS_LOCK:
+            _DISPLAYS.clear()
 
 
 def install(app) -> None:
@@ -83,9 +128,11 @@ def complex_of(doc: dict, component: str | None = None):
     """``(model, component, complex)`` of a document's ``3d`` component (the first one if none is
     named), through the public ``simcase.display_complex3d``: for a component holding one layers
     feature (meshed through meshine.extrude) it is the complex the meshloom route would build."""
-    model, component = _model_of(doc, component)
-    cx = display_complex3d(model, component)
-    return model, model.components[cx.component], cx
+    def build():
+        model, name = _model_of(doc, component)
+        cx = display_complex3d(model, name)
+        return model, model.components[cx.component], cx
+    return _cached("complex", doc, component, build)
 
 
 def builder_shapes(model, component: str):
@@ -100,9 +147,11 @@ def builder_shapes(model, component: str):
 def shapes_of(doc: dict, component: str | None = None):
     """``(model, component, Display3D)`` when the document's ``3d`` component holds cylinders or spheres
     (meshed in a meshloom builder shape), else None."""
-    model, name = _model_of(doc, component)
-    shapes = builder_shapes(model, name)
-    return None if shapes is None else (model, model.components[shapes.component], shapes)
+    def build():
+        model, name = _model_of(doc, component)
+        shapes = builder_shapes(model, name)
+        return None if shapes is None else (model, model.components[shapes.component], shapes)
+    return _cached("shapes", doc, component, build)
 
 
 def _rectangles(face) -> list[tuple[int, int, int, int]]:
@@ -715,8 +764,9 @@ def _display_shapes(model, comp, shapes) -> dict:
         "edges": _b64(edges.astype(np.float32), "f4"),
         "edge_faces": _b64(edge_faces, "u4"),
         "summary": _summary_shapes(shapes, comp, regions, faces),
-        "display_note": shapes.note,
-    }
+        "display_note": shapes.note if getattr(shapes, "coarsened", None) is None
+        else f"{shapes.note} {COARSENED_NOTE.format(n=shapes.coarsened)}",
+    } | ({} if getattr(shapes, "coarsened", None) is None else {"coarsened": shapes.coarsened})
 
 
 def _summary_shapes(shapes, comp, regions, faces) -> str:
