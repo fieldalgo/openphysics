@@ -1,0 +1,192 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``joule.transient3d``: transient Joule heating with sigma(T) on a ``3d`` component (engine slice E-J).
+
+Pre-registered check (fixed before measuring; docs/packages/simcase/joule_transient3d.md):
+
+- JH7: an insulated bar (0.05 x 0.05 x 0.2 m along z, 2 V, sigma = 10 S/m / (1 + 0.25 (T - 300 K)),
+  k = 2 W/(m K), C = 1000 J/(m^3 K); docs/packages/galerkin/temperature_dependent_heater_3d.md) at 8,
+  16 and 32 intervals over 2 s against theta + beta theta^2 / 2 = P0 t / (C Vol): the largest nodal
+  temperature error at the finest < 0.02 K, and each error ratio > 1.8.
+
+Also: the voltage window (off intervals carry no current and no Joule heat), the energy balance of
+the saved summary, the refusals the kind adds, and the saved result.
+"""
+
+import copy
+import json
+
+import numpy as np
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+from simcase import Document, DocumentError, run  # noqa: E402
+
+L, W, V, SIGMA0, K, C, BETA, T0 = 0.2, 0.05, 2.0, 10.0, 2.0, 1000.0, 0.25, 300.0
+MODEL = {"model": "linear_resistivity", "reference_conductivity": f"{SIGMA0} S/m", "reference_temperature": "300 K",
+         "resistivity_temperature_coefficient": f"{BETA} 1/K", "valid": {"temperature": ["298 K", "320 K"]}}
+
+
+def bar(intervals=8, *, end=2.0, h=0.025, physics=None, sigma=None):
+    return {"openphysics": "0.3", "name": "Insulated temperature-dependent bar",
+            "geometry": {"version": 1, "components": {"bar": {
+                "dimension": "3d", "length_unit": "m",
+                "domain": {"xmin": 0, "xmax": W, "ymin": 0, "ymax": W, "zmin": 0, "zmax": L},
+                "background": {"material": None},
+                "features": [{"name": "stack", "type": "layers", "z0": 0,
+                              "layers": [{"name": "rod", "thickness": L, "material": "rod"}]}]}}},
+            "materials": {"rod": {"electrical_conductivity": copy.deepcopy(sigma or MODEL),
+                                  "thermal_conductivity": f"{K} W/(m K)",
+                                  "volumetric_heat_capacity": f"{C} J/(m^3 K)"}},
+            "physics": {"joule": physics or {
+                "type": "joule.transient3d", "prescribed_electric_potential": {"z0": f"{V} V", "z1": "0 V"},
+                "initial_temperature": "300 K",
+                "iteration": {"temperature_tolerance": "1e-10 K", "relative_tolerance": 1e-10}}},
+            "mesh": {"element_size": f"{h} m"},
+            "study": {"type": "transient",
+                      "time": {"unit": "s", "values": np.linspace(0, end, intervals + 1).tolist()}}}
+
+
+def uniform_rise(t):
+    """theta(t) of theta + beta theta^2 / 2 = P0 t / (C Vol), the stable root."""
+    dose = SIGMA0 * (V / L) ** 2 * np.asarray(t) / C
+    return 2 * dose / (1 + np.sqrt(1 + 2 * BETA * dose))
+
+
+# ----------------------------------------------------------------------------- JH7
+
+def test_jh7_insulated_bar_with_sigma_t_against_the_closed_form():
+    errors = []
+    for intervals in (8, 16, 32):
+        result = run(Document.from_dict(bar(intervals)), verbose=False)
+        assert result.route == "extrude"
+        rise = np.asarray(result.temperature) - T0
+        errors.append(float(np.max(np.abs(rise - uniform_rise(result.time)[:, None]))))
+        current = result.inward_current()["z0"]
+        assert np.all(np.diff(current) < 0)                   # resistance rises with the temperature
+        assert result.totals()["relative_energy_residual"] <= 1e-9
+    ratios = [errors[i] / errors[i + 1] for i in range(2)]
+    print("JH7: max |theta_h - theta| = " + ", ".join(f"{e:.3e}" for e in errors)
+          + " K at 8, 16, 32 intervals; ratios " + ", ".join(f"{r:.3f}" for r in ratios))
+    assert errors[-1] < 0.02
+    assert all(r > 1.8 for r in ratios)
+
+
+# ----------------------------------------------------------------------------- the window and the balance
+
+def test_the_voltage_window_switches_the_heating_off_outside_it():
+    data = bar(8)
+    data["physics"]["joule"]["electric_potential_window"] = ["0 s", "1 s"]
+    result = run(Document.from_dict(data), verbose=False)
+    assert result.electric_on.tolist() == [1, 1, 1, 1, 0, 0, 0, 0]
+    b = result.intervals()
+    assert np.all(b["joule_power"][:4] > 0) and np.all(b["joule_power"][4:] == 0)
+    assert np.all(result.inward_current()["z0"][4:] == 0)
+    stored = np.asarray(result.solution.heat.stored_heat)
+    assert abs(stored[-1] - stored[4]) <= 1e-12 * stored[4]   # insulated: nothing leaves once off
+    s = result.summary()
+    assert s["balance"]["interval_index"] == [0, 1, 2, 3]
+    assert len(s["balance"]["resistance"]["values"]) == 4 and s["balance"]["resistance"]["unit"] == "Ohm"
+
+
+def test_a_cooled_bar_balances_its_energy():
+    physics = {"type": "joule.transient3d", "prescribed_electric_potential": {"z0": f"{V} V", "z1": "0 V"},
+               "initial_temperature": "300 K", "prescribed_temperature": {"z0": "300 K"},
+               "convection": {"z1": {"heat_transfer_coefficient": "40 W/(m^2 K)", "ambient_temperature": "300 K"}},
+               "iteration": {"temperature_tolerance": "1e-10 K"}}
+    result = run(Document.from_dict(bar(8, physics=physics)), verbose=False)
+    t = result.totals()
+    assert t["outward_heat"] > 0
+    assert t["relative_energy_residual"] <= 1e-9
+    i = result.intervals()
+    np.testing.assert_allclose(i["joule_power"], i["generated_heat_rate"], rtol=1e-9)
+    np.testing.assert_allclose(i["inward_electric_power"], i["joule_power"], rtol=1e-9)
+
+
+# ----------------------------------------------------------------------------- refusals
+
+def _refused(data):
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    return err.value
+
+
+@pytest.mark.parametrize("change, path, code", [
+    (lambda d: d["physics"]["joule"].update(electric_potential_window=["0 s", "0.3 s"]),
+     "physics.joule.electric_potential_window", "E-CONTRACT"),
+    (lambda d: d["physics"]["joule"].update(prescribed_temperature={"z0": "310 K"}),
+     "physics.joule.prescribed_temperature.z0", "E-CONTRACT"),
+    (lambda d: d["physics"]["joule"].update(initial_temperature="330 K"),
+     "physics.joule.initial_temperature", "E-OUTSIDE-VALID"),
+    (lambda d: d["physics"]["joule"].update(heat_source_density="1 W/m^3"),
+     "physics.joule.heat_source_density", "E-CONTRACT"),
+    (lambda d: d["materials"]["rod"].pop("volumetric_heat_capacity"),
+     "materials.rod.volumetric_heat_capacity", "E-PROPERTY-MISSING"),
+    (lambda d: d.update(study={"type": "single"}), "study.type", "E-CONTRACT"),
+])
+def test_refusals_name_the_path(change, path, code):
+    data = bar(8)
+    change(data)
+    err = _refused(data)
+    assert (err.code, err.path) == (code, path), str(err)
+
+
+def test_the_steady_kind_still_refuses_a_conductivity_model():
+    data = bar(8)
+    data["physics"]["joule"] = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+                                "prescribed_temperature": {"z0": "300 K"}}
+    del data["study"]
+    err = _refused(data)
+    assert err.path == "materials.rod.electrical_conductivity" and "only joule.temperature2d" in str(err)
+
+
+# ----------------------------------------------------------------------------- saved results
+
+def test_the_result_saves(tmp_path):
+    result = run(Document.from_dict(bar(4)), verbose=False)
+    out = result.save(tmp_path / "out")
+    assert sorted(p.name for p in out.iterdir()) == ["fields.npz", "log.txt", "model.json", "summary.json"]
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert (summary["result_format"], summary["field_layout"]) == ("joule.transient3d-result-v1",
+                                                                   "joule3d-p1-node-tet-regions-history-v1")
+    assert summary["physics_type"] == "joule.transient3d"
+    assert summary["study"]["time"] == {"unit": "s", "values": [0.0, 0.5, 1.0, 1.5, 2.0]}
+    with np.load(out / "fields.npz") as f:
+        n, t = result.mesh.num_nodes, result.mesh.num_tets
+        assert f["temperature"].shape == (5, n)
+        assert f["electric_potential"].shape == (4, n)
+        assert f["current_density"].shape == (4, t, 3)
+        assert f["iteration_count"].shape == (4,)
+        np.testing.assert_array_equal(f["temperature"], result.temperature)
+    assert summary["field_time_axes"]["temperature"] == "time"
+    assert summary["field_time_axes"]["joule_power_density"] == "time[1:]"
+
+
+def test_the_heat_history_has_thermal_transient3d_s_keys_and_shapes():
+    physics = {"type": "joule.transient3d", "prescribed_electric_potential": {"z0": f"{V} V", "z1": "0 V"},
+               "initial_temperature": "300 K", "prescribed_temperature": {"z0": "300 K"},
+               "convection": {"z1": {"heat_transfer_coefficient": "40 W/(m^2 K)", "ambient_temperature": "300 K"}},
+               "iteration": {"temperature_tolerance": "1e-10 K"}}
+    result = run(Document.from_dict(bar(4, physics=physics)), verbose=False)
+    s = result.summary()
+    per_time = ("time", "minimum_temperature", "maximum_temperature", "stored_heat")
+    per_interval = ("generated_heat_rate", "heat_storage_rate", "outward_heat_rate", "outward_reaction_heat_rate",
+                    "outward_prescribed_heat_rate", "outward_convective_heat_rate", "heat_rate_imbalance",
+                    "relative_conservation_residual")
+    assert all(len(s[k]["values"]) == 5 for k in per_time)
+    assert all(len(s[k]["values"]) == 4 for k in per_interval)
+    assert len(s["minimum_temperature_location"]) == 5
+    assert set(s["minimum_temperature_location"][0]) == {"node", "position", "regions"}
+    assert set(s["outward_heat_rate_by_boundary"]) == {"z0", "z1"}
+    by_boundary = sum(np.asarray(v["values"]) for v in s["outward_heat_rate_by_boundary"].values())
+    np.testing.assert_allclose(by_boundary, s["outward_heat_rate"]["values"], rtol=1e-9)
+    assert max(s["relative_conservation_residual"]["values"]) <= 1e-9
+    assert s["insulated"] == ["bottom", "left", "right", "top"]
+    for key in ("reaction_sign", "outward_sign", "balance_equation", "stored_heat_definition"):
+        assert isinstance(s[key], str)
+    assert len(s["balance"]["inward_current"]["z0"]["values"]) == 4
+

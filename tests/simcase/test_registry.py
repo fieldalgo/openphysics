@@ -17,7 +17,7 @@ BUILTIN = {
     "thermal.transient2d": {"thermal.transient2d"},
     "thermal.steady2d": {"thermal.steady2d"},
     "thermal.steady3d": {"thermal.steady3d"},
-    "joule3d": {"joule.steady3d"},
+    "joule3d": {"joule.steady3d", "joule.transient3d"},
     "em.cavity3d": {"em.cavity3d"},
     "em.modes2d": {"em.modes2d"},
 }
@@ -102,12 +102,12 @@ CAVITY_BOX_02 = {
 
 
 def test_unknown_type_error_lists_every_registered_type():
-    # a type no kind claims is refused at its own path, naming the eleven types this release reads
+    # a type no kind claims is refused at its own path, naming the twelve types this release reads
     # (until units batch C11a the format 0.2 reader named them; a 0.2 document is refused by name now)
     data = copy.deepcopy(examples.EXAMPLES["cavity_box"])
     data["physics"]["em1"]["type"] = "no.such.type"
     listed = sorted(registry.physics_types())
-    assert len(listed) == 11
+    assert len(listed) == 12
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
