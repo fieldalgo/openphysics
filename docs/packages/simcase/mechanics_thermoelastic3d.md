@@ -160,6 +160,10 @@ node order, and flux and convection on face tags. The nodal temperature then goe
 and `prescribed_displacement = {(node, component): 0.0}` sorted. A document run and these
 direct calls give byte-identical arrays.
 
+A steady temperature below 0 K (for example, a strong outward flux) stops the run after the heat
+solve and before the elastic one, with `E-DOMAIN` at `physics.<name>`: "physics.<name>: the steady
+temperature falls to … K, below 0 K; check the heat flux, sources and convection".
+
 ## Results
 
 The result format is `mechanics.thermoelastic3d-result-v1`, layout
