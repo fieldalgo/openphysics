@@ -264,7 +264,7 @@ def _relative_permittivity(mesh, value):
     return np.broadcast_to(np.asarray(scalar), (count,))
 
 
-def _stiffness(mesh, eps_r, xp, measure=None):
+def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None):
     """``int eps0 eps_r grad phi_j . grad phi_i`` as a CooMatrix in ``xp``, and its NumPy CSR.
 
     With an axisymmetric ``measure`` the integrand carries 2 pi r; the P1 gradients are
@@ -276,6 +276,8 @@ def _stiffness(mesh, eps_r, xp, measure=None):
         coefficient = coefficient * xp.asarray(measure.cell_factor())
     stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, coefficient),
                              (len(mesh.nodes), len(mesh.nodes)))
+    if open_boundary is not None:
+        stiffness = stiffness + _open_stiffness(open_boundary, eps_r, xp)
     numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
                         stiffness.shape).to_scipy()
     if not np.all(np.isfinite(numbers.data)):
@@ -389,6 +391,138 @@ def _check_axis_conductors(nodes, sets):
                              "revolution; give it nodes with r > 0")
 
 
+# -- open boundary ---------------------------------------------------------------
+
+_OPEN_GEOMETRY_TOLERANCE = 1e-8
+_GAUSS = np.polynomial.legendre.leggauss(8)
+
+
+class _OpenBoundary(NamedTuple):
+    """The exact Dirichlet-to-Neumann (DtN) block of a spherical open boundary.
+
+    ``nodes`` the arc's node ids; ``block`` (B, B) NumPy, the DtN form per unit absolute
+    permittivity in 1/m (times eps0 eps_out it is in C/V); ``elements`` the triangles
+    along the arc, whose relative permittivity is the exterior one; ``size`` the mesh
+    node count; ``radius``, ``center`` (z) and ``modes`` the Legendre degrees kept."""
+    nodes: np.ndarray
+    block: np.ndarray
+    elements: np.ndarray
+    size: int
+    radius: float
+    center: float
+    modes: np.ndarray
+
+
+def _legendre(nmax, x):
+    """P_0..P_nmax at x, shape (nmax+1, *x.shape), by the three-term recurrence."""
+    out = np.empty((nmax + 1, *np.shape(x)))
+    out[0] = 1.0
+    if nmax >= 1:
+        out[1] = x
+    for n in range(1, nmax):
+        out[n + 1] = ((2*n + 1)*x*out[n] - n*out[n - 1])/(n + 1)
+    return out
+
+
+def _open_boundary(mesh, tag, prescribed, triangles):
+    """Check ``open_boundary`` (an edge tag) and build its DtN block.
+
+    The tagged edges must lie on one circle centred on the axis, r^2 + (z - c)^2 = R^2,
+    and span the meridian from axis to axis (a full sphere) or from the axis to the
+    plane z = c (a hemisphere). On a hemisphere the plane outside R is either
+    insulated (the arc's node on the plane is free: even Legendre degrees) or grounded
+    (that node is held at 0 V: odd degrees). The exterior is homogeneous and free of
+    charge, so V = sum_n a_n (R/rho)^(n+1) P_n(cos theta) there and
+    D.n = eps (n+1)/R V_n on the sphere, mode by mode. With
+    c_n,i = int phi_i P_n dS (dS = 2 pi r ds) and V_n = (2n+1)/(4 pi R^2 f) c_n . V
+    (f = 1 on a sphere, 1/2 on a hemisphere), the boundary term is
+    eps sum_n (n+1)(2n+1)/(4 pi R^3 f) c_n c_n^T: symmetric, positive definite on the
+    trace. Degrees up to the number of arc edges are kept (one per edge on a
+    hemisphere)."""
+    if isinstance(tag, (bytes, bytearray)) or not isinstance(tag, str):
+        raise ValueError("open_boundary must be the tag of mesh.boundary_edges on the open sphere")
+    if tag not in mesh.boundary_edges:
+        raise ValueError(f"open_boundary {tag!r} is not a tag of mesh.boundary_edges")
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+    if not len(edges):
+        raise ValueError(f"open_boundary {tag!r} has no edges")
+    nodes = np.unique(edges)
+    r, z = mesh.nodes[nodes, 0], mesh.nodes[nodes, 1]
+    # r^2 + z^2 = 2 c z + (R^2 - c^2): linear least squares in c and R^2 - c^2.
+    (twice_c, rest), *_ = np.linalg.lstsq(np.column_stack([z, np.ones_like(z)]), r**2 + z**2, rcond=None)
+    center = twice_c/2
+    radius = float(np.sqrt(rest + center**2)) if rest + center**2 > 0 else 0.0
+    distance = np.hypot(r, z - center)
+    if not radius > 0 or np.max(np.abs(distance - radius)) > _OPEN_GEOMETRY_TOLERANCE*radius:
+        raise ValueError(f"open_boundary {tag!r} must lie on one circle centred on the axis r = 0")
+    theta = np.arctan2(r, z - center)
+    tol = 1e-6
+    low, high = float(theta.min()), float(theta.max())
+    on_plane = None
+    if abs(low) < tol and abs(high - np.pi) < tol:
+        parity, fraction = None, 1.0
+    elif abs(low) < tol and abs(high - np.pi/2) < tol or abs(low - np.pi/2) < tol and abs(high - np.pi) < tol:
+        on_plane = int(nodes[np.argmin(np.abs(theta - np.pi/2))])
+        if on_plane in prescribed:
+            if to_numpy(prescribed[on_plane]) != 0:
+                raise ValueError("the node of open_boundary on the plane z = center must be free (an insulated "
+                                 "plane) or at 0 V (a grounded plane)")
+            parity = 1
+        else:
+            parity = 0
+        fraction = 0.5
+    else:
+        raise ValueError(f"open_boundary {tag!r} must run from the axis to the axis (a sphere) or from the axis "
+                         "to the plane through its centre (a hemisphere)")
+    if len(edges) != len(nodes) - 1:
+        raise ValueError(f"open_boundary {tag!r} must be one connected arc")
+    held = [int(i) for i in nodes if int(i) in prescribed and int(i) != on_plane]
+    if held:
+        raise ValueError("open_boundary nodes must not be held at a potential (conductor, ground) except its "
+                         "node on a grounded plane")
+    count = len(edges)
+    modes = np.arange(count + 1) if parity is None else np.arange(parity, 2*count + 1, 2)
+    # Gauss points on each straight edge; the angle and radius of each point.
+    x, w = _GAUSS
+    s = (x + 1)/2
+    a, b = mesh.nodes[edges[:, 0]], mesh.nodes[edges[:, 1]]
+    points = a[:, None, :] + s[None, :, None]*(b - a)[:, None, :]
+    length = np.linalg.norm(b - a, axis=1)
+    weight = (w/2)[None, :]*length[:, None]*2*np.pi*points[..., 0]                 # dS = 2 pi r ds
+    cos_theta = (points[..., 1] - center)/np.hypot(points[..., 0], points[..., 1] - center)
+    legendre = _legendre(int(modes.max()), cos_theta)[modes]                          # (K, E, Q)
+    local = np.searchsorted(nodes, edges)
+    projection = np.zeros((len(modes), len(nodes)))
+    for k, shape in ((0, 1 - s), (1, s)):
+        np.add.at(projection.T, local[:, k], np.einsum("keq,eq,q->ek", legendre, weight, shape))
+    factor = (modes + 1)*(2*modes + 1)/(4*np.pi*radius**3*fraction)
+    block = np.einsum("k,ki,kj->ij", factor, projection, projection)
+    # The exterior permittivity: the triangles along the arc must share one value.
+    sorted_edges = np.sort(edges, axis=1)
+    tri = np.asarray(triangles)
+    adjacent = []
+    for pair in ((0, 1), (1, 2), (2, 0)):
+        side = np.sort(tri[:, pair], axis=1)
+        match = (side[:, None, :] == sorted_edges[None, :, :]).all(axis=2).any(axis=1)
+        adjacent.extend(np.flatnonzero(match).tolist())
+    return _OpenBoundary(nodes, block, np.array(sorted(set(adjacent))), len(mesh.nodes), radius, float(center),
+                         modes)
+
+
+def _open_stiffness(open_boundary, eps_r, xp):
+    """eps0 eps_out times the DtN block, as a CooMatrix in ``xp`` (eps_out may be live)."""
+    nodes = open_boundary.nodes
+    rows = np.repeat(nodes, len(nodes))
+    cols = np.tile(nodes, len(nodes))
+    numbers = to_numpy(eps_r)[open_boundary.elements]
+    if np.any(numbers != numbers[0]):
+        raise ValueError("the exterior of open_boundary must be homogeneous: the triangles along it must share "
+                         "one relative_permittivity")
+    eps_out = lift(xp, eps_r)[int(open_boundary.elements[0])]*epsilon_0
+    values = eps_out*xp.asarray(open_boundary.block.reshape(-1))
+    return CooMatrix(rows, cols, values, (open_boundary.size, open_boundary.size))
+
+
 # -- solve ----------------------------------------------------------------------
 
 def _kernel_permittivity(value):
@@ -407,7 +541,7 @@ def _refuse_text(relative_permittivity, conductors, free_charge_density=None, re
 
 
 def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None,
-                         reference_electric_potential=None, coordinate_system="cartesian"):
+                         reference_electric_potential=None, coordinate_system="cartesian", open_boundary=None):
     """Solve ``-div(eps0 eps_r grad V) = rho`` on a conforming 2D P1 mesh in metres, in SI.
 
     relative_permittivity: eps_r: a scalar, an exact region-name table or a
@@ -431,6 +565,13 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     r = 0 needs no condition (its regularity is natural) and a conductor or ground
     whose nodes all lie on the axis is rejected. A free_charge_density callback
     then receives (r, z).
+    open_boundary (axisymmetric only): the tag of mesh.boundary_edges on a sphere
+    r^2 + (z - c)^2 = R^2 (or a hemisphere ending on the plane z = c) outside which
+    space is unbounded, homogeneous and free of charge, with V -> 0 at infinity.
+    The exact Dirichlet-to-Neumann map of that exterior (a Legendre series) closes
+    the problem, so no ground is needed; charges["infinity"] is the charge at
+    infinity, minus the conductor and free charges. See
+    docs/packages/galerkin/electrostatics_open_boundary.md.
 
     Returns an ElectrostaticsResult (planar: charges and energy per metre of
     depth) or, axisymmetric, an AxisymmetricElectrostaticsResult (charges in C,
@@ -442,7 +583,8 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     _refuse_text(relative_permittivity, conductors, free_charge_density, reference_electric_potential)
     raw = _solve(mesh, permittivity=_kernel_permittivity(relative_permittivity), conductors=conductors,
                  ground=ground, charge_density=0.0 if free_charge_density is None else free_charge_density,
-                 reference_potential=reference_electric_potential, coordinate_system=coordinate_system)
+                 reference_potential=reference_electric_potential, coordinate_system=coordinate_system,
+                 open_boundary=open_boundary)
     return _result_class(coordinate_system)(
         raw.mesh, *(_frozen(to_public(v)) for v in (raw.potential, raw.electric_field, raw.flux_density,
                                                     raw.permittivity)),
@@ -451,7 +593,7 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
 
 
 def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None,
-           coordinate_system="cartesian"):
+           coordinate_system="cartesian", open_boundary=None):
     """The electrostatic solve in the kernel convention, exp(+i omega t): the body of
     solve_electrostatics before the galerkin step.
 
@@ -485,6 +627,18 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
         if not anchored[labels[node]]:
             offsets[labels[node]] = value
             anchored[labels[node]] = True
+    exterior = None
+    if open_boundary is not None:
+        if not measure.axisymmetric:
+            raise ValueError("open_boundary needs coordinate_system='axisymmetric'")
+        if "infinity" in sets:
+            raise ValueError("'infinity' names the charge at infinity of an open_boundary; rename that conductor")
+        exterior = _open_boundary(mesh, open_boundary, prescribed, t)
+        # The DtN term does not annihilate constants: a component on the open boundary
+        # is anchored by V = 0 at infinity and solved without an offset.
+        for component in np.unique(labels[exterior.nodes]):
+            anchored[component] = True
+            offsets[component] = 0.0
     xp = live_namespace(eps_r, load, *prescribed.values(), *gauges.values())
     load_numbers = to_numpy(load)
     if not np.all(np.isfinite(load_numbers)):
@@ -510,12 +664,12 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     numpy_shared = shared is not None and backend_of(xp) is Backend.NUMPY
     if numpy_shared:
         if "stiffness" not in shared:
-            shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure)
+            shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure, exterior)
         # On NumPy K_numbers is stiffness.to_scipy(), the matrix that
         # core_solve.solve_dirichlet and stiffness.matvec would build anew.
         stiffness, K_numbers = shared["stiffness"]
     else:
-        stiffness, K_numbers = _stiffness(mesh, eps_r, xp, measure)
+        stiffness, K_numbers = _stiffness(mesh, eps_r, xp, measure, exterior)
     bc = {(node,): value-offsets[labels[node]]
           for node, value in (prescribed | gauges).items()}
     try:
@@ -538,10 +692,17 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
         raise ValueError("electrostatic solve failed the normalized free residual tolerance")
     reaction = np.zeros(n, dtype=residual_numbers.dtype)
     reaction[fixed] = residual_numbers[fixed]
+    # The charge leaving through the open boundary, (K_open V)_i: the stiffness rows of
+    # the triangles sum to zero, so it closes each component's balance.
+    outflow = np.zeros(n, dtype=residual_numbers.dtype)
+    if exterior is not None:
+        eps_out = to_numpy(eps_r)[exterior.elements[0]]*epsilon_0
+        outflow[exterior.nodes] = eps_out*(exterior.block@increment_numbers[exterior.nodes])
     for component in range(count):
         nodes = labels == component
-        balance_scale = max(np.sum(abs(reaction[nodes])+abs(load_numbers[nodes])), np.finfo(float).tiny)
-        if abs(np.sum(reaction[nodes])+np.sum(load_numbers[nodes])) > 1e-10*balance_scale:
+        balance_scale = max(np.sum(abs(reaction[nodes])+abs(load_numbers[nodes])+abs(outflow[nodes])),
+                            np.finfo(float).tiny)
+        if abs(np.sum(reaction[nodes])+np.sum(load_numbers[nodes])-np.sum(outflow[nodes])) > 1e-10*balance_scale:
             raise ValueError("electrostatic solve failed component charge balance")
     if is_live(residual):
         reaction = scatter_add(xp, n, fixed, residual[fixed])
@@ -553,6 +714,10 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     if not all(np.all(np.isfinite(to_numpy(v))) for v in (electric, displacement, energy)):
         raise ValueError("electrostatic fields or energy exceed floating-point range")
     charge = {name: _number(xp.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
+    if exterior is not None:
+        eps_out = lift(xp, eps_r)[int(exterior.elements[0])]*epsilon_0
+        trace = increment[exterior.nodes] if is_live(increment) else increment_numbers[exterior.nodes]
+        charge["infinity"] = _number(-eps_out*xp.sum(xp.asarray(exterior.block)@lift(xp, trace)))
     conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
     return _Raw(_snapshot(mesh), potential, electric, displacement, eps_r, _number(energy), load, reaction, residual,
                 conductor_nodes, charge, _number(total))
@@ -560,7 +725,8 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
 
 # -- capacitance ----------------------------------------------------------------
 
-def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian"):
+def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, coordinate_system="cartesian",
+                       open_boundary=None):
     """Maxwell capacitance matrix per metre of depth (F/m, capacitance_per_depth) of the
     named conductors against ``ground``; with coordinate_system="axisymmetric" the
     capacitance (F) over the full revolution of an (r, z) mesh, as solve_electrostatics.
@@ -577,6 +743,9 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coord
     a live real permittivity (JAX or PyTorch) gives a matrix carrying its
     derivative. A str for a quantity raises TypeError. The matrix is computed in
     exp(+i omega t) and converted once on exit (galerkin._conventions).
+    open_boundary (axisymmetric only, as for solve_electrostatics) puts the reference
+    at infinity: ``ground`` may then be None, and the energy route includes the
+    exterior energy of the boundary term.
     """
     _refuse_text(relative_permittivity, conductors)
     permittivity = _kernel_permittivity(relative_permittivity)
@@ -585,8 +754,8 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coord
         raise ValueError("conductors must map at least one conductor name to its node ids")
     if "ground" in conductors:
         raise ValueError("'ground' is the name of the ground argument; rename that conductor")
-    if ground is None:
-        raise ValueError("capacitance_matrix needs ground node ids")
+    if ground is None and open_boundary is None:
+        raise ValueError("capacitance_matrix needs ground node ids (or an open_boundary)")
     names = list(conductors)
     results = []
     # One stiffness and one factor of its free block serve every column's solve (NumPy).
@@ -594,11 +763,17 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coord
     for excited in names:
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, permittivity=permittivity, conductors=spec, ground=ground, charge_density=0.0,
-                              reference_potential=None, shared=shared, coordinate_system=coordinate_system))
+                              reference_potential=None, shared=shared, coordinate_system=coordinate_system,
+                              open_boundary=open_boundary))
     eps_r = _relative_permittivity(mesh, permittivity)
     xp = live_namespace(eps_r)
     # The energy route's own assembly.
-    stiffness, K_numbers = _stiffness(mesh, eps_r, xp, ScalarMeasure(mesh, coordinate_system))
+    exterior = None
+    if open_boundary is not None:
+        held = {int(i): 0.0 for nodes in [*conductors.values(), *([] if ground is None else [ground])]
+                for i in np.asarray(nodes).reshape(-1)}
+        exterior = _open_boundary(mesh, open_boundary, held, mesh.triangles)
+    stiffness, K_numbers = _stiffness(mesh, eps_r, xp, ScalarMeasure(mesh, coordinate_system), exterior)
     potentials = xp.stack([lift(xp, r.potential) for r in results], axis=1)
     if backend_of(xp) is Backend.NUMPY:
         products = K_numbers@potentials

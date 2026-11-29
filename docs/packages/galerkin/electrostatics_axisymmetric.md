@@ -38,8 +38,9 @@ int eps0 eps_r grad V . grad phi_i 2 pi r dA = int rho phi_i 2 pi r dA
   node sets. Nodes in `ground` (or in a conductor) are Dirichlet, for example a
   grounded enclosure or a far boundary taken as ground. Every exterior edge not on
   a conductor is insulated (`D.n = 0`, natural), for example a mirror plane or a
-  truncation where the field is tangential. An asymptotic open (Robin) boundary is
-  not provided.
+  truncation where the field is tangential. A third choice, `open_boundary`, ends
+  the mesh on a sphere and treats the exterior exactly (`V -> 0` at infinity); see
+  [open space](electrostatics_open_boundary.md).
 - **Free charge.** `free_charge_density` (C/m³) is constant per triangle (scalar,
   region table, or a callback evaluated at the centroids that receives `(r, z)`).
   Its load `int rho phi_i 2 pi r dA = 2 pi rho A (r_1 + r_2 + r_3 + r_i) / 12` is
@@ -125,9 +126,9 @@ quantity, and a conductor or ground lying only on the axis.
 
 - P1 triangles only. Curved surfaces such as spheres are polygonal in (r, z), which
   adds `O(h^2)` geometric error.
-- No open (asymptotic) outer boundary. Truncate far enough and ground, or
-  insulate, the outer edges, then check the capacitance against the truncation
-  distance.
+- Without `open_boundary`, a truncated outer boundary is grounded or insulated:
+  check the capacitance against the truncation distance, or use
+  [`open_boundary`](electrostatics_open_boundary.md).
 - Fields are constant per triangle. Edge and corner singularities, such as pad
   rims, converge more slowly in the field than the capacitance does.
 - Azimuthally varying (non-axisymmetric) fields are not represented.
