@@ -35,7 +35,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, ValidationError
 
 import physmat
 from simcase import __version__, Document, DocumentError, SubspaceSweepResult, build_mesh, examples, run
@@ -47,6 +48,7 @@ from . import thermal_regions_api as regions
 from . import joule_regions_api as joule
 from . import transient_thermal_api as transient
 from . import security
+from .heat3d_runs import Refused as Heat3dRefused, bounded_number
 from . import geometry_api
 from . import model3d_api
 from . import multiphysics_api
@@ -515,9 +517,45 @@ def list_materials():
     return {"materials": out}
 
 
+#: The numbers of a material preview body, read bounded on their text (heat3d_runs.bounded_number).
+_PREVIEW_NUMBERS = ("point_count", "vacuum_wavelength_minimum", "vacuum_wavelength_maximum")
+
+
+def _preview_refusal(kind: str, loc, msg: str, given) -> JSONResponse:
+    """A 422 in the shape of a validation error: {"detail": [{type, loc, msg, input}]}."""
+    return JSONResponse({"detail": [{"type": kind, "loc": ["body", *loc], "msg": msg, "input": given}]}, status_code=422)
+
+
+def preview_request(raw: bytes):
+    """``(MaterialPreview, None)`` for a usable preview body, else ``(None, the 422 reply)``. The body is
+    read with ``reader.parse`` (exact numbers: no float inf or nan is built; NaN, Infinity and malformed
+    text are refused as not readable JSON), each of its numbers with ``heat3d_runs.bounded_number`` (the
+    3D routes' bound and words), then by pydantic as before."""
+    tree, found = reader.parse(raw)
+    if tree is None or found:
+        words = "; ".join(f"{d.path}: {d.message}" if d.path else d.message for d in found)
+        return None, _preview_refusal("json_invalid", [0], "the request is not readable JSON: " + words, {})
+    if isinstance(tree, dict):
+        for key in _PREVIEW_NUMBERS:
+            value = tree.get(key)
+            if isinstance(value, (int, Decimal)) and not isinstance(value, bool):
+                try:
+                    bounded_number(str(value), key, f"{key}: expected a number")
+                except Heat3dRefused as exc:
+                    return None, _preview_refusal("value_error", [key], exc.message, str(value)[:80])
+    try:
+        return MaterialPreview.model_validate(tree), None
+    except ValidationError as exc:
+        return None, JSONResponse({"detail": jsonable_encoder([{**e, "loc": ["body", *e["loc"]]} for e in exc.errors(include_url=False)])},
+                                  status_code=422)
+
+
 @app.post("/api/materials/preview")
-def material_preview(body: MaterialPreview):
+async def material_preview(request: Request):
     """n and k (n + i k, k >= 0 for loss under exp(-i omega t)) over a vacuum wavelength interval in m."""
+    body, refusal = preview_request(await request.body())
+    if refusal is not None:
+        return refusal
     if not 2 <= body.point_count <= PREVIEW_POINT_LIMIT:
         raise HTTPException(422, f"point_count is the number of wavelengths to sample, from 2 to "
                                  f"{PREVIEW_POINT_LIMIT}; {body.point_count} was asked")
