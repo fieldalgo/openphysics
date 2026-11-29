@@ -17,10 +17,10 @@ const fixture=name=>JSON.parse(fs.readFileSync(path.join(FIXTURES,name),'utf8'))
 const session=(document,version,runs)=>({format:'openphysics-studio-session',version,application:'model3d',document,...(runs?{runs}:{})});
 const throwsWords=(fn,words)=>assert.throws(fn,{message:words});
 const of=kind=>{const d=card();d.physics.heat.type=kind;return d;};
-const READS='thermal.steady3d, thermal.transient3d and joule.steady3d';
+const READS='thermal.steady3d, thermal.transient3d, joule.steady3d and mechanics.thermoelastic3d';
 
 test('a document of a kind this Studio does not run is refused by name in every version, with or without runs',()=>{
- for(const kind of ['mechanics.thermoelastic3d','em.cavity3d','thermal.steady2d']){
+ for(const kind of ['mechanics.thermoelastic2d','em.cavity3d','thermal.steady2d']){
   const words=`This model3d session holds a ${kind} document, which this Studio does not run; it runs ${READS} documents.`;
   for(const version of [1,2]){
    throwsWords(()=>S.readModel3dSession(session(of(kind),version)),words);
@@ -31,9 +31,9 @@ test('a document of a kind this Studio does not run is refused by name in every 
 });
 
 test('the kinds this Studio runs read as before; version 1 keeps its words for a later kind',()=>{
- assert.deepEqual(S.MODEL3D_KINDS,['thermal.steady3d','thermal.transient3d','joule.steady3d']);
+ assert.deepEqual(S.MODEL3D_KINDS,['thermal.steady3d','thermal.transient3d','joule.steady3d','mechanics.thermoelastic3d']);
  assert.equal(S.readModel3dSession(session(card(),1)).document.physics.heat.type,'thermal.steady3d');
- for(const kind of ['thermal.transient3d','joule.steady3d']){
+ for(const kind of ['thermal.transient3d','joule.steady3d','mechanics.thermoelastic3d']){
   assert.equal(S.readModel3dSession(session(of(kind),2)).version,2);
   throwsWords(()=>S.readModel3dSession(session(of(kind),1)),`A version 1 model3d session holds no ${kind} document.`);
  }
@@ -42,6 +42,6 @@ test('the kinds this Studio runs read as before; version 1 keeps its words for a
 });
 
 test('writing refuses such a document too, in the same words',()=>{
- throwsWords(()=>S.writeModel3dSession(of('mechanics.thermoelastic3d')),
-  `This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; it runs ${READS} documents.`);
+ throwsWords(()=>S.writeModel3dSession(of('mechanics.thermoelastic2d')),
+  `This model3d session holds a mechanics.thermoelastic2d document, which this Studio does not run; it runs ${READS} documents.`);
 });

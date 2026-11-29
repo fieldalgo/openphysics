@@ -7,6 +7,7 @@
 // comes from a run the server holds (/surface?field=joule_power_density), and a run opened from a file
 // says "Recompute this run to show its Joule heat density." Pure functions; the view mounts them.
 import {terminalLabels} from './workspace-model3d-joule.mjs';
+import {QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 
 export const QUANTITIES=Object.freeze([
  {field:'temperature',label:'Temperature',unit:'K',title:'Surface temperature'},
@@ -14,7 +15,8 @@ export const QUANTITIES=Object.freeze([
  {field:'current_density_magnitude',label:'|J|',unit:'A/m²',title:'Current density |J|'},
  {field:'joule_power_density',label:'Joule heat density',unit:'W/m³',title:'Joule heat density'}]);
 /** The quantities of a run record's kind, keyed by its record format (a later kind adds its row). */
-const QUANTITIES_OF=Object.freeze({'joule-steady3d-run-v1':QUANTITIES});
+const QUANTITIES_OF=Object.freeze({'joule-steady3d-run-v1':QUANTITIES,
+ 'mechanics-thermoelastic3d-run-v1':STRESS_QUANTITIES});   // S1 (workspace-model3d-stress.mjs draws its surfaces)
 export const quantitiesOf=record=>QUANTITIES_OF[record?.result]||QUANTITIES.slice(0,1);
 export const NO_JOULE_MAP='Recompute this run to show its Joule heat density.';
 const TRIANGLES=new Set(['current_density_magnitude','joule_power_density']);

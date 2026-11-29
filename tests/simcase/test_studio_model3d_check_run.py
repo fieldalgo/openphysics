@@ -48,8 +48,9 @@ def run_refusal(client, doc):
     return reply.json()
 
 
-NO_PHYSICS = ("Run takes a joule.steady3d, thermal.steady3d or thermal.transient3d document (one physics "
-              "entry of type 'joule.steady3d', 'thermal.steady3d' or 'thermal.transient3d')")
+NO_PHYSICS = ("Run takes a joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d or thermal.transient3d "
+              "document (one physics entry of type 'joule.steady3d', 'mechanics.thermoelastic3d', 'thermal.steady3d' "
+              "or 'thermal.transient3d')")
 
 
 def test_a_document_without_heat_physics_is_not_run_in_the_run_route_s_words(client):

@@ -136,13 +136,13 @@ the server.
   estimate above `mesh.element_count_limit`.
 - **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
   table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver, and whether
-  its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d` and
-  `joule.steady3d`.
+  its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d`,
+  `joule.steady3d` and `mechanics.thermoelastic3d`.
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes joule.steady3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes joule.steady3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -344,6 +344,66 @@ Undo restores them.* Each is one edit and one Undo step. A Joule model is steady
   entry as `physics.heat`, and reads a Joule document's electric settings from its one physics entry
   whatever its name. So a hand-written document with `physics.joule`, as the engine's own tests write
   it, opens with its fixed potentials and grounds shown.
+
+### Solid mechanics (thermal stress)
+
+A `mechanics.thermoelastic3d` document ([steady heat, then thermal stress, on a 3D component](mechanics_thermoelastic3d.md))
+runs through the same route: one physics entry, which Studio writes as `physics.heat`, holding the
+heat keys, `supports` and `stress_free_temperature`.
+
+- **Refusals in Studio's words.** The reader's refusals come from the check, before anything
+  starts, and carry their path:
+  - *Thermal expansion coefficient is missing for Cu.* Likewise *Young's modulus*, *Poisson ratio*
+    and *Thermal conductivity is missing for Cu.*
+  - *Poisson ratio must be between −1 and 0.5.*
+  - Every other refusal reads in the engine's words.
+- **Supports that leave the body free.** The engine's sentence, with the component named as the tree
+  names it: *Supports leave Component 1 free to move or turn in 3 independent ways; fix one face, or
+  add rollers on three faces, normal to x, y and z.* The number is how many independent motions the
+  supports leave free; a separate body is named by its regions ("…, a separate body of Component 1,
+  …"). The engine's check needs the mesh. Once the component's mesh
+  is kept under the document's reuse key, the check route answers it on every edit, with no
+  process (`simcase.check_thermoelastic3d_supports`). Otherwise Run refuses it after the mesh step
+  and before the solve. No heat or elastic solve runs either way.
+- **The solve** is `simcase.solve_thermoelastic3d` on a server thread, as steady heat solves, so
+  Cancel discards the result. The mesh is `build_thermal3d_mesh`'s, so steady, time-dependent, Joule
+  and stress runs of one geometry share the kept mesh.
+- **Size.** Studio has no stress limit of its own. The one limit is the engine's bound on
+  displacement unknowns (3 × nodes, 100,000;
+  [Limitations](mechanics_thermoelastic3d.md#limitations)), refused after the mesh step and before any
+  solve, in the engine's words: card 1 at 8 µm reads *mesh.element_size: 48,276 nodes × 3 = 144,828
+  displacement unknowns; the limit is 100,000. Use a larger mesh.element_size; the elastic solve's
+  memory and time grow quickly with size and depend on shape.* Card 1 at 10 µm (78,516 unknowns)
+  runs.
+  A Studio limit in tetrahedra was registered (PX5: the largest stress point that keeps within the
+  time and memory of the largest steady point) and dropped after measuring, because the rule's
+  premise changed. Its first points imported another checkout's older engine: stress at 10 µm
+  56.75 s, 1,937 MiB; at 8 µm 269.87 s, 5,495 MiB; steady at 6 µm (570,226 tetrahedra) 129.42 s,
+  3,266.5 MiB. Measured again on the engine this page describes (one fresh process per point, one
+  BLAS thread, 2026-12-04 10:53–10:57 UTC): stress at 10 µm (129,462 tetrahedra) 11.20 s, 899.7 MiB;
+  at 8 µm (246,398) 39.44 s, 1,616.9 MiB; steady at 6 µm 7.88 s, 711.6 MiB. The steady solve became
+  16 times faster and the stress solve 5 times, so even 10 µm would fail that rule while its absolute
+  cost is small; the engine's bound, which refuses before any factorisation, falls between 10 µm
+  and 8 µm as the registered limit did.
+- **Values** list the steady heat keys of the run record (`heat_rate_by_selection`,
+  `heat_rate_rule`, `total_source`, `balance_residual`, `relative_balance_residual`, `temperature_min`,
+  `temperature_max`, `mesh`), then:
+  - `maximum_displacement`: value (m), node, `position_m` and region;
+  - `maximum_von_mises_stress_by_region`: per region, value (Pa), tetrahedron and its centroid;
+  - `reaction_force_by_support`: per support key as written, `[x, y, z]` in N.
+- **Record** `mechanics-thermoelastic3d-run-v1`: the steady record's keys. Its surface also keeps
+  `displacement` (float32, surface nodes × 3) and `von_mises_stress` (float32 per surface triangle,
+  the value of its tetrahedron), with `displacement_max`, `von_mises_stress_min` and
+  `von_mises_stress_max` as `{value, unit}`. The stress components are not in the record. A run the
+  server holds answers them; a run opened from a file reads *Recompute this run to show* the field.
+- **Fields.** `surface`, `cut` and the CSV exports take `field`:
+  - per node (P1): `temperature` (the default), `displacement` (the vector), `displacement_magnitude`,
+    `displacement_x`, `displacement_y`, `displacement_z`;
+  - per tetrahedron (constant in each): `von_mises_stress`, `stress_xx`, `stress_yy`, `stress_zz`,
+    `stress_xy`, `stress_yz`, `stress_xz`.
+  - A heat run's answers to `field` are unchanged.
+  - The probe of a stress run answers T, u, |u|, the six stress components and the von Mises
+    stress of its tetrahedron.
 
 ## Cylinders and spheres
 
@@ -576,6 +636,18 @@ Pre-registered (fixed before measuring; never loosened):
 | PX1 (J1) | Mesh, then a steady heat run and a Joule run of one geometry | mesh child processes after the first: 0 | 0 | `tests/simcase/test_studio_joule3d.py` |
 | PX6 (J1) | W12 (1440 × 900 and 390 × 844) for the Electric currents and conductivity pages and the Joule run page with each quantity; W13 keyboard only | as W12 and W13 | all hold; 0 pointer events | the browser script |
 | PX7 | Compare of a Joule pair and of a mixed pair | cells equal the pair helper on `/values`; the mixed-pair words | equal (Joule power, R, current); *Compare takes two runs of one kind; Run 3 is heat transfer, Run 2 is Joule heating.* | same |
+| TS1 (S1) | card 1 (`layer-stack-3d`, 40 µm, 6774 tetrahedra) with Solid mechanics (E, ν, α per material, z0 fixed, stress free at 300 K) through `POST /api/model3d/run`, against `simcase.solve_thermoelastic3d` on the route's kept mesh and against `simcase.run`; the route's record against the record written directly; also the 3D view card (`via-stack`, 1132 tetrahedra) | SHA-256 of u, σ and the reactions identical; records equal | identical (3f0bb4f8…; 5a5c8afd…); equal | `tests/simcase/test_studio_stress3d.py` |
+| TS2 (S1) | one material, uniform 350 K, stress free at 300 K, rollers on three faces, on the extrude, meshloom and builder routes, through the route | \|u − αΔT(x − x₀)\| ≤ 1e-10 relative; \|σ\| ≤ 1e-6 EαΔT | ≤ 2.0e-15; ≤ 7.4e-15 | same |
+| TS3 (S1) | the engine's powered bar at 50, 25 and 12.5 mm through the route | at the finest size σ ≤ 15 %, u ≤ 5 %, end forces ≤ 3 %, each strictly decreasing; tetrahedra ≥ 4× per halving; u, σ and reactions equal the engine's | 6.198 %, 0.1801 %, 0.1944 %, decreasing; 48, 384, 3072; equal | same |
+| TS4 (S1) | the engine's four support sets that free a motion, by the check route on a kept mesh and by the run route; a missing material constant and ν = 0.5, −1, 0.7, −1.5 | refused in Studio's words, no solver call; 4/4 | 4/4 (*Supports leave Component 1 free to move or turn in 3 independent ways; fix one face, or add rollers on three faces, normal to x, y and z.*, with 3, 1, 1 and 3 ways); 6/6; 0 solver calls | same |
+| PX1 (S1) | Mesh, then steady, time-dependent, Joule and stress runs of one geometry | mesh child processes after the first: 0 | 0 | same |
+| TS5 (S1, study) | the engine's three-layer strip (TS5) through the route at 0.4, 0.2 and 0.1 mm | recorded, no gate; u equals the engine's bit for bit | curvature error 20.07 %, 9.14 %, 3.13 %, slope 1.339 (the engine's); equal | `test_studio_stress3d_study.py` |
+| Size (S1) | card 1 with Solid mechanics at 10 µm and at 8 µm through the route | 10 µm runs; 8 µm refused in the engine's words (`E-MESH-COUNT`), no solve | runs; refused, 0 solver calls | `test_studio_stress3d.py` |
+| PX3 (S1) | card 1's steady `/record` (run id removed) on main without thermal stress and with it | equal bytes | SHA-256 f0de2ff1…, 98,270 bytes, both | commit body |
+| PX4 (S1) | Save and Open of a project with a stress run; a Studio without thermal stress opening it | version 2, digest, document and values equal; refused in its words, tab unchanged | 2, equal; *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; …*, unchanged | `model3d_stress_browser.mjs` |
+| PX5 (S1, browser) | card 1 with Solid mechanics at 40 µm and at 10 µm, the run and every colour choice | tab JS heap ≤ 300 MB; time and record size recorded | 7.3 MB, 0.62 s, 131,502 B; 11.3 MB, 34.3 s, 995,020 B | same |
+| PX6 (S1) | W12 at 1440 × 900 and 390 × 844 for Solid mechanics, Elastic material, Fixed, Roller, Free, Thermal expansion, the run page in each of the 12 quantities and the probe; W13 keyboard only | no console error or CSP violation, canvas drawn, no horizontal scroll at 390; 0 pointer events | pass at both sizes; 0 | same |
+| PX7 (S1) | Compare: two stress runs (stress free at 300 K and 310 K); a steady and a stress run | cells equal the pair helper on `/values`; a mixed pair refused in the guard's words | equal; *Compare takes two runs of one kind; Run 3 is heat transfer, Run 2 is thermal stress.* | same |
 | W1(a) shapes | C1, C4, C5, C11 and the E2 card: every boundary or interface triangle of the mesh has a display face id, and the face's name set equals an independent table from slice 3's tag tables applied to meshloom's own builder mesh at the same h | 0 mismatches | 0 (720, 1614, 1662, 1220 and 5658 triangles) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) shapes | the same five: on every planar display face, `vertices[:, axis] == coord` exactly, in pm before float32 | 0 off-plane vertices | 0 (8, 6, 0, 0 and 8 planar faces) | `tests/simcase/test_geometry_display3d.py` |
 | W2 shapes | display areas against the exact areas, s(x) = sin x / x: rectangles relative; disc (A − A_h)/A ≤ 1 − s(2π/n); annulus 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)); cylinder side (A − A_h)/A ≤ 1 − s(π/n); sphere 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)² (each + 1e-12) | rectangles ≤ 1e-6; the bounds | rectangles 0; disc 4.14e-4, annulus 3.15e-5 of A, side 1.04e-4 (n = 126, at their bounds); spheres 1.18e-4 to 4.56e-4 against 2.24e-4 to 8.63e-4 | same |

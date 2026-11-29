@@ -58,7 +58,7 @@ test('PX4: version 1 holds neither the new record nor a transient document; vers
  throwsWords(()=>S.readModel3dSession(v1(transientRecord().document)),'A version 1 model3d session holds no thermal.transient3d document.');
  throwsWords(()=>S.readModel3dSession({...v1(card()),version:3}),'This model3d session is version 3, newer than this Studio reads (version 2). Open it in a newer Studio.');
  const bad=transientRecord();bad.surface.frames=[0,4];
- throwsWords(()=>S.readModel3dSession({...v1(card(),[bad]),version:2}),'Run 1 of the model3d session is not a thermal-steady3d-run-v1, thermal-transient3d-run-v1 or joule-steady3d-run-v1 record.');
+ throwsWords(()=>S.readModel3dSession({...v1(card(),[bad]),version:2}),'Run 1 of the model3d session is not a thermal-steady3d-run-v1, thermal-transient3d-run-v1, joule-steady3d-run-v1 or mechanics-thermoelastic3d-run-v1 record.');
 });
 
 test('recovery keeps a transient record values-only, and version 2 takes both forms',()=>{

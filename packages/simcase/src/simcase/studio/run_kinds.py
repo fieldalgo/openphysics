@@ -18,7 +18,7 @@ from typing import Callable
 import simcase
 from simcase import reader
 
-from . import joule3d_runs
+from . import joule3d_runs, stress3d_runs
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,9 @@ RUN_KINDS: dict[str, RunKind] = {
                                    child_solve=True),
     "joule.steady3d": RunKind("joule.steady3d", "joule-steady3d-run-v1",
                               simcase.build_joule3d_mesh, simcase.solve_joule3d, answers=joule3d_runs),
+    "mechanics.thermoelastic3d": RunKind("mechanics.thermoelastic3d", "mechanics-thermoelastic3d-run-v1",
+                                         simcase.build_thermal3d_mesh, simcase.solve_thermoelastic3d,
+                                         answers=stress3d_runs),
 }
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"

@@ -13,7 +13,7 @@
 // model3dRecordExtra) through a second NotebookAutosave, says so in the footer (model3dFooter) and
 // restores it from Workspace tools (restoredModel3dText).
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
-import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
 /** The store keys of the 3D model's recovery records. */
@@ -32,11 +32,12 @@ const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.flo
  * surface temperature values, float32; surface_triangles: the indices, uint32, over three) in place
  * of the surface; document, document_sha256, values and mesh unchanged. A values-only record is
  * returned as it is. T1 (H5): a thermal-transient3d-run-v1 record as its route writes it too, with
- * frames [] (its surface temperature is frames x surface nodes). */
+ * frames [] (its surface temperature is frames x surface nodes). S1: a mechanics-thermoelastic3d-run-v1
+ * record as well (its counts from the temperature, one per surface node). */
 export function valuesOnlyRecord(record){
  if(record?.maps==='not kept')return record;
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;
- if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
+ if((record?.result!==RUN_RECORD&&!transient&&record?.result!==JOULE_RECORD&&record?.result!==STRESS_RECORD)||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
  const frames=transient?record.frames.length:1;
  return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',
   ...(transient?{frames:[]}:{}),counts:{surface_nodes:base64Bytes(s.temperature)/4/frames,surface_triangles:base64Bytes(s.indices)/12}};
