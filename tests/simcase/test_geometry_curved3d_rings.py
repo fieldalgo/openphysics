@@ -107,10 +107,10 @@ def _solids(ho):
         bands = []
         for za, zb in zip(zs, zs[1:]):
             bands.append(((za, zb), pts, tri[(lo >= za) & (hi <= zb)].tolist()))
-        out.append(("cylinder", run["column"], bands))
+        out.append(("cylinder", run["column"], pts, bands))
     for i, sd in ho.spheres.items():
         pts = np.asarray(sd["out"]["points"], float)
-        out.append(("sphere", i, [((-np.inf, np.inf), pts, np.asarray(sd["out"]["triangles"]).tolist())]))
+        out.append(("sphere", i, pts, [((-np.inf, np.inf), pts, np.asarray(sd["out"]["triangles"]).tolist())]))
     return out
 
 
@@ -160,12 +160,10 @@ def crossings(ho) -> int:
     exact orientation tests."""
     solids = _solids(ho)
     count = 0
-    for ka, ia, bands_a in solids:
-        for kb, ib, bands_b in solids:
+    for ka, ia, pts_a, bands_a in solids:
+        for kb, ib, pts_b, bands_b in solids:
             if (ka, ia) == (kb, ib):
                 continue
-            pts_a = np.concatenate([b[1] for b in bands_a])
-            pts_b = np.concatenate([b[1] for b in bands_b])
             if np.ptp(pts_a[:, 0]) >= np.ptp(pts_b[:, 0]):
                 continue                                  # a is not the smaller
             inside_box = all(pts_b[:, k].min() <= pts_a[:, k].min() and pts_a[:, k].max() <= pts_b[:, k].max()
@@ -173,9 +171,10 @@ def crossings(ho) -> int:
             if not inside_box:
                 continue
             pts_a = np.unique(pts_a, axis=0)
+            pts_a = pts_a[np.argsort(pts_a[:, 2], kind="stable")]
             for band in bands_b:
                 (za, zb), _, _ = band
-                mine = pts_a[(pts_a[:, 2] >= za) & (pts_a[:, 2] <= zb)]
+                mine = pts_a[np.searchsorted(pts_a[:, 2], za, "left"):np.searchsorted(pts_a[:, 2], zb, "right")]
                 if not len(mine):
                     continue
                 dims = 2 if kb == "cylinder" else 3
