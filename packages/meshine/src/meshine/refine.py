@@ -243,14 +243,13 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         if len(tri.coplanar) and on_segment[tri.coplanar[:, 0]].any():
             _refuse_unresolved_points(P, tri.coplanar[on_segment[tri.coplanar[:, 0]]], domain)
         simp = tri.simplices.astype(np.int64)
-        edges = _edge_keys(simp, len(P))
 
         # -- 2. segments: present and unencroached -------------------------------
         to_split: list[Segment] = []
         seg_arr = np.array([(s.a, s.b) for s in segs.values()], dtype=np.int64)
         seg_objs = list(segs.values())
         keys = np.minimum(seg_arr[:, 0], seg_arr[:, 1]) * len(P) + np.maximum(seg_arr[:, 0], seg_arr[:, 1])
-        missing = ~np.isin(keys, edges)
+        missing = ~_edges_present(tri.vertex_neighbor_vertices, seg_arr)
         tree = cKDTree(P)
         mids = 0.5 * (P[seg_arr[:, 0]] + P[seg_arr[:, 1]])
         half = 0.5 * np.linalg.norm(P[seg_arr[:, 0]] - P[seg_arr[:, 1]], axis=1)
@@ -265,7 +264,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
             continue
 
         # -- 3. bad triangles ----------------------------------------------------
-        region_id, _degenerate = _classify(P, simp, regions, keys)
+        region_id, _degenerate = _classify(P, simp, regions, keys, tri.neighbors, on_segment)
         inside = region_id >= 0
         T = simp[inside]
         cc, R, angles, cent = _triangle_data(P, T)
@@ -281,6 +280,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         if acute and skinny.any():                  # rule 2: Shewchuk's terminator
             bad[skinny] = ~_terminated(P, T[skinny], cc[skinny], *_first_pieces(P, acute, apex_piece))
         if not bad.any():
+            # nothing was inserted or split since this round's Delaunay: its triangulation
+            # and classification are the final ones
+            final = simp, region_id, _degenerate
             break
         cand, cand_R = cc[bad], R[bad]
 
@@ -312,11 +314,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         raise MeshingError(f"refinement did not converge in {max_rounds} rounds")
 
     update_loops()
-    tri = Delaunay(P)
-    simp = tri.simplices.astype(np.int64)
-    seg_arr = np.array([(s.a, s.b) for s in segs.values()], dtype=np.int64)
-    keys = np.minimum(seg_arr[:, 0], seg_arr[:, 1]) * len(P) + np.maximum(seg_arr[:, 0], seg_arr[:, 1])
-    region_id, degenerate = _classify(P, simp, regions, keys)
+    simp, region_id, degenerate = final
     T = simp[region_id >= 0]
     rid = region_id[region_id >= 0]
     if len(T) == 0:
@@ -382,22 +380,55 @@ def _longest_edge_squared(p: np.ndarray) -> np.ndarray:
     return np.maximum(np.maximum((e0 ** 2).sum(1), (e1 ** 2).sum(1)), (e2 ** 2).sum(1))
 
 
-def _edge_keys(simp: np.ndarray, n: int) -> np.ndarray:
-    simp = simp.astype(np.int64)          # Qhull returns int32; min*n + max overflows past ~46k points
-    e = np.vstack([simp[:, [0, 1]], simp[:, [1, 2]], simp[:, [2, 0]]])
-    return np.unique(np.minimum(e[:, 0], e[:, 1]) * n + np.maximum(e[:, 0], e[:, 1]))
+def _edges_present(vertex_neighbor_vertices: tuple[np.ndarray, np.ndarray], pairs: np.ndarray) -> np.ndarray:
+    """(K,) whether each vertex pair (a, b) of ``pairs`` (K, 2) is an edge of the triangulation.
+
+    Qhull's ``vertex_neighbor_vertices`` lists, for each vertex, the vertices it shares a
+    triangle with: (a, b) is an edge exactly when b is among a's, the same answer as
+    looking its key up among the edge keys of the simplices, without sorting 3T keys.
+    """
+    indptr, indices = vertex_neighbor_vertices
+    a, b = pairs[:, 0], pairs[:, 1]
+    start, count = indptr[a], indptr[a + 1] - indptr[a]
+    owner = np.repeat(np.arange(len(pairs)), count)
+    at = np.repeat(start - np.cumsum(count) + count, count) + np.arange(int(count.sum()))
+    return np.bincount(owner[indices[at] == b[owner]], minlength=len(pairs)) > 0
 
 
-def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region],
-              seg_keys: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def _unconstrained_links(simp: np.ndarray, neighbors: np.ndarray, on_segment: np.ndarray,
+                         seg_keys: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """(a, b): each pair of triangles that shares an edge which is not a segment, once.
+
+    Qhull's ``neighbors[t, k]`` is the triangle across the edge opposite vertex k of t, so
+    the pairs come without sorting the 3T edge keys. Only an edge with both ends on a
+    segment can be one, so only those are looked up among ``seg_keys`` (int64 keys
+    min*n + max, n = len(on_segment)).
+    """
+    n = len(on_segment)
+    t = np.repeat(np.arange(len(simp)), 3)
+    k = np.tile(np.arange(3), len(simp))
+    o = neighbors.ravel().astype(np.int64)
+    keep = o > t                                  # each shared edge once; -1 is no neighbour
+    t, k, o = t[keep], k[keep], o[keep]
+    if seg_keys is not None and len(seg_keys):
+        u, v = simp[t, (k + 1) % 3], simp[t, (k + 2) % 3]
+        maybe = np.flatnonzero(on_segment[u] & on_segment[v])
+        cut = np.zeros(len(t), dtype=bool)
+        cut[maybe] = np.isin(np.minimum(u[maybe], v[maybe]) * n + np.maximum(u[maybe], v[maybe]), seg_keys)
+        t, o = t[~cut], o[~cut]
+    return t, o
+
+
+def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region], seg_keys: np.ndarray | None,
+              neighbors: np.ndarray, on_segment: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """(region id per triangle, degeneracy mask). Region -1 = outside every region / in a hole.
 
     Triangles that share a non-constrained edge belong to the same region, so
     connected components of the "adjacent across an unconstrained edge" graph
-    are found first (O(T log T)) and only one representative per component —
-    the largest triangle, whose centroid is safely inside — is tested against
-    the region polygons. This keeps classification cheap even when the loops
-    have thousands of vertices.
+    (from Qhull's ``neighbors`` of ``simp``) are found first and only one
+    representative per component — the largest triangle, whose centroid is
+    safely inside — is tested against the region polygons. This keeps
+    classification cheap even when the loops have thousands of vertices.
 
     The degeneracy mask is returned as well as applied: it and "no centroid landed
     in a region" are the two ways this stage can end up with nothing, and they call
@@ -406,7 +437,6 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region],
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
 
-    n = len(P)
     T = len(simp)
     simp = simp.astype(np.int64)
     p = P[simp]
@@ -414,24 +444,14 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region],
              - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
     degenerate = np.abs(area2) <= AREA_EPS * _longest_edge_squared(p)
 
-    e = np.vstack([simp[:, [0, 1]], simp[:, [1, 2]], simp[:, [2, 0]]])
-    keys = np.minimum(e[:, 0], e[:, 1]) * n + np.maximum(e[:, 0], e[:, 1])
-    owner = np.tile(np.arange(T), 3)
-    order = np.argsort(keys, kind="stable")
-    ks, ow = keys[order], owner[order]
-    same = ks[1:] == ks[:-1]                      # interior edges appear exactly twice
-    if seg_keys is not None and len(seg_keys):
-        same &= ~np.isin(ks[1:], seg_keys)
-    a, b = ow[:-1][same], ow[1:][same]
+    a, b = _unconstrained_links(simp, neighbors, on_segment, seg_keys)
     graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(T, T))
     ncomp, labels = connected_components(graph, directed=False)
 
-    region_id = np.full(T, -1, dtype=int)
-    rep = np.full(ncomp, -1, dtype=int)
     big = np.where(degenerate, -1.0, np.abs(area2))
-    for t in np.argsort(-big):
-        if rep[labels[t]] < 0:
-            rep[labels[t]] = t
+    order = np.argsort(-big)                      # largest first, ties as before
+    _, first = np.unique(labels[order], return_index=True)
+    rep = order[first]                            # each component's first triangle in that order
     cent = p[rep].mean(axis=1)
     comp_region = np.full(ncomp, -1, dtype=int)
     for r, reg in enumerate(regions):
