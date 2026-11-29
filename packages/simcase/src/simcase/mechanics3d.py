@@ -558,10 +558,13 @@ def thermoelastic3d_supports(document, mesh) -> dict:
 
 
 def check_thermoelastic3d_supports(document, mesh) -> None:
-    """Refuse a ``mechanics.thermoelastic3d`` document's supports on a mesh as ``run`` refuses them before
-    the solve: everything ``thermoelastic3d_supports`` refuses, and supports that leave a connected part
-    free to move or turn (``E-CONTRACT`` at ``physics.<name>.supports``). Nothing is solved."""
+    """Refuse a ``mechanics.thermoelastic3d`` document on a mesh as ``run`` refuses it before the solve, for
+    the mesh's size and the supports: a mesh over the size bound (``E-MESH-COUNT``), everything
+    ``thermoelastic3d_supports`` refuses, and supports that leave a body free to move or turn
+    (``E-CONTRACT`` at ``physics.<name>.supports``). ``run`` refuses one more thing before the solve, a
+    body whose temperature nothing sets; this check does not. Nothing is solved."""
     doc, mesh, _route, built = _accepted(document, mesh, "check_thermoelastic3d_supports")
+    check_size(mesh)
     fixed, _by_key, _axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, _route)
 
@@ -610,8 +613,8 @@ def check_size(mesh):
     n = int(mesh.num_nodes)
     if 3 * n > MAXIMUM_UNKNOWNS:
         _refuse(f"mesh.element_size: {n:,} nodes × 3 = {3 * n:,} displacement unknowns; the limit is "
-                f"{MAXIMUM_UNKNOWNS:,}. Use a coarser mesh; the elastic solve's memory and time grow quickly "
-                "with size and depend on shape (see Limitations).", "mesh.element_size", "E-MESH-ESTIMATE")
+                f"{MAXIMUM_UNKNOWNS:,}. Use a larger mesh.element_size; the elastic solve's memory and time grow "
+                "quickly with size and depend on shape.", "mesh.element_size", "E-MESH-COUNT")
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
