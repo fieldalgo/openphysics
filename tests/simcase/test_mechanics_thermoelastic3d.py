@@ -406,3 +406,79 @@ def test_a_flux_on_a_selection_that_is_not_a_tag_reaches_the_heat_solve():
     assert s["outward_prescribed_heat_rate"]["value"] == pytest.approx(-1000 * 1e-10, rel=1e-9)
     assert s["relative_conservation_residual"]["value"] <= 1e-10
     assert "selection:domain.z1" not in s["mesh"]["boundary_tags"]
+
+
+# ----------------------------------------------------------------------------- the public support check
+
+def _refusal(fn):
+    with pytest.raises(DocumentError) as err:
+        fn()
+    return err.value.code, err.value.path, str(err.value)
+
+
+def test_the_supports_give_the_components_each_holds_on_the_mesh_and_its_read_back():
+    data = card1()
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    back = mesh3d_from_arrays(_npz(mesh3d_to_arrays(built, copy.deepcopy(data))), copy.deepcopy(data))
+    expected = {"z0": ("x", "y", "z"), "x0": ("x",), "y0": ("y",)}
+    for mesh in (built, back):
+        held = simcase.thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), mesh)
+        assert held == expected and list(held) == ["z0", "x0", "y0"]
+        assert simcase.check_thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), mesh) is None
+    assert simcase.thermoelastic3d_supports(copy.deepcopy(data), built) == expected     # a dict is read too
+    one = card1({"z0": "roller", "x0": "fixed"})
+    assert simcase.thermoelastic3d_supports(Document.from_dict(one), built) == {"z0": ("z",), "x0": ("x", "y", "z")}
+
+
+@pytest.mark.parametrize("case", list(LOOSE))
+def test_the_support_check_refuses_as_run_does_without_a_solve(case, no_solve):
+    data = card1(LOOSE[case])
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    expected = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
+    got = _refusal(lambda: simcase.check_thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built))
+    assert got == expected
+    assert got[0] == "E-CONTRACT" and got[1] == "physics.stress.supports" and got[2].endswith(WORDS)
+    assert len(simcase.thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built)) == len(LOOSE[case])
+
+
+def test_a_curved_roller_is_refused_by_both_names_as_run_refuses_it(no_solve):
+    data = _one_material("builder")
+    comp = data["geometry"]["components"]["c"]
+    comp["background"]["material"] = None
+    comp["features"] = [{"name": "ball", "type": "sphere", "cx": 2.5, "cy": 3, "cz": 2, "r": 0.9,
+                         "material": "steel"}]
+    data["physics"]["s"]["supports"] = {"ball.surface": "roller"}
+    data["physics"]["s"]["prescribed_temperature"] = {"ball.surface": "350 K"}
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    expected = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
+    for fn in (simcase.thermoelastic3d_supports, simcase.check_thermoelastic3d_supports):
+        assert _refusal(lambda: fn(Document.from_dict(copy.deepcopy(data)), built)) == expected
+
+
+def test_the_support_check_takes_only_this_kind():
+    data = card1()
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    heat = copy.deepcopy(data)
+    heat["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
+    for m in heat["materials"].values():
+        for key in ("youngs_modulus", "poisson_ratio", "linear_expansion_coefficient"):
+            m.pop(key)
+    for fn in (simcase.thermoelastic3d_supports, simcase.check_thermoelastic3d_supports):
+        code, path, _ = _refusal(lambda: fn(Document.from_dict(copy.deepcopy(heat)), built))
+        assert (code, path) == ("E-CONTRACT", "physics")
+
+
+def test_a_support_that_selects_no_mesh_face_is_refused_by_both_names_as_run_refuses_it(monkeypatch, no_solve):
+    # a validated name that selects no face of the mesh (made here by emptying x0's faces) is refused by
+    # run, thermoelastic3d_supports and check_thermoelastic3d_supports with one code, path and message
+    import simcase.mechanics3d as m3
+    real = m3._faces
+    monkeypatch.setattr(m3, "_faces", lambda doc, mesh, built, key: real(doc, mesh, built, key)[:0]
+                        if key == "x0" else real(doc, mesh, built, key))
+    data = card1()
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    expected = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
+    assert expected[:2] == ("E-SELECTION-UNKNOWN", "physics.stress.supports.x0")
+    assert expected[2].endswith("selects no mesh face")
+    for fn in (simcase.thermoelastic3d_supports, simcase.check_thermoelastic3d_supports):
+        assert _refusal(lambda: fn(Document.from_dict(copy.deepcopy(data)), built)) == expected
