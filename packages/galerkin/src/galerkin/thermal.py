@@ -48,8 +48,8 @@ __all__ = ["SteadyHeatResult", "PlanarSteadyHeatResult", "AxisymmetricSteadyHeat
 
 
 def _numbers(matrix):
-    """A NumPy snapshot of a CooMatrix as SciPy CSR, for checks."""
-    return CooMatrix(matrix.rows, matrix.cols, to_numpy(matrix.values), matrix.shape).to_scipy()
+    """A NumPy snapshot of a CooMatrix as a SciPy CSR array, for checks."""
+    return CooMatrix(matrix.rows, matrix.cols, to_numpy(matrix.values), matrix.shape).to_scipy_array()
 
 
 def _coo(xp, matrix):
