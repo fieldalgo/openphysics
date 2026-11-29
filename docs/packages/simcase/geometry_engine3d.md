@@ -119,7 +119,8 @@ Two helpers read that complex exactly, for display; they build nothing and chang
   by a bridge between two of the face's vertices; the order, the winding and the shape of the
   triangles carry no meaning (it is not the triangulation of best shape, which the engine keeps
   for its pinched cells). The work is quadratic in the face's vertex count for a face without
-  holes. `face` is an integer; one outside the faces raises `IndexError`.
+  holes; with many holes it can approach the cube (below). `face` is an integer; one outside the
+  faces raises `IndexError`.
 - `simcase.cell_features3d(complex3d)` returns, per cell (the order of `complex3d.cells`), the
   sorted indices in the component's `features` list of every feature whose body holds that cell.
   A cell lies inside or outside each prism as a whole, so the answer is exact. The largest index
@@ -154,6 +155,17 @@ exact by a check written without the engine's code (corners on the loops' vertic
 orientation, pairwise disjoint, inside the cell, areas summing to the cell's). That is a
 measurement on these families, not a proof for every pinched cell. The file also counts the work: the exact orientation tests for a polygon cap of
 64, 128, 256 and 512 points grow by at most 4.5 at each doubling (measured 3.75, 3.87, 3.93).
+With holes the growth depends on the layout: plates with 4, 16 and 64 box holes grow as the
+square of the vertex count (powers 2.07 and 2.0), but on a layout that hides each hole's nearest
+vertices behind long walls the count grows by 5.44, 6.34, 7.02 and 7.46 at each doubling of the
+holes (14,660,230 tests for 452 vertices and 128 holes, about 1.3 s), towards the cube; the test
+holds it to at most 9. The engine's own pinched cells keep the dynamic programme, which costs
+more: a cell of 74 vertices with one hole took about 25 s (6,345,650 tests; every bridge of a
+lone hole is tried). Three branches that no document reaches are forced in the same file: the
+fallback from the ear clipping to the dynamic programme (on no answer and on a wrong one), the
+refusal by name when both fail, and the ear clipping's "no bridge" exit. The ear clipping's
+second pass over all vertices was not reached by 2.04 million seeded polygons (1.08 million
+without holes, 0.96 million with 2 to 7) and has no test.
 
 ## What it builds
 

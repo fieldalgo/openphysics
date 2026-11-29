@@ -513,3 +513,74 @@ def test_the_interior_angle_at_each_occurrence_of_a_repeated_hole_vertex():
     narrow, wide = (-3, -1), (5, 0)                          # between the two triangles on the left; on the right
     assert [engine._in_wedge(hole, i, narrow) for i in (0, 3)] == [True, False]
     assert [engine._in_wedge(hole, i, wide) for i in (0, 3)] == [False, True]
+
+
+# ---- the second review's notes 6 and 7: work with many holes, and the branches no document reaches ----
+
+def test_b2_work_with_many_hidden_holes_grows_at_most_cubically():
+    """Reported, with a gate fixed before measuring: on H.walls (every hole's nearest vertices hidden
+    behind walls) the exact orientation tests grow by at most 9 at each doubling of the hole count,
+    i.e. no faster than the cube of the vertex count. (Quadratic is promised only without holes.)"""
+    counts = {}
+    for h in (4, 8, 16, 32, 64):
+        outer, holes = H.walls(h)
+        before = engine._FACE_WORK["orientations"]
+        triangles = engine._ear_triangulation(outer, holes)
+        counts[len(outer) + sum(map(len, holes))] = engine._FACE_WORK["orientations"] - before
+        if h <= 16:
+            assert cell_problems(outer, holes, triangles) == []
+        else:                                        # the pairwise overlap test is too slow here: orientation and area
+            assert all(H.orient(*t) > 0 for t in triangles)
+            assert sum(H.orient(*t) for t in triangles) == abs(engine._signed_area2(outer)) - \
+                sum(abs(engine._signed_area2(hole)) for hole in holes)
+    values = list(counts.values())
+    ratios = [round(b / a, 2) for a, b in zip(values, values[1:])]
+    print(f"B2 hidden holes: vertices -> orientation tests {counts}; ratios per doubling {ratios}")
+    assert max(ratios) <= 9
+
+
+def two_hole_face():
+    cx = complex_of(H.two_triangles())
+    return cx, next(f for f in cx.faces if len(f.loops) == 3)
+
+
+@pytest.mark.parametrize("answer", ["none", "one triangle short", "a flipped triangle"])
+def test_the_fallback_answers_a_face_the_ear_clipping_does_not(monkeypatch, answer):
+    """Forced (no document here reaches it): when the ear clipping returns nothing, or triangles that
+    fail face_triangles3d's own check, the dynamic programme answers the face, exactly, and the
+    fallback is counted."""
+    cx, face = two_hole_face()
+    monkeypatch.setitem(engine._FACE_WORK, "fallbacks", engine._FACE_WORK["fallbacks"])     # restored for no_fallback
+    real = engine._ear_triangulation
+
+    def broken(outer, holes):
+        triangles = real(outer, holes)
+        return {"none": None, "one triangle short": triangles[:-1],
+                "a flipped triangle": [triangles[0][::-1]] + triangles[1:]}[answer]
+    monkeypatch.setattr(engine, "_ear_triangulation", broken)
+    before = engine._FACE_WORK["fallbacks"]
+    assert face_problems(cx, face) == []
+    assert engine._FACE_WORK["fallbacks"] == before + 1
+
+
+def test_a_face_without_any_triangulation_is_refused_by_name(monkeypatch):
+    """Forced: when the ear clipping and the dynamic programme both fail, face_triangles3d refuses
+    with the component, the face and its size, at the component's path."""
+    cx, face = two_hole_face()
+    monkeypatch.setitem(engine._FACE_WORK, "fallbacks", engine._FACE_WORK["fallbacks"])
+
+    def no_triangulation(outer, holes):
+        raise GeometryError("internal: a pinched face of the complex has no triangulation")
+    monkeypatch.setattr(engine, "_ear_triangulation", lambda outer, holes: None)
+    monkeypatch.setattr(engine, "_triangulate", no_triangulation)
+    with pytest.raises(GeometryError) as err:
+        face_triangles3d(cx, face.index)
+    assert str(err.value) == (f"geometry.components.c: internal: no triangulation was found for face {face.index} "
+                              "(10 vertices, 2 holes)")
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+
+
+def test_the_ear_clipping_returns_none_when_a_hole_has_no_bridge():
+    """The other exit of the ear clipping: a hole that sees no vertex of the boundary (here a hole
+    outside its outer loop, which no face of a complex has) gives None, not triangles."""
+    assert engine._ear_triangulation([(0, 0), (4, 0), (4, 4), (0, 4)], [[(10, 10), (10, 11), (11, 10)]]) is None
