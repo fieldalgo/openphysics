@@ -38,6 +38,20 @@ if "--speed-up" not in sys.argv:
 import sipi.crosssection as crosssection  # noqa: E402
 from galerkin import capacitance_matrix  # noqa: E402
 from meshine import shapes  # noqa: E402
+
+if not hasattr(shapes, "corner_graded"):
+    # --speed-up with a meshine that predates the helper: take this checkout's corner_graded (pure NumPy;
+    # it uses the domain only for its extent), so the sizes are the same and only meshing differs.
+    import ast
+    import types
+    source = (HERE.parent/"packages/meshine/src/meshine/shapes.py").read_text()
+    tree = ast.parse(source)
+    keep = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name == "corner_graded")
+            or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "QHULL_SAFE_FRACTION" for t in n.targets))]
+    namespace = {"np": np, "Domain": object}
+    exec(compile(ast.Module(body=keep, type_ignores=[]), "shapes.py", "exec"), namespace)
+    shapes = types.SimpleNamespace(corner_graded=namespace["corner_graded"],
+                                   QHULL_SAFE_FRACTION=namespace["QHULL_SAFE_FRACTION"])
 from sipi.quasistatic import LineParameters  # noqa: E402
 
 from _reference_sections import SECTIONS, impedances  # noqa: E402
