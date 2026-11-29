@@ -148,6 +148,12 @@ export function lengthFieldHtml({id,key,label,optional=false,value,unit,note='',
   `<small class="m3-si" id="${id}-note">${escHtml(text)}</small>${invalid?`<button type="button" data-m3-restore="${escHtml(key)}">Restore last valid value</button>`:''}</label>`;
 }
 
+/** Q4: the Regions box on a key: Escape while it is open closes it and returns focus to its summary
+ * ('close-and-focus'); any other key, or a closed box, does nothing (null). */
+export const regionsKeyAction=(key,open)=>key==='Escape'&&open?'close-and-focus':null;
+/** Q4: the Regions box on a pointer press anywhere on the page: a press outside the open box closes it. */
+export const regionsPressAction=(open,inside)=>open&&!inside?'close':null;
+
 /** The fields of a node, in table order: [{key, label, kind, rule, optional}] (kind: length | name | material | fixed, shown read-only). */
 export function fieldsOf(doc,node){
  if(node==='mesh')return [{key:'mesh.element_size',label:'Element size',kind:'length',rule:{meshSize:true}}];
