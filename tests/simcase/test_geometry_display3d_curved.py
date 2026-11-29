@@ -111,8 +111,6 @@ def test_d2_d3_d4_faces_names_measures_and_vertices(seed, record_property):
         v = f.vertices
         if f.shape == "plane":
             bad4 += int(np.sum(v[:, f.axis] != float(f.coord)))
-            for lp in g.loops + [("circle", k, z) for k, z in g.holes]:
-                pass
         elif f.shape == "cylinder":
             c = next(e for e in A.cyls if e.i == g.feature)
             bad4 += int(np.sum(np.abs(np.hypot(v[:, 0] - c.cx, v[:, 1] - c.cy) - c.r) > tol))
