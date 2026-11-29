@@ -16,6 +16,16 @@ Pre-registered checks (fixed before implementation; never loosened; decision
   exact rational P1 slice of test_studio_heat3d_slice: same points, max |T - T_exact| <= 1e-12 K.
 - W14 (recorded only): the time and size of the surface map and of a cut, on the card at PR; at the
   largest mesh (the card at an estimate near the limit) with ``OPENPHYSICS_STUDIO_W14=1``.
+- Q11r-2 (PR): a run record's ``values.mesh.digest`` is equal for two runs exactly when their meshes'
+  node coordinates, tetrahedra and regions are equal (``np.array_equal``), on card pairs: the same document
+  twice, a selection added (another ``key``, the same mesh), ``t_ox`` 10 -> 5 um and element size 40 -> 30 um.
+- Q8r (PR): on card 1, card 2 and E1, every interface node (a node of tetrahedra of more than one region)
+  is a node of the run's surface map (``surface_nodes``): 0 missing. So Tmax at an interface node is on the
+  map, and the surface line's "Hottest point ... is inside <region>" is the only case left.
+- Q12r-note (PR): a 3D card's fixed Library note that states a power ("Preset: heat source 1e12 W/m³ in
+  Si (top) (4 W)") states the power of the unedited card's run: the run's ``total_source`` rounded to the
+  significant digits the note shows equals the note's number. The note describes the card, so it is not
+  checked against an edited model.
 - W8 (main pushes and manual dispatch; ``OPENPHYSICS_STUDIO_W8=1``): a run whose mesh step is
   estimated at >= 60 s, cancelled 3 s after it starts, on a real Studio server: its child process has
   exited 2 s after Cancel, the run is cancelled and nothing is kept.
@@ -494,3 +504,65 @@ def w8_cancel_a_run_in_its_mesh_step_on_a_real_server(tmp_path):
 # /proc). Elsewhere it is not collected, rather than skipped: the installed-package runs fail on any skip.
 if os.environ.get("OPENPHYSICS_STUDIO_W8") == "1":
     test_w8_cancel_a_run_in_its_mesh_step_on_a_real_server = w8_cancel_a_run_in_its_mesh_step_on_a_real_server
+
+
+def test_q11r2_the_mesh_digest_is_equal_exactly_when_the_meshes_are(client):
+    def arrays(run_id):
+        m = model3d_api.runs.get(run_id).result.mesh
+        return np.asarray(m.nodes), np.asarray(m.tets), np.asarray(m.regions), list(m.region_names)
+
+    def same(a, b):
+        return all(np.array_equal(x, y) for x, y in zip(a[:3], b[:3])) and a[3] == b[3]
+
+    base = card()
+    lid = copy.deepcopy(base)
+    lid["geometry"]["components"]["stack3d"].setdefault("selections", {})["lid"] = {"boundary": "domain.z1"}
+    thin = copy.deepcopy(base)
+    thin["geometry"]["parameters"]["t_ox"] = {"value": "5 um"}
+    finer = card("30 um")
+    first, _ = solved(client, base)
+    rows = []
+    for doc in (base, lid, thin, finer):
+        other, _ = solved(client, doc)
+        a, b = arrays(first), arrays(other)
+        d0, d1 = (client.get(f"/api/model3d/runs/{r}/values").json()["mesh"] for r in (first, other))
+        assert len(d0["digest"]) == 64 and len(d1["digest"]) == 64
+        rows.append((d0["key"] == d1["key"], same(a, b), d0["digest"] == d1["digest"]))
+    assert [r[1] for r in rows] == [True, True, False, False]
+    assert [r[0] for r in rows] == [True, False, False, False], "the selection changes the key, not the mesh"
+    assert all(equal_arrays == equal_digest for _, equal_arrays, equal_digest in rows)
+
+
+def test_q8r_every_interface_node_is_in_the_surface_map(client):
+    card2 = json.loads((STATIC / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+    counts = {}
+    for name, doc in (("card 1", card()), ("card 2", card2), ("E1", e1())):
+        run_id, _ = solved(client, doc)
+        run = model3d_api.runs.get(run_id)
+        mesh, kept = run.result.mesh, run.kept
+        tets, regions = np.asarray(mesh.tets), np.asarray(mesh.regions)
+        seen = {}
+        for col in range(4):
+            for node, region in zip(tets[:, col], regions):
+                seen.setdefault(int(node), set()).add(int(region))
+        interface = {n for n, r in seen.items() if len(r) > 1}
+        on_map = {int(n) for n in np.asarray(kept.surface["surface_nodes"])}
+        counts[name] = (len(interface), len(interface - on_map))
+    assert all(total > 0 for total, _ in counts.values()), counts
+    assert all(missing == 0 for _, missing in counts.values()), counts
+
+
+def test_q12r_a_card_note_s_power_is_the_unedited_card_s_total_source(client):
+    import re
+    from decimal import Decimal
+    source = (STATIC / "workspace-model3d.mjs").read_text(encoding="utf-8")
+    cards = re.findall(r"asset:'/model3d-assets/([^']+)'.*?note:'([^']*)'", source, re.S)
+    stated = [(asset, m.group(1)) for asset, note in cards for m in [re.search(r"\(([0-9.eE+-]+) W\)", note)] if m]
+    assert stated == [("model3d-layer-stack-3d.json", "4")], cards
+    for asset, number in stated:
+        doc = json.loads((STATIC / asset).read_text(encoding="utf-8"))
+        run_id, _ = solved(client, doc)
+        total = client.get(f"/api/model3d/runs/{run_id}/values").json()["total_source"]
+        digits = len(Decimal(number).as_tuple().digits)
+        assert total["unit"] == "W"
+        assert float(f"{total['value']:.{digits}g}") == float(number), (asset, number, total)

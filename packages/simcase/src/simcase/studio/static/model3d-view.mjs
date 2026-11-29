@@ -6,10 +6,13 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- regionColor,toFrame,viewCamera,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ clickAction,regionColor,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
+// P2: the axis triad in the view's bottom-left corner (SVG over the canvas, no pointer events, not in the tab order)
+const TRIAD={size:56,centre:28,length:18,colour:{x:'#d1242f',y:'#1a7f37',z:'#0969da'}};
+const SVG='http://www.w3.org/2000/svg';
 
 export class View3D{
  /** canvas: the drawing surface; onPick(faceId|null) is called on a pick or a keyboard select. */
@@ -26,7 +29,7 @@ export class View3D{
    polygonOffsetFactor:1,polygonOffsetUnits:1});
   this.edgeMaterial=new THREE.LineBasicMaterial({color:0x374151});
   this.outlineMaterial=new THREE.LineBasicMaterial({color:0xd1242f});
-  this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.cam=null;
+  this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.marked=new Set();this.cam=null;
   this.mesh=null;this.edges=null;this.outline=null;
   this._controls();
   new ResizeObserver(()=>this.render()).observe(canvas);
@@ -59,9 +62,10 @@ export class View3D{
   const c=new THREE.Color();
   for(const f of v.faces){
    const region=faceRegion(f,this.regionsByName,this.hidden);
-   c.set(f.id===this.selected?SELECTED:regionColor(v,region));
-   const normals=f.axis==null&&f.id!==this.selected?this.vertexNormals(f):null;     // a curved face
-   if(f.id!==this.selected&&!normals)c.multiplyScalar(SHADE[f.axis]);
+   const on=this.isLit(f.id);
+   c.set(on?SELECTED:regionColor(v,region));
+   const normals=f.axis==null&&!on?this.vertexNormals(f):null;     // a curved face
+   if(!on&&!normals)c.multiplyScalar(SHADE[f.axis]);
    for(let t=f.first_triangle;t<f.first_triangle+f.triangle_count;t++)
     for(let k=0;k<3;k++){
      const i=this.indices[3*t+k],s=normals?curvedShade(normals.get(i)):1;
@@ -122,6 +126,9 @@ export class View3D{
   this.rebuild();
  }
  select(face){this.selected=face;if(this.view)this.rebuild();}
+ /** Y6b-1: the faces an open node names, drawn like the picked face. */
+ mark(ids){const next=new Set(ids||[]);if(next.size===this.marked.size&&[...next].every(i=>this.marked.has(i)))return;this.marked=next;if(this.view)this.rebuild();}
+ isLit(id){return id===this.selected||this.marked.has(id);}
 
  size(){const r=this.canvas.getBoundingClientRect();return [Math.max(1,r.width),Math.max(1,r.height)];}
 
@@ -137,6 +144,37 @@ export class View3D{
   cam.position.set(...f.position);cam.up.set(...this.cam.up);cam.lookAt(...this.cam.target);
   cam.updateProjectionMatrix();
   this.renderer.render(this.scene,cam);
+  this.drawTriad(f);
+ }
+
+ /** P2: draw the x/y/z triad for the camera frame f, over the canvas's bottom-left corner in its container (P11). */
+ drawTriad(f){
+  const parent=this.canvas.parentElement;if(!parent||!globalThis.document)return;
+  if(!this.triad){
+   const svg=document.createElementNS(SVG,'svg');svg.setAttribute('class','m3-triad');svg.setAttribute('aria-hidden','true');
+   svg.setAttribute('focusable','false');svg.setAttribute('viewBox',`0 0 ${TRIAD.size} ${TRIAD.size}`);
+   svg.setAttribute('width',TRIAD.size);svg.setAttribute('height',TRIAD.size);
+   this.triadParts={};
+   for(const a of ['x','y','z']){
+    const line=document.createElementNS(SVG,'line'),label=document.createElementNS(SVG,'text');
+    line.setAttribute('data-axis',a);line.setAttribute('stroke',TRIAD.colour[a]);line.setAttribute('stroke-width','2');line.setAttribute('stroke-linecap','round');
+    label.setAttribute('fill',TRIAD.colour[a]);label.setAttribute('font-size','11');label.setAttribute('text-anchor','middle');label.setAttribute('dominant-baseline','central');label.textContent=a;
+    svg.append(line,label);this.triadParts[a]={line,label};
+   }
+   this.triad=svg;
+  }
+  if(this.triad.parentElement!==parent){
+   if(getComputedStyle(parent).position==='static')parent.style.position='relative';
+   parent.append(this.triad);
+  }
+  // P11: at the canvas's bottom-left corner, wherever the canvas sits in its container
+  const at=triadPlacement(this.canvas.getBoundingClientRect(),parent.getBoundingClientRect(),{size:TRIAD.size,inset:8,
+   borderLeft:parent.clientLeft,borderTop:parent.clientTop,scrollLeft:parent.scrollLeft,scrollTop:parent.scrollTop});
+  this.triad.style.left=`${at.left}px`;this.triad.style.top=`${at.top}px`;this.triad.style.bottom='auto';
+  const c=TRIAD.centre,L=TRIAD.length;
+  for(const {axis,dx,dy} of triadAxes(f)){const {line,label}=this.triadParts[axis];
+   line.setAttribute('x1',c);line.setAttribute('y1',c);line.setAttribute('x2',c+L*dx);line.setAttribute('y2',c+L*dy);
+   label.setAttribute('x',c+(L+7)*dx);label.setAttribute('y',c+(L+7)*dy);}
  }
 
  /** The face at a canvas point (CSS pixels), or null. */
@@ -155,7 +193,15 @@ export class View3D{
 
  _controls(){
   const c=this.canvas;let drag=null;
-  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2};c.setPointerCapture(e.pointerId);});
+  // P3: a press on the view (a click or a drag) or its focus (Tab) engages it, so the wheel then zooms it; a press
+  // elsewhere, or focus moving to another element, ends that. Engaged is kept apart from focus, since a pick that
+  // re-renders the page moves the canvas and so drops its focus.
+  this.engaged=false;
+  c.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:false,pan:e.shiftKey||e.button===2,engagedBefore:this.engaged||document.activeElement===c};c.setPointerCapture(e.pointerId);
+   this.engaged=true;if(c.tabIndex>=0&&document.activeElement!==c)c.focus({preventScroll:true});});
+  c.addEventListener('focus',()=>{this.engaged=true;});
+  c.addEventListener('blur',e=>{if(e.relatedTarget)this.engaged=false;});
+  document.addEventListener('pointerdown',e=>{if(e.target!==c)this.engaged=false;},true);
   c.addEventListener('pointermove',e=>{
    if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
    if(Math.abs(dx)+Math.abs(dy)<3&&!drag.moved)return;
@@ -164,11 +210,15 @@ export class View3D{
    if(drag.pan)this.pan(-2*dx/w,2*dy/h);else this.orbit(-dx*0.01,-dy*0.01);
   });
   c.addEventListener('pointerup',e=>{
-   if(drag&&!drag.moved){const r=c.getBoundingClientRect();const face=this.pickAt(e.clientX-r.left,e.clientY-r.top);this.select(face);this.onPick(face);}
+   // P13: the click that engages the view picks only a face it hits; on empty space it leaves the pick
+   if(drag&&!drag.moved){const r=c.getBoundingClientRect();const face=this.pickAt(e.clientX-r.left,e.clientY-r.top);
+    if(clickAction({engagedBefore:drag.engagedBefore,hit:face!==null})==='pick'){this.select(face);this.onPick(face);}}
    drag=null;
   });
   c.addEventListener('contextmenu',e=>e.preventDefault());
-  c.addEventListener('wheel',e=>{e.preventDefault();this.zoom(e.deltaY<0?1.15:1/1.15);},{passive:false});
+  // P3: the wheel zooms only an engaged view (focused), or with Ctrl or Cmd; otherwise it is left to scroll the page
+  c.addEventListener('wheel',e=>{if(!wheelZooms({focused:this.engaged||document.activeElement===c,ctrlKey:e.ctrlKey,metaKey:e.metaKey}))return;
+   e.preventDefault();this.zoom(e.deltaY<0?1.15:1/1.15);},{passive:false});
   c.addEventListener('keydown',e=>{
    const keys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
    let done=true;

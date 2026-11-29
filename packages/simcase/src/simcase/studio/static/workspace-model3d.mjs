@@ -130,6 +130,30 @@ export function fieldNote(doc,key){
  return p.problem?'':siText(p.si);
 }
 
+const escHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+/** Q2: whether the component's unit shows beside a length box: an empty box or a bare number, the values the
+ * component's unit applies to ("40 um", "0.02 mm", a parameter and an expression carry their own; their note
+ * says the value). */
+export const unitBeside=value=>{const t=String(value??'').trim();return t===''||/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t);};
+/**
+ * Q2: a length field's markup. The input is named by its label's span alone (getByLabel('cx') finds it) and
+ * described (aria-describedby) by the unit beside the box, when unitBeside shows it, and by the note under it:
+ * the SI value ("= 4e-05 m") or a draft's problem. {id, key, label, optional, value, unit (shown), note, problem, invalid}
+ */
+export function lengthFieldHtml({id,key,label,optional=false,value,unit,note='',problem='',invalid=false}){
+ const unitShown=unitBeside(value),text=invalid?problem:note,described=[unitShown?`${id}-unit`:'',text?`${id}-note`:''].filter(Boolean).join(' ');
+ const input=`<input id="${id}" aria-labelledby="${id}-label"${described?` aria-describedby="${described}"`:''} data-m3-field="${escHtml(key)}" value="${escHtml(value)}" spellcheck="false"${invalid?' aria-invalid="true" class="invalid"':''}>`;
+ const box=unitShown?`<span class="m3-input-unit">${input}<small class="m3-unit" id="${id}-unit">${escHtml(unit)}</small></span>`:input;
+ return `<label class="m3-field" for="${id}"><span><span id="${id}-label">${escHtml(label)}</span>${optional?' (optional)':''}</span>${box}`+
+  `<small class="m3-si" id="${id}-note">${escHtml(text)}</small>${invalid?`<button type="button" data-m3-restore="${escHtml(key)}">Restore last valid value</button>`:''}</label>`;
+}
+
+/** Q4: the Regions box on a key: Escape while it is open closes it and returns focus to its summary
+ * ('close-and-focus'); any other key, or a closed box, does nothing (null). */
+export const regionsKeyAction=(key,open)=>key==='Escape'&&open?'close-and-focus':null;
+/** Q4: the Regions box on a pointer press anywhere on the page: a press outside the open box closes it. */
+export const regionsPressAction=(open,inside)=>open&&!inside?'close':null;
+
 /** The fields of a node, in table order: [{key, label, kind, rule, optional}] (kind: length | name | material | fixed, shown read-only). */
 export function fieldsOf(doc,node){
  if(node==='mesh')return [{key:'mesh.element_size',label:'Element size',kind:'length',rule:{meshSize:true}}];
@@ -139,12 +163,12 @@ export function fieldsOf(doc,node){
  const base=`features[${i}]`;
  if(f.type==='box')return [{key:`${base}.name`,label:'name',kind:'name'},
   ...['xmin','xmax','ymin','ymax','zmin','zmax'].map(k=>({key:`${base}.${k}`,label:k,kind:'length'})),
-  {key:`${base}.material`,label:'material',kind:'material'},{key:`${base}.element_size`,label:'Element size',kind:'length',optional:true}];
+  {key:`${base}.material`,label:'material',kind:'material'},{key:`${base}.element_size`,label:'Element size',kind:'length',optional:true,rule:{meshSize:true}}];
  if(f.type==='layers')return [{key:`${base}.name`,label:'name',kind:'name'},{key:`${base}.z0`,label:'z0',kind:'length'},
   ...f.layers.flatMap((lay,j)=>[{key:`${base}.layers[${j}].name`,label:`layer ${j+1} name`,kind:'name'},
    {key:`${base}.layers[${j}].thickness`,label:`layer ${j+1} thickness`,kind:'length',rule:{positive:true}},
    {key:`${base}.layers[${j}].material`,label:`layer ${j+1} material`,kind:'material'}]),
-  {key:`${base}.element_size`,label:'Element size',kind:'length',optional:true}];
+  {key:`${base}.element_size`,label:'Element size',kind:'length',optional:true,rule:{meshSize:true}}];
  // a cylinder or sphere in a builder shape takes one size only (mesh.element_size): no element_size here
  if(f.type==='cylinder'||f.type==='sphere')return [{key:`${base}.name`,label:'name',kind:'name'},
   ...(f.type==='cylinder'?[{key:`${base}.axis`,label:'axis',kind:'fixed',value:'z (fixed)'}]:[]),
@@ -262,14 +286,15 @@ function featureSummary(comp,f,checked=null){
   const z0=v('zmin'),z1=v('zmax');return z0===null||z1===null?`r ${r} ${u}`:`r ${r} ${u} · z ${z0}–${z1} ${u}`;}
  return '';
 }
-const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
+/** Q6: "1 feature", "2 features": a count with its noun in the singular for one. */
+export const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
 /**
  * The tree rows (design 5.2, for this step): Component 1 · 3D · <unit>, with Parameters, Geometry 1
  * (Domain, the numbered features and Form result) and Materials. check: the last /api/model3d/check
  * answer for this document (or null); refused: the last refusal ({feature_index}) or null.
  * Each row: {key, label, level, note, problem}.
  */
-export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
+export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checking=false}={}){
  const comp=component(doc),rows=[],u=shownUnit(comp.length_unit),d=comp.domain||{};
  const params=Object.entries(doc.geometry.parameters||{});
  rows.push({key:'component',label:`Component 1 · 3D · ${u}`,level:1,note:'',problem:false});
@@ -291,10 +316,13 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
  const faces=check?.display?.faces?.length;
  rows.push({key:'form',label:'Form result',level:3,note:refused?'refused':check?`${plural(check.regions.length,'region')}${faces===undefined?'':' · '+plural(faces,'face')}`:'',
   problem:!!refused&&refused.feature_index===null&&!/^geometry\.parameters\b/.test(refused.path||'')});
+ // Y6b-1: each named selection is a node under Form result, with the faces it resolves to in the check's display
+ for(const name of Object.keys(comp.selections||{}))
+  rows.push({key:`selection:${name}`,label:name,level:4,note:check?.display&&!checking?plural(resolvedFaces(check.display,doc,check,name).length,'face'):'',problem:false});
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
- rows.push(...heatRows(doc,check,refused));
+ rows.push(...heatRows(doc,check,refused,checking));
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  rows.push({key:'study',label:'Study 1 · Steady',level:2,note:'',problem:false});
@@ -457,6 +485,45 @@ const thousands=n=>Number(n).toLocaleString('en-US');
 export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
 /** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
 const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
+/** Q11: a document's mesh settings as one text: Mesh 1's block and each feature's own element size, as written
+ * (a feature without one writes null). Equal texts: the estimate can change only through the geometry. */
+export function meshSettings(doc){
+ const comp=doc?.geometry?.components?.[Object.keys(doc?.geometry?.components||{})[0]];
+ return JSON.stringify([doc?.mesh??null,(comp?.features||[]).map(f=>f.element_size??null)]);
+}
+/** Q11: the change of Mesh 1's estimate at the same mesh settings ({from, to}), or null: prev and now are
+ * {settings, tetrahedra}, settings meshSettings(doc). Nothing is said when the settings differ (an element size
+ * changed, Mesh 1's or a feature's) or when both estimates read the same to two figures. The estimate gives no
+ * breakdown by term, so the words say only that the geometry changed it (estimateChangeText), not which part. */
+export function estimateChange(prev,now){
+ if(!prev||!now||prev.settings!==now.settings||twoFigures(prev.tetrahedra)===twoFigures(now.tetrahedra))return null;
+ return {from:prev.tetrahedra,to:now.tetrahedra};
+}
+export const estimateChangeText=c=>c?` · changed from ${twoFigures(c.from)} at the same element size because the geometry changed`:'';
+/**
+ * Q11r-2: whether two runs' values (their records' values) are on one mesh: 'same', 'different' or 'unknown'.
+ * The mesh digest (values.mesh.digest, the server's SHA-256 of the nodes, tetrahedra and regions) decides when
+ * both runs have one. A run kept by an older Studio has none: then other node or tetrahedron counts are
+ * 'different', an equal key (geometry and mesh text) is 'same', and anything else is 'unknown'. A different
+ * mesh is said; the surface ΔT is drawn only on the same one.
+ */
+export function meshRelation(va,vb){
+ const a=va?.mesh,b=vb?.mesh;if(!a||!b)return 'unknown';
+ if(typeof a.digest==='string'&&typeof b.digest==='string')return a.digest===b.digest?'same':'different';
+ if(a.nodes!==b.nodes||a.tetrahedra!==b.tetrahedra)return 'different';
+ return a.key===b.key?'same':'unknown';
+}
+/** Q11: on Run N's page, the other kept runs whose mesh is different from this one's (meshRelation), with the
+ * counts: "Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571)."; '' when none is. */
+export function otherMeshText(records,i){
+ const m=records[i]?.values?.mesh;if(!m)return '';
+ const n=x=>Number(x).toLocaleString('en-US');
+ const others=records.map((r,j)=>({j,mesh:r.values?.mesh,values:r.values})).filter(o=>o.j!==i&&o.mesh&&meshRelation(records[i].values,o.values)==='different');
+ return others.map(o=>`Run ${o.j+1} has a different mesh: ${n(o.mesh.tetrahedra)} tetrahedra (this run ${n(m.tetrahedra)}).`).join(' ');
+}
+/** Q11: above Compare's table when the two runs' meshes are different (meshRelation): the heat-rate rows compare runs on different meshes. */
+export const rateMeshText=(a,b)=>{const n=x=>Number(x).toLocaleString('en-US');
+ return `Different meshes (A: ${n(a.values.mesh.tetrahedra)} tetrahedra, B: ${n(b.values.mesh.tetrahedra)}): the heat-rate rows compare runs on different meshes.`;};
 /** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
 export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
 /** Y2: the header's meshing step: "Meshing (expected up to about 45 s)". */
@@ -469,17 +536,20 @@ export function meshRefusalText(off,unit){
  let advice=typeof off.suggested_size==='number'?`Use an element size of at least ${size(off.suggested_size)}.`:'Increase the element size.';
  // V3: with the estimates of both sizes, the smallest the limit takes and one that meshes in about a minute
  if(typeof off.suggested_size==='number'&&typeof off.suggested_tetrahedra==='number'){
-  // X4: the second size is the server's "under a minute" one (estimated at most 45 s)
-  advice=`Element size ${size(off.suggested_size)}: about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${meshTimeText(off.suggested_seconds)}).`;
-  if(typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size)
-   advice+=` ${size(off.suggested_minute)}: under a minute (estimated ${meshTimeText(off.minute_seconds)}).`;
+  // X4: the server's "under a minute" size (estimated at most 45 s); Q9: it comes first, and the smallest size the
+  // limit takes is labelled for what it is, "Finest allowed"
+  const finest=`about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${meshTimeText(off.suggested_seconds)}).`;
+  advice=typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size
+   ?`Element size ${size(off.suggested_minute)}: under a minute (estimated ${meshTimeText(off.minute_seconds)}). Finest allowed: ${size(off.suggested_size)}, ${finest}`
+   :`Element size ${size(off.suggested_size)}: ${finest}`;
  }
  return `Component 1 needs about ${thousands(off.tetrahedra)} tetrahedra; the limit is ${thousands(off.limit)}. ${advice}`;
 }
-/** X4: a "Use N µm" button per size the estimate refusal names (the smallest first); [] for any other refusal. */
+/** X4: a "Use N µm" button per size the estimate refusal names (Q9: the under-a-minute size first, as the text names
+ * them); [] for any other refusal. */
 export function meshSizeOffers(off,unit){
  if(!plainEstimate(off))return [];
- const u=shownUnit(unit),sizes=[off.suggested_size,off.suggested_minute].filter(h=>typeof h==='number');
+ const u=shownUnit(unit),sizes=[off.suggested_minute,off.suggested_size].filter(h=>typeof h==='number');
  return [...new Set(sizes)].map(h=>({size:h,label:`Use ${Number(Number(h).toPrecision(3))} ${u}`}));
 }
 export function meshReason({drafts=0,refused=null,check=null,running=false}={},words){
@@ -498,16 +568,23 @@ export function blockReason({refused=null,drafts=0}={}){
 // ---- heat transfer (slice D): the thermal.steady3d block of the document ------------------------
 export const HEAT='thermal.steady3d';
 /** The document's thermal.steady3d block, or null. */
-export const heatOf=doc=>doc?.physics?.heat?.type===HEAT?doc.physics.heat:null;
-const shownQuantity=v=>String(v).replace(/W\/m\^3/g,'W/m³');
-function heatRows(doc,check,refused){
+// Q12: the document's one physics entry, whatever its key, as Run reads it (run_kinds.kind_of): the heat block
+// when it is of type thermal.steady3d, else null; heatKey is that entry's key, or 'heat' for a new one
+const onlyPhysics=doc=>{const p=doc?.physics,keys=p&&typeof p==='object'?Object.keys(p).filter(k=>p[k]&&typeof p[k]==='object'):[];return keys.length===1?keys[0]:null;};
+export const heatOf=doc=>{const k=onlyPhysics(doc);return k!==null&&doc.physics[k].type===HEAT?doc.physics[k]:null;};
+const heatKey=doc=>heatOf(doc)?onlyPhysics(doc):'heat';
+const shownQuantity=v=>String(v).replace(/\^3/g,'³');
+function heatRows(doc,check,refused,checking=false){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
  const h=heatOf(doc),off=!!h&&!refused&&!meshRefusal(check)&&check?.run&&check.run.ok===false;
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
- Object.entries(h.prescribed_temperature||{}).forEach(([name,v],i)=>
-  rows.push({key:`heat:fixed:${name}`,label:`Fixed temperature ${i+1}`,level:3,note:`${name} · ${shownQuantity(v)}`,problem:false}));
+ // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
+ // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
+ for(const f of fixedFeatures(doc,routeOf(doc,check),check?.display||null,check))
+  rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
+   note:f.names.length===1?`${f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
  const src=h.heat_source_density;
  if(src!==undefined){
   const list=typeof src==='object'&&src!==null?Object.entries(src):[['every region',src]];
@@ -535,9 +612,10 @@ function withHeat(doc){
  if(!heatOf(out))out.physics.heat={type:HEAT};
  return out;
 }
+const heatIn=out=>out.physics[heatKey(out)];
 /** Set (or add) the fixed temperature on a boundary name: "300" or "300 K", 1 to 2000 K. */
 export function setFixedTemperature(doc,name,raw){
- const value=quantity(raw,T_FIELD),out=withHeat(doc),h=out.physics.heat;
+ const value=quantity(raw,T_FIELD),out=withHeat(doc),h=heatIn(out);
  h.prescribed_temperature={...(h.prescribed_temperature||{}),[name]:value};return out;
 }
 // X1: two-significant-digit grid values strictly beyond a bound, three of them, moving away from it
@@ -590,6 +668,22 @@ export function crossingAdvice(refused,doc,evaluated=null){
  const a={side,parts,tries,gaps,size:h!==null&&h>0?t(h):null,unit:u,text:''};a.text=adviceText(a,{});return a;
 }
 /**
+ * Q10: the first line of a geometry or mesh refusal's Details, in the words the page shows: the feature by its
+ * kind and name, the side as the main message names it, the component as the tree does ("Component 1", never
+ * its key). The engine's code, path and sentence (with its formula) follow under "For support".
+ */
+export function refusalLead(refusal,doc,evaluated=null){
+ if(!refusal)return '';
+ const a=crossingAdvice(refusal,doc,evaluated);
+ if(a)return a.side.replace(/^Cylinder (.+?) (crosses|touches) /,(m,n,v)=>`Cylinder ${n} in Component 1 ${v} `);
+ if(plainEstimate(refusal))return `Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, ${thousands(refusal.limit)}.`;
+ if(/has nothing to mesh/.test(refusal.refused||''))return 'Component 1 has nothing to mesh: every region is void (no material).';
+ const i=refusal.feature_index??/features\[(\d+)\]/.exec(refusal.path||'')?.[1],f=i===undefined||i===null?null:component(doc)?.features?.[+i];
+ const words=String(refusal.refused||'').replace(/component '[^']*'/g,'Component 1');
+ return `${f?`${TYPE_LABEL[f.type]||f.type} ${f.name} in Component 1`:'Component 1'}: ${words}`;
+}
+export const FOR_SUPPORT='For support';
+/**
  * X1/Y3: the advice with the values the server confirmed: "Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m leaves
  * one element size (0.1 m) to the side; cx = 0.69 m forms." (gap: the confirmed Y3 values, by field).
  */
@@ -619,7 +713,7 @@ export function removeFixedTemperature(doc,name){
 }
 /** Set (or add) a heat source on a meshed region: W/m^3, -1e15 to 1e15. */
 export function setHeatSource(doc,region,raw){
- const value=quantity(raw,Q_FIELD),out=withHeat(doc),h=out.physics.heat;
+ const value=quantity(raw,Q_FIELD),out=withHeat(doc),h=heatIn(out);
  const src=typeof h.heat_source_density==='object'&&h.heat_source_density!==null?h.heat_source_density:{};
  h.heat_source_density={...src,[region]:value};return out;
 }
@@ -664,7 +758,25 @@ export const noNeedText=i=>`No need to run: Run ${i+1} already has these results
  * What Run's reason says when the document equals kept run i: "Run N is up to date with these inputs."
  * when it is the run just finished here (fresh: its index, cleared by any edit), else noNeedText.
  */
+/** Z1 across tabs: the server keeps the newest 10 done runs, so a run another tab pushed out answers 404 in these words. */
+export const RUN_GONE='no such 3D heat run';
+export const runGoneText=n=>`Run ${n} is no longer on the server (the server keeps the newest 10 runs); recompute it to cut, probe or export.`;
+/** The record ids after an answer for record i's run id: a 404 for that id marks the record not live (its
+ * actions would 404; it offers Recompute). {live, gone}: live a new array when gone, else the same one. */
+export function afterRunAnswer(live,i,id,error){
+ if(!id||live[i]!==id||error?.message!==RUN_GONE)return {live,gone:false};
+ const next=live.slice();next[i]=null;return {live:next,gone:true};
+}
 export const keptRunText=(i,fresh)=>i===fresh?`Run ${i+1} is up to date with these inputs.`:noNeedText(i);
+/** Q1: the dock heading of the 3D model, as the multiphysics model words it: the default before any run;
+ * "Run N · solved from the current model" when kept run N holds the document; else the latest run,
+ * "Run N · the model changed since; press Run to update". */
+export const NOTHING_COMPUTED='Nothing is computed until you press Run';
+export function model3dSequenceHeading(doc,records){
+ if(!records?.length||!doc)return NOTHING_COMPUTED;
+ const i=keptRunFor(doc,records);
+ return i>=0?`Run ${i+1} · solved from the current model`:`Run ${records.length} · the model changed since; press Run to update`;
+}
 
 /**
  * Y4: one colour map for the surface and the cut, each over its own range (Compare's ΔT keeps deltaColor): blue at the
@@ -691,6 +803,21 @@ const sci=v=>Math.abs(v)<1e-3&&v!==0?Number(v).toPrecision(3):String(sig(v));
 /** The values table of a run: [label, text] rows. */
 /** X7: the regions a document's heat source is set in (its heat_source_density keys), in order; [] without one. */
 export const heatSourceRegions=doc=>Object.keys(doc?.physics?.heat?.heat_source_density||{});
+/**
+ * Q12: the Study step's one line of the active conditions and sources: "Conditions: z0 at 300 K; heat source
+ * 1e12 W/m³ in Si (top); every other outer face insulated." Each source is its density and its key as the
+ * document writes them. The line states no power: which regions a key takes and their meshed volume are the
+ * server's, and the power is the run's Total heat source (total_source), computed on the mesh. check is unused
+ * and kept for the caller.
+ */
+export function studyConditionsText(doc,check){
+ const h=heatOf(doc);if(!h)return 'Conditions: none yet; add a fixed temperature under Heat transfer (3D).';
+ const parts=Object.entries(h.prescribed_temperature||{}).map(([name,v])=>`${name} at ${shownQuantity(v)}`);
+ const src=h.heat_source_density,list=src===undefined?[]:typeof src==='object'&&src!==null?Object.entries(src):[[null,src]];
+ for(const [region,v] of list)parts.push(`heat source ${shownQuantity(v)} in ${region===null?'every region':region}`);
+ parts.push('every other outer face insulated');
+ return `Conditions: ${parts.join('; ')}.`;
+}
 export function valuesRows(values,unit,{expected=null,sources=[]}={}){
  const per=UNITS[unit]||1,u=shownUnit(unit);
  // a node on an interface (the live run's values name the regions around it): "at the A / B interface"
@@ -718,7 +845,7 @@ export function durationText(seconds){
 export function meshDoneText(view,status){
  const s=view.stats,n=x=>Number(x).toLocaleString('en-US');
  const how=status?.reused?' (the kept mesh of this geometry and mesh block)':` in ${durationText(status?.elapsed_s)}`;
- return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(s.tetrahedra)} tetrahedra, ${s.regions} regions.`;
+ return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(s.tetrahedra)} tetrahedra, ${plural(s.regions,'region')}.`;
 }
 /** V7: the label over the Mesh 1 page's stats when they are no longer the document's mesh, or null. */
 export const keptMeshLabel=(view,check)=>!view||!check?.mesh?null:check.mesh.ok&&check.mesh.key===view.key?null:'Kept mesh (before the last change)';
@@ -733,11 +860,20 @@ export const HEAT_RATE_SIGN='Heat rate: positive into the model, negative out of
 export const colourBarTitle='Surface temperature';
 /** U7: the view toolbar's Regions control: each region that is drawn (not void), shown unless hidden. */
 export const regionToggles=(view,hidden)=>(view?.regions||[]).filter(r=>!r.void).map(r=>({name:r.name,shown:!hidden.has(r.name)}));
-/** V9: each of a face's names with its reach: [name, "only this face" | "also face 3, face 7"] (from the check's display). */
+/** V9: each of a face's names with its reach: [name, "only this face" | "also selects face 3, face 7"] (from the check's display). */
 export function nameScopes(view,face){
  return face.names.map(n=>{const others=(view?.faces||[]).filter(f=>f.id!==face.id&&f.names.includes(n)).map(f=>`face ${f.id}`);
-  return [n,others.length?`also ${others.join(', ')}`:'only this face'];});
+  return [n,others.length?`also selects ${others.join(', ')}`:'only this face'];});
 }
+/** Q3: the Names panel's lists: {own: the names that select only this face (shown first, in bold),
+ * shared: [name, "also selects face 3"] for the names other faces share}. */
+export function namesPanel(view,face){
+ const scopes=nameScopes(view,face);
+ return {own:scopes.filter(([,s])=>s==='only this face').map(([n])=>n),shared:scopes.filter(([,s])=>s!=='only this face')};
+}
+export const OWN_NAMES_HEAD='Selects only this face:';
+export const SHARED_NAMES_HEAD='Shared with other faces:';
+export const NO_OWN_NAME='No name selects only this face.';
 /** V9: for an interior face, how to see it: hide the region on its + side (above it for a z face) with Regions. */
 export function interiorHint(face){
  if(face.exterior||!face.plus?.length)return null;
@@ -745,20 +881,64 @@ export function interiorHint(face){
  return `Interior face: hide ${face.plus.join(', ')}, ${where}, with Regions in the view toolbar to see it.`;
 }
 /** U7: the line under a face's names: each one picks this face (some also pick others). */
-export const NAMES_ANY='Any of these names selects this face.';
 const sig6=x=>Number(Number(x).toPrecision(6));
 /** U5: the cut's own legend, for its own colour range: "Cut z = 505 µm: 300–336.051 K". */
 /** X6: the line under the surface bar: the colours' span (the surface's) and the whole model's Tmax (the record's values). */
 // Y5: the whole model's Tmax is named only when it differs from the surface maximum as shown (6 significant digits)
-export const surfaceSpanText=(surface,values)=>{const hi=sig6(surface.temperature_max.value),t=sig6(values.temperature_max.value);
- return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K`+(t===hi?'.':`; the whole model reaches ${t} K (Tmax).`);};
+// Q8: when the two differ, the region the hottest point is inside, so the colours' top end is explained. Only a
+// node inside one region can differ: the surface map holds every interface node (Q8r), so a Tmax at an interface
+// is on the map and equals the surface maximum
+export const surfaceSpanText=(surface,values)=>{const hi=sig6(surface.temperature_max.value),t=values.temperature_max,top=sig6(t.value);
+ return `Colours span the surface, ${sig6(surface.temperature_min.value)}–${hi} K.`+(top===hi?'':` Hottest point ${top} K is inside ${t.region}, not on the outer surface.`);};
 /** Y5: the surface bar's right end is marked as the surface's maximum. */
 export const SURFACE_END='(surface)';
 /**
  * Y4: the line under the cut legend: a cut's own range is often a few kelvin, so its colours stretch the
  * P1 field's mesh-scale variation (it halves or better when the element size halves); the line says so.
  */
-export const cutSpanText=(cut,axis,at,unit)=>`Cut ${axis} = ${at} ${shownUnit(unit)} spans ${sig6(cut.temperature_max.value-cut.temperature_min.value)} K; the colours stretch that range, so mesh-scale steps show.`;
+/**
+ * P1: the middle of each layer of every layers feature, for the Section box: [{feature, layer, z0, z1, middle,
+ * label, value}] bottom first, from the check's evaluated z ranges (pm-exact on the server, in the component's
+ * unit). middle is (z0 + z1) / 2; value is String(middle), the shortest decimal that reads back to that double.
+ * [] until the check has answered, or without a layers feature.
+ */
+export function layerMiddles(doc,check){
+ const comp=component(doc),d=check?.domain;if(!comp||!Array.isArray(check?.features)||!Number.isFinite(d?.zmin)||!Number.isFinite(d?.zmax))return [];
+ const u=shownUnit(comp.length_unit),out=[];
+ comp.features.forEach((f,i)=>{
+  const ranges=check.features[i]?.layers;
+  if(f.type!=='layers'||!Array.isArray(ranges)||ranges.length!==f.layers.length)return;
+  // P10: the part of each layer the model holds, its range clipped to the check's domain; none, not offered
+  f.layers.forEach((l,j)=>{const z0=Math.max(ranges[j][0],d.zmin),z1=Math.min(ranges[j][1],d.zmax);if(!(z1>z0))return;
+   const middle=(z0+z1)/2;
+   out.push({feature:f.name,layer:l.name,z0,z1,middle,value:String(middle),label:`${l.name} (${f.name}) · ${num(z0)}–${num(z1)} ${u}`});});
+ });
+ return out;
+}
+/** P10: the select of the layers' middles beside the Section box. state: 'checking' (no answer yet), 'refused'
+ * (the geometry is refused) or 'checked'; without rows its one disabled option says which. */
+export function layerSelectHtml(rows,state){
+ const first=rows.length?'Middle of a layer…':state==='refused'?'No layers to offer: the geometry is refused (see Messages)':state==='checked'?'No layer lies inside the domain':'Checking…';
+ return `<select id="m3-section-layer" aria-label="middle of a layer"${rows.length?'':' disabled'}><option value="">${escHtml(first)}</option>`+
+  rows.map(r=>`<option value="${escHtml(r.value)}">${escHtml(r.label)}</option>`).join('')+`</select>`;
+}
+/** P10: the section after the server's /section answer (an outline, {ok:false, refused} or a thrown error): a
+ * refused section is not applied, so the drawn one stays (the box shows it) and Messages carries the words. */
+export function sectionAnswer(before,asked,answer){
+ if(answer instanceof Error)return {section:before,notice:answer.message};
+ if(!answer||answer.ok===false)return {section:before,notice:answer?.refused??'The section could not be drawn.'};
+ return {section:{...asked,outline:answer},notice:null};
+}
+export const hasLayers=doc=>!!component(doc)?.features?.some(f=>f.type==='layers');
+/** Q5: the accessible names of the two Cut (CSV) links: the run page's names the run and the cut, the
+ * view toolbar's the section it shows. */
+export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
+export const SECTION_CUT_NAME='Cut (CSV) of the section shown';
+// Q7: in plain words; why mesh-scale steps show goes under the line's Details (CUT_STEPS_HELP)
+export const cutSpanText=(cut,axis,at,unit)=>{const lo=cut.temperature_min.value,hi=cut.temperature_max.value;
+ return `Colours use this cut's range, ${sig6(lo)}–${sig6(hi)} K (${String(Number((hi-lo).toPrecision(3)))} K).`;};
+export const CUT_STEPS_SUMMARY='Why steps show';
+export const CUT_STEPS_HELP='The colours stretch the cut\'s own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.';
 export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
  * (the unit as the document writes it, in ASCII). The CSV's columns stay in metres (F7). */
@@ -813,8 +993,174 @@ export function runProgress(s){
  * The boundary name "Use for → Fixed temperature" writes for a picked face: of the names that select
  * it alone, the one of the latest feature (later features win where they meet), else the first.
  */
+/** Y6b-1: the boundary name an open tree node stands for (a fixed temperature or a selection), or null. */
+export function nodeBoundary(key){const m=/^(?:heat:fixed|selection):(.+)$/.exec(key||'');return m?m[1]:null;}
+/**
+ * Y6b-1: the faces (ids, ascending) a boundary name resolves to in the check's display: a selection of the
+ * document by its boundary (a name, or {"any": [...]}), else the faces whose names or tag include the name.
+ */
+export function boundaryFaces(view,doc,name,depth=0){
+ const comp=Object.values(doc?.geometry?.components||{})[0]||{},out=new Set();
+ const add=sel=>{
+  if(typeof sel==='string'){
+   if(depth<4&&comp.selections?.[sel]&&sel!==name)for(const id of boundaryFaces(view,doc,sel,depth+1))out.add(id);
+   else for(const f of view?.faces||[])if(f.tag===sel||(f.names||f.alone||[]).includes(sel))out.add(f.id);
+  }else if(Array.isArray(sel?.any))sel.any.forEach(add);
+ };
+ const own=comp.selections?.[name];
+ add(own&&depth<4?own.boundary:name);
+ return [...out].sort((a,b)=>a-b);
+}
+/**
+ * Y6b-4: the faces a name resolves to: the server's (check.selections[].entries) for a named boundary
+ * selection the check answered; otherwise the client's own resolution from the display faces
+ * (boundaryFaces): a check not answered yet, a plain boundary key, or the builder and extrude routes,
+ * whose check answers no selections.
+ */
+export function resolvedFaces(view,doc,check,name){
+ const s=(check?.selections||[]).find(x=>x.name===name&&x.kind==='boundary');
+ return s&&Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):boundaryFaces(view,doc,name);
+}
+/** Y6b-2: a domain-side tag (x0 … z1). */
+const SIDE_TAG=/^[xyz][01]$/;
+/**
+ * Y6b-2: the boundary name to fill for a picked face, in the model's own style: when the model already
+ * names a boundary by a domain-side tag (a fixed temperature key, or a selection whose boundary is one)
+ * and the face carries a tag no other face carries, that tag ("z1"); otherwise boundaryNameFor's name.
+ * Y6b-3: on the extrude route, the face's side (left, right, bottom, top, z0, z1), else null.
+ */
+export function styledBoundaryName(face,doc,view,featureIds,route){
+ if(route==='extrude')return EXTRUDE_NAME[face?.tag]||null;      // Y6b-3: the route takes its sides' names only
+ const comp=Object.values(doc?.geometry?.components||{})[0]||{};
+ const used=[...Object.keys(doc?.physics?.heat?.prescribed_temperature||{}),
+  ...Object.values(comp.selections||{}).flatMap(s=>typeof s?.boundary==='string'?[s.boundary]:Array.isArray(s?.boundary?.any)?s.boundary.any:[])].some(n=>typeof n==='string'&&SIDE_TAG.test(n));
+ const tag=face?.tag;
+ if(used&&tag&&SIDE_TAG.test(tag)&&(view?.faces||[]).filter(f=>f.tag===tag).length===1)return tag;
+ return boundaryNameFor(face,featureIds);
+}
 export function boundaryNameFor(face,featureIds){
  const alone=face?.alone||[];if(!alone.length)return null;
  const rank=n=>featureIds.indexOf(n.split('.')[0]);
  return [...alone].sort((a,b)=>rank(b)-rank(a))[0];
+}
+
+// ---- Y6b: selection lists from picked faces (§4.1) ----
+const comp0=d=>Object.values(d?.geometry?.components||{})[0]||{};
+const GROUPED=route=>route==='builder'||route==='extrude';
+const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
+// the extrude route's faces carry its tags only: z0, z1 and the footprint's sides (thermal_steady3d.md)
+const EXTRUDE_NAME={x0:'left',x1:'right',y0:'bottom',y1:'top',z0:'z0',z1:'z1'};
+const EXTRUDE_TAG={left:'x0',right:'x1',bottom:'y0',top:'y1'};
+const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x==='string')?s.boundary.any:null;
+/** Y6b: the mesh route of a document: the check's estimate, else read from its features. */
+export function routeOf(doc,check){
+ const r=check?.mesh?.estimate?.route;if(r)return r;
+ const types=(comp0(doc).features||[]).map(f=>f.type);
+ return types.includes('extrude')?'extrude':types.some(t=>t==='cylinder'||t==='sphere')?'builder':'meshloom';
+}
+/**
+ * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
+ * listed face), value, selection, faces}. On the meshloom route each key is a feature, and a key on a
+ * fixed_temperature_N selection {"boundary": {"any": [...]}} lists the any-entries. The builder and extrude
+ * routes take no selections: there a feature is one key per face, and keys with equal values are one
+ * feature (the format has no feature id, so two features added separately with equal values show as one).
+ */
+export function fixedFeatures(doc,route,view,check=null){
+ const comp=comp0(doc),out=[];
+ for(const [k,v] of Object.entries(heatOf(doc)?.prescribed_temperature||{})){
+  const g=GROUPED(route)?out.find(f=>f.value===v):null;
+  if(g){g.keys.push(k);g.names.push(k);continue;}
+  const any=!GROUPED(route)&&FIXED_SEL.test(k)?anyOf(comp.selections?.[k]):null;
+  out.push({n:out.length+1,key:k,keys:[k],names:any?[...any]:[k],value:v,selection:any?k:null});
+ }
+ const facesOf=n=>route==='extrude'?boundaryFaces(view,doc,EXTRUDE_TAG[n]||n):resolvedFaces(view,doc,check,n);
+ for(const f of out)f.faces=!view?null:f.selection&&(check?.selections||[]).some(s=>s.name===f.selection)?resolvedFaces(view,doc,check,f.selection)
+  :[...new Set(f.names.flatMap(facesOf))].sort((a,b)=>a-b);
+ return out;
+}
+function featureOf(doc,route,view,key,check=null){
+ const all=fixedFeatures(doc,route,view,check),f=all.find(x=>x.key===key);
+ if(!f)throw new Error(`No fixed temperature on ${key}.`);
+ return [f,all];
+}
+const renamed=(obj,from,to)=>Object.fromEntries(Object.entries(obj).map(([k,v])=>[k===from?to:k,v]));
+function pickedName(doc,view,faceId,featureIds,route){
+ const face=(view?.faces||[]).find(x=>x.id===faceId);
+ if(route==='extrude'){                // a domain side by its extrude name: all of that side's faces
+  const name=EXTRUDE_NAME[face?.tag];
+  if(!name)throw new Error(`On the extrude route a fixed temperature takes a domain side; face ${faceId} is not on one.`);
+  return name;
+ }
+ const name=face?styledBoundaryName(face,doc,view,featureIds):null;
+ if(!name)throw new Error(`No single name selects face ${faceId} alone.`);
+ return name;
+}
+/**
+ * Y6b: Add picked face on Fixed temperature N: {doc, key} with the face's name (Y6b-2's rule) added. Meshloom:
+ * a second face turns the key into selections[fixed_temperature_N] = {"boundary": {"any": [...]}} with one key
+ * on it, in the key's place. Builder and extrude: one key per face, same value, after the feature's keys;
+ * on the extrude route the key is the face's side (left, right, bottom, top, z0, z1), which holds all its faces.
+ * A face already in a fixed temperature is refused ("Face 5 is already in Fixed temperature 1.").
+ */
+export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
+ const [f,all]=featureOf(doc,route,view,key,check);
+ const owner=all.find(x=>x.faces?.includes(faceId));
+ if(owner)throw new Error(`Face ${faceId} is already in Fixed temperature ${owner.n}.`);
+ const name=pickedName(doc,view,faceId,featureIds,route),out=copy(doc),h=heatOf(out);
+ if(GROUPED(route)){
+  const list=Object.entries(h.prescribed_temperature),at=list.findIndex(([k])=>k===f.keys.at(-1));
+  list.splice(at+1,0,[name,f.value]);h.prescribed_temperature=Object.fromEntries(list);
+  return {doc:out,key:f.key};
+ }
+ const comp=comp0(out);
+ if(f.selection){comp.selections[f.selection].boundary.any.push(name);return {doc:out,key:f.key};}
+ // the key's own entries: a boundary name, or a selection's boundary written out
+ const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
+ const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
+ let sel=`fixed_temperature_${f.n}`;for(let i=2;taken.has(sel);i++)sel=`fixed_temperature_${f.n}_${i}`;
+ comp.selections={...(comp.selections||{}),[sel]:{boundary:{any:[...first,name]}}};
+ h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,sel);
+ return {doc:out,key:sel};
+}
+/** Y6b: Remove one listed face of Fixed temperature N: {doc, key}; back to one face, meshloom's key is that face's name again. */
+export function removeFaceFromFixed(doc,route,key,name){
+ const [f]=featureOf(doc,route,null,key);
+ if(!f.names.includes(name))throw new Error(`${name} is not in Fixed temperature ${f.n}.`);
+ if(f.names.length<2)throw new Error(`Fixed temperature ${f.n} keeps at least one face; Delete removes it.`);
+ const out=copy(doc),h=heatOf(out);
+ if(GROUPED(route)){delete h.prescribed_temperature[name];return {doc:out,key:f.keys.find(k=>k!==name)};}
+ const comp=comp0(out),left=f.names.filter(n=>n!==name);
+ if(left.length>1){comp.selections[f.selection].boundary.any=left;return {doc:out,key:f.key};}
+ delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;
+ h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,left[0]);
+ return {doc:out,key:left[0]};
+}
+/** Y6b: the value of Fixed temperature N, on every key of the feature. */
+export function setFixedFeatureValue(doc,route,key,raw){
+ const [f]=featureOf(doc,route,null,key);
+ return f.keys.reduce((d,k)=>setFixedTemperature(d,k,raw),doc);
+}
+/** Y6b: Delete Fixed temperature N: its keys, and on meshloom its selection. */
+export function removeFixedFeature(doc,route,key){
+ const [f]=featureOf(doc,route,null,key);
+ let out=f.keys.reduce((d,k)=>removeFixedTemperature(d,k),doc);
+ if(f.selection){out=copy(out);const comp=comp0(out);delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
+ return out;
+}
+/** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
+export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
+ const s=comp0(doc).selections?.[sel],list=typeof s?.boundary==='string'?[s.boundary]:anyOf(s);
+ if(!list)throw new Error(`Add picked face takes a boundary selection; ${sel} is not one.`);
+ if(resolvedFaces(view,doc,check,sel).includes(faceId))throw new Error(`Face ${faceId} is already in ${sel}.`);
+ const name=pickedName(doc,view,faceId,featureIds),out=copy(doc);
+ comp0(out).selections[sel]={...s,boundary:{any:[...list,name]}};
+ return out;
+}
+/** Y6b: Remove one entry of a boundary selection; back to one entry, the plain {"boundary": name}. */
+export function removeFromSelection(doc,sel,name){
+ const s=comp0(doc).selections?.[sel],list=anyOf(s);
+ if(!list||!list.includes(name))throw new Error(`${name} is not in ${sel}.`);
+ const left=list.filter(n=>n!==name),out=copy(doc);
+ comp0(out).selections[sel]={...s,boundary:left.length===1?left[0]:{any:left}};
+ return out;
 }

@@ -40,7 +40,7 @@ and makes selections from picked faces: see [3D models](workspace.md#3d-models-e
 |---|---|---|
 | Rotate | drag | arrow keys (15° per press) |
 | Pan | Shift-drag or right-drag | Shift + arrow keys |
-| Zoom | wheel | `+` and `−` |
+| Zoom | wheel once the view is engaged (click or Tab into it), or Ctrl/Cmd + wheel | `+` and `−` |
 | Fit the whole domain | **Fit** | `F` |
 | Axis views +X, −X, +Y, −Y, +Z, −Z | buttons | `1` to `6` |
 | Isometric view | **Iso** | `0` or `I` |
@@ -125,6 +125,14 @@ and probes. The tetrahedra and the solution never leave the server.
 - **Refused before any process**, in the reader's or the estimate's words: a document that is not
   one `thermal.steady3d` entry, a document the kind's reader refuses (with its code), and a mesh
   estimate above `mesh.element_count_limit`.
+- **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
+  table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver. Today the table
+  holds `thermal.steady3d` only. A document whose one physics entry is of another kind is refused
+  before anything starts, by the check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take
+  thermal.transient3d documents yet; it takes thermal.steady3d.* A `type` that is not a string is
+  shown as JSON (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in
+  quotes; this entry's type is 5. It takes thermal.steady3d.* A mesh-only document meshes with the
+  `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
   and kept for the component afterwards as **Mesh** keeps it. `solve`: `simcase.solve_thermal3d` on
@@ -132,8 +140,9 @@ and probes. The tetrahedra and the solution never leave the server.
   ([on an existing mesh](thermal_steady3d.md#on-an-existing-mesh)), so the result is
   `simcase.run`'s, bit for bit. The status has C's fields: `step` of `steps` `mesh`, `solve`,
   `done`, the elapsed and expected times, `longer_than_estimate`, `route`.
-- **One run at a time**, and none while a mesh job runs: they share the child slot (429, "Studio is
-  already running one 3D heat model; wait for it or cancel it.", or the mesh job's words).
+- **One run at a time**, and one mesh child per server: a run that needs a mesh is refused while a mesh
+  job runs (429, "Studio is already running one 3D heat model; wait for it or cancel it.", or the mesh
+  job's words). A run whose mesh is kept needs no child and solves beside a running mesh job.
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. The solve cannot be
   interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.
@@ -157,6 +166,14 @@ requests in the component's unit, as for sections):
 | `export/surface.csv` | the surface nodes, `x_m,y_m,z_m,temperature_K,face` (the provenance names of the node's first triangle's face), with the same header lines |
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | the run record `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps` (`kept` with `surface`, or `not kept` with its counts, as the [multiphysics runs' maps](workspace.md)) |
+
+The numbers `cut`, `probe`, `export/cut.csv` and the section (`POST /api/model3d/section`) read (`at`,
+each coordinate of `point`) are read from
+their text before anything is computed: a decimal with ASCII digits, at most 64 characters, with a
+power of ten from −300 to 300 (counted from the leading significant digit, so `1e300` and
+`0.001e303` are read and `1e301` is not). A number outside that answers 400 "at: the number is out
+of range (at most 64 characters, with a power of ten from -300 to 300)" (or "point: …"), so every
+number read is a finite length in metres in any length unit.
 
 ## Cylinders and spheres
 
@@ -408,7 +425,12 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
 - A run's solve cannot be interrupted; Cancel during it discards the result when it returns. The
-  solve holds the mesh, the solution and its answers in memory for the last eight runs.
+  solve holds the mesh, the solution and its answers in memory for the last ten successful runs,
+  counted over every tab of the server. When another tab's runs push out a record's run, the record
+  says so when it is shown, or when a cut or probe of it is refused, and offers Recompute in place of
+  its cut, probe and CSV exports: *Run 1 is no longer on the server (the server keeps the newest 10
+  runs); recompute it to cut, probe or export.* A Surface (CSV) link already on the page when the
+  run is pushed out still answers 404 (*no such 3D heat run*); showing the record again replaces it.
 - Components in meshloom's builder shapes (cylinders, spheres) are drawn from a display shape, not
   an exact complex: the drawn rings and spheres are within the display rule's bounds (W2) of the
   exact surfaces, and the mesh follows them to within its own size. A selection cannot be made

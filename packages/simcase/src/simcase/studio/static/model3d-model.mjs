@@ -49,6 +49,29 @@ export function frameOf(cam,width,height){
  return {x,y,z,halfWidth:hw,halfHeight:hh,position:add(cam.target,z,EYE*cam.r),near:0,far:2*EYE*cam.r,width,height};
 }
 
+/** P3: whether a wheel turn over a 3D view zooms it: only once the view is engaged (its canvas has focus, as a click,
+ * a drag or Tab gives it) or with Ctrl or Cmd held (a trackpad pinch arrives with ctrlKey); otherwise the page or
+ * panel scrolls. */
+export const wheelZooms=({focused=false,ctrlKey=false,metaKey=false}={})=>!!(focused||ctrlKey||metaKey);
+/** P13: what a click (a press without a drag) on a 3D view does with the pick: on a view that was not engaged
+ * before the press, a click on a face picks it and a click on empty space only engages the view ('keep'); on an
+ * engaged view a click picks what it hits ('pick', none on empty space). */
+export const clickAction=({engagedBefore=false,hit=false}={})=>engagedBefore||hit?'pick':'keep';
+
+/** P11: where the triad goes in its container: 'inset' px from the canvas's left and bottom edges, in the
+ * container's coordinates ({left, top} for position:absolute), from both boxes (getBoundingClientRect) and the
+ * container's border and scroll. The container may hold more than the canvas (the geometry lab's #view3d holds
+ * its toolbar, Names and Mesh too), so the corner is the canvas's, not the container's. */
+export function triadPlacement(canvas,container,{size=56,inset=8,borderLeft=0,borderTop=0,scrollLeft=0,scrollTop=0}={}){
+ return {left:canvas.left-container.left-borderLeft+scrollLeft+inset,top:canvas.bottom-container.top-borderTop+scrollTop-inset-size};
+}
+
+/** P2: the axis triad: each world axis's direction on the screen, (e·x, −e·y) of the camera frame (right and down
+ * positive, as SVG draws), so +x points where the model's +x does; an axis along the view is a dot. */
+export function triadAxes(frame){
+ return [['x',[1,0,0]],['y',[0,1,0]],['z',[0,0,1]]].map(([axis,e])=>({axis,dx:dot(e,frame.x),dy:-dot(e,frame.y)}));
+}
+
 /** The pick ray of a canvas point (CSS pixels): {origin, direction} in the frame (m). */
 export function rayAt(frame,px,py){
  const nx=2*px/frame.width-1,ny=1-2*py/frame.height;

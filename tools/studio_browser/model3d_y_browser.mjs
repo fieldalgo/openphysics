@@ -30,12 +30,12 @@
 //  Y4  card 1, face 5 at 330 K (P05), Run, Section z = 505: the surface bar's and the cut bar's ramps are both
 //      temperatureColor at 0, .25, .5, .75 and 1 of their own ranges (one map); the line under the cut
 //      legend equals cutSpanText of the server's /cut answer ("Cut z = 505 µm spans … K; the colours stretch
-//      that range, so mesh-scale steps show."): 2/2. V8 (the cut's ends and saturation) is run as is.
+//      that range, so mesh-scale steps show."; since Q7 "Colours use this cut's range, … K (… K)."): 2/2. V8 (the cut's ends and saturation) is run as is.
 //  Y6  card 1: (a) after picking face 5 in the Faces list, with the page at the top, the Use for row sits
 //      under the face's name, above the Faces list, and ends within the first screen at 1440 × 900: 1/1;
 //      (b) on Heat transfer (3D), "Use picked face" is disabled with "Pick a face in the view first." before
-//      a pick, and after picking face 5 fills "stack.top.top" with "Filled from the picked face 5:
-//      stack.top.top."; 330 K and Add put "stack.top.top · 330 K" in the tree: 2/2.
+//      a pick, and after picking face 5 fills "z1" (Y6b-2) with "Filled from the picked face 5:
+//      z1."; 330 K and Add put "z1 · 330 K" in the tree: 2/2.
 //  Y8  card 1 with Run 1 (no file holds it): File › Open of another project file (card 2's) asks first, naming
 //      "Via in a layer stack (3D heat) (1 run)", and Cancel keeps the model, its run and the header; the same
 //      for File › Open of a model3d session file (card 2); after File › Save that Open asks nothing and opens
@@ -124,8 +124,10 @@ try {
   }
   if (want('Y5')) {
     const six = x => String(Number(x.toPrecision(6)));
-    const expect = rec => { const lo = six(rec.surface.temperature_min.value), hi = six(rec.surface.temperature_max.value), t = six(rec.values.temperature_max.value);
-      return `Colours span the surface, ${lo}–${hi} K` + (t === hi ? '.' : `; the whole model reaches ${t} K (Tmax).`); };
+    // Q8: where the hottest point is, from the regions around its node (/extremes), when it is not on the surface
+    const expect = (rec, ext) => { const lo = six(rec.surface.temperature_min.value), hi = six(rec.surface.temperature_max.value), t = six(rec.values.temperature_max.value);
+      const around = ext.temperature_max?.regions || [], where = around.length > 1 ? `at the ${around.join(' / ')} interface` : `inside ${rec.values.temperature_max.region}`;
+      return `Colours span the surface, ${lo}–${hi} K.` + (t === hi ? '' : ` Hottest point ${t} K is ${where}, not on the outer surface.`); };
     const one = async p05 => {
       const {page, seen, ctx} = await open(browser);
       await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
@@ -144,8 +146,9 @@ try {
       const shown = await page.evaluate(() => ({line: document.getElementById('m3-surface-span')?.textContent ?? null,
         end: [...document.querySelectorAll('.m3-colourbar:not(.m3-cut-bar) > span')].at(-1)?.textContent ?? null}));
       const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
+      const ext = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/extremes`)).json(), runId);
       await ctx.close();
-      return {shown, want: expect(rec), equal: six(rec.values.temperature_max.value) === six(rec.surface.temperature_max.value),
+      return {shown, want: expect(rec, ext), equal: six(rec.values.temperature_max.value) === six(rec.surface.temperature_max.value),
         endWant: `${six(rec.surface.temperature_max.value)} K (surface)`, errors: seen.pageErrors.length};
     };
     const a = await one(false), b = await one(true);
@@ -308,11 +311,11 @@ try {
     await page.click('#m3-fixed-from-face');
     const filled = await page.evaluate(() => ({name: document.querySelector('[data-m3-add-fixed] input[name=name]')?.value ?? null, line: document.getElementById('m3-fixed-from-face-why')?.textContent ?? null}));
     await page.fill('[data-m3-add-fixed] input[name=value]', '330 K'); await page.click('[data-m3-add-fixed] button[type=submit]'); await checked(page);
-    const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:stack.top.top"] .m3-note')?.textContent ?? null);
+    const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:z1"] .m3-note')?.textContent ?? null);     // Y6b-2: z1
     const rows = [
       !!place.use && place.use[0] > place.title - 1 && place.use[1] <= place.faces && place.use[1] <= place.inner && place.scrolled === 0,
-      none.disabled === true && none.why === 'Pick a face in the view first.' && filled.name === 'stack.top.top' && filled.line === 'Filled from the picked face 5: stack.top.top.',
-      added === 'stack.top.top · 330 K',
+      none.disabled === true && none.why === 'Pick a face in the view first.' && filled.name === 'z1' && filled.line === 'Filled from the picked face 5: z1.',
+      added === 'z1 · 330 K',
     ];
     record('Y6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, none, place, filled, added});
     await ctx.close();

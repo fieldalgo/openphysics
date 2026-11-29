@@ -78,7 +78,7 @@ Escape는 한 단계를 닫고 초점을 돌려주며, Tab은 메뉴를 모두 �
 
 | 종류 | 담는 것 | 이름 | 만드는 명령 |
 |---|---|---|---|
-| 프로젝트 파일 | 탭의 모든 모델을 각각 세션 파일로 한 파일에(버전 1, [3D 모델](#3d-모델실험적)이 있으면 버전 2, [프로젝트 파일](#프로젝트-파일)). | Save As에서 고른 이름, 이름 없는 프로젝트에는 `untitled-project.json` 제안 | **File › Save**, **Save As…** |
+| 프로젝트 파일 | 탭의 모든 모델을 각각 세션 파일로 한 파일에(버전 1, [3D 모델](#3d-모델실험적)이 있으면 버전 2, 3D 구성 요소가 둘에서 넷이면 버전 3, [프로젝트 파일](#프로젝트-파일)). | Save As에서 고른 이름, 이름 없는 프로젝트에는 `untitled-project.json` 제안 | **File › Save**, **Save As…** |
 | 세션 파일 | 한 모델의 입력과 완료한 실행, 실행 이름과 고정, 비교(광학: 버전 7, 9–14, 16 가운데 담은 내용을 담는 가장 낮은 버전, 예를 들어 [열린 경계](#광학-작업-공간의-열린-경계)가 있으면 10, 실행이 6개를 넘으면 13, 필드가 단정밀도이면 [14](#광학-세션-파일버전-14), 실행 시각이 있으면 [16](#광학-세션-파일버전-16)), 정상 열과 Joule 가열의 입력, 또는 실행과 히터 없는 결과를 포함한 다중물리 모델(버전 8, 실행이 6개를 넘으면 [15](#다중물리-모델의-세션-파일버전-15), 압축 맵이 있으면 [17](#다중물리-모델의-세션-파일버전-17)). File › Open은 광학 버전 6도 읽습니다. | `<model>-session-YYYY-MM-DD-HHMM.json`, 또는 고른 이름 | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | 모델 파일 | 모델 입력만: 실행도 계산 결과도 없음(광학, 정상 열, Joule 가열 입력, 버전 7 또는 8, 열린 경계가 있으면 9, 또는 다중물리 문서). | 모델 이름. 예: `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | 브라우저 초안 | 광학 입력, 이 브라우저에만(파일 아님). | — | **File › Browser copy › Save browser draft** |
@@ -197,9 +197,10 @@ runs (session file)…**에만 나옵니다.
 작업 공간, 실행, Undo는 그대로입니다. 검사 순서:
 
 1. 텍스트를 해석하기 전에 크기(64 MiB 이하), 그다음 올바른 JSON(맨 앞 byte order mark는 뺌)
-2. 바깥 구조: `format`, `version` 1 또는 2(더 새 버전은 이름을 들어 거부: *This project file is version 3, newer
-   than this Studio reads (version 2). Open it in a newer Studio.*), 모르는 키 없음, 형식, id가 겹치지 않는 1–8개
-   모델, 작업 공간 모델은 많아야 하나, 3D 모델(종류 `model3d`, 버전 2에서만)도 많아야 하나, `active`가 그중 하나를 가리킴
+2. 바깥 구조: `format`, `version` 1, 2 또는 3(더 새 버전은 이름을 들어 거부: *This project file is version 4, newer
+   than this Studio reads (version 3). Open it in a newer Studio.*), 모르는 키 없음, 형식, id가 겹치지 않는 1–8개
+   모델, 작업 공간 모델은 많아야 하나, 3D 모델(종류 `model3d`)은 버전 2에서 많아야 하나(*A project file holds at most
+   one model3d model.*), 버전 3에서 많아야 넷(*A project file holds at most 4 model3d models.*), `active`가 그중 하나를 가리킴
 3. 모델마다 종류와 세션 버전, 파일에서 다시 만든 세션 텍스트의 크기와 SHA-256(*Heated silicon waveguide changed
    after it was saved (its check value does not match).*), 그리고 세션 파일처럼 읽은 세션. 메시지마다 모델
    제목이 앞에 붙음
@@ -243,7 +244,17 @@ digest도 마찬가지입니다. 모델 하나는 16 MiB 이하라서 모든 모
 수 있습니다. **버전 2**(결정 F1)는 버전 1에 종류 `model3d`(카드 `layer-stack-3d`)를 더한 것이며, 그 세션은
 [3D 모델의 세션 파일](#3d-모델실험적)입니다. Studio는 3D 모델이 있는 프로젝트만 버전 2로 쓰고, 없는 프로젝트는
 전처럼 바이트까지 같은 버전 1로 씁니다. 버전 1 파일은 전처럼 읽습니다(버전 1 파일 안의 `model3d` 항목은 *of an
-unknown kind*). 모델의 종류는 그 세션과 맞아야 합니다: *Via in a layer stack (3D heat) is a model3d model, but its
+unknown kind*). **버전 3**(여러 3D 구성 요소, 2026-11-29 승인)은 버전 2에 `model3d` 항목을 넷까지 둔 것이며 새 키는
+없습니다. 구성 요소 N은 `models`의 N번째 `model3d` 항목(Studio가 쓰는 순서)이고, 각 항목의 세션은 그 구성 요소의
+실행(10개까지)을 담은 자체 3D 세션 파일로, **Export › Model with runs**가 그 구성 요소에 쓰는 것과 바이트까지 같습니다.
+Studio는 프로젝트를 담는 가장 낮은 버전으로 씁니다: 3D 구성 요소가 없으면 버전 1, 하나면 버전 2, 둘에서 넷이면
+버전 3이므로 버전 1과 2 파일은 전처럼 바이트까지 같습니다. 다섯 번째는 쓰기 전에 거부합니다(*A project holds at most
+4 3D components; remove one first.*). 버전 3은 형식을 더한 것으로, 3D 구성 요소가 둘에서 넷일 때만 씁니다: 그 전의
+Studio는 그런 파일을 이름을 들어 거부하고(*This project file is version 3, newer than this Studio reads (version 2).
+Open it in a newer Studio.*), 둘은 서로의 버전 1과 2 파일을 읽습니다. `model3d` 항목이 하나인 버전 3 파일은 3D 모델 하나로 읽고 엽니다. 트리가 여러
+구성 요소를 보여 주기 전까지 Studio는 둘에서 넷을 담은 프로젝트를 탭이 바뀌기 전에 열기를 거부합니다: *Project not
+opened: This project holds 2 3D components; this Studio shows one 3D component per tab. The current project is
+unchanged.* 모델의 종류는 그 세션과 맞아야 합니다: *Via in a layer stack (3D heat) is a model3d model, but its
 session is of version 9 (an optical session).* 버전 1에 없는 것: 모델 사이의 비교, 정상 열과 Joule 가열 결과(입력은 작업 공간 모델에 있음), undo
 기록, provider 목록, 실패하거나 멈춘 실행. 브라우저 복구는 전처럼 모델마다 기록하며 프로젝트 전체를 복원하지
 않습니다.
@@ -327,12 +338,19 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 원기둥과 옆면 사이에 메시 요소 크기 하나를 남깁니다. 경계는 엄격하고(엔진은 옆면에 닿는 원기둥을 거부), 안쪽만이며(영역 옆면 너머로 가면 원기둥이
 모델을 떠남), 값은 서버 검사가 그 값으로 형상을 만들고 메시를 추정한 뒤에만 이름이 붙습니다(경계에서 한 칸 안쪽의 두 유효 숫자 값, 세
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
-있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
+있습니다. Details는 페이지 자신의 말로 된 첫 줄 *Cylinder via in Component 1 crosses the domain side x = 1 m.*로 시작하고, 코드, 경로(*geometry.components.c.features[0]*), 문장은 그 **For support** 아래에 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
 deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
-없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다.
+없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다. 선택마다 Form result 아래에 자기 행도
+있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다.
+선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
+색이 다른 면에 남지 않습니다. 다른 행은 고른 면을 유지합니다: Heat transfer의 **Use picked face**가 그것을 읽습니다.
 
 **칸.** 길이 칸마다 구성 요소 단위의 수, 물리량(`0.1 mm`), 매개변수 이름 또는 식(`100 - w / 2`)을 받습니다. 옆에는
-수나 물리량의 SI 값(*= 0.00009 m*), 또는 적힌 값과 함께 매개변수(*= t_ox (10 µm)*)를 보이고, 식은 서버가 계산합니다.
+수나 물리량의 SI 값(*= 0.00009 m*), 또는 적힌 값과 함께 매개변수(*= t_ox (10 µm)*)를 보이고, 식은 서버가 계산합니다. 비어 있거나 단위 없는 수를 담은
+칸은 옆에 그 수의 단위인 구성 요소의 단위(*m* 또는 *µm*)를 보입니다. 물리량(*40 um*), 매개변수, 식은 자기 단위를 가지므로 보이지
+않습니다. 요소 크기(Mesh 1의 것이든 피처의 것이든)에 넣은 단위 없는 수는 구성 요소의 단위와 함께 저장됩니다(*5*는 *5 um*). 입력마다
+이름은 라벨 하나뿐이라(*cx*, *layer 1 thickness*, *Element size*) 화면 읽기 프로그램이나 `getByLabel('cx')`가 찾고, 옆의 단위와
+아래의 메모(SI 값이나 초안의 문제)가 입력을 설명합니다.
 서버 전에 Studio가 지키는 범위(쓸 수 있는 크기를 지키는 것이며 계약 규칙이 아님: 다른 값을 가진 파일에서 연 문서는 적힌
 그대로 읽음). 매개변수나 식으로 쓴 영역 경계는 검사가 답한 뒤 그 계산된 `domain`에서 가져와 이 범위, Domain 행, Add feature의
 기본값에 씁니다. 그 전에는 알 수 없으므로 그것이 필요한 범위는 기다립니다:
@@ -367,13 +385,14 @@ yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrud
 same coordinate 9000.000000000002 m*). 이런 거부도 Messages에 같은 방식으로 보이고, 트리는 경로가 가리키는 특징을, 없으면
 **Mesh 1**(*refused*)을 표시합니다. 형상은 만들어졌으므로 보기는 흐려지지 않으며, Mesh는 거부의 말을 이유로 꺼집니다.
 한도를 넘는 추정(`E-MESH-ESTIMATE`)은 Messages에 한 번, 쉬운 말로 보입니다: *Component 1 needs about 19,215,000 tetrahedra;
-the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 12.9 µm: under a minute (estimated
-up to about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값이고, 둘째는 추정 시간이 45 s 이하인 가장 작은
-값입니다(엔진의 추정, 사면체당 0.6 ms이므로 약 75,000개; 잰 시간이 아님). 크기마다 버튼(**Use 6.36 µm**, **Use 12.9 µm**)이
+the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583
+tetrahedra (estimated up to about 6 min).* 먼저 나오는 크기는 추정 시간이 45 s 이하인 가장 작은 값이고(엔진의 추정, 사면체당 0.6 ms이므로
+약 75,000개; 잰 시간이 아님), *finest allowed*는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값입니다(한 크기가 둘 다이면 한 문장이
+그것을 말함). 크기마다 같은 순서로 버튼(**Use 12.9 µm**, **Use 6.36 µm**)이
 있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며, 추정이 잰 시간보다 3–4배쯤 높으므로 상한으로 읽힙니다. 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
-*too fine*으로 읽힙니다. 엔진의 문장과 그 키는 **Details** 아래에
-있습니다. Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
+*too fine*으로 읽힙니다. **Details**는 *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*로
+시작하고, 엔진의 문장(공식 *T = 6.3 sum(V/s^3)* 포함)과 그 키는 그 **For support** 아래에 있습니다. 첫 줄은 언제나 구성 요소를 트리처럼 부릅니다(키가 아니라 *Component 1*). Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
 말합니다. 크기 칸의 이름은 **Element size**입니다.
 
 **Mesh 1.** 그 페이지는 추정과 문서 mesh 블록의 `element_size`(물리량; 수만 쓰면 구성 요소 단위; 특징처럼 대각선/400 ~
@@ -390,23 +409,30 @@ nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (th
 프로젝트나 세션 파일에도 없으며, 3D 모델을 떠나거나 닫으면 실행 중인 작업을 취소합니다.
 
 **보기와 선택.** 보기는 [3D 보기](studio_3d.md)와 그 조작입니다(보기에서 화살표는 회전, Shift+화살표는 이동, +와 −는
-확대·축소, F는 맞춤, 1–6은 축 방향 보기, 0은 등각). 보기에서 고르거나 **Faces** 목록에서 고른(Tab, Enter) 면은 그
-이름들을 보입니다. 이름마다 *only this face* 또는 *also face 3*을 붙이고(검사의 면에서), *Any of these names selects this face.*
-줄을 둡니다. 안쪽 면은 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.*를 덧붙입니다(x나
+확대·축소, F는 맞춤, 1–6은 축 방향 보기, 0은 등각). 3D 보기마다(형상, 메시, 결과, Compare) 왼쪽 아래의 x/y/z 축 표시가
+카메라를 따라 돌아 +x가 어느 쪽인지 보여 줍니다. 포인터 이벤트를 받지 않고 탭 순서에도 없습니다. 마우스 휠은 3D 보기가 활성일 때(그 위를 클릭하거나 끌거나 Tab으로 들어간 뒤,
+다른 곳을 누르거나 초점이 옮겨 갈 때까지)나 Ctrl 또는 Cmd를 누른 채일 때(트랙패드 오므리기)만 확대·축소하고, 그 밖에는
+페이지나 패널을 스크롤합니다. 보기를 활성으로 만드는 클릭은 면 위에 떨어질 때만 그 면을 고릅니다. 빈 곳이면 고른 면을
+그대로 두고, 이미 활성인 보기의 빈 곳을 클릭하면 고른 면이 지워집니다. 보기에서 고르거나 **Faces** 목록에서 고른(Tab, Enter) 면은 그
+이름들을 검사의 면에서 보입니다: 먼저 *Selects only this face:* 아래 굵게 그 면만 고르는 이름(*via.z1*), 그다음 *Shared with other
+faces:* 아래 다른 면도 가진 이름마다 *also selects face 3*을 붙입니다(자기 이름이 없으면 *No name selects only this face.*). 안쪽 면은 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.*를 덧붙입니다(x나
 y를 가로지르는 면은 +x나 +y 쪽 영역). 고른 면의 이름과 그 **Use for** 줄(**Temperature (K)**, **Apply**)은 면 이름 바로 아래, Faces 목록 위에 있어 목록을 지나 스크롤하지 않아도 보입니다. 보기 도구 막대의
 **Regions**에는 영역마다 확인란이 있습니다. 해제한 영역은 형상, 메시, 결과 보기에서 숨겨지므로 안쪽 면을 고를 수 있습니다:
-+z 보기에서 `via.z1`은 그 위의 영역 *Si (top)*을 숨기면 골라집니다. 영역을 숨긴 동안 그 컨트롤은 *Regions (1 hidden)*로 읽히고 보기 위의 줄이 *Hidden: Si (top). Faces shown where it was are interior.*라고 알립니다. 엔진의 이름은 바뀌지 않습니다. **Use for → New selection**과 **Apply**는 그 면만 고르는 정렬된 이름 중 첫째로
++z 보기에서 `via.z1`은 그 위의 영역 *Si (top)*을 숨기면 골라집니다. 그 목록은 Escape(초점은 **Regions**로 돌아감)와
+바깥 클릭에 닫히고, 확인란 클릭에는 열린 채로 있습니다. 영역을 숨긴 동안 그 컨트롤은 *Regions (1 hidden)*로 읽히고 보기 위의 줄이 *Hidden: Si (top). Faces shown where it was are interior.*라고 알립니다. 엔진의 이름은 바뀌지 않습니다. **Use for → New selection**과 **Apply**는 그 면만 고르는 정렬된 이름 중 첫째로
 `selections[<이름>] = {"boundary": <이름>}`을 씁니다(`POST /api/model3d/selection`). 어떤 이름 하나로도 고를 수 없는 면은
 선택으로 만들지 않고 그렇게 말합니다. **Use for → Fixed temperature**는 같은 줄에 **Temperature (K)** 상자(비어 있음, *e.g. 330*)를
 보이며, **Apply**는 올바른 온도를 기다리며 이유를 말하고(*Type a temperature in K to apply.* 또는 칸 자체의 이유), 서버 검사를 거친
-뒤 면의 이름(가장 나중 특징의 단독 이름, 예: `via.z1`, `stack.top.top`)에 그 값을 씁니다(*Fixed temperature 330 K on
-stack.top.top.*, Undo 한 단계): 열 종류가 거부하는 면(안쪽 면)은 쓰지 않고, Messages가 종류의 말(*Fixed
+뒤 모델 자신의 방식으로 면의 이름에 그 값을 씁니다(*Fixed temperature 330 K on z1.*, Undo 한 단계). 모델이 이미 영역 옆면 태그(`x0` … `z1`,
+카드 1의 `z0`처럼)로 경계를 부르고 그 면이 다른 면에 없는 태그를 지니면 그 태그(카드 1의 윗면: `z1`; 세 면에 걸친 `x0`은 쓰지 않음),
+아니면 가장 나중 특징의 단독 이름(예: `via.z1`, `stack.top.top`)입니다. 제 태그만 받는 extrude 경로에서는 그 면의
+옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`; `x0` 면은 `left`)입니다: 열 종류가 거부하는 면(안쪽 면)은 쓰지 않고, Messages가 종류의 말(*Fixed
 temperature needs an outer face; via.z1 is inside*)을 보이며 문서는 그대로입니다. 쓴 고정 온도는 Settings에서 제 노드를
-**Temperature**에 초점을 둔 채 열고, Messages는 나중 값을 따라갑니다(*Fixed temperature 310 K on stack.top.top.*). select 옆의
+**Temperature**에 초점을 둔 채 열고, Messages는 나중 값을 따라갑니다(*Fixed temperature 310 K on z1.*). select 옆의
 칸에는 **Selection name** 또는 **Boundary name** 이름표가 붙습니다.
 
 **Heat transfer (3D).** 그 페이지는 문서의 `physics.heat` 블록(종류 `thermal.steady3d`, [그 종류](thermal_steady3d.md))을
-편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀; **Use picked face**는 보기에서 고른 면에서 Use for 규칙으로 이름을 채우고 *Filled from the picked face 5: stack.top.top.*라고 알리며, 고른 면이 없으면 *Pick a face in the view first.*와 함께 꺼짐), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
+편집합니다: 경계 이름에 **Add fixed temperature**(1–2000 K, `"300 K"`로 씀; **Use picked face**는 보기에서 고른 면에서 Use for 규칙으로 이름을 채우고 *Filled from the picked face 5: z1.*라고 알리며, 고른 면이 없으면 *Pick a face in the view first.*와 함께 꺼짐), 메시 영역에 **Add heat source**(−1e15 ~ 1e15
 W/m³, `"1e12 W/m^3"`로 씀), 각각 제 페이지(값, **Delete**)가 있습니다. **Thermal conductivity**(*from Materials*)는 재료마다
 `thermal_conductivity`(0.001–10000 W/(m K))를 편집합니다. **Insulated**(*every other outer face*)는 파생된 것이라 편집할 것이
 없습니다. 거부한 값은 형상처럼 범위 문장과 함께 초안으로 남습니다. 편집마다 검사는 Run이 읽는 대로 문서를 읽기도 합니다
@@ -415,9 +441,31 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 표시는 없습니다. 형상 거부나 메시 전 거부가 Run의 이유에서 먼저이므로, reader가 같은 문서를 거부해도(예: 허용 오차 아래의
 특징) 특징이나 Mesh 1만 표시하고 Heat transfer (3D)는 표시하지 않습니다.
 
+**Selection lists.** **Fixed temperature** 페이지와 경계 선택의 페이지는 특징의 면을 **Selection**으로 나열합니다: 이름마다
+그것이 가리키는 면과 **Remove**(Undo 한 단계), 그리고 보기에서 고른 면을 더하는 **Add picked face**(페이지를 연 채로 고름; Use for는
+면 아래에 그대로)가 있습니다. 이름은 Use for 규칙을 따릅니다. 이미 고정 온도에 든 면은 거부되고(*Face 5 is already in Fixed
+temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
+temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
+(`/api/model3d/check`의 `selections[].entries`)이며, 검사가 항목을 주지 않는 곳(`z0` 같은 단순 경계 키, 또는 선택을 받지 않는
+builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
+페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
+picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
+- **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
+  특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
+- **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
+  값과 **Delete**는 그 모두에 적용됩니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
+  불리며, 그 옆면의 모든 면을 담습니다.
+
+*한계:* 형식에 특징 id가 없으므로 builder와 extrude 경로에서는 값이 같은 키들이 한 특징입니다. 따로 더한 같은 값의 고정 온도
+둘은 하나로 보입니다.
+
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
-*taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). Run을 시작할 수 없을
+*taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
+보입니다: *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* 고정 온도는
+문서 순서대로, 열원은 밀도와 문서가 주는 영역 키로 적습니다. 이 줄은 출력을 적지 않습니다: 키가 어느 영역을 잡는지와 메시 부피는
+서버가 정하며, 출력은 서버가 메시에서 계산하는 실행의 *Total heat source*입니다. Run을 시작할 수 없을
 때 옆의 이유는 이 순서입니다: 초안(*Correct the highlighted field or restore its last valid value first.*), 형상 거부(*Fix 1
 problem in Messages to run*), 메시를 막는 거부, 검사의 run 거부, 진행 중인 실행(*Studio is already running one 3D heat model;
 wait for it or cancel it.*), 그리고 같은 문서의 마지막 실행이 끝난 거부를 그 말 그대로(예: *Fixed temperature is missing on the
@@ -426,7 +474,9 @@ connected group of regions 'via': …*). 편집하면 마지막 것은 지워집
 말하고, Run은 다시 계산하지 않고 그 실행을 보입니다. 실행 직후부터 다음 편집 전까지는 같은 자리가 대신 *Run 1 is up to date with
 these inputs.*라고 말합니다. 끝나면 Messages가 *Run 1 complete: maximum 1127.33 K in Si (top). Its
 results belong to that run; editing the model does not change them.*라고 말하며, 위치는 값 표의 말을 씁니다: 두 영역이
-나누는 노드의 최대는 *… K at the SiO2 / Si (top) interface.*로 읽힙니다.
+나누는 노드의 최대는 *… K at the SiO2 / Si (top) interface.*로 읽힙니다. 도크의 Study sequence 머리말은 다중물리 모델의 말로 모델과 마지막 실행의
+상태를 말합니다: 실행이 없을 때만 *Nothing is computed until you press Run*, 보관한 실행이 문서를 담으면 *Run 1 · solved from
+the current model*, 그 밖에는 *Run 2 · the model changed since; press Run to update*(최신 실행)입니다.
 
 **Results.** 트리에서 Mesh 1 다음에 **Study 1 · Steady**와 **Results**가 오고, 보관한 실행마다 **Run N · Temperature (surfaces)**
 행이 있습니다(최대 10개; 가장 오래된 것이 먼저 빠짐). 실행의 페이지에는 값(영역과 위치를 가진 *Temperature, max (whole model)*,
@@ -435,15 +485,21 @@ results belong to that run; editing the model does not change them.*라고 말�
 *Energy balance residual*), 열률의 부호 한 줄(*Heat rate: positive into the model, negative out of it (a fixed temperature that
 removes heat shows a negative rate).*, galerkin의 반력 열률은 열을 넣을 때 양수), 메시, 문서가
 다를 때 **Use this run's inputs**(Undo 한 단계), **Probe**(구성 요소 단위의 x, y, z; 결과의 면을 클릭해도 됨), 내보내기
-**Surface (CSV)**, 보이는 단면의 **Cut (CSV)**, **Run (JSON)**(기록)이 있습니다. 이 Studio가 가진 실행에서 두 영역이 나누는
+**Surface (CSV)**, 보이는 단면의 **Cut (CSV)**, **Run (JSON)**(기록)이 있습니다. 실행 페이지의 **Cut (CSV)**와 도구 막대의 **Apply** 옆 것은
+같은 파일을 내려받으며, 접근 가능한 이름은 *Cut (CSV) of Run 1 at z = 505 µm*와 *Cut (CSV) of the section shown*으로 서로 다릅니다. 이 Studio가 가진 실행에서 두 영역이 나누는
 노드의 Tmax나 Tmin은 *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*로 읽히고(`/api/model3d/runs/{id}/extremes`가 노드 둘레의
 영역을 밝힘), 파일에서 연 실행은 다시 계산할 때까지 *in SiO2*로 읽힙니다. **Result** 보기는 실행의 면 온도를 채도 높은 한 지도로, 최소는 파랑,
 청록, 초록, 호박색, 주황을 거쳐 최대는 빨강으로, *Surface temperature*라는 제목의 색 막대와 함께 보입니다(그 범위는 면의 것이라 표의 모델 전체 범위보다 좁을 수
-있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K (Tmax).* 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임)은 형상 보기를 자르고,
+있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 이처럼 모델 전체 Tmax가 들어 있는 영역을 말합니다. 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임. **Apply** 옆의 **Middle of a layer…**는
+layers 형상의 층마다 검사가 계산한 영역 안에 드는 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고(영역의 zmax가 550 µm이면 *top (stack) · 510–550 µm*,
+영역 밖의 층은 보이지 않음), 하나를 고르면 가운데 (z0 + z1) / 2를 그 배정밀도 값 그대로
+z = 502.5로 두고 적용합니다. 형상이 거부된 동안 목록은 *No layers to offer: the geometry is refused (see Messages)*로, 영역 안에 드는 층이 없으면
+*No layer lies inside the domain*으로 읽힙니다. 서버가 거부한 단면은 그리지 않습니다: 보기와 상자는 그 전에 그린 단면을 그대로 두고, Messages가 서버의 말을
+보입니다(*section z = 560 um is outside the domain of 'stack3d' (0 to 550 um)*). 위치는 보기 상태이며 저장되지 않음)은 형상 보기를 자르고,
 결과에서는 실행 장의 정확한 단면을 그립니다(*Cut z = 505 µm: 833.653–939.105 K.*). 단면은 같은 지도로 그 자신의 범위에 걸쳐 칠하고(가운데가
 밝은 지도는 흔히 범위 가운데에 몰리는 단면 온도에서 흰색처럼 보임), 면의 범례 아래에
-제 범례(*Cut z = 505 µm*, 최소와 최대)와 그 아래 한 줄 *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.*를
-둡니다. 비아 둘레 단면에 보이는 잔물결이 바로 그것입니다: 단면 값은 P1 장의 값이며(1e-13 K까지), 비아 둘레 고리에서 매끄러운
+제 범례(*Cut z = 505 µm*, 최소와 최대)와 그 아래 한 줄 *Colours use this cut's range, 342.405–350.836 K (8.43 K).*를
+둡니다. 그 **Why steps show**(Details)는 *The colours stretch the cut's own range, so the mesh-scale steps of the P1 field show; they halve or better when the element size halves.*라고 말합니다. 비아 둘레 단면에 보이는 잔물결이 바로 그것입니다: 단면 값은 P1 장의 값이며(1e-13 K까지), 비아 둘레 고리에서 매끄러운
 맞춤과의 차이는 40 µm에서 0.30 K(rms), 20 µm에서 0.10 K로 줄어듭니다. 두 범례는 보기 위에 있어 늘 보입니다. 색은 렌더러에 선형 빛으로 넘겨지므로
 그려진 색이 지도의 색입니다(전에는 흰색 쪽으로 들떴음). **Apply** 옆의 **Cut (CSV)**는 그 단면을
 *via-in-a-layer-stack-3d-heat-cut-z-505um.csv*로 저장하고(모델 이름, 평면, 위치; 열은 그대로 미터)
@@ -460,12 +516,23 @@ Tmin, 고정 온도마다의 열률, 전체 열원, 수지 잔차), 그리고 �
 table's sign: positive into the model, negative out of it. B − A is run B minus run A, so −31.7515 W through z0 means more heat
 leaves through z0 in run B.*(예는 두 열률의 부호가 같고 다를 때만). **Inputs that differ**는 다른 문서 칸을 트리의 말로 나열합니다(*Fixed temperature z1: 301 K →
 311 K*, *Parameter t_ox: 10 µm → 5 µm*, *Mesh element size: 0.1 m → 0.12 m*; 없으면 *Same inputs.*). 두 실행은 기록의
-메시 키(문서의 geometry와 mesh 블록의 다이제스트; 경계나 재료를 바꿔도 같음)와 노드·사면체 수가 같으면 메시를
-공유합니다. 노드 하나하나를 비교하는 것은 아닙니다. 메시를 공유하면 보기는 면 노드마다의 온도 차 B − A를 범례와
-함께 칠합니다(카드 2의 모든 고정 온도를 10 K 올리면 *ΔT (B − A): 10–10 K · largest |ΔT| 10 K*). 아니면 *The runs have
+메시 다이제스트(`values.mesh.digest`, 서버가 메시의 노드 좌표·사면체·영역으로 만든 SHA-256)가 같으면 메시를
+공유합니다. 그래서 두 실행 사이에 선택이나 경계를 더해 문서의 메시 키가 바뀌어도 메시는 같습니다. 다이제스트가 생기기 전의 Studio가
+보관한 실행에는 다이제스트가 없습니다. 그런 실행은 메시 키(문서의 geometry와 mesh 블록의 다이제스트)가 같으면 메시를 공유하고,
+노드나 사면체 수가 다르면 다른 메시이며, 그 밖에는 Compare가 ΔT를 그리지 않고 *The older run has no mesh digest, so Studio
+cannot tell whether the two meshes are the same; Recompute it to settle this.*라고 말합니다. 메시를 공유하면 보기는 면 노드마다의 온도 차 B − A를 범례와
+함께 칠합니다(카드 2의 모든 고정 온도를 10 K 올리면 *ΔT (B − A): 10–10 K · largest |ΔT| 10 K*). 색은 m이 가장 큰 |ΔT|일 때
+파랑(−m)에서 밝은 회색(0)을 거쳐 빨강(+m)까지이므로, ΔT = 0은 늘 가운데 회색이고 어디서나 같은 ΔT를 가진 짝은 그 부호로 칠해집니다.
+막대 끝은 *−10 K*와 *+10 K*로 읽힙니다. 아니면 *The runs have
 different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes, size 0.12 m). Values are compared; the surface temperature is
 not compared point by point.*라고 말합니다. 면 지도를 보관하지 않은 기록의 실행은 *Recompute to compare the surface.*라고
 말합니다. 모든 것은 두 기록에서 오며 서버에서 계산하지 않고, 짝은 보기 상태입니다(프로젝트 파일에 없음).
+두 메시가 다르면 표 위 한 줄이 값에 대해서도 그렇다고 말합니다: *Different meshes (A: 6,774 tetrahedra, B: 19,571): the
+heat-rate rows compare runs on different meshes.*(카드 1, 40 µm, t_ox 10 다음 5 µm). 실행 페이지도 메시가 다른 다른 보관 실행마다
+같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 피처의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
+그 줄은 설정이나 추정이 다시 바뀔 때까지 *· changed from 7,900 at the same element size because the geometry changed*를
+덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다). 피처의 요소 크기는 메시 설정이므로 그것을
+바꾸면 아무것도 덧붙이지 않으며, 두 추정이 유효 숫자 두 자리로 같게 읽히는 편집도 마찬가지입니다.
 
 **Undo.** 3D 모델은 다른 모델과 따로 문서 기록 하나를 갖습니다(Ctrl+Z와 Ctrl+Y는 보이는 모델을 따름). 확정한 편집마다
 한 단계입니다: Enter나 칸을 떠날 때 확정한 칸, 추가, 삭제, 복제, 이동, 층 추가·삭제, 매개변수, 골라서 만든 선택. 서버가
@@ -476,7 +543,18 @@ file)…**는 3D 모델만 세션 파일로 씁니다(결정 F2):
 `{"format":"openphysics-studio-session","version":1,"application":"model3d","document":{…}}`, 선택적 `view` 객체, 선택적
 `runs` 목록(`thermal-steady3d-run-v1` 형식의 기록 최대 10개, 오래된 것부터; 실행이 없는 파일에는 `runs` 키가 없고 전과
 바이트까지 같게 씀)과 세션 한도 16 MiB. 프로젝트 파일의 항목이 그 세션이므로 프로젝트도 실행을 담으며, 프로젝트 버전 2는
-바뀌지 않습니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
+바뀌지 않습니다. 16 MiB를 넘으면(카드 1을 6.4 µm로 돌린 실행 열 개는 17.7 MB이고, 실행 하나는 표면 맵과 함께
+1.77 MB, 맵 없이 2.5 KB입니다) Save와 세션 내보내기는 다른 모델이 쓰는 대화 상자에서 먼저 묻습니다: *Session is 18 MB; the
+limit is 16 MiB. Keep the maps of the run shown and of the newest runs that fit? The other runs keep their temperatures, heat rates
+and mesh counts, but not their surface maps; Recompute brings a map back.*, 단추는 **Cancel**과 **Keep the maps that fit**입니다
+(프로젝트 저장에서는 질문이 모델 제목으로 시작합니다). Keep은 세션이 들어가는 동안 맵을 남깁니다. Results에 보이는 실행을
+먼저, 그다음 나머지를 최신순으로 남기며, 들어가지 않는 첫 맵부터는 그 순서의 이후 실행을 모두 맵 없이 씁니다. 더 작은 맵이라
+들어갈 수 있었던 실행도 마찬가지입니다. 이 실행들은 `thermal-steady3d-run-v1`의 값만 형식(`"maps":"not kept"`와 맵의 개수,
+값·문서·메시는 그대로)으로 쓰이므로 형식은 바뀌지 않습니다. 알림이 어떤 실행인지 밝히고(*… Via in a layer stack (3D heat) keeps
+values only for Run 1, without maps.*, 세션 파일은 *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*),
+탭은 맵을 그대로 가집니다. 한도 안에서는 묻지 않고 파일도 전과 바이트까지 같습니다. 다시 열면 그런 실행은 *Recompute this run to
+show its surface map.*이라고 알리고, 그 실행과의 Compare는 *Recompute to compare the surface.*라고 합니다. 세션 내보내기는 파일이 어디로 갔는지, 또는 아무것도 쓰지 않았음을
+Messages에 알립니다(*Save cancelled; nothing was written.*). 전에는 아무 말도 하지 않았습니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
 Optical waveguide (3 runs) and Via in a layer stack (3D heat) (1 run).*). 어떤 파일에도 없는 실행은 잃기 전에 묻습니다: 다른 프로젝트
 파일이나 3D 세션 파일(3D 모델만 바꾸므로 그 모델만 밝힘)의 File › Open은 먼저 *Via in a layer stack (3D heat) (1 run) has a run in no
 file. Save project first to keep it.*라고 묻고 **Save project, then open**, **Open without saving**, **Cancel**을 둡니다. File › Open은 둘 다 읽습니다. `application`이 `"model3d"`인
@@ -516,6 +594,7 @@ thermal-steady3d-run-v1 record.* 3D 모델은 아직 브라우저 복구에 보�
 | C3-4 | ΔT 범례가 두 `/surface` 응답에서 바로 계산한 것과 같음 | 같은 글 | 같음 | 비교 브라우저 검사 |
 | C3-5 | 중첩: 모든 고정 온도를 + 10 K한 카드 2; 노드 전체의 \|T_B − T_A − 10 K\| 최대와 \|q_B − q_A\|/\|q_A\| | ≤ 1e-8 K; ≤ 1e-9 | 9.1e-13 K; 6.2e-13과 4.0e-13(범례 *10–10 K*) | `test_studio_model3d_compare_superposition.py`; 비교 브라우저 검사 |
 | C3-6 | Compare에서 키보드만(탭은 Enter, 고르개는 화살표), 1440 × 900과 390 × 844, 실행 하나 | 포인터 이벤트 0; 콘솔 오류·CSP 위반·가로 스크롤 없음; *Compare needs two runs of this 3D model.* | 요구대로 | 비교 브라우저 검사 |
+| PX2 | (a) 카드 1: W4의 면 10개를 하나의 이름 있는 선택에 하나씩 더함(첫 면은 Use for → New selection, 그다음 Add picked face); 더할 때마다(k) 쓴 선택의 서버 면이 손으로 친 `{"boundary": {"any": W4[0..k]}}`의 면과 같음. (b) 카드 1(meshloom): W4의 바깥 면 4개를 한 Fixed temperature(300 K, z0의 값)에, 손으로 친 any와 같고 키 하나; `via.x0`는 종류의 말로 거부되고 문서는 그대로; 그다음 Run. (c) 카드 2(builder)와 (d) 단독 layers 문서(extrude): Fixed temperature 1 + 고른 면 둘: 면마다 같은 값의 키 하나, 트리 행 하나. node: 세 경로의 더하기·빼기 도우미, 한 면으로 돌아가기, 묶는 규칙, 중복 거부 | (a) 10/10; (b) 4/4, 1/1, Run 완료; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*; (c) 키 `z0`, `x0`, `y1`; (d) 키 `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
 | W13 | 키보드만: 카드 열기, 회전, 보기 5, 면 목록에서 `via.z1` 고르기, Use for → New selection; 그다음 Mesh 1, 크기 8 µm, Mesh, Cancel meshing, Tab으로 Messages의 취소 줄에 닿음, 서버에서 작업이 *cancelled*, 크기 40 µm, 다시 Mesh해 메시 보기까지 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 브라우저 검사 |
 
 순수 도우미(`workspace-model3d.mjs`)는 `tests/simcase/studio_model3d_builder.cjs`가, 열·Run·Results는

@@ -35,7 +35,7 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 |---|---|---|
 | 회전 | 끌기 | 화살표 키(한 번에 15°) |
 | 이동 | Shift 끌기 또는 오른쪽 끌기 | Shift + 화살표 키 |
-| 확대·축소 | 휠 | `+`, `−` |
+| 확대·축소 | 보기가 활성일 때(클릭하거나 Tab으로 들어간 뒤) 휠, 또는 Ctrl/Cmd + 휠 | `+`, `−` |
 | 영역 전체 맞춤 | **Fit** | `F` |
 | 축 보기 +X, −X, +Y, −Y, +Z, −Z | 버튼 | `1`–`6` |
 | 등각 보기 | **Iso** | `0` 또는 `I` |
@@ -112,14 +112,21 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 
 - **프로세스 전에 거부**합니다. 읽기 또는 추정의 문구 그대로입니다: `thermal.steady3d` 항목 하나가 아닌
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
+- **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
+  (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버. 지금 표에는 `thermal.steady3d`만
+  있습니다. 물리 항목 하나가 다른 종류인 문서는 확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400,
+  `E-CONTRACT`): *Studio's 3D run does not take thermal.transient3d documents yet; it takes thermal.steady3d.*
+  문자열이 아닌 `type`은 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in
+  quotes; this entry's type is 5. It takes thermal.steady3d.* 메시만 있는 문서는 전처럼 `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
   보관합니다. `solve`: 서버 스레드에서 `simcase.mesh3d_from_arrays`로 되읽은 보관 메시에
   `simcase.solve_thermal3d`를 돌리므로([이미 있는 메시에서](thermal_steady3d.md#이미-있는-메시에서)) 결과가
   `simcase.run`과 비트까지 같습니다. 상태는 메시 작업과 같은 필드입니다: `steps` `mesh`, `solve`, `done`
   가운데 `step`, 경과·예상 시간, `longer_than_estimate`, `route`.
-- **한 번에 실행 하나**, 메시 작업이 도는 동안에도 실행하지 않습니다. 자식 프로세스 자리를 같이 씁니다(429,
-  "Studio is already running one 3D heat model; wait for it or cancel it." 또는 메시 작업의 문구).
+- **한 번에 실행 하나**, 서버마다 메시 자식 프로세스 하나. 메시가 필요한 실행은 메시 작업이 도는 동안 거부합니다(429,
+  "Studio is already running one 3D heat model; wait for it or cancel it." 또는 메시 작업의 문구). 메시를 보관한
+  실행은 자식 프로세스가 필요 없으므로 도는 메시 작업 옆에서 풉니다.
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 풀이는 중단할 수 없으므로
   solve 단계의 Cancel은 실행을 취소로 표시하고("Run cancelled; nothing kept.") 풀이가 돌아오면 결과를
   버립니다.
@@ -142,6 +149,12 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 | `export/surface.csv` | 겉면 노드, `x_m,y_m,z_m,temperature_K,face`(노드의 첫 삼각형이 속한 면의 provenance 이름), 같은 머리 줄 |
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | 실행 기록 `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps`(`kept`이면 `surface`, `not kept`이면 그 개수; [멀티피직스 실행의 maps](workspace.md)와 같음) |
+
+`cut`, `probe`, `export/cut.csv`와 단면(`POST /api/model3d/section`)이 읽는 수(`at`, `point`의 각 좌표)는 무엇을 계산하기 전에 그 글자로
+읽습니다: ASCII 숫자의 십진수, 64자 이하, 10의 거듭제곱이 −300에서 300(첫 유효 숫자부터 세므로 `1e300`과
+`0.001e303`은 읽고 `1e301`은 읽지 않습니다). 그 밖의 수는 400 "at: the number is out of range (at most 64
+characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답하므로, 읽은 수는 어느 길이 단위에서도
+미터로 유한한 길이입니다.
 
 ## 원통과 구
 
@@ -362,8 +375,12 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   것이고, meshloom 안의 진행은 보여 줄 수 없습니다.
 - 보관한 메시는 서버 메모리에 있고 서버와 함께 사라집니다. 모델 작업 공간은 아직 메시를
   보여 주지 않습니다.
-- 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 최근 실행 여덟 개의
-  메시, 해, 응답을 메모리에 둡니다.
+- 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 최근 성공한 실행 열 개의
+  메시, 해, 응답을 메모리에 두며, 이 열 개는 서버의 모든 탭을 합해 셉니다. 다른 탭의 실행이 어떤 기록의 실행을
+  밀어내면, 그 기록을 보일 때나 그 기록의 단면·탐침이 거부될 때 그렇다고 말하고, 단면, 탐침, CSV 내보내기 대신
+  Recompute를 내놓습니다: *Run 1 is no longer on the server (the server keeps the newest 10 runs); recompute it to
+  cut, probe or export.* 실행이 밀려날 때 이미 페이지에 있던 Surface (CSV) 링크는 여전히 404(*no such 3D heat
+  run*)로 답하며, 기록을 다시 보이면 바뀝니다.
 - meshloom builder 모양(원통, 구)의 구성 요소는 정확한 복합체가 아니라 표시 모양으로 그립니다. 그린 고리와
   구는 정확한 곡면에서 표시 규칙의 한계(W2) 안에 있고, 메시는 자기 크기 안에서 이를 따릅니다. 곡면 모양 면에서는
   아직 선택을 만들 수 없습니다("Use for → New selection"은 엔진의 문구로 거부하며, builder 경로는 선택이나 경계

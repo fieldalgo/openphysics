@@ -19,11 +19,11 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- valuesRows,runProgress,boundaryNameFor,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,deltaColor,heatSourceRegions,cutLegend,cutFileName,regionToggles,NAMES_ANY,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,resolvedFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
-import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,encodeF32,inputChanges,meshNotice,surfaceDelta} from './workspace-model3d-compare.mjs';
+import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
 
 const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -46,11 +46,15 @@ export function createModel3dView(ctx){
  const mesh={job:null,timer:null,status:null,view:null,viewer:null,canvas:null,pane:'geometry'};
  // the runs: the kept records (saved with the model), the server run of each record when this page
  // ran it (cut, probe and CSV need it), the run going, the refusal the last run ended with, the run shown
- const heat={records:[],live:[],fresh:null,liveValues:new Map(),run:null,timer:null,status:null,failure:null,shown:null,viewer:null,canvas:null,cut:null,probe:null};
+ const heat={records:[],live:[],gone:new WeakSet(),fresh:null,liveValues:new Map(),run:null,timer:null,status:null,failure:null,shown:null,viewer:null,canvas:null,cut:null,probe:null};
  // C3: the Compare page's pair (the two records' run ids, view state; not in the file) and its ΔT view
  const compare={a:null,b:null,canvas:null,viewer:null,source:null};
  let section=null;              // the geometry view's section {axis, at} (document units), view state
  let regionsOpen=false;         // U7: the Regions control is open (view state)
+ let lastEstimate=null,estimateNote=null;   // Q11: Mesh 1's last estimate {size, tetrahedra} and its change at the same size (view state)
+ let outsideBound=false;        // Q4: the page-wide press that closes Regions is bound once
+ function closeRegions(box){box.open=false;regionsOpen=false;}
+ function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box&&regionsPressAction(box.open,box.contains(e.target))==='close')closeRegions(box);}
  let pendingFocus=null;         // a Settings field to focus across the renders until the check has answered
 
  // ---- the document and the check ----
@@ -61,7 +65,11 @@ export function createModel3dView(ctx){
   catch(e){reply={ok:false,refused:'The Studio server could not check the model: '+e.message,code:null,path:null,feature_index:null};}
   if(id!==request)return;
   checking=false;
-  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;}else refused=reply;
+  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;
+   // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
+   if(reply.mesh?.ok&&reply.mesh.estimate){const now={settings:meshSettings(doc),tetrahedra:reply.mesh.estimate.tetrahedra};
+    const c=estimateChange(lastEstimate,now);if(c)estimateNote=c;else if(lastEstimate?.settings!==now.settings)estimateNote=null;lastEstimate=now;}}
+  else refused=reply;
   if(shown)ctx.render();
   pendingFocus=null;
  }
@@ -72,14 +80,14 @@ export function createModel3dView(ctx){
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from}={}){
   card=from===undefined?card3dOf(document)?.id??null:from;
-  stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';
+  stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
   check=null;refused=null;lastGood=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
  }
  // ---- the tree ----
- function rows(){return treeRows(doc,check,refused,WORDS,{runs:heat.records});}
+ function rows(){return treeRows(doc,check,refused,WORDS,{runs:heat.records,checking});}
  function drawTree(){
   const host=$('tree'),had=treeFocus(host,treeView);host.innerHTML=tree();
   host.querySelectorAll('[data-m3-node]').forEach(b=>{
@@ -107,6 +115,9 @@ export function createModel3dView(ctx){
    `<div class="capability-card"><span class="capability-dot" aria-hidden="true"></span><strong>3D steady heat (experimental)</strong><p>Boxes and slab layers, and cylinders and spheres in meshloom's builder shapes, checked by the server, meshed and solved in a separate process.</p></div>`;
  }
  function choose(key){
+  // Y6b-1: opening a node that names faces (a fixed temperature or a selection) ends the pick, and the
+  // view lights that node's faces; other nodes keep it (Heat transfer's Use picked face reads it)
+  if(nodeBoundary(key)){face=null;for(const x of [viewer,mesh.viewer,heat.viewer])x?.select(null);}
   selection=key;ctx.ui.page='Model';
   const m=/^run:(\d+)$/.exec(key);if(m)showRun(+m[1]-1);
   ctx.render();
@@ -121,15 +132,22 @@ export function createModel3dView(ctx){
   const f=doc.geometry.components[componentName(doc)].features[i];
   const text=deletedText(doc,i);commit(deleteFeature(doc,i));selection='geometry';lastNotice={text,undo:true};ctx.render();
  }
+ const componentOf=()=>doc.geometry.components[componentName(doc)];
  function fieldInput(field){
+  // Q2: each input is named by its label alone (aria-labelledby: "cx", not "cx = 0.8 m Restore …"), so
+  // getByLabel('cx') finds it; a length shows the component's unit beside its box where it applies
+  // (lengthFieldHtml), and the unit, the note and a draft's problem describe the input
   if(field.kind==='fixed'){const id='m3f-'+field.key.replace(/[^A-Za-z0-9]/g,'-');
-   return `<label class="m3-field" for="${id}"><span>${esc(field.label)}</span><input id="${id}" value="${esc(field.value)}" readonly aria-readonly="true"></label>`;}
+   return `<label class="m3-field" for="${id}"><span id="${id}-label">${esc(field.label)}</span><input id="${id}" aria-labelledby="${id}-label" value="${esc(field.value)}" readonly aria-readonly="true"></label>`;}
   const key=field.key,draft=drafts.get(key),value=draft?draft.raw:getField(doc,key);
   const shownValue=value===null||value===undefined?'':String(value);
   const si=field.kind==='length'&&!draft?fieldNote(doc,key):'';
   const id='m3f-'+key.replace(/[^A-Za-z0-9]/g,'-');
-  return `<label class="m3-field" for="${id}"><span>${esc(field.label)}${field.optional?' (optional)':''}</span><input id="${id}" data-m3-field="${esc(key)}" value="${esc(shownValue)}" spellcheck="false"${draft?' aria-invalid="true" class="invalid"':''}>`+
-   `<small class="m3-si">${esc(draft?draft.problem:si)}</small>${draft?`<button type="button" data-m3-restore="${esc(key)}">Restore last valid value</button>`:''}</label>`;
+  if(field.kind==='length')return lengthFieldHtml({id,key,label:field.label,optional:!!field.optional,value:shownValue,
+   unit:shownUnit(componentOf().length_unit),note:si,problem:draft?.problem??'',invalid:!!draft});
+  const input=`<input id="${id}" aria-labelledby="${id}-label"${draft?` aria-describedby="${id}-note"`:''} data-m3-field="${esc(key)}" value="${esc(shownValue)}" spellcheck="false"${draft?' aria-invalid="true" class="invalid"':''}>`;
+  return `<label class="m3-field" for="${id}"><span><span id="${id}-label">${esc(field.label)}</span>${field.optional?' (optional)':''}</span>${input}`+
+   `<small class="m3-si" id="${id}-note">${esc(draft?draft.problem:'')}</small>${draft?`<button type="button" data-m3-restore="${esc(key)}">Restore last valid value</button>`:''}</label>`;
  }
  function settings(){
   const comp=doc.geometry.components[componentName(doc)];
@@ -147,18 +165,26 @@ export function createModel3dView(ctx){
     fieldsOf(doc,selection).map(fieldInput).join('')+
     (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:'');
   }
-  if(selection==='geometry')return `<h3>Geometry 1</h3><p>${comp.features.length} features in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
+  if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
    FEATURE_TYPES.map(t=>t.available?`<button type="button" data-m3-add="${t.type}">${t.label}</button>`:
     `<button type="button" disabled aria-describedby="m3-why-${t.type}">${t.label}</button><small id="m3-why-${t.type}" class="muted">${esc(t.reason)}</small>`).join('')+`</div>`;
+  {const m=/^selection:(.+)$/.exec(selection);const comp2=doc.geometry.components[componentName(doc)];
+   // Y6b-4: the server's faces for the selection; while the check runs, no count it cannot back
+   if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?resolvedFaces(lastGood,doc,check,n):[];
+    return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
+     (checking?`<p id="m3-sel-faces" class="muted">Checking the faces…</p>`:`<p id="m3-sel-faces">${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`)+
+     (typeof comp2.selections[n].boundary==='string'||Array.isArray(comp2.selections[n].boundary?.any)?
+      selectionList(typeof comp2.selections[n].boundary==='string'?[comp2.selections[n].boundary]:comp2.selections[n].boundary.any,n):'')+
+     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`;}}
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
-   return `<h3>Form result</h3>`+(check?`<p>${check.regions.length} regions · ${check.display.faces.length} faces: the faces are listed under the view.</p><ul>${check.regions.map(r=>`<li><code>${esc(r.name)}</code> ${esc(r.void?'void':r.material)} · ${Number(r.volume.toPrecision(6))} ${esc(shownUnit(comp.length_unit))}³</li>`).join('')}</ul>`:'<p class="muted">Checking…</p>')+
+   return `<h3>Form result</h3>`+(check?`<p>${plural(check.regions.length,'region')} · ${plural(check.display.faces.length,'face')}: the faces are listed under the view.</p><ul>${check.regions.map(r=>`<li><code>${esc(r.name)}</code> ${esc(r.void?'void':r.material)} · ${Number(r.volume.toPrecision(6))} ${esc(shownUnit(comp.length_unit))}³</li>`).join('')}</ul>`:'<p class="muted">Checking…</p>')+
     `<h4>Selections</h4>`+(Object.keys(sel).length?`<ul>${Object.entries(sel).map(([n,s])=>`<li data-m3-selection="${esc(n)}"><code>${esc(n)}</code> <span class="m3-sel-entry">${esc(JSON.stringify(s))}</span> <button type="button" data-m3-unselect="${esc(n)}">Delete</button></li>`).join('')}</ul>`:'<p class="muted">Pick a face in the view or the faces list, then Use for → New selection.</p>');
   }
   if(selection==='mesh'){
    const off=refused?null:meshRefusal(check),est=!refused&&check?.mesh?.ok?check.mesh.estimate:null;
-   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?studioEstimateText(est):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
+   return `<h3>Mesh 1</h3><p id="m3-estimate">${esc(off?(meshRefusalText(off,'')!==off.refused?'Mesh is not available: see Messages.':'Mesh is not available: '+off.refused):est?studioEstimateText(est)+estimateChangeText(estimateNote):refused?'The geometry cannot be formed: fix the problem shown in Messages.':'Checking…')}</p>`+
     `<p class="muted">The mesh runs in a separate process on the Studio server; Cancel meshing ends it and keeps nothing. The mesh is not saved in the project file: mesh again after opening it.</p>`+
     fieldsOf(doc,'mesh').map(fieldInput).join('')+
     (mesh.view&&keptMeshLabel(mesh.view,check)?`<h4 id="m3-kept-mesh">${esc(keptMeshLabel(mesh.view,check))}</h4>`:'')+
@@ -168,10 +194,20 @@ export function createModel3dView(ctx){
   if(selection.startsWith('heat')||selection==='study'||selection==='results'||selection.startsWith('run:'))return heatSettings();
   return '';
  }
+ // Y6b: a feature's Selection list: each listed name with its faces and Remove, and Add picked face
+ function selectionList(names,owner){
+  const f=pickedFace();
+  return `<section class="m3-sel-list" id="m3-sel-list" aria-label="Selection of ${esc(owner)}"><h4>Selection</h4><ul>`+
+   names.map(n=>{const ids=lastGood?boundaryFaces(lastGood,doc,n):[];
+    return `<li data-m3-sel-item="${esc(n)}"><code>${esc(n)}</code> <small>${esc(ids.map(i=>`face ${i}`).join(', '))}</small>`+
+     (names.length>1?` <button type="button" data-m3-sel-remove="${esc(n)}" aria-label="Remove ${esc(n)}">Remove</button>`:'')+`</li>`;}).join('')+
+   `</ul><button type="button" id="m3-sel-add"${f?'':' disabled'} aria-describedby="m3-sel-add-why">Add picked face</button>`+
+   `<small id="m3-sel-add-why">${f?'':'Pick a face in the view first.'}</small></section>`;
+ }
  function heatField(kind,key,label,value){
   const d=drafts.get(`${kind}:${key}`),id=`m3h-${kind}-${key.replace(/[^A-Za-z0-9]/g,'-')}`;
-  return `<label class="m3-field" for="${id}"><span>${esc(label)}</span><input id="${id}" data-m3-heat="${kind}" data-m3-key="${esc(key)}" value="${esc(d?d.raw:value)}" spellcheck="false"${d?' aria-invalid="true" class="invalid"':''}>`+
-   `<small class="m3-si">${esc(d?d.problem:'')}</small>${d?`<button type="button" data-m3-restore="${esc(kind+':'+key)}">Restore last valid value</button>`:''}</label>`;
+  return `<label class="m3-field" for="${id}"><span id="${id}-label">${esc(label)}</span><input id="${id}" aria-labelledby="${id}-label" data-m3-heat="${kind}" data-m3-key="${esc(key)}" value="${esc(d?d.raw:value)}" spellcheck="false"${d?` aria-invalid="true" aria-describedby="${id}-note" class="invalid"`:''}>`+
+   `<small class="m3-si" id="${id}-note">${esc(d?d.problem:'')}</small>${d?`<button type="button" data-m3-restore="${esc(kind+':'+key)}">Restore last valid value</button>`:''}</label>`;
  }
  function conductivityTable(){
   return `<h3>${selection==='heat:k'?'Thermal conductivity':'Materials'}</h3><p class="muted">Heat transfer (3D) takes each region's thermal conductivity from its material.</p>`+
@@ -192,14 +228,17 @@ export function createModel3dView(ctx){
     (h?'':'<p>No heat physics yet: add a fixed temperature.</p>');
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
-  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined)return `<h3>Fixed temperature</h3><p>On <code>${esc(m[1])}</code>.</p>`+heatField('fixed',m[1],'Temperature',h.prescribed_temperature[m[1]])+
-   `<div class="m3-actions"><button type="button" data-m3-unfixed="${esc(m[1])}">Delete</button></div>`;
+  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined){const f=fixedFeatures(doc,routeOf(doc,check),lastGood,check).find(x=>x.key===m[1]);
+   if(f)return `<h3>Fixed temperature</h3><p>On ${f.names.length===1?`<code>${esc(f.names[0])}</code>`:`${f.faces?f.faces.length:f.names.length} faces`}.</p>`+heatField('fixed',f.key,'Temperature',f.value)+
+    selectionList(f.names,`Fixed temperature ${f.n}`)+
+    `<div class="m3-actions"><button type="button" data-m3-unfixed="${esc(f.key)}">Delete</button></div>`;}
   m=/^heat:source:(.+)$/.exec(selection);
   if(m&&h?.heat_source_density!==undefined){const v=typeof h.heat_source_density==='object'?h.heat_source_density[m[1]]:h.heat_source_density;
    return `<h3>Heat source</h3><p>In <code>${esc(m[1])}</code>.</p>`+heatField('source',m[1],'Heat source density',v??'')+`<div class="m3-actions"><button type="button" data-m3-unsource="${esc(m[1])}">Delete</button></div>`;}
   if(selection==='heat:insulated')return `<h3>Insulated</h3><p>Every outer face that no fixed temperature names is insulated (no heat crosses it).</p>`;
   if(selection==='study'){const i=keptRunFor(doc,heat.records);
    return `<h3>Study 1 · Steady</h3><p>Run meshes the component (Mesh 1, reused when unchanged) and solves Heat transfer (3D) in a separate process.</p>`+
+    `<p id="m3-study-conditions">${esc(studyConditionsText(doc,refused?null:check))}</p>`+      // Q12
     `<p id="m3-study-why">${esc(i>=0?keptRunText(i,heat.fresh):reason||'Ready to run.')}</p>`;}
   if(selection==='results')return `<h3>Results</h3>`+(heat.records.length?`<ul>${heat.records.map((r,i)=>`<li>Run ${i+1}: ${esc(valuesRows(r.values,runLengthUnit(r))[0][1])}</li>`).join('')}</ul>`:'<p class="muted">No run yet: press Run.</p>')+
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
@@ -210,12 +249,12 @@ export function createModel3dView(ctx){
    return `<h3>Run ${i+1} · Temperature</h3>`+
     `<table class="m3-values" id="m3-values"><tbody>${valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{expected:expectedHeatRate(r.document),sources:heatSourceRegions(r.document)}).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
     `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
-    `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+
+    `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+(otherMeshText(heat.records,i)?`<p class="m3-notice" id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>`:'')+
     `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
-    (live?'':`<p class="muted" id="m3-recompute-why">Recompute this run to cut, probe or export CSV.</p>`)+(r.surface?'':`<p class="muted" id="m3-map-why">${esc(NO_MAP_TEXT)}</p>`)+
+    (live?'':`<p class="muted" id="m3-recompute-why">${esc(heat.gone.has(r)?runGoneText(i+1):'Recompute this run to cut, probe or export CSV.')}</p>`)+(r.surface?'':`<p class="muted" id="m3-map-why">${esc(NO_MAP_TEXT)}</p>`)+
     `<form class="m3-probe" data-m3-probe><fieldset${live?'':' disabled'}><legend>Probe (${esc(u)})</legend>${['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(heat.probe?.point?.[k]??'')}" inputmode="decimal" aria-label="probe ${a}"></label>`).join('')}<button type="submit">Probe</button></fieldset></form>`+
     `<p id="m3-probe-result" aria-live="polite">${esc(heat.probe?.text||'')}</p>`+
-    `<p class="m3-exports">Export: ${live?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv" download>Surface (CSV)</a> · ${heat.cut&&heat.cut.run===i?`${cutLink()} · `:''}`:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
+    `<p class="m3-exports">Export: ${live?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv" download>Surface (CSV)</a> · ${heat.cut&&heat.cut.run===i?`${cutLink(null,runCutName(i,heat.cut,componentOf().length_unit))} · `:''}`:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
   }
   return '';
  }
@@ -259,7 +298,7 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-heat]').forEach(input=>input.addEventListener('change',()=>{
    const kind=input.dataset.m3Heat,key=input.dataset.m3Key,id=`${kind}:${key}`;
    try{
-    const next=kind==='fixed'?setFixedTemperature(doc,key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
+    const next=kind==='fixed'?setFixedFeatureValue(doc,routeOf(doc,check),key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
     drafts.delete(id);commit(next);
     // Messages follows the value: the notice of a fixed temperature says the one now in the model
     if(kind==='fixed')lastNotice={text:`Fixed temperature ${heatOf(next).prescribed_temperature[key]} on ${key}.`,undo:true};
@@ -268,12 +307,12 @@ export function createModel3dView(ctx){
    }catch(e){drafts.set(id,{raw:input.value,problem:e.message});ctx.render();ctx.onHistory();}
   }));
   host.querySelectorAll('[data-m3-restore]').forEach(b=>{if(/^(fixed|source|k):/.test(b.dataset.m3Restore))b.onclick=()=>{drafts.delete(b.dataset.m3Restore);ctx.render();ctx.onHistory();};});
-  host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedTemperature(doc,b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
+  host.querySelectorAll('[data-m3-unfixed]').forEach(b=>b.onclick=()=>{commit(removeFixedFeature(doc,routeOf(doc,check),b.dataset.m3Unfixed));selection='heat';lastNotice={text:`Fixed temperature on ${b.dataset.m3Unfixed} deleted; Undo restores it.`,undo:true};ctx.render();});
   host.querySelectorAll('[data-m3-unsource]').forEach(b=>b.onclick=()=>{commit(removeHeatSource(doc,b.dataset.m3Unsource));selection='heat';lastNotice={text:`Heat source in ${b.dataset.m3Unsource} deleted; Undo restores it.`,undo:true};ctx.render();});
   const addFixed=host.querySelector('[data-m3-add-fixed]');
   host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
    const f=pickedFace();if(!f)return;
-   const name=boundaryNameFor(f,doc.geometry.components[componentName(doc)].features.map(x=>x.name));
+   const name=styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeOf(doc,check));      // Y6b-2
    const why=host.querySelector('#m3-fixed-from-face-why');
    if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
    addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
@@ -286,9 +325,20 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-cut-csv]').forEach(a=>a.onclick=e=>{e.preventDefault();saveCut();});
   const probe=host.querySelector('[data-m3-probe]');
   if(probe)probe.onsubmit=e=>{e.preventDefault();probeAt(['x','y','z'].map(a=>Number(probe.elements[a].value)));};
+  host.querySelector('#m3-sel-add')?.addEventListener('click',()=>addPicked());
+  host.querySelectorAll('[data-m3-sel-remove]').forEach(b=>b.onclick=()=>{
+   const name=b.dataset.m3SelRemove,fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection);
+   try{
+    if(fixed){const r=removeFaceFromFixed(doc,routeOf(doc,check),fixed[1],name);commit(r.doc);selection=`heat:fixed:${r.key}`;}
+    else if(sel)commit(removeFromSelection(doc,sel[1],name));
+    else return;
+    lastNotice={text:`${name} removed; Undo restores it.`,undo:true};ctx.render();
+   }catch(e){lastNotice={text:e.message,undo:false};renderDock();}
+  });
   host.querySelectorAll('[data-m3-unselect]').forEach(b=>b.onclick=()=>{
    const next=JSON.parse(JSON.stringify(doc));delete next.geometry.components[componentName(doc)].selections[b.dataset.m3Unselect];
    if(!Object.keys(next.geometry.components[componentName(doc)].selections).length)delete next.geometry.components[componentName(doc)].selections;
+   if(selection===`selection:${b.dataset.m3Unselect}`)selection='form';      // Y6b-1: its node is gone
    commit(next);
   });
  }
@@ -318,7 +368,7 @@ export function createModel3dView(ctx){
    meshJob()+runJob()+
    `<div class="m3-views" role="toolbar" aria-label="3D view">${['iso','+x','-x','+y','-y','+z','-z'].map(v=>`<button type="button" data-m3-view="${v}">${v==='iso'?'Iso':v.toUpperCase().replace('-','−')}</button>`).join('')}<button type="button" data-m3-fit>Fit</button>${regionsControl()}`+
    `<span class="m3-section"><label>Section <select id="m3-section-axis" aria-label="section plane"><option value="">none</option>${['x','y','z'].map(a=>`<option value="${a}"${section?.axis===a?' selected':''}>${a} =</option>`).join('')}</select></label>`+
-   `<input id="m3-section-at" aria-label="section position" inputmode="decimal" value="${esc(section?.at??'')}"><span class="m3-unit" id="m3-section-unit">${esc(shownUnit(comp.length_unit))}</span><button type="button" id="m3-section-go">Apply</button>${cutShown?cutLink('m3-section-csv'):''}</span>`+
+   `<input id="m3-section-at" aria-label="section position" inputmode="decimal" value="${esc(section?.at??'')}"><span class="m3-unit" id="m3-section-unit">${esc(shownUnit(comp.length_unit))}</span><button type="button" id="m3-section-go">Apply</button>${layerSelect()}${cutShown?cutLink('m3-section-csv',SECTION_CUT_NAME):''}</span>`+
    `<span class="m3-pane" role="group" aria-label="Shown"><button type="button" data-m3-pane="geometry" aria-pressed="${!onMesh&&!onResult}">Geometry</button><button type="button" data-m3-pane="mesh" aria-pressed="${onMesh}"${mesh.view?'':' disabled title="Mesh first"'}>Mesh view</button>`+
    `<button type="button" data-m3-pane="result" aria-pressed="${onResult}"${heat.records.length?'':' disabled title="Run first"'}>Result</button></span></div>`+
    (onResult?colourBar(heat.records[heat.shown]):'')+(cutShown?cutBar():'')+      // V8: the legends above the view, in sight
@@ -340,11 +390,17 @@ export function createModel3dView(ctx){
    v.select(face);
   }
   if(!onResult&&!onMesh&&lastGood)v.setSection(section,section?.outline||null);
+  // Y6b-1: the faces the open node names (a fixed temperature or a selection), lit in every view
+  const lit=litFaces();
+  for(const [x,c] of [[v,canvas3d],[mesh.viewer,mesh.canvas],[heat.viewer,heat.canvas]]){x?.mark?.(lit);if(c)c.dataset.highlight=lit.join(',');}
   const active=()=>onResult?heat.viewer:onMesh?mesh.viewer:v;
   host.querySelectorAll('[data-m3-view]').forEach(b=>b.onclick=()=>active().setView(b.dataset.m3View));
   host.querySelector('[data-m3-fit]').onclick=()=>active().fit();
   const regionsBox=host.querySelector('#m3-regions');
   if(regionsBox){regionsBox.ontoggle=()=>{regionsOpen=regionsBox.open;};
+   // Q4: Escape closes it and returns focus to its summary; a press outside it closes it (closeRegionsOutside)
+   regionsBox.onkeydown=e=>{if(regionsKeyAction(e.key,regionsBox.open)==='close-and-focus'){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};
+   if(!outsideBound){outsideBound=true;globalThis.document.addEventListener('pointerdown',closeRegionsOutside,true);}
    regionsBox.querySelectorAll('[data-m3-region]').forEach(b=>b.onchange=()=>showRegion(b.dataset.m3Region,b.checked));}
   host.querySelectorAll('[data-m3-pane]').forEach(b=>b.onclick=()=>{mesh.pane=b.dataset.m3Pane;ctx.render();document.querySelector(`[data-m3-pane="${mesh.pane}"]`)?.focus();});
   host.querySelector('#m3-mesh')?.addEventListener('click',()=>startMesh());
@@ -353,6 +409,10 @@ export function createModel3dView(ctx){
   host.querySelector('#m3-run-cancel')?.addEventListener('click',()=>cancelRun());
   host.querySelectorAll('[data-m3-show-run]').forEach(b=>b.onclick=()=>{selection=`run:${+b.dataset.m3ShowRun+1}`;showRun(+b.dataset.m3ShowRun);ctx.render();});
   host.querySelectorAll('[data-m3-cut-csv]').forEach(a=>a.onclick=e=>{e.preventDefault();saveCut();});
+  // P1: a layer's middle sets z and the position, and applies the section as Apply does (view state, not saved)
+  const layerPick=host.querySelector('#m3-section-layer');
+  if(layerPick)layerPick.onchange=()=>{const v=layerPick.value;if(!v)return;
+   host.querySelector('#m3-section-axis').value='z';host.querySelector('#m3-section-at').value=v;applySection('z',v);};
   host.querySelector('#m3-section-go').onclick=()=>applySection(host.querySelector('#m3-section-axis').value,host.querySelector('#m3-section-at').value);
   renderFaces();renderNames();
  }
@@ -386,19 +446,21 @@ export function createModel3dView(ctx){
  function cutBar(){
   const c=heat.cut.answer,lo=c.temperature_min.value,hi=c.temperature_max.value,text=cutLegend({...c,axis:heat.cut.axis,at:heat.cut.at},heat.records[heat.cut.run].surface.unit);
   return `<div class="m3-colourbar m3-cut-bar" id="m3-cut-bar" role="img" aria-label="${esc(text)} (blue to red)"><span class="m3-cb-title">${esc(text.slice(0,text.indexOf(':')))}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(lo,hi,cutColor)})"></span><span>${Number(hi.toPrecision(6))} K</span></div>`+
-   `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`;      // Y4
+   `<p class="m3-cb-note" id="m3-cut-span">${esc(cutSpanText(c,heat.cut.axis,heat.cut.at,heat.records[heat.cut.run].surface.unit))}</p>`+      // Y4
+   `<details class="m3-help" id="m3-cut-help"><summary>${esc(CUT_STEPS_SUMMARY)}</summary><p>${esc(CUT_STEPS_HELP)}</p></details>`;      // Q7
  }
  /** U5: the shown cut as CSV (the server's export, columns in metres), saved under the model's and the plane's name. */
- function cutLink(id){const live=heat.live[heat.cut.run];
-  return `<a${id?` id="${id}"`:''} data-m3-cut-csv href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}">Cut (CSV)</a>`;}
+ // Q5: the run page's link and the toolbar's download the same cut; each has its own accessible name
+ function cutLink(id,name){const live=heat.live[heat.cut.run];
+  return `<a${id?` id="${id}"`:''} data-m3-cut-csv aria-label="${esc(name)}" href="/api/model3d/runs/${esc(live)}/export/cut.csv?axis=${heat.cut.axis}&at=${encodeURIComponent(heat.cut.at)}">Cut (CSV)</a>`;}
  async function saveCut(){
   const c=heat.cut;if(!c)return;const rec=heat.records[c.run],live=heat.live[c.run];
   const name=cutFileName(rec.document?.name??doc.name,c.axis,c.at,rec.surface.unit);
   try{const r=await fetch(`/api/model3d/runs/${encodeURIComponent(live)}/export/cut.csv?axis=${c.axis}&at=${encodeURIComponent(c.at)}`);
-   if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{t=(await r.json()).refused||t;}catch{}throw new Error(t);}
+   if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{const a=await r.json();t=a.refused||(r.status===404&&a.detail===RUN_GONE?RUN_GONE:t);}catch{}throw new Error(t);}
    const url=URL.createObjectURL(await r.blob()),a=globalThis.document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    lastNotice={text:`Cut (CSV) saved as ${name}.`,undo:false};}
-  catch(e){lastNotice={text:e.message,undo:false};}
+  catch(e){if(!runGone(c.run,live,e))lastNotice={text:e.message,undo:false};}
   renderDock();
  }
  /** U7: Regions in the view toolbar: a checkbox per region; unchecked hides it in every view (setHidden). */
@@ -418,19 +480,28 @@ export function createModel3dView(ctx){
  function colourBar(rec){
   const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
   return `<div class="m3-colourbar" role="img" aria-label="${colourBarTitle} from ${Number(lo.toPrecision(6))} K (blue) to ${Number(hi.toPrecision(6))} K (red)"><span class="m3-cb-title">${colourBarTitle}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} K ${SURFACE_END}</span></div>`+
-   `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,rec.values))}</p>`;
+   `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,withExtremes(rec.values,heat.live[heat.shown]&&heat.liveValues.get(heat.live[heat.shown]))))}</p>`;      // Q8: the regions around Tmax
+ }
+ // P1: the layers' middles beside the Section box (only for a model with a layers feature)
+ function layerSelect(){
+  if(!hasLayers(doc))return '';
+  return layerSelectHtml(refused?[]:layerMiddles(doc,check),refused?'refused':check?'checked':'checking');
  }
  async function applySection(axis,raw){
   const at=Number(raw);
   if(!axis){section=null;heat.cut=null;heat.viewer?.setCut(null);ctx.render();return;}
   if(raw===''||!Number.isFinite(at)){lastNotice={text:'Enter the section position as a number in the component\'s unit.',undo:false};renderDock();return;}
-  section={axis,at};
-  try{const outline=await ctx.request('/api/model3d/section',{doc,component:componentName(doc),axis,at});if(outline.ok!==false)section.outline=outline;}catch{}
+  // P10: a section the server refuses is not applied: the drawn one stays, and Messages carries its words
+  let answer;try{answer=await ctx.request('/api/model3d/section',{doc,component:componentName(doc),axis,at});}catch(e){answer=e instanceof Error?e:new Error(String(e));}
+  const next=sectionAnswer(section,{axis,at},answer);
+  if(next.notice!==null){section=next.section;lastNotice={text:next.notice,undo:false};ctx.render();return;}
+  section=next.section;
   if(mesh.pane==='result'&&heat.shown!==null&&heat.live[heat.shown]){
-   try{const cut=await ctx.request(`/api/model3d/runs/${encodeURIComponent(heat.live[heat.shown])}/cut`,{axis,at});
+   const i=heat.shown,id=heat.live[i];
+   try{const cut=await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/cut`,{axis,at});
     heat.cut={run:heat.shown,axis,at,answer:cut};heat.viewer?.setCut(cut);
     lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} K.`,undo:false};}
-   catch(e){lastNotice={text:e.message,undo:false};}
+   catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false};}
   }else if(mesh.pane==='result'&&heat.shown!==null)lastNotice={text:'Recompute this run to cut, probe or export CSV.',undo:false};
   ctx.render();
  }
@@ -447,7 +518,18 @@ export function createModel3dView(ctx){
   const run=heat.run;heat.run=null;
   if(run)ctx.request(`/api/model3d/runs/${encodeURIComponent(run.id)}/cancel`,{}).catch(()=>{});
  }
- function showRun(i){heat.shown=i;mesh.pane='result';if(heat.cut&&heat.cut.run!==i)heat.cut=null;heat.probe=null;}
+ function showRun(i){heat.shown=i;mesh.pane='result';if(heat.cut&&heat.cut.run!==i)heat.cut=null;heat.probe=null;
+  // Z1 across tabs: ask whether the server still holds the shown run, so its actions are not offered when they would 404
+  const id=heat.live[i];if(id)ctx.get(`/api/model3d/runs/${encodeURIComponent(id)}`).catch(e=>{if(runGone(i,id,e))ctx.render();});
+ }
+ /** A 404 for record i's run id: the record is no longer live, offers Recompute, and Messages says why. */
+ function runGone(i,id,error){
+  const r=afterRunAnswer(heat.live,i,id,error);if(!r.gone)return false;
+  heat.live=r.live;heat.gone.add(heat.records[i]);
+  if(heat.cut?.run===i){heat.cut=null;heat.viewer?.setCut(null);}
+  if(heat.shown===i)heat.probe=null;
+  lastNotice={text:runGoneText(i+1),undo:false};return true;
+ }
  async function startRun(document=null,replace=null){
   const target=document||doc;
   if(heat.run)return;
@@ -514,7 +596,7 @@ export function createModel3dView(ctx){
   const u=shownUnit(heat.records[i].surface.unit);
   try{const a=await ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/probe`,{point});
    heat.probe={point,text:a.ok===false?a.refused:`T = ${Number(a.temperature.value.toPrecision(6))} K at (${point.map(x=>Number(Number(x).toPrecision(4))).join(', ')}) ${u}, in ${a.region}.`};}
-  catch(e){heat.probe={point,text:e.message};}
+  catch(e){if(!runGone(i,id,e))heat.probe={point,text:e.message};}
   ctx.render();
  }
  function runAction(act){
@@ -617,19 +699,29 @@ export function createModel3dView(ctx){
  }
  /** Y6: the face picked in the view or the Faces list, or null. */
  function pickedFace(){return face===null||!lastGood?null:lastGood.faces[face]||null;}
+ // Q3: the names that select only this face first, in bold; the names other faces share after them,
+ // each with the faces it also selects
+ function namesLists(view,f){
+  const {own,shared}=namesPanel(view,f);
+  return (own.length?`<p class="m3-names-head">${esc(OWN_NAMES_HEAD)}</p><ul id="m3-names-own">${own.map(n=>`<li><strong><code>${esc(n)}</code></strong></li>`).join('')}</ul>`
+   :`<p class="muted" id="m3-names-own-none">${esc(NO_OWN_NAME)}</p>`)+
+   (shared.length?`<p class="m3-names-head">${esc(SHARED_NAMES_HEAD)}</p><ul id="m3-names-shared">${shared.map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul>`:'');
+ }
  function renderNames(){
   const box=document.getElementById('m3-names');if(!box)return;
   const f=face===null||!lastGood?null:lastGood.faces[face];
   // Y6: a pick while the Heat transfer page is shown enables its "Use picked face"
   const from=document.getElementById('m3-fixed-from-face');
   if(from&&from.disabled===!!f){from.disabled=!f;document.getElementById('m3-fixed-from-face-why').textContent=f?'':'Pick a face in the view first.';}
+  const add=document.getElementById('m3-sel-add');      // Y6b: and the open feature's Add picked face
+  if(add&&add.disabled===!!f){add.disabled=!f;document.getElementById('m3-sel-add-why').textContent=f?'':'Pick a face in the view first.';}
   box.dataset.face=f?String(f.id):'';
   if(!f){box.innerHTML='<h3>Names</h3><p class="muted">Pick a face in the view or in the faces list.</p>';return;}
   const raw=faceLines(lastGood,f),lines={...raw,title:shownText(raw.title),detail:shownText(raw.detail)},can=f.alone.length>0&&!refused;
   box.innerHTML=`<h3>Names</h3><p>${esc(lines.title)}</p>`+
    `<div class="m3-use"><label>Use for <select id="m3-use"><option value="new">New selection</option><option value="fixed">Fixed temperature</option></select></label><label for="m3-use-name" id="m3-use-name-label">Selection name</label><input id="m3-use-name" value="${esc(suggestName(f))}" spellcheck="false"><span id="m3-use-temp-box" hidden><label for="m3-use-temp">Temperature (K)</label><input id="m3-use-temp" placeholder="e.g. 330" inputmode="decimal" spellcheck="false" aria-describedby="m3-use-temp-why"></span><button type="button" id="m3-use-go"${can?'':' disabled aria-describedby="m3-use-why"'}>Apply</button>`+
    (can?'':`<small id="m3-use-why">${esc(refused?'The geometry cannot be formed; fix the problem in Messages first.':'No single name selects this face alone.')}</small>`)+`<small id="m3-use-temp-why" hidden></small></div>`+
-   `<p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p><ul>${nameScopes(lastGood,f).map(([n,scope])=>`<li><code>${esc(n)}</code> <small class="m3-name-scope">${esc(scope)}</small></li>`).join('')}</ul><p class="muted" id="m3-names-any">${esc(NAMES_ANY)}</p>`+
+   `<p class="muted">${esc(lines.detail)} · sides ${esc(lines.sides)}</p>${namesLists(lastGood,f)}`+
    (interiorHint(f)?`<p class="muted" id="m3-names-interior">${esc(interiorHint(f))}</p>`:'');
   const go=box.querySelector('#m3-use-go'),use=box.querySelector('#m3-use'),nameInput=box.querySelector('#m3-use-name');
   // V1: Fixed temperature takes its value here; Apply waits for a valid one and says why
@@ -638,7 +730,7 @@ export function createModel3dView(ctx){
    tempBox.hidden=!fixed;tempWhy.hidden=!why;tempWhy.textContent=why||'';
    go.disabled=!can||!!why;if(why)go.setAttribute('aria-describedby','m3-use-temp-why');else go.removeAttribute('aria-describedby');};
   use.onchange=()=>{const fixed=use.value==='fixed';
-   nameInput.value=fixed?boundaryNameFor(f,doc.geometry.components[componentName(doc)].features.map(x=>x.name))||'':suggestName(f);
+   nameInput.value=fixed?styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeOf(doc,check))||'':suggestName(f);      // Y6b-2
    box.querySelector('#m3-use-name-label').textContent=fixed?'Boundary name':'Selection name';gate();};
   temp.oninput=gate;
   temp.onkeydown=e=>{if(e.key==='Enter'&&!go.disabled)go.click();};
@@ -646,6 +738,38 @@ export function createModel3dView(ctx){
    if(use.value==='fixed'){if(!useTemperatureProblem(temp.value))fixedOn(nameInput.value.trim(),temp.value);return;}
    newSelection(f.id,nameInput.value.trim());
   };
+ }
+ // Y6b-1: the faces the open node names; for a fixed temperature, every face of its feature
+ function litFaces(){
+  const name=lastGood&&!checking?nodeBoundary(selection):null;if(!name)return [];      // Y6b-4: none until the check answers
+  if(/^heat:fixed:/.test(selection)){const f=fixedFeatures(doc,routeOf(doc,check),lastGood,check).find(x=>x.key===name);if(f)return f.faces;}
+  return resolvedFaces(lastGood,doc,check,name);
+ }
+ // Y6b: Add picked face on the open Fixed temperature N or selection page; a fixed temperature goes to the
+ // server's check first, so a face the heat kind refuses (an inner face) is not written
+ async function addPicked(){
+  const f=pickedFace();if(!f)return;
+  if(checking){lastNotice={text:'Wait for the check to answer, then add the face.',undo:false};renderDock();return;}      // Y6b-4
+  const fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection),ids=doc.geometry.components[componentName(doc)].features.map(x=>x.name);
+  let next,key=null,owner;
+  try{
+   if(fixed){const route=routeOf(doc,check),feat=fixedFeatures(doc,route,lastGood,check).find(x=>x.key===fixed[1]);
+    const r=addFaceToFixed(doc,route,fixed[1],f.id,lastGood,ids,check);next=r.doc;key=r.key;owner=`Fixed temperature ${feat.n}`;}
+   else if(sel){next=addFaceToSelection(doc,sel[1],f.id,lastGood,ids,check);owner=sel[1];}
+   else return;
+  }catch(e){lastNotice={text:e.message,undo:false,error:true};renderDock();return;}
+  if(fixed&&!await heatAccepted(next))return;
+  commit(next);if(key)selection=`heat:fixed:${key}`;
+  lastNotice={text:`Face ${f.id} added to ${owner}.`,undo:true};ctx.render();
+ }
+ /** The server's check of a heat edit: false (with the kind's words in Messages) when Run would refuse it anew. */
+ async function heatAccepted(next){
+  let a;
+  try{a=await ctx.request('/api/model3d/check',{doc:next,component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false};renderDock();return false;}
+  if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
+   lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
+   globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return false;}
+  return true;
  }
  // Use for → Fixed temperature: the edit goes to the server's check first, and a face the heat kind
  // refuses (an inner face) is not written; Messages shows the kind's words, the document is unchanged
@@ -674,6 +798,12 @@ export function createModel3dView(ctx){
  }
 
  // ---- Messages ----
+ // Q10: a refusal's Details: first its lead in the page's words, then under "For support" the engine's code, path
+ // and (when the message above is Studio's own words) its sentence
+ function details(lead,r,engine){
+  return `<details><summary>Details</summary><p class="m3-detail-lead">${esc(lead)}</p><details class="m3-support"><summary>${esc(FOR_SUPPORT)}</summary>`+
+   `<code>${esc(r.code||'')}</code>${r.path?` at <code>${esc(r.path)}</code>`:''}${engine?`<p>${esc(r.refused)}</p>`:''}</details></details>`;
+ }
  function renderDock(){
   const box=$('mp-messages');if(!box)return;box.hidden=!shown;if(!shown)return;
   box.dataset.m3State=checking?'checking':'checked';
@@ -685,7 +815,7 @@ export function createModel3dView(ctx){
    // Y3: a Use button per value the server confirmed
    const uses=a?adviceOffers(a,mine?advised.confirmed:{},mine?advised.gap:{}).map(o=>`<button type="button" data-m3-advice-use="${esc(o.field)}:${o.value}">${esc(o.label)}</button>`).join(''):'';
    parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${uses}${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
-    (m.details||advice?`<details><summary>Details</summary><code>${esc(refused.code||'')}</code>${refused.path?` at <code>${esc(refused.path)}</code>`:''}${advice?`<p>${esc(refused.refused)}</p>`:''}</details>`:'')+`</div>`);}
+    (m.details||advice?details(refusalLead(refused,doc,lastDomain),refused,!!advice):'')+`</div>`);}
   const off=refused?null:meshRefusal(check);
   if(off){const m=refusalMessage(off),at=m.feature!==null?`feature:${m.feature}`:'mesh';
    // an estimate refusal in plain words; the engine's sentence (with its formula) and key under Details
@@ -693,7 +823,7 @@ export function createModel3dView(ctx){
    // X4: one button per size the refusal names; it sets Mesh 1's element size (one Undo step)
    const uses=meshSizeOffers(off,unit).map(o=>`<button type="button" data-m3-use-size="${o.size}">${esc(o.label)}</button>`).join('');
    parts.push(`<div class="mp-message error" data-m3-refusal data-m3-mesh-refusal><p>${esc(own?plain:m.text)}</p><div class="mp-message-actions">${uses}<button type="button" data-m3-show="${at}">Show</button></div>`+
-    (m.details||own?`<details><summary>Details</summary><code>${esc(off.code||'')}</code>${off.path?` at <code>${esc(off.path)}</code>`:''}${own?`<p>${esc(off.refused)}</p>`:''}</details>`:'')+`</div>`);}
+    (m.details||own?details(refusalLead(off,doc,lastDomain),off,own):'')+`</div>`);}
   if(!refused&&!off&&check?.run?.ok===false&&heatOf(doc))
    parts.push(`<div class="mp-message error" data-m3-refusal data-m3-run-refusal><p>${esc(check.run.refused)}</p><div class="mp-message-actions"><button type="button" data-m3-show="heat">Show</button></div>`+
     (check.run.code?`<details><summary>Details</summary><code>${esc(check.run.code)}</code></details>`:'')+`</div>`);
@@ -729,20 +859,18 @@ export function createModel3dView(ctx){
   const shownRecord=i=>{const r=heat.records[i],live=heat.live[i];return live&&heat.liveValues?.get(live)?{...r,values:withExtremes(r.values,heat.liveValues.get(live))}:r;};
   const [ia,ib]=pair,A=shownRecord(ia),B=shownRecord(ib),unit=B.surface?.unit||A.surface?.unit||doc.geometry.components[componentName(doc)].length_unit;
   const pick=(id,label,at)=>`<label>${label} <select id="${id}">${heat.records.map((r,i)=>`<option value="${i}"${i===at?' selected':''}>Run ${i+1}</option>`).join('')}</select></label>`;
-  const rows=compareRows(A,B,unit),changes=inputChanges(A.document,B.document),notice=meshNotice(A,B);
+  const rows=compareRows(A,B,unit),changes=inputChanges(A.document,B.document);
   // the surface ΔT: on a shared mesh, from both runs' surface maps (B − A per surface node)
-  let d=null,why='';
-  if(!notice){const ta=A.surface?.temperature,tb=B.surface?.temperature;
-   if(ta&&tb)d=surfaceDelta(decode(ta,Float32Array),decode(tb,Float32Array));
-   if(!d)why='Recompute to compare the surface.';}
+  const {notice,d,why}=surfaceComparison(A,B,decode);
   host.innerHTML=`<h2>Compare</h2><div class="m3-compare-pick" role="group" aria-label="Runs compared">${pick('m3-compare-a','Run A',ia)}${pick('m3-compare-b','Run B',ib)}</div>`+
+   (meshRelation(A.values,B.values)==='different'?`<p class="m3-notice" id="m3-compare-rate-mesh" role="note">${esc(rateMeshText(A,B))}</p>`:'')+      // Q11
    `<table class="m3-values m3-compare" id="m3-compare-values"><thead><tr><th scope="col">Quantity</th><th scope="col">Run ${ia+1} (A)</th><th scope="col">Run ${ib+1} (B)</th><th scope="col">B − A</th></tr></thead>`+
    `<tbody>${rows.map(r=>`<tr><th scope="row">${esc(r[0])}</th><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('')}</tbody></table>`+
    (heatRateNote(A.values,B.values)?`<p class="muted" id="m3-compare-sign">${esc(heatRateNote(A.values,B.values))}</p>`:'')+
    `<h3 id="m3-compare-inputs-heading">Inputs that differ</h3>`+(changes.length?`<ul id="m3-compare-inputs" aria-labelledby="m3-compare-inputs-heading">${changes.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:`<p id="m3-compare-inputs">${esc(SAME_INPUTS)}</p>`)+
    `<h3>Surface temperature, B − A</h3>`+
    (notice?`<p class="m3-notice" id="m3-compare-mesh" role="note">${esc(notice)}</p>`:why?`<p class="muted" id="m3-compare-recompute">${esc(why)}</p>`:
-    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(d.min,d.max,deltaColor)})"></span></div>`);
+    `<div class="m3-stage"><div id="m3-compare-slot"></div></div><div class="m3-colourbar" id="m3-compare-legend" role="img" aria-label="${esc(deltaLegend(d))}, blue to red"><span class="m3-cb-title">${esc(deltaLegend(d))}</span><span class="m3-cb-end">${esc(deltaEnds(d)[0])}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${ramp(...deltaRange(d),deltaColor)})"></span><span class="m3-cb-end">${esc(deltaEnds(d)[1])}</span></div>`);
   host.querySelectorAll('.m3-ramp').forEach(r=>{r.style.background=r.dataset.ramp;});
   const choose2=(which,i)=>{compare[which]=heat.records[i]?.run??null;ctx.render();document.getElementById(`m3-compare-${which}`)?.focus();};
   host.querySelector('#m3-compare-a').onchange=e=>choose2('a',+e.target.value);
@@ -754,7 +882,7 @@ export function createModel3dView(ctx){
    host.querySelector('#m3-compare-slot').append(compare.canvas);
    const key=`${A.run}|${B.run}`;
    if(compare.source!==key){compare.source=key;
-    compare.viewer.load({...B.surface,temperature:encodeF32(d.delta),temperature_min:{value:d.min,unit:'K'},temperature_max:{value:d.max,unit:'K'}});}
+    compare.viewer.load({...B.surface,temperature:encodeF32(d.delta),temperature_min:{value:deltaRange(d)[0],unit:'K'},temperature_max:{value:deltaRange(d)[1],unit:'K'}});}   // symmetric ΔT
   }
  }
 
@@ -818,6 +946,8 @@ export function createModel3dView(ctx){
   /** The session file name Export suggests: the card's, else the card 1 name of before. */
   sessionFile:()=>(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
   active:()=>shown,inProject:()=>inProject,
+  /** Q1: the dock heading: the state of the model and its last run. */
+  sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),
   open,
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from}),
@@ -837,6 +967,8 @@ export function createModel3dView(ctx){
   document:()=>doc,
   /** V2: the kept run records (for Replace's Undo). */
   records:()=>heat.records.slice(),
+  /** S16: the index of the run shown in Results (Save keeps its map first), or null. */
+  shownRun:()=>heat.shown,
   state:()=>({check,refused,selection,face,mesh:{job:mesh.job,status:mesh.status?.status||null,view:!!mesh.view,pane:mesh.pane},
    heat:{runs:heat.records.length,live:heat.live.slice(),running:heat.run?.id||null,status:heat.status?.status||null,shown:heat.shown,failure:heat.failure?.message||null}}),
  };

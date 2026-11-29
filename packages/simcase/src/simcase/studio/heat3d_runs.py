@@ -2,14 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """The experimental Studio 3D steady-heat run: ``POST /api/model3d/run`` and ``/api/model3d/runs/...``.
 
-A run solves a ``thermal.steady3d`` document in two steps, ``mesh`` and ``solve``. The mesh step is
-the 3D mesh job's (``mesh3d_jobs``): a request whose reuse key matches the component's kept mesh takes
-it without a process; otherwise the job's spawn child meshes (the kind's own route choice,
-``simcase.build_thermal3d_mesh``) and keeps the mesh for the component as Mesh does. The solve step
-runs ``simcase.solve_thermal3d`` on a server thread, on the kept mesh read back with
-``simcase.mesh3d_from_arrays``. One run at a time, and none while a mesh job runs (they share the child
-slot). Cancel in the mesh step ends the child; in the solve step (which cannot be interrupted) the run
-is marked cancelled and its result discarded when the solve returns.
+A run solves a document of a kind in ``run_kinds.RUN_KINDS`` (today ``thermal.steady3d``) in two
+steps, ``mesh`` and ``solve``. The mesh step is the 3D mesh job's (``mesh3d_jobs``): a request whose
+reuse key matches the component's kept mesh takes it without a process; otherwise the job's spawn
+child meshes (the kind's mesher, for ``thermal.steady3d`` ``simcase.build_thermal3d_mesh``) and keeps
+the mesh for the component as Mesh does. The solve step runs the kind's solver (for
+``thermal.steady3d`` ``simcase.solve_thermal3d``) on a server thread, on the kept mesh read back with
+``simcase.mesh3d_from_arrays``. A document of a kind that is not in the table is refused before
+anything starts (``E-CONTRACT``). One run at a time, and one mesh child per server: a run that needs a
+mesh is refused (429) while a mesh job runs, as a second Mesh is; a run whose mesh is kept needs no child
+and solves beside a running mesh job. Cancel in the mesh step ends the child; in the solve step (which
+cannot be interrupted) the run is marked cancelled and its result discarded when the solve returns.
 
 Before any process starts the document is read as the kind reads it and the mesh estimate is checked
 against ``mesh.element_count_limit``; a refusal is answered in the reader's or the estimate's words. A
@@ -40,23 +43,31 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from simcase import (Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader,
-                     solve_thermal3d)
-from . import heat3d_slice, mesh3d_jobs
+from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
+from . import heat3d_slice, mesh3d_jobs, run_kinds
 from .bodies import RequestRefused, exact_json, read_envelope
 
 _log = logging.getLogger("simcase.studio")
 
-RECORD = "thermal-steady3d-run-v1"
-PHYSICS = "thermal.steady3d"
 STEPS = ("mesh", "solve", "done")
 BUSY = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Run cancelled; nothing kept."
 UNANCHORED = ("Fixed temperature is missing on the connected group of regions {regions}: each connected group "
               "of regions needs one (galerkin: each connected component of the mesh needs a Dirichlet node)")
-MAX_FINISHED = 8
+#: finished runs kept for their answers, counted apart: done runs (the client keeps as many run records,
+#: workspace-model3d-session.mjs MAX_RUNS) and failed or cancelled ones, so a failure never drops a result
+MAX_DONE = 10
+MAX_FAILED = 8
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
+#: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21"), ASCII digits only
+_DECIMAL = re.compile(r"[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?", re.ASCII)
+#: the bound on a number the cut, probe and cut-export routes read, checked on its text before any
+#: Fraction is built: every number within it is a finite float in metres (the largest length unit is 1 m)
+MAX_NUMBER_CHARS = 64
+MAX_POWER = 300
+OUT_OF_RANGE = (f": the number is out of range (at most {MAX_NUMBER_CHARS} characters, with a power of ten "
+                f"from -{MAX_POWER} to {MAX_POWER})")
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _GALERKIN = re.compile(r"each connected component of the mesh needs a Dirichlet node or positive convection; "
                        r"components \[([0-9, ]*)\] have neither")
@@ -116,14 +127,49 @@ def _unanchored(mesh, message: str) -> str | None:
     return "; ".join(groups)
 
 
+def mesh_digest(mesh) -> str:
+    """SHA-256 of the mesh itself: node coordinates (float64), tetrahedra (int64), each tetrahedron's region
+    index (int64) and the region names, in that order. Equal digests: the same mesh, node for node, whatever
+    document text made it; ``key`` (geometry and mesh text) stays the kept-mesh cache key."""
+    h = hashlib.sha256()
+    for a in (np.asarray(mesh.nodes, dtype=np.float64), np.asarray(mesh.tets, dtype=np.int64),
+              np.asarray(mesh.regions, dtype=np.int64)):
+        h.update(np.ascontiguousarray(a).tobytes())
+    h.update(json.dumps(list(mesh.region_names)).encode())
+    return h.hexdigest()
+
+
+def bounded_number(text: str, what: str, words: str) -> None:
+    """Read ``text`` (a query value, or ``str`` of a number the JSON reader gave) as the cut, probe and
+    cut-export routes do: a decimal (``_DECIMAL``) or ``Refused`` (400) in ``words``; longer than
+    ``MAX_NUMBER_CHARS`` or with a power of ten (the written exponent plus the place of the leading
+    significant digit) outside +-``MAX_POWER``, ``Refused`` (400) "<what>: the number is out of range".
+    The length is checked first, so the exponent read is short and no Fraction is built for it."""
+    if len(text) > MAX_NUMBER_CHARS:
+        raise Refused(400, what + OUT_OF_RANGE)
+    found = _DECIMAL.fullmatch(text)
+    if found is None:
+        raise Refused(400, words)
+    whole, fraction, only, exponent = found.groups()
+    digits = (whole or "") + (fraction or only or "")
+    lead = len(digits) - len(digits.lstrip("0"))
+    if lead == len(digits):                                     # zero
+        return
+    power = len(whole or "") - 1 - lead + int(exponent or 0)
+    if not -MAX_POWER <= power <= MAX_POWER:
+        raise Refused(400, what + OUT_OF_RANGE)
+
+
 def read_document(doc: dict) -> None:
-    """Read ``doc`` as Run does before it starts anything: one ``thermal.steady3d`` physics entry,
-    then the document as the kind reads it; ``Refused`` (400) in the reader's words. The builder's
+    """Read ``doc`` as Run does before it starts anything: one physics entry of a kind in
+    ``run_kinds.RUN_KINDS``, then the document as the kind reads it; ``Refused`` (400) in the reader's
+    words. One entry of a kind not in the table is refused by name (``E-CONTRACT``). The builder's
     check calls this too, so Run's reason is known on every edit."""
-    physics = doc.get("physics") if isinstance(doc, dict) else None
-    kinds = [p.get("type") for p in physics.values() if isinstance(p, dict)] if isinstance(physics, dict) else []
-    if kinds != [PHYSICS]:
-        raise Refused(400, f"Run takes a {PHYSICS} document (one physics entry of type {PHYSICS!r})")
+    kind = run_kinds.kind_of(doc)
+    if kind is None:
+        raise Refused(400, run_kinds.no_kind())
+    if run_kinds.for_document(doc) is None:
+        raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
     try:
         Document.from_dict(copy.deepcopy(doc))
     except DocumentError as exc:
@@ -179,9 +225,13 @@ class Heat3DRuns:
                 "mesh_job": run.mesh_job}
 
     def _prune(self) -> None:
-        finished = [k for k, r in self.runs.items() if r.status != "running"]
-        for k in finished[:-MAX_FINISHED] if len(finished) > MAX_FINISHED else []:
-            del self.runs[k]
+        """Free the oldest finished runs beyond the newest MAX_DONE done and MAX_FAILED failed or
+        cancelled runs; the caller holds the lock."""
+        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
+                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+            finished = [k for k, r in self.runs.items() if wanted(r)]
+            for k in finished[:-limit] if len(finished) > limit else []:
+                del self.runs[k]
 
     # -- the worker thread
     def _work(self, run: Run) -> None:
@@ -219,14 +269,15 @@ class Heat3DRuns:
     def _solve_step(self, run: Run) -> None:
         kept = run.kept
         doc = copy.deepcopy(run.doc)
+        mesh = None                                     # a ValueError of mesh3d_from_arrays comes before it
         try:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
-            result = solve_thermal3d(Document.from_dict(doc), mesh, verbose=False)
+            result = run_kinds.for_document(doc).solver(Document.from_dict(doc), mesh, verbose=False)
         except (DocumentError, GeometryError) as exc:
             self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None)})
             return
         except ValueError as exc:
-            words = _unanchored(getattr(mesh, "mesh", mesh), str(exc))
+            words = _unanchored(getattr(mesh, "mesh", mesh), str(exc)) if mesh is not None else None
             self._finish(run, error={"message": words or str(exc), "code": "E-CONTRACT" if words else None})
             return
         values = self._values(run, result, kept)
@@ -239,8 +290,9 @@ class Heat3DRuns:
             run.ended = time.monotonic()
             if error is not None:
                 run.status, run.error, run.kept = "error", error, None
-                return
-            run.status, run.step, run.result, run.values = "done", "done", result, values
+            else:
+                run.status, run.step, run.result, run.values = "done", "done", result, values
+            self._prune()
 
     # -- values
     def _values(self, run: Run, result, kept) -> dict:
@@ -260,7 +312,7 @@ class Heat3DRuns:
                 "temperature_min": extreme(int(np.argmin(T)), "minimum_temperature"),
                 "temperature_max": extreme(int(np.argmax(T)), "maximum_temperature"),
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
-                         "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes)}}
+                         "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes), "digest": mesh_digest(mesh)}}
 
     # -- status, cancel
     def get(self, run_id: str) -> Run:
@@ -422,7 +474,7 @@ class Heat3DRuns:
         run = self.done(run_id)
         if maps not in ("kept", "not kept"):
             raise Refused(400, "maps: \"kept\" or \"not kept\"")
-        out = {"result": RECORD, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
+        out = {"result": run_kinds.for_document(run.doc).record, "run": run.id, "document": run.doc, "document_sha256": run.values["document_sha256"],
                "values": run.values, "mesh": run.values["mesh"], "maps": maps}
         if maps == "kept":
             out["surface"] = self.surface(run_id)
@@ -525,6 +577,10 @@ async def _body(request: Request, keys):
 def _number(value, what):
     if isinstance(value, bool) or not isinstance(value, (int, float)) and type(value).__name__ != "Decimal":
         raise RequestRefused(f"{what}: a number in the component's length unit")
+    try:
+        bounded_number(str(value), what, f"{what}: a number in the component's length unit")
+    except Refused as exc:
+        raise RequestRefused(exc.message) from exc
     return value
 
 
@@ -565,10 +621,9 @@ def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str 
         if name == "cut.csv":
             if axis not in ("x", "y", "z"):
                 raise Refused(400, "axis: the cut plane is x, y or z = const")
-            try:
-                Fraction(str(at))
-            except (TypeError, ValueError, ZeroDivisionError):
-                raise Refused(400, "at: the cut plane's position, a number in the component's length unit") from None
+            if not isinstance(at, str):
+                raise Refused(400, "at: the cut plane's position, a number in the component's length unit")
+            bounded_number(at, "at", "at: the cut plane's position, a number in the component's length unit")
         body, media, filename = runs.export(run_id, name, axis, at)
     except Refused as exc:
         return _refusal(exc)

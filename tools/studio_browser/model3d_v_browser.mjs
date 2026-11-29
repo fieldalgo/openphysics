@@ -25,8 +25,8 @@
 //      the check's and no interior line: 3/3.
 //  V1  card 1, stack.top.top, Use for → Fixed temperature: a "Temperature (K)" box with a label, empty,
 //      placeholder "e.g. 330"; Apply disabled with "Type a temperature in K to apply." (then the parser's
-//      own reason for -5) by aria-describedby; 330 + Apply: the node reads "stack.top.top · 330 K" and
-//      one Undo removes it; Messages "Fixed temperature 330 K on stack.top.top." (no 300 K); the node is
+//      own reason for -5) by aria-describedby; 330 + Apply: the node reads "z1 · 330 K" (Y6b-2) and
+//      one Undo removes it; Messages "Fixed temperature 330 K on z1." (no 300 K); the node is
 //      selected with its Temperature 330: 5/5.
 //  V10 card 2, cx = 0.8: Messages reads "Cylinder via crosses the domain side x = 1 m. Keep cx ≤ 0.7 m
 //      (cx + r ≤ 1 m), or r ≤ 0.2 m.", with the engine's sentence and code under Details: 1/1.
@@ -228,14 +228,17 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const answer = await serverCheck(page, CARD);
     const expect = id => { const f = answer.display.faces[id];
-      return f.names.map(n => { const o = answer.display.faces.filter(g => g.id !== id && g.names.includes(n)).map(g => `face ${g.id}`); return [n, o.length ? `also ${o.join(', ')}` : 'only this face']; }); };
+      // Q3: the names that select only this face first, then the shared ones with the faces they also select
+      const scopes = f.names.map(n => { const o = answer.display.faces.filter(g => g.id !== id && g.names.includes(n)).map(g => `face ${g.id}`); return [n, o.length ? `also selects ${o.join(', ')}` : 'only this face']; });
+      return [...scopes.filter(s => s[1] === 'only this face'), ...scopes.filter(s => s[1] !== 'only this face')]; };
     const shown = async id => { await page.click(`#m3-faces li[data-face="${id}"]`); await page.waitForTimeout(80);
-      return page.evaluate(() => ({scopes: [...document.querySelectorAll('#m3-names li')].map(li => [li.querySelector('code').textContent, li.querySelector('.m3-name-scope')?.textContent || '']),
+      return page.evaluate(() => ({scopes: [...[...document.querySelectorAll('#m3-names-own li code')].map(c => [c.textContent, 'only this face']),
+        ...[...document.querySelectorAll('#m3-names-shared li')].map(li => [li.querySelector('code').textContent, li.querySelector('.m3-name-scope')?.textContent || ''])],
         hint: document.getElementById('m3-names-interior')?.textContent ?? null})); };
     const z1 = answer.display.faces.find(f => f.alone.includes('via.z1')).id, top = answer.display.faces.find(f => f.alone.includes('stack.top.top')).id;
     const a = await shown(z1), b = await shown(top);
     const rows = [
-      JSON.stringify(a.scopes) === JSON.stringify(expect(z1)) && a.scopes.some(s => s[1] === 'only this face') && a.scopes.some(s => s[1].startsWith('also face')),
+      JSON.stringify(a.scopes) === JSON.stringify(expect(z1)) && a.scopes.some(s => s[1] === 'only this face') && a.scopes.some(s => s[1].startsWith('also selects face')),
       a.hint === 'Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.',
       JSON.stringify(b.scopes) === JSON.stringify(expect(top)) && b.hint === null,
     ];
@@ -258,18 +261,18 @@ try {
     await page.fill('#m3-use-temp', '-5'); const bad = await gate();
     await page.fill('#m3-use-temp', '330'); const good = await gate();
     await page.click('#m3-use-go');
-    await page.waitForSelector('[data-m3-node="heat:fixed:stack.top.top"]', {timeout: 30000}); await checked(page); await page.waitForTimeout(300);
-    const after = await page.evaluate(() => ({note: document.querySelector('[data-m3-node="heat:fixed:stack.top.top"] .m3-note')?.textContent || '',
+    await page.waitForSelector('[data-m3-node="heat:fixed:z1"]', {timeout: 30000}); await checked(page); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({note: document.querySelector('[data-m3-node="heat:fixed:z1"] .m3-note')?.textContent || '',
       messages: document.getElementById('mp-messages')?.textContent || '', selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node,
-      input: document.querySelector('[data-m3-heat="fixed"][data-m3-key="stack.top.top"]')?.value || ''}));
+      input: document.querySelector('[data-m3-heat="fixed"][data-m3-key="z1"]')?.value || ''}));
     await page.click('#undo-edit'); await checked(page); await page.waitForTimeout(200);
-    const undone = await page.evaluate(() => !document.querySelector('[data-m3-node="heat:fixed:stack.top.top"]'));
+    const undone = await page.evaluate(() => !document.querySelector('[data-m3-node="heat:fixed:z1"]'));
     const rows = [
       box.shown && box.label.length === 1 && box.label[0] === 'Temperature (K)' && box.value === '' && box.placeholder === 'e.g. 330',
       empty.disabled && empty.why === 'Type a temperature in K to apply.' && bad.disabled && !!bad.why && bad.why !== empty.why && !good.disabled,
-      after.note === 'stack.top.top · 330 K' && undone,
-      after.messages.includes('Fixed temperature 330 K on stack.top.top.') && !after.messages.includes('300 K'),
-      after.selected === 'heat:fixed:stack.top.top' && /^330( K)?$/.test(after.input),
+      after.note === 'z1 · 330 K' && undone,
+      after.messages.includes('Fixed temperature 330 K on z1.') && !after.messages.includes('300 K'),
+      after.selected === 'heat:fixed:z1' && /^330( K)?$/.test(after.input),
     ];
     record('V1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 5, box, empty, bad, good, after: {...after, messages: after.messages.slice(0, 200)}, undone});
     await ctx.close();

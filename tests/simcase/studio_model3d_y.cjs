@@ -14,7 +14,7 @@ test('Y5: the whole model\'s Tmax is named only when it differs from the surface
  const surface=(hi)=>({temperature_min:{value:300,unit:'K'},temperature_max:{value:hi,unit:'K'}});
  const values=(t)=>({temperature_max:{value:t,unit:'K',region:'Si (top)'}});
  assert.equal(M.surfaceSpanText(surface(1127.3312),values(1127.3349)),'Colours span the surface, 300–1127.33 K.');
- assert.equal(M.surfaceSpanText(surface(362.24412),values(362.2991)),'Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K (Tmax).');
+ assert.equal(M.surfaceSpanText(surface(362.24412),values(362.2991)),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.');   // Q8 (was "…; the whole model reaches 362.299 K (Tmax).")
  assert.equal(M.SURFACE_END,'(surface)');
 });
 
@@ -25,7 +25,7 @@ test('Y2: one mesh-time formatter, worded as an upper bound, for Messages, Mesh 
  assert.equal(M.meshTimeText(358.5),'up to about 6 min');
  const OFF={ok:false,code:'E-MESH-ESTIMATE',tetrahedra:19215000,limit:600000,suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,
   suggested_minute:12.9,minute_tetrahedra:74830,minute_seconds:44.9};
- assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 12.9 µm: under a minute (estimated up to about 45 s).');
+ assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).');
  assert.equal(M.studioEstimateText({tetrahedra:74830,seconds:44.9}),'Estimate 75,000 tetrahedra · up to about 45 s');
  assert.equal(M.meshingLabel({expected_s:44.9}),'Meshing (expected up to about 45 s)');
  assert.equal(M.MESH_REFUSED_STATUS,'Mesh is not available: see Messages.');
@@ -61,8 +61,9 @@ test('Y4: one saturated colour map for the surface and the cut; the cut legend s
  assert.deepEqual(M.temperatureColor(300,300,310),[0.231,0.298,0.753],'the blue end is kept');
  assert.deepEqual(M.temperatureColor(310,300,310),[0.706,0.016,0.150],'the red end is kept');
  assert.equal(M.cutSpanText({temperature_min:{value:342.40512},temperature_max:{value:350.83554}},'z',505,'um'),
-  'Cut z = 505 µm spans 8.43042 K; the colours stretch that range, so mesh-scale steps show.');
- // Compare's ΔT keeps main's map (cool–warm over [min, max]); ΔT = 0 is the light middle only when min = −max
+  'Colours use this cut\'s range, 342.405–350.836 K (8.43 K).');   // Q7: in plain words (was "Cut z = 505 µm spans 8.43042 K; the colours stretch …")
+ // deltaColor is the cool–warm map over the range it is given; Compare gives it the symmetric range [−m, +m]
+ // (deltaRange, m the largest |ΔT|), so ΔT = 0 is the light middle
  assert.deepEqual([0,0.5,1].map(u=>M.deltaColor(u,0,1)),[[0.231,0.298,0.753],[0.865,0.865,0.865],[0.706,0.016,0.150]]);
  assert.deepEqual(M.deltaColor(0,-2,2),[0.865,0.865,0.865],'symmetric range: ΔT = 0 is the middle');
  assert.notDeepEqual(M.deltaColor(0,-1,5),[0.865,0.865,0.865],'as on main: an asymmetric range does not put ΔT = 0 at the middle');

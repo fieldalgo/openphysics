@@ -44,8 +44,8 @@ test('V9: each name says whether it selects only this face or also others; an in
   {id:7,axis:'x',names:['domain.x0','stack.oxide.domain.x0'],alone:['stack.oxide.domain.x0'],minus:[],plus:['SiO2'],exterior:true},
   {id:9,axis:'z',names:['stack.oxide.top','stack.top.bottom'],alone:[],minus:['SiO2'],plus:['Si (top)'],exterior:false},
   {id:12,axis:'x',names:['via.x0'],alone:['via.x0'],minus:['SiO2'],plus:['via'],exterior:false}]};
- assert.deepEqual(M.nameScopes(view,view.faces[0]),[['stack.oxide.top','also face 9'],['stack.top.bottom','also face 9'],['via.z1','only this face']]);
- assert.deepEqual(M.nameScopes(view,view.faces[2]),[['domain.x0','also face 7'],['stack.sub.domain.x0','only this face']]);
+ assert.deepEqual(M.nameScopes(view,view.faces[0]),[['stack.oxide.top','also selects face 9'],['stack.top.bottom','also selects face 9'],['via.z1','only this face']]);
+ assert.deepEqual(M.nameScopes(view,view.faces[2]),[['domain.x0','also selects face 7'],['stack.sub.domain.x0','only this face']]);
  assert.equal(M.interiorHint(view.faces[0]),'Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.');
  assert.equal(M.interiorHint(view.faces[5]),'Interior face: hide via, the region on its +x side, with Regions in the view toolbar to see it.');
  assert.equal(M.interiorHint(view.faces[1]),null,'an exterior face needs no hint');
@@ -80,10 +80,10 @@ test('V10: a cylinder crossing a domain side gets a plain suggestion, inside onl
  assert.equal(M.crossingAdvice({...off('x1'),refused:'something else'},doc(0.8)),null);
 });
 
-test('V3: the estimate refusal gives the smallest accepted size and a size that meshes in about a minute',()=>{
+test('V3: the estimate refusal gives a size that meshes in about a minute, then the smallest accepted size',()=>{
  const OFF={ok:false,code:'E-MESH-ESTIMATE',path:'mesh.element_count_limit',refused:'…',feature_index:null,tetrahedra:19215000,limit:600000,
   suggested_size:6.36,suggested_tetrahedra:597583,suggested_seconds:358.55,suggested_minute:13.4,minute_tetrahedra:74210,minute_seconds:44.53};
- assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 13.4 µm: under a minute (estimated up to about 45 s).');
+ assert.equal(M.meshRefusalText(OFF,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 13.4 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).');
  // one size does both: a single sentence
  assert.equal(M.meshRefusalText({...OFF,suggested_seconds:40,suggested_minute:6.36,minute_tetrahedra:597583,minute_seconds:40},'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 40 s).');
  // no minute size found: the smallest size only, with its estimate

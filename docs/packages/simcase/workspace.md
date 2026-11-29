@@ -87,7 +87,7 @@ What each kind of file holds:
 
 | Kind | Holds | Named | Made by |
 |---|---|---|---|
-| Project file | Every model of the tab, each as its session file, in one file (version 1, or version 2 with a [3D model](#3d-models-experimental); [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
+| Project file | Every model of the tab, each as its session file, in one file (version 1, version 2 with a [3D model](#3d-models-experimental), or version 3 with two to four 3D components; [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
 | Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical: the lowest of versions 7 and 9 to 14 and 16 that holds what it has, for example 10 with an [open boundary](#open-boundary-in-the-optical-workspace), 13 with more than six runs, [14](#optical-session-files-version-14) with fields at single precision, [16](#optical-session-files-version-16) with run times); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8, [15](#session-files-of-multiphysics-models-version-15) with more than six runs, [17](#session-files-of-multiphysics-models-version-17) with compact maps). File › Open also reads optical version 6. | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | Model file | The model's inputs only: no runs and no computed results (optical, steady heat and Joule heating inputs, version 7 or 8, or 9 with an open boundary; or a multiphysics document). | After the model, for example `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
@@ -233,10 +233,11 @@ tab changes; one failure refuses the whole file with *Project not opened: <reaso
 is unchanged.*, and the workspace, its runs and Undo stay as they were. The checks, in order:
 
 1. the size, at most 64 MiB, before the text is parsed; valid JSON, a leading byte order mark removed;
-2. the envelope: `format`, `version` 1 or 2 (a newer one is refused by name: *This project file is
-   version 3, newer than this Studio reads (version 2). Open it in a newer Studio.*), no unknown key,
-   the types, 1 to 8 models with unique ids, at most one workspace model, at most one 3D model (kind
-   `model3d`, version 2 only), and `active` naming one of them;
+2. the envelope: `format`, `version` 1, 2 or 3 (a newer one is refused by name: *This project file is
+   version 4, newer than this Studio reads (version 3). Open it in a newer Studio.*), no unknown key,
+   the types, 1 to 8 models with unique ids, at most one workspace model, 3D models (kind `model3d`)
+   only in version 2 (at most one: *A project file holds at most one model3d model.*) and version 3
+   (at most four: *A project file holds at most 4 model3d models.*), and `active` naming one of them;
 3. for each model, its kind against its session's version, then the session's text rebuilt from the
    file and its size and SHA-256 compared with the entry's (*Heated silicon waveguide changed after it
    was saved (its check value does not match).*), then the session read as a session file is, every
@@ -288,7 +289,20 @@ so every model still exports as a session file older Studios open. **Version 2**
 version 1 plus the kind `model3d` (card `layer-stack-3d`), whose session is the
 [3D model's session file](#3d-models-experimental). Studio writes version 2 only for a project that
 holds a 3D model; a project without one is written as version 1, byte for byte as before, and version
-1 files are read as before (a `model3d` entry in a version 1 file is *of an unknown kind*). A model's
+1 files are read as before (a `model3d` entry in a version 1 file is *of an unknown kind*).
+**Version 3** (several 3D components, approved 2026-11-29) is version 2 with up to four `model3d`
+entries and no new key: component N is the N-th `model3d` entry in `models`, in the order Studio
+writes them, and each entry's session is that component's own 3D session file with its runs (at most
+10), byte for byte what **Export › Model with runs** writes for it. Studio writes the lowest version
+that holds the project: no 3D component version 1, one version 2, two to four version 3, so version
+1 and 2 files are byte for byte as before; a fifth is refused before anything is written (*A project
+holds at most 4 3D components; remove one first.*). Version 3 is a format addition, written only for
+two to four 3D components: a Studio from before it refuses such a file by name (*This project file is
+version 3, newer than this Studio reads (version 2). Open it in a newer Studio.*), and the two read
+each other's version 1 and 2 files. A version 3 file with one `model3d` entry is
+read and opened as one 3D model. Until the tree shows several components, Studio refuses to open a
+project of two to four of them before the tab changes: *Project not opened: This project holds 2 3D
+components; this Studio shows one 3D component per tab. The current project is unchanged.* A model's
 kind must match its session: *Via in a layer stack (3D heat) is a model3d model, but its session is of
 version 9 (an optical session).* Not in version 1: comparisons
 across models, heat and Joule heating results (their inputs are in the workspace model), undo
@@ -401,14 +415,26 @@ size between the cylinder and the side, where there is room. The bounds are stri
 a side), inside only (beyond a domain side the cylinder would leave the model), and a value is named
 only after the server's check has formed and estimated the mesh with it (a two-significant-digit value
 one step inside the bound, up to three steps). The engine's sentence (*cylinder 'via' crosses the side
-domain.x1 …* or *… touches domain.x1 at one line …*) and its code are under Details. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
+domain.x1 …* or *… touches domain.x1 at one line …*) and its code are under Details, after a first line in the
+page's own words, *Cylinder via in Component 1 crosses the domain side x = 1 m.*, under **For support**: the
+code, the path (*geometry.components.c.features[0]*) and the sentence. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
 tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*); a layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
-regions and the selections, and the faces are listed under the view.
+regions and the selections, and the faces are listed under the view. Each selection also has its own
+row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
+lit in the view.*) and **Delete**. Opening a selection row or a **Fixed temperature** row lights that
+row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the pick colour is not left
+on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it.
 
 **Fields.** Each length takes a number in the component's unit, a quantity (`0.1 mm`), a parameter
 name or an expression (`100 - w / 2`). Beside it: the SI value of a number or quantity (*= 0.00009 m*),
-or a parameter with its value as written (*= t_ox (10 µm)*); an expression is evaluated by the server.
+or a parameter with its value as written (*= t_ox (10 µm)*); an expression is evaluated by the server. Each
+box that is empty or holds a bare number shows the component's unit beside it (*m* or *µm*), the unit that
+number is in; a quantity (*40 um*), a parameter or an expression carries its own and shows none. A bare
+number in an element size, Mesh 1's or a feature's own, is stored with the component's unit (*5* becomes
+*5 um*). Each input is named by its label alone (*cx*, *layer 1 thickness*, *Element size*), so a screen
+reader or `getByLabel('cx')` finds it, and is described by the unit beside it and the note under it (the SI
+value, or a draft's problem).
 Studio's own guards, before the server (they keep sizes usable and are not contract rules: a document
 opened from a file with other values is read as written). A domain bound written as a parameter or an
 expression is taken from the check's evaluated `domain` once it has answered, for these guards, the
@@ -451,19 +477,21 @@ round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in M
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
-tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6
-min). 12.9 µm: under a minute (estimated up to about 45 s).* The first size is the smallest on a
-three-significant-digit grid that the same estimate accepts; the second the smallest whose estimated
-time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000 tetrahedra; not a
-measured time). Each size has a button, **Use 6.36 µm** and **Use 12.9 µm**, that sets Mesh 1's
+tetrahedra; the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest
+allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).* The size named first is the smallest
+whose estimated time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000
+tetrahedra; not a measured time); the *finest allowed* is the smallest on a three-significant-digit grid that
+the same estimate accepts (when one size is both, one sentence names it). Each size has a button, in the same
+order, **Use 12.9 µm** and **Use 6.36 µm**, that sets Mesh 1's
 **Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
 (expected up to about 45 s)*) is one formatter and reads as an upper bound, since the estimate runs about
 3–4× above the measured time; while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
-tree's Mesh 1 row reads *too fine*. The engine's sentence and its key are
-under **Details**. Mesh and Run say *Fix 1 problem in Messages to mesh* (*… to run*), and Mesh 1's page
+tree's Mesh 1 row reads *too fine*. **Details** starts *Mesh 1 of Component 1: its element size gives more
+tetrahedra than the limit, 600,000.*; the engine's sentence (with its formula, *T = 6.3 sum(V/s^3)*) and its key
+are under its **For support**. Every lead names the component as the tree does (*Component 1*, not its key). Mesh and Run say *Fix 1 problem in Messages to mesh* (*… to run*), and Mesh 1's page
 *Mesh is not available: see Messages.* The size field is labelled **Element size**.
 
 **Mesh 1.** Its page shows the estimate and the `element_size` of the document's mesh block (a
@@ -487,13 +515,22 @@ it is neither in Undo nor in the project or session file, and leaving or closing
 a running job.
 
 **The view and selections.** The view is the [3D view](studio_3d.md) with its controls (keys on the
-view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric). A face
-picked in the view or chosen in the **Faces** list (Tab, Enter) shows its names, each marked *only this face* or *also face 3*
-(from the check's faces), with the line *Any of these names selects this face.*; an interior face adds
+view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric). An x/y/z triad in each 3D
+view's bottom-left corner (geometry, mesh, result and Compare) turns with the camera, so it shows where +x points; it takes
+no pointer events and is not in the tab order. The mouse wheel zooms a 3D view only once it is engaged (a click or a
+drag on it, or Tab into it, until a press elsewhere or focus moves on) or with Ctrl or Cmd held (a trackpad pinch);
+otherwise it scrolls the page or panel. The click that engages a view picks a face only if it lands on one:
+on empty space it leaves the picked face as it was, while a click on empty space of an engaged view clears
+the pick. A face
+picked in the view or chosen in the **Faces** list (Tab, Enter) shows its names from the check's faces: first, in
+bold under *Selects only this face:*, the names that select it alone (*via.z1*), then under *Shared with other
+faces:* each name another face also carries, marked *also selects face 3* (*No name selects only this face.* when
+none is its own); an interior face adds
 *Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.* (for a
 face across x or y, the region on its +x or +y side). **Regions** in the view toolbar has a
 checkbox per region; an unchecked region is hidden in the geometry, mesh and result views, so an inner
-face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden.
+face can be picked: in the +z view `via.z1` is picked once *Si (top)*, the region above it, is hidden. Its list
+closes on Escape (focus returns to **Regions**) and on a click outside it; a click on a checkbox keeps it open.
 While a region is hidden the control reads *Regions (1 hidden)* and a line above the view says so: *Hidden: Si (top).
 Faces shown where it was are interior.*
 The picked face's names and its **Use for** row (with **Temperature (K)** and **Apply**) sit under the
@@ -504,17 +541,22 @@ face's sorted names that selects that face alone (`POST /api/model3d/selection`)
 name selects is not made into a selection, and says so. **Use for → Fixed temperature** shows a
 **Temperature (K)** box in the same row (empty, *e.g. 330*); **Apply** waits for a valid temperature
 and says why (*Type a temperature in K to apply.*, or the field's own reason), then writes that value
-(*Fixed temperature 330 K on stack.top.top.*, one Undo step) on the face's name (the alone name of the latest feature, such as `via.z1` or `stack.top.top`) after
+(*Fixed temperature 330 K on z1.*, one Undo step) on the face's name in the model's own style: when the model
+already names a boundary by a domain-side tag (`x0` … `z1`, as card 1's `z0`) and the face carries a tag no
+other face carries, that tag (card 1's top: `z1`; `x0`, which spans three faces, never); otherwise the alone
+name of the latest feature, such as `via.z1` or `stack.top.top`. On the extrude route, which takes only
+its tags, it is the face's side (`left`, `right`, `bottom`, `top`, `z0`, `z1`; an `x0` face fills
+`left`). It is written after
 the server's check: a face the heat kind refuses (an inner face) is not written, and Messages shows
 the kind's words (*Fixed temperature needs an outer face; via.z1 is inside*) with the document
 unchanged. A fixed temperature that is written opens its node in Settings with **Temperature**
-focused, and Messages follows its later value (*Fixed temperature 310 K on stack.top.top.*). The box
+focused, and Messages follows its later value (*Fixed temperature 310 K on z1.*). The box
 beside the select is labelled **Selection name** or **Boundary name**.
 
 **Heat transfer (3D).** Its page edits the document's `physics.heat` block (kind `thermal.steady3d`,
 [the kind](thermal_steady3d.md)): **Add fixed temperature** on a boundary name (1–2000 K, written
 `"300 K"`; **Use picked face** fills the name from the face picked in the view, by the Use for rule, and
-says so: *Filled from the picked face 5: stack.top.top.*; with no face picked it is disabled with *Pick a
+says so: *Filled from the picked face 5: z1.*; with no face picked it is disabled with *Pick a
 face in the view first.*), **Add heat source** in a meshed region (−1e15 to 1e15 W/m³, written `"1e12 W/m^3"`), each
 with its own page (the value, **Delete**). **Thermal conductivity** (*from Materials*) edits each
 material's `thermal_conductivity` (0.001–10000 W/(m K)). **Insulated** (*every other outer face*) is
@@ -526,11 +568,42 @@ model without a heat block shows *not set: Add a fixed temperature* and no mark.
 refusal before meshing comes first in Run's reasons, so when the reader refuses the same document (a
 below-tolerance feature, say) only the feature or Mesh 1 is marked, not Heat transfer (3D).
 
+**Selection lists.** A **Fixed temperature** page, and a boundary selection's page, list the feature's
+faces as a **Selection**: each name with the faces it names and **Remove** (one Undo step), and
+**Add picked face**, which adds the face picked in the view (pick it with the page open; Use for stays
+under the face). The name follows the Use for rule. A face already in a fixed temperature is refused
+(*Face 5 is already in Fixed temperature 1.*), and so is a face already in the selection (*Face 5 is
+already in lid.*). An inner face is checked first and refused in the kind's words (*Fixed temperature
+needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
+feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). For a named selection
+(including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
+server check's (`/api/model3d/check`'s `selections[].entries`); the page resolves a name from the
+display faces itself only where the check gives no entry (a plain boundary key such as `z0`, or the
+builder and extrude routes, which take no selections). While a check is running the page shows no
+count: the selection page reads *Checking the faces…*, a selection's tree row has no note, a
+feature of several faces shows its value only, no face is lit, and Add picked face says *Wait for the
+check to answer, then add the face.* How the document holds
+a feature depends on the mesh route:
+- **meshloom:** a selection becomes `{"boundary": {"any": [...]}}`. A fixed temperature on a second face
+  writes the named selection `fixed_temperature_N` (N is the feature's number) with one key on it, in
+  the key's place. Back to one face, the key is that face's name again and the selection is removed.
+- **builder and extrude:** these routes take no selections
+  ([the kind](thermal_steady3d.md)), so a feature is one key per face, each with the same value, and the
+  value and **Delete** apply to all of them. On the extrude route a face is named by its side (`left`,
+  `right`, `bottom`, `top`, `z0`, `z1`), which holds all of that side's faces.
+
+*Limitation:* the format has no feature id, so on the builder and extrude routes the keys with equal
+values are one feature. Two fixed temperatures added separately with the same value show as one.
+
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
 (`POST /api/model3d/run`, [the run routes](studio_3d.md#what-it-sends-and-answers)): *Meshing →
 Solving → Done*, the elapsed time and *taking longer than the estimate*. While it runs the button is
-**Cancel run** (*Run cancelled; nothing kept.*). When Run cannot start, the reason beside it is, in
+**Cancel run** (*Run cancelled; nothing kept.*). **Study 1 · Steady** lists in one line what the run solves:
+*Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.*, each
+fixed temperature in the document's order and each heat source as its density and the region key the
+document gives. The line states no power: which regions a key takes and their meshed volume are the
+server's, and the power is the run's *Total heat source*, which the server computes on the mesh. When Run cannot start, the reason beside it is, in
 this order: a draft (*Correct the highlighted field or restore its last valid value first.*), a
 shape refusal (*Fix 1 problem in Messages to run*), the refusal that blocks meshing, the check's run
 refusal, a run going (*Studio is already running one 3D heat model; wait for it or cancel it.*), and
@@ -542,7 +615,10 @@ When the document equals a kept run's (key order aside, for the same result form
 next edit, the same place says *Run 1 is up to date with these inputs.* instead. Done, Messages says *Run 1
 complete: maximum 1127.33 K in Si (top). Its results belong to that run; editing the model does not
 change them.*, with the place in the values table's words: a maximum at a node two regions share reads
-*… K at the SiO2 / Si (top) interface.*
+*… K at the SiO2 / Si (top) interface.* The dock's Study sequence heading says the state of the model and its last
+run, in the multiphysics model's words: *Nothing is computed until you press Run* only before any run, *Run 1 ·
+solved from the current model* while a kept run holds the document, and otherwise *Run 2 · the model changed
+since; press Run to update* (the latest run).
 
 **Results.** **Study 1 · Steady** and **Results** follow Mesh 1 in the tree, and each kept run is a
 row **Run N · Temperature (surfaces)** (up to 10; the oldest goes first). A run's page has its values
@@ -555,7 +631,9 @@ model, negative out of it (a fixed temperature that removes heat shows a negativ
 reaction heat rate being positive when it injects heat), its mesh,
 **Use this run's inputs** (one Undo step) when the document differs, a **Probe** (x, y, z in the
 component's unit; also by clicking a surface of the result), and exports: **Surface (CSV)**, **Cut
-(CSV)** of the section shown and **Run (JSON)** (the record). On a run this Studio holds, Tmax or Tmin
+(CSV)** of the section shown and **Run (JSON)** (the record). The run page's **Cut (CSV)** and the one
+beside the toolbar's **Apply** download the same file under distinct accessible names, *Cut (CSV) of Run 1 at
+z = 505 µm* and *Cut (CSV) of the section shown*. On a run this Studio holds, Tmax or Tmin
 at a node shared by two regions reads *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*
 (`/api/model3d/runs/{id}/extremes` names the regions around the node); a run opened from a file reads *in SiO2*
 until it is recomputed. The **Result** view shows the run's
@@ -563,15 +641,24 @@ surface temperature in one saturated map, blue at the minimum through cyan, gree
 red at the maximum, with its colour bar titled *Surface
 temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
 *362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
-300–362.244 K; the whole model reaches 362.299 K (Tmax).*, or *Colours span the surface, 300–1127.33 K.* when the
-whole model's Tmax is the surface maximum (to 6 significant digits). A face selected
+300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
+model's Tmax is inside, or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
+(to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
-**Section** (x, y or z = a position in the component's unit, shown beside the box) clips the geometry view and, on a result,
+**Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
+lists each layer of a layers feature with the part of its z range inside the domain the check evaluated,
+*oxide (stack) · 500–505 µm* (with the domain's zmax at 550 µm, *top (stack) · 510–550 µm*; a layer outside
+the domain is not listed), and choosing one sets z = 502.5, the middle (z0 + z1) / 2 as the double it is, and
+applies it. While the geometry is refused the list reads *No layers to offer: the geometry is refused (see
+Messages)*, and *No layer lies inside the domain* when none does. A section the server refuses is not drawn:
+the view and the box keep the section drawn before, and Messages gives the server's words (*section z = 560 um
+is outside the domain of 'stack3d' (0 to 550 um)*). The position is view state, not saved) clips the geometry view and, on a result,
 draws the exact cut of the run's field (*Cut z = 505 µm: 833.653–939.105 K.*), coloured in the same map
 over the cut's own range (a map with a light centre read as white on a cut, whose temperatures often sit
 mid-range), with its legend (*Cut z = 505 µm*, its minimum and maximum) under the surface's and one line
-under it: *Cut z = 505 µm spans 8.43044 K; the colours stretch that range, so mesh-scale steps show.* The
-ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
+under it: *Colours use this cut's range, 342.405–350.836 K (8.43 K).* Its **Why steps show** (Details) says *The
+colours stretch the cut's own range, so the mesh-scale steps of the P1 field show; they halve or better when
+the element size halves.* The ripple seen around the via on a cut is that: the cut's values are the P1 field's (to 1e-13 K), and on a
 ring around the via their deviation from a smooth fit falls from 0.30 K (rms) at 40 µm to 0.10 K at 20 µm.
 Both legends sit above the view, in sight. The colours are
 handed to the renderer as linear light, so the drawn colours are the map's (before, they were lifted
@@ -596,14 +683,29 @@ means more heat leaves through z0 in run B.* (the example only when both rates h
 differ). **Inputs that differ** lists the document's
 fields in the tree's words (*Fixed temperature z1: 301 K → 311 K*, *Parameter t_ox: 10 µm → 5 µm*,
 *Mesh element size: 0.1 m → 0.12 m*; *Same inputs.* when none). Two runs share a mesh when their
-records have the same mesh key (the digest of the document's geometry and mesh blocks; a boundary or
-material change keeps it) and the same node and tetrahedron counts; this is not a node-by-node check.
+records have the same mesh digest (`values.mesh.digest`, the server's SHA-256 of the mesh's node
+coordinates, tetrahedra and regions), so a selection or boundary added between two runs keeps the mesh
+although the document's mesh key changes. A run kept by a Studio before the digest has none: it shares the
+mesh when the mesh keys (the digest of the document's geometry and mesh blocks) are equal, it is on another
+mesh when the node or tetrahedron counts differ, and otherwise Compare draws no ΔT and says *The older run
+has no mesh digest, so Studio cannot tell whether the two meshes are the same; Recompute it to settle
+this.*
 On a shared mesh the view colours the surface temperature difference B − A per surface node, with its
 legend (*ΔT (B − A): 10–10 K · largest |ΔT| 10 K* when every fixed temperature of card 2 is raised by
-10 K); otherwise it says *The runs have different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes,
+10 K). Its colours run from blue (−m) through light grey (0) to red (+m), with m the largest |ΔT|, so
+ΔT = 0 is always the grey middle and a pair whose ΔT is the same everywhere is coloured by its sign; the
+bar's ends read *−10 K* and *+10 K*. Otherwise it says *The runs have different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes,
 size 0.12 m). Values are compared; the surface temperature is not compared point by point.* Runs whose
 records keep no surface map say *Recompute to compare the surface.* Everything comes from the two
 records; nothing is computed on the server, and the pair is view state (not in the project file).
+When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 6,774
+tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
+5 µm). A run's page says the same of every other kept run whose mesh differs: *Run 1 has a different mesh:
+6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
+each feature's own, as written), its line adds *· changed from 7,900 at the same element size because the
+geometry changed* until the settings or the estimate change again (the estimate gives no breakdown by part,
+so it names no cause beyond the geometry). A feature's own element size is a mesh setting, so changing it
+adds nothing, and neither does an edit whose two estimates read the same to two figures.
 
 **Undo.** The 3D model has one history of documents, apart from the other models' (Ctrl+Z and Ctrl+Y
 follow the model shown). Each committed edit is one step: a field committed with Enter or on leaving
@@ -617,7 +719,22 @@ Export › Model with runs (session file)…** writes the 3D model alone as a se
 optional `view` object, an optional `runs` list (up to 10 records of format
 `thermal-steady3d-run-v1`, oldest first; a file without runs has no `runs` key and is written byte for
 byte as before) and the 16 MiB session limit. The project file's entry is that session, so the project
-keeps the runs too; project version 2 is unchanged. The Save name dialog's line, the save notice and the
+keeps the runs too; project version 2 is unchanged. Over 16 MiB (ten runs of card 1 at 6.4 µm are 17.7 MB: a run
+is 1.77 MB with its surface map and 2.5 KB without it) Save and the session export ask first, in the
+dialog the other models use: *Session is 18 MB; the limit is 16 MiB. Keep the maps of the run shown and
+of the newest runs that fit? The other runs keep their temperatures, heat rates and mesh counts, but not
+their surface maps; Recompute brings a map back.*, with **Cancel** and **Keep the maps that fit** (in a
+project save the question starts with the model's title). Keep keeps maps while the session fits: the
+run shown in Results first, then the others newest first, and from the first map that does not fit on,
+every later run in that order is written without its map, even one whose smaller map would have fitted.
+Those runs are written in the values-only form of `thermal-steady3d-run-v1` (`"maps":"not kept"` and
+the counts of the map; values, document and mesh unchanged), so no format changes. The notice says which
+runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without maps.*, or for the session
+file *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*); the tab keeps its
+maps. Under the limit nothing is asked and the file is byte for byte as before. Opened again, such a run
+says *Recompute this run to show its surface map.*, and Compare with it says *Recompute to compare the
+surface.* The session export says in Messages where the file went, or that nothing was written
+(*Save cancelled; nothing was written.*); before, it said nothing. The Save name dialog's line, the save notice and the
 open notice name the 3D model's runs as the file holds them (*The file will hold Optical waveguide (3
 runs) and Via in a layer stack (3D heat) (1 run).*). Runs no file holds yet are asked about before they
 can be lost: File › Open of another project file, and of a 3D session file (which replaces the 3D model
@@ -662,6 +779,7 @@ recovery yet.
 | C3-4 | the ΔT legend equals the one computed directly from the two `/surface` answers | equal text | equal | the compare browser check |
 | C3-5 | superposition: card 2 with every fixed temperature + 10 K; max over the nodes of \|T_B − T_A − 10 K\| and \|q_B − q_A\|/\|q_A\| | ≤ 1e-8 K; ≤ 1e-9 | 9.1e-13 K; 6.2e-13 and 4.0e-13 (legend *10–10 K*) | `test_studio_model3d_compare_superposition.py`; the compare browser check |
 | C3-6 | keyboard only on Compare (tab by Enter, the pickers by arrow keys), 1440 × 900 and 390 × 844, one run | 0 pointer events; no console error, CSP violation or horizontal scroll; *Compare needs two runs of this 3D model.* | as required | the compare browser check |
+| PX2 | (a) card 1: the 10 W4 faces added one by one to one named selection (Use for → New selection on the first, then Add picked face); after each add k, the server's faces of the written selection equal those of `{"boundary": {"any": W4[0..k]}}` typed by hand. (b) card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (300 K, z0's value), equal to the hand-typed any, on one key; `via.x0` refused in the kind's words with the document unchanged; then Run. (c) card 2 (builder) and (d) a lone layers document (extrude): Fixed temperature 1 + two picked faces: one key per face, same value, one tree row. node: the add and remove helpers on the three routes, back to one face, the grouping rule and the duplicate refusal | (a) 10/10; (b) 4/4, 1/1 and Run completes; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*; (c) keys `z0`, `x0`, `y1`; (d) keys `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
 | W13 | keyboard only: open the card, rotate, view 5, select `via.z1` in the faces list, Use for → New selection; then Mesh 1, size 8 µm, Mesh, Cancel meshing, the cancel line reached in Messages by Tab and the job *cancelled* on the server, size 40 µm, Mesh again to the mesh view | no pointer event | 0 pointer events | the browser check |
 
 The pure helpers (`workspace-model3d.mjs`) are checked by `tests/simcase/studio_model3d_builder.cjs`
