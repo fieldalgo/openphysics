@@ -470,8 +470,12 @@ cylinder or another sphere.
 ## Display of general cylinders and spheres (slice 5-display)
 
 `display_shapes3d` draws a component with cylinders or spheres in no builder shape as shape
-`"general"`, from its exact `CurvedComplex3D`. It runs the same checks as `build_mesh3d`, so it refuses
-what `build_mesh3d` refuses, in the same code, path and words (D7). It meshes nothing.
+`"general"`, from its exact `CurvedComplex3D`. It runs the checks of `analyse`, not the mesh checks of
+`build_mesh3d` (`geometry_curved3d.check`: the mesher tolerance, rule H1 on cylinder ends, pieces too
+small to mesh; Studio's check reports them in its `mesh` part while the shape forms), so it can draw what
+`build_mesh3d` refuses. What `analyse` refuses it refuses in the same code, path and words (D7). Beyond
+that it refuses only what it cannot draw, in `build_mesh3d`'s words: a component whose every cell is void,
+and two prism values that round to one double. It never raises anything else. It meshes nothing.
 
 - **Faces.** One `DisplayFace` per complex face, in the complex's order: display face i is complex
   face i, so the mesh's face ids (`result.facet_faces`) are the display's. `names` are the complex
@@ -774,6 +778,7 @@ through recorded decisions; the first registrations are listed failed.
 | D-9 (review fix) | the 25 G1c PR seeds at both domain faces of every axis (150 planes) | (a) the intervals each display planar face without a circle covers, against the prism route's rule on its base face; (b) segment ends that meet no other segment's end or interior (1e-12 ℓ) | 0; 0 | 0; 0 |
 | D-7 (review fix) | 200 seeded documents: an outer cylinder r_o ∈ [0.3, 1] mm and an inner one r_i ∈ [0.05, 0.3 r_o] at a gap log-uniform in [3e-8 diagonal, 1e-3 r_o], toward a chord midpoint (100) or at random (100), over the full z range or half of it; the gap/r decades 1e-1 … 1e-6; a 2 mm outer and 0.2 mm inner circle 1e-4 mm apart | every document `build_mesh3d`'s pre-mesh path accepts is drawn: exceptions; inner ring vertices not strictly inside the outer polygon (exact orientation test); ring vertices off their circle (1e-12 ℓ) | 0; 0; 0 | 200 of 200 accepted and drawn (108 raised before the fix); 0; 0; the largest n 5,104 |
 | D-11 (review fix) | 4 slab layers with vias of r 0.2 mm at a 1 mm pitch (100 and 400 vias); 400 spheres of r 0.2 mm; G1c seeds 8, 16 and 24 with the budget set midway between their drawing at the floor and at the full rule | drawn triangles against the budget and the estimate; D2 (names and face ids), D3 (the exact areas and volumes the display carries) and D4 (the drawn vertices) on the coarsened displays | 100 vias at the full rule; 400 vias coarsened within 200,000; the spheres refused; D2–D4 as registered | 72,642 at n 48; 194,442 at N 32, equal to the estimate; refused at 512,012; D2–D4 hold |
+| D-14 (review fix) | a cylinder 1 pm from a box side; a sliver below the tolerance between two boxes; a builder via 1 pm from the domain side; a cylinder end and a prism value that round to one double; two prism values that round to one double; every cell void | `build_mesh3d` refuses each; the display draws the first four and refuses the last two with `build_mesh3d`'s code, path and words; no other exception (also over the D-7 search) | as stated | as stated (the rounding pair crashed with “the facet's outer loop is collinear” and the all-void component drew nothing before) |
 | Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
 
 ### Stored references (slice 6)
