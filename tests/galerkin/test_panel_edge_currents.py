@@ -9,7 +9,7 @@ symmetries); and three paths through other kernels or resolutions (the two-groun
 top plane moved away, the open box against a pair moved away from the grounded bottom, and 64
 against 128 panels per edge).
 
-Every tolerance below is followed by the value measured on 2026-11-29 (Linux, Python 3.12.14,
+Every tolerance below is followed by the value measured on 2026-11-29 (Linux, Python 3.12.3,
 NumPy 2.5.4, SciPy 1.18.1). A straight microstrip edge list is bottom, right, top, left: the
 admitted counter-clockwise order of ``_rect``.
 """
