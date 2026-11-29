@@ -1,0 +1,148 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""The general curved route's estimate counts the elements a fine sampled surface forces (review of #487,
+finding 11).
+
+meshloom triangulates a locked sampled surface at its own edge size s and grades each side back up to that
+side's size; ``6.3 sum(V / s^3)`` and the thin-piece term did not count that layer, so arrays of small vias
+were estimated about 40 times low (n = 7 at d / pitch 0.1: 19,266 against 805,111 built) and documents with a
+thin nested gap meshed for minutes before ``E-MESH-COUNT`` refused them. The estimate adds #471's frozen
+transition terms with h_f = s:
+
+  6.3 [TRANSITION_FACE sum A (1/s^2 - 1/h_side^2) + TRANSITION_EDGE sum L (1/s - 1/h_side)]
+
+over every sampled surface (A its exact area; s its chord 2 pi r / m for a side run, 1.0515 r / n for a sphere,
+from the sampler's arithmetic without sampling) and every side where s < h_side, h_side the size the estimate
+gives the piece on that side; L the length of a side run's end rings. No constant is fitted here.
+
+Gates (pre-registered with the coordinator, 2026-11-29, before any new estimate was computed; built counts on
+a kernel built from main 1ba1ab0c's meshloom):
+- calibration set C and hold-out set H (below): built / estimate in [0.5, 2.0] for every document that
+  builds; the count within [0.67, 1.5] is reported. A document meshloom refuses is listed with its refusal
+  as it reaches the user (code, path, words) and leaves the band;
+- the 25 G1c PR seeds: each whose default-limit outcome changes from meshing to E-MESH-ESTIMATE is named with
+  its built count;
+- the two documents G-RX failed on (coaxial disks and concentric spheres at gap 0.01) end in E-MESH-ESTIMATE
+  at the default limit with 0 meshing calls;
+- at the default limit the 7 x 7 array and the two G-RX documents are refused by E-MESH-ESTIMATE with 0 calls
+  to cylinder_side or sphere_patch, through estimate_mesh3d and build_mesh3d (changed with the coordinator
+  before measuring from "estimate_mesh3d samples nothing": estimate_mesh3d raises what build_mesh3d raises
+  before meshing, refusals after sampling included, so it samples a document the estimate accepts).
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's kernel is not built", allow_module_level=True)
+
+sys.path.insert(0, str(Path(__file__).parent))
+import test_geometry_curved3d as T  # noqa: E402
+import test_geometry_curved3d_region_points as RP  # noqa: E402
+import test_geometry_curved3d_rings as R  # noqa: E402
+import simcase  # noqa: E402
+from simcase.geometry_document import GeometryError  # noqa: E402
+from simcase.geometry_engine3d import build_mesh3d  # noqa: E402
+
+BAND = (0.5, 2.0)
+NARROW = (0.67, 1.5)
+LIMIT = 10 ** 7                                     # to build the documents above the default limit
+
+
+def via_array(n, host="stack", blind=False):
+    feats, bg, grid = RP.array(n, "0.1", blind=blind, host=host)
+    return T.s1.doc(feats, domain=(0, grid[0], 0, grid[1], 0, grid[2]), background=bg, size="0.2 mm",
+                    mesh={"element_count_limit": LIMIT})
+
+
+def rx(kind, gap):
+    return R._doc(R.kind(kind, gap), limit=LIMIT)
+
+
+def reproduction(gap):
+    from fractions import Fraction
+    feats = [T._cyl("ring", 3, 3, R._mm(1 + Fraction(gap)), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
+    return R._doc(feats, limit=LIMIT)
+
+
+CALIBRATION = {f"array {n} x {n}, stack": (lambda n=n: via_array(n)) for n in (2, 3, 4, 5)}
+CALIBRATION.update({f"G-RX {k} {g}": (lambda k=k, g=g: rx(k, g))
+                    for k in ("coaxial disks", "concentric spheres") for g in ("0.03", "0.02")})
+HOLD_OUT = {f"array {n} x {n}, stack": (lambda n=n: via_array(n)) for n in (6, 7)}
+HOLD_OUT["array 7 x 7, block"] = lambda: via_array(7, host="block")
+HOLD_OUT["array 4 x 4, stack, blind"] = lambda: via_array(4, blind=True)
+HOLD_OUT.update({f"G-RX {k} {g}": (lambda k=k, g=g: rx(k, g))
+                 for k, g in (("coaxial disks", "0.01"), ("concentric spheres", "0.01"),
+                              ("off-centre disks", "0.03"), ("off-centre spheres", "0.03"))})
+HOLD_OUT["reproduction 0.02"] = lambda: reproduction("0.02")
+SETS = {**{f"C: {k}": v for k, v in CALIBRATION.items()}, **{f"H: {k}": v for k, v in HOLD_OUT.items()}}
+
+
+@pytest.mark.parametrize("name", list(SETS))
+def test_built_over_estimate_in_the_band(name, record_property):
+    d = SETS[name]()
+    estimate = simcase.estimate_mesh3d(d).tetrahedra
+    record_property("estimate", estimate)
+    try:
+        built = len(build_mesh3d(d).mesh.tets)
+    except GeometryError as err:
+        record_property("refused", f"{err.code} {err.path}: {err}")
+        assert err.code is not None and err.path is not None, f"an uncoded meshloom refusal: {err}"
+        pytest.skip(f"meshloom refuses it: {err.code} {err}")    # listed, out of the band (registered)
+    record_property("built", built)
+    record_property("ratio", built / estimate)
+    record_property("narrow", NARROW[0] <= built / estimate <= NARROW[1])
+    assert BAND[0] <= built / estimate <= BAND[1], (built, estimate)
+
+
+@pytest.mark.parametrize("seed", list(range(0, 200, 8)))
+def test_g1c_seed_outcome_at_the_default_limit(seed, record_property):
+    """A counted statement, not a gate: a seed refused before meshing records its built count."""
+    d, _, _ = T.g1c_doc(seed)
+    try:
+        estimate = simcase.estimate_mesh3d(d).tetrahedra
+    except GeometryError as err:
+        assert err.code == "E-MESH-ESTIMATE", str(err)
+        unlimited = dict(d, mesh=dict(d.get("mesh") or {}, element_count_limit=LIMIT))
+        record_property("refused_before_meshing", True)
+        record_property("built", len(build_mesh3d(unlimited).mesh.tets))
+        return
+    record_property("refused_before_meshing", False)
+    record_property("estimate", estimate)
+
+
+@pytest.mark.parametrize("kind", ["coaxial disks", "concentric spheres"])
+def test_the_g_rx_failures_are_refused_before_meshing(kind, monkeypatch):
+    from simcase import geometry_curved3d as G
+    calls = []
+    monkeypatch.setattr(G, "mesh", lambda *a, **k: calls.append(a) or pytest.fail("meshed"))
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(R._doc(R.kind(kind, "0.01")))
+    assert err.value.code == "E-MESH-ESTIMATE", str(err.value)
+    assert calls == []
+
+
+@pytest.mark.parametrize("which", ["array 7 x 7", "G-RX coaxial disks 0.01", "G-RX concentric spheres 0.01"])
+def test_a_document_refused_by_the_estimate_samples_nothing(which, monkeypatch):
+    """At the default limit each is refused by E-MESH-ESTIMATE before any surface is sampled: neither
+    estimate_mesh3d nor build_mesh3d calls cylinder_side or sphere_patch. (estimate_mesh3d raises what
+    build_mesh3d raises before meshing, so it samples a document the estimate accepts.)"""
+    from meshloom import builder
+    calls = []
+    for fn in ("cylinder_side", "sphere_patch"):
+        real = getattr(builder, fn)
+        monkeypatch.setattr(builder, fn, lambda *a, _r=real, _f=fn, **k: calls.append(_f) or _r(*a, **k))
+    if which == "array 7 x 7":
+        d = via_array(7)
+        d["mesh"].pop("element_count_limit")
+    else:
+        d = R._doc(R.kind(*which[5:].rsplit(" ", 1)))
+    for run in (simcase.estimate_mesh3d, build_mesh3d):
+        with pytest.raises(GeometryError) as err:
+            run(d)
+        assert err.value.code == "E-MESH-ESTIMATE", str(err.value)
+    assert calls == []
