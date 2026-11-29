@@ -329,17 +329,37 @@ def rectangle(xmin: float, ymin: float, xmax: float, ymax: float) -> list[Point2
 
 
 def points_in_loops(pts: np.ndarray, polys: Sequence[np.ndarray]) -> np.ndarray:
-    """Even-odd test of points against a set of closed polygons (outer + holes)."""
+    """Even-odd test of points against a set of closed polygons (outer + holes).
+
+    An edge from p to q flips a point's parity exactly when min(py, qy) <= y < max(py, qy)
+    (one end above the point, the other not) and x < xs, with
+    xs = (qx - px) * (y - py) / (qy - py) + px. Instead of evaluating every edge against
+    every point, the points are sorted by y once and each edge visits only the contiguous
+    run of points whose y lies in its half-open range; xs is the same floating-point
+    expression, so the answer is that of the edge-by-edge scan, bit for bit.
+    """
+    pts = np.asarray(pts, dtype=float)
     inside = np.zeros(len(pts), dtype=bool)
+    if not len(pts) or not len(polys):
+        return inside
+    polys = [np.asarray(poly, dtype=float) for poly in polys]
+    px = np.concatenate([poly[:, 0] for poly in polys])
+    py = np.concatenate([poly[:, 1] for poly in polys])
+    qx = np.concatenate([np.roll(poly[:, 0], -1) for poly in polys])
+    qy = np.concatenate([np.roll(poly[:, 1], -1) for poly in polys])
     x, y = pts[:, 0], pts[:, 1]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        for poly in polys:
-            px, py = poly[:, 0], poly[:, 1]
-            qx, qy = np.roll(px, -1), np.roll(py, -1)
-            for i in range(len(poly)):
-                cond = (py[i] > y) != (qy[i] > y)
-                if not cond.any():
-                    continue
-                xs = (qx[i] - px[i]) * (y - py[i]) / (qy[i] - py[i]) + px[i]
-                inside ^= cond & (x < xs)
-    return inside
+    order = np.argsort(y, kind="stable")
+    ys = y[order]
+    lo = np.searchsorted(ys, np.minimum(py, qy), side="left")
+    hi = np.searchsorted(ys, np.maximum(py, qy), side="left")
+    count = np.maximum(hi - lo, 0)
+    total = int(count.sum())
+    if total == 0:
+        return inside
+    edge = np.repeat(np.arange(len(px)), count)
+    # position k of edge e's run is order[lo[e] + k]
+    j = order[np.repeat(lo - np.cumsum(count) + count, count) + np.arange(total)]
+    pxe, pye, qxe, qye = px[edge], py[edge], qx[edge], qy[edge]
+    xs = (qxe - pxe) * (y[j] - pye) / (qye - pye) + pxe
+    flips = np.bincount(j[x[j] < xs], minlength=len(pts))
+    return (flips & 1).astype(bool)
