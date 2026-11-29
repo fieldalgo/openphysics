@@ -29,6 +29,10 @@ Since 2026-11-27 it runs the Studio 3D mesh job's process tests (tests/simcase/t
 no HTTP client: the Studio pins have no httpx) on every platform: the spawn child, Cancel's termination
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
+
+``--part core`` runs everything but the workspace browser check and ``--part workspace``
+the build, install and audits (through test_platform_install.py) and then only that check;
+CI runs the two as separate jobs per OS. The default, ``all``, runs everything in one process.
 """
 import argparse
 from email.parser import BytesParser
@@ -65,6 +69,12 @@ def digest(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".validation-platform")
+    # CI runs the two parts as separate jobs per OS (platform-install.yml): the workspace
+    # browser check alone takes 18-27 min, about as long as everything else together.
+    # Both parts build, install and audit the same packages; "all" runs both in one process.
+    parser.add_argument("--part", choices=("all", "core", "workspace"), default="all",
+                        help="core: everything but the workspace browser check; workspace: the "
+                             "build, install and audits, then only that check (default: all)")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -72,6 +82,7 @@ def main():
         "platform": platform.platform(), "python": sys.version,
         "commit": os.environ.get("GITHUB_SHA"),
         "scope": "eight installed packages; external Gmsh not executed",
+        "part": args.part,
     }, indent=2)+"\n", encoding="utf-8")
     # CPU model and BLAS kernel of this runner, for last-bit numerical differences.
     subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "report_numeric_runtime.py"),
@@ -257,6 +268,12 @@ def main():
         env["OPENPHYSICS_INSTALL_MANIFEST"] = str(output / "package-byte-manifest.json")
         env["OPENPHYSICS_INSTALL_REPORT"] = str(output / "installed-origins.json")
         run(python, "-I", "-X", "utf8", tests / "test_platform_install.py", cwd=work)
+        if args.part == "workspace":
+            # The installed Studio workspace in a real browser on this OS (see the docstring).
+            # It fails rather than skips when no preinstalled Chrome or Edge is found.
+            run("node", ROOT / "tools" / "studio_browser" / "studio_workspace_browser.mjs",
+                "--python", python, "--output", output / "studio-workspace-browser", cwd=work)
+            return
         run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra",
             "--confcutdir", tests, "--basetemp", output / "consumer-files",
             "--junitxml=" + str(output / "installed-tests.xml"),
@@ -307,10 +324,9 @@ def main():
                  ROOT / "tests" / "simcase" / "test_steady_boundary_platform.py")):
             run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", ROOT,
                 "-k", selection, "--junitxml=" + str(output / f"{name}-tests.xml"), test_file, cwd=ROOT)
-        # The installed Studio workspace in a real browser on this OS (see the docstring).
-        # It fails rather than skips when no preinstalled Chrome or Edge is found.
-        run("node", ROOT / "tools" / "studio_browser" / "studio_workspace_browser.mjs",
-            "--python", python, "--output", output / "studio-workspace-browser", cwd=work)
+        if args.part == "all":
+            run("node", ROOT / "tools" / "studio_browser" / "studio_workspace_browser.mjs",
+                "--python", python, "--output", output / "studio-workspace-browser", cwd=work)
         # The multiphysics model (heat -> optical modes) in the same browser: its coupled n_eff
         # must equal the installed engine's run of the same document exactly.
         run("node", ROOT / "tools" / "studio_browser" / "studio_multiphysics_browser.mjs",

@@ -20,8 +20,15 @@ jobs:
       # The three platforms run at the same time. One at a time (max-parallel: 1, set on
       # 2026-10-17 to share runner capacity) took 19.6 min in run 44870205876 (Ubuntu 5:09,
       # macOS 5:44, Windows 8:40) and set the length of the whole validation run.
+      # Each OS runs two parts at once (tools/check_platform_install.py --part). On main run
+      # 46211872583 (2026-11-29) the single job took 33 (Ubuntu), 43 (macOS) and 44 min (Windows),
+      # longer than any source or installed test part (at most 28 min), and the studio workspace
+      # browser check alone took 18, 27 and 23 min of that after a 5-9 min build, install and
+      # test phase. "workspace" builds and installs again and runs only that check; "core" runs
+      # the rest. Expected: about 31 min for macOS workspace, under 22 min for each core part.
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2022]
+        part: [core, workspace]
     runs-on: ${{ matrix.os }}
     # Windows took 20.6 min in run 44990962558 (Ubuntu 16.5, macOS 14.4); the multiphysics
     # session browser check adds about 3 min on Linux (six runs of a 0.08 um mesh). On
@@ -50,11 +57,11 @@ jobs:
       - name: Install existing portable validation pins
         run: python -m pip install -r tools/requirements-py312-windows-thermal.txt
       - name: Build sdists and wheels and validate fresh installed consumer
-        run: python -X utf8 tools/check_platform_install.py
+        run: python -X utf8 tools/check_platform_install.py --part ${{ matrix.part }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: installed-packages-${{ matrix.os }}-${{ github.run_id }}
+          name: installed-packages-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_id }}
           path: .validation-platform/
           include-hidden-files: true
           if-no-files-found: error

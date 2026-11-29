@@ -342,6 +342,10 @@ CI에서는 이 job을 `--shard K/16`로 열여섯 부분, `installed-tests (1/1
 설치 수용 검사이며 macOS나 Windows 전체 회귀 시험은 아닙니다.
 2026-11-24 main에서 플랫폼마다 28–30분이 걸렸습니다. 60분 제한은 멈춘 실행을 끊기 위한 것이며,
 호스트 러너 속도가 실행마다 다르기 때문에 여유를 둡니다.
+2026-11-29(main 실행 46211872583)에는 작업 하나가 33분(Ubuntu), 43분(macOS), 44분(Windows)으로
+실행 전체에서 가장 길었고, 아래 workspace 브라우저 검사가 그중 18, 27, 23분이었습니다. 그래서 OS마다
+작업 두 개를 동시에 돌립니다. `--part core`는 그 검사를 뺀 전부, `--part workspace`는 같은 빌드·설치·감사를
+`test_platform_install.py`까지 하고 그 검사만 돌립니다. `--part` 없이 부르면 한 프로세스에서 둘 다 돌립니다.
 Studio extra의 고정 버전(`tools/requirements-py312-studio.txt`, 리눅스와 같은 버전)도 설치하고,
 러너의 브라우저에서 설치된 작업 공간을 점검합니다(`tools/studio_browser/studio_workspace_browser.mjs`):
 설계 두 개, Compare, Save session, 페이지를 연 채 서버 재시작, 시작 화면에서 복구, 설계 두 개를 더 만든
@@ -769,7 +773,7 @@ notices, slow 연구.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-16`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
   기록이 든 `.validation/` 디렉터리입니다.
-- 설치 플랫폼: `installed-packages-<os>-<run_id>`. 모든 명령의 종료 코드와 로그,
+- 설치 플랫폼: `installed-packages-<os>-<part>-<run_id>`(part는 `core` 또는 `workspace`). 모든 명령의 종료 코드와 로그,
   환경 정보, 체크섬, 설치 위치, JUnit XML, `numeric-runtime.json`이 들어 있습니다.
 - 단위 배치 동등성(수동 실행 전용): `units-batch-equivalence-<os>-<run_id>`. 비교
   보고서(문서와 배열마다의 SHA-256 표와 적용한 규칙 항목), 문서 목록, 양쪽 기록의 manifest가
