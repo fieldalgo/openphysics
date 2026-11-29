@@ -146,5 +146,11 @@ with the named words of [`joule.steady3d`](joule_steady3d.md#validation).
 - The voltage is constant on each interval (taken at its midpoint); include the switch times
   in `study.time`. The window switches every fixed potential together.
 - σ(T) is the `linear_resistivity` model only; the coupling is Picard (no Newton).
+- **An insulator next to a conductor (measured, no threshold):** the two-layer bar of the
+  validation section runs at conductivity ratios up to 1e11 with the current equal to the series
+  formula to 2e-15, but its energy residual grows as the Joule power shrinks against the stored
+  heat: 1.8e-13 at 1e-2 S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4 at 1e-10 S/m. Read the energy balance of
+  such a run as limited by roundoff of the stored heat. The steady kind's ratio limit (about 1e3)
+  was measured on its three-layer stack and does not carry over.
 - The limits of [`joule.steady3d`](joule_steady3d.md#limits) apply. Studio does not open the kind,
   and `simcase export` refuses the layout.
