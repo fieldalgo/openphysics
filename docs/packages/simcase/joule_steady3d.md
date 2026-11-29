@@ -169,6 +169,11 @@ unchanged as galerkin's `ValueError` naming the physics entry. The checks are in
 - **An insulator next to a conductor**: conductivity ratios up to 1e6 run, with the current
   equal to the series formula to ≤ 2e-15; from 1e7 to 1e20 the run fails galerkin's electric
   power balance and is refused by name (`E-CONTRACT`, the words above). Give an insulating
-  region a conductivity within 1e6 of its neighbours, or make it void.
+  region a conductivity within 1e6 of its neighbours, or make it void. "About 1e6" is the
+  three-layer stack's number, not a general limit: below it a run can still fail its power
+  balance when a poor conductor sits next to the datum terminal (the two-layer rod of
+  [`joule.transient3d`](joule_transient3d.md#limits) fails from about 1e5), and which terminal
+  is the datum is not the user's choice (the one holding the lowest-numbered fixed-potential
+  node).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
   open the kind, and `simcase export` refuses the layout.

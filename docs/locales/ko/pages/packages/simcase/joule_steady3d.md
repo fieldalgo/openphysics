@@ -158,6 +158,9 @@ physics.joule (joule.steady3d): electric solve failed discrete power balance`, �
   닿지 않는 면 묶음이 있어야 합니다.
 - **도체 옆의 절연체**: 전도도 비 1e6까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e7~1e20에서는
   galerkin의 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는
-  이웃과 1e6 안으로 두거나 void로 두십시오.
+  이웃과 1e6 안으로 두거나 void로 두십시오. "약 1e6"은 세 층의 수치이지 일반적인 한계가 아닙니다. 그 아래에서도
+  나쁜 도체가 기준 단자 옆에 있으면 전력 수지에서 실패할 수 있고([`joule.transient3d`](joule_transient3d.md#한계)의
+  두 층 막대는 약 1e5부터 실패), 어느 단자가 기준인지는 사용자가 고르지 않습니다(번호가 가장 작은 고정 전위 노드를
+  가진 단자).
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
   `simcase export`는 이 배치를 거부합니다.
