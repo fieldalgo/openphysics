@@ -684,3 +684,11 @@ def test_a_steady_temperature_below_zero_kelvin_is_refused_before_the_elastic_so
     assert words.startswith("physics.stress: the steady temperature falls to ") and words.endswith(
         " K, below 0 K; check the heat flux, sources and convection")
     assert calls == ["solve_steady_heat_3d"]
+
+
+def test_the_summary_counts_say_which_nodes_are_held_for_heat_and_which_components_for_the_solid():
+    result = run(Document.from_dict(card1()), verbose=False)
+    summary, arrays = result.summary(), result.arrays()
+    assert "prescribed_nodes" not in summary
+    assert summary["thermal_prescribed_nodes"] == len(arrays["thermal_prescribed_node_ids"]) == 49
+    assert summary["prescribed_dofs"] == len(arrays["prescribed_node_ids"]) == len(arrays["prescribed_components"]) == 208
