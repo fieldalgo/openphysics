@@ -397,6 +397,29 @@ impl<G: Geom> Mesh<G> {
         out
     }
 
+    /// The neighbours of `q` just after `insert(q)` made its star (unsorted, no
+    /// duplicates): the vertices of the cavity's boundary faces, which are the new
+    /// tetrahedra less q. The set `star_union(&[q])` gives, without walking the star.
+    pub(crate) fn inserted_neighbours(&mut self, q: u32) -> Vec<u32> {
+        if self.vmark.len() < self.g.len() {
+            self.vmark.resize(self.g.len(), 0);
+        }
+        self.epoch += 1;
+        let listed = self.epoch;
+        let mut out = Vec::new();
+        for k in 0..self.boundary.len() {
+            let (v, _, _) = self.boundary[k];
+            debug_assert!(v.contains(&q));
+            for w in v {
+                if w != q && w != GHOST && self.vmark[w as usize] != listed {
+                    self.vmark[w as usize] = listed;
+                    out.push(w);
+                }
+            }
+        }
+        out
+    }
+
     fn new(g: G) -> Self {
         let cap = 7 * g.len() + 16;
         Mesh {
@@ -991,6 +1014,26 @@ mod tests {
             sorted.dedup();
             assert_eq!(sorted.len(), got.len(), "a vertex listed twice");
             assert_eq!(sorted, want, "ends {ends:?}");
+        }
+    }
+
+    /// After each insertion, `inserted_neighbours` is the set `star_union` gives.
+    #[test]
+    fn inserted_neighbours_are_the_new_star() {
+        let mut s = 5u64;
+        let pts: Vec<P3> = (0..600).map(|_| [lcg(&mut s), lcg(&mut s), lcg(&mut s)]).collect();
+        let order = brio_order(&pts);
+        let mut m = Mesh::build(Plain { pts: &pts, n: Counters::default() }, &order[..200], true).unwrap();
+        for &q in &order[200..] {
+            assert_eq!(m.insert(q).unwrap(), None);
+            let mut a = m.inserted_neighbours(q);
+            let n = a.len();
+            a.sort_unstable();
+            a.dedup();
+            assert_eq!(a.len(), n, "a vertex listed twice");
+            let mut b = m.star_union(&[q]);
+            b.sort_unstable();
+            assert_eq!(a, b, "point {q}");
         }
     }
 
