@@ -30,7 +30,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate",
            "build_thermal3d_mesh", "solve_thermal3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
-           "providers", "multiphysics"]
+           "providers", "multiphysics", "sweep_point", "sweep_values"]
 
 
 _loading = False
@@ -78,6 +78,7 @@ def _import_runner() -> None:
     from .thermal3d import build_thermal3d_mesh, solve_thermal3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import multiphysics, providers, quantities, reader
+    from .sweep import sweep_point, sweep_values
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 
