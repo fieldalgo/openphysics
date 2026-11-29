@@ -47,6 +47,18 @@ import test_geometry_curved3d as T  # noqa: E402
 from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import _prepare, build_mesh3d  # noqa: E402
 
+@pytest.fixture(scope="session", autouse=True)
+def _kernel_probe():
+    """Print once per run which meshloom and kernel this pytest invocation imports (the root conftest puts
+    each tree's packages/*/src first), and where the estimate's transition constants come from."""
+    import hashlib
+    from simcase import geometry_engine3d as E
+    so = Path(meshloom.__file__).with_name("_kernel.abi3.so")
+    digest = hashlib.sha256(so.read_bytes()).hexdigest() if so.exists() else "none"
+    source = "engine" if hasattr(E, "TRANSITION_FACE") else "fallback"
+    print(f"\nPROBE meshloom {meshloom.__file__} kernel sha256 {digest}; transition constants: {source}")
+
+
 DOMAIN = (0, 6, 0, 6, 0, 3)
 GAPS = ["0.1", "0.03", "0.02", "0.01", "0.003", "0.001", "0.0001", "0.00001", "0.000001"]
 HANDOFF_LIMIT = 10 ** 7

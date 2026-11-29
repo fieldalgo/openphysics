@@ -48,6 +48,18 @@ import simcase  # noqa: E402
 from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import build_mesh3d  # noqa: E402
 
+@pytest.fixture(scope="session", autouse=True)
+def _kernel_probe():
+    """Print once per run which meshloom and kernel this pytest invocation imports (the root conftest puts
+    each tree's packages/*/src first), and where the estimate's transition constants come from."""
+    import hashlib
+    from simcase import geometry_engine3d as E
+    so = Path(meshloom.__file__).with_name("_kernel.abi3.so")
+    digest = hashlib.sha256(so.read_bytes()).hexdigest() if so.exists() else "none"
+    source = "engine" if hasattr(E, "TRANSITION_FACE") else "fallback"
+    print(f"\nPROBE meshloom {meshloom.__file__} kernel sha256 {digest}; transition constants: {source}")
+
+
 BAND = (0.5, 2.0)
 NARROW = (0.67, 1.5)
 LIMIT = 10 ** 7                                     # to build the documents above the default limit
