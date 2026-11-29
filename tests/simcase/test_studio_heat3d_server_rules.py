@@ -1,0 +1,103 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The Studio 3D heat run's server rules, through the routes (batch Z-server).
+
+Pre-registered checks (fixed before implementation; never loosened):
+
+- Z1: the server keeps the newest 10 done runs (the client keeps 10 run records), and failed or
+  cancelled runs never push one out: 10 done runs with 3 failed runs among them answer probe,
+  surface and ``export/surface.csv`` with 200 for all 10; an 11th done run drops run 1 (404) and
+  keeps runs 2 to 11.
+"""
+import time
+
+import pytest
+
+pytest.importorskip("fastapi", reason="the studio extra is not installed")
+from fastapi.testclient import TestClient  # noqa: E402
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+from simcase.studio import app, model3d_api  # noqa: E402
+
+WAIT = 300.0
+
+
+def e1(top="301 K", *, features=None, fixed=None):
+    """E1 (three slab layers, the extrude route), as in test_studio_heat3d_run.py."""
+    feats = features or [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "a", "thickness": 1, "material": "lower"}, {"name": "b", "thickness": 0.5, "material": "core"},
+        {"name": "c", "thickness": 1, "material": "upper"}]}]
+    return {"openphysics": "0.3", "name": "E1",
+            "geometry": {"version": 1, "components": {"pkg": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5},
+                "background": {"material": None}, "features": feats}}},
+            "materials": {"lower": {"thermal_conductivity": "1 W/(m K)"},
+                          "core": {"thermal_conductivity": "0.01 W/(m K)"},
+                          "upper": {"thermal_conductivity": "1 W/(m K)"}},
+            "physics": {"heat": {"type": "thermal.steady3d",
+                                 "prescribed_temperature": fixed or {"z0": "300 K", "z1": top}}},
+            "mesh": {"element_size": "0.8 mm"}}
+
+
+def unanchored():
+    """Two separate boxes and a fixed temperature on x0 only: B has none, so the solve step fails."""
+    boxes = [{"name": "A", "type": "box", "xmin": 0, "xmax": 4, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5,
+              "material": "lower"},
+             {"name": "B", "type": "box", "xmin": 6, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5,
+              "material": "upper"}]
+    return e1(features=boxes, fixed={"x0": "300 K"})
+
+
+@pytest.fixture
+def client():
+    yield TestClient(app)
+    model3d_api.runs.shutdown()
+    model3d_api.jobs.shutdown()
+    model3d_api.jobs.kept.clear()
+    model3d_api.runs.runs.clear()
+
+
+def wait(client, url, limit=WAIT):
+    t0 = time.monotonic()
+    while True:
+        status = client.get(url).json()
+        if status["status"] != "running":
+            return status
+        assert time.monotonic() - t0 < limit, status
+        time.sleep(0.05)
+
+
+def run(client, doc, expect="done"):
+    reply = client.post("/api/model3d/run", json={"doc": doc})
+    assert reply.status_code == 200, reply.text
+    status = wait(client, f"/api/model3d/runs/{reply.json()['run']}")
+    assert status["status"] == expect, status
+    return reply.json()["run"], status
+
+
+def answers(client, run_id):
+    """The status codes of the probe, surface and surface.csv routes of a run."""
+    return (client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": [5, 5, 1.2]}).status_code,
+            client.get(f"/api/model3d/runs/{run_id}/surface").status_code,
+            client.get(f"/api/model3d/runs/{run_id}/export/surface.csv").status_code)
+
+
+def test_z1_ten_done_runs_stay_answerable(client):
+    done = []
+    for i in range(10):
+        done.append(run(client, e1(f"{301 + i} K"))[0])
+        if i in (2, 5, 8):                                  # failed runs among them
+            run(client, unanchored(), expect="error")
+    codes = {i + 1: answers(client, r) for i, r in enumerate(done)}
+    print("Z1 10 done + 3 failed:", codes)
+    assert all(c == (200, 200, 200) for c in codes.values()), codes
+    done.append(run(client, e1("320 K"))[0])                # the 11th done run
+    after = {i + 1: answers(client, r) for i, r in enumerate(done)}
+    print("Z1 after an 11th:", after)
+    assert after[1] == (404, 404, 404)
+    assert all(after[i] == (200, 200, 200) for i in range(2, 12)), after
+
