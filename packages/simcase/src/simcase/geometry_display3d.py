@@ -29,6 +29,7 @@ not the drawn ones. Curved faces have the outside as ``minus`` and the inside as
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -39,6 +40,10 @@ PM = 10 ** 12
 AXES = "xyz"
 SEGMENTS = (48, 256)
 FREQUENCY = (8, 64)
+#: the most triangles the display of a general curved component draws at the full rule; above it the circles'
+#: n is lowered under one cap, down to COARSE_FLOOR (D-11)
+DISPLAY_TRIANGLES = 200_000
+COARSE_FLOOR = 12
 NOTE = "Shape drawn for display; the mesh follows it to within its size"
 _SIDES = (("x", 0), ("x", 1), ("y", 0), ("y", 1), ("z", 0), ("z", 1))
 
@@ -89,6 +94,10 @@ class Display3D:
     #: general curved components only (shape "general"): the exact volume each feature keeps, by feature
     #: index (-1 the background), as (a, b) for a + b pi pm^3 (Fractions); empty for the builder shapes
     feature_volumes: dict = field(default_factory=dict)
+    #: None when drawn at the full rule; else N: over the triangle budget (``DISPLAY_TRIANGLES``) every circle is
+    #: drawn with at most N sides (a nested pair's outer circle with at least what it needs); areas and volumes
+    #: stay the exact ones
+    coarsened: int | None = None
 
     def section(self, axis, at_pm: int) -> dict:
         """The outline where the plane ``axis = at_pm`` (``"x"``, ``"y"``, ``"z"`` or 0-2; pm) cuts the
@@ -532,17 +541,47 @@ def nested_segments(cyls, length) -> dict:
     return out
 
 
+_FACE_CACHE: OrderedDict = OrderedDict()               # the drawn planar faces, least recently used first
+FACE_CACHE_SIZE = 64
+FACE_CACHE_VERTICES = 256                              # faces with fewer loop vertices are cheap: not cached
+
+
 def _polygon_face(axis, coord, loops, length, segments=None):
     """(vertices pm, triangles, edges) of a planar face whose loops are pm point lists and circles
     ("circle", cu, cv, r): the outer loop first, then holes. ``segments`` gives a circle's n by (cu, cv, r)
-    (``nested_segments``); else the rule's."""
+    (``nested_segments``); else the rule's.
+
+    Cached by what the drawing depends on and nothing else: the plane (axis, coord), the exact loops in
+    order and each circle's n. Region names, provenance, sides and areas are not drawn, so two faces equal
+    in those keys draw the same; the cached arrays are read-only. Only faces of at least
+    ``FACE_CACHE_VERTICES`` loop vertices are kept (the costly ones: a component has hundreds of small faces,
+    which would push them out of the 64 entries)."""
+    ns = tuple((segments or {}).get(lp[1:]) or ring_segments(lp[3], length) if lp[0] == "circle" else 0
+               for lp in loops)
+    key = (axis, coord, tuple(tuple(lp) if lp[0] == "circle" else tuple(tuple(p) for p in lp) for lp in loops), ns)
+    hit = _FACE_CACHE.get(key)
+    if hit is not None:
+        _FACE_CACHE.move_to_end(key)
+        return hit
+    out = _draw_polygon_face(axis, coord, loops, ns)
+    if sum(ns) + sum(len(lp) for lp in loops if lp[0] != "circle") < FACE_CACHE_VERTICES:
+        return out
+    for arr in out[:3]:
+        arr.setflags(write=False)
+    _FACE_CACHE[key] = out
+    if len(_FACE_CACHE) > FACE_CACHE_SIZE:
+        _FACE_CACHE.popitem(last=False)
+    return out
+
+
+def _draw_polygon_face(axis, coord, loops, ns):
     from meshloom._core import triangulate_facet
     ua, va = (i for i in range(3) if i != axis)
     rings, n_used = [], 0
     for j, lp in enumerate(loops):
         if lp[0] == "circle":
             _, cu, cv, r = lp
-            n = (segments or {}).get((cu, cv, r)) or ring_segments(r, length)
+            n = ns[j]
             n_used = max(n_used, n)
             ring = _ring(cu, cv, r, n)
         else:
@@ -607,8 +646,37 @@ def _poly_section(face, a, at):
     return out
 
 
+def _loop_counts(loops, segments, length):
+    """(vertices, holes) of a planar face's loops with the circles' n from ``segments``."""
+    v = sum((segments.get(lp[1:]) or ring_segments(lp[3], length)) if lp[0] == "circle" else len(lp) for lp in loops)
+    return v, len(loops) - 1
+
+
+def _estimate(plan, segments, length) -> int:
+    """The triangles the display draws: a planar face V + 2H - 2 (its CDT adds no point), a cylinder piece 2n,
+    a sphere 20 f^2."""
+    total = 0
+    for kind, data in plan:
+        if kind == "plane":
+            v, h = _loop_counts(data, segments, length)
+            total += v + 2 * h - 2
+        elif kind == "cylinder":
+            total += 2 * segments[data]
+        else:
+            total += 20 * data ** 2
+    return total
+
+
+def _capped(rule: dict, nested: dict, cap: int | None) -> dict:
+    return dict(rule) if cap is None else {k: max(min(rule[k], cap), nested[k]) for k in rule}
+
+
 def _general_shapes(comp) -> Display3D:
-    """The display shape of a general curved component (``geometry_curved3d``): its exact complex, drawn."""
+    """The display shape of a general curved component (``geometry_curved3d``): its exact complex, drawn.
+
+    Over the budget (``DISPLAY_TRIANGLES``) every circle's n is lowered under one cap N, the largest in
+    [``COARSE_FLOOR``, 256] that brings the estimate within it (a nested pair's minimum still wins); still over at
+    the floor, the component is refused (``E-CONTRACT``)."""
     from . import geometry_curved3d as curved
     cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
     import meshloom
@@ -624,23 +692,13 @@ def _general_shapes(comp) -> Display3D:
     out.voids = {c.region for c in cx.cells if c.void}
     cyl = {c.i: c for c in A.cyls}
     sph = {s.i: s for s in A.sphs}
-    nseg = nested_segments(A.cyls, length)
+    plan = []                                          # (kind, data) per complex face, for the estimate
     for f in cx.faces:
-        minus = () if f.minus is None else (f.minus.region,)
-        plus = () if f.plus is None else (f.plus.region,)
-        area = (float(f.area[0]) + float(f.area[1]) * math.pi) / PM ** 2
         if f.kind == "cylinder":
             c = cyl[f.feature]
-            n = nseg[(c.cx, c.cy, c.r)]
-            za, zb = f.z
-            out.add("cylinder", f.provenance, minus, plus, area, n, _cylinder_side(c.cx, c.cy, c.r, za, zb, n),
-                    ("cylinder", c.cx, c.cy, c.r, za, zb, n),
-                    ((c.cx - c.r, c.cx + c.r), (c.cy - c.r, c.cy + c.r), (za, zb)))
+            plan.append(("cylinder", (c.cx, c.cy, c.r)))
         elif f.kind == "sphere":
-            s = sph[f.sphere]
-            k = sphere_frequency(s.r, length)
-            out.add("sphere", f.provenance, minus, plus, area, k, _sphere(s.c, s.r, k), ("sphere", s.c, s.r),
-                    tuple((s.c[i] - s.r, s.c[i] + s.r) for i in range(3)))
+            plan.append(("sphere", sphere_frequency(sph[f.sphere].r, length)))
         else:
             loops = []
             for lp in f.loops:
@@ -652,11 +710,47 @@ def _general_shapes(comp) -> Display3D:
             for k, _z in f.holes:
                 d0 = A.columns[k][0]
                 loops.append(("circle", d0.cx, d0.cy, d0.r))
+            plan.append(("plane", loops))
+    full = nested_segments(A.cyls, length)
+    rule = {k: ring_segments(k[2], length) for k in full}
+    nested = {k: full[k] if full[k] > rule[k] else 0 for k in full}      # a nested pair's minimum, else none
+    nseg, coarsened = full, None
+    estimate = _estimate(plan, nseg, length)
+    if estimate > DISPLAY_TRIANGLES:
+        lo, hi = COARSE_FLOOR, SEGMENTS[1]
+        if _estimate(plan, _capped(rule, nested, lo), length) > DISPLAY_TRIANGLES:
+            est = _estimate(plan, _capped(rule, nested, lo), length)
+            raise GeometryError(f"component {comp.name!r}: the display would draw about {est} triangles even with "
+                                f"{COARSE_FLOOR} sides per circle (planar faces V + 2H - 2, cylinder pieces 2n, "
+                                f"spheres 20 f^2); display_shapes3d draws at most {DISPLAY_TRIANGLES}",
+                                path=f"geometry.components.{comp.name}", code="E-CONTRACT")
+        while lo < hi:                                 # the largest cap within the budget
+            mid = (lo + hi + 1) // 2
+            if _estimate(plan, _capped(rule, nested, mid), length) <= DISPLAY_TRIANGLES:
+                lo = mid
+            else:
+                hi = mid - 1
+        nseg, coarsened = _capped(rule, nested, lo), lo
+    for f, (kind, data) in zip(cx.faces, plan):
+        minus = () if f.minus is None else (f.minus.region,)
+        plus = () if f.plus is None else (f.plus.region,)
+        area = (float(f.area[0]) + float(f.area[1]) * math.pi) / PM ** 2
+        if kind == "cylinder":
+            c = cyl[f.feature]
+            n = nseg[data]
+            za, zb = f.z
+            out.add("cylinder", f.provenance, minus, plus, area, n, _cylinder_side(c.cx, c.cy, c.r, za, zb, n),
+                    ("cylinder", c.cx, c.cy, c.r, za, zb, n),
+                    ((c.cx - c.r, c.cx + c.r), (c.cy - c.r, c.cy + c.r), (za, zb)))
+        elif kind == "sphere":
+            s = sph[f.sphere]
+            out.add("sphere", f.provenance, minus, plus, area, data, _sphere(s.c, s.r, data), ("sphere", s.c, s.r),
+                    tuple((s.c[i] - s.r, s.c[i] + s.r) for i in range(3)))
+        else:
+            loops = data
             v, t, e, n = _polygon_face(f.axis, f.coord, loops, length, nseg)
-            ext = [(float(v[:, i].min()), float(v[:, i].max())) for i in range(3)]
-            ext[f.axis] = (f.coord, f.coord)
-            out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops),
-                    tuple(ext))
+            ext = _loops_extent(f.axis, f.coord, loops)
+            out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops), ext)
     faces = tuple(out.faces)
     shown = []
     for c in cx.cells:
@@ -665,4 +759,21 @@ def _general_shapes(comp) -> Display3D:
         on = tuple(f.index for f in faces if c.region in f.minus or c.region in f.plus)
         shown.append(DisplayRegion(c.region, c.material, c.void, volume, on))
     return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown),
-                     feature_volumes=dict(cx.feature_volumes))
+                     feature_volumes=dict(cx.feature_volumes), coarsened=coarsened)
+
+
+def _loops_extent(axis, coord, loops) -> tuple:
+    """A planar face's exact extent (pm) per axis from its loops: points, and circles to c +- r."""
+    ua, va = (i for i in range(3) if i != axis)
+    lo, hi = [math.inf] * 3, [-math.inf] * 3
+    for lp in loops:
+        if lp[0] == "circle":
+            _, cu, cv, r = lp
+            for i, c in ((ua, cu), (va, cv)):
+                lo[i], hi[i] = min(lo[i], c - r), max(hi[i], c + r)
+        else:
+            for p in lp:
+                for i in (ua, va):
+                    lo[i], hi[i] = min(lo[i], p[i]), max(hi[i], p[i])
+    lo[axis] = hi[axis] = coord
+    return tuple((lo[i], hi[i]) for i in range(3))
