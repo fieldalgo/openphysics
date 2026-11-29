@@ -573,7 +573,14 @@ under the face). The name follows the Use for rule. A face already in a fixed te
 (*Face 5 is already in Fixed temperature 1.*), and so is a face already in the selection (*Face 5 is
 already in lid.*). An inner face is checked first and refused in the kind's words (*Fixed temperature
 needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
-feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). How the document holds
+feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). For a named selection
+(including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
+server check's (`/api/model3d/check`'s `selections[].entries`); the page resolves a name from the
+display faces itself only where the check gives no entry (a plain boundary key such as `z0`, or the
+builder and extrude routes, which take no selections). While a check is running the page shows no
+count: the selection page reads *Checking the faces…*, a selection's tree row has no note, a
+feature of several faces shows its value only, no face is lit, and Add picked face says *Wait for the
+check to answer, then add the face.* How the document holds
 a feature depends on the mesh route:
 - **meshloom:** a selection becomes `{"boundary": {"any": [...]}}`. A fixed temperature on a second face
   writes the named selection `fixed_temperature_N` (N is the feature's number) with one key on it, in
