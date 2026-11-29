@@ -137,6 +137,7 @@ declares. Every shipped example document was checked against it.
 | `thermal.steady3d` | `thermal.steady3d` | `heat` | `temperature` (K, node) |
 | `thermal.transient3d` | `thermal.transient3d` | `heat` | `temperature` (K, node); one row per study time |
 | `joule3d` | `joule.steady3d` | `electric` | `electric_potential` (V, node), `current_density` (A/m^2, element), `joule_power_density` (W/m^3, element), `temperature` (K, node) |
+| `mechanics.thermoelastic3d` | `mechanics.thermoelastic3d` | `structure` | `displacement` (m, node), `stress` (Pa, element), `temperature` (K, node) |
 | `em.cavity3d` | `em.cavity3d` | `electromagnetics` | `resonant_frequency` (Hz, scalar per mode) |
 | `em.modes2d` | `em.modes2d` | `electromagnetics` | `effective_index` (1, scalar per mode) |
 
