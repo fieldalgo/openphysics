@@ -153,12 +153,23 @@ balance`, exit status 1); the kind now refuses them by name (`E-CONTRACT`):
   ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
   not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 
-Every other galerkin error, a heat balance failure below that ratio included, passes through
-unchanged as galerkin's `ValueError` naming the physics entry. The checks are in
+- a power balance failure below that ratio (a poor conductor next to the datum terminal), at the
+  same path: `The electric solve did not pass its power balance check at a conductivity ratio of
+  about 1e5 (rod 10 S/m, oxide 0.0001 S/m): a poor conductor next to the reference terminal can
+  cause this below 1e6. Give the insulator a larger conductivity or treat it as void.` (with one
+  conductivity: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
+- a heat balance failure, at `physics.<n>`: `The heat solve did not pass its heat balance check;
+  report this document. Joule heat … W against temperatures near 300 K.` No document is known to
+  reach it since galerkin's heat-balance fix.
+
+galerkin's message stays chained as the refusal's cause; any other galerkin error passes through
+as galerkin's `ValueError` naming the physics entry. The checks are in
 `tests/simcase/test_joule_steady3d.py`: the refusal at core 1e-7 and 1e-10 S/m; ratios 1e2 to
 1e6 still run, the current within 1e-12 of the series formula; a uniform 1e-12 S/m stack (about
 4e-14 W of Joule heat near 300 K) runs with its power balance within the JH5 bound (measured
-3.3e-15); and a stubbed heat balance failure reaches the caller as galerkin's error.
+3.3e-15); stubbed heat and single-conductivity power balance failures are refused by name. The
+two-layer rod of `tests/simcase/test_joule_transient3d.py` checks the refusal below the ratio
+limit (1e-4 and 1.1e-5 S/m) and at a ratio of 1e6 by its inputs (1e-5 S/m).
 
 ## Limits
 
@@ -171,7 +182,7 @@ unchanged as galerkin's `ValueError` naming the physics entry. The checks are in
   power balance and is refused by name (`E-CONTRACT`, the words above). Give an insulating
   region a conductivity within 1e6 of its neighbours, or make it void. "About 1e6" is the
   three-layer stack's number, not a general limit: below it a run can still fail its power
-  balance when a poor conductor sits next to the datum terminal (the two-layer rod of
+  balance, and is refused by name with the words above, when a poor conductor sits next to the datum terminal (the two-layer rod of
   [`joule.transient3d`](joule_transient3d.md#limits) fails from about 1e5), and which terminal
   is the datum is not the user's choice (the one holding the lowest-numbered fixed-potential
   node).

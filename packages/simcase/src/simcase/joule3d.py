@@ -505,7 +505,7 @@ def transient_inputs(doc, mesh, built):
     return solve_mesh, kwargs, by_key, terminals, faces_of, on
 
 
-#: the messages of the galerkin balance checks a very poor conductor beside a good one fails
+#: the messages of galerkin's balance checks; joule3d refuses either by name (balance_refusal)
 ELECTRIC_BALANCE = "electric solve failed discrete power balance"
 HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
 #: above about this conductivity ratio between regions the balance checks fail (measured; the
@@ -513,24 +513,47 @@ HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
 RATIO_LIMIT = 1e6
 
 
-def balance_refusal(doc, mesh, exc, sigma):
-    """The named refusal of a galerkin balance-check failure (``DocumentError``) at a conductivity ratio
-    of ``RATIO_LIMIT`` or more, or None for any other error. ``sigma`` is ``{region: S/m}``."""
+def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
+    """The named refusal (``DocumentError``, ``E-CONTRACT``) of a galerkin balance-check failure, at any
+    conductivity ratio, or None for any other error. ``sigma`` is ``{region: S/m}``; ``joule_power`` (W)
+    and ``temperature`` (K) word a heat balance failure."""
     text = str(exc)
-    if ELECTRIC_BALANCE not in text and HEAT_BALANCE not in text:
+    name = next(iter(doc.si["physics"]))
+    if HEAT_BALANCE in text:
+        return DocumentError(
+            "The heat solve did not pass its heat balance check; report this document. "
+            f"Joule heat {joule_power:.3g} W against temperatures near {temperature:.4g} K.",
+            path=f"physics.{name}", code="E-CONTRACT")
+    if ELECTRIC_BALANCE not in text:
         return None
     table = t3._region_materials(doc, mesh)
     hi = max(sigma, key=lambda r: sigma[r])
     lo = min(sigma, key=lambda r: sigma[r])
     ratio = sigma[hi] / sigma[lo]
+    path = f"materials.{table[lo]}.electrical_conductivity"
     # a relative slack: 10 / 1e-5 is 999999.9999999999 in floating point, yet a ratio of 1e6 by its inputs
     if ratio >= RATIO_LIMIT * (1 - 1e-9):
         return DocumentError(
             f"The electrical conductivity ratio between regions is about 1e{round(np.log10(ratio))} "
             f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
             "pass its balance checks. Give the insulator a larger conductivity or treat it as void.",
-            path=f"materials.{table[lo]}.electrical_conductivity", code="E-CONTRACT")
-    return None
+            path=path, code="E-CONTRACT")
+    if sigma[hi] == sigma[lo]:
+        return DocumentError(
+            "The electric solve did not pass its power balance check at a single conductivity "
+            f"({table[lo]} {sigma[lo]:g} S/m); report this document.", path=path, code="E-CONTRACT")
+    return DocumentError(
+        "The electric solve did not pass its power balance check at a conductivity ratio of about "
+        f"1e{round(np.log10(ratio))} ({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m): a poor "
+        "conductor next to the reference terminal can cause this below 1e6. Give the insulator a larger "
+        "conductivity or treat it as void.", path=path, code="E-CONTRACT")
+
+
+def _reference_temperature(p):
+    """K: the largest prescribed or ambient temperature of the entry (the level the heat solve works at)."""
+    values = list((p.get("prescribed_temperature") or {}).values())
+    values += [c["ambient_temperature"] for c in (p.get("convection") or {}).values()]
+    return max(values) if values else float("nan")
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -554,7 +577,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw)
     except ValueError as exc:
-        named = balance_refusal(doc, mesh, exc, sigma)
+        named = balance_refusal(doc, mesh, exc, sigma, electric.joule_power,
+                                _reference_temperature(next(iter(doc.si["physics"].values()))))
         if named is not None:
             raise named from exc
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc

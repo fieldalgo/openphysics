@@ -214,7 +214,27 @@ def test_a_ratio_of_1e6_by_its_inputs_is_named():
                               "oxide 1e-05 S/m)")
 
 
+def _named(err):
+    return [d for d in err.diagnostics if d.severity == "error"][0].message
+
+
+def _below_limit_words(ratio, oxide):
+    return (f"The electric solve did not pass its power balance check at a conductivity ratio of about {ratio} "
+            f"(rod 10 S/m, oxide {oxide} S/m): a poor conductor next to the reference terminal can cause this "
+            "below 1e6. Give the insulator a larger conductivity or treat it as void.")
+
+
 def test_a_ratio_just_below_1e6_is_not_named_by_the_ratio():
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(DocumentError) as err:
         run(Document.from_dict(flipped_rod("1.1e-5 S/m")), verbose=False)
-    assert "conductivity ratio" not in str(err.value)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
+    assert _named(err.value) == _below_limit_words("1e6", "1.1e-05")
+
+
+def test_a_power_balance_failure_below_the_ratio_limit_is_refused_by_name():
+    """The rod at 1e-4 S/m (ratio 1e5) failed the power balance as a bare ValueError until 2026-11-29."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(flipped_rod("1e-4 S/m")), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
+    assert _named(err.value) == _below_limit_words("1e5", "0.0001")
+    assert "electric solve failed discrete power balance" in str(err.value.__cause__)

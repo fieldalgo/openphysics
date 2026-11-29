@@ -43,7 +43,7 @@ from simcase import (Document, DocumentError, build_joule3d_mesh, mesh3d_from_ar
                      run, solve_joule3d)
 
 import simcase  # noqa: E402
-from simcase.joule3d import HEAT_BALANCE  # noqa: E402
+from simcase.joule3d import ELECTRIC_BALANCE, HEAT_BALANCE  # noqa: E402
 
 #: the installed package's copy, so the installed-wheel suite (tests copied without the source tree) reads it
 CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"
@@ -411,16 +411,33 @@ def test_a_tiny_joule_heat_near_300_k_runs_and_balances():
     assert spread <= 1e-9
 
 
-def test_a_heat_balance_failure_surfaces_as_galerkins_error(monkeypatch):
-    """No document is known to fail the heat balance check now; a stub stands in for one. The kind names
-    no refusal for it: galerkin's ValueError reaches the caller, naming the physics entry."""
+def test_a_heat_balance_failure_is_refused_by_name(monkeypatch):
+    """No document is known to fail the heat balance check now; a stub stands in for one. The kind refuses
+    it with a code, the physics path and words; galerkin's message stays chained as the cause."""
     import galerkin.thermal3d
 
     def failing(*args, **kwargs):
         raise ValueError(HEAT_BALANCE + ": stub")
 
     monkeypatch.setattr(galerkin.thermal3d, "solve_steady_heat_3d", failing)
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(DocumentError) as err:
         run(Document.from_dict(_ladder("1e-12", uniform=True)), verbose=False)
-    assert not isinstance(err.value, DocumentError)
-    assert str(err.value) == f"physics.joule (joule.steady3d): {HEAT_BALANCE}: stub"
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.joule")
+    assert _words(err.value) == ("The heat solve did not pass its heat balance check; report this document. "
+                                 "Joule heat 4e-14 W against temperatures near 300 K.")
+    assert str(err.value.__cause__) == f"{HEAT_BALANCE}: stub"
+
+
+def test_a_power_balance_failure_at_a_single_conductivity_is_refused_by_name(monkeypatch):
+    """A stub: with one conductivity there is no poor conductor to name, and the words ask for a report."""
+    import galerkin.electric3d
+
+    def failing(*args, **kwargs):
+        raise ValueError(ELECTRIC_BALANCE)
+
+    monkeypatch.setattr(galerkin.electric3d, "solve_steady_electric_3d", failing)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(_ladder("1e-12", uniform=True)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.lower.electrical_conductivity")
+    assert _words(err.value) == ("The electric solve did not pass its power balance check at a single conductivity "
+                                 "(lower 1e-12 S/m); report this document.")

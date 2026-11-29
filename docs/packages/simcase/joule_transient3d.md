@@ -137,13 +137,13 @@ its per-boundary outward rates sum to the total.
 Measured only: a two-layer bar (10 S/m and an oxide layer, 0.1 m each, h = 0.025 m, four intervals)
 runs at conductivity ratios up to 1e21 (the largest measured) with the current equal to the series
 formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to it,
-the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m): named from 1e6 up, and
-as the solver's power-balance error below that. Where it runs, its energy residual grows as the
+the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name: with the
+ratio words from 1e6 up, and with the power-balance words below that. Where it runs, its energy residual grows as the
 Joule power shrinks against the 300 K stored heat (4.8e-13 at 1e-2 S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4
 at 1e-10 S/m, 6.4e-2 at 1e-12 S/m, and 1.0 from 1e-15 S/m, where the Joule energy is lost in the
-roundoff of the stored heat). When galerkin's balance checks do fail at a conductivity ratio of 1e6
-or more, the run is refused with the named words of [`joule.steady3d`](joule_steady3d.md#validation);
-any other failure is galerkin's own `ValueError`, naming the physics entry.
+roundoff of the stored heat). When galerkin's balance checks do fail, the run is refused with the
+named words of [`joule.steady3d`](joule_steady3d.md#validation); any other galerkin error is
+galerkin's own `ValueError`, naming the physics entry.
 
 ## Limits
 
@@ -154,12 +154,13 @@ any other failure is galerkin's own `ValueError`, naming the physics entry.
 - **An insulator next to a conductor (measured, no threshold):** the two-layer bar of the
   validation section runs at conductivity ratios up to 1e21 with the current equal to the series
   formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to
-  it, the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m): named from 1e6
-  up, and as the solver's power-balance error below that. Where it runs, its energy residual grows as the Joule power shrinks against the stored
-  heat: 4.8e-13 at 1e-2 S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4 at 1e-10 S/m, 6.4e-2 at 1e-12 S/m and
-  1.0 from 1e-15 S/m. Read the energy balance of such a run as limited by roundoff of the stored
-  heat; below about 1e-11 S/m it carries no information, and the run is not refused. The steady
-  kind's "about 1e6" was measured on its three-layer stack and does not carry over. The datum
-  terminal is the one holding the lowest-numbered fixed-potential node, not a choice of the user.
+  it, the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name:
+  with the ratio words from 1e6 up, and with the power-balance words below that. Where it runs,
+  its energy residual grows as the Joule power shrinks against the stored heat: 4.8e-13 at 1e-2
+  S/m, 1.3e-8 at 1e-5 S/m, 2.2e-4 at 1e-10 S/m, 6.4e-2 at 1e-12 S/m and 1.0 from 1e-15 S/m. Read
+  the energy balance of such a run as limited by roundoff of the stored heat; below about 1e-11
+  S/m it carries no information, and the run is not refused. The steady kind's "about 1e6" was
+  measured on its three-layer stack and does not carry over. The datum terminal is the one
+  holding the lowest-numbered fixed-potential node, not a choice of the user.
 - The limits of [`joule.steady3d`](joule_steady3d.md#limits) apply. Studio does not open the kind,
   and `simcase export` refuses the layout.

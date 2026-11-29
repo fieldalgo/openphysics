@@ -144,11 +144,20 @@ physics.joule (joule.steady3d): electric solve failed discrete power balance`, �
   `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
   1e6 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 
-그 비보다 낮은 열 수지 실패를 포함해 그 밖의 galerkin 오류는 물리 항목을 밝힌 galerkin의 `ValueError`로 그대로
-지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`에 있습니다: 가운데 층 1e-7과 1e-10 S/m에서의 거부; 비
-1e2~1e6은 여전히 실행되고 전류가 직렬 공식과 1e-12 안에서 맞음; 모두 1e-12 S/m인 층(300 K 근처에서 Joule 열
-약 4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에 있음(측정 3.3e-15); 대체한 열 수지 실패가 galerkin의 오류로
-호출자에게 전달됨.
+- 그 비보다 낮은데 전력 수지에서 실패할 때(나쁜 도체가 기준 단자 옆에 있음), 같은 경로에서: `The electric solve did
+  not pass its power balance check at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m): a poor
+  conductor next to the reference terminal can cause this below 1e6. Give the insulator a larger conductivity or
+  treat it as void.` (전도도가 하나뿐이면: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
+- 열 수지에서 실패할 때, `physics.<n>`에서: `The heat solve did not pass its heat balance check; report this
+  document. Joule heat … W against temperatures near 300 K.` galerkin의 열 수지 수정 뒤로는 여기에 이르는 문서가
+  알려져 있지 않습니다.
+
+galerkin의 메시지는 거부의 원인으로 이어 붙습니다. 그 밖의 galerkin 오류는 물리 항목을 밝힌 galerkin의
+`ValueError`로 지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`에 있습니다: 가운데 층 1e-7과 1e-10 S/m에서의
+거부; 비 1e2~1e6은 여전히 실행되고 전류가 직렬 공식과 1e-12 안에서 맞음; 모두 1e-12 S/m인 층(300 K 근처에서 Joule
+열 약 4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에 있음(측정 3.3e-15); 대체한 열 수지 실패와 전도도 하나에서의
+전력 수지 실패를 이름을 밝혀 거부함. `tests/simcase/test_joule_transient3d.py`의 두 층 막대가 비 한계 아래의
+거부(1e-4와 1.1e-5 S/m)와 입력으로 1e6인 비(1e-5 S/m)를 봅니다.
 
 ## 한계
 
@@ -159,7 +168,7 @@ physics.joule (joule.steady3d): electric solve failed discrete power balance`, �
 - **도체 옆의 절연체**: 전도도 비 1e6까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e7~1e20에서는
   galerkin의 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는
   이웃과 1e6 안으로 두거나 void로 두십시오. "약 1e6"은 세 층의 수치이지 일반적인 한계가 아닙니다. 그 아래에서도
-  나쁜 도체가 기준 단자 옆에 있으면 전력 수지에서 실패할 수 있고([`joule.transient3d`](joule_transient3d.md#한계)의
+  나쁜 도체가 기준 단자 옆에 있으면 전력 수지에서 실패할 수 있고(위 문구로 이름을 밝혀 거부; [`joule.transient3d`](joule_transient3d.md#한계)의
   두 층 막대는 약 1e5부터 실패), 어느 단자가 기준인지는 사용자가 고르지 않습니다(번호가 가장 작은 고정 전위 노드를
   가진 단자).
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
