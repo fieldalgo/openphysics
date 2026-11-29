@@ -36,7 +36,8 @@ def selection_faces(doc, mesh, built, key, where=None) -> np.ndarray:
     ``where`` labels a meshloom-route name that resolves to nothing (default: the name itself)."""
     if built is None:                                        # extrude route: its tags
         return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
-    if built.complex is None:                                # builder route: tags and part names
+    if built.complex is None or getattr(built.complex, "curved", False):  # builder or general curved route:
+        # tags and part names
         if key in mesh.tagged_faces:
             return np.asarray(mesh.tagged_faces[key], dtype=int).reshape(-1, 3)
         if key in built.provenance_faces:

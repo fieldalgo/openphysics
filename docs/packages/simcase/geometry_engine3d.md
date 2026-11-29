@@ -12,8 +12,9 @@ and polygon profiles) of a `3d` component, under the contract's
 [stage 5 compile conditions](geometry_document.md#stage-5-compile-conditions-amended-2026-11-27),
 and meshes it with `meshloom.generate3d`. Slice 2 adds `extrude` features of rect, trapezoid
 and polygon profiles; slice 3 adds cylinders and spheres in meshloom's builder shapes
-([below](#cylinders-and-spheres-in-builder-shapes-slice-3)). [`thermal.steady3d`](thermal_steady3d.md)
-reads it.
+([below](#cylinders-and-spheres-in-builder-shapes-slice-3)), and slice 5 general cylinders and
+spheres among the prisms ([below](#general-cylinders-and-spheres-slice-5)).
+[`thermal.steady3d`](thermal_steady3d.md) reads it.
 
 ## Use
 
@@ -336,6 +337,96 @@ exact: a cylinder cut by z gives the n-gon, cut by x or y two lines at ±√(r²
 at d < r a circle of ρ = √(r² − d²), drawn with n from the same rule at ρ. The shape is drawn for
 display; the mesh follows it to within its size. Checks: [3D view](studio_3d.md#checks).
 
+## General cylinders and spheres (slice 5)
+
+A `3d` component with cylinders or spheres that matches none of the four builder shapes is built by
+`simcase.geometry_curved3d` and meshed through `meshloom.generate3d` like the prisms. A component
+that matches a builder shape keeps that route unchanged (G7).
+
+**What it takes.** Every test is exact on the pm integers, before any rounding, under the contract's
+[stage 5 compile conditions](geometry_document.md#stage-5-compile-conditions-amended-2026-11-27):
+
+- **Cylinders among prisms.** In every slab a cylinder spans, its disk lies strictly inside one
+  owner-cell of the prisms: the cells that have one last active prism, or the background. It also
+  lies strictly inside the domain. A cylinder is clipped to the domain's z range; one wholly outside
+  the domain has no part, nor has one whose disk lies wholly outside a domain side, as a box outside
+  has none (the slab is meshed alone).
+- **Rings.** A slab level strictly between a cylinder's `zmin` and `zmax` becomes a ring on its side
+  wherever the regions on either side change there (for example a box top inside the cylinder).
+- **Caps.** A cap lies inside one face or on none. The disk's owner is also one in the slab beyond
+  the cap. The horizontal provenance over the disk is one at the cap and at every level where a face
+  lies inside the disk.
+- **Two cylinders** whose z ranges overlap are disjoint (d > r1 + r2) or strictly nested
+  (d < |r2 − r1|). If their ranges only touch, they may also be equal disks stacked cap to cap.
+  Equal disks stacked cap to cap form one column, sampled as one side, so the ring they share is the
+  same points on both cylinders (coax is nested cylinders).
+- **Spheres.** A sphere's bounding box meets no face of the prisms and no cylinder side or cap;
+  inside a cylinder it lies strictly within the solid. Its owner is one over the box. Two spheres are
+  disjoint or strictly nested.
+- **Later wins.** A point inside disks and spheres belongs to the last feature, in list order, of
+  the host prism (or background) and every cylinder and sphere that contains it. A cylinder or sphere
+  that a later feature covers has no surface (it names no face).
+
+**The exact complex.** `result.complex` is a `simcase.geometry_curved3d.CurvedComplex3D`. It holds:
+
+- the prism complex's faces, with each disk cut out where a ring meets them;
+- the cylinder side pieces (`<id>.side`, merged across slabs while both regions and the cylinder stay
+  the same);
+- the disk and annulus faces, carrying the host face's names plus `<id>.bottom` and `<id>.top`;
+- the spheres (`<id>.surface`).
+
+A curved face's minus side is its outside. `volume_of_region(name)` is exact, a + bπ pm³.
+`evaluate3d`, `display_complex3d` and `display_shapes3d` still refuse such a component by name
+(`E-3D-COMBINATION`): the Studio view of a general curved component is a later step.
+
+**Sampling.** Each sampled surface is reported as `I-SURFACE-SAMPLED` at its feature.
+
+- **Cylinder sides.** meshloom's `builder.cylinder_side` samples each run of side pieces at
+  h_s = the smaller region size on the two sides, with rings at the run's levels. There are m points
+  per ring, m = 8·ceil(2πr/(8 h_s)), raised by meshloom where an interval is thin. The diagnostic
+  gives m, the ring z levels (pm) and the sagitta bound r(1 − cos(π/m)).
+- **Spheres.** `builder.sphere_patch` samples a sphere at frequency n = ceil(1.0515 r/h_s). The
+  diagnostic gives n.
+- **Common fields.** The diagnostic also carries the exact parameters (pm), h_s (pm), the sampler,
+  `meshloom.__version__`, `kernel_version()` and the measured V5 deviation of the mesh nodes on the
+  surface.
+- **Locked triangles.** The triangles are locked (`locked_facets`): refinement adds no point on them.
+- **Rings in planar facets.** The planar facets take the rings as their outer loops (disks and
+  annuli) or as holes (the faces around a disk).
+- **Not convex.** `cylinder_side` rotates consecutive rings by half a step, so the sampled side is
+  not an m-gon prism. It is a stack of antiprisms, convex per band between two consecutive rings but
+  not as a whole: for r 0.125–0.5 mm and 1–3 ring intervals, 832–14,272 sample points lie strictly
+  outside some side triangle's plane (exact, 2026-11-29). G1c's sampled oracle therefore tests per
+  band.
+
+**Sizes and names.** Feature and background `element_size` give the region sizes. `mesh.controls`,
+`selections` and `boundary_tags` are refused with a sampled surface until a later slice. Mesh faces
+carry the provenance names above. `result.facet_faces[i]` holds the mesh faces of complex face i
+(`face_of_facet` is the identity). Exterior faces are tagged as on the prism route. The estimate is
+6.3 (Σ V_r/h_r³ + the prism complex's thin-layer term), on the exact volumes. `thermal.steady3d`
+takes the route as `"meshloom"`, naming boundaries by tag, part or feature id, as on the builder
+route.
+
+**Refusals** (`E-3D-COMBINATION` at the later feature's `features[i]`): the contract's stems, and two
+cases the contract allows but this slice does not take yet (decision 2026-11-29, a conservative
+slice 5 rule, not the contract's meaning):
+
+| Case | Message |
+|---|---|
+| a cylinder crossing a prism side | `cylinder '<a>' crosses the side <b>.<part> between z = <z0> and <z1> <unit>; a cylinder must lie inside or outside every side it spans` |
+| a cylinder tangent to a prism side | `cylinder '<a>' touches <b>.<part> at one line; move it inside or away` |
+| a cap partly on a face | `cap <a>.<bottom\|top> lies partly on <b>.<part>; a cap lies inside one face or on none` |
+| two cylinders crossing | `cylinders '<a>' and '<b>' cross between z = <z0> and <z1> <unit>; they must be disjoint, nested or stacked cap to cap` |
+| a sphere meeting a face or a cylinder | `sphere '<a>' touches or crosses <b>.<part>; a sphere lies strictly inside one region` |
+| a sphere containing a prism or a cylinder | `sphere '<a>' contains '<b>'; stage 5 takes spheres inside one region only` |
+| a prism wholly inside a disk (not taken yet) | `box '<b>' lies inside cylinder '<a>''s disk; a prism inside a cylinder is not taken yet` |
+| a disk or sphere across the joint of two prisms of one region (not taken yet) | `cylinder '<a>' lies across the joint of '<b>' and '<c>', which share the region '<r>'; a cylinder across two prisms of one region is not taken yet` (and the same for a sphere) |
+
+Footprint layers with other features stay refused (slice 5b). The H1 rounding check covers the
+cylinder ends. Below-tolerance clearances are refused with the contract's `E-CONTRACT` sentence,
+naming the later feature: a circle to a side, two circles, ring levels, and a sphere to a face, a
+cylinder or another sphere.
+
 ## The meshloom hand-off
 
 - **Coordinates (rule H1).** Each pm value k becomes `float(Fraction(k, 10**12))` metres,
@@ -374,11 +465,12 @@ The mesh carries meshloom's guarantees on the doubles galerkin receives: exact
 
 Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's message stems:
 
-- a `cylinder` or `sphere` in no builder shape: `<type> '<name>' is not taken yet in a 3d
-  component; boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and
-  spheres in meshloom's builder shapes only (one cylinder through the whole slab, one sphere,
-  concentric spheres)`; a cylinder through the domain height whose disk lies wholly outside a domain
-  side is refused the same way, before the builder is called;
+- a `cylinder` or `sphere` in no builder shape, from `evaluate3d` and `display_complex3d`
+  (`build_mesh3d` takes it on the general route, [slice 5](#general-cylinders-and-spheres-slice-5)):
+  `<type> '<name>' is not taken yet in a 3d component; boxes, slab layers and rect, trapezoid and
+  polygon extrudes are, and cylinders and spheres in meshloom's builder shapes only (one cylinder
+  through the whole slab, one sphere, concentric spheres)`; a cylinder through the domain height whose disk lies wholly
+  outside a domain side gets the same words, before the builder is called;
 - an `extrude` of a circle profile: `extrude '<name>' is not taken yet in a 3d component (an
   extruded circle is a cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes
   are, and cylinders and spheres in meshloom's builder shapes only (…)`;
@@ -386,9 +478,7 @@ Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's mess
   and two spheres touching or crossing, with the contract's fixed stems (`cylinder '<a>'
   crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>' touches
   domain.<s> at one line; …`, `sphere '<a>' touches or crosses domain.<s>; …`, `spheres '<a>'
-  and '<b>' touch or cross; …`). The other stems (a cap partly on a face, two cylinders
-  crossing, a sphere containing a prism) have no builder shape: such documents get the
-  staging message;
+  and '<b>' touch or cross; …`). The other stems are slice 5's ([above](#general-cylinders-and-spheres-slice-5));
 - footprint `layers` with other features: `layers '<name>' has footprint layers; with other
   features a 3d component takes slab layers only, until a later slice`;
 - two values that round to one double: `<a>.<part> and <b>.<part> round to the same
@@ -505,6 +595,49 @@ Slice 3, pre-registered with the adopted design (2026-11-27), run by
 
 G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 
+Slice 5, pre-registered (2026-11-29, fixed before measuring), run by
+`tests/simcase/test_geometry_curved3d.py`.
+
+G1c's generator (`g1c_case(seed)`):
+
+- It starts from slice 1's box sets, `g1_case(seed)`.
+- With `random.Random(1_000_000 + seed)` it adds 1–3 cylinders, each at a random place in the feature
+  list: centre on a 1/8 mm lattice, r in {1/8 … 6/8} mm, zmin < zmax from {0, 0.5, 1, 1.5, 2} mm,
+  void with probability 0.1. With probability 0.25 a draw stacks an accepted cylinder's disk on its
+  cap.
+- With probability 0.5 it adds one sphere: r in {1/8 … 4/8} mm.
+- A draw is kept only if an independent predicate in the test (exact rectangle, disk and sphere tests)
+  allows it, up to 50 draws.
+- Over the 200 sets: 49, 72 and 79 sets with 1, 2 and 3 cylinders; 107 with a sphere; 105 with a
+  stack; 2 with nesting; 122 with a ring; 35 with a void cylinder or sphere.
+
+| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|---|
+| G1c (a) | 200 G1c sets at h = 0.25 mm; oracle: the last feature containing the exact centroid (exact point-in-box, -disk and -ball) | tetrahedra in another region, except in the band of a curved surface (a cylinder within its z range with r cos(π/m) ≤ ρ ≤ r, a sphere between the sampled polyhedron's inradius and r, and only between the two regions that surface separates); caps and planar faces have no band | 0 | 0 on all 200 (678–14,501 tetrahedra); 25 tetrahedra in bands in all |
+| G1c (a2) | the same, with every disk replaced by its sampled solid and every sphere by its polyhedron (exact half-space tests, per convex piece: a sphere's polyhedron, and each band between two consecutive rings of a side, the convex hull of the two rings) | tetrahedra in another region; exact convexity of every piece | 0; all convex | 0; all convex |
+| G1c (b1) | the same | \|V_mesh − V_exact\| per non-void region over Σ 2πr²(1 − cos(π/m)) L over its cylinders + Σ 4πr²(r − ρ_in) over its spheres + 1e-12 V_domain | ≤ 1 | at most 0.64 |
+| G1c (b2) | the same | \|V_mesh − V_poly\| / V_domain per non-void region, V_poly the exact volume with each disk and sphere replaced by its sampled solid | ≤ 1e-12 | at most 4.1e-16 |
+| G2, G3, G10 | every G1c mesh and the slice 5 configurations below | provenance faces on their parts (curved within 1e-12 of the diagonal); complex faces list the parts they lie on; mesh area per planar name against the exact faces with each disk replaced by its ring polygon (1e-12); one tag per exterior face; V1, V2; V5 δ on every curved-surface node | 0; all hold; ≤ 1e-15 | 0; all hold; at most 1.5e-16 |
+| G6 | one document per slice 5 refusal (the table above) | code, path, names | 100% | 100% |
+| P6 (main) | coax E6 in m: a = 0.5 (void), b = 0.75, c = 1 over z ∈ [0, 1], k1 = 1 on (a, b), k2 = 4 on (b, c), T = 301 K inside, 300 K outside, caps insulated; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05 | e_Q(0.05); slope of e_Q against the inner ring chord s = 2πa/m | ≤ 1e-2; ≥ 1.5 | e_Q 6.55e-3, 2.80e-3, 8.12e-4 (m = 16, 32, 64; 1,992–96,491 tetrahedra); slope 1.51 |
+| X1 (reported) | a copper via (r 0.3 m, k 100) through two slab layers (k 1 and 10, 0.5 m each) over [−1, 1]², T 300 K on `z0`, 301 K on `z1`, h 0.1: `meshine.extrude` of a footprint with the circle (n = m) against this route | relative difference of Q | not gated | 1.96e-3 (37.0511 W, 45,000 tetrahedra; 37.1236 W, 24,800 tetrahedra; m = 24) |
+
+Slice 1's and slice 3's checks (G1–G10, S1, P1–P5) are unchanged.
+
+The configurations slice 5 adds are each meshed and checked like a G1c set:
+
+- several cylinders;
+- a box top inside a cylinder, which makes a ring;
+- a cylinder hidden in one slab by a later box;
+- coax;
+- two cylinders stacked cap to cap, of two regions and of one;
+- spheres among boxes;
+- a sphere inside a cylinder;
+- a void cylinder capped inside a box.
+
+Pull requests run the 25 G1c seeds range(0, 200, 8) and the configuration and refusal tests;
+`geometry3d-full` runs all 200 seeds, P6 and X1.
+
 ### Stored references (slice 6)
 
 Two cases have a stored reference with its own mesh and solve. The mesh comes from the `gmsh`
@@ -562,19 +695,27 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   axis-aligned bounding box, so a region thin only in part (an L-shape, a shell) or thin along a
   direction that is not an axis is not detected. It is an aid, not a resolution guarantee
   (`tests/simcase/test_mesh3d_thin_layer.py`).
-- Boxes, slab layers and extrudes of straight-edged profiles. Footprint layers alone take the
-  extrude route; with other features they are refused until a later slice. Cylinders and
-  spheres only in the four builder shapes, with one element size; general cylinders, spheres
-  and extruded circles in a later-wins arrangement wait for meshloom's composable samplers.
+- Boxes, slab layers, extrudes of straight-edged profiles, z cylinders and spheres. Footprint
+  layers alone take the extrude route; with other features they are refused until a later slice
+  (5b). An extruded circle is refused (it is a cylinder). The builder shapes take one element size; the general route takes feature and background sizes, but no `mesh.controls`,
+  `selections` or `boundary_tags` with a sampled surface yet.
+- Not taken yet on the general route (slice 5's conservative rule, decision 2026-11-29; the contract
+  allows them): a prism wholly inside a cylinder's disk, and a disk or sphere across the joint of two
+  prisms of one region. A cylinder covered by a later feature in the slabs beside one of its caps
+  names no face at that cap.
 - A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
   complex but not in doubles: meshloom may refuse such a set with `RoundingError`, re-reported
   with the provenance of the facets involved (check F under [validation](#validation)). None of
   the 60 fuzz sets does on main f3af49fd (2026-11-29): all of them mesh or are refused below the
   tolerance.
-- Builder-shaped components are meshed by `build_mesh3d`, but `evaluate3d` and
-  `display_complex3d` refuse them by name (no exact complex of a sampled surface is built
-  yet); the 3D view draws them from `display_shapes3d`'s display shape, not from an exact
-  complex.
+- Curved components are meshed by `build_mesh3d`, but `evaluate3d` and `display_complex3d` refuse
+  them by name; the 3D view draws builder shapes from `display_shapes3d`'s display shape and does
+  not draw general curved components yet (slice 5-display). `build_mesh3d`'s `result.complex` is the
+  exact `CurvedComplex3D` of a general one.
+- Studio until slice 5-display, for cylinders and spheres in no builder shape:
+  - the check and the 3D view refuse with the staging words of `display_complex3d`;
+  - the mesh estimate answers;
+  - Mesh and Run start, and end at their forming step with those staging words.
 - One size per region; no graded sizes or sizes on surfaces yet.
 - The estimate sees a thin feature's grading only along the grid lines through it: around a
   small isolated thin box it counts low, and where two axes are thin at once it counts high.

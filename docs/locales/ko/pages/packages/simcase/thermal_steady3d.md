@@ -153,6 +153,15 @@ builder 경로(5단계 슬라이스 4b, `tests/simcase/test_thermal_steady3d_bui
 | 이 종류 | `thermal.steady3d`를 거친 E2, E3를 직접 경로와 비교 | Q_h와 노드 T가 상대 1e-12 안 | 같음(0) |
 | 거부 | `via.side`(E2)나 `sb.surface`(E3)에 거는 고정 온도 | `Fixed temperature needs an outer face; <name> is inside.`(`E-CONTRACT`) | 그대로 |
 
+일반 원통과 구(5단계 슬라이스 5, `tests/simcase/test_geometry_curved3d.py`)는 `simcase.geometry_curved3d`를 거쳐
+meshloom 경로를 씁니다([일반 원통과 구](geometry_engine3d.md#일반-원통과-구슬라이스-5)). 결과의 `mesh_route`는
+`"meshloom"`이며, builder 경로처럼 태그, 부분, 피처 id로 경계를 부릅니다.
+
+| 검사 | 사례 | 기준 | 측정(Linux, 2026-11-29) |
+|---|---|---|---|
+| P6 (main) | 동축 E6: z ∈ [0, 1] m에서 원통 a = 0.5(빈 곳), b = 0.75, c = 1, (a, b)에 k = 1, (b, c)에 4, `ca.side`에 T = 301 K, `cc.side`에 300 K, 뚜껑 단열; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05 | e_Q(0.05) ≤ 1e-2; 안쪽 고리 현 s = 2πa/m에 대한 기울기 ≥ 1.5 | e_Q 6.55e-3, 2.80e-3, 8.12e-4(m = 16, 32, 64); 기울기 1.51 |
+| 종류 | h 0.2의 E6을 `thermal.steady3d`로 풀어 직접 경로와 비교 | 같은 노드; 노드 T가 상대 1e-12 안 | 같음 |
+
 ### 독립 참조: Studio 3D 카드의 scikit-fem 비교
 
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py`는 Studio 3D 열 카드 둘을 scikit-fem
@@ -240,7 +249,8 @@ A1′: 추정 134,278, 실제 142,246).
   실행하며, `thermal.transient3d`와 `joule.steady3d`는 아직 실행하지 않습니다.
 - meshloom 경로는 meshloom 수용 전까지 실험 단계이며 상자, 판 층, 사각형·사다리꼴·다각형 압출을 받습니다([3D 상자, 판 층, 압출](geometry_engine3d.md)). 압출 경로는 판 층으로 된 단독 스택을 받습니다.
   builder 경로는 meshloom builder 모양 넷을 크기 하나로 받습니다. 결과의 `mesh_route`는 `"builder"`이고, 진단에
-  `I-MESH-ESTIMATE`와 표본화한 곡면마다 `I-SURFACE-SAMPLED` 하나가 담깁니다.
+  `I-MESH-ESTIMATE`와 표본화한 곡면마다 `I-SURFACE-SAMPLED` 하나가 담깁니다. 프리즘 사이의 일반 원통과
+  구(슬라이스 5)는 피처와 배경의 크기로 meshloom 경로를 쓰며 같은 진단을 담습니다.
 - meshloom과 압출 경로에서는 두께 방향 요소가 둘보다 적은 영역을 진단이 하나씩 알립니다(`I-THIN-LAYER`,
   정보, [정의와 한계](geometry_engine3d.md#한계)). 두께는 영역의 축 정렬 경계 상자의 가장 작은 폭이므로,
   일부만 얇거나 축이 아닌 방향으로 얇은 영역은 찾지 못합니다. 해상도를 보증하지 않는 보조 정보입니다.

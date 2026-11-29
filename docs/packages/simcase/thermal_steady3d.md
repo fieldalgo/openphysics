@@ -164,6 +164,17 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
 | The kind | E2 and E3 through `thermal.steady3d` against the direct path | Q_h and nodal T within 1e-12 relative | identical (0) |
 | Refusal | a fixed temperature on `via.side` (E2) or `sb.surface` (E3) | `Fixed temperature needs an outer face; <name> is inside.` (`E-CONTRACT`) | as stated |
 
+General cylinders and spheres (stage 5, slice 5; `tests/simcase/test_geometry_curved3d.py`) take the
+meshloom route through `simcase.geometry_curved3d`
+([general cylinders and spheres](geometry_engine3d.md#general-cylinders-and-spheres-slice-5)). The
+result's `mesh_route` is `"meshloom"`, and boundaries are named by tag, part or feature id, as on the
+builder route:
+
+| Check | Case | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|
+| P6 (main) | coax E6: cylinders a = 0.5 (void), b = 0.75, c = 1 over z ∈ [0, 1] m, k = 1 on (a, b) and 4 on (b, c), T = 301 K on `ca.side` and 300 K on `cc.side`, caps insulated; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05 | e_Q(0.05) ≤ 1e-2; slope against the inner ring chord s = 2πa/m ≥ 1.5 | e_Q 6.55e-3, 2.80e-3, 8.12e-4 (m = 16, 32, 64); slope 1.51 |
+| The kind | E6 at h 0.2 through `thermal.steady3d` against the direct path | the same nodes; nodal T within 1e-12 relative | identical |
+
 ### Independent reference: scikit-fem on the Studio 3D cards
 
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares the two Studio 3D heat cards
@@ -262,7 +273,8 @@ after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1
   extrudes](geometry_engine3d.md)); the extrude route takes a lone stack of slab layers. The
   builder route takes meshloom's four builder shapes with one element size; its result's
   `mesh_route` is `"builder"` and its diagnostics carry `I-MESH-ESTIMATE` and one
-  `I-SURFACE-SAMPLED` per sampled surface.
+  `I-SURFACE-SAMPLED` per sampled surface. General cylinders and spheres among prisms (slice 5)
+  take the meshloom route with feature and background sizes, and carry the same diagnostics.
 - On the meshloom and extrude routes the diagnostics name each region with fewer than two elements
   through its thickness (`I-THIN-LAYER`, info; [the definition and its limits](geometry_engine3d.md#limits)).
   The thickness is the smallest extent of the region's axis-aligned bounding box: a region thin only
