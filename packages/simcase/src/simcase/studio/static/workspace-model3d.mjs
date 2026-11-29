@@ -842,6 +842,24 @@ export const SURFACE_END='(surface)';
  * Y4: the line under the cut legend: a cut's own range is often a few kelvin, so its colours stretch the
  * P1 field's mesh-scale variation (it halves or better when the element size halves); the line says so.
  */
+/**
+ * P1: the middle of each layer of every layers feature, for the Section box: [{feature, layer, z0, z1, middle,
+ * label, value}] bottom first, from the check's evaluated z ranges (pm-exact on the server, in the component's
+ * unit). middle is (z0 + z1) / 2; value is String(middle), the shortest decimal that reads back to that double.
+ * [] until the check has answered, or without a layers feature.
+ */
+export function layerMiddles(doc,check){
+ const comp=component(doc);if(!comp||!Array.isArray(check?.features))return [];
+ const u=shownUnit(comp.length_unit),out=[];
+ comp.features.forEach((f,i)=>{
+  const ranges=check.features[i]?.layers;
+  if(f.type!=='layers'||!Array.isArray(ranges)||ranges.length!==f.layers.length)return;
+  f.layers.forEach((l,j)=>{const [z0,z1]=ranges[j],middle=(z0+z1)/2;
+   out.push({feature:f.name,layer:l.name,z0,z1,middle,value:String(middle),label:`${l.name} (${f.name}) · ${num(z0)}–${num(z1)} ${u}`});});
+ });
+ return out;
+}
+export const hasLayers=doc=>!!component(doc)?.features?.some(f=>f.type==='layers');
 /** Q5: the accessible names of the two Cut (CSV) links: the run page's names the run and the cut, the
  * view toolbar's the section it shows. */
 export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
