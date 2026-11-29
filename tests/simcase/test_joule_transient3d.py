@@ -190,3 +190,31 @@ def test_the_heat_history_has_thermal_transient3d_s_keys_and_shapes():
         assert isinstance(s[key], str)
     assert len(s["balance"]["inward_current"]["z0"]["values"]) == 4
 
+
+
+# ----------------------------------------------------------------------------- the ratio refusal's edge
+
+def flipped_rod(oxide):
+    """The two-layer rod of the measured ladder with the oxide at the z0 end (next to the solver's datum
+    terminal), where the electric power balance fails from a conductivity ratio of about 1e5."""
+    data = bar(4, sigma="10 S/m")
+    data["geometry"]["components"]["bar"]["features"][0]["layers"] = [
+        {"name": "oxide", "thickness": 0.1, "material": "oxide"}, {"name": "rod", "thickness": 0.1, "material": "rod"}]
+    data["materials"]["oxide"] = dict(data["materials"]["rod"], electrical_conductivity=oxide)
+    return data
+
+
+def test_a_ratio_of_1e6_by_its_inputs_is_named():
+    """10 / 1e-5 is 999999.9999999999 in floating point; it is still "a ratio of 1e6 or more"."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(flipped_rod("1e-5 S/m")), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
+    message = [d for d in err.value.diagnostics if d.severity == "error"][0].message
+    assert message.startswith("The electrical conductivity ratio between regions is about 1e6 (rod 10 S/m, "
+                              "oxide 1e-05 S/m)")
+
+
+def test_a_ratio_just_below_1e6_is_not_named_by_the_ratio():
+    with pytest.raises(ValueError) as err:
+        run(Document.from_dict(flipped_rod("1.1e-5 S/m")), verbose=False)
+    assert "conductivity ratio" not in str(err.value)

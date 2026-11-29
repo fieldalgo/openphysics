@@ -523,7 +523,8 @@ def balance_refusal(doc, mesh, exc, sigma):
     hi = max(sigma, key=lambda r: sigma[r])
     lo = min(sigma, key=lambda r: sigma[r])
     ratio = sigma[hi] / sigma[lo]
-    if ratio >= RATIO_LIMIT:
+    # a relative slack: 10 / 1e-5 is 999999.9999999999 in floating point, yet a ratio of 1e6 by its inputs
+    if ratio >= RATIO_LIMIT * (1 - 1e-9):
         return DocumentError(
             f"The electrical conductivity ratio between regions is about 1e{round(np.log10(ratio))} "
             f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
