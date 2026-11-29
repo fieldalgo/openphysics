@@ -797,6 +797,9 @@ export function createModel3dView(ctx){
   commit(reply.doc);selection='form';lastNotice={text:`Selection ${name} made from face ${id}.`,undo:true};ctx.render();
  }
 
+ // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
+ function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();runCheck();ctx.render();ctx.onHistory();}
+
  // ---- Messages ----
  // Q10: a refusal's Details: first its lead in the page's words, then under "For support" the engine's code, path
  // and (when the message above is Studio's own words) its sentence
@@ -842,7 +845,7 @@ export function createModel3dView(ctx){
    const field=fieldsOf(doc,'mesh').find(f=>f.key==='mesh.element_size'),out=editField(doc,field,b.dataset.m3UseSize,{domain:check?.domain??null});
    if(out.problem){ctx.notice(out.problem);return;}
    drafts.delete(field.key);commit(out.doc);});
-  box.querySelector('[data-m3-undo]')?.addEventListener('click',()=>{undo();lastNotice=null;renderDock();});
+  box.querySelector('[data-m3-undo]')?.addEventListener('click',()=>{undoEdit();lastNotice=null;renderDock();});      // the same step as Edit › Undo
  }
 
  // ---- C3: Compare, two runs of this 3D model ----
@@ -956,7 +959,7 @@ export function createModel3dView(ctx){
   close(){stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
-  undo(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();runCheck();ctx.render();ctx.onHistory();},
+  undo:()=>undoEdit(),
   redo(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();runCheck();ctx.render();ctx.onHistory();},
   drafts:()=>drafts.size,
   blockText:()=>drafts.size?blockReason({drafts:drafts.size}):null,
