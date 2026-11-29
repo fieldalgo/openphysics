@@ -19,11 +19,15 @@ face tags to W/m² entering the body. `convection` maps tags to
 `heat_source_density` is in W/m³ and accepts a scalar, region map or array
 in tetrahedron order. A callable takes the interval midpoint in seconds and
 returns one of these forms. Include each heater switching time in the time grid.
-Equal step sizes reuse their sparse factorization. A step within a relative `1e-12` of an
-already factored one also reuses it, followed by one refinement solve with its own matrix
-`M/dt + K`. Float grids such as `numpy.linspace(0, 7, 201)` give step sizes that differ only in
+Equal step sizes reuse their sparse factorization. A step also reuses a held factorization of
+step size `k` when `|dt - k| <= 1e-12 k + 8 eps |t|`, with `t` the interval's end time and `eps`
+the double precision epsilon, followed by one refinement solve with its own matrix `M/dt + K`.
+The second term covers the rounding of the two times: far from `t = 0`, segments written as
+`t_start + linspace(...)` give one nominal step a spread of a few `ulp(t)`. The tolerance is used
+only while it is at most `1e-8 k`; then the refined step is within about `1e-16` of an exact solve.
+Beyond that cap the step keys are exact. Float grids such as `numpy.linspace(0, 7, 201)` give step sizes that differ only in
 their last bits, and they are now factored once. Exactly equal steps, and every solve with
-thermal contact, keep exact step keys and their bits. At most four factorizations are held, so a
+thermal contact, keep exact step keys and their bits. At most four factorizations are alive (the oldest is dropped before a new one is built), so a
 pulse train with up to four step sizes (rise, hold, fall, rest) factors each size once. A grid
 that interleaves five or more distinct step sizes refactors at every change of step size. A
 geometric grid needs a new factorization at every step and keeps at most four in memory. On a

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared tetrahedral thermal loads, boundary assembly and implicit time integration."""
 from collections.abc import Mapping
-from functools import lru_cache
+from collections import OrderedDict
 
 import numpy as np
 import scipy.sparse as sp
@@ -129,9 +129,12 @@ def boundary_system(samples, labels, offsets):
     return robin, outward, ambient
 
 
-# Step sizes within this relative distance of an already factored one reuse its factorization,
-# followed by one refinement solve with the exact interval matrix.
+# A step reuses a held factorization of step size k when |dt - k| <= _STEP_GROUPING k +
+# _TIME_ROUNDING eps |t_end| (the rounding of the two times), followed by one refinement solve
+# with its own matrix; the tolerance is used only while it is at most _GROUPING_CAP k.
 _STEP_GROUPING = 1e-12
+_TIME_ROUNDING = 8
+_GROUPING_CAP = 1e-8
 _FACTORIZATIONS = 4
 
 
@@ -208,28 +211,30 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
-    keys = []
+    held = OrderedDict()        # step size -> (LU, weak contact data), oldest first
 
-    def step_key(dt):
-        """The factored interval to reuse for dt: an earlier one within _STEP_GROUPING, else dt.
+    def factor(dt, end_time):
+        """The factorization for a step of dt ending at end_time, and the step size it was built for.
 
-        Float time grids such as linspace(0, 7, 201) give step sizes that differ in the last
-        bits (seven values within 2.5e-14 there); each used to get its own factorization. An
-        exact match maps to itself, so equal steps keep their bits. Thermal contact builds its
-        interval system from dt itself, so it keeps exact keys.
+        A held factorization is reused when its step size k matches dt exactly or within
+        1e-12 k + 8 eps |end_time|: float grids such as linspace(0, 7, 201) give step sizes
+        that differ in the last bits, and t + linspace(...) segments far from t = 0 give one
+        nominal step a spread of a few ulp(t). That tolerance is used only while it is at most
+        1e-8 k; otherwise, and always with thermal contact (whose interval system is built
+        from dt itself), the key is exact, so exactly equal steps keep their bits. At most
+        _FACTORIZATIONS are alive: the oldest is dropped before a new one is built.
         """
+        if dt in held:
+            held.move_to_end(dt)
+            return dt, held[dt]
         if contact is None:
-            for key in keys:
-                if abs(dt - key) <= _STEP_GROUPING * key:
-                    return key
-        keys.append(dt)
-        del keys[:-_FACTORIZATIONS]
-        return dt
-
-    # A few factorizations: a pulse train uses two to four step sizes (rise, hold, fall,
-    # rest), and a geometric grid never reuses one, so holding more keeps dead ones in memory.
-    @lru_cache(maxsize=_FACTORIZATIONS)
-    def factor(dt):
+            for key in held:
+                tolerance = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * abs(end_time)
+                if tolerance <= _GROUPING_CAP * key and abs(dt - key) <= tolerance:
+                    held.move_to_end(key)
+                    return key, held[key]
+        while len(held) >= _FACTORIZATIONS:
+            held.popitem(last=False)
         matrix = (mass_free / dt + stiffness_free).tocsc()
         weak = None
         if contact is not None:
@@ -237,9 +242,10 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            return (splu(matrix) if matrix.shape[0] else None), weak
+            held[dt] = (splu(matrix) if matrix.shape[0] else None), weak
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
+        return dt, held[dt]
 
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
     absolute_mass, absolute_stiffness = abs(mass), abs(stiffness)
@@ -266,11 +272,10 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             delta = np.zeros(mesh.num_nodes)
             next_jump, contact_rate = None, None
             if contact is not None:
-                lu, weak = factor(float(dt))
+                _, (lu, weak) = factor(float(dt), float(times[i + 1]))
                 delta[free], next_jump, contact_rate = contact.advance(lu, weak, rhs, i)
             elif free.size:
-                key = step_key(float(dt))
-                lu, _ = factor(key)
+                key, (lu, _) = factor(float(dt), float(times[i + 1]))
                 delta[free] = lu.solve(rhs[free])
                 if key != float(dt):
                     # One refinement solve against this interval's own matrix M/dt + K.
