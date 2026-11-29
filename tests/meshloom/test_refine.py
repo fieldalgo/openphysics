@@ -294,3 +294,18 @@ def test_generate3d():
         assert not exactly_within(m, radius_edge(m), bound * (1 + 1e-9)), quality
     with pytest.raises(meshloom.RefineError):
         meshloom.generate3d(pts, facets, h=0.2, max_points=50)
+
+
+def test_sizes_per_region_without_a_ratio_refine():
+    """mesh_plc with h per region and neither ratio nor a graded size: until 2026-11-29 the
+    kernel got h = 0 and returned the recovered mesh unrefined (no volume point); now each
+    region refines to its own h, as with a ratio."""
+    (pts, facets), _ = c3()
+    m = mesh_plc(pts, facets, h={"substrate": 0.8, "die": 0.4, "mold": 0.8}, region_points=C3_SEEDS)
+    assert m["stats"]["volume_points"] > 0
+    x = m["nodes"][m["tetrahedra"]]
+    e = np.linalg.norm(x[:, 1] - x[:, 0], axis=1)
+    med = {n: float(np.median(e[m["regions"] == i])) for i, n in enumerate(m["region_names"])}
+    assert med["die"] < 0.75 * min(med["substrate"], med["mold"]), med
+    unrefined = mesh_plc(pts, facets, region_points=C3_SEEDS)
+    assert len(m["tetrahedra"]) > 10 * len(unrefined["tetrahedra"])
