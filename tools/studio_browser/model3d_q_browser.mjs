@@ -285,7 +285,8 @@ try {
   // estimateChangeText of the estimates before and after (the live /check answers); Run 2: Compare's
   // #m3-compare-rate-mesh equals rateMeshText of both /record answers and Run 2's page #m3-run-other-mesh equals
   // otherMeshText; the two runs' meshes differ; and on a fresh card 1 the stack's own element size set to 20 µm
-  // changes the estimate without the "changed from" words: 4/4.
+  // changes the estimate without the "changed from" words; a selection added between two runs keeps the mesh
+  // (equal digests: no different-mesh words, ΔT drawn); the t_ox runs' digests differ: 6/6.
   if (want('Q11')) {
     const {page, seen, ctx} = await open(browser);
     const estimates = [];
@@ -317,7 +318,27 @@ try {
     const layerEstimate = await fresh.page.$eval('#m3-estimate', e => e.textContent);
     rows.push(sizes.length >= 2 && sizes[0] !== sizes.at(-1) && !layerEstimate.includes('changed from'));
     await fresh.ctx.close();
-    record('Q11', rows.every(Boolean) && !seen.pageErrors.length && !fresh.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, before, after, estimate, rate, other,
+    // Q11r-2: card 1, Run 1, a selection "lid" on face 5 (another mesh key, the same mesh), Run 2: the records'
+    // mesh digests are equal, Run 2's page names no other mesh, and Compare has no "Different meshes" line and
+    // draws the surface ΔT
+    const lid = await open(browser);
+    await card(lid.page, 'layer-stack-3d'); const l1 = await run(lid.page, 1);
+    await lid.page.click('#m3-faces li[data-face="5"]'); await lid.page.selectOption('#m3-use', 'new'); await lid.page.fill('#m3-use-name', 'lid'); await lid.page.click('#m3-use-go');
+    await settled(lid.page);
+    const l2 = await run(lid.page, 2);
+    const lr = [await get(lid.page, `/api/model3d/runs/${await l1}/record?maps=kept`), await get(lid.page, `/api/model3d/runs/${await l2}/record?maps=kept`)];
+    await lid.page.click('#tree [data-m3-node="run:2"]'); await lid.page.waitForTimeout(300);
+    const lidOther = await lid.page.evaluate(() => document.getElementById('m3-run-other-mesh')?.textContent ?? null);
+    await lid.page.click('[data-page="Compare"]'); await lid.page.waitForSelector('#m3-compare-values');
+    const lidCompare = await lid.page.evaluate(() => ({rate: document.getElementById('m3-compare-rate-mesh')?.textContent ?? null,
+      notice: document.getElementById('m3-compare-mesh')?.textContent ?? null, legend: !!document.getElementById('m3-compare-legend')}));
+    const lidMesh = lr.map(r => ({key: r.values.mesh.key.slice(0, 12), digest: r.values.mesh.digest?.slice(0, 12), tetrahedra: r.values.mesh.tetrahedra}));
+    rows.push(lidMesh[0].key !== lidMesh[1].key && !!lidMesh[0].digest && lidMesh[0].digest === lidMesh[1].digest && lidOther === null
+      && lidCompare.rate === null && lidCompare.notice === null && lidCompare.legend);
+    // and the t_ox pair above: digests differ
+    rows.push(!!recs[0].values.mesh.digest && recs[0].values.mesh.digest !== recs[1].values.mesh.digest);
+    await lid.ctx.close();
+    record('Q11', rows.every(Boolean) && !seen.pageErrors.length && !fresh.seen.pageErrors.length && !lid.seen.pageErrors.length, {lid: {mesh: lidMesh, other: lidOther, compare: lidCompare}, passed: rows.filter(Boolean).length, of: rows.length, before, after, estimate, rate, other,
       tetrahedra: recs.map(r => r.values.mesh.tetrahedra), layer: {sizes, layerEstimate}});
     await ctx.close();
   }

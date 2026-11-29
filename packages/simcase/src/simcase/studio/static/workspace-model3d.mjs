@@ -476,15 +476,28 @@ export function estimateChange(prev,now){
  return {from:prev.tetrahedra,to:now.tetrahedra};
 }
 export const estimateChangeText=c=>c?` · changed from ${twoFigures(c.from)} at the same element size because the geometry changed`:'';
-/** Q11: on Run N's page, the other kept runs whose mesh differs from this one's (values.mesh.key), with the counts:
- * "Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571)."; '' when none does. */
+/**
+ * Q11r-2: whether two runs' values (their records' values) are on one mesh: 'same', 'different' or 'unknown'.
+ * The mesh digest (values.mesh.digest, the server's SHA-256 of the nodes, tetrahedra and regions) decides when
+ * both runs have one. A run kept by an older Studio has none: then other node or tetrahedron counts are
+ * 'different', an equal key (geometry and mesh text) is 'same', and anything else is 'unknown'. A different
+ * mesh is said; the surface ΔT is drawn only on the same one.
+ */
+export function meshRelation(va,vb){
+ const a=va?.mesh,b=vb?.mesh;if(!a||!b)return 'unknown';
+ if(typeof a.digest==='string'&&typeof b.digest==='string')return a.digest===b.digest?'same':'different';
+ if(a.nodes!==b.nodes||a.tetrahedra!==b.tetrahedra)return 'different';
+ return a.key===b.key?'same':'unknown';
+}
+/** Q11: on Run N's page, the other kept runs whose mesh is different from this one's (meshRelation), with the
+ * counts: "Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571)."; '' when none is. */
 export function otherMeshText(records,i){
  const m=records[i]?.values?.mesh;if(!m)return '';
  const n=x=>Number(x).toLocaleString('en-US');
- const others=records.map((r,j)=>({j,mesh:r.values?.mesh})).filter(o=>o.j!==i&&o.mesh&&o.mesh.key!==m.key);
+ const others=records.map((r,j)=>({j,mesh:r.values?.mesh,values:r.values})).filter(o=>o.j!==i&&o.mesh&&meshRelation(records[i].values,o.values)==='different');
  return others.map(o=>`Run ${o.j+1} has a different mesh: ${n(o.mesh.tetrahedra)} tetrahedra (this run ${n(m.tetrahedra)}).`).join(' ');
 }
-/** Q11: above Compare's table when the two runs' meshes differ (meshNotice): the heat-rate rows compare runs on different meshes. */
+/** Q11: above Compare's table when the two runs' meshes are different (meshRelation): the heat-rate rows compare runs on different meshes. */
 export const rateMeshText=(a,b)=>{const n=x=>Number(x).toLocaleString('en-US');
  return `Different meshes (A: ${n(a.values.mesh.tetrahedra)} tetrahedra, B: ${n(b.values.mesh.tetrahedra)}): the heat-rate rows compare runs on different meshes.`;};
 /** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
