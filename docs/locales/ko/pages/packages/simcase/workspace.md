@@ -274,6 +274,9 @@ V-P13), 기억한 이름으로 다시 Save(V-P11), `window.showSaveFilePicker`�
 
 ## 3D 모델(실험적)
 
+고른 면에서 저장한 프로젝트까지 두 3D 카드를 단계별로 따라가려면
+[3D 튜토리얼](studio_3d_tutorial.md)을 보십시오.
+
 상태: **실험적.** Library의 **3D models (experimental)** 묶음에 카드 **Via in a layer stack (3D heat)**
 (`layer-stack-3d`)가 응용 카드들 옆에, 그 사이가 아니라 따로 있습니다. µm 단위, 200 × 200 µm 영역(z는 0부터 `500 + t_ox + 100`, 곧 610 µm까지라
 위끝이 층을 따르고 `t_ox`가 바뀌어도 `z1`이 맨 위 면으로 남음)의 3d
