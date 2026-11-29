@@ -209,11 +209,14 @@ def _plan(doc, kind=PHYSICS) -> _Plan:
     if builders.has_curved(comp):
         from .geometry_engine3d import _prepare
         try:
-            _cx, _comp, ho, _info = _prepare(doc.data, comp.name)
+            cx, _comp, ho, _info = _prepare(doc.data, comp.name)
         except GeometryError as exc:
             raise DocumentError(str(exc), path=exc.path, code=exc.code) from None
         tags = {next((p.split(".", 1)[1] for p in parts if p.startswith("domain.")), "void")
                 for parts in ho.exterior.values()}
+        if cx is not None:                      # general cylinders and spheres (geometry_curved3d)
+            regions = {r: m for r, m in _curved_regions(comp).items() if r in cx._meshed}
+            return _Plan("curved", regions, tags, complex_=cx, handoff=ho)
         return _Plan("builder", builder_regions(comp), tags, handoff=ho)
     from .geometry_engine3d import _evaluate
     try:
@@ -226,6 +229,11 @@ def _plan(doc, kind=PHYSICS) -> _Plan:
             regions.setdefault(c.region, c.material)
     tags = {f.tag for f in cx.faces if f.exterior}
     return _Plan("meshloom", regions, tags, complex_=cx)
+
+
+def _curved_regions(comp) -> dict:
+    from .geometry_curved3d import region_materials
+    return region_materials(comp)
 
 
 def builder_regions(comp) -> dict:
@@ -317,7 +325,7 @@ def validate_thermal3d(doc) -> None:
             if key not in EXTRUDE_TAGS:
                 _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
                         where, "E-SELECTION-UNKNOWN")
-        elif plan.route == "builder":
+        elif plan.route in ("builder", "curved"):
             _builder_names(plan, comp, key, where)
         else:
             _boundary_faces(plan, comp, key, where)
@@ -489,10 +497,16 @@ def build(doc):
     """``(galerkin.Mesh3D, route, Mesh3DResult or None)`` of a validated document."""
     if is_extrude_route(doc.component):
         return extrude_mesh(doc), "extrude", None
-    from . import geometry_builders3d as builders
     from .geometry_engine3d import build_mesh3d
     built = build_mesh3d(doc.data)
-    return built.mesh, ("builder" if builders.has_curved(doc.component) else "meshloom"), built
+    return built.mesh, ("builder" if _builder_route(doc.component) else "meshloom"), built
+
+
+def _builder_route(comp) -> bool:
+    """A component meshed by a meshloom builder shape (general cylinders and spheres take the meshloom
+    route through ``geometry_curved3d``)."""
+    from . import geometry_builders3d as builders
+    return builders.has_curved(comp) and builders.builder_shape(comp) is not None
 
 
 def prescribed_nodes(doc, mesh, built):
@@ -552,7 +566,7 @@ def _region_materials(doc, mesh):
         return {r: mats[r] for r in mesh.region_names}
     from . import geometry_builders3d as builders
     if builders.has_curved(comp):
-        table = builder_regions(comp)
+        table = builder_regions(comp) if _builder_route(comp) else _curved_regions(comp)
         return {r: table[r] for r in mesh.region_names}
     from .geometry_engine3d import _evaluate
     cx = _evaluate(comp, through_meshloom=False)
@@ -604,9 +618,10 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
             _refuse(f"{where}: a component holding only one layers feature is solved on its meshine.extrude mesh "
                     f"({builder}), not on a build_mesh3d result", where)
         return mesh, "extrude", None
-    curved = builders.has_curved(comp)
+    curved = _builder_route(comp)
     route = "builder" if curved else "meshloom"
-    if not isinstance(mesh, Mesh3DResult) or (mesh.complex is None) != curved:
+    if not isinstance(mesh, Mesh3DResult) or (mesh.complex is None) != curved or \
+            getattr(mesh.complex, "curved", False) != (builders.has_curved(comp) and not curved):
         _refuse(f"{where}: this component takes the {route} route; solve it on its build_mesh3d result "
                 f"({builder}), not on a meshine.extrude mesh or another route's", where)
     if mesh.complex is not None and mesh.complex.component != comp.name:
