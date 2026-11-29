@@ -114,7 +114,9 @@ function fileRuns(text) {
   const s = m.session;
   return s.runs.map((r, i) => r.maps === 'not kept' ? i + 1 : null).filter(Boolean);
 }
-const QUESTION = new RegExp(`^${TITLE1.replace(/[()]/g, '\\$&')}: Session is \\d+ MB; the limit is 16 MiB\\. Keep the maps that fit and save Run 1 without its surface map\\? It keeps its temperatures, heat rates and mesh counts; Recompute brings a map back\\.$`);
+// the model's title is compared as plain text (a prefix), and only the rest of the question by pattern
+const QUESTION_REST = /^Session is \d+ MB; the limit is 16 MiB\. Keep the maps that fit and save Run 1 without its surface map\? It keeps its temperatures, heat rates and mesh counts; Recompute brings a map back\.$/;
+const isQuestion = q => q.startsWith(`${TITLE1}: `) && QUESTION_REST.test(q.slice(TITLE1.length + 2));
 
 const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
@@ -126,7 +128,7 @@ try {
     const q = await question(page);
     await page.click('#overflow-cancel'); await page.waitForTimeout(300);
     const after = await lastNotice(page);
-    const rows = [QUESTION.test(q), after === 'Project not saved: nothing was written.'];
+    const rows = [isQuestion(q), after === 'Project not saved: nothing was written.'];
     record('B1a', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, question: q, after, pageErrors: seen.pageErrors});
     await ctx.close();
   }
