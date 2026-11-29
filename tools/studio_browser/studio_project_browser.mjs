@@ -264,6 +264,14 @@ try {
         ...await page.eval("({status:document.getElementById('file-status')?.textContent??null,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.textContent.slice(0,600)),active:document.activeElement?.id||document.activeElement?.tagName||null})")};
       console.log('[project browser] missing download', JSON.stringify(report.missingDownload));
       await page.screenshot('missing-download'); await save();
+      // the browser's own reason for a download it began and did not complete, as chrome://downloads
+      // shows it (lastReasonText, e.g. "Failed - Download error"; state 5 is interrupted): the page
+      // leaves the tab, which this failure ends anyway
+      if (begun) {
+        await page.call('Page.navigate', {url: 'chrome://downloads'}); await sleep(1500);
+        report.missingDownload.browserDownloads = await page.eval("[...document.querySelector('downloads-manager')?.shadowRoot.querySelectorAll('downloads-item')??[]].map(i=>({name:i.data?.fileName??null,state:i.data?.state??null,reason:i.data?.lastReasonText??null,danger:i.data?.dangerType??null,text:i.shadowRoot.textContent.replace(/\\s+/g,' ').trim().slice(0,300)}))");
+        console.log('[project browser] browser downloads', JSON.stringify(report.missingDownload.browserDownloads)); await save();
+      }
     } catch (e) { report.missingDownload = {...report.missingDownload, recordError: String(e)}; }
     throw new Error(!begun ? 'no new download (the browser began none)' : `no new download (${begun.params.suggestedFilename}: ${last?.params.state ?? 'no progress'})`); };
   const withoutTime = text => String(text).replace(/"savedAt":"[^"]*"/, '"savedAt":""');
