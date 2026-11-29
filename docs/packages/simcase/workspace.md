@@ -550,7 +550,10 @@ below-tolerance feature, say) only the feature or Mesh 1 is marked, not Heat tra
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
 (`POST /api/model3d/run`, [the run routes](studio_3d.md#what-it-sends-and-answers)): *Meshing →
 Solving → Done*, the elapsed time and *taking longer than the estimate*. While it runs the button is
-**Cancel run** (*Run cancelled; nothing kept.*). When Run cannot start, the reason beside it is, in
+**Cancel run** (*Run cancelled; nothing kept.*). **Study 1 · Steady** lists in one line what the run solves:
+*Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.*, each
+fixed temperature in the document's order and each source with its power (its density times the exact
+volume of the regions it names, from the check, to 3 significant digits: the run's *Total heat source*). When Run cannot start, the reason beside it is, in
 this order: a draft (*Correct the highlighted field or restore its last valid value first.*), a
 shape refusal (*Fix 1 problem in Messages to run*), the refusal that blocks meshing, the check's run
 refusal, a run going (*Studio is already running one 3D heat model; wait for it or cancel it.*), and

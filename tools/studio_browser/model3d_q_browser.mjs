@@ -308,6 +308,31 @@ try {
       tetrahedra: recs.map(r => r.values.mesh.tetrahedra)});
     await ctx.close();
   }
+  // Q12: card 1's Study step before Run: #m3-study-conditions === "Conditions: z0 at 300 K; heat source 1e12 W/m³ in
+  // Si (top) (4 W); every other outer face insulated."; after Run 1 the line's power equals the record's Total heat
+  // source to 3 significant digits (4 W); with P05's face 5 at 330 K added, the line lists that fixed temperature
+  // too: 3/3.
+  if (want('Q12')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d');
+    const line = async () => { await page.click('#tree [data-m3-node="study"]'); await page.waitForTimeout(200);
+      return page.evaluate(() => document.getElementById('m3-study-conditions')?.textContent ?? null); };
+    const before = await line();
+    const id = await run(page, 1);
+    const after = await line();
+    const rec = await get(page, `/api/model3d/runs/${await id}/record?maps=kept`);
+    const total = String(Number(rec.values.total_source.value.toPrecision(3)));
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
+    const name = await page.$eval('#m3-use-name', e => e.value);
+    await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
+    await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
+    const added = await line();
+    const rows = [before === 'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.',
+      !!after?.includes(`in Si (top) (${total} W)`) && total === '4',
+      added === `Conditions: z0 at 300 K; ${name} at 330 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.`];
+    record('Q12', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, after, total, name, added});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
