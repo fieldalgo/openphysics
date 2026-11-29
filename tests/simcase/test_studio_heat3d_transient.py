@@ -482,3 +482,16 @@ def test_a_transient_3d_document_is_refused_by_the_2d_thermal_routes_before_any_
     assert reply.json()["error"]["code"] == "unsupported_physics"
     assert reply.json()["error"]["message"] == message
     assert len(server._thermal_jobs._records) == before
+
+
+def test_the_page_s_limits_are_studio_s():
+    """The page formats its guards' numbers from its own constants; they equal the server's."""
+    import re
+    from pathlib import Path
+    text = (Path(heat3d_runs.__file__).parent / "static" / "workspace-model3d-transient.mjs").read_text(encoding="utf-8")
+    number = r"([0-9.e+]+)"
+    assert float(re.search(rf"export const MAX_TIMES={number};", text).group(1)) == heat3d_transient.MAXIMUM_TIMES
+    cap = re.search(rf"export const CAPACITY_RANGE=Object.freeze\(\[{number},{number}\]\);", text)
+    ini = re.search(rf"export const INITIAL_RANGE=Object.freeze\(\[{number},{number}\]\);", text)
+    assert (float(cap.group(1)), float(cap.group(2))) == heat3d_transient.CAPACITY_RANGE
+    assert (float(ini.group(1)), float(ini.group(2))) == heat3d_transient.INITIAL_RANGE

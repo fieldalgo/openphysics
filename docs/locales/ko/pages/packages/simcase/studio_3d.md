@@ -169,9 +169,15 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
 
 ### 시간 의존
 
-실행 경로는 `thermal.transient3d` 문서([3D 과도 열](thermal_transient3d.md))를 `thermal.steady3d` 문서처럼
-받습니다. 화면에는 아직 Time dependent 연구가 없습니다.
+**Study 1 · Time dependent**는 `thermal.transient3d` 문서 하나([3D 과도 열](thermal_transient3d.md))를 쓰고,
+**Steady**는 `thermal.steady3d`를 씁니다. 바꾸기는 편집 한 번이고 Undo 한 단계입니다. Steady로 바꾸면 정상
+읽기가 거부하는 키(`initial_temperature`, `heat_source_window`, `inward_heat_flux`, `convection`, 연구)를
+지우고 *Time settings removed; Undo restores them.*라고 알립니다. 앞선 실행은 자기 문서를 그대로 두며
+**Use this run's inputs**가 그 문서를 되돌립니다.
 
+- **트리.** Heat transfer (3D) 아래: **Heat capacity**(Materials에서, J/(m³ K); 없는 재료가 있으면 표시),
+  **Initial temperature**, 열원마다 창(*always on* 또는 *on 0–2 ms*). Study 1은 *Time dependent 0–20 ms ·
+  40 steps*로 읽힙니다.
 - **시각.** 범위(시작, 끝, 걸음 수)나 목록으로 넣고, `study.time` `{"unit": "s", "values": […]}`로 씁니다.
   많아야 200개(엔진 상한), 증가해야 합니다.
 - **Studio의 가드**는 엔진의 읽기보다 먼저, 화면과 실행 경로가 같은 문구로 검사합니다:
@@ -218,6 +224,16 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
 - **보관하는 실행.** 끝난 시간 의존 실행이 서버 메모리에 차지하는 크기는 모두 합해 512 MiB가
   상한입니다(`heat3d_transient.HELD_BYTES`). 가장 오래된 것부터 버리고 가장 새 것은 늘 남깁니다. 버린 실행의
   응답은 다시 계산하라고 합니다: *Recompute this run to show t = 0.5 ms.*
+- **결과.** 정확한 연구 시각 위의 시간 슬라이더, 그 시각의 겉면 지도, 실행 전체에 걸친 색 범위 하나(또는
+  *This time*). 그 시각의 값 표, T max(t)와 경계별 열률 그래프, 그래프와 CSV가 있는 **Probe over time**.
+  파일에서 연 실행은 보관한 프레임을 보여 주고, 나머지는 *Recompute this run to show t = 0.1 ms.*로
+  읽힙니다. Compare는 같은 종류의 실행끼리 짝지으며 정상 실행만 내놓습니다.
+- **에너지 균형 줄.** 한 걸음에서 값 표는 *Energy balance residual: <imbalance> W (<key> of <D> W, the largest
+  gross heat rate of the run)*로 읽힙니다. `heat_rate_imbalance`, 그리고 `largest_gross_heat_rate`에 대한
+  `relative_conservation_residual`입니다([정의](thermal_transient3d.md#결과)). 표 아래의 안내는 *gross*가 무엇인지,
+  이 잔차가 각 걸음 자체의 정확도가 아니라 실행의 가장 큰 흐름의 척도에서 본 실행 전체의 균형을 검사한다는 것을
+  말합니다. 엔진이 `largest_gross_heat_rate`를 보고하기 전에 쓴 기록은 그때의 문구를 그대로 씁니다:
+  *(… of the summed heat rates)*.
 - **보관한 프레임**은 풀이의 float64 절점 온도를 그 인덱스에서 float32로 바꾼 값과 정확히 같으므로, 각 값에서
   2⁻²⁴ 이내입니다. 기록의 `frames`는 순증가합니다.
 - **세션.** 문서나 실행 하나가 시간 의존이면 model3d 세션 버전 2([F2](workspace.md))로 저장합니다. 아니면
@@ -404,9 +420,13 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | TH6 | 프레임 2와 5에서 단면(z = 550 µm, x = 123.4 µm)과 탐침(점 6개)을 유리수 P1 절단(W17 방법)과 P1 보간에 비교; 탐침 계열 | ≤ 1e-12 K; 첫 표본이 초기 온도와 정확히 같음 | 2.841e-14 K, 3.477e-14 K; 탐침 5.124e-14 K; 정확히 같음 | 같은 곳 |
 | TH7 | 211초로 잰 풀이(h = 2.1 mm의 TH3 막대, 노드 105,633개, 시각 150개)를 실제 서버 프로세스에서 3초 뒤 Cancel | Cancel 2초 뒤 풀이 자식 종료; 남긴 것 없음; RSS 50 MB 안 | 모두 성립(RSS +7.0 MB, 남은 파일 없음) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI 작업 `studio-mesh3d-w8` |
 | TH8 | Studio 문구의 거부: 초기 ≠ 고정, 연구 시각이 아닌 창 끝, 빠진 열용량, 증가하지 않는 시각, 보관 메시의 크기(시각 200 × 노드 105,633) | 적힌 문구; 프로세스 시작 없음 | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH9 | 실행의 시간 슬라이더, 6 상태: 처음, 마지막, 가운데, Save와 Open 뒤, Recompute 뒤, 편집 뒤 | 값 표의 행이 그 번호의 `/values`(또는 기록의 값)와 같음; 오래되었거나 보관하지 않은 프레임이면 회색 | 6 / 6 | `tools/studio_browser/model3d_transient_browser.mjs` |
 | PX1 | Mesh 뒤 한 기하의 정상 실행과 과도 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0(풀이 자식: 정상 0, 과도 1) | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX3 | 두 카드의 정상 기록과 실행 픽스처의 버전 1 세션을 main 1749b6ed와 비교 | 바이트까지 같음; 정상만 있는 모델은 버전 1로 씀 | 같음(기록 2/2, 세션 3/3) | `tests/simcase/studio_model3d_session_v2.cjs`(비교는 pull request에서 한 번) |
 | PX4 | 새 기록마다 버전 2 세션: Save와 Open; T1 이전 Studio가 그것을 열기 | 다이제스트 같음; 자기 문구로 거부, 탭 그대로 | 같음; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, 그대로 | 같은 곳과 브라우저 스크립트 |
+| PX5 | 40 µm의 카드 1, 시각 200개 | 실행 시간, RSS, 기록 크기 기록; 탭 JS 힙 300 MB 이하 | 6.57초, 노드 1,551개, 서버 RSS 119 → 131 MB(풀이 자식 최고 163 MB), 기록 213,765바이트, 보관 2.74 MB; 힙 8.1 MB | 브라우저 스크립트 |
+| PX6 | Study, Heat capacity, 실행 페이지의 W12(1440 × 900과 390 × 844)와 W13(키보드만) | W12, W13과 같음 | 모두 성립; 포인터 사건 0 | 같은 곳 |
+| TH10 | 한 걸음의 에너지 균형 줄: 페이지 문구를 페이지의 형식 함수를 거친 서버 값과 비교; `largest_gross_heat_rate` 이전에 쓴 기록 | *<imbalance> W (<key> of <D> W, the largest gross heat rate of the run)*, 보인 D = sig(`largest_gross_heat_rate`) 정확히; 옛 기록은 *of the summed heat rates* 그대로 | 적은 대로 | `tests/simcase/studio_model3d_transient.cjs` |
 | TH11 | 카드 1의 `record?frames=1,3`: 보관한 겉면 값마다 그 인덱스의 풀이 float64 절점 온도와 비교 | 그것의 float32와 정확히 같아 상대 2⁻²⁴ 이내; `frames` 순증가 | 같음; 최악 5.716e-08(2⁻²⁴ = 5.960e-08); 프레임 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | 2D 열 경로(정상·과도의 validate와 run)에 보낸 `thermal.transient3d` 문서 | 그곳에서 거부(`unsupported_physics`); 작업 시작 없음 | 4 / 4 | 같은 곳 |
 | TH13 | 상수를 바꾼 크기 거부, 200 시각 가드, 열용량과 초기 온도 범위 | 수가 가드의 상수를 따름 | 적은 대로 | 같은 곳 |
@@ -448,6 +468,7 @@ W14는 2026-11-27에 Linux의 headless Chromium 158(Xeon 2.1 GHz, CPU 4개, GPU 
 python -m simcase.studio --no-browser --port 8765 &
 node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
+node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 ```
 
 W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록:
@@ -518,9 +539,10 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   runs); recompute it to cut, probe or export.* 실행이 밀려날 때 이미 페이지에 있던 Surface (CSV) 링크는 여전히
   404(*no such 3D heat run*)로 답하며, 기록을 다시 보이면 바뀝니다.
 - 시간 의존 실행(T1): 실행 하나에 연구 시각 200개, 온도 값 20,000,000개까지; 열원 전체에 창 하나; 연구 시각
-  사이의 시각은 없음. 보관 바이트 상한 512 MiB는 PX5에서 정했습니다: 카드 실행
+  사이의 시각은 없음; Compare는 정상 실행만 받습니다. 보관 바이트 상한 512 MiB는 PX5에서 정했습니다: 카드 실행
   하나가 2.74 MB를, 값 상한의 실행 하나가 약 170 MB를 차지하므로 상한은 끝난 카드 실행 열 개를 모두 또는 값
-  상한의 가장 새 실행 세 개를 남깁니다.
+  상한의 가장 새 실행 세 개를 남깁니다. Study 순서 줄은 연구를 따르지만 카드의 상태 줄은 아직
+  *3D steady heat*로 읽힙니다.
 - meshloom builder 모양(원통, 구)의 구성 요소는 정확한 복합체가 아니라 표시 모양으로 그립니다. 그린 고리와
   구는 정확한 곡면에서 표시 규칙의 한계(W2) 안에 있고, 메시는 자기 크기 안에서 이를 따릅니다. 곡면 모양 면에서는
   아직 선택을 만들 수 없습니다("Use for → New selection"은 엔진의 문구로 거부하며, builder 경로는 선택이나 경계

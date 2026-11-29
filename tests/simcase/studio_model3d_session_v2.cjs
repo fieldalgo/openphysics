@@ -67,3 +67,25 @@ test('recovery keeps a transient record values-only, and version 2 takes both fo
  assert.equal(v.counts.surface_nodes,Buffer.from(r.surface.temperature,'base64').length/4/3);
  assert.ok(S.isRecord(v,2)&&S.isRecord(r,2)&&!S.isRecord(r,1));
 });
+
+test('PX4r: a transient model with a transient run goes through browser recovery and back as version 2, its record unchanged',()=>{
+ const tdoc=transientRecord().document,record=transientRecord();
+ const made=R.model3dRecoveryText(tdoc,[record]);
+ assert.equal(made.ok,true);assert.deepEqual(made.notKept,[]);
+ assert.equal(made.text,S.writeModel3dSession(tdoc,null,[record]));
+ assert.equal(JSON.parse(made.text).version,2);
+ const read=R.readModel3dRecovery({version:1,savedAt:'2026-12-04T00:00:00.000Z',session:made.text});
+ assert.equal(read.review,false);assert.equal(read.message,'');
+ assert.equal(read.offer.session.version,2);
+ assert.deepEqual(read.offer.session.document,tdoc);
+ assert.deepEqual(read.offer.session.runs,[record]);
+ // back again: the recovered model writes the same text
+ assert.equal(sha(R.model3dRecoveryText(read.offer.session.document,read.offer.session.runs).text),sha(made.text));
+ // a reader past its newest session version does not offer the record and says so in the version words
+ // (main's reader from before T1 answers a version 2 record the same way, with "(version 1)")
+ const newer=JSON.stringify({...JSON.parse(made.text),version:3});
+ const old=R.readModel3dRecovery({version:1,savedAt:'2026-12-04T00:00:00.000Z',session:newer});
+ assert.equal(old.offer,null);assert.equal(old.review,true);
+ assert.match(old.message,/version 3, newer than this Studio reads \(version 2\)/);
+ console.log(`PX4r: recovery text sha256 ${sha(made.text)}, ${made.bytes} bytes`);
+});
