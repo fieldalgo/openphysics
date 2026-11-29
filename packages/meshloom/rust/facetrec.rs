@@ -807,8 +807,12 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
             }
             [e1, e2] => {
                 let a = tets[(ft::slot(e1) / 4) as usize];
-                let (w1, w2) = (apex(e1), apex(e2));
-                if g.orient3d([k[0], k[1], k[2], w1]) * g.orient3d([k[0], k[1], k[2], w2]) >= 0 {
+                let w2 = apex(e2);
+                // both tetrahedra are positively oriented (checked above), so each apex's
+                // side of the face is the parity of the permutation from its tetrahedron's
+                // order to (face key, apex): an exact sign changes with each swap
+                let t2 = &tets[(ft::slot(e2) / 4) as usize];
+                if side(&a, ft::slot(e1) % 4, &k) == side(t2, ft::slot(e2) % 4, &k) {
                     return Err(format!("face {k:?}: its two tetrahedra are on one side"));
                 }
                 if constraints.contains(&k) {
@@ -831,25 +835,43 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
             return Err(format!("subfacet {k:?} is not a face"));
         }
     }
-    // the edges, sorted: a segment piece is an edge of a tetrahedron
-    let mut edges: Vec<u64> = Vec::with_capacity(6 * tets.len());
+    // a segment piece is an edge of a tetrahedron: the pieces in a table, each
+    // tetrahedron edge marks the piece it is (sorting all edges cost more)
+    let pair = |a: u32, b: u32| (a.min(b) as u64) << 32 | a.max(b) as u64;
+    let mut found: HashMap<u64, bool> = chains.iter()
+        .flat_map(|c| c.windows(2).map(|w| (pair(w[0], w[1]), false))).collect();
     for v in tets {
         for i in 0..4 {
             for j in i + 1..4 {
-                edges.push((v[i].min(v[j]) as u64) << 32 | v[i].max(v[j]) as u64);
+                if let Some(f) = found.get_mut(&pair(v[i], v[j])) {
+                    *f = true;
+                }
             }
         }
     }
-    edges.sort_unstable();
-    edges.dedup();
     for c in chains {
         for w in c.windows(2) {
-            if edges.binary_search(&((w[0].min(w[1]) as u64) << 32 | w[0].max(w[1]) as u64)).is_err() {
+            if !found[&pair(w[0], w[1])] {
                 return Err(format!("segment piece {}-{} is not an edge", w[0], w[1]));
             }
         }
     }
     Ok(r)
+}
+
+/// The sign of orient3d(k[0], k[1], k[2], t[i]) for a positively oriented `t` whose face
+/// opposite `t[i]` has the sorted vertices `k`: +1 when (k, t[i]) is an even permutation
+/// of `t`, else -1.
+fn side(t: &[u32; 4], i: u32, k: &[u32; 3]) -> i8 {
+    let pos = |x: u32| t.iter().position(|&y| y == x).expect("a face vertex of its tetrahedron");
+    let p = [pos(k[0]), pos(k[1]), pos(k[2]), i as usize];
+    let mut inversions = 0;
+    for a in 0..4 {
+        for b in a + 1..4 {
+            inversions += (p[a] > p[b]) as u32;
+        }
+    }
+    if inversions % 2 == 0 { 1 } else { -1 }
 }
 
 /// Hull faces (sorted triples) of a tetrahedralization.
@@ -947,6 +969,33 @@ mod tests {
             assert_eq!(a.alive, b.alive);
             assert_eq!(a.nbr, b.nbr, "seed {seed}");
             assert_eq!(a.star, b.star, "seed {seed}");
+        }
+    }
+
+    /// `side` is the exact sign of orient3d(face key, apex) on every face slot of
+    /// positively oriented tetrahedra, with their vertices in every order of a rotation.
+    #[test]
+    fn side_is_the_orientation_of_the_face_and_apex() {
+        let mut s = 7u64;
+        let mut rnd = || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let pts: Vec<[f64; 3]> = (0..200).map(|_| [rnd(), rnd(), rnd()]).collect();
+        let tets = crate::delaunay::tetrahedralize(&pts, None).unwrap().tets;
+        let mut n = crate::predicates::Counters::default();
+        let o = |v: [u32; 4], n: &mut crate::predicates::Counters| {
+            crate::predicates::orient3d(&pts[v[0] as usize], &pts[v[1] as usize], &pts[v[2] as usize], &pts[v[3] as usize], n)
+        };
+        for t in &tets {
+            // the even permutations keep the orientation
+            for t in [*t, [t[1], t[2], t[0], t[3]], [t[0], t[2], t[3], t[1]], [t[3], t[2], t[1], t[0]]] {
+                assert!(o(t, &mut n) > 0);
+                for i in 0..4 {
+                    let k = crate::facetable::key_of(&t, i);
+                    assert_eq!(side(&t, i as u32, &k), o([k[0], k[1], k[2], t[i]], &mut n));
+                }
+            }
         }
     }
 
