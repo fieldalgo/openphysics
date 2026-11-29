@@ -14,6 +14,9 @@ Pre-registered checks (fixed before implementation; never loosened):
   answers 429 in the mesh job's words.
 - Z3: a ValueError from ``mesh3d_from_arrays`` (the arrays of other blocks) ends the run with that
   message, not the generic "failed unexpectedly".
+- Z4: ``export/cut.csv?at=`` takes a decimal number only: "1/3", "2\\n", " 2", "1_0", "nan" and
+  "inf" answer 400 in the route's words; "2", "2.5", "1e0" and "-0" answer 200 with the header line
+  ``# cut plane: z = <at> mm (<at_m> m)``.
 """
 import json
 import time
@@ -32,6 +35,7 @@ from simcase.studio import app, heat3d_runs, mesh3d_jobs, model3d_api  # noqa: E
 
 STATIC = Path(model3d_api.__file__).parent / "static"
 WAIT = 300.0
+AT_WORDS = "at: the cut plane's position, a number in the component's length unit"
 
 
 def e1(top="301 K", *, features=None, fixed=None):
@@ -147,3 +151,17 @@ def test_z3_a_value_error_from_the_arrays_keeps_its_words(client, monkeypatch):
     print("Z3 error:", status["error"])
     assert status["error"] == {"message": words, "code": None}
 
+
+def test_z4_the_cut_export_takes_a_decimal_number_only(client):
+    run_id, _ = run(client, e1())
+    url = f"/api/model3d/runs/{run_id}/export/cut.csv"
+    for at in ("1/3", "2\n", " 2", "1_0", "nan", "inf"):
+        reply = client.get(url, params={"axis": "z", "at": at})
+        print("Z4", repr(at), reply.status_code)
+        assert reply.status_code == 400 and reply.json()["detail"] == AT_WORDS, (at, reply.text)
+    for at in ("2", "2.5", "1e0", "-0"):
+        reply = client.get(url, params={"axis": "z", "at": at})
+        assert reply.status_code == 200, (at, reply.text)
+        line = reply.text.splitlines()[0]
+        print("Z4", repr(at), reply.status_code, line)
+        assert line.startswith(f"# cut plane: z = {at} mm (") and line.endswith(" m)"), line
