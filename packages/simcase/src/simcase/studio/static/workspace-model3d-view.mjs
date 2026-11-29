@@ -309,7 +309,7 @@ export function createModel3dView(ctx){
   const addFixed=host.querySelector('[data-m3-add-fixed]');
   host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
    const f=pickedFace();if(!f)return;
-   const name=styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name));      // Y6b-2
+   const name=styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeOf(doc,check));      // Y6b-2
    const why=host.querySelector('#m3-fixed-from-face-why');
    if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
    addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
@@ -703,7 +703,7 @@ export function createModel3dView(ctx){
    tempBox.hidden=!fixed;tempWhy.hidden=!why;tempWhy.textContent=why||'';
    go.disabled=!can||!!why;if(why)go.setAttribute('aria-describedby','m3-use-temp-why');else go.removeAttribute('aria-describedby');};
   use.onchange=()=>{const fixed=use.value==='fixed';
-   nameInput.value=fixed?styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name))||'':suggestName(f);      // Y6b-2
+   nameInput.value=fixed?styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeOf(doc,check))||'':suggestName(f);      // Y6b-2
    box.querySelector('#m3-use-name-label').textContent=fixed?'Boundary name':'Selection name';gate();};
   temp.oninput=gate;
   temp.onkeydown=e=>{if(e.key==='Enter'&&!go.disabled)go.click();};
