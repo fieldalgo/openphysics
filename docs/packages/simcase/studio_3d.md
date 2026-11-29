@@ -408,7 +408,7 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
 - A run's solve cannot be interrupted; Cancel during it discards the result when it returns. The
-  solve holds the mesh, the solution and its answers in memory for the last eight runs.
+  solve holds the mesh, the solution and its answers in memory for the last ten successful runs.
 - Components in meshloom's builder shapes (cylinders, spheres) are drawn from a display shape, not
   an exact complex: the drawn rings and spheres are within the display rule's bounds (W2) of the
   exact surfaces, and the mesh follows them to within its own size. A selection cannot be made
