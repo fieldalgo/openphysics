@@ -2840,6 +2840,34 @@ Studio 업데이트
 큰 결과 배열은 읽기 전용으로 유지하고 지연 시간 뒤 직렬화하므로 입력할 때마다
 장 배열 전체를 복사하지 않습니다.
 
+### 브라우저 복구의 3D 모델(저장소와 캡처)
+
+결정 2026-11-29(선택지 C1)에 따라 3D 모델은 같은 데이터베이스(`openphysics-studio-notebook`
+버전 1, 저장소 `snapshots`, 업그레이드 없음)에 자기 키로 보관됩니다. `model3d`(최신 기록)와
+`model3d-earlier`(최대 세 개, 최신순)입니다. 광학·다중물리 복구는 `latest`와 `earlier`만 읽고
+쓰며, 3D 저장소는 자기 두 키만 건드립니다(`workspace-model3d-recovery.mjs`:
+`model3dRecoveryStore`는 `keys: {latest: 'model3d', earlier: 'model3d-earlier'}`를 준
+`indexedNotebookStore`이고, 이 선택 사항이 없으면 저장소는 그대로입니다). 이전 기록으로의 이동,
+`sessionKey` 비교, 쓰기 트랜잭션 안의 `recovery-conflict` 검사는 다른 모델과 같습니다. 기록은
+오늘의 키를 가진 버전 1이고(`page` 없음), 세션은 Save가 쓰는 3D 세션 텍스트 그대로
+(`writeModel3dSession(document, null, records)`, [3D 모델 세션](#3d-모델실험적))이므로 SHA-256이
+프로젝트 항목의 digest와 같습니다. 파일 형식은 바뀌지 않습니다.
+
+16 MiB(16,777,216바이트)를 넘으면 `model3dRecoveryText`는 텍스트가 들어가는 동안 맵을 남깁니다.
+Results에 보이는 실행이 먼저, 그다음 나머지를 최신순으로 남기며, 들어가지 않는 첫 맵부터는 각
+실행을 `thermal-steady3d-run-v1`의 값만 형식(`maps: "not kept"`, 맵에서 얻은 `counts:
+{surface_nodes, surface_triangles}`, `document`, `document_sha256`, `values`, `mesh`는 그대로)으로
+씁니다. 실행 경로의 `/record?maps=not kept`가 쓰는 형식과 같습니다. 머리글에 쓸 수 있도록 맵을
+뺀 실행의 이름을 돌려줍니다(*kept for recovery in this browser without the maps of Run 1*). 값만
+형식으로도 한도를 넘으면 아무것도 쓰지 않습니다(`recovery-over-limit`). 더 새 세션 버전의(또는 이
+Studio가 읽지 못하는) 3D 기록은 제안하지 않으며, 페이지가 그 기록을 채택하지 않으므로 검토 전에는
+자동 저장이 그 기록을 바꾸지 않습니다. `recoveryReadGate`는 추가로 기다릴 읽기 목록(`['model3d']`)을
+선택적으로 받으며, 없으면 예전처럼 두 읽기만 기다립니다.
+
+탭 연결, Library
+제안, 자동 저장은 다음 조각에서 옵니다. 그때까지 3D 모델은 복구용으로 보관되지 않습니다
+([3D 보기, 한계](studio_3d.md#한계)).
+
 ## 기준 실행 고정
 
 실행에 이름을 붙이면 고정되어 새 실행이 교체하지 않습니다. 별도의 Pin 버튼은 없으며 **Unpin this run**으로

@@ -1,0 +1,105 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+// Browser recovery of the 3D model (decision 2026-11-29, option C1; docs/packages/simcase/workspace.md,
+// "3D models in browser recovery"): the 3D session text exactly as Save writes it
+// (writeModel3dSession(document, null, records), format F2 unchanged) in the notebook recovery
+// database (openphysics-studio-notebook version 1, store snapshots, no upgrade) under keys of its
+// own: model3d (the latest record) and model3d-earlier (at most three, newest first). The optical
+// and multiphysics recovery never reads these keys and this module never touches latest/earlier.
+// The record is version 1 with today's keys (version, savedAt, session, savedFile?, openedFile?,
+// openedCurrent?, project?, revision); 16 MiB per record. Over the limit the maps of some runs are
+// left out (F3's values-only form of thermal-steady3d-run-v1); this module holds the store, the
+// capture and the reader; the tab wiring, the Library offer and the autosave triggers come later.
+import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
+import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD} from './workspace-model3d-session.mjs';
+import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
+
+/** The store keys of the 3D model's recovery records. */
+export const MODEL3D_RECOVERY_KEYS=Object.freeze({latest:'model3d',earlier:'model3d-earlier'});
+/** The largest recovery record text (the 16 MiB session limit). */
+export const MAX_RECOVERY_BYTES=16*1024*1024;
+/** The notebook recovery store on the 3D keys (same database, store and version). */
+export const model3dRecoveryStore=(factory=globalThis.indexedDB)=>indexedNotebookStore(factory,{keys:MODEL3D_RECOVERY_KEYS});
+
+const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+// the decoded byte count of a base64 text (without decoding it)
+const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.floor(s.length*3/4)-(s.endsWith('==')?2:s.endsWith('=')?1:0);};
+
+/** F3's values-only form of a thermal-steady3d-run-v1 record, as the run route's
+ * /record?maps=not%20kept writes it: maps "not kept" and the counts of its map (surface_nodes: the
+ * surface temperature values, float32; surface_triangles: the indices, uint32, over three) in place
+ * of the surface; document, document_sha256, values and mesh unchanged. A values-only record is
+ * returned as it is. */
+export function valuesOnlyRecord(record){
+ if(record?.maps==='not kept')return record;
+ const s=record?.surface;
+ if(record?.result!==RUN_RECORD||!isObject(s)||typeof s.temperature!=='string'||typeof s.indices!=='string')throw new Error('Not a thermal-steady3d-run-v1 record with its map.');
+ return {result:record.result,run:record.run,document:record.document,document_sha256:record.document_sha256,values:record.values,mesh:record.mesh,maps:'not kept',
+  counts:{surface_nodes:base64Bytes(s.temperature)/4,surface_triangles:base64Bytes(s.indices)/12}};
+}
+
+const runName=i=>`Run ${i+1}`;
+const andList=items=>items.length<2?items.join(''):items.slice(0,-1).join(', ')+' and '+items.at(-1);
+/** The words a header adds when maps were left out: names, e.g. ['Run 1', 'Run 2']. */
+export const notKeptText=names=>names.length?`kept for recovery in this browser without the maps of ${andList(names)}`:'kept for recovery in this browser';
+/** The words of a run whose map is not kept (recovered without it, or opened values-only). */
+export const NO_MAP_TEXT='Recompute this run to show its surface map.';
+
+/**
+ * The recovery text of the 3D model: Save's text (writeModel3dSession(document, null, records))
+ * when it is at most 16 MiB. Over it, maps are kept while the text fits, the run shown in Results
+ * first (shown: its index, or null), then the others newest first (the last run first); the first
+ * that does not fit and every one after it is written values-only (valuesOnlyRecord). Returns
+ * {ok: true, text, bytes, notKept} (notKept: the names of the runs written without their maps, in
+ * run order) or, when even every run values-only is over the limit, {ok: false, code:
+ * 'recovery-over-limit', bytes, message} and nothing is to be written.
+ */
+export function model3dRecoveryText(document,records=[],{shown=null,limit=MAX_RECOVERY_BYTES}={}){
+ const sizes=records.map(r=>byteLength(sessionJson(r)));
+ const bare=records.map(r=>r.maps==='kept'?valuesOnlyRecord(r):r),bareSizes=bare.map((r,i)=>r===records[i]?sizes[i]:byteLength(sessionJson(r)));
+ const fullBytes=byteLength(sessionJson(sessionOf(document,records)));
+ if(fullBytes<=limit)return {ok:true,text:writeModel3dSession(document,null,records),bytes:fullBytes,notKept:[]};
+ // every run values-only, then a map back for each run of the order while the text fits; the
+ // length of the compact text is the sum of its runs' lengths and a fixed rest
+ let bytes=byteLength(sessionJson(sessionOf(document,bare)));
+ if(bytes>limit)return {ok:false,code:'recovery-over-limit',bytes,message:`The 3D model is ${sizeText(bytes)} without its maps, over the 16 MiB recovery limit. File › Save keeps it in a file.`};
+ const order=[...(Number.isInteger(shown)&&records[shown]?[shown]:[]),...records.map((_,i)=>i).reverse().filter(i=>i!==shown)];
+ const keep=new Set();
+ for(const i of order){if(records[i].maps!=='kept')continue;const next=bytes+sizes[i]-bareSizes[i];if(next>limit)break;bytes=next;keep.add(i);}
+ const chosen=records.map((r,i)=>keep.has(i)?r:bare[i]);
+ const text=writeModel3dSession(document,null,chosen);
+ return {ok:true,text,bytes:byteLength(text),notKept:records.map((r,i)=>r.maps==='kept'&&!keep.has(i)?runName(i):null).filter(Boolean)};
+}
+// the session object writeModel3dSession writes (for its length only)
+const sessionOf=(document,runs)=>({format:'openphysics-studio-session',version:1,application:'model3d',document,...(runs.length?{runs}:{})});
+
+/** A stored 3D recovery record read for the Library: {offer, review, message}. offer: {savedAt,
+ * session (readModel3dSession's), savedFile, openedFile, openedCurrent, project} as stored, or
+ * null. review: true when a record is stored but cannot be offered (a newer session version, or
+ * a record this Studio does not read): the page then does not adopt it, so no automatic save
+ * replaces it until the user reviews it (NotebookAutosave.replaceReviewed). */
+export function readModel3dRecovery(record){
+ if(record==null)return {offer:null,review:false,message:''};
+ try{
+  if(record.version!==1||typeof record.savedAt!=='string'||!Number.isFinite(Date.parse(record.savedAt))||typeof record.session!=='string')throw new Error('Invalid 3D recovery record.');
+  const doc=JSON.parse(record.session);
+  if(!isModel3dSession(doc))throw new Error('The 3D recovery record holds no 3D model.');
+  const session=readModel3dSession(doc);
+  return {offer:{savedAt:record.savedAt,session,savedFile:record.savedFile??null,openedFile:record.openedFile??null,openedCurrent:typeof record.openedCurrent==='boolean'?record.openedCurrent:null,project:record.project??null},review:false,message:''};
+ }catch(error){return {offer:null,review:true,message:error.message};}
+}
+/** Reads the latest 3D record and adopts it unless it needs review: {record, offer, review, message}. */
+export async function loadModel3dRecovery(store){
+ const record=await store.load(),read=readModel3dRecovery(record);
+ if(!read.review)store.adopt(record);
+ return {record:record??null,...read};
+}
+
+/** The length unit a run's positions are in: its map's, else its document's component's (a
+ * values-only run has no map), else metres (the geometry document's default). */
+export function runLengthUnit(record){
+ if(typeof record?.surface?.unit==='string')return record.surface.unit;
+ const comps=record?.document?.geometry?.components,name=record?.values?.component;
+ const comp=isObject(comps)?(name in comps?comps[name]:Object.values(comps)[0]):null;
+ return typeof comp?.length_unit==='string'?comp.length_unit:'m';
+}
