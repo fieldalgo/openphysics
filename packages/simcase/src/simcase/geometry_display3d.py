@@ -454,7 +454,11 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
     ``display_complex3d`` picks it. What no builder takes is refused in
     ``geometry_builders3d.recognise``'s own words (``E-3D-COMBINATION``, naming the feature); a
     component with no cylinder or sphere is refused by name (``E-CONTRACT``): ``display_complex3d``
-    draws it. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
+    draws it. It runs the checks of ``analyse``, not the mesh checks of ``build_mesh3d``
+    (``geometry_curved3d.check``: the mesher tolerance, rule H1 on cylinder ends, pieces too small to mesh;
+    Studio's check reports them in its ``mesh`` part), so it can draw what ``build_mesh3d`` refuses. It refuses
+    only what it cannot draw, in ``build_mesh3d``'s words: a component with every cell void, and two prism
+    values that round to one double. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
     from . import geometry_builders3d as builders
 
     comp = _pick(model, component)
@@ -678,7 +682,15 @@ def _general_shapes(comp) -> Display3D:
     [``COARSE_FLOOR``, 256] that brings the estimate within it (a nested pair's minimum still wins); still over at
     the floor, the component is refused (``E-CONTRACT``)."""
     from . import geometry_curved3d as curved
-    cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+    A, cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})
+    # what cannot be drawn is refused in build_mesh3d's own words (it refuses both too): nothing to draw, and
+    # two prism values that round to one double (their faces collapse); build's other mesh checks are not run
+    # here (geometry_curved3d.check, the ``mesh`` part of Studio's check), so the display draws what they refuse
+    if not cx._meshed:
+        raise GeometryError(f"component {comp.name!r} has nothing to mesh: every cell is void (material null)",
+                            path=f"geometry.components.{comp.name}")
+    from . import geometry_engine3d as engine
+    engine._check_rounding(A.cx0, comp)
     import meshloom
     if not meshloom.kernel_available():                # planar faces need meshloom's facet triangulation
         raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom's compiled kernel, "
