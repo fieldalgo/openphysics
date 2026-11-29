@@ -318,7 +318,7 @@ def _build_nan_torch():
     return lambda value, inputs: Through.apply(value, *inputs)
 
 
-def scipy_solve_dirichlet(K, f, dirichlet, factor=False):
+def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     """``galerkin.solver.solve_dirichlet`` on SciPy CSR and NumPy data (its body).
 
     By default SciPy's ``spsolve`` solves the free block: an exactly singular
@@ -326,6 +326,12 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False):
     of :func:`solve_dirichlet`) factors it with SuperLU's ``splu`` instead, also
     when scikit-umfpack is installed, and raises ValueError for an exactly
     singular block.
+
+    ``cache`` (with ``factor=True``): a dict a caller keeps for several solves
+    with this same ``K`` object, e.g. one column per conductor. The free/fixed
+    blocks and the SuperLU factor of each fixed node set and dtype are kept in
+    it and reused, so every solve gives the numbers of a fresh call. The caller
+    must not change ``K`` while the dict is in use.
     """
     n = K.shape[0]
     # Complex support: solve in complex arithmetic if K, f, or any boundary
@@ -343,6 +349,20 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False):
     free = np.where(~is_fixed)[0]
     fixed = np.where(is_fixed)[0]
 
+    if factor and cache is not None:
+        key = (id(K), fixed.tobytes())
+        if key not in cache:
+            K_F = K[free]
+            cache[key] = (K, K_F[:, free], K_F[:, fixed], {})
+        _, K_FF, K_FD, factors = cache[key]
+        rhs = f[free] - K_FD @ V[fixed]
+        # _superlu_solve, with the factor of each dtype made once.
+        lu_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
+        if lu_dtype.str not in factors:
+            factors[lu_dtype.str] = _superlu_factor(K_FF, lu_dtype)
+        V[free] = factors[lu_dtype.str].solve(np.asarray(rhs, dtype=lu_dtype))
+        return V
+
     K_FF = K[free][:, free]
     K_FD = K[free][:, fixed]
     rhs = f[free] - K_FD @ V[fixed]
@@ -351,14 +371,18 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False):
     return V
 
 
+def _superlu_factor(A, dtype):
+    """SuperLU's factor of ``A`` in ``dtype``; ValueError for an exactly singular ``A``."""
+    try:
+        return splu(A.astype(dtype).tocsc())
+    except RuntimeError as exc:
+        raise ValueError(f"singular sparse matrix: {exc}") from exc
+
+
 def _superlu_solve(A, rhs):
     """``spsolve(A, rhs)`` with SuperLU, raising ValueError for an exactly singular ``A``.
 
     The dtype promotion is spsolve's, so the numbers are the same.
     """
     dtype = np.promote_types(A.dtype, rhs.dtype)
-    try:
-        lu = splu(A.astype(dtype).tocsc())
-    except RuntimeError as exc:
-        raise ValueError(f"singular sparse matrix: {exc}") from exc
-    return lu.solve(np.asarray(rhs, dtype=dtype))
+    return _superlu_factor(A, dtype).solve(np.asarray(rhs, dtype=dtype))
