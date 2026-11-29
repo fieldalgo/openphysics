@@ -11,7 +11,9 @@ let M;
 test.before(async()=>{M=await import(STATIC+'workspace-model3d.mjs');});
 const card1=()=>JSON.parse(read('model3d-layer-stack-3d.json'));
 // the check's features as the server answers them: a layers feature's evaluated z ranges, bottom first
-const checkOf=(...layers)=>({features:layers.map(l=>l?{type:'layers',layers:l}:{type:'box'})});
+const checkOf=(...layers)=>({domain:{xmin:0,xmax:200,ymin:0,ymax:200,zmin:0,zmax:1e9},features:layers.map(l=>l?{type:'layers',layers:l}:{type:'box'})});
+// P10: the same with the check's domain z range (the server's evaluated domain)
+const inDomain=(zmin,zmax,...layers)=>({...checkOf(...layers),domain:{xmin:0,xmax:200,ymin:0,ymax:200,zmin,zmax}});
 
 test('P1: the middle of each layer, from the check\'s evaluated ranges, for the Section box',()=>{
  const pick=rows=>rows.map(r=>[r.label,r.value]);
@@ -32,10 +34,32 @@ test('P1: the middle of each layer, from the check\'s evaluated ranges, for the 
  assert.deepEqual(M.layerMiddles(card1(),null),[]);
  const c2=JSON.parse(read('model3d-via-slab-3d.json'));
  assert.deepEqual(M.layerMiddles(c2,{features:[{type:'cylinder'}]}),[]);assert.equal(M.hasLayers(c2),false);assert.equal(M.hasLayers(card1()),true);
- // the page: the select beside the Section box applies the middle as Apply does
- const page=read('workspace-model3d-view.mjs');
- assert.ok(page.includes('<select id="m3-section-layer" aria-label="middle of a layer"'));
- assert.ok(page.includes("host.querySelector('#m3-section-axis').value='z';host.querySelector('#m3-section-at').value=v;applySection('z',v);"));
+ // P10: the ranges the model holds: each layer clipped to the check's domain z range; a layer outside it not offered
+ const stack=[[0,500],[500,510],[510,610]];
+ assert.deepEqual(pick(M.layerMiddles(card1(),inDomain(0,550,stack,null))),
+  [['sub (stack) · 0–500 µm','250'],['oxide (stack) · 500–510 µm','505'],['top (stack) · 510–550 µm','530']]);
+ assert.deepEqual(pick(M.layerMiddles(card1(),inDomain(0,505,stack,null))),[['sub (stack) · 0–500 µm','250'],['oxide (stack) · 500–505 µm','502.5']]);
+ assert.deepEqual(pick(M.layerMiddles(card1(),inDomain(0,400,stack,null))),[['sub (stack) · 0–400 µm','200']]);
+ assert.deepEqual(pick(M.layerMiddles(card1(),inDomain(0,500,stack,null))),[['sub (stack) · 0–500 µm','250']],'a layer of zero thickness inside: not offered');
+ assert.deepEqual(pick(M.layerMiddles(card1(),inDomain(505,700,stack,null))),[['oxide (stack) · 505–510 µm','507.5'],['top (stack) · 510–610 µm','560']]);
+ assert.deepEqual(M.layerMiddles(card1(),{features:checkOf(stack,null).features}),[],'no domain in the check: none');
+ // P10: the select's text says what is true: refused geometry, nothing inside the domain, no answer yet
+ const html=(rows,state)=>M.layerSelectHtml(rows,state);
+ const offered=html(M.layerMiddles(card1(),inDomain(0,550,stack,null)),'checked');
+ assert.ok(offered.startsWith('<select id="m3-section-layer" aria-label="middle of a layer"><option value="">Middle of a layer…</option>'));
+ assert.ok(offered.includes('<option value="530">top (stack) · 510–550 µm</option>'));
+ assert.equal(html([],'refused'),'<select id="m3-section-layer" aria-label="middle of a layer" disabled><option value="">No layers to offer: the geometry is refused (see Messages)</option></select>');
+ assert.equal(html([],'checked'),'<select id="m3-section-layer" aria-label="middle of a layer" disabled><option value="">No layer lies inside the domain</option></select>');
+ assert.equal(html([],'checking'),'<select id="m3-section-layer" aria-label="middle of a layer" disabled><option value="">Checking…</option></select>');
+ // P10: a section the server refuses is not applied: the drawn one stays (and so the box shows it), and Messages
+ // carries the server's words; an answer with an outline applies the new section
+ const refusal={ok:false,refused:"section z = 560 um is outside the domain of 'stack3d' (0 to 550 um)"};
+ const before={axis:'z',at:505};
+ assert.deepEqual(M.sectionAnswer(before,{axis:'z',at:560},refusal),{section:before,notice:refusal.refused});
+ assert.deepEqual(M.sectionAnswer(null,{axis:'z',at:560},refusal),{section:null,notice:refusal.refused});
+ assert.deepEqual(M.sectionAnswer(before,{axis:'z',at:560},new Error('the Studio server is not reachable')),{section:before,notice:'the Studio server is not reachable'});
+ const outline={ok:true,polygons:[]};
+ assert.deepEqual(M.sectionAnswer(before,{axis:'z',at:530},outline),{section:{axis:'z',at:530,outline},notice:null});
 });
 
 test('P2: the axis triad draws each world axis where the camera shows it',async()=>{
