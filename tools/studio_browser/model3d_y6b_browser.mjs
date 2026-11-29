@@ -6,10 +6,11 @@
 //  Y6b2 card 1 (z0 held): face 5 → Use for → Fixed temperature fills "z1"; 330 + Apply reads "Fixed
 //       temperature 330 K on z1."; after Run the table has "Heat rate through z0" and "… z1" and no row naming
 //       stack.top.top; Heat transfer → Use picked face fills "z1" with "Filled from the picked face 5: z1.": 2/2.
-//  Y6b1 card 1: (1) pick face 5, then open Fixed temperature 1 (z0): the geometry canvas's lit faces are "0"
-//       (z0's) and no face is picked; (2) meshed, pick face 5, open z0, Mesh view at Iso: no pixel in the pick
-//       colour #d1242f (within 12/255); (3) face 5 → Use for → New selection "top", then open its tree node
-//       selection:lid: the lit faces are "5": 3/3.
+//  Y6b1 card 1, counting pixels in the pick colour #d1242f (within 12/255) on a canvas seen from −Z (the bottom, z0)
+//       or +Z (the top, face 5): (1) pick face 5, then open Fixed temperature 1 (z0): the geometry canvas's lit faces
+//       are "0" (z0's), no face is picked, more than 0 such pixels from −Z and 0 from +Z; (2) meshed, pick face 5,
+//       open z0, Mesh view: more than 0 from −Z, 0 from +Z (the earlier pick not drawn); (3) face 5 → Use for → New
+//       selection "lid", then open selection:lid: the lit faces are "5", more than 0 from +Z: 3/3.
 //  Y6b3 a lone layers document (extrude route, card 1 without its via): pick an x0 face, Use for → Fixed
 //       temperature fills "left" (the route's side name); 300 + Apply reads "Fixed temperature 300 K on left.",
 //       and Run completes (card 1's heat source kept): 1/1.
@@ -141,28 +142,32 @@ try {
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lit = id => page.evaluate(i => document.getElementById(i)?.dataset.highlight ?? null, id);
+    // review F9: the pick colour's pixels on a canvas, seen from a view (+z: the top, face 5; −z: the bottom, z0's face 0)
+    const red = async (id, view) => { await page.click(`[data-m3-view="${view}"]:visible`); await page.waitForTimeout(400);
+      return page.evaluate(async id => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const c = document.getElementById(id), t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
+        const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 209) <= 12 && Math.abs(d[i + 1] - 36) <= 12 && Math.abs(d[i + 2] - 47) <= 12) n++;
+        return n; }, id); };
     // (1) pick face 5, then open Fixed temperature 1 (z0): z0's faces are lit, face 5 is not picked
     await page.click('#m3-faces li[data-face="5"]'); await page.waitForTimeout(200);
     await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForTimeout(300);
-    const one = {lit: await lit('m3-canvas'), picked: await page.evaluate(() => document.querySelector('#m3-faces li.active')?.dataset.face ?? null)};
-    // (2) Mesh view after a node change: the earlier pick is not drawn in the pick colour
+    const one = {lit: await lit('m3-canvas'), picked: await page.evaluate(() => document.querySelector('#m3-faces li.active')?.dataset.face ?? null),
+      bottom: await red('m3-canvas', '-z'), top: await red('m3-canvas', '+z')};
+    // (2) Mesh view after a node change: z0 lit from the bottom, the earlier pick (face 5) not drawn from the top
     await page.click('#m3-mesh'); await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
     await page.click('#m3-faces li[data-face="5"]'); await page.waitForTimeout(200);
     await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForTimeout(200);
-    await page.click('[data-m3-pane="mesh"]'); await page.click('[data-m3-view="iso"]'); await page.waitForTimeout(500);
-    const red = await page.evaluate(async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const c = document.getElementById('m3-mesh-canvas'), t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
-      const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data; let n = 0;
-      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 209) <= 12 && Math.abs(d[i + 1] - 36) <= 12 && Math.abs(d[i + 2] - 47) <= 12) n++;
-      return n; });
-    // (3) a selection made by Use for → New selection, opened: its face is lit
+    await page.click('[data-m3-pane="mesh"]');
+    const two = {bottom: await red('m3-mesh-canvas', '-z'), top: await red('m3-mesh-canvas', '+z')};
+    // (3) a selection made by Use for → New selection, opened: its face is lit, and drawn from the top
     await page.click('[data-m3-pane="geometry"]');
     await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'new'); await page.fill('#m3-use-name', 'lid'); await page.click('#m3-use-go');
     await page.waitForSelector('#tree [data-m3-node="selection:lid"]', {timeout: 30000}); await checked(page);
     await page.click('#tree [data-m3-node="selection:lid"]'); await page.waitForTimeout(300);
-    const three = await lit('m3-canvas');
-    const rows = [one.lit === '0' && one.picked === null, red === 0, three === '5'];
-    record('Y6b1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, one, red, three});
+    const three = {lit: await lit('m3-canvas'), top: await red('m3-canvas', '+z')};
+    const rows = [one.lit === '0' && one.picked === null && one.bottom > 0 && one.top === 0, two.bottom > 0 && two.top === 0, three.lit === '5' && three.top > 0];
+    record('Y6b1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, one, two, three});
     await ctx.close();
   }
   if (want('Y6b3')) {
