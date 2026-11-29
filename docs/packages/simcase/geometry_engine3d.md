@@ -488,10 +488,11 @@ what `build_mesh3d` refuses, in the same code, path and words (D7). It meshes no
   `Display3D.feature_volumes` is the complex's `feature_volumes`: the exact volume each feature keeps,
   (a, b) for a + bπ pm³ by feature index, −1 the background. It is empty for the builder shapes.
 - **Sections.** `section(axis, at)` is exact as for the builder shapes. A planar face is cut by the
-  even-odd rule over its straight edges and circles. A region is listed where the plane passes through
-  the open extent of one of its faces, or holds one of its faces. Since slice 5-display this also
-  holds for the builder shapes: a builder cylinder or sphere at an exactly tangent plane no longer
-  lists its region.
+  even-odd rule over its straight edges and circles. A region is listed where the closed plane meets
+  it in a set of positive area, as on the prism route: a plane through its interior, a plane holding
+  one of its faces (on an interface between two regions both are listed), and a plane on the domain
+  boundary (the regions inside it). A plane tangent to a cylinder or sphere meets it in a line or a
+  point only, so the region is not listed there; the same holds for the builder shapes.
 
 Studio draws these components with no change of its own apart from the check's coverage
 ([3D view](studio_3d.md#cylinders-and-spheres)).
@@ -750,6 +751,7 @@ through recorded decisions; the first registrations are listed failed.
 | D5′ | the same planes; oracle points plus a witness at each cut cylinder's or sphere's centre and in each cut box (decision 2026-11-29-openphysics-geometry-stage5-slice5-display-d5-after-result); and near-tangent and tangent planes | as D5 | 0; equal | 0; equal on 225 planes and the 6 tangent cases (a closed-extent rule listed a region at a tangent plane before the fix) |
 | D6 | C1, C4, C5, C11 | SHA-256 of `display_shapes3d` against main c358762 | identical | identical |
 | D7 | the 11 slice 5 refusal documents | `display_shapes3d` and `build_mesh3d` refuse with the same code, path and words | 100% | 100% |
+| D5-L (review fix D-6) | the 25 G1c PR seeds, a plane on every feature coordinate of every axis (box bounds, cylinder z ends, centres and centre ± r, sphere centres and centre ± r, both domain faces): 591 planes | section regions against an exact oracle (each feature's one-sided limit on the plane from either side inside the domain, later wins, at the witnesses of the plane's breakpoint grid); and, for regions with no curved face, against the prism route's regions on the base complex | 0; equal | 0 on 591 planes; equal |
 | Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
 
 ### Stored references (slice 6)
