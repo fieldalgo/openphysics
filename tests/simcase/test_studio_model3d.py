@@ -277,3 +277,32 @@ def test_lab_page_offers_the_card_and_the_view(client):
     assert 'id="faces"' in page and 'id="names"' in page
     starter = client.get("/model3d-assets/model3d-via-stack.json").json()
     assert starter == F.card() and starter["geometry"]["components"]["stack3d"]["length_unit"] == "um"
+
+
+def test_z4c_the_section_reads_the_cut_s_bounded_number(client, monkeypatch):
+    """Z4c (review of #490, finding 16): POST /api/model3d/section reads ``at`` with the bounded number
+    reader of the cut, probe and cut export (heat3d_runs.bounded_number), before any Fraction is built:
+    1e9999999, 1e400, -1e400, 1e301 and a 70-digit integer answer 400 "at: the number is out of range
+    (at most 64 characters, with a power of ten from -300 to 300)" for card 1 (the complex path) and
+    card 2 (the shapes path); 1e300 is read and refused as outside the domain (200, ok false)."""
+    from simcase.studio import heat3d_runs, model3d_api
+    words = "at" + heat3d_runs.OUT_OF_RANGE
+    card2 = json.loads((F.STATIC / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+
+    def post(doc, at):
+        return client.post("/api/model3d/section", content=('{"doc": ' + json.dumps(doc) + ', "axis": "z", "at": '
+                                                            + at + "}").encode(), headers={"Content-Type": "application/json"})
+
+    def built(*args, **kwargs):
+        raise AssertionError("a Fraction was built for an out-of-range number")
+    with monkeypatch.context() as m:
+        m.setattr(model3d_api, "Fraction", built)
+        for name, doc in (("card 1", F.card()), ("card 2", card2)):
+            for at in ("1e9999999", "1e400", "-1e400", "1e301", "9" * 70):
+                reply = post(doc, at)
+                print("Z4c", name, at[:12], reply.status_code, reply.text[:100])
+                assert reply.status_code == 400 and reply.json()["detail"] == words, (name, at, reply.text)
+    for name, doc in (("card 1", F.card()), ("card 2", card2)):
+        reply = post(doc, "1e300")
+        print("Z4c", name, "1e300", reply.status_code, reply.text[:100])
+        assert reply.status_code == 200 and reply.json()["ok"] is False and "outside" in reply.json()["refused"], reply.text
