@@ -63,6 +63,8 @@ def test_values_floor_and_domain_bound():
     big.add_region("a", rectangle(0.0, 0.0, 3e3, 4e3))                      # extent 5e3
     bounded = shapes.corner_graded(10.0, [(0.0, 0.0)], length=1e3, alpha=0.5, order=2, floor=1e-9, domain=big)
     assert np.isclose(bounded(np.zeros(1), np.zeros(1))[0], shapes.QHULL_SAFE_FRACTION*5e3)
+    assert bounded.floor == shapes.QHULL_SAFE_FRACTION*5e3 and bounded.size == 10.0
+    assert np.isclose(f.floor, 1e-4) and shapes.corner_graded(0.1, [], length=1.0).floor == 0.1
 
 
 @pytest.mark.parametrize("kwargs", [dict(size=0.0), dict(length=-1.0), dict(order=0), dict(order=True),
