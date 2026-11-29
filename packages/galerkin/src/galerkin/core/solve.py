@@ -351,6 +351,45 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False):
     return V
 
 
+def scipy_solve_dirichlet_many(K, f, dirichlets):
+    """``scipy_solve_dirichlet(K, f, d, factor=True)`` for each ``d`` in ``dirichlets``, factored once.
+
+    Every ``d`` fixes the same nodes (only the values differ), so one SuperLU factor of the free
+    block serves all of them; each returned array equals the one ``scipy_solve_dirichlet`` returns
+    for that ``d``, bit for bit (the same dtype promotion, free block, right-hand side and solve).
+    """
+    n = K.shape[0]
+    first = dirichlets[0]
+    is_fixed = np.zeros(n, dtype=bool)
+    for nodes in first:
+        is_fixed[np.asarray(nodes, dtype=int)] = True
+    free = np.where(~is_fixed)[0]
+    fixed = np.where(is_fixed)[0]
+    K_FF = K[free][:, free]
+    K_FD = K[free][:, fixed]
+    lu = None
+    out = []
+    for dirichlet in dirichlets:
+        if [tuple(nodes) for nodes in dirichlet] != [tuple(nodes) for nodes in first]:
+            raise ValueError("scipy_solve_dirichlet_many needs the same fixed nodes in every set")
+        dtype = np.result_type(K.dtype, np.asarray(f).dtype,
+                               *[np.asarray(v).dtype for v in dirichlet.values()])
+        V = np.zeros(n, dtype=dtype)
+        for nodes, value in dirichlet.items():
+            V[np.asarray(nodes, dtype=int)] = value
+        rhs = f[free] - K_FD @ V[fixed]
+        solve_dtype = np.promote_types(K_FF.dtype, rhs.dtype)
+        if lu is None or lu_dtype != solve_dtype:
+            try:
+                lu = splu(K_FF.astype(solve_dtype).tocsc())
+            except RuntimeError as exc:
+                raise ValueError(f"singular sparse matrix: {exc}") from exc
+            lu_dtype = solve_dtype
+        V[free] = lu.solve(np.asarray(rhs, dtype=solve_dtype))
+        out.append(V)
+    return out
+
+
 def _superlu_solve(A, rhs):
     """``spsolve(A, rhs)`` with SuperLU, raising ValueError for an exactly singular ``A``.
 
