@@ -44,8 +44,8 @@ test('V9: each name says whether it selects only this face or also others; an in
   {id:7,axis:'x',names:['domain.x0','stack.oxide.domain.x0'],alone:['stack.oxide.domain.x0'],minus:[],plus:['SiO2'],exterior:true},
   {id:9,axis:'z',names:['stack.oxide.top','stack.top.bottom'],alone:[],minus:['SiO2'],plus:['Si (top)'],exterior:false},
   {id:12,axis:'x',names:['via.x0'],alone:['via.x0'],minus:['SiO2'],plus:['via'],exterior:false}]};
- assert.deepEqual(M.nameScopes(view,view.faces[0]),[['stack.oxide.top','also face 9'],['stack.top.bottom','also face 9'],['via.z1','only this face']]);
- assert.deepEqual(M.nameScopes(view,view.faces[2]),[['domain.x0','also face 7'],['stack.sub.domain.x0','only this face']]);
+ assert.deepEqual(M.nameScopes(view,view.faces[0]),[['stack.oxide.top','also selects face 9'],['stack.top.bottom','also selects face 9'],['via.z1','only this face']]);
+ assert.deepEqual(M.nameScopes(view,view.faces[2]),[['domain.x0','also selects face 7'],['stack.sub.domain.x0','only this face']]);
  assert.equal(M.interiorHint(view.faces[0]),'Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.');
  assert.equal(M.interiorHint(view.faces[5]),'Interior face: hide via, the region on its +x side, with Regions in the view toolbar to see it.');
  assert.equal(M.interiorHint(view.faces[1]),null,'an exterior face needs no hint');

@@ -84,7 +84,8 @@ test('U7: a Regions control lists the shown regions to hide; Names says any name
  const view={regions:[{name:'Si',void:false},{name:'gap',void:true},{name:'SiO2',void:false},{name:'Cu',void:false}]};
  assert.deepEqual(M.regionToggles(view,new Set(['SiO2'])),[{name:'Si',shown:true},{name:'SiO2',shown:false},{name:'Cu',shown:true}]);
  assert.deepEqual(M.regionToggles(null,new Set()),[]);
- assert.equal(M.NAMES_ANY,'Any of these names selects this face.');
+ // Q3: the sentence that read "Any of these names selects this face." is gone (the Names panel lists own and shared names)
+ assert.equal(M.NAMES_ANY,undefined);
 });
 
 test('U8: µm in the read-only notes; the Domain row gives coordinate ranges',()=>{

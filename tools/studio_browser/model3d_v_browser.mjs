@@ -228,14 +228,17 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const answer = await serverCheck(page, CARD);
     const expect = id => { const f = answer.display.faces[id];
-      return f.names.map(n => { const o = answer.display.faces.filter(g => g.id !== id && g.names.includes(n)).map(g => `face ${g.id}`); return [n, o.length ? `also ${o.join(', ')}` : 'only this face']; }); };
+      // Q3: the names that select only this face first, then the shared ones with the faces they also select
+      const scopes = f.names.map(n => { const o = answer.display.faces.filter(g => g.id !== id && g.names.includes(n)).map(g => `face ${g.id}`); return [n, o.length ? `also selects ${o.join(', ')}` : 'only this face']; });
+      return [...scopes.filter(s => s[1] === 'only this face'), ...scopes.filter(s => s[1] !== 'only this face')]; };
     const shown = async id => { await page.click(`#m3-faces li[data-face="${id}"]`); await page.waitForTimeout(80);
-      return page.evaluate(() => ({scopes: [...document.querySelectorAll('#m3-names li')].map(li => [li.querySelector('code').textContent, li.querySelector('.m3-name-scope')?.textContent || '']),
+      return page.evaluate(() => ({scopes: [...[...document.querySelectorAll('#m3-names-own li code')].map(c => [c.textContent, 'only this face']),
+        ...[...document.querySelectorAll('#m3-names-shared li')].map(li => [li.querySelector('code').textContent, li.querySelector('.m3-name-scope')?.textContent || ''])],
         hint: document.getElementById('m3-names-interior')?.textContent ?? null})); };
     const z1 = answer.display.faces.find(f => f.alone.includes('via.z1')).id, top = answer.display.faces.find(f => f.alone.includes('stack.top.top')).id;
     const a = await shown(z1), b = await shown(top);
     const rows = [
-      JSON.stringify(a.scopes) === JSON.stringify(expect(z1)) && a.scopes.some(s => s[1] === 'only this face') && a.scopes.some(s => s[1].startsWith('also face')),
+      JSON.stringify(a.scopes) === JSON.stringify(expect(z1)) && a.scopes.some(s => s[1] === 'only this face') && a.scopes.some(s => s[1].startsWith('also selects face')),
       a.hint === 'Interior face: hide Si (top), the region above it, with Regions in the view toolbar to see it.',
       JSON.stringify(b.scopes) === JSON.stringify(expect(top)) && b.hint === null,
     ];
