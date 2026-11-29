@@ -254,6 +254,8 @@ def _validate_transient(doc, p, path, plan, materials):
         _refuse(f'study: {TRANSIENT} takes {{"type": "transient", "time": ...}} with the study times',
                 "study.type")
     times = study_times_03(doc)
+    if len(times) > MAXIMUM_TIMES:
+        _refuse(f"study.time: {len(times)} times; {TRANSIENT} takes at most {MAXIMUM_TIMES}", "study.time")
     t0 = p["initial_temperature"]
     for region, mname in plan.regions.items():
         spec = materials[mname]["electrical_conductivity"]
@@ -812,6 +814,10 @@ class Joule3DRunResult:
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
+    def _array_items(self):
+        """``(name, array)`` pairs of :meth:`arrays`, in order, for ``fields.npz``."""
+        yield from self.arrays().items()
+
     def save(self, outdir):
         """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
         ``model.json`` and ``log.txt``, written as ``thermal.steady3d`` writes them."""
@@ -826,13 +832,9 @@ class Joule3DRunResult:
             owned.write("model.json", lambda f: f.write(model))
             owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
             if self.doc.si["results"]["save_fields"]:
-                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
-                              metadata_json=results_common.metadata_json(summary))
-                for key, value in arrays.items():
-                    a = np.asarray(value)
-                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
-                        raise ValueError(f"Joule raw array {key} must be finite")
-                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+                extra = {"result_format": self.result_format, "field_layout": self.field_layout,
+                         "metadata_json": results_common.metadata_json(summary)}
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
         except Exception:
@@ -845,6 +847,11 @@ class Joule3DRunResult:
 
 # ----------------------------------------------------------------------------- joule.transient3d
 
+#: the most study times a document takes (as thermal.transient3d), and the most interval values (intervals x
+#: nodes) a run holds: about 1.1e9 B, the thermal kind's budget (2e7 x 56 B), at the 467 B per (interval, node)
+#: measured over run + summary + save (697-node bar, 64 intervals, 2026-11-29), rounded down
+MAXIMUM_TIMES = 200
+MAXIMUM_VALUES = 2_000_000
 RESULT_FORMAT_TRANSIENT = "joule.transient3d-result-v1"
 #: the heat history's words, as thermal.transient3d writes them (one heat history for Studio)
 OUTWARD_SIGN = ("outward_*_heat_rate and outward_heat_rate_by_boundary: positive leaves the body; "
@@ -880,11 +887,22 @@ TRANSIENT_FIELDS = {
 }
 
 
+def check_history_size(doc, mesh):
+    """Refuse, before solving, a run whose history (intervals x nodes) exceeds MAXIMUM_VALUES."""
+    s, n = len(doc.si["study"]["time"]) - 1, int(mesh.num_nodes)
+    if s * n > MAXIMUM_VALUES:
+        def e(v, spec):
+            return format(v, spec).replace("e+0", "e").replace("e+", "e")
+        _refuse(f"study.time: {s} intervals × {n:,} nodes = {e(s * n, '.3g')} interval values; the limit is "
+                f"{e(MAXIMUM_VALUES, '.0e')}", "study.time", "E-MESH-ESTIMATE")
+
+
 def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
     name, _p = doc.sole_physics()
     if built is not None:
         doc.diagnostics.extend(built.diagnostics)
+    check_history_size(doc, mesh)
     t0 = time.perf_counter()
     solve_mesh, kwargs, by_key, terminals, faces_of, on = transient_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
@@ -934,6 +952,43 @@ def _node_regions(mesh):
     return regions
 
 
+class _Rows:
+    """An array of ``shape`` (float64) given as its rows: ``fields.npz`` writes them in order, so the whole
+    array never exists in memory."""
+
+    def __init__(self, shape, rows):
+        self.shape, self.rows = tuple(shape), rows
+
+
+def _write_npz(f, items, extra):
+    """``np.savez_compressed(f, **arrays, **extra)`` one array at a time: each ``(name, array)`` of ``items``
+    is checked finite and written as ``name.npy`` into the deflated archive; a :class:`_Rows` value is
+    written row by row. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
+    import itertools
+    import zipfile
+    fmt = np.lib.format
+    with zipfile.ZipFile(f, mode="w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+        for key, value in itertools.chain(items, extra.items()):
+            with archive.open(key + ".npy", mode="w", force_zip64=True) as entry:
+                if isinstance(value, _Rows):
+                    fmt.write_array_header_1_0(entry, {"descr": fmt.dtype_to_descr(np.dtype(float)),
+                                                       "fortran_order": False, "shape": value.shape})
+                    for row in value.rows:
+                        row = np.ascontiguousarray(row, dtype=float)
+                        if not np.isfinite(row).all():
+                            raise ValueError(f"Joule raw array {key} must be finite")
+                        entry.write(row.tobytes())
+                    continue
+                a = np.asanyarray(value)
+                if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                    raise ValueError(f"Joule raw array {key} must be finite")
+                fmt.write_array(entry, a, allow_pickle=False)
+
+
+#: the arrays stacked from the per-interval electric results
+ELECTRIC_HISTORY = ("electric_potential", "current_density", "electrical_conductivity", "joule_power_density")
+
+
 class TransientJoule3DRunResult:
     """The result of a ``joule.transient3d`` run: the mesh, galerkin's ``TransientJouleHeat3DResult``
     (``solution.heat`` the thermal history, ``solution.electric`` one electric solve per interval),
@@ -979,6 +1034,29 @@ class TransientJoule3DRunResult:
                 for k in self._potentials()}
 
     def arrays(self) -> dict:
+        """The fields.npz arrays; the electric history is stacked from the per-interval results on each call."""
+        return self._arrays(shapes_only=False)
+
+    def _array_items(self):
+        """``(name, array)`` pairs of :meth:`arrays`; the electric histories as :class:`_Rows`, so that
+        ``save`` never stacks them."""
+        for k, a in self._arrays(shapes_only=True).items():
+            if k in ELECTRIC_HISTORY:
+                electric = self.solution.electric
+                yield k, _Rows((len(electric),) + np.shape(getattr(electric[0], k)),
+                               (getattr(e, k) for e in electric))
+            else:
+                yield k, a
+
+    def _array_shapes(self) -> dict:
+        """``{name: shape}`` of :meth:`arrays` without stacking the electric history."""
+        electric = len(self.solution.electric)
+        out = {}
+        for k, a in self._arrays(shapes_only=True).items():
+            out[k] = [electric] + list(a.shape[1:]) if k in ELECTRIC_HISTORY else list(a.shape)
+        return out
+
+    def _arrays(self, *, shapes_only) -> dict:
         h, electric = self.solution.heat, self.solution.electric
         efixed = {}
         for key, value in self._potentials().items():
@@ -988,6 +1066,8 @@ class TransientJoule3DRunResult:
         fixed = self.inputs["prescribed_temperature"] or {}
 
         def stack(attr):
+            if shapes_only:      # the summary needs the shape only: no copy of the history
+                return np.empty((0,) + np.shape(getattr(electric[0], attr)), dtype=float)
             return np.stack([np.asarray(getattr(e, attr), dtype=float) for e in electric])
 
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
@@ -1079,10 +1159,9 @@ class TransientJoule3DRunResult:
         vo, ta = results_common.value_object, results_common.tagged_array
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
-        arrays = self.arrays()
-        fields = {k: {"quantity": TRANSIENT_FIELDS[k][0], "location": TRANSIENT_FIELDS[k][1], "shape": list(a.shape),
+        fields = {k: {"quantity": TRANSIENT_FIELDS[k][0], "location": TRANSIENT_FIELDS[k][1], "shape": shape,
                       "time_axis": TRANSIENT_FIELDS[k][2], "components": TRANSIENT_FIELDS[k][3]}
-                  for k, a in arrays.items()}
+                  for k, shape in self._array_shapes().items()}
         materials = doc.si["materials"]
         table = t3._region_materials(doc, self.mesh)
         vol = self.mesh.volumes()
@@ -1140,7 +1219,7 @@ class TransientJoule3DRunResult:
         default = f"physics.{name}.prescribed_temperature."
         result["insulated"] = sorted({d.path[len(default):] for d in doc.diagnostics
                                       if d.code == "I-DEFAULT-BOUNDARY" and str(d.path).startswith(default)})
-        result["prescribed_nodes"] = len(arrays["prescribed_node_ids"])
+        result["prescribed_nodes"] = len(self.inputs["prescribed_temperature"] or {})
         result["minimum_temperature"] = ta(T.min(axis=1).tolist(), "minimum_temperature")
         result["maximum_temperature"] = ta(T.max(axis=1).tolist(), "maximum_temperature")
         result["minimum_temperature_location"] = [location(n) for n in np.argmin(T, axis=1)]

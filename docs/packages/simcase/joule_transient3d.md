@@ -76,6 +76,17 @@ fixed-potential name and a different heat flux or convection name on overlapping
 fields are solved on one mesh, where each face carries one name). A model's checks are those of `joule.temperature2d` (`E-OUTSIDE-VALID` for
 a reference temperature outside its range).
 
+Also refused before any solve: more than 200 study times (`E-CONTRACT` at `study.time`), and a
+run whose history would hold more than 2e6 interval values, intervals × nodes (`E-MESH-ESTIMATE`
+at `study.time`, after meshing). The bound keeps the history near 1.1e9 B, the memory
+`thermal.transient3d` allows: 467 B per (interval, node) were measured over `run`, `summary` and
+`save` (697-node bar, 64 intervals). A temperature-dependent conductivity that does not converge
+within `iteration.iteration_limit` is refused at `physics.<name>.iteration.relaxation_factor`
+(`E-LOOP-DIVERGED`): `The temperature-dependent conductivity did not converge on interval 0
+(midpoint 0.125 s) within iteration_limit 100 (…); lower iteration.relaxation_factor (now 1), for
+example to 0.5, or shorten the time step.` With constant conductivities each interval takes one
+pass.
+
 ## Results
 
 `summary.json` has `result_format` `joule.transient3d-result-v1` and `field_layout`

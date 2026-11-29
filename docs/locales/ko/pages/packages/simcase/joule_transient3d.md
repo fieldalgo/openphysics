@@ -69,6 +69,15 @@ study 시간이 아닌 창 끝, `initial_temperature`와 다른 고정 온도(�
 겹치는 면에 서로 다른 고정 전위 이름과 열유속·대류 이름(두 필드를 한 메시에서 풀며, 면마다 이름이 하나임). 모델의
 검사는 `joule.temperature2d`와 같습니다(범위 밖 기준 온도는 `E-OUTSIDE-VALID`).
 
+풀기 전에 다음도 거부합니다: study 시간 200개 초과(`study.time`에서 `E-CONTRACT`), 그리고 이력이 구간 × 노드로
+2e6개를 넘는 실행(메시 뒤 `study.time`에서 `E-MESH-ESTIMATE`). 이 한계는 이력을 `thermal.transient3d`가 허용하는
+메모리인 약 1.1e9 B 근처로 둡니다. `run`, `summary`, `save`에 걸쳐 (구간, 노드)마다 467 B를 측정했습니다(노드 697개
+막대, 구간 64개). 온도 의존 전도도가 `iteration.iteration_limit` 안에 수렴하지 않으면
+`physics.<name>.iteration.relaxation_factor`에서 거부합니다(`E-LOOP-DIVERGED`): `The temperature-dependent
+conductivity did not converge on interval 0 (midpoint 0.125 s) within iteration_limit 100 (…); lower
+iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time step.` 전도도가 상수이면 구간마다 한
+번만 풉니다.
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.transient3d-result-v1`, `field_layout`은

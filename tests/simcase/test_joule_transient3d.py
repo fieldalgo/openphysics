@@ -266,3 +266,40 @@ def test_an_exhausted_iteration_limit_is_refused_with_advice():
 def test_the_same_document_converges_at_a_smaller_relaxation_factor():
     result = run(Document.from_dict(hard_driven_bar(0.5)), verbose=False)
     assert result.solution.iteration_count.tolist() == [15]
+
+
+def test_fields_npz_holds_exactly_the_arrays(tmp_path):
+    """save writes the electric history interval by interval; np.load gives arrays() bit for bit."""
+    result = run(Document.from_dict(bar(4)), verbose=False)
+    out = result.save(tmp_path / "out")
+    with np.load(out / "fields.npz") as saved:
+        arrays = result.arrays()
+        assert set(saved.files) == set(arrays) | {"result_format", "field_layout", "metadata_json"}
+        for key, value in arrays.items():
+            assert saved[key].dtype == value.dtype and saved[key].shape == value.shape, key
+            np.testing.assert_array_equal(saved[key], value)
+        assert str(saved["result_format"]) == "joule.transient3d-result-v1"
+
+
+# ----------------------------------------------------------------------------- the history bound
+
+def test_more_than_200_study_times_are_refused():
+    err = _refused(bar(200))
+    assert (err.code, err.path) == ("E-CONTRACT", "study.time")
+    assert [d for d in err.diagnostics if d.severity == "error"][0].message == \
+        "study.time: 201 times; joule.transient3d takes at most 200"
+
+
+def test_a_history_above_the_bound_is_refused_before_any_solve(monkeypatch):
+    """199 intervals x 11,849 nodes (h = 5 mm) = 2.36e6 interval values against the bound of 2e6."""
+    import galerkin.transient_joule_heat3d
+
+    def never(*args, **kwargs):
+        raise AssertionError("the transient solve must not start")
+
+    monkeypatch.setattr(galerkin.transient_joule_heat3d, "solve_transient_joule_heat_3d", never)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(bar(199, h=0.005)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "study.time")
+    assert _named(err.value) == ("study.time: 199 intervals × 11,849 nodes = 2.36e6 interval values; "
+                                 "the limit is 2e6")
