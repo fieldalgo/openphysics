@@ -123,3 +123,5 @@ set the layer's thermal expansion to zero. It isolates the mechanical effect
 of representing the layer explicitly. A footprint refinement changed the
 resolved-layer tip by 0.82%, larger than the 0.14% difference between models
 on the compared mesh.
+
+The [quadratic solid example](quadratic_elasticity3d.md) compares local moments obtained with ten-node tetrahedra under the same heating and cooling cycle.

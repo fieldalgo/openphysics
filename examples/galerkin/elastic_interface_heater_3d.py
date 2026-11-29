@@ -5,6 +5,7 @@ import argparse
 
 import numpy as np
 
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.transient_thermoelasticity3d import solve_thermoelasticity_history_3d
 
 if __package__:
@@ -25,11 +26,14 @@ TANGENTIAL_STIFFNESS = SHEAR_MODULUS / LAYER_THICKNESS  # Pa/m
 
 
 def solve_heater_interfaces(time, *, nx=8, ny=6, nz=4, sample_indices=None,
-                            normal_stiffness=NORMAL_STIFFNESS, tangential_stiffness=TANGENTIAL_STIFFNESS):
+                            normal_stiffness=NORMAL_STIFFNESS, tangential_stiffness=TANGENTIAL_STIFFNESS,
+                            quadratic=False):
     """Return mesh, nodal temperatures, interval powers, finite and perfectly bonded mechanical histories."""
     if nx % 2:
         raise ValueError("use an even nx to align the measured patch with the middle of the heater")
     mesh, temperature, power = heater.heater_temperature_history(time, nx=nx, ny=ny, nz=nz)
+    if quadratic:
+        mesh = QuadraticMesh3D.from_mesh(mesh)
     fixed = {(node, axis): 0. for node in mesh.boundary["substrate_x0"] for axis in range(3)}
     common = dict(time=time, temperature=temperature, sample_indices=sample_indices,
                   stress_free_temperature=heater.SINK_TEMPERATURE, youngs_modulus=heater.YOUNGS_MODULUS,
@@ -61,17 +65,24 @@ def mean_patch_jump(mesh, history):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--refined", action="store_true", help="use 40×24×12 cells per layer and 1/64 s steps")
-    refined = parser.parse_args().refined
-    rate = 64 if refined else 16
-    grid = (40, 24, 12) if refined else (8, 6, 4)
+    parser.add_argument("--refined", action="store_true", help="use the finer mesh for the selected displacement order")
+    parser.add_argument("--quadratic", action="store_true", help="use ten-node tetrahedra for structural response")
+    args = parser.parse_args()
+    refined, quadratic = args.refined, args.quadratic
+    rate = 64 if refined or quadratic else 16
+    if quadratic:
+        grid = (12, 8, 4) if refined else (6, 4, 3)
+    else:
+        grid = (40, 24, 12) if refined else (8, 6, 4)
     time = np.arange(2 * rate + 1) / rate
     indices = [int(t * rate) for t in (0., .25, .5, .75, 1., 1.125, 1.25, 1.5, 2.)]
     mesh, _, power, finite, perfect = solve_heater_interfaces(time, nx=grid[0], ny=grid[1], nz=grid[2],
-                                                              sample_indices=indices)
+                                                              sample_indices=indices, quadratic=quadratic)
     energy = np.diff(time) @ power
     print(f"1 V for 1 s then 0 V, {energy:.6g} J supplied. Cells per layer {grid}, dt = 1/{rate} s.")
-    if not refined:
+    if quadratic:
+        print(f"Quadratic structural mesh: {mesh.num_nodes} displacement nodes; temperatures come from the original vertices.")
+    elif not refined:
         print("This coarse mesh overestimates slip and can reverse the bending moment sign. "
               "Use --refined to examine the load and cooldown signs.")
     print(f"Hypothetical 25 µm layer, E = 100 MPa, nu = 0.25. Kn = {NORMAL_STIFFNESS:.3g} Pa/m, "

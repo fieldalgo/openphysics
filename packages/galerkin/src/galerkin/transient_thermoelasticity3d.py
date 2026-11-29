@@ -7,10 +7,9 @@ from types import MappingProxyType
 import numpy as np
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from . import _elasticity3d
+from . import _solid_elasticity3d
 from .core.checks import real_array, sample_indices as _sample_indices
 from .elasticity3d import Elasticity3DResult
-from .mesh3d import Mesh3D
 
 __all__ = ["ThermoelasticityHistory3DResult", "solve_thermoelasticity_history_3d"]
 
@@ -37,6 +36,7 @@ def solve_thermoelasticity_history_3d(
 
     The time array (S,) holds finite, strictly increasing seconds. Temperature
     (S, N) holds finite nonnegative kelvin values in the given mesh's node order.
+    A quadratic solid accepts either its original vertices or all quadratic nodes.
     By default all rows are solved, including the first. Explicit sample indices
     select exact stored rows in increasing order. Material and load arguments
     have the same meaning and SI units as in solve_thermoelasticity_3d.
@@ -51,18 +51,12 @@ def solve_thermoelasticity_history_3d(
     ):
         refuse_text(name, value)
     refuse_tagged_text("traction", traction)
-    if not isinstance(mesh, Mesh3D):
-        raise TypeError("solve_thermoelasticity_history_3d takes a galerkin.Mesh3D")
     times = real_array(time, "time")
     if times.ndim != 1 or not times.size or np.any(times[1:] <= times[:-1]):
         raise ValueError("time must be a nonempty one-dimensional strictly increasing array")
-    nodal = real_array(temperature, "temperature")
-    if nodal.shape != (times.size, mesh.num_nodes):
-        raise ValueError(f"temperature must have shape ({times.size}, {mesh.num_nodes}) in mesh node order")
-    if np.any(nodal < 0):
-        raise ValueError("temperature must be nonnegative in K")
+    nodal = _solid_elasticity3d.temperature_field(mesh, temperature, times.size)
     indices = _sample_indices(sample_indices, times.size)
-    snapshots = _elasticity3d.thermoelastic_snapshots(
+    snapshots = _solid_elasticity3d.thermoelastic_snapshots(
         mesh, (nodal[index] for index in indices), stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient, youngs_modulus=youngs_modulus,
         poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,

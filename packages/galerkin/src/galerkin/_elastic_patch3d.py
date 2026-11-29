@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Integrate the solved P1 traction over triangles of a finite elastic interface."""
+"""Integrate the solved traction over triangles of a finite elastic interface."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -16,7 +16,7 @@ def _facet_entries(tagged, aligned, offset):
     rows = np.empty_like(tagged_order)
     rows[tagged_order] = aligned_order
     vertices = (tagged[:, :, None] == aligned[rows, None, :]).argmax(axis=2)
-    return 3 * (offset + rows[:, None]) + vertices
+    return tagged.shape[1] * (offset + rows[:, None]) + vertices
 
 
 @dataclass(frozen=True, eq=False)
@@ -35,8 +35,8 @@ class _ElasticSide:
         forces = self.loads[self.entries[rows]].reshape(-1, 3)
         if self.sign < 0:
             np.negative(forces, out=forces)
-        # Each load is the integral of N_i times the affine facet traction.
-        # P1 interpolation of position makes its nodal lever arm exact for moment.
+        # Each load integrates N_i times the facet traction. Both linear and
+        # quadratic bases reproduce position, so nodal lever arms are exact.
         return force_moment(points, forces, side.areas[rows], side.normal, position)
 
 

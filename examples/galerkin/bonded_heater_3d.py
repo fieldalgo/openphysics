@@ -73,9 +73,12 @@ def _refined_pulse(time, sample_indices):
 
 
 def _nodal_areas(mesh, triangles):
-    points = mesh.nodes[triangles]
+    points = mesh.nodes[triangles[:, :3]]
     area = 0.5 * np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1)
-    return np.bincount(triangles.ravel(), weights=np.repeat(area / 3, 3), minlength=mesh.num_nodes)
+    # Each quadratic corner function integrates to zero on a straight triangle.
+    # Its three edge functions each integrate to one third of the area.
+    contributing = triangles[:, 3:] if triangles.shape[1] == 6 else triangles
+    return np.bincount(contributing.ravel(), weights=np.repeat(area / 3, 3), minlength=mesh.num_nodes)
 
 
 def measure_heater_patch(mesh, history):
