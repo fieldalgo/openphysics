@@ -117,6 +117,24 @@ Supports that leave one free are refused with `E-CONTRACT` at `physics.<name>.su
 The name is the component's. One fixed face, or rollers on three faces normal to x, y and z,
 hold a box.
 
+**Checking supports without a solve.** Both functions take the document and a mesh as
+`solve_thermoelastic3d` does: `build_thermal3d_mesh`'s result, or its `mesh3d_from_arrays`
+read-back. Neither solves anything.
+
+- `simcase.thermoelastic3d_supports(document, mesh)` returns the components each support holds,
+  by support key in document order. A fixed support holds `("x", "y", "z")`; a roller holds its
+  face normal, such as `("x",)`. It refuses a support that selects no face, and a roller that is
+  not one plane face normal to x, y or z, with `run`'s code, path and words.
+- `simcase.check_thermoelastic3d_supports(document, mesh)` refuses everything the first does,
+  plus the rigid-motion rule above, exactly as `run` refuses them before the solve. It returns
+  `None` when the supports hold.
+
+```python
+built = simcase.build_thermal3d_mesh(doc)
+simcase.thermoelastic3d_supports(doc, built)       # {'z0': ('x', 'y', 'z'), 'x0': ('x',), 'y0': ('y',)}
+simcase.check_thermoelastic3d_supports(doc, built) # None, or DocumentError as run raises it
+```
+
 ## Run
 
 The runner meshes once. It resolves the supports and checks the rigid-motion rule, then solves
