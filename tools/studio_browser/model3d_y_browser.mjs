@@ -30,7 +30,7 @@
 //  Y4  card 1, face 5 at 330 K (P05), Run, Section z = 505: the surface bar's and the cut bar's ramps are both
 //      temperatureColor at 0, .25, .5, .75 and 1 of their own ranges (one map); the line under the cut
 //      legend equals cutSpanText of the server's /cut answer ("Cut z = 505 µm spans … K; the colours stretch
-//      that range, so mesh-scale steps show."): 2/2. V8 (the cut's ends and saturation) is run as is.
+//      that range, so mesh-scale steps show."; since Q7 "Colours use this cut's range, … K (… K)."): 2/2. V8 (the cut's ends and saturation) is run as is.
 //  Y6  card 1: (a) after picking face 5 in the Faces list, with the page at the top, the Use for row sits
 //      under the face's name, above the Faces list, and ends within the first screen at 1440 × 900: 1/1;
 //      (b) on Heat transfer (3D), "Use picked face" is disabled with "Pick a face in the view first." before

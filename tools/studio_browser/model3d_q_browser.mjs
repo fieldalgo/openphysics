@@ -198,6 +198,23 @@ try {
     record('Q6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, one, two});
     await ctx.close();
   }
+  // Q7: card 1, Run 1, Section z = 505: #m3-cut-span equals cutSpanText of the server's /cut answer ("Colours use
+  // this cut's range, <min>–<max> K (<span> K).", with neither "stretch" nor "mesh-scale"), and #m3-cut-help's
+  // summary is "Why steps show" with CUT_STEPS_HELP inside: 2/2.
+  if (want('Q7')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d'); const id = await run(page, 1);
+    await page.selectOption('#m3-section-axis', 'z'); await page.fill('#m3-section-at', '505'); await page.click('#m3-section-go');
+    await page.waitForSelector('#m3-cut-span', {timeout: 60000}); await page.waitForTimeout(300);
+    const cut = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/cut`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({axis: 'z', at: 505})})).json(), await id);
+    const shown = await page.evaluate(() => ({span: document.getElementById('m3-cut-span')?.textContent ?? null,
+      summary: document.querySelector('#m3-cut-help > summary')?.textContent ?? null, help: document.querySelector('#m3-cut-help > p')?.textContent ?? null}));
+    const want = M.cutSpanText(cut, 'z', 505, 'um');
+    const rows = [shown.span === want && !/stretch|mesh-scale/.test(shown.span), shown.summary === 'Why steps show' && shown.help === M.CUT_STEPS_HELP];
+    record('Q7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shown, want});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
