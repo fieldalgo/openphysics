@@ -227,7 +227,7 @@ class Heat3DRuns:
     def _solve_step(self, run: Run) -> None:
         kept = run.kept
         doc = copy.deepcopy(run.doc)
-        mesh = None
+        mesh = None                                     # a ValueError of mesh3d_from_arrays comes before it
         try:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
             result = solve_thermal3d(Document.from_dict(doc), mesh, verbose=False)
