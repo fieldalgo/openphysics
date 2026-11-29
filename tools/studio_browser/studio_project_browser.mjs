@@ -26,7 +26,7 @@ import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {basename, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, libraryRestore} from './library_restore_checks.mjs';
@@ -95,6 +95,9 @@ const CLICK = function (selector) { return this.on('function(s){const e=this.que
 class Page {
   constructor(url) {
     this.id = 0; this.pending = new Map(); this.ws = new WebSocket(url); this.events = [];
+    // the browser's own download events (Browser.setDownloadBehavior eventsEnabled); newDownload
+    // takes them in order from downloadsRead
+    this.downloads = []; this.downloadsRead = 0;
     this.ready = new Promise((r, j) => { this.ws.addEventListener('open', r, {once: true}); this.ws.addEventListener('error', j, {once: true}); });
     this.ws.addEventListener('message', event => {
       const message = JSON.parse(event.data);
@@ -105,6 +108,7 @@ class Page {
       } else if (message.method === 'Runtime.exceptionThrown') report.exceptions.push(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text);
       else if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') report.consoleErrors.push(message.params.args.map(a => a.value ?? a.description).join(' '));
       else if (message.method === 'Network.requestWillBeSent' || message.method === 'Page.fileChooserOpened') this.events.push(message);
+      else if (message.method === 'Browser.downloadWillBegin' || message.method === 'Browser.downloadProgress') this.downloads.push(message);
       else if (message.method && this.onEvent) this.onEvent(message);
     });
   }
@@ -222,7 +226,7 @@ try {
         '--remote-debugging-port=' + port, '--user-data-dir=' + join(dir, 'attempt-' + attempt), '--window-size=1440,900', 'about:blank']});
     const page = new Page(target.webSocketDebuggerUrl); await page.ready;
     for (const domain of ['Runtime', 'Page', 'DOM', 'Accessibility', 'Network']) await page.call(domain + '.enable');
-    await page.call('Page.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads});
+    await page.call('Browser.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads, eventsEnabled: true});
     await page.call('Page.addScriptToEvaluateOnNewDocument', {source: 'delete window.showSaveFilePicker;delete Window.prototype.showSaveFilePicker;'});
     await page.call('Page.setInterceptFileChooserDialog', {enabled: true});
     page.process = owned.at(-1);
@@ -230,16 +234,36 @@ try {
   };
   const stopBrowser = async page => { try { await page.call('Browser.close'); } catch {} await Promise.race([page.process.done, sleep(10000)]); };
   const listDownloads = async () => Object.fromEntries(await Promise.all((await readdir(downloads)).filter(n => n.endsWith('.json')).map(async n => [n, (await stat(join(downloads, n))).mtimeMs])));
-  const newDownload = async before => { for (let i = 0; i < 300; i++) { const now = await listDownloads(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await sleep(500); return f; } await sleep(100); }
+  // The next download the page starts, by the browser's own events: Browser.downloadWillBegin for it,
+  // then Browser.downloadProgress until it is completed (or canceled), within the same 30 s as before.
+  // The file must then be in downloads/ and new or rewritten since `before`, as before.
+  const newDownload = async before => {
+    const end = Date.now() + 30000, events = () => page.downloads.slice(page.downloadsRead);
+    let begun = null, last = null;
+    while (Date.now() < end) {
+      begun ??= events().find(e => e.method === 'Browser.downloadWillBegin') ?? null;
+      if (begun) last = events().filter(e => e.method === 'Browser.downloadProgress' && e.params.guid === begun.params.guid).at(-1) ?? last;
+      if (last && last.params.state !== 'inProgress') break;
+      await sleep(100);
+    }
+    if (last?.params.state === 'completed') {
+      page.downloadsRead = page.downloads.indexOf(last) + 1;
+      const file = last.params.filePath, name = basename(file), now = await listDownloads();
+      assert.equal(relative(downloads, file), name, 'the download is saved in downloads/: ' + file);
+      assert.ok(name in now && before[name] !== now[name], 'the download is a new or rewritten file: ' + name);
+      return name;
+    }
     // the step fails as before (the same 30 s, no retry); first it keeps the page's state for the artifact
-    // (main run 46194215735, Windows: "no new download" at R16 S5 with nothing else recorded)
+    // (main run 46194215735, Windows: "no new download" at R16 S5 with nothing else recorded) and
+    // the browser's download events since the last download taken
     try {
       report.missingDownload = {after: report.stages.at(-1)?.name ?? null, downloads: Object.keys(await listDownloads()),
+        events: events().map(e => ({method: e.method, ...e.params})),
         ...await page.eval("({status:document.getElementById('file-status')?.textContent??null,dialogs:[...document.querySelectorAll('dialog[open]')].map(d=>d.textContent.slice(0,600)),active:document.activeElement?.id||document.activeElement?.tagName||null})")};
       console.log('[project browser] missing download', JSON.stringify(report.missingDownload));
       await page.screenshot('missing-download'); await save();
     } catch (e) { report.missingDownload = {...report.missingDownload, recordError: String(e)}; }
-    throw new Error('no new download'); };
+    throw new Error(!begun ? 'no new download (the browser began none)' : `no new download (${begun.params.suggestedFilename}: ${last?.params.state ?? 'no progress'})`); };
   const withoutTime = text => String(text).replace(/"savedAt":"[^"]*"/, '"savedAt":""');
 
   let server = await startServer('server-1');
