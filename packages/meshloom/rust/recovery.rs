@@ -115,6 +115,35 @@ fn pick_t(lo: f64, hi: f64, exact: impl Fn(f64) -> bool) -> f64 {
 }
 
 /// Recovers every segment of `segments` (indices into `points`) as a union of edges.
+/// A set of small integers below a bound: flags, and the members in insertion order.
+struct Flags {
+    on: Vec<bool>,
+    members: Vec<usize>,
+}
+
+impl Flags {
+    fn new(n: usize) -> Flags {
+        Flags { on: vec![false; n], members: Vec::new() }
+    }
+
+    fn insert(&mut self, k: usize) {
+        if !self.on[k] {
+            self.on[k] = true;
+            self.members.push(k);
+        }
+    }
+
+    /// The members in increasing order; the set is then empty.
+    fn take_sorted(&mut self) -> Vec<usize> {
+        let mut m = std::mem::take(&mut self.members);
+        for &k in &m {
+            self.on[k] = false;
+        }
+        m.sort_unstable();
+        m
+    }
+}
+
 pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<Recovered, Error> {
     delaunay::check_input(points)?;
     let n = points.len();
@@ -171,7 +200,10 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
     // cavity, so both become its neighbours); the other pieces are still edges
     let profiling = std::env::var_os("MESHLOOM_PROFILE").is_some();
     let round_clock = std::time::Instant::now();
-    let mut look: std::collections::BTreeSet<usize> = (0..segments.len()).collect();
+    let mut look: Vec<usize> = (0..segments.len()).collect();
+    // the next round's segments, as flags (an insertion adds tens) and in order at the
+    // round's end
+    let mut next = Flags::new(segments.len());
     // each piece's segment by its ends, for the pieces an insertion may have removed
     let mut seg_of_s: Vec<u32> = Vec::new();
     let mut piece_seg: HashMap<(u32, u32), u32> = HashMap::default();
@@ -194,7 +226,9 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
                 }
             }
         }
-        let mut next: std::collections::BTreeSet<usize> = missing.iter().map(|&(k, _)| k).collect();
+        for &(k, _) in &missing {
+            next.insert(k);
+        }
         stats.rounds += 1;
         if profiling {
             let c = mesh.g.n;
@@ -361,12 +395,15 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             // a removed edge has both ends among the new point's neighbours: the
             // segments at each neighbour, except that at a vertex with many segments (a
             // fan's centre) only its pieces to other neighbours
-            let nb = mesh.neighbours(id);
+            // (in no order: only sets of segments are built from them)
+            let nb = mesh.star_union(&[id]);
             for &w in &nb {
                 if (w as usize) >= n {
                     next.insert(seg_of_s[w as usize - n] as usize);
                 } else if incident[w as usize].len() <= HUB {
-                    next.extend(incident[w as usize].iter().map(|&j| j as usize));
+                    for &j in &incident[w as usize] {
+                        next.insert(j as usize);
+                    }
                 } else {
                     for &x in &nb {
                         if let Some(&j) = piece_seg.get(&(w.min(x), w.max(x))) {
@@ -398,7 +435,7 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             pieces[k][i] = Piece { t1: t, v: id, toward: lo, ..p };
             pieces[k].insert(i + 1, Piece { t0: t, u: id, toward: hi, ..p });
         }
-        look = next;
+        look = next.take_sorted();
     }
 
     let chains: Vec<Vec<u32>> = pieces.iter()
