@@ -56,6 +56,9 @@ Boolean 제어값, 유한하지 않은 좌표, 해상도가 부족한 계는 결
 | `reciprocity_error`, `residual_error`, `current_error` | 원행렬/정전용량의 상대 상호성, 해 잔차, 절대 전류 보존 오차. 각각 `1e-10` 이하. |
 | `matrix_refinement_error`, `ground_refinement_error` | 구적·보간·영상합 및 접지 Fourier·구적 세분 상대 변화. 각각 `1e-10` 이하. |
 
+`solve_grounded_rectangle_edges`는 같은 레코드를 `whole`로 돌려주고, 같은 풀이에서 도체의
+직선 변마다 전류 Gram과 부호 있는 전류를 더한다. [변 전류](panel_electrostatics.md#변-전류)를 본다.
+
 미지수는 상수 패널의 **총 전하**이다. 에너지 행렬은 source와 target 양쪽 패널에
 걸쳐 Green 함수를 평균하여 상호성을 보존한다. 특이한 접지 반공간 항은 double-log
 해석 적분을 사용한다. 동일 패널 평균은 `log(length)-3/2`이며 길이 차이가 큰
