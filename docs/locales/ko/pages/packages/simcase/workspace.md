@@ -249,7 +249,9 @@ unknown kind*). **버전 3**(여러 3D 구성 요소, 2026-11-29 승인)은 버�
 실행(10개까지)을 담은 자체 3D 세션 파일로, **Export › Model with runs**가 그 구성 요소에 쓰는 것과 바이트까지 같습니다.
 Studio는 프로젝트를 담는 가장 낮은 버전으로 씁니다: 3D 구성 요소가 없으면 버전 1, 하나면 버전 2, 둘에서 넷이면
 버전 3이므로 버전 1과 2 파일은 전처럼 바이트까지 같습니다. 다섯 번째는 쓰기 전에 거부합니다(*A project holds at most
-4 3D components; remove one first.*). `model3d` 항목이 하나인 버전 3 파일은 3D 모델 하나로 읽고 엽니다. 트리가 여러
+4 3D components; remove one first.*). 버전 3은 형식을 더한 것으로, 3D 구성 요소가 둘에서 넷일 때만 씁니다: 그 전의
+Studio는 그런 파일을 이름을 들어 거부하고(*This project file is version 3, newer than this Studio reads (version 2).
+Open it in a newer Studio.*), 둘은 서로의 버전 1과 2 파일을 읽습니다. `model3d` 항목이 하나인 버전 3 파일은 3D 모델 하나로 읽고 엽니다. 트리가 여러
 구성 요소를 보여 주기 전까지 Studio는 둘에서 넷을 담은 프로젝트를 탭이 바뀌기 전에 열기를 거부합니다: *Project not
 opened: This project holds 2 3D components; this Studio shows one 3D component per tab. The current project is
 unchanged.* 모델의 종류는 그 세션과 맞아야 합니다: *Via in a layer stack (3D heat) is a model3d model, but its
