@@ -129,6 +129,12 @@ def boundary_system(samples, labels, offsets):
     return robin, outward, ambient
 
 
+# Step sizes within this relative distance of an already factored one reuse its factorization,
+# followed by one refinement solve with the exact interval matrix.
+_STEP_GROUPING = 1e-12
+_FACTORIZATIONS = 4
+
+
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
                            inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None):
@@ -202,7 +208,27 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
-    @lru_cache(maxsize=8)
+    keys = []
+
+    def step_key(dt):
+        """The factored interval to reuse for dt: an earlier one within _STEP_GROUPING, else dt.
+
+        Float time grids such as linspace(0, 7, 201) give step sizes that differ in the last
+        bits (seven values within 2.5e-14 there); each used to get its own factorization. An
+        exact match maps to itself, so equal steps keep their bits. Thermal contact builds its
+        interval system from dt itself, so it keeps exact keys.
+        """
+        if contact is None:
+            for key in keys:
+                if abs(dt - key) <= _STEP_GROUPING * key:
+                    return key
+        keys.append(dt)
+        del keys[:-_FACTORIZATIONS]
+        return dt
+
+    # A few factorizations: a pulse train uses two to four step sizes (rise, hold, fall,
+    # rest), and a geometric grid never reuses one, so holding more keeps dead ones in memory.
+    @lru_cache(maxsize=_FACTORIZATIONS)
     def factor(dt):
         matrix = (mass_free / dt + stiffness_free).tocsc()
         weak = None
@@ -243,8 +269,13 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
                 lu, weak = factor(float(dt))
                 delta[free], next_jump, contact_rate = contact.advance(lu, weak, rhs, i)
             elif free.size:
-                lu, _ = factor(float(dt))
+                key = step_key(float(dt))
+                lu, _ = factor(key)
                 delta[free] = lu.solve(rhs[free])
+                if key != float(dt):
+                    # One refinement solve against this interval's own matrix M/dt + K.
+                    exact = (mass_free @ delta[free]) / dt + stiffness_free @ delta[free]
+                    delta[free] += lu.solve(rhs[free] - exact)
             return load, delta, rhs, next_jump, contact_rate
 
         if coupled_step is None:
