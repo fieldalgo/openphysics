@@ -212,6 +212,24 @@ or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 �
   작은 조각이 있는 집합(흔히 다른 프로파일의 변에서 pm 미만 떨어진 꼭짓점)은 넘기기 전에 이름을 밝혀
   거부합니다.
 
+## 다른 피처와 함께 쓴 발자국 층(슬라이스 5b)
+
+다른 피처와 함께 놓인 `layers` 피처의 발자국 층은 그 층의 정확한 z 범위에 걸친 수직 프리즘의 "나중 피처가
+이김" 묶음이며, 목록 순서에서 `layers` 피처의 자리에 놓입니다. 첫 프리즘은 도메인 x–y 범위를 덮고 발자국의
+배경을 받습니다. 이어서 발자국 피처마다 발자국 자신의 순서대로 프리즘 하나가 옵니다. 각 프리즘은 그 영역에
+대한 층의 `map` 항목, 없으면 그 영역 자신의 재료(null이면 빈 공간)를 받고, 이름은 명시한 `region`, 없으면
+재료 이름입니다. 이는 `geometry_document.layer_stack`이 압출 경로의 셀에 이름을 붙이는 방식과 같습니다.
+
+- **묶음인 까닭.** 이 묶음의 "나중 피처가 이김"은 발자국 자신의 2D 배열과 같으므로, 그 판 구간은 압출기의
+  영역 × 층 표와 같습니다. 새 배열 코드가 필요 없고, 프리즘은 압출과 같은 경로를 지납니다.
+- **이름.** 뚜껑은 `<id>.<layer>.bottom`과 `.top`, 배경의 옆면은 `<id>.<layer>.domain.<side>`, 발자국 피처의
+  옆면은 2D 부분 이름으로 `<id>.<layer>.<발자국 피처 id>.<part>`입니다(사각형은 `bottom`, `right`, `top`,
+  `left`, 다각형은 `e1` … `eN` 또는 `edges`). 셀은 `<id>.<layer>`를 지닙니다.
+- **받는 것과 거부하는 것.** 발자국은 `finalize: "later_wins"`의 사각형·사다리꼴·다각형 피처를 받습니다.
+  원이나 경로, 선분, `finalize: "imprint"`는 이름을 밝혀 거부합니다(`layers` 피처에서 `E-3D-COMBINATION`).
+- **혼자일 때.** 혼자인 발자국 묶음은 `meshine.extrude` 경로를 유지하며, `display_complex3d`는 예전처럼 이를
+  거부합니다.
+
 ## builder 모양의 원통과 구(슬라이스 3)
 
 피처가 pm 값에서 `meshloom.builder`의 공개 구성 하나와 정확히 맞는 `3d` 구성 요소는 그 builder가
@@ -432,8 +450,11 @@ Studio는 검사의 덮임 말고는 바꾸지 않고 이런 구성 요소를 �
   고정 줄기로(`cylinder '<a>' crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>'
   touches domain.<s> at one line; …`, `sphere '<a>' touches or crosses domain.<s>; …`, `spheres '<a>' and '<b>'
   touch or cross; …`). 나머지 줄기는 슬라이스 5의 것입니다([위](#일반-원통과-구슬라이스-5)).
-- 다른 피처와 함께 쓴 발자국 `layers`: `layers '<name>' has footprint layers; with other features a 3d
-  component takes slab layers only, until a later slice`
+- 다른 피처와 함께 쓴 발자국에 사각형·사다리꼴·다각형이 아닌 피처가 있으면: `layers '<name>': footprint '<fp>'
+  has <type> '<f>'; beside other features a footprint layer takes rect, trapezoid and polygon features only`,
+  선분이 있으면: `… has segment '<f>'; beside other features a footprint layer takes no segments yet`,
+  `finalize: "imprint"`이면: `… uses finalize "imprint"; beside other features a footprint layer takes
+  "later_wins" only`
 - 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`
 - `mesh.controls`의 `circle_segment_count`: `mesh.controls: circle_segments on '<select>' is not taken for
   3d surfaces yet; use size`(`mesh.controls[i]`에서)
@@ -650,8 +671,9 @@ pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를
   3.4 µm로 제어하면 아무것도 알리지 않습니다. 두께는 영역의 축 정렬 경계 상자의 가장 작은 폭이므로,
   일부만 얇은 영역(L자, 껍질)이나 축이 아닌 방향으로 얇은 영역은 찾지 못합니다. 해상도를 보증하지 않는
   보조 정보입니다(`tests/simcase/test_mesh3d_thin_layer.py`).
-- 상자, 판 층, 직선 변 프로파일의 압출, z 원통, 구를 받습니다. 발자국 층은 혼자이면 압출 경로를 쓰고,
-  다른 피처와 함께이면 뒤 슬라이스(5b)까지 거부합니다. 원의 압출은 원통이므로 거부합니다. builder 모양은
+- 상자, 판 층, 사각형·사다리꼴·다각형 발자국의 발자국 층, 직선 변 프로파일의 압출, z 원통, 구를 받습니다.
+  발자국 층은 혼자이면 압출 경로를 씁니다(`display_complex3d`는 거부하고, `thermal.steady3d`는 단독 발자국
+  묶음을 거부함). 원의 압출은 원통이므로 거부합니다. builder 모양은
   크기 하나를 받습니다. 일반 경로는 피처와 배경의 크기를 받지만,
   표본화한 곡면이 있으면 `mesh.controls`, `selections`, `boundary_tags`는 아직 받지 않습니다.
 - 일반 경로에서 아직 받지 않는 것(슬라이스 5의 보수적 규칙, 2026-11-29 결정; 계약은 허용): 원통의 원판 안에

@@ -406,7 +406,13 @@ pm 정수에서 정확하게 합니다.
   판정입니다.
 - 구 둘: 엄격히 떨어져 있거나 엄격히 중첩됩니다.
 - 프리즘을 품는 구: 거부합니다.
-- 다른 피처와 함께 쓴 발자국 `layers`: 거부합니다. 혼자이면 압출 경로를 유지합니다.
+- 다른 피처와 함께 쓴 발자국 `layers`(슬라이스 5b 규칙): 발자국 층은 그 층의 정확한 z 범위에 걸친 수직
+  프리즘의 "나중 피처가 이김" 묶음이며, 목록 순서에서 `layers` 피처의 자리에 놓입니다. 먼저 발자국 배경을 위한
+  도메인 x–y 범위의 프리즘 하나, 이어서 발자국 피처마다 발자국 자신의 순서대로 프리즘 하나이며, 각각 그 층의
+  `map` 항목(없으면 발자국 자신의 재료, null이면 빈 공간)을 받습니다. 이 묶음의 "나중 피처가 이김"은 발자국
+  자신의 2D 배열과 같으므로, 그 판 구간은 압출기의 영역 × 층 표와 같습니다. 출처는 위의 발자국 이름을
+  따릅니다. 발자국은 `finalize: "later_wins"`의 사각형·사다리꼴·다각형 피처를 받으며, 곡선 피처(원, 경로),
+  선분, `finalize: "imprint"`는 이름을 밝혀 거부합니다. 혼자이면 압출 경로를 유지합니다.
 - 3D 곡면에 거는 `mesh.controls` `circle_segments` 항목: 거부합니다.
 - 한 축의 서로 다른 두 정의값이 같은 미터 double로 반올림되는 경우(규칙 H1): 둘 다 밝혀 거부합니다.
 
@@ -425,7 +431,9 @@ pm 정수에서 정확하게 합니다.
 | 면과 만나는 구 | `sphere {a!r} touches or crosses {b}.{part}; a sphere lies strictly inside one region` |
 | 서로 만나는 구 둘 | `spheres {a!r} and {b!r} touch or cross; they must be disjoint or strictly nested` |
 | 프리즘을 품는 구 | `sphere {a!r} contains {b!r}; stage 5 takes spheres inside one region only` |
-| 다른 피처와 함께 쓴 발자국 층 | `layers {a!r} has footprint layers; with other features a 3d component takes slab layers only` |
+| 다른 피처와 함께 쓴 발자국에 사각형·사다리꼴·다각형이 아닌 피처 | `layers {a!r}: footprint {fp!r} has {type} {f!r}; beside other features a footprint layer takes rect, trapezoid and polygon features only` |
+| 다른 피처와 함께 쓴 발자국의 선분 | `layers {a!r}: footprint {fp!r} has segment {f!r}; beside other features a footprint layer takes no segments yet` |
+| 다른 피처와 함께 쓴 `finalize: "imprint"` 발자국 | `layers {a!r}: footprint {fp!r} uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only` |
 | 3D 곡면의 `circle_segments` | `mesh.controls: circle_segments on {sel!r} is not taken for 3d surfaces yet; use size` |
 | 함께 반올림되는 두 값 | `{a}.{part} and {b}.{part} round to the same coordinate {x} m` |
 
