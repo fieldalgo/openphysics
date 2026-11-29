@@ -2274,6 +2274,47 @@ impl State<'_> {
         rc * std::f64::consts::SQRT_2 < parent
     }
 
+    /// The error for a subfacet whose points met in doubles. Where they met next to the apex
+    /// z of a small input angle (an input vertex of the subfacet or of its points' segments
+    /// and facets, within a millionth of the coordinates' size), refinement split towards z
+    /// without end until doubles ran out (a terrain wall meeting thin rows at 0.57 and 0.67
+    /// degrees): the error names z and the smallest angle between its segments. It changes
+    /// nothing else: this is the point where refinement failed before.
+    fn degenerate_subfacet(&self, f: [u32; 3]) -> String {
+        let n = self.g.input.len();
+        let x = f.map(|v| self.xyz[v as usize]);
+        let scale = x.iter().flatten().fold(0.0f64, |m, c| m.max(c.abs()));
+        let mut cand: Vec<u32> = Vec::new();
+        for &v in &f {
+            if (v as usize) < n {
+                cand.push(v);
+            } else {
+                let sp = &self.g.s[v as usize - n];
+                cand.extend([sp.a, sp.b, sp.c].into_iter().filter(|&q| q != NONE));
+            }
+        }
+        let near = cand.into_iter().filter(|&z| self.small_apex[z as usize]).map(|z| {
+            let d = x.iter().map(|p| { let q = sub3(p, &self.xyz[z as usize]); dot(&q, &q).sqrt() }).fold(0.0f64, f64::max);
+            (d, z)
+        }).filter(|&(d, _)| d <= 1e-6 * scale).min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((d, z)) = near else {
+            return format!("refinement: subfacet {f:?} is degenerate in doubles");
+        };
+        let pz = self.xyz[z as usize];
+        let ends = &self.seg_ends[z as usize];
+        let mut angle = f64::INFINITY;
+        for i in 0..ends.len() {
+            for j in i + 1..ends.len() {
+                let (a, b) = (sub3(&self.xyz[ends[i] as usize], &pz), sub3(&self.xyz[ends[j] as usize], &pz));
+                let c = dot(&a, &b) / (dot(&a, &a).sqrt() * dot(&b, &b).sqrt());
+                angle = angle.min(c.clamp(-1.0, 1.0).acos().to_degrees());
+            }
+        }
+        format!("refinement: points split towards input vertex {z}, the apex of a small input angle (its segments meet \
+                 at {angle:.3} degrees at the least), met in doubles within {d:.1e} of it (subfacet {f:?} is degenerate \
+                 in doubles); widen the angles at that vertex or join its segments in one facet")
+    }
+
     fn new_point(&mut self, sp: SPoint) -> u32 {
         let id = self.g.push(sp);
         let m = self.g.view();
@@ -2907,7 +2948,7 @@ impl State<'_> {
         let nrm = cross(&u, &w);
         let nn = dot(&nrm, &nrm);
         if nn == 0.0 {
-            return Err(format!("refinement: subfacet {f:?} is degenerate in doubles"));
+            return Err(self.degenerate_subfacet(f));
         }
         let (wn, nu) = (cross(&w, &nrm), cross(&nrm, &u));
         let o: P3 = std::array::from_fn(|k| x[0][k] + (dot(&u, &u) * wn[k] + dot(&w, &w) * nu[k]) / (2.0 * nn));
