@@ -142,6 +142,7 @@ analytical checks stay in `test_joule_steady3d.py` and `test_thermal_transient3d
 |---|---|---|---|
 | XJ1 | `joule.steady3d`, card 2 at 0.1 m, σ 100 / 1 S/m, z1 convecting: nodal V; per-tetrahedron σ\|∇V\|²; nodal T; terminal currents; z0 reaction and z1 convective heat rates | 1e-9 | passed (≤ 6.1e-12) |
 | XJ2 | `joule.steady3d`, three layers in series at 0.8 mm: the same quantities without convection | 1e-9 | passed (≤ 2.2e-12) |
+| XJ3 | `joule.steady3d`, the XJ2 stack with 500 W/m² into z1: the XJ2 quantities and the applied flux rate against q A | 1e-9 | passed (≤ 5.4e-12) |
 | XT1 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, a pulse in `Si (top)`: the whole T history; stored heat; per-interval generated and z0 reaction rates | 1e-9 | passed (≤ 8.5e-15) |
 | XT2 | `thermal.transient3d`, card 1 insulated, a uniform-rise pulse: the T history; stored heat; per-interval generated rate | 1e-9 | passed (≤ 1.2e-12) |
 | XT3 | `thermal.transient3d`, card 1 at 40 µm, 300 K on z0, inward flux on z1, convection on x1, XT1's pulse: the T history; stored heat; per-interval generated, flux, convective and z0 reaction rates | 1e-9 | passed (≤ 8.0e-15) |
