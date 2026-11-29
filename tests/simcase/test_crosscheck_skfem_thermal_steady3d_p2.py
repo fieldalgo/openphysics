@@ -16,6 +16,9 @@ Pre-registered (2026-11-29, before any run):
   temperatures, divided by the largest absolute temperature, not by the rise), and for each
   ``prescribed_temperature`` name |a - b| / |b| of its heat rate (reactions summed over the name's
   vertices and its faces' edge dofs). Gate 1e-9 for both.
+- Reported, not gated: the same temperature difference divided by the largest rise above the lowest
+  fixed temperature. Dividing by the largest absolute temperature makes 1e-9 some 3e-7 to 1e-6 K,
+  which is coarse against a rise of millikelvin, so the reader is shown both.
 """
 import numpy as np
 import pytest
@@ -75,13 +78,17 @@ def compare(doc, coefficients, fixed_at):
     where, temperature, reaction = skfem_p2_on(sk, nodes, tets, k, q, [(v, w) for _n, v, w in fixed_at])
     order = match(p2.dof_points(mesh, ours.space), where)
     found = {"nodal and mid-edge temperature": relative_difference(ours.full_temperature, temperature[order])}
+    lowest = min(value for _name, value, _where in fixed_at)
+    rise = np.abs(temperature - lowest).max()
+    over_rise = np.abs(ours.full_temperature - temperature[order]).max() / rise
     for (name, _value, predicate) in fixed_at:
         points = p2.dof_points(mesh, ours.space)
         mine = np.flatnonzero(predicate(points.T))
         theirs = reaction[order][mine].sum()
         found[f"reaction heat rate on {name}"] = abs(ours.full_reaction_heat_rate[mine].sum() - theirs) / abs(theirs)
     print(f"{len(tets)} tetrahedra, {ours.space.size} dofs ({ours.unknowns} unknowns): "
-          + ", ".join(f"{name} {value:.2e}" for name, value in found.items()))
+          + ", ".join(f"{name} {value:.2e}" for name, value in found.items())
+          + f"; reported: temperature difference over the largest rise ({rise:.6g} K) {over_rise:.2e}")
     for name, value in found.items():
         assert value <= GATE, (name, value)
     assert set(by_key) == {name for name, _v, _w in fixed_at}
