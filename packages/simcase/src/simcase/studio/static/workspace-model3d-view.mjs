@@ -808,7 +808,20 @@ export function createModel3dView(ctx){
  // Review F8: an edit that waited for the server's check is not written over a model changed meanwhile
  const CHANGED_WHILE_CHECKING='The model changed while the check ran;';
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
- function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();runCheck();ctx.render();ctx.onHistory();}
+ // review F5: the notice of the undone edit goes with it; Redo shows it again (one step)
+ let undoneNotice=null;
+ function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ function redoEdit(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ // Review F5: an open Fixed temperature follows its feature after an edit, Undo or Redo that changes its key: the
+ // feature that now holds the key, else the one with a face name the open feature had, else Heat transfer (3D)
+ let openFeatureNames=[];
+ function followNode(){
+  const m=/^heat:fixed:(.+)$/.exec(selection);if(!m||!doc)return;
+  const all=fixedFeatures(doc,routeOf(doc,check),lastGood,check);
+  if(all.some(f=>f.key===m[1])){openFeatureNames=all.find(f=>f.key===m[1]).names;return;}
+  const to=all.find(f=>f.keys.includes(m[1]))||all.find(f=>f.names.some(n=>n===m[1]||openFeatureNames.includes(n)));
+  selection=to?`heat:fixed:${to.key}`:'heat';if(to)openFeatureNames=to.names;
+ }
 
  // ---- Messages ----
  // Q10: a refusal's Details: first its lead in the page's words, then under "For support" the engine's code, path
@@ -945,6 +958,7 @@ export function createModel3dView(ctx){
    document.querySelector('.solve-commands .ribbon-commands')?.prepend(run3);}
   run3.hidden=page==='Applications';run3.disabled=!!heat.run;run3.onclick=()=>runFromRibbon();
   const steps=$('sequence');if(steps)steps.innerHTML='<span class="sequence-empty">Study 1 · Steady: Run meshes the component and solves Heat transfer (3D).</span>';
+  followNode();
   drawTree();
   const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
   const host=$('canvas');
@@ -970,7 +984,7 @@ export function createModel3dView(ctx){
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
   undo:()=>undoEdit(),
-  redo(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();runCheck();ctx.render();ctx.onHistory();},
+  redo:()=>redoEdit(),
   drafts:()=>drafts.size,
   blockText:()=>drafts.size?blockReason({drafts:drafts.size}):null,
   projectTitle:()=>title,
