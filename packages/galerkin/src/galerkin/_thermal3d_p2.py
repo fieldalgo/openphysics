@@ -93,18 +93,25 @@ def dof_points(mesh, space_) -> np.ndarray:
     return np.concatenate([nodes, nodes[space_.edges].mean(axis=1)])
 
 
-def lift_faces(space_, faces) -> np.ndarray:
-    """(F, 6) dof table of the triangles ``faces`` (F, 3): the vertices, then the edge dofs of
-    (v0 v1), (v1 v2), (v2 v0). Every pair must be an edge of the mesh."""
-    faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
-    pairs = np.sort(np.stack([faces[:, list(pair)] for pair in _FACE_EDGES], axis=1), axis=2)     # (F, 3, 2)
+def edge_dofs(space_, pairs) -> np.ndarray:
+    """The dof of each node pair of ``pairs`` (..., 2), in either order. Every pair must be an edge
+    of the mesh."""
+    pairs = np.sort(np.asarray(pairs, dtype=np.int64), axis=-1)
     n = np.int64(space_.nodes)
     keys = space_.edges[:, 0].astype(np.int64) * n + space_.edges[:, 1]              # increasing: edges are sorted
     wanted = pairs[..., 0] * n + pairs[..., 1]
     found = np.searchsorted(keys, wanted)
     if np.any(found >= len(keys)) or np.any(keys[np.minimum(found, len(keys) - 1)] != wanted):
         raise ValueError("a face holds a pair of nodes that is not an edge of the mesh")
-    return np.concatenate([faces, space_.nodes + found], axis=1)
+    return space_.nodes + found
+
+
+def lift_faces(space_, faces) -> np.ndarray:
+    """(F, 6) dof table of the triangles ``faces`` (F, 3): the vertices, then the edge dofs of
+    (v0 v1), (v1 v2), (v2 v0). Every pair must be an edge of the mesh."""
+    faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+    pairs = np.stack([faces[:, list(pair)] for pair in _FACE_EDGES], axis=1)                      # (F, 3, 2)
+    return np.concatenate([faces, edge_dofs(space_, pairs)], axis=1)
 
 
 def basis(bary) -> np.ndarray:
@@ -216,7 +223,7 @@ def prescribed_dofs(space_, exterior_faces, prescribed, edge_values=None) -> dic
         a, b = space_.edges[dof - space_.nodes]
         fixed[dof] = 0.5 * (values[a] + values[b])
     for (a, b), value in (edge_values or {}).items():
-        dof = int(lift_faces(space_, [[a, b, a]])[0, 3])
+        dof = int(edge_dofs(space_, [a, b]))
         if dof not in fixed:
             raise ValueError(f"edge ({a}, {b}) is not an edge of a fully prescribed exterior face")
         fixed[dof] = float(value)
