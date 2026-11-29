@@ -550,6 +550,13 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     try:
         heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+    except ValueError as exc:
+        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+    coldest = float(np.min(heat.temperature))
+    if coldest < 0:                        # the elastic solve takes absolute temperature
+        _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
+                "sources and convection", f"physics.{name}", "E-DOMAIN")
+    try:
         solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, **mech_kwargs)
     except ValueError as exc:
         raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
