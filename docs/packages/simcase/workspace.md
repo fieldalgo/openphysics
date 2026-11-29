@@ -296,7 +296,10 @@ writes them, and each entry's session is that component's own 3D session file wi
 10), byte for byte what **Export › Model with runs** writes for it. Studio writes the lowest version
 that holds the project: no 3D component version 1, one version 2, two to four version 3, so version
 1 and 2 files are byte for byte as before; a fifth is refused before anything is written (*A project
-holds at most 4 3D components; remove one first.*). A version 3 file with one `model3d` entry is
+holds at most 4 3D components; remove one first.*). Version 3 is a format addition, written only for
+two to four 3D components: a Studio from before it refuses such a file by name (*This project file is
+version 3, newer than this Studio reads (version 2). Open it in a newer Studio.*), and the two read
+each other's version 1 and 2 files. A version 3 file with one `model3d` entry is
 read and opened as one 3D model. Until the tree shows several components, Studio refuses to open a
 project of two to four of them before the tab changes: *Project not opened: This project holds 2 3D
 components; this Studio shows one 3D component per tab. The current project is unchanged.* A model's
