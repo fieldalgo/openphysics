@@ -230,6 +230,6 @@ export function modelParts({runs=0,comparison=false,baseline=false,inputsOnly=fa
  * models whose runs keep values only (the 16 MiB rule). */
 export function projectSavedNotice({name,file,via='download',known=false,again=false,models,notKept=[],after=''}){
  const start=via==='picker'?`Saved ${name} to ${file}`:known&&again?`Downloaded ${file} again`:`Project file ${file} sent to your browser's Downloads`;
- const left=notKept.map(m=>` ${m.title} keeps values only for ${andList(m.runs.map(n=>'Run '+n))}, without ${m.kind==='multiphysics'?'maps':'fields'}.`).join('');
+ const left=notKept.map(m=>` ${m.title} keeps values only for ${andList(m.runs.map(n=>'Run '+n))}, without ${m.kind==='multiphysics'||m.kind==='model3d'?'maps':'fields'}.`).join('');
  return `${start}: ${modelsText(models)}.`+left+after;
 }
