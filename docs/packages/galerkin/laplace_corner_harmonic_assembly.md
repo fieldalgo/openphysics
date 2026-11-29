@@ -30,6 +30,49 @@ polygon is not the exact circle. These checks do not establish a finite
 upper-boundary solver, fixed-guard accuracy, physical measurement agreement,
 an arbitrary dielectric-interface corner model or other-platform support.
 
+## Reuse of identical assemblies
+
+An assembly is a pure function of the panel geometry, and its panel-pair loop
+is the cost of every solver built on it (140–180 s for 312 panels, measured on
+one core). The process therefore keeps the most recent assemblies: when the same
+geometry is assembled again, by this function, by the compact assembler or by a
+field solver that calls them, the kept matrices are copied instead of recomputed
+(3 ms for 312 panels). Results are bit-identical with reuse on, on a
+reused call and with reuse off.
+
+- **Key.** The dtype, shape and exact bytes of the five geometry arrays the loop
+  reads (`normalized_anchors`, `normalized_local_starts`,
+  `normalized_directions`, `endpoint_ids`, `exponents`) and the identity of the
+  block functions it calls. A coordinate one unit in the last place away, or a
+  signed zero, is another geometry and is assembled afresh. Nothing else enters
+  the loop: no other geometry field, module setting or environment variable.
+- **What is kept.** Only an assembly whose pair loop returned; an unresolved
+  pair keeps nothing. The finite-value, refinement and reciprocity gates above
+  run on every call, reused or not, and every caller receives arrays of its own.
+- **Memory.** One entry holds the coarse and the fine matrix and its key:
+  2·(2n)²·8 + 72n bytes for n panels, that is 0.1 MB for 40 panels, 6.3 MB for
+  312 and 16.8 MB at the 512-panel limit. The process keeps at most
+  `HARMONIC_ASSEMBLY_CACHE_ENTRIES` (4) entries and
+  `HARMONIC_ASSEMBLY_CACHE_BYTES` (67 256 320 bytes, four 512-panel entries),
+  dropping the least recently used first, so at most 67.3 MB stay allocated
+  from the first assembly until the process ends or the cache is cleared. An
+  entry larger than the byte limit is not kept.
+- **Control.** In `galerkin.laplace_corner_harmonic_assembly`:
+
+  ```python
+  set_harmonic_assembly_cache_limits(entries=0)             # off: nothing kept, every call assembles
+  set_harmonic_assembly_cache_limits(max_bytes=16 * 2**20)  # keep at most 16 MiB
+  clear_harmonic_assembly_cache()                           # release the entries, keep the limits
+  harmonic_assembly_cache_info()                            # entries, nbytes, both limits, hits, misses
+  ```
+
+  A limit of zero turns reuse off and releases what was kept; lowering a limit
+  drops entries at once.
+- **Limits.** The key names the functions the loop calls directly. After
+  replacing a function below them at run time, call
+  `clear_harmonic_assembly_cache()`. Threads may assemble concurrently; two
+  threads that first meet the same geometry at the same time both assemble it.
+
 See [primitive interaction contracts](laplace_corner_harmonic_interactions.md)
 and [self/Gram contracts](laplace_corner_harmonic.md).
 
