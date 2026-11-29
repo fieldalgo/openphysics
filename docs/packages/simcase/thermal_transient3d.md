@@ -168,7 +168,8 @@ an interval is its duration times `heat_storage_rate`.
 **What the run-level scale hides.** An interval whose own flows are small is measured against the
 run's largest flow, so a large relative error of that interval can read small. Measured on the
 cooling run: on the first interval whose gross rate is at most 1e-6 of D (interval 30, 1.489 to
-1.885 s, D_k / D = 2.8e-7), an error of 1 % of that interval's own gross rate reads 2.8e-9. To judge
+1.885 s, D_k / D = 2.8e-7), an error of 1 % of that interval's own gross rate reads 2.8e-9. So the key
+checks the run's balance at the scale of its largest flows, not each interval's own accuracy. To judge
 such an interval on its own, read `heat_rate_imbalance` (W) against its boundary rates in
 `outward_heat_rate_by_boundary`.
 
