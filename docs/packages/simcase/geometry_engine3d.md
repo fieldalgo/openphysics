@@ -68,6 +68,13 @@ per tetrahedron; above the limit, the document is refused with the estimate
 grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by name for
 3D components.
 
+`simcase.mesh3d_route(document, component=None)` names the route that meshes the component, from the
+parsed geometry alone, with no estimate and no meshing, so it answers when the estimate is refused:
+`"extrude"` for a lone `layers` feature (meshine's extruder), `"builder"` for cylinders and spheres in a
+meshloom builder shape, `"meshloom"` otherwise (prisms, and general cylinders and spheres). It is the one
+rule `estimate_mesh3d` (its `route`) and the 3D kinds use; a document the parser refuses raises the
+parser's `GeometryError`.
+
 `simcase.estimate_mesh3d(document, component=None)` gives the estimate without meshing:
 a `Mesh3DEstimate` with `component`, `tetrahedra` (T rounded to an integer), `limit` (the
 `mesh.element_count_limit` in effect), `seconds` (T at 0.6 ms per tetrahedron, the slow end
