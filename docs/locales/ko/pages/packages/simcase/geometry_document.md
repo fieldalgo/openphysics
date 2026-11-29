@@ -341,12 +341,19 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 
 | `type` | 필드 | 부분 |
 |---|---|---|
-| `extrude` | `profile`(`id` 없는 인라인 2D 피처 하나), `zmin, zmax`; `axis: "z"` | `bottom, top`; 옆면은 프로파일 부분 이름(`pad.left`, `via.boundary`). 다만 `rect`·`trapezoid` 프로파일의 `bottom`·`top`은 `y0`·`y1`이 됨(`pad.y0`, 2026-11-27 보완) |
+| `extrude` | `profile`(`id` 없는 인라인 2D 피처 하나), `zmin, zmax`; `axis: "z"` | `bottom, top`; 옆면은 프로파일 부분 이름(`pad.left`, `via.boundary`). 다만 `rect`·`trapezoid` 프로파일의 `bottom`·`top`은 `y0`·`y1`이 되고(`pad.y0`, 2026-11-27 보완), `polygon` 프로파일은 `bottom`·`top`이라는 변을 받지 않음(2026-11-29) |
 | `layers` | `z0`(바닥); `layers: [{name, thickness, material \| footprint + map, region?}]` | 아래 참고 |
 
 **`extrude`의 프로파일 부분(2026-11-27 보완).** `rect`·`trapezoid` 프로파일의 부분 `bottom`·`top`은
 `y0`·`y1`이 됩니다. 그래서 압출한 사각형이 상자처럼 읽히고, 옆면이 뚜껑 `bottom`·`top`과 이름을 나누지
 않습니다. 지금 3D `extrude` 소비자가 없으므로 바뀌는 기존 문서는 없습니다.
+
+**뚜껑처럼 이름 붙인 다각형 변(2026-11-29).** 같은 까닭으로, 다각형이 압출의 프로파일이거나 `layers` 피처가
+쓰는 발자국의 피처이면 `polygon`의 변 이름은 `bottom`이나 `top`일 수 없습니다. 읽을 때 거부합니다(변에서
+`E-VALUE-FORM`). 예: "extrude 'p': profile edge 2 is named 'top', which is this extrude's cap name; choose
+another name". `z0`나 `z1`라는 변은 자기 옆면을 가리킵니다(`p.z0`). 압출이나 발자국 밖의 2D 다각형은 어떤 변
+이름이든 유지합니다. 변 이름은 사용자 자신의 이름표이며 방향과 맞는지 검사하지 않으므로, y를 향한 옆면의 변을
+`x0`라 하면 `p.x0`입니다.
 
 `layers` 규칙:
 - **판 층.** `material`이 있고 `footprint`가 없는 층은 도메인 x–y 범위 전체에 걸친 판입니다.
