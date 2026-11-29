@@ -286,17 +286,19 @@ def _refused(d, component=None):
     return err.value
 
 
-def test_a_cylinder_no_builder_takes_is_refused_in_the_builders_words():
-    # slice A's non-builder cylinder (tests/simcase/test_studio_model3d.py): a cylinder beside a box
+def test_a_cylinder_no_builder_takes_is_drawn_from_its_exact_complex():
+    # slice A's non-builder cylinder (tests/simcase/test_studio_model3d.py): a cylinder beside a box, and a
+    # via ending inside the slab. Refused with the staging words until slice 5-display, which draws them.
+    from simcase import build_mesh3d
     feats = [{"name": "core", "type": "box", "xmin": -0.5, "xmax": 0.5, "ymin": -0.5, "ymax": 0.5, "zmin": 0,
               "zmax": 0.5, "material": "Cu"},
              {"name": "via", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.3, "zmin": 0, "zmax": 1, "material": "Cu"}]
-    e = _refused(doc(feats, (-1, 1, -1, 1, 0, 1), "FR4"))
-    assert e.code == "E-3D-COMBINATION" and e.path == "geometry.components.c.features[1]"
-    assert str(e) == f"cylinder 'via' {STAGED}"
-    short = doc([{**feats[1], "zmax": 0.5}], (-1, 1, -1, 1, 0, 1), "FR4")
-    e = _refused(short)
-    assert e.path == "geometry.components.c.features[0]" and str(e) == f"cylinder 'via' {STAGED}"
+    for d in (doc(feats, (-1, 1, -1, 1, 0, 1), "FR4"), doc([{**feats[1], "zmax": 0.5}], (-1, 1, -1, 1, 0, 1), "FR4")):
+        d["mesh"] = {"element_size": "0.2 m"}
+        shown = display_shapes3d(parse_geometry(d))
+        assert shown.shape == "general" and "via" in {r.name for r in shown.regions}
+        names = set(build_mesh3d(d).provenance_faces)
+        assert all(set(f.names) <= names for f in shown.faces) and any("via.side" in f.names for f in shown.faces)
 
 
 def test_the_contract_stems_are_refused_in_the_builders_words():

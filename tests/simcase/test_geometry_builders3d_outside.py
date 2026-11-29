@@ -14,7 +14,7 @@ Gates: card 2 with the via beyond each of the four sides and beyond a corner, th
 estimate_mesh3d, build_mesh3d and run: never a ValueError or a 500. ``recognise`` stages such a cylinder,
 so it reaches the general route, where it has no part, as a box outside has none: the estimate, the mesh and
 the run equal those of the same document without the feature, and of a box at the same place, exactly.
-The check and the view refuse it with the staged words.
+Studio's check and 3D view answer as for the slab alone, on the route the run takes.
 Nothing that builds today changes (the builder documents' and card 2's routes and mesh digests, compared
 before and after the change; recorded in its commit).
 """
@@ -43,8 +43,6 @@ CARD2 = json.loads((Path(simcase.__file__).parent / "studio" / "static" / "model
 #: card 2's domain is [-1, 1]^2 x [0, 1] m and its via has r = 0.3 m: each centre puts the disk wholly outside
 PLACES = {"beyond x1": (1.5, 0), "beyond x0": (-1.5, 0), "beyond y1": (0, 1.5), "beyond y0": (0, -1.5),
           "beyond a corner": (1.5, 1.5)}
-PATH = "geometry.components.c.features[0]"
-STEM = "cylinder 'via' is not taken yet in a 3d component"
 
 
 def card2(cx, cy):
@@ -53,14 +51,43 @@ def card2(cx, cy):
     return d
 
 
-@pytest.mark.parametrize("place", list(PLACES))
-def test_studio_s_check_refuses_by_name(place):
+def _post(route, d):
     with TestClient(app) as client:
-        reply = client.post("/api/model3d/check", json={"doc": card2(*PLACES[place]), "component": "c"})
+        reply = client.post(f"/api/model3d/{route}", json={"doc": d, "component": "c"})
     assert reply.status_code == 200, reply.text
-    answer = reply.json()
-    assert answer["ok"] is False and STEM in answer["refused"], answer
-    assert (answer["code"], answer["path"]) == ("E-3D-COMBINATION", PATH), answer
+    return reply.json()
+
+
+@pytest.mark.parametrize("place", list(PLACES))
+def test_studio_s_check_takes_the_slab_alone(place):
+    """Studio's check of the document: ok, the cylinder 'outside' and adding no region, the slab's one
+    region, the route "meshloom" that estimate_mesh3d and the run also take, and z0 and z1 on the slab's
+    faces 0 and 1; regions, boundary faces and estimate as for the same document without the feature and
+    for a box at the same place. Observations, not asserted: the cylinder's boundary keys carry
+    ``"on": "display"`` (the box's and the bare slab's do not), and its estimate's seconds can differ from
+    theirs in the last bits (8.551999999999998 against 8.552 s on card 2) while the count and the words
+    are the same: the general route sums its element estimate over its own cells in floating point
+    (25199.999999999993 here, where the prism route's sum is 25200.0), and mesh_seconds carries that on."""
+    d = card2(*PLACES[place])
+    answer = _post("check", d)
+    alone, boxed = _post("check", _features(None)), _post("check", _features(_box(*PLACES[place])))
+    assert answer["ok"] is True, answer
+    route = answer["route"]
+    assert route == "meshloom" == simcase.estimate_mesh3d(d).route == run(Document.from_dict(d), verbose=False).route
+    assert [(k["key"], k["faces"], k.get("on")) for k in answer["boundary_keys"]] == [("z0", [0], "display"),
+                                                                                       ("z1", [1], "display")]
+    (feature,) = answer["features"]
+    assert (feature["coverage"], feature["volume"], feature["owned"]) == ("outside", 0.0, 0.0)
+    assert feature["text"] == boxed["features"][0]["text"] == "outside the domain; adds no region"
+    for other in (alone, boxed):
+        assert other["ok"] is True and other["route"] == route
+        assert answer["regions"] == other["regions"]
+        assert [(k["key"], k["faces"]) for k in answer["boundary_keys"]] == [(k["key"], k["faces"])
+                                                                             for k in other["boundary_keys"]]
+        mine, theirs = answer["mesh"]["estimate"], other["mesh"]["estimate"]
+        assert answer["mesh"]["ok"] is True and other["mesh"]["ok"] is True
+        assert [mine[x] for x in ("tetrahedra", "route", "message")] == [theirs[x] for x in ("tetrahedra", "route",
+                                                                                            "message")]
 
 
 def _features(feature):
@@ -122,10 +149,17 @@ def test_the_general_route_meshes_the_slab_alone(place, entry):
 
 
 @pytest.mark.parametrize("place", list(PLACES))
-def test_studio_s_view_refuses_in_the_same_words(place):
-    """The view drew such a document before; it now refuses it as it refuses every staged shape."""
-    with TestClient(app) as client:
-        reply = client.post("/api/model3d/display", json={"doc": card2(*PLACES[place]), "component": "c"})
-    assert reply.status_code == 200, reply.text
-    answer = reply.json()
-    assert answer["ok"] is False and STEM in answer["refused"], answer
+def test_studio_s_view_draws_the_slab_alone(place):
+    """Studio's 3D view of the document draws the slab alone: the same faces, triangles, edges, regions and
+    tags as for the same document without the feature and for a box at the same place. The general route's
+    drawing adds to each face its ``shape`` ("plane" here) and ``segments`` (0), and a ``display_note``;
+    the bare slab's and the box's drawing (the prism route's) carry neither."""
+    answer = _post("display", card2(*PLACES[place]))
+    assert answer["ok"] is True, answer
+    assert [(f["shape"], f["segments"]) for f in answer["faces"]] == [("plane", 0)] * 6
+    faces = [{k: v for k, v in f.items() if k not in ("shape", "segments")} for f in answer["faces"]]
+    keys = ("positions", "indices", "triangle_faces", "edges", "edge_faces", "regions", "tags", "counts")
+    for other in (_post("display", _features(None)), _post("display", _features(_box(*PLACES[place])))):
+        assert other["ok"] is True
+        assert faces == other["faces"]
+        assert {x: answer[x] for x in keys} == {x: other[x] for x in keys}
