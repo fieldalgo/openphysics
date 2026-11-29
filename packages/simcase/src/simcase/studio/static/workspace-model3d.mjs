@@ -31,7 +31,7 @@ export function replaceLines({from,runs,saved,file}){
  return [`Replacing drops ${from} from this project: ${what}.`,
   saved==='saved'?`It is saved in ${file} with no changes since.`:saved==='changed'?`It has changes since the last File › Save to ${file}; those changes are lost unless you save first.`
    :'It is not saved to any file, so all of it is lost unless you save first.',
-  '3D models are not kept in browser recovery. Undo, right after Replace, brings it back in this tab (its runs can be recomputed).',
+  'Browser recovery keeps its last copy; Library › Continue where you left off brings it back.',
   'The other models of the project stay as they are.'];
 }
 /** X3: the action another 3D card reads while the project holds a 3D model (it opens the question below). */
