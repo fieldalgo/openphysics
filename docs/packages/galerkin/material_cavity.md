@@ -109,7 +109,12 @@ their imaginary parts are then set to zero.
 
 Each mode is normalized with the Hermitian **vacuum** edge mass `M0` on the returned
 SI mesh, `q^H M0 q = 1`, and its largest-magnitude coefficient is made real and
-positive. This is an arbitrary mathematical normalization: not volts, V/m, energy
+positive (`|Im| <= 1e-14 Re`) in the returned array. Symmetric meshes can tie several
+coefficients in magnitude, and the SI scaling can re-round a one-ulp lead. Under magnitude ties
+within `1e-12`, a tied coefficient is chosen so that `np.argmax(abs(q))` is real and positive.
+If rounding lets no tied coefficient satisfy that, a `RuntimeWarning` names the mode and the
+first tied coefficient (lowest edge index) is made real and positive. Modes that already meet
+the convention are unchanged bit for bit. This is an arbitrary mathematical normalization: not volts, V/m, energy
 or power. Distinct resonances are biorthogonal in the unconjugated bilinear form
 `q_i^T M(eps_r) q_j = 0`, not orthogonal in `M0`.
 
