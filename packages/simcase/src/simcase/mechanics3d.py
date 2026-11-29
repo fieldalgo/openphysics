@@ -739,7 +739,8 @@ class Mechanics3DRunResult:
                                     "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
                                 for t, c in (p.get("convection") or {}).items()}
         result["supports"] = dict(p["supports"])
-        result["prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
+        result["thermal_prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
+        result["prescribed_dofs"] = len(arrays["prescribed_components"])
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
                                                     for key, v in self.heat_rates_by_boundary().items()}
         result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
