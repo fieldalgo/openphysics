@@ -114,18 +114,21 @@ mesh's surface. It runs no physics and changes no file.
 ## Run
 
 `POST /api/model3d/run` solves a `thermal.steady3d` document
-([3D steady heat](thermal_steady3d.md)) on the server and answers its values, its surface map, cuts
-and probes. The tetrahedra and the solution never leave the server.
+([3D steady heat](thermal_steady3d.md)) or a `thermal.transient3d` document
+([3D transient heat](thermal_transient3d.md); [Time dependent](#time-dependent)) on the server and
+answers its values, its surface map, cuts and probes. The tetrahedra and the solution never leave
+the server.
 
 - **Refused before any process**, in the reader's or the estimate's words: a document that is not
   one `thermal.steady3d` entry, a document the kind's reader refuses (with its code), and a mesh
   estimate above `mesh.element_count_limit`.
 - **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
-  table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver. Today the table
-  holds `thermal.steady3d` only. A document whose one physics entry is of another kind is refused
-  before anything starts, by the check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient3d documents yet; it takes thermal.steady3d.* A mesh-only document meshes with
-  the `thermal.steady3d` mesher, as before.
+  table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver, and whether
+  its solve runs in a child process. The table holds `thermal.steady3d` and `thermal.transient3d`.
+  A document whose one physics entry is of another kind is refused before anything starts, by the
+  check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
+  yet; it takes thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
   and kept for the component afterwards as **Mesh** keeps it. `solve`: `simcase.solve_thermal3d` on
@@ -135,8 +138,8 @@ and probes. The tetrahedra and the solution never leave the server.
   `done`, the elapsed and expected times, `longer_than_estimate`, `route`.
 - **One run at a time**, and none while a mesh job runs: they share the child slot (429, "Studio is
   already running one 3D heat model; wait for it or cancel it.", or the mesh job's words).
-- **Cancel** in the mesh step ends the child as **Cancel meshing** does. The solve cannot be
-  interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
+- **Cancel** in the mesh step ends the child as **Cancel meshing** does. A steady run's solve cannot
+  be interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.
 - **A connected group of regions with no fixed temperature** is refused naming its regions, from
   galerkin's own check (connected components of the tetrahedra's edges): "Fixed temperature is
@@ -158,6 +161,86 @@ requests in the component's unit, as for sections):
 | `export/surface.csv` | the surface nodes, `x_m,y_m,z_m,temperature_K,face` (the provenance names of the node's first triangle's face), with the same header lines |
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | the run record `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps` (`kept` with `surface`, or `not kept` with its counts, as the [multiphysics runs' maps](workspace.md)) |
+
+A steady run's answers take no `time` and refuse one (400, *time: a steady run has no study times*).
+
+### Time dependent
+
+**Study 1 · Time dependent** writes one `thermal.transient3d` document
+([3D transient heat](thermal_transient3d.md)); **Steady** writes `thermal.steady3d`. Switching is
+one edit and one Undo step. Switching to Steady removes the keys the steady reader refuses
+(`initial_temperature`, `heat_source_window`, `inward_heat_flux`, `convection` and the study),
+with *Time settings removed; Undo restores them.* Earlier runs keep their own documents, and
+**Use this run's inputs** brings one back.
+
+- **Tree.** Under Heat transfer (3D): **Heat capacity** (from Materials, J/(m³ K); marked while a
+  material has none), **Initial temperature**, and each heat source's window (*always on*, or *on
+  0–2 ms*). Study 1 reads *Time dependent 0–20 ms · 40 steps*.
+- **Times.** A range (from, to, steps) or a list, written as `study.time`
+  `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
+- **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
+  same words:
+  - *The study has 201 times; the 3D transient run takes at most 200 times.*
+  - *Study times must increase; 2 ms comes after 3 ms.*
+  - *Heat capacity of Cu is 5e9 J/(m³ K); Studio takes 1e3 to 1e8.*
+  - *Initial temperature 0.5 K is outside 1 to 2000 K.*
+
+  Times are shown in the study's display unit: the largest of s, ms, µs and ns in which its last
+  time is at least 1.
+- **The engine's refusals in Studio's words**, mapped by code and path:
+  - *Heat capacity is missing for SiO2 (Materials).* (`E-PROPERTY-MISSING`)
+  - *Heat source 1 turns off at 1.5 ms, which is not a study time; add it to the times.*
+  - The initial-temperature refusal keeps the engine's words: *Initial temperature 300 K differs
+    from Fixed temperature 301 K on z1; at t = 0 they must agree.*
+  - Other refusals keep the engine's words.
+- **One window for all heat sources.** The window is set on a heat source node, and every heat
+  source shares it, because the engine takes one `heat_source_window`. Windows that differ are
+  refused before the run starts: *Heat sources 1 and 2 have different on times; the 3D transient
+  run takes one window for all heat sources.*
+- **Size.** Study times × mesh nodes is at most 20,000,000 values per run (about 160 MB in
+  float64). Over that, the run is refused with *200 times × 105,633 nodes is over the 20,000,000
+  values a run keeps; use fewer times or a coarser mesh.* (400, `E-CONTRACT`). The node count
+  exists only once there is a mesh:
+  - With the component's mesh kept, the refusal comes before any process.
+  - Otherwise the mesh step runs, and the refusal ends the run after the mesh child and before any
+    solve child.
+- **The solve runs in a spawn child**, as the mesh does, so **Cancel run** ends it; galerkin's solve
+  has no step callback. It holds the server's one child slot: no mesh job starts while it runs
+  (429). The child reads the kept mesh back with `simcase.mesh3d_from_arrays`, solves with
+  `simcase.solve_transient_thermal3d` and writes the time, the temperature history (S × N), the
+  stored heat and the engine summary under fixed names into a temporary directory. The parent reads
+  them back and removes the directory, and only then reports the run done. A steady run keeps its
+  thread, unchanged.
+- **Answers at a study time.** `surface?time=i`, `cut {axis, at, time}`, `probe {point, time}`,
+  `extremes?time=i` and `export/cut.csv` and `export/surface.csv` with `&time=i` take the index of
+  a study time. A missing or out-of-range index answers 400: *time: the index of a study time, 0 to
+  4*. There is no interpolated time. `probe {point, time: "all"}` answers the series T(t), and
+  `export/probe.csv?point=x,y,z` writes it as `time_s,temperature_K` after `# probe over time:
+  (100, 100, 600) um`, `# run`, `# document_sha256`, `# point_m: …` and `# region: …`. Where all four
+  corners of the probe's tetrahedron hold the same temperature, the probe answers that temperature
+  exactly (the initial time's sample is the initial temperature).
+- **Values** carry the engine summary's keys unchanged (`time`, `minimum_temperature`,
+  `maximum_temperature` and their `_location` per time, `stored_heat`, `generated_heat_rate`,
+  `heat_storage_rate`, `outward_heat_rate_by_boundary`, `heat_rate_imbalance`, …). Its wall-clock
+  `timing` is left out. Studio adds `run`, `component`, `document_sha256`, and its mesh keys in
+  `mesh`.
+- **Record** `thermal-transient3d-run-v1`: F3's top-level keys (`result`, `run`, `document`,
+  `document_sha256`, `values`, `mesh`, `maps`, then `surface` or `counts`), plus `frames`: the
+  sorted time indices whose surface maps are kept. These are the first and the last time and those
+  `record?frames=2,7` asks for, at most 12. `surface.temperature` is frames × surface nodes,
+  float32. A values-only record has `frames: []`.
+- **Held runs.** Finished time-dependent runs held in server memory are capped at 512 MiB in total
+  (`heat3d_transient.HELD_BYTES`); the oldest go first and the newest is always kept. A dropped
+  run's answers ask for a recompute: *Recompute this run to show t = 0.5 ms.*
+- **Results.** A time slider over the exact study times, the surface map at that time, and one
+  colour range over the whole run (or *This time*). The values table at that time, graphs of T
+  max(t) and of the heat rate per boundary, and **Probe over time** with its graph and CSV. A run
+  opened from a file shows its kept frames; the others read *Recompute this run to show t = 0.1
+  ms.* Compare pairs runs of one kind: it offers steady runs only.
+- **Session.** A model whose document or a run is time-dependent is saved as model3d session
+  version 2 ([F2](workspace.md)). Otherwise it is saved as version 1, byte for byte as before.
+  Studio before T1 refuses version 2 in its own words (*newer than this Studio reads*). The
+  project envelope (F1) is unchanged.
 
 ## Cylinders and spheres
 
@@ -334,6 +417,19 @@ Pre-registered (fixed before measuring; never loosened):
 | W7 | E1 through the route against `refsol.thermal3d.layered_slab` (exact for P1): max nodal \|T_h − T\|; relative error of the top heat rate (`heat_rate_by_selection.z1`) | ≤ 1e-10; ≤ 1e-9 | 1.4e-12 K; 2.5e-11 | same |
 | W17 | the cut of E1 against an exact P1 slice computed in rational arithmetic (`fractions.Fraction`): same points, max \|T − T_exact\|; six planes (z on the 1 mm interface, z = 1.2345 mm, x = 3.3, y = 7.1, the faces x = 0 and z = 2.5 mm), extrude and meshloom routes, and `cut.csv` through the route at z = 1.2345 mm | ≤ 1e-12 K | 2.8e-14 K worst (0 on node planes) | `tests/simcase/test_studio_heat3d_slice.py`, `test_studio_heat3d_run.py` |
 | W8-run | Cancel during a run's mesh step: the heat card at 11 µm (estimate about 69 s), cancelled 3 s after the run starts, on a real server process | the child has exited 2 s after Cancel; the run is cancelled and keeps nothing; no file left | all hold | `tests/simcase/test_studio_heat3d_run.py`, CI job `studio-mesh3d-w8` |
+| TH1 | E1 (extrude) and card 1 (meshloom) as `thermal.transient3d` through `POST /api/model3d/run`, against `build_thermal3d_mesh` and galerkin's `solve_transient_heat_3d` called directly with the inputs written out; and the route's record against the record written directly (run ids excluded) | SHA-256 of nodes, tetrahedra, T (S × N) and stored heat identical; records equal | identical 2/2; equal 2/2 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH2 | card 1, every face insulated, Q = 4 K/s × C per region on 0.25–1 s, times 0, 0.25, 0.75, 1, 1.5, 2 s, through the route | max \|T − T_exact\| ≤ 1e-10 K; stored-heat increments ≤ 1e-9 relative | 6.764e-12 K; holds | same |
+| TH4 | card 1 at 40 µm, source always on, 200 times geometric to 10 s, against the `thermal.steady3d` route on the same kept mesh | max \|T(10 s) − T_steady\| ≤ 1e-6 K | 8.868e-12 K | same |
+| TH5 | energy ledger per interval from the route's values: card 1 with flux, convection and a window; the TH3 bar (112 intervals) | ≤ 1e-9 relative, every interval | 8.862e-13; 5.454e-12 | same |
+| TH6 | the cut (z = 550 µm, x = 123.4 µm) and the probe (6 points) at frames 2 and 5 against the rational P1 slice (W17's method) and the P1 interpolant; the probe series | ≤ 1e-12 K; first sample equals the initial temperature exactly | 2.841e-14 K, 3.477e-14 K; probe 5.124e-14 K; exact | same |
+| TH7 | Cancel 3 s into a solve measured at 211 s (the TH3 bar at h = 2.1 mm, 105,633 nodes, 150 times), on a real server process | the solve child has exited 2 s after Cancel; nothing kept; RSS within 50 MB | all hold (RSS +7.0 MB, no file left) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI job `studio-mesh3d-w8` |
+| TH8 | the refusals in Studio's words: initial ≠ fixed, a window end that is not a study time, a missing heat capacity, times that do not increase, and the size of a kept mesh (200 times × 105,633 nodes) | words as written; no process started | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH9 | the time slider of a run in 6 states: first, last, middle, after Save and Open, after Recompute, after an edit | the values rows equal `/values` (or the record's values) at that index; greyed when stale or not kept | 6 / 6 | `tools/studio_browser/model3d_transient_browser.mjs` |
+| PX1 | Mesh, then a steady and a transient run of one geometry | mesh child processes after the first: 0 | 0 (solve children: steady 0, transient 1) | `tests/simcase/test_studio_heat3d_transient.py` |
+| PX3 | the steady record of both cards and the version 1 session of the run fixture, against main 1749b6ed | bytes identical; a steady-only model is written as version 1 | identical (records 2/2, sessions 3/3) | `tests/simcase/studio_model3d_transient.cjs` (the comparison once, in the pull request) |
+| PX4 | version 2 sessions with each new record: Save and Open; a Studio before T1 opening one | digests equal; refused in its own words, tab unchanged | equal; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, unchanged | same, and the browser script |
+| PX5 | card 1 at 40 µm with 200 times | run time, RSS and record size recorded; tab JS heap ≤ 300 MB | 6.57 s, 1,551 nodes, server RSS 119 → 131 MB (solve child peak 163 MB), record 213,765 bytes, 2.74 MB held; heap 8.1 MB | the browser script |
+| PX6 | W12 (1440 × 900 and 390 × 844) and W13 (keyboard only) for the Study, Heat capacity and run pages | as W12 and W13 | all hold; 0 pointer events | same |
 | W1(a) shapes | C1, C4, C5, C11 and the E2 card: every boundary or interface triangle of the mesh has a display face id, and the face's name set equals an independent table from slice 3's tag tables applied to meshloom's own builder mesh at the same h | 0 mismatches | 0 (720, 1614, 1662, 1220 and 5658 triangles) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) shapes | the same five: on every planar display face, `vertices[:, axis] == coord` exactly, in pm before float32 | 0 off-plane vertices | 0 (8, 6, 0, 0 and 8 planar faces) | `tests/simcase/test_geometry_display3d.py` |
 | W2 shapes | display areas against the exact areas, s(x) = sin x / x: rectangles relative; disc (A − A_h)/A ≤ 1 − s(2π/n); annulus 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)); cylinder side (A − A_h)/A ≤ 1 − s(π/n); sphere 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)² (each + 1e-12) | rectangles ≤ 1e-6; the bounds | rectangles 0; disc 4.14e-4, annulus 3.15e-5 of A, side 1.04e-4 (n = 126, at their bounds); spheres 1.18e-4 to 4.56e-4 against 2.24e-4 to 8.63e-4 | same |
@@ -393,6 +489,7 @@ CI); run them against a running Studio:
 python -m simcase.studio --no-browser --port 8765 &
 node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
+node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 ```
 
 ## Limits
@@ -408,8 +505,16 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
-- A run's solve cannot be interrupted; Cancel during it discards the result when it returns. The
-  solve holds the mesh, the solution and its answers in memory for the last eight runs.
+- A steady run's solve cannot be interrupted; Cancel during it discards the result when it returns.
+  A time-dependent run's solve is a child process that Cancel ends. The server holds the mesh, the
+  solution and its answers in memory for the last eight runs, and time-dependent ones within 512 MiB
+  in total.
+- Time-dependent runs (T1): at most 200 study times and 20,000,000 temperature values per run; one
+  source window for all heat sources; no time between study times; Compare takes steady runs only.
+  The held-byte cap of 512 MiB was set from PX5: a card run holds 2.74 MB, and a run at the value
+  cap holds about 170 MB, so the cap keeps every one of the eight finished card runs or the three
+  newest runs at the value cap. The Study sequence line follows the study; the card's status line
+  still reads *3D steady heat*.
 - Components in meshloom's builder shapes (cylinders, spheres) are drawn from a display shape, not
   an exact complex: the drawn rings and spheres are within the display rule's bounds (W2) of the
   exact surfaces, and the mesh follows them to within its own size. A selection cannot be made
