@@ -20,7 +20,7 @@ import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,stud
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
  model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,nodeBoundary,boundaryFaces,resolvedFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
-import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,heatRateNote,defaultPair,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
@@ -37,6 +37,7 @@ export function createModel3dView(ctx){
  let doc=null,title=CARD3D.title,history=null,shown=false,inProject=false;
  let card=null;                 // the Library card the model came from (its id), or null
  let check=null,refused=null,lastGood=null,lastDomain=null,request=0,checking=false;
+ let meshCurrent=false,resultCurrent=false;      // review F4: whether the mesh and the shown run are of the current geometry
  let selection='geometry',face=null,hidden=new Set();
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
@@ -386,9 +387,13 @@ export function createModel3dView(ctx){
    `<p class="muted">Lengths in ${esc(shownUnit(comp.length_unit))}. A face's names say which surface of which feature it lies on.</p>`;
   host.querySelectorAll('.m3-ramp').forEach(ramp=>{ramp.style.background=ramp.dataset.ramp;});   // CSSOM, not an inline style attribute (CSP)
   const v=ensureViewer(),slot=host.querySelector('#m3-canvas-slot');
+  // review F4: face ids are the current document's display ids; a mesh or run of an earlier geometry has its own, so
+  // there neither the pick nor the lit faces are marked (and a pick there names no face of the current model)
+  meshCurrent=!!mesh.view&&!!check?.mesh?.ok&&check.mesh.key===mesh.view.key;
+  resultCurrent=onResult&&canonicalDigest(heat.records[heat.shown].document?.geometry??null)===canonicalDigest(doc.geometry);
   if(onResult){const rv=ensureResultViewer(),rec=heat.records[heat.shown];slot.append(heat.canvas);
-   if(rv.source!==rec){rv.source=rec;rv.setHidden([...hidden]);rv.load(rec.surface);rv.setCut(heat.cut&&heat.cut.run===heat.shown?heat.cut.answer:null);}rv.select(face);}
-  else if(onMesh){const mv=ensureMeshViewer();slot.append(mesh.canvas);if(mv.view!==mesh.view){mv.setHidden([...hidden]);mv.load(mesh.view);}mv.select(face);}
+   if(rv.source!==rec){rv.source=rec;rv.setHidden([...hidden]);rv.load(rec.surface);rv.setCut(heat.cut&&heat.cut.run===heat.shown?heat.cut.answer:null);}rv.select(resultCurrent?face:null);}
+  else if(onMesh){const mv=ensureMeshViewer();slot.append(mesh.canvas);if(mv.view!==mesh.view){mv.setHidden([...hidden]);mv.load(mesh.view);}mv.select(meshCurrent?face:null);}
   else slot.append(canvas3d);
   if(lastGood){
    if(v.view!==lastGood){v.setHidden([...hidden]);v.load(lastGood,{keep:!!v.view});}
@@ -397,7 +402,8 @@ export function createModel3dView(ctx){
   if(!onResult&&!onMesh&&lastGood)v.setSection(section,section?.outline||null);
   // Y6b-1: the faces the open node names (a fixed temperature or a selection), lit in every view
   const lit=litFaces();
-  for(const [x,c] of [[v,canvas3d],[mesh.viewer,mesh.canvas],[heat.viewer,heat.canvas]]){x?.mark?.(lit);if(c)c.dataset.highlight=lit.join(',');}
+  for(const [x,c,now] of [[v,canvas3d,true],[mesh.viewer,mesh.canvas,meshCurrent],[heat.viewer,heat.canvas,resultCurrent]]){
+   const own=now?lit:[];x?.mark?.(own);if(c)c.dataset.highlight=own.join(',');}
   const active=()=>onResult?heat.viewer:onMesh?mesh.viewer:v;
   host.querySelectorAll('[data-m3-view]').forEach(b=>b.onclick=()=>active().setView(b.dataset.m3View));
   host.querySelector('[data-m3-fit]').onclick=()=>active().fit();
@@ -425,7 +431,7 @@ export function createModel3dView(ctx){
   if(!mesh.canvas){
    mesh.canvas=document.createElement('canvas');mesh.canvas.id='m3-mesh-canvas';mesh.canvas.tabIndex=0;
    mesh.canvas.setAttribute('aria-label','Mesh view, coloured by region, with mesh edges. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view.');
-   mesh.viewer=new MeshView3D(mesh.canvas,{onPick:f=>{face=f;viewer?.select(f);renderNames();renderFaces();},onCamera:what=>{mesh.canvas.dataset.camera=what;}});
+   mesh.viewer=new MeshView3D(mesh.canvas,{onPick:f=>{if(!meshCurrent)return;face=f;viewer?.select(f);renderNames();renderFaces();},onCamera:what=>{mesh.canvas.dataset.camera=what;}});
   }
   return mesh.viewer;
  }
@@ -433,7 +439,7 @@ export function createModel3dView(ctx){
   if(!heat.canvas){
    heat.canvas=document.createElement('canvas');heat.canvas.id='m3-result-canvas';heat.canvas.tabIndex=0;
    heat.canvas.setAttribute('aria-label','Temperature of the run on the surfaces, blue at the minimum and red at the maximum. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view. Clicking a surface probes the temperature there.');
-   heat.viewer=new TemperatureView3D(heat.canvas,{onPick:f=>{face=f;viewer?.select(f);renderNames();renderFaces();
+   heat.viewer=new TemperatureView3D(heat.canvas,{onPick:f=>{if(!resultCurrent)return;face=f;viewer?.select(f);renderNames();renderFaces();
     const hit=heat.viewer.lastHit;if(hit&&heat.live[heat.shown])probeAt(hit.point);},onCamera:what=>{heat.canvas.dataset.camera=what;}});
   }
   return heat.viewer;
