@@ -4,11 +4,12 @@
 
 Internal module, consistent units: not part of galerkin's public API.
 
-Degrees of freedom are the mesh nodes (0..N-1) followed by one per mesh edge (N..N+E-1, the edge
-midpoints), the edges sorted by their endpoint pair, as galerkin's 2D quadratic space numbers
-them. Element tables are (T, 10): the four vertices, then the edges (v0 v1), (v1 v2), (v2 v0),
-(v0 v3), (v1 v3), (v2 v3). A face table is (F, 6): its three vertices, then (v0 v1), (v1 v2),
-(v2 v0), keeping the face's winding. Basis functions in barycentric coordinates:
+The space is ``galerkin.QuadraticMesh3D`` (its public surface only): the mesh nodes, then one node
+per mesh edge at its midpoint, the edges sorted by their endpoint pair; a tetrahedron lists its four
+vertices, then the edges (v0 v1), (v1 v2), (v2 v0), (v0 v3), (v1 v3), (v2 v3); a face its three
+vertices, then (v0 v1), (v1 v2), (v2 v0), keeping its winding. galerkin has one ten-node numbering,
+that class's. Lifting a mesh runs ``Mesh3D.check`` and refuses a midpoint that coincides with an
+endpoint, which the P1 solver does not. Basis functions in barycentric coordinates:
 lambda_i (2 lambda_i - 1) at the vertices and 4 lambda_i lambda_j at the edges.
 
 The mesh stays the P1 mesh: straight edges and flat faces. On a curved boundary the geometry is
@@ -35,8 +36,6 @@ convecting face), as the P1 solver does, so that a rise far smaller than the tem
 its digits.
 """
 from dataclasses import dataclass
-from typing import NamedTuple
-
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
@@ -46,6 +45,7 @@ from ._tetra_materials import region_property
 from ._thermal3d import element_source, natural_faces, prescribed_nodes
 from .core.tets import tet_gradients
 from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
 
 _RESIDUAL_TOLERANCE = 1e-10
@@ -69,49 +69,17 @@ FACE_MASS = np.array([[6, -1, -1, 0, -4, 0],
                       [0, -4, 0, 16, 16, 32]]) / 180.0
 
 
-class Tet10Space(NamedTuple):
-    """The P2 degrees of freedom of a ``Mesh3D``: ``edges`` (E, 2) sorted node pairs in sorted
-    order, ``cells`` (T, 10) dof table, ``nodes`` N and ``size`` N + E."""
-    edges: np.ndarray
-    cells: np.ndarray
-    nodes: int
-    size: int
-
-
-def space(mesh) -> Tet10Space:
-    tets = np.asarray(mesh.tets)
-    n = len(mesh.nodes)
-    local = np.sort(np.stack([tets[:, list(pair)] for pair in LOCAL_EDGES], axis=1), axis=2)   # (T, 6, 2)
-    edges, inverse = np.unique(local.reshape(-1, 2), axis=0, return_inverse=True)
-    cells = np.concatenate([tets, n + inverse.reshape(-1, 6)], axis=1)
-    return Tet10Space(edges, cells, n, n + len(edges))
-
-
-def dof_points(mesh, space_) -> np.ndarray:
-    """(size, 3) coordinates of every dof: the nodes, then the edge midpoints."""
-    nodes = np.asarray(mesh.nodes)
-    return np.concatenate([nodes, nodes[space_.edges].mean(axis=1)])
-
-
-def edge_dofs(space_, pairs) -> np.ndarray:
-    """The dof of each node pair of ``pairs`` (..., 2), in either order. Every pair must be an edge
-    of the mesh."""
+def edge_nodes(quad, pairs) -> np.ndarray:
+    """The mid-edge node of each node pair of ``pairs`` (..., 2), in either order, looked up in the
+    space's public ``edges``. Every pair must be an edge of the mesh."""
     pairs = np.sort(np.asarray(pairs, dtype=np.int64), axis=-1)
-    n = np.int64(space_.nodes)
-    keys = space_.edges[:, 0].astype(np.int64) * n + space_.edges[:, 1]              # increasing: edges are sorted
+    n = np.int64(quad.linear_mesh.num_nodes)
+    keys = quad.edges[:, 0].astype(np.int64) * n + quad.edges[:, 1]                  # increasing: edges are sorted
     wanted = pairs[..., 0] * n + pairs[..., 1]
     found = np.searchsorted(keys, wanted)
     if np.any(found >= len(keys)) or np.any(keys[np.minimum(found, len(keys) - 1)] != wanted):
-        raise ValueError("a face holds a pair of nodes that is not an edge of the mesh")
-    return space_.nodes + found
-
-
-def lift_faces(space_, faces) -> np.ndarray:
-    """(F, 6) dof table of the triangles ``faces`` (F, 3): the vertices, then the edge dofs of
-    (v0 v1), (v1 v2), (v2 v0). Every pair must be an edge of the mesh."""
-    faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
-    pairs = np.stack([faces[:, list(pair)] for pair in _FACE_EDGES], axis=1)                      # (F, 3, 2)
-    return np.concatenate([faces, edge_dofs(space_, pairs)], axis=1)
+        raise ValueError("a pair of nodes is not an edge of the mesh")
+    return n + found
 
 
 def basis(bary) -> np.ndarray:
@@ -145,32 +113,33 @@ def unit_load(mesh) -> np.ndarray:
     return mesh.volumes()[:, None] * _LOAD_WEIGHTS
 
 
-def lump(space_, values) -> np.ndarray:
+def lump(quad, values) -> np.ndarray:
     """(N,) node values of a dof vector of rates: each edge dof's value split half to each endpoint,
     so the sum over any set of nodes and the edges between them is kept."""
     values = np.asarray(values)
-    out = values[:space_.nodes].copy()
-    np.add.at(out, space_.edges[:, 0], 0.5 * values[space_.nodes:])
-    np.add.at(out, space_.edges[:, 1], 0.5 * values[space_.nodes:])
+    n = quad.linear_mesh.num_nodes
+    out = values[:n].copy()
+    np.add.at(out, quad.edges[:, 0], 0.5 * values[n:])
+    np.add.at(out, quad.edges[:, 1], 0.5 * values[n:])
     return out
 
 
-def assemble(space_, local) -> sp.csr_matrix:
-    """The (size, size) matrix of element matrices ``local`` (T, 10, 10)."""
-    rows = np.repeat(space_.cells, 10, axis=1).ravel()
-    cols = np.tile(space_.cells, (1, 10)).ravel()
-    return sp.coo_matrix((local.ravel(), (rows, cols)), shape=(space_.size, space_.size)).tocsr()
+def assemble(quad, local) -> sp.csr_matrix:
+    """The matrix over every node of the space of element matrices ``local`` (T, 10, 10)."""
+    rows = np.repeat(quad.tets, 10, axis=1).ravel()
+    cols = np.tile(quad.tets, (1, 10)).ravel()
+    return sp.coo_matrix((local.ravel(), (rows, cols)), shape=(quad.num_nodes, quad.num_nodes)).tocsr()
 
 
-def boundary_system(space_, samples, dof_labels, offsets):
+def boundary_system(quad, samples, dof_labels, offsets):
     """The convection matrix, the outward prescribed heat rate and the ambient load of the natural
     faces (``natural_faces``'s samples), per dof: the P2 counterparts of the P1 solver's."""
-    n = space_.size
+    n = quad.num_nodes
     outward = np.zeros(n)
     ambient = np.zeros(n)
     robin = sp.csr_matrix((n, n))
     for kind, faces, area, value in samples:
-        lifted = lift_faces(space_, faces)
+        lifted = quad.lift_faces(faces)
         if kind == "inward_heat_flux":
             np.add.at(outward, lifted, -value * area[:, None] * FACE_LOAD)
             continue
@@ -205,7 +174,7 @@ def _reference_temperatures(count, labels, prescribed, samples):
     return offsets, anchored
 
 
-def prescribed_dofs(space_, exterior_faces, prescribed, edge_values=None) -> dict:
+def prescribed_dofs(quad, exterior_faces, prescribed, edge_values=None) -> dict:
     """{dof: temperature}: the prescribed nodes, and the mid-edge dof of every edge of an exterior
     triangle whose three vertices are prescribed, at the mean of its endpoints (data linear along
     the edge). ``edge_values`` {(i, j): T} gives such an edge its own value instead (private: data
@@ -213,17 +182,18 @@ def prescribed_dofs(space_, exterior_faces, prescribed, edge_values=None) -> dic
     fixed = dict(prescribed)
     if not prescribed:
         return fixed
-    member = np.zeros(space_.nodes, dtype=bool)
+    n = quad.linear_mesh.num_nodes
+    member = np.zeros(n, dtype=bool)
     member[list(prescribed)] = True
     faces = np.asarray(exterior_faces)
     full = faces[member[faces].all(axis=1)]
-    values = np.zeros(space_.nodes)
+    values = np.zeros(n)
     values[list(prescribed)] = list(prescribed.values())
-    for dof in np.unique(lift_faces(space_, full)[:, 3:]).tolist():
-        a, b = space_.edges[dof - space_.nodes]
+    for dof in np.unique(quad.lift_faces(full)[:, 3:]).tolist():
+        a, b = quad.edges[dof - n]
         fixed[dof] = 0.5 * (values[a] + values[b])
     for (a, b), value in (edge_values or {}).items():
-        dof = int(edge_dofs(space_, [a, b]))
+        dof = int(edge_nodes(quad, [a, b]))
         if dof not in fixed:
             raise ValueError(f"edge ({a}, {b}) is not an edge of a fully prescribed exterior face")
         fixed[dof] = float(value)
@@ -232,11 +202,12 @@ def prescribed_dofs(space_, exterior_faces, prescribed, edge_values=None) -> dic
 
 @dataclass(frozen=True, eq=False)
 class Tet10Heat:
-    """The quadratic solve: ``full_*`` arrays hold every dof (nodes, then edges); the others are the
+    """The quadratic solve on ``space``, a ``QuadraticMesh3D``: ``full_*`` arrays hold every node of
+    the space (the mesh nodes, then the mid-edge nodes); the others are the
     P1 result's shapes: ``temperature`` the vertex values (N,), the rates (N,) W lumped by ``lump``,
     ``heat_flux`` (T, 3) W/m^2 at each tetrahedron's centroid. The reaction is positive into the
     domain and zero at free dofs. ``unknowns`` counts the free dofs."""
-    space: Tet10Space
+    space: QuadraticMesh3D
     full_temperature: np.ndarray
     temperature: np.ndarray
     heat_flux: np.ndarray
@@ -288,13 +259,14 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
-    space_ = space(mesh)
+    space_ = QuadraticMesh3D(mesh)
+    size, vertices = space_.num_nodes, space_.linear_mesh.num_nodes
     dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
     fixed_values = prescribed_dofs(space_, exterior_faces, prescribed, prescribed_edge_temperature)
     fixed = np.array(sorted(fixed_values), dtype=int)
     stiffness = assemble(space_, k[:, None, None] * unit_stiffness(mesh))
-    load = np.zeros(space_.size)
-    np.add.at(load, space_.cells, source[:, None] * unit_load(mesh))
+    load = np.zeros(size)
+    np.add.at(load, space_.tets, source[:, None] * unit_load(mesh))
     robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
     dof_offsets = offsets[dof_labels]
     rhs = load
@@ -316,12 +288,12 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     residual = stiffness @ increment - rhs
     if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
         raise ValueError("nonfinite heat solution or residual")
-    free = np.setdiff1d(np.arange(space_.size), fixed)
+    free = np.setdiff1d(np.arange(size), fixed)
     nodal_scale = abs(stiffness) @ np.abs(increment) + np.abs(rhs)
     scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
     if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
         raise ValueError("heat solve failed the normalized free residual tolerance")
-    reaction = np.zeros(space_.size)
+    reaction = np.zeros(size)
     reaction[fixed] = residual[fixed]
     convective = robin @ increment - ambient
     rates = (load, reaction, -outward, -convective)
@@ -330,7 +302,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
         raise ValueError("heat solve failed the normalized heat balance tolerance")
     centroid = basis_gradients(tet_gradients(mesh)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
-    flux = -k[:, None] * np.einsum("tid,ti->td", centroid, temperature[space_.cells])
-    return Tet10Heat(space_, temperature, temperature[:space_.nodes].copy(), flux, load, reaction, residual,
+    flux = -k[:, None] * np.einsum("tid,ti->td", centroid, temperature[space_.tets])
+    return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
                      outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
                      lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed, len(free))
