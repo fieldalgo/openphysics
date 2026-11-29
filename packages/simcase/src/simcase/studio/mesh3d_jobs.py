@@ -10,7 +10,8 @@ meshloom cannot be interrupted, and on some thin inputs it does not return at al
 made in a child process (``multiprocessing`` with the ``spawn`` context on every platform) that
 Cancel terminates. The child writes the mesh as NumPy arrays under fixed names into a temporary
 directory the parent made; the parent reads them back and removes the directory, also after a
-cancel or a failure. One 3D mesh job runs at a time per server.
+cancel or a failure. One 3D mesh job runs at a time per server, and none while a transient run's
+solve child (``heat3d_transient``) holds the one child slot (``claim_slot``).
 
 Every job is preceded by the ``I-MESH-ESTIMATE`` estimate (``simcase.estimate_mesh3d``): above
 ``mesh.element_count_limit`` the request is refused in the estimate's own words before any
@@ -50,6 +51,7 @@ from . import limits, run_kinds
 _log = logging.getLogger("simcase.studio")
 
 BUSY = "Studio is already meshing one 3D model; wait for it or cancel it."
+SOLVING = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Meshing cancelled; nothing kept."
 #: how long Cancel waits for the child to end after terminate, then after kill (s)
 TERMINATE_WAIT = 1.0
@@ -341,6 +343,7 @@ class Mesh3DJobs:
         self.jobs: dict[str, Job] = {}
         self.kept: dict[tuple[str, str], Kept] = {}     # (component, reuse key), least recently used first
         self.processes_started = 0
+        self.slot: str | None = None            # a 3D heat run whose solve child holds the one child slot
         self._start_thread = start_thread or (lambda target, args: threading.Thread(target=target, args=args,
                                                                                     daemon=True).start())
         atexit.register(self.shutdown)          # a server that exits leaves no child and no directory
@@ -362,6 +365,8 @@ class Mesh3DJobs:
                 return {"job": job_id, "status": "done", "reused": True, "estimate": est, "key": key}
             if any(j.status == "running" for j in self.jobs.values()):
                 raise Refused(429, BUSY)
+            if self.slot is not None:
+                raise Refused(429, SOLVING)
             self._prune()
             job = Job(job_id, key, comp, est["seconds"], doc)
             self.jobs[job_id] = job
@@ -512,6 +517,25 @@ class Mesh3DJobs:
         if kept is None:
             raise Refused(410, "this mesh was replaced by a later one of the same component; mesh again")
         return kept.answer
+
+    def claim_slot(self, owner: str) -> bool:
+        """Take the one child slot for a run's solve child: False while a mesh job's child or another
+        solve child holds it."""
+        with self.lock:
+            if self.slot is not None or any(j.status == "running" for j in self.jobs.values()):
+                return False
+            self.slot = owner
+            return True
+
+    def child_running(self) -> bool:
+        """Whether a mesh job's child or a solve child holds the one child slot."""
+        with self.lock:
+            return self.slot is not None or any(j.status == "running" for j in self.jobs.values())
+
+    def release_slot(self, owner: str) -> None:
+        with self.lock:
+            if self.slot == owner:
+                self.slot = None
 
     def kept_for(self, doc: dict, component: str) -> Kept | None:
         """The kept mesh of a component when its key matches the document (the later Run's reuse);
