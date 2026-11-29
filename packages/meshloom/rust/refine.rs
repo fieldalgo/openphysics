@@ -3029,7 +3029,31 @@ impl State<'_> {
             }
             return self.split_segment(e);
         }
-        if !self.insert(p, &cav, &plane)? && !self.insert_minimal(p, &seeds)? {
+        if self.insert(p, &cav, &plane)? {
+            self.stats.facet_points += 1;
+            return Ok(());
+        }
+        let on_edge = (0..3).any(|j| {
+            let (a, b) = (self.xyz[cur[j] as usize], self.xyz[cur[(j + 1) % 3] as usize]);
+            let (d, w) = (sub3(&b, &a), sub3(&pp, &a));
+            let n = cross(&d, &w);
+            dot(&n, &n).sqrt() <= rc * SAME_POINT * dot(&d, &d).sqrt()
+        });
+        if on_edge {
+            // the circumcentre lies on an edge of cur up to its rounding (the circumcentre of a
+            // right triangle on its hypotenuse, rounded to the far side) and the Delaunay cavity
+            // could not be inserted: the minimal cavity would split cur alone, leaving a
+            // subfacet on that edge whose area is a rounding error (flat in doubles, so its
+            // next split failed: E2E mixed 1e4). Splitting both sides needs p on the edge
+            // exactly, which a facet point's (s, r) in doubles cannot always give. Leave f,
+            // counted; inserting nothing cannot lengthen refinement, and an insertion that
+            // later changes f's neighbourhood queues it again
+            self.drop_point(p);
+            self.stats.rejected += 1;
+            self.stats.exempt_faces += 1;
+            return Ok(());
+        }
+        if !self.insert_minimal(p, &seeds)? {
             self.drop_point(p);
             self.stats.rejected += 1;
             return Err(format!("refinement: the cavity of facet point {p} is not star-shaped"));
