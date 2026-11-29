@@ -94,7 +94,19 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 
 열유속이나 대류의 이름이 메시의 면 태그이면 그 태그로 galerkin에 넘깁니다. 다른 이름(예: `domain.z1`)은 그
 삼각형을 메시의 얕은 복사본에 내부 태그로 붙여 넘깁니다. 요약의 `boundary_tags`에는 메시 자신의 태그만 있습니다.
-한 면의 열유속과 대류는 더해집니다. 열 조건이 없는 바깥 면은 단열이며
+한 이름이 `inward_heat_flux`와 `convection`에 모두 있으면 그 면에 두 번 작용하고 둘이 더해집니다. 어느 풀이보다
+먼저, `thermal.transient3d`의 규칙과 문구로 거절합니다.
+- 고정 온도와 같은 이름: "…: z0 has a fixed temperature; a heat flux cannot act on a fully prescribed-temperature
+  face"
+- 다른 이름으로 고정 온도가 잡은 면: "…: z1 names faces that domain.z1 holds at a fixed temperature; a heat flux
+  cannot act on a fully prescribed-temperature face"
+- 한 면에 열유속이나 대류 이름 둘: "z1 and domain.z1 share faces; give each outer face one heat flux or convection
+  key."
+
+각각 그 이름의 경로에서 `E-CONTRACT`입니다. 메시 면을 하나도 고르지 않는 이름은 `E-SELECTION-UNKNOWN`으로
+거절합니다: "…: selects no mesh face".
+
+열 조건이 없는 바깥 면은 단열이며
 `physics.<name>.inward_heat_flux.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번 알립니다.
 
 ## 지지
