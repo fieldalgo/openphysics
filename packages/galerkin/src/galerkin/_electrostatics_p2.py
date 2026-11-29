@@ -101,6 +101,13 @@ def curve(space_, mesh, curved_edges):
     """The space with ``curved_edges`` applied (unchanged for None)."""
     if curved_edges is None:
         return space_
+    if isinstance(curved_edges, str):
+        if curved_edges != "from-mesh":
+            raise ValueError('curved_edges must be a mapping of tags to circles or "from-mesh"')
+        curved_edges = getattr(mesh, "boundary_curves", None)
+        if not curved_edges:
+            raise ValueError('curved_edges="from-mesh" needs a mesh with boundary_curves (a meshine mesh '
+                             "with Circle boundaries, through galerkin.from_mesher)")
     moved = curved_midpoints(mesh, space_, curved_edges)
     return space_._replace(moved=moved, geometry=element_nodes(mesh, space_, moved))
 

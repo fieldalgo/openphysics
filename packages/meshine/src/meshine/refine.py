@@ -718,7 +718,26 @@ def _assemble(P, T, rid, regions, segs, on_segment) -> TriMesh:
     boundary_edges = {k: np.array(v, dtype=int) for k, v in boundary.items()}
     boundary_nodes = {k: np.unique(v) for k, v in boundary_edges.items()}
     return TriMesh(nodes, tris, region_to_id[rid], names, boundary_edges, boundary_nodes,
-                   {k: np.array(v, dtype=int) for k, v in interfaces.items()})
+                   {k: np.array(v, dtype=int) for k, v in interfaces.items()},
+                   _boundary_curves(segs.values()))
+
+
+def _boundary_curves(segs) -> dict[str, tuple[tuple[float, float], float]]:
+    """Metadata only: {boundary name: ((cx, cy), radius)} for each name all of whose outer
+    segments lie on one ``Circle`` (by center and radius); a name with any straight segment,
+    or segments on two circles, is left out."""
+    found: dict[str, tuple | None] = {}
+    for s in segs:
+        if len(s.owners) != 1:
+            continue
+        name = s.name or "outer"
+        circle = None if s.curve is None else ((float(s.curve.center[0]), float(s.curve.center[1])),
+                                              float(s.curve.radius))
+        if name not in found:
+            found[name] = circle
+        elif found[name] != circle:
+            found[name] = None
+    return {k: v for k, v in found.items() if v is not None}
 
 
 def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: float = 0.5,
