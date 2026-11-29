@@ -66,7 +66,7 @@ export function createMultiphysicsView(ctx){
  let card=null;
  // the heater-off comparison solved after each coupled run (on for a model with a coupled
  // temperature when it opens), the physics still to solve alone, and the last coupling removed
- let baselineOption=false,baselineQueue=[],baselineErrors={},lastRemoval=null,starting=false,stopAsked=false;
+ let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors={},lastRemoval=null,starting=false,stopAsked=false;
  const signature=()=>JSON.stringify(doc);
  // ---- model lifecycle ----
  async function loadCapabilities(){try{caps=await ctx.request('GET','/api/multiphysics/capabilities');catalog=kindCatalog(caps);capsError=null;}catch(e){capsError=e.message;}}
@@ -253,12 +253,14 @@ export function createMultiphysicsView(ctx){
   resultPage=resultPages(result).find(p=>p.id.startsWith('results:')&&result.physics[p.id.slice(8)]?.coupled)?.id||resultPages(result)[0].id;
   selection=resultPage;ctx.ui.page='Results';
   // the heater-off comparison: solved only when no column of the same content is kept
+  // the queue belongs to this run: a run shown meanwhile (the run list) does not change its solves
+  baselineRun=lastRun;
   baselineQueue=baselineOption&&!stopAsked?baselinePhysics(lastRun.doc).filter(n=>uncoupled[n]?.key!==baselineKey(lastRun.doc,n)):[];
   refreshRun();ctx.render();ctx.onHistory();ctx.announceResult(`Run ${lastRun.number} complete. Its results belong to that run; editing the model does not change them.`+(baselineQueue.length?' Solving without heater…':'')+(mapWords?' '+mapWords:'')+(droppedWords?' '+droppedWords:''),swapAction());
   nextBaseline();
  }
  // Starts the next heater-off solve of the last run; false when none is left.
- function nextBaseline(){const name=baselineQueue.shift();if(!name||!lastRun)return false;runAlone(name);return true;}
+ function nextBaseline(){const name=baselineQueue.shift();if(!name||!baselineRun)return false;runAlone(name,baselineRun);return true;}
  // Round 21 (W2): Run study starts at once, as in the optical model (round 19's question is gone);
  // the line beside it names the run the six-run limit drops: before the run "If you run: drops Run 3
  // (run at 05:31 PM) · pin it to keep it", while it computes "When this run finishes, Run 3 (…) is
@@ -358,7 +360,8 @@ export function createMultiphysicsView(ctx){
   const words=applyMapBudget([offer.kept.job]);
   refreshRun();ctx.onHistory();ctx.render();notice(keptInsteadText(offer.kept,offer.other,dropName)+(words?' '+words:''),'',swapAction());
  }
- function runAlone(name){return run(uncoupledDocument(lastRun.doc,name),{alone:name,key:baselineKey(lastRun.doc,name)});}
+ // source: the run whose model is solved without heater (the run shown, for its own button)
+ function runAlone(name,source=lastRun){return run(uncoupledDocument(source.doc,name),{alone:name,key:baselineKey(source.doc,name)});}
  // Stop: the server's answer decides. stopping false (the job had already finished) keeps the run
  // and the without-heater solves still to come; only a job being stopped cancels them.
  async function stop(){if(!job)return;const alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;}notice(stopReplyText(reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
