@@ -25,6 +25,14 @@ the mid-edge dof of an edge of an exterior triangle whose three vertices are all
 fixed at the mean of its endpoints. Two prescribed nodes that span no such triangle (a single
 node, a line of nodes) leave the dof between them free. The residual and heat-balance checks are
 the P1 solver's, with its constants, on the full dof vector.
+
+Inward flux and convection are constant on a tag, as for P1, and exact on the 6-node faces
+(``FACE_LOAD``, ``FACE_MASS``). Every face the validator yields is assembled. A face whose six
+dofs are all prescribed loads prescribed rows only: it enters the reactions and the heat-rate
+ledger and never a free equation. With natural data the system is solved for the rise above a
+reference temperature per connected component (its first prescribed value, or the ambient of a
+convecting face), as the P1 solver does, so that a rise far smaller than the temperature keeps
+its digits.
 """
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -35,7 +43,7 @@ from scipy.sparse.csgraph import connected_components
 
 from ._public import refuse_text
 from ._tetra_materials import region_property
-from ._thermal3d import element_source, prescribed_nodes
+from ._thermal3d import element_source, natural_faces, prescribed_nodes
 from .core.tets import tet_gradients
 from .mesh3d import Mesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
@@ -50,6 +58,15 @@ _A, _B = (5 + 3 * np.sqrt(5.0)) / 20, (5 - np.sqrt(5.0)) / 20
 _QUAD_BARY = np.full((4, 4), _B) + (_A - _B) * np.eye(4)
 #: the element load of a unit source over the volume: vertices, then edges
 _LOAD_WEIGHTS = np.repeat([-1 / 20, 1 / 5], [4, 6])
+#: a straight 6-node face per unit area: the integrals of phi_i (the load of a unit flux) and of
+#: phi_i phi_j (the exact P2 triangle mass matrix; a vertex and the edge opposite it share -4 / 180)
+FACE_LOAD = np.repeat([0.0, 1 / 3], [3, 3])
+FACE_MASS = np.array([[6, -1, -1, 0, -4, 0],
+                      [-1, 6, -1, 0, 0, -4],
+                      [-1, -1, 6, -4, 0, 0],
+                      [0, 0, -4, 32, 16, 16],
+                      [-4, 0, 0, 16, 32, 16],
+                      [0, -4, 0, 16, 16, 32]]) / 180.0
 
 
 class Tet10Space(NamedTuple):
@@ -138,6 +155,49 @@ def assemble(space_, local) -> sp.csr_matrix:
     return sp.coo_matrix((local.ravel(), (rows, cols)), shape=(space_.size, space_.size)).tocsr()
 
 
+def boundary_system(space_, samples, dof_labels, offsets):
+    """The convection matrix, the outward prescribed heat rate and the ambient load of the natural
+    faces (``natural_faces``'s samples), per dof: the P2 counterparts of the P1 solver's."""
+    n = space_.size
+    outward = np.zeros(n)
+    ambient = np.zeros(n)
+    robin = sp.csr_matrix((n, n))
+    for kind, faces, area, value in samples:
+        lifted = lift_faces(space_, faces)
+        if kind == "inward_heat_flux":
+            np.add.at(outward, lifted, -value * area[:, None] * FACE_LOAD)
+            continue
+        h, temperature = value
+        if h == 0:
+            continue
+        weighted_area = h * area
+        np.add.at(ambient, lifted,
+                  (weighted_area * (temperature - offsets[dof_labels[lifted[:, 0]]]))[:, None] * FACE_LOAD)
+        entries = weighted_area[:, None, None] * FACE_MASS
+        robin += sp.coo_matrix((entries.ravel(), (np.repeat(lifted, 6, axis=1).ravel(),
+                                                   np.tile(lifted, (1, 6)).ravel())), shape=(n, n))
+    return robin, outward, ambient
+
+
+def _reference_temperatures(count, labels, prescribed, samples):
+    """One reference temperature per connected component, and which components are anchored: the
+    P1 solver's rule (the first prescribed value, else the ambient of a convecting face)."""
+    anchored = np.zeros(count, dtype=bool)
+    offsets = np.zeros(count)
+    for node, value in prescribed.items():
+        component = labels[node]
+        if not anchored[component]:
+            offsets[component] = value
+            anchored[component] = True
+    for kind, faces, _, value in samples:
+        if kind == "convection" and value[0] > 0:
+            components = np.unique(labels[faces[:, 0]])
+            unanchored = components[~anchored[components]]
+            offsets[unanchored] = value[1]
+            anchored[unanchored] = True
+    return offsets, anchored
+
+
 def prescribed_dofs(space_, exterior_faces, prescribed, edge_values=None) -> dict:
     """{dof: temperature}: the prescribed nodes, and the mid-edge dof of every edge of an exterior
     triangle whose three vertices are prescribed, at the mean of its endpoints (data linear along
@@ -176,9 +236,13 @@ class Tet10Heat:
     full_generated_heat_rate: np.ndarray
     full_reaction_heat_rate: np.ndarray
     full_residual_heat_rate: np.ndarray
+    full_outward_prescribed_heat_rate: np.ndarray
+    full_outward_convective_heat_rate: np.ndarray
     generated_heat_rate: np.ndarray
     reaction_heat_rate: np.ndarray
     residual_heat_rate: np.ndarray
+    outward_prescribed_heat_rate: np.ndarray
+    outward_convective_heat_rate: np.ndarray
     thermal_conductivity: np.ndarray
     heat_source_density: np.ndarray
     relative_conservation_residual: float
@@ -187,17 +251,20 @@ class Tet10Heat:
 
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
-                      prescribed_edge_temperature=None) -> Tet10Heat:
-    """Solve -div(k grad T) = Q with prescribed temperatures on the 10-node space of ``mesh``.
+                      inward_heat_flux=None, convection=None, prescribed_edge_temperature=None) -> Tet10Heat:
+    """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
+    10-node space of ``mesh``.
 
     The inputs are ``solve_steady_heat_3d``'s (SI numbers; ``thermal_conductivity`` and
     ``heat_source_density`` constant on each tetrahedron; ``prescribed_temperature`` {exterior node:
-    K}). ``prescribed_edge_temperature`` {(i, j): K} is private: the value of the mid-edge dof of a
+    K}; ``inward_heat_flux`` {exterior face tag: W/m^2}; ``convection`` {exterior face tag:
+    (h W/(m^2 K), ambient K)}). ``prescribed_edge_temperature`` {(i, j): K} is private: the value of the mid-edge dof of a
     fully prescribed exterior face's edge when the data is not linear along it. Raises ValueError as
     the P1 solver does, in its words, and on a failed residual or heat-balance check."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
-                        ("heat_source_density", heat_source_density)):
+                        ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
+                        ("convection", convection)):
         refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
         raise TypeError("solve_steady_heat takes a galerkin.Mesh3D (use from_mesher)")
@@ -207,37 +274,50 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     prescribed = prescribed_nodes(mesh, exterior_faces, prescribed_temperature)
     pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
     graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(mesh.num_nodes,) * 2)
+    samples = list(natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection))
     count, labels = connected_components(graph, directed=False)
-    anchored = np.zeros(count, dtype=bool)
-    anchored[labels[list(prescribed)]] = True
+    offsets, anchored = _reference_temperatures(count, labels, prescribed, samples)
+    shifted = bool(samples)
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
     space_ = space(mesh)
+    dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
     fixed_values = prescribed_dofs(space_, exterior_faces, prescribed, prescribed_edge_temperature)
     fixed = np.array(sorted(fixed_values), dtype=int)
     stiffness = assemble(space_, k[:, None, None] * unit_stiffness(mesh))
     load = np.zeros(space_.size)
     np.add.at(load, space_.cells, source[:, None] * unit_load(mesh))
+    robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
+    dof_offsets = offsets[dof_labels]
     rhs = load
+    if samples:
+        rhs = load - outward + ambient
+        stiffness = stiffness + robin
     if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
         raise ValueError("assembled heat system exceeds floating-point range")
+    values = np.array([fixed_values[d] for d in fixed.tolist()])
     try:
-        temperature = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): np.array(
-            [fixed_values[d] for d in fixed.tolist()])})
+        increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]
+                                                      if shifted else values})
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    residual = stiffness @ temperature - rhs
+    temperature = increment
+    if shifted:
+        temperature = increment + dof_offsets
+        temperature[fixed] = values
+    residual = stiffness @ increment - rhs
     if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
         raise ValueError("nonfinite heat solution or residual")
     free = np.setdiff1d(np.arange(space_.size), fixed)
-    nodal_scale = abs(stiffness) @ np.abs(temperature) + np.abs(rhs)
+    nodal_scale = abs(stiffness) @ np.abs(increment) + np.abs(rhs)
     scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
     if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
         raise ValueError("heat solve failed the normalized free residual tolerance")
     reaction = np.zeros(space_.size)
     reaction[fixed] = residual[fixed]
-    rates = (load, reaction)
+    convective = robin @ increment - ambient
+    rates = (load, reaction, -outward, -convective)
     balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
     balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
     if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
@@ -245,5 +325,5 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     centroid = basis_gradients(tet_gradients(mesh)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
     flux = -k[:, None] * np.einsum("tid,ti->td", centroid, temperature[space_.cells])
     return Tet10Heat(space_, temperature, temperature[:space_.nodes].copy(), flux, load, reaction, residual,
-                     lump(space_, load), lump(space_, reaction), lump(space_, residual), k, source,
-                     balance_error, fixed, len(free))
+                     outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
+                     lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed, len(free))
