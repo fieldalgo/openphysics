@@ -20,7 +20,7 @@ import {checkWorkspaceCapabilities,connectionFailure,RESTARTED_MESSAGE,UNREACHAB
 import {INPUT_FIELDS,NumericDrafts,editNoticeText,inputChanges,retryShapeDrafts} from './workspace-inputs.mjs';
 import {installLayout,installStatusPanels} from './workspace-layout.mjs';
 import {MAX_BYTES,DRAFT_KEY,validateProject,parseProject,snapshot,withStudy,withoutStudy,projectStudy,projectBoundary,STUDY_PROJECT_VERSION,OPEN_PROJECT_VERSION} from './workspace-project.mjs';
-import {checkResultRecord,checkDocuments,checkLabel,openChoice,targetText,effectiveTarget,isOpenRun,runChoice,signaturePml,parseTarget,pairCheck,checkVerdict,openLoss,openIndexText,openTableTitle,builderBoundary,openEdges,sectionWords,CLOSED_POINTER,OPEN_POLARIZATION_HELP,OPEN_AREA_HELP,CHECK_HEADER,CHECK_HELP,CHECK_STRENGTH,DEPENDS_HELP,OPEN_LOSS_HELP,COMPARE_LOSS_NOTE,COMPARE_LOSS_NOTE_BA} from './workspace-open-run.mjs';
+import {checkResultRecord,checkDocuments,openRunRecord,checkLabel,openChoice,targetText,effectiveTarget,isOpenRun,runChoice,signaturePml,parseTarget,pairCheck,checkVerdict,openLoss,openIndexText,openTableTitle,builderBoundary,openEdges,sectionWords,CLOSED_POINTER,OPEN_POLARIZATION_HELP,OPEN_AREA_HELP,CHECK_HEADER,CHECK_HELP,CHECK_STRENGTH,DEPENDS_HELP,OPEN_LOSS_HELP,COMPARE_LOSS_NOTE,COMPARE_LOSS_NOTE_BA} from './workspace-open-run.mjs';
 import {hasOpenEdge,lowerTarget,defaultTarget} from './workspace-open-boundary.mjs';
 import {CLOSED_TARGET_QUERY,checkClosedTarget,shortcutText,runShortcutText,SHORTCUT_MODE_COUNT,closedFoundText,leftOutText,CLOSED_SEARCH_HELP,CLOSED_SEARCH_LEGEND,HIGHEST_LABEL,SHORTCUT_RUN_TEXT,NEAREST_LABEL,NEAR_FIELD_LABEL,closedSearchNotice,shortTarget,slabQuestionText,slabQuestionButtons,slabQuestionKey,slabQuestionMemory,shortcutModesMemory} from './workspace-closed-target.mjs';
 import {boundaryFieldHtml,studyOpenHtml,edgePanel,foundLine,candidatesDisclosure} from './workspace-open-view.mjs';
@@ -2641,15 +2641,15 @@ $('run-optical').onclick=async()=>{
  try{rejectInvalidInput();}catch(e){notice(e.message);return;}
  // round 21 (W2): no question before the run; a swap offered after the last drop ends here
  dropSwap=null;
- const operation=++jobOperation;edits.record(inputsFile());const capture=edits.capture(),serverVersion=connection.version,serverInstance=connection.instance,doc=opticalDocument();groupCarry.started(state.groupIndex);solverBusy=true;jobPhase='validating';shortcutModes.clearNote();render();refreshJobControls();notice('Validating optical input…');$('job-message').textContent='Validating optical input…';
+ const operation=++jobOperation;const openRecord=openRunRecord(state.openBoundary,state.shapes,ui.pmlCheck);edits.record(inputsFile());const capture=edits.capture(),serverVersion=connection.version,serverInstance=connection.instance,doc=opticalDocument();groupCarry.started(state.groupIndex);solverBusy=true;jobPhase='validating';shortcutModes.clearNote();render();refreshJobControls();notice('Validating optical input…');$('job-message').textContent='Validating optical input…';
+ // openRecord: the open boundary the document is made with and whether the PML check follows it,
+ // taken with doc, before the first await (a toggle while validating does not reach the job record)
  try{
   // a closed-window search names capabilities v10 (slice C1)
   const em=doc.physics.em1,closedTarget=!em.pml&&em.target_effective_index!==undefined?em.target_effective_index:null,query=closedTarget===null?'':'&'+CLOSED_TARGET_QUERY;
   const validation=await solverApi('/api/validate?workspace_instance='+encodeURIComponent(serverInstance)+query,{doc});if(!validation.ok)throw new Error(validation.error||'Solver validation failed.');
   jobPhase='submitting';$('job-message').textContent='Submitting calculation…';
   const started=await solverApi('/api/run?workspace_instance='+encodeURIComponent(serverInstance)+query,{doc});
-  // an open boundary: the choice the run was made with, and whether the PML check follows it
-  const ob=builderBoundary(state.openBoundary,state.shapes),openRecord=ob?{openBoundary:{edges:ob.edges,target:ob.target},...(ui.pmlCheck===true?{pmlCheck:true}:{})}:{};
   const record=validatePending({version:1,job:started.job,input:withoutStudy(capture.input),revision:capture.revision,serverVersion,serverInstance,startedAt:new Date().toISOString(),modeCount:doc.physics.em1.mode_count,...openRecord,...(closedTarget===null?{}:{searchTarget:closedTarget})});
   setPending(record);await jobMonitor.follow(record,serverInstance);
   if(operation===jobOperation)await followPmlCheck(record);
