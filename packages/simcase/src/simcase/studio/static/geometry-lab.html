@@ -23,7 +23,7 @@
     <input type="range" id="section-at" aria-label="Section position" disabled><output id="section-value" for="section-at"></output>
    </div>
    <canvas id="canvas3d" tabindex="0" aria-label="3D view. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view." aria-describedby="keys3d"></canvas>
-   <p id="keys3d" class="muted">Drag to rotate, Shift-drag to pan, wheel to zoom, click to pick a face. Keys on the view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric.</p>
+   <p id="keys3d" class="muted">Drag to rotate, Shift-drag to pan, wheel to zoom once the view is engaged (click or Tab into it; Ctrl or Cmd with the wheel always zooms), click to pick a face. Keys on the view: arrows rotate, Shift+arrows pan, + and − zoom, F fits, 1–6 axis views, 0 isometric.</p>
    <section id="names" aria-live="polite"><h2>Names</h2><p id="names-title" class="muted">Pick a face in the view or in the faces list.</p><p id="names-detail" class="muted"></p><ul id="face-names"></ul></section>
    <section id="mesh3d" aria-labelledby="mesh-heading"><h2 id="mesh-heading">Mesh</h2>
     <div class="mesh-actions"><button id="mesh-start" disabled aria-describedby="mesh-estimate">Mesh</button><button id="mesh-cancel" hidden>Cancel meshing</button><span id="mesh-estimate" class="muted">Show a 3d component first.</span></div>

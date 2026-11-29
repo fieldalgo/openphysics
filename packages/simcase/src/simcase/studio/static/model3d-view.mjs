@@ -6,7 +6,7 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- regionColor,toFrame,triadAxes,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ regionColor,toFrame,triadAxes,triadPlacement,viewCamera,wheelZooms,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
@@ -147,7 +147,7 @@ export class View3D{
   this.drawTriad(f);
  }
 
- /** P2: draw the x/y/z triad for the camera frame f, beside the canvas in its container. */
+ /** P2: draw the x/y/z triad for the camera frame f, over the canvas's bottom-left corner in its container (P11). */
  drawTriad(f){
   const parent=this.canvas.parentElement;if(!parent||!globalThis.document)return;
   if(!this.triad){
@@ -167,6 +167,10 @@ export class View3D{
    if(getComputedStyle(parent).position==='static')parent.style.position='relative';
    parent.append(this.triad);
   }
+  // P11: at the canvas's bottom-left corner, wherever the canvas sits in its container
+  const at=triadPlacement(this.canvas.getBoundingClientRect(),parent.getBoundingClientRect(),{size:TRIAD.size,inset:8,
+   borderLeft:parent.clientLeft,borderTop:parent.clientTop,scrollLeft:parent.scrollLeft,scrollTop:parent.scrollTop});
+  this.triad.style.left=`${at.left}px`;this.triad.style.top=`${at.top}px`;this.triad.style.bottom='auto';
   const c=TRIAD.centre,L=TRIAD.length;
   for(const {axis,dx,dy} of triadAxes(f)){const {line,label}=this.triadParts[axis];
    line.setAttribute('x1',c);line.setAttribute('y1',c);line.setAttribute('x2',c+L*dx);line.setAttribute('y2',c+L*dy);
