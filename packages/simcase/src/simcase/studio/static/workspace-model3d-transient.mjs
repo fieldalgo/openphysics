@@ -88,6 +88,7 @@ export function switchStudy(doc,to){
  if(to==='transient'){
   if(h.type===TRANSIENT)return {doc,notice:null};
   if(h.type==='joule.steady3d')fail('Time-dependent Joule heating comes later; remove Electric currents first.');   // J1
+  if(h.type==='mechanics.thermoelastic3d')fail('Solid mechanics needs a steady study; thermal stress from transient heat is not in this release.');   // S1
   h.type=TRANSIENT;
   const fixed=[...new Set(Object.values(h.prescribed_temperature||{}).map(String))];
   if(h.initial_temperature===undefined)h.initial_temperature=fixed.length===1?fixed[0]:'300 K';

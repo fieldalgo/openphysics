@@ -428,6 +428,7 @@ class Heat3DRuns:
         answers = _answers(run)
         joule = answers is not None
         summary = answers.balance_values(result) if joule else result.summary()
+        balance = answers.heat_summary(result) if hasattr(answers, "heat_summary") else summary   # S1
 
         def extreme(i: int, name: str) -> dict:
             tets = np.flatnonzero(np.any(mesh.tets == i, axis=1))
@@ -440,12 +441,15 @@ class Heat3DRuns:
                 "heat_rate_rule": result.heat_rate_rule,
                 "total_source": {"value": float(np.sum((answers.heat_of(result) if joule else result.solution).generated_heat_rate)),
                                  "unit": "W"},
-                "balance_residual": summary["heat_rate_imbalance"],
-                "relative_balance_residual": summary["relative_conservation_residual"],
+                "balance_residual": balance["heat_rate_imbalance"],
+                "relative_balance_residual": balance["relative_conservation_residual"],
                 "temperature_min": extreme(int(np.argmin(T)), "minimum_temperature"),
                 "temperature_max": extreme(int(np.argmax(T)), "maximum_temperature"),
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
                          "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes), "digest": mesh_digest(mesh)}}
+        extra = getattr(answers, "extra_values", None)
+        if extra is not None:                         # S1: the kind's values after F3's heat keys
+            out.update(extra(result, run))
         return out
 
     # -- status, cancel
@@ -774,6 +778,8 @@ class Heat3DRuns:
         """J1: cut.csv and surface.csv of a Joule field: point rows for V, triangle-centroid rows for |J|
         and the Joule heat density; positions in metres."""
         where, unit, column = _answers(run).FIELDS[field]
+        if column is None:                            # S1: a vector field has one column per component
+            raise Refused(400, _answers(run).NO_CSV.format(field=field))
         out = io.StringIO()
         w = csv.writer(out, lineterminator="\n")
         if name == "cut.csv":
@@ -824,8 +830,11 @@ class Heat3DRuns:
         if maps == "kept":
             out["surface"] = self.surface(run_id)
             if _answers(run) is not None:           # J1: the approved fields, V per node and |J| per triangle
-                for name in _answers(run).RECORD_FIELDS:
-                    out["surface"][name] = _b64(self._field_surface(run, name).astype(np.float32), "f4")
+                fields = {name: self._field_surface(run, name).astype(np.float32) for name in _answers(run).RECORD_FIELDS}
+                for name, values in fields.items():
+                    out["surface"][name] = _b64(values, "f4")
+                if hasattr(_answers(run), "record_ranges"):  # S1: the fields' ranges, as temperature_min/_max
+                    out["surface"].update(_answers(run).record_ranges(fields))
         else:
             out["counts"] = {"surface_nodes": int(len(run.kept.surface["surface_nodes"])),
                              "surface_triangles": int(len(run.kept.surface["surface_triangles"]))}

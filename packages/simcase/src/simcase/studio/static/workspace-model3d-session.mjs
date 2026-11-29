@@ -11,6 +11,7 @@
 // thermal-transient3d-run-v1 records. A model is written as version 2 only when its document or a
 // run is transient; otherwise as version 1, byte for byte. Version 1 holds steady documents and
 // records only. Studio before T1 refuses version 2 in its own words (newer than it reads).
+// S1: a mechanics.thermoelastic3d document and mechanics-thermoelastic3d-run-v1 records are version 2 too.
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
@@ -25,6 +26,8 @@ export const TRANSIENT_RECORD='thermal-transient3d-run-v1';
 export const TRANSIENT_KIND='thermal.transient3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
 export const JOULE_KIND='joule.steady3d';
+export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
+export const STRESS_KIND='mechanics.thermoelastic3d';
 const STEADY_KIND='thermal.steady3d';
 /**
  * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
@@ -35,7 +38,8 @@ const STEADY_KIND='thermal.steady3d';
 const KIND_TABLE=Object.freeze([
  {kind:STEADY_KIND,record:RUN_RECORD,version:1,fields:[]},
  {kind:TRANSIENT_KIND,record:TRANSIENT_RECORD,version:2,fields:[]},
- {kind:JOULE_KIND,record:JOULE_RECORD,version:2,fields:['electric_potential','current_density_magnitude']}]);
+ {kind:JOULE_KIND,record:JOULE_RECORD,version:2,fields:['electric_potential','current_density_magnitude']},
+ {kind:STRESS_KIND,record:STRESS_RECORD,version:2,fields:['displacement','von_mises_stress']}]);
 export const MODEL3D_KINDS=Object.freeze(KIND_TABLE.map(k=>k.kind));
 const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
 const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
@@ -75,7 +79,7 @@ export function documentKind(document){
  return physics.length===1&&typeof physics[0].type==='string'?physics[0].type:null;
 }
 /** The version a model is written as: 2 when its document or a run is of a kind after steady heat
- * (thermal.transient3d, and since J1 joule.steady3d), else 1. */
+ * (thermal.transient3d, and since J1 joule.steady3d, since S1 mechanics.thermoelastic3d), else 1. */
 export const sessionVersion=(document,runs=[])=>
  (rowOfKind(documentKind(document))?.version??1)>1||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
 const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k=>k.record));
@@ -109,7 +113,8 @@ const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i
 /** A run record as the run route's /record answers it, with its surface map when maps are kept, its
  * counts otherwise: thermal-steady3d-run-v1, and in a version 2 session also
  * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes) and (J1)
- * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle). */
+ * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle) and (S1)
+ * mechanics-thermoelastic3d-run-v1 (its map also keeps u per node and the von Mises stress per triangle). */
 export function isRecord(r,version=1){
  const row=isObject(r)?rowOfRecord(r.result):null;
  if(!row||row.version>version||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;

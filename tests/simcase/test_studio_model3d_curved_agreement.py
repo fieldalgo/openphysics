@@ -35,8 +35,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from simcase.studio import app  # noqa: E402
 
 FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
-RUN_NOT_THERMAL = ("Run takes a joule.steady3d, thermal.steady3d or thermal.transient3d document (one physics "
-                   "entry of type 'joule.steady3d', 'thermal.steady3d' or 'thermal.transient3d')")
+RUN_NOT_THERMAL = ("Run takes a joule.steady3d, mechanics.thermoelastic3d, thermal.steady3d or thermal.transient3d "
+                   "document (one physics entry of type 'joule.steady3d', 'mechanics.thermoelastic3d', 'thermal.steady3d' "
+                   "or 'thermal.transient3d')")
 
 
 def documents():

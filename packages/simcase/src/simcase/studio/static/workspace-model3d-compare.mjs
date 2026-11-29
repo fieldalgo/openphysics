@@ -32,7 +32,7 @@ export const defaultPair=n=>n>=2?[n-2,n-1]:null;
 export const comparable=records=>records.map((r,i)=>r?.result==='thermal-steady3d-run-v1'?i:-1).filter(i=>i>=0);
 /** J1: the study type and kind of a run record (Compare pairs runs of one kind). */
 const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transient3d-run-v1':['time dependent','heat transfer'],
- 'joule-steady3d-run-v1':['steady','Joule heating']};
+ 'joule-steady3d-run-v1':['steady','Joule heating'],'mechanics-thermoelastic3d-run-v1':['steady','thermal stress']};   // S1
 /** Why Compare does not take runs a and b (record indices), or null. */
 export function pairProblem(records,a,b){
  const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
@@ -49,6 +49,19 @@ export function jouleCompareRows(a,b){
   rows.push([`Current into ${k}`,fmt(x,'A'),fmt(y,'A'),x===undefined||y===undefined?'—':fmt(y-x,'A')]);}
  for(const [f,label,u] of [['resistance','Resistance','Ω'],['joule_power','Joule power','W']]){const x=v(a,f),y=v(b,f);
   rows.push([label,fmt(x,u),fmt(y,u),x===undefined||y===undefined?'—':fmt(y-x,u)]);}
+ return rows;
+}
+/** S1: the rows a thermal stress pair adds to the heat rows: the largest |u|, the largest von Mises stress
+ * per region and the reaction force per support (its components). */
+export function stressCompareRows(a,b){
+ const rows=[],fmt=(x,u)=>x===undefined?'—':`${Number(Number(x).toPrecision(6))} ${u}`;
+ const row=(label,x,y,u)=>rows.push([label,fmt(x,u),fmt(y,u),x===undefined||y===undefined?'—':fmt(y-x,u)]);
+ row('Largest displacement |u|',a.values.maximum_displacement?.value,b.values.maximum_displacement?.value,'m');
+ const ra=a.values.maximum_von_mises_stress_by_region||{},rb=b.values.maximum_von_mises_stress_by_region||{};
+ for(const k of [...new Set([...Object.keys(ra),...Object.keys(rb)])])row(`Largest von Mises stress, ${k}`,ra[k]?.value,rb[k]?.value,'Pa');
+ const fa=a.values.reaction_force_by_support||{},fb=b.values.reaction_force_by_support||{};
+ for(const k of [...new Set([...Object.keys(fa),...Object.keys(fb)])])['x','y','z'].forEach((c,j)=>
+  row(`Reaction force ${c}, ${k}`,fa[k]?.value?.[j],fb[k]?.value?.[j],'N'));
  return rows;
 }
 

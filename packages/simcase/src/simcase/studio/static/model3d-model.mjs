@@ -138,7 +138,7 @@ export function pick(ray,positions,indices,owner,shown,section=null){
   if(best&&dist>=best.t)continue;
   const point=add(o,d,dist);
   if(!kept(section,point))continue;
-  best={face:owner[t],t:dist,point};
+  best={face:owner[t],t:dist,point,triangle:t,u,v};   // S1: the triangle and its barycentric u, v (a deformed view maps the hit back)
  }
  return best;
 }

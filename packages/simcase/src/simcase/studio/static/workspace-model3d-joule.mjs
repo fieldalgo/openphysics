@@ -31,6 +31,7 @@ export function addElectricCurrents(doc){
  const h=doc?.physics?.heat;
  if(!isObject(h))fail('Add Heat transfer (3D) first: add a fixed temperature.');
  if(h.type===JOULE)return {doc,notice:null};
+ if(h.type==='mechanics.thermoelastic3d')fail('Electric currents with Solid mechanics is not in this release; remove Solid mechanics first.');   // S1
  if(h.type!==STEADY)fail(NO_JOULE_TRANSIENT);
  const out=copy(doc),j=out.physics.heat;
  j.type=JOULE;
