@@ -20,6 +20,19 @@ extrude route).
 - T3: E1 on the extrude route: the core at h 0.8 mm (n = 1); none at 0.4 mm; lower and upper never.
 - T4: the meshes are bit-identical with the diagnostic bypassed.
 - T5: simcase.run and Studio's mesh job report it for card 1 at 40 um.
+
+The hint must work where it is given (coordinator decision 2026-11-29, after an audit found that the
+hint named ``mesh.controls`` on a component that holds only a layers feature, where no control acts,
+and where a control is refused since then). On that route the words end "...are under-resolved. A 3d
+component that holds only a layers feature takes no mesh.controls entry: set mesh.element_size or the
+layers feature's element_size to at most half that thickness (<t / 2> <unit>) to add elements through
+it"; on the meshloom route they are unchanged.
+- H1: the layers-only slab at 0.8 mm names ``core`` in those words; following them literally, with
+  ``mesh.element_size`` 0.25 mm and, separately, with the layers feature's ``element_size`` 0.25 mm,
+  the diagnostic is gone.
+- H2: card 1 at 40 um (meshloom route): following its hint, a smaller ``mesh.controls``
+  ``element_size`` on each named region (half the thickness, halved again until the report is gone,
+  at most four times), removes the diagnostic.
 """
 import copy
 import hashlib
@@ -42,6 +55,13 @@ CARD1 = STATIC / "model3d-layer-stack-3d.json"
 WORDS = re.compile(r"region '(?P<region>[^']+)' is (?P<t>[0-9.e+-]+) (?P<unit>\S+) thick and the mesh has about "
                    r"(?P<n>[0-9.e+-]+) element\(s\) through it \(fewer than 2\); results that vary across it are "
                    r"under-resolved\. Give it a smaller element size \(mesh\.controls\) to add elements through it")
+
+LONE_WORDS = re.compile(
+    r"region '(?P<region>[^']+)' is (?P<t>[0-9.e+-]+) (?P<unit>\S+) thick and the mesh has about "
+    r"(?P<n>[0-9.e+-]+) element\(s\) through it \(fewer than 2\); results that vary across it are "
+    r"under-resolved\. A 3d component that holds only a layers feature takes no mesh\.controls entry: set "
+    r"mesh\.element_size or the layers feature's element_size to at most half that thickness "
+    r"\((?P<half>[0-9.e+-]+) (?P=unit)\) to add elements through it")
 
 E1 = {"openphysics": "0.3", "name": "three-layer slab",
       "geometry": {"version": 1, "components": {"pkg": {
@@ -71,11 +91,11 @@ def e1(size_mm):
     return d
 
 
-def thin(diagnostics):
+def thin(diagnostics, words=WORDS):
     out = {}
     for d in diagnostics:
         if d.code == mesh3d_thin.CODE:
-            found = WORDS.fullmatch(d.message)
+            found = words.fullmatch(d.message)
             assert found, d.message
             assert d.path.startswith("geometry.components."), d.path
             out[found["region"]] = found
@@ -119,7 +139,7 @@ def test_t6_card1_with_the_oxide_and_via_at_3_4_um_names_nothing():
 def _extrude_diagnostics(doc):
     result = run(Document.from_dict(doc), verbose=False)
     assert result.route == "extrude"
-    return thin(result.doc.diagnostics)
+    return thin(result.doc.diagnostics, LONE_WORDS)
 
 
 def test_t3_extrude_route_counts_the_sub_layers():
@@ -171,3 +191,43 @@ def test_t5_run_and_studio_report_it():
     finally:
         model3d_api.jobs.shutdown()
         model3d_api.jobs.kept.clear()
+
+
+# ----------------------------------------------------------------------------- H: the hint works
+
+
+def test_h1_the_layers_only_hint_names_what_works_there_and_following_it_works():
+    found = _extrude_diagnostics(e1(0.8))
+    assert sorted(found) == ["core"]
+    core = found["core"]
+    assert (core["t"], core["unit"], core["half"]) == ("0.5", "mm", "0.25")
+    by_mesh_size = e1(float(core["half"]))                           # "set mesh.element_size ... to at most half"
+    assert _extrude_diagnostics(by_mesh_size) == {}
+    by_feature_size = e1(0.8)                                        # "... or the layers feature's element_size"
+    by_feature_size["geometry"]["components"]["pkg"]["features"][0]["element_size"] = f"{core['half']} {core['unit']}"
+    assert _extrude_diagnostics(by_feature_size) == {}
+    # what the old hint named, a mesh.controls entry, is refused on this component
+    old_hint = e1(0.8)
+    old_hint["mesh"]["controls"] = [{"select": "core", "element_size": "0.2 mm"}]
+    with pytest.raises(Exception, match="takes no mesh.controls entry"):
+        run(Document.from_dict(old_hint), verbose=False)
+    # a size equal to the thickness still gives one sub-layer; the hint's half is a sufficient size
+    # (any size below the thickness gives two sub-layers on this route), not the threshold
+    assert sorted(_extrude_diagnostics(e1(0.5))) == ["core"]
+
+
+def test_h2_the_meshloom_hint_works_when_followed():
+    document = card1(40)
+    found = thin(build_mesh3d(document).diagnostics)
+    assert sorted(found) == ["SiO2", "via"]
+    sizes = {region: float(m["t"]) / 2 for region, m in found.items()}
+    for _ in range(5):
+        document["mesh"]["controls"] = [{"select": region, "element_size": f"{size:.12g} um"}
+                                        for region, size in sizes.items()]
+        left = thin(build_mesh3d(document).diagnostics)
+        if not left:
+            break
+        sizes = {region: size / 2 if region in left else size for region, size in sizes.items()}
+    print("card 1 at 40 um: the reports are gone with mesh.controls element_size", sizes)
+    assert left == {}
+
