@@ -56,7 +56,7 @@ const ids2=d=>Object.values(d.geometry.components)[0].features.map(x=>x.name);
 const pt=d=>d.physics.heat.prescribed_temperature;
 const sels=d=>Object.values(d.geometry.components)[0].selections;
 // a hand-written document of the extrude route (one extruded profile in a box domain)
-const extrudeDoc=()=>({format:'openphysics-geometry',version:1,geometry:{components:{e:{dimension:3,length_unit:'um',
+const extrudeDoc=()=>({format:'openphysics-geometry',version:1,geometry:{components:{e:{dimension:'3d',length_unit:'um',
  domain:{xmin:0,xmax:10,ymin:0,ymax:10,zmin:0,zmax:2},features:[{name:'slab',type:'extrude',zmin:0,zmax:2,material:'Si',profile:{type:'rect',x:0,y:0,w:10,h:10}}]}}},
  materials:{Si:{thermal_conductivity:'148 W/(m K)'}},physics:{heat:{type:'thermal.steady3d',prescribed_temperature:{z0:'300 K',z1:'301 K'}}}});
 const VE={faces:[[0,'x0',['domain.x0']],[1,'y1',['domain.y1']],[2,'z0',['domain.z0']],[3,'z1',['domain.z1']]].map(([id,tag,alone])=>({id,tag,alone,names:alone}))};
@@ -212,4 +212,23 @@ test('F6: results name a generated key\'s feature in that run\'s document; a pla
  assert.ok(labels.includes('Heat rate through z0'));
  assert.ok(labels.includes('Heat rate through Fixed temperature 2 (fixed_temperature_7)'),labels.join(' | '));
  assert.ok(M.valuesRows(values,'um').map(x=>x[0]).includes('Heat rate through fixed_temperature_7'),'without the document: the key');
+});
+
+// ---- review F2: any selector the server takes; region selections; the 3D component by name ----
+test('F2: a selection of any selector form counts the server\'s faces; a region selection lights no face; the 3D component is the one named',()=>{
+ const doc=card1();doc.geometry.components.stack3d.selections={around:{boundary:{of:'via'}},cu:{region:{material:'Cu'}},mixed:{boundary:{any:['z0',{of:'via'}]}}};
+ const check={ok:true,regions:[],display:V1,mesh:{ok:true,estimate:{route:'meshloom'}},
+  selections:[{name:'around',kind:'boundary',entries:[2,4,9,10,17,18]},{name:'cu',kind:'region',entries:[4]},{name:'mixed',kind:'boundary',entries:[0,2,4,9,10,17,18]}]};
+ const notes=Object.fromEntries(M.treeRows(doc,check,null,{estimateText:()=>'',meshBlocked:()=>null}).filter(r=>r.key.startsWith('selection:')).map(r=>[r.label,r.note]));
+ assert.deepEqual(notes,{around:'6 faces',cu:'region',mixed:'7 faces'});
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'cu'),[],'a region selection names no face');
+ assert.equal(M.listedNames(doc.geometry.components.stack3d.selections.mixed),null,'not a list of names: no per-name list');
+ assert.deepEqual(M.listedNames({boundary:{any:['z0','z1']}}),['z0','z1']);assert.deepEqual(M.listedNames({boundary:'z0'}),['z0']);
+ assert.throws(()=>M.addFaceToSelection(doc,'around',5,V1,ids1(doc),check),{message:'Add picked face takes a boundary selection of names; around is not one.'});
+ // a 2D component first: the helpers read and write the 3D one
+ const two=card1();two.geometry.components={fp:{dimension:'2d',length_unit:'um',domain:{xmin:0,xmax:1,ymin:0,ymax:1},features:[]},...two.geometry.components};
+ two.geometry.components.stack3d.selections={lid:{boundary:'stack.top.top'}};
+ assert.deepEqual(M.boundaryFaces(V1,two,'lid'),[5]);
+ const r=M.addFaceToFixed(two,'meshloom','z0',6,V1,ids1(two));
+ assert.ok(r.doc.geometry.components.stack3d.selections.fixed_temperature_1&&!r.doc.geometry.components.fp.selections,'written into the 3D component');
 });

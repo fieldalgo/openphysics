@@ -449,7 +449,10 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
 temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
 (`/api/model3d/check`의 `selections[].entries`)이며, 검사가 항목을 주지 않는 곳(`z0` 같은 단순 경계 키, 또는 선택을 받지 않는
-builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
+builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 서버가 받는 다른 선택자(`{"of": …}`, `{"feature": …}`,
+`{"provenance": …}`, 특징 id, 선택의 사슬, 중첩된 `any`)의 선택은 항목과 서버의 면을 보이며 이름별 목록은 없습니다. Add picked face는
+`{"boundary": name}`과 `{"boundary": {"any": [names]}}`에만 있습니다. 영역 선택의 행은 *region*으로 읽히고, 그 페이지는 면이 아니라
+셀을 가리키므로 밝힌 면이 없다고 말합니다. 3D 구성 요소는 문서에서 2D 구성 요소가 먼저 와도 검사가 가리키는 것입니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
 행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add picked
