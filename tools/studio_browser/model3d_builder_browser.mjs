@@ -231,7 +231,7 @@ try {
     const cases = {
       'S1 footprint layers alone': [docOf([FOOT], true), 0],
       'S2 footprint layers beside other features': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), FOOT], true), 1],
-      'S3 extrude': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), {name: 'e', type: 'extrude', zmin: 0, zmax: 1, material: 'm', profile: {type: 'rect', x: 0, y: 0, w: 1, h: 1}}]), 1],
+      'S3 extrude': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), {name: 'e', type: 'extrude', zmin: 0, zmax: 1, material: 'm', profile: {type: 'circle', cx: 0.5, cy: 0.5, r: 0.5}}]), 1],
       'S3 cylinder': [docOf([{name: 'pin', type: 'cylinder', axis: 'z', cx: 5, cy: 5, r: 1, zmin: 0, zmax: 1, material: 'm'}]), 0],
       'S3 sphere': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), box('b1', [1, 1, 1], [2, 2, 2]), {name: 'ball', type: 'sphere', cx: 5, cy: 5, cz: 2, r: 1, material: 'm'}]), 2],
     };
