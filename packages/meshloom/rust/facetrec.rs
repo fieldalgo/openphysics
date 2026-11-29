@@ -937,6 +937,57 @@ pub struct Boundary {
     pub faces: Vec<u128>,
 }
 
+/// `t` turned by an even permutation (so with the same orientation) to put its smallest
+/// vertex first and, of the three turns that keep it first, the smallest second.
+fn canonical_tet(t: [u32; 4]) -> [u32; 4] {
+    let [a, b, c, d] = t;
+    // the double transpositions and the identity: each brings one vertex to the front
+    let [p, q, r, s] = match (0..4).min_by_key(|&k| t[k]).unwrap() {
+        0 => [a, b, c, d],
+        1 => [b, a, d, c],
+        2 => [c, d, a, b],
+        _ => [d, c, b, a],
+    };
+    // the 3-cycles of the last three are even too
+    if q < r && q < s {
+        [p, q, r, s]
+    } else if r < s {
+        [p, r, s, q]
+    } else {
+        [p, s, q, r]
+    }
+}
+
+/// The tetrahedra in a canonical order: each turned by `canonical_tet`, then sorted.
+/// The set is unique under the index-ordered perturbation; this makes their numbering
+/// unique too, so what follows (the verifier's face table, refinement, the mesh) does not
+/// depend on the order in which recovery made them.
+pub(crate) fn canonical_order(mut tets: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
+    for t in tets.iter_mut() {
+        *t = canonical_tet(*t);
+    }
+    tets.sort_unstable();
+    tets
+}
+
+/// Experiment only (MESHLOOM_EXP_PERMUTE=<seed>): the tetrahedra shuffled and each turned by
+/// a random even permutation, standing for any speedup that only renumbers them.
+fn exp_permute(mut tets: Vec<[u32; 4]>) -> Vec<[u32; 4]> {
+    let Some(seed) = std::env::var("MESHLOOM_EXP_PERMUTE").ok().and_then(|v| v.parse::<u64>().ok()) else { return tets };
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut next = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x };
+    for i in (1..tets.len()).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        tets.swap(i, j);
+    }
+    for t in tets.iter_mut() {
+        let [a, b, c, d] = *t;
+        *t = match next() % 4 { 0 => [a, b, c, d], 1 => [b, a, d, c], 2 => [c, d, a, b], _ => [d, c, b, a] };
+        if next() % 2 == 1 { let [p, q, r, s] = *t; *t = [p, r, s, q]; }
+    }
+    tets
+}
+
 pub fn recover_boundary(plc: &crate::plc::Plc, max_depth: u32) -> Result<Boundary, String> {
     let checked = crate::plc::check(plc).map_err(|e| e.msg)?;
     recover_boundary_checked(plc, checked, max_depth)
@@ -960,7 +1011,14 @@ pub fn recover_boundary_checked(plc: &crate::plc::Plc, checked: crate::plc::Chec
     // the faces of the new tetrahedra from those of the old: few change
     faces_after(&mut faces, &alive, &tets, pr.rec.tets.len());
     clock.lap("facet recovery");
-    let (report, faces) = verify_cdt_with(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull, Some(faces))?;
+    // experiment (claude/meshloom-refine-geo-order, never landed): the tetrahedra are put in a
+    // canonical order, so the face table left by facet recovery (numbered by the old order)
+    // is dropped and the verifier sorts the faces again
+    drop(faces);
+    let tets = exp_permute(tets);
+    let tets = canonical_order(tets);
+    clock.lap("canonical order");
+    let (report, faces) = verify_cdt_with(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull, None)?;
     clock.lap("CDT verifier");
     Ok(Boundary { plc: pr, tets, stats, report, mixed: g.n, faces })
 }
@@ -1072,6 +1130,39 @@ mod tests {
             assert_eq!(a.nbr, b.nbr, "seed {seed}");
             assert_eq!(a.star, b.star, "seed {seed}");
         }
+    }
+
+    /// canonical_tet keeps the orientation (exactly), puts the smallest vertex first and
+    /// gives one form for every even permutation; canonical_order is a sorted permutation
+    /// of the turned tetrahedra, the same whatever their order.
+    #[test]
+    fn canonical_order_keeps_orientation_and_forgets_numbering() {
+        let mut s = 11u64;
+        let mut rnd = || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let pts: Vec<[f64; 3]> = (0..300).map(|_| [rnd(), rnd(), rnd()]).collect();
+        let tets = crate::delaunay::tetrahedralize(&pts, None).unwrap().tets;
+        let even = [[0, 1, 2, 3], [0, 2, 3, 1], [0, 3, 1, 2], [1, 0, 3, 2], [1, 2, 0, 3], [1, 3, 2, 0],
+                    [2, 0, 1, 3], [2, 1, 3, 0], [2, 3, 0, 1], [3, 0, 2, 1], [3, 1, 0, 2], [3, 2, 1, 0]];
+        for t in &tets {
+            let c = canonical_tet(*t);
+            assert!(c[0] < c[1] && c[0] < c[2] && c[0] < c[3] && c[1] < c[2] && c[1] < c[3], "{c:?}");
+            let o = |t: [u32; 4]| crate::predicates::orient3d_exact(&pts[t[0] as usize], &pts[t[1] as usize],
+                                                                    &pts[t[2] as usize], &pts[t[3] as usize]);
+            assert_eq!(o(c), o(*t));
+            for p in even {
+                assert_eq!(canonical_tet(p.map(|k| t[k])), c);
+            }
+        }
+        let a = canonical_order(tets.clone());
+        let mut shuffled: Vec<[u32; 4]> = tets.iter().rev().map(|t| [t[1], t[2], t[0], t[3]]).collect();
+        shuffled.rotate_left(tets.len() / 3);
+        assert_eq!(canonical_order(shuffled), a);
+        let mut sorted_input: Vec<[u32; 4]> = tets.iter().map(|&t| canonical_tet(t)).collect();
+        sorted_input.sort();
+        assert_eq!(a, sorted_input);
     }
 
     /// `side` is the exact sign of orient3d(face key, apex) on every face slot of
