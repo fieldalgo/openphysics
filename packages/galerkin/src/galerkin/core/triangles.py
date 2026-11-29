@@ -115,21 +115,39 @@ def _interiors_overlap(q, centers, radii, chunk=1 << 16):
     as separating axes; the interiors overlap when the projections overlap on
     every axis by more than 1e-12 of the larger radius. The pairs are processed
     in chunks so memory stays a few MB whatever the mesh size.
+
+    The x and y coordinates are kept in separate contiguous arrays and every
+    projection is ``x*a_x + y*a_y``, the same two products and one sum as a
+    two-term dot product, with maxima and minima over the three vertices taken
+    pairwise: exact operations, so the overlaps are those of a stacked
+    ``einsum`` and ``max``/``min`` over the vertex axis, several times faster.
     """
     lo, hi = overlap_pairs(centers, radii)
     keep = np.linalg.norm(centers[hi]-centers[lo], axis=1) < radii[hi]+radii[lo]
     lo, hi = lo[keep], hi[keep]
+    qx, qy = np.ascontiguousarray(q[..., 0]), np.ascontiguousarray(q[..., 1])
+    cx, cy = centers[:, 0], centers[:, 1]
     for start in range(0, len(lo), chunk):
         i, k = lo[start:start+chunk], hi[start:start+chunk]
-        here, other = q[i]-centers[i][:, None], q[k]-centers[i][:, None]
-        de = np.concatenate([np.roll(here, -1, axis=1)-here, np.roll(other, -1, axis=1)-other], axis=1)
-        axes = np.stack([-de[..., 1], de[..., 0]], axis=-1)
-        axes /= np.linalg.norm(axes, axis=2)[..., None]
-        pa, pb = np.einsum("pvd,pad->pav", here, axes), np.einsum("pvd,pad->pav", other, axes)
-        overlap = np.minimum(pa.max(axis=2), pb.max(axis=2))-np.maximum(pa.min(axis=2), pb.min(axis=2))
+        here = qx[i]-cx[i][:, None], qy[i]-cy[i][:, None]
+        other = qx[k]-cx[i][:, None], qy[k]-cy[i][:, None]
+        # Edge e runs from vertex e to e+1; its normal (-dy, dx) is an axis.
+        dx, dy = (np.concatenate([np.roll(a, -1, axis=1)-a, np.roll(b, -1, axis=1)-b], axis=1)
+                  for a, b in zip(here, other))
+        ax, ay = -dy, dx
+        length = np.sqrt(ax*ax+ay*ay)
+        ax, ay = ax/length, ay/length
+        (a_max, a_min), (b_max, b_min) = (_projection_bounds(x, y, ax, ay) for x, y in (here, other))
+        overlap = np.minimum(a_max, b_max)-np.maximum(a_min, b_min)
         if np.any(np.all(overlap > 1e-12*np.maximum(radii[i], radii[k])[:, None], axis=1)):
             return True
     return False
+
+
+def _projection_bounds(x, y, ax, ay):
+    """Largest and smallest projection of three vertices (P, 3) on each axis (P, A): two (P, A)."""
+    v0, v1, v2 = (x[:, j, None]*ax+y[:, j, None]*ay for j in range(3))
+    return np.maximum(np.maximum(v0, v1), v2), np.minimum(np.minimum(v0, v1), v2)
 
 
 def edge_table(triangles, nodes):
