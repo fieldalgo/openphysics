@@ -676,9 +676,11 @@ records; nothing is computed on the server, and the pair is view state (not in t
 When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 6,774
 tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
 5 µm). A run's page says the same of every other kept run whose mesh differs: *Run 1 has a different mesh:
-6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same element size, its line
-adds *· changed from 7,900 at the same element size because the geometry changed* until the size or the
-estimate changes again (the estimate gives no breakdown by part, so it names no cause beyond the geometry).
+6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
+each feature's own, as written), its line adds *· changed from 7,900 at the same element size because the
+geometry changed* until the settings or the estimate change again (the estimate gives no breakdown by part,
+so it names no cause beyond the geometry). A feature's own element size is a mesh setting, so changing it
+adds nothing, and neither does an edit whose two estimates read the same to two figures.
 
 **Undo.** The 3D model has one history of documents, apart from the other models' (Ctrl+Z and Ctrl+Y
 follow the model shown). Each committed edit is one step: a field committed with Enter or on leaving
