@@ -376,6 +376,19 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
   gives m, the ring z levels (pm) and the sagitta bound r(1 − cos(π/m)).
 - **Spheres.** `builder.sphere_patch` samples a sphere at frequency n = ceil(1.0515 r/h_s). The
   diagnostic gives n.
+- **Thin nested gaps.** A sampled surface lies up to its sagitta inside the exact one, so with a thin
+  gap the outer surface of a nested pair crossed the inner one, and meshloom refused the hand-off
+  (`InvalidPLC`, `RecoveryError`). The pairs are a disk in its parent disk (per slab), a sphere in its
+  parent sphere, and a sphere in its innermost cylinder. Each pair's least gap t is exact, counting
+  the centre offset. Both surfaces are now sampled at s_p = min(h, 1.2 t), h the gap region's size,
+  where that is below h_s: a side only in the runs that overlap the gap's z range. That is the size
+  the estimate counts the gap at. The sagitta s_p²/(8R) ≤ 0.18 t²/R is then below t. The diagnostic's
+  h_s is then s_p, marked as a thin nested gap's. Before sampling, the estimate refuses a gap too thin
+  for the element limit. On every hand-off, prepare checks that each inner sampled point lies strictly
+  inside the outer sampled surface's inradius cylinder or ball. That condition is sufficient, not
+  necessary, and always holds for what the sampler produces. If it fails, prepare refuses with
+  `E-3D-COMBINATION` at the inner feature ("cylinders 'a' and 'b' are t mm apart, closer than their
+  sampling (sagitta mm) can keep apart"). Documents without a thin nested gap are sampled as before.
 - **Common fields.** The diagnostic also carries the exact parameters (pm), h_s (pm), the sampler,
   `meshloom.__version__`, `kernel_version()` and the measured V5 deviation of the mesh nodes on the
   surface.
@@ -392,7 +405,20 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
 `selections` and `boundary_tags` are refused with a sampled surface until a later slice. Mesh faces
 carry the provenance names above. `result.facet_faces[i]` holds the mesh faces of complex face i
 (`face_of_facet` is the identity). Exterior faces are tagged as on the prism route. The estimate is
-6.3 (Σ V_r/h_r³ + the prism complex's thin-layer term), on the exact volumes. `thermal.steady3d`
+6.3 (Σ V_r/h_r³ + the prism complex's thin-layer term + the thin curved pieces' term + the sampled
+surfaces' grading term), on the exact volumes, and is checked before the surfaces are sampled. The
+grading term counts the elements a sampled surface forces. meshloom triangulates a locked sampled
+surface at its own edge s and grades each side back up to that side's size. With #471's frozen
+transition constants and h_f = s, the term is TRANSITION_FACE Σ A (1/s² − 1/h_side²) +
+TRANSITION_EDGE Σ L (1/s − 1/h_side). It runs over every sampled surface (A its exact area) and every
+side where s < h_side, and over each side run's two end rings (L their length). s is a side run's chord
+2πr/m or a sphere's edge 1.0515 r/n, from the sampler's arithmetic without sampling. h_side is the size
+the estimate gives the piece on that side: an annulus or shell at its gap, a disk or ball at its
+diameter, elsewhere h. An off-centre gap is counted at its local thickness t = R − r − d cos θ, both
+here and in the thin term, by closed-form integrals over the angle. Without this term, a 7 × 7 array
+of vias at d/pitch 0.1 was estimated at 19,266 tetrahedra against 805,111 built; it is now 985,651.
+Nested cylinders 0.01 mm apart meshed 1,465,302 tetrahedra before the count refused them; they are
+now refused before meshing. `thermal.steady3d`
 takes the route as `"meshloom"`, naming boundaries by tag, part or feature id, as on the builder
 route.
 
@@ -735,6 +761,21 @@ through recorded decisions; the first registrations are listed failed.
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
+- The estimate with general cylinders and spheres is high for some shapes, and is never low by more
+  than 2× on its test sets (built / estimate, kernel built from main f3af49fd):
+  - Arrays and concentric cylinders: 0.81–0.91.
+  - Concentric spheres: 0.60–0.62. The sampled triangles' mean edge is 1.144 times the estimate's
+    1.0515 r/n (measured for n = 2–88), so the grading term counts the sphere finer than it is.
+  - Off-centre nested pairs: disks 0.56–0.62 and spheres 0.50–0.51 at gaps 0.02–0.05 mm. A 3 × 3
+    array of off-centre pairs, gap 0.035–0.065 mm, measured 0.46. The sampler samples both surfaces of
+    a pair at the least gap's size all round, while the estimate counts the gap at its local
+    thickness.
+  - Small documents where the grading term dominates: of G1c's sets at h 0.25 mm with r 0.125 mm,
+    the eight most affected measured 0.33–0.73. The lowest are G1c/141 at 1,342 / 4,126 = 0.33 (before
+    the term it was 2.8× low) and G1c/69 at 678 / 1,618 = 0.42.
+  - So `E-MESH-ESTIMATE` can refuse an off-centre document whose mesh would fit. Raising
+    `mesh.element_count_limit` lets it mesh, and the built mesh is still checked against the limit
+    after meshing (`E-MESH-COUNT`).
 - The complex keeps no face between cells of one region, so the mesh does not conform to a
   feature merged into another feature's region. A named region selection that selects part of
   such a region (`{"feature": ...}` of the merged box) picks the tetrahedra whose centroid lies

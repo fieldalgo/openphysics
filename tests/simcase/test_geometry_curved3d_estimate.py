@@ -24,8 +24,11 @@ Gates (pre-registered with the coordinator, 2026-11-29, before measuring):
 - G-T2: for the 0.1 and 0.01 mm tall disks, which mesh, estimate / tetrahedra lies in [0.25, 4]. A miss is
   recorded failed; nothing is retuned.
 - G-T3: the estimate is exactly unchanged where no curved piece is thinner than 1.2 h: G1c's 25 PR seeds,
-  the SCOPE cases and P6 at h 0.2 (``geometry3d_slice5_estimates.json``, recorded before the change with
-  ``python tests/simcase/test_geometry_curved3d_estimate.py --record``).
+  the SCOPE cases and P6 at h 0.2 (``geometry3d_slice5_estimates.json``, recorded with
+  ``python tests/simcase/test_geometry_curved3d_estimate.py --record``). Recorded again after the sampled
+  surfaces' grading term (review of #487, finding 11; 2026-12-01; before: blob e2827c89), once all 35
+  documents meshed within built / new estimate in [0.5, 2.0] (0.762-1.311; before 1.006-1.475); since then it
+  pins the estimate with that term.
 """
 
 import json
