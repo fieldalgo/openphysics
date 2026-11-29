@@ -260,10 +260,11 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 
 90–110 kPa의 `gauge_pressure`는 `W-GAUGE-ATMOSPHERIC`도 냅니다. `q()`는 오류면 `UnitError`를
 일으키고 경고는 각각 `UnitWarning`으로 냅니다. `convert()`는 둘 다 돌려줍니다. 등록부는 규칙의
-진단 코드 70개 모두를 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
+진단 코드 73개 모두를 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 문서 리더를 위한 8개(`E-FORMAT`, `E-JSON`, `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`,
 `W-SHAPE-DROPPED`, `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), 다중 물리 루프의 `E-LOOP-DIVERGED`,
-meshloom을 거치는 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`입니다. 이 모듈은 그중 16개를
+3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
+`thermal.transient3d`의 `I-STEP-SIZES`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
@@ -316,7 +317,7 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 이름은 출력이어서 쓰이는 곳이 `api`와 `result`뿐이므로, `evaluation_temperature`는 문서에서 읽지
 않습니다. 단위를 바꾸는 역할 낱말은 `reference_conductivity`처럼 따로 기반 항목을 만듭니다
 (`unnormalized_electric_field`는 단위가 없고, `mass_normalized_electric_field`는 1/m^(3/2)).
-등록부에는 항목 259개와 이름 386개가 있습니다(`physmat.units.names()`). galerkin 단계는
+등록부에는 항목 288개와 이름 421개가 있습니다(`physmat.units.names()`). galerkin 단계는
 `galerkin`과 `galerkin-refsol`의 열·전기·역학 API를 위해 `reference_electric_potential`과 `initial_time`(역할
 낱말), `design_velocity`(형상 운동의 설계 매개변수 한 단위당 m), `angular_frequency`(rad/s), `decay_rate`(1/s),
 `curvature`(1/m), `thickness`, `displacement_gradient`, 출력 `strain_energy_density`(J/m^3)를 더했습니다.

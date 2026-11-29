@@ -1,0 +1,234 @@
+# 3D 구성 요소의 과도 열(`thermal.transient3d`)
+
+[English](../../../../../packages/simcase/thermal_transient3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`thermal.transient3d`는 형식 0.3 문서에서 버전 1 형상 블록([형상 문서](geometry_document.md))의 `3d` 구성 요소
+하나에 대해 과도 열전도 C ∂T/∂t − ∇·(k∇T) = Q를 풉니다. 구성 요소는
+[`thermal.steady3d`](thermal_steady3d.md)의 경로로 메시하고, 경계 이름은 같은 선택자 규칙으로 해석합니다. 그다음
+`galerkin.transient_heat3d.solve_transient_heat_3d`([3D 과도 열전도](../galerkin/transient_heat3d.md))로 풉니다.
+이 솔버는 P1 사면체, 일관 열용량, 후진 오일러를 씁니다. 이 종류는 헤드리스이며 Studio는 아직 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Heater pulse in a bar",
+  "materials": {"bar": {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "1000 J/(m^3 K)"}},
+  "geometry": {"version": 1, "components": {"bar": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": 0, "xmax": 0.05, "ymin": 0, "ymax": 0.05, "zmin": 0, "zmax": 0.2},
+    "background": {"material": null},
+    "features": [{"name": "stack", "type": "layers", "z0": 0,
+                  "layers": [{"name": "rod", "thickness": 0.2, "material": "bar"}]}]}}},
+  "physics": {"heat": {
+    "type": "thermal.transient3d",
+    "initial_temperature": "300 K",
+    "prescribed_temperature": {"z0": "300 K", "z1": "300 K"},
+    "heat_source_density": "1000 W/m^3",
+    "heat_source_window": ["1 s", "3 s"]}},
+  "study": {"type": "transient", "time": {"unit": "s", "values": [0, 0.5, 1, 2, 3, 4, 5, 7]}},
+  "mesh": {"element_size": "0.025 m"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("bar3d.json"))
+result.time, result.temperature, result.stored_heat   # (S,) s, (S, N) K, (S,) J
+result.save("out/")                                   # summary.json, fields.npz, model.json, log.txt
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.thermal_conductivity` | 메시된 모든 영역의 재료에 필수, W/(m K) |
+| `materials.<m>.volumetric_heat_capacity` | 메시된 모든 영역의 재료에 필수, J/(m³ K) |
+| `physics.<name>.initial_temperature` | 필수. 모든 절점에 같은 온도 하나, 예: `"300 K"` |
+| `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
+| `physics.<name>.heat_source_density` | 값 하나 또는 메시된 영역에 대한 `{영역: 값}`, W/m³. 없으면 열원이 없습니다 |
+| `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
+| `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
+| `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
+| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`. 음이 아닌 시각을 2개 이상 200개 이하로, 엄격히 증가하게 적습니다([2D 형식](thermal_transient2d.md)) |
+| `mesh.element_size` | 필수. [`thermal.steady3d`](thermal_steady3d.md#키)의 다른 메시 키도 받습니다 |
+
+세 조건 맵의 경계 이름은 [`thermal.steady3d`](thermal_steady3d.md#키)의 규칙을 따릅니다.
+
+- extrude 경로에서는 `z0`, `z1`, `left`, `right`, `bottom`, `top` 가운데 하나입니다.
+- meshloom 경로에서는 태그, 이름 붙은 경계 선택, 출처 이름, 특징 id 가운데 하나입니다.
+- builder 경로에서는 태그, 바깥 부분, 특징 id 가운데 하나입니다.
+
+열유속이나 대류의 이름이 정확히 그 면들의 메시 태그가 아니면 `joule.steady3d`처럼 태그를 다시 붙인 메시
+사본에서 풉니다. 그 면들은 원래 태그에서 그 이름으로 옮겨 가고, 다른 면은 모두 자기 태그를 유지합니다.
+그래서 `domain.z1`이나 그것의 선택은 같은 문서를 `z1`로 쓴 것과 비트 단위로 같은 이력을 줍니다. 두 맵에 모두
+있는 이름은 태그와 마찬가지로 같은 면에 열유속과 대류를 더합니다.
+
+조건이 없는 바깥 면은 모두 단열입니다. 이름이 주어지지 않은 기본 태그는 한 번씩 `I-DEFAULT-BOUNDARY`로
+알립니다. 열원은 galerkin처럼 각 구간을 그 중점에서 봅니다. 창의 두 끝이 study 시각이므로 일부만 켜지는 구간은
+없습니다. study 시각의 서로 다른 시간 간격이 둘 이상이면(차이의 float64 값으로 세므로 마지막 비트만 다른 간격도
+따로 셉니다) 읽기 단계가 `study.time`에 `I-STEP-SIZES`를 한 번 알립니다:
+`<n> distinct step sizes; each of up to 8 keeps its own factorization`.
+메시 진단은 [`thermal.steady3d`](thermal_steady3d.md#키)와 같습니다. `build_mesh3d` 결과의 `I-MESH-ESTIMATE`와
+`I-SURFACE-SAMPLED`, 그리고 meshloom과 extrude 경로의 `I-THIN-LAYER`입니다.
+
+코드와 경로를 붙여 거부하는 경우:
+
+| 경우 | 코드, 경로 | 메시지 |
+|---|---|---|
+| 초기 온도와 다른 고정 온도 | `E-CONTRACT`, `physics.<n>.prescribed_temperature.<name>` | `Initial temperature 300 K differs from Fixed temperature 301 K on z1; at t = 0 they must agree.` |
+| study 시각이 아닌 창 끝 | `E-CONTRACT`, `physics.<n>.heat_source_window[i]` | `Source window end 0.3 s is not a study time; add it to study.time.` |
+| `volumetric_heat_capacity`(또는 `thermal_conductivity`)가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.volumetric_heat_capacity` | `materials.<m>.volumetric_heat_capacity: required by thermal.transient3d (...)` |
+| 증가하지 않는 시각 | `E-CONTRACT`, `study.time.values[i]` | `study.time step[i]: expected increasing times` |
+| 시각 200개 초과 | `E-CONTRACT`, `study.time` | `study.time: 201 times; thermal.transient3d takes at most 200` |
+| 온도 값(시각 수 × 절점 수) 2e7개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
+
+다음도 거부합니다.
+
+- 안쪽 면의 고정 온도, 열유속, 대류(`Fixed temperature needs an outer face; <name> is inside`, 나머지 둘은
+  `Heat flux` 또는 `Convection`).
+- 고정 온도도 있는 이름의 열유속 또는 대류.
+- 메시를 만든 뒤 그 이름의 경로에서 `E-CONTRACT`로 거부: 다른 이름의 고정 온도가 가진 면의 열유속이나
+  대류(`<path>: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux cannot act on a
+  fully prescribed-temperature face`), 면을 공유하는 두 열유속·대류 이름(`domain.z1 and z1 share faces;
+  give each outer face one heat flux or convection key.`, 뒤의 이름에서).
+- 면을 하나도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)과 메시되지 않은 영역의 열원.
+- physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
+- 객체로 적은 초기 온도. 균일한 값만 받습니다.
+- `2d` 또는 축대칭 구성 요소, 구성 요소 여러 개.
+- `results.plots`.
+
+크기 한도는 이력을 묶어 둡니다. 문서가 무엇을 저장하든 galerkin은 온도 (S, N)과 절점 열률 이력 여섯 개
+(S − 1, N)을 모두 float64로 돌려줍니다. 따라서 온도 값 2e7개는 이력 약 7 × 8 B × 2e7 = 1.12 GB에 해당합니다.
+측정한 기울기는 값 하나에 61 B입니다. 절점 14,739개인 막대에서 정확한 1/16 s 간격으로 S = 2, 51, 101, 201일 때
+최대 RSS가 106, 117, 161, 247 MB 늘었습니다. 희소 분해는 그 위에 더해지며, 시각 한도가 아니라
+`mesh.element_count_limit`만이 묶습니다.
+
+## 이미 있는 메시에서
+
+`simcase.solve_transient_thermal3d(doc, mesh, verbose=True)`는 `thermal.transient3d` 문서를
+`simcase.build_thermal3d_mesh(document)`의 결과에서, 또는 그 메시를 `simcase.mesh3d_from_arrays`로 다시 읽은
+것에서 풉니다. 결과는 `simcase.run`이 돌려주는 것과 비트까지 같고, 메시 시간은 없습니다. `run`은 메시 단계 뒤에
+바로 이 풀이를 합니다. 다른 경로나 다른 구성 요소의 메시는 [`solve_thermal3d`](thermal_steady3d.md#이미-있는-메시에서)처럼
+거부합니다(`E-CONTRACT`).
+
+## 결과
+
+`summary.json`의 `result_format`은 `thermal.transient3d-result-v1`, `field_layout`은
+`thermal3d-transient-p1-node-tet-regions-v1`입니다. 형식 0.3 결과의 공통 봉투, `mesh_route`, 영역(재료,
+사면체, 부피), 재료, 메시 개수와 태그, 되풀이한 입력이 들어 있습니다. 이 종류의 키는 다음과 같습니다.
+
+| 키 | 단위 | 뜻 |
+|---|---|---|
+| `time` | 시각 | `{"unit": "s", "values": [...]}`, study 시각 |
+| `minimum_temperature`, `maximum_temperature` | 시각 | K |
+| `minimum_temperature_location`, `maximum_temperature_location` | 시각 | `{"node", "position"(m), "regions"}`. 같으면 절점 번호가 가장 작은 것을 고릅니다. `regions`는 그 절점을 가진 사면체들의 영역을 정렬해 나열하므로, 경계면 위 절점은 두 영역을 모두 적습니다 |
+| `stored_heat` | 시각 | J, 일관 열용량 행렬로 1ᵀ M T, 0 K에서 0 |
+| `generated_heat_rate` | 구간 | W, 열원에서, 물체로 들어가면 양수 |
+| `heat_storage_rate` | 구간 | W |
+| `outward_heat_rate` | 구간 | 경계를 지나는 W: `outward_prescribed_heat_rate + outward_convective_heat_rate − Σ reaction` |
+| `outward_heat_rate_by_boundary` | 구간 | 세 조건 맵의 이름마다 `{이름: W}`. 고정 이름은 그 절점의 반력에 음수를 붙인 값(두 이름이 고정한 절점은 앞 이름에 셉니다), 열유속 이름은 −q A, 대류 이름은 h(∫T dA − T_a A) |
+| `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 구간 | W, 합계 |
+| `heat_rate_imbalance` | 구간 | W, 장부 잔차: 저장 − 생성 − 반력 + 지정 + 대류 |
+| `relative_conservation_residual` | 구간 | \|imbalance\|를 다섯 항 크기의 합으로 나눈 값. 흐름이 전혀 없는 구간에서는 \|imbalance\|를 C·Θ/Δt로 나눈 값(아래) |
+| `conservation_scale` | — | J, C·Θ: 전체 열용량 C = 1ᵀ M 1에 실행의 온도 폭 Θ를 곱한 값 |
+| `insulated` | — | 조건이 없는 바깥 이름, 정렬 |
+
+열률은 galerkin처럼 구간 끝에서 잽니다. 한 구간의 `stored_heat` 변화는 그 길이에 `heat_storage_rate`를 곱한
+값입니다.
+
+**흐름이 없는 구간의 상대 잔차.**
+- *흐름이 없다*는 것은 생성, 반력, 지정, 대류의 알짜 합계가 모두 정확히 0이라는 뜻입니다. 꺼진 열원 창이고, 열을
+  주고받는 고정 온도나 대류가 없는 경우입니다. 판정은 문턱값 없이 정확한 상등입니다.
+- 이때 저장은 불균형 그 자체이고 반올림입니다. 구간의 항으로 나누면 1이 되므로, 대신 C·Θ/Δt로 나눕니다:
+  - C = 1ᵀ M 1은 전체 열용량(J/K)입니다;
+  - Θ는 실행의 온도 폭(K)으로, 모든 시각의 모든 절점 온도, 고정 온도, 대류 주위 온도의 최대 − 최소입니다;
+  - Δt는 구간입니다.
+- 그러면 이 키는 그 구간의 흐름에 대해서가 아니라, 그 걸음의 거짓 온도 변화를 실행의 폭에 대한 비율로 잽니다.
+  불균형이나 C·Θ가 0이면 0입니다.
+- `conservation_scale`이 C·Θ를 보고합니다.
+- 흐름이 있는 구간은 모두 \|imbalance\|를 다섯 항 크기의 합으로 나눈 값 그대로입니다.
+- 측정: 열원이 0.25–1초에 켜진 단열 카드 1은 이 규칙 전에는 뒤의 두 구간에서 1이었고, 이 규칙으로 1.1e-12와
+  9.4e-13입니다. 그런 구간에 실행의 가장 큰 생성률의 1 %만큼 저장 오차를 넣으면 6.7e-3입니다.
+
+**이 키가 재지 않는 것.** 이 키는 불균형을 각 경계를 지나는 열이 아니라 구간의 알짜 합계(생성, 반력, 지정,
+대류, 저장)의 크기로 나눕니다. 그래서 바르게 푼 경우에도 그 합계들이 서로 상쇄되거나 반올림 수준으로 줄면
+1 가까이를 읽습니다. 카드 1에서 잰 값:
+- 초기 온도와 다른 주위 온도로 가라앉는 물체(`z1` 대류, 300 K → 400 K, 열원 없음): 키 최대 1.000, 1e-9를
+  넘는 구간 25개, |불균형| 최대 2.5e-14 W.
+- 두 대류 주위 온도(`z0` 300 K, `z1` 400 K) 사이의 벽, 정상 상태에서 1.917e-2 W가 통과: 60개 구간 중 28개에서
+  키 1.000, 그동안 |불균형|을 경계 총 흐름으로 나눈 값은 2.962e-13.
+- `z1`에 +1e3 W/m², `z0`에 −1e3 W/m² 열유속: 6개 구간 모두 키 0.991.
+
+흐름이 없는 구간의 판정은 알짜 합계로 합니다. extrude 층 쌓기에서는 같은 ± 열유속이 몸체를 0.1 W가
+지나는데도 합계가 정확히 상쇄되어 흐름이 없는 구간으로 분류됩니다. 이런 경우 이 키는 풀이의 합격·불합격
+척도가 아닙니다. 풀이 자체의 검사는 모든 구간이 통과해야 하는 galerkin의 자유 잔차입니다.
+`heat_rate_imbalance`(W)를 `outward_heat_rate_by_boundary`의 경계 열률과 견주어 읽으세요. 무해한 경우도
+있습니다. 열원을 1 ms 켜고 z1에서 h = 1e4 W/(m² K)로 300 K에 대류시킨 카드 1을 20초까지 풀면 대류 열률은
+2e-18 W, 불균형은 6e-29 W까지 떨어지고 키는 1.6e-11 이하입니다. 저장 열률을 온도 걸음에서 만들어 그 반올림도
+함께 줄기 때문입니다.
+
+`fields.npz`에 들어 있는 배열:
+
+| 배열 | 모양 | 단위 | 위치 |
+|---|---|---|---|
+| `node_coordinates` | (N, 3) | m | 절점 |
+| `tetrahedra` | (T, 4) | — | 사면체 연결 |
+| `tetrahedron_regions` | (T,) | — | `region_names`의 번호 |
+| `time` | (S,) | s | study 시각 |
+| `temperature` | (S, N) | K | 절점 |
+| `stored_heat` | (S,) | J | 영역 전체 |
+| `generated_heat_rate`, `reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate`, `heat_storage_rate`, `residual_heat_rate` | (S − 1, N) | W | 절점, 구간마다 |
+| `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | 지정 절점 |
+
+`results.save_fields: false`이면 `fields.npz`를 저장하지 않습니다. `simcase export`는 아직 이 배치를 받지 않습니다.
+
+## 검증
+
+Linux에서 측정했습니다(2026-11-29). `tests/simcase/test_thermal_transient3d.py`는 풀 리퀘스트에서,
+`tests/simcase/test_thermal_transient3d_main.py`는 main 푸시와 수동 실행 때 `geometry3d-full` 작업에서 돕니다.
+그 파일은 매 실행마다 기준값도 검사합니다. 열원을 계속 켠 급수는 정확한 정상 분포 Q z (L − z)/(2k)에 최댓값의 1e-9
+이내로 다가갑니다.
+카드 1은 40 µm의 Studio 카드 문서 "Via in a layer stack (3D heat)"입니다(meshloom 경로, 절점 1,551개, 사면체
+6,774개). 테스트가 열용량 1.66e6(Si), 1.75e6(SiO2), 3.45e6(Cu) J/(m³ K)를 더합니다.
+
+| 검사 | 사례 | 기준 | 측정 |
+|---|---|---|---|
+| TH1 | E1(슬래브 층 세 개, extrude)과 카드 1(meshloom)을 `simcase.run`으로, `build_thermal3d_mesh` + `solve_transient_heat_3d`를 직접 부른 것과 비교. `mesh3d_from_arrays`로 다시 읽은 메시에서 `solve_transient_thermal3d`로도 비교 | 절점, 사면체, 온도(S × N), 저장 열의 SHA-256이 같음 | 두 경로 모두, 다시 읽은 메시에서도 같음 |
+| TH2 | 카드 1, 모든 면 단열, 0.25–1 s에 Q_r = 4 K/s × C_r, 시각 0, 0.25, 0.75, 1, 1.5, 2 s, 정확한 균일 상승과 비교 | 최대 \|T − T_exact\| ≤ 1e-10 K, 저장 열 증분 상대 오차 ≤ 1e-9 | 6.8e-12 K, 2.6e-12 |
+| TH3(main) | 위의 막대, h = 0.05, 0.025, 0.0125 m, Δt = 1/16 s로 7 s까지, [히터 펄스](../galerkin/transient_heater_3d.md)의 푸리에 급수와 비교 | 0.0125 m에서 전체 이력 오차 ≤ 최댓값의 6 %(게이트), 그리고 감소 | 2.3955 %, 0.4508 %, 0.7437 %: 6 % 조건은 통과. 감소 조건은 첫 측정에서 **실패**했고 실패로 기록된 채 남음 |
+| TH3t(main) | h = 0.0125 m 막대, 열원을 0.5–2.5 s에 켬, [0, 3.5] s에서 Δt = 1/8, 1/16, 1/32 s(시각 29, 57, 113개), 같은 급수와 비교 | Δt가 줄면 전체 이력 오차가 감소, 1/16 s에서 1/32 s까지 관측 차수 ≥ 0.8 | 최댓값의 1.6599 %, 0.7437 %, 0.2778 %, 차수 1.42 |
+| TH4 | 카드 1, 열원 항상 켬, 10 s까지 등비 시각 200개, 같은 문서의 `thermal.steady3d`와 비교 | 최대 \|T(10 s) − T_steady\| ≤ 1e-6 K(측정이 아니라 추론으로 정한 기준) | 8.9e-12 K(T_steady 최대 1127.33 K) |
+| TH5 | 카드 1(`z0` 고정, `x0` 열유속, `z1` 대류, 창)과 0.025 m 막대의 모든 구간 | \|ΔH − Δt Σ(생성 + 반력 − 바깥)\| ≤ 1e-9 Δt Σ\|항\| | 8.9e-13, 5.5e-12. 막대의 창 이전 16개 구간은 흐름이 없고 결함이 0 |
+| NK1 | 카드 1, `domain.z1`과 그것의 선택에 열유속 1e6 W/m² 또는 대류(1e4 W/(m² K), 400 K), 같은 문서를 `z1`로 쓴 것과 비교 | 절점, 사면체, 온도, 저장 열의 SHA-256이 같고 경계별 열률이 같음 | 네 경우 모두 같음 |
+| NK2 | 일반 태그가 없는 면: 카드 2의 `via.top`(builder)과 빈 배경 속 사다리꼴 extrude의 `tz.right`(meshloom), 나머지는 단열, 열원 없음. 열유속 q를 H(t) − H(0) = q A t와 비교(A는 기하로 찾은 바깥 삼각형 넓이의 합). 300 K에서 400 K로의 대류를 k = 1e4 W/(m K)에서 집중 후방 오일러 이력과 비교 | 열유속: 상대 1e-9. 대류: 최대 \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L은 도메인 대각선 | 열유속 4.3e-15, 8.1e-14. 대류 2.2e-3 K(기준 3.0e-2 K), 1.1e-2 K(기준 1.4e-1 K) |
+| NK3 | 고정 온도나 다른 이름이 가진 면의 이름 네 가지, 두 맵에 모두 있는 이름 하나 | 코드, 경로, 문구. 두 맵 실행은 `z1`로 쓴 실행과 같음 | 적은 대로 |
+| TH8 | 위의 거부 여섯 가지 | 문구, 코드, 경로 | 적은 대로. 크기 거부는 2.1 mm 막대(절점 105,633개)에서 풀기 전에 검사 |
+| `I-STEP-SIZES` | 시각 `linspace(0, 1, 11)`과 시각 i/16 s | 서로 다른 간격 수를 적은 진단 정확히 하나, 그리고 없음 | 적은 대로 |
+
+TH3의 "감소" 조건은 첫 측정에서 실패했고, 실패로 기록된 채 남습니다(HQ 결정
+2026-11-29-openphysics-thermal-transient3d-th3-after-result). 테스트는 세 값을 출력하고 6 % 조건만 게이트로 두며,
+그 조건은 0.74 %로 지킵니다. Δt = 1/16 s에서는 후진 오일러의 지연이 꺼지는 순간에 약 0.7 %를 남깁니다.
+0.025 m에서는 부호가 반대인 공간 오차가 그 일부를 상쇄합니다. 공간 세분화 검사에서 시간 간격을 고정하면 이 둘을
+가를 수 없습니다. Δt = 1/64 s에서는 같은 크기에서 3.24 %, 0.72 %, 0.13 %이며, 이것은 검사 밖의 측정입니다. 공간
+수렴은 TH1(이 종류가 galerkin과 비트까지 같음)과 galerkin 자체의 [히터 펄스 게이트](../galerkin/transient_heater_3d.md)에
+기댑니다.
+
+TH3t는 TH3 뒤에 정했고, 어떤 시간 간격도 측정한 적이 없도록 펄스를 0.5–2.5 s로 옮겼습니다. 막대는 정지 상태에서
+시작하고, 0.5 s는 집합의 모든 Δt에서 간격의 정수배입니다. 따라서 이산 해와 정확한 해가 시간에서 옮겨질 뿐이므로
+TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/32 s 값은 실행 전에 본 적이 없습니다.
+
+## 제한 사항
+
+- **v1에서는 문서마다 고정 온도 값이 하나입니다.** galerkin은 t = 0에서 초기 온도가 모든 고정 온도와 같기를
+  요구하고, 초기 온도는 균일합니다. 따라서 한 문서의 모든 `prescribed_temperature`가 같은 값입니다.
+- **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은
+  돌려주지 않으므로, `fields.npz`에 `heat_flux`가 없습니다.
+- **초기 온도는 균일한 값만 받습니다.** 아핀 초기장이나 절점별 초기장은 없습니다.
+- **시간 간격마다 분해가 하나씩입니다.** galerkin은 서로 다른 시간 간격마다 희소 분해를 하나씩, 최대 여덟 개까지
+  보관합니다. `linspace`나 등비 간격처럼 간격이 서로 다른 시각은 최대 여덟 개를, 이진수로 정확한 같은 간격은
+  하나를 붙잡습니다. `I-STEP-SIZES`가 그 수를 알립니다. 등비 시각 200개인 카드 1(TH4: 절점 1,551개, 간격 199개)에서
+  최대 RSS는 143 MB로, 실행 전 프로세스보다 39 MB 많았습니다.
+- 고정 온도, 열유속, 대류, 물성은 시간에 따라 바뀌지 않습니다. 열원은 창에 따라 한 번 켜지고 꺼집니다. 복사와
+  결합은 없습니다. Studio는 이 종류를 열지 않고, `simcase export`는 이 배치를 지원하지 않는다며 거부합니다.

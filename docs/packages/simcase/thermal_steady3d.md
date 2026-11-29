@@ -46,7 +46,7 @@ The route follows the contract's [mesher route](geometry_document.md#stage-5-com
 | Component | Route | Exterior tags |
 |---|---|---|
 | one `layers` feature of slab layers | `meshine.extrude`: the domain rectangle meshed by meshine at the element size, extruded through the layer levels in sub-layers at most that thick | `z0`, `z1`, and the footprint's sides `left`, `right`, `bottom`, `top` |
-| anything else of the [boxes and slab layers](geometry_engine3d.md) slice 1 takes | `simcase.build_mesh3d` through meshloom (**experimental**) | `x0`–`z1` on the domain faces, `void` elsewhere, or `boundary_tags` |
+| anything else of the [boxes, slab layers and extrudes](geometry_engine3d.md) the meshloom route takes | `simcase.build_mesh3d` through meshloom (**experimental**) | `x0`–`z1` on the domain faces, `void` elsewhere, or `boundary_tags` |
 | a cylinder or spheres in one of [meshloom's builder shapes](geometry_engine3d.md#cylinders-and-spheres-in-builder-shapes-slice-3) | "builder": `simcase.build_mesh3d` through the builder (**experimental**) | `x0`–`z1` on the domain faces, `void` elsewhere; parts `<id>.side`, `<id>.bottom`, `<id>.top`, `<id>.surface` |
 
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
@@ -216,8 +216,13 @@ q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was 
 The oxide error is largely gone: the Tmax gains shrink from +4.9 K to +1.6 K and level off near
 887–888 K, about 1 % below the reference. The rest is in the Si next to the via, which the
 controls leave at 40 µm and where heat converges into the via and spreads out of it. The 1.7 µm
-mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`, which is
-checked against the estimate only.
+mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`. It was
+built when that limit was checked against the estimate only, and the estimate was then 516,431.
+The built mesh is now checked too (`E-MESH-COUNT`), and the estimate counts the graded layer beside
+the refined oxide, so at the default limit this document is now refused before meshing with
+`E-MESH-ESTIMATE` (about 784,513; [3D boxes and slab layers](geometry_engine3d.md#use)). The
+after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1′ in
+`tests/simcase/test_mesh3d_count_limit.py`: estimate 134,278, built 142,246).
 
 ## Limits
 
@@ -230,9 +235,15 @@ checked against the estimate only.
 
 - Steady conduction with prescribed temperatures and volumetric sources only: no flux,
   convection, transient or coupling yet. Studio does not open the kind.
-- The meshloom route is experimental until meshloom's acceptance, and takes boxes and slab
-  layers ([3D boxes and slab layers](geometry_engine3d.md)); the extrude route takes a lone
-  stack of slab layers. The builder route takes meshloom's four builder shapes with one
-  element size; its result's `mesh_route` is `"builder"` and its diagnostics carry
-  `I-MESH-ESTIMATE` and one `I-SURFACE-SAMPLED` per sampled surface.
+- The meshloom route is experimental until meshloom's acceptance, and takes boxes, slab
+  layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and
+  extrudes](geometry_engine3d.md)); the extrude route takes a lone stack of slab layers. The
+  builder route takes meshloom's four builder shapes with one element size; its result's
+  `mesh_route` is `"builder"` and its diagnostics carry `I-MESH-ESTIMATE` and one
+  `I-SURFACE-SAMPLED` per sampled surface.
+- On the meshloom and extrude routes the diagnostics name each region with fewer than two elements
+  through its thickness (`I-THIN-LAYER`, info; [the definition and its limits](geometry_engine3d.md#limits)).
+  The thickness is the smallest extent of the region's axis-aligned bounding box: a region thin only
+  in part, or along a direction that is not an axis, is not detected. It is an aid, not a resolution
+  guarantee.
 - `simcase export` refuses the layout as unsupported.

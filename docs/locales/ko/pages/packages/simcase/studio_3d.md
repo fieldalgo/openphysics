@@ -51,7 +51,7 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   윤곽을 서버가 빨간 선으로 그립니다. 면 고르기는 지운 부분을 무시합니다.
 - 거부 메시지는 엔진의 문구 그대로입니다. 5단계 엔진이 아직 받지 않는 기능은 이름으로
   말합니다(`E-3D-COMBINATION`, 예: `cylinder 'pin' is not taken yet in a 3d component;
-  boxes and slab layers are`).
+  boxes, slab layers and rect, trapezoid and polygon extrudes are, …`).
 
 3D 보기는 메시 모서리를 그리지 않습니다. 정확한 형상을 보여 줍니다. 메시는
 **Mesh** 아래 자기 보기에 그립니다.
@@ -68,7 +68,9 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   크기, [추정](geometry_engine3d.md#사용))를 유효숫자 두 자리로
   반올림한 값과, 사면체당 0.6 ms(엔진의 0.4–0.6 ms 가운데 느린 끝)로 잡은 예상 시간입니다.
   `mesh.element_count_limit`를 넘으면 **Mesh**가 꺼지고 추정의 문구 그대로 거부를
-  보여 줍니다(`E-MESH-ESTIMATE`). 서버도 그런 요청은 프로세스를 시작하기 전에 거부합니다.
+  보여 줍니다(`E-MESH-ESTIMATE`). 서버도 그런 요청은 프로세스를 시작하기 전에 거부합니다. 메시한 뒤에
+  한도보다 큰 것으로 드러난 메시는 엔진의 문구(사면체 수, 한도, 추정값) 그대로 `E-MESH-COUNT`로 작업을
+  끝내고 아무것도 남기지 않습니다. 메시 단계가 그렇게 끝난 3D 열 실행도 같은 내용을 보여 줍니다.
 - **진행.** 작업 중에는 Studio가 아는 단계 "Forming geometry → Meshing (expected about
   N s) → Checking the mesh → Ready"와 경과 시간(m:ss)을 보여 줍니다. 경과 시간이 추정의
   두 배를 넘으면 "taking longer than the estimate"를 덧붙입니다. 백분율은 없습니다.

@@ -310,7 +310,11 @@ names may change before the mesher's public API.
   the angle. Two facets whose planes are parallel in doubles (one rounding apart) and
   that share an input edge meet along it at an angle near 0° or 180°, measured about
   that edge. Those tetrahedra and the subsegments and subfacets left encroached are
-  counted in `stats` (`exempt_subsegments`, `exempt_subfacets`). A cap on inserted
+  counted in `stats` (`exempt_subsegments`, `exempt_subfacets`). So is a subfacet whose
+  circumcentre is already a vertex up to its rounding (within 2⁻⁴⁰ of its circumradius:
+  above the circumcentre's few-ulp error, far below any point refinement places), which
+  an earlier insertion at that point did not remove: the point would add an edge about
+  10¹² times shorter than the subfacet, and splitting the subfacets on it does not end. A cap on inserted
   points (`max_points`, or by default 20·V/h³ + 200·A/h² + 100·n₀, plus 200·A/ℓ² with a
   ratio where ℓ is the shortest input edge, between 1,000 and 5,000,000) ends refinement
   with `RefineError` instead of a hang. A facet with two input edges that share no end
@@ -481,7 +485,9 @@ See [third-party software](../../third-party.md).
   shells and wedges over a slab needed 1.4 to 4.3 times the estimate, and with the cap set
   just below the estimate every run reached it. Near the cap the estimate is low enough
   to let some inputs refine to the cap point by point (a gap of 1e-3 of the diagonal
-  between parallel faces, say). Facets that meet below 60 degrees (a sphere near a face,
+  between parallel faces, say). Studio's test of cancelling a long mesh job
+  (`slow_patch` in `tests/simcase/test_studio_mesh3d_process.py`) relies on one such
+  input; a check that refuses it needs a new long-running input for that test. Facets that meet below 60 degrees (a sphere near a face,
   a flat wedge) are left to the small-angle rule and meshed at every gap measured, down
   to 1e-10. Locked facets are not checked, nor gaps within one plane (two facets in the
   same plane, or an edge lying in a facet's plane, decided exactly).

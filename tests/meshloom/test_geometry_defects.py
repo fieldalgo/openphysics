@@ -17,6 +17,11 @@ facet, without coming near the limit.
   before it starts instead of reaching the cap point by point.
 - ``seed11``, ``seed171``: hung and failed with "subfacet ... is degenerate in doubles"
   on the geometry branch's build; they mesh on main since earlier changes, kept here.
+- ``seed4``: failed with "subfacet ... is degenerate in doubles". Two subfacets of one wall
+  share a circumcircle; the second's circumcentre came out a few ulps from the vertex the
+  first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
+  until three points met in doubles. A facet point within its rounding of a vertex is now
+  that vertex.
 """
 
 import json
@@ -111,7 +116,7 @@ def outcome(name, limit):
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
-@pytest.mark.parametrize("name", ["seed55", "seed11", "seed171"])
+@pytest.mark.parametrize("name", ["seed55", "seed11", "seed171", "seed4"])
 def test_meshes(name):
     r = outcome(name, LIMIT)
     assert r["outcome"] == "mesh", r

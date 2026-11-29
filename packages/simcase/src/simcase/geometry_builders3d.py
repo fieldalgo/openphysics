@@ -30,8 +30,9 @@ from .geometry_document import Component, GeometryError
 
 CODE = "E-3D-COMBINATION"
 #: the staging message's account of what a 3d component takes (slice 3)
-STAGED = ("is not taken yet in a 3d component; boxes and slab layers are, and cylinders and spheres in meshloom's "
-          "builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)")
+TAKEN = ("boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in meshloom's "
+         "builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)")
+STAGED = f"is not taken yet in a 3d component; {TAKEN}"
 CURVED = ("cylinder", "sphere")
 _SIDES = (("x", 0, "x0"), ("x", 1, "x1"), ("y", 0, "y0"), ("y", 1, "y1"), ("z", 0, "z0"), ("z", 1, "z1"))
 
@@ -284,7 +285,7 @@ def mesh(comp: Component, ho: Handoff, info):
     import meshloom
     from galerkin.mesh3d import Mesh3D
 
-    from .geometry_engine3d import Mesh3DError, Mesh3DResult
+    from .geometry_engine3d import Mesh3DError, Mesh3DResult, check_element_count
 
     shape, curved, kwargs, h, surfaces = ho.shape, ho.curved, ho.kwargs, ho.h, ho.surfaces
     exterior, interior, estimate = ho.exterior, ho.interior, ho.estimate
@@ -298,6 +299,7 @@ def mesh(comp: Component, ho: Handoff, info):
     names = list(raw["region_names"])
     nodes = np.asarray(raw["nodes"], dtype=np.float64)
     tets = np.asarray(raw["tetrahedra"], dtype=np.int64)
+    check_element_count(comp, len(tets), ho)
     regions = np.asarray(raw["regions"], dtype=np.int64)
     provenance: dict = {}
     tagged: dict = {}

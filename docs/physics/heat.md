@@ -23,6 +23,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Headless transient heat in a rectangle](../packages/simcase/thermal_transient2d.md)
 - [Heat documents with material regions](../packages/simcase/thermal_regions2d.md)
 - [Steady heat on a 3D component (`thermal.steady3d`)](../packages/simcase/thermal_steady3d.md)
+- [Transient heat on a 3D component (`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [Multiphysics documents: steady heat coupled to the optical modes](../packages/simcase/multiphysics_document.md)
 - [Steady heat in Studio](../packages/simcase/thermal_studio.md)
 - [Transient heat in Studio](../packages/simcase/thermal_transient_studio.md)
