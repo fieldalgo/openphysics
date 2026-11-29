@@ -775,74 +775,109 @@ def _crosses(a, b, c, d) -> bool:
 
 def _triangulate(outer: list, holes: list) -> list:
     """Triangles (counter-clockwise, on the loops' own vertices) of a polygon with holes whose loops may
-    touch at vertices: holes are bridged into the outer loop, then ears are clipped (exact tests), the ear
-    with the largest smallest angle first, so that clipping makes no needless sliver."""
+    touch at vertices, used for pinched cells only: the triangulation whose smallest altitude
+    (2 area / longest edge) is largest, exactly (``_best_triangulation``). The holes are bridged into the
+    outer loop: a lone hole by every valid bridge, the best kept (every triangulation of a polygon with
+    one hole holds such an edge, so the result is optimal over all of them); with more holes, each by its
+    shortest valid bridge (optimal among the triangulations that hold those bridges)."""
     if _signed_area2(outer) < 0:
         outer = outer[::-1]
     holes = [h[::-1] if _signed_area2(h) > 0 else list(h) for h in holes]
     loops_all = [outer] + holes
     edges = [(lp[i], lp[(i + 1) % len(lp)]) for lp in loops_all for i in range(len(lp))]
 
-    def inside(p):
-        return _inside_loops(p[0], p[1], loops_all)
-
-    poly = list(outer)
-    for hole in sorted(holes, key=lambda h: -max(p[0] for p in h)):
-        best = None
+    def bridges(poly, hole):
+        out = []
         for hi, m in enumerate(hole):
             for pi, q in enumerate(poly):
-                if m == q:
-                    continue
-                if any(_crosses(m, q, a, b) for a, b in edges):
-                    continue
-                mid = ((m[0] + q[0]) / 2, (m[1] + q[1]) / 2)
-                if not inside(mid):
-                    continue
-                d2 = (m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2
-                if best is None or d2 < best[0]:
-                    best = (d2, hi, pi)
-        if best is None:
+                if _chord(m, q, edges, loops_all):
+                    out.append(((m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2, hi, pi))
+        if not out:
             raise GeometryError("internal: no bridge from a hole to its outer loop")
-        _, hi, pi = best
-        ring = hole[hi:] + hole[:hi + 1]
-        poly = poly[:pi + 1] + ring + poly[pi:pi + 1] + poly[pi + 1:]
-        edges.append((hole[hi], poly[pi]))
-    tris = []
-    while len(poly) > 3:
-        n = len(poly)
-        best = None                             # (smallest angle, index): the ear with the largest one is clipped
-        for i in range(n):
-            a, b, c = poly[i - 1], poly[i], poly[(i + 1) % n]
-            if _orient(a, b, c) <= 0:
-                continue
-            corners = {a, b, c}
-            if any(p not in corners and _orient(a, b, p) >= 0 and _orient(b, c, p) >= 0 and _orient(c, a, p) >= 0
-                   for p in poly):
-                continue
-            q = _min_angle(a, b, c)
-            if best is None or q > best[0]:
-                best = (q, i)
-        if best is None:
-            raise GeometryError("internal: a pinched face of the complex has no ear to clip")
-        i = best[1]
-        tris.append([poly[i - 1], poly[i], poly[(i + 1) % n]])
-        del poly[i]
-    if _orient(*poly) <= 0:
-        raise GeometryError("internal: a pinched face of the complex leaves a degenerate triangle")
-    tris.append(list(poly))
+        return out
+
+    def joined(poly, hole, hi, pi):
+        return poly[:pi + 1] + hole[hi:] + hole[:hi + 1] + poly[pi:pi + 1] + poly[pi + 1:], (hole[hi], poly[pi])
+
+    if len(holes) == 1:
+        best = None
+        for _, hi, pi in bridges(outer, holes[0]):
+            poly, bridge = joined(outer, holes[0], hi, pi)
+            found = _best_triangulation(poly, edges + [bridge], loops_all)
+            if found is not None and (best is None or found[0] > best[0]):
+                best = found
+    else:
+        poly, extra = list(outer), []
+        for hole in sorted(holes, key=lambda h: -max(p[0] for p in h)):
+            _, hi, pi = min(bridges(poly, hole))
+            poly, bridge = joined(poly, hole, hi, pi)
+            extra.append(bridge)
+        best = _best_triangulation(poly, edges + extra, loops_all)
+    if best is None:
+        raise GeometryError("internal: a pinched face of the complex has no triangulation")
+    tris = best[1]
+    if sum(_orient(*t) for t in tris) != sum(_signed_area2(lp) for lp in loops_all):
+        raise GeometryError("internal: a pinched face's triangles do not cover it")
     return tris
 
 
-def _min_angle(a, b, c) -> float:
-    """The smallest angle (radians) of triangle abc, which ``_triangulate`` maximizes over the ears: it
-    only chooses among ears found by the exact tests, so rounding here cannot make a face invalid."""
-    pts = [tuple(float(v) for v in p) for p in (a, b, c)]
-    out = math.pi
-    for k in range(3):
-        o, p, q = pts[k], pts[k - 1], pts[(k + 1) % 3]
-        u, w = (p[0] - o[0], p[1] - o[1]), (q[0] - o[0], q[1] - o[1])
-        out = min(out, abs(math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1])))
-    return out
+def _chord(a, b, edges, loops_all) -> bool:
+    """Segment ab joins two vertices through the polygon's interior: not a point, crossing no loop edge,
+    its midpoint inside (exact)."""
+    if a == b or any(_crosses(a, b, c, d) for c, d in edges):
+        return False
+    return _inside_loops((Fraction(a[0]) + b[0]) / 2, (Fraction(a[1]) + b[1]) / 2, loops_all)
+
+
+def _altitude2(a, b, c) -> Fraction:
+    """The squared smallest altitude of triangle abc, 4 area^2 / longest edge^2 (exact)."""
+    area2 = _orient(a, b, c)
+    longest = max((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 for p, q in ((a, b), (b, c), (c, a)))
+    return Fraction(area2 * area2) / longest
+
+
+def _best_triangulation(poly: list, edges: list, loops_all: list):
+    """``(squared smallest altitude, triangles)`` of the triangulation of the weakly simple polygon ``poly``
+    (counter-clockwise) whose smallest altitude is largest, or None: dynamic programming over its
+    sub-polygons, a triangle (i, k, j) taken when it is counter-clockwise and its sides are sides of
+    ``poly`` or chords (``_chord``). Ties keep the smallest k (deterministic)."""
+    n = len(poly)
+    chord: dict = {}
+
+    def ok(i, j):
+        if j - i == 1 or (i == 0 and j == n - 1):
+            return True
+        if (i, j) not in chord:
+            chord[(i, j)] = _chord(poly[i], poly[j], edges, loops_all)
+        return chord[(i, j)]
+
+    best: dict = {}
+    for span in range(2, n):
+        for i in range(n - span):
+            j = i + span
+            top = None
+            for k in range(i + 1, j):
+                if (k - i > 1 and (i, k) not in best) or (j - k > 1 and (k, j) not in best):
+                    continue
+                if _orient(poly[i], poly[k], poly[j]) <= 0 or not ok(i, k) or not ok(k, j):
+                    continue
+                q = _altitude2(poly[i], poly[k], poly[j])
+                for sub in ((i, k), (k, j)):
+                    if sub[1] - sub[0] > 1:
+                        q = min(q, best[sub][0])
+                if top is None or q > top[0]:
+                    top = (q, k)
+            if top is not None:
+                best[(i, j)] = top
+    if (0, n - 1) not in best:
+        return None
+    tris, stack = [], [(0, n - 1)]
+    while stack:
+        i, j = stack.pop()
+        k = best[(i, j)][1]
+        tris.append([poly[i], poly[k], poly[j]])
+        stack += [sub for sub in ((i, k), (k, j)) if sub[1] - sub[0] > 1]
+    return best[(0, n - 1)][0], tris
 
 
 def _signed_area2(loop: list) -> int:
