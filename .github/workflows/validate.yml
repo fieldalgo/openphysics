@@ -602,6 +602,28 @@ jobs:
           assert len(names) == 1, sorted(names)
           print(suite.get("tests"), "tests; A1 ran")
           PY
+      # The blind checks of the estimate under a distance grading (geometry_engine3d.md, Use): card 1
+      # graded from its via at 1 um (86,406 tetrahedra) and from its oxide at 3 um (211,654), built /
+      # estimate in 0.67-1.5 (about 1 min locally, 2026-11-29), which pull requests skip.
+      - name: Run the graded-estimate blind checks, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_estimate_grading.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_mesh3d_estimate_grading.py -k blind --junitxml="$RUNNER_TEMP/g3d-out/estimate-grading.xml"
+          python - "$RUNNER_TEMP/g3d-out/estimate-grading.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(c.get("name", "") for c in suite.iter("testcase"))
+          assert names == ["test_d4b_blind_1_card1_graded_from_its_via_at_1_um",
+                           "test_d4b_blind_2_card1_graded_from_its_oxide",
+                           "test_d4b_non_blind_card1_graded_from_its_via[1.5]",
+                           "test_d4b_non_blind_card1_graded_from_its_via[2]"], names
+          print(suite.get("tests"), "tests; the blind and non-blind graded-estimate checks ran")
+          PY
       # TH3 and TH3t of thermal.transient3d (docs/packages/simcase/thermal_transient3d.md): the
       # heater-pulse bar against its Fourier series at h 0.05, 0.025 and 0.0125 m, and at dt 1/8, 1/16
       # and 1/32 s (seconds locally, 2026-11-29), which pull requests skip.
