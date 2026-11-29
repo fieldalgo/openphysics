@@ -37,10 +37,25 @@ Pre-registered (coordinator decision 2026-11-29, before any measurement):
   laterally uniform vertical flux: Reuss, the harmonic mean), on all three of our meshes and on L2.
   The bounds are the closed forms of ``mean_top_rise_1d``.
 
+Result (Linux, 2026-11-29): X1, G0, G3 and G4 pass and stay gated. G1 and G2 FAILED as registered:
+e(10 um) is 3.9e-2, 4.0e-2, 1.7e-2 and 3.9e-2 for q1-q4, and e(10)/e(40) is 0.73 for q3. The root
+cause is the P1 resolution of the 10 um oxide (one tetrahedron layer through it at 40 and 20 um,
+two at 10 um), not the solver: X1 agrees to 1e-14 on the same mesh. By the coordinator's decision
+(2026-11-29) G1 and G2 are not re-registered on this sequence; the test reports the gaps and their
+ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
+
+- X2', pre-registered after that result and before measuring (coordinator 2026-11-29): card 1 as
+  shipped (``mesh.element_size`` 40 um), plus ``mesh.controls`` ``element_size`` h_ox on the region
+  ``SiO2`` and on the feature ``via``, at h_ox = 3.4, 2.4 and 1.7 um (1.25 um is over the 600,000
+  tetrahedron limit). The documents are built here; the card file is not changed. Same L2
+  reference. Gates for q1-q4: e(1.7 um) <= 1e-2 and e(1.7 um) <= 0.5 e(3.4 um); X1, G3 and G4 on
+  each of the three meshes.
+
 The measured values are printed (``-s``) for the report; the X1 cases emit crosscheck records.
 """
 import copy
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -125,11 +140,15 @@ def skfem_p1_on(sk, nodes, tets, k, q, fixed):
     return x, stiffness @ x - load
 
 
-def _x1(case, doc, coefficients, faces):
+def _x1(case, doc, coefficients, faces, ours=None, seconds=None):
+    """X1 on ``doc``; ``ours`` (and the seconds it took) when the caller already ran it."""
     sk = require_tool("scikit-fem")
     clock = Stopwatch()
-    with clock("openphysics"):
-        ours = run(Document.from_dict(doc), verbose=False)
+    if ours is None:
+        with clock("openphysics"):
+            ours = run(Document.from_dict(doc), verbose=False)
+    else:
+        clock.seconds["openphysics"] = seconds
     nodes, tets = np.asarray(ours.mesh.nodes), np.asarray(ours.mesh.tets)
     k, q = coefficients(ours.mesh)
     fixed = {}
@@ -181,11 +200,16 @@ def test_card1_is_the_registered_case():
     assert abs(SOURCE_TOTAL - 4.0) < 1e-12
 
 
+def card1_mesh_coefficients(mesh):
+    return card1_coefficients(np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1).T)
+
+
+CARD1_FACES = [(T0, lambda p: p[:, 2] == 0.0)]
+
+
 def test_x1_card1_same_mesh_against_skfem():
-    def coefficients(mesh):
-        return card1_coefficients(np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1).T)
-    _x1("thermal-steady3d-card1-layer-stack-40um", card(CARD1, "40 um"), coefficients,
-        [(T0, lambda p: p[:, 2] == 0.0)])
+    _x1("thermal-steady3d-card1-layer-stack-40um", card(CARD1, "40 um"), card1_mesh_coefficients,
+        CARD1_FACES)
 
 
 def test_x1_card2_same_mesh_against_skfem():
@@ -248,8 +272,12 @@ def skfem_reference(sk, level):
     return values, basis.N, mesh.t.shape[1]
 
 
-def ours_card1(size_um):
-    result = run(Document.from_dict(card(CARD1, f"{size_um} um")), verbose=False)
+def ours_card1(size_um=None, doc=None):
+    result = run(Document.from_dict(doc if doc is not None else card(CARD1, f"{size_um} um")), verbose=False)
+    return card1_values(result)
+
+
+def card1_values(result):
     nodes, tets = np.asarray(result.mesh.nodes), np.asarray(result.mesh.tets)
     rise = np.asarray(result.temperature) - T0
     corners = nodes[tets]
@@ -264,6 +292,15 @@ def ours_card1(size_um):
     return values, outward, len(tets)
 
 
+def x2_prime_document(size_um):
+    """Card 1 as shipped, plus element_size controls on the oxide region and the via box."""
+    doc = card(CARD1)
+    assert doc["mesh"] == {"element_size": "40 um"}
+    doc["mesh"]["controls"] = [{"select": "SiO2", "element_size": f"{size_um} um"},
+                               {"select": "via", "element_size": f"{size_um} um"}]
+    return doc
+
+
 def _probe(nodes, tets, values, point):
     """P1 value at a point: barycentric coordinates in the first tetrahedron that holds it."""
     a = nodes[tets[:, 0]]
@@ -275,20 +312,27 @@ def _probe(nodes, tets, values, point):
     return float(bary[inside[0]] @ values[tets[inside[0]]])
 
 
-def test_x2_card1_independent_mesh_against_skfem_p2():
+@pytest.fixture(scope="module")
+def reference():
+    """The L2 scikit-fem P2 values of q1-q4, after G0 and G4 on the reference."""
     sk = require_tool("scikit-fem")
-    reference = {}
+    levels = {}
     for level in (1, 2):
         values, dofs, cells = skfem_reference(sk, level)
-        reference[level] = values
+        levels[level] = values
         print(f"skfem L{level}: {dofs} P2 dofs, {cells} tetrahedra (quarter): "
               + ", ".join(f"{n} {v:.6f} K" for n, v in values.items()))
-    g0 = {n: abs(reference[2][n] - reference[1][n]) / reference[2][n] for n in NAMES}
+    g0 = {n: abs(levels[2][n] - levels[1][n]) / levels[2][n] for n in NAMES}
     print("G0 (<= 2e-3):", {n: f"{v:.3e}" for n, v in g0.items()})
     assert all(v <= 2e-3 for v in g0.values()), f"G0 failed, reference unresolved: {g0}"
-    ref = reference[2]
+    ref = levels[2]
     print(f"G4 bounds: Voigt {VOIGT:.6f} K <= q2 <= Reuss {REUSS:.6f} K; L2 q2 {ref['q2_mean_top']:.6f} K")
     assert VOIGT <= ref["q2_mean_top"] <= REUSS
+    return ref
+
+
+def test_x2_card1_independent_mesh_against_skfem_p2(reference):
+    ref = reference
 
     gaps = {}
     for size in SIZES_UM:
@@ -300,6 +344,38 @@ def test_x2_card1_independent_mesh_against_skfem_p2():
               + f"; outward z0 {outward:.12f} W (G3 {g3:.1e})")
         assert g3 <= 1e-9, (size, outward)
         assert VOIGT <= values["q2_mean_top"] <= REUSS, (size, values["q2_mean_top"])
+    # G1 and G2 failed as registered (see the module docstring): reported, not asserted.
+    print("G1 (registered 1e-2, not met; reported):", {n: f"{gaps[10][n]:.3e}" for n in NAMES})
+    print("G2 e(10)/e(40) (registered 0.5, not met for q3; reported):",
+          {n: f"{gaps[10][n] / gaps[40][n]:.3f}" for n in NAMES})
+
+
+X2_PRIME_SIZES_UM = (3.4, 2.4, 1.7)
+
+
+@pytest.mark.slow
+def test_x2_prime_card1_oxide_refined_against_skfem_p2(reference):
+    """X2': card 1 with the oxide and via refined (pre-registered, coordinator 2026-11-29)."""
+    ref = reference
+    gaps = {}
+    for size in X2_PRIME_SIZES_UM:
+        doc = x2_prime_document(size)
+        t0 = time.perf_counter()
+        result = run(Document.from_dict(doc), verbose=False)
+        seconds = time.perf_counter() - t0
+        values, outward, cells = card1_values(result)
+        gaps[size] = {n: abs(values[n] - ref[n]) / ref[n] for n in NAMES}
+        g3 = abs(outward - SOURCE_TOTAL) / SOURCE_TOTAL
+        print(f"X2' h_ox = {size} um ({cells} tetrahedra, run {seconds:.1f} s): "
+              + ", ".join(f"{n} {values[n]:.6f} K (e {gaps[size][n]:.3e})" for n in NAMES)
+              + f"; outward z0 {outward:.12f} W (G3 {g3:.1e})")
+        assert g3 <= 1e-9, (size, outward)
+        assert VOIGT <= values["q2_mean_top"] <= REUSS, (size, values["q2_mean_top"])
+        _x1(f"thermal-steady3d-card1-layer-stack-oxide-{size}um", doc, card1_mesh_coefficients,
+            CARD1_FACES, ours=result, seconds=seconds)
+    finest, coarsest = X2_PRIME_SIZES_UM[-1], X2_PRIME_SIZES_UM[0]
+    print("X2' e(1.7):", {n: f"{gaps[finest][n]:.3e}" for n in NAMES},
+          "ratio e(1.7)/e(3.4):", {n: f"{gaps[finest][n] / gaps[coarsest][n]:.3f}" for n in NAMES})
     for n in NAMES:
-        assert gaps[10][n] <= 1e-2, ("G1", n, gaps[10][n])
-        assert gaps[10][n] <= 0.5 * gaps[40][n] or gaps[10][n] <= 2e-3, ("G2", n, gaps[10][n], gaps[40][n])
+        assert gaps[finest][n] <= 1e-2, ("X2' G1", n, gaps[finest][n])
+        assert gaps[finest][n] <= 0.5 * gaps[coarsest][n], ("X2' G2", n, gaps[finest][n], gaps[coarsest][n])

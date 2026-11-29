@@ -11,8 +11,13 @@ analytical acceptance references, which stay unchanged.
   both tools must produce the same discrete solution. The relative difference is
   gated at `1e-9`, far above roundoff and far below any discretization error.
   This checks assembly, boundary handling and solvers, code against code.
-- **Different discretization** (another element order or quadrature): the
-  differences are reported, never gated.
+- **Different discretization** (another element order or quadrature, or the
+  tool's own mesh): the differences are reported. A gate is allowed only when the
+  reference's own convergence self-check is gated in the same test. Even then, tool
+  agreement is not our convergence evidence: that comes from our own refinement
+  sequence and the analytical tests. The first such gate is
+  `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py`; see
+  [Studio 3D heat cards](#studio-3d-heat-cards).
 
 Agreement between tools is not convergence evidence. Convergence and accuracy
 claims still come from analytical references and mesh-refinement studies.
@@ -100,6 +105,26 @@ scikit-fem 12.0.2). The CI records of each commit are authoritative.
 
 The P2 rows show the expected effect of element order on coarse meshes (P1
 triangles are stiff in bending); they are not accuracy claims for either tool.
+
+### Studio 3D heat cards
+
+`tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares `thermal.steady3d`, run
+through `simcase.run`, with scikit-fem on the two Studio 3D heat cards. Its thresholds were
+fixed before measuring. Card 1 ("Via in a layer stack") has no analytical solution; card 2
+("Copper via through a slab") has an exact one, gated elsewhere. Details and the full table:
+[3D steady heat, independent reference](packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards).
+
+| Check | Comparison | Gate | Result |
+|---|---|---|---|
+| X1 | same mesh: scikit-fem `ElementTetP1` on our card 1 (40 µm) and card 2 (0.1 m) meshes; nodal T and fixed-temperature heat rates | 1e-9 | passed (≤ 2.4e-12) |
+| G0 | reference self-check: scikit-fem `ElementTetP2` on its own tensor grid, L1 to L2 | 2e-3 | passed (≤ 1.9e-3) |
+| G3 | card 1 heat balance through `z0` (4 W) | 1e-9 | passed (≤ 1.5e-13) |
+| G4 | card 1 mean top-layer rise between the 1D Voigt and Reuss bounds | closed form | passed |
+| G1 | card 1 gap to the reference at h = 10 µm | 1e-2 | **not met** (1.7e-2 to 4.0e-2); now reported only |
+| G2 | card 1 gap ratio e(10 µm) / e(40 µm) | 0.5 | **not met** for one of four quantities (0.73); now reported only |
+
+G1 and G2 fail because the card's meshes resolve the 10 µm oxide with one or two tetrahedron
+layers. The same-mesh comparison (X1) rules out the solver.
 
 ## Element definitions
 
