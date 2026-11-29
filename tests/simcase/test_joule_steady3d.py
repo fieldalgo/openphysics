@@ -389,12 +389,12 @@ def test_an_insulating_layer_up_to_a_ratio_of_1e3_runs(core):
     assert abs(result.inward_current["z0"] * resistance - 1.0) <= 1e-12
 
 
-@pytest.mark.parametrize("core, ratio", [("1e-5", "1e5"), ("1e-10", "1e10")])
+@pytest.mark.parametrize("core, ratio", [("1e-7", "1e7"), ("1e-10", "1e10")])
 def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
     err = _refused(_ladder(core), at_run=True)
     assert (err.code, err.path) == ("E-CONTRACT", "materials.core.electrical_conductivity")
     assert _words(err) == (f"The electrical conductivity ratio between regions is about {ratio} (lower 1 S/m, core "
-                           f"{float(core):g} S/m); above about 1e3 the solve does not pass its balance checks. Give "
+                           f"{float(core):g} S/m); above about 1e6 the solve does not pass its balance checks. Give "
                            "the insulator a larger conductivity or treat it as void.")
 
 

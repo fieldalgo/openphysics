@@ -141,9 +141,9 @@ failed discrete power balance`). 결과를 쓰지 않습니다. 2026-11-29 전�
 `ValueError`로 나왔습니다(`error: physics.joule (joule.steady3d): heat solve failed the normalized heat balance
 tolerance`, 종료 상태 1). 이제 이 종류가 이름을 밝혀 거부합니다(`E-CONTRACT`).
 
-- 영역 사이 전도도 비가 1e3 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
-  `The electrical conductivity ratio between regions is about 1e5 (lower 1 S/m, core 1e-05 S/m); above about
-  1e3 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
+- 영역 사이 전도도 비가 1e6 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
+  `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
+  1e6 the solve does not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 - 그 비보다 낮은데 Joule 열이 열 검사에 너무 작을 때, `physics.<n>.prescribed_electric_potential`에서:
   `The Joule heat (… W) is too small for the heat solve's balance check at temperatures near 300 K; raise the
   potentials or the conductivity.`

@@ -510,7 +510,7 @@ ELECTRIC_BALANCE = "electric solve failed discrete power balance"
 HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
 #: above about this conductivity ratio between regions the balance checks fail (measured; the
 #: three-layer ladder of docs/packages/simcase/joule_steady3d.md#validation)
-RATIO_LIMIT = 1e3
+RATIO_LIMIT = 1e6
 
 
 def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
@@ -528,7 +528,7 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
     if ratio >= RATIO_LIMIT:
         return DocumentError(
             f"The electrical conductivity ratio between regions is about 1e{round(np.log10(ratio))} "
-            f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e3 the solve does not "
+            f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
             "pass its balance checks. Give the insulator a larger conductivity or treat it as void.",
             path=f"materials.{table[lo]}.electrical_conductivity", code="E-CONTRACT")
     if HEAT_BALANCE in text and joule_power is not None:

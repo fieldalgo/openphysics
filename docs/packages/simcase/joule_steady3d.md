@@ -150,9 +150,9 @@ reached `simcase run` as a bare `ValueError` (`error: physics.joule (joule.stead
 failed the normalized heat balance tolerance`, exit status 1); the kind now refuses them by name
 (`E-CONTRACT`):
 
-- a conductivity ratio of 1e3 or more between regions, at
+- a conductivity ratio of 1e6 or more between regions, at
   `materials.<lowest-conductivity material>.electrical_conductivity`: `The electrical conductivity
-  ratio between regions is about 1e5 (lower 1 S/m, core 1e-05 S/m); above about 1e3 the solve does
+  ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
   not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
 - a Joule heat too small for the heat check below that ratio, at
   `physics.<n>.prescribed_electric_potential`: `The Joule heat (… W) is too small for the heat
