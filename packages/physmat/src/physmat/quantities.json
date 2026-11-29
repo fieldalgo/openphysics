@@ -3511,17 +3511,6 @@
    "places": ["result"],
    "description": {"en": "Relative residual of a conservation balance (output).", "ko": "보존 균형의 상대 잔차(출력)."}
   },
-  "conservation_scale": {
-   "dimension": {"M": 1, "L": 2, "T": -2},
-   "unit": "J",
-   "menu": ["J"],
-   "kind": "ordinary",
-   "rank": ["scalar"],
-   "domain": {"min": "0"},
-   "band": null,
-   "places": ["result"],
-   "description": {"en": "Energy scale a conservation residual is floored by: total heat capacity times the run's temperature span (output).", "ko": "보존 잔차의 바닥을 정하는 에너지 척도: 전체 열용량 곱하기 실행의 온도 폭(출력)."}
-  },
   "transferred_power": {
    "dimension": {"M": 1, "L": 2, "T": -3},
    "unit": "W",

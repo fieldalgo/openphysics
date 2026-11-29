@@ -387,29 +387,28 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
-def relative_conservation_residual(storage, generated, reaction, prescribed, convective, conservation_scale, dt):
-    """The ledger's relative residual per interval, from the interval totals (W) of the five terms:
-    imbalance_k = storage - generated - reaction + prescribed + convective, and
+def relative_conservation_residual(storage, generated, reaction, prescribed, convective):
+    """The ledger's relative residual per interval, from the per-node rates (W, shape (S-1, N)) of the
+    five terms:
 
-    - on an interval with flow (any of generated, reaction, prescribed, convective nonzero):
-      |imbalance_k| / (|storage| + |generated| + |reaction| + |prescribed| + |convective|), as before;
-    - on an interval with no flow at all (those four totals exactly 0): the storage is the imbalance and
-      is rounding, so it is measured against the run's capacity scale: |imbalance_k| / (C Theta / dt_k),
-      the spurious temperature change in that step as a fraction of the run's temperature span; 0 when
-      the imbalance or C Theta (``conservation_scale``, J: C = 1^T M 1, Theta the run's span) is 0.
+    - imbalance_k = storage - generated - reaction + prescribed + convective, each the interval's total
+      over the nodes (the summary's ``heat_rate_imbalance``);
+    - D_k = sum over nodes of |storage| + |generated| + |reaction| + |prescribed| + |convective|, the
+      interval's gross heat rate: flows of opposite sign, on two faces or inside one, add instead of
+      cancelling as the totals do;
+    - relative_conservation_residual_k = |imbalance_k| / D with D = max_k D_k, the run's largest gross
+      heat rate; 0 on every interval when D is 0 (then every term, and so the imbalance, is 0).
 
-    The test for "no flow" is exact equality with zero: no threshold."""
-    storage, generated, reaction, prescribed, convective = (np.asarray(a, dtype=float) for a in
-                                                            (storage, generated, reaction, prescribed, convective))
-    imbalance = storage - generated - reaction + prescribed + convective
-    magnitude = (np.abs(storage) + np.abs(generated) + np.abs(reaction) + np.abs(prescribed)
-                 + np.abs(convective))
-    with_flow = np.abs(imbalance) / np.maximum(magnitude, np.finfo(float).tiny)
-    no_flow = (generated == 0.0) & (reaction == 0.0) & (prescribed == 0.0) & (convective == 0.0)
-    floor = float(conservation_scale) / np.asarray(dt, dtype=float)
-    quiet = np.where((imbalance == 0.0) | (floor == 0.0), 0.0,
-                     np.abs(imbalance) / np.where(floor > 0.0, floor, 1.0))
-    return np.where(no_flow, quiet, with_flow)
+    A run-level scale reads a decayed interval's rounding against the run's flows, not against its own
+    vanishing ones; the cost is that a large relative error on an interval whose own flows are small
+    reads small."""
+    terms = [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
+    s, g, r, p, c = (t.sum(axis=1) for t in terms)
+    imbalance = s - g - r + p + c
+    gross = float(np.max(sum(np.abs(t).sum(axis=1) for t in terms), initial=0.0))
+    if gross == 0.0:
+        return np.zeros_like(imbalance)
+    return np.abs(imbalance) / gross
 
 
 def _node_regions(mesh):
@@ -530,12 +529,6 @@ class Transient3DRunResult:
         storage = totals["heat_storage_rate"]
         imbalance = storage - generated - reaction + prescribed + convective
         T = np.asarray(s.temperature)
-        # the residual's floor: C Theta, C = 1^T M 1 (sum of C_r V_r) and Theta the run's temperature span
-        capacity = sum(float(self.inputs["volumetric_heat_capacity"][r]) * float(vol[self.mesh.regions == i].sum())
-                       for i, r in enumerate(self.mesh.region_names))
-        bounds = [float(T.min()), float(T.max()), *map(float, self.inputs["prescribed_temperature"].values()),
-                  *(float(c[1]) for c in (self.inputs["convection"] or {}).values())]
-        conservation_scale = capacity * (max(bounds) - min(bounds))
         regions_of = _node_regions(self.mesh)
 
         def location(node):
@@ -592,10 +585,11 @@ class Transient3DRunResult:
         result["outward_prescribed_heat_rate"] = ta(prescribed.tolist(), "outward_prescribed_heat_rate")
         result["outward_convective_heat_rate"] = ta(convective.tolist(), "outward_convective_heat_rate")
         result["heat_rate_imbalance"] = ta(imbalance.tolist(), "heat_rate_imbalance")
+        nodal = {k: np.asarray(getattr(s, k), dtype=float) for k in RATES}
         result["relative_conservation_residual"] = ta(relative_conservation_residual(
-            storage, generated, reaction, prescribed, convective, conservation_scale,
-            np.diff(np.asarray(s.time, dtype=float))).tolist(), "relative_conservation_residual")
-        result["conservation_scale"] = vo(conservation_scale, "conservation_scale")
+            nodal["heat_storage_rate"], nodal["generated_heat_rate"], nodal["reaction_heat_rate"],
+            nodal["outward_prescribed_heat_rate"], nodal["outward_convective_heat_rate"]).tolist(),
+            "relative_conservation_residual")
         result.update({"reaction_sign": REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
                        "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})
