@@ -7,10 +7,11 @@ from types import MappingProxyType
 import numpy as np
 
 from . import _solid_elasticity3d
+from ._solid_section3d import measure_section
 from ._public import ResultSurface, refuse_text
 from .core.checks import real_array
 
-__all__ = ["BondResultant3D", "Elasticity3DResult", "solve_elasticity_3d"]
+__all__ = ["BondResultant3D", "SectionResultant3D", "Elasticity3DResult", "solve_elasticity_3d"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -27,6 +28,26 @@ class BondResultant3D(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"area": "m^2", "outward_normal": "1", "force": "N",
                               "normal_force": "N", "tangential_force": "N", "moment": "N m"})
+
+
+@dataclass(frozen=True, eq=False)
+class SectionResultant3D(ResultSurface):
+    """Integral of Cauchy traction on an oriented planar cross-section in undeformed coordinates."""
+
+    area: float
+    centroid: np.ndarray
+    outward_normal: np.ndarray
+    force: np.ndarray
+    normal_force: float
+    tangential_force: np.ndarray
+    moment: np.ndarray
+    bending_moment: np.ndarray
+    torsional_moment: float
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"area": "m^2", "centroid": "m", "outward_normal": "1", "force": "N",
+                              "normal_force": "N", "tangential_force": "N", "moment": "N m",
+                              "bending_moment": "N m", "torsional_moment": "N m"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -49,10 +70,24 @@ class Elasticity3DResult(ResultSurface):
     residual_force: np.ndarray
     bond_force: np.ndarray | None = None
     _bond_sides: dict | None = field(default=None, repr=False, kw_only=True)
+    _section_field: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
                               "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
+
+    def section_resultant(self, *, position, outward_normal, moment_origin=None, regions=None):
+        """Integrate stress on the plane through position (m), oriented out of the negative side.
+
+        The right-handed moment is about moment_origin (m), defaulting to position.
+        Limit integration to one named material or a sequence of names using regions.
+        """
+        if self._section_field is None:
+            raise ValueError("section_resultant requires a solved three-dimensional solid")
+        values = measure_section(self._section_field.mesh, self._section_field.stress_at,
+                                 position=position, outward_normal=outward_normal,
+                                 moment_origin=moment_origin, regions=regions)
+        return SectionResultant3D(**values)
 
     def bond_resultant(self, face_tag, *, position, face_indices=None):
         """Measure a planar side of a perfect or elastic interface at its original coordinates.

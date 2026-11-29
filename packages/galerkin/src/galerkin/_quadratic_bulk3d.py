@@ -11,7 +11,7 @@ from ._elasticity3d import elastic_moduli, element_geometry, load_vector
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
 
-def _basis(barycentric):
+def tet10_basis(barycentric):
     """P2 shape values and derivatives with respect to the four barycentric coordinates."""
     start, end = TET10_EDGES.T
     values = np.column_stack((barycentric * (2 * barycentric - 1),
@@ -28,9 +28,9 @@ def _basis(barycentric):
 # Positive four-point degree-two rule for the stiffness. The symmetric
 # degree-three rule integrates quadratic eigenstrain times a linear test gradient.
 _GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
-_, _D2 = _basis(_GAUSS2)
+_, _D2 = tet10_basis(_GAUSS2)
 _GAUSS3 = np.vstack((np.full(4, 1 / 4), (1 + 2 * np.eye(4)) / 6))
-_N3, _D3 = _basis(_GAUSS3)
+_N3, _D3 = tet10_basis(_GAUSS3)
 _W3 = np.array([-4 / 5, 9 / 20, 9 / 20, 9 / 20, 9 / 20])
 _THERMAL_WORK = np.einsum("q,qb,qak->bak", _W3, _N3, _D3)
 _BODY_WEIGHTS = np.repeat([-1 / 20, 1 / 5], [4, 6])
@@ -112,10 +112,9 @@ class QuadraticBulk:
         self.stiffness = _stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame)
         self.applied = _applied_load(mesh, self.volumes, body_force_density, traction)
 
-    def thermal_strain(self, temperature, reference, alpha):
+    def thermal_strain(self, delta, alpha):
         """Isotropic expansion strain, sampled at all ten local nodes of every element."""
         mesh = self.mesh
-        delta = np.asarray(temperature) - reference
         if delta.shape == (mesh.linear_mesh.num_nodes,):
             corner = delta[mesh.tets[:, :4]]
             start, end = TET10_EDGES.T

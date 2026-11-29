@@ -1162,7 +1162,9 @@ DESIGN_MENUS = {
     **_menus("strain elastic_strain thermal_strain engineering_shear_strain_xy", ("1", "ppm")),
     **_menus("interface_normal_stiffness interface_tangential_stiffness", ("Pa/m", "MPa/mm", "GPa/mm")),
     **_menus("force reaction_force bond_force normal_force tangential_force", ("mN", "N", "kN")),
-    "outward_normal": BARE, "moment": ("N mm", "N m"),
+    "outward_normal": BARE,
+    **_menus("moment bending_moment torsional_moment", ("N mm", "N m")),
+    **_menus("centroid moment_origin", L_MENU),
     **_menus("force_per_depth reaction_force_per_depth", ("N/m", "N/mm", "kN/m")),
     "velocity": ("mm/s", "m/s"), "acceleration": ("mm/s^2", "m/s^2"),
     **_menus("kinetic_energy dissipated_energy external_work", ("mJ", "J", "kJ")),
@@ -1533,7 +1535,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
     # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 283 and len(names) == 416
+    assert len(units._ENTRIES) == 287 and len(names) == 420
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
