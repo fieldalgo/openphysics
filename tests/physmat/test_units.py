@@ -901,12 +901,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-MATERIAL-UNKNOWN, E-CONTRACT, W-SHAPE-DROPPED, W-PIECE-DROPPED, I-MESH-CONTROL-RAISED,
     # E-LOOP-DIVERGED of multiphysics loops (D2), and E-3D-COMBINATION, I-MESH-ESTIMATE and
     # I-SURFACE-SAMPLED of the 3D route through meshloom (geometry stage 5), E-MESH-COUNT, the
-    # count of a built 3D mesh over mesh.element_count_limit, and I-THIN-LAYER, a 3d region with fewer
-    # than two elements through its thickness.
-    assert len(codes) == 72
+    # count of a built 3D mesh over mesh.element_count_limit, I-THIN-LAYER, a 3d region with fewer
+    # than two elements through its thickness, and I-STEP-SIZES of thermal.transient3d.
+    assert len(codes) == 73
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 40
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 18
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 14
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 15
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
