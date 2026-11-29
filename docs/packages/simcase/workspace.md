@@ -699,7 +699,8 @@ runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without m
 file *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*); the tab keeps its
 maps. Under the limit nothing is asked and the file is byte for byte as before. Opened again, such a run
 says *Recompute this run to show its surface map.*, and Compare with it says *Recompute to compare the
-surface.* The Save name dialog's line, the save notice and the
+surface.* The session export says in Messages where the file went, or that nothing was written
+(*Save cancelled; nothing was written.*); before, it said nothing. The Save name dialog's line, the save notice and the
 open notice name the 3D model's runs as the file holds them (*The file will hold Optical waveguide (3
 runs) and Via in a layer stack (3D heat) (1 run).*). Runs no file holds yet are asked about before they
 can be lost: File › Open of another project file, and of a 3D session file (which replaces the 3D model

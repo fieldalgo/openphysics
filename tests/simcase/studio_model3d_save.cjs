@@ -124,6 +124,18 @@ test('S16-1: File › Save and the project save use the 3D save text; the dialog
  assert.ok(app.includes("setOverflowKeepText('model3d')"));
  assert.ok(app.includes("multi==='model3d'?MODEL3D_KEEP_TEXT:multi?'Keep maps for selected and pinned runs':'Keep fields for selected and pinned runs'"),'the other models\' Keep words are unchanged');
  assert.ok(app.includes('notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;}'));
- assert.ok(app.includes('${savedWhere(r)}.${mapsNotKeptText(out.notKept)}${r.after}'));
+ assert.ok(app.includes('.then(r=>notice(model3dSessionSaveNotice(r,out.notKept,savedWhere)))'),'the 3D session Save says what happened');
  assert.ok(view.includes('shownRun:()=>heat.shown,'));
+});
+
+test('the 3D session Save says what happened: the saved line, or the not-written message',async()=>{
+ const F=await import(STATIC+'workspace-files.mjs');
+ const where=r=>`Saved to ${r.name}`;
+ assert.equal(SV.model3dSessionSaveNotice({written:true,name:'via.json',via:'picker',after:''},[1],where),'Saved to via.json. Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.');
+ assert.equal(SV.model3dSessionSaveNotice({written:true,name:'via.json',via:'picker',after:''},[],where),'Saved to via.json.');
+ for(const result of [{status:'cancelled'},{status:'failed',name:'via.json',error:'disk full',fresh:false},{status:'other'}]){
+  const message=F.notWrittenNotice(result,{saveAs:false});
+  assert.equal(SV.model3dSessionSaveNotice({written:false,message},[1],where),message);
+ }
+ assert.equal(SV.model3dSessionSaveNotice({written:false,message:'Save cancelled; nothing was written.'},[],where),'Save cancelled; nothing was written.');
 });
