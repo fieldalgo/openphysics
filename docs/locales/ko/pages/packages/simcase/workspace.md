@@ -448,11 +448,20 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 면 아래에 그대로)가 있습니다. 이름은 Use for 규칙을 따릅니다. 이미 고정 온도에 든 면은 거부되고(*Face 5 is already in Fixed
 temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
 temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
-(`/api/model3d/check`의 `selections[].entries`)이며, 검사가 항목을 주지 않는 곳(`z0` 같은 단순 경계 키, 또는 선택을 받지 않는
-builder와 extrude 경로)에서만 페이지가 표시 면에서 이름을 직접 풉니다. 서버가 받는 다른 선택자(`{"of": …}`, `{"feature": …}`,
+(`/api/model3d/check`의 `selections[].entries`)이며, 고정 온도의 면도 그렇습니다. 검사는 `boundary_keys`로
+`prescribed_temperature` 키마다, 문서 순서대로, 그 키가 문서 자신의 경로에서 풀리는 표시 면을 답합니다(meshloom: 실행이 메시하는
+복합체에서 엔진 자신의 선택자로; extrude: 그 경로의 태그, 옆면 `left`, `right`, `bottom`, `top`은 `x0`, `x1`, `y0`, `y1` 면,
+`"on": "display"`; builder: 이름에 그 키가 든 면, 맨 id는 그 부분들, `"on": "display"`). 아니면 `refused`입니다(*Si names
+regions, not faces*, *no tag of that name on the extrude route; …*). builder와 extrude 경로에서 이름 있는 선택은 `entries:
+null`(*the builder route takes no selections*)을 답하고 아무 면도 가리키지 않습니다. 페이지는 검사가 답하기 전에만 표시 면에서
+이름을 직접 풉니다. 서버가 받는 다른 선택자(`{"of": …}`, `{"feature": …}`,
 `{"provenance": …}`, 특징 id, 선택의 사슬, 중첩된 `any`)의 선택은 항목과 서버의 면을 보이며 이름별 목록은 없습니다. Add picked face는
 `{"boundary": name}`과 `{"boundary": {"any": [names]}}`에만 있습니다. 영역 선택의 행은 *region*으로 읽히고, 그 페이지는 면이 아니라
-셀을 가리키므로 밝힌 면이 없다고 말합니다. 3D 구성 요소는 문서에서 2D 구성 요소가 먼저 와도 검사가 가리키는 것입니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
+셀을 가리키므로 밝힌 면이 없다고 말합니다. 3D 구성 요소는 문서에서 2D 구성 요소가 먼저 와도 검사가 가리키는 것입니다. **Use for → Fixed temperature**와 **Add picked face** 뒤에 페이지는 쓴 이름에 대한 서버의 면을 고른 면(extrude
+경로에서는 그 옆면)과 비교하고, 더 많거나 다른 면을 덮을 편집은 문서를 그대로 둔 채 거부합니다(*The name x1 written for face 13
+covers faces 11, 12, 13 on the server, not face 13 alone; nothing was changed.*, *Adding face 13 to Fixed temperature 2 would
+also take faces 11, 12; nothing was changed.*). extrude 경로에서는 Messages가 옆면도 밝힙니다(*left covers faces 4, 5, 6 (the x0
+side).*). 특징의 Selection 목록도 이름마다 같은 방식으로 풀므로, extrude 경로에서 `left`는 그 `x0` 옆면의 면을 나열합니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
 행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add picked
@@ -472,6 +481,12 @@ nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편
 
 *한계:* 형식에 특징 id가 없으므로 builder와 extrude 경로에서는 값이 같은 키들이 한 특징입니다. 따로 더한 같은 값의 고정 온도
 둘은 하나로 보입니다.
+
+*한계:* 고른 면은 서버의 메시 추정이 가리키는 경로에 맞춰 이름이 붙고, 페이지는 아직 경로를 알 다른 방법이 없습니다. 그래서 메시
+크기가 거부된 동안에는 경계 조건을 면으로 놓을 수 없습니다. Use for → Fixed temperature, 고정 온도의 Add picked face, Heat
+transfer의 Use picked face는 *The mesh size is refused, so this face's name on the mesh route is not known yet; fix the mesh size,
+then use the face.*로 읽히고 아무것도 쓰지 않습니다. 첫 검사가 답하기 전에는 *Wait for the check to answer, then use the face.*로
+읽힙니다. 이름으로 친 키는 그대로 받습니다. 메시 경로가 공개되면 이 한계는 없어집니다.
 
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,

@@ -232,3 +232,34 @@ test('F2: a selection of any selector form counts the server\'s faces; a region 
  const r=M.addFaceToFixed(two,'meshloom','z0',6,V1,ids1(two));
  assert.ok(r.doc.geometry.components.stack3d.selections.fixed_temperature_1&&!r.doc.geometry.components.fp.selections,'written into the 3D component');
 });
+
+// ---- boundary keys: the server resolves each written key; the page compares it with the picked face ----
+test('boundary keys: a plain key\'s faces are the server\'s (check.boundary_keys); a refused selection has none',()=>{
+ const doc=card1();
+ const check={ok:true,regions:[],display:V1,boundary_keys:[{key:'z0',faces:[0,1]}],selections:[{name:'lid',kind:'boundary',entries:null,refused:'the builder route takes no selections'}]};
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'z0'),[0,1],'the server\'s faces for the key');
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'lid'),[],'a selection the route refuses names no face');
+ assert.deepEqual(M.resolvedFaces(V1,doc,{display:V1},'z0'),[0],'no answer yet: the page\'s own');
+ assert.equal(M.treeRows(doc,{...check,mesh:{ok:true,estimate:{route:'meshloom'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).find(r=>r.key==='heat:fixed:z0').note,'z0 · 300 K');
+});
+test('boundary keys: the written name must cover exactly what the edit means, or the edit is refused in words',()=>{
+ assert.equal(M.writtenFacesProblem({name:'z1',faceId:5,expected:[5],server:[5]}),null);
+ assert.equal(M.writtenFacesProblem({name:'x1',faceId:13,expected:[13],server:[11,12,13]}),
+  'The name x1 written for face 13 covers faces 11, 12, 13 on the server, not face 13 alone; nothing was changed.');
+ assert.equal(M.writtenFacesProblem({name:'q',faceId:2,expected:[2],server:[]}),
+  'The name q written for face 2 covers no face on the server, not face 2 alone; nothing was changed.');
+ assert.equal(M.writtenFacesProblem({name:'x1',faceId:13,expected:[0,13],server:[0,11,12,13],feature:2}),
+  'Adding face 13 to Fixed temperature 2 would also take faces 11, 12; nothing was changed.');
+ assert.equal(M.sideText('left',[4,5,6],'x0'),'left covers faces 4, 5, 6 (the x0 side).');
+});
+
+// ---- review F3 (interim): a face is placed in a fixed temperature only on the route the server's estimate names ----
+test('F3: no check answer yet, or an estimate refused, places no face; the words say which',()=>{
+ assert.equal(M.faceRouteProblem(null),'Wait for the check to answer, then use the face.');
+ const refusedMesh={ok:true,regions:[],display:V1,mesh:{ok:false,refused:'component \'stack3d\': at least 1252210440 tetrahedra on the extrude route',code:'E-MESH-ESTIMATE'}};
+ assert.equal(M.faceRouteProblem(refusedMesh),'The mesh size is refused, so this face\'s name on the mesh route is not known yet; fix the mesh size, then use the face.');
+ assert.equal(M.knownRoute(refusedMesh),null,'no guess from the feature types');
+ assert.equal(M.faceRouteProblem({ok:true,display:V1,mesh:{ok:true,estimate:{route:'extrude'}}}),null);
+ assert.equal(M.knownRoute({ok:true,mesh:{ok:true,estimate:{route:'extrude'}}}),'extrude');
+ assert.equal(M.faceRouteProblem({ok:false,refused:'the geometry cannot be formed'}),null,'a refused geometry keeps its own words');
+});
