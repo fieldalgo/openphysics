@@ -600,7 +600,9 @@ records have the same mesh key (the digest of the document's geometry and mesh b
 material change keeps it) and the same node and tetrahedron counts; this is not a node-by-node check.
 On a shared mesh the view colours the surface temperature difference B − A per surface node, with its
 legend (*ΔT (B − A): 10–10 K · largest |ΔT| 10 K* when every fixed temperature of card 2 is raised by
-10 K); otherwise it says *The runs have different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes,
+10 K). Its colours run from blue (−m) through light grey (0) to red (+m), with m the largest |ΔT|, so
+ΔT = 0 is always the grey middle and a pair whose ΔT is the same everywhere is coloured by its sign; the
+bar's ends read *−10 K* and *+10 K*. Otherwise it says *The runs have different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes,
 size 0.12 m). Values are compared; the surface temperature is not compared point by point.* Runs whose
 records keep no surface map say *Recompute to compare the surface.* Everything comes from the two
 records; nothing is computed on the server, and the pair is view state (not in the project file).
