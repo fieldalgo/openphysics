@@ -547,9 +547,9 @@ def transient_inputs(doc, mesh, built):
 #: the messages of galerkin's balance checks; joule3d refuses either by name (balance_refusal)
 ELECTRIC_BALANCE = "electric solve failed discrete power balance"
 HEAT_BALANCE = "heat solve failed the normalized heat balance tolerance"
-#: above about this conductivity ratio between regions the balance checks fail (measured; the
-#: three-layer ladder of docs/packages/simcase/joule_steady3d.md#validation)
-RATIO_LIMIT = 1e6
+#: the highest conductivity ratio between regions gated to pass the balance checks (the three-layer stack at
+#: h = 0.8, 0.5, 0.4 mm and the two-layer rod in both orientations; docs/packages/simcase/joule_steady3d.md)
+RATIO_LIMIT = 1e14
 
 
 def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
@@ -570,11 +570,11 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
     lo = min(sigma, key=lambda r: sigma[r])
     ratio = sigma[hi] / sigma[lo]
     path = f"materials.{table[lo]}.electrical_conductivity"
-    # a relative slack: 10 / 1e-5 is 999999.9999999999 in floating point, yet a ratio of 1e6 by its inputs
+    # a relative slack: a ratio such as 10 / 1e-5 = 999999.9999999999 is 1e6 by its inputs
     if ratio >= RATIO_LIMIT * (1 - 1e-9):
         return DocumentError(
             f"The electrical conductivity ratio between regions is about 1e{round(np.log10(ratio))} "
-            f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e6 the solve does not "
+            f"({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); above about 1e14 the solve does not "
             "pass its balance checks. Give the insulator a conductivity closer to its neighbours.",
             path=path, code="E-CONTRACT")
     if sigma[hi] == sigma[lo]:
@@ -583,8 +583,8 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
             f"({table[lo]} {sigma[lo]:g} S/m); report this document.", path=path, code="E-CONTRACT")
     return DocumentError(
         "The electric solve did not pass its power balance check at a conductivity ratio of about "
-        f"1e{round(np.log10(ratio))} ({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); give the poor "
-        "conductor a conductivity closer to its neighbours.", path=path, code="E-CONTRACT")
+        f"1e{round(np.log10(ratio))} ({table[hi]} {sigma[hi]:g} S/m, {table[lo]} {sigma[lo]:g} S/m); report this "
+        "document.", path=path, code="E-CONTRACT")
 
 
 #: galerkin's words for an exhausted Picard iteration limit (solve_transient_joule_heat_3d)

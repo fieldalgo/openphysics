@@ -145,37 +145,44 @@ Pre-registered checks JH1 to JH6 (`tests/simcase/test_joule_steady3d.py`), measu
 | JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar) |
 | JH6 refusals | the four refusals above and a Joule document with its own heat source | the words, code and path | 5/5 |
 
-Measured only (no threshold): an insulating layer at a tiny conductivity. The three-layer
-stack at h = 0.8 mm with the middle layer at σ = 1e-2 to 1e-6 S/m (conductivity ratios 1e2 to
-1e6) runs, with the current within 2e-15 of the series formula and the power balance within
-5e-11. At σ = 1e-7 S/m and below, to a ratio of 1e20, it stops at galerkin's electric power
-balance check (`electric solve failed discrete power balance`). No result is written. Measured
-on 2026-11-29 after galerkin's heat-balance fix; before it, ratios 1e4 to 1e6 also stopped, at
-the heat balance check. Until 2026-11-29 these failures reached `simcase run` as a bare
-`ValueError` (`error: physics.joule (joule.steady3d): electric solve failed discrete power
-balance`, exit status 1); the kind now refuses them by name (`E-CONTRACT`):
+Measured only (no threshold): an insulator next to a conductor. Each terminal's current comes
+from a solve with the datum at that terminal (galerkin, 2026-11-29), so the current stays exact
+where the potentials of a good conductor cannot resolve its own drop. Measured on 2026-11-29:
 
-- a conductivity ratio of 1e6 or more between regions, at
+| Geometry | Runs, the current equal to the series formula | Refused at the first ratio tried beyond (electric power balance against its 1e-10) |
+|---|---|---|
+| three-layer stack, h = 0.8 mm (1, core, 0.5 S/m) | core 1e-2 to 1e-20 S/m (ratios to 1e20) | 1e22: 4.7e-9 |
+| the same stack at h = 0.5 and 0.4 mm | to 1e-18 S/m (1e18) | 1e20: 1.2e-10 and 2.7e-10 |
+| two-layer rod (10 S/m and an oxide, 0.1 m each), the oxide next to the datum terminal | oxide 1e-1 to 1e-16 S/m (ratios to 1e17) | 1e19: 1.3e-10 (and 1e21: 1.3e-8) |
+| the same rod with the oxide away from it | to 1e-22 S/m (1e23) | none found |
+
+The gated range is ratios up to 1e14 (pre-registered in
+`tests/simcase/test_joule_far_terminal3d.py`: the current at each terminal ≤ 1e-12 from the
+series formula and the power balance ≤ 1e-10 on every row at 1e7, 1e10 and 1e14, the rod also at
+1e5 and 1e6); 1e14 is the limit of what is checked, not a physical limit. The datum terminal is
+the one holding the lowest-numbered fixed-potential node, not a choice of the user. A failure is
+refused by name (`E-CONTRACT`):
+
+- a conductivity ratio of 1e14 or more between regions, at
   `materials.<lowest-conductivity material>.electrical_conductivity`: `The electrical conductivity
-  ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about 1e6 the solve does
-  not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
-
+  ratio between regions is about 1e20 (lower 1 S/m, core 1e-20 S/m); above about 1e14 the solve
+  does not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
 - a power balance failure below that ratio, at the same path: `The electric solve did not pass
-  its power balance check at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m);
-  give the poor conductor a conductivity closer to its neighbours.` (with one
-  conductivity: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
+  its power balance check at a conductivity ratio of about … (…); report this document.` (with
+  one conductivity: `… at a single conductivity (lower 1e-12 S/m); report this document.`). No
+  document is known to reach it.
 - a heat balance failure, at `physics.<n>`: `The heat solve did not pass its heat balance check;
   report this document. Joule heat … W against temperatures near 300 K.` No document is known to
   reach it since galerkin's heat-balance fix.
 
 galerkin's message stays chained as the refusal's cause; any other galerkin error passes through
 as galerkin's `ValueError` naming the physics entry. The checks are in
-`tests/simcase/test_joule_steady3d.py`: the refusal at core 1e-7 and 1e-10 S/m; ratios 1e2 to
-1e6 still run, the current within 1e-12 of the series formula; a uniform 1e-12 S/m stack (about
-4e-14 W of Joule heat near 300 K) runs with its power balance within the JH5 bound (measured
-3.3e-15); stubbed heat and single-conductivity power balance failures are refused by name. The
-two-layer rod of `tests/simcase/test_joule_transient3d.py` checks the refusal below the ratio
-limit (1e-4 and 1.1e-5 S/m) and at a ratio of 1e6 by its inputs (1e-5 S/m).
+`tests/simcase/test_joule_steady3d.py` (the stack runs at core 1e-2 to 1e-10 S/m with the current
+within 1e-12 of the series formula, and is refused at h = 0.5 mm and 1e-20 S/m; a uniform 1e-12
+S/m stack, about 4e-14 W of Joule heat near 300 K, runs with its power balance within the JH5
+bound, measured 3.3e-15; stubbed heat and single-conductivity failures are refused by name) and in
+`tests/simcase/test_joule_transient3d.py` (the rod refused at 1e19; stubbed failures on either
+side of the limit).
 
 ## Limits
 
@@ -183,15 +190,10 @@ limit (1e-4 and 1.1e-5 S/m) and at a ratio of 1e6 by its inputs (1e-5 S/m).
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
-- **An insulator next to a conductor**: conductivity ratios up to 1e6 run, with the current
-  equal to the series formula to ≤ 2e-15; from 1e7 to 1e20 the run fails galerkin's electric
-  power balance and is refused by name (`E-CONTRACT`, the words above). Give an insulating
-  region a conductivity within 1e6 of its neighbours (a void region in series leaves no conducting
-  path). "About 1e6" is the
-  three-layer stack's number, not a general limit: below it a run can still fail its power
-  balance, and is refused by name with the words above, when a poor conductor sits next to the datum terminal (the two-layer rod of
-  [`joule.transient3d`](joule_transient3d.md#limits) fails from about 1e5), and which terminal
-  is the datum is not the user's choice (the one holding the lowest-numbered fixed-potential
-  node).
+- **An insulator next to a conductor**: conductivity ratios up to 1e14 are checked to run with
+  the series current (see the measurement above; the stack and the rod run beyond, to 1e17 to
+  1e23 by geometry and mesh). Above that the run can fail galerkin's electric power balance and is
+  refused by name (`E-CONTRACT`, the words above). Give an insulating region a conductivity within
+  1e14 of its neighbours (a void region in series leaves no conducting path).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
   open the kind, and `simcase export` refuses the layout.

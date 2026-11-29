@@ -205,39 +205,60 @@ def flipped_rod(oxide):
     return data
 
 
-def test_a_ratio_of_1e6_by_its_inputs_is_named():
-    """10 / 1e-5 is 999999.9999999999 in floating point; it is still "a ratio of 1e6 or more"."""
-    with pytest.raises(DocumentError) as err:
-        run(Document.from_dict(flipped_rod("1e-5 S/m")), verbose=False)
-    assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
-    message = [d for d in err.value.diagnostics if d.severity == "error"][0].message
-    assert message.startswith("The electrical conductivity ratio between regions is about 1e6 (rod 10 S/m, "
-                              "oxide 1e-05 S/m)")
-
-
 def _named(err):
     return [d for d in err.diagnostics if d.severity == "error"][0].message
 
 
-def _below_limit_words(ratio, oxide):
-    return (f"The electric solve did not pass its power balance check at a conductivity ratio of about {ratio} "
-            f"(rod 10 S/m, oxide {oxide} S/m); give the poor conductor a conductivity closer to its neighbours.")
+@pytest.mark.parametrize("oxide", ["1e-4", "1e-5", "1.1e-5"])
+def test_the_flipped_rod_below_a_ratio_of_1e6_runs_with_the_series_current(oxide):
+    """These failed the electric power balance (named, or as a bare ValueError) until the electric solve took
+    each terminal's current from its own datum (galerkin, 2026-11-29). Closed form: I = V / (R_oxide + R_rod),
+    R = 0.1 m / (sigma W^2); <= 1e-12 relative at both terminals."""
+    result = run(Document.from_dict(flipped_rod(f"{oxide} S/m")), verbose=False)
+    current = V / (0.1 / (float(oxide) * W ** 2) + 0.1 / (10.0 * W ** 2))
+    for key, sign in (("z0", 1.0), ("z1", -1.0)):
+        assert np.all(np.abs(sign * result.inward_current()[key] / current - 1.0) <= 1e-12)
 
 
-def test_a_ratio_just_below_1e6_gets_the_power_balance_words():
+def test_a_conductivity_ratio_the_balance_checks_refuse_is_named():
+    """The flipped rod at oxide 1e-18 S/m (ratio 1e19): the electric power balance reads 1.34e-10 against
+    its 1e-10 tolerance (measured 2026-11-29)."""
     with pytest.raises(DocumentError) as err:
-        run(Document.from_dict(flipped_rod("1.1e-5 S/m")), verbose=False)
+        run(Document.from_dict(flipped_rod("1e-18 S/m")), verbose=False)
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
-    assert _named(err.value) == _below_limit_words("1e6", "1.1e-05")
+    assert _named(err.value) == ("The electrical conductivity ratio between regions is about 1e19 (rod 10 S/m, oxide "
+                                 "1e-18 S/m); above about 1e14 the solve does not pass its balance checks. Give the "
+                                 "insulator a conductivity closer to its neighbours.")
 
 
-def test_a_power_balance_failure_below_the_ratio_limit_is_refused_by_name():
-    """The rod at 1e-4 S/m (ratio 1e5) failed the power balance as a bare ValueError until 2026-11-29."""
+def _stubbed_power_balance_failure(monkeypatch):
+    """Replace only galerkin's failure signal: the electric solve raises its power-balance message. No document
+    reaches these branches since the electric solve takes each terminal's current from its own datum: the
+    stack at h = 0.8, 0.5, 0.4 mm runs to ratios 1e20, 1e18, 1e18 and the rod to 1e17 (oxide at the datum
+    end) and 1e23 (away from it), all far above the limit 1e14 (measured 2026-11-29)."""
+    import galerkin.transient_joule_heat3d
+    from simcase.joule3d import ELECTRIC_BALANCE
+
+    def failing(*args, **kwargs):
+        raise ValueError(ELECTRIC_BALANCE)
+
+    monkeypatch.setattr(galerkin.transient_joule_heat3d, "solve_steady_electric_3d", failing)
+
+
+@pytest.mark.parametrize("oxide, words", [
+    ("1e-13", "The electrical conductivity ratio between regions is about 1e14 (rod 10 S/m, oxide 1e-13 S/m); above "
+              "about 1e14 the solve does not pass its balance checks. Give the insulator a conductivity closer to its "
+              "neighbours."),
+    ("1.1e-13", "The electric solve did not pass its power balance check at a conductivity ratio of about 1e14 (rod "
+                "10 S/m, oxide 1.1e-13 S/m); report this document.")])
+def test_a_stubbed_power_balance_failure_is_named_on_either_side_of_the_limit(monkeypatch, oxide, words):
+    """At the limit by its inputs (10 / 1e-13 = 1e14) the ratio words; just below it the words that ask for a
+    report. The failure is stubbed: no document reaches either branch (see _stubbed_power_balance_failure)."""
+    _stubbed_power_balance_failure(monkeypatch)
     with pytest.raises(DocumentError) as err:
-        run(Document.from_dict(flipped_rod("1e-4 S/m")), verbose=False)
+        run(Document.from_dict(flipped_rod(f"{oxide} S/m")), verbose=False)
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.oxide.electrical_conductivity")
-    assert _named(err.value) == _below_limit_words("1e5", "0.0001")
-    assert "electric solve failed discrete power balance" in str(err.value.__cause__)
+    assert _named(err.value) == words
 
 
 # ----------------------------------------------------------------------------- the iteration limit

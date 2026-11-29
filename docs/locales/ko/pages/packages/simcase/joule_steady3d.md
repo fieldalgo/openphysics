@@ -138,31 +138,37 @@ and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지
 | JH5 전력 수지 | 막대 셋과 카드 2 | Σ V_k I_k, ∫ J·E dV, 발생 열, 나가는 열이 상대 ≤ 1e-9로 일치 | 가장 큰 차이 1.8e-13(가장 고운 막대) |
 | JH6 거부 | 위의 네 거부와 자체 열원이 있는 Joule 문서 | 문구, 코드, 경로 | 5/5 |
 
-측정만(기준 없음): 아주 작은 전도도의 절연층. h = 0.8 mm의 세 층에서 가운데 층을 σ = 1e-2~1e-6 S/m(전도도 비
-1e2~1e6)로 두면 실행되고, 전류가 직렬 공식과 2e-15 안에서, 전력 수지가 5e-11 안에서 맞습니다. σ = 1e-7 S/m
-이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve failed discrete power
-balance`). 결과를 쓰지 않습니다. galerkin의 열 수지 수정 뒤 2026-11-29에 측정했습니다. 그 전에는 비 1e4~1e6도 열
-수지 검사에서 멈췄습니다. 2026-11-29 전까지 이 실패는 `simcase run`에 맨 `ValueError`로 나왔습니다(`error:
-physics.joule (joule.steady3d): electric solve failed discrete power balance`, 종료 상태 1). 이제 이 종류가
-이름을 밝혀 거부합니다(`E-CONTRACT`).
+측정만(기준 없음): 도체 옆의 절연체. 단자마다 그 단자를 기준으로 한 풀이에서 전류를 얻으므로(galerkin, 2026-11-29),
+좋은 도체의 전위가 그 자신의 전압 강하를 분해하지 못하는 곳에서도 전류가 정확합니다. 2026-11-29 측정:
 
-- 영역 사이 전도도 비가 1e6 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
-  `The electrical conductivity ratio between regions is about 1e7 (lower 1 S/m, core 1e-07 S/m); above about
-  1e6 the solve does not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
+| 형상 | 실행되고 전류가 직렬 공식과 맞음 | 그 너머 처음 시도한 비에서 거부(전기 전력 수지, 허용치 1e-10) |
+|---|---|---|
+| 세 층, h = 0.8 mm(1, 가운데, 0.5 S/m) | 가운데 1e-2~1e-20 S/m(비 1e20까지) | 1e22: 4.7e-9 |
+| 같은 세 층, h = 0.5와 0.4 mm | 1e-18 S/m(1e18)까지 | 1e20: 1.2e-10과 2.7e-10 |
+| 두 층 막대(10 S/m와 산화물, 각 0.1 m), 산화물이 기준 단자 옆 | 산화물 1e-1~1e-16 S/m(비 1e17까지) | 1e19: 1.3e-10(1e21: 1.3e-8) |
+| 산화물이 기준 단자에서 먼 같은 막대 | 1e-22 S/m(1e23)까지 | 찾지 못함 |
 
+검사하는 범위는 비 1e14까지입니다(`tests/simcase/test_joule_far_terminal3d.py`에 미리 정함: 모든 행의 1e7, 1e10,
+1e14에서, 막대는 1e5와 1e6에서도, 단자마다 전류가 직렬 공식과 ≤ 1e-12, 전력 수지 ≤ 1e-10). 1e14는 검사한 범위의
+끝이지 물리적 한계가 아닙니다. 기준 단자는 번호가 가장 작은 고정 전위 노드를 가진 단자이며 사용자가 고르지 않습니다.
+실패는 이름을 밝혀 거부합니다(`E-CONTRACT`):
+
+- 영역 사이 전도도 비가 1e14 이상일 때, `materials.<전도도가 가장 낮은 재료>.electrical_conductivity`에서:
+  `The electrical conductivity ratio between regions is about 1e20 (lower 1 S/m, core 1e-20 S/m); above about
+  1e14 the solve does not pass its balance checks. Give the insulator a conductivity closer to its neighbours.`
 - 그 비보다 낮은데 전력 수지에서 실패할 때, 같은 경로에서: `The electric solve did not pass its power balance check
-  at a conductivity ratio of about 1e5 (rod 10 S/m, oxide 0.0001 S/m); give the poor conductor a conductivity closer
-  to its neighbours.` (전도도가 하나뿐이면: `… at a single conductivity (lower 1e-12 S/m); report this document.`)
+  at a conductivity ratio of about … (…); report this document.`(전도도가 하나뿐이면: `… at a single conductivity
+  (lower 1e-12 S/m); report this document.`) 여기에 이르는 문서는 알려져 있지 않습니다.
 - 열 수지에서 실패할 때, `physics.<n>`에서: `The heat solve did not pass its heat balance check; report this
   document. Joule heat … W against temperatures near 300 K.` galerkin의 열 수지 수정 뒤로는 여기에 이르는 문서가
   알려져 있지 않습니다.
 
 galerkin의 메시지는 거부의 원인으로 이어 붙습니다. 그 밖의 galerkin 오류는 물리 항목을 밝힌 galerkin의
-`ValueError`로 지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`에 있습니다: 가운데 층 1e-7과 1e-10 S/m에서의
-거부; 비 1e2~1e6은 여전히 실행되고 전류가 직렬 공식과 1e-12 안에서 맞음; 모두 1e-12 S/m인 층(300 K 근처에서 Joule
+`ValueError`로 지나갑니다. 검사는 `tests/simcase/test_joule_steady3d.py`(세 층이 가운데 1e-2~1e-10 S/m에서 전류가
+직렬 공식과 1e-12 안에서 맞게 실행되고, h = 0.5 mm와 1e-20 S/m에서 거부됨; 모두 1e-12 S/m인 층(300 K 근처에서 Joule
 열 약 4e-14 W)이 실행되고 전력 수지가 JH5 기준 안에 있음(측정 3.3e-15); 대체한 열 수지 실패와 전도도 하나에서의
-전력 수지 실패를 이름을 밝혀 거부함. `tests/simcase/test_joule_transient3d.py`의 두 층 막대가 비 한계 아래의
-거부(1e-4와 1.1e-5 S/m)와 입력으로 1e6인 비(1e-5 S/m)를 봅니다.
+실패를 이름을 밝혀 거부함)와 `tests/simcase/test_joule_transient3d.py`(막대가 1e19에서 거부됨; 한계 양쪽에서 대체한
+실패)에 있습니다.
 
 ## 한계
 
@@ -170,11 +176,9 @@ galerkin의 메시지는 거부의 원인으로 이어 붙습니다. 그 밖의 
   온도는 σ를 바꾸지 않습니다.
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
-- **도체 옆의 절연체**: 전도도 비 1e6까지는 실행되고 전류가 직렬 공식과 ≤ 2e-15로 맞습니다. 1e7~1e20에서는
-  galerkin의 전기 전력 수지를 통과하지 못해 이름을 밝혀 거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는
-  이웃과 1e6 안으로 두십시오(직렬인 void 영역은 전도 경로를 남기지 않음). "약 1e6"은 세 층의 수치이지 일반적인 한계가 아닙니다. 그 아래에서도
-  나쁜 도체가 기준 단자 옆에 있으면 전력 수지에서 실패할 수 있고(위 문구로 이름을 밝혀 거부; [`joule.transient3d`](joule_transient3d.md#한계)의
-  두 층 막대는 약 1e5부터 실패), 어느 단자가 기준인지는 사용자가 고르지 않습니다(번호가 가장 작은 고정 전위 노드를
-  가진 단자).
+- **도체 옆의 절연체**: 전도도 비 1e14까지는 직렬 전류로 실행되는지 검사합니다(위 측정. 세 층과 막대는 형상과 메시에
+  따라 1e17~1e23까지 더 실행됨). 그 위에서는 galerkin의 전기 전력 수지를 통과하지 못할 수 있으며 이름을 밝혀
+  거부합니다(`E-CONTRACT`, 위 문구). 절연 영역의 전도도는 이웃과 1e14 안으로 두십시오(직렬인 void 영역은 전도 경로를
+  남기지 않음).
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
   `simcase export`는 이 배치를 거부합니다.

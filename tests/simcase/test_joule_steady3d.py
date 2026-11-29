@@ -382,21 +382,27 @@ def _ladder(core_sigma, *, uniform=False):
     return data
 
 
-@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6"])
-def test_an_insulating_layer_up_to_a_ratio_of_1e6_runs(core):
+@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-10"])
+def test_an_insulating_layer_runs_with_the_series_current(core):
+    """The stack at h = 0.8 mm. 1e-7 and 1e-10 S/m were refused by name until the electric solve took each
+    terminal's current from its own datum (galerkin, 2026-11-29)."""
     result = run(Document.from_dict(_ladder(core)), verbose=False)
     sigma = [1.0, float(core), 0.5]
     resistance = sum(t * 1e-3 / (s * 1e-4) for t, s in zip(THICKNESS_MM, sigma))
     assert abs(result.inward_current["z0"] * resistance - 1.0) <= 1e-12
+    assert abs(result.inward_current["z1"] * resistance + 1.0) <= 1e-12
 
 
-@pytest.mark.parametrize("core, ratio", [("1e-7", "1e7"), ("1e-10", "1e10")])
-def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
-    err = _refused(_ladder(core), at_run=True)
+def test_a_conductivity_ratio_the_balance_checks_refuse_is_named():
+    """The stack at h = 0.5 mm with core 1e-20 S/m (ratio 1e20): the electric power balance reads 1.16e-10
+    against its 1e-10 tolerance (measured 2026-11-29). The flipped rod at 1e19 is in test_joule_transient3d."""
+    data = _ladder("1e-20")
+    data["mesh"]["element_size"] = "0.5 mm"
+    err = _refused(data, at_run=True)
     assert (err.code, err.path) == ("E-CONTRACT", "materials.core.electrical_conductivity")
-    assert _words(err) == (f"The electrical conductivity ratio between regions is about {ratio} (lower 1 S/m, core "
-                           f"{float(core):g} S/m); above about 1e6 the solve does not pass its balance checks. Give "
-                           "the insulator a conductivity closer to its neighbours.")
+    assert _words(err) == ("The electrical conductivity ratio between regions is about 1e20 (lower 1 S/m, core "
+                           "1e-20 S/m); above about 1e14 the solve does not pass its balance checks. Give the "
+                           "insulator a conductivity closer to its neighbours.")
 
 
 def test_a_tiny_joule_heat_near_300_k_runs_and_balances():

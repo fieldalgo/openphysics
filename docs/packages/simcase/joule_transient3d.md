@@ -161,14 +161,14 @@ heat stays constant; a bar fixed at 300 K on `z0` and convecting on `z1` balance
 its per-boundary outward rates sum to the total.
 
 Measured only: a two-layer bar (10 S/m and an oxide layer, 0.1 m each, h = 0.025 m, four intervals)
-runs at conductivity ratios up to 1e21 (the largest measured) with the current equal to the series
-formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to it,
-the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name: with the
-ratio words from 1e6 up, and with the power-balance words below that. Where it runs, its energy
-residual is ≤ 1.3e-15 at every oxide conductivity measured, 1e-2 to 1e-20 S/m (the Joule energy
-2e-3 to 2e-21 J against 150 J of stored heat). When galerkin's balance checks do fail, the run is refused with the
-named words of [`joule.steady3d`](joule_steady3d.md#validation); any other galerkin error is
-galerkin's own `ValueError`, naming the physics entry.
+runs with the current equal to the series formula to 1e-14 at conductivity ratios up to 1e17 with
+the oxide next to the datum terminal (1e19 is refused) and up to 1e23 with the oxide away from it;
+the rows of [`joule.steady3d`](joule_steady3d.md#validation) give the steady measurement and the
+gated range (to 1e14). Where it runs, its energy residual is ≤ 1.3e-15 at every oxide conductivity
+measured, 1e-2 to 1e-20 S/m (the Joule energy 2e-3 to 2e-21 J against 150 J of stored heat). When
+galerkin's balance checks do fail, the run is refused with the named words of
+[`joule.steady3d`](joule_steady3d.md#validation); any other galerkin error is galerkin's own
+`ValueError`, naming the physics entry.
 
 ## Limits
 
@@ -176,13 +176,10 @@ galerkin's own `ValueError`, naming the physics entry.
 - The voltage is constant on each interval (taken at its midpoint); include the switch times
   in `study.time`. The window switches every fixed potential together.
 - σ(T) is the `linear_resistivity` model only; the coupling is Picard (no Newton).
-- **An insulator next to a conductor (measured, no threshold):** the two-layer bar of the
-  validation section runs at conductivity ratios up to 1e21 with the current equal to the series
-  formula to 1e-14, with the oxide at the far end from the datum terminal; with the oxide next to
-  it, the run fails from a ratio of about 1e5 on the measured rod (10 S/m, 0.1 m), refused by name:
-  with the ratio words from 1e6 up, and with the power-balance words below that. Where it runs,
-  its energy residual is at roundoff (≤ 1.3e-15 from 1e-2 to 1e-20 S/m). The steady kind's "about 1e6" was
-  measured on its three-layer stack and does not carry over. The datum terminal is the one
-  holding the lowest-numbered fixed-potential node, not a choice of the user.
+- **An insulator next to a conductor:** the limits of `joule.steady3d` apply: ratios to 1e14 are
+  checked to run with the series current, and the two-layer bar runs beyond (to 1e17 with the
+  oxide next to the datum terminal, to 1e23 away from it). Where it runs, its energy residual is at
+  roundoff (≤ 1.3e-15 from 1e-2 to 1e-20 S/m). The datum terminal is the one holding the
+  lowest-numbered fixed-potential node, not a choice of the user.
 - The limits of [`joule.steady3d`](joule_steady3d.md#limits) apply. Studio does not open the kind,
   and `simcase export` refuses the layout.
