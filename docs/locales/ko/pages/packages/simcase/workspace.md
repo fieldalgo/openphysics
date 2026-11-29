@@ -476,7 +476,10 @@ file)…**는 3D 모델만 세션 파일로 씁니다(결정 F2):
 `{"format":"openphysics-studio-session","version":1,"application":"model3d","document":{…}}`, 선택적 `view` 객체, 선택적
 `runs` 목록(`thermal-steady3d-run-v1` 형식의 기록 최대 10개, 오래된 것부터; 실행이 없는 파일에는 `runs` 키가 없고 전과
 바이트까지 같게 씀)과 세션 한도 16 MiB. 프로젝트 파일의 항목이 그 세션이므로 프로젝트도 실행을 담으며, 프로젝트 버전 2는
-바뀌지 않습니다. File › Open은 둘 다 읽습니다. `application`이 `"model3d"`인
+바뀌지 않습니다. 저장 이름 대화 상자의 줄, 저장 알림, 열기 알림은 파일이 담은 대로 3D 모델의 실행을 밝힙니다(*The file will hold
+Optical waveguide (3 runs) and Via in a layer stack (3D heat) (1 run).*). 어떤 파일에도 없는 실행은 잃기 전에 묻습니다: 다른 프로젝트
+파일이나 3D 세션 파일(3D 모델만 바꾸므로 그 모델만 밝힘)의 File › Open은 먼저 *Via in a layer stack (3D heat) (1 run) has a run in no
+file. Save project first to keep it.*라고 묻고 **Save project, then open**, **Open without saving**, **Cancel**을 둡니다. File › Open은 둘 다 읽습니다. `application`이 `"model3d"`인
 세션은 광학과 다중물리 세션의 버전 규칙보다 먼저 자체 규칙으로 읽으며, 그 규칙은 바뀌지 않습니다(단위 배치 이전의 버전 1
 파일은 거부를 유지). 거부는 파일 종류를 밝힙니다: *This model3d session is version 2, newer than this Studio reads (version
 1). Open it in a newer Studio.*, *Unknown key "results" in the model3d session.*, *The model3d session holds no document.*,
