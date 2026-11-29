@@ -1130,3 +1130,23 @@ def test_a_general_curved_mesh_reads_back_from_its_arrays_and_solves_alike():
     ran = run(Document.from_dict(copy.deepcopy(d)), verbose=False)
     solved = solve_thermal3d(Document.from_dict(copy.deepcopy(d)), back, verbose=False)
     assert np.asarray(solved.temperature).tobytes() == np.asarray(ran.temperature).tobytes()
+
+
+@pytest.mark.parametrize("case", ["below the tolerance", "all void"])
+def test_check_refuses_what_build_mesh3d_refuses_before_the_hand_off(case):
+    """``geometry_curved3d.check``, the pre-mesh checks prepare runs and display calls: the same code, path
+    and words as build_mesh3d."""
+    from simcase import geometry_curved3d as curved
+    from simcase import parse_geometry
+    gap = 3e-8 * math.sqrt(2 * 2 ** 2 + 1) / 2
+    feats, bg = {"below the tolerance": ([CORE, {**VIA, "cx": 0.5 + 0.2 + gap, "r": 0.2}], "FR4"),
+                 "all void": ([{**VIA, "material": None}], None)}[case]
+    d = s1.doc(feats, unit="m", domain=(-1, 1, -1, 1, 0, 1), background=bg, size="0.2 m")
+    with pytest.raises(GeometryError) as built:
+        build_mesh3d(d)
+    comp = parse_geometry(d).components["c"]
+    A, cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})
+    with pytest.raises(GeometryError) as checked:
+        curved.check(A, cx, comp)
+    assert (checked.value.code, checked.value.path, str(checked.value)) == \
+        (built.value.code, built.value.path, str(built.value))
