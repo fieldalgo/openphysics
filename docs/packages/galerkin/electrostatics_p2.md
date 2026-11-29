@@ -47,8 +47,14 @@ radius, and every edge must subtend less than a half turn.
 - `curved_edges=None` (the default) keeps every triangle straight-sided, and its
   numbers are unchanged.
 
-meshine does not pass boundary-curve descriptions into a galerkin `Mesh`, so the
-circle is given here per tag.
+`curved_edges="from-mesh"` takes the circles from `mesh.boundary_curves` instead.
+meshine records them for every boundary name that lies wholly on one input
+`Circle` (`TriMesh.boundary_curves`), and `galerkin.from_mesher` carries them over.
+The result is bit for bit that of the same circles given by hand
+(`tests/galerkin/test_electrostatics_p2_from_mesh.py`). A mesh without them is
+refused with `"from-mesh"`. Arcs (part of a loop) are not recorded: meshine
+describes only whole circles, so an (r, z) meridian such as a sphere's half
+annulus still needs its circles by hand.
 
 ## Results
 

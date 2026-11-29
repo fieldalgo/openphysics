@@ -19,6 +19,9 @@ class TriMesh:
     boundary_edges: dict[str, np.ndarray]          # name -> (E, 2) node pairs on the outer boundary
     boundary_nodes: dict[str, np.ndarray] = field(default_factory=dict)
     interfaces: dict[tuple[str, str], np.ndarray] = field(default_factory=dict)  # (name_a, name_b) -> (E, 2)
+    #: metadata: boundary name -> ((cx, cy), radius) for each name whose every edge lies on one input
+    #: ``Circle`` (its nodes are on the true circle); names with a straight or second curved side are absent
+    boundary_curves: dict[str, tuple[tuple[float, float], float]] = field(default_factory=dict)
 
     # -- geometry / quality --------------------------------------------------
 

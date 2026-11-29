@@ -39,8 +39,12 @@ capacitance_matrix(mesh, ..., element_order=2)
 - 태그에 내부 변을 넣어도 됩니다. 곡선 변을 공유하는 두 삼각형이 모두 곡선이 됩니다.
 - `curved_edges=None`(기본값)은 모든 삼각형을 직선 변으로 두며, 수치가 바뀌지 않습니다.
 
-meshine은 경계 곡선 정보를 galerkin `Mesh`에 넘기지 않으므로, 원을 여기서 태그별로
-줍니다.
+`curved_edges="from-mesh"`는 원을 대신 `mesh.boundary_curves`에서 가져옵니다. meshine은
+입력 `Circle` 하나 위에 통째로 놓인 경계 이름마다 원을 기록하고(`TriMesh.boundary_curves`),
+`galerkin.from_mesher`가 그것을 넘겨줍니다. 결과는 같은 원을 손으로 준 경우와 비트 단위로
+같습니다(`tests/galerkin/test_electrostatics_p2_from_mesh.py`). 원 정보가 없는 메시에
+`"from-mesh"`를 쓰면 거부합니다. 호(고리의 일부)는 기록하지 않습니다. meshine은 온전한 원만
+기술하므로, 구의 반 고리 같은 (r, z) 자오면은 여전히 원을 손으로 주어야 합니다.
 
 ## 결과
 

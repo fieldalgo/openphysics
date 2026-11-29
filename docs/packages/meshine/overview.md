@@ -26,12 +26,18 @@ mesh.triangles        # (T, 3) counter-clockwise
 mesh.regions          # (T,) index into mesh.region_names == ["core", "clad"]
 mesh.boundary_edges   # {"left": (E, 2), "right": ..., "top": ..., "bottom": ...}
 mesh.interfaces       # {("clad", "core"): (E, 2)}  edges between materials
+mesh.boundary_curves  # {name: ((cx, cy), radius)} for names wholly on one Circle; {} here
 mesh.min_angle(), mesh.quality(), mesh.region_area("core")
 ```
 
 Shared edges and T-junctions between regions are resolved automatically.
 Circles are exact: nodes the refinement inserts on a circular boundary are
 projected onto the true circle, so a fiber core really is round.
+`boundary_curves` records, as metadata, the circle of each boundary name all of
+whose edges lie on one `Circle`. A name that also has a straight side, or edges on
+a second circle, is left out. The nodes and triangles do not depend on it.
+`galerkin.from_mesher` carries it into `Mesh.boundary_curves`, which galerkin's
+curved P2 electrostatics reads with `curved_edges="from-mesh"`.
 
 The mesher is never told what a length is, and there is no absolute length
 constant anywhere in the package. Point merging and boundary classification are
