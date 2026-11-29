@@ -85,7 +85,8 @@ try {
   // P2: in each 3D view (geometry #m3-canvas, mesh #m3-mesh-canvas, result #m3-result-canvas, Compare
   // #m3-compare-canvas) a .m3-triad sits in the canvas's container with pointer-events none, and the point at its
   // centre is the canvas; in the geometry view, after key 5 (+z) the x line ends right of centre and the y line
-  // above it, and after key 1 (+x) the x line is a dot (under 1 px): 4/4.
+  // above it, and after key 1 (+x) the x line is a dot (under 1 px); in the geometry lab the triad lies inside the
+  // canvas, 8 px from its left and bottom edges, over the canvas itself: 5/5.
   if (want('P2')) {
     const {page, seen, ctx} = await open(browser);
     const triad = id => page.evaluate(id => { const c = document.getElementById(id), t = c?.parentElement?.querySelector('.m3-triad');
@@ -116,9 +117,25 @@ try {
     await run(page, 2);
     await page.click('[data-page="Compare"]'); await page.waitForSelector('#m3-compare-canvas', {timeout: 30000}).catch(() => {}); await page.waitForTimeout(500);
     const compare = await triad('m3-compare-canvas');
-    const rows = [geometry, ok(meshT), ok(result), ok(compare)];
-    record('P2', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, plusZ, plusX, mesh: meshT, result, compare, errors: seen.pageErrors});
     await ctx.close();
+    // P11: the geometry lab's 3D view (#canvas3d, whose container #view3d also holds the toolbar, the Names and
+    // the Mesh sections): the triad's box lies inside the canvas's box, 8 px from its left and bottom edges, and
+    // the element under its centre is the canvas, not a control (it was BUTTON#mesh-start)
+    const lab = await ctx.browser().newContext({viewport: {width: 1440, height: 900}});
+    const lp = await lab.newPage(); const labErrors = []; lp.on('pageerror', e => labErrors.push(String(e)));
+    await lp.goto(base + '/geometry-lab'); await lp.selectOption('#starter', 'model3d_via_stack');
+    await lp.waitForFunction(() => /^Shown /.test(document.querySelector('#status').textContent), null, {timeout: 30000});
+    const labT = await lp.evaluate(() => { const c = document.getElementById('canvas3d'), t = c.parentElement.querySelector('.m3-triad');
+      if (!t) return {present: false};
+      t.scrollIntoView({block: 'center'});
+      const b = t.getBoundingClientRect(), cb = c.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return {present: true, triadBox: [b.left, b.top, b.right, b.bottom].map(Math.round), canvasBox: [cb.left, cb.top, cb.right, cb.bottom].map(Math.round),
+        inside: b.left >= cb.left && b.right <= cb.right && b.top >= cb.top && b.bottom <= cb.bottom,
+        inset: [Math.round(b.left - cb.left), Math.round(cb.bottom - b.bottom)], hit: hit ? `${hit.tagName}#${hit.id}` : null, throughToCanvas: hit === c}; });
+    await lab.close();
+    const labOk = labT.present && labT.inside && labT.throughToCanvas && labT.inset[0] === 8 && labT.inset[1] === 8 && !labErrors.length;
+    const rows = [geometry, ok(meshT), ok(result), ok(compare), labOk];
+    record('P2', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, plusZ, plusX, mesh: meshT, result, compare, lab: labT, errors: seen.pageErrors});
   }
   // P3: card 1 at 1440 × 600 (the page scrolls): (a) the wheel over #m3-canvas without focus does not zoom
   // (dataset.camera not "zoom") and the page scrolls; (b) after a click on the canvas the wheel zooms and the page
