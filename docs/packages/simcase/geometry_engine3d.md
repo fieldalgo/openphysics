@@ -38,7 +38,7 @@ block (the component may be left out when there is one) and its `mesh` block:
 | `mesh.element_size` | the size of every region that gives none |
 | feature or background `element_size` | the size of that feature's or the background's regions |
 | `mesh.controls` `{"select": <region selection>, "element_size": h}` | the size of the selected regions; later entries win |
-| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and passed to meshloom as its point cap (a cap on points, not tetrahedra); checked again after meshing against the tetrahedra built, on the meshloom and builder routes: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
+| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and passed to meshloom as its point cap (a cap on points, not tetrahedra); checked again after meshing against the tetrahedra built, on the meshloom route (prisms and general cylinders and spheres) and the builder route: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
 
 A region takes the smallest size of its cells. The estimate is T = 6.3 ∫ dV / s³ over the
 meshed volume, where s = min(h_r, 1.2 lfs) is the element size, smaller in thin layers and gaps.
@@ -804,7 +804,8 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   (`tests/simcase/test_thermal3d_region_keys.py` pins it). A heat source key refuses such a split.
 - `I-THIN-LAYER` (info) names each meshed region with fewer than two elements through its
   thickness: on the meshloom route t over the median tetrahedron extent along that axis, on the
-  extrude route the exact sub-layer count. Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
+  extrude route the exact sub-layer count. With general cylinders and spheres the region's box also
+  counts their exact extents (centre ± r). Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
   one element through the 10 µm oxide, where the Tmax rise is 4–9 % low,
   [3D steady heat](thermal_steady3d.md)); with both
   controlled to 3.4 µm it names none. The thickness is the smallest extent of the region's
