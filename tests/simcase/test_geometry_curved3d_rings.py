@@ -14,11 +14,17 @@ meet, and refuses by name if they ever do.
 
 Gate G-RX (pre-registered with the coordinator, 2026-11-29, before measuring): 5 kinds x 6 gaps (gap / R =
 1e-1 ... 1e-6, R = 1 mm, h 1 mm):
-- on every hand-off (built with the element limit raised to 1e9, prepare only), no sampled point of an inner
-  surface lies outside or on its outer surface's sampled solid (exact orientation tests per convex band);
+- on every hand-off (built with the element limit raised to 1e7, prepare only), no sampled point of an inner
+  surface lies outside or on its outer surface's sampled solid (exact orientation tests per convex band, after
+  accepting at once the points within the band's inradius less a 1e-9 relative margin); a hand-off above the
+  limit is refused by E-MESH-ESTIMATE, an accepted outcome. The limit was 1e9 when registered and was changed
+  to 1e7 with the coordinator before the test had run at 1e9: at 1e9 the thinnest accepted gaps need hand-offs
+  of about 1e7 points per surface;
 - at the default limit each document meshes with G1c (a) 0 wrong-region tetrahedra and b1 <= 1, or is refused
   by name: by E-MESH-ESTIMATE, by the rule's words, or (a sphere in a cylinder, until review finding 12) by the
   bounding-box stem;
+- one deliberately coarse hand-off (the gap sizes not applied, the assertion off) crosses, and the exact branch
+  of the independent check is the one that finds it; with the assertion on, prepare refuses it in its words;
 - the reproduction documents (nested cylinders, gaps 0.05, 0.02, 0.01 mm, the inner one blind, limit 1e7) no
   longer reach meshloom with crossing rings.
 """
@@ -40,7 +46,8 @@ from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import _prepare, build_mesh3d  # noqa: E402
 
 DOMAIN = (0, 6, 0, 6, 0, 3)
-GAPS = ["0.1", "0.01", "0.001", "0.0001", "0.00001", "0.000001"]
+GAPS = ["0.1", "0.03", "0.01", "0.003", "0.001", "0.0001", "0.00001", "0.000001"]
+HANDOFF_LIMIT = 10 ** 7
 FAR = T._box("far", 0, 0.5, 0, 0.5, 0, 0.5, "m2")           # keeps concentric spheres off the builder route
 
 
@@ -142,6 +149,9 @@ def _inradius(band, axis):
     return centre, float(np.min(np.abs(np.einsum("ij,ij->i", a - centre, n))))
 
 
+EXACT = {"decided": 0}
+
+
 def crossings(ho) -> int:
     """Sampled points of one surface that lie on or outside a surface they should be inside: every point of a
     smaller surface whose exact centre axis lies within a larger one, within that one's z range. A point
@@ -171,6 +181,7 @@ def crossings(ho) -> int:
                 centre, rin = _inradius(band, 2 if kb == "cylinder" else 3)
                 far = np.linalg.norm(mine[:, :dims] - centre, axis=1) >= rin * (1 - 1e-9)
                 for p in mine[far]:
+                    EXACT["decided"] += 1
                     if not _strictly_inside(p, band):
                         count += 1
     return count
@@ -183,7 +194,7 @@ def crossings(ho) -> int:
 def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, monkeypatch):
     feats = kind(name, gap)
     try:
-        _, _, ho, _ = _prepare(_doc(feats, limit=10 ** 9))
+        _, _, ho, _ = _prepare(_doc(feats, limit=HANDOFF_LIMIT))
     except GeometryError as err:
         record_property("hand-off", f"refused: {err.code} {err}")
         assert err.code in ("E-MESH-ESTIMATE", "E-3D-COMBINATION"), str(err)
@@ -191,6 +202,7 @@ def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, mo
     else:
         n = crossings(ho)
         record_property("crossings", n)
+        record_property("points", len(ho.points))
         assert n == 0
     monkeypatch.setattr(T, "GRID", DOMAIN[1::2])
     try:
@@ -217,3 +229,31 @@ def test_the_reproduction_documents_no_longer_cross(gap):
         return
     assert crossings(result.handoff) == 0
     assert len(result.mesh.tets) > 0
+
+
+def _coarse(monkeypatch):
+    from simcase import geometry_curved3d as G
+    monkeypatch.setattr(G, "_gap_caps", lambda A: ([], {}))
+    return G
+
+
+def test_a_coarse_hand_off_crosses_and_the_exact_branch_finds_it(monkeypatch):
+    G = _coarse(monkeypatch)
+    monkeypatch.setattr(G, "_check_apart", lambda A, runs, spheres: None)
+    feats = [T._cyl("ring", 3, 3, _mm(1 + Fraction("0.01")), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
+    _, _, ho, _ = _prepare(_doc(feats, limit=HANDOFF_LIMIT))
+    EXACT["decided"] = 0
+    assert crossings(ho) > 0
+    assert EXACT["decided"] > 0
+
+
+def test_a_coarse_hand_off_is_refused_in_the_rule_s_words(monkeypatch):
+    _coarse(monkeypatch)
+    feats = [T._cyl("ring", 3, 3, _mm(1 + Fraction("0.01")), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
+    with pytest.raises(GeometryError) as err:
+        _prepare(_doc(feats, limit=HANDOFF_LIMIT))
+    assert err.value.code == "E-3D-COMBINATION"
+    assert err.value.path == "geometry.components.c.features[1]"
+    assert str(err.value).startswith("cylinders 'ring' and 'core' are 0.01 mm apart, closer than their sampling ("), \
+        str(err.value)
+    assert str(err.value).endswith(" mm) can keep apart")

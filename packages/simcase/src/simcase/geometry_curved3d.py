@@ -1099,9 +1099,14 @@ def _ring_inradius(out, cx_m, cy_m) -> float:
 
 def _check_apart(A, runs, spheres) -> None:
     """The hand-off assertion of rule (b): every sampled point of the inner surface of a nested pair lies
-    strictly inside the outer surface's sampled solid, which contains the cylinder (or ball) of its inradius.
-    ``_gap_caps`` samples thin gaps finely enough that this holds; if it ever does not, the document is
-    refused here, naming both features, rather than handed to meshloom with crossing facets."""
+    strictly inside the cylinder (or ball) of the outer surface's sampled inradius, which the outer sampled
+    solid contains: a side's band is the hull of two rings, each holding the disk of the ring's inradius, and
+    a sphere's polyhedron holds the ball of its least facet distance. The test is sufficient, not necessary:
+    a point beyond the inradius may still be inside. It always holds for what the sampler produces: an inner
+    point lies on its exact surface, at least t inside the outer exact surface, and ``_gap_caps`` samples both
+    surfaces of a gap t at s_p = min(h, 1.2 t), whose sagitta s_p^2 / (8R) <= 0.18 t^2 / R is below t because
+    t < R. If it ever fails, the document is refused here, naming both features, rather than handed to
+    meshloom with crossing facets."""
     import numpy as np
     comp = A.comp
     margin = 1e-9                                       # relative; far above the float error of the distances
