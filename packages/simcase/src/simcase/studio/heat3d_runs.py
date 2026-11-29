@@ -61,6 +61,8 @@ MAX_DONE = 10
 MAX_FAILED = 8
 RUN_PREFIX = "h3d-"
 _RUN_ID = re.compile(r"h3d-[0-9a-f]{12}")
+#: a decimal number as JavaScript's String(Number) writes one ("0.5", "-3", "1e-7", "1.5e+21")
+_DECIMAL = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _GALERKIN = re.compile(r"each connected component of the mesh needs a Dirichlet node or positive convection; "
                        r"components \[([0-9, ]*)\] have neither")
@@ -575,10 +577,8 @@ def model3d_run_export(run_id: str, name: str, axis: str | None = None, at: str 
         if name == "cut.csv":
             if axis not in ("x", "y", "z"):
                 raise Refused(400, "axis: the cut plane is x, y or z = const")
-            try:
-                Fraction(str(at))
-            except (TypeError, ValueError, ZeroDivisionError):
-                raise Refused(400, "at: the cut plane's position, a number in the component's length unit") from None
+            if not isinstance(at, str) or not _DECIMAL.fullmatch(at):     # written into the CSV header as given
+                raise Refused(400, "at: the cut plane's position, a number in the component's length unit")
         body, media, filename = runs.export(run_id, name, axis, at)
     except Refused as exc:
         return _refusal(exc)
