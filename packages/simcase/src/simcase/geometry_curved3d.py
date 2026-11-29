@@ -1347,10 +1347,12 @@ def analyse(comp, opts):
     return A, cx
 
 
-def prepare(comp, opts):
-    """Everything before meshloom: ``(complex, hand-off, I-MESH-ESTIMATE)``."""
-    from physmat.units import Diagnostic
-    A, cx = analyse(comp, opts)
+def check(A, cx, comp) -> None:
+    """The geometric checks ``build_mesh3d`` runs on a general curved component before the hand-off,
+    in its order: something to mesh (not every cell void), rule H1 on the prisms and on the cylinder
+    ends (distinct values that round to one double), the mesher tolerance between features, and
+    pieces too small to mesh. ``(A, cx)`` is what ``analyse`` returns. Display calls it too, so the
+    two refuse the same documents with the same code, path and words."""
     if not cx._meshed:
         raise GeometryError(f"component {comp.name!r} has nothing to mesh: every cell is void (material null)",
                             path=f"geometry.components.{comp.name}")
@@ -1358,6 +1360,13 @@ def prepare(comp, opts):
     _check_rounding(A)
     _check_clearance(A)
     E._check_small_pieces(A.cx0, comp)
+
+
+def prepare(comp, opts):
+    """Everything before meshloom: ``(complex, hand-off, I-MESH-ESTIMATE)``."""
+    from physmat.units import Diagnostic
+    A, cx = analyse(comp, opts)
+    check(A, cx, comp)
     ho = _handoff(A, cx)
     from .mesh3d_estimate import mesh_seconds_text
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
