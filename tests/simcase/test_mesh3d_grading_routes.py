@@ -1,0 +1,133 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A ``mesh.controls`` distance grading is honoured or refused by name on every route and entry point.
+
+A ``3d`` component is meshed by one of four routes: ``meshine.extrude`` (a lone ``layers`` feature),
+meshloom (boxes, slab layers and extrudes), meshloom's builder shapes (a cylinder or sphere a
+builder takes) and the general curved route. Only the meshloom route takes a distance grading.
+
+Pre-registered (coordinator decision 2026-11-29, after the independent review found that the
+extrude route ignored a grading that had been refused before the grading was implemented):
+
+- R1: for each route and each entry point (``estimate_mesh3d``, ``build_mesh3d``,
+  ``build_thermal3d_mesh``, ``simcase.run``) a grading is either honoured (the mesh, or the
+  estimate, differs from the ungraded document's) or refused with the route's exact words, code and
+  path; it is never ignored. The extrude route's words: "mesh.controls[i]: a distance grading
+  (near, far, refinement_distance) is not taken for a 3d component that holds one layers feature
+  (the extrude route); add a feature, or use element_size" (``E-CONTRACT``).
+- A grading on a name that does not exist is refused on every route: in the selector's words on the
+  meshloom route, and by the route's own refusal where the route takes no grading at all.
+
+``build_mesh3d`` refuses the extrude route itself, with or without a control, as before.
+"""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+import simcase  # noqa: E402
+from simcase import Document, build_mesh3d, estimate_mesh3d, run  # noqa: E402
+from simcase.geometry_document import GeometryError  # noqa: E402
+from simcase.thermal3d import build_thermal3d_mesh  # noqa: E402
+
+STATIC = Path(simcase.__file__).parent / "studio" / "static"
+EXTRUDE_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_distance) is not taken for a 3d "
+                 "component that holds one layers feature (the extrude route); add a feature, or use element_size")
+SAMPLED_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_distance) is not taken yet for a 3d "
+                 "component with a sampled surface")
+
+
+def card1():
+    return json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+
+
+def layers_only():
+    doc = card1()
+    component = doc["geometry"]["components"]["stack3d"]
+    component["features"] = component["features"][:1]
+    return doc
+
+
+def card2(via_top=None):
+    doc = json.loads((STATIC / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+    if via_top is not None:                      # a via that stops inside the slab: the general curved route
+        via = next(f for f in doc["geometry"]["components"]["c"]["features"] if f["type"] == "cylinder")
+        via["zmax"] = via_top
+        doc["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K"}
+    return doc
+
+
+def graded(doc, select, near, far, distance, unit):
+    doc = copy.deepcopy(doc)
+    doc["mesh"]["controls"] = [{"select": select, "near": f"{near} {unit}", "far": f"{far} {unit}",
+                                "refinement_distance": f"{distance} {unit}"}]
+    return doc
+
+
+def tetrahedra(result):
+    mesh = getattr(result, "mesh", result)
+    return len(getattr(mesh, "mesh", mesh).tets)
+
+
+ENTRIES = {
+    "estimate_mesh3d": lambda doc: estimate_mesh3d(doc).tetrahedra,
+    "build_mesh3d": lambda doc: tetrahedra(build_mesh3d(doc)),
+    "build_thermal3d_mesh": lambda doc: tetrahedra(build_thermal3d_mesh(doc)),
+    "simcase.run": lambda doc: tetrahedra(run(Document.from_dict(doc), verbose=False)),
+}
+
+
+def refusal(call, doc):
+    """(words, code, path) of the refusal. ``simcase.run`` raises a DocumentError whose text is
+    "<path>: <the engine's words> (<code>)", so the engine's words are looked for inside it."""
+    with pytest.raises(Exception) as err:            # GeometryError, or the run's DocumentError carrying it
+        call(doc)
+    assert getattr(err.value, "code", None) is not None, repr(err.value)
+    return str(err.value), err.value.code, getattr(err.value, "path", None)
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_thermal3d_mesh", "simcase.run"])
+@pytest.mark.parametrize("select", ["SiO2", "nowhere"])
+def test_r1_the_extrude_route_refuses_a_grading_by_name(entry, select):
+    doc = graded(layers_only(), select, 2, 40, 100, "um")
+    assert ENTRIES[entry](layers_only()) > 0                         # the ungraded document is taken
+    words, code, path = refusal(ENTRIES[entry], doc)
+    assert EXTRUDE_WORDS in words and (code, path) == ("E-CONTRACT", "mesh.controls[0]"), (words, code, path)
+
+
+def test_r1_build_mesh3d_refuses_the_extrude_route_itself():
+    for doc in (layers_only(), graded(layers_only(), "SiO2", 2, 40, 100, "um")):
+        with pytest.raises(GeometryError, match="takes the meshine.extrude route"):
+            build_mesh3d(doc)
+
+
+@pytest.mark.parametrize("entry", list(ENTRIES))
+def test_r1_the_meshloom_route_honours_a_grading(entry):
+    plain = ENTRIES[entry](card1())
+    fine = ENTRIES[entry](graded(card1(), {"feature": "via"}, 4, 40, 200, "um"))
+    assert fine > 1.5 * plain, (plain, fine)
+
+
+@pytest.mark.parametrize("entry", list(ENTRIES))
+def test_r1_the_meshloom_route_refuses_an_unknown_name_in_the_selectors_words(entry):
+    words, code, _path = refusal(ENTRIES[entry], graded(card1(), "nowhere", 4, 40, 200, "um"))
+    with pytest.raises(GeometryError) as size_control:               # the selector's words, as for a size control
+        doc = card1()
+        doc["mesh"]["controls"] = [{"select": "nowhere", "element_size": "4 um"}]
+        build_mesh3d(doc)
+    assert str(size_control.value) in words and code == size_control.value.code, (words, str(size_control.value))
+
+
+@pytest.mark.parametrize("entry", list(ENTRIES))
+@pytest.mark.parametrize("via_top", [None, 0.5], ids=["builder", "general curved"])
+@pytest.mark.parametrize("select", ["via", "nowhere"])
+def test_r1_the_curved_routes_refuse_a_grading_by_name(entry, via_top, select):
+    doc = card2(via_top)
+    assert ENTRIES[entry](doc) > 0
+    words, code, path = refusal(ENTRIES[entry], graded(doc, select, 0.02, 0.1, 0.3, "m"))
+    assert SAMPLED_WORDS in words and (code, path) == ("E-3D-COMBINATION", "mesh.controls[0]"), (words, code)
