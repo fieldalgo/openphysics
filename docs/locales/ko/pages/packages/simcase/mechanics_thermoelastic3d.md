@@ -114,6 +114,22 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces." 이름은 구성
 요소의 이름입니다. 고정면 하나, 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다.
 
+**풀지 않고 지지 확인하기.** 두 함수는 `solve_thermoelastic3d`처럼 문서와 메시를 받습니다. 메시는
+`build_thermal3d_mesh`의 결과나 그것을 `mesh3d_from_arrays`로 다시 읽은 것입니다. 어느 함수도 아무것도 풀지
+않습니다.
+
+- `simcase.thermoelastic3d_supports(document, mesh)`는 지지마다 잡는 성분을 문서 순서의 지지 키로 돌려줍니다.
+  고정 지지는 `("x", "y", "z")`를, roller는 그 면의 법선(예: `("x",)`)을 잡습니다. 면을 하나도 고르지 않는
+  지지와, x, y, z 가운데 하나에 수직인 평면 한 장이 아닌 roller는 `run`과 같은 코드, 경로, 문구로 거절합니다.
+- `simcase.check_thermoelastic3d_supports(document, mesh)`는 첫 함수가 거절하는 것에 더해 위의 강체 운동
+  규칙을, 풀이 전에 `run`이 거절하는 그대로 거절합니다. 지지가 몸체를 잡으면 `None`을 돌려줍니다.
+
+```python
+built = simcase.build_thermal3d_mesh(doc)
+simcase.thermoelastic3d_supports(doc, built)       # {'z0': ('x', 'y', 'z'), 'x0': ('x',), 'y0': ('y',)}
+simcase.check_thermoelastic3d_supports(doc, built) # None, 또는 run과 같은 DocumentError
+```
+
 ## 실행
 
 실행기는 메시를 한 번 만듭니다. 지지를 풀고 강체 운동 규칙을 확인한 뒤 `galerkin.solve_steady_heat_3d`를 풉니다.

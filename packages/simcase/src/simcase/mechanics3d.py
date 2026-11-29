@@ -397,6 +397,48 @@ def solve_thermoelastic3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def _accepted(document, mesh, name):
+    """The document (validated, a copy) and the accepted mesh, as ``solve_thermoelastic3d`` reads them."""
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
+    doc.validate()
+    if doc.sole_physics()[1].get("type") != PHYSICS:
+        raise DocumentError(f"{name} takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, _route, built = t3._accept(doc, mesh)
+    return doc, mesh, built
+
+
+def thermoelastic3d_supports(document, mesh) -> dict:
+    """The displacement components each support of a ``mechanics.thermoelastic3d`` document holds on a
+    mesh, by support key in document order: ``("x", "y", "z")`` for a fixed support, the face normal
+    (such as ``("x",)``) for a roller. ``mesh`` is ``build_thermal3d_mesh``'s result for the document,
+    or that mesh read back by ``mesh3d_from_arrays``. A support that selects no face, or a roller that
+    is not one plane face normal to x, y or z, is refused as ``run`` refuses it. The rigid-motion check
+    is ``check_thermoelastic3d_supports``'s."""
+    doc, mesh, built = _accepted(document, mesh, "thermoelastic3d_supports")
+    support_inputs(doc, mesh, built)                       # refuses as run does
+    name, p = doc.sole_physics()
+    held = {}
+    for key, kind in p["supports"].items():
+        if kind == "fixed":
+            held[key] = ("x", "y", "z")
+        else:
+            faces = _faces(doc, mesh, built, key)
+            held[key] = ("xyz"[_roller_axis(doc, mesh, faces, f"physics.{name}.supports.{key}", key)],)
+    return held
+
+
+def check_thermoelastic3d_supports(document, mesh) -> None:
+    """Refuse a ``mechanics.thermoelastic3d`` document's supports on a mesh as ``run`` refuses them before
+    the solve: everything ``thermoelastic3d_supports`` refuses, and supports that leave a connected part
+    free to move or turn (``E-CONTRACT`` at ``physics.<name>.supports``). Nothing is solved."""
+    doc, mesh, built = _accepted(document, mesh, "check_thermoelastic3d_supports")
+    fixed, _by_key = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed)
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
