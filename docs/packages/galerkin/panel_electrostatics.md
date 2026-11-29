@@ -115,11 +115,14 @@ ground = result.whole.current_gram[-1, 0, 0]                   # 1/m, the ground
   a cosine series over the whole wall and is not divided into parts (for example under
   and beside a strip).
 - **Open box** (`solve_open_rectangle_edges`): every conductor is split, the grounds
-  included; `whole.current_gram` has no wall surface.
+  included. Their edges are in the same arrays as the signals': the rows whose
+  `edge_owners` is in `whole.ground_indices` are the faces of the reference conductors,
+  which carry the return current. `whole.current_gram` has no wall surface.
 - **Two grounds** (`solve_two_ground_rectangle_edges`): see [two-ground edges](two-ground-edges.md).
 
 Measured on 2026-11-29 (Linux, Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1), in
-`tests/galerkin/test_panel_edge_currents.py`; the strip is 0.3 mm × 35 µm, 0.2 mm above
+`tests/galerkin/test_panel_edge_currents.py`, which also runs one polygon list through
+all three edge solvers and requires the same owners and endpoints edge for edge; the strip is 0.3 mm × 35 µm, 0.2 mm above
 the bottom of a 6 mm × 3 mm box unless stated:
 
 | Check | Measured | Test bound |
@@ -142,7 +145,8 @@ Limitations. The edge Grams are the constant-panel solve's own and carry its res
 from 64 to 128 panels per edge the faces of the strip change by 2.4e-3 (bottom), 3.7e-3
 (top) and 6.8e-3 (sides), more than the whole conductor (7.0e-4), because the corner
 density is divided between two edges; refine `panels_per_edge` for the faces you use. No
-corner-power density is offered for these two wall conditions. The checks above are
+corner-power density is offered for these two wall conditions. The grounded wall's
+current is one surface and has no spatial split. The checks above are
 closed relations and comparisons between the three panel kernels; the per-edge values of
 these two solvers were not compared with an independent volume solution. Solve time is
 unchanged for the plain solvers and the same with edges (best of three, interleaved

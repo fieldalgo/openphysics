@@ -364,6 +364,10 @@ class OpenRectangleEdgesResult:
     vertex is not otherwise moved. Endpoints are in metres, Gram entries in
     1/metre and signed integrals dimensionless, for unit integrated current on
     each signal and its return on the grounds.
+
+    The ground conductors' edges are in the same arrays as the signals': the
+    rows with ``edge_owners`` in ``whole.ground_indices`` are the faces of the
+    reference conductors, which carry the return current.
     """
 
     whole: OpenRectangleResult
