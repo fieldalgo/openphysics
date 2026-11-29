@@ -22,10 +22,11 @@ test('the card is its own Library group, with the square-via note',()=>{
  assert.equal(M.CARD3D.title,'Via in a layer stack (3D heat)');
  assert.equal(M.CARD3D.note,'Square via: a box through the oxide, in a layer stack · Preset: heat source 1e12 W/m³ in Si (top) (4 W)');
  assert.equal(M.CARD3D.asset,'/model3d-assets/model3d-layer-stack-3d.json');
- assert.deepEqual(M.FEATURE_TYPES.filter(t=>t.available).map(t=>t.label),['Box','Layers','Cylinder','Sphere']);
- // design 5.2, the coordinator's exact reason (Cylinder and Sphere are taken since E2-UI)
- assert.deepEqual(M.FEATURE_TYPES.filter(t=>!t.available).map(t=>[t.label,t.reason]),[['Extrude','Extrude comes with a later geometry step']]);
- assert.throws(()=>M.addFeature(card(),'extrude'),{message:'Extrude comes with a later geometry step'});
+ assert.deepEqual(M.FEATURE_TYPES.filter(t=>t.available).map(t=>t.label),['Box','Layers','Extrude','Cylinder','Sphere']);
+ // every type is taken (Cylinder and Sphere since E2-UI, Extrude since E1)
+ assert.deepEqual(M.FEATURE_TYPES.filter(t=>!t.available).map(t=>[t.label,t.reason]),[]);
+ assert.deepEqual(comp(M.addFeature(card(),'extrude',{domain:DOMAIN1})).features.at(-1),
+  {name:'extrude',type:'extrude',profile:{type:'rect',x:50,y:50,w:100,h:100},zmin:152.5,zmax:457.5,material:'Si'});
 });
 
 test('the tree (design 5.2): Component 1 with Parameters, Geometry 1 (Domain, numbered features, Form result) and Materials',()=>{
