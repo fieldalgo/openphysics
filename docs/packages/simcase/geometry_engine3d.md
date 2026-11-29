@@ -490,6 +490,18 @@ what `build_mesh3d` refuses, in the same code, path and words (D7). It meshes no
   display does not). Every vertex lies on the face's integer plane; circle vertices lie on their circle.
 - **Curved faces.** A cylinder side piece is two rings of the same n-gon over its z range; a sphere is
   the geodesic grid of f = min(64, max(8, ⌈1.05 r/ℓ⌉)).
+- **Size.** Before drawing, the display counts the triangles it will draw: a planar face V + 2H − 2
+  (V loop vertices, H holes; its triangulation adds no point), a cylinder piece 2n, a sphere 20 f².
+  Up to 200,000 (`geometry_display3d.DISPLAY_TRIANGLES`) the rules above hold. A component over it is
+  drawn with fewer sides: every circle's n goes under one cap N, the largest in [12, 256] that brings
+  the count within the budget (a nested pair's outer circle keeps the n it needs), and
+  `Display3D.coarsened` is N (None when nothing is lowered). Spheres keep their f. Areas and volumes in
+  the answer stay the exact ones, not the polygon's. A component still over the budget with 12 sides
+  per circle is refused (`E-CONTRACT`, at the component). Measured on 4 layers with vias of r 0.2 mm at
+  a 1 mm pitch: 100 vias are drawn at the full rule (72,642 triangles); 400 vias are drawn with
+  N = 32 (194,442 triangles, 12.5 s instead of 24.2 s). The triangulation of a planar face of at least
+  256 loop vertices is kept, by plane, exact loops and n, in a cache of 64 faces, so a second display of
+  the same component (Studio's section requests) takes 0.3 s and 1.6 s.
 - **Regions.** One `DisplayRegion` per region of the complex, with its exact volume (m³).
   `Display3D.feature_volumes` is the complex's `feature_volumes`: the exact volume each feature keeps,
   (a, b) for a + bπ pm³ by feature index, −1 the background. It is empty for the builder shapes.
@@ -761,6 +773,7 @@ through recorded decisions; the first registrations are listed failed.
 | D5-L (review fix D-6) | the 25 G1c PR seeds, a plane on every feature coordinate of every axis (box bounds, cylinder z ends, centres and centre ± r, sphere centres and centre ± r, both domain faces): 591 planes | section regions against an exact oracle (each feature's one-sided limit on the plane from either side inside the domain, later wins, at the witnesses of the plane's breakpoint grid); and, for regions with no curved face, against the prism route's regions on the base complex | 0; equal | 0 on 591 planes; equal |
 | D-9 (review fix) | the 25 G1c PR seeds at both domain faces of every axis (150 planes) | (a) the intervals each display planar face without a circle covers, against the prism route's rule on its base face; (b) segment ends that meet no other segment's end or interior (1e-12 ℓ) | 0; 0 | 0; 0 |
 | D-7 (review fix) | 200 seeded documents: an outer cylinder r_o ∈ [0.3, 1] mm and an inner one r_i ∈ [0.05, 0.3 r_o] at a gap log-uniform in [3e-8 diagonal, 1e-3 r_o], toward a chord midpoint (100) or at random (100), over the full z range or half of it; the gap/r decades 1e-1 … 1e-6; a 2 mm outer and 0.2 mm inner circle 1e-4 mm apart | every document `build_mesh3d`'s pre-mesh path accepts is drawn: exceptions; inner ring vertices not strictly inside the outer polygon (exact orientation test); ring vertices off their circle (1e-12 ℓ) | 0; 0; 0 | 200 of 200 accepted and drawn (108 raised before the fix); 0; 0; the largest n 5,104 |
+| D-11 (review fix) | 4 slab layers with vias of r 0.2 mm at a 1 mm pitch (100 and 400 vias); 400 spheres of r 0.2 mm; G1c seeds 8, 16 and 24 with the budget set midway between their drawing at the floor and at the full rule | drawn triangles against the budget and the estimate; D2 (names and face ids), D3 (the exact areas and volumes the display carries) and D4 (the drawn vertices) on the coarsened displays | 100 vias at the full rule; 400 vias coarsened within 200,000; the spheres refused; D2–D4 as registered | 72,642 at n 48; 194,442 at N 32, equal to the estimate; refused at 512,012; D2–D4 hold |
 | Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
 
 ### Stored references (slice 6)
