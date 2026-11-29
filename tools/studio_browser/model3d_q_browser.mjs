@@ -215,6 +215,25 @@ try {
     record('Q7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shown, want});
     await ctx.close();
   }
+  // Q8: card 1 at t_ox 5 µm with P05's path (face 5 at 330 K), Run 1: #m3-surface-span reads "Colours span the
+  // surface, <min>–<max> K. Hottest point <Tmax> K is <inside R | at the A / B interface>, not on the outer surface."
+  // with the numbers of /record and the regions of /extremes, and the surface and model maxima differ: 1/1.
+  if (want('Q8')) {
+    const {page, seen, ctx} = await open(browser);
+    await card(page, 'layer-stack-3d'); await setParam(page, 't_ox', '5 um');
+    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
+    await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
+    await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
+    const id = await run(page, 1); await page.waitForTimeout(1500);
+    const rec = await get(page, `/api/model3d/runs/${id}/record?maps=kept`), ext = await get(page, `/api/model3d/runs/${id}/extremes`);
+    const six = x => String(Number(x.toPrecision(6)));
+    const around = ext.temperature_max?.regions || [], where = around.length > 1 ? `at the ${around.join(' / ')} interface` : `inside ${rec.values.temperature_max.region}`;
+    const want = `Colours span the surface, ${six(rec.surface.temperature_min.value)}–${six(rec.surface.temperature_max.value)} K. Hottest point ${six(rec.values.temperature_max.value)} K is ${where}, not on the outer surface.`;
+    const line = await page.evaluate(() => document.getElementById('m3-surface-span')?.textContent ?? null);
+    const ok = line === want && six(rec.values.temperature_max.value) !== six(rec.surface.temperature_max.value);
+    record('Q8', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, line, want, around});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));

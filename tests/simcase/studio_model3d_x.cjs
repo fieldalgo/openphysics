@@ -63,7 +63,7 @@ test('X4: the estimate refusal offers a Use button per size, the smallest first'
 test('X6: the line under the surface bar: the surface span and the whole model\'s Tmax',()=>{
  const surface={temperature_min:{value:300,unit:'K'},temperature_max:{value:362.24412,unit:'K'}};
  const values={temperature_max:{value:362.2991,unit:'K',region:'SiO2'},temperature_min:{value:300,unit:'K',region:'Si'}};
- assert.equal(M.surfaceSpanText(surface,values),'Colours span the surface, 300–362.244 K; the whole model reaches 362.299 K (Tmax).');
+ assert.equal(M.surfaceSpanText(surface,values),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside SiO2, not on the outer surface.');   // Q8 (was "…; the whole model reaches 362.299 K (Tmax).")
 });
 
 test('X7: the run table names the heat source after Tmin: total source in the regions of the record\'s document',()=>{
