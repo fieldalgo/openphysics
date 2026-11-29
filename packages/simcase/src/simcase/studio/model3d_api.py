@@ -898,8 +898,9 @@ def _share_volume(comp, a, b) -> bool:
     height of the cylinder's z range, the axis is closer to the centre than r + rho (decided on
     squares). Two axis-aligned prisms (boxes, slab layers, rect extrudes): their boxes overlap inside
     the domain. A cylinder or sphere the engine takes lies inside the domain in x and y, so the two
-    curved pairs take no clip there. A polygon prism beside another polygon prism does not occur on
-    this route (the engine refuses sloped extrudes beside curved features)."""
+    curved pairs take no clip there. A trapezoid or polygon prism beside another prism does not occur
+    on this route (the engine refuses sloped extrudes beside curved features); such a pair is refused
+    by name (``E-CONTRACT`` at the component), never answered from its bounding box."""
     dom = comp.domain
     rect, dz = (dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"]), (dom["zmin"], dom["zmax"])
 
@@ -909,10 +910,17 @@ def _share_volume(comp, a, b) -> bool:
         z = min(max(cz, lo), hi)
         return r * r - (z - cz) ** 2
 
+    def rectangle(poly) -> bool:
+        return len(poly) == 4 and all(u[0] == v[0] or u[1] == v[1] for u, v in zip(poly, poly[1:] + poly[:1]))
+
     def pair(s, t) -> bool:
         kinds = (s[0], t[0])
         if kinds == ("prism", "prism"):
             (p, pz0, pz1), (q, qz0, qz1) = s[1:], t[1:]
+            if not (rectangle(p) and rectangle(q)):     # not reached today; never answered from a bounding box
+                raise GeometryError(f"internal: Studio decides whether {a.name!r} and {b.name!r} share volume only "
+                                    "for boxes, slab layers and rect extrudes beside a cylinder or sphere",
+                                    path=f"geometry.components.{comp.name}", code="E-CONTRACT")
             box = lambda poly: (min(v[0] for v in poly), max(v[0] for v in poly),  # noqa: E731
                                 min(v[1] for v in poly), max(v[1] for v in poly))
             (ax0, ax1, ay0, ay1), (bx0, bx1, by0, by1) = box(p), box(q)
