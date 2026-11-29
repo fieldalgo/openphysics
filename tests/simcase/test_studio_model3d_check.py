@@ -10,7 +10,7 @@ Pre-registered checks (fixed before measuring; never loosened):
   selection" writes, resolved by ``build_mesh3d``, gives the same mesh faces as the same selector
   typed by hand, and those are exactly the mesh faces of the picked complex face: 10/10.
 - W5 (server part): one document per E-3D-COMBINATION stem the check can raise (footprint layers
-  alone, footprint layers beside other features, a feature type not taken yet: extrude, cylinder,
+  alone, footprint layers beside other features, a feature type not taken yet: an extruded circle, cylinder,
   sphere): the refusal carries the engine's message as written, its code and features[i]: 100%.
   The stem "... round to the same coordinate" is raised before meshing: the check answers it under
   ``mesh`` (test_studio_model3d_check_mesh.py); circle_segments is not applicable.
@@ -209,9 +209,10 @@ FOOT = {"name": "f", "type": "layers", "z0": 0, "layers": [{"name": "a", "thickn
 W5 = {      # (features, the features[i] refused, whether the document needs the footprint component)
     "footprint layers alone (S1)": ([FOOT], 0, True),
     "footprint layers beside other features (S2)": ([box("b0", (0, 0, 0), (1, 1, 1)), FOOT], 1, True),
-    "extrude not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)),
-                                    {"name": "e", "type": "extrude", "zmin": 0, "zmax": 1, "material": "m",
-                                     "profile": {"type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}], 1, False),
+    "extruded circle not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)),
+                                            {"name": "e", "type": "extrude", "zmin": 0, "zmax": 1, "material": "m",
+                                             "profile": {"type": "circle", "cx": 0.5, "cy": 0.5, "r": 0.5}}], 1,
+                                           False),
     "cylinder not taken yet (S3)": ([{"name": "pin", "type": "cylinder", "axis": "z", "cx": 5, "cy": 5, "r": 1,
                                       "zmin": 0, "zmax": 1, "material": "m"}], 0, False),
     "sphere not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)), box("b1", (1, 1, 1), (2, 2, 2)),

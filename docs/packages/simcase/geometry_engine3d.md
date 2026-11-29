@@ -1,4 +1,4 @@
-# 3D boxes, slab layers, cylinders and spheres through meshloom (stage 5, experimental)
+# 3D boxes, slab layers, extrudes, cylinders and spheres through meshloom (stage 5, experimental)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/geometry_engine3d.md)
 
@@ -6,11 +6,14 @@
 
 **Status: experimental** until meshloom's own acceptance
 ([meshloom](../meshloom/overview.md)). `simcase.geometry_engine3d` is slice 1 of stage 5
-of the [geometry document contract](geometry_document.md): it builds the 3D region
-complex of the `box` features and slab layers of a `3d` component, under the contract's
+of the [geometry document contract](geometry_document.md), with slice 2: it builds the 3D
+region complex of the `box` features, slab layers and `extrude` features (rect, trapezoid
+and polygon profiles) of a `3d` component, under the contract's
 [stage 5 compile conditions](geometry_document.md#stage-5-compile-conditions-amended-2026-11-27),
-and meshes it with `meshloom.generate3d`. Slice 3 adds cylinders and spheres in meshloom's
-builder shapes ([below](#cylinders-and-spheres-in-builder-shapes-slice-3)).
+and meshes it with `meshloom.generate3d`. Slice 2 adds `extrude` features of rect, trapezoid
+and polygon profiles; slice 3 adds cylinders and spheres in meshloom's builder shapes
+([below](#cylinders-and-spheres-in-builder-shapes-slice-3)). [`thermal.steady3d`](thermal_steady3d.md)
+reads it.
 
 ## Use
 
@@ -34,7 +37,7 @@ block (the component may be left out when there is one) and its `mesh` block:
 | `mesh.element_size` | the size of every region that gives none |
 | feature or background `element_size` | the size of that feature's or the background's regions |
 | `mesh.controls` `{"select": <region selection>, "element_size": h}` | the size of the selected regions; later entries win |
-| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below) and passed to meshloom as its point cap |
+| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and passed to meshloom as its point cap (a cap on points, not tetrahedra); checked again after meshing against the tetrahedra built, on the meshloom and builder routes: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
 
 A region takes the smallest size of its cells. The estimate is T = 6.3 ∫ dV / s³ over the
 meshed volume, where s = min(h_r, 1.2 lfs) is the element size, smaller in thin layers and gaps.
@@ -86,7 +89,7 @@ route the seconds are rough: the time per tetrahedron is the meshloom route's. E
 for a model from `simcase.geometry_document.parse`. It refuses a component holding one
 `layers` feature, which is meshed on the extrude route. For display (Studio),
 `simcase.display_complex3d(model, component=None)` returns the exact complex of any `3d`
-component slice 1 takes, that one included: the complex the meshloom route would build. It
+component the meshloom route takes, that one included: the complex the meshloom route would build. It
 meshes nothing and changes nothing `build_mesh3d` does or refuses. `model` is what
 `simcase.parse_geometry` returns; `component` may be left out when the model has exactly one
 `3d` component (2d footprints beside it are allowed). An unknown name, a `2d` or axisymmetric
@@ -95,10 +98,12 @@ component, and an omitted name with no or several `3d` components are refused by
 
 ## What it builds
 
-- **Prisms.** Every `box` and every slab layer (a layer with a `material` and no
-  `footprint`) is a vertical prism. A slab layer covers the domain's x–y extent between
-  its exact z levels; its cells are named by its `region`, otherwise by its material, as
-  on the extrude route.
+- **Prisms.** Every `box`, every slab layer (a layer with a `material` and no
+  `footprint`) and every `extrude` of a rect, trapezoid or polygon profile is a vertical
+  prism. A slab layer covers the domain's x–y extent between its exact z levels; its cells
+  are named by its `region`, otherwise by its material, as on the extrude route. An
+  extrude's profile goes to the 2D engine as the profile itself, so its derived points (a
+  trapezoid's corners, the intersections of sloped edges) stay exact rationals.
 - **Later wins.** The footprints of all prisms go once through the
   [stage 2 engine](geometry_engine.md) with every boundary kept, so each fine 2D cell
   carries the exact set of prisms whose footprint contains it. Cutting the component at
@@ -111,11 +116,19 @@ component, and an omitted name with no or several `3d` components are refused by
   fine curve differ. Faces between two void cells, or between a void cell and the outside,
   are not meshed and not listed. Faces with equal sides and provenance are merged, in the
   plane and across slabs; a horizontal face whose boundary meets itself at a vertex is
-  split into rectangles, so that every loop meshloom receives is simple.
+  split into rectangles (axis-aligned boundaries) or into its fine cells, a pinched fine
+  cell into the triangulation of its own vertices whose smallest altitude is largest
+  ([extrudes](#extrudes-slice-2)), so that every loop meshloom receives is simple. A sloped side is
+  one vertical quad per fine curve and run of slabs: it is split at every 2D vertex, and the
+  horizontal faces keep every vertex along a sloped edge, so no point ever has to be put
+  into a sloped edge after rounding.
 - **Provenance.** A face carries every part whose surface contains it, whether or not
   that feature owns a neighbouring cell: `<box>.x0` … `<box>.z1`, `domain.x0` …
   `domain.z1`, and for a slab layer `<id>.<layer>.bottom`, `<id>.<layer>.top` and
-  `<id>.<layer>.domain.x0` … `<id>.<layer>.domain.y1` on its sides: the contract's
+  `<id>.<layer>.domain.x0` … `<id>.<layer>.domain.y1` on its sides, and for an extrude
+  `<id>.bottom` and `<id>.top` on its caps and the profile's part names on its sides
+  (contract A4: a rect or trapezoid gives `left`, `right`, `y0` and `y1`; a polygon `e1` … `eN`
+  or its `edges` names): the contract's
   `<id>.<layer>.domain.<side>` with the 3D domain face names, because the 2D names would
   clash with the layer caps (`<id>.<layer>.bottom` and `.top`). `meshine.extrude` emits no
   provenance, so the two routes cannot name these differently. A vertical face
@@ -129,6 +142,34 @@ component, and an omitted name with no or several `3d` components are refused by
   feature), `{"boundary": {"between": [a, b]}}`, `{"boundary": {"of": a}}`,
   `{"region": name}`, `{"region": {"feature": id}}` and `{"region": {"material": m}}`.
   A named selection that selects nothing is refused unless it is `optional`.
+
+## Extrudes (slice 2)
+
+An `extrude` of a rect, trapezoid or polygon profile is a prism between its `zmin` and
+`zmax`. It mixes freely with boxes and slab layers, and the later feature wins.
+
+- **Exact points.** The profile goes to the stage 2 engine as itself. Derived points (a
+  trapezoid's corners, where two sloped edges cross, a vertex of one profile on another's
+  sloped edge) stay exact rationals in pm until the hand-off, where each is rounded once
+  (rule H1).
+- **Sloped sides.** A sloped side is one vertical quad per fine curve and run of slabs,
+  split at every 2D vertex. The ends of sloped curves stay vertices of the axis-aligned faces
+  they touch, so the quads meet the other faces in whole edges.
+- **Part names (contract A4).** The caps are `<id>.bottom` and `<id>.top`. A rect or
+  trapezoid's sides are `y0`, `right`, `y1` and `left` (the profile's `bottom` and `top`
+  become `y0` and `y1`, so they do not clash with the caps). A polygon's sides are `e1` …
+  `eN` or its `edges` names.
+- **Pinched cells.** A fine cell whose boundary meets itself at a vertex is not a simple
+  loop and cannot be handed on as one. When its boundary is not axis-aligned, it is split
+  into the triangulation of its own vertices whose smallest altitude (2 area / longest edge)
+  is largest. Exact dynamic programming over the cell's polygon finds it; a lone hole is
+  bridged in every valid way and the best is kept, so it is optimal over every
+  triangulation. A first-found ear could leave a sliver the input does not have: one
+  0.33 pm thick in a cell whose smallest piece is 13 µm.
+- **Below the tolerance.** The contract's below-tolerance refusal measures the derived
+  vertices exactly. A set whose input holds a piece below 3e-8 of the diagonal, often a
+  vertex a fraction of a pm from another profile's edge, is refused by name before the
+  hand-off.
 
 ## Cylinders and spheres in builder shapes (slice 3)
 
@@ -217,20 +258,26 @@ display; the mesh follows it to within its size. Checks: [3D view](studio_3d.md#
 
 - **Coordinates (rule H1).** Each pm value k becomes `float(Fraction(k, 10**12))` metres,
   rounded once, so the points of an axis-aligned plane share one double and the plane
-  stays exact. Two distinct values of one axis that round to one double are refused,
-  naming both.
+  stays exact; a derived rational point is rounded once too. The points of a sloped quad lie
+  on two vertical lines, so the quad stays planar in doubles. Two distinct values of one axis
+  that round to one double are refused, naming both; with extrudes, every 2D vertex counts,
+  derived ones included, named by the smallest part name through it.
 - **Facets.** Each face is one planar facet, outer loop first. Every point of the
-  complex that lies on a facet's edge is put into that edge, so two facets meet in whole
-  edges or points and never overlap partly along a line. Each facet has its own tag
+  complex that lies on an axis-aligned edge of a facet is put into that edge, so two facets
+  meet in whole edges or points and never overlap partly along a line; a sloped edge has no
+  point inside it by construction. Each facet has its own tag
   (`f<i>`), which the result maps back to its tag and provenance.
-- **Regions.** One exact interior point per bounded component, named by its region; an
+- **Regions.** One exact interior point per bounded component (with sloped curves: the
+  middle of the widest interval of a fine cell's mid-height line, checked inside after
+  rounding), named by its region; an
   enclosed void gets `None` and is not meshed. A void that reaches the domain boundary is
   outside the mesh.
 - **Sizes.** `h` is one size, or one per region.
 - **Mesh faces.** Exterior faces come from the facet tags. Interior faces come from
   meshloom's `interfaces` and are assigned to their facet by exact equality of the
   axis-aligned plane and, when a plane holds several facets, an exact test of the face's
-  centroid against each facet's polygon. `mesh.interfaces` is keyed by the sorted pair of
+  centroid against each facet's polygon; a face on a sloped facet goes to the quad whose
+  rounded base segment is nearest its centroid (within 1e-9 of the segment's length). `mesh.interfaces` is keyed by the sorted pair of
   region names, wound from the first to the second.
 - **Errors.** meshloom's errors (`InvalidPLC`, `RecoveryError`, `RoundingError`,
   `RegionError`, `RefineError`, `MeshError`) are re-reported as
@@ -245,9 +292,13 @@ The mesh carries meshloom's guarantees on the doubles galerkin receives: exact
 
 Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's message stems:
 
-- `extrude`, and a `cylinder` or `sphere` in no builder shape: `<type> '<name>' is not taken
-  yet in a 3d component; boxes and slab layers are, and cylinders and spheres in meshloom's
-  builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)`;
+- a `cylinder` or `sphere` in no builder shape: `<type> '<name>' is not taken yet in a 3d
+  component; boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and
+  spheres in meshloom's builder shapes only (one cylinder through the whole slab, one sphere,
+  concentric spheres)`;
+- an `extrude` of a circle profile: `extrude '<name>' is not taken yet in a 3d component (an
+  extruded circle is a cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes
+  are, and cylinders and spheres in meshloom's builder shapes only (…)`;
 - a cylinder crossing or touching a domain side, a sphere touching or crossing a domain face,
   and two spheres touching or crossing, with the contract's fixed stems (`cylinder '<a>'
   crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>' touches
@@ -335,6 +386,26 @@ pushes and manual dispatch ([what CI runs](../../development.md#what-ci-runs)). 
 in that job only. Pull requests run a smoke test of E4 and E5 at h = 0.24 m, which checks only
 that each case meshes and solves.
 
+Slice 2, pre-registered (coordinator decisions of 2026-11-27 and 2026-11-29), run by
+`tests/simcase/test_geometry_engine3d_extrude.py`:
+
+| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|---|
+| G1-P | 200 seeded later-wins sets of at most 8 boxes, slab layers and rect, trapezoid and polygon extrudes on a 4 × 3 × 2 mm domain (profiles on a 0.5 mm grid), h = 0.25 mm; a brute-force oracle (exact point in polygon, the last prism wins) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 3.9e-15 (198 sets meshed, 583–35,502 tetrahedra; seeds 15 and 141 are all void and refused by name) |
+| G2, G3 | every G1-P mesh | provenance faces on their part's exact surface (sloped parts within 1e-12 of the diagonal); every complex face on a part's surface lists it; one tag per exterior face; V1, V2 | 0; all hold | 0; all hold |
+| G6 | a circle profile; two derived coordinates that round to one double | code, path, both names | 100% | 100% |
+| A4 | rect, trapezoid and polygon extrudes | part names; selectors on them | as listed above | as listed |
+| F | 60 seeded sets of 2–3 polygon extrudes in pm with a T-junction (a vertex of one on another's sloped edge) and collinear sloped shared planes, each in a subprocess with a 120 s limit | a set passes if it meshes and keeps G1(a), G1(b), V1 and V2, or ends in a named `RoundingError`, or in the below-tolerance refusal before the hand-off; any other exception or a timeout fails it | ≥ 30 of 60 pass | 59 pass: 54 meshed (volume error at most 6.0e-15), 0 `RoundingError`, 5 refused below the tolerance (seeds 16, 41, 42, 46, 55: pieces of 0.097–0.30 pm); 1 fails (seed 4: meshloom `RefineError` "subfacet … is degenerate in doubles" on an input whose smallest piece is 8.4 µm; `meshloom_reproducers/fuzz_seed4.json`); no timeout |
+| T1 | every pinched cell of G1-P and F (42 cells) | the engine's smallest altitude against an independent DP in the test file (no engine code) and, for cells of at most 10 vertices, a brute-force enumeration of all triangulations | equal, exactly | equal (42 cells; 3 by brute force) |
+| T2 | the same cells | every triangle's altitude at least 3e-8 of the diagonal, or the set ends in the below-tolerance refusal | 0 violations | 0; one set (F seed 55) is below and is refused |
+| S1 | slice 1's 25 pull-request G1 seeds and E1 | complex and meshloom hand-off SHA-256 against main's record (`geometry3d_slice1_digests.json`) | identical | identical |
+
+A first bound for pinched cells, no triangle thinner than the plan's smallest
+vertex-to-curve distance, failed and was withdrawn: no triangulation on a cell's own
+vertices can meet it in G1-P seed 175 (the best is 300 µm against 500 µm) and fuzz seeds 1,
+24, 27 and 53. The optimum is 0.60–1.89 times that distance over the pinched sets. Pull
+requests run 25 of the G1-P seeds; `geometry3d-full` runs all 200.
+
 Slice 3, pre-registered (decision 2026-11-27-openphysics-geometry-stage5-adopted), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
 [3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
@@ -354,10 +425,23 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
-- Boxes and slab layers only. Footprint layers alone take the extrude route; with other
-  features they are refused until a later slice. Cylinders and spheres only in the four
-  builder shapes, with one element size; general cylinders and spheres in a later-wins
-  arrangement wait for meshloom's composable samplers.
+- `I-THIN-LAYER` (info) names each meshed region with fewer than two elements through its
+  thickness: on the meshloom route t over the median tetrahedron extent along that axis, on the
+  extrude route the exact sub-layer count. Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
+  one element through the 10 µm oxide, where the Tmax rise is 4–9 % low,
+  [3D steady heat](thermal_steady3d.md)); with both
+  controlled to 3.4 µm it names none. The thickness is the smallest extent of the region's
+  axis-aligned bounding box, so a region thin only in part (an L-shape, a shell) or thin along a
+  direction that is not an axis is not detected. It is an aid, not a resolution guarantee
+  (`tests/simcase/test_mesh3d_thin_layer.py`).
+- Boxes, slab layers and extrudes of straight-edged profiles. Footprint layers alone take the
+  extrude route; with other features they are refused until a later slice. Cylinders and
+  spheres only in the four builder shapes, with one element size; general cylinders, spheres
+  and extruded circles in a later-wins arrangement wait for meshloom's composable samplers.
+- A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
+  complex but not in doubles: meshloom may refuse such a set with `RoundingError`, re-reported
+  with the provenance of the facets involved (check F under [validation](#validation)). None of
+  the 60 fuzz sets did on 2026-11-29; one ended in a meshloom `RefineError` instead.
 - Builder-shaped components are meshed by `build_mesh3d`, but `evaluate3d` and
   `display_complex3d` refuse them by name (no exact complex of a sampled surface is built
   yet); the 3D view draws them from `display_shapes3d`'s display shape, not from an exact
@@ -378,5 +462,5 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
   separate, cancellable process.
 - Faces and cells are listed per fine 2D cell and slab; the complex is an in-memory
   diagnostic structure, not a persisted format.
-- Python: the complex is built in pure Python with exact integers. A component with many
-  boxes builds an arrangement that grows with the number of distinct planes.
+- Python: the complex is built in pure Python with exact rationals. A component with many
+  prisms builds an arrangement that grows with the number of distinct planes and edges.

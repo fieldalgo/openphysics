@@ -29,7 +29,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate",
-           "build_thermal3d_mesh", "solve_thermal3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
+           "build_thermal3d_mesh", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
            "providers", "multiphysics"]
 
 
@@ -76,6 +76,8 @@ def _import_runner() -> None:
     from .geometry_display3d import Display3D, display_shapes3d
     from .mesh3d_estimate import Mesh3DEstimate, estimate_mesh3d
     from .thermal3d import build_thermal3d_mesh, solve_thermal3d
+    from .joule3d import build_joule3d_mesh, solve_joule3d
+    from .thermal_transient3d import solve_transient_thermal3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import multiphysics, providers, quantities, reader
     names = dict(locals())

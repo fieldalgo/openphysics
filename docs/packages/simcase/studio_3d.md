@@ -77,7 +77,9 @@ mesh's surface. It runs no physics and changes no file.
   rounded to two significant figures, and the expected time at 0.6 ms per tetrahedron
   (the slow end of the engine's 0.4–0.6 ms). Above `mesh.element_count_limit`, **Mesh** is
   disabled and the page shows the refusal in the estimate's words (`E-MESH-ESTIMATE`); the
-  server refuses such a request before it starts any process.
+  server refuses such a request before it starts any process. A mesh that turns out larger than
+  the limit after meshing ends the job with `E-MESH-COUNT` in the engine's words (the count, the
+  limit and the estimate) and keeps nothing; a 3D heat run whose mesh step ends so shows the same.
 - **Progress.** While the job runs, the page shows the steps Studio knows,
   "Forming geometry → Meshing (expected about N s) → Checking the mesh → Ready", and the
   elapsed time as m:ss. Once the elapsed time passes twice the estimate it adds "taking
