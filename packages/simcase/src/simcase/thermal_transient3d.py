@@ -193,10 +193,7 @@ def validate_transient3d(doc) -> None:
             named.add(key)
     source = p.get("heat_source_density")
     if isinstance(source, dict):
-        for region in source:
-            if region not in plan.regions:
-                _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
-                        f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+        thermal3d.source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
     window = p.get("heat_source_window")
     if window is not None:
         where = f"{path}.heat_source_window"
@@ -283,7 +280,7 @@ def solver_inputs(doc, mesh, built):
     capacity = {r: float(materials[m]["volumetric_heat_capacity"]) for r, m in table.items()}
     source = p.get("heat_source_density")
     if isinstance(source, dict):
-        source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
+        source = thermal3d.source_density(doc, mesh, built, source, f"physics.{name}")
     elif source is not None:
         source = float(source)
     window = p.get("heat_source_window")
