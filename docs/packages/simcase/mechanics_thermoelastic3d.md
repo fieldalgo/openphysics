@@ -121,8 +121,9 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
   whatever name selects them: `domain.z0` covers `z0`. A tag only some of whose faces are selected
   gets "boundary 'z0' is partly supported: 1 of 2 faces have no support; they are traction free"
   (for heat: "… is partly insulated: n of m faces have no thermal condition"), as `patch.z0` gives
-  for `z0` in TS5. The faces are counted by `simcase.thermal3d.default_boundaries`, which the 3D heat
-  kinds share.
+  for `z0` in TS5. The faces are counted by `simcase.thermal3d.default_boundaries`, which only this
+  kind calls today. The 3D heat kinds still compare tags by name: the same face named `domain.z0` is
+  reported insulated by `thermal.steady3d` and not by this kind.
 - A node held by two supports keeps each held component once. Its reaction counts under the
   first support in document order that holds it.
 
@@ -281,6 +282,10 @@ The observed slope is 1.34. No pass is claimed.
   constants, no mechanical feedback to heat, and small strain only.
 - Bonded at every interface: the conformal mesh shares nodes across regions, so there is no
   sliding or debonding.
+- Heat limits it shares with the 3D heat kinds: two different fixed temperatures on faces that
+  share an edge are refused ("physics.<name>.prescribed_temperature: conflicting temperatures at
+  node 46 (…)"), since the shared nodes take one temperature; and every separate body needs its own
+  fixed temperature or convection (above), since no heat crosses a gap.
 - Headless only: Studio does not open this kind, and the results are not exported to other
   formats.
 - **Size.** The elastic solve is a direct sparse factorisation, whose memory and time grow quickly
