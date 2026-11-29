@@ -12,6 +12,8 @@ Pre-registered checks (fixed before implementation; never loosened):
   without a child, so it runs beside a mesh job: while a mesh job runs, a run of a kept-mesh
   document answers 200, reused, and finishes with no new child process, and a run that needs a mesh
   answers 429 in the mesh job's words.
+- Z3: a ValueError from ``mesh3d_from_arrays`` (the arrays of other blocks) ends the run with that
+  message, not the generic "failed unexpectedly".
 """
 import json
 import time
@@ -26,7 +28,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from simcase.studio import app, mesh3d_jobs, model3d_api  # noqa: E402
+from simcase.studio import app, heat3d_runs, mesh3d_jobs, model3d_api  # noqa: E402
 
 STATIC = Path(model3d_api.__file__).parent / "static"
 WAIT = 300.0
@@ -133,4 +135,15 @@ def test_z2_a_kept_mesh_run_beside_a_mesh_job(client):
         assert needs.status_code == 429 and needs.json()["detail"] == mesh3d_jobs.BUSY, needs.text
     finally:
         client.post(f"/api/model3d/jobs/{slow['job']}/cancel")
+
+
+def test_z3_a_value_error_from_the_arrays_keeps_its_words(client, monkeypatch):
+    words = "these mesh arrays were made from other geometry and mesh blocks than the document's"
+
+    def refuse(*args, **kwargs):
+        raise ValueError(words)
+    monkeypatch.setattr(heat3d_runs, "mesh3d_from_arrays", refuse)
+    _, status = run(client, e1(), expect="error")
+    print("Z3 error:", status["error"])
+    assert status["error"] == {"message": words, "code": None}
 

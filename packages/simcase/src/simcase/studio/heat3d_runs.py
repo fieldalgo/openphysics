@@ -227,6 +227,7 @@ class Heat3DRuns:
     def _solve_step(self, run: Run) -> None:
         kept = run.kept
         doc = copy.deepcopy(run.doc)
+        mesh = None                                     # a ValueError of mesh3d_from_arrays comes before it
         try:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
             result = solve_thermal3d(Document.from_dict(doc), mesh, verbose=False)
@@ -234,7 +235,7 @@ class Heat3DRuns:
             self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None)})
             return
         except ValueError as exc:
-            words = _unanchored(getattr(mesh, "mesh", mesh), str(exc))
+            words = _unanchored(getattr(mesh, "mesh", mesh), str(exc)) if mesh is not None else None
             self._finish(run, error={"message": words or str(exc), "code": "E-CONTRACT" if words else None})
             return
         values = self._values(run, result, kept)
