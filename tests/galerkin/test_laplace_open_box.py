@@ -239,3 +239,55 @@ def test_unresolved_interpolation_is_refused(monkeypatch):
     monkeypatch.setattr(module, '_matrix', noisy)
     with pytest.raises(ValueError, match='did not converge'):
         solve(polygons, width=width, height=height, grounds=[1, 2], panels_per_edge=8)
+
+
+def _plain_free_matrix(a, b, *, order):
+    """The unblocked Gauss product loop with mean_log_pairs on near pairs (the pre-blocking form)."""
+    from numpy.polynomial.legendre import leggauss
+    length = np.linalg.norm(b - a, axis=1)
+    mid = (a + b) / 2
+    near = np.linalg.norm(mid[:, None] - mid[None], axis=-1) <= 8 * np.maximum(length[:, None], length[None])
+    value = np.zeros((len(a), len(a)))
+    nodes, weights = leggauss(order)
+    for u, wu in zip(nodes, weights / 2):
+        target = a + (u + 1) / 2 * (b - a)
+        for v, wv in zip(nodes, weights / 2):
+            source = a + (v + 1) / 2 * (b - a)
+            dx = target[:, None, 0] - source[None, :, 0]
+            dy = target[:, None, 1] - source[None, :, 1]
+            value -= wu * wv * 0.5 * np.log(np.where(near, 1.0, dx * dx + dy * dy))
+    i, j = np.nonzero(near)
+    value[i, j] = -module.kernel.mean_log_pairs(a[i], b[i], a[j], b[j], order=order)
+    return value
+
+
+def _plain_smooth_neumann(targets, sources, width, height, images):
+    """smooth_neumann with one _strip_tail call per image and wall (the pre-reuse form)."""
+    k = np.pi / height
+    dx = targets[:, None, 0] - sources[None, :, 0]
+    sx = targets[:, None, 0] + sources[None, :, 0]
+    dy = targets[:, None, 1] - sources[None, :, 1]
+    vm, vp = k * dy, k * (targets[:, None, 1] + sources[None, :, 1])
+    out = module._direct_minus_log(dx, dy, k) + module._strip(dx, vp, k)
+    for n in range(-images, images + 1):
+        if n:
+            out += module._strip_tail(dx - 2 * n * width, vm, k) + module._strip_tail(dx - 2 * n * width, vp, k)
+        out += module._strip_tail(sx - 2 * n * width, vm, k) + module._strip_tail(sx - 2 * n * width, vp, k)
+    return out
+
+
+@pytest.mark.parametrize('block', [7, 16, 128])
+def test_blocked_free_matrix_and_reused_images_are_bit_identical_to_the_plain_loops(monkeypatch, block):
+    polygons, width, height = coplanar()
+    polygons = [p / max(width, height) for p in polygons]
+    a, b, _ = module.kernel.panels(polygons, 8, 'cubic')
+    monkeypatch.setattr(module, '_FREE_BLOCK', block)
+    near = module._near_pairs(a, b)
+    values = module._near_mean_logs(a, b, near, (6, 8))
+    for order in (6, 8):
+        np.testing.assert_array_equal(module._free_matrix(a, b, near, values[order], order=order),
+                                      _plain_free_matrix(a, b, order=order))
+    points = np.random.default_rng(3).uniform(.05, .95, (40, 2)) * [width, height] / max(width, height)
+    w, h = width / max(width, height), height / max(width, height)
+    np.testing.assert_array_equal(module.smooth_neumann(points, points[:23], w, h, 9),
+                                  _plain_smooth_neumann(points, points[:23], w, h, 9))

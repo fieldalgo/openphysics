@@ -88,6 +88,18 @@ def _direct_minus_log(dx, dy, k):
     return -0.5 * np.log(ratio)
 
 
+def _strip_tail_pair(dx, cos_minus, cos_plus, k):
+    """_strip_tail(dx, vm, k) + _strip_tail(dx, vp, k) from the cosines of vm and vp.
+
+    The same operations as the two calls, with exp(-|k dx|) and both cosines
+    evaluated once; the result is bit for bit the same.
+    """
+    e = np.exp(-np.abs(k * dx))
+    square = e * e
+    twice = -2 * e
+    return -0.5 * np.log1p(twice * cos_minus + square) + -0.5 * np.log1p(twice * cos_plus + square)
+
+
 def smooth_neumann(targets, sources, width, height, images):
     """Neumann rectangle kernel minus -log|r-r'|, up to terms f(r)+f(r').
 
@@ -103,11 +115,12 @@ def smooth_neumann(targets, sources, width, height, images):
     dy = targets[:, None, 1] - sources[None, :, 1]
     vm = k * dy
     vp = k * (targets[:, None, 1] + sources[None, :, 1])
+    cos_minus, cos_plus = np.cos(vm), np.cos(vp)
     out = _direct_minus_log(dx, dy, k) + _strip(dx, vp, k)
     for n in range(-images, images + 1):
         if n:
-            out += _strip_tail(dx - 2 * n * width, vm, k) + _strip_tail(dx - 2 * n * width, vp, k)
-        out += _strip_tail(sx - 2 * n * width, vm, k) + _strip_tail(sx - 2 * n * width, vp, k)
+            out += _strip_tail_pair(dx - 2 * n * width, cos_minus, cos_plus, k)
+        out += _strip_tail_pair(sx - 2 * n * width, cos_minus, cos_plus, k)
     return out
 
 
@@ -127,29 +140,90 @@ def _images(width, height):
     return max(8, int(np.ceil(height / width * np.log(1e14) / np.pi)) + 1)
 
 
-def _free_matrix(a, b, *, order):
-    """Galerkin mean of -log|r-r'| over target and source panels."""
+#: rows and columns per block of the far-pair quadrature (a cache-sized working set)
+_FREE_BLOCK = 128
+
+
+def _near_pairs(a, b):
+    """Panel pairs whose midpoints are within 8 panel lengths: the closed-form Galerkin pairs."""
     length = np.linalg.norm(b - a, axis=1)
     mid = (a + b) / 2
-    near = np.linalg.norm(mid[:, None] - mid[None], axis=-1) <= 8 * np.maximum(length[:, None], length[None])
-    value = np.zeros((len(a), len(a)))
-    nodes, weights = leggauss(order)
-    for u, wu in zip(nodes, weights / 2):
-        target = a + (u + 1) / 2 * (b - a)
-        for v, wv in zip(nodes, weights / 2):
-            source = a + (v + 1) / 2 * (b - a)
-            dx = target[:, None, 0] - source[None, :, 0]
-            dy = target[:, None, 1] - source[None, :, 1]
-            value -= wu * wv * 0.5 * np.log(np.where(near, 1.0, dx * dx + dy * dy))
+    return np.linalg.norm(mid[:, None] - mid[None], axis=-1) <= 8 * np.maximum(length[:, None], length[None])
+
+
+def _near_mean_logs(a, b, near, orders):
+    """kernel.mean_log_pairs over the near pairs for each quadrature order.
+
+    The closed-form part of mean_log_pairs does not depend on the order, so it
+    is evaluated once; pairs that mean_log_pairs integrates by quadrature use
+    it with each order. Each result equals mean_log_pairs bit for bit.
+    """
     i, j = np.nonzero(near)
-    value[i, j] = -kernel.mean_log_pairs(a[i], b[i], a[j], b[j], order=order)
+    aa, bb, cc, dd = a[i], b[i], a[j], b[j]
+    la = np.linalg.norm(bb - aa, axis=1)
+    lb = np.linalg.norm(dd - cc, axis=1)
+    exact = np.linalg.norm((aa + bb - cc - dd) / 2, axis=1) <= 8 * np.maximum(la, lb)
+    closed = kernel.exact_double_log(aa[exact], bb[exact], cc[exact], dd[exact]) if np.any(exact) else None
+    out = {}
+    for order in orders:
+        values = np.empty(len(i))
+        if closed is not None:
+            values[exact] = closed
+        if not np.all(exact):
+            far = ~exact
+            values[far] = kernel.mean_log_pairs(aa[far], bb[far], cc[far], dd[far], order=order)
+        out[order] = values
+    return out
+
+
+def _free_matrix(a, b, near, near_values, *, order):
+    """Galerkin mean of -log|r-r'| over target and source panels.
+
+    Far pairs use the order x order Gauss product rule; ``near_values`` holds
+    kernel.mean_log_pairs of the ``near`` pairs (in np.nonzero order). The far
+    rule runs on blocks; target and source points of one panel and node are
+    the same numbers, so the (j, i) entry sums the terms of the (i, j) entry
+    with the node pair transposed. The lower block sums those stored terms in
+    its own node order, so every entry is the plain loop's sum bit for bit.
+    """
+    n = len(a)
+    nodes, weights = leggauss(order)
+    points = [a + (u + 1) / 2 * (b - a) for u in nodes]
+    scales = [[wu * wv * 0.5 for wv in weights / 2] for wu in weights / 2]
+    mirrored = np.array_equal(near, near.T)
+    value = np.zeros((n, n))
+    for i0 in range(0, n, _FREE_BLOCK):
+        rows = slice(i0, min(i0 + _FREE_BLOCK, n))
+        for j0 in range(i0 if mirrored else 0, n, _FREE_BLOCK):
+            columns = slice(j0, min(j0 + _FREE_BLOCK, n))
+            mask = near[rows, columns]
+            lower = mirrored and j0 != i0
+            terms = np.empty((order, order) + mask.shape) if lower else None
+            upper = np.zeros(mask.shape)
+            for p, target in enumerate(points):
+                for q, source in enumerate(points):
+                    dx = target[rows, None, 0] - source[None, columns, 0]
+                    dy = target[rows, None, 1] - source[None, columns, 1]
+                    term = scales[p][q] * np.log(np.where(mask, 1.0, dx * dx + dy * dy))
+                    upper -= term
+                    if lower:
+                        terms[p, q] = term
+            value[rows, columns] = upper
+            if lower:
+                transposed = np.zeros(mask.shape)
+                for p in range(order):
+                    for q in range(order):
+                        transposed -= terms[q, p]
+                value[columns, rows] = transposed.T
+    i, j = np.nonzero(near)
+    value[i, j] = -near_values
     return value
 
 
-def _matrix(a, b, width, height, *, degree, order, images, labels):
+def _matrix(a, b, width, height, *, degree, order, images, labels, near, near_values):
     smooth = kernel.blockwise(a, b, labels, width, height, degree,
                                lambda t, s: smooth_neumann(t, s, width, height, images))
-    result = _free_matrix(a, b, order=order) + smooth
+    result = _free_matrix(a, b, near, near_values, order=order) + smooth
     reciprocity = kernel.relative(result, result.T)
     if not np.isfinite(reciprocity) or reciprocity > 1e-10:
         raise ValueError('raw matrix reciprocity failed')
@@ -215,8 +289,12 @@ def solve_open_rectangle(polygons, *, width, height, grounds, panels_per_edge=32
         raise ValueError('graded panel length is unresolved at the domain scale')
     labels = np.zeros(len(a), dtype=int) if clear else kernel.wall_labels(a, b, owners, w, h, bottom=True)
     images = _images(w, h)
-    coarse, _ = _matrix(a, b, w, h, degree=degree - 2, order=6, images=images, labels=labels)
-    matrix, reciprocity = _matrix(a, b, w, h, degree=degree, order=8, images=images + 2, labels=labels)
+    near = _near_pairs(a, b)
+    near_values = _near_mean_logs(a, b, near, (6, 8))
+    coarse, _ = _matrix(a, b, w, h, degree=degree - 2, order=6, images=images, labels=labels,
+                        near=near, near_values=near_values[6])
+    matrix, reciprocity = _matrix(a, b, w, h, degree=degree, order=8, images=images + 2, labels=labels,
+                                  near=near, near_values=near_values[8])
     matrix_error = kernel.relative(coarse, matrix)
     if not np.isfinite(matrix_error) or matrix_error > 1e-10:
         raise ValueError('boundary matrix quadrature/interpolation did not converge')
