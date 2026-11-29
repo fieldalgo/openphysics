@@ -281,6 +281,33 @@ try {
         && mesh.support === 'For support' && mesh.supportText.includes('E-MESH-ESTIMATE') && mesh.supportText.includes('sum(V/')];
     record('Q10', rows.every(Boolean) && !a.seen.pageErrors.length && !b.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, shape, mesh});
   }
+  // Q11: card 1, Run 1 at t_ox 10 µm, then t_ox 5 µm (same 40 µm): Mesh 1's #m3-estimate ends with
+  // estimateChangeText of the estimates before and after (the live /check answers); Run 2: Compare's
+  // #m3-compare-rate-mesh equals rateMeshText of both /record answers and Run 2's page #m3-run-other-mesh equals
+  // otherMeshText; the two runs' meshes differ: 3/3.
+  if (want('Q11')) {
+    const {page, seen, ctx} = await open(browser);
+    const estimates = [];
+    page.on('response', async r => { if (r.url().endsWith('/api/model3d/check') && r.request().method() === 'POST') { try { const j = await r.json(); if (j.mesh?.ok) estimates.push(j.mesh.estimate.tetrahedra); } catch {} } });
+    await card(page, 'layer-stack-3d'); const id1 = await run(page, 1);
+    const before = estimates.at(-1);
+    await setParam(page, 't_ox', '5 um'); await page.waitForTimeout(300);
+    const after = estimates.at(-1);
+    await page.click('#tree [data-m3-node="mesh"]'); await page.waitForTimeout(200);
+    const estimate = await page.$eval('#m3-estimate', e => e.textContent);
+    const id2 = await run(page, 2);
+    const recs = [await get(page, `/api/model3d/runs/${await id1}/record?maps=kept`), await get(page, `/api/model3d/runs/${await id2}/record?maps=kept`)];
+    await page.click('[data-page="Compare"]'); await page.waitForSelector('#m3-compare-values');
+    const rate = await page.evaluate(() => document.getElementById('m3-compare-rate-mesh')?.textContent ?? null);
+    await page.click('[data-page="Model"]').catch(() => {}); await page.click('#tree [data-m3-node="run:2"]'); await page.waitForTimeout(300);
+    const other = await page.evaluate(() => document.getElementById('m3-run-other-mesh')?.textContent ?? null);
+    const rows = [before !== after && estimate.endsWith(M.estimateChangeText({from: before, to: after})) && !/thin/.test(estimate),
+      rate === M.rateMeshText(recs[0], recs[1]) && recs[0].values.mesh.key !== recs[1].values.mesh.key,
+      other === M.otherMeshText(recs, 1)];
+    record('Q11', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, after, estimate, rate, other,
+      tetrahedra: recs.map(r => r.values.mesh.tetrahedra)});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
