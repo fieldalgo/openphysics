@@ -2439,6 +2439,7 @@
   "conductance_per_length": "conductance_per_length",
   "conductivity_temperature_coefficient": "conductivity_temperature_coefficient",
   "confinement_factor": "confinement_factor",
+  "conservation_scale": "conservation_scale",
   "constant": "constant",
   "contact_heat_rate": "contact_heat_rate",
   "convective_heat_rate": "convective_heat_rate",
