@@ -132,12 +132,11 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | JH5 전력 수지 | 막대 셋과 카드 2 | Σ V_k I_k, ∫ J·E dV, 발생 열, 나가는 열이 상대 ≤ 1e-9로 일치 | 가장 큰 차이 1.8e-13(가장 고운 막대) |
 | JH6 거부 | 위의 네 거부와 자체 열원이 있는 Joule 문서 | 문구, 코드, 경로 | 5/5 |
 
-측정만(기준 없음): 아주 작은 전도도의 절연층. h = 0.8 mm의 세 층에서 가운데 층을 σ = 1e-2와 1e-3 S/m(전도도 비
-1e2와 1e3)로 두면 실행되고 전류가 직렬 공식과 2e-15 안에서 맞습니다. σ = 1e-4~1e-6 S/m에서는 galerkin의 열 수지
-검사에서 멈춥니다(`heat solve failed the normalized heat balance tolerance`). Joule 전력이 300 K인 노드에 비해
-2e-5 W보다 작고, 이 메시에서 `thermal.steady3d`도 작은 열원(면 하나를 300 K로 두고 1 W/m³)을 같은 방식으로
-거부합니다. σ = 1e-8 S/m 이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve
-failed discrete power balance`). 모두 physics 항목을 밝히는 `ValueError`이며 결과를 쓰지 않습니다.
+측정만(기준 없음): 세 층에서 아주 작은 전도도의 절연층(2026-11-29). h = 0.8 mm에서 가운데 층을 σ = 1e-2~1e-6
+S/m(전도도 비 1e2~1e6)로 두면 실행되고, 전류가 직렬 공식과 2e-15 안에서 맞으며 `relative_conservation_residual` ≤
+5.5e-16입니다. σ = 1e-7 S/m 이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve
+failed discrete power balance`). 멈추는 곳은 메시에 따라 다릅니다: h = 0.5와 0.4 mm에서는 σ = 1e-5 S/m(비 1e5)부터
+같은 검사에서 멈춥니다. 모두 physics 항목을 밝히는 `ValueError`이며 결과를 쓰지 않습니다.
 
 ## 한계
 
@@ -145,7 +144,7 @@ failed discrete power balance`). 모두 physics 항목을 밝히는 `ValueError`
   온도는 σ를 바꾸지 않습니다.
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
-- 300 K 근처 온도에 비해 아주 작은 Joule 하중, 그리고 좋은 도체 옆의 아주 나쁜 도체는 galerkin의 수지 검사에서
-  멈춥니다. 측정한 층에서 전도도 비 1e4 이상은 모두 둘 가운데 하나에서 멈췄습니다(위 측정).
+- 좋은 도체 옆의 아주 나쁜 도체는 galerkin의 전기 전력 수지 검사에서 멈춥니다. 측정한 층에서는 메시에 따라 전도도
+  비 1e5 또는 1e7 이상에서 멈췄습니다(위 측정).
 - meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
   `simcase export`는 이 배치를 거부합니다.
