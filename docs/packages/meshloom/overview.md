@@ -476,6 +476,14 @@ See [third-party software](../../third-party.md).
   of 1e-5 of the diagonal (144 nm) the boxes side by side meshed with 156,708 nodes and
   face to face reached the cap of 600,000 points, so a caller that merges nearby points
   should merge at that scale, not at 1e-8.
+- **Corners at very small input angles.** Where input segments meet at well under a degree
+  (a terrain wall meeting thin rows at 0.57 and 0.67 degrees), the small-angle rules do not
+  always stop refinement: the concentric shells halve towards the corner until points meet
+  in doubles, and refinement fails ("subfacet … is degenerate in doubles"). The error names
+  the vertex and the smallest angle between its segments. Widening the angles or putting
+  the segments in one facet avoids it. Inputs that mesh can bring shells within a few
+  hundred rounding units of a vertex too (a geometry-engine prism set), so no depth limit
+  separates the two; the error is given where the points meet.
 - **Thin gaps between facets.** Two parts of the input a gap d apart with no facet joining
   them are checked the same way, before refinement, where no small-angle rule applies:
   two facets whose planes are parallel in doubles and share no point (about
