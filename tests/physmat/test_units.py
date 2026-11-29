@@ -1249,11 +1249,16 @@ PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
 GROUP_INDEX_MENUS = {"wavelength_step": ("pm", "nm", "um", "m")}
 # The registry addition of the open-boundary search (physics.*.pml.pml_search_mode_count), a count.
 PML_SEARCH_MENUS = {"pml_search_mode_count": ("1",)}
+# The registry addition of axisymmetric electrostatics: the totals over the revolution of the nodal and free
+# charges (the axisymmetric counterparts of PHASE3_L3_OUTPUT_ONLY's _per_depth charges).
+AXISYMMETRIC_CHARGE_OUTPUT_ONLY = {"applied_charge": "C", "reaction_charge": "C", "residual_charge": "C",
+                                   "free_charge": "C"}
 
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
-              PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS)
+              PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
+              AXISYMMETRIC_CHARGE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS}.items():
@@ -1261,7 +1266,8 @@ def test_r11_every_menu_equals_the_design_table():
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
-    for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY}.items():
+    for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
+                       **AXISYMMETRIC_CHARGE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1523,8 +1529,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # index added wavelength_step (the step of results.group_index), 261 and 388 until the open-boundary
     # search added pml_search_mode_count; structural modes then added mass_normalized_displacement.
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
+    # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 274 and len(names) == 401
+    assert len(units._ENTRIES) == 278 and len(names) == 405
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
