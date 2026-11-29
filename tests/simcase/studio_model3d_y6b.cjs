@@ -169,3 +169,15 @@ test('Y6b-4: a named selection lights, counts, lists and refuses by the server\'
  assert.equal(M.treeRows(doc,check,null,W,{checking:true}).find(x=>x.key==='selection:lid').note,'');
  assert.equal(busy.find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'300 K');
 });
+
+// ---- review F1: a fixed temperature's generated selection is edited only through its feature ----
+test('F1: a generated selection (a fixed_temperature_N a key uses) cannot be added to, removed from or deleted apart from its feature',()=>{
+ let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));      // Fixed temperature 1 on fixed_temperature_1
+ const words='fixed_temperature_1 belongs to Fixed temperature 1; add or remove its faces there.';
+ assert.equal(M.selectionLock(r.doc,'fixed_temperature_1'),words);
+ assert.throws(()=>M.addFaceToSelection(r.doc,'fixed_temperature_1',20,V1,ids1(r.doc)),{message:words});
+ assert.throws(()=>M.removeFromSelection(r.doc,'fixed_temperature_1','z0'),{message:words});
+ // a user's own selection, even one named like it but used by no key, stays editable
+ const d=card1();d.geometry.components.stack3d.selections={fixed_temperature_9:{boundary:'z0'},lid:{boundary:'stack.top.top'}};
+ assert.equal(M.selectionLock(d,'fixed_temperature_9'),null);assert.equal(M.selectionLock(d,'lid'),null);
+});

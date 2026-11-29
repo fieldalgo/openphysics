@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,nodeBoundary,boundaryFaces,resolvedFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,routeOf,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,nodeBoundary,boundaryFaces,resolvedFaces,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -173,9 +173,11 @@ export function createModel3dView(ctx){
    if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?resolvedFaces(lastGood,doc,check,n):[];
     return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
      (checking?`<p id="m3-sel-faces" class="muted">Checking the faces…</p>`:`<p id="m3-sel-faces">${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`)+
+     // review F1: a fixed temperature's own selection is edited and deleted only through its feature
+     (selectionLock(doc,n)?`<p id="m3-sel-locked">${esc(selectionLock(doc,n))}</p><button type="button" id="m3-sel-owner" data-m3-open-node="heat:fixed:${esc(n)}">Open ${esc(selectionLock(doc,n).split(' belongs to ')[1].split(';')[0])}</button>`:
      (typeof comp2.selections[n].boundary==='string'||Array.isArray(comp2.selections[n].boundary?.any)?
       selectionList(typeof comp2.selections[n].boundary==='string'?[comp2.selections[n].boundary]:comp2.selections[n].boundary.any,n):'')+
-     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`;}}
+     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`);}}
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
@@ -335,7 +337,9 @@ export function createModel3dView(ctx){
     lastNotice={text:`${name} removed; Undo restores it.`,undo:true};ctx.render();
    }catch(e){lastNotice={text:e.message,undo:false};renderDock();}
   });
+  host.querySelectorAll('[data-m3-open-node]').forEach(b=>b.onclick=()=>choose(b.dataset.m3OpenNode));
   host.querySelectorAll('[data-m3-unselect]').forEach(b=>b.onclick=()=>{
+   const locked=selectionLock(doc,b.dataset.m3Unselect);if(locked){lastNotice={text:locked,undo:false,error:true};renderDock();return;}
    const next=JSON.parse(JSON.stringify(doc));delete next.geometry.components[componentName(doc)].selections[b.dataset.m3Unselect];
    if(!Object.keys(next.geometry.components[componentName(doc)].selections).length)delete next.geometry.components[componentName(doc)].selections;
    if(selection===`selection:${b.dataset.m3Unselect}`)selection='form';      // Y6b-1: its node is gone
