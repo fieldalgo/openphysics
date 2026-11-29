@@ -321,8 +321,11 @@ try {
     const rec = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/record?maps=kept`)).json(), runId);
     const six = x => String(Number(x.toPrecision(6)));
     // Y5: the Tmax clause only when it differs from the surface maximum as shown
-    const hi = six(rec.surface.temperature_max.value), tmax = six(rec.values.temperature_max.value);
-    const want = `Colours span the surface, ${six(rec.surface.temperature_min.value)}–${hi} K` + (tmax === hi ? '.' : `; the whole model reaches ${tmax} K (Tmax).`);
+    // Q8: … and where the hottest point is (the regions around its node, /extremes), when it is not on the surface
+    const ext = await page.evaluate(async id => (await fetch(`/api/model3d/runs/${id}/extremes`)).json(), runId);
+    const hi = six(rec.surface.temperature_max.value), tmax = six(rec.values.temperature_max.value), around = ext.temperature_max?.regions || [];
+    const where = around.length > 1 ? `at the ${around.join(' / ')} interface` : `inside ${rec.values.temperature_max.region}`;
+    const want = `Colours span the surface, ${six(rec.surface.temperature_min.value)}–${hi} K.` + (tmax === hi ? '' : ` Hottest point ${tmax} K is ${where}, not on the outer surface.`);
     const rows = [line === want];
     record('X6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 1, line, want});
     await ctx.close();
