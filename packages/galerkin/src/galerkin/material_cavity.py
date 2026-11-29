@@ -73,8 +73,20 @@ _BIORTHOGONALITY_LIMIT = 1e-7
 _SEPARATION = 1e-6
 _LOSSLESS_IMAG_LIMIT = 1e-9
 _GRID_TOLERANCE = 1e-9
-# Symmetric sparsity: minimum degree on A^T+A gives far less fill than COLAMD.
-_ORDERING = "MMD_AT_PLUS_A"
+# Every sparse LU: minimum degree on A^T+A (a symmetric ordering, less fill than COLAMD) with
+# SuperLU's symmetric mode, which pivots on the diagonal while its magnitude is at least
+# 0.1 of the column's largest. With the default partial pivoting (diag_pivot_thresh 1) the
+# ordering's diagonal is abandoned and the supernodes break: on the meshloom E5 cavity
+# (28313 free edges) the shifted LU took 187 s instead of 3.9 s, with the same fill.
+_LU_OPTIONS = MappingProxyType({"permc_spec": "MMD_AT_PLUS_A", "diag_pivot_thresh": 0.1,
+                                "options": MappingProxyType({"SymmetricMode": True})})
+
+
+def _splu(matrix):
+    """SuperLU of a CSC matrix with ``_LU_OPTIONS``."""
+    return spla.splu(matrix, permc_spec=_LU_OPTIONS["permc_spec"],
+                     diag_pivot_thresh=_LU_OPTIONS["diag_pivot_thresh"],
+                     options=dict(_LU_OPTIONS["options"]))
 _MU0 = 1.25663706212e-6           # vacuum permeability (CODATA 2018), H/m
 _ETA0 = _MU0 * C0
 WALLS = ("x0", "x1", "y0", "y1", "z0", "z1")
@@ -418,7 +430,7 @@ def _nearest_eigenpairs(stiffness, mass, projector, sigma, count, dense, interio
         else:
             candidates = min(count + 2, physical_count, stiffness.shape[0] - 2)
             subspace = max(4 * candidates, 20)
-        shifted_lu = spla.splu((stiffness - sigma * mass).tocsc(), permc_spec=_ORDERING)
+        shifted_lu = _splu((stiffness - sigma * mass).tocsc())
 
         def apply(x):
             # P^T M = M P, so T = P A^-1 P^T M annihilates gradients (nu = 0) and keeps
@@ -461,8 +473,7 @@ def _residual_inverse_iteration(eigenvalue, vector, stiffness, mass, wall_mass, 
     x <- x - P T(l0)^-1 P^T T(l) x within the gradient-free subspace.
     """
     gradient, mass_gradient, gradient_lu = projector
-    factor = spla.splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc(),
-                       permc_spec=_ORDERING)
+    factor = _splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc())
     x = np.asarray(vector, dtype=complex).copy()
     value = complex(eigenvalue)
     for step in range(1, _FIXED_POINT_ITERATIONS + 1):
@@ -745,7 +756,7 @@ def _solve_material_cavity_numpy(space, eps, mu, pec, walls, conductivity, lossy
         gradient = gradient_incidence(space, free, unit_nodes, components)
         # Complex-symmetric projector P = I - C (C^T M C)^-1 C^T M (no conjugation).
         mass_gradient = (mass @ gradient).tocsc()
-        gradient_lu = (spla.splu((gradient.T @ mass_gradient).tocsc(), permc_spec=_ORDERING)
+        gradient_lu = (_splu((gradient.T @ mass_gradient).tocsc())
                        if gradient.shape[1] else None)
         projector = (gradient, mass_gradient, gradient_lu)
         def solve(matrix, shift, wanted, start=None):
