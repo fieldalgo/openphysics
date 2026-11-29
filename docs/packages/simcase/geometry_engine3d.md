@@ -271,6 +271,8 @@ route's cells.
   `<id>.<layer>.domain.<side>`, and a footprint feature's sides
   `<id>.<layer>.<footprint feature id>.<part>` with the 2D part names (a rect's `bottom`,
   `right`, `top`, `left`; a polygon's `e1` … `eN` or its `edges`). Cells carry `<id>.<layer>`.
+  The depth tells them apart: a cap name has three dot-separated parts and a side name four, so
+  `<id>.<layer>.bottom` is the layer's cap and `<id>.<layer>.<feature>.bottom` a rect's side.
 - **Taken and refused.** The footprint takes rect, trapezoid and polygon features with
   `finalize: "later_wins"`. A circle or a path, a segment and `finalize: "imprint"` are
   refused by name (`E-3D-COMBINATION` at the `layers` feature).

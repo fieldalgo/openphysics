@@ -225,6 +225,8 @@ or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 �
 - **이름.** 뚜껑은 `<id>.<layer>.bottom`과 `.top`, 배경의 옆면은 `<id>.<layer>.domain.<side>`, 발자국 피처의
   옆면은 2D 부분 이름으로 `<id>.<layer>.<발자국 피처 id>.<part>`입니다(사각형은 `bottom`, `right`, `top`,
   `left`, 다각형은 `e1` … `eN` 또는 `edges`). 셀은 `<id>.<layer>`를 지닙니다.
+  둘은 깊이로 구별됩니다. 뚜껑 이름은 점으로 나뉜 부분이 셋, 옆면 이름은 넷이므로 `<id>.<layer>.bottom`은
+  층의 뚜껑이고 `<id>.<layer>.<feature>.bottom`은 사각형의 옆면입니다.
 - **받는 것과 거부하는 것.** 발자국은 `finalize: "later_wins"`의 사각형·사다리꼴·다각형 피처를 받습니다.
   원이나 경로, 선분, `finalize: "imprint"`는 이름을 밝혀 거부합니다(`layers` 피처에서 `E-3D-COMBINATION`).
 - **혼자일 때.** 혼자인 발자국 묶음은 `meshine.extrude` 경로를 유지하며, `display_complex3d`는 예전처럼 이를
