@@ -665,6 +665,15 @@ export const noNeedText=i=>`No need to run: Run ${i+1} already has these results
  * when it is the run just finished here (fresh: its index, cleared by any edit), else noNeedText.
  */
 export const keptRunText=(i,fresh)=>i===fresh?`Run ${i+1} is up to date with these inputs.`:noNeedText(i);
+/** Q1: the dock heading of the 3D model, as the multiphysics model words it: the default before any run;
+ * "Run N · solved from the current model" when kept run N holds the document; else the latest run,
+ * "Run N · the model changed since; press Run to update". */
+export const NOTHING_COMPUTED='Nothing is computed until you press Run';
+export function model3dSequenceHeading(doc,records){
+ if(!records?.length||!doc)return NOTHING_COMPUTED;
+ const i=keptRunFor(doc,records);
+ return i>=0?`Run ${i+1} · solved from the current model`:`Run ${records.length} · the model changed since; press Run to update`;
+}
 
 /**
  * Y4: one colour map for the surface and the cut, each over its own range (Compare's ΔT keeps deltaColor): blue at the
