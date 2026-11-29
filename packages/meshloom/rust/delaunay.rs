@@ -132,6 +132,8 @@ pub(crate) struct Mesh<G: Geom> {
     rng: u64,
     stats: Stats,
     stack: Vec<u32>,
+    // per vertex, the stamp of the last `star_union` that listed it
+    vmark: Vec<u32>,
     // the second walk of `has_edge`
     stack_b: Vec<u32>,
     cavity: Vec<u32>,
@@ -350,6 +352,51 @@ impl<G: Geom> Mesh<G> {
         out
     }
 
+    /// The vertices adjacent to any of `ends`, each once and in no particular order: the
+    /// union of their `neighbours` (an end adjacent to another included) without the
+    /// sorting.
+    pub(crate) fn star_union(&mut self, ends: &[u32]) -> Vec<u32> {
+        debug_assert!(self.track, "star_union needs a mesh built with track");
+        let mut out = Vec::new();
+        if self.vmark.len() < self.g.len() {
+            self.vmark.resize(self.g.len(), 0);
+        }
+        self.epoch += 1;
+        let listed = self.epoch;
+        for &a in ends {
+            let Some(&t0) = self.vt.get(a as usize) else { continue };
+            if t0 == u32::MAX || !self.verts(t0).contains(&a) {
+                continue;
+            }
+            // a fresh tetrahedron stamp for each star
+            self.epoch += 1;
+            let seen = 2 * self.epoch;
+            self.stack.clear();
+            self.stack.push(t0);
+            self.mark[t0 as usize] = seen;
+            while let Some(t) = self.stack.pop() {
+                let v = self.verts(t);
+                for &w in &v {
+                    if w != a && w != GHOST && self.vmark[w as usize] != listed {
+                        self.vmark[w as usize] = listed;
+                        out.push(w);
+                    }
+                }
+                for i in 0..4 {
+                    if v[i] == a {
+                        continue;
+                    }
+                    let nb = self.adj(4 * t + i as u32) >> 2;
+                    if self.mark[nb as usize] != seen {
+                        self.mark[nb as usize] = seen;
+                        self.stack.push(nb);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     fn new(g: G) -> Self {
         let cap = 7 * g.len() + 16;
         Mesh {
@@ -364,6 +411,7 @@ impl<G: Geom> Mesh<G> {
             rng: 0x9E37_79B9_7F4A_7C15,
             stats: Stats::default(),
             stack: Vec::new(),
+            vmark: Vec::new(),
             stack_b: Vec::new(),
             cavity: Vec::new(),
             boundary: Vec::new(),
@@ -923,6 +971,27 @@ mod tests {
         let out = tetrahedralize(&pts, None).unwrap();
         verify(&pts, &out.tets).unwrap();
         assert_eq!(out.stats.inserted, 2000);
+    }
+
+    /// `star_union` lists, unsorted, the sorted and deduplicated union of `neighbours`.
+    #[test]
+    fn star_union_is_the_union_of_neighbours() {
+        let mut s = 11u64;
+        let pts: Vec<P3> = (0..600).map(|_| [lcg(&mut s), lcg(&mut s), lcg(&mut s)]).collect();
+        let order = brio_order(&pts);
+        let mut m = Mesh::build(Plain { pts: &pts, n: Counters::default() }, &order, true).unwrap();
+        for k in 0..300u32 {
+            let ends: Vec<u32> = match k % 3 { 0 => vec![k], 1 => vec![k, k + 1], _ => vec![k, (k * 7) % 600, k + 2] };
+            let mut want: Vec<u32> = ends.iter().flat_map(|&a| m.neighbours(a)).collect();
+            want.sort_unstable();
+            want.dedup();
+            let got = m.star_union(&ends);
+            let mut sorted = got.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(sorted.len(), got.len(), "a vertex listed twice");
+            assert_eq!(sorted, want, "ends {ends:?}");
+        }
     }
 
     #[test]
