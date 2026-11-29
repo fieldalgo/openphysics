@@ -70,13 +70,15 @@ def test_extremely_stiff_free_body_retains_spin_and_uniform_acceleration(orderin
     np.testing.assert_array_equal(result.reaction_force, 0.)
 
 
-def test_stiffness_damping_resolves_tiny_nodal_velocity_on_a_rigid_spin():
+@pytest.mark.parametrize("node, axis", [(13, 1), (24, 2), (0, 0)])
+def test_stiffness_damping_resolves_tiny_nodal_velocity_on_a_rigid_spin(node, axis):
     box = box_mesh(.0625, .03125, .015625, 2, 2, 2)
     skew = np.array([[1., .25, -.125], [.0625, 1., .125], [.0625, -.125, 1.]])
     mesh = Mesh3D(box.nodes @ skew.T, box.tets.copy(), tagged_faces=box.tagged_faces)
     spin = np.cross([1/64, -1/128, 3/256], mesh.nodes) + [1/2048, -1/1024, 3/2048]
     perturbation = np.zeros_like(spin)
-    perturbation[13, 1] = 2.**-50
+    # Include an interior DOF, a rotation pilot and the centering node.
+    perturbation[node, axis] = 2.**-50
     options = dict(youngs_modulus=2.05e21, poisson_ratio=.25, mass_density=2700.,
                    prescribed_displacement={}, time=[0.], mass_proportional_damping_coefficient=.7,
                    stiffness_proportional_damping_coefficient=1.7e-4)

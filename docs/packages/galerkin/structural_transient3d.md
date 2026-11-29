@@ -118,6 +118,9 @@ For a free or partially supported solid, a rigid translation or rotation has
 zero elastic strain. The solver represents these motions separately so that
 stiffness-proportional damping acts only on deformation. The tests include a
 free rotating body, a point support and a small elastic velocity perturbation
-on a rigid spin.
+on a rigid spin. During initialization, the solver evaluates the difference
+between the input motion and its fitted rigid motion with extended-precision
+products and sums. It corrects the fit at the selected nodal coordinates before
+using the remaining velocity to calculate stiffness damping.
 
 The [3D section loads guide](solid_section3d.md) shows how to measure force and moment through a solid.
