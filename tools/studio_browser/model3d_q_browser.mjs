@@ -308,30 +308,57 @@ try {
       tetrahedra: recs.map(r => r.values.mesh.tetrahedra)});
     await ctx.close();
   }
-  // Q12: card 1's Study step before Run: #m3-study-conditions === "Conditions: z0 at 300 K; heat source 1e12 W/m³ in
-  // Si (top) (4 W); every other outer face insulated."; after Run 1 the line's power equals the record's Total heat
-  // source to 3 significant digits (4 W); with P05's face 5 at 330 K added, the line lists that fixed temperature
-  // too: 3/3.
+  // Q12: the Study step's line states each source as its density and key, and no power: card 1 before Run
+  // "Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.", and with
+  // P05's face 5 at 330 K added that fixed temperature too. The review's documents, opened from a session file:
+  // a) card 1 with 1 W/mm^3, b) card 1 with a box "plug" of material Si (top) in the top layer, c) card 2 with
+  // 1000 W/m^3 in its via. For each, the line shows no "(… W)" and, after Run, the run table's Total heat source
+  // equals the record's total_source to 6 significant digits (the only power on the page): 2 + 3×2 = 8/8.
   if (want('Q12')) {
-    const {page, seen, ctx} = await open(browser);
-    await card(page, 'layer-stack-3d');
-    const line = async () => { await page.click('#tree [data-m3-node="study"]'); await page.waitForTimeout(200);
+    const S = await import(pathToFileURL(join(STATIC, 'workspace-model3d-session.mjs')).href);
+    const POWER = /\(\d[^)]* W\)/;
+    const line = async page => { await page.click('#tree [data-m3-node="study"]'); await page.waitForTimeout(200);
       return page.evaluate(() => document.getElementById('m3-study-conditions')?.textContent ?? null); };
-    const before = await line();
-    const id = await run(page, 1);
-    const after = await line();
-    const rec = await get(page, `/api/model3d/runs/${await id}/record?maps=kept`);
-    const total = String(Number(rec.values.total_source.value.toPrecision(3)));
-    await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
-    const name = await page.$eval('#m3-use-name', e => e.value);
-    await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
-    await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
-    const added = await line();
-    const rows = [before === 'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.',
-      !!after?.includes(`in Si (top) (${total} W)`) && total === '4',
-      added === `Conditions: z0 at 300 K; ${name} at 330 K; heat source 1e12 W/m³ in Si (top) (4 W); every other outer face insulated.`];
-    record('Q12', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, after, total, name, added});
-    await ctx.close();
+    const totalRow = page => page.evaluate(() => [...document.querySelectorAll('#inspector tr, #inspector li, #inspector p')]
+      .map(e => e.innerText).find(t => /^Total heat source\s/.test(t)) ?? null);
+    const rows = [], cases = {};
+    {
+      const {page, seen, ctx} = await open(browser);
+      await card(page, 'layer-stack-3d');
+      const before = await line(page);
+      await page.click('#m3-faces li[data-face="5"]'); await page.selectOption('#m3-use', 'fixed');
+      const name = await page.$eval('#m3-use-name', e => e.value);
+      await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
+      await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(page);
+      const added = await line(page);
+      rows.push(before === 'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.',
+        added === `Conditions: z0 at 300 K; ${name} at 330 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.`);
+      cases.card1 = {before, added, name, pageErrors: seen.pageErrors.length};
+      await ctx.close();
+    }
+    const c1 = JSON.parse(await readFile(join(STATIC, 'model3d-layer-stack-3d.json'), 'utf8'));
+    const c2 = JSON.parse(await readFile(join(STATIC, 'model3d-via-slab-3d.json'), 'utf8'));
+    const a = structuredClone(c1); a.physics.heat.heat_source_density = {'Si (top)': '1 W/mm^3'};
+    const b = structuredClone(c1); b.geometry.components.stack3d.features.push({type: 'box', name: 'plug', material: 'Si (top)',
+      xmin: 20, xmax: 60, ymin: 20, ymax: 60, zmin: 520, zmax: 600});
+    const c = structuredClone(c2); c.physics.heat.heat_source_density = {via: '1000 W/m^3'};
+    for (const [tag, doc, want] of [['a', a, 'Conditions: z0 at 300 K; heat source 1 W/mm³ in Si (top); every other outer face insulated.'],
+      ['b', b, 'Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.'],
+      ['c', c, 'Conditions: z0 at 300 K; z1 at 301 K; heat source 1000 W/m³ in via; every other outer face insulated.']]) {
+      const {page, seen, ctx} = await open(browser);
+      await page.setInputFiles('#session-file', {name: `q12-${tag}.json`, mimeType: 'application/json', buffer: Buffer.from(S.writeModel3dSession(doc))});
+      await checked(page);
+      const text = await line(page);
+      const id = await run(page, 1);
+      await page.click('#tree [data-m3-node="run:1"]'); await page.waitForTimeout(300);
+      const rec = await get(page, `/api/model3d/runs/${await id}/record?maps=kept`);
+      const total = `${Number(rec.values.total_source.value.toPrecision(6))} ${rec.values.total_source.unit}`;
+      const row = await totalRow(page);
+      rows.push(text === want && !POWER.test(text), !!row && row.replace(/\s+/g, ' ').trim() === `Total heat source ${total}`);
+      cases[tag] = {text, total, row, pageErrors: seen.pageErrors.length};
+      await ctx.close();
+    }
+    record('Q12', rows.every(Boolean) && Object.values(cases).every(x => !x.pageErrors), {passed: rows.filter(Boolean).length, of: rows.length, cases});
   }
 } finally {
   await browser.close();
