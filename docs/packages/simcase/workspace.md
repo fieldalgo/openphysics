@@ -531,7 +531,9 @@ and says why (*Type a temperature in K to apply.*, or the field's own reason), t
 (*Fixed temperature 330 K on z1.*, one Undo step) on the face's name in the model's own style: when the model
 already names a boundary by a domain-side tag (`x0` … `z1`, as card 1's `z0`) and the face carries a tag no
 other face carries, that tag (card 1's top: `z1`; `x0`, which spans three faces, never); otherwise the alone
-name of the latest feature, such as `via.z1` or `stack.top.top`. It is written after
+name of the latest feature, such as `via.z1` or `stack.top.top`. On the extrude route, which takes only
+its tags, it is the face's side (`left`, `right`, `bottom`, `top`, `z0`, `z1`; an `x0` face fills
+`left`). It is written after
 the server's check: a face the heat kind refuses (an inner face) is not written, and Messages shows
 the kind's words (*Fixed temperature needs an outer face; via.z1 is inside*) with the document
 unchanged. A fixed temperature that is written opens its node in Settings with **Temperature**
