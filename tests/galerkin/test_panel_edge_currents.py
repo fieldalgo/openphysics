@@ -100,6 +100,32 @@ def test_results_share_the_two_ground_edge_fields():
         assert [f.name for f in dataclasses.fields(cls)] == names
 
 
+def test_the_three_edge_solvers_share_edge_order_and_owners():
+    """One polygon list through all three wall conditions: the same owners and endpoints, edge for edge.
+
+    The second conductor is given clockwise and the third starts at another vertex, so the admitted
+    order (counter-clockwise, first vertex kept) is what is compared, not the input order.
+    """
+    box = (4e-3, 2e-3)
+    first, second, third = _coplanar(box)
+    polygons = [first, second[::-1], np.roll(third, -1, axis=0)]
+    results = [pe.solve_grounded_rectangle_edges(polygons, box_size=box, panels_per_edge=8),
+               pe.solve_two_ground_rectangle_edges(polygons, box_size=box, panels_per_edge=8),
+               pe.solve_open_rectangle_edges(polygons, box_size=box, ground_indices=(1, 2), panels_per_edge=8)]
+    expected = [first, second, np.roll(third, -1, axis=0)]                   # the clockwise one reversed
+    for result in results:
+        np.testing.assert_array_equal(result.edge_owners, np.repeat([0, 1, 2], 4))
+        assert result.edge_owners.dtype == np.int64
+        np.testing.assert_allclose(result.edge_starts, np.concatenate(expected), rtol=0, atol=1e-18)
+        np.testing.assert_allclose(result.edge_ends, np.concatenate([np.roll(p, -1, axis=0) for p in expected]),
+                                   rtol=0, atol=1e-18)
+        np.testing.assert_allclose(result.edge_starts, results[0].edge_starts, rtol=0, atol=1e-18)
+        np.testing.assert_allclose(result.edge_ends, results[0].edge_ends, rtol=0, atol=1e-18)
+    # the basis differs: three conductor currents with a wall return, or one signal with conductor returns
+    assert [r.edge_current_gram.shape for r in results] == [(12, 3, 3), (12, 3, 3), (12, 1, 1)]
+    assert results[2].whole.ground_indices == (1, 2)                         # their edges are rows 4..11
+
+
 # ---- closed relations
 
 def test_edges_partition_each_conductor(solved):
