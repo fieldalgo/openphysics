@@ -2016,9 +2016,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["prescribed"], "statistic": ["maximum"], "component": ["x", "y", "z", "r"]},
+   "qualifiers": {"role": ["prescribed", "initial"], "statistic": ["maximum"], "component": ["x", "y", "z", "r"]},
    "name_rank": {"maximum_displacement": ["scalar"]},
-   "name_complex": {"maximum_displacement": false, "prescribed_displacement": false},
+   "name_complex": {"maximum_displacement": false, "prescribed_displacement": false, "initial_displacement": false, "initial_displacement_x": false, "initial_displacement_y": false, "initial_displacement_z": false, "initial_displacement_r": false},
    "statistic_definitions": {"maximum_displacement": {"en": "Largest nodal Euclidean norm of the displacement.", "ko": "절점 변위의 유클리드 노름 가운데 가장 큰 값."}},
    "symbols": ["u"],
    "description": {"en": "Displacement.", "ko": "변위."}
@@ -2063,6 +2063,62 @@
    "band": null,
    "places": ["document", "api", "result"],
    "description": {"en": "Body force per unit volume.", "ko": "단위 부피당 체적력."}
+  },
+  "velocity": {
+   "dimension": {"L": 1, "T": -1},
+   "unit": "m/s",
+   "menu": ["mm/s", "m/s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial"]},
+   "description": {"en": "Nodal Cartesian velocity of a solid.", "ko": "고체 절점의 직교좌표계 속도."}
+  },
+  "acceleration": {
+   "dimension": {"L": 1, "T": -2},
+   "unit": "m/s^2",
+   "menu": ["mm/s^2", "m/s^2"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Nodal Cartesian acceleration of a solid.", "ko": "고체 절점의 직교좌표계 가속도."}
+  },
+  "kinetic_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Kinetic energy of the moving solid.", "ko": "운동 중인 고체의 운동 에너지."}
+  },
+  "dissipated_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Energy dissipated by viscous damping since the beginning of the time history.", "ko": "시간 이력의 시작부터 점성 감쇠로 소산된 에너지."}
+  },
+  "external_work": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["mJ", "J", "kJ"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Signed work done by applied mechanical loads since the beginning of the time history.", "ko": "시간 이력의 시작부터 외부 기계 하중이 한 부호 있는 일."}
   },
   "gravitational_acceleration": {
    "dimension": {"L": 1, "T": -2},
