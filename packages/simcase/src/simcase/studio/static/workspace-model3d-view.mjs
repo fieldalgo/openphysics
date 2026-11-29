@@ -431,7 +431,7 @@ export function createModel3dView(ctx){
  function colourBar(rec){
   const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
   return `<div class="m3-colourbar" role="img" aria-label="${colourBarTitle} from ${Number(lo.toPrecision(6))} K (blue) to ${Number(hi.toPrecision(6))} K (red)"><span class="m3-cb-title">${colourBarTitle}</span><span>${Number(lo.toPrecision(6))} K</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} K ${SURFACE_END}</span></div>`+
-   `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,rec.values))}</p>`;
+   `<p class="m3-cb-note" id="m3-surface-span">${esc(surfaceSpanText(s,withExtremes(rec.values,heat.live[heat.shown]&&heat.liveValues.get(heat.live[heat.shown]))))}</p>`;      // Q8: the regions around Tmax
  }
  async function applySection(axis,raw){
   const at=Number(raw);
