@@ -41,6 +41,14 @@ Pre-registered (coordinator decisions 2026-11-29, before any mesh was built with
 - V6, the limit of the argument: a selection thinner than about two ``near`` is not refused; the
   octree still reaches cells of at most 2.27 near around it, so the size found inside it is at most
   about that. Pinned on a 1 um plate graded with near 2 um.
+- N1, the note (coordinator decision 2026-11-29): a grading that is handed over with a longer
+  distance says so, ``I-MESH-GRADING-CAPPED`` (info) at ``mesh.controls[i]``, once per such entry, from
+  ``build_mesh3d`` and from ``estimate_mesh3d``: "mesh.controls[0]: the grading asks the size to go from
+  1 um to 40 um over 4 um, 9.75 times faster than the distance; it is meshed as if refinement_distance
+  were 39 um. A refinement_distance below 39 um gives the same mesh". The length in it is
+  max(refinement_distance, far - near), recomputed here from the document, and the same document
+  written with that ``refinement_distance`` gives the bit-identical mesh and no note. A slope of at
+  most 1, and a grading with near >= far, give no note.
 
 A miss in V2 or V3 is recorded as failed, not tuned.
 """
@@ -259,3 +267,75 @@ def test_v6_a_selection_thinner_than_two_near_is_taken_and_reached_within_the_bo
     sampled = smallest_sampled(doc) / (2 * UM)
     print(f"V6 plate 1 um thick, near 2 um: built {len(mesh.tets)}, smallest sampled / near {sampled:.3f}")
     assert sampled <= 2.27 + 1e-9
+
+
+# ----------------------------------------------------------------------------- N1
+
+NOTE = "I-MESH-GRADING-CAPPED"
+
+
+def notes(result):
+    return [d for d in result.diagnostics if d.code == NOTE]
+
+
+def said(i, near, far, distance):
+    """The note's words for entry i, the lengths in um; the handed distance is recomputed here."""
+    number = lambda x: f"{x:.12g}"                                   # noqa: E731
+    as_if = number(max(distance, far - near))
+    return (f"mesh.controls[{i}]: the grading asks the size to go from {number(near)} um to {number(far)} um over "
+            f"{number(distance)} um, {(far - near) / distance:.3g} times faster than the distance; it is meshed as if "
+            f"refinement_distance were {as_if} um. A refinement_distance below {as_if} um gives the same mesh"), as_if
+
+
+def test_n1_the_words_of_the_registered_case():
+    words, as_if = said(0, 1, 40, 4)
+    assert as_if == "39" and words == (
+        "mesh.controls[0]: the grading asks the size to go from 1 um to 40 um over 4 um, 9.75 times faster than "
+        "the distance; it is meshed as if refinement_distance were 39 um. A refinement_distance below 39 um gives "
+        "the same mesh")
+
+
+@pytest.mark.parametrize("near, far, distance", [(1, 40, 4), (0.75, 37.3, 5.5), (2, 40, 30)])
+def test_n1_a_capped_grading_says_so_and_the_distance_it_names_gives_the_same_mesh(near, far, distance):
+    box = centred((112.5, 106.25, 100), 6)
+    doc = cube(box, near, far, distance)
+    words, as_if = said(0, near, far, distance)
+    built, estimate = build_mesh3d(doc), estimate_mesh3d(doc)
+    for result in (built, estimate):
+        (note,) = notes(result)
+        assert (note.severity, note.path, note.message) == ("info", "mesh.controls[0]", words)
+    stated = cube(box, near, far, float(as_if))
+    again = build_mesh3d(stated)
+    assert digest(again.mesh) == digest(built.mesh)
+    assert notes(again) == [] and notes(estimate_mesh3d(stated)) == []
+    assert estimate_mesh3d(stated).tetrahedra == estimate.tetrahedra
+
+
+def test_n1_no_note_for_a_slope_of_at_most_one_or_a_grading_that_is_fine_far_away():
+    box = centred((100, 100, 100), 20)
+    for near, far, distance in ((1, 40, 39), (4, 40, 200), (40, 10, 4), (5, 5, 1)):
+        doc = cube(box, near, far, distance, size="40 um")
+        assert notes(estimate_mesh3d(doc)) == [], (near, far, distance)
+    assert notes(build_mesh3d(cube(box, 4, 40, 36))) == []
+    assert notes(build_mesh3d(card1())) == [] and notes(estimate_mesh3d(card1())) == []
+
+
+def test_n1_once_per_capped_entry_at_its_own_index():
+    doc = card1(200, 4)                                              # slope 0.18: no note
+    doc["mesh"]["controls"].append({"select": "SiO2", "element_size": "20 um"})
+    doc["mesh"]["controls"].append({"select": {"feature": "via"}, "near": "2 um", "far": "40 um",
+                                    "refinement_distance": "4 um"})
+    doc["mesh"]["controls"].append({"select": {"feature": "via"}, "near": "3 um", "far": "40 um",
+                                    "refinement_distance": "10 um"})
+    found = notes(estimate_mesh3d(doc))
+    assert [(d.path, d.message) for d in found] == [("mesh.controls[2]", said(2, 2, 40, 4)[0]),
+                                                    ("mesh.controls[3]", said(3, 3, 40, 10)[0])]
+    assert [(d.path, d.message) for d in notes(build_mesh3d(doc))] == [(d.path, d.message) for d in found]
+
+
+def test_n1_the_code_is_registered_as_info():
+    from physmat import units
+    entry = units.DIAGNOSTIC_CODES[NOTE]
+    assert entry["severity"] == "info" and entry["en"] == (
+        "A 3d distance grading asks the element size to change faster than the distance from the selection; it is "
+        "meshed with the size changing as fast as the distance.") and entry["ko"]

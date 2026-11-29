@@ -42,6 +42,9 @@ FIELD_SLOPE_CAP = 0.33
 #: at most near + 0.559 l and is split whenever l > 2.27 near: the octree always reaches the selection.
 #: A steeper ramp from a small selection can read ``far`` at all nine samples and be dropped
 HANDED_SLOPE_CAP = 1.0
+HANDED_SLOPE_NUMERATOR = 1              # the cap as an integer, for lengths in pm
+#: the diagnostic of a grading that is handed over with a longer distance (``notes``)
+NOTE = "I-MESH-GRADING-CAPPED"
 #: the quadrature splits a block while an edge exceeds this many times the smallest size in it
 QUADRATURE_CELL = 1.0
 #: at most this many quadrature cells; beyond it the remaining cells are integrated as they are
@@ -62,6 +65,17 @@ class Grading:
     distance: float
     blocks: np.ndarray
     path: str
+    #: the document's (near, far, refinement_distance) in pm, when the grading was read from one
+    asked_pm: tuple | None = None
+
+    @property
+    def handed_pm(self) -> int | None:
+        """The distance of the grading as the mesher is given it, in pm (``handed``): the
+        document's, or (far - near) / ``HANDED_SLOPE_CAP`` when the ramp rises more steeply."""
+        if self.asked_pm is None:
+            return None
+        near, far, distance = self.asked_pm
+        return max(distance, -((near - far) // HANDED_SLOPE_NUMERATOR) if far > near else distance)
 
 
 def resolve(cx, comp, entries: list) -> list:
@@ -94,7 +108,31 @@ def resolve(cx, comp, entries: list) -> list:
             for x0, y0, x1, y1 in _outline_rectangles(cx._plan, V, by_slab[slab], path):
                 blocks.append([E._metres(v) for v in (x0, y0, z0, x1, y1, z1)])
         out.append(Grading(E._metres(entry["near"]), E._metres(entry["far"]), E._metres(entry["distance"]),
-                           np.array(blocks, dtype=np.float64).reshape(-1, 6), path))
+                           np.array(blocks, dtype=np.float64).reshape(-1, 6), path,
+                           (int(entry["near"]), int(entry["far"]), int(entry["distance"]))))
+    return out
+
+
+def notes(comp, gradings: list) -> list:
+    """``I-MESH-GRADING-CAPPED``, one per grading that ``handed`` lengthens: what the document asks,
+    and the ``refinement_distance`` it is meshed with, max(refinement_distance, far - near), in the
+    component's length unit. The same document written with that distance gives the same mesh."""
+    from fractions import Fraction
+    from physmat.units import Diagnostic
+    unit = str(comp.length_unit)
+
+    def length(pm):
+        return f"{float(Fraction(pm) / comp.pm_per_unit):.12g} {unit}"
+    out = []
+    for g in gradings:
+        if g.asked_pm is None or g.handed_pm == g.asked_pm[2]:
+            continue
+        near, far, distance = g.asked_pm
+        as_if = length(g.handed_pm)
+        out.append(Diagnostic(NOTE, g.path, (
+            f"{g.path}: the grading asks the size to go from {length(near)} to {length(far)} over "
+            f"{length(distance)}, {(far - near) / distance:.3g} times faster than the distance; it is meshed as if "
+            f"refinement_distance were {as_if}. A refinement_distance below {as_if} gives the same mesh")))
     return out
 
 
@@ -156,9 +194,17 @@ def handed(gradings: list) -> list:
     more steeply than ``HANDED_SLOPE_CAP`` has its ``refinement_distance`` lengthened to
     (far - near) / ``HANDED_SLOPE_CAP``, so that the mesher's octree sees it wherever the selection
     sits. A slope of at most the cap is handed over unchanged, bit for bit, and so is a grading with
-    near >= far, whose fine region is everywhere beyond its distance."""
+    near >= far, whose fine region is everywhere beyond its distance.
+
+    For a grading read from a document the longer distance is formed in pm and converted once, as
+    the document's own lengths are, so it is the very number a document that states that distance
+    gives (``notes`` tells the user that distance; the two meshes are then bit-identical)."""
+    from . import geometry_engine3d as E
     out = []
     for g in gradings:
+        if g.asked_pm is not None:
+            out.append(replace(g, distance=E._metres(g.handed_pm)) if g.handed_pm != g.asked_pm[2] else g)
+            continue
         longest = (g.far - g.near) / HANDED_SLOPE_CAP
         out.append(replace(g, distance=longest) if longest > g.distance else g)
     return out
