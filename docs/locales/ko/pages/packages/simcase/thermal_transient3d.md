@@ -70,6 +70,8 @@ result.save("out/")                                   # summary.json, fields.npz
 없습니다. study 시각의 서로 다른 시간 간격이 둘 이상이면(차이의 float64 값으로 세므로 마지막 비트만 다른 간격도
 따로 셉니다) 읽기 단계가 `study.time`에 `I-STEP-SIZES`를 한 번 알립니다:
 `<n> distinct step sizes; each of up to 8 keeps its own factorization`.
+메시 진단은 [`thermal.steady3d`](thermal_steady3d.md#키)와 같습니다. `build_mesh3d` 결과의 `I-MESH-ESTIMATE`와
+`I-SURFACE-SAMPLED`, 그리고 meshloom과 extrude 경로의 `I-THIN-LAYER`입니다.
 
 코드와 경로를 붙여 거부하는 경우:
 
