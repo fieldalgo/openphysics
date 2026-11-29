@@ -455,6 +455,8 @@ pub struct PlcRecovered {
     pub subfacets: Vec<Vec<[u32; 3]>>,
     pub missing: Vec<(u32, [u32; 3])>,
     pub plane: MixedCounters,
+    /// The faces of `rec.tets`, sorted (`facetable::sorted`).
+    pub faces: Vec<u128>,
 }
 
 /// The PLC check, segment recovery on its elementary sub-segments, then the subfacets.
@@ -470,7 +472,7 @@ pub fn recover_checked(plc: &crate::plc::Plc, checked: crate::plc::Checked, max_
     let segs = checked.subsegments.clone();
     let rec = recover(&plc.points, &segs, max_depth).map_err(|e| e.to_string())?;
     clock.lap("segment recovery");
-    let (subfacets, missing, plane_n) = {
+    let (subfacets, missing, plane_n, faces) = {
     let chain_of: HashMap<(u32, u32), &Vec<u32>> = segs.iter().zip(&rec.chains)
         .map(|(s, c)| ((s[0].min(s[1]), s[0].max(s[1])), c)).collect();
     let plane = crate::mixed::MixedPlane {
@@ -513,9 +515,9 @@ pub fn recover_checked(plc: &crate::plc::Plc, checked: crate::plc::Checked, max_
         }
     }
     clock.lap("subfacets");
-    (subfacets, missing, plane.n.get())
+    (subfacets, missing, plane.n.get(), faces)
     };
-    Ok(PlcRecovered { rec, subfacets, missing, plane: plane_n })
+    Ok(PlcRecovered { rec, subfacets, missing, plane: plane_n, faces })
 }
 
 /// Stage timings on stderr when `MESHLOOM_PROFILE` is set (profiling only; no effect
