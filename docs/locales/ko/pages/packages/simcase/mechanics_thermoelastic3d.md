@@ -108,11 +108,29 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 - 두 지지가 잡는 절점은 잡힌 성분마다 한 번씩만 잡힙니다. 그 반력은 그 성분을 잡는 지지 가운데 문서 순서로
   첫 번째에 셉니다.
 
-**강체 운동 규칙.** 메시를 만든 뒤 어느 풀이보다 먼저, 메시의 연결된 부분마다 강체 운동 여섯 가지를 모두
-막아야 합니다. 여섯 가지는 이동 셋과 그 부분의 도심에 대한 회전 셋입니다. 판정은 잡힌 (절점, 성분) 쌍에서 본
-여섯 운동의 계수입니다. 하나라도 풀어 두는 지지는 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다:
-"Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces." 이름은 구성
-요소의 이름입니다. 고정면 하나, 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다.
+**강체 운동 규칙.** 메시를 만든 뒤 어느 풀이보다 먼저, 지지가 메시의 모든 자유 운동을 막아야 하며 이를
+정확히 셉니다. 사면체 면을 공유해 이어진 부분은 하중이 없으면 강체로만 움직입니다. 이동 셋과 회전 셋입니다.
+부분이 하나면, 잡힌 (절점, 성분) 쌍에서 그 여섯 운동의 계수가 6일 때 잡힙니다. 모서리나 한 점에서만 만나는
+부분들은 그 절점의 변위를 함께 쓰지만 그 모서리나 점을 축으로 돌 수 있으므로, 운동을 함께 셉니다. 부분마다
+여섯, 공유 절점마다 묶고, 계수가 부분 수의 여섯 배일 때 잡힙니다. 운동을 하나라도 풀어 두는 지지는
+`physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다.
+- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces."
+- 부분들이 모서리나 한 점에서만 만날 때: "Supports leave c free to move or turn: parts of it meet only along an
+  edge or at a point; join them by a face, or support each part."
+
+이름은 구성 요소의 이름입니다. 고정면 하나, 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는
+사면체 130,000개에서 0.2초쯤 걸립니다.
+
+**풀이 뒤에는** 변위와 응력이 유한해야 하고, 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기
+(사면체들 가운데 가장 큰 3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의
+정확한 강체 운동 규칙이며, 이 안전장치는 수치적으로 실패한 풀이를 잡습니다. 모든 BLAS 코어에서 특이한 계를
+알아내지는 못합니다. 계수 규칙을 끄면 모서리로 닿은 문서의 특이한 강성은 OpenBLAS의 기본(SkylakeX) 코어에서 자유
+잔차가 하중의 0.47로 거절되고, Haswell과 Zen 코어에서는 3.5e-14까지 풀려 결과가 돌아옵니다(AVX-512 Xeon,
+2026-12-01). 잔차가 더 크면 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다: "The elastic system is singular or
+ill-conditioned (free residual … of the load); check the supports and how the parts meet." 검증 표의
+문서들은 4e-12 아래입니다. 열하중이 없으면(어디서나 T = T₀, 또는 모든 영역에서 α = 0) 크기는 0이고 u = 0을
+돌려주며, 자유 잔차는 정확히 0이어야 합니다. 이것은 회귀를 막는 장치입니다. 분모는 검증 문서들의 비(최대 3.8e-12)를
+본 뒤에 정했습니다.
 
 **풀지 않고 지지 확인하기.** 두 함수는 `solve_thermoelastic3d`처럼 문서와 메시를 받습니다. 메시는
 `build_thermal3d_mesh`의 결과나 그것을 `mesh3d_from_arrays`로 다시 읽은 것입니다. 어느 함수도 아무것도 풀지
