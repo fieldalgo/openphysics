@@ -122,9 +122,11 @@ fixed before measuring. Card 1 ("Via in a layer stack") has no analytical soluti
 | G4 | card 1 mean top-layer rise between the 1D Voigt and Reuss bounds | closed form | passed |
 | G1 | card 1 gap to the reference at h = 10 µm | 1e-2 | **not met** (1.7e-2 to 4.0e-2); now reported only |
 | G2 | card 1 gap ratio e(10 µm) / e(40 µm) | 0.5 | **not met** for one of four quantities (0.73); now reported only |
+| X2′ | card 1 with the oxide and via refined to 3.4, 2.4, 1.7 µm: e(1.7 µm) and e(1.7) / e(3.4) | 1e-2; 0.5 | **not met** for three of four quantities (1.2e-2 to 1.3e-2; 0.62 to 0.65); test removed |
 
 G1 and G2 fail because the card's meshes resolve the 10 µm oxide with one or two tetrahedron
-layers. The same-mesh comparison (X1) rules out the solver.
+layers. The same-mesh comparison (X1) rules out the solver. X2′ fails because the Si next to the
+via stays at 40 µm.
 
 ## Element definitions
 

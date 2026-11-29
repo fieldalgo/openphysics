@@ -200,11 +200,33 @@ solver. Our Tmax rise approaches the reference from below as the mesh is refined
 then 874 K at 7 µm, against 897 K. A P1 solve on scikit-fem's own grid does the same, 879 and
 891 K. This was a diagnosis run, not a gated check.
 
+**X2′, the oxide refined (not met).** X2′ was registered after that result and before measuring.
+It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` and the feature
+`via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2
+reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1,
+q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards
+(coordinator decision 2026-11-29). Measured on Linux, one core:
+
+| h_ox | Tetrahedra (estimate) | Run | e(q1) | e(q2) | e(q3) | e(q4) |
+|---|---|---|---|---|---|---|
+| 3.4 µm | 142,246 (67,621) | 27 s | 1.9e-2 | 2.0e-2 | 1.3e-2 | 1.9e-2 |
+| 2.4 µm | 312,493 (185,797) | 70 s | 1.4e-2 | 1.5e-2 | 8.3e-3 | 1.4e-2 |
+| 1.7 µm | 734,088 (516,431) | 223 s | 1.2e-2 | 1.3e-2 | 6.1e-3 | 1.2e-2 |
+
+The oxide error is largely gone: the Tmax gains shrink from +4.9 K to +1.6 K and level off near
+887–888 K, about 1 % below the reference. The rest is in the Si next to the via, which the
+controls leave at 40 µm and where heat converges into the via and spreads out of it. The 1.7 µm
+mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`, which is
+checked against the estimate only.
+
 ## Limits
 
 - The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
   under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
   2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).
+  To reach 1 % on card 1, P1 needs both the oxide and the Si near the via refined. Today's 3D
+  controls under the 600,000 limit cannot build that mesh: refining the oxide and via alone to
+  1.7 µm leaves 1.2 % (X2′ above).
 
 - Steady conduction with prescribed temperatures and volumetric sources only: no flux,
   convection, transient or coupling yet. Studio does not open the kind.
