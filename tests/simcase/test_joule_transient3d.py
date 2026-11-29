@@ -407,3 +407,44 @@ def test_a_2d_component_is_told_the_transient_kind():
     assert (err.code, err.path) == ("E-CONTRACT", "geometry.components.bar.dimension")
     assert _named(err) == ("joule.transient3d takes a 3d component; for 2d regions, joule.temperature2d solves "
                            "steady Joule heating with a conductivity model")
+
+
+def test_a_conductivity_model_is_recorded_with_units():
+    """As joule.temperature2d writes it: every model value a value object (review item 8)."""
+    s = run(Document.from_dict(bar(2)), verbose=False).summary()
+    expected = {"model": "linear_resistivity", "reference_conductivity": {"value": 10.0, "unit": "S/m"},
+                "reference_temperature": {"value": 300.0, "unit": "K"},
+                "resistivity_temperature_coefficient": {"value": 0.25, "unit": "1/K"},
+                "valid": {"temperature": [{"value": 298.0, "unit": "K"}, {"value": 320.0, "unit": "K"}]}}
+    assert s["regions"]["rod"]["electrical_conductivity"] == expected
+    assert s["materials"]["rod"]["electrical_conductivity"] == expected
+
+
+# ----------------------------------------------------------------------------- equal fixed potentials
+
+def test_equal_fixed_potentials_solve_with_no_current():
+    import warnings
+    data = bar(4)
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": "1 V", "z1": "1 V"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = run(Document.from_dict(data), verbose=False)
+        s = result.summary()
+    assert result.inward_current()["z0"].tolist() == [0.0] * 4 == result.inward_current()["z1"].tolist()
+    assert np.all(np.asarray(result.solution.heat.temperature) == 300.0)
+    b = s["balance"]
+    assert b["potential_difference"] == {"unit": "V", "values": [0.0] * 4} and "resistance" not in b
+    (found,) = [d for d in result.doc.diagnostics if d.code == "I-NO-CURRENT"]
+    assert (found.path, found.message) == ("physics.joule.prescribed_electric_potential",
+                                           "Every fixed potential is 1 V: no current flows and nothing is heated.")
+
+
+def test_three_terminals_two_of_them_equal_run():
+    data = card2_transient()
+    data["mesh"]["element_size"] = "0.2 m"
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"via.bottom": "1 V", "via.top": "1 V", "x0": "0 V"}
+    del data["physics"]["joule"]["convection"]          # z1 holds via.top; one name per face
+    result = run(Document.from_dict(data), verbose=False)
+    currents = {k: v[-1] for k, v in result.inward_current().items()}
+    assert abs(sum(currents.values())) <= 1e-12 * max(abs(v) for v in currents.values())
+    assert "resistance" not in result.summary()["balance"]

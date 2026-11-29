@@ -87,6 +87,11 @@ conductivity model, `electrical_conductivity` or `thermal_conductivity` on the p
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
 component, any study other than `{"type": "single"}` and `results.plots`.
 
+Equal fixed potentials are a valid problem with a trivial answer: the run solves with no current
+and no Joule heat, and reports `I-NO-CURRENT` at `physics.<n>.prescribed_electric_potential`
+(`Every fixed potential is 1 V: no current flows and nothing is heated.`). Both Joule 3D kinds
+take it the same way, so a voltage sweep through zero runs.
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v1` and `field_layout`
@@ -98,7 +103,7 @@ the materials, the boundary values as given, and `balance`, in value objects:
 |---|---|---|
 | `inward_current` | A | per fixed-potential name, positive into the model |
 | `current_imbalance` | A | the sum of `inward_current` |
-| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first) |
+| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first); with ΔV = 0 no `resistance` is written |
 | `inward_electric_power` | W | Σ V_k I_k, the power the terminals supply |
 | `joule_power` | W | ∫ J·E dV over the tetrahedra |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |

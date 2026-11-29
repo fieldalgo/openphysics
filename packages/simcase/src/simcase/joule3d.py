@@ -250,6 +250,13 @@ def validate_joule3d(doc) -> None:
         _refuse(f"{path}.prescribed_temperature: a steady Joule document needs a prescribed temperature or a "
                 "positive convection coefficient on an outer face; a fully insulated body has no steady state",
                 f"{path}.prescribed_temperature", "E-KEY-MISSING")
+    volts = set((p.get("prescribed_electric_potential") or {}).values())
+    if len(volts) == 1:
+        (v,) = volts
+        found = Diagnostic("I-NO-CURRENT", f"{path}.prescribed_electric_potential",
+                           f"Every fixed potential is {v:g} V: no current flows and nothing is heated.")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
     potentials = set(p.get("prescribed_electric_potential") or {})
     thermal = set().union(*(set(p.get(g) or {}) for g in ("prescribed_temperature", "inward_heat_flux",
                                                           "convection")))
@@ -783,7 +790,8 @@ class Joule3DRunResult:
         if len(potentials) == 2:
             (a, va), (_b, vb) = potentials.items()
             out["potential_difference"] = va - vb
-            out["resistance"] = (va - vb) / current[a]
+            if va != vb:                # equal potentials: no current, and no resistance to write
+                out["resistance"] = (va - vb) / current[a]
         generated = float(np.sum(h.generated_heat_rate))
         reaction = -float(np.sum(h.reaction_heat_rate))
         convective = 0.0 if h.outward_convective_heat_rate is None else float(np.sum(h.outward_convective_heat_rate))
@@ -1221,6 +1229,10 @@ class TransientJoule3DRunResult:
         vol = self.mesh.volumes()
 
         def material_value(spec, key):
+            if isinstance(spec, dict) and spec.get("model") is not None:      # as joule.temperature2d writes it
+                from .joule_temperature_regions import _MODEL_KEYS
+                return {"model": spec["model"], **{k: vo(spec[k], k) for k in _MODEL_KEYS},
+                        "valid": {"temperature": [vo(t, "temperature") for t in spec["valid"]["temperature"]]}}
             return vo(spec, key) if isinstance(spec, (int, float)) and not isinstance(spec, bool) else copy.deepcopy(spec)
 
         times = np.asarray(self.solution.heat.time)
@@ -1298,7 +1310,8 @@ class TransientJoule3DRunResult:
             (a, va), (_b, vb) = potentials.items()
             balance["interval_index"] = on.tolist()
             balance["potential_difference"] = ta([va - vb] * len(on), "electric_potential")
-            balance["resistance"] = ta([(va - vb) / i["inward_current"][a][j] for j in on], "resistance")
+            if va != vb:
+                balance["resistance"] = ta([(va - vb) / i["inward_current"][a][j] for j in on], "resistance")
         for key in ("inward_electric_power", "joule_power"):
             balance[key] = ta(i[key].tolist(), key)
         balance["iteration_count"] = [int(x) for x in i["iteration_count"]]

@@ -100,7 +100,7 @@ iteration.relaxation_factor (now 1), for example to 0.5, or shorten the time ste
 
 전기 값은 `balance`에 구간마다 하나씩 있습니다: `electric_on`(1 또는 0), 고정 전위 이름마다 `inward_current`(A,
 모델 안쪽이 양), `inward_electric_power`와 `joule_power`(W), `iteration_count`, 그리고 이름이 정확히 둘일 때
-`interval_index`(켜진 구간)와 그 구간의 `potential_difference`(V), `resistance`(Ω). `totals`에는
+`interval_index`(켜진 구간)와 그 구간의 `potential_difference`(V), `resistance`(Ω)(두 전위가 같으면 `resistance` 없음). `totals`에는
 `stored_heat_change`, `joule_energy`, `outward_heat`(J, 구간에 걸친 합. `stored_heat_change`는 절대 저장 열의 차가
 아니라 dt × `heat_storage_rate`의 합이며, 그 차의 반올림 오차는 작은 Joule 에너지보다 클 수 있음), `energy_imbalance`,
 `relative_energy_residual`, 그리고 전체 이력의 온도 극값이 있습니다.

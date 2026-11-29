@@ -468,3 +468,36 @@ def test_a_zero_conductivity_is_refused_at_validation():
     err = _refused(data)
     assert (err.code, err.path) == ("E-DOMAIN", "materials.core.electrical_conductivity")
     assert _words(err) == "Electrical conductivity of core is 0 S/m; an insulator needs a small positive value."
+
+
+# ----------------------------------------------------------------------------- equal fixed potentials
+
+NO_CURRENT = "Every fixed potential is 1 V: no current flows and nothing is heated."
+
+
+def test_equal_fixed_potentials_solve_with_no_current():
+    """A valid problem with a trivial answer: no current, no Joule heat, T from the heat conditions alone."""
+    import warnings
+    data = layered(0.8)
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": "1 V", "z1": "1 V"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = run(Document.from_dict(data), verbose=False)
+        b = result.summary()["balance"]
+    assert result.inward_current == {"z0": 0.0, "z1": 0.0}
+    assert b["joule_power"]["value"] == 0.0 and b["potential_difference"] == {"value": 0.0, "unit": "V"}
+    assert "resistance" not in b
+    assert np.all(np.asarray(result.temperature) == 300.0)
+    (found,) = [d for d in result.doc.diagnostics if d.code == "I-NO-CURRENT"]
+    assert (found.path, found.message) == ("physics.joule.prescribed_electric_potential", NO_CURRENT)
+
+
+def test_three_terminals_two_of_them_equal_run():
+    data = card2()
+    data["mesh"]["element_size"] = "0.2 m"
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"via.bottom": "1 V", "via.top": "1 V", "x0": "0 V"}
+    result = run(Document.from_dict(data), verbose=False)
+    currents = result.inward_current
+    assert abs(sum(currents.values())) <= 1e-12 * max(abs(v) for v in currents.values())
+    assert not [d for d in result.doc.diagnostics if d.code == "I-NO-CURRENT"]
+    assert "resistance" not in result.summary()["balance"]

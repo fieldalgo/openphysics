@@ -114,7 +114,8 @@ shapes, so one reader serves both kinds:
 The electric additions are in `balance`, one value per interval: `electric_on` (1 or 0),
 `inward_current` per fixed-potential name (A, positive into the model), `inward_electric_power`
 and `joule_power` (W), `iteration_count`, and with exactly two names `interval_index` (the on
-intervals) with `potential_difference` (V) and `resistance` (Ω) on those intervals.
+intervals) with `potential_difference` (V) and `resistance` (Ω) on those intervals (no
+`resistance` when the two potentials are equal).
 `totals` holds `stored_heat_change`, `joule_energy` and `outward_heat` (J, summed over the
 intervals: `stored_heat_change` is the sum of dt × `heat_storage_rate`, not the difference of the
 absolute stored heats, whose roundoff can exceed a small Joule energy), `energy_imbalance` and

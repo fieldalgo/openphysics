@@ -83,6 +83,10 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 `electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),
 `outward_heat_flux`, `2d` 구성 요소, `{"type": "single"}`이 아닌 study, `results.plots`.
 
+고정 전위가 모두 같으면 답이 뻔한 올바른 문제입니다: 전류도 Joule 열도 없이 풀고,
+`physics.<n>.prescribed_electric_potential`에서 `I-NO-CURRENT`를 알립니다(`Every fixed potential is 1 V: no current flows
+and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지나는 전압 훑기도 실행됩니다.
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.steady3d-result-v1`, `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
@@ -93,7 +97,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 |---|---|---|
 | `inward_current` | A | 고정 전위 이름마다, 모델 안쪽이 양 |
 | `current_imbalance` | A | `inward_current`의 합 |
-| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째) |
+| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째). ΔV = 0이면 `resistance`를 쓰지 않음 |
 | `inward_electric_power` | W | Σ V_k I_k, 단자가 공급하는 전력 |
 | `joule_power` | W | 사면체에 걸친 ∫ J·E dV |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
