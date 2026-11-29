@@ -21,6 +21,10 @@
 //      "Heat rate through Fixed temperature 1 (fixed_temperature_2)", the page "Key: fixed_temperature_2"); (3) a new
 //      two-face feature at position 2 gets fixed_temperature_3 (2 is taken); (4) Run 1 and Run 2 show the boundary under one
 //      key: 4/4.
+//  F4  lit faces and the pick only on a view of the current geometry: card 1, Add fixed temperature z1 310 K, Mesh, Run 1,
+//      delete the via, open Fixed temperature (z1): (1) the Mesh view of the earlier geometry marks nothing (data-highlight "",
+//      0 pick-colour pixels); (2) the Result view of Run 1 marks nothing; (3) after Mesh again, the current mesh marks z1
+//      (data-highlight = the node's faces, more than 0 pick-colour pixels from the top view): 3/3.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -241,6 +245,40 @@ try {
     const four = run1.some(l => l.endsWith(`(${key})`)) && run2.some(l => l.endsWith(`(${key})`));
     const rows = [one, two, three, four];
     record('F6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, key, row, keyLine, run1, run2, keys, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('F4')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const red = id => page.evaluate(async id => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = document.getElementById(id); if (!c) return null; const t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
+      const g = t.getContext('2d'); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, t.width, t.height).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 209) <= 12 && Math.abs(d[i + 1] - 36) <= 12 && Math.abs(d[i + 2] - 47) <= 12) n++;
+      return n; }, id);
+    const lit = id => page.evaluate(i => document.getElementById(i)?.dataset.highlight ?? null, id);
+    // read only once the check has answered: while it runs no face is lit (Y6b-4), which would pass (1) and (2) for
+    // the wrong reason and fail (3) by timing
+    const settled = async () => { await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 30000});
+      await page.waitForTimeout(300); };
+    await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+    await page.fill('[data-m3-add-fixed] input[name=name]', 'z1'); await page.fill('[data-m3-add-fixed] input[name=value]', '310');
+    await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page);
+    await page.click('#m3-mesh'); await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
+    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
+    await page.click('#tree [data-m3-node="feature:1"]'); await page.click('[data-m3-act="delete"]'); await checked(page);
+    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await page.waitForTimeout(300);
+    await page.click('[data-m3-pane="mesh"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    const mesh = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), banner: await page.evaluate(() => document.querySelector('.m3-last')?.textContent ?? '')};
+    await page.click('[data-m3-pane="result"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    const result = {lit: await lit('m3-result-canvas'), red: await red('m3-result-canvas'), banner: await page.evaluate(() => document.querySelector('.m3-last')?.textContent ?? '')};
+    await page.click('[data-m3-pane="geometry"]'); await page.click('#m3-mesh');
+    await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
+    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await page.click('[data-m3-pane="mesh"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    const z1 = (await serverCheck(page, await docNow(page))).display.faces.filter(f => f.tag === 'z1').map(f => f.id).join(',');
+    const current = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), z1};
+    const rows = [mesh.lit === '' && mesh.red === 0, result.lit === '' && result.red === 0, !!current.lit && current.lit === z1 && current.red > 0];
+    record('F4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, mesh, result, current, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
