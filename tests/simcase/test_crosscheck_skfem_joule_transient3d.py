@@ -365,7 +365,7 @@ def test_xt2_card1_insulated_pulse_against_skfem():
 FACE_AXIS = {"x0": (0, 0), "x1": (0, 1), "y0": (1, 0), "y1": (1, 1), "z0": (2, 0), "z1": (2, 1)}
 
 
-def _e1_classes(nodes, tets):
+def _e1_classes(nodes, tets, mesh=None):
     """(k, c, q) per tetrahedron of the E1 stack from its centroid z: lower 0-1, core 1-1.5, upper 1.5-2.5 mm."""
     z = _centroids(nodes, tets)[:, 2] * 1e3
     material = np.where(z < 1.0, "lower", np.where(z < 1.5, "core", "upper"))
@@ -373,7 +373,7 @@ def _e1_classes(nodes, tets):
             np.where(material == "core", 2e5, 0.0))
 
 
-def _card1_classes(nodes, tets):
+def _card1_classes(nodes, tets, mesh=None):
     materials = _card1_regions(nodes, tets)
     return (np.array([K_CARD1[m] for m in materials]), np.array([_capacity(m) for m in materials]),
             np.where(materials == "Si (top)", 1e12, 0.0))
@@ -392,7 +392,7 @@ def _xt_natural(case, doc, classes, window, fixed, fluxes, convection):
     with clock("openphysics"):
         ours = run(Document.from_dict(doc), verbose=False)
     nodes, tets, skmesh = _mesh(sk, ours.mesh)
-    kappa, capacity, q = classes(nodes, tets)
+    kappa, capacity, q = classes(nodes, tets, ours.mesh)
     times = np.asarray(doc["study"]["time"]["values"], dtype=float)
     with clock("reference"):
         basis = sk.Basis(skmesh, sk.ElementTetP1())
@@ -493,3 +493,46 @@ def test_xt4_e1_stack_anchored_by_convection_only_against_skfem():
     assert doc["mesh"]["element_size"] == "0.8 mm" and doc["study"]["time"]["values"] == [0, 0.5, 1, 2, 4]
     _xt_natural("thermal-transient3d-e1-flux-convection-only", doc, _e1_classes, (0.5, 2.0), [],
                 {"z0": 1e3}, {"z1": (50.0, 300.0)})
+
+
+# ----------------------------------------------------------------------------- XT5
+
+XT5_CAPACITY = {"copper": 3.45e6, "slab": 1.66e6}
+
+
+def _card2_transient_classes(nodes, tets, mesh):
+    """(k, c, q) per tetrahedron of card 2 from the mesh region's feature in the document."""
+    comp = J.card2()["geometry"]["components"]["c"]
+    feature = {f["name"]: f["material"] for f in comp["features"]}
+    names = [feature.get(name, comp["background"]["material"]) for name in mesh.region_names]
+    material = [names[r] for r in np.asarray(mesh.regions)]
+    kappa = {"copper": 100.0, "slab": 1.0}
+    return (np.array([kappa[m] for m in material]), np.array([XT5_CAPACITY[m] for m in material]),
+            np.array([1e3 if m == "copper" else 0.0 for m in material]))
+
+
+def xt5():
+    doc = J.card2()
+    doc["name"] = "Copper via through a slab (3D transient)"
+    for m, c in XT5_CAPACITY.items():
+        doc["materials"][m] = {"thermal_conductivity": doc["materials"][m]["thermal_conductivity"],
+                               "volumetric_heat_capacity": f"{c} J/(m^3 K)"}
+    doc["physics"] = {"heat": {"type": "thermal.transient3d", "initial_temperature": "300 K",
+                               "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"via": "1e3 W/m^3"},
+                               "heat_source_window": ["0 s", "0.5 s"],
+                               "convection": {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)",
+                                                     "ambient_temperature": "300 K"}}}}
+    doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 0.25, 0.5, 1, 2]}}
+    return doc
+
+
+def test_xt5_card2_builder_route_with_off_intervals_against_skfem():
+    # Pre-registered 2026-11-29 after XT1-XT4, before measuring; the denominator of every gate is
+    # nonzero here (max generated from the on intervals, S from the capacity terms), and the
+    # off intervals' zero generation is compared against that global scale, not divided by itself.
+    # Signs as XT3: generation and reaction into the body, convective rate outward.
+    doc = xt5()
+    assert doc["mesh"]["element_size"] == "0.1 m"
+    assert {f["name"]: f["material"] for f in doc["geometry"]["components"]["c"]["features"]} == {"via": "copper"}
+    _xt_natural("thermal-transient3d-card2-builder-window", doc, _card2_transient_classes, (0.0, 0.5), ["z0"],
+                {}, {"z1": (20.0, 300.0)})
