@@ -900,6 +900,21 @@ export function runProgress(s){
  * The boundary name "Use for → Fixed temperature" writes for a picked face: of the names that select
  * it alone, the one of the latest feature (later features win where they meet), else the first.
  */
+/** Y6b-2: a domain-side tag (x0 … z1). */
+const SIDE_TAG=/^[xyz][01]$/;
+/**
+ * Y6b-2: the boundary name to fill for a picked face, in the model's own style: when the model already
+ * names a boundary by a domain-side tag (a fixed temperature key, or a selection whose boundary is one)
+ * and the face carries a tag no other face carries, that tag ("z1"); otherwise boundaryNameFor's name.
+ */
+export function styledBoundaryName(face,doc,view,featureIds){
+ const comp=Object.values(doc?.geometry?.components||{})[0]||{};
+ const used=[...Object.keys(doc?.physics?.heat?.prescribed_temperature||{}),
+  ...Object.values(comp.selections||{}).map(s=>typeof s?.boundary==='string'?s.boundary:null)].some(n=>n&&SIDE_TAG.test(n));
+ const tag=face?.tag;
+ if(used&&tag&&SIDE_TAG.test(tag)&&(view?.faces||[]).filter(f=>f.tag===tag).length===1)return tag;
+ return boundaryNameFor(face,featureIds);
+}
 export function boundaryNameFor(face,featureIds){
  const alone=face?.alone||[];if(!alone.length)return null;
  const rank=n=>featureIds.indexOf(n.split('.')[0]);
