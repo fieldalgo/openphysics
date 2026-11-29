@@ -254,3 +254,21 @@ def test_q7_a_wrong_solution_fails_the_free_residual_check(monkeypatch):
     with pytest.raises(ValueError, match="heat solve failed the normalized free residual tolerance"):
         p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
                              prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+
+
+
+def test_a_private_edge_value_replaces_the_endpoint_mean():
+    """``prescribed_edge_temperature`` (private; the order test uses it for data that is not linear
+    along an edge): the given edge of a fully prescribed exterior face takes its own value."""
+    mesh = slab()
+    face = [int(i) for i in mesh.tagged_faces["z0"][0]]
+    values = dict(zip(face, (300.0, 310.0, 330.0)))
+    solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
+                                    prescribed_edge_temperature={(face[1], face[0]): 307.5})
+    lifted = p2.lift_faces(solution.space, [face])[0]
+    assert solution.full_temperature[lifted[3]] == 307.5                         # the edge (v0 v1), either order
+    assert solution.full_temperature[lifted[4]] == 320.0                         # the others keep the mean
+    with pytest.raises(ValueError, match="not an edge of a fully prescribed exterior face"):
+        other = [int(i) for i in mesh.tagged_faces["z1"][0]]
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
+                             prescribed_edge_temperature={(other[0], other[1]): 1.0})
