@@ -15,6 +15,12 @@
 //  F5  an open Fixed temperature follows its feature: (a) card 2, Fixed temperature 2 set to 300 K (grouped with 1 on the
 //      builder route); (b) card 1, Add picked face 6 on Fixed temperature 1, then Edit › Undo: Settings shows the feature (not
 //      blank), the tree's selected row is that feature, and after Undo Messages has no line of the undone edit: 2/2.
+//  F6  a generated name is never renumbered: card 1, Add fixed temperature z1 300 K, Add picked face 13 on it (its name its
+//      position, fixed_temperature_2), Run 1, Delete Fixed temperature 1 (z0), Run 2: (1) the key fixed_temperature_2 and its
+//      entry are unchanged by the delete; (2) the tree and Run 2 name the same feature ("Fixed temperature 1 · 2 faces · 300 K",
+//      "Heat rate through Fixed temperature 1 (fixed_temperature_2)", the page "Key: fixed_temperature_2"); (3) a new
+//      two-face feature at position 2 gets fixed_temperature_3 (2 is taken); (4) Run 1 and Run 2 show the boundary under one
+//      key: 4/4.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -202,6 +208,39 @@ try {
       b.selected === 'heat:fixed:z0' && /^Fixed temperature/.test(b.settings) && !b.messages.includes('Face 6 added to Fixed temperature 1.')];
     record('F5', rows.every(Boolean) && !seen.pageErrors.length && !s2.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2,
       a: {...a, messages: a.messages.slice(0, 160)}, b: {...b, messages: b.messages.slice(0, 160)}, pageErrors: [...seen.pageErrors, ...s2.pageErrors]});
+    await ctx.close();
+  }
+  if (want('F6')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const addFixed = async (name, value) => { await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+      await page.fill('[data-m3-add-fixed] input[name=name]', name); await page.fill('[data-m3-add-fixed] input[name=value]', value);
+      await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page); };
+    const addFace = async (node, id) => { await page.click(`#tree [data-m3-node="${node}"]`); await page.waitForSelector('#m3-sel-add');
+      await page.click(`#m3-faces li[data-face="${id}"]`); await page.click('#m3-sel-add');
+      await page.waitForFunction(id => (document.getElementById('mp-messages')?.textContent || '').includes(`Face ${id} added to`), id, {timeout: 30000}); await checked(page); };
+    const labels = () => page.evaluate(() => [...document.querySelectorAll('#m3-values tr th')].map(t => t.textContent));
+    await addFixed('z1', '300'); await addFace('heat:fixed:z1', 13);
+    let d = await docNow(page); const key = Object.keys(d.physics.heat.prescribed_temperature).find(k => k.startsWith('fixed_temperature_'));
+    const entry = JSON.stringify(d.geometry.components.stack3d.selections[key]);
+    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.click('[data-m3-unfixed="z0"]'); await checked(page);
+    d = await docNow(page);
+    const one = key === 'fixed_temperature_2' && JSON.stringify(d.geometry.components.stack3d.selections[key]) === entry && Object.keys(d.physics.heat.prescribed_temperature).join() === key;
+    await page.click('#m3-run'); await completed(page, 2); await page.waitForTimeout(300);
+    const run2 = await labels();
+    const row = await page.evaluate(k => document.querySelector(`#tree [data-m3-node="heat:fixed:${k}"]`)?.textContent ?? '', key);
+    await page.click(`#tree [data-m3-node="heat:fixed:${key}"]`); await page.waitForTimeout(200);
+    const keyLine = await page.evaluate(() => document.getElementById('m3-fixed-key')?.textContent ?? '');
+    const two = /Fixed temperature 1.*2 faces · 300 K/.test(row) && run2.includes(`Heat rate through Fixed temperature 1 (${key})`) && keyLine === `Key: ${key}`;
+    await addFixed('z0', '300'); await addFace('heat:fixed:z0', 20);
+    d = await docNow(page); const keys = Object.keys(d.physics.heat.prescribed_temperature);
+    const three = keys.includes('fixed_temperature_3') && !keys.some(k => /_\d+_\d+$/.test(k));
+    await page.click('#tree [data-m3-node="run:1"]'); await page.waitForTimeout(300); const run1 = await labels();
+    const four = run1.some(l => l.endsWith(`(${key})`)) && run2.some(l => l.endsWith(`(${key})`));
+    const rows = [one, two, three, four];
+    record('F6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, key, row, keyLine, run1, run2, keys, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
