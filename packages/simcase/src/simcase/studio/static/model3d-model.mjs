@@ -49,6 +49,11 @@ export function frameOf(cam,width,height){
  return {x,y,z,halfWidth:hw,halfHeight:hh,position:add(cam.target,z,EYE*cam.r),near:0,far:2*EYE*cam.r,width,height};
 }
 
+/** P3: whether a wheel turn over a 3D view zooms it: only once the view is engaged (its canvas has focus, as a click,
+ * a drag or Tab gives it) or with Ctrl or Cmd held (a trackpad pinch arrives with ctrlKey); otherwise the page or
+ * panel scrolls. */
+export const wheelZooms=({focused=false,ctrlKey=false,metaKey=false}={})=>!!(focused||ctrlKey||metaKey);
+
 /** P2: the axis triad: each world axis's direction on the screen, (e·x, −e·y) of the camera frame (right and down
  * positive, as SVG draws), so +x points where the model's +x does; an axis along the view is a dot. */
 export function triadAxes(frame){
