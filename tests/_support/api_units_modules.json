@@ -18,6 +18,7 @@
       "galerkin.elasticity3d",
       "galerkin.structural_harmonic3d",
       "galerkin.structural_modes3d",
+      "galerkin.structural_transient3d",
       "galerkin.thermoelasticity",
       "galerkin.thermoelasticity3d",
       "galerkin.transient_thermoelasticity3d",

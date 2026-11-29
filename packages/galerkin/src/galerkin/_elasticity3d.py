@@ -19,7 +19,7 @@ from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
 
 
-def constrained_dofs(mesh, prescribed, bonds=None):
+def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
     if not isinstance(prescribed, Mapping):
         raise ValueError("prescribed_displacement must map (node, component) to metres")
     fixed = {}
@@ -31,11 +31,12 @@ def constrained_dofs(mesh, prescribed, bonds=None):
         if not 0 <= node < mesh.num_nodes or not 0 <= axis < 3:
             raise ValueError("prescribed_displacement node or component is out of range")
         fixed[3 * node + axis] = finite_scalar(value, "prescribed_displacement")
-    _check_constraints(mesh, fixed, bonds)
+    if not allow_rigid_modes:
+        _check_constraints(mesh, fixed, bonds)
     return fixed
 
 
-def _components(mesh, bonds):
+def solid_components(mesh, bonds=None):
     tets = mesh.tets
     graph = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
                                (np.repeat(tets[:, 0], 4), tets.ravel())),
@@ -46,7 +47,7 @@ def _components(mesh, bonds):
 
 
 def _check_constraints(mesh, fixed, bonds):
-    count, labels = _components(mesh, bonds)
+    count, labels = solid_components(mesh, bonds)
     dofs = np.array(list(fixed), dtype=int)
     nodes, axes = np.divmod(dofs, 3)
     basis = np.eye(3)
@@ -68,8 +69,8 @@ def _check_constraints(mesh, fixed, bonds):
 
 def _reference_translations(mesh, fixed, bonds, springs):
     """Remove known translations before recovering small bulk strains and interface jumps."""
-    _, bodies = _components(mesh, bonds)
-    _, assembly = _components(mesh, springs if bonds is None else springs + bonds)
+    _, bodies = solid_components(mesh, bonds)
+    _, assembly = solid_components(mesh, springs if bonds is None else springs + bonds)
     supports = np.fromiter(fixed, dtype=int)
     nodes, axes = np.divmod(supports, 3)
     values = np.fromiter(fixed.values(), dtype=float)
@@ -88,9 +89,9 @@ def _reference_translations(mesh, fixed, bonds, springs):
     return translation, bodies
 
 
-def supported_dofs(mesh, prescribed):
+def supported_dofs(mesh, prescribed, *, allow_rigid_modes=False):
     """Indices of prescribed (homogeneous) and free Cartesian displacement components."""
-    fixed = constrained_dofs(mesh, prescribed)
+    fixed = constrained_dofs(mesh, prescribed, allow_rigid_modes=allow_rigid_modes)
     if any(value != 0 for value in fixed.values()):
         raise ValueError("structural dynamics require zero prescribed displacement")
     fixed = np.fromiter(fixed, dtype=int)
@@ -114,6 +115,15 @@ def _vector(value, label, complex_amplitude):
     return vector
 
 
+def traction_geometry(mesh, tag):
+    if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
+        raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
+    faces = mesh.tagged_faces[tag]
+    points = mesh.nodes[faces]
+    area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) / 2
+    return faces, area
+
+
 def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
     force = np.zeros((mesh.num_nodes, 3), dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
@@ -124,12 +134,7 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
     if not isinstance(traction, Mapping):
         raise ValueError("traction must map exterior face tags to Cartesian vectors")
     for tag, value in traction.items():
-        if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
-            raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
-        faces = mesh.tagged_faces[tag]
-        points = mesh.nodes[faces]
-        area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
-                                       points[:, 2] - points[:, 0]), axis=1) / 2
+        faces, area = traction_geometry(mesh, tag)
         np.add.at(force, faces, area[:, None, None] * _vector(value, "traction", complex_amplitude) / 3)
     return force
 

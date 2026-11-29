@@ -1164,6 +1164,8 @@ DESIGN_MENUS = {
     **_menus("force reaction_force bond_force normal_force tangential_force", ("mN", "N", "kN")),
     "outward_normal": BARE, "moment": ("N mm", "N m"),
     **_menus("force_per_depth reaction_force_per_depth", ("N/m", "N/mm", "kN/m")),
+    "velocity": ("mm/s", "m/s"), "acceleration": ("mm/s^2", "m/s^2"),
+    **_menus("kinetic_energy dissipated_energy external_work", ("mJ", "J", "kJ")),
     "strain_energy": ("mJ", "J", "kJ"), "strain_energy_per_depth": ("J/m", "mJ/mm"),
     "vacuum_wavelength": ("nm", "um", "m"), "air_wavelength": ("nm", "um"),
     **_menus("photon_energy plasma_energy damping_energy resonance_energy", ENERGY_EV),
@@ -1524,7 +1526,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # search added pml_search_mode_count; structural modes then added mass_normalized_displacement.
     # Frequency response adds two Rayleigh coefficients; thermal contact adds conductance and nodal heat rate.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 274 and len(names) == 401
+    assert len(units._ENTRIES) == 279 and len(names) == 412
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

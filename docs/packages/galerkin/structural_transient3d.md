@@ -1,0 +1,121 @@
+# Transient structural response in 3D
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/structural_transient3d.md)
+
+Use `galerkin.structural_transient3d.solve_structural_transient_3d` to calculate
+how a solid moves under a time-dependent mechanical load or after release from
+an initial displacement. The model uses small-strain isotropic linear
+elasticity, consistent tetrahedral mass and optional Rayleigh damping. A pulse
+can excite several modes at once.
+
+```python
+import numpy as np
+from galerkin import box_mesh
+from galerkin.structural_transient3d import solve_structural_transient_3d
+
+mesh = box_mesh(0.12, 0.018, 0.012, 12, 2, 2)
+clamp = {(int(n), a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
+time = np.linspace(0.0, 0.006, 601)
+end_area = 0.018 * 0.012
+
+def end_load(t):
+    duration = 0.0005
+    force = 0.5 * (1.0 - np.cos(2 * np.pi * t / duration)) if t <= duration else 0.0
+    return (0.0, 0.0, -force / end_area)  # Pa, maximum total force 1 N
+
+response = solve_structural_transient_3d(
+    mesh, youngs_modulus=70e9, poisson_ratio=0., mass_density=2700.,
+    prescribed_displacement=clamp, time=time, traction={"x1": end_load},
+    mass_proportional_damping_coefficient=16.,
+    stiffness_proportional_damping_coefficient=8e-6,
+    sample_indices=[0, 50, 100, 300, 600],
+)
+```
+
+Enter coordinates in m, Young's modulus in Pa, density in kg/m³ and endpoint
+times in s. Young's modulus, Poisson's ratio and density may vary by tagged
+material region. Each prescribed displacement component is stationary and
+zero. An empty support mapping allows free rigid motion. Give real
+`initial_displacement` and `initial_velocity` as nodal arrays of shape
+`(node_count, 3)`; omitted fields start at zero. Their held components must
+be zero. Initial acceleration follows from mass equilibrium with the load at
+the first supplied time.
+
+`body_force_density` (N/m³) is uniform over the volume and `traction` (Pa)
+maps exterior face tags to loads. For either, give a Cartesian vector, a
+sequence of vectors with one row per time, or a function returning a vector
+at each supplied time. Include changes in load on the time grid. The stored
+indices select outputs from the complete integration. The grid can be
+nonuniform. State and load histories use the supplied time origin.
+
+| Result at each stored time | Unit |
+| --- | --- |
+| Nodal displacement, velocity and acceleration | m, m/s, m/s² |
+| Element stress tensor | Pa |
+| Applied nodal force and external support reaction | N |
+| Kinetic energy, elastic strain energy, cumulative dissipated energy and signed external work | J |
+
+The support reaction includes inertia, damping, elastic force and applied
+loading. With **M**, **K** and **C** denoting mass, stiffness and damping, the
+system is **M a + C v + K u = f + reaction**. Rayleigh damping uses
+**C = αM + βK**, with α in 1/s and β in s. Setting both coefficients to zero
+gives undamped motion.
+
+Time integration uses the average-acceleration Newmark method (γ = 1/2,
+β<sub>N</sub> = 1/4). For a linear model the undamped method introduces
+no numerical damping. Select the time step by checking the period, amplitude
+and other outputs under refinement. The [Newmark method description](https://opensees.github.io/OpenSeesDocumentation/user/manual/analysis/integrator/Newmark.html)
+provides the update equations.
+
+At any stored time, kinetic plus strain energy plus cumulative dissipation
+equals initial kinetic plus strain energy plus signed external work, up to
+solver roundoff. Work uses mean endpoint load times step displacement.
+Dissipation uses midpoint velocity and the Rayleigh damping matrix over
+each step. This balance includes steps between the selected outputs.
+
+## Pulse and release of a cantilever
+
+The [runnable example](../../../examples/galerkin/structural_transient_3d.py)
+clamps one end of a 120 × 18 × 12 mm beam. The free end receives a smooth
+downward force with a maximum of 1 N over 0.5 ms. Its impulse is 0.25 mN·s.
+The assumed material has Young's modulus 70 GPa, density 2,700 kg/m³ and
+Poisson's ratio zero. The Rayleigh coefficients are 16 s⁻¹ and 8 µs.
+
+```sh
+python examples/galerkin/structural_transient_3d.py --refined
+python examples/galerkin/structural_transient_3d.py --undamped
+```
+
+With Galerkin installed from a wheel, download the linked single Python file
+from the matching version and run `python structural_transient_3d.py --refined`
+in its directory. It imports the packaged solver and requires no other example files.
+
+| Measured quantity | 24,576 linear tetrahedra | Independent quadratic-element reference |
+| --- | ---: | ---: |
+| First bending frequency | 703.35 Hz | 680.99 Hz |
+| Period from tip motion after release | 1.4222 ms | 1.4687 ms |
+| Peak downward tip motion | 2.870 µm, stored samples | 2.989 µm, continuous peak |
+| First-mode damping estimate from tip decay | 1.948% | 1.899% |
+| Mechanical energy remaining at 8 ms | 0.402 µJ | 0.436 µJ |
+| Energy dissipated by 8 ms | 1.092 µJ | 1.077 µJ |
+
+The linear-element calculation takes 64 time steps over the pulse. Interpolating
+its stored peak gives 2.873 µm, 3.85% below the reference. The quadratic model
+uses 29,835 mechanical degrees of freedom and a 48-mode solution driven by the
+continuous pulse. Refining its mesh changed the first frequency by 0.0013%.
+On the same linear mesh, a separate modal time solution differed by 0.034%
+in peak motion and 0.010% in period. By 8 ms the two meshes predict +0.479 and +1.615 µm downward tip motion
+because their periods differ. The tip peaks can also include beating between modes. In an undamped
+run the post-release total energy also checks energy conservation.
+
+A separate comparison uses independently assembled scikit-fem operators and
+adaptive DOP853 integration on a common mesh. Analytical tests check free
+oscillation, forced phase and amplitude, reactions and pulse work. On a
+two-period free-oscillation test with alternating step sizes, 48, 96 and
+192 intervals gave phase errors of 0.1043, 0.0264 and 0.00663 rad.
+
+For a free or partially supported solid, a rigid translation or rotation has
+zero elastic strain. The solver represents these motions separately so that
+stiffness-proportional damping acts only on deformation. The tests include a
+free rotating body, a point support and a small elastic velocity perturbation
+on a rigid spin.
