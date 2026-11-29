@@ -145,14 +145,26 @@ def _entry_slots(kind):
     return out
 
 
+def _tree_type(tree):
+    """The physics type of the document's one entry, read from the raw tree, or None."""
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    types = [e.get("type") for e in physics.values() if isinstance(e, dict)] if isinstance(physics, dict) else []
+    return types[0] if len(types) == 1 else None
+
+
 def _refuse_03(tree):
     """A Joule 3D document has a version 1 block with one ``3d`` component."""
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
-        return ("geometry", f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 3d")
+        return ("geometry", f"{_tree_type(tree) if _tree_type(tree) in TYPES else PHYSICS} takes a version 1 geometry "
+                "block with exactly one component, of dimension 3d")
     (cname, comp), = comps.items()
     if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        if _tree_type(tree) == TRANSIENT:
+            return (f"geometry.components.{cname}.dimension",
+                    f"{TRANSIENT} takes a 3d component; for 2d regions, joule.temperature2d solves steady Joule "
+                    "heating with a conductivity model")
         return (f"geometry.components.{cname}.dimension",
                 f"{PHYSICS} takes a 3d component; 2d regions take joule.steady2d")
     return None
@@ -210,6 +222,10 @@ def validate_joule3d(doc) -> None:
         if "electrical_conductivity" not in materials[mname]:
             _refuse(f"Electrical conductivity is missing for {mname}; an insulator needs a small positive value.",
                     f"{where}.electrical_conductivity", "E-PROPERTY-MISSING")
+        sigma = materials[mname]["electrical_conductivity"]
+        if not isinstance(sigma, dict) and not sigma > 0:
+            _refuse(f"Electrical conductivity of {mname} is {sigma:g} S/m; an insulator needs a small positive value.",
+                    f"{where}.electrical_conductivity", "E-DOMAIN")
         for prop in ("thermal_conductivity",) + (("volumetric_heat_capacity",) if kind == TRANSIENT else ()):
             if prop not in materials[mname]:
                 _refuse(f"{where}.{prop}: required by {kind}", f"{where}.{prop}", "E-PROPERTY-MISSING")
@@ -219,6 +235,13 @@ def validate_joule3d(doc) -> None:
     for group in LABELS:
         for key in p.get(group) or {}:
             _check_key(plan, comp, group, key, f"{path}.{group}.{key}")
+    fixed = set(p.get("prescribed_temperature") or {})
+    for group, label in (("inward_heat_flux", "heat flux"), ("convection", "convection")):
+        for key in p.get(group) or {}:
+            if key in fixed:          # as thermal.transient3d refuses it, before any mesh
+                where = f"{path}.{group}.{key}"
+                _refuse(f"{where}: {key} has a fixed temperature; a {label} cannot act on a fully "
+                        "prescribed-temperature face", where)
     convection = p.get("convection") or {}
     if kind == TRANSIENT:
         _validate_transient(doc, p, path, plan, materials)
@@ -465,15 +488,21 @@ def transient_inputs(doc, mesh, built):
     name, p = next(iter(doc.si["physics"].items()))
     materials = doc.si["materials"]
     _emesh, electric, _hmesh, heat, by_key, terminals, natural = solver_inputs(doc, mesh, built)
-    owner = {}
+    owner, face_sets = {}, {}
+    group_of = {key: group for group in ("inward_heat_flux", "convection") for key in (p.get(group) or {})}
     for key, faces in (*terminals.items(), *natural.items()):
-        for f in _keys(faces):
+        face_sets[key] = _keys(faces)
+        for f in face_sets[key]:
             other = owner.setdefault(f, key)
             if other != key:
-                where = f"physics.{name}"
-                _refuse(f"{other} and {key} share faces; {TRANSIENT} solves both fields on one mesh, so a fixed "
-                        "potential and a heat flux or convection key must name the same faces or none in common.",
-                        where)
+                where = f"physics.{name}.{group_of[key]}.{key}" if key in group_of else f"physics.{name}"
+                if face_sets.get(other) == face_sets[key] or _keys(faces) == face_sets.get(other):
+                    _refuse(f"{other} and {key} name the same faces; {TRANSIENT} solves both fields on one mesh, "
+                            "where each face carries one name: give the fixed potential and the heat condition "
+                            "under one name.", where)
+                _refuse(f"{other} and {key} share some faces; {TRANSIENT} solves both fields on one mesh, where each "
+                        "face carries one name: put a fixed potential and a heat flux or convection on faces that "
+                        "do not overlap, or on the same faces under one name.", where)
     solve_mesh = _tagged(mesh, {**terminals, **natural})
     table = t3._region_materials(doc, mesh)
     times = np.array(doc.si["study"]["time"], dtype=float)
@@ -523,10 +552,10 @@ def balance_refusal(doc, mesh, exc, sigma, joule_power=None, temperature=None):
     text = str(exc)
     name = next(iter(doc.si["physics"]))
     if HEAT_BALANCE in text:
-        return DocumentError(
-            "The heat solve did not pass its heat balance check; report this document. "
-            f"Joule heat {joule_power:.3g} W against temperatures near {temperature:.4g} K.",
-            path=f"physics.{name}", code="E-CONTRACT")
+        detail = ("" if joule_power is None or temperature is None else
+                  f" Joule heat {joule_power:.3g} W against temperatures near {temperature:.4g} K.")
+        return DocumentError("The heat solve did not pass its heat balance check; report this document." + detail,
+                             path=f"physics.{name}", code="E-CONTRACT")
     if ELECTRIC_BALANCE not in text:
         return None
     table = t3._region_materials(doc, mesh)
@@ -569,6 +598,27 @@ def loop_refusal(doc, exc, relaxation):
         f"within iteration_limit {limit} (last temperature change {dt} K, conductivity change {ds}); lower "
         f"iteration.relaxation_factor (now {relaxation:g}), for example to {relaxation / 2:g}, or shorten the time step.",
         path=f"physics.{name}.iteration.relaxation_factor", code="E-LOOP-DIVERGED")
+
+
+#: galerkin's words for a model evaluated outside its range (conductivity_at_temperature), in an interval
+LEFT_RANGE = re.compile(r"interval (\d+) \(midpoint ([^ ]+) s\): material '([^']+)': temperature \[([^,]+), ([^\]]+)\] "
+                        r"K outside \[([^,]+), ([^\]]+)\] K")
+
+
+def range_refusal(doc, mesh, exc):
+    """``E-OUTSIDE-VALID`` at the model's valid range when a temperature leaves it during the run, or None."""
+    found = LEFT_RANGE.search(str(exc))
+    if found is None:
+        return None
+    interval, midpoint, region, low, high, lo, hi = found.groups()
+    low, high, lo, hi = (float(v) for v in (low, high, lo, hi))
+    material = t3._region_materials(doc, mesh).get(region, region)
+    reached = high if high > hi else low
+    return DocumentError(
+        f"On interval {interval} (midpoint {midpoint} s) the temperature of material {material} reached {reached:.4g} K, "
+        f"outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen valid.temperature where the model "
+        "holds, end the study earlier or lower the potentials.",
+        path=f"materials.{material}.electrical_conductivity.valid.temperature", code="E-OUTSIDE-VALID")
 
 
 def _reference_temperature(p):
@@ -913,7 +963,8 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
         t_start = float(kwargs["initial_temperature"][0])
         sigma = {r: (float(np.asarray(c.evaluate(np.array([t_start])))[0]) if hasattr(c, "evaluate") else float(c))
                  for r, c in kwargs["electrical_conductivity"].items()}
-        named = balance_refusal(doc, mesh, exc, sigma) or loop_refusal(doc, exc, kwargs["relaxation_factor"])
+        named = (balance_refusal(doc, mesh, exc, sigma) or loop_refusal(doc, exc, kwargs["relaxation_factor"])
+                 or range_refusal(doc, mesh, exc))
         if named is not None:
             raise named from exc
         raise ValueError(f"physics.{name} ({TRANSIENT}): {exc}") from exc

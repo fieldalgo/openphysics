@@ -76,6 +76,8 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
 | 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | Joule 문서는 전류로만 가열됨 |
+| 0인 상수 전도도 | `E-DOMAIN`, `materials.<m>.electrical_conductivity` | `Electrical conductivity of core is 0 S/m; an insulator needs a small positive value.` |
+| 고정 온도도 있는 열유속·대류 이름 | `E-CONTRACT`, `physics.<n>.convection.<name>` | `physics.joule.convection.z0: z0 has a fixed temperature; a convection cannot act on a fully prescribed-temperature face` |
 
 또 거부합니다: 한 면에 `inward_heat_flux`나 `convection` 이름 둘, 온도 의존 전도도 모델, physics 항목의
 `electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),

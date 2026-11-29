@@ -69,6 +69,11 @@ study 시간이 아닌 창 끝, `initial_temperature`와 다른 고정 온도(�
 겹치는 면에 서로 다른 고정 전위 이름과 열유속·대류 이름(두 필드를 한 메시에서 풀며, 면마다 이름이 하나임). 모델의
 검사는 `joule.temperature2d`와 같습니다(범위 밖 기준 온도는 `E-OUTSIDE-VALID`).
 
+검증에서 다음도 거부합니다: `valid.temperature`가 온도 둘이 아닌 모델(`E-VALUE-FORM`). 실행에서 이름을 밝혀
+거부합니다: 실행 중 `valid.temperature`를 벗어나는 모델 온도(`materials.<m>.electrical_conductivity.valid.temperature`에서
+`E-OUTSIDE-VALID`, 구간과 이른 온도를 밝힘), 그리고 같은 면을 가리키는 이름 둘(`E-CONTRACT`: `pad.z0 and z0 name the
+same faces; …: give the fixed potential and the heat condition under one name.`)이나 겹치는 면을 가리키는 이름 둘.
+
 풀기 전에 다음도 거부합니다: study 시간 200개 초과(`study.time`에서 `E-CONTRACT`), 그리고 이력이 구간 × 노드로
 2e6개를 넘는 실행(메시 뒤 `study.time`에서 `E-MESH-ESTIMATE`). 이 한계는 이력을 `thermal.transient3d`가 허용하는
 메모리인 약 1.1e9 B 근처로 둡니다. `run`, `summary`, `save`에 걸쳐 (구간, 노드)마다 467 B를 측정했습니다(노드 697개

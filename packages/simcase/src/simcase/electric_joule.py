@@ -236,7 +236,11 @@ def _model_checks(spec, path):
     where = f'{path}.electrical_conductivity'
     sigma, reference = spec['reference_conductivity'], spec['reference_temperature']
     alpha = spec['resistivity_temperature_coefficient']
-    lo, hi = spec['valid']['temperature']
+    bounds = spec['valid']['temperature']
+    if len(bounds) != 2 or not all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in bounds):
+        _refuse(f'{where}.valid.temperature: give two temperatures [low, high]; an open bound is not taken',
+                f'{where}.valid.temperature', 'E-VALUE-FORM')
+    lo, hi = bounds
     if not sigma > 0:
         _refuse('reference_conductivity: expected a positive conductivity', f'{where}.reference_conductivity',
                 'E-DOMAIN')

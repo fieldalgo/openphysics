@@ -76,6 +76,13 @@ fixed-potential name and a different heat flux or convection name on overlapping
 fields are solved on one mesh, where each face carries one name). A model's checks are those of `joule.temperature2d` (`E-OUTSIDE-VALID` for
 a reference temperature outside its range).
 
+Also refused at validation: a model whose `valid.temperature` is not two temperatures
+(`E-VALUE-FORM`). Refused at the run, by name: a model temperature that leaves `valid.temperature`
+during the run (`E-OUTSIDE-VALID` at `materials.<m>.electrical_conductivity.valid.temperature`,
+naming the interval and the temperature reached), and two names on the same faces (`E-CONTRACT`:
+`pad.z0 and z0 name the same faces; …: give the fixed potential and the heat condition under one
+name.`) or on overlapping ones.
+
 Also refused before any solve: more than 200 study times (`E-CONTRACT` at `study.time`), and a
 run whose history would hold more than 2e6 interval values, intervals × nodes (`E-MESH-ESTIMATE`
 at `study.time`, after meshing). The bound keeps the history near 1.1e9 B, the memory

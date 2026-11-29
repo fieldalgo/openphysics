@@ -79,6 +79,8 @@ Refused, in words, with a code and a path:
 | a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
 | a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | a Joule document is heated by its current only |
+| a constant conductivity of zero | `E-DOMAIN`, `materials.<m>.electrical_conductivity` | `Electrical conductivity of core is 0 S/m; an insulator needs a small positive value.` |
+| a heat flux or convection name that also has a fixed temperature | `E-CONTRACT`, `physics.<n>.convection.<name>` | `physics.joule.convection.z0: z0 has a fixed temperature; a convection cannot act on a fully prescribed-temperature face` |
 
 Also refused: two `inward_heat_flux` or `convection` names on one face, a temperature-dependent
 conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,

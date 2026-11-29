@@ -337,3 +337,73 @@ def test_the_energy_residual_is_summed_from_the_interval_increments(case):
     print(f"{case}: relative energy residual {t['relative_energy_residual']:.2e}; Joule energy "
           f"{t['joule_energy']:.3g} J; stored heat {float(result.solution.heat.stored_heat[-1]):.3g} J")
     assert t["relative_energy_residual"] <= 1e-9
+
+
+# ----------------------------------------------------------------------------- inputs refused by name (review item 7, 9)
+
+def padded_bar():
+    """The constant bar with a box feature "pad" over its lowest 0.05 m: pad.z0 is the whole z0 face."""
+    data = bar(2, sigma="10 S/m")
+    comp = data["geometry"]["components"]["bar"]
+    comp["background"] = {"material": "rod"}
+    comp["features"] = [{"name": "pad", "type": "box", "xmin": 0, "xmax": W, "ymin": 0, "ymax": W, "zmin": 0,
+                         "zmax": 0.05, "material": "rod"}]
+    return data
+
+
+def test_a_natural_condition_on_a_fixed_temperature_face_is_refused_at_validation():
+    data = bar(4)
+    p = data["physics"]["joule"]
+    p["prescribed_temperature"] = {"z1": "300 K"}
+    p["convection"] = {"z1": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.convection.z1")
+    assert _named(err) == ("physics.joule.convection.z1: z1 has a fixed temperature; a convection cannot act on a "
+                           "fully prescribed-temperature face")
+
+
+def test_a_zero_conductivity_is_refused_at_validation():
+    err = _refused(bar(4, sigma="0 S/m"))
+    assert (err.code, err.path) == ("E-DOMAIN", "materials.rod.electrical_conductivity")
+    assert _named(err) == "Electrical conductivity of rod is 0 S/m; an insulator needs a small positive value."
+
+
+def test_a_model_with_an_open_valid_bound_is_refused_at_validation():
+    err = _refused(bar(4, sigma=dict(MODEL, valid={"temperature": [None, "320 K"]})))
+    assert (err.code, err.path) == ("E-VALUE-FORM", "materials.rod.electrical_conductivity.valid.temperature")
+    assert _named(err) == "give two temperatures [low, high]; an open bound is not taken"
+
+
+def test_a_temperature_leaving_the_valid_range_during_the_run_is_refused_by_name():
+    """The sigma(T) bar heated for 100 s: the rod passes 320 K, the model's upper bound, on interval 6."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(bar(8, end=100.0)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-OUTSIDE-VALID",
+                                                "materials.rod.electrical_conductivity.valid.temperature")
+    message = _named(err.value)
+    assert message.startswith("On interval 6 (midpoint 81.25 s) the temperature of material rod reached 321.5 K, "
+                              "outside the conductivity model's valid range [298, 320] K")
+    assert message.endswith("widen valid.temperature where the model holds, end the study earlier or lower the "
+                            "potentials.")
+
+
+def test_two_names_for_the_same_faces_are_told_to_use_one_name():
+    data = padded_bar()
+    p = data["physics"]["joule"]
+    p["prescribed_electric_potential"] = {"pad.z0": "2 V", "z1": "0 V"}
+    p["convection"] = {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.joule.convection.z0")
+    assert _named(err.value) == ("pad.z0 and z0 name the same faces; joule.transient3d solves both fields on one "
+                                 "mesh, where each face carries one name: give the fixed potential and the heat "
+                                 "condition under one name.")
+
+
+def test_a_2d_component_is_told_the_transient_kind():
+    data = bar(4)
+    data["geometry"]["components"]["bar"]["dimension"] = "2d"
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-CONTRACT", "geometry.components.bar.dimension")
+    assert _named(err) == ("joule.transient3d takes a 3d component; for 2d regions, joule.temperature2d solves "
+                           "steady Joule heating with a conductivity model")

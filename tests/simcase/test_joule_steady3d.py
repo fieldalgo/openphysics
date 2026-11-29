@@ -441,3 +441,30 @@ def test_a_power_balance_failure_at_a_single_conductivity_is_refused_by_name(mon
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "materials.lower.electrical_conductivity")
     assert _words(err.value) == ("The electric solve did not pass its power balance check at a single conductivity "
                                  "(lower 1e-12 S/m); report this document.")
+
+
+def test_balance_refusal_words_a_heat_balance_failure_without_the_joule_power():
+    """The refusal of a heat balance message from a call site that has no Joule power (review item 7)."""
+    from simcase.joule3d import balance_refusal
+    doc = Document.from_dict(_ladder("1e-2"))
+    named = balance_refusal(doc, build_joule3d_mesh(_ladder("1e-2")), ValueError(HEAT_BALANCE), {"lower": 1.0})
+    assert (named.code, named.path) == ("E-CONTRACT", "physics.joule")
+    assert _words(named) == "The heat solve did not pass its heat balance check; report this document."
+
+
+def test_a_natural_condition_on_a_fixed_temperature_face_is_refused_at_validation():
+    physics = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+               "prescribed_temperature": {"z0": "300 K"},
+               "convection": {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    err = _refused(layered(physics=physics))
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.convection.z0")
+    assert _words(err) == ("physics.joule.convection.z0: z0 has a fixed temperature; a convection cannot act on a "
+                           "fully prescribed-temperature face")
+
+
+def test_a_zero_conductivity_is_refused_at_validation():
+    data = layered()
+    data["materials"]["core"]["electrical_conductivity"] = "0 S/m"
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-DOMAIN", "materials.core.electrical_conductivity")
+    assert _words(err) == "Electrical conductivity of core is 0 S/m; an insulator needs a small positive value."
