@@ -143,6 +143,34 @@ component, and an omitted name with no or several `3d` components are refused by
   `{"region": name}`, `{"region": {"feature": id}}` and `{"region": {"material": m}}`.
   A named selection that selects nothing is refused unless it is `optional`.
 
+## Extrudes (slice 2)
+
+An `extrude` of a rect, trapezoid or polygon profile is a prism between its `zmin` and
+`zmax`. It mixes freely with boxes and slab layers, and the later feature wins.
+
+- **Exact points.** The profile goes to the stage 2 engine as itself. Derived points (a
+  trapezoid's corners, where two sloped edges cross, a vertex of one profile on another's
+  sloped edge) stay exact rationals in pm until the hand-off, where each is rounded once
+  (rule H1).
+- **Sloped sides.** A sloped side is one vertical quad per fine curve and run of slabs,
+  split at every 2D vertex. The ends of sloped curves stay vertices of the axis-aligned faces
+  they touch, so the quads meet the other faces in whole edges.
+- **Part names (contract A4).** The caps are `<id>.bottom` and `<id>.top`. A rect or
+  trapezoid's sides are `y0`, `right`, `y1` and `left` (the profile's `bottom` and `top`
+  become `y0` and `y1`, so they do not clash with the caps). A polygon's sides are `e1` …
+  `eN` or its `edges` names.
+- **Pinched cells.** A fine cell whose boundary meets itself at a vertex is not a simple
+  loop and cannot be handed on as one. When its boundary is not axis-aligned, it is split
+  into the triangulation of its own vertices whose smallest altitude (2 area / longest edge)
+  is largest. Exact dynamic programming over the cell's polygon finds it; a lone hole is
+  bridged in every valid way and the best is kept, so it is optimal over every
+  triangulation. A first-found ear could leave a sliver the input does not have: one
+  0.33 pm thick in a cell whose smallest piece is 13 µm.
+- **Below the tolerance.** The contract's below-tolerance refusal measures the derived
+  vertices exactly. A set whose input holds a piece below 3e-8 of the diagonal, often a
+  vertex a fraction of a pm from another profile's edge, is refused by name before the
+  hand-off.
+
 ## Cylinders and spheres in builder shapes (slice 3)
 
 A `3d` component whose features exactly match one of `meshloom.builder`'s public
@@ -358,6 +386,26 @@ pushes and manual dispatch ([what CI runs](../../development.md#what-ci-runs)). 
 in that job only. Pull requests run a smoke test of E4 and E5 at h = 0.24 m, which checks only
 that each case meshes and solves.
 
+Slice 2, pre-registered (coordinator decisions of 2026-11-27 and 2026-11-29), run by
+`tests/simcase/test_geometry_engine3d_extrude.py`:
+
+| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|---|
+| G1-P | 200 seeded later-wins sets of at most 8 boxes, slab layers and rect, trapezoid and polygon extrudes on a 4 × 3 × 2 mm domain (profiles on a 0.5 mm grid), h = 0.25 mm; a brute-force oracle (exact point in polygon, the last prism wins) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 3.9e-15 (198 sets meshed, 583–35,502 tetrahedra; seeds 15 and 141 are all void and refused by name) |
+| G2, G3 | every G1-P mesh | provenance faces on their part's exact surface (sloped parts within 1e-12 of the diagonal); every complex face on a part's surface lists it; one tag per exterior face; V1, V2 | 0; all hold | 0; all hold |
+| G6 | a circle profile; two derived coordinates that round to one double | code, path, both names | 100% | 100% |
+| A4 | rect, trapezoid and polygon extrudes | part names; selectors on them | as listed above | as listed |
+| F | 60 seeded sets of 2–3 polygon extrudes in pm with a T-junction (a vertex of one on another's sloped edge) and collinear sloped shared planes, each in a subprocess with a 120 s limit | a set passes if it meshes and keeps G1(a), G1(b), V1 and V2, or ends in a named `RoundingError`, or in the below-tolerance refusal before the hand-off; any other exception or a timeout fails it | ≥ 30 of 60 pass | 59 pass: 54 meshed (volume error at most 6.0e-15), 0 `RoundingError`, 5 refused below the tolerance (seeds 16, 41, 42, 46, 55: pieces of 0.097–0.30 pm); 1 fails (seed 4: meshloom `RefineError` "subfacet … is degenerate in doubles" on an input whose smallest piece is 8.4 µm; `meshloom_reproducers/fuzz_seed4.json`); no timeout |
+| T1 | every pinched cell of G1-P and F (42 cells) | the engine's smallest altitude against an independent DP in the test file (no engine code) and, for cells of at most 10 vertices, a brute-force enumeration of all triangulations | equal, exactly | equal (42 cells; 3 by brute force) |
+| T2 | the same cells | every triangle's altitude at least 3e-8 of the diagonal, or the set ends in the below-tolerance refusal | 0 violations | 0; one set (F seed 55) is below and is refused |
+| S1 | slice 1's 25 pull-request G1 seeds and E1 | complex and meshloom hand-off SHA-256 against main's record (`geometry3d_slice1_digests.json`) | identical | identical |
+
+A first bound for pinched cells, no triangle thinner than the plan's smallest
+vertex-to-curve distance, failed and was withdrawn: no triangulation on a cell's own
+vertices can meet it in G1-P seed 175 (the best is 300 µm against 500 µm) and fuzz seeds 1,
+24, 27 and 53. The optimum is 0.60–1.89 times that distance over the pinched sets. Pull
+requests run 25 of the G1-P seeds; `geometry3d-full` runs all 200.
+
 Slice 3, pre-registered (decision 2026-11-27-openphysics-geometry-stage5-adopted), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
 [3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
@@ -392,7 +440,8 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
   and extruded circles in a later-wins arrangement wait for meshloom's composable samplers.
 - A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
   complex but not in doubles: meshloom may refuse such a set with `RoundingError`, re-reported
-  with the provenance of the facets involved (fuzz F below).
+  with the provenance of the facets involved (check F under [validation](#validation)). None of
+  the 60 fuzz sets did on 2026-11-29; one ended in a meshloom `RefineError` instead.
 - Builder-shaped components are meshed by `build_mesh3d`, but `evaluate3d` and
   `display_complex3d` refuse them by name (no exact complex of a sampled surface is built
   yet); the 3D view draws them from `display_shapes3d`'s display shape, not from an exact
