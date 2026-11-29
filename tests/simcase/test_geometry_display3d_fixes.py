@@ -289,3 +289,103 @@ def test_d6_the_reviewer_s_cases():
     D = shapes_of(_doc([*halves, ball], domain=(0, 6, 0, 3, 0, 2)))
     assert "body" in D.section("x", 2_999_999_000)["regions"]
     assert "body" in D.section("x", 3 * PM_PER_MM)["regions"]
+
+
+# ----------------------------------------------------------------------------- D-9: outlines at the domain faces
+#
+# Pre-registered: at both domain faces of every axis (6 planes per seed) on the 25 G1c PR seeds,
+# (a) every display planar face with no circle (its complex face has no circle loop and no hole) covers,
+#     along the line, exactly the intervals the prism route's rule gives on its base face (Studio's
+#     ``_rectangles``, ``c0 <= at <= c1``, ``_union``): 0 mismatches;
+# (b) the whole outline has no free end: every segment end coincides (within 1e-12 l) with another
+#     segment's end or lies on another segment's interior (a T-junction): 0 free ends.
+
+
+def _prism_spans(face, a, at):
+    from simcase.studio.model3d_api import _rectangles, _union
+    ua, va = (i for i in range(3) if i != face.axis)
+    spans = []
+    for u0, u1, v0, v1 in _rectangles(face):
+        (c0, c1), (s0, s1) = ((u0, u1), (v0, v1)) if ua == a else ((v0, v1), (u0, u1))
+        if c0 <= at <= c1:
+            spans.append((s0, s1))
+    return _union(spans)
+
+
+def _display_spans(segments, face, a):
+    from simcase.studio.model3d_api import _union
+    ua, va = (i for i in range(3) if i != face.axis)
+    along = va if ua == a else ua
+    return _union([tuple(sorted((float(p[along]), float(q[along])))) for p, q in segments])
+
+
+def free_ends(segments, tol):
+    S = np.asarray(segments, dtype=np.float64).reshape(-1, 2, 3)
+    ends = S.reshape(-1, 3)
+    free = 0
+    for k, e in enumerate(ends):
+        s = k // 2
+        same = np.linalg.norm(ends - e, axis=1) <= tol
+        same[2 * s] = same[2 * s + 1] = False
+        if same.any():
+            continue
+        p, q = S[:, 0], S[:, 1]
+        d = q - p
+        L2 = np.einsum("ij,ij->i", d, d)
+        t = np.einsum("ij,ij->i", e - p, d) / np.where(L2 > 0, L2, 1)
+        foot = p + np.clip(t, 0, 1)[:, None] * d
+        on = (np.linalg.norm(foot - e, axis=1) <= tol) & (t > 0) & (t < 1)
+        on[s] = False
+        free += not on.any()
+    return free
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_d9_outlines_at_both_domain_faces(seed, record_property):
+    from simcase import geometry_curved3d as curved
+    d, feats, background = C.g1c_doc(seed)
+    D = shapes_of(d)
+    comp = parse_geometry(d).components["c"]
+    cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+    base = cx.base
+    by_base: dict = {}
+    for cf in cx.faces:
+        if cf.kind == "plane" and cf.base is not None:
+            by_base.setdefault(cf.base, []).append(cf)
+    mismatched, free, empty = [], 0, []
+    for a in range(3):
+        for at in (D.domain["xyz"[a] + "min"], D.domain["xyz"[a] + "max"]):
+            cut = D.section(a, at)
+            if not len(cut["segments"]):
+                empty.append(("xyz"[a], at))
+            free += free_ends(cut["segments"], 1e-12 * D.length)
+            for b, pieces in by_base.items():
+                if any(isinstance(lp, tuple) for cf in pieces for lp in cf.loops) or any(cf.holes for cf in pieces):
+                    continue
+                bf = base.faces[b]
+                if bf.axis == a:
+                    continue
+                want = _prism_spans(bf, a, at)
+                segs = [s for s, fi in zip(cut["segments"], cut["faces"].tolist()) if any(fi == cf.index for cf in pieces)]
+                got = _display_spans(segs, bf, a)
+                if [tuple(map(float, w)) for w in want] != got:
+                    mismatched.append(("xyz"[a], at, b, want, got))
+    record_property("d9_mismatches", len(mismatched))
+    record_property("d9_free_ends", free)
+    assert not empty, f"D-9 seed {seed}: no outline at {empty}"
+    assert not mismatched, f"D-9(a) seed {seed}: {mismatched[:3]}"
+    assert free == 0, f"D-9(b) seed {seed}: {free} free ends"
+
+
+def test_d9_the_reviewer_s_counts():
+    """General route: z = 0 and z = 2 give the same number of segments, as do x = 0 and x = 6."""
+    layers = {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "l1", "thickness": 1, "material": "a", "region": "a"},
+        {"name": "l2", "thickness": 1, "material": "b", "region": "b"}]}
+    via = {"name": "via", "type": "cylinder", "cx": 3, "cy": 1.5, "r": 0.3, "zmin": 0, "zmax": 2, "material": "Cu"}
+    chip = {"name": "chip", "type": "box", "xmin": 0.5, "xmax": 1.5, "ymin": 0.5, "ymax": 1.5, "zmin": 0, "zmax": 2,
+            "material": "Si"}
+    D = shapes_of(_doc([layers, chip, via], domain=(0, 6, 0, 3, 0, 2)))
+    n = {k: len(D.section(ax, at)["segments"]) for k, ax, at in
+         (("z0", "z", 0), ("z1", "z", 2 * PM_PER_MM), ("x0", "x", 0), ("x1", "x", 6 * PM_PER_MM))}
+    assert n["z0"] == n["z1"] > 0 and n["x0"] == n["x1"] > 0, n

@@ -540,33 +540,44 @@ def _polygon_face(axis, coord, loops, length):
 
 
 def _poly_section(face, a, at):
-    """The segments where the line ``a = at`` crosses a planar face of the general route: even-odd over its
-    straight edges (half-open) and circles (exact chord ends)."""
+    """The segments where the line ``a = at`` meets a planar face of the general route: the closed face, as
+    the union of the chords of the two half-open even-odd rules over its straight edges (a vertex on the
+    line counted above, then below: the chords just beside the line on either side, so an edge lying on the
+    line is its own segment) and circles (exact chord ends; a tangent circle cuts nothing)."""
     _, axis, coord, loops = face._cut
     if axis == a:
         return []
     ua, va = (i for i in range(3) if i != axis)
     k_at = 0 if ua == a else 1
     along = va if ua == a else ua
-    cross = []
-    for lp in loops:
-        if lp[0] == "circle":
-            _, cu, cv, r = lp
-            c_at, c_al = (cu, cv) if k_at == 0 else (cv, cu)
-            d = at - c_at
-            if abs(d) < r:
-                half = math.sqrt(r * r - d * d)
-                cross += [c_al - half, c_al + half]
-            continue
-        pts = [(p[ua], p[va]) for p in lp]
-        for (p0, p1) in zip(pts, pts[1:] + pts[:1]):
-            u0, u1 = p0[k_at], p1[k_at]
-            if (u0 > at) != (u1 > at):
-                w0, w1 = p0[1 - k_at], p1[1 - k_at]
-                cross.append(w0 + (w1 - w0) * (at - u0) / (u1 - u0))
-    cross.sort()
+    spans = []
+    for above in (False, True):
+        cross = []
+        for lp in loops:
+            if lp[0] == "circle":
+                _, cu, cv, r = lp
+                c_at, c_al = (cu, cv) if k_at == 0 else (cv, cu)
+                d = at - c_at
+                if abs(d) < r:
+                    half = math.sqrt(r * r - d * d)
+                    cross += [c_al - half, c_al + half]
+                continue
+            pts = [(p[ua], p[va]) for p in lp]
+            for (p0, p1) in zip(pts, pts[1:] + pts[:1]):
+                u0, u1 = p0[k_at], p1[k_at]
+                if ((u0 >= at) != (u1 >= at)) if above else ((u0 > at) != (u1 > at)):
+                    w0, w1 = p0[1 - k_at], p1[1 - k_at]
+                    cross.append(w0 + (w1 - w0) * (at - u0) / (u1 - u0))
+        cross.sort()
+        spans += [(s0, s1) for s0, s1 in zip(cross[::2], cross[1::2]) if s1 > s0]
+    merged = []
+    for s0, s1 in sorted(spans):
+        if merged and s0 <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], s1))
+        else:
+            merged.append((s0, s1))
     out = []
-    for s0, s1 in zip(cross[::2], cross[1::2]):
+    for s0, s1 in merged:
         p, q = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
         p[axis] = q[axis] = float(coord)
         p[a] = q[a] = float(at)
