@@ -971,12 +971,18 @@ def test_a_cylinder_crossing_a_rect_extrude_names_the_extrude_side():
 def test_g6_footprint_layers_with_a_cylinder_stay_refused():
     feats = [{"name": "stack", "type": "layers", "z0": 0, "layers": [{"name": "sub", "thickness": 1, "footprint": "plan"}]},
              {**VIA, "cx": 5, "cy": 5, "r": 1}]
-    d = s1._with_plan(s1.doc(feats))
+    d = s1.doc(feats)
+    d["geometry"]["components"]["plan"] = {"dimension": "2d", "length_unit": "mm", "depth": None,
+                                           "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10},
+                                           "background": {"material": "FR4"},
+                                           "features": [{"name": "pad", "type": "rect", "x": 1, "y": 1, "w": 2,
+                                                         "h": 2, "material": "Cu"}]}
     with pytest.raises(GeometryError) as err:
         build_mesh3d(d, "c")
     assert err.value.code == "E-3D-COMBINATION" and err.value.path == "geometry.components.c.features[0]"
-    assert str(err.value) == ("layers 'stack' has footprint layers; with other features a 3d component takes slab "
-                              "layers only, until a later slice")
+    assert str(err.value) == ("layers 'stack' has footprint layers; beside a cylinder or sphere that meshloom's "
+                              "builder shapes do not cover, a 3d component takes only boxes, slab layers and rect "
+                              "extrudes")
 
 
 def test_g6_controls_selections_and_tags_are_refused_with_a_sampled_surface():
