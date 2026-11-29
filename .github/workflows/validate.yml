@@ -481,7 +481,8 @@ jobs:
     # the tests gate there. It also runs the cavity studies P4 and P5 of
     # tests/simcase/test_geometry_cavity3d.py (about 4 min locally, 2026-11-27), which pull
     # requests skip, and the thin-layer estimate checks G-1 and G-2 of
-    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min). It installs the abi3 wheel
+    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min), and the transient 3D heat checks TH3
+    # and TH3t of tests/simcase/test_thermal_transient3d_main.py (seconds). It installs the abi3 wheel
     # meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
     if: github.event_name != 'pull_request'
@@ -602,6 +603,27 @@ jobs:
           assert "test_a1_the_oxide_controlled_card_at_3_4_um_over_its_limit_is_refused_after_meshing" in names, sorted(names)
           assert len(names) == 1, sorted(names)
           print(suite.get("tests"), "tests; A1 ran")
+          PY
+      # TH3 and TH3t of thermal.transient3d (docs/packages/simcase/thermal_transient3d.md): the
+      # heater-pulse bar against its Fourier series at h 0.05, 0.025 and 0.0125 m, and at dt 1/8, 1/16
+      # and 1/32 s (seconds locally, 2026-11-29), which pull requests skip.
+      - name: Run the transient 3D heat checks TH3 and TH3t, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_thermal_transient3d_main.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_thermal_transient3d_main.py --junitxml="$RUNNER_TEMP/g3d-out/transient3d.xml"
+          python - "$RUNNER_TEMP/g3d-out/transient3d.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert names == ["test_the_series_tends_to_the_exact_steady_profile",
+                           "test_th3_a_heater_pulse_bar_converges_to_its_fourier_series",
+                           "test_th3t_the_pulse_error_decreases_with_the_time_step"], names
+          print(suite.get("tests"), "tests; TH3 and TH3t ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()

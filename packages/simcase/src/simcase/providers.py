@@ -264,6 +264,8 @@ _BUILTIN_MANIFEST = {
                                    _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     "thermal.steady3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                          "ports": [_out("temperature", "temperature", "K", "node")]},
+    "thermal.transient3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("temperature", "temperature", "K", "node")]},
     "joule3d": {"field": "electric", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("electric_potential", "electric_potential", "V", "node"),
                           _out("current_density", "current_density", "A/m^2", "element"),
