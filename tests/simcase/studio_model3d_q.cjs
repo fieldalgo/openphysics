@@ -38,3 +38,20 @@ test('Q2: each 3D field is named by its label alone, and a length shows its unit
  assert.deepEqual(M.fieldsOf(c2,'feature:0').filter(f=>f.kind==='length').map(f=>f.label),['cx','cy','r','zmin','zmax']);
  assert.equal(M.shownUnit('um'),'µm');assert.equal(M.shownUnit('m'),'m');
 });
+
+test('Q3: the Names panel shows the names that select only this face first, then the shared ones',()=>{
+ const view={faces:[
+  {id:4,names:['stack.oxide.top','stack.top.bottom','via.z1'],alone:['via.z1']},
+  {id:9,names:['stack.oxide.top','stack.top.bottom'],alone:[]},
+  {id:3,names:['domain.x0','stack.sub.domain.x0'],alone:['stack.sub.domain.x0']},
+  {id:7,names:['domain.x0','stack.oxide.domain.x0'],alone:['stack.oxide.domain.x0']}]};
+ assert.deepEqual(M.namesPanel(view,view.faces[0]),{own:['via.z1'],shared:[['stack.oxide.top','also selects face 9'],['stack.top.bottom','also selects face 9']]});
+ assert.deepEqual(M.namesPanel(view,view.faces[1]),{own:[],shared:[['stack.oxide.top','also selects face 4'],['stack.top.bottom','also selects face 4']]});
+ assert.deepEqual(M.namesPanel(view,view.faces[2]),{own:['stack.sub.domain.x0'],shared:[['domain.x0','also selects face 7']]});
+ assert.equal(M.OWN_NAMES_HEAD,'Selects only this face:');assert.equal(M.SHARED_NAMES_HEAD,'Shared with other faces:');
+ assert.equal(M.NO_OWN_NAME,'No name selects only this face.');
+ assert.equal(M.NAMES_ANY,undefined);
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(!page.includes('m3-names-any'));
+ assert.ok(page.includes('<ul id="m3-names-own">${own.map(n=>`<li><strong><code>${esc(n)}</code></strong></li>`).join(\'\')}</ul>'));
+});
