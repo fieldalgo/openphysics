@@ -533,7 +533,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermal3d import solve_steady_heat_3d
     name, _p = doc.sole_physics()
     if built is not None:
-        doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
+        doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED, I-THIN-LAYER)
+    elif route == "extrude":
+        from . import mesh3d_thin
+        h = _extrude_size(doc.component, doc.si["mesh"]["element_size"])
+        doc.diagnostics.extend(mesh3d_thin.extrude_route(doc.geometry_model, doc.component, mesh, h))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
