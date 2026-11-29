@@ -1,0 +1,142 @@
+{
+ "G1c seed 0": {
+  "handoff": "721070f531f4d2d5feb6e62cada44eff800825e717d179c09362692126f1e0bb",
+  "mesh": "0ca9af0477332ca301f65282895359128864b63edb01377643a4aa9572a2bd9c"
+ },
+ "G1c seed 104": {
+  "handoff": "3371796ef98d04390ba4962929b7b91af6638712026f0251a388fe1115e20bd4",
+  "mesh": "827bde3f0b59beebbd459b02ea2892c6777b5d5fd290d61ab5a63bdb9b6e8da2"
+ },
+ "G1c seed 112": {
+  "handoff": "4be808cba935e083d7094ec40985ec65212407b9c8f2a3e302493b5ed3b0f4de",
+  "mesh": "699920ab210adf2773bf701ef79386784a82a3dd7dc349a895da229b541f01ab"
+ },
+ "G1c seed 120": {
+  "handoff": "140bf5133fb31e11665d6356d330c6dc4771aac73b85d02f25ee65b068bd0b52",
+  "mesh": "1a5808fee049e3a9ec07c3fd818cd23568e3cb9258da4b0f5989b6c0fc6eb633"
+ },
+ "G1c seed 128": {
+  "handoff": "5ee68f4c7dee2c6bc4bff9117bd8d317f6ba386048616d9c1250bcdd5407c065",
+  "mesh": "949daa3bed33c4642b546362c0b1ce0cb9b18697dbb88929799632d263283bc9"
+ },
+ "G1c seed 136": {
+  "handoff": "d77f2ad654c73dddc2d592cf511bf91d26f396ea097089e2b05b65af98b676d9",
+  "mesh": "ec02b49dd238d31cc85cdcf7fa3f5499a3edb60a63cdfe473d530e11834919e6"
+ },
+ "G1c seed 144": {
+  "handoff": "808f4b42e5927c1be57f4a28300357216866385529754dd620270a2a7439f56a",
+  "mesh": "af0aa16700b105dc5aa2a94e391bce8b0c64665a1257348249645552881a3026"
+ },
+ "G1c seed 152": {
+  "handoff": "73782cbff01a2f798958b5f0e8c6d0b50fd4c05c7102f922c762ce0beee85449",
+  "mesh": "9035226a6ea7bb61483f262203eeb796a1ec877722646473ed4a4ab4804532db"
+ },
+ "G1c seed 16": {
+  "handoff": "167935f1a3f42cae61be6d38be23b2a5c8d55a5754834b292ebbcb4d1d73c544",
+  "mesh": "5a7ca65fd9b520ae95efe938e1453dc397073ea96aa3a323015ee451c828a541"
+ },
+ "G1c seed 160": {
+  "handoff": "ddc4c08455bd71033dfa57d3ec7b710065b05dd1d806e3d29283d04289c5c932",
+  "mesh": "f9fe29f8ad6bf8a0eea4095a3cb95b13f1ab7428fb7a9291097b7f866c50f865"
+ },
+ "G1c seed 168": {
+  "handoff": "b8c3d36b37ce7bfe7a5b8df5920652c1732e4e27b1eb69a92fca2b3e95e54661",
+  "mesh": "b140883a641e61bed4c6d330da2c572f20f85b7e8851683752dd948fdb2c62e5"
+ },
+ "G1c seed 176": {
+  "handoff": "229f938d07254e963ff1a1180eb299952b891b794bf1a7c08feec7b50b30cc1a",
+  "mesh": "6c2afa93739fac46d0a030539fe6c7aff2aea6c498c4bdbafe4b1869b9c4b71d"
+ },
+ "G1c seed 184": {
+  "handoff": "efffb529b923c53852980425ad076d67badb9562ca8552db9fe99b161e8eef02",
+  "mesh": "6d99be3187f3a648ba3eacc094b91d5c1fca1bbee7f7fc1e74f905829f3b8978"
+ },
+ "G1c seed 192": {
+  "handoff": "b172c6674a4c06195089df67b6928496b360d79f9263090bfe23b275b5be5c1d",
+  "mesh": "68931e6022d749c502c112c4593a5d83f6968a49bc741a03298dfb729c715197"
+ },
+ "G1c seed 24": {
+  "handoff": "4057de9156b89e9e87b52ec48d73b2c457511b2704367db06c06629169f4841d",
+  "mesh": "e7f507974936a29de245168d93c92fea819a9851c2f524a99df4a15a4d45a02a"
+ },
+ "G1c seed 32": {
+  "handoff": "03bdf8df2ba9d5f2ac11e30068544ba21870e9c94f6b3a274c4e6ebc3cc34908",
+  "mesh": "b354420e72dafbbe9be789c5e728bffbf5a374c933c8495d1911b774fc94b277"
+ },
+ "G1c seed 40": {
+  "handoff": "f79638bfc3fca63ac5801b4991158bfea50e43d34b960dcb25f757b653dce3d7",
+  "mesh": "9ec09ca7161cdbb87c674a5d17f876a28486158b7126316551ce7f09f6157e77"
+ },
+ "G1c seed 48": {
+  "handoff": "978a69d413b5358a0aa7d2dde5625800a30ac32f7b9dfb1d2d09e13e5713b691",
+  "mesh": "11214fe090252112bc3128674dc550db93edf899a7e30d5cc54b52a0603b1052"
+ },
+ "G1c seed 56": {
+  "handoff": "d12121c9b7cf69a202d02b6cbd8b986e033e597667d92c36cacbbd22925b4411",
+  "mesh": "d60bb570ea5a4c84e14690a3b93bfc93712ebfb9de6669a1ee463888b2840341"
+ },
+ "G1c seed 64": {
+  "handoff": "ec20bcd07afbb1e393df1e9f5aeba556787a68933a0a033ca6ebacff0b59b1c2",
+  "mesh": "b1e2602305d5349017d09c64c97e3e771d2484a66645c595d9aa9d7e0d665669"
+ },
+ "G1c seed 72": {
+  "handoff": "6da5d749e7ae0c312fa94a4ed5dd1a32b39c43c86d913e183d5488e5c25e95d9",
+  "mesh": "e2a9eefd9e884c1f25de59e06e41a5acab4a96eda8ddfa4e9554c87e69730918"
+ },
+ "G1c seed 8": {
+  "handoff": "c5a62fa64e4b9a1e73177f236e527af19a45e52d837781c287bf491d22e2d83d",
+  "mesh": "268c68c5f67174457b354921d133f1997b08dabcec5782072a251ceabf05efd4"
+ },
+ "G1c seed 80": {
+  "handoff": "b1eca958f8310eca8d21700bfc68ed30e853ffcf5eb6a7a294a7a120b1af3225",
+  "mesh": "50d5a4b8e80a32239c986ac375085f595fa18e3faf7a030b83ee813e1eddc524"
+ },
+ "G1c seed 88": {
+  "handoff": "288cfb2fe3c57692fa7ca49c22df3d6cd93693f0999b5418ac4a9e96f4cb1e2e",
+  "mesh": "e41e4398a4a9558ca3e0bc440422fbe0c818479a37bc55ba3104ef3c646b37fe"
+ },
+ "G1c seed 96": {
+  "handoff": "9e04a87239276e229749b2dd7c31c58bcaef8a1a2022c755d4f44dd083ba5781",
+  "mesh": "cfe8884a412cce1bec3355eb6acd93db0aa04e28bae30baea6f8386e3f4d9e8b"
+ },
+ "P6 coax h 0.2": {
+  "handoff": "0e149ceb1d8ed6728223abb8939efb998b8f9436894ca7e59b8765722c283dcb",
+  "mesh": "ec18f76ea46b1c47d24f4f16eb4b6f3f5509d9bf0fcaedab826f3ca102788c9c"
+ },
+ "SCOPE a sphere in a cylinder": {
+  "handoff": "ff60e26d573bc60482c680234125b4935723a089f7e458d5d2dbdd08d136e9e5",
+  "mesh": "3dde1e72a2b3f1c9ddd1eb94bd78cb1bf12b439f3d017ae7647099d27e378ddd"
+ },
+ "SCOPE a void cylinder in a box, capped inside": {
+  "handoff": "fc92dd949835eeac67c4db1523e90575f535e07955aec7c247bae1c3b7b96b28",
+  "mesh": "b97407af65f819242d5888bf1d15261fb07af0c4b881dbac4d69cf5a2f199bef"
+ },
+ "SCOPE coax": {
+  "handoff": "9c81078894bf4863d701764dbf29e5c80f6cf6774649d497a5e1bc0818cdca9e",
+  "mesh": "7943d149c038e76a237a06a07e02e9bcd3560cc9d4fc86eaf2619ed8e5de9b91"
+ },
+ "SCOPE rings: a box top inside a cylinder": {
+  "handoff": "c14b3715492ea3a9bc34e31e5745873fe43b964c1ce39f0ef125d6937d0df12f",
+  "mesh": "3a3d0b5f905e431985645d374a96b229a630ba360fdf3e5460205bb4786bacb4"
+ },
+ "SCOPE rings: the cylinder earlier, hidden in one slab": {
+  "handoff": "3dcc4b1758b84f84fd1e310d2d6f1b4dc684b36b5ed8119e44047385971593b0",
+  "mesh": "2c5281a214d8b32441946970f3c68e2375a3acee0e4034bae264f11de6fa4981"
+ },
+ "SCOPE several cylinders": {
+  "handoff": "535d23f3baf3785326231665bb246032cb131b1b9062e8ca2ddd5a1ff3b85156",
+  "mesh": "b39a6b79cc2406d22889dc6d1d7a768a005d102bbe12371db79123090dce35db"
+ },
+ "SCOPE spheres among prisms": {
+  "handoff": "48535c7648adb204097adfe90732595681f332e3e2f4dbb7690152f2ed3e7750",
+  "mesh": "cf2f0152df50fa34c32693cc921c6303896b01a5c953bc92eca21585dfb621eb"
+ },
+ "SCOPE stacked cap to cap": {
+  "handoff": "4c0138edff2ba93da28ce38a330a12f10b269aeaae827e20813b7290d6524157",
+  "mesh": "3bb7c6fc4b5729e1402bf6c11216bffc5008af0de02bc651b651806efd2f5672"
+ },
+ "SCOPE stacked, one region": {
+  "handoff": "d9d952e2f40b3b13ea6722d178dd64b1a3dac01462b3bf59b83215c70ccb694f",
+  "mesh": "2d3e6afcefeaecce60b8be274e175f91b47db5089a5dfb40d143f95e10cab854"
+ }
+}
