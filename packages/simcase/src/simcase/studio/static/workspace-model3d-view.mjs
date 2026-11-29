@@ -762,7 +762,9 @@ export function createModel3dView(ctx){
    else if(sel){next=addFaceToSelection(doc,sel[1],f.id,lastGood,ids,check);owner=sel[1];}
    else return;
   }catch(e){lastNotice={text:e.message,undo:false,error:true};renderDock();return;}
+  const built=doc;      // review F8: committed only if the model is still the one the edit was built from
   if(fixed&&!await heatAccepted(next))return;
+  if(doc!==built){lastNotice={text:CHANGED_WHILE_CHECKING+' nothing was added. Add the face again.',undo:false,error:true};renderDock();return;}
   commit(next);if(key)selection=`heat:fixed:${key}`;
   lastNotice={text:`Face ${f.id} added to ${owner}.`,undo:true};ctx.render();
  }
@@ -778,6 +780,7 @@ export function createModel3dView(ctx){
  // Use for → Fixed temperature: the edit goes to the server's check first, and a face the heat kind
  // refuses (an inner face) is not written; Messages shows the kind's words, the document is unchanged
  async function fixedOn(name,raw){
+  const built=doc;      // review F8
   let next;
   try{next=setFixedTemperature(doc,name,raw);}catch(e){lastNotice={text:e.message,undo:false};renderDock();return;}
   let a;
@@ -785,6 +788,7 @@ export function createModel3dView(ctx){
   if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
    lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
    globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return;}
+  if(doc!==built){lastNotice={text:CHANGED_WHILE_CHECKING+' nothing was written.',undo:false,error:true};renderDock();return;}
   // the new node opens in Settings with its Temperature focused
   pendingFocus=`[data-m3-heat="fixed"][data-m3-key="${CSS.escape(name)}"]`;
   commit(next);selection=`heat:fixed:${name}`;lastNotice={text:fixedNoticeText(name,next),undo:true};ctx.render();
@@ -801,6 +805,8 @@ export function createModel3dView(ctx){
   commit(reply.doc);selection='form';lastNotice={text:`Selection ${name} made from face ${id}.`,undo:true};ctx.render();
  }
 
+ // Review F8: an edit that waited for the server's check is not written over a model changed meanwhile
+ const CHANGED_WHILE_CHECKING='The model changed while the check ran;';
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
  function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();runCheck();ctx.render();ctx.onHistory();}
 
