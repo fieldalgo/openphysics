@@ -205,6 +205,7 @@
   "E-BASIS": {"severity": "error", "en": "A total or per-depth value does not match the component's basis.", "ko": "합 또는 깊이당 값이 구성 요소의 기준과 맞지 않음."},
   "E-CONTAINMENT": {"severity": "error", "en": "A feature lies outside its domain.", "ko": "형상 요소가 영역 밖에 있음."},
   "E-MESH-ESTIMATE": {"severity": "error", "en": "The estimated element count exceeds the limit.", "ko": "추정 요소 수가 한도를 넘음."},
+  "E-MESH-COUNT": {"severity": "error", "en": "The built 3D mesh has more tetrahedra than the limit.", "ko": "만든 3D 메시의 사면체 수가 한도를 넘음."},
   "E-3D-COMBINATION": {"severity": "error", "en": "Valid, but outside the stage 5 combinations of a 3d component.", "ko": "유효하지만 3d 구성 요소의 5단계 조합 밖에 있음."},
   "I-MESH-ESTIMATE": {"severity": "info", "en": "The estimated tetrahedron count and meshing time of a 3d component.", "ko": "3d 구성 요소의 추정 사면체 수와 메시 시간."},
   "I-SURFACE-SAMPLED": {"severity": "info", "en": "A curved surface of a 3d component was sampled by a meshloom builder.", "ko": "3d 구성 요소의 곡면을 meshloom builder가 표본화함."},

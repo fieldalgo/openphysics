@@ -1302,8 +1302,22 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
         from . import geometry_builders3d as builders
         return builders.mesh(comp, ho, info)
     result = _mesh(cx, comp, ho)
+    check_element_count(comp, len(result.mesh.tets), ho)
     result.diagnostics.append(info)
     return result
+
+
+def check_element_count(comp: Component, count: int, ho) -> None:
+    """``E-MESH-COUNT`` when meshloom built more tetrahedra than ``mesh.element_count_limit``.
+
+    The limit is checked against the estimate before meshing and passed to meshloom as its point cap,
+    which counts points; an estimate that under-counts would otherwise let a larger mesh through.
+    ``ho.max_points`` is the limit on both routes. A count equal to the limit is taken."""
+    if count > ho.max_points:
+        raise GeometryError(f"component {comp.name!r}: the mesh has {count} tetrahedra, over the limit of "
+                            f"{ho.max_points} (mesh.element_count_limit); the estimate was about {ho.estimate:.0f}. "
+                            "Make the element sizes larger or raise mesh.element_count_limit",
+                            path="mesh.element_count_limit", code="E-MESH-COUNT")
 
 
 def _prepare(document, component=None, *, through_meshloom: bool = False):
