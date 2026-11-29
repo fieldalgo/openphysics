@@ -224,8 +224,13 @@ fn build_inner(points: &[P3], b: &Boundary, domain: Domain, seeds: &[Seed]) -> R
     // the faces by one sort (slot 4 t + i is the face opposite vertex i, as in `face`):
     // the tetrahedron across each slot, and the facet and multiplicity of each face that
     // is a subfacet, found by merging the sorted faces with the sorted subfacets
-    let sorted = facetable::sorted(tets);
-    let nbr = facetable::neighbours(tets, &sorted).ok_or("a face is in more than two tetrahedra")?;
+    // (the verifier's table when the tetrahedra are still those it saw)
+    let fresh;
+    let sorted: &[u128] = if facetable::is_sorted_of(&b.faces, tets) { &b.faces } else {
+        fresh = facetable::sorted(tets);
+        &fresh
+    };
+    let nbr = facetable::neighbours(tets, sorted).ok_or("a face is in more than two tetrahedra")?;
     let mut sub_keys: Vec<([u32; 3], u32, u32)> = facet_of.iter().map(|(k, &f)| (*k, f, multiplicity[k])).collect();
     sub_keys.sort_unstable();
     // per face (run of `sorted`): its first slot, its slot count, and its subfacet (facet,
