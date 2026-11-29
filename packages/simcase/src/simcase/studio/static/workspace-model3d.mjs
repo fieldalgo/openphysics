@@ -8,6 +8,7 @@
 // document opened from a file with other values is read as written.
 import {betweenText} from './workspace-inputs.mjs';
 import {canonicalJson,RUN_RECORD} from './workspace-model3d-session.mjs';
+import {runWords} from './workspace-model3d-save.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -25,11 +26,12 @@ export const CARD3D_SLAB=Object.freeze({id:'via-slab-3d',kind:'model3d',title:'C
 export const CARDS3D=Object.freeze([CARD3D,CARD3D_SLAB]);
 /** V2: the line on another 3D card while the project holds a 3D model. */
 export const otherCardReason=title=>`This project holds ${title}; a project holds one 3D model.`;
-/** V2: what Replace drops, from the state Studio holds: saved 'saved' | 'changed' | 'none', file the project file's name. */
-export function replaceLines({from,runs,saved,file}){
+/** V2: what Replace drops, from the state Studio holds: saved 'saved' | 'mapless' (saved, but without the maps of the runs mapless, 1-based, that the tab holds; S16) | 'changed' | 'none', file the project file's name. */
+export function replaceLines({from,runs,saved,file,mapless=[]}){
  const what=runs?`its document and its ${runs} ${runs===1?'run':'runs'}`:'its document (no runs)';
  return [`Replacing drops ${from} from this project: ${what}.`,
-  saved==='saved'?`It is saved in ${file} with no changes since.`:saved==='changed'?`It has changes since the last File › Save to ${file}; those changes are lost unless you save first.`
+  saved==='saved'?`It is saved in ${file} with no changes since.`
+   :saved==='mapless'?`It is saved in ${file} without the surface maps of ${runWords(mapless)}; if you replace this model, reopening that file gives ${runWords(mapless)} with values only, and Recompute brings ${mapless.length>1?'their maps':'its map'} back.`:saved==='changed'?`It has changes since the last File › Save to ${file}; those changes are lost unless you save first.`
    :'It is not saved to any file, so all of it is lost unless you save first.',
   '3D models are not kept in browser recovery. Undo, right after Replace, brings it back in this tab (its runs can be recomputed).',
   'The other models of the project stay as they are.'];
@@ -42,8 +44,8 @@ export const NOT_SAVED_NOT_REPLACED='Not replaced: the project file was not save
  * X3: the question another 3D card opens: its title, its lines (the held model, then what Replace drops,
  * from replaceLines) and its buttons, in order.
  */
-export function openOtherQuestion({from,to,runs,saved,file}){
- return {title:`Open ${to}?`,lines:[otherCardReason(from),...replaceLines({from,runs,saved,file})],
+export function openOtherQuestion({from,to,runs,saved,file,mapless=[]}){
+ return {title:`Open ${to}?`,lines:[otherCardReason(from),...replaceLines({from,runs,saved,file,mapless})],
   buttons:[{act:'save',label:'Save and replace'},{act:'replace',label:'Replace without saving'},{act:'tab',label:'Open in a new tab'},{act:'cancel',label:'Cancel'}]};
 }
 /** U6: the address that opens a 3D card in a fresh workspace (a new tab), beside a project that holds another. */

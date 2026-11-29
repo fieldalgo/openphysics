@@ -205,9 +205,11 @@ const multiView=createMultiphysicsView({$,ui,notice:(text,more,action)=>notice(t
 // The 3D model (slice B of the Studio 3D view; workspace-model3d-view.mjs): its own page, tree and
 // Undo beside the workspace and multiphysics models, which stay as they are.
 // S1 (several 3D components): one slot per 3D component, each its own view (document, Undo, mesh,
-// runs, selection) and savedRuns (Y8: its runs as a file last held them, run ids). The UI shows one
-// component, the current slot's; m3View is its view.
-const m3Slots=[{view:null,savedRuns:''}];
+// runs, selection) and savedRuns (Y8: its runs as a file last held them, run ids) and savedMapless
+// (S16: {stamp, runs} the project stamp of a save that wrote the run ids runs without their maps, or
+// null) and askedMapless (S16: the runs, 1-based, the last 16 MiB question named; Keep writes only
+// those without maps, else asks again). The UI shows one component, the current slot's; m3View is its view.
+const m3Slots=[{view:null,savedRuns:'',savedMapless:null,askedMapless:[]}];
 let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
@@ -247,7 +249,7 @@ async function choose3d(card){
    {label:'Open in a new tab',data:{m3NewTab:card.id},run:()=>window.open(newTabUrl(card),'_blank','noopener')});return;}
   if(!leaveMultiphysics())return;m3View.show();topOfPage();return;}
  let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
- if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';topOfPage();
+ if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
  notice(`${card.title} added to this project; the other models stay as they were. Nothing was computed.`);
 }
  // U6: /workspace?card=<3D card>&fresh=1 (the refusal's Open in a new tab): this tab starts with that card
@@ -255,11 +257,17 @@ async function choose3d(card){
  // records are left as they are.
  if(FRESH_CARD)setTimeout(()=>choose3d(FRESH_CARD),0);
 // V2: whether the held 3D model is in the project file: 'saved' (the file's content for it equals the
-// model's now), 'changed' (a file exists, the model differs or the file is not current), 'none'
+// model's now), 'mapless' (S16: saved, but Keep wrote runs without the surface maps the tab still
+// holds; mapless: their numbers now), 'changed' (a file exists, the model differs or the file is
+// not current), 'none'
 function model3dSaved(){
  if(!project.file||project.file.scope!==project.scope)return {state:'none'};
  let saved;try{saved=JSON.parse(JSON.parse(project.stamp)[1])[2];}catch{saved=undefined;}
- return {state:saved!==undefined&&saved===m3View.contentStamp()?'saved':'changed',file:project.file.name};
+ if(saved===undefined||saved!==m3View.contentStamp())return {state:'changed',file:project.file.name};
+ // the content stamp leaves maps out; the save that wrote this file records the runs it wrote without
+ const m=m3Slot().savedMapless,records=m3View.records();
+ const mapless=m&&m.stamp===project.stamp?records.map((r,i)=>m.runs.includes(r.run)&&r.maps==='kept'?i+1:null).filter(Boolean):[];
+ return mapless.length?{state:'mapless',mapless,file:project.file.name}:{state:'saved',file:project.file.name};
 }
 // X3: another 3D card's question (V2's Replace): Save and replace writes the project file and replaces
 // only once the held model reads saved; one Undo (in Messages) restores the earlier document and its
@@ -270,14 +278,16 @@ function askReplace3d(card){
  if(m3View.drafts()){notice(m3View.blockText());return;}
  const dialog=document.createElement('dialog');dialog.id='m3-replace-dialog';dialog.setAttribute('aria-labelledby','m3-replace-title');
  const draw=()=>{
-  const s=model3dSaved(),q=openOtherQuestion({from:m3View.projectTitle(),to:card.title,runs:m3View.records().length,saved:s.state,file:s.file});
+  const s=model3dSaved(),q=openOtherQuestion({from:m3View.projectTitle(),to:card.title,runs:m3View.records().length,saved:s.state,file:s.file,mapless:s.mapless});
   dialog.replaceChildren();
   const h=document.createElement('h2');h.id='m3-replace-title';h.textContent=q.title;dialog.append(h);
   for(const line of q.lines){const p=document.createElement('p');p.textContent=line;dialog.append(p);}
   const row=document.createElement('div');row.className='dialog-actions';
   const act={
-   save:async()=>{await saveProjectFile({saveAs:false});if(!dialog.open)return;
-    if(model3dSaved().state==='saved'){dialog.close();replace3d(card);}else{notice(NOT_SAVED_NOT_REPLACED);draw();}},
+   // S16: the save settles once the whole save ends, the 16 MiB question included; Keep's file,
+   // written without some maps, is the model saved (the question named the runs)
+   save:async()=>{const saved=await saveProjectFile({saveAs:false});if(!dialog.open)return;
+    if(saved.written&&['saved','mapless'].includes(model3dSaved().state)){dialog.close();replace3d(card);}else{notice(NOT_SAVED_NOT_REPLACED);draw();}},
    replace:()=>{dialog.close();replace3d(card);},
    tab:()=>{dialog.close();window.open(newTabUrl(card),'_blank','noopener');},
    cancel:()=>dialog.close()};
@@ -292,14 +302,14 @@ function askReplace3d(card){
 const PROJECT_LINK=['name','nameFrom','file','stamp','copyOf','recovered','fromFile','openedFrom','openedStamp'];
 async function replace3d(card){
  const prev={document:JSON.parse(JSON.stringify(m3View.document())),runs:m3View.records(),title:m3View.projectTitle(),card:m3View.card(),
-  project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]])),savedRuns:m3Slot().savedRuns};
+  project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]])),savedRuns:m3Slot().savedRuns,savedMapless:m3Slot().savedMapless};
  let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message+' Nothing was replaced.');return;}
- fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';
+ fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;
  Object.assign(project,{name:card.title,nameFrom:'user',file:null,stamp:null,copyOf:null,recovered:null,fromFile:null,openedFrom:null,openedStamp:null});
  topOfPage();refreshPersistence();
  notice(`Replaced ${prev.title} with ${card.title}. Undo brings ${prev.title} back with its ${prev.runs.length===1?'run':'runs'}.`,'',
   {label:'Undo',data:{m3UndoReplace:'1'},run:()=>{
-   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});Object.assign(project,prev.project);m3Slot().savedRuns=prev.savedRuns;topOfPage();refreshPersistence();
+   fileScope++;m3View.openSession({document:prev.document,runs:prev.runs},{asTitle:prev.title,card:prev.card});Object.assign(project,prev.project);m3Slot().savedRuns=prev.savedRuns;m3Slot().savedMapless=prev.savedMapless;topOfPage();refreshPersistence();
    notice(`${prev.title} is back with its ${prev.runs.length} ${prev.runs.length===1?'run':'runs'}; recompute a run to cut or probe it.`);}});
 }
 // Leaving a multiphysics model for a single-physics one (a card, an opened file, recovery,
@@ -2277,12 +2287,12 @@ document.body.append(overflowDialog);
 // an optical session over 16 MiB asks the same: the fields of the selected and pinned runs only
 // a 3D model ('model3d', S16) keeps the maps that fit: the run shown first, then the newest
 const setOverflowKeepText=multi=>{$('overflow-keep').textContent=multi==='model3d'?MODEL3D_KEEP_TEXT:multi?'Keep maps for selected and pinned runs':'Keep fields for selected and pinned runs';};
-// overflowProject: the question asked for a model of a project save ({saveAs, keep}), else null
-// (Export › Model with runs)
+// overflowProject: the question asked for a model of a project save ({saveAs, keep, settle}), else
+// null (Export › Model with runs); settle ends the project save's promise (S16)
 let overflowProject=null;
-const overflowNothing=()=>notice(overflowProject?'Project not saved: nothing was written.':'Session not saved: nothing was written.');
+const overflowNothing=()=>{notice(overflowProject?'Project not saved: nothing was written.':'Session not saved: nothing was written.');const asked=overflowProject;overflowProject=null;asked?.settle({written:false});};
 $('overflow-cancel').onclick=()=>{overflowDialog.close();overflowNothing();};
-$('overflow-keep').onclick=()=>{overflowDialog.close();const asked=overflowProject;overflowProject=null;if(asked)saveProjectFile(asked);else saveSessionFile({saveAs:overflowSaveAs,keepSelected:true});};
+$('overflow-keep').onclick=()=>{overflowDialog.close();const asked=overflowProject;overflowProject=null;if(asked)saveProjectFile(asked).then(asked.settle);else saveSessionFile({saveAs:overflowSaveAs,keepSelected:true});};
 overflowDialog.oncancel=event=>{event.preventDefault();overflowDialog.close();overflowNothing();};
 async function saveMultiphysicsSession({saveAs=false,keepSelected=false}={}){
  const out=await multiView.saveSession({keepSelected,saveAs});
@@ -2294,8 +2304,8 @@ function saveSessionFile({saveAs=false,keepSelected=false}={}){
  if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
  if(m3View.active()){try{if(m3View.drafts())throw new Error(m3View.blockText());
   // S16: over 16 MiB Save asks first; Keep writes the maps that fit and names the runs without them
-  const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected});
-  if(!out.ok){if(out.refusal)throw new Error(out.refusal);overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
+  const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keepSelected,named:keepSelected?m3Slot().askedMapless:null});
+  if(!out.ok){if(out.refusal)throw new Error(out.refusal);m3Slot().askedMapless=out.notKept;overflowProject=null;overflowSaveAs=saveAs;setOverflowKeepText('model3d');$('session-overflow-description').textContent=out.question;if(!overflowDialog.open)overflowDialog.showModal();return Promise.resolve();}
   return deliverSession(out.text,m3View.sessionFile(),{saveAs}).then(r=>notice(model3dSessionSaveNotice(r,out.notKept,savedWhere))).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);}return Promise.resolve();}
  if(multiView.active())return saveMultiphysicsSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));
  try{rejectInvalidInput();return saveOpticalSession({saveAs,keepSelected}).catch(e=>notice('Session not saved: '+e.message));}catch(e){notice('Session not saved: '+e.message);return Promise.resolve();}
@@ -2306,19 +2316,21 @@ function saveSessionFile({saveAs=false,keepSelected=false}={}){
 // picker's file again, or downloads under the project file's name; Save As always asks. The text is
 // made once the file is named (an untitled project takes the file's stem as its name), inside the
 // click or key press, so the picker keeps it. keep: the ids of the models whose 16 MiB question was
-// answered with Keep.
+// answered with Keep. Resolves {written} once
+// the whole save ends: after a 16 MiB question, when it is answered and Keep's save ends (S16).
 function saveProjectFile({saveAs=false,keep=[]}={}){
- if(savingFile){notice('A save is already in progress.');return Promise.resolve();}
- try{return saveProject({saveAs,keep:new Set(keep)}).catch(e=>notice('Project not saved: '+e.message));}catch(e){notice('Project not saved: '+e.message);return Promise.resolve();}
+ const failed=e=>{notice('Project not saved: '+e.message);return {written:false};};
+ if(savingFile){notice('A save is already in progress.');return Promise.resolve({written:false});}
+ try{return saveProject({saveAs,keep:new Set(keep)}).catch(failed);}catch(e){return Promise.resolve(failed(e));}
 }
 function saveProject({saveAs,keep}){
- const models=projectModels();if(!models.length){notice('Nothing to save yet: choose a model first.');return Promise.resolve();}
+ const models=projectModels();if(!models.length){notice('Nothing to save yet: choose a model first.');return Promise.resolve({written:false});}
  const parts=[];let noRun='';
  for(const m of models){
   if(m.kind==='workspace'){
    rejectInvalidInput();
    const inputs=workspaceInputs(),out=writeOpticalSession(inputs,runs,solverRun?.job||null,compareIds,currentView(),{keepSelected:keep.has(m.id)});
-   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);askProjectOverflow(m,opticalOverflowQuestion(out.bytes),false,{saveAs,keep});return Promise.resolve();}
+   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);return askProjectOverflow(m,opticalOverflowQuestion(out.bytes),false,{saveAs,keep});}
    const at={notebook:notebookStamp(),runs:runsStamp(),stamp:saveStamp(),inputs:JSON.stringify(inputs),shown:!mpFlags};
    // the current inputs without a run of their own are said, so the file is not read as holding them (round 14)
    noRun=at.shown&&runs.length&&!runs.some(r=>r.signature===signature())?` Current inputs (${geometryWords(inputs.model)}) have no run yet.`:'';
@@ -2330,12 +2342,15 @@ function saveProject({saveAs,keep}){
     mark:(name,savedAt,written,projectName)=>{newModelInputs=null;if(at.shown&&!mpFlags&&JSON.stringify(inputsFile())===at.inputs)edits.markSaved();savedNotebookState=at.notebook;savedRunsState=at.runs;lastSavedFile={name,savedAt,stamp:at.stamp,recovered:false,written,projectName};loadedSession=null;}});
   }else if(m.kind==='model3d'){
    if(m3View.drafts())throw new Error(`${m.title}: ${m3View.blockText()}`);
-   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id)}),ids=m3RunIds();
-   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);askProjectOverflow(m,out.question,'model3d',{saveAs,keep});return Promise.resolve();}
-   parts.push({model:m,text:out.text,recovery:null,words:model3dParts(JSON.parse(out.text)),notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;}});
+   const out=model3dSaveText(m3View.document(),m3View.records(),{shown:m3View.shownRun(),keep:keep.has(m.id),named:keep.has(m.id)?m3Slot().askedMapless:null}),ids=m3RunIds();
+   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);m3Slot().askedMapless=out.notKept;return askProjectOverflow(m,out.question,'model3d',{saveAs,keep});}
+   // S16: the runs written without maps, by run id, kept with the project stamp of this write
+   const mapless=out.notKept.map(n=>m3View.records()[n-1].run);
+   parts.push({model:m,text:out.text,recovery:null,words:model3dParts(JSON.parse(out.text)),notKept:out.notKept,mark:()=>{m3Slot().savedRuns=ids;},
+    markMaps:()=>{m3Slot().savedMapless=mapless.length?{stamp:project.stamp,runs:mapless}:null;}});
   }else{
    const out=multiView.projectEntry({keepSelected:keep.has(m.id)});
-   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);askProjectOverflow(m,out.question,true,{saveAs,keep});return Promise.resolve();}
+   if(!out.ok){if(out.refusal)throw new Error(`${m.title}: ${out.refusal}`);return askProjectOverflow(m,out.question,true,{saveAs,keep});}
    parts.push({model:m,text:out.text,recovery:multiView.recoveryTextNow(),words:modelParts({runs:out.runs,baseline:out.baselines>0}),notKept:out.notKept,mark:out.mark});
   }
  }
@@ -2346,22 +2361,27 @@ function saveProject({saveAs,keep}){
  if(!first.ok)throw new Error(first.refusal);
  const nameFor=fileName=>savedProjectName({name:project.name,from:project.nameFrom},fileName);
  return deliverProject(fileName=>fileText(nameFor(fileName)),{saveAs}).then(result=>{
-  if(!result.written){notice(result.message);return;}
+  if(!result.written){notice(result.message);return {written:false};}
   const savedAt=new Date().toISOString(),name=nameFor(result.name);
   project.name=name;if(project.nameFrom!=='user')project.nameFrom='file';if(project.file)project.file.savedAt=savedAt;project.stamp=projectStamp(name,content);
-  for(const p of parts)p.mark(result.name,savedAt,result.via==='picker',name);
+  for(const p of parts){p.mark(result.name,savedAt,result.via==='picker',name);p.markMaps?.();}
   refreshPersistence();
   // every stored record of a model just written names this project file, shown or not (round 16)
   relinkRecovery(parts.flatMap(p=>[p.text,p.recovery].filter(t=>typeof t==='string')),{name:result.name,savedAt,current:true,projectName:name});
   notice(projectSavedNotice({name,file:result.name,via:result.via,known:result.known===true,again:result.again===true,after:noRun+result.after,
    models:parts.map(p=>({title:p.model.title,parts:p.words})),notKept:parts.filter(p=>p.notKept.length).map(p=>({title:p.model.title,kind:p.model.kind,runs:p.notKept}))}));
+  return {written:true};
  });
 }
 // A model of the project over 16 MiB: the question names it; Keep saves the project again with the
-// fields (or maps) of that model's selected and pinned runs only.
+// fields (or maps) of that model's selected and pinned runs only. Resolves {written} when the
+// question is answered and Keep's save ends (a question asked again ends the earlier one unwritten).
 function askProjectOverflow(model,question,multi,{saveAs,keep}){
- overflowProject={saveAs,keep:[...keep,model.id]};setOverflowKeepText(multi);
- $('session-overflow-description').textContent=`${model.title}: ${question}`;if(!overflowDialog.open)overflowDialog.showModal();
+ return new Promise(settle=>{
+  overflowProject?.settle({written:false});
+  overflowProject={saveAs,keep:[...keep,model.id],settle};setOverflowKeepText(multi);
+  $('session-overflow-description').textContent=`${model.title}: ${question}`;if(!overflowDialog.open)overflowDialog.showModal();
+ });
 }
 // The project file's delivery: the picker's file (Save with a kept file, or where the picker works),
 // else the name dialog and a download; the name suggested is the project file's, else the project
@@ -2463,7 +2483,7 @@ async function applyOpenedProject(read,fileName){
    await multiView.openSession(mp.session,{label:fileName,source:'file',card:mp.card});
    if(read.active!==mp.id){leaveMultiphysics();ui.page=page;render();}
   }
-  if(solid){m3View.openSession(solid.session,{asTitle:solid.title,card:solid.card});m3Slot().savedRuns=m3RunIds();if(read.active!==solid.id){m3View.leave();ui.page='Model';render();}}
+  if(solid){m3View.openSession(solid.session,{asTitle:solid.title,card:solid.card});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;if(read.active!==solid.id){m3View.leave();ui.page='Model';render();}}
   project.file=rememberFile({name:fileName,how:'opened',scope:project.scope});if(project.file)project.file.models=modelList();project.stamp=projectStamp();
   refreshPersistence();
   const words=read.models.map(m=>({title:m.title,parts:m.kind==='model3d'?model3dParts(m.session):m.kind==='workspace'?modelParts(m.card==='optical'||m.session.runs.length?{runs:m.session.runs.length,comparison:m.session.runs.length>1}:{inputsOnly:true}):modelParts({runs:m.session.runs.length,baseline:Object.keys(m.session.baselines).length>0})}));
@@ -2500,7 +2520,7 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
   return;}
  const session=loaded.value.session;
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
- if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:from?.title??session.document.name??CARD3D.title,card:from?.id??null});m3Slot().savedRuns=m3RunIds();notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
+ if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:from?.title??session.document.name??CARD3D.title,card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
 }catch(e){notice('Session open failed: '+e.message+' Current inputs and results kept.');}};
 
