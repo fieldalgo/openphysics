@@ -186,6 +186,7 @@
   "tests/galerkin/test_transient_heat.py": 0.2,
   "tests/galerkin/test_transient_heat3d.py": 0.0,
   "tests/galerkin/test_transient_heat3d_factorizations.py": 11.0,
+  "tests/galerkin/test_transient_heat3d_main_digests.py": 0.5,
   "tests/galerkin/test_transient_heat_axisymmetric.py": 8.6,
   "tests/galerkin/test_transient_heat_general_state.py": 0.1,
   "tests/galerkin/test_transient_heat_independent_validation.py": 48.8,

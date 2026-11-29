@@ -345,6 +345,7 @@ jobs:
             tests/galerkin/test_eigenspace_reliability.py \
             tests/galerkin/test_material_cavity.py \
             tests/galerkin/test_material_cavity_pivot.py \
+            tests/galerkin/test_transient_heat3d_main_digests.py \
             tests/galerkin/test_cavity_wall_loss.py \
             tests/refsol/test_fiber_group_index.py \
             tests/refsol/test_fiber_fields.py

@@ -158,6 +158,16 @@ def test_a_pulse_train_factors_no_more_than_exact_keys_and_agrees_with_them(name
     assert np.max(np.abs(grouped.temperature - exact.temperature)) <= 1e-12 * np.max(np.abs(exact.temperature))
 
 
+def test_a_three_size_cycle_factors_each_size_once(counted, monkeypatch):
+    # The pre-registered design (two held) refactored this grid at every step; main factored it 15 times.
+    times = np.concatenate([[0.0], np.cumsum(np.tile([0.02, 0.035, 0.05], 67)[:200])])
+    grouped = solve(times, n=3)
+    made = counted["made"]
+    exact_keys(monkeypatch, held=8)
+    exact = solve(times, n=3)
+    assert made <= 3 and made <= counted["made"] - made, (made, counted["made"] - made)
+    assert np.max(np.abs(grouped.temperature - exact.temperature)) <= 1e-12 * np.max(np.abs(exact.temperature))
+
 def test_beyond_the_grouping_cap_steps_keep_exact_keys_and_their_bits(monkeypatch):
     # dt = 1e-6 s at t = 1e6 s: 8 eps t (1.8e-9) exceeds 1e-8 dt (1e-14), so no grouping.
     times = 1e6 + np.arange(41) * 1e-6
