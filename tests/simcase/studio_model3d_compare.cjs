@@ -56,7 +56,7 @@ test('C3-2: the inputs that differ, in the tree\'s words; none: an empty list',(
  assert.deepEqual(C.inputChanges(a,f),[`via xmax: ${before} → 120`,'Cu thermal conductivity: 400 W/(m K) → 390 W/(m K)','Fixed temperature z0: 300 K → none']);
 });
 
-test('C3-3: the same mesh is the same geometry+mesh digest with equal counts; a boundary change keeps it',()=>{
+test('C3-3: the same mesh: equal mesh digests, or for a run kept without one an equal key; a boundary change keeps it',()=>{
  const v=values();
  assert.equal(C.sameMesh(v,values({run:'h3d-b'})),true,'a boundary-only change: same key, same counts');
  assert.equal(C.sameMesh(v,values({mesh:{...v.mesh,key:'k2'}})),false,'a t_ox or element-size change: another digest');
@@ -66,6 +66,17 @@ test('C3-3: the same mesh is the same geometry+mesh digest with equal counts; a 
  b.document.mesh.element_size='30 um';
  assert.equal(C.meshNotice(a,a),null);
  assert.equal(C.meshNotice(a,b),'The runs have different meshes (A: 1,551 nodes, size 40 µm; B: 1,600 nodes, size 30 µm). Values are compared; the surface temperature is not compared point by point.');
+ // Q11r-2: with mesh digests, a selection added (another key) is the same mesh; equal counts with other digests are not
+ const withDigest=(key,digest)=>values({mesh:{...v.mesh,key,digest}});
+ assert.equal(C.sameMesh(withDigest('k1','d1'),withDigest('k2','d1')),true,'another key, the same mesh: ΔT is drawn');
+ assert.equal(C.sameMesh(withDigest('k1','d1'),withDigest('k1','d2')),false);
+ assert.equal(C.meshNotice(rec(card1(),withDigest('k1','d1')),rec(card1(),withDigest('k2','d1'))),null);
+ assert.ok(C.meshNotice(rec(card1(),withDigest('k1','d1')),rec(card1(),withDigest('k1','d2'))).startsWith('The runs have different meshes'));
+ // unknown (a run kept without a digest, another key, equal counts): no ΔT and no claim of a difference
+ const old=rec(card1(),values({mesh:{...v.mesh,key:'k1'}})),now=rec(card1(),withDigest('k2','d1'));
+ assert.equal(C.meshNotice(old,now),null);
+ assert.equal(C.MESH_UNKNOWN_TEXT,'The older run has no mesh digest, so Studio cannot tell whether the two meshes are the same; Recompute it to settle this.');
+ assert.deepEqual(C.surfaceComparison(old,now,()=>Float32Array.from([1])),{notice:null,d:null,why:C.MESH_UNKNOWN_TEXT});
 });
 
 test('C3-4: the surface ΔT on a shared mesh, its range and largest magnitude; its legend',()=>{

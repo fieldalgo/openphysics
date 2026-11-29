@@ -123,6 +123,18 @@ def _unanchored(mesh, message: str) -> str | None:
     return "; ".join(groups)
 
 
+def mesh_digest(mesh) -> str:
+    """SHA-256 of the mesh itself: node coordinates (float64), tetrahedra (int64), each tetrahedron's region
+    index (int64) and the region names, in that order. Equal digests: the same mesh, node for node, whatever
+    document text made it; ``key`` (geometry and mesh text) stays the kept-mesh cache key."""
+    h = hashlib.sha256()
+    for a in (np.asarray(mesh.nodes, dtype=np.float64), np.asarray(mesh.tets, dtype=np.int64),
+              np.asarray(mesh.regions, dtype=np.int64)):
+        h.update(np.ascontiguousarray(a).tobytes())
+    h.update(json.dumps(list(mesh.region_names)).encode())
+    return h.hexdigest()
+
+
 def read_document(doc: dict) -> None:
     """Read ``doc`` as Run does before it starts anything: one physics entry of a kind in
     ``run_kinds.RUN_KINDS``, then the document as the kind reads it; ``Refused`` (400) in the reader's
@@ -274,7 +286,7 @@ class Heat3DRuns:
                 "temperature_min": extreme(int(np.argmin(T)), "minimum_temperature"),
                 "temperature_max": extreme(int(np.argmax(T)), "maximum_temperature"),
                 "mesh": {**stats, "route": run.route, "reused": run.reused, "key": run.key,
-                         "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes)}}
+                         "tetrahedra": int(mesh.num_tets), "nodes": int(mesh.num_nodes), "digest": mesh_digest(mesh)}}
 
     # -- status, cancel
     def get(self, run_id: str) -> Run:

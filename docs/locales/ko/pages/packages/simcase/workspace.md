@@ -504,8 +504,11 @@ Tmin, 고정 온도마다의 열률, 전체 열원, 수지 잔차), 그리고 �
 table's sign: positive into the model, negative out of it. B − A is run B minus run A, so −31.7515 W through z0 means more heat
 leaves through z0 in run B.*(예는 두 열률의 부호가 같고 다를 때만). **Inputs that differ**는 다른 문서 칸을 트리의 말로 나열합니다(*Fixed temperature z1: 301 K →
 311 K*, *Parameter t_ox: 10 µm → 5 µm*, *Mesh element size: 0.1 m → 0.12 m*; 없으면 *Same inputs.*). 두 실행은 기록의
-메시 키(문서의 geometry와 mesh 블록의 다이제스트; 경계나 재료를 바꿔도 같음)와 노드·사면체 수가 같으면 메시를
-공유합니다. 노드 하나하나를 비교하는 것은 아닙니다. 메시를 공유하면 보기는 면 노드마다의 온도 차 B − A를 범례와
+메시 다이제스트(`values.mesh.digest`, 서버가 메시의 노드 좌표·사면체·영역으로 만든 SHA-256)가 같으면 메시를
+공유합니다. 그래서 두 실행 사이에 선택이나 경계를 더해 문서의 메시 키가 바뀌어도 메시는 같습니다. 다이제스트가 생기기 전의 Studio가
+보관한 실행에는 다이제스트가 없습니다. 그런 실행은 메시 키(문서의 geometry와 mesh 블록의 다이제스트)가 같으면 메시를 공유하고,
+노드나 사면체 수가 다르면 다른 메시이며, 그 밖에는 Compare가 ΔT를 그리지 않고 *The older run has no mesh digest, so Studio
+cannot tell whether the two meshes are the same; Recompute it to settle this.*라고 말합니다. 메시를 공유하면 보기는 면 노드마다의 온도 차 B − A를 범례와
 함께 칠합니다(카드 2의 모든 고정 온도를 10 K 올리면 *ΔT (B − A): 10–10 K · largest |ΔT| 10 K*). 색은 m이 가장 큰 |ΔT|일 때
 파랑(−m)에서 밝은 회색(0)을 거쳐 빨강(+m)까지이므로, ΔT = 0은 늘 가운데 회색이고 어디서나 같은 ΔT를 가진 짝은 그 부호로 칠해집니다.
 막대 끝은 *−10 K*와 *+10 K*로 읽힙니다. 아니면 *The runs have
