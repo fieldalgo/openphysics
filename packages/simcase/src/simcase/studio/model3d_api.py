@@ -782,7 +782,10 @@ def _run_part(doc: dict) -> dict:
         heat3d_runs.read_document(doc)
         return {"ok": True}
     except heat3d_runs.Refused as exc:
-        return {"ok": False, "refused": exc.message, "code": exc.extra.get("code")}
+        out = {"ok": False, "refused": exc.message, "code": exc.extra.get("code")}
+        if exc.extra.get("path") is not None:       # J1: a Joule reader refusal names its path (the tree's mark)
+            out["path"] = exc.extra["path"]
+        return out
 
 
 def _refusal(exc: GeometryError) -> dict:

@@ -112,18 +112,19 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 ## 실행
 
 `POST /api/model3d/run`은 `thermal.steady3d` 문서([3D 정상 열](thermal_steady3d.md)) 또는
-`thermal.transient3d` 문서([3D 과도 열](thermal_transient3d.md); [시간 의존](#시간-의존))를 서버에서 풀고
+`thermal.transient3d` 문서([3D 과도 열](thermal_transient3d.md); [시간 의존](#시간-의존)) 또는
+`joule.steady3d` 문서([전류](#전류정상-줄-가열))를 서버에서 풀고
 값, 겉면 지도, 단면, 탐침을 응답합니다. 사면체와 해는 서버 밖으로 나가지 않습니다.
 
 - **프로세스 전에 거부**합니다. 읽기 또는 추정의 문구 그대로입니다: `thermal.steady3d` 항목 하나가 아닌
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
 - **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
-  돌리는지. 표에는 `thermal.steady3d`와 `thermal.transient3d`가 있습니다. 물리 항목 하나가 다른 종류인 문서는
+  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes joule.steady3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes joule.steady3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -239,6 +240,61 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
 - **세션.** 문서나 실행 하나가 시간 의존이면 model3d 세션 버전 2([F2](workspace.md))로 저장합니다. 아니면
   버전 1로, 전과 바이트까지 같게 저장합니다. T1 이전 Studio는 버전 2를 자기 문구로 거부합니다(*newer than
   this Studio reads*). 프로젝트 봉투(F1)는 그대로입니다.
+
+### 전류(정상 줄 가열)
+
+Heat transfer (3D) 페이지의 **Add Electric currents**는 정상 열 모델을 `joule.steady3d` 문서 하나로
+바꿉니다([3D 구성 요소의 정상 줄 가열](joule_steady3d.md)). 열원은 *Heat sources removed; a Joule run is
+heated by its current only. Undo restores them.*라는 알림과 함께 사라집니다. **Remove Electric currents**는
+*Electric settings removed; Undo restores them.*라는 알림과 함께 `thermal.steady3d`로 되돌립니다. 둘 다 편집
+한 번이고 Undo 한 단계입니다. 줄 모델은 정상 상태입니다:
+- Time dependent는 *Time-dependent Joule heating comes later; remove Electric currents first.*로 거부합니다.
+- 시간 의존 모델에 Electric currents를 더하면 *Time-dependent Joule heating comes later; set Study 1 to
+  Steady first.*로 거부합니다.
+
+- **트리.**
+  - Electric currents (3D): **Electrical conductivity**(Materials에서, S/m, 상수), **Fixed potential n**과
+    **Ground n** 행, 나머지 바깥 면은 **Insulating**.
+  - **Multiphysics**: **Electromagnetic heating**, Electric currents → Heat transfer(J·E, 사면체마다).
+  - 0 V 고정 전위는 접지입니다. 행 번호는 묶음마다 문서 순서로 매기며, 실행 경로도 같은 이름으로 부릅니다.
+- **초안 문구의 거부와 트리 표시.**
+  - 읽기의 거부는 아무것도 시작하기 전에 확인에서 오며, 경로를 담아 그 행을 표시합니다:
+    - *Fixed potential needs an outer face; via.z1 is inside.*
+    - *Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes a small positive value).*
+  - 메시가 있어야 하는 거부는 메시 단계 뒤 실행을 끝내고, 실패한 실행에서 그 행을 표시합니다:
+    - *Fixed potential 1 and Ground 1 share nodes; choose faces that do not touch.* 엔진은 키 이름으로
+      말하고 Studio는 트리의 이름으로 말합니다.
+    - *The connected group of regions via has no fixed potential.*
+- **풀이**는 정상 열처럼 서버 스레드의 `simcase.solve_joule3d`이므로 Cancel은 결과를 버립니다. 메시는
+  `build_joule3d_mesh`의 것이고 이는 `build_thermal3d_mesh`의 것이므로, 한 기하의 열 실행과 줄 실행이 보관
+  메시를 같이 씁니다.
+- **값**은 엔진의 balance 키를 그대로 나열합니다: 단자마다 `inward_current`(모델로 들어가는 방향이 양수),
+  단자가 둘이면 `potential_difference`와 `resistance`, `joule_power`, `inward_electric_power`(공급 전력),
+  `electric_power_imbalance`, 열률, `reaction_heat_rate_by_boundary`. 그다음에 실행 기록의 정상 열 키가
+  옵니다: `heat_rate_by_selection`, `total_source`(줄 열), `balance_residual`, `temperature_min`과
+  `temperature_max`, `mesh`.
+- **기록** `joule-steady3d-run-v1`: 정상 기록의 키에 더해, 겉면에 `electric_potential`(겉면 노드마다
+  float32)과 `current_density_magnitude`(겉면 삼각형마다 float32, 삼각형을 칠하는 영역 쪽 사면체의 값)를
+  보관합니다. 줄 열 밀도는 기록에 없습니다. 서버가 가진 실행은 그것을 응답하고
+  (`surface?field=joule_power_density`), 파일에서 연 실행은 *Recompute this run to show its Joule heat
+  density.*로 읽힙니다.
+- **필드.** `surface`, `cut`, CSV 내보내기는 `field`를 받습니다:
+  - `temperature`(기본), `electric_potential`, `current_density_magnitude`, `joule_power_density`.
+  - 열 실행은 다른 필드를 거부합니다(400, *field: a heat run has temperature only*).
+  - T와 V의 단면은 정확한 P1 절단입니다. |J|와 줄 열 밀도의 단면은 단면 삼각형마다, 그 삼각형이 놓인
+    사면체의 값으로 상수입니다.
+  - `cut.csv?field=`는 T와 V를 점 행으로, |J|와 줄 열 밀도를 삼각형 무게중심 행으로, 미터 단위로 씁니다.
+  - 줄 실행의 탐침은 T, V, 그 사면체의 전류 밀도 벡터와 |J|를 응답합니다.
+- **결과.** 겉면과 단면에 쓰는 Quantity 선택(Temperature, Electric potential, |J|, Joule heat density).
+  값 표는 단자별 전류, ΔV, R, 줄 전력과 공급 전력, 균형을 보인 뒤 열 행을 보입니다.
+- **Compare**는 모든 실행을 내놓습니다. 연구 종류가 다른 짝은 *Compare takes two runs of one study type;
+  Run 2 is time dependent, Run 1 is steady.*로, 종류가 다른 짝은 *Compare takes two runs of one kind; Run 2
+  is Joule heating, Run 1 is heat transfer.*로 거부합니다. 시간 의존 실행 둘은 *Compare of two
+  time-dependent runs comes later.*로 읽힙니다. 줄 실행 짝은 열 행에 단자별 전류, R, 줄 전력을 더합니다.
+- **세션.** 줄 문서나 기록은 시간 의존처럼 model3d 세션 버전 2로 저장합니다. 정상 열은 바이트까지 같은
+  버전 1 그대로입니다. Studio는 물리 항목을 `physics.heat`로 쓰고, 줄 문서의 전기 설정은 이름과 상관없이 그
+  문서의 물리 항목 하나에서 읽습니다. 그래서 엔진의 시험처럼 `physics.joule`로 손으로 쓴 문서도 고정 전위와
+  접지가 보이게 열립니다.
 
 ## 원통과 구
 
@@ -430,6 +486,15 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | TH11 | 카드 1의 `record?frames=1,3`: 보관한 겉면 값마다 그 인덱스의 풀이 float64 절점 온도와 비교 | 그것의 float32와 정확히 같아 상대 2⁻²⁴ 이내; `frames` 순증가 | 같음; 최악 5.716e-08(2⁻²⁴ = 5.960e-08); 프레임 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | 2D 열 경로(정상·과도의 validate와 run)에 보낸 `thermal.transient3d` 문서 | 그곳에서 거부(`unsupported_physics`); 작업 시작 없음 | 4 / 4 | 같은 곳 |
 | TH13 | 상수를 바꾼 크기 거부, 200 시각 가드, 열용량과 초기 온도 범위 | 수가 가드의 상수를 따름 | 적은 대로 | 같은 곳 |
+| JH1 | `joule.steady3d`인 카드 2(z0과 z1 사이 1 V)를 `POST /api/model3d/run`으로, galerkin의 `solve_steady_electric_3d` + `solve_steady_heat_3d` 직접 호출과 비교; 경로의 기록을 직접 쓴 기록과 비교 | V, J·E, T, 반작용의 SHA-256 같음; 기록 같음 | 같음; 같음 | `tests/simcase/test_studio_joule3d.py` |
+| JH2 | σ = 1, 0.01, 0.5 S/m 세 층, z0–z1에 1 V, extrude 경로, 경로로 | 조각 선형에 대해 V ≤ 1e-10 V; I 상대 1e-9 이하 | 2.887e-15 V; 9.194e-16 | 같은 곳 |
+| JH3 | 카드 2(σ_v = 100, σ_s = 1 S/m, 1 V): (a) 같은 보관 메시에서 k = σ, ΔT = 1 K인 정상 열 실행과 비교; (b) 병렬 공식 | (a) 상대 1e-10 이하; (b) h = 0.1에서 e_I ≤ 1e-2 | (a) V 2.842e-14, Q에 대한 I 0; (b) 7.506e-3 | 같은 곳 |
+| JH4 | 전원이 걸린 막대(2 V, σ = 10, k = 2, z0 300 K, z1 h = 20 대류), h = 0.02, 0.01, 0.005 m, 경로로 | I와 P 상대 1e-9 이하; 가장 고운 크기에서 온도 상승 2 % 이하, 감소 | 성립; 2.000e-3, 5.930e-4, 1.819e-4(엔진의 수와 같음: 경로가 비트까지 같음) | 같은 곳 |
+| JH5 | 경로의 값에서 전력 균형: Σ V_k I_k, 줄 전력, 생성 열, 바깥으로 나간 열 | 상대 1e-9 이하 | 1.541e-13 이하(막대), 6.042e-15(카드 2) | 같은 곳 |
+| JH6 | 초안 문구의 네 거부와 트리 표시: 확인에서 빠진 전도도와 내부 면(경로와 함께), 실행 뒤 노드를 나누는 단자와 고정 전위가 없는 묶음 | 적힌 문구; 표시; 4 / 4 | 4 / 4(PR과 브라우저) | 같은 곳, `tools/studio_browser/model3d_joule_browser.mjs` |
+| PX1(J1) | Mesh 뒤 한 기하의 정상 열 실행과 줄 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0 | `tests/simcase/test_studio_joule3d.py` |
+| PX6(J1) | Electric currents와 전도도 페이지, 양마다의 줄 실행 페이지의 W12(1440 × 900과 390 × 844); W13 키보드만 | W12, W13과 같음 | 모두 성립; 포인터 사건 0 | 브라우저 스크립트 |
+| PX7 | 줄 실행 짝과 섞인 짝의 Compare | 칸이 `/values`에 대한 짝 도우미와 같음; 섞인 짝의 문구 | 같음(줄 전력, R, 전류); *Compare takes two runs of one kind; Run 3 is heat transfer, Run 2 is Joule heating.* | 같은 곳 |
 | W1(a) 모양 | C1, C4, C5, C11과 E2 카드: 메시의 경계·경계면 삼각형마다 표시 면 id가 있고, 그 면의 이름 집합이 같은 h에서 meshloom의 builder 메시에 슬라이스 3의 태그 표를 적용한 독립 표와 같음 | 불일치 0 | 0(삼각형 720, 1614, 1662, 1220, 5658개) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) 모양 | 같은 다섯: 평면 표시 면마다 float32 이전 pm에서 `vertices[:, axis] == coord`가 정확히 성립 | 평면 밖 꼭짓점 0 | 0(평면 면 8, 6, 0, 0, 8개) | `tests/simcase/test_geometry_display3d.py` |
 | W2 모양 | 정확한 넓이에 대한 표시 넓이, s(x) = sin x / x: 직사각형 상대 오차, 원판 (A − A_h)/A ≤ 1 − s(2π/n), 고리 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)), 원통 옆면 (A − A_h)/A ≤ 1 − s(π/n), 구 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)²(각각 + 1e-12) | 직사각형 ≤ 1e-6, 각 한계 | 직사각형 0, 원판 4.14e-4, 고리 A의 3.15e-5, 옆면 1.04e-4(n = 126, 한계에 닿음), 구 1.18e-4~4.56e-4(한계 2.24e-4~8.63e-4) | 같은 곳 |
@@ -469,6 +534,7 @@ python -m simcase.studio --no-browser --port 8765 &
 node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
+node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
 ```
 
 W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록:

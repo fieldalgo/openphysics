@@ -35,6 +35,8 @@ RUN_KINDS: dict[str, RunKind] = {
     "thermal.transient3d": RunKind("thermal.transient3d", "thermal-transient3d-run-v1",
                                    simcase.build_thermal3d_mesh, simcase.solve_transient_thermal3d,
                                    child_solve=True),
+    "joule.steady3d": RunKind("joule.steady3d", "joule-steady3d-run-v1",
+                              simcase.build_joule3d_mesh, simcase.solve_joule3d),
 }
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"

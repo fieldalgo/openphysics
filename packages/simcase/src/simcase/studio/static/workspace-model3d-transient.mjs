@@ -87,6 +87,7 @@ export function switchStudy(doc,to){
  if(!isObject(h))fail('Add Heat transfer (3D) first: add a fixed temperature.');
  if(to==='transient'){
   if(h.type===TRANSIENT)return {doc,notice:null};
+  if(h.type==='joule.steady3d')fail('Time-dependent Joule heating comes later; remove Electric currents first.');   // J1
   h.type=TRANSIENT;
   const fixed=[...new Set(Object.values(h.prescribed_temperature||{}).map(String))];
   if(h.initial_temperature===undefined)h.initial_temperature=fixed.length===1?fixed[0]:'300 K';
@@ -95,7 +96,7 @@ export function switchStudy(doc,to){
  }
  if(to!=='steady')fail(`Unknown study ${to}.`);
  if(h.type!==TRANSIENT)return {doc,notice:null};
- h.type=STEADY;
+ h.type=STEADY;      // (a Joule document is steady already: it returned above)
  let removed=out.study!==undefined;
  for(const k of TRANSIENT_ONLY)if(h[k]!==undefined){delete h[k];removed=true;}
  delete out.study;

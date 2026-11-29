@@ -126,7 +126,8 @@ mesh's surface. It runs no physics and changes no file.
 
 `POST /api/model3d/run` solves a `thermal.steady3d` document
 ([3D steady heat](thermal_steady3d.md)) or a `thermal.transient3d` document
-([3D transient heat](thermal_transient3d.md); [Time dependent](#time-dependent)) on the server and
+([3D transient heat](thermal_transient3d.md); [Time dependent](#time-dependent)) or a `joule.steady3d`
+document ([Electric currents](#electric-currents-steady-joule-heating)) on the server and
 answers its values, its surface map, cuts and probes. The tetrahedra and the solution never leave
 the server.
 
@@ -135,12 +136,13 @@ the server.
   estimate above `mesh.element_count_limit`.
 - **By kind.** The run, the check's `run` part and the mesh child look the document's kind up in one
   table (`simcase.studio.run_kinds.RUN_KINDS`): its record format, mesher and solver, and whether
-  its solve runs in a child process. The table holds `thermal.steady3d` and `thermal.transient3d`.
+  its solve runs in a child process. The table holds `thermal.steady3d`, `thermal.transient3d` and
+  `joule.steady3d`.
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes joule.steady3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes joule.steady3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -275,6 +277,73 @@ with *Time settings removed; Undo restores them.* Earlier runs keep their own do
   version 2 ([F2](workspace.md)). Otherwise it is saved as version 1, byte for byte as before.
   Studio before T1 refuses version 2 in its own words (*newer than this Studio reads*). The
   project envelope (F1) is unchanged.
+
+### Electric currents (steady Joule heating)
+
+**Add Electric currents** on the Heat transfer (3D) page turns a steady heat model into one
+`joule.steady3d` document ([steady Joule heating on a 3D component](joule_steady3d.md)). Its heat
+sources go, with *Heat sources removed; a Joule run is heated by its current only. Undo restores
+them.* **Remove Electric currents** goes back to `thermal.steady3d`, with *Electric settings removed;
+Undo restores them.* Each is one edit and one Undo step. A Joule model is steady:
+- Time dependent is refused with *Time-dependent Joule heating comes later; remove Electric
+  currents first.*
+- Adding Electric currents to a time-dependent model is refused with *Time-dependent Joule heating
+  comes later; set Study 1 to Steady first.*
+
+- **Tree.**
+  - Electric currents (3D): **Electrical conductivity** (from Materials, S/m, constant), the
+    **Fixed potential n** and **Ground n** rows and **Insulating** every other outer face.
+  - **Multiphysics**: **Electromagnetic heating**, Electric currents → Heat transfer (J·E, per
+    tetrahedron).
+  - A fixed potential of 0 V is a ground. The rows are numbered in document order within each
+    group, and the run route names them the same way.
+- **Refusals in the draft's words, with the tree's marks.**
+  - The reader's refusals come from the check, before anything starts. They carry their path, which
+    marks the row:
+    - *Fixed potential needs an outer face; via.z1 is inside.*
+    - *Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes a small positive value).*
+  - Refusals that need the mesh end the run after the mesh step and mark their rows from the failed
+    run:
+    - *Fixed potential 1 and Ground 1 share nodes; choose faces that do not touch.* The engine
+      names the keys; Studio says them with the tree's labels.
+    - *The connected group of regions via has no fixed potential.*
+- **The solve** is `simcase.solve_joule3d` on a server thread, as steady heat solves, so Cancel
+  discards the result. The mesh is `build_joule3d_mesh`'s, which is `build_thermal3d_mesh`'s, so a
+  heat run and a Joule run of one geometry share the kept mesh.
+- **Values** list the engine's balance keys unchanged: `inward_current` per terminal (positive into
+  the model), `potential_difference` and `resistance` with two terminals, `joule_power`,
+  `inward_electric_power` (the supplied power), `electric_power_imbalance`, the heat rates and
+  `reaction_heat_rate_by_boundary`. Then come the steady heat keys of the run record:
+  `heat_rate_by_selection`, `total_source` (the Joule heat), `balance_residual`,
+  `temperature_min` and `temperature_max`, and `mesh`.
+- **Record** `joule-steady3d-run-v1`: the steady record's keys, and its surface also keeps
+  `electric_potential` (float32 per surface node) and `current_density_magnitude` (float32 per
+  surface triangle, the value of its tetrahedron on the side whose region colours the triangle).
+  The Joule heat density is not in the record. A run the server holds answers it
+  (`surface?field=joule_power_density`); a run opened from a file reads *Recompute this run to
+  show its Joule heat density.*
+- **Fields.** `surface`, `cut` and the CSV exports take `field`:
+  - `temperature` (the default), `electric_potential`, `current_density_magnitude` or
+    `joule_power_density`.
+  - A heat run refuses any other field (400, *field: a heat run has temperature only*).
+  - A cut of T or V is the exact P1 slice. A cut of |J| or the Joule heat density is constant on
+    each cut triangle, taking the value of the tetrahedron it lies in.
+  - `cut.csv?field=` writes point rows for T and V, and triangle-centroid rows for |J| and the Joule
+    heat density, in metres.
+  - The probe of a Joule run answers T, V, the current density vector and |J| of its tetrahedron.
+- **Results.** A Quantity selector (Temperature, Electric potential, |J|, Joule heat density) for
+  the surface and the cut. The values table lists the currents by terminal, ΔV, R, the Joule and
+  supplied power and the balance, then the heat rows.
+- **Compare** lists every run. A pair of two study types is refused with *Compare takes two runs of
+  one study type; Run 2 is time dependent, Run 1 is steady.*, and a pair of two kinds with *Compare
+  takes two runs of one kind; Run 2 is Joule heating, Run 1 is heat transfer.* Two time-dependent
+  runs read *Compare of two time-dependent runs comes later.* A Joule pair adds the currents per
+  terminal, R and the Joule power to the heat rows.
+- **Session.** A Joule document or record is saved as model3d session version 2, as a
+  time-dependent one is. Steady heat stays version 1, byte for byte. Studio writes the physics
+  entry as `physics.heat`, and reads a Joule document's electric settings from its one physics entry
+  whatever its name. So a hand-written document with `physics.joule`, as the engine's own tests write
+  it, opens with its fixed potentials and grounds shown.
 
 ## Cylinders and spheres
 
@@ -498,6 +567,15 @@ Pre-registered (fixed before measuring; never loosened):
 | TH11 | `record?frames=1,3` of card 1: each kept surface value against the solve's float64 nodal temperature at its index | float32 of it exactly, so within 2⁻²⁴ relative; `frames` strictly increasing | equal; worst 5.716e-08 (2⁻²⁴ = 5.960e-08); frames 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
 | TH12 | a `thermal.transient3d` document posted to the 2D thermal routes (validate and run, steady and transient) | refused there (`unsupported_physics`); no job starts | 4 / 4 | same |
 | TH13 | the size refusal, the 200-times guard and the heat-capacity and initial-temperature ranges with their constants changed | the numbers follow the guards' constants | as stated | same |
+| JH1 | card 2 as `joule.steady3d` (1 V between z0 and z1) through `POST /api/model3d/run`, against galerkin's `solve_steady_electric_3d` + `solve_steady_heat_3d` called directly; and the route's record against the record written directly | SHA-256 of V, J·E, T and the reactions identical; records equal | identical; equal | `tests/simcase/test_studio_joule3d.py` |
+| JH2 | three layers σ = 1, 0.01, 0.5 S/m, 1 V across z0–z1, extrude route, through the route | V ≤ 1e-10 V against piecewise linear; I ≤ 1e-9 relative | 2.887e-15 V; 9.194e-16 | same |
+| JH3 | card 2 (σ_v = 100, σ_s = 1 S/m, 1 V): (a) against the steady heat run with k = σ and ΔT = 1 K on the same kept mesh; (b) the parallel formula | (a) ≤ 1e-10 relative; (b) e_I ≤ 1e-2 at h = 0.1 | (a) V 2.842e-14, I against Q 0; (b) 7.506e-3 | same |
+| JH4 | the powered bar (2 V, σ = 10, k = 2, z0 300 K, z1 convecting at h = 20) at h = 0.02, 0.01, 0.005 m through the route | I and P ≤ 1e-9 relative; T rise ≤ 2 % at the finest, decreasing | holds; 2.000e-3, 5.930e-4, 1.819e-4 (the engine's numbers: the route is bit-identical) | same |
+| JH5 | power balance from the route's values: Σ V_k I_k, the Joule power, the generated and the outward heat | ≤ 1e-9 relative | ≤ 1.541e-13 (bars), 6.042e-15 (card 2) | same |
+| JH6 | the four refusals in the draft's words with their tree marks: a missing conductivity and an inner face from the check (with their path), shared nodes and a group without a fixed potential after the run | words as written; marks; 4 / 4 | 4 / 4 (PR and browser) | same, `tools/studio_browser/model3d_joule_browser.mjs` |
+| PX1 (J1) | Mesh, then a steady heat run and a Joule run of one geometry | mesh child processes after the first: 0 | 0 | `tests/simcase/test_studio_joule3d.py` |
+| PX6 (J1) | W12 (1440 × 900 and 390 × 844) for the Electric currents and conductivity pages and the Joule run page with each quantity; W13 keyboard only | as W12 and W13 | all hold; 0 pointer events | the browser script |
+| PX7 | Compare of a Joule pair and of a mixed pair | cells equal the pair helper on `/values`; the mixed-pair words | equal (Joule power, R, current); *Compare takes two runs of one kind; Run 3 is heat transfer, Run 2 is Joule heating.* | same |
 | W1(a) shapes | C1, C4, C5, C11 and the E2 card: every boundary or interface triangle of the mesh has a display face id, and the face's name set equals an independent table from slice 3's tag tables applied to meshloom's own builder mesh at the same h | 0 mismatches | 0 (720, 1614, 1662, 1220 and 5658 triangles) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) shapes | the same five: on every planar display face, `vertices[:, axis] == coord` exactly, in pm before float32 | 0 off-plane vertices | 0 (8, 6, 0, 0 and 8 planar faces) | `tests/simcase/test_geometry_display3d.py` |
 | W2 shapes | display areas against the exact areas, s(x) = sin x / x: rectangles relative; disc (A − A_h)/A ≤ 1 − s(2π/n); annulus 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)); cylinder side (A − A_h)/A ≤ 1 − s(π/n); sphere 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)² (each + 1e-12) | rectangles ≤ 1e-6; the bounds | rectangles 0; disc 4.14e-4, annulus 3.15e-5 of A, side 1.04e-4 (n = 126, at their bounds); spheres 1.18e-4 to 4.56e-4 against 2.24e-4 to 8.63e-4 | same |
@@ -560,6 +638,7 @@ python -m simcase.studio --no-browser --port 8765 &
 node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
+node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
 ```
 
 ## Limits
