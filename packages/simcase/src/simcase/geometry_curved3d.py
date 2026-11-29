@@ -888,6 +888,81 @@ def _size(A, o):
     return o.size if o.size is not None else A.opts["size"]
 
 
+def _region_order(A) -> list:
+    """The meshed regions in the order ``_region_points`` names them: by their first atom (the prism
+    cells, then the disk pieces, then the spheres), so the estimate sums in the same order as before."""
+    seen: dict = {}
+    owners = [A.cell_owner[c.index] for c in A.cx0.cells]
+    owners += [A.disk_owner(c, s) for c in A.cyls for s in c.slabs]
+    owners += [A.sphere_owner(sp) for sp in A.sphs]
+    for o in owners:
+        if not o.void:
+            seen.setdefault(o.region, None)
+    return list(seen)
+
+
+def _check_estimate(comp, estimate, opts) -> None:
+    if estimate > opts["element_count_limit"]:
+        raise GeometryError(f"component {comp.name!r}: about {estimate:.0f} tetrahedra from the element sizes "
+                            "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "
+                            f"the limit is {opts['element_count_limit']} (mesh.element_count_limit)",
+                            path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+
+
+def _curved_thin_excess(A, region_h) -> float:
+    """What thin curved pieces add to sum(V / h^3), as ``E._thin_excess`` adds thin prism gaps: each piece's
+    volume V_p counts 1 / s_p^3 - 1 / h^3 with s_p = min(h, LFS_SIZE_FACTOR t_p), h its region's size.
+    The pieces and their thickness t_p: each cylinder (min(height, 2r)); the gap between each cap and the
+    next level beyond it, over the disk (that gap); each annulus between a disk and its direct parent in a
+    slab (the radial gap); each sphere (2r) and each shell between a sphere and its parent (the least
+    radial gap). ``_thin_excess`` sees only faces of the prism complex, which has none of these, so no
+    volume is counted twice; a piece thicker than h / LFS_SIZE_FACTOR adds nothing."""
+    k = E.LFS_SIZE_FACTOR
+    total = 0.0
+
+    def add(volume_m3, t_pm, region):
+        h = region_h.get(region)
+        if h is None or volume_m3 <= 0 or t_pm <= 0:
+            return
+        hm, s = _m(h), min(_m(h), k * _m(t_pm))
+        if s < hm:
+            nonlocal total
+            total += volume_m3 * (1 / s ** 3 - 1 / hm ** 3)
+
+    pi = math.pi
+    for c in A.cyls:
+        if c.owner.void:
+            continue
+        height = c.z1 - c.z0
+        total_v = pi * _m(c.r) ** 2 * _m(height)
+        add(total_v, min(height, 2 * c.r), c.owner.region)
+        for z, step in ((c.z0, -1), (c.z1, 1)):
+            beyond = [w for w in A.L if (w - z) * step > 0]
+            if not beyond:
+                continue
+            w = min(beyond, key=lambda v: abs(v - z))
+            s = A.L.index(min(z, w))
+            owners = [A.cell_owner[A.at[(fi, s)].index] for fi in A._rects_meeting_disk(c.cx, c.cy, c.r)]
+            for o in {o.region: o for o in owners if not o.void}.values():
+                add(pi * _m(c.r) ** 2 * _m(abs(w - z)), abs(w - z), o.region)
+        for s in c.slabs:
+            p = A.disk_parent(c, s)
+            if p is None:
+                continue
+            o = A.disk_owner(p, s)
+            if not o.void:
+                add(pi * (_m(p.r) ** 2 - _m(c.r) ** 2) * _m(A.L[s + 1] - A.L[s]), p.r - c.r, o.region)
+    for sp in A.sphs:
+        if not sp.owner.void:
+            add(4 / 3 * pi * _m(sp.r) ** 3, 2 * sp.r, sp.owner.region)
+        p = A.sphere_parent(sp)
+        if p is not None and not p.owner.void:
+            off = math.sqrt(sum(float(sp.c[a] - p.c[a]) ** 2 for a in range(3)))
+            gap = int(p.r - sp.r - off)
+            add(4 / 3 * pi * (_m(p.r) ** 3 - _m(sp.r) ** 3), max(gap, 1), p.owner.region)
+    return total
+
+
 def _need_size(A, o):
     h = _size(A, o)
     if h is None and o is not None and not o.void:
@@ -1023,13 +1098,7 @@ def _handoff(A, cx) -> Handoff:
         locked.append(len(facets))
         facets.append([tri])
         face_of_facet.append(fi)
-    A.point_search = []
-    region_points = _region_points(A, cx, runs, spheres)
-    cx.point_search = A.point_search
-    sizes: dict = {}
-    for _, name in region_points:
-        if name is not None:
-            sizes[name] = None
+    sizes: dict = dict.fromkeys(_region_order(A))
     owners = [A.cell_owner[c.index] for c in A.cx0.cells] + [c.owner for c in A.cyls] + [s.owner for s in A.sphs]
     owners += [A.disk_owner(c, s) for c in A.cyls for s in c.slabs] + [A.sphere_owner(s) for s in A.sphs]
     for o in owners:
@@ -1042,7 +1111,11 @@ def _handoff(A, cx) -> Handoff:
         if not c.void and c.region not in region_h:
             region_h[c.region] = _need_size(A, A.cell_owner[c.index])
     estimate = E.TETRAHEDRA_PER_VOLUME * (sum(cx.volume_m3(r) / _m(h) ** 3 for r, h in sizes.items())
-                                          + E._thin_excess(A.cx0, region_h))
+                                          + E._thin_excess(A.cx0, region_h) + _curved_thin_excess(A, region_h))
+    _check_estimate(A.comp, estimate, A.opts)          # before the region points: a too-thin piece is refused as thin
+    A.point_search = []
+    region_points = _region_points(A, cx, runs, spheres)
+    cx.point_search = A.point_search
     hs = {r: _m(h) for r, h in sizes.items()}
     h = next(iter(hs.values())) if len(set(hs.values())) == 1 else hs
     exterior = {f"f{f.index}": sorted(f.provenance) for f in cx.faces if f.exterior}
@@ -1571,11 +1644,6 @@ def prepare(comp, opts):
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
                       f"about {ho.estimate:.0f} tetrahedra from the element sizes (T = 6.3 sum(V/s^3), s the element "
                       "size, smaller in thin layers and gaps); meshing takes " + mesh_seconds_text(ho.estimate))
-    if ho.estimate > opts["element_count_limit"]:
-        raise GeometryError(f"component {comp.name!r}: about {ho.estimate:.0f} tetrahedra from the element sizes "
-                            "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "
-                            f"the limit is {opts['element_count_limit']} (mesh.element_count_limit)",
-                            path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
     return cx, ho, info
 
 

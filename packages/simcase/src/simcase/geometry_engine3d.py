@@ -83,8 +83,8 @@ class Mesh3DError(GeometryError):
     """meshloom could not mesh the complex. ``cause`` is meshloom's error, ``facets`` the
     hand-off facets it names and ``provenance`` their provenance names."""
 
-    def __init__(self, message, *, cause=None, facets=(), provenance=()):
-        super().__init__(message)
+    def __init__(self, message, *, cause=None, facets=(), provenance=(), path=None):
+        super().__init__(message, path=path)
         self.cause = cause
         self.facets = tuple(facets)
         self.provenance = tuple(provenance)
@@ -1986,5 +1986,7 @@ def _meshloom_error(cx: Complex3D, comp: Component, ho: _Handoff, points, exc) -
     prov = sorted({n for fi in facets for n in cx.faces[ho.face_of_facet[fi]].provenance})
     features = sorted({n.split(".", 1)[0] for n in prov})
     where = f"; the facets involved carry {', '.join(prov)} (features {', '.join(features)})" if prov else ""
+    named = [i for i, f in enumerate(comp.features) if f.id in features]
+    path = _feature_path(comp, max(named)) if named else f"geometry.components.{comp.name}"
     return Mesh3DError(f"component {comp.name!r}: meshloom {type(exc).__name__}: {text}{where}", cause=exc,
-                       facets=facets, provenance=prov)
+                       facets=facets, provenance=prov, path=path)
