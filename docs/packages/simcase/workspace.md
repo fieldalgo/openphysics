@@ -663,8 +663,13 @@ means more heat leaves through z0 in run B.* (the example only when both rates h
 differ). **Inputs that differ** lists the document's
 fields in the tree's words (*Fixed temperature z1: 301 K → 311 K*, *Parameter t_ox: 10 µm → 5 µm*,
 *Mesh element size: 0.1 m → 0.12 m*; *Same inputs.* when none). Two runs share a mesh when their
-records have the same mesh key (the digest of the document's geometry and mesh blocks; a boundary or
-material change keeps it) and the same node and tetrahedron counts; this is not a node-by-node check.
+records have the same mesh digest (`values.mesh.digest`, the server's SHA-256 of the mesh's node
+coordinates, tetrahedra and regions), so a selection or boundary added between two runs keeps the mesh
+although the document's mesh key changes. A run kept by a Studio before the digest has none: it shares the
+mesh when the mesh keys (the digest of the document's geometry and mesh blocks) are equal, it is on another
+mesh when the node or tetrahedron counts differ, and otherwise Compare draws no ΔT and says *The older run
+has no mesh digest, so Studio cannot tell whether the two meshes are the same; Recompute it to settle
+this.*
 On a shared mesh the view colours the surface temperature difference B − A per surface node, with its
 legend (*ΔT (B − A): 10–10 K · largest |ΔT| 10 K* when every fixed temperature of card 2 is raised by
 10 K). Its colours run from blue (−m) through light grey (0) to red (+m), with m the largest |ΔT|, so

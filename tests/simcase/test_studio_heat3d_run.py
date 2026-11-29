@@ -16,6 +16,9 @@ Pre-registered checks (fixed before implementation; never loosened; decision
   exact rational P1 slice of test_studio_heat3d_slice: same points, max |T - T_exact| <= 1e-12 K.
 - W14 (recorded only): the time and size of the surface map and of a cut, on the card at PR; at the
   largest mesh (the card at an estimate near the limit) with ``OPENPHYSICS_STUDIO_W14=1``.
+- Q11r-2 (PR): a run record's ``values.mesh.digest`` is equal for two runs exactly when their meshes'
+  node coordinates, tetrahedra and regions are equal (``np.array_equal``), on card pairs: the same document
+  twice, a selection added (another ``key``, the same mesh), ``t_ox`` 10 -> 5 um and element size 40 -> 30 um.
 - W8 (main pushes and manual dispatch; ``OPENPHYSICS_STUDIO_W8=1``): a run whose mesh step is
   estimated at >= 60 s, cancelled 3 s after it starts, on a real Studio server: its child process has
   exited 2 s after Cancel, the run is cancelled and nothing is kept.
@@ -494,3 +497,30 @@ def w8_cancel_a_run_in_its_mesh_step_on_a_real_server(tmp_path):
 # /proc). Elsewhere it is not collected, rather than skipped: the installed-package runs fail on any skip.
 if os.environ.get("OPENPHYSICS_STUDIO_W8") == "1":
     test_w8_cancel_a_run_in_its_mesh_step_on_a_real_server = w8_cancel_a_run_in_its_mesh_step_on_a_real_server
+
+
+def test_q11r2_the_mesh_digest_is_equal_exactly_when_the_meshes_are(client):
+    def arrays(run_id):
+        m = model3d_api.runs.get(run_id).result.mesh
+        return np.asarray(m.nodes), np.asarray(m.tets), np.asarray(m.regions), list(m.region_names)
+
+    def same(a, b):
+        return all(np.array_equal(x, y) for x, y in zip(a[:3], b[:3])) and a[3] == b[3]
+
+    base = card()
+    lid = copy.deepcopy(base)
+    lid["geometry"]["components"]["stack3d"].setdefault("selections", {})["lid"] = {"boundary": "domain.z1"}
+    thin = copy.deepcopy(base)
+    thin["geometry"]["parameters"]["t_ox"] = {"value": "5 um"}
+    finer = card("30 um")
+    first, _ = solved(client, base)
+    rows = []
+    for doc in (base, lid, thin, finer):
+        other, _ = solved(client, doc)
+        a, b = arrays(first), arrays(other)
+        d0, d1 = (client.get(f"/api/model3d/runs/{r}/values").json()["mesh"] for r in (first, other))
+        assert len(d0["digest"]) == 64 and len(d1["digest"]) == 64
+        rows.append((d0["key"] == d1["key"], same(a, b), d0["digest"] == d1["digest"]))
+    assert [r[1] for r in rows] == [True, True, False, False]
+    assert [r[0] for r in rows] == [True, False, False, False], "the selection changes the key, not the mesh"
+    assert all(equal_arrays == equal_digest for _, equal_arrays, equal_digest in rows)
