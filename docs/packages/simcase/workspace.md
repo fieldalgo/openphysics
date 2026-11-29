@@ -426,8 +426,12 @@ on another face. Other rows keep the pick: Heat transfer's **Use picked face** r
 **Fields.** Each length takes a number in the component's unit, a quantity (`0.1 mm`), a parameter
 name or an expression (`100 - w / 2`). Beside it: the SI value of a number or quantity (*= 0.00009 m*),
 or a parameter with its value as written (*= t_ox (10 µm)*); an expression is evaluated by the server. Each
-box shows the component's unit beside it (*m* or *µm*), and each input is named by its label alone (*cx*,
-*layer 1 thickness*, *Element size*), so a screen reader or `getByLabel('cx')` finds it.
+box that is empty or holds a bare number shows the component's unit beside it (*m* or *µm*), the unit that
+number is in; a quantity (*40 um*), a parameter or an expression carries its own and shows none. A bare
+number in an element size, Mesh 1's or a feature's own, is stored with the component's unit (*5* becomes
+*5 um*). Each input is named by its label alone (*cx*, *layer 1 thickness*, *Element size*), so a screen
+reader or `getByLabel('cx')` finds it, and is described by the unit beside it and the note under it (the SI
+value, or a draft's problem).
 Studio's own guards, before the server (they keep sizes usable and are not contract rules: a document
 opened from a file with other values is read as written). A domain bound written as a parameter or an
 expression is taken from the check's evaluated `domain` once it has answered, for these guards, the

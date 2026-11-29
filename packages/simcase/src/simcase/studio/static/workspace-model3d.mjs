@@ -130,6 +130,24 @@ export function fieldNote(doc,key){
  return p.problem?'':siText(p.si);
 }
 
+const escHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+/** Q2: whether the component's unit shows beside a length box: an empty box or a bare number, the values the
+ * component's unit applies to ("40 um", "0.02 mm", a parameter and an expression carry their own; their note
+ * says the value). */
+export const unitBeside=value=>{const t=String(value??'').trim();return t===''||/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t);};
+/**
+ * Q2: a length field's markup. The input is named by its label's span alone (getByLabel('cx') finds it) and
+ * described (aria-describedby) by the unit beside the box, when unitBeside shows it, and by the note under it:
+ * the SI value ("= 4e-05 m") or a draft's problem. {id, key, label, optional, value, unit (shown), note, problem, invalid}
+ */
+export function lengthFieldHtml({id,key,label,optional=false,value,unit,note='',problem='',invalid=false}){
+ const unitShown=unitBeside(value),text=invalid?problem:note,described=[unitShown?`${id}-unit`:'',text?`${id}-note`:''].filter(Boolean).join(' ');
+ const input=`<input id="${id}" aria-labelledby="${id}-label"${described?` aria-describedby="${described}"`:''} data-m3-field="${escHtml(key)}" value="${escHtml(value)}" spellcheck="false"${invalid?' aria-invalid="true" class="invalid"':''}>`;
+ const box=unitShown?`<span class="m3-input-unit">${input}<small class="m3-unit" id="${id}-unit">${escHtml(unit)}</small></span>`:input;
+ return `<label class="m3-field" for="${id}"><span><span id="${id}-label">${escHtml(label)}</span>${optional?' (optional)':''}</span>${box}`+
+  `<small class="m3-si" id="${id}-note">${escHtml(text)}</small>${invalid?`<button type="button" data-m3-restore="${escHtml(key)}">Restore last valid value</button>`:''}</label>`;
+}
+
 /** The fields of a node, in table order: [{key, label, kind, rule, optional}] (kind: length | name | material | fixed, shown read-only). */
 export function fieldsOf(doc,node){
  if(node==='mesh')return [{key:'mesh.element_size',label:'Element size',kind:'length',rule:{meshSize:true}}];
@@ -139,12 +157,12 @@ export function fieldsOf(doc,node){
  const base=`features[${i}]`;
  if(f.type==='box')return [{key:`${base}.name`,label:'name',kind:'name'},
   ...['xmin','xmax','ymin','ymax','zmin','zmax'].map(k=>({key:`${base}.${k}`,label:k,kind:'length'})),
-  {key:`${base}.material`,label:'material',kind:'material'},{key:`${base}.element_size`,label:'Element size',kind:'length',optional:true}];
+  {key:`${base}.material`,label:'material',kind:'material'},{key:`${base}.element_size`,label:'Element size',kind:'length',optional:true,rule:{meshSize:true}}];
  if(f.type==='layers')return [{key:`${base}.name`,label:'name',kind:'name'},{key:`${base}.z0`,label:'z0',kind:'length'},
   ...f.layers.flatMap((lay,j)=>[{key:`${base}.layers[${j}].name`,label:`layer ${j+1} name`,kind:'name'},
    {key:`${base}.layers[${j}].thickness`,label:`layer ${j+1} thickness`,kind:'length',rule:{positive:true}},
    {key:`${base}.layers[${j}].material`,label:`layer ${j+1} material`,kind:'material'}]),
-  {key:`${base}.element_size`,label:'Element size',kind:'length',optional:true}];
+  {key:`${base}.element_size`,label:'Element size',kind:'length',optional:true,rule:{meshSize:true}}];
  // a cylinder or sphere in a builder shape takes one size only (mesh.element_size): no element_size here
  if(f.type==='cylinder'||f.type==='sphere')return [{key:`${base}.name`,label:'name',kind:'name'},
   ...(f.type==='cylinder'?[{key:`${base}.axis`,label:'axis',kind:'fixed',value:'z (fixed)'}]:[]),
