@@ -156,7 +156,77 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
 | The kind | E2 and E3 through `thermal.steady3d` against the direct path | Q_h and nodal T within 1e-12 relative | identical (0) |
 | Refusal | a fixed temperature on `via.side` (E2) or `sb.surface` (E3) | `Fixed temperature needs an outer face; <name> is inside` (`E-CONTRACT`) | as stated |
 
+### Independent reference: scikit-fem on the Studio 3D cards
+
+`tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares the two Studio 3D heat cards
+with scikit-fem 12.0.2 (BSD-3-Clause, the live test-only tool of the
+[reference comparisons](../../reference-comparisons.md)). The checks and thresholds were fixed
+before measuring (coordinator decision 2026-11-29).
+
+Card 1 ("Via in a layer stack") is used in its default state: 300 K on `z0` only, 1e12 W/m³ in
+`Si (top)`, every other face insulated. It has no analytical solution. The reference is
+scikit-fem P2 on its own conforming tensor-product mesh of the symmetric quarter, at two nested
+levels (L1 and L2). The quantities are rises above 300 K:
+
+- q1: Tmax.
+- q2: the mean over the top Si layer, which is the thermal compliance divided by the source.
+- q3: the via top centre, (100, 100, 510) µm.
+- q4: the oxide/top corner, (0, 0, 510) µm.
+
+The relative gap of our solve to L2 is e(h). Card 2 ("Copper via through a slab") has an exact
+solution, already gated in P2 and W18 above; here it gets X1 only.
+
+| Check | Case | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|
+| X1 | scikit-fem P1 on our own mesh, with k, Q and fixed nodes classified independently: card 1 at 40 µm, card 2 at 0.1 m | nodal T and each fixed-temperature heat rate ≤ 1e-9 relative | card 1: 1.5e-14, 0; card 2: 4.0e-15, 1.6e-12 (`z0`), 2.4e-12 (`z1`) |
+| G0 | the reference's own convergence: L1 (18,515 P2 dofs) to L2 (139,725) | ≤ 2e-3 for q1–q4 | 1.8e-3, 1.9e-3, 1.5e-3, 1.8e-3 (L2: 896.68, 881.74, 651.03, 868.43 K) |
+| G3 | card 1 outward heat rate through `z0` against the 4 W source, at 40, 20, 10 µm | ≤ 1e-9 relative | 3.4e-14, 2.0e-14, 1.5e-13 |
+| G4 | card 1 q2 between the 1D Voigt (area-mean oxide k) and Reuss (harmonic-mean) bounds, ours at all three sizes and L2 | 595.92 K ≤ q2 ≤ 1117.42 K | holds |
+| G1 | card 1 e(10 µm) | ≤ 1e-2 for q1–q4 | **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2 |
+| G2 | card 1 e(10 µm) / e(40 µm) | ≤ 0.5 for q1–q4 | **not met for q3**: 0.51, 0.50, 0.73, 0.50 |
+
+G1 and G2 stay failed as registered, and the test now reports them without a threshold. The
+gaps for q1, q2, q3 and q4 at each size are:
+
+| h | Tetrahedra | e(q1) | e(q2) | e(q3) | e(q4) |
+|---|---|---|---|---|---|
+| 40 µm (the card's default) | 6,774 | 7.7e-2 | 8.0e-2 | 2.4e-2 | 7.7e-2 |
+| 20 µm | 18,927 | 8.8e-2 | 9.0e-2 | 5.5e-2 | 8.7e-2 |
+| 10 µm | 129,462 | 3.9e-2 | 4.0e-2 | 1.7e-2 | 3.9e-2 |
+
+The cause is the P1 resolution of the 10 µm oxide, which carries about 470 K of the rise. Our
+meshes put one tetrahedron layer through it at 40 and 20 µm and two at 10 µm. X1 rules out the
+solver. Our Tmax rise approaches the reference from below as the mesh is refined: 827, 818, 862,
+then 874 K at 7 µm, against 897 K. A P1 solve on scikit-fem's own grid does the same, 879 and
+891 K. This was a diagnosis run, not a gated check.
+
+**X2′, the oxide refined (not met).** X2′ was registered after that result and before measuring.
+It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` and the feature
+`via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2
+reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1,
+q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards
+(coordinator decision 2026-11-29). Measured on Linux, one core:
+
+| h_ox | Tetrahedra (estimate) | Run | e(q1) | e(q2) | e(q3) | e(q4) |
+|---|---|---|---|---|---|---|
+| 3.4 µm | 142,246 (67,621) | 27 s | 1.9e-2 | 2.0e-2 | 1.3e-2 | 1.9e-2 |
+| 2.4 µm | 312,493 (185,797) | 70 s | 1.4e-2 | 1.5e-2 | 8.3e-3 | 1.4e-2 |
+| 1.7 µm | 734,088 (516,431) | 223 s | 1.2e-2 | 1.3e-2 | 6.1e-3 | 1.2e-2 |
+
+The oxide error is largely gone: the Tmax gains shrink from +4.9 K to +1.6 K and level off near
+887–888 K, about 1 % below the reference. The rest is in the Si next to the via, which the
+controls leave at 40 µm and where heat converges into the via and spreads out of it. The 1.7 µm
+mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`, which is
+checked against the estimate only.
+
 ## Limits
+
+- The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
+  under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
+  2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).
+  To reach 1 % on card 1, P1 needs both the oxide and the Si near the via refined. Today's 3D
+  controls under the 600,000 limit cannot build that mesh: refining the oxide and via alone to
+  1.7 µm leaves 1.2 % (X2′ above).
 
 - Steady conduction with prescribed temperatures and volumetric sources only: no flux,
   convection, transient or coupling yet. Studio does not open the kind.
