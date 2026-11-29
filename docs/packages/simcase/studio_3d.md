@@ -40,7 +40,7 @@ and makes selections from picked faces: see [3D models](workspace.md#3d-models-e
 |---|---|---|
 | Rotate | drag | arrow keys (15° per press) |
 | Pan | Shift-drag or right-drag | Shift + arrow keys |
-| Zoom | wheel | `+` and `−` |
+| Zoom | wheel once the view is engaged (click or Tab into it), or Ctrl/Cmd + wheel | `+` and `−` |
 | Fit the whole domain | **Fit** | `F` |
 | Axis views +X, −X, +Y, −Y, +Z, −Z | buttons | `1` to `6` |
 | Isometric view | **Iso** | `0` or `I` |
