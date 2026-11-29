@@ -29,7 +29,7 @@ import {isTransient,studyRow,switchStudy,setTimesRange,setTimesList,setInitialTe
 import {isTransientRecord,recordTimes,sliderState,frameSurface,valuesRowsAt,tmaxSeries,heatRateSeries,lineGraph,probeSeriesText,BALANCE_NOTE,transientCompleteText,RANGES} from './workspace-model3d-time.mjs';
 // J1 (H3): Electric currents and a steady Joule run's quantities
 import {isJoule,JOULE_RECORD,addElectricCurrents,removeElectricCurrents,setPotential,addGround,removePotential,setElectricalConductivity,terminalLabels} from './workspace-model3d-joule.mjs';
-import {QUANTITIES,NO_JOULE_MAP,quantityOf,fieldSurface,fieldCut,jouleRows as jouleValueRows,probeText as jouleProbeText} from './workspace-model3d-fields.mjs';
+import {quantitiesOf,NO_JOULE_MAP,quantityOf,fieldSurface,fieldCut,jouleRows as jouleValueRows,probeText as jouleProbeText} from './workspace-model3d-fields.mjs';
 import {canonicalJson} from './workspace-model3d-session.mjs';
 
 const WORDS={estimateText:studioEstimateText,meshBlocked};      // the words passed to the pure helpers (Y2: Studio 3D's estimate words)
@@ -377,7 +377,7 @@ export function createModel3dView(ctx){
   const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(doc,heat.records)===i;
   const q=quantityOf(heat.quantity);
   return `<h3>Run ${i+1} · ${esc(q.label)}</h3>`+
-   `<label class="m3-field">Quantity <select id="m3-quantity" data-m3-quantity>${QUANTITIES.map(x=>`<option value="${x.field}"${x.field===heat.quantity?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`+
+   `<label class="m3-field">Quantity <select id="m3-quantity" data-m3-quantity>${quantitiesOf(r).map(x=>`<option value="${x.field}"${x.field===heat.quantity?' selected':''}>${esc(x.label)}</option>`).join('')}</select></label>`+
    (heat.quantity==='joule_power_density'&&!live?`<p class="muted" id="m3-field-why">${esc(NO_JOULE_MAP)}</p>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${[...jouleValueRows(r.values,r.document),...valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{})].map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
    `<p class="muted" id="m3-sign">Currents are positive into the model. ${esc(HEAT_RATE_SIGN)}</p>`+
