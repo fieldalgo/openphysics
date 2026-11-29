@@ -397,6 +397,11 @@ def test_a_conductivity_ratio_the_balance_checks_refuse_is_named(core, ratio):
 
 
 def test_a_joule_heat_too_small_for_the_heat_balance_check_is_named():
+    """A uniform 1e-6 S/m stack: about 2e-8 W of Joule heat against nodes at 300 K fails galerkin's
+    heat balance check (solve_steady_heat_3d shifts temperatures by the reference only with natural
+    boundary data, so with fixed temperatures alone the residual roundoff at T ~ 300 K exceeds the
+    load; thermal.steady3d is refused the same way). When galerkin fixes that, this document may stop
+    failing: then replace it with one that still fails the check, or drop the test if none does."""
     err = _refused(_ladder("1e-6", uniform=True), at_run=True)
     assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential")
     words = _words(err)
