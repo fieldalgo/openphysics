@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``mechanics.thermoelastic3d``: steady heat, then thermal stress, on a 3d component (engine slice E-S).
+"""``mechanics.thermoelastic3d``: steady heat, then thermal stress, on a 3d component.
 
 Pre-registered checks (fixed before implementation, 2026-11-29):
 
@@ -835,7 +835,7 @@ def _ts6(route):
 
 @pytest.mark.parametrize("route", ["extrude", "meshloom"])
 def test_ts6_a_cube_held_on_five_sides_matches_the_closed_form_with_poisson_coupling(route):
-    """TS6 (PR, pre-registered 2026-11-29 after the #492 review): nu = 0.3 against the closed form
+    """TS6 (PR, pre-registered 2026-11-29): nu = 0.3 against the closed form
     sigma_xx = sigma_yy = -E alpha dT / (1 - nu), sigma_zz = shear = 0, eps_zz = alpha dT (1 + nu) / (1 - nu),
     von Mises = E alpha dT / (1 - nu), reactions +-|sigma| A on x0/x1 and y0/y1; each <= 1e-9 relative."""
     data, tags = _ts6(route)
@@ -867,7 +867,7 @@ def _notes(data):
 
 
 def test_a_face_named_by_a_selection_or_provenance_name_is_not_reported_unsupported_or_insulated():
-    # the reviewer's box: every condition names its face by provenance (domain.z0, domain.z1), not by tag
+    # a box whose every condition names its face by provenance (domain.z0, domain.z1), not by tag
     data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"domain.z0": "fixed"}, {"domain.z0": "350 K"})
     data["physics"]["s"]["inward_heat_flux"] = {"domain.z1": "1 W/m^2"}
     notes = _notes(data)
