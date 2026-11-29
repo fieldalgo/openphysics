@@ -6,12 +6,12 @@ const {test,before}=require('node:test');const assert=require('node:assert/stric
 let M;
 before(async()=>{M=await import('../../packages/simcase/src/simcase/studio/static/model3d-mesh-model.mjs');});
 
-test('the estimate reads "Estimate 48,000 tetrahedra · about 30 s" at the card size',()=>{
- assert.equal(M.estimateText({tetrahedra:47787,seconds:47787*6e-4}),'Estimate 48,000 tetrahedra · about 30 s');
- assert.equal(M.estimateText({tetrahedra:20160,seconds:12.096}),'Estimate 20,000 tetrahedra · about 10 s');
- assert.equal(M.estimateText({tetrahedra:114796,seconds:68.88}),'Estimate 110,000 tetrahedra · about 1 min');
- assert.equal(M.estimateText({tetrahedra:12.6,seconds:0.0076}),'Estimate 13 tetrahedra · under 1 s');
- assert.equal(M.durationText(4.4),'about 4 s');assert.equal(M.durationText(185),'about 3 min');
+test('the estimate reads "Estimate 48,000 tetrahedra · about 15 s" at the card size',()=>{
+ assert.equal(M.estimateText({tetrahedra:47787,seconds:2+47787*2.6e-4}),'Estimate 48,000 tetrahedra · about 15 s');
+ assert.equal(M.estimateText({tetrahedra:20160,seconds:12.096}),'Estimate 20,000 tetrahedra · about 13 s');
+ assert.equal(M.estimateText({tetrahedra:114796,seconds:68.88}),'Estimate 110,000 tetrahedra · about 2 min');
+ assert.equal(M.estimateText({tetrahedra:12.6,seconds:0.0076}),'Estimate 13 tetrahedra · about 1 s');
+ assert.equal(M.durationText(4.4),'about 5 s');assert.equal(M.durationText(185),'about 4 min');
  assert.equal(M.roundedCount(999),'1,000');assert.equal(M.roundedCount(150),'150');
 });
 
@@ -21,12 +21,12 @@ test('elapsed time is m:ss',()=>{
 });
 
 test('the steps Studio knows, with the expected meshing time',()=>{
- const s={status:'running',step:'meshing',expected_s:28.8,elapsed_s:3};
+ const s={status:'running',step:'meshing',expected_s:14.42,elapsed_s:3};
  assert.deepEqual(M.stepList(s).map(x=>[x.label,x.state]),[['Forming geometry','done'],
-  ['Meshing (expected about 30 s)','current'],['Checking the mesh','todo'],['Ready','todo']]);
+  ['Meshing (expected about 15 s)','current'],['Checking the mesh','todo'],['Ready','todo']]);
  assert.deepEqual(M.stepList({...s,status:'done',step:'ready'}).map(x=>x.state),['done','done','done','done']);
  assert.deepEqual(M.stepList({...s,status:'cancelled',step:null}).map(x=>x.state),['todo','todo','todo','todo']);
- assert.equal(M.progressText(s),'Meshing (expected about 30 s) · 0:03');
+ assert.equal(M.progressText(s),'Meshing (expected about 15 s) · 0:03');
 });
 
 test('"taking longer than the estimate" once elapsed passes twice the estimate',()=>{
