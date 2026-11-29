@@ -378,7 +378,10 @@ and `applied_charge_per_depth`, `reaction_charge_per_depth`,
 functions. It also added `radius` (m) for the core radius of the step-index fiber
 reference and the radius of the scattering cylinder in `galerkin-refsol`, and gave
 `resonant_frequency` and `wavenumber_squared` an `api` place for the closed forms of
-the material cavity reference in `galerkin-refsol`.
+the material cavity reference in `galerkin-refsol`. Axisymmetric electrostatics added
+the totals over the revolution `applied_charge`, `reaction_charge`,
+`residual_charge` and `free_charge` (C, output only), the counterparts of the
+`_per_depth` charges.
 
 Selected menus:
 

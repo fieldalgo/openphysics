@@ -126,8 +126,8 @@ class ResultSurface:
             why = ("an axisymmetric solve integrates the full revolution" if cls.BASIS == "axisymmetric"
                    else "a 3D solve integrates the whole body")
             raise AttributeError(
-                f"{cls.__name__} has no field {name!r}: {why}, so its rates are totals in W "
-                f"({name[:-len(PER_DEPTH)]!r}), not per metre of depth")
+                f"{cls.__name__} has no field {name!r}: {why}, so its {cls.PER_DEPTH_KIND} are totals in "
+                f"{cls.UNITS.get(name[:-len(PER_DEPTH)], 'W')} ({name[:-len(PER_DEPTH)]!r}), not per metre of depth")
         if cls.BASIS == "planar" and name + PER_DEPTH in names:
             raise AttributeError(
                 f"{cls.__name__} has no field {name!r}: a planar solve gives {cls.PER_DEPTH_KIND} per metre of depth "
