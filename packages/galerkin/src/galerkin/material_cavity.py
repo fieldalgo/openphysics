@@ -43,6 +43,7 @@ stiffness side, B the tangential edge mass of that wall. Zs depends on omega, so
 the problem is nonlinear and each mode is found by fixed-point iteration.
 """
 
+import os
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -86,6 +87,8 @@ _DEGENERATE = 1e-8
 _ITERATION_RESIDUAL = 1e-10
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
 _PIVOT_IMAG_LIMIT = 1e-14           # the returned phase convention: |Im| <= 1e-14 Re at the pivot
+# A RuntimeWarning names the caller's line, the first frame outside this package.
+_PACKAGE_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 _PIVOT_TIE = 1e-12                  # magnitudes this close to the largest are tied candidates
 
 
@@ -533,8 +536,22 @@ def _returned_pivot_phase(coefficients):
             phase[j] = abs(column[tied[0]]) / column[tied[0]]
             warnings.warn(f"cavity mode {j}: no tied largest coefficient stays the largest after its "
                           "phase is applied; the first tied coefficient is made real and positive",
-                          RuntimeWarning, stacklevel=3)
+                          RuntimeWarning, skip_file_prefixes=(_PACKAGE_DIRECTORY,))
     return phase
+
+
+def _si_coefficients(unscaled, length_scale):
+    """The returned edge coefficients and their per-mode phase factors.
+
+    ``unscaled`` holds the mass-normalized coefficients of the normalized mesh (their own
+    largest entry already real and positive); the SI coefficients divide them by sqrt(L), which
+    re-rounds magnitudes, so the phase convention is applied to the array that is returned.
+    """
+    coefficients = unscaled.copy()
+    coefficients /= np.sqrt(length_scale)
+    phase = _returned_pivot_phase(coefficients)
+    coefficients *= phase[None, :]
+    return coefficients, phase
 
 
 def _kernel_regions(regions):
@@ -883,20 +900,17 @@ def _solve_material_cavity_numpy(space, eps, mu, pec, walls, conductivity, lossy
     except (RuntimeError, la.LinAlgError, ValueError) as exc:
         raise RuntimeError(f"material cavity solve failed near {target:g} Hz: {exc}") from exc
 
-    coefficients = np.zeros((space.num_edges, count), dtype=complex)
-    coefficients[free] = vectors
-    electric = np.stack([_eval_edge_field_3d(space, coefficients[:, j]) for j in range(count)])
+    unscaled = np.zeros((space.num_edges, count), dtype=complex)
+    unscaled[free] = vectors
+    electric = np.stack([_eval_edge_field_3d(space, unscaled[:, j]) for j in range(count)])
     eigenvalues = values * eigenvalue_scale
     frequencies = (C0 / (2 * np.pi)) * np.sqrt(eigenvalues)
     with np.errstate(divide="ignore"):
         quality = np.where(frequencies.imag == 0, np.inf,
                            frequencies.real / (2 * np.where(frequencies.imag == 0, 1,
                                                             frequencies.imag)))
-    coefficients /= np.sqrt(length_scale)
+    coefficients, phase = _si_coefficients(unscaled, length_scale)
     electric *= field_scale
-    # The phase convention holds on the returned array (see _returned_pivot_phase).
-    phase = _returned_pivot_phase(coefficients)
-    coefficients *= phase[None, :]
     electric *= phase[:, None, None]
     if not all(np.isfinite(array).all() for array in (eigenvalues, frequencies, coefficients,
                                                       electric)):
