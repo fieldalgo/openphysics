@@ -354,6 +354,15 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
+- `I-THIN-LAYER` (info) names each meshed region with fewer than two elements through its
+  thickness: on the meshloom route t over the median tetrahedron extent along that axis, on the
+  extrude route the exact sub-layer count. Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
+  one element through the 10 µm oxide, where the Tmax rise is 4–9 % low,
+  [3D steady heat](thermal_steady3d.md)); with both
+  controlled to 3.4 µm it names none. The thickness is the smallest extent of the region's
+  axis-aligned bounding box, so a region thin only in part (an L-shape, a shell) or thin along a
+  direction that is not an axis is not detected. It is an aid, not a resolution guarantee
+  (`tests/simcase/test_mesh3d_thin_layer.py`).
 - Boxes and slab layers only. Footprint layers alone take the extrude route; with other
   features they are refused until a later slice. Cylinders and spheres only in the four
   builder shapes, with one element size; general cylinders and spheres in a later-wins

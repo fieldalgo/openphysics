@@ -15,7 +15,8 @@ results that vary across it are under-resolved. Give it a smaller element size (
 add elements through it" (n at 2 significant figures on the meshloom route, an integer on the
 extrude route).
 - T1: card 1 at 40 and 20 um: exactly SiO2 and via, n in [0.9, 1.5]; not Si or Si (top).
-- T2: card 1 at 10 um: none (a failure here stops the work; the threshold does not move).
+- T2: card 1 at 10 um: none. FAILED as registered; now a regression pin (see its docstring).
+- T6 (pre-registered after T2, before measuring): card 1 with SiO2 and via at 3.4 um: none.
 - T3: E1 on the extrude route: the core at h 0.8 mm (n = 1); none at 0.4 mm; lower and upper never.
 - T4: the meshes are bit-identical with the diagnostic bypassed.
 - T5: simcase.run and Studio's mesh job report it for card 1 at 40 um.
@@ -91,9 +92,27 @@ def test_t1_card1_names_the_oxide_and_the_via(size):
         assert 0.9 <= float(m["n"]) <= 1.5, (region, m["n"])
 
 
-def test_t2_card1_at_10_um_names_nothing():
+def test_t2_card1_at_10_um_names_the_oxide_and_the_via_too():
+    """A regression pin of observed behaviour, not new evidence. T2 was registered as "card 1 at 10 um:
+    none" and FAILED (2026-11-29): the 505 um level exists only around the via, and 98 % of the oxide's
+    tetrahedra still span the whole 10 um, so n = 1 there as at 40 and 20 um. By the coordinator's
+    decision of that day the definition and the threshold stay, and T2 pins this result; T6 is the
+    pre-registered negative case."""
     found = thin(build_mesh3d(card1(10)).diagnostics)
     print("card 1 at 10 um:", {r: (m["t"], m["n"]) for r, m in found.items()})
+    assert sorted(found) == ["SiO2", "via"]
+    for region, m in found.items():
+        assert 0.9 <= float(m["n"]) <= 1.5, (region, m["n"])
+
+
+def test_t6_card1_with_the_oxide_and_via_at_3_4_um_names_nothing():
+    """T6, pre-registered before measuring (coordinator 2026-11-29): card 1 with mesh.controls
+    element_size 3.4 um on SiO2 and via (X2''s document): no I-THIN-LAYER for any region (n >= 2)."""
+    d = card1(40)
+    d["mesh"]["controls"] = [{"select": "SiO2", "element_size": "3.4 um"},
+                             {"select": "via", "element_size": "3.4 um"}]
+    found = thin(build_mesh3d(d).diagnostics)
+    print("card 1, SiO2 and via at 3.4 um:", {r: (m["t"], m["n"]) for r, m in found.items()})
     assert found == {}
 
 
