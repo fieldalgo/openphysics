@@ -62,6 +62,10 @@ cost; they are not general restrictions of the Laplace equation.
 | `reciprocity_error`, `residual_error`, `current_error` | Raw relative matrix/capacitance reciprocity, solve residual and absolute current-conservation errors, each at most `1e-10`. |
 | `matrix_refinement_error`, `ground_refinement_error` | Relative quadrature/interpolation/image and ground Fourier/quadrature changes, each at most `1e-10`. |
 
+`solve_grounded_rectangle_edges` returns the same record as `whole` and adds each
+conductor's current Gram and signed current per straight edge, from the same solve; see
+[edge currents](panel_electrostatics.md#edge-currents).
+
 Constant panel **total charges** are the unknowns. The energy matrix averages
 the Green function over both source and target panels, preserving reciprocity.
 The singular grounded half-space contribution uses an analytic double log

@@ -42,6 +42,10 @@ Coordinates are metres; the medium must be homogeneous and isotropic.
 | `current_integrals` | `(n,s)`: identity on the signals; the grounds share minus one. Walls carry no current. |
 | `signal_indices`, `ground_indices` | Input positions of the signals and grounds. |
 
+`solve_open_rectangle_edges` returns the same record as `whole` and adds the current Gram
+and signed current of each straight edge of every conductor, grounds included, from the
+same solve; see [edge currents](panel_electrostatics.md#edge-currents).
+
 The method is a constant Galerkin boundary discretization. The Green function
 of the rectangle with zero normal flux on all walls (the Neumann function) is
 assembled in closed form: a strip periodic over twice the height, with images

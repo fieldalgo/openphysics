@@ -22,6 +22,7 @@
 | 공개 함수 | 벽 조건 | 내부 계산기(계약과 검증) |
 |---|---|---|
 | `solve_grounded_rectangle` | 아래 벽 접지, 나머지 벽 법선 전속 0 | [`laplace_boundary`](laplace_boundary.md) |
+| `solve_grounded_rectangle_edges` | 위와 같고 직선 변 전류 포함 | `laplace_boundary`, [변 전류](#변-전류) |
 | `solve_two_ground_rectangle` | 아래·위 접지, 좌우 벽 법선 전속 0 | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | 위와 같고 직선 변 전류 포함 | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | 위와 같고 코너 멱 밀도, 활성 도체 1–2개 | `laplace_two_ground` |
@@ -30,6 +31,7 @@
 | `solve_two_ground_harmonic_corner_guard_edges` | 위와 같고 활성 도체 2개와 전위 0 가드 1개 | [`laplace_corner_harmonic_guard_field`](laplace_corner_harmonic_guard_field.md) |
 | `solve_two_ground_harmonic_corner_single_active_edges` | 위와 같고 활성 도체 1개와 가드 2개 | [`laplace_corner_harmonic_single_active_field`](laplace_corner_harmonic_single_active_field.md) |
 | `solve_open_rectangle` | 네 벽 모두 법선 전속 0, 접지 도체가 기준 | [`laplace_open_box`](open-box.md) |
+| `solve_open_rectangle_edges` | 위와 같고 직선 변 전류 포함 | `laplace_open_box`, [변 전류](#변-전류) |
 
 허용 기하, 이산화 한계, 기본 개수, 일관성 검사와 그 임계값, 한계는 내부 계산기의
 것 그대로이며 링크한 문서에 적혀 있다.
@@ -41,7 +43,7 @@
 | `polygons`(위치 인자) | `polygons` | 도체 경계. 각각 꼭짓점 좌표(m)의 (n, 2) 배열이고 엄격히 볼록하며 닫는 중복점이 없다. |
 | `box_size`(키워드) | `width`, `height` | 직사각형의 두 변 길이 (너비, 높이), m. 직사각형은 [0, 너비] × [0, 높이]로, `galerkin.cavity`의 3차원 `box_size`처럼 원점에서 시작한다. 양면 접지 계산기에서 높이는 두 접지면 간격이다. |
 | `panels_per_edge`, `ground_modes`, `interpolation_degree` | 같음 | 이산화 개수. 기본값은 내부 계산기의 것이다. `solve_two_ground_rectangle`과 `solve_two_ground_rectangle_edges`는 `ground_modes`를 여전히 검사하므로(64–4096 정수) 기존 호출과 저장된 제어값은 그대로 동작하지만, 결과는 이 값에 의존하지 않는다. 접지판 전류 Gram을 실공간에서 적분하기 때문이다. 코너 계산기는 여전히 이 값을 Fourier 개수로 쓴다. |
-| `ground_indices` | `grounds` | `solve_open_rectangle`: 전위 0으로 묶는 도체의 `polygons` 인덱스. |
+| `ground_indices` | `grounds` | `solve_open_rectangle`, `solve_open_rectangle_edges`: 전위 0으로 묶는 도체의 `polygons` 인덱스. |
 | `signal_indices` | `signals` | `solve_two_ground_harmonic_corner_guard_edges`: 활성 도체 두 개의 순서 있는 인덱스. |
 | `signal_index` | `signal` | `solve_two_ground_harmonic_corner_single_active_edges`: 활성 도체의 인덱스. |
 
@@ -56,18 +58,78 @@
 
 ## 결과
 
-네 결과 클래스 `RectangleBoundaryResult`, `TwoGroundRectangleResult`,
-`TwoGroundRectangleEdgesResult`(모든 변 전류 계산기), `OpenRectangleResult`는 내부
+여섯 결과 클래스 `RectangleBoundaryResult`, `RectangleBoundaryEdgesResult`,
+`TwoGroundRectangleResult`, `TwoGroundRectangleEdgesResult`(양면 접지의 모든 변 전류
+계산기), `OpenRectangleResult`, `OpenRectangleEdgesResult`는 내부
 모듈의 고정 레코드를 그대로 다시 내보낸 것이며, 단위 스캔의 결과 클래스 목록에 있다.
 `capacitance_per_permittivity`는 깊이 1 m당 정전용량 행렬을 균질 매질의 절대 유전율로
 나눈 값이다. 무차원이며, F/m 단위 유전율을 곱하면 F/m 단위 단위 길이당 정전용량이 된다.
 필드 이름은 결과 표면 검사(P3-11)까지 그대로 둔다.
 
+## 변 전류
+
+상수 패널 방법의 `*_rectangle_edges` 계산기 세 개는 같은 모양의 레코드를 돌려준다.
+`whole`(변을 나누지 않는 계산기의 결과와 비트 단위로 같고, 풀이는 한 번이다)과 도체의
+직선 변마다 `edge_owners`(도체 인덱스), `edge_starts`·`edge_ends`(m),
+`edge_current_gram`(1/m), `edge_current_integrals`(무차원), 그리고 측정한
+`partition_error`다. 변은 도체 순서, 그리고 각 도체의 허용된 반시계 방향 경계 순서를
+따른다. 왼쪽 아래, 오른쪽 아래, 오른쪽 위, 왼쪽 위 순서로 준 직사각형은 아래, 오른쪽,
+위, 왼쪽 면 순서로 나온다. 시계 방향 입력은 뒤집으며, 그 밖에 첫 꼭짓점은 옮기지 않는다.
+
+`edge_current_gram[e, i, j]`는 변 e 위에서 j_i j_j를 적분한 값이다. j_i는 도체 i에 적분
+전류 1을 준 표면 전류 밀도다(열린 상자에서는 신호 i에 1, 귀환은 접지 도체). 변을 나누지
+않는 풀이가 이미 가진 패널 전류를 변별로 더한 것이라 다시 풀지 않으며, 변을 나누지 않는
+계산기에는 추가 계산이 없다. 변의 합은 도체 전체를 성분별 상대 1e-10(대각 기준 바닥값
+없음)으로, 부호 있는 전류 합은 절대 1e-10으로 재현해야 하고, 각 변 Gram은 척도 1e-10에서
+대칭이고 양의 준정부호여야 한다. 아니면 `ValueError`가 난다. 변 Gram에 그 면의 표면
+저항을 곱해 더하면 면마다 다른 표면 모델을 쓴 도체 손실이 된다.
+
+사용 예제는 영문 문서와 같다. `solve_grounded_rectangle_edges([strip], box_size=(6e-3, 3e-3),
+panels_per_edge=64)`의 `edge_current_gram[:, 0, 0]`이 스트립의 아래, 오른쪽, 위, 왼쪽
+면이고 `whole.current_gram[-1, 0, 0]`이 접지된 아래 벽이다.
+
+- **아래 접지**(`solve_grounded_rectangle_edges`): 모든 도체를 변으로 나눈다. 접지 벽은
+  `whole.current_gram`의 마지막 면 하나다. 유도 전류는 벽 전체에 걸친 cosine 급수이며
+  부분(예: 스트립 바로 아래와 그 바깥)으로 나누지 않는다.
+- **열린 상자**(`solve_open_rectangle_edges`): 접지 도체를 포함해 모든 도체를 변으로
+  나눈다. `whole.current_gram`에 벽 면은 없다.
+- **양면 접지**(`solve_two_ground_rectangle_edges`): [양면 접지 변 전류](two-ground-edges.md)를 본다.
+
+2026-11-29에 측정했다(Linux, Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1,
+`tests/galerkin/test_panel_edge_currents.py`). 따로 적지 않으면 스트립은 0.3 mm × 35 µm이고
+6 mm × 3 mm 상자의 아래 벽에서 0.2 mm 위에 있다.
+
+| 검사 | 측정값 | 시험 한계 |
+|---|---|---|
+| 변의 합과 도체 전체(Gram 상대, 전류 절대) | ≤ 2.9e-15; ≤ 4.5e-16 | 1e-13 |
+| 가운데 놓은 스트립의 왼쪽·오른쪽 면, 변당 32·128패널 | 1.0e-13; 1.5e-11 | 1e-9 |
+| 좌우 대칭 결합 스트립, 면을 맞바꿔 비교 | 8.8e-13 | 1e-9 |
+| 열린 상자, 같은 접지 둘 사이 가운데 높이의 신호: 위·아래, 왼쪽·오른쪽 | ≤ 9.5e-12 | 1e-9 |
+| 폭/간격 0.5, 2, 8, 16(간격 0.1 mm)에서 스트립 Gram 중 아래 면 비중 | 0.356, 0.520, 0.762, 0.858 | 증가, 마지막 0.8 초과 |
+| 크기 같고 부호 반대인 전류의 도체 쌍과 열린 상자, 아래 벽에서 0.2, 0.4, 0.8, 1.6 mm(쌍의 폭 0.3 mm) | 0.35, 0.15, 0.049, 0.012; 차수 2.00 | 감소, 마지막 ≤ 0.02, 차수 1.5–2.5 |
+| 양면 접지 변과 아래 접지 변, 접지면 간격 4, 8, 16 mm(상자 폭 4 mm) | 아래 1.6e-2, 8.0e-3, 4.0e-3; 위 2.5e-2, 1.3e-2, 6.3e-3; 옆 7.1e-4, 3.6e-4, 1.8e-4; 차수 0.984–0.999 | 마지막 ≤ 0.01, 차수 0.9–1.1 |
+| 변당 64에서 128패널로 바꿀 때 변화: 변 Gram; 도체 전체 | 6.8e-3(단일), 7.0e-3(결합); 7.0e-4, 4.0e-3 | 0.01; 5e-3 |
+
+양면 접지와의 비교는 지수 수렴이 아니라 1차다. 법선 전속 0인 옆 벽 사이에서는 간격 H의
+위 접지면이 아무리 멀어도 귀환 전류의 (스트립 높이)/H만큼을 가져간다(측정값은
+0.2175 mm / H보다 2.0 % 작다). 그래서 아래 접지 결과는 위 접지면을 멀리 둔 양면 접지
+결과가 아니고, 그 반대도 아니다.
+
+한계. 변 Gram은 상수 패널 풀이의 값이며 그 해상도를 따른다. 변당 64에서 128패널로
+바꾸면 스트립의 면은 2.4e-3(아래), 3.7e-3(위), 6.8e-3(옆)만큼 바뀌어 도체 전체(7.0e-4)보다
+크다. 모서리 밀도가 두 변에 나뉘기 때문이다. 쓰는 면에 대해 `panels_per_edge`를 높여
+확인해야 한다. 이 두 벽 조건에는 코너 멱 밀도가 없다. 위 검사는 닫힌 관계와 세 패널
+커널 사이의 비교이며, 이 두 계산기의 변별 값을 독립적인 체적 해와 비교하지는 않았다.
+풀이 시간은 변을 나누지 않는 계산기에서 그대로이고 변을 나눠도 같다(교차 실행 3회 중
+최솟값, 변경 전 / 후 / 변 포함, s): 스트립 64패널 0.384 / 0.394 / 0.393, 결합 스트립
+64패널 0.957 / 0.943 / 0.967, 1.6 mm 스트립 128패널 0.869 / 0.870 / 0.867, 열린 coplanar
+64패널 0.738 / 0.701 / 0.715. 도체 전체 결과는 변경 전후 비트 단위로 같다.
+
 ## 검증
 
-`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 여섯 개를 같은 입력으로
+`tests/galerkin/test_panel_electrostatics.py`는 빠른 계산기 여덟 개를 같은 입력으로
 공개 함수와 내부 계산기에 각각 돌려, 결과의 모든 배열이 바이트 단위로 같아야 한다고
-검사한다. 아홉 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
+검사한다. 열한 계산기 모두에 대해서는 내부 계산기가 호출자의 `polygons`, 너비, 높이,
 개수를 같은 객체 그대로 받는지와 기본값이 같은지를 검사한다. 조화 코너 계산기 세
 개는 허용되는 가장 작은 크기에서도 각각 약 27초가 걸려 이 파일에서는 두 번 돌리지
 않는다. 위에 링크한 각자의 시험이 이를 돌린다. 물리 검증은 내부 계산기의 것이며

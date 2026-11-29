@@ -20,7 +20,8 @@ from scipy.linalg import cho_factor, cho_solve
 
 from . import _laplace_panels as kernel
 
-__all__ = ['OpenRectangleResult', 'solve_open_rectangle']
+__all__ = ['OpenRectangleResult', 'OpenRectangleEdgesResult', 'solve_open_rectangle',
+           'solve_open_rectangle_edges']
 
 MAX_ASPECT = 16
 
@@ -270,6 +271,12 @@ def solve_open_rectangle(polygons, *, width, height, grounds, panels_per_edge=32
     reduced matrix condition bound must be below 1e10. These checks do not
     establish panel or outer-domain convergence. No fallback occurs.
     """
+    return _rectangle_result(polygons, width=width, height=height, grounds=grounds,
+                             panels_per_edge=panels_per_edge, interpolation_degree=interpolation_degree)[0]
+
+
+def _rectangle_result(polygons, *, width, height, grounds, panels_per_edge, interpolation_degree):
+    """The one checked solve; the panel currents are kept for the optional edge output."""
     width, height = kernel.positive(width, 'width'), kernel.positive(height, 'height')
     count = kernel.integer(panels_per_edge, 'panels_per_edge', 1, 256)
     degree = kernel.integer(interpolation_degree, 'interpolation_degree', 10, 16)
@@ -344,4 +351,47 @@ def solve_open_rectangle(polygons, *, width, height, grounds, panels_per_edge=32
     return OpenRectangleResult(
         capacitance, parts, integrated, signals, grounded, len(a), condition,
         max(reciprocity, symmetry), residual, charge_sum, current_error, matrix_error, minimum,
-        int(labels.max() + 1))
+        int(labels.max() + 1)), dict(current=current, a=a, b=b, owners=owners, unit=unit, count=count)
+
+
+@dataclass(frozen=True)
+class OpenRectangleEdgesResult:
+    """Whole conductors and each conductor's straight-edge decomposition.
+
+    The fields are those of the two-ground edges result. Edges follow input
+    conductor order, signals and grounds alike, and each conductor's admitted
+    counter-clockwise boundary; a clockwise input is reversed and the first
+    vertex is not otherwise moved. Endpoints are in metres, Gram entries in
+    1/metre and signed integrals dimensionless, for unit integrated current on
+    each signal and its return on the grounds.
+    """
+
+    whole: OpenRectangleResult
+    edge_owners: np.ndarray
+    edge_starts: np.ndarray
+    edge_ends: np.ndarray
+    edge_current_gram: np.ndarray
+    edge_current_integrals: np.ndarray
+    partition_error: float
+
+    def __post_init__(self):
+        kernel.freeze_edges(self)
+
+
+def solve_open_rectangle_edges(polygons, *, width, height, grounds, panels_per_edge=32, interpolation_degree=12):
+    """Add straight-edge currents to one :func:`solve_open_rectangle` solve.
+
+    The domain, admission rules, defaults and whole-conductor checks are those of
+    :func:`solve_open_rectangle`, and ``whole`` is its result bit for bit. Each
+    edge Gram is summed from that solve's panel currents on the edge, for every
+    conductor including the grounds. Edge sums must reproduce each whole
+    conductor at entrywise relative 1e-10, without a diagonal floor; signed sums
+    and scaled symmetry/PSD checks also use 1e-10. Failure raises ValueError,
+    without fallback. These consistency checks are not convergence estimates: an
+    edge Gram converges more slowly with panels than a whole conductor's.
+    """
+    whole, raw = _rectangle_result(polygons, width=width, height=height, grounds=grounds,
+                                   panels_per_edge=panels_per_edge, interpolation_degree=interpolation_degree)
+    return OpenRectangleEdgesResult(whole, *kernel.edge_currents(
+        raw['current'], raw['a'], raw['b'], raw['owners'], raw['count'], raw['unit'],
+        whole.current_gram, whole.current_integrals))

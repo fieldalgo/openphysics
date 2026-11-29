@@ -3,16 +3,22 @@
 
 """Homogeneous 2D Laplace boundary panels in a rectangle: galerkin's public panel API, in SI.
 
-Nine solvers for convex closed conductors inside an axis-aligned rectangle
+Eleven solvers for convex closed conductors inside an axis-aligned rectangle
 [0, width] x [0, height], one per wall condition:
 
-- ``solve_grounded_rectangle``: grounded bottom, zero normal flux on the other walls;
+- ``solve_grounded_rectangle`` and ``solve_grounded_rectangle_edges``: grounded bottom, zero
+  normal flux on the other walls;
 - ``solve_two_ground_rectangle`` and ``solve_two_ground_rectangle_edges``: grounded bottom
   and top, zero normal flux on the side walls; ``solve_two_ground_corner_rectangle_edges``,
   ``solve_two_ground_linear_corner_rectangle_edges`` and the three
   ``solve_two_ground_harmonic_corner_*`` solvers add corner-power densities;
-- ``solve_open_rectangle``: zero normal flux on all four walls, with conductors held at
-  zero potential (``ground_indices``) as the reference.
+- ``solve_open_rectangle`` and ``solve_open_rectangle_edges``: zero normal flux on all four
+  walls, with conductors held at zero potential (``ground_indices``) as the reference.
+
+The ``*_edges`` solvers return the same whole-surface result as their plain solver, plus the
+current Gram and signed current of each straight conductor edge, in one record shape
+(``whole``, ``edge_owners``, ``edge_starts``, ``edge_ends``, ``edge_current_gram``,
+``edge_current_integrals``, ``partition_error``) for all three wall conditions.
 
 Units and names
 ---------------
@@ -33,7 +39,7 @@ Those modules stay internal and keep their names (``width``, ``height``,
 
 Results
 -------
-The four result classes are the internal modules' own frozen records, re-exported
+The six result classes are the internal modules' own frozen records, re-exported
 unchanged. ``capacitance_per_permittivity`` is the capacitance matrix per unit
 depth divided by the absolute permittivity of the homogeneous medium, which is
 dimensionless; multiply by the permittivity in F/m for a capacitance per length.
@@ -57,16 +63,18 @@ from . import laplace_corner_linear_field as _linear_field
 from . import laplace_open_box as _open_box
 from . import laplace_two_ground as _two_ground
 from ._public import refuse_text
-from .laplace_boundary import RectangleBoundaryResult
-from .laplace_open_box import OpenRectangleResult
+from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
+from .laplace_open_box import OpenRectangleEdgesResult, OpenRectangleResult
 from .laplace_two_ground import TwoGroundRectangleEdgesResult, TwoGroundRectangleResult
 
 __all__ = [
-    "RectangleBoundaryResult", "TwoGroundRectangleResult", "TwoGroundRectangleEdgesResult", "OpenRectangleResult",
-    "solve_grounded_rectangle", "solve_two_ground_rectangle", "solve_two_ground_rectangle_edges",
+    "RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "TwoGroundRectangleResult",
+    "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult",
+    "solve_grounded_rectangle", "solve_grounded_rectangle_edges", "solve_two_ground_rectangle",
+    "solve_two_ground_rectangle_edges",
     "solve_two_ground_corner_rectangle_edges", "solve_two_ground_linear_corner_rectangle_edges",
     "solve_two_ground_harmonic_corner_three_active_edges", "solve_two_ground_harmonic_corner_guard_edges",
-    "solve_two_ground_harmonic_corner_single_active_edges", "solve_open_rectangle",
+    "solve_two_ground_harmonic_corner_single_active_edges", "solve_open_rectangle", "solve_open_rectangle_edges",
 ]
 
 #: the internal solvers' messages name their own arguments; these patterns give the public names instead
@@ -117,6 +125,20 @@ def solve_grounded_rectangle(polygons, *, box_size, panels_per_edge=32, ground_m
     discretization limits and the consistency gates, which this function applies unchanged.
     """
     return _call(_boundary.solve_grounded_rectangle, polygons, box_size, panels_per_edge=panels_per_edge,
+                 ground_modes=ground_modes, interpolation_degree=interpolation_degree)
+
+
+def solve_grounded_rectangle_edges(polygons, *, box_size, panels_per_edge=32, ground_modes=512,
+                                   interpolation_degree=10) -> RectangleBoundaryEdgesResult:
+    """``solve_grounded_rectangle`` with the currents of each straight conductor edge.
+
+    ``whole`` is the ``solve_grounded_rectangle`` result of the same arguments, bit for bit;
+    the grounded bottom stays its last surface and is not split. The edge fields are those of
+    ``solve_two_ground_rectangle_edges``.
+
+    As ``galerkin.laplace_boundary.solve_grounded_rectangle_edges``.
+    """
+    return _call(_boundary.solve_grounded_rectangle_edges, polygons, box_size, panels_per_edge=panels_per_edge,
                  ground_modes=ground_modes, interpolation_degree=interpolation_degree)
 
 
@@ -223,4 +245,19 @@ def solve_open_rectangle(polygons, *, box_size, ground_indices, panels_per_edge=
     """
     renames = ((r"^grounds must", "ground_indices must"),)
     return _call(_open_box.solve_open_rectangle, polygons, box_size, renames, grounds=ground_indices,
+                 panels_per_edge=panels_per_edge, interpolation_degree=interpolation_degree)
+
+
+def solve_open_rectangle_edges(polygons, *, box_size, ground_indices, panels_per_edge=32,
+                               interpolation_degree=12) -> OpenRectangleEdgesResult:
+    """``solve_open_rectangle`` with the currents of each straight conductor edge.
+
+    ``whole`` is the ``solve_open_rectangle`` result of the same arguments, bit for bit. Every
+    conductor is split, the ground conductors included. The edge fields are those of
+    ``solve_two_ground_rectangle_edges``.
+
+    As ``galerkin.laplace_open_box.solve_open_rectangle_edges`` with ``grounds=ground_indices``.
+    """
+    renames = ((r"^grounds must", "ground_indices must"),)
+    return _call(_open_box.solve_open_rectangle_edges, polygons, box_size, renames, grounds=ground_indices,
                  panels_per_edge=panels_per_edge, interpolation_degree=interpolation_degree)

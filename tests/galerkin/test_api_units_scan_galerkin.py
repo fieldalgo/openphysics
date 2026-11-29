@@ -377,6 +377,7 @@ _THREE = [[[0.003425, 0.0006], [0.003775, 0.0006], [0.00375, 0.00065], [0.00345,
 #: the smallest admitted harmonic corner solve of _THREE (16 subdivisions); each takes about 27 s
 _PANEL_CASES = {
     "solve_grounded_rectangle": _panel("solve_grounded_rectangle", [_SQUARE], panels_per_edge=8),
+    "solve_grounded_rectangle_edges": _panel("solve_grounded_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle": _panel("solve_two_ground_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle_edges": _panel("solve_two_ground_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_corner_rectangle_edges": _panel("solve_two_ground_corner_rectangle_edges", [_SQUARE],
@@ -391,6 +392,8 @@ _PANEL_CASES = {
         "solve_two_ground_harmonic_corner_single_active_edges", _THREE, panels_per_edge=16, signal_index=2),
     "solve_open_rectangle": _panel("solve_open_rectangle", [_SQUARE, _SECOND], panels_per_edge=8,
                                    ground_indices=(1,)),
+    "solve_open_rectangle_edges": _panel("solve_open_rectangle_edges", [_SQUARE, _SECOND], panels_per_edge=8,
+                                         ground_indices=(1,)),
 }
 
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
