@@ -146,23 +146,35 @@ test('Q10: a refusal\'s Details start in the page\'s words; codes, paths and the
  assert.ok(page.includes('<details><summary>Details</summary><p class="m3-detail-lead">${esc(lead)}</p><details class="m3-support"><summary>${esc(FOR_SUPPORT)}</summary>'));
 });
 
-test('Q11: different meshes are said on the run page and above Compare\'s heat rates; Mesh 1 says its estimate changed',()=>{
+test('Q11: different meshes are said on the run page and above Compare\'s heat rates; Mesh 1 says its estimate changed at the same mesh settings',()=>{
  const rec=(tets,key)=>({values:{mesh:{tetrahedra:tets,nodes:1,key}}});
  const records=[rec(6774,'k10'),rec(19571,'k5'),rec(19571,'k5')];
  assert.equal(M.otherMeshText(records,1),'Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).');
  assert.equal(M.otherMeshText(records,0),'Run 2 has a different mesh: 19,571 tetrahedra (this run 6,774). Run 3 has a different mesh: 19,571 tetrahedra (this run 6,774).');
  assert.equal(M.otherMeshText([rec(6774,'k'),rec(6774,'k')],0),'');
  assert.equal(M.rateMeshText(records[0],records[1]),'Different meshes (A: 6,774 tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.');
- // Mesh 1: the estimate changed at the same element size. The estimate gives no breakdown by term, so the words
- // name no cause beyond the geometry, for a t_ox change (thin oxide) as for a move that changes nothing thin
- const toxChange=M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:3100});
- const moveChange=M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:2460});
+ // Mesh 1: the estimate changed at the same mesh settings (Mesh 1's element size and every feature's own, as
+ // written: meshSettings). The estimate gives no breakdown by term, so the words name no cause beyond the
+ // geometry, for a t_ox change (thin oxide) as for a move that changes nothing thin
+ const c1=card1(),k=M.meshSettings(c1);
+ const toxChange=M.estimateChange({settings:k,tetrahedra:2400},{settings:k,tetrahedra:3100});
+ const moveChange=M.estimateChange({settings:k,tetrahedra:2400},{settings:k,tetrahedra:2460});
  assert.deepEqual(toxChange,{from:2400,to:3100});assert.deepEqual(moveChange,{from:2400,to:2460});
  for(const c of [toxChange,moveChange]){const t=M.estimateChangeText(c);
   assert.equal(t,' · changed from 2,400 at the same element size because the geometry changed');assert.ok(!/thin/.test(t));}
- assert.equal(M.estimateChange({size:'40 um',tetrahedra:2400},{size:'20 um',tetrahedra:19000}),null,'another element size: not a change at the same size');
- assert.equal(M.estimateChange({size:'40 um',tetrahedra:2400},{size:'40 um',tetrahedra:2400}),null,'a move that leaves the estimate as it was: nothing said');
- assert.equal(M.estimateChange(null,{size:'40 um',tetrahedra:2400}),null);
+ // another Mesh 1 size, or a feature's own element size: the mesh settings changed, not the geometry
+ const finer=card1();finer.mesh.element_size='20 um';
+ const layer=card1();layer.geometry.components.stack3d.features[0].element_size='20 um';
+ assert.notEqual(M.meshSettings(finer),k);assert.notEqual(M.meshSettings(layer),k);
+ assert.equal(M.meshSettings(card1()),k,'the same settings give the same text');
+ const moved=card1();moved.geometry.parameters.t_ox={value:'5 um'};
+ assert.equal(M.meshSettings(moved),k,'a geometry edit leaves the mesh settings');
+ assert.equal(M.estimateChange({settings:k,tetrahedra:7892},{settings:M.meshSettings(finer),tetrahedra:61000}),null,'another element size: not a change at the same size');
+ assert.equal(M.estimateChange({settings:k,tetrahedra:7892},{settings:M.meshSettings(layer),tetrahedra:23798}),null,'a feature\'s element size: not the geometry');
+ assert.equal(M.estimateChange({settings:k,tetrahedra:2400},{settings:k,tetrahedra:2400}),null,'a move that leaves the estimate as it was: nothing said');
+ // two estimates that read the same to two figures: nothing said (never "Estimate 7,900 … changed from 7,900")
+ assert.equal(M.estimateChange({settings:k,tetrahedra:7892},{settings:k,tetrahedra:7931}),null);
+ assert.equal(M.estimateChange(null,{settings:k,tetrahedra:2400}),null);
  assert.equal(M.estimateChangeText(null),'');
  const page=read('workspace-model3d-view.mjs');
  assert.ok(page.includes('id="m3-compare-rate-mesh" role="note">${esc(rateMeshText(A,B))}</p>'));

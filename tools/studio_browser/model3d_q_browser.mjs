@@ -284,7 +284,8 @@ try {
   // Q11: card 1, Run 1 at t_ox 10 µm, then t_ox 5 µm (same 40 µm): Mesh 1's #m3-estimate ends with
   // estimateChangeText of the estimates before and after (the live /check answers); Run 2: Compare's
   // #m3-compare-rate-mesh equals rateMeshText of both /record answers and Run 2's page #m3-run-other-mesh equals
-  // otherMeshText; the two runs' meshes differ: 3/3.
+  // otherMeshText; the two runs' meshes differ; and on a fresh card 1 the stack's own element size set to 20 µm
+  // changes the estimate without the "changed from" words: 4/4.
   if (want('Q11')) {
     const {page, seen, ctx} = await open(browser);
     const estimates = [];
@@ -304,8 +305,20 @@ try {
     const rows = [before !== after && estimate.endsWith(M.estimateChangeText({from: before, to: after})) && !/thin/.test(estimate),
       rate === M.rateMeshText(recs[0], recs[1]) && recs[0].values.mesh.key !== recs[1].values.mesh.key,
       other === M.otherMeshText(recs, 1)];
-    record('Q11', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, before, after, estimate, rate, other,
-      tetrahedra: recs.map(r => r.values.mesh.tetrahedra)});
+    // a feature's own element size (the stack's, 20 µm) at Mesh 1's 40 µm: the estimate changes, the geometry does
+    // not, and Mesh 1's line says no change
+    const fresh = await open(browser);
+    const sizes = [];
+    fresh.page.on('response', async r => { if (r.url().endsWith('/api/model3d/check') && r.request().method() === 'POST') { try { const j = await r.json(); if (j.mesh?.ok) sizes.push(j.mesh.estimate.tetrahedra); } catch {} } });
+    await card(fresh.page, 'layer-stack-3d');
+    await fresh.page.click('#tree [data-m3-node="feature:0"]'); await fresh.page.waitForTimeout(200);
+    await setField(fresh.page, 'features[0].element_size', '20 um'); await fresh.page.waitForTimeout(300);
+    await fresh.page.click('#tree [data-m3-node="mesh"]'); await fresh.page.waitForTimeout(200);
+    const layerEstimate = await fresh.page.$eval('#m3-estimate', e => e.textContent);
+    rows.push(sizes.length >= 2 && sizes[0] !== sizes.at(-1) && !layerEstimate.includes('changed from'));
+    await fresh.ctx.close();
+    record('Q11', rows.every(Boolean) && !seen.pageErrors.length && !fresh.seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, before, after, estimate, rate, other,
+      tetrahedra: recs.map(r => r.values.mesh.tetrahedra), layer: {sizes, layerEstimate}});
     await ctx.close();
   }
   // Q12: the Study step's line states each source as its density and key, and no power: card 1 before Run
