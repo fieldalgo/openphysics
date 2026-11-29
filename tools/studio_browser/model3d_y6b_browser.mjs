@@ -10,6 +10,19 @@
 //       (z0's) and no face is picked; (2) meshed, pick face 5, open z0, Mesh view at Iso: no pixel in the pick
 //       colour #d1242f (within 12/255); (3) face 5 → Use for → New selection "top", then open its tree node
 //       selection:lid: the lit faces are "5": 3/3.
+//  PX2a card 1: the 10 faces of W4 added one by one to one named selection (Use for → New selection on the first,
+//       then its page's Add picked face): after each add k the server's faces of the written selection equal those of
+//       {"boundary": {"any": W4[0..k]}} typed by hand: 10/10.
+//  PX2b card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (Use for → Fixed temperature 300 K on the first,
+//       then Add picked face): after each the feature's faces equal the hand-typed any over them, on one key: 4/4;
+//       via.x0 is refused with the heat kind's words and the document unchanged: 1/1; then Run completes with
+//       "Heat rate through fixed_temperature_2". (300 K, z0's value: stack.sub.domain.x0 meets z0 at an edge, and
+//       two values there are refused by the solve as conflicting temperatures.)
+//  PX2c card 2 (builder): Fixed temperature 1 (z0) + Add picked face x0 and y1: keys z0, x0, y1, each 300 K, no
+//       selection, one tree row "Fixed temperature 1 · 4 faces · 300 K" (z0 is two faces): 1/1.
+//  PX2d a lone layers document (extrude route, card 1 without its via): Fixed temperature 1 (z0) + Add picked face on
+//       an x0 face and a y1 face: keys z0, left, top, each 300 K, one row "· 7 faces · 300 K", and Run's reader
+//       takes it: 1/1.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -60,8 +73,11 @@ const occurrences = (page, text) => page.evaluate(t => document.body.innerText.s
 async function download(page, trigger) {
   const done = page.waitForEvent('download', {timeout: 30000});
   await trigger();
-  const asked = await page.waitForSelector('#save-name-dialog[open]', {timeout: 3000}).then(() => true, () => false);
-  if (asked) await page.click('#save-name-download');
+  // the first save names the file; a later one asks "Download again?" (a download cannot replace the file)
+  const asked = await Promise.race([page.waitForSelector('#save-name-dialog[open]', {timeout: 3000}).then(() => 'name'),
+    page.waitForSelector('#download-again[open]', {timeout: 3000}).then(() => 'again')]).catch(() => null);
+  if (asked === 'name') await page.click('#save-name-download');
+  if (asked === 'again') await page.getByRole('button', {name: 'Download again', exact: true}).click();
   return readFile(await (await done).path(), 'utf8');
 }
 const openFile = (page, name, text) => page.setInputFiles('#session-file', {name, mimeType: 'application/json', buffer: Buffer.from(text)});
@@ -70,6 +86,25 @@ const save = page => download(page, async () => { await page.click('#file-menu-b
 const completed = (page, n) => page.waitForFunction(n => (document.getElementById('mp-messages')?.textContent || '').includes(`Run ${n} complete`)
   && document.getElementById('m3-result-canvas'), n, {timeout: 180000});
 
+const W4 = ['stack.sub.domain.x0', 'stack.oxide.domain.y1', 'stack.top.domain.x1', 'stack.top.top', 'via.x0', 'via.x1',
+  'via.y0', 'via.y1', 'via.z0', 'via.z1'];
+const docNow = async page => JSON.parse(await save(page)).models.find(m => m.kind === 'model3d').session.document;
+const faceIds = async (page, doc) => Object.fromEntries((await serverCheck(page, doc)).display.faces.flatMap(f => f.alone.map(n => [n, f.id])));
+async function pickFace(page, id) {
+  await page.click(`#m3-faces li[data-face="${id}"]`);
+  await page.waitForFunction(i => document.getElementById('m3-names')?.dataset.face === String(i), id, {timeout: 10000});
+}
+async function addPicked(page, text) {
+  await page.click('#m3-sel-add');
+  await page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), text, {timeout: 30000});
+  await checked(page);
+}
+// the faces the server resolves each selection of `sels` to, in card's geometry
+async function resolveAll(page, card, sels) {
+  const doc = structuredClone(card); Object.values(doc.geometry.components)[0].selections = sels;
+  return Object.fromEntries((await serverCheck(page, doc)).selections.map(s => [s.name, s.entries]));
+}
+const note = (page, key) => page.evaluate(k => document.querySelector(`#tree [data-m3-node="${CSS.escape(k)}"]`)?.textContent ?? null, key);
 const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
 const CARD2X = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
@@ -124,6 +159,92 @@ try {
     const three = await lit('m3-canvas');
     const rows = [one.lit === '0' && one.picked === null, red === 0, three === '5'];
     record('Y6b1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, one, red, three});
+    await ctx.close();
+  }
+  if (want('PX2a')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const ids = await faceIds(page, CARD), rows = [];
+    await pickFace(page, ids[W4[0]]); await page.selectOption('#m3-use', 'new'); await page.fill('#m3-use-name', 'px2'); await page.click('#m3-use-go');
+    await page.waitForSelector('#tree [data-m3-node="selection:px2"]', {timeout: 30000}); await checked(page);
+    await page.click('#tree [data-m3-node="selection:px2"]'); await page.waitForSelector('#m3-sel-add');
+    for (let k = 0; k < W4.length; k++) {
+      if (k) { await pickFace(page, ids[W4[k]]); await addPicked(page, `Face ${ids[W4[k]]} added to px2.`); }
+      const written = JSON.parse(await page.evaluate(() => document.querySelector('.m3-sel-entry').textContent));
+      const got = await resolveAll(page, CARD, {made: written, hand: {boundary: {any: W4.slice(0, k + 1)}}});
+      const want = W4.slice(0, k + 1).map(n => ids[n]).sort((a, b) => a - b);
+      rows.push({k: k + 1, written, made: got.made, hand: got.hand,
+        ok: JSON.stringify(got.made) === JSON.stringify(got.hand) && JSON.stringify(got.made) === JSON.stringify(want)});
+    }
+    const passed = rows.filter(r => r.ok).length;
+    record('PX2a', passed === 10 && !seen.pageErrors.length, {passed, of: 10, rows, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('PX2b')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const ids = await faceIds(page, CARD), outer = W4.slice(0, 4), rows = [];
+    await pickFace(page, ids[outer[0]]); await page.selectOption('#m3-use', 'fixed'); await page.fill('#m3-use-temp', '300'); await page.click('#m3-use-go');
+    await page.waitForSelector(`#tree [data-m3-node="heat:fixed:${outer[0]}"]`, {timeout: 30000}); await checked(page);
+    let doc = null;
+    for (let k = 0; k < outer.length; k++) {
+      if (k) { await pickFace(page, ids[outer[k]]); await addPicked(page, `Face ${ids[outer[k]]} added to Fixed temperature 2.`); }
+      doc = await docNow(page);
+      const pt = doc.physics.heat.prescribed_temperature, comp = doc.geometry.components.stack3d;
+      const key = k ? 'fixed_temperature_2' : outer[0], made = k ? comp.selections?.fixed_temperature_2 : {boundary: outer[0]};
+      const got = await resolveAll(page, CARD, {made, hand: {boundary: {any: outer.slice(0, k + 1)}}});
+      rows.push({k: k + 1, keys: Object.keys(pt), made, got,
+        ok: JSON.stringify(Object.keys(pt)) === JSON.stringify(['z0', key]) && pt[key] === '300 K' && !!got.made?.length && JSON.stringify(got.made) === JSON.stringify(got.hand)});
+    }
+    const rowNote = await note(page, 'heat:fixed:fixed_temperature_2');
+    // via.x0 is an inner face: the heat kind's words, the document unchanged
+    const inside = structuredClone(doc); inside.geometry.components.stack3d.selections.fixed_temperature_2.boundary.any.push('via.x0');
+    const words = (await serverCheck(page, inside)).run.refused;
+    await pickFace(page, ids['via.x0']); await page.click('#m3-sel-add');
+    await page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), words, {timeout: 30000}).catch(() => {});
+    const shown = await page.evaluate(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), words);
+    const after = await docNow(page), refusal = {words, shown, unchanged: JSON.stringify(after) === JSON.stringify(doc)};
+    const runState = await page.evaluate(() => ({disabled: document.getElementById('m3-run')?.disabled ?? null, why: document.getElementById('m3-study-why')?.textContent ?? null}));
+    await page.click('#m3-run'); const done = await completed(page, 1).then(() => true, () => false); await page.waitForTimeout(400);
+    const labels = await page.evaluate(() => [...document.querySelectorAll('#m3-values tr th')].map(t => t.textContent));
+    const messages = done ? null : await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-600));
+    const passed = rows.filter(r => r.ok).length, ran = done && labels.includes('Heat rate through fixed_temperature_2');
+    record('PX2b', passed === 4 && refusal.shown && refusal.unchanged && ran && /4 faces · 300 K/.test(rowNote || '') && !seen.pageErrors.length,
+      {passed, of: 4, rows, rowNote, refusal, ran, runState, messages, labels, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('PX2c')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="via-slab-3d"]');
+    await page.click('[data-model3d-card="via-slab-3d"]'); await checked(page);
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
+    await pickFace(page, 0); await addPicked(page, 'Face 0 added to Fixed temperature 1.');
+    await pickFace(page, 3); await addPicked(page, 'Face 3 added to Fixed temperature 1.');
+    const doc = await docNow(page), pt = Object.entries(doc.physics.heat.prescribed_temperature);
+    const one = await note(page, 'heat:fixed:z0'), two = await note(page, 'heat:fixed:z1');
+    const ok = JSON.stringify(pt) === JSON.stringify([['z0', '300 K'], ['x0', '300 K'], ['y1', '300 K'], ['z1', '301 K']])
+      && !Object.values(doc.geometry.components)[0].selections && /Fixed temperature 1.*4 faces · 300 K/.test(one || '') && /Fixed temperature 2.*z1 · 301 K/.test(two || '');
+    record('PX2c', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, pt, one, two, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('PX2d')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
+    comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density;
+    await openFile(page, 'lone-layers.json', session(lone)); await checked(page);
+    const route = (await serverCheck(page, lone)).mesh.estimate?.route, ids = await faceIds(page, lone);
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
+    await pickFace(page, ids['stack.sub.domain.x0']); await addPicked(page, `Face ${ids['stack.sub.domain.x0']} added to Fixed temperature 1.`);
+    await pickFace(page, ids['stack.oxide.domain.y1']); await addPicked(page, `Face ${ids['stack.oxide.domain.y1']} added to Fixed temperature 1.`);
+    const doc = await docNow(page), pt = Object.entries(doc.physics.heat.prescribed_temperature);
+    const one = await note(page, 'heat:fixed:z0'), run = (await serverCheck(page, doc)).run;
+    const ok = route === 'extrude' && JSON.stringify(pt) === JSON.stringify([['z0', '300 K'], ['left', '300 K'], ['top', '300 K']])
+      && /Fixed temperature 1.*7 faces · 300 K/.test(one || '') && run.ok === true;
+    record('PX2d', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, route, pt, one, run, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {
