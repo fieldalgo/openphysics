@@ -480,6 +480,8 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
         let ls = locked::relocate(&plc.points, &mut b, &locked).map_err(|e| ("RecoveryFail", e, vec![]))?;
         let mut rs = refine::RefineStats::default();
         if h > 0.0 || ratio > 0.0 || size.is_some() {
+            // refinement changes the tetrahedra: their face table would only hold memory
+            b.faces = Vec::new();
             let opt = refine::RefineOptions { h, alpha, ratio, max_points };  // 0: refine() derives the cap from the size field
             let lh = label_h.unwrap_or_default();
             rs = refine::refine(&plc, &mut b, opt, &seeds, &lh, &locked, size.as_ref()).map_err(|e| match e.strip_prefix("seed: ") {

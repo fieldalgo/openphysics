@@ -782,6 +782,12 @@ pub struct CdtReport {
 /// the hull faces `hull` (sorted vertex triples).
 pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], chains: &[Vec<u32>],
                   hull: &HashSet<[u32; 3]>) -> Result<CdtReport, String> {
+    verify_cdt_faces(g, tets, subfacets, chains, hull).map(|(r, _)| r)
+}
+
+/// `verify_cdt`, also returning the sorted faces of `tets` (`facetable::sorted`).
+fn verify_cdt_faces(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], chains: &[Vec<u32>],
+                    hull: &HashSet<[u32; 3]>) -> Result<(CdtReport, Vec<u128>), String> {
     use crate::facetable as ft;
     let n = g.len();
     let mut used = vec![false; n];
@@ -862,7 +868,7 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
             }
         }
     }
-    Ok(r)
+    Ok((r, faces))
 }
 
 /// The sign of orient3d(k[0], k[1], k[2], t[i]) for a positively oriented `t` whose face
@@ -901,6 +907,9 @@ pub struct Boundary {
     pub stats: FacetStats,
     pub report: CdtReport,
     pub mixed: MixedCounters,
+    /// The sorted faces of `tets` as the verifier left them (`facetable::sorted`); stale
+    /// once `tets` changes, so a user checks it (`facetable::is_sorted_of`) or clears it.
+    pub faces: Vec<u128>,
 }
 
 pub fn recover_boundary(plc: &crate::plc::Plc, max_depth: u32) -> Result<Boundary, String> {
@@ -925,9 +934,9 @@ pub fn recover_boundary_checked(plc: &crate::plc::Plc, checked: crate::plc::Chec
     let (tets, stats) = recover_facets_sorted(&mut g, &pr.rec.tets, &faces, &pr.subfacets, true)?;
     drop(faces);
     clock.lap("facet recovery");
-    let report = verify_cdt(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull)?;
+    let (report, faces) = verify_cdt_faces(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull)?;
     clock.lap("CDT verifier");
-    Ok(Boundary { plc: pr, tets, stats, report, mixed: g.n })
+    Ok(Boundary { plc: pr, tets, stats, report, mixed: g.n, faces })
 }
 
 #[cfg(test)]

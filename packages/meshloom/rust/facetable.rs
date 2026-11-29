@@ -60,6 +60,18 @@ pub fn find<'a>(sorted: &'a [u128], k: &[u32; 3]) -> &'a [u128] {
     &sorted[lo..hi]
 }
 
+/// Whether `sorted` is `sorted(tets)` (a table kept from before, checked in one pass
+/// instead of sorting again): one entry per slot, in increasing order, each with its
+/// slot's face.
+pub fn is_sorted_of(sorted: &[u128], tets: &[[u32; 4]]) -> bool {
+    sorted.len() == 4 * tets.len()
+        && sorted.windows(2).all(|w| w[0] < w[1])
+        && sorted.iter().all(|&e| {
+            let s = slot(e) as usize;
+            s < sorted.len() && key(e) == key_of(&tets[s / 4], s % 4)
+        })
+}
+
 /// The tetrahedron across each face slot, `NONE` on the hull; `None` when a face is in
 /// more than two tetrahedra.
 pub fn neighbours(tets: &[[u32; 4]], sorted: &[u128]) -> Option<Vec<u32>> {
@@ -97,5 +109,20 @@ mod tests {
         // a third tetrahedron on the shared face
         let three = [[0, 1, 2, 3], [1, 2, 3, 4], [5, 1, 2, 3]];
         assert!(neighbours(&three, &sorted(&three)).is_none());
+    }
+
+    #[test]
+    fn a_kept_table_is_recognised_only_for_its_tetrahedra() {
+        let tets = [[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
+        let s = sorted(&tets);
+        assert!(is_sorted_of(&s, &tets));
+        // another vertex order of one tetrahedron moves its slots
+        assert!(!is_sorted_of(&s, &[[0, 1, 2, 3], [2, 1, 3, 4], [2, 3, 4, 5]]));
+        assert!(!is_sorted_of(&s, &[[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 6]]));
+        assert!(!is_sorted_of(&s, &tets[..2]));
+        assert!(!is_sorted_of(&s[..11], &tets));
+        let mut dup = s.clone();
+        dup[1] = dup[0];
+        assert!(!is_sorted_of(&dup, &tets));
     }
 }
