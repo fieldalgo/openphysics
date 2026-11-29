@@ -139,6 +139,10 @@ export function surfaceDelta(ta,tb){
  return {delta:d,min,max,maxAbs};
 }
 const legendNumber=x=>String(sig(x)).replace('-',MINUS);
+/** The colour range of ΔT: symmetric, [−m, +m] with m the largest |ΔT|, so ΔT = 0 is the map's neutral middle. */
+export const deltaRange=d=>{const m=Math.max(Math.abs(d.min),Math.abs(d.max));return [m?-m:0,m];};
+/** The ΔT legend's end labels: "−10 K", "+10 K". */
+export const deltaEnds=d=>{const [lo,hi]=deltaRange(d);return [`${legendNumber(lo)} K`,`${hi>0?'+':''}${legendNumber(hi)} K`];};
 /** C3-4: the ΔT legend: "ΔT (B − A): −1–5 K · largest |ΔT| 5 K". */
 export const deltaLegend=d=>`ΔT (B − A): ${legendNumber(d.min)}–${legendNumber(d.max)} K · largest |ΔT| ${legendNumber(d.maxAbs)} K`;
 /** A Float32Array as base64 (the surface maps' encoding). */

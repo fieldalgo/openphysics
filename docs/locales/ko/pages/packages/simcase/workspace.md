@@ -462,7 +462,9 @@ leaves through z0 in run B.*(예는 두 열률의 부호가 같고 다를 때만
 311 K*, *Parameter t_ox: 10 µm → 5 µm*, *Mesh element size: 0.1 m → 0.12 m*; 없으면 *Same inputs.*). 두 실행은 기록의
 메시 키(문서의 geometry와 mesh 블록의 다이제스트; 경계나 재료를 바꿔도 같음)와 노드·사면체 수가 같으면 메시를
 공유합니다. 노드 하나하나를 비교하는 것은 아닙니다. 메시를 공유하면 보기는 면 노드마다의 온도 차 B − A를 범례와
-함께 칠합니다(카드 2의 모든 고정 온도를 10 K 올리면 *ΔT (B − A): 10–10 K · largest |ΔT| 10 K*). 아니면 *The runs have
+함께 칠합니다(카드 2의 모든 고정 온도를 10 K 올리면 *ΔT (B − A): 10–10 K · largest |ΔT| 10 K*). 색은 m이 가장 큰 |ΔT|일 때
+파랑(−m)에서 밝은 회색(0)을 거쳐 빨강(+m)까지이므로, ΔT = 0은 늘 가운데 회색이고 어디서나 같은 ΔT를 가진 짝은 그 부호로 칠해집니다.
+막대 끝은 *−10 K*와 *+10 K*로 읽힙니다. 아니면 *The runs have
 different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes, size 0.12 m). Values are compared; the surface temperature is
 not compared point by point.*라고 말합니다. 면 지도를 보관하지 않은 기록의 실행은 *Recompute to compare the surface.*라고
 말합니다. 모든 것은 두 기록에서 오며 서버에서 계산하지 않고, 짝은 보기 상태입니다(프로젝트 파일에 없음).
