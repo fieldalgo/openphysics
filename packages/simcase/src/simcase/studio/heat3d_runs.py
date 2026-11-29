@@ -7,9 +7,10 @@ the 3D mesh job's (``mesh3d_jobs``): a request whose reuse key matches the compo
 it without a process; otherwise the job's spawn child meshes (the kind's own route choice,
 ``simcase.build_thermal3d_mesh``) and keeps the mesh for the component as Mesh does. The solve step
 runs ``simcase.solve_thermal3d`` on a server thread, on the kept mesh read back with
-``simcase.mesh3d_from_arrays``. One run at a time, and none while a mesh job runs (they share the child
-slot). Cancel in the mesh step ends the child; in the solve step (which cannot be interrupted) the run
-is marked cancelled and its result discarded when the solve returns.
+``simcase.mesh3d_from_arrays``. One run at a time, and one mesh child per server: a run that needs a mesh
+is refused (429) while a mesh job runs, as a second Mesh is; a run whose mesh is kept needs no child and
+solves beside a running mesh job. Cancel in the mesh step ends the child; in the solve step (which cannot
+be interrupted) the run is marked cancelled and its result discarded when the solve returns.
 
 Before any process starts the document is read as the kind reads it and the mesh estimate is checked
 against ``mesh.element_count_limit``; a refusal is answered in the reader's or the estimate's words. A
