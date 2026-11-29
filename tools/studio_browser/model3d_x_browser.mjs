@@ -264,8 +264,8 @@ try {
       await page.click(`[data-m3-use-size="${N}"]`); await checked(page); useN = await docSize(); thereN = await at(N);
     }
     const rows = [
-      shown.text === plain && new RegExp(`Element size ${N} µm: about [\\d,]+ tetrahedra \\(estimated up to about \\d+ min\\)\\. ${M} µm: under a minute \\(estimated up to about \\d+ s\\)\\.$`).test(shown.text),
-      JSON.stringify(shown.buttons) === JSON.stringify([`Use ${N} µm`, `Use ${M} µm`]) && useM === `${M} um` && thereM?.ok === true && thereM.estimate.seconds <= 45,
+      shown.text === plain && new RegExp(`Element size ${M} µm: under a minute \\(estimated up to about \\d+ s\\)\\. Finest allowed: ${N} µm, about [\\d,]+ tetrahedra \\(estimated up to about \\d+ min\\)\\.$`).test(shown.text),
+      JSON.stringify(shown.buttons) === JSON.stringify([`Use ${M} µm`, `Use ${N} µm`]) && useM === `${M} um` && thereM?.ok === true && thereM.estimate.seconds <= 45,
       useN === `${N} um` && thereN?.ok === true && thereN.estimate.tetrahedra <= mesh.limit,
     ];
     record('X4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, shown, N, M, useM, useN,

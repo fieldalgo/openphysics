@@ -106,3 +106,16 @@ test('Q8: when the hottest point is not on the surface, the line says where it i
  // the page passes the regions around Tmax of a run it holds
  assert.ok(read('workspace-model3d-view.mjs').includes('surfaceSpanText(s,withExtremes(rec.values,heat.live[heat.shown]&&heat.liveValues.get(heat.live[heat.shown])))'));
 });
+
+test('Q9: a too-fine mesh names the under-a-minute size first, and the other as the finest allowed',()=>{
+ // the field names of the server's refusal (model3d_api.py); the numbers are carried through, not computed here
+ const OFF={ok:false,code:'E-MESH-ESTIMATE',tetrahedra:19057500,limit:600000,suggested_size:6.38,suggested_tetrahedra:599783,suggested_seconds:359.87,
+  suggested_minute:14.2,minute_tetrahedra:73896,minute_seconds:44.34};
+ const text=M.meshRefusalText(OFF,'um');
+ assert.equal(text,`Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 14.2 µm: under a minute (estimated ${M.meshTimeText(44.34)}). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated ${M.meshTimeText(359.87)}).`);
+ assert.ok(text.indexOf('14.2 µm')<text.indexOf('6.38 µm'));
+ assert.deepEqual(M.meshSizeOffers(OFF,'um').map(o=>o.label),['Use 14.2 µm','Use 6.38 µm']);
+ // one size does both, or no minute size: one sentence as before, one button
+ assert.equal(M.meshRefusalText({...OFF,suggested_minute:6.38},'um'),`Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 6.38 µm: about 599,783 tetrahedra (estimated ${M.meshTimeText(359.87)}).`);
+ assert.deepEqual(M.meshSizeOffers({...OFF,suggested_minute:null},'um').map(o=>o.label),['Use 6.38 µm']);
+});
