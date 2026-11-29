@@ -36,6 +36,12 @@ function parseQuantity(value){if(typeof value==='number')return {number:value,un
 
 // ctx: {$, notice(text, more), announceResult(text), request(method, url, body), render(), ui,
 // applications(host), onHistory()}
+/** The notice after Stop, from the server's reply ({stopping}); alone: the physics of a
+ * without-heater solve, else the coupled run. */
+export function stopReplyText(reply,alone,label=name=>name){
+ if(reply?.stopping===true)return alone?`Stopping ${label(alone)} without heater; the coupled run stays under Results.`:'Stopping after the physics being solved finishes; no result will be kept.';
+ return alone?`${label(alone)} without heater had already finished; it is kept.`:'The run had already finished; its result is kept.';
+}
 export function createMultiphysicsView(ctx){
  const {$,notice}=ctx;
  let active=false,doc=null,caps=null,catalog={types:new Map(),providers:[]},capsError=null;
@@ -353,7 +359,9 @@ export function createMultiphysicsView(ctx){
   refreshRun();ctx.onHistory();ctx.render();notice(keptInsteadText(offer.kept,offer.other,dropName)+(words?' '+words:''),'',swapAction());
  }
  function runAlone(name){return run(uncoupledDocument(lastRun.doc,name),{alone:name,key:baselineKey(lastRun.doc,name)});}
- async function stop(){if(!job)return;baselineQueue=[];stopAsked=true;const alone=job.alone;try{await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);notice(alone?`Stopping ${physicsLabel(alone)} without heater; the coupled run stays under Results.`:'Stopping after the physics being solved finishes; no result will be kept.');}catch(e){notice('Stop failed: '+e.message);}}
+ // Stop: the server's answer decides. stopping false (the job had already finished) keeps the run
+ // and the without-heater solves still to come; only a job being stopped cancels them.
+ async function stop(){if(!job)return;const alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;}notice(stopReplyText(reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
  // ---- fixes ----
  function applyFix(fix){
   if(!fix)return;if(check.pending){notice('The model is being checked; try again when the check finishes.');return;}
