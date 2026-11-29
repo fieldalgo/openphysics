@@ -760,6 +760,44 @@ def test_a_result_out_of_floating_point_range_is_refused_coded_and_nothing_nonfi
     assert "not finite" in words
 
 
+# ----------------------------------------------------------------------------- the constants, each by a case
+
+def test_the_rank_tolerance_holds_a_rotation_held_by_a_lever_of_1e_7_of_the_size(monkeypatch):
+    """RIGID_RANK_TOLERANCE = 1e-9 by a case it judges correctly that a tolerance 1e3 larger would not: a
+    10 mm cube held at all three components of two corners on the x axis, which leaves the turn about that
+    axis to one node held in z at 1e-7 of the size from it (the smallest singular value of the six motions,
+    on coordinates scaled by the size, is about 1e-7). The supports hold it, and it is taken; at 1e-6 it
+    would be refused. A move downward (1e-12) is not caught by this case: a truly free motion gives singular
+    values near 1e-16, far below any tolerance, so no cheap case separates 1e-9 from a smaller one."""
+    from types import SimpleNamespace
+    from scipy.spatial import Delaunay
+    from galerkin.mesh3d import Mesh3D
+    import simcase.mechanics3d as m3
+    size = 1e-2
+    corners = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], dtype=float)
+    nodes = np.vstack([corners, [[0.5, 1e-7, 0.0]]]) * size
+    mesh = Mesh3D(nodes, Delaunay(nodes).simplices)
+    near = len(nodes) - 1
+    fixed = {**{(0, c): 0.0 for c in range(3)}, **{(4, c): 0.0 for c in range(3)}, (near, 2): 0.0}
+    assert np.allclose(nodes[4], [size, 0, 0])
+    doc = SimpleNamespace(si={"physics": {"s": {}}}, component=SimpleNamespace(name="c"))
+    assert m3.check_rigid_motions(doc, mesh, fixed, "meshloom") is None
+    monkeypatch.setattr(m3, "RIGID_RANK_TOLERANCE", 1e-6)
+    with pytest.raises(DocumentError):
+        m3.check_rigid_motions(doc, mesh, fixed, "meshloom")
+
+
+def test_the_load_scale_is_3k_alpha_rise_times_the_volume_to_the_two_thirds():
+    from galerkin.mesh3d import Mesh3D
+    import simcase.mechanics3d as m3
+    nodes = 2.0 * np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)     # V = 8/6
+    mesh = Mesh3D(nodes, [[0, 1, 2, 3]], regions=np.zeros(1, dtype=int), region_names=["r"])
+    mech = {"youngs_modulus": {"r": 200e9}, "poisson_ratio": {"r": 0.25},
+            "linear_expansion_coefficient": {"r": 1e-5}, "stress_free_temperature": 300.0}
+    # 200e9 / (1 - 2 x 0.25) x 1e-5 x 10 K x (8/6)^(2/3)
+    assert m3.load_scale(mesh, np.full(4, 310.0), mech) == pytest.approx(48456549.1421904, rel=1e-13)
+
+
 # ----------------------------------------------------------------------------- the size bound
 
 def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(monkeypatch, no_solve):
