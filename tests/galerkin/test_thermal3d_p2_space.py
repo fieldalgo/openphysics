@@ -104,7 +104,8 @@ def test_s1_numbering():
     assert space.tets.shape == (mesh.num_tets, 10) and np.array_equal(space.tets[:, :4], mesh.tets)
     for t, cell in zip(mesh.tets, space.tets):
         for k, (i, j) in enumerate(LOCAL_EDGES):
-            assert tuple(space.edges[cell[4 + k] - space.linear_mesh.num_nodes]) == tuple(sorted((int(t[i]), int(t[j]))))
+            edge = space.edges[cell[4 + k] - space.linear_mesh.num_nodes]
+            assert tuple(edge) == tuple(sorted((int(t[i]), int(t[j]))))
     points = space.nodes
     assert np.array_equal(points[:space.linear_mesh.num_nodes], mesh.nodes)
     assert np.allclose(points[space.linear_mesh.num_nodes:], mesh.nodes[space.edges].mean(axis=1), rtol=0, atol=1e-15)
@@ -169,7 +170,8 @@ def test_s5_faces_are_lifted_with_their_edges():
     assert lifted.shape == (len(faces), 6) and np.array_equal(lifted[:, :3], faces)
     for face, row in zip(faces, lifted):
         for k, (i, j) in enumerate(((0, 1), (1, 2), (2, 0))):
-            assert tuple(space.edges[row[3 + k] - space.linear_mesh.num_nodes]) == tuple(sorted((int(face[i]), int(face[j]))))
+            edge = space.edges[row[3 + k] - space.linear_mesh.num_nodes]
+            assert tuple(edge) == tuple(sorted((int(face[i]), int(face[j]))))
     far = np.array([[0, 1, mesh.num_nodes - 1]])        # opposite corners: no such edge
     with pytest.raises(ValueError, match="a face edge does not belong to the linear mesh"):
         space.lift_faces(far)
