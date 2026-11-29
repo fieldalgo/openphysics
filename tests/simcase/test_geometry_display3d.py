@@ -275,11 +275,6 @@ def test_regions_carry_exact_volumes_and_their_faces(case):
 
 # ----------------------------------------------------------------------------- refusals
 
-STAGED = ("is not taken yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrudes are, "
-          "and cylinders and spheres in "
-          "meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)")
-
-
 def _refused(d, component=None):
     with pytest.raises(GeometryError) as err:
         display_shapes3d(parse_geometry(d), component)
