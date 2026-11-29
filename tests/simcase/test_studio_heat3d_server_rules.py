@@ -17,6 +17,17 @@ Pre-registered checks (fixed before implementation; never loosened):
 - Z4: ``export/cut.csv?at=`` takes a decimal number only: "1/3", "2\\n", " 2", "1_0", "nan" and
   "inf" answer 400 in the route's words; "2", "2.5", "1e0" and "-0" answer 200 with the header line
   ``# cut plane: z = <at> mm (<at_m> m)``.
+- Z4b: one bounded number reader for the cut export's ``at``, POST /cut's ``at`` and POST /probe's
+  ``point``, applied to the number's text (the query text; ``str`` of the JSON reader's number, which
+  is a ``Decimal`` or an ``int``) before any ``Fraction`` is built: ASCII digits only, at most 64
+  characters, and a power of ten (the written exponent plus the place of the leading significant
+  digit) from -300 to 300. Out of range answers 400 "<what>: the number is out of range (at most 64
+  characters, with a power of ten from -300 to 300)": export ``at`` = 1e400, -1e400, 1e999999999,
+  1e3000000 and a 65-character decimal; POST /cut ``at`` 1e400 and a 70-digit integer; POST /probe
+  ``point`` [1e400, 0, 0]; no ``Fraction`` is built for any of them. Non-ASCII digits (``５０５``,
+  ``٥٠٥``) keep the not-a-decimal words; JSON NaN, Infinity and a 1001-digit integer keep the JSON
+  reader's 400. 1e300 and 0.001e303 (power 300) are read and answer the "outside the mesh" 400; 1e301
+  is out of range; none answers 500.
 """
 import json
 import time
@@ -36,6 +47,7 @@ from simcase.studio import app, heat3d_runs, mesh3d_jobs, model3d_api  # noqa: E
 STATIC = Path(model3d_api.__file__).parent / "static"
 WAIT = 300.0
 AT_WORDS = "at: the cut plane's position, a number in the component's length unit"
+RANGE = ": the number is out of range (at most 64 characters, with a power of ten from -300 to 300)"
 
 
 def e1(top="301 K", *, features=None, fixed=None):
@@ -165,3 +177,50 @@ def test_z4_the_cut_export_takes_a_decimal_number_only(client):
         line = reply.text.splitlines()[0]
         print("Z4", repr(at), reply.status_code, line)
         assert line.startswith(f"# cut plane: z = {at} mm (") and line.endswith(" m)"), line
+
+
+def test_z4b_one_bounded_number_reader_for_cut_export_and_probe(client, monkeypatch):
+    run_id, _ = run(client, e1())
+    url = f"/api/model3d/runs/{run_id}"
+
+    def export(at):
+        return client.get(f"{url}/export/cut.csv", params={"axis": "z", "at": at})
+
+    def post(route, body):
+        return client.post(f"{url}/{route}", content=body.encode("ascii"),
+                           headers={"Content-Type": "application/json"})
+
+    def built(*args, **kwargs):
+        raise AssertionError("a Fraction was built for an out-of-range number")
+    with monkeypatch.context() as m:
+        m.setattr(heat3d_runs, "Fraction", built)
+        refused = {f"export {at[:24]!r}": export(at) for at in
+                   ("1e400", "-1e400", "1e999999999", "1e3000000", "1." + "0" * 63, "1e301")}
+        refused["cut 1e400"] = post("cut", '{"axis": "z", "at": 1e400}')
+        refused["cut 70 digits"] = post("cut", '{"axis": "z", "at": ' + "9" * 70 + "}")
+        refused["probe 1e400"] = post("probe", '{"point": [1e400, 0, 0]}')
+        for name, reply in refused.items():
+            print("Z4b", name, reply.status_code, reply.text[:120])
+        for name, reply in refused.items():
+            what = "point" if name.startswith("probe") else "at"
+            assert reply.status_code == 400 and reply.json()["detail"] == what + RANGE, (name, reply.text)
+        for at in ("\uff15\uff10\uff15", "\u0665\u0660\u0665"):
+            reply = export(at)
+            print("Z4b export", ascii(at), reply.status_code, reply.text[:120])
+            assert reply.status_code == 400 and reply.json()["detail"] == AT_WORDS, (at, reply.text)
+        for body in ('{"axis": "z", "at": NaN}', '{"axis": "z", "at": Infinity}',
+                     '{"axis": "z", "at": ' + "9" * 1001 + "}"):
+            reply = post("cut", body)
+            print("Z4b cut", body[:30], reply.status_code, reply.text[:120])
+            assert reply.status_code == 400 and reply.json()["detail"].startswith("the request is not readable JSON"), \
+                reply.text
+    for at in ("1e300", "0.001e303"):
+        reply = export(at)
+        print("Z4b export", at, reply.status_code, reply.text[:120])
+        assert reply.status_code == 400 and reply.json()["detail"].startswith(f"cut z = {at} mm is outside the mesh"), \
+            reply.text
+    reply = post("probe", '{"point": [1e300, 0, 0]}')
+    print("Z4b probe 1e300", reply.status_code, reply.text[:120])
+    assert reply.status_code == 200 and reply.json()["ok"] is False, reply.text
+    assert post("cut", '{"axis": "z", "at": 1.2}').status_code == 200
+    assert export("2").status_code == 200
