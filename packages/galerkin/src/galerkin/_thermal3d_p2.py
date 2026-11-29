@@ -9,8 +9,9 @@ per mesh edge at its midpoint, the edges sorted by their endpoint pair; a tetrah
 vertices, then the edges (v0 v1), (v1 v2), (v2 v0), (v0 v3), (v1 v3), (v2 v3); a face its three
 vertices, then (v0 v1), (v1 v2), (v2 v0), keeping its winding. galerkin has one ten-node numbering,
 that class's. Lifting a mesh runs ``Mesh3D.check`` and refuses a midpoint that coincides with an
-endpoint, which the P1 solver does not; ``solve_steady_heat`` says so when the check fails. Basis functions in barycentric coordinates:
-lambda_i (2 lambda_i - 1) at the vertices and 4 lambda_i lambda_j at the edges.
+endpoint, which the P1 solver does not; ``solve_steady_heat`` says so when the check fails. Basis
+functions in barycentric coordinates: lambda_i (2 lambda_i - 1) at the vertices and
+4 lambda_i lambda_j at the edges.
 
 The mesh stays the P1 mesh: straight edges and flat faces. On a curved boundary the geometry is
 the polygonal body, as for P1.
@@ -31,6 +32,12 @@ triangle do not make its mid-edge nodes prescribed, because that triangle may li
 prescribed (one layer of tetrahedra between two prescribed faces has such triangles all around
 it). A dict in the P1 form, vertices only, that names both ends of an exterior edge is refused
 with the remedy (``refuse_vertex_only``), since it would leave the nodes between them free.
+
+What limits the order: the element gives L2 order 3 and H1 order 2 only for data in its space.
+Boundary values that are linear along each edge where the field curves on the face (vertex data,
+a constant per tag on a face that is not isothermal in truth) give L2 order 2.0 and H1 order 1.5,
+and a source constant per tetrahedron gives L2 order 2 (studies/thermal3d_p2_order_limits.py
+holds the measured rows: 1.948 and 1.995, 1.509 and 1.527; 2.161 and 2.055).
 
 Inward flux and convection are constant on a tag, as for P1, and exact on the 6-node faces
 (``FACE_LOAD``, ``FACE_MASS``). A natural tag with a face whose six nodes are all prescribed is
@@ -125,8 +132,11 @@ def unit_load(mesh) -> np.ndarray:
 
 
 def lump(quad, values) -> np.ndarray:
-    """(N,) node values of a dof vector of rates: each edge dof's value split half to each endpoint,
-    so the sum over any set of nodes and the edges between them is kept."""
+    """(N,) node values of a dof vector of rates: each edge dof's value split half to each endpoint.
+    The total is kept. The sum over a set of nodes equals the sum over those nodes and the edges
+    between them only when no edge with a nonzero value leaves the set: an edge from the set to a
+    node outside it gives the set half of its value. Two prescribed faces that share a rim each
+    count the rim's dofs, so their per-face sums add up to more than the total."""
     values = np.asarray(values)
     n = quad.linear_mesh.num_nodes
     out = values[:n].copy()
@@ -168,7 +178,9 @@ def boundary_system(quad, samples, dof_labels, offsets):
 
 def _reference_temperatures(count, labels, prescribed, samples):
     """One reference temperature per connected component, and which components are anchored: the
-    P1 solver's rule (the first prescribed value, else the ambient of a convecting face)."""
+    P1 solver's rule (the first prescribed value, else the ambient of a convecting face). A copy of
+    ``thermal3d._reference_temperatures``, which this module cannot import (that module is to
+    import this one); a test holds the two to the same answers."""
     anchored = np.zeros(count, dtype=bool)
     offsets = np.zeros(count)
     for node, value in prescribed.items():
