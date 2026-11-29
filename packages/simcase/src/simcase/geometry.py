@@ -199,10 +199,15 @@ def _domain_from_model(doc: Document, max_input_vertices: int | None = None
 def dropped_features(doc: Document) -> list[str]:
     """Version 1 area features that contribute no material: cut away by the domain or a sliver.
 
-    A feature with no surviving piece in the complex is evaluated once more with only the
-    features up to itself: if it has no piece even then (outside the domain, or under the
-    sliver limit ``AREA_EPS`` of the domain area), it is listed as a dropped flat shape is; if it
-    has one, later features cover it, which is allowed ("later wins")."""
+    A feature with no surviving piece in the complex is covered by later features ("later wins",
+    allowed) unless its own area, with no later feature, is under the sliver limit ``AREA_EPS`` of
+    the domain area (outside the domain, or a sliver): then it is listed as a dropped flat shape is.
+    That own area is the area of the feature by itself in the domain: a 2D feature names no other
+    feature, and with no later one it owns every cell it contains, so the features before it change
+    how its area is cut, not how much there is. Each such feature is evaluated as a component of that
+    one feature, whatever the number of features before it (the complex's own cells cannot give the
+    area: a feature inside a void is merged into the void's cell, and a void inside a void is not in
+    the membership of their merged cell)."""
     import dataclasses
     from .geometry_engine import evaluate_component
     comp = doc.component
@@ -210,21 +215,31 @@ def dropped_features(doc: Document) -> list[str]:
     dom = comp.domain
     min_area = AREA_EPS * (dom["xmax"] - dom["xmin"]) * (dom["ymax"] - dom["ymin"])
     ppu = float(doc._pm_per_unit())
-    out = []
+    out, alone_area = [], {}
     for i, f in enumerate(comp.features):
         if f.type in ("segment", "layers"):
             continue
         if any(i in c.feature_indices and c.area >= min_area for c in rc.cells):
             continue
-        alone = evaluate_component(dataclasses.replace(comp, features=comp.features[:i + 1], selections={},
-                                                       boundary_tags=[]))
-        own = sum(c.area for c in alone.cells if i in c.feature_indices)
+        if f.type == "rect" and _rect_inside(f.data, dom) and f.data["w"] * f.data["h"] >= min_area:
+            continue                    # its own area is w h, inside the domain and at the limit or over it
+        key = (f.type, repr(sorted(f.data.items())))
+        if key not in alone_area:       # identical shapes share their own area
+            alone = evaluate_component(dataclasses.replace(comp, features=[f], selections={}, boundary_tags=[]))
+            alone_area[key] = sum(c.area for c in alone.cells if 0 in c.feature_indices)
+        own = alone_area[key]
         if own >= min_area:
             continue
         out.append(f"geometry.features: {f.name!r} covers {own / ppu ** 2:g} square {doc.length_unit} inside the "
                    f"domain, under {AREA_EPS:g} of the domain, so it would be dropped and contribute no material. "
                    "Check its size and position against the domain.")
     return out
+
+
+def _rect_inside(data: dict, dom: dict) -> bool:
+    """A rect's pm extent (x, y its lower-left corner, w and h its size) lies inside the pm domain."""
+    return dom["xmin"] <= data["x"] and data["x"] + data["w"] <= dom["xmax"] and \
+        dom["ymin"] <= data["y"] and data["y"] + data["h"] <= dom["ymax"]
 
 
 def size_function(doc: Document):
