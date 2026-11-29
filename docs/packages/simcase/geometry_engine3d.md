@@ -52,7 +52,34 @@ calibration set (thin sheets, patches and gaps; built / estimate 0.75–1.41) be
 below were measured: on Studio card 1 with t_ox 2, 5 and 10 µm at h 15, 20 and 40 µm,
 built / estimate is 0.73–0.86 (it was 0.92–45 with 6.3 Σ V_r / h_r³), and on the G1 box sets
 of seeds 0–9 at 0.25 mm it is 1.04–1.40 (`tests/simcase/test_mesh3d_estimate_thin.py`,
-2026-11-28). The builder shapes keep 6.3 Σ V_r / h_r³ and the extrude route its own count. The
+2026-11-28).
+
+**Beside a finer region.** meshloom triangulates a face shared by a region of size h_f and a coarser
+one (h_c) at the fine size and grades the coarse side back up from it, and Σ V_r / h_r³ does not count
+that layer. Card 1 with its oxide and via controlled to 3.4, 2.4 and 1.7 µm was built with 2.10, 1.68
+and 1.42 times its estimate; at 1.7 µm, 734,088 tetrahedra under the 600,000 limit (`E-MESH-COUNT`
+now refuses that after meshing). The estimate adds, on the coarse side,
+6.3 [a Σ_F A_F (1/h_f² − 1/h_c²) + b Σ_e L_e (1/h_f − 1/h_c,e)] with a = 1.54 and b = 6.7. F runs over
+the meshed faces between two meshed regions of different size, and e over the edges where two
+non-coplanar such faces of the fine region meet (h_c,e the smaller coarse size). A face on the domain
+boundary or against void never counts, so a component of one size keeps its estimate bit for bit.
+
+a and b were fitted once, by least squares on the relative residual, on their own calibration set,
+and frozen before the checks below were measured. The set was a box refined 4, 8 and 16 times in a
+block, the same box in a block with a coarse side of 5.5 h_c, and a 10 µm slab at 5 and 2.5 µm in a
+40 µm stack. After the fit, built / estimate there is 0.879–1.086
+([study](../../../studies/mesh3d_estimate_transition_calibration.py)). A first, single-term form
+(only the face term) fitted these cases poorly, 0.970–1.677, and was replaced before any check.
+
+| Check | Case | Band | Built / estimate (Linux, 2026-11-29) |
+|---|---|---|---|
+| G-3 | card 1, SiO2 and via at 3.4, 2.4, 1.7 µm (1.7 µm on main pushes only) | 0.67–1.5 | 1.059 (142,246 / 134,278), 0.976 (312,493 / 320,062), G3_17 |
+| G-4 | a 20 µm Cu box at 2 µm in a 200 µm Si block at 40 µm; card 1 with its via alone at 2 µm | 0.67–1.5 | 0.969 (17,155 / 17,709); 1.010 (19,057 / 18,869) |
+| G-5 | every component of one size: the Studio cards, card 1 at Studio's suggested sizes, G-1's cases, the G1 box sets of seeds 0–199, the thick box (214 documents), and Studio's size advice for card 1 | bit-identical to before | identical |
+
+The checks are in `tests/simcase/test_mesh3d_estimate_transition.py`; G-1 and G-2 above are unchanged.
+At the default limit, card 1 with its oxide and via at 1.7 µm is now refused before meshing (estimate
+784,513). The builder shapes keep 6.3 Σ V_r / h_r³ and the extrude route its own count. The
 estimate is reported in
 `result.diagnostics` as `I-MESH-ESTIMATE` (info), with the expected meshing time at 0.4–0.6 ms
 per tetrahedron; above the limit, the document is refused with the estimate
