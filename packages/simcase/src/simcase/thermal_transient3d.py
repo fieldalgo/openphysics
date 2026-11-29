@@ -359,8 +359,7 @@ def solve_transient_thermal3d(doc, mesh, verbose=True):
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.transient_heat3d import solve_transient_heat_3d
     name, _p = doc.sole_physics()
-    if built is not None:
-        doc.diagnostics.extend(built.diagnostics)
+    doc.diagnostics.extend(thermal3d.mesh_diagnostics(doc, mesh, route, built))
     check_size(doc, mesh)
     t0 = time.perf_counter()
     solver_mesh, kwargs, by_key, faces_of = solver_inputs(doc, mesh, built)
