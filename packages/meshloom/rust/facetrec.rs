@@ -141,11 +141,15 @@ fn slot(v: &[u32; 4], k: &[u32; 3]) -> Option<usize> {
 
 impl Complex {
     pub(crate) fn new(n: usize, tets: &[[u32; 4]]) -> Complex {
+        Complex::with_faces(n, tets, &crate::facetable::sorted(tets))
+    }
+
+    /// `new` with the faces of `tets` already sorted (`facetable::sorted(tets)`).
+    pub(crate) fn with_faces(n: usize, tets: &[[u32; 4]], sorted: &[u128]) -> Complex {
         let mut c = Complex { tets: Vec::new(), alive: Vec::new(), nbr: Vec::new(), star: vec![Vec::new(); n] };
         // the neighbours from one sort of the faces (slot i is the face opposite vertex i,
         // as in `face`); a face in more than two tetrahedra is linked one by one, as `add` does
-        let sorted = crate::facetable::sorted(tets);
-        let Some(nbr) = crate::facetable::neighbours(tets, &sorted) else {
+        let Some(nbr) = crate::facetable::neighbours(tets, sorted) else {
             for t in tets {
                 c.add(*t);
             }
@@ -612,18 +616,20 @@ fn fits(g: &mut MixedPoints, reg: &mut Region, front: &Front, verts: &[u32], t: 
     true
 }
 
-/// Recovers every subfacet of `subfacets` as a face of the tetrahedralization `tets`
-/// (vertices: global indices of `g`). Returns the new tetrahedralization.
-pub fn recover_facets(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>])
-                      -> Result<(Vec<[u32; 4]>, FacetStats), String> {
-    recover_facets_with(g, tets, subfacets, true)
-}
-
-/// As [`recover_facets`]; `fast = false` fills every cavity side by gift-wrapping.
+/// `recover_facets_sorted` sorting the faces itself (tests compare `fast`).
+#[cfg(test)]
 pub fn recover_facets_with(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], fast: bool)
                            -> Result<(Vec<[u32; 4]>, FacetStats), String> {
+    recover_facets_sorted(g, tets, &crate::facetable::sorted(tets), subfacets, fast)
+}
+
+/// Recovers every subfacet of `subfacets` as a face of the tetrahedralization `tets`
+/// (vertices: global indices of `g`; `faces` = `facetable::sorted(tets)`). Returns the
+/// new tetrahedralization. `fast = false` fills every cavity side by gift-wrapping.
+fn recover_facets_sorted(g: &mut MixedPoints, tets: &[[u32; 4]], faces: &[u128], subfacets: &[Vec<[u32; 3]>],
+                         fast: bool) -> Result<(Vec<[u32; 4]>, FacetStats), String> {
     let n = g.len();
-    let mut cx = Complex::new(n, tets);
+    let mut cx = Complex::with_faces(n, tets, faces);
     let constraints: HashSet<[u32; 3]> = subfacets.iter().flatten().map(|t| key(*t)).collect();
     let mut stats = FacetStats::default();
     // the subfacets in order, and the indices of those that are not faces: only the
@@ -874,10 +880,17 @@ fn side(t: &[u32; 4], i: u32, k: &[u32; 3]) -> i8 {
     if inversions % 2 == 0 { 1 } else { -1 }
 }
 
-/// Hull faces (sorted triples) of a tetrahedralization.
+/// Hull faces (sorted triples) of a tetrahedralization (tests; the pipeline reuses its
+/// sorted faces, `hull_of`).
+#[cfg(test)]
 pub fn hull_faces(tets: &[[u32; 4]]) -> HashSet<[u32; 3]> {
+    hull_of(&crate::facetable::sorted(tets))
+}
+
+/// `hull_faces` from the sorted faces (`facetable::sorted`).
+fn hull_of(sorted: &[u128]) -> HashSet<[u32; 3]> {
     use crate::facetable as ft;
-    ft::runs(&ft::sorted(tets)).filter(|run| run.len() == 1).map(|run| ft::key(run[0])).collect()
+    ft::runs(sorted).filter(|run| run.len() == 1).map(|run| ft::key(run[0])).collect()
 }
 
 /// Boundary recovery of a PLC: check, segment recovery, subfacets, facet recovery,
@@ -899,14 +912,18 @@ pub fn recover_boundary(plc: &crate::plc::Plc, max_depth: u32) -> Result<Boundar
 pub fn recover_boundary_checked(plc: &crate::plc::Plc, checked: crate::plc::Checked, max_depth: u32)
     -> Result<Boundary, String> {
     let clock = crate::recovery::StageClock::start();
-    let pr = crate::recovery::recover_checked(plc, checked, max_depth)?;
+    let mut pr = crate::recovery::recover_checked(plc, checked, max_depth)?;
     clock.lap("segments and subfacets");
     let mut g = MixedPoints::new(plc.points.clone());
     for s in &pr.rec.s {
         g.push(*s);
     }
-    let hull = hull_faces(&pr.rec.tets);
-    let (tets, stats) = recover_facets(&mut g, &pr.rec.tets, &pr.subfacets)?;
+    // the recovered tetrahedra's faces, sorted once for the subfacets, the hull and the
+    // complex
+    let faces = std::mem::take(&mut pr.faces);
+    let hull = hull_of(&faces);
+    let (tets, stats) = recover_facets_sorted(&mut g, &pr.rec.tets, &faces, &pr.subfacets, true)?;
+    drop(faces);
     clock.lap("facet recovery");
     let report = verify_cdt(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull)?;
     clock.lap("CDT verifier");
