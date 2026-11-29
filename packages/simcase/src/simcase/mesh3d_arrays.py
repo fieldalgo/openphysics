@@ -129,8 +129,15 @@ def mesh3d_from_arrays(arrays, document, component: str | None = None):
         return mesh
     cx = None
     if meta["complex"] is not None:
-        comp = _pick(parse(getattr(document, "data", document)), meta["complex"])
-        cx = _evaluate(comp, through_meshloom=False)
+        data = getattr(document, "data", document)
+        comp = _pick(parse(data), meta["complex"])
+        from . import geometry_builders3d as builders
+        if builders.has_curved(comp):           # general cylinders and spheres (geometry_curved3d)
+            from .geometry_curved3d import analyse
+            from .geometry_engine3d import _mesh_options
+            cx = analyse(comp, _mesh_options(data, comp))[1]
+        else:
+            cx = _evaluate(comp, through_meshloom=False)
         if len(cx.faces) <= max(meta["face_of_facet"], default=-1):
             raise GeometryError("the document's geometry is not the one this mesh was made from")
     selections = {k: (kind, v) for kind, (k, v) in
