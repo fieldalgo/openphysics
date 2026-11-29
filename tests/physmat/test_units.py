@@ -1535,6 +1535,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
     # thermal.transient3d's relative residual adds largest_gross_heat_rate (W, output only): 278 and 405 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
+    gross = units.quantity("largest_gross_heat_rate")
+    assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
     assert len(units._ENTRIES) == 279 and len(names) == 406
 
 

@@ -387,11 +387,33 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
+NOT_FINITE = "the gross heat rate is not finite (inputs near the float64 limit)"
+
+
+def _terms(storage, generated, reaction, prescribed, convective):
+    return [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
+
+
+def _gross(terms) -> float:
+    gross = float(np.max(sum(np.abs(t).sum(axis=1) for t in terms), initial=0.0))
+    if not np.isfinite(gross):
+        raise ValueError(NOT_FINITE)
+    return gross
+
+
+def _relative(terms, gross):
+    s, g, r, p, c = (t.sum(axis=1) for t in terms)
+    imbalance = s - g - r + p + c
+    if gross == 0.0:
+        return np.zeros_like(imbalance)
+    return np.abs(imbalance) / gross
+
+
 def largest_gross_heat_rate(storage, generated, reaction, prescribed, convective) -> float:
     """D (W): per interval, the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| +
-    |convective| (the per-node rates, shape (S-1, N)); the maximum over intervals. 0 for no interval."""
-    terms = [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
-    return float(np.max(sum(np.abs(t).sum(axis=1) for t in terms), initial=0.0))
+    |convective| (the per-node rates, shape (S-1, N)); the maximum over intervals. 0 for no interval;
+    ``ValueError`` when it is not finite (rates near the float64 limit, which no document reaches)."""
+    return _gross(_terms(storage, generated, reaction, prescribed, convective))
 
 
 def relative_conservation_residual(storage, generated, reaction, prescribed, convective):
@@ -404,18 +426,14 @@ def relative_conservation_residual(storage, generated, reaction, prescribed, con
       interval's gross heat rate: flows of opposite sign, on two faces or inside one, add instead of
       cancelling as the totals do;
     - relative_conservation_residual_k = |imbalance_k| / D with D = max_k D_k, the run's largest gross
-      heat rate; 0 on every interval when D is 0 (then every term, and so the imbalance, is 0).
+      heat rate (``largest_gross_heat_rate``); 0 on every interval when D is 0 (then every term, and so
+      the imbalance, is 0); ``ValueError`` when D is not finite.
 
-    A run-level scale reads a decayed interval's rounding against the run's flows, not against its own
-    vanishing ones; the cost is that a large relative error on an interval whose own flows are small
-    reads small."""
-    terms = [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
-    s, g, r, p, c = (t.sum(axis=1) for t in terms)
-    imbalance = s - g - r + p + c
-    gross = largest_gross_heat_rate(*terms)
-    if gross == 0.0:
-        return np.zeros_like(imbalance)
-    return np.abs(imbalance) / gross
+    On a correct solve the imbalance is the rounding of the conduction terms, while D falls as the steps
+    get longer, so the key of a correct run grows with the step. A run-level scale also means that a
+    large relative error on an interval whose own flows are small reads small."""
+    terms = _terms(storage, generated, reaction, prescribed, convective)
+    return _relative(terms, _gross(terms))
 
 
 def _node_regions(mesh):
@@ -592,14 +610,12 @@ class Transient3DRunResult:
         result["outward_prescribed_heat_rate"] = ta(prescribed.tolist(), "outward_prescribed_heat_rate")
         result["outward_convective_heat_rate"] = ta(convective.tolist(), "outward_convective_heat_rate")
         result["heat_rate_imbalance"] = ta(imbalance.tolist(), "heat_rate_imbalance")
-        nodal = {k: np.asarray(getattr(s, k), dtype=float) for k in RATES}
-        result["relative_conservation_residual"] = ta(relative_conservation_residual(
-            nodal["heat_storage_rate"], nodal["generated_heat_rate"], nodal["reaction_heat_rate"],
-            nodal["outward_prescribed_heat_rate"], nodal["outward_convective_heat_rate"]).tolist(),
-            "relative_conservation_residual")
-        result["largest_gross_heat_rate"] = vo(largest_gross_heat_rate(
-            nodal["heat_storage_rate"], nodal["generated_heat_rate"], nodal["reaction_heat_rate"],
-            nodal["outward_prescribed_heat_rate"], nodal["outward_convective_heat_rate"]), "largest_gross_heat_rate")
+        terms = _terms(*(getattr(s, k) for k in ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate",
+                                                 "outward_prescribed_heat_rate", "outward_convective_heat_rate")))
+        gross = _gross(terms)                           # D once for the key and its own entry
+        result["relative_conservation_residual"] = ta(_relative(terms, gross).tolist(),
+                                                      "relative_conservation_residual")
+        result["largest_gross_heat_rate"] = vo(gross, "largest_gross_heat_rate")
         result.update({"reaction_sign": REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
                        "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})

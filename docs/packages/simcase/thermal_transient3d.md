@@ -152,27 +152,49 @@ an interval is its duration times `heat_storage_rate`.
   \|reaction\| + \|prescribed\| + \|convective\|. It is summed over nodes, not over boundaries,
   because flows of opposite sign inside one face would cancel in a boundary's total.
 - The key is \|imbalance_k\| / D, where D = max_k D_k is the run's largest gross heat rate, reported
-  as `largest_gross_heat_rate` (W). It is 0 on every interval when D is 0, because then every term, and so the imbalance, is 0.
-- On a correct solve the key reads rounding against the run's flows, also where an interval's net
-  totals cancel or have decayed. Measured on card 1, all at most 1e-9:
-  - a body settling at 400 K from 300 K through convection on `z1`: 3.2e-13;
+  as `largest_gross_heat_rate` (W). It is 0 on every interval when D is 0, because then every term,
+  and so the imbalance, is 0. A D that is not finite (rates near the float64 limit, which no document
+  reaches) is refused with a `ValueError`.
+- On a correct solve the imbalance is the rounding of the conduction terms, about 1e-14 to 3e-14 W on
+  card 1 whatever the steps. D depends on the study times: the settling run below has D = 7.73e-2 W
+  with a 1 ms first step and 8.10e-5 W with 100 s steps.
+- Measured on card 1 with the test study times, all at most 1e-9:
+  - a body settling at 400 K from 300 K through convection on `z1`, 60 times to 200 s: 3.2e-13;
   - a wall between convection ambients of 300 K on `z0` and 400 K on `z1`: 1.5e-13;
   - a flux of +1e3 W/m² on `z1` and −1e3 W/m² on `z0`: 3.1e-15 on card 1 and 1.1e-14 on the
     extrude stack;
-  - the insulated card after its source window: 1.3e-12;
-  - the body cooling back to its ambient by 20 s: 4.3e-15.
+  - the insulated card with its source on from 0.25 to 1 s: 1.3e-12, its largest, on 0.75–1 s with
+    the source on; 8.2e-13 and 7.0e-13 after the window;
+  - a 1 ms pulse, then cooling back to the ambient by 20 s: 4.3e-15 on the pulse interval and at
+    most 2.7e-15 while cooling.
 - A storage error of 1 % of the run's largest generated rate reads 5.0e-3 whether its interval has
   flow or not.
 - An idle convection entry (h = 0) leaves the key's bytes unchanged.
-- The solve's own check is galerkin's free residual, which every interval must pass.
+- The solve's own check is galerkin's free residual, which every interval must pass. No threshold is
+  applied to this key: it is reported, not checked.
 
-**What the run-level scale hides.** An interval whose own flows are small is measured against the
-run's largest flow, so a large relative error of that interval can read small. Measured on the
-cooling run: on the first interval whose gross rate is at most 1e-6 of D (interval 30, 1.489 to
-1.885 s, D_k / D = 2.8e-7), an error of 1 % of that interval's own gross rate reads 2.8e-9. So the key
-checks the run's balance at the scale of its largest flows, not each interval's own accuracy. To judge
-such an interval on its own, read `heat_rate_imbalance` (W) against its boundary rates in
-`outward_heat_rate_by_boundary`.
+**What the run-level scale hides.**
+- A correct run reads larger with long steps or slow heating, because D falls while the imbalance
+  stays at rounding. The settling body on five grids:
+
+  | Study times | D (W) | Largest key |
+  |---|---|---|
+  | 60 intervals to 200 s | 7.73e-2 | 3.2e-13 |
+  | 2 intervals to 200 s | 8.10e-5 | 3.5e-10 |
+  | 2 intervals to 2000 s | 8.11e-6 | 1.4e-9 |
+  | 2 intervals to 20000 s | 8.11e-7 | 2.6e-8 |
+  | 1 interval to 100000 s | 8.11e-8 | 4.0e-7 |
+
+  The insulated card heated uniformly by 3 K from 0.25 s to 10,000 s (times 0, 0.25, 0.75, 1, 1.5, 2
+  and 10,000 s) reads 4.4e-8, with max \|T − T_exact\| = 2.7e-7 K. These values move with the BLAS
+  kernel. With OpenBLAS's Haswell or Zen kernels the last row reads 3.2e-7.
+- An interval whose own flows are small is measured against the run's largest flow, so a large
+  relative error of that interval can read small. On the cooling run, the first interval whose gross
+  rate is at most 1e-6 of D is interval 30 (1.489 to 1.885 s, D_k / D = 2.77e-7). There, an error of
+  1 % of that interval's own gross rate reads 2.77e-9.
+- So the key checks the run's balance at the scale of its largest flows, not each interval's own
+  accuracy. To judge an interval on its own, read `heat_rate_imbalance` (W) against its boundary rates
+  in `outward_heat_rate_by_boundary`.
 
 `fields.npz` holds:
 
