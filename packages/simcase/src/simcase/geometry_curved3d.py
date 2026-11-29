@@ -1023,7 +1023,9 @@ def _handoff(A, cx) -> Handoff:
         locked.append(len(facets))
         facets.append([tri])
         face_of_facet.append(fi)
+    A.point_search = []
     region_points = _region_points(A, cx, runs, spheres)
+    cx.point_search = A.point_search
     sizes: dict = {}
     for _, name in region_points:
         if name is not None:
@@ -1159,10 +1161,207 @@ def _region_points(A, cx, runs, spheres):
             point = _atom_point(A, atoms[i], seg, spheres)
             if point is not None:
                 break
-        if point is None:
-            raise GeometryError(f"internal: no interior point found for region {o.region!r}")
+        if point is None:                                   # every fixed candidate lies in an obstacle
+            point = _searched_point(A, [atoms[i] for i in order], seg, spheres, o)
         out.append((point, None if void else o.region))
     return out
+
+
+#: the most boxes the dyadic walk of ``_searched_point`` visits for one bounded component. A box is
+#: visited only if it meets the free region (pruned boxes lie wholly inside an obstacle), so the
+#: walk's frontier is about (obstacle perimeter / box size) boxes per level. 20000 boxes find any free
+#: pocket wider than about 1e-4 of the searched rectangle (a 1e-4-pitch gap in a 5 x 5 array, review
+#: of #487, G-RP4) and take about a second in exact rationals.
+SEARCH_BOXES = 20000
+
+
+def _searched_point(A, keys, seg, spheres, o):
+    """An exact interior point of a bounded component whose fixed candidates all failed (review of #487,
+    finding 1): first the midpoints of the gaps between neighbouring obstacles, then a breadth-first
+    dyadic walk over each atom's box that skips boxes lying wholly inside an obstacle. The atom is open
+    (a cell interior less closed disks and balls) with positive volume, so it holds a ball of radius
+    rho > 0 and some box centre lands in it once the boxes are smaller than rho; ``SEARCH_BOXES``
+    bounds the walk. Records ``(atom, boxes, depth)`` in ``A.point_search``."""
+    visited = depth = 0
+    for key in keys:
+        region = _atom_region(A, key, seg, spheres)
+        if region is None:
+            continue
+        inside, blocked, box, cands = region
+        for p in cands:
+            if inside(p):
+                A.point_search.append({"atom": key, "boxes": 0, "depth": 0, "how": "gap"})
+                return p
+        found, n, d = _walk(box, inside, blocked, SEARCH_BOXES - visited)
+        visited, depth = visited + n, max(depth, d)
+        if found is not None:
+            A.point_search.append({"atom": key, "boxes": visited, "depth": depth, "how": "walk"})
+            return found
+        if visited >= SEARCH_BOXES:
+            break
+    size = _m(max(b - a for a, b in zip(*box))) / 2 ** depth if keys else 0.0
+    where = _path(A.comp, o.index) if o.index >= 0 else f"geometry.components.{A.comp.name}"
+    raise GeometryError(f"region {o.region!r}: no interior point found within {SEARCH_BOXES} search boxes "
+                        f"(depth {depth}; a free piece narrower than about {size:.3g} m)", path=where)
+
+
+def _walk(box, inside, blocked, budget):
+    """Breadth-first dyadic subdivision of ``box`` ((lo, hi) in pm, exact): the first box centre, as metre
+    doubles, that ``inside`` accepts; boxes ``blocked`` rejects are not split. ``(point, boxes, depth)``."""
+    from collections import deque
+    lo, hi = box
+    axes = [a for a in range(3) if hi[a] > lo[a]]
+    queue = deque([(tuple(lo), tuple(hi), 0)])
+    visited = depth = 0
+    while queue and visited < budget:
+        lo, hi, d = queue.popleft()
+        visited += 1
+        depth = max(depth, d)
+        mid = [Fraction(lo[a] + hi[a], 2) for a in range(3)]
+        p = tuple(float(mid[a] / PM_PER_M) for a in range(3))
+        if all(lo[a] < Fraction(p[a]) * PM_PER_M < hi[a] for a in axes) and inside(p):
+            return p, visited, depth
+        halves = [((lo[a], mid[a]), (mid[a], hi[a])) if a in axes else ((lo[a], hi[a]),) for a in range(3)]
+        for hx in halves[0]:
+            for hy in halves[1]:
+                for hz in halves[2]:
+                    child = ((hx[0], hy[0], hz[0]), (hx[1], hy[1], hz[1]))
+                    if not blocked(child):
+                        queue.append((child[0], child[1], d + 1))
+    return None, visited, depth
+
+
+def _box_in_disk(box, cx, cy, r2):
+    (x0, y0, _), (x1, y1, _) = box
+    return all((x - cx) ** 2 + (y - cy) ** 2 <= r2 for x in (x0, x1) for y in (y0, y1))
+
+
+def _box_in_ball(box, c, r2):
+    (x0, y0, z0), (x1, y1, z1) = box
+    return all((x - c[0]) ** 2 + (y - c[1]) ** 2 + (z - c[2]) ** 2 <= r2 for x in (x0, x1) for y in (y0, y1)
+               for z in (z0, z1))
+
+
+def _box_outside_disk(box, cx, cy, r2):
+    """The box (xy) has no point strictly inside the disk."""
+    (x0, y0, _), (x1, y1, _) = box
+    dx = max(x0 - cx, 0, cx - x1)
+    dy = max(y0 - cy, 0, cy - y1)
+    return dx * dx + dy * dy >= r2
+
+
+def _box_outside_ball(box, c, r2):
+    (lo, hi) = box
+    d2 = sum(max(lo[a] - c[a], 0, c[a] - hi[a]) ** 2 for a in range(3))
+    return d2 >= r2
+
+
+def _gap_points(disks, rect, zs):
+    """Midpoints (metre doubles) of the gaps between neighbouring disks and between a disk and the
+    rectangle's sides, at the slab's sample heights: where an odd regular array leaves its interstices."""
+    import itertools
+    (x0, y0), (x1, y1) = rect
+    out = []
+    for (ax, ay, ar), (bx, by, br) in itertools.combinations(disks, 2):
+        dist = math.hypot(bx - ax, by - ay)
+        if dist <= ar + br or dist == 0:
+            continue
+        t = (ar + (dist - ar - br) / 2) / dist
+        out.append((ax + (bx - ax) * t, ay + (by - ay) * t))
+    for cx, cy, r in disks:
+        for px, py in ((x0, cy), (x1, cy), (cx, y0), (cx, y1), (x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            dist = math.hypot(px - cx, py - cy)
+            if dist > r:
+                t = (r + (dist - r) / 2) / dist
+                out.append((cx + (px - cx) * t, cy + (py - cy) * t))
+    return [(x / PM_PER_M, y / PM_PER_M, z) for x, y in out for z in zs]
+
+
+def _atom_region(A, key, seg, spheres):
+    """``(inside(p), blocked(box), box, gap candidates)`` of one atom, exact on pm rationals, or None."""
+    kind = key[0]
+    balls = [(sp.c, sp.r * sp.r) for sp in A.sphs]
+
+    def free_of_balls(q, skip=()):
+        return all(sum((q[a] - c[a]) ** 2 for a in range(3)) > r2 for c, r2 in balls if c not in skip)
+
+    if kind == "cell":
+        cell = A.cx0.cells[key[1]]
+        s = cell.slab
+        z0, z1 = A.L[s], A.L[s + 1]
+        disks = [(e.cx, e.cy, e.r) for e in A.active(s)]
+        rects = [((A.xs[i], A.ys[j]), (A.xs[i + 1], A.ys[j + 1])) for i in range(len(A.xs) - 1)
+                 for j in range(len(A.ys) - 1) if A.grid[i][j] == cell.fine]
+        if not rects:
+            return None
+        zs = [z for z in (_between(z0, z1, t) for t in (Fraction(1, 2), Fraction(1, 4), Fraction(3, 4)))
+              if z is not None]
+        x0 = min(r[0][0] for r in rects)
+        y0 = min(r[0][1] for r in rects)
+        x1 = max(r[1][0] for r in rects)
+        y1 = max(r[1][1] for r in rects)
+
+        def in_cell(q):
+            return any(a[0] < q[0] < b[0] and a[1] < q[1] < b[1] for a, b in rects) and z0 < q[2] < z1
+
+        def inside(p):
+            q = [Fraction(v) * PM_PER_M for v in p]
+            return in_cell(q) and all((q[0] - cx) ** 2 + (q[1] - cy) ** 2 > r * r for cx, cy, r in disks) and \
+                free_of_balls(q)
+
+        def blocked(box):
+            (bx0, by0, _), (bx1, by1, _) = box
+            if not any(a[0] < bx1 and bx0 < b[0] and a[1] < by1 and by0 < b[1] for a, b in rects):
+                return True
+            return any(_box_in_disk(box, cx, cy, r * r) for cx, cy, r in disks) or \
+                any(_box_in_ball(box, c, r2) for c, r2 in balls)
+
+        cands = []
+        for rect in rects:
+            near = [d for d in disks if not _box_outside_disk((rect[0] + (0,), rect[1] + (0,)), d[0], d[1],
+                                                              d[2] * d[2])]
+            cands += _gap_points([(float(cx), float(cy), float(r)) for cx, cy, r in near],
+                                 ((float(rect[0][0]), float(rect[0][1])), (float(rect[1][0]), float(rect[1][1]))),
+                                 zs)
+        return inside, blocked, ((x0, y0, z0), (x1, y1, z1)), cands
+    if kind == "disk":
+        c = next(e for e in A.cyls if e.i == key[1])
+        s = key[2]
+        z0, z1 = A.L[s], A.L[s + 1]
+        m = seg.get(c.column)
+        ap2 = Fraction(_m(c.r) * (math.cos(math.pi / m) if m else 1.0)) ** 2 * PM_PER_M ** 2
+        kids = [(e.cx, e.cy, e.r) for e in A.disk_children(c, s)]
+
+        def inside(p):
+            q = [Fraction(v) * PM_PER_M for v in p]
+            return z0 < q[2] < z1 and (q[0] - c.cx) ** 2 + (q[1] - c.cy) ** 2 < ap2 and \
+                all((q[0] - x) ** 2 + (q[1] - y) ** 2 > r * r for x, y, r in kids) and free_of_balls(q)
+
+        def blocked(box):
+            return _box_outside_disk(box, c.cx, c.cy, ap2) or \
+                any(_box_in_disk(box, x, y, r * r) for x, y, r in kids) or \
+                any(_box_in_ball(box, cc, r2) for cc, r2 in balls)
+
+        zs = [z for z in (_between(z0, z1, t) for t in (Fraction(1, 2), Fraction(1, 4), Fraction(3, 4)))
+              if z is not None]
+        cands = _gap_points([(float(x), float(y), float(r)) for x, y, r in kids],
+                            ((float(c.cx - c.r), float(c.cy - c.r)), (float(c.cx + c.r), float(c.cy + c.r))), zs)
+        return inside, blocked, ((c.cx - c.r, c.cy - c.r, z0), (c.cx + c.r, c.cy + c.r, z1)), cands
+    sp = next(t for t in A.sphs if t.i == key[1])
+    rin = Fraction(spheres[sp.i]["inradius"] if sp.i in spheres else _m(sp.r) * 0.9) * PM_PER_M
+    kids = [t for t in A.sphs if A.sphere_parent(t) is sp]
+
+    def inside(p):
+        q = [Fraction(v) * PM_PER_M for v in p]
+        return sum((q[a] - sp.c[a]) ** 2 for a in range(3)) < rin * rin and \
+            all(sum((q[a] - t.c[a]) ** 2 for a in range(3)) > t.r * t.r for t in kids)
+
+    def blocked(box):
+        return _box_outside_ball(box, sp.c, rin * rin) or any(_box_in_ball(box, t.c, t.r * t.r) for t in kids)
+
+    lo = tuple(sp.c[a] - sp.r for a in range(3))
+    hi = tuple(sp.c[a] + sp.r for a in range(3))
+    return inside, blocked, (lo, hi), []
 
 
 def _in_ball(p, sp, slack=0):
