@@ -808,3 +808,32 @@ def test_the_shared_default_boundary_count_counts_the_plan_s_faces_by_route():
     plan = t3._plan(extrude)
     assert t3.default_boundaries(plan, extrude.component, ["left"], "w") == {t: (0 if t == "left" else 1, 1)
                                                                             for t in plan.tags}
+
+
+# ----------------------------------------------------------------------------- I-THIN-LAYER on the extrude route
+
+def _thin(kind):
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 5, "zmin": 0, "zmax": 1.1},
+            "background": {"material": None},
+            "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+                {"name": "steel", "thickness": 1, "material": "steel"},
+                {"name": "copper", "thickness": 0.1, "material": "copper"}]}]}
+    materials = _materials({"steel": (50.0, 200e9, 0.3, 12e-6), "copper": (400.0, 120e9, 0.34, 17e-6)})
+    physics = {"type": kind, "prescribed_temperature": {"z0": "350 K"}}
+    if kind == KIND:
+        physics.update({"stress_free_temperature": "300 K", "supports": {"z0": "fixed"}})
+    else:
+        materials = {m: {"thermal_conductivity": v["thermal_conductivity"]} for m, v in materials.items()}
+    return {"openphysics": "0.3", "name": "thin layer", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": materials, "physics": {"s": physics}, "mesh": {"element_size": "0.5 mm"}}
+
+
+def test_the_extrude_route_reports_a_thin_layer_as_thermal_steady3d_does():
+    mine = run(Document.from_dict(_thin(KIND)), verbose=False).doc.diagnostics
+    heat = run(Document.from_dict(_thin("thermal.steady3d")), verbose=False).doc.diagnostics
+    codes = sorted({d.code for d in mine})
+    print("thin layer codes", codes)
+    assert codes == ["I-DEFAULT-BOUNDARY", "I-THIN-LAYER"]
+    thin = [(d.code, d.path, d.message) for d in mine if d.code == "I-THIN-LAYER"]
+    assert thin == [(d.code, d.path, d.message) for d in heat if d.code == "I-THIN-LAYER"] and thin
