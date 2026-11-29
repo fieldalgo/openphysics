@@ -5,11 +5,12 @@
 [문서 홈](../../index.md)
 
 **상태: 실험 단계.** meshloom 자체가 수용되기 전까지입니다([meshloom](../meshloom/overview.md)).
-`simcase.geometry_engine3d`는 [형상 문서 계약](geometry_document.md) 5단계의 슬라이스 1이며 슬라이스 2를
-포함합니다. 계약의 [5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)에 따라 `3d` 구성
-요소의 `box` 피처, 판 층, `extrude` 피처(사각형·사다리꼴·다각형 프로파일)로 3D 영역 구성을 만들고
-`meshloom.generate3d`로 메시합니다. 슬라이스 3은 meshloom builder 모양의 원통과 구를 더합니다
-([아래](#builder-모양의-원통과-구슬라이스-3)). [`thermal.steady3d`](thermal_steady3d.md)가 이를 읽습니다.
+`simcase.geometry_engine3d`는 [형상 문서 계약](geometry_document.md) 5단계의 슬라이스 1입니다. 계약의
+[5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)에 따라 `3d` 구성 요소의 `box`
+피처와 판 층으로 3D 영역 구성을 만들고 `meshloom.generate3d`로 메시합니다. 슬라이스 2는 사각형·사다리꼴·다각형
+프로파일의 `extrude` 피처를, 슬라이스 3은 meshloom builder 모양의 원통과 구를 더하고
+([아래](#builder-모양의-원통과-구슬라이스-3)), 슬라이스 5는 프리즘 사이의 일반 원통과 구를 더합니다
+([아래](#일반-원통과-구슬라이스-5)). [`thermal.steady3d`](thermal_steady3d.md)가 이를 읽습니다.
 
 ## 사용
 
@@ -283,6 +284,82 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 선이고, 구를 d < r에서 자르면 ρ = √(r² − d²)의 원이며 ρ에서 같은 규칙의 n으로 그립니다. 모양은 표시용으로
 그리며 메시는 자기 크기 안에서 이를 따릅니다. 검사: [3D 보기](studio_3d.md#검사).
 
+## 일반 원통과 구(슬라이스 5)
+
+원통이나 구가 있으면서 builder 모양 넷 중 어느 것과도 맞지 않는 `3d` 구성 요소는 `simcase.geometry_curved3d`가 만들고,
+프리즘처럼 `meshloom.generate3d`로 메시합니다. builder 모양과 맞는 구성 요소는 그 경로를 그대로 씁니다(G7).
+
+**받는 것.** 모든 검사는 반올림 전에 pm 정수에서 정확하게 하며, 계약의
+[5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)을 따릅니다.
+
+- **프리즘 사이의 원통.** 원통이 걸친 판 구간마다 원판은 프리즘의 소유 셀 하나 안에 엄격히 놓입니다. 소유 셀은
+  마지막 활성 프리즘(또는 배경)이 하나인 셀입니다. 원판은 도메인 안에도 엄격히 놓입니다. 원통은 도메인의 z
+  범위로 잘리며, 도메인 밖에 완전히 있는 원통은 부분이 없고, 원판이 도메인의 한 옆면 바깥에 완전히 놓인 원통도
+  바깥의 상자처럼 부분이 없습니다(판만 메시됨).
+- **고리.** 원통의 `zmin`과 `zmax` 사이에 엄격히 있는 판 구간 경계는, 그 높이에서 양쪽 영역이 바뀌는 곳에서
+  옆면의 고리가 됩니다(예: 원통 안의 상자 윗면).
+- **뚜껑.** 뚜껑은 면 하나 안에 놓이거나 어떤 면에도 놓이지 않습니다. 뚜껑 너머 판 구간에서도 원판의 소유자가
+  하나입니다. 원판 위 수평 출처는 뚜껑에서, 그리고 원판 안에 면이 있는 모든 높이에서 하나입니다.
+- **두 원통.** z 범위가 겹치면 서로 떨어져 있거나(d > r1 + r2) 엄격히 포개져 있습니다(d < |r2 − r1|). 범위가
+  닿기만 하면 뚜껑끼리 쌓은 같은 원판이어도 됩니다. 뚜껑끼리 쌓은 같은 원판들은 기둥 하나를 이루어 옆면 하나로
+  표본화하므로, 둘이 나누는 고리는 두 원통에서 같은 점입니다(동축은 포개진 원통입니다).
+- **구.** 구의 경계 상자는 프리즘의 어떤 면, 원통의 옆면이나 뚜껑과도 만나지 않습니다. 원통 안에서는 그 입체
+  안에 엄격히 놓입니다. 상자 위 소유자는 하나입니다. 두 구는 서로 떨어져 있거나 엄격히 포개져 있습니다.
+- **나중 피처가 이김.** 원판과 구 안의 점은, 그 점을 품은 주 프리즘(또는 배경)과 모든 원통과 구 가운데 목록
+  순서로 마지막 피처의 것입니다. 나중 피처가 덮은 원통이나 구는 표면이 없습니다(어떤 면에도 이름을 남기지
+  않음).
+
+**정확한 구성.** `result.complex`는 `simcase.geometry_curved3d.CurvedComplex3D`입니다. 담는 것은 다음과
+같습니다.
+
+- 프리즘 구성의 면(고리가 만나는 곳에서는 원판을 뺀 면);
+- 원통 옆면 조각(`<id>.side`, 두 영역과 원통이 같은 동안 판 구간을 가로질러 합침);
+- 원판과 고리 띠 면(주 면의 이름에 `<id>.bottom`, `<id>.top`을 더해 가짐);
+- 구(`<id>.surface`).
+
+곡면의 minus 쪽은 바깥입니다. `volume_of_region(name)`은 정확하며 a + bπ pm³입니다. `evaluate3d`,
+`display_complex3d`, `display_shapes3d`는 이런 구성 요소를 계속 이름을 밝혀 거부합니다(`E-3D-COMBINATION`).
+일반 곡면 구성 요소의 Studio 보기는 뒤 단계입니다.
+
+**표본화.** 표본화한 곡면마다 그 피처에서 `I-SURFACE-SAMPLED`로 보고합니다.
+
+- **원통 옆면.** meshloom의 `builder.cylinder_side`가 옆면 조각의 연속 구간마다 h_s = 양쪽 영역 크기 중 작은 것으로,
+  그 구간의 높이에 고리를 두어 표본화합니다. 고리마다 점은 m = 8·ceil(2πr/(8 h_s))개이며, 구간이 얇으면
+  meshloom이 늘립니다. 진단은 m, 고리 z 높이(pm), 처짐 한계 r(1 − cos(π/m))를 줍니다.
+- **구.** `builder.sphere_patch`가 빈도 n = ceil(1.0515 r/h_s)로 표본화합니다. 진단은 n을 줍니다.
+- **공통 항목.** 진단은 정확한 매개변수(pm), h_s(pm), 표본기, `meshloom.__version__`, `kernel_version()`, 그 곡면 위
+  메시 노드의 측정한 V5 편차도 담습니다.
+- **잠근 삼각형.** 삼각형은 잠겨 있어(`locked_facets`) 세분화가 그 위에 점을 더하지 않습니다.
+- **평면 facet의 고리.** 평면 facet은 고리를 바깥 고리(원판과 고리 띠)나 구멍(원판 둘레의 면)으로 받습니다.
+- **볼록하지 않음.** `cylinder_side`는 이웃 고리를 반 칸씩 돌리므로, 표본화한 옆면은 m각기둥이 아닙니다.
+  반각기둥(antiprism)을 쌓은 것으로, 이웃 고리 사이 띠마다 볼록하지만 전체로는 볼록하지 않습니다. r 0.125–0.5
+  mm, 고리 구간 1–3개에서 표본점 832–14,272개가 어떤 옆면 삼각형의 평면 바깥에 엄격히 놓입니다(정확, 2026-11-29).
+  그래서 G1c의 표본 판정은 띠마다 검사합니다.
+
+**크기와 이름.** 피처와 배경의 `element_size`가 영역 크기를 줍니다. 표본화한 곡면이 있으면 `mesh.controls`,
+`selections`, `boundary_tags`는 뒤 슬라이스까지 거부합니다. 메시 면은 위의 출처 이름을 가집니다.
+`result.facet_faces[i]`는 구성 면 i의 메시 면을 담습니다(`face_of_facet`은 항등). 외부 면은 프리즘 경로처럼
+태그를 받습니다. 추정은 정확한 부피로 6.3 (Σ V_r/h_r³ + 프리즘 구성의 얇은 층 항)입니다. `thermal.steady3d`는
+이 경로를 `"meshloom"`으로 받고, builder 경로처럼 태그, 부분, 피처 id로 경계를 부릅니다.
+
+**거부**(`E-3D-COMBINATION`, 나중 피처의 `features[i]`에서): 계약의 줄기, 그리고 계약은 허용하지만 이
+슬라이스가 아직 받지 않는 두 경우(2026-11-29 결정; 계약의 뜻이 아니라 슬라이스 5의 보수적 규칙)입니다.
+
+| 경우 | 메시지 |
+|---|---|
+| 프리즘 옆면을 가로지르는 원통 | `cylinder '<a>' crosses the side <b>.<part> between z = <z0> and <z1> <unit>; a cylinder must lie inside or outside every side it spans` |
+| 프리즘 옆면에 접하는 원통 | `cylinder '<a>' touches <b>.<part> at one line; move it inside or away` |
+| 면에 일부만 놓인 뚜껑 | `cap <a>.<bottom\|top> lies partly on <b>.<part>; a cap lies inside one face or on none` |
+| 가로지르는 두 원통 | `cylinders '<a>' and '<b>' cross between z = <z0> and <z1> <unit>; they must be disjoint, nested or stacked cap to cap` |
+| 면이나 원통과 만나는 구 | `sphere '<a>' touches or crosses <b>.<part>; a sphere lies strictly inside one region` |
+| 프리즘이나 원통을 품는 구 | `sphere '<a>' contains '<b>'; stage 5 takes spheres inside one region only` |
+| 원판 안에 완전히 든 프리즘(아직 받지 않음) | `box '<b>' lies inside cylinder '<a>''s disk; a prism inside a cylinder is not taken yet` |
+| 한 영역의 두 프리즘 이음매에 걸친 원판이나 구(아직 받지 않음) | `cylinder '<a>' lies across the joint of '<b>' and '<c>', which share the region '<r>'; a cylinder across two prisms of one region is not taken yet`(구도 같음) |
+
+다른 피처와 함께 쓴 발자국 층은 계속 거부합니다(슬라이스 5b). H1 반올림 검사는 원통의 끝을 포함합니다. 허용
+오차 아래의 틈은 나중 피처를 대며 계약의 `E-CONTRACT` 문장으로 거부합니다. 틈은 원과 옆면, 두 원, 고리 높이,
+구와 면·원통·다른 구 사이의 틈입니다.
+
 ## meshloom에 넘기기
 
 - **좌표(규칙 H1).** pm 값 k마다 `float(Fraction(k, 10**12))` 미터가 되며 한 번만 반올림합니다. 그래서
@@ -313,18 +390,18 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 
 코드 `E-3D-COMBINATION`, 피처의 `features[i]`에서, 계약의 메시지 줄기로(메시지는 영어로 나옵니다):
 
-- builder 모양이 아닌 `cylinder`나 `sphere`: `<type> '<name>' is not taken yet in a 3d component; boxes, slab
-  layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in meshloom's builder shapes only
-  (one cylinder through the whole slab, one sphere, concentric spheres)`. 도메인 높이 전체를 지나지만 원판이
-  도메인의 한 옆면 바깥에 완전히 놓인 `cylinder`도 builder를 부르기 전에 같은 말로 거부합니다.
+- builder 모양이 아닌 `cylinder`나 `sphere`에 `evaluate3d`와 `display_complex3d`가 주는 말(`build_mesh3d`는
+  이를 일반 경로로 받음, [슬라이스 5](#일반-원통과-구슬라이스-5)): `<type> '<name>' is not taken yet in a 3d
+  component; boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in
+  meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)`. 도메인 높이 전체를 지나지만 원판이
+  도메인의 한 옆면 바깥에 완전히 놓인 `cylinder`도 builder를 부르기 전에 같은 말을 받습니다.
 - 원 프로파일의 `extrude`: `extrude '<name>' is not taken yet in a 3d component (an extruded circle is a
   cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in
   meshloom's builder shapes only (…)`
 - 도메인 옆면을 가로지르거나 닿는 원통, 도메인 면에 닿거나 가로지르는 구, 서로 닿거나 가로지르는 두 구는 계약의
   고정 줄기로(`cylinder '<a>' crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>'
   touches domain.<s> at one line; …`, `sphere '<a>' touches or crosses domain.<s>; …`, `spheres '<a>' and '<b>'
-  touch or cross; …`). 나머지 줄기(면에 일부만 놓인 뚜껑, 가로지르는 두 원통, 프리즘을 품는 구)는 builder
-  모양에 없으므로 그런 문서는 단계 메시지를 받습니다.
+  touch or cross; …`). 나머지 줄기는 슬라이스 5의 것입니다([위](#일반-원통과-구슬라이스-5)).
 - 다른 피처와 함께 쓴 발자국 `layers`: `layers '<name>' has footprint layers; with other features a 3d
   component takes slab layers only, until a later slice`
 - 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`
@@ -435,6 +512,46 @@ P4와 P5 측정값(코어 하나, 메시와 풀이 초):
 
 G8과 G9는 main push와 수동 dispatch에서만 돕니다(`geometry3d-full`).
 
+슬라이스 5는 측정 전에 등록했으며(2026-11-29), `tests/simcase/test_geometry_curved3d.py`가 실행합니다.
+
+G1c의 생성기(`g1c_case(seed)`)는 다음과 같습니다.
+
+- 슬라이스 1의 상자 집합 `g1_case(seed)`에서 시작합니다.
+- `random.Random(1_000_000 + seed)`로 원통 1–3개를 피처 목록의 임의 자리에 더합니다. 중심은 1/8 mm 격자, r은
+  {1/8 … 6/8} mm, zmin < zmax는 {0, 0.5, 1, 1.5, 2} mm에서 고르며, 확률 0.1로 빈 원통입니다. 확률 0.25로
+  받아들인 원통의 원판을 그 뚜껑 위에 쌓습니다.
+- 확률 0.5로 구 하나를 더합니다(r은 {1/8 … 4/8} mm).
+- 테스트의 독립 판정(정확한 사각형, 원판, 구 검사)이 허용할 때만 남기며, 50번까지 뽑습니다.
+- 집합 200개 가운데 원통 1, 2, 3개인 집합이 49, 72, 79개, 구가 있는 집합 107개, 쌓기 105개, 포개기 2개, 고리
+  122개, 빈 원통이나 구 35개입니다.
+
+| ID | 사례 | 지표 | 기준 | 측정(Linux, 2026-11-29) |
+|---|---|---|---|---|
+| G1c (a) | h = 0.25 mm의 G1c 집합 200개; 정확한 중심점을 품은 마지막 피처를 답하는 판정(정확한 점-상자·원판·공 검사) | 다른 영역에 든 사면체. 곡면의 띠(원통은 z 범위 안의 r cos(π/m) ≤ ρ ≤ r, 구는 표본 다면체의 내접 반지름과 r 사이이며, 그 곡면이 나누는 두 영역 사이에서만)는 뺌; 뚜껑과 평면에는 띠가 없음 | 0 | 200개 모두 0(사면체 678–14,501개); 띠 안의 사면체 모두 합쳐 25개 |
+| G1c (a2) | 같은 집합, 원판을 표본 입체로, 구를 다면체로 바꾼 판정(정확한 반공간 검사, 볼록 조각마다: 구의 다면체, 옆면의 이웃 고리 사이 띠마다 두 고리의 볼록 껍질) | 다른 영역에 든 사면체; 조각마다 정확한 볼록성 | 0; 모두 볼록 | 0; 모두 볼록 |
+| G1c (b1) | 같은 집합 | 빈 곳이 아닌 영역마다 \|V_mesh − V_exact\|를 (그 영역의 원통에 걸친 Σ 2πr²(1 − cos(π/m)) L + 구에 걸친 Σ 4πr²(r − ρ_in) + 1e-12 V_domain)으로 나눈 값 | ≤ 1 | 최대 0.64 |
+| G1c (b2) | 같은 집합 | 빈 곳이 아닌 영역마다 \|V_mesh − V_poly\| / V_domain, V_poly는 원판과 구를 표본 입체로 바꾼 정확한 부피 | ≤ 1e-12 | 최대 4.1e-16 |
+| G2, G3, G10 | 모든 G1c 메시와 아래 슬라이스 5 구성 | 출처 면이 부분 위에 있음(곡면은 대각선의 1e-12 안); 구성 면이 놓인 부분을 모두 댐; 평면 이름마다 메시 넓이를 원판을 고리 다각형으로 바꾼 정확한 면과 비교(1e-12); 외부 면마다 태그 하나; V1, V2; 곡면 노드마다 V5 δ | 0; 모두 성립; ≤ 1e-15 | 0; 모두 성립; 최대 1.5e-16 |
+| G6 | 슬라이스 5 거부마다 문서 하나(위 표) | 코드, 경로, 이름 | 100% | 100% |
+| P6 (main) | m 단위 동축 E6: z ∈ [0, 1]에서 a = 0.5(빈 곳), b = 0.75, c = 1, (a, b)에 k1 = 1, (b, c)에 k2 = 4, 안쪽 T = 301 K, 바깥 300 K, 뚜껑 단열; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05 | e_Q(0.05); 안쪽 고리 현 s = 2πa/m에 대한 e_Q 기울기 | ≤ 1e-2; ≥ 1.5 | e_Q 6.55e-3, 2.80e-3, 8.12e-4(m = 16, 32, 64; 사면체 1,992–96,491개); 기울기 1.51 |
+| X1(보고만) | [−1, 1]² 위 두 판 층(k 1과 10, 각 0.5 m)을 지나는 구리 비아(r 0.3 m, k 100), `z0`에 300 K, `z1`에 301 K, h 0.1: 원을 넣은 발자국의 `meshine.extrude`(n = m)와 이 경로 비교 | Q의 상대 차이 | 게이트 없음 | 1.96e-3(37.0511 W, 사면체 45,000개; 37.1236 W, 사면체 24,800개; m = 24) |
+
+슬라이스 1과 3의 검사(G1–G10, S1, P1–P5)는 바뀌지 않습니다.
+
+슬라이스 5가 더하는 다음 구성은 각각 G1c 집합처럼 메시하고 검사합니다.
+
+- 원통 여럿;
+- 원통 안의 상자 윗면(고리를 만듦);
+- 나중 상자가 한 판 구간에서 가린 원통;
+- 동축;
+- 두 영역, 그리고 한 영역으로 뚜껑끼리 쌓은 두 원통;
+- 상자 사이의 구;
+- 원통 안의 구;
+- 상자 안에 뚜껑이 놓인 빈 원통.
+
+pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를 실행합니다. `geometry3d-full`은 시드 200개
+전체, P6, X1을 실행합니다.
+
 ### 저장된 참조(슬라이스 6)
 
 두 경우에 메시와 풀이를 따로 둔 저장 참조가 있습니다. 메시는 `gmsh` 실행 파일(4.15.2, GPL-2.0-or-later)이
@@ -486,16 +603,24 @@ G8과 G9는 main push와 수동 dispatch에서만 돕니다(`geometry3d-full`).
   3.4 µm로 제어하면 아무것도 알리지 않습니다. 두께는 영역의 축 정렬 경계 상자의 가장 작은 폭이므로,
   일부만 얇은 영역(L자, 껍질)이나 축이 아닌 방향으로 얇은 영역은 찾지 못합니다. 해상도를 보증하지 않는
   보조 정보입니다(`tests/simcase/test_mesh3d_thin_layer.py`).
-- 상자, 판 층, 직선 변 프로파일의 압출을 받습니다. 발자국 층은 혼자이면 압출 경로를 쓰고, 다른 피처와
-  함께이면 뒤 슬라이스까지 거부합니다. 원통과 구는 builder 모양 넷에서만, 크기 하나로 받습니다. "나중 피처가
-  이김" 배열 안의 일반 원통, 구, 원의 압출은 meshloom의 조합 가능한 표본기를 기다립니다.
+- 상자, 판 층, 직선 변 프로파일의 압출, z 원통, 구를 받습니다. 발자국 층은 혼자이면 압출 경로를 쓰고,
+  다른 피처와 함께이면 뒤 슬라이스(5b)까지 거부합니다. 원의 압출은 원통이므로 거부합니다. builder 모양은 크기 하나를 받습니다. 일반 경로는 피처와 배경의 크기를 받지만,
+  표본화한 곡면이 있으면 `mesh.controls`, `selections`, `boundary_tags`는 아직 받지 않습니다.
+- 일반 경로에서 아직 받지 않는 것(슬라이스 5의 보수적 규칙, 2026-11-29 결정; 계약은 허용): 원통의 원판 안에
+  완전히 든 프리즘, 그리고 한 영역의 두 프리즘 이음매에 걸친 원판이나 구. 한쪽 뚜껑 곁의 판 구간에서 나중
+  피처가 덮은 원통은 그 뚜껑에서 어떤 면에도 이름을 남기지 않습니다.
 - 한 프로파일의 꼭짓점이 다른 프로파일의 기울어진 변 위에 놓이면(T자 접합) 구성에서는 정확하지만 double에서는
   아닙니다. meshloom이 그런 집합을 `RoundingError`로 거부할 수 있으며, 관련 패싯의 출처와 함께 다시
   알립니다([검증](#검증)의 검사 F). main f3af49fd(2026-11-29)에서는 퍼즈 집합 60개 가운데 그런 것이 없으며, 모두
   메시되거나 허용 오차 미만으로 거부됩니다.
-- builder 모양의 구성 요소는 `build_mesh3d`가 메시하지만 `evaluate3d`와 `display_complex3d`는 이름을 밝혀
-  거부합니다(표본화한 곡면의 정확한 구성은 아직 만들지 않음). 3D 보기는 정확한 구성이 아니라
-  `display_shapes3d`의 표시 모양으로 이를 그립니다.
+- 곡면 구성 요소는 `build_mesh3d`가 메시하지만 `evaluate3d`와 `display_complex3d`는 이름을 밝혀 거부합니다.
+  3D 보기는 builder 모양을 `display_shapes3d`의 표시 모양으로 그리고, 일반 곡면 구성 요소는 아직 그리지
+  않습니다(슬라이스 5-display). 일반 구성 요소의 `build_mesh3d` 결과에서 `result.complex`는 정확한
+  `CurvedComplex3D`입니다.
+- 슬라이스 5-display 전까지, builder 모양이 아닌 원통과 구에 대한 Studio의 동작은 다음과 같습니다.
+  - 검사와 3D 보기는 `display_complex3d`의 단계 문구로 거부합니다.
+  - 메시 추정은 답합니다.
+  - Mesh와 Run은 시작한 뒤 형성 단계에서 같은 단계 문구로 끝납니다.
 - 영역마다 크기 하나입니다. 등급 크기나 표면 크기는 아직 없습니다.
 - 추정은 얇은 피처의 등급을 그 피처를 지나는 격자선을 따라서만 봅니다. 따로 떨어진 작은 얇은 상자
   둘레에서는 적게 세고, 두 축이 함께 얇은 곳에서는 많이 셉니다.

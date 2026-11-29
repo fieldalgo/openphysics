@@ -10,6 +10,11 @@ domain face, two spheres that touch or cross, the below-tolerance E-CONTRACT on 
 written (``simcase.estimate_mesh3d``'s refusal of the same document), its code, its path and
 ``features[i]`` where the path names one: 100%. A refusal while forming answers ``ok: false``; the
 below-tolerance refusal comes in ``mesh`` with the shape formed.
+
+Since stage 5 slice 5 the engine meshes a cylinder not through the slab and a sphere beside a box
+(``geometry_curved3d``) while the check still refuses them with the staged stem, until the display of
+general curved components lands. Their two rows therefore keep the shapes and make them cross a domain
+side, which the check and the engine refuse in the same words.
 """
 import copy
 import json
@@ -60,10 +65,13 @@ W5_CURVED = {
                                 "geometry.components.c.features[0]", 0, "cylinder 'via' touches domain.x1 at one line"),
     "cylinder crosses a side": (lambda: cylinder(cx=0.9), True, "E-3D-COMBINATION",
                                 "geometry.components.c.features[0]", 0, "cylinder 'via' crosses the side domain.x1"),
-    "cylinder not through the slab": (lambda: cylinder(zmax=0.5), True, "E-3D-COMBINATION",
-                                      "geometry.components.c.features[0]", 0, "cylinder 'via' is not taken yet"),
-    "sphere beside a box": (lambda: features([BOX, sphere("ball", 0.3, 0.5, 0.2)], "slab"), True, "E-3D-COMBINATION",
-                            "geometry.components.c.features[1]", 1, "sphere 'ball' is not taken yet"),
+    # slice 5 takes a short cylinder and a sphere beside a box :
+    # these rows keep the shapes, made to cross a domain side, which both the check and the engine refuse
+    "cylinder not through the slab": (lambda: cylinder(zmax=0.5, cx=0.9), True, "E-3D-COMBINATION",
+                                      "geometry.components.c.features[0]", 0,
+                                      "cylinder 'via' crosses the side domain.x1 between z = 0 and 0.5 m"),
+    "sphere beside a box": (lambda: features([BOX, sphere("ball", 0.3, 0.9, 0.2)], "slab"), True, "E-3D-COMBINATION",
+                            "geometry.components.c.features[1]", 1, "sphere 'ball' touches or crosses domain.z1"),
     "sphere touches a side": (lambda: features([sphere("ball", 0, 0.5, 0.5)], "slab"), True, "E-3D-COMBINATION",
                               "geometry.components.c.features[0]", 0, "sphere 'ball' touches or crosses domain.z0"),
     "spheres touch or cross": (lambda: features([sphere("a", 0, 0.5, 0.3), sphere("b", 0.2, 0.5, 0.3, "slab")], None),

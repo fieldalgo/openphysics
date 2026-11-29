@@ -121,13 +121,16 @@ def test_a_below_tolerance_builder_shape_is_refused_by_both():
     assert e.code == "E-CONTRACT" and e.path == "geometry.components.c" and "below the mesher tolerance" in str(e)
 
 
-def test_a_cylinder_no_builder_takes_is_refused_by_both_in_recognise_s_words():
-    import test_geometry_display3d as G
+def test_a_cylinder_no_builder_takes_gets_the_general_route_s_estimate():
+    """Slice 5: C4 with the via ending inside the slab, which no builder takes, is estimated on the meshloom
+    route (it was refused with the staging message before; 2026-11-29)."""
+    from simcase.geometry_engine3d import _prepare
     doc = shaped("C4", 0.2)
     doc["geometry"]["components"]["c"]["features"][0]["zmax"] = 0.5                # not through the whole slab
-    e = refusals(doc)
-    assert e.code == "E-3D-COMBINATION" and e.path == "geometry.components.c.features[0]"
-    assert str(e) == f"cylinder 'via' {G.STAGED}"
+    found = simcase.estimate_mesh3d(doc)
+    assert found.route == "meshloom" and found.count == "estimate" and found.tetrahedra > 0
+    cx, _, ho, info = _prepare(doc)
+    assert cx.curved and found.tetrahedra == round(ho.estimate) and found.diagnostics == (info,)
 
 
 def test_card_2_s_builder_estimate_states_the_engine_s_time_estimate():

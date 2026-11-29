@@ -24,8 +24,9 @@ Pre-registered checks (adopted, decision 2026-11-27-openphysics-geometry-stage5-
   curved parts within 1e-12 of the domain diagonal); every exterior face is in exactly one tag.
 - G3: V1 and V2 on every mesh.
 - G6: one document per contract stem that can occur in builder shapes (a cylinder crossing or
-  touching a side, a sphere touching or crossing a face, two spheres touching or crossing) and the
-  staging refusal of a configuration no builder takes; code, path and names.
+  touching a side, a sphere touching or crossing a face, two spheres touching or crossing); code, path
+  and names. The configurations no builder takes, refused with the staging message until slice 5, are
+  slice 5's (tests/simcase/test_geometry_curved3d.py); a sphere on a box face gets the contract's stem.
 - S1: slice 1's 25 pull-request seeds and E1 give the complex digest and the hand-off digest (what
   simcase passes to meshloom: points as pm and as the doubles handed over, facets, tags, region
   points, sizes and max_points) recorded from main f64e6a1's code before this slice. Re-registered
@@ -277,30 +278,15 @@ def test_g6_two_spheres_touching():
     assert str(e) == "spheres 'a' and 'b' touch or cross; they must be disjoint or strictly nested"
 
 
-STAGED = ("is not taken yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrudes are, "
-          "and cylinders and spheres in "
-          "meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)")
-
-
-@pytest.mark.parametrize("case", ["cylinder with a box", "short cylinder", "two cylinders", "sphere with a box",
-                                  "off-centre nested spheres"])
-def test_g6_other_configurations_are_staged(case):
+def test_g6_a_sphere_on_a_box_face_gets_the_contract_stem():
+    """Slice 5: of the configurations staged here before, a sphere on a box's top face is refused with the
+    contract's stem; the others mesh (tests/simcase/test_geometry_curved3d.py, STAGED_NOW)."""
     box = {"name": "core", "type": "box", "xmin": -0.5, "xmax": 0.5, "ymin": -0.5, "ymax": 0.5, "zmin": 0, "zmax": 0.5,
            "material": "Cu"}
-    via = {"name": "via", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.3, "zmin": 0, "zmax": 1, "material": "Cu"}
     ball = {"name": "ball", "type": "sphere", "cx": 0, "cy": 0, "cz": 0.5, "r": 0.2, "material": "Cu"}
-    dom = (-1, 1, -1, 1, 0, 1)
-    feats, index, name = {
-        "cylinder with a box": ([box, via], 1, "cylinder 'via'"),
-        "short cylinder": ([{**via, "zmax": 0.5}], 0, "cylinder 'via'"),
-        "two cylinders": ([via, {**via, "name": "v2", "cx": 0.6, "r": 0.1}], 1, "cylinder 'v2'"),
-        "sphere with a box": ([box, ball], 1, "sphere 'ball'"),
-        "off-centre nested spheres": ([{**ball, "r": 0.4}, {**ball, "name": "b2", "cx": 0.1, "r": 0.1}], 1,
-                                      "sphere 'b2'"),
-    }[case]
-    e = _refused(cdoc(feats, dom, "FR4" if "sphere" not in case else None, 0.2))
-    assert e.path == f"geometry.components.c.features[{index}]"
-    assert str(e) == f"{name} {STAGED}"
+    e = _refused(cdoc([box, ball], (-1, 1, -1, 1, 0, 1), None, 0.2))
+    assert e.path == "geometry.components.c.features[1]"
+    assert str(e) == "sphere 'ball' touches or crosses core.z1; a sphere lies strictly inside one region"
 
 
 def test_g6_sizes_other_than_one_element_size_are_refused_with_a_sampled_surface():
