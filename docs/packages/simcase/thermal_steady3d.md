@@ -165,4 +165,9 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
   stack of slab layers. The builder route takes meshloom's four builder shapes with one
   element size; its result's `mesh_route` is `"builder"` and its diagnostics carry
   `I-MESH-ESTIMATE` and one `I-SURFACE-SAMPLED` per sampled surface.
+- On the meshloom and extrude routes the diagnostics name each region with fewer than two elements
+  through its thickness (`I-THIN-LAYER`, info; [the definition and its limits](geometry_engine3d.md#limits)).
+  The thickness is the smallest extent of the region's axis-aligned bounding box: a region thin only
+  in part, or along a direction that is not an axis, is not detected. It is an aid, not a resolution
+  guarantee.
 - `simcase export` refuses the layout as unsupported.
