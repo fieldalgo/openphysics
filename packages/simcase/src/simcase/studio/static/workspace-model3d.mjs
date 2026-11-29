@@ -7,7 +7,8 @@
 // The ranges here are Studio's own guards against unusable sizes (design 5.2), not contract rules: a
 // document opened from a file with other values is read as written.
 import {betweenText} from './workspace-inputs.mjs';
-import {canonicalJson,RUN_RECORD} from './workspace-model3d-session.mjs';
+import {canonicalJson,RUN_RECORD,TRANSIENT_RECORD} from './workspace-model3d-session.mjs';
+import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -298,7 +299,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[]}={}){
  rows.push(...heatRows(doc,check,refused));
  rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
- rows.push({key:'study',label:'Study 1 · Steady',level:2,note:'',problem:false});
+ const study=studyRow(doc);rows.push({key:'study',label:study.label,level:2,note:study.note,problem:false});   // T1: Steady or Time dependent
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
  runs.forEach((r,i)=>rows.push({key:`run:${i+1}`,label:`Run ${i+1} · Temperature (surfaces)`,level:3,note:'',problem:false}));
  return rows;
@@ -521,7 +522,7 @@ export function blockReason({refused=null,drafts=0}={}){
 // ---- heat transfer (slice D): the thermal.steady3d block of the document ------------------------
 export const HEAT='thermal.steady3d';
 /** The document's thermal.steady3d block, or null. */
-export const heatOf=doc=>doc?.physics?.heat?.type===HEAT?doc.physics.heat:null;
+export const heatOf=doc=>doc?.physics?.heat?.type===HEAT||doc?.physics?.heat?.type===TRANSIENT?doc.physics.heat:null;   // T1: either kind
 const shownQuantity=v=>String(v).replace(/W\/m\^3/g,'W/m³');
 function heatRows(doc,check,refused){
  // no heat block: the note says so, no mark; a shape or mesh refusal comes first in Run's reasons, so it is not marked here
@@ -529,12 +530,13 @@ function heatRows(doc,check,refused){
  const rows=[{key:'heat',label:'Heat transfer (3D)',level:2,note:h?'':'not set: Add a fixed temperature',problem:!!off}];
  if(!h)return rows;
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
+ rows.push(...transientRows(doc));            // T1: heat capacity and initial temperature
  Object.entries(h.prescribed_temperature||{}).forEach(([name,v],i)=>
   rows.push({key:`heat:fixed:${name}`,label:`Fixed temperature ${i+1}`,level:3,note:`${name} · ${shownQuantity(v)}`,problem:false}));
  const src=h.heat_source_density;
  if(src!==undefined){
   const list=typeof src==='object'&&src!==null?Object.entries(src):[['every region',src]];
-  list.forEach(([region,v],i)=>rows.push({key:`heat:source:${region}`,label:`Heat source ${i+1}`,level:3,note:`${region} · ${shownQuantity(v)}`,problem:false}));
+  list.forEach(([region,v],i)=>rows.push({key:`heat:source:${region}`,label:`Heat source ${i+1}`,level:3,note:`${region} · ${shownQuantity(v)}${isTransient(doc)?` · ${windowNote(doc)}`:''}`,problem:false}));
  }
  rows.push({key:'heat:insulated',label:'Insulated',level:3,note:'every other outer face',problem:false});
  return rows;
@@ -695,7 +697,7 @@ export function runReason({drafts=0,refused=null,check=null,running=false,doc=nu
 /** The index of the latest kept run whose document equals doc (key order aside), or -1. */
 export function keptRunFor(doc,records){
  const text=canonicalJson(doc);
- for(let i=records.length-1;i>=0;i--)if(records[i].result===RUN_RECORD&&canonicalJson(records[i].document)===text)return i;
+ for(let i=records.length-1;i>=0;i--)if((records[i].result===RUN_RECORD||records[i].result===TRANSIENT_RECORD)&&canonicalJson(records[i].document)===text)return i;
  return -1;
 }
 export const noNeedText=i=>`No need to run: Run ${i+1} already has these results.`;

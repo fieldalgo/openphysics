@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The document kinds the Studio 3D run takes, in one table: each kind's record format, mesher and solver.
 
-The run route (``heat3d_runs``), the run part of ``/api/model3d/check`` (``model3d_api._run_part``,
-which reads documents as the run route does) and the 3D mesh child (``mesh3d_jobs.child``) look a
-document's kind up here; nothing else in them names a kind's mesher or solver. A document whose one
+The run route (``heat3d_runs``; a ``child_solve`` kind's solve runs in ``heat3d_transient.child``),
+the run part of ``/api/model3d/check`` (``model3d_api._run_part``, which reads documents as the run
+route does) and the 3D mesh child (``mesh3d_jobs.child``) look a document's kind up here; nothing else in them names a kind's mesher or solver. A document whose one
 physics entry is of a kind that is not in the table is refused in plain words before anything starts
 (``E-CONTRACT``). A mesh-only document (no physics, as the Mesh route takes) meshes with the
 ``thermal.steady3d`` mesher, as it did before the table.
@@ -24,12 +24,16 @@ class RunKind:
     record: str                 #: the run record format (``GET /api/model3d/runs/<id>/record``)
     mesher: Callable            #: ``mesher(document, component)``: the mesh the kind solves on
     solver: Callable            #: ``solver(Document, mesh, verbose=False)``: the kind's solve on that mesh
+    child_solve: bool = False   #: solve in a spawn child that Cancel ends (``heat3d_transient``), not a thread
 
 
-#: the kinds the Studio 3D run takes; T1 adds thermal.transient3d
+#: the kinds the Studio 3D run takes
 RUN_KINDS: dict[str, RunKind] = {
     "thermal.steady3d": RunKind("thermal.steady3d", "thermal-steady3d-run-v1",
                                 simcase.build_thermal3d_mesh, simcase.solve_thermal3d),
+    "thermal.transient3d": RunKind("thermal.transient3d", "thermal-transient3d-run-v1",
+                                   simcase.build_thermal3d_mesh, simcase.solve_transient_thermal3d,
+                                   child_solve=True),
 }
 #: the kind whose mesher meshes a document without a wired kind (the Mesh route takes mesh-only documents)
 MESH_DEFAULT = "thermal.steady3d"
