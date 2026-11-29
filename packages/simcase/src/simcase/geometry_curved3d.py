@@ -1641,9 +1641,49 @@ def mesh(cx, comp, ho, info):
     m = Mesh3D(nodes, tets, regions=regions, region_names=names, tagged_faces=tagged, interfaces=interfaces)
     m.provenance_faces = provenance
     result = E.Mesh3DResult(m, cx, provenance, {}, {}, facet_faces, list(range(nf)), ho.estimate, ho, raw)
+    E.check_element_count(comp, len(m.tets), ho)           # E-MESH-COUNT, as on the prism route
     result.diagnostics.append(info)
     result.diagnostics.extend(_sampled(cx, comp, ho, provenance, nodes))
+    from . import mesh3d_thin
+    lo, hi = region_extents(cx)
+    result.diagnostics.extend(mesh3d_thin.from_extents(lo, hi, comp, m))      # I-THIN-LAYER
     return result
+
+
+def region_extents(cx) -> tuple:
+    """``(lo, hi)``: each meshed region's exact axis-aligned bounding box in pm, from its faces: planar
+    loops (a circle loop by its disk), cylinder side pieces (centre +- r over their z range) and spheres
+    (centre +- r)."""
+    A = cx.analysis
+    lo: dict = {}
+    hi: dict = {}
+
+    def grow(regions, a, b):
+        for r in regions:
+            p, q = lo.setdefault(r, list(a)), hi.setdefault(r, list(b))
+            for k in range(3):
+                p[k], q[k] = min(p[k], a[k]), max(q[k], b[k])
+
+    for f in cx.faces:
+        regions = {o.region for o in (f.minus, f.plus) if o is not None and not o.void}
+        if not regions:
+            continue
+        if f.kind == "plane":
+            for loop in f.loops:
+                if isinstance(loop, tuple) and loop and loop[0] == "circle":
+                    c = A.columns[loop[1]][0]
+                    z = loop[2]
+                    grow(regions, (c.cx - c.r, c.cy - c.r, z), (c.cx + c.r, c.cy + c.r, z))
+                    continue
+                for p in loop:
+                    grow(regions, p, p)
+        elif f.kind == "cylinder":
+            c = A.columns[f.column][0]
+            grow(regions, (c.cx - c.r, c.cy - c.r, f.z[0]), (c.cx + c.r, c.cy + c.r, f.z[1]))
+        else:
+            sp = next(t for t in A.sphs if t.i == f.sphere)
+            grow(regions, tuple(sp.c[k] - sp.r for k in range(3)), tuple(sp.c[k] + sp.r for k in range(3)))
+    return lo, hi
 
 
 def _plane_face(ho, planes, cache, xyz) -> int:
