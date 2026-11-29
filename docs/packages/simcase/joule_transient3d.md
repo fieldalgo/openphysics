@@ -163,7 +163,11 @@ and faces are found by coordinate. These are code-to-code checks, not convergenc
 The largest gated value, the XJT1 reaction rate (2.7e-10 of the generated heat), is the
 difference of the capacity terms M/dt · T at 300 K: they sum to 3.7e8 W at the fixed nodes
 against 31.75 W of Joule heat, which raises the card by only 2.2e-5 K. Round-off in those
-terms alone allows up to about 2.5e-9 of the generated heat. The other XJT1 values are ≤ 1.4e-13. Reported only: the history difference
+terms alone allows up to about 2.5e-9 of the generated heat, so a 1e-9 gate on that ratio sat
+below the quantity's own floor. By a decision after that result, the reaction gate of a case
+with a fixed-temperature face is |ΔR| ≤ max(1e-9 · max generated, 10 ε S) per interval. Here
+S is the sum of the absolute values of the residual's terms on the fixed nodes' rows, from the
+reference's matrices. XJT1 uses 7.4e-3 of that allowance; the old ratio is still reported. The other XJT1 values are ≤ 1.4e-13. Reported only: the history difference
 relative to the largest rise (2.7e-7 for XJT1, which is the same round-off on that small rise;
 1.7e-11 for XJT2), each tool's stored σ against the model at its own end temperature (engine
 2.2e-11, within its relative tolerance; scikit-fem 8.5e-14), and the Picard iterations (engine

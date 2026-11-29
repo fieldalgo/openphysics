@@ -63,6 +63,7 @@ import test_joule_steady3d as J  # noqa: E402
 import test_joule_transient3d as JT  # noqa: E402
 
 GATE = 1e-9
+EPS = 2.220446e-16
 T_TOL, SIGMA_TOL, PICARD_LIMIT = 1e-12, 1e-13, 200
 FACE_AXIS = {"x0": (0, 0), "x1": (0, 1), "y0": (1, 0), "y1": (1, 1), "z0": (2, 0), "z1": (2, 1)}
 
@@ -152,7 +153,7 @@ def _xjt(case, doc, classes):
                                                                     for n, (ids, _v) in terminals.items()}
 
         history = [np.full(len(nodes), _value(physics["initial_temperature"]))]
-        potentials, densities, currents, counts, generated, convective, reactions, sigmas = ([] for _ in range(8))
+        potentials, densities, currents, counts, generated, convective, reactions, sigmas, sums = ([] for _ in range(9))
         for t0, t1 in zip(times[:-1], times[1:]):
             dt = t1 - t0
             on = window[0] <= 0.5 * (t0 + t1) <= window[1]
@@ -185,6 +186,8 @@ def _xjt(case, doc, classes):
             generated.append(float(f.sum()))
             convective.append(float((robin @ new).sum() - ambient.sum()))
             reactions.append(float(residual[fixed_nodes].sum()) if len(fixed_nodes) else 0.0)
+            # S: the absolute values of the residual's terms on the fixed nodes' rows
+            sums.append(float((abs(a) @ np.abs(new))[fixed_nodes].sum() + np.abs(b)[fixed_nodes].sum()))
             sigmas.append(sigma)
         history = np.array(history)
         stored = np.array([float((m @ h).sum()) for h in history])
@@ -211,8 +214,8 @@ def _xjt(case, doc, classes):
                    per_interval("generated_heat_rate", generated), GATE),
         observable("outward convective heat rate per interval", "W", "max abs diff / max generated",
                    per_interval("outward_convective_heat_rate", convective), GATE),
-        observable("reaction heat rate per interval", "W", "max abs diff / max generated",
-                   per_interval("reaction_heat_rate", reactions), GATE),
+        *_reaction_observables(case, arrays["reaction_heat_rate"].sum(axis=1), reactions, sums, gmax,
+                               floored=bool(len(fixed_nodes))),
         observable("temperature history, relative to the largest rise", "K", "max abs diff / max rise",
                    float(np.max(np.abs(np.asarray(ours.temperature) - history))
                          / np.max(np.abs(history - history[0]))))]
@@ -242,6 +245,26 @@ def _xjt(case, doc, classes):
                      "faces found by coordinate", "Picard path (undamped, tighter tolerance)", "linear solver"],
         observables=observables, analytical_acceptance="tests/simcase/test_joule_transient3d.py (JH7)",
         stopwatch=clock))
+
+
+def _reaction_observables(case, ours, ref, sums, gmax, *, floored):
+    """The per-interval reaction heat rate. With a prescribed-temperature face (re-registered 2026-11-29
+    after XJT1, coordinator's after-result decision): |R_ours - R_ref| <= max(1e-9 max generated,
+    10 eps S) per interval, S the sum over the fixed nodes' rows of the absolute values of the terms
+    of (M/dt + K + H) T - b from the reference's own matrices. Was: max |R_ours - R_ref| / max generated
+    <= 1e-9, which XJT1 passed at 2.685e-10 below its own round-off floor of about 2.5e-9."""
+    diff = np.abs(np.asarray(ours) - np.asarray(ref))
+    ratio = float(diff.max()) / gmax
+    if not floored:
+        return [observable("reaction heat rate per interval", "W", "max abs diff / max generated", ratio, GATE)]
+    allowed = np.maximum(GATE * gmax, 10 * EPS * np.asarray(sums))
+    for i, (d, s_i) in enumerate(zip(diff, sums)):
+        print(f"{case}: interval {i}: S {s_i:.4e} W, floor eps S {EPS * s_i:.3e} W, |R_ours - R_ref| {d:.3e} W")
+    return [observable("reaction heat rate per interval, against max(1e-9 max generated, 10 eps S)", "W",
+                       "max over intervals of |diff| / max(1e-9 max generated, 10 eps S)",
+                       float(np.max(diff / allowed)), 1.0),
+            observable("reaction heat rate per interval (the registered ratio, now reported)", "W",
+                       "max abs diff / max generated", ratio)]
 
 
 def _card2_classes(doc, mesh, nodes, tets):
