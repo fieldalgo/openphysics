@@ -2521,6 +2521,7 @@
   "joule_power": "joule_power",
   "joule_power_density": "joule_power_density",
   "joule_power_per_depth": "joule_power_per_depth",
+  "largest_gross_heat_rate": "largest_gross_heat_rate",
   "layer_division_count": "layer_division_count",
   "length": "length",
   "line_length": "line_length",

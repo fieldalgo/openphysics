@@ -141,6 +141,7 @@ and tags, and the echoed inputs. Its own keys:
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
 | `relative_conservation_residual` | interval | \|imbalance\| over the run's largest gross heat rate D (below) |
+| `largest_gross_heat_rate` | — | W, D (below) |
 | `insulated` | — | the sorted exterior names with no condition |
 
 Rates are sampled at the interval end, as galerkin samples them. The change in `stored_heat` over
@@ -150,8 +151,8 @@ an interval is its duration times `heat_storage_rate`.
 - D_k is the interval's gross heat rate: the sum over nodes of \|storage\| + \|generated\| +
   \|reaction\| + \|prescribed\| + \|convective\|. It is summed over nodes, not over boundaries,
   because flows of opposite sign inside one face would cancel in a boundary's total.
-- The key is \|imbalance_k\| / D, where D = max_k D_k is the run's largest gross heat rate. It is 0
-  on every interval when D is 0, because then every term, and so the imbalance, is 0.
+- The key is \|imbalance_k\| / D, where D = max_k D_k is the run's largest gross heat rate, reported
+  as `largest_gross_heat_rate` (W). It is 0 on every interval when D is 0, because then every term, and so the imbalance, is 0.
 - On a correct solve the key reads rounding against the run's flows, also where an interval's net
   totals cancel or have decayed. Measured on card 1, all at most 1e-9:
   - a body settling at 400 K from 300 K through convection on `z1`: 3.2e-13;

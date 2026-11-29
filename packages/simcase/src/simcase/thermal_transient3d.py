@@ -387,6 +387,13 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
+def largest_gross_heat_rate(storage, generated, reaction, prescribed, convective) -> float:
+    """D (W): per interval, the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| +
+    |convective| (the per-node rates, shape (S-1, N)); the maximum over intervals. 0 for no interval."""
+    terms = [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
+    return float(np.max(sum(np.abs(t).sum(axis=1) for t in terms), initial=0.0))
+
+
 def relative_conservation_residual(storage, generated, reaction, prescribed, convective):
     """The ledger's relative residual per interval, from the per-node rates (W, shape (S-1, N)) of the
     five terms:
@@ -405,7 +412,7 @@ def relative_conservation_residual(storage, generated, reaction, prescribed, con
     terms = [np.asarray(a, dtype=float) for a in (storage, generated, reaction, prescribed, convective)]
     s, g, r, p, c = (t.sum(axis=1) for t in terms)
     imbalance = s - g - r + p + c
-    gross = float(np.max(sum(np.abs(t).sum(axis=1) for t in terms), initial=0.0))
+    gross = largest_gross_heat_rate(*terms)
     if gross == 0.0:
         return np.zeros_like(imbalance)
     return np.abs(imbalance) / gross
@@ -590,6 +597,9 @@ class Transient3DRunResult:
             nodal["heat_storage_rate"], nodal["generated_heat_rate"], nodal["reaction_heat_rate"],
             nodal["outward_prescribed_heat_rate"], nodal["outward_convective_heat_rate"]).tolist(),
             "relative_conservation_residual")
+        result["largest_gross_heat_rate"] = vo(largest_gross_heat_rate(
+            nodal["heat_storage_rate"], nodal["generated_heat_rate"], nodal["reaction_heat_rate"],
+            nodal["outward_prescribed_heat_rate"], nodal["outward_convective_heat_rate"]), "largest_gross_heat_rate")
         result.update({"reaction_sign": REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
                        "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
                        "save_fields": doc.si["results"]["save_fields"]})

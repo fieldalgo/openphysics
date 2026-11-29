@@ -601,7 +601,7 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
 # ----------------------------------------------------------------------------- the relative residual
 # Pre-registered (fixed before measuring; never loosened): relative_conservation_residual_k = |imbalance_k| / D,
 # D = max_k D_k, D_k the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| + |convective|
-# (0 when D is 0). A correct solve reads <= 1e-9 on every interval of RC1, RC6 and the reviewer's documents G1-G3;
+# (0 when D is 0); the summary reports D as largest_gross_heat_rate (W). A correct solve reads <= 1e-9 on every interval of RC1, RC6 and the reviewer's documents G1-G3;
 # RC4 and RC5 read exactly 0; a 1 % storage error (RC2) reads >= 1e-3; an idle convection entry (h = 0) leaves
 # the key's bytes unchanged; RC3 recomputes the key bit for bit from the saved nodal arrays. RC7 is reported.
 
@@ -679,6 +679,7 @@ def test_rc3_the_key_is_the_formula_on_the_saved_nodal_arrays(case, tmp_path):
     want = np.abs(np.asarray(summary["heat_rate_imbalance"]["values"])) / gross
     print(f"RC3 {case}: D = {gross:.12g} W; identical {np.array_equal(want, summary['relative_conservation_residual']['values'])}")
     assert np.array_equal(want, np.asarray(summary["relative_conservation_residual"]["values"]))
+    assert summary["largest_gross_heat_rate"] == {"value": gross, "unit": "W"}
 
 
 def test_rc4_a_run_where_nothing_happens_reads_zero():

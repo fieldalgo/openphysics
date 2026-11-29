@@ -132,6 +132,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 구간 | W, 합계 |
 | `heat_rate_imbalance` | 구간 | W, 장부 잔차: 저장 − 생성 − 반력 + 지정 + 대류 |
 | `relative_conservation_residual` | 구간 | \|imbalance\|를 실행의 가장 큰 총 열률 D로 나눈 값(아래) |
+| `largest_gross_heat_rate` | — | W, D(아래) |
 | `insulated` | — | 조건이 없는 바깥 이름, 정렬 |
 
 열률은 galerkin처럼 구간 끝에서 잽니다. 한 구간의 `stored_heat` 변화는 그 길이에 `heat_storage_rate`를 곱한
@@ -141,7 +142,7 @@ result.save("out/")                                   # summary.json, fields.npz
 - D_k는 구간의 총 열률로, 절점마다 \|저장\| + \|생성\| + \|반력\| + \|지정\| + \|대류\|를 더한 합입니다.
   경계가 아니라 절점에 대해 더하는 까닭은, 한 면 안에서 부호가 반대인 흐름이 그 경계의 합계에서 상쇄되기
   때문입니다.
-- 키는 \|imbalance_k\| / D이고, D = max_k D_k는 실행의 가장 큰 총 열률입니다. D가 0이면 모든 항과 불균형이
+- 키는 \|imbalance_k\| / D이고, D = max_k D_k는 실행의 가장 큰 총 열률로 `largest_gross_heat_rate`(W)로 보고합니다. D가 0이면 모든 항과 불균형이
   0이므로 모든 구간에서 0입니다.
 - 바르게 푼 경우 이 키는 구간의 알짜 합계가 상쇄되거나 줄어든 곳에서도 반올림을 실행의 흐름에 견주어
   읽습니다. 카드 1에서 잰 값은 모두 1e-9 이하입니다.
