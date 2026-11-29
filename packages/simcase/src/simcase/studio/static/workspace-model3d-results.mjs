@@ -16,9 +16,9 @@ export class TemperatureView3D extends View3D{
 
  /** X2: the selected face's boundary edges (edges of one of its triangles only), as line segments. */
  selectionOutline(){
-  const g=new THREE.BufferGeometry();if(this.selected===null||this.selected===undefined)return g;
+  const g=new THREE.BufferGeometry();if((this.selected===null||this.selected===undefined)&&!this.marked?.size)return g;
   const count=new Map(),key=(a,b)=>a<b?a*4294967296+b:b*4294967296+a,n=this.indices.length/3;
-  for(let t=0;t<n;t++){if(this.owner[t]!==this.selected)continue;
+  for(let t=0;t<n;t++){if(!this.isLit(this.owner[t]))continue;      // Y6b-1: the open node's faces too
    for(let j=0;j<3;j++){const a=this.indices[3*t+j],b=this.indices[3*t+(j+1)%3],k=key(a,b);count.set(k,(count.get(k)||0)+1);}}
   const segs=[];
   for(const [k,c] of count)if(c===1){const a=Math.floor(k/4294967296),b=k%4294967296;

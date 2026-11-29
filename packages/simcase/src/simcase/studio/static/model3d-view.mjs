@@ -26,7 +26,7 @@ export class View3D{
    polygonOffsetFactor:1,polygonOffsetUnits:1});
   this.edgeMaterial=new THREE.LineBasicMaterial({color:0x374151});
   this.outlineMaterial=new THREE.LineBasicMaterial({color:0xd1242f});
-  this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.cam=null;
+  this.view=null;this.hidden=new Set();this.section=null;this.selected=null;this.marked=new Set();this.cam=null;
   this.mesh=null;this.edges=null;this.outline=null;
   this._controls();
   new ResizeObserver(()=>this.render()).observe(canvas);
@@ -59,9 +59,10 @@ export class View3D{
   const c=new THREE.Color();
   for(const f of v.faces){
    const region=faceRegion(f,this.regionsByName,this.hidden);
-   c.set(f.id===this.selected?SELECTED:regionColor(v,region));
-   const normals=f.axis==null&&f.id!==this.selected?this.vertexNormals(f):null;     // a curved face
-   if(f.id!==this.selected&&!normals)c.multiplyScalar(SHADE[f.axis]);
+   const on=this.isLit(f.id);
+   c.set(on?SELECTED:regionColor(v,region));
+   const normals=f.axis==null&&!on?this.vertexNormals(f):null;     // a curved face
+   if(!on&&!normals)c.multiplyScalar(SHADE[f.axis]);
    for(let t=f.first_triangle;t<f.first_triangle+f.triangle_count;t++)
     for(let k=0;k<3;k++){
      const i=this.indices[3*t+k],s=normals?curvedShade(normals.get(i)):1;
@@ -122,6 +123,9 @@ export class View3D{
   this.rebuild();
  }
  select(face){this.selected=face;if(this.view)this.rebuild();}
+ /** Y6b-1: the faces an open node names, drawn like the picked face. */
+ mark(ids){const next=new Set(ids||[]);if(next.size===this.marked.size&&[...next].every(i=>this.marked.has(i)))return;this.marked=next;if(this.view)this.rebuild();}
+ isLit(id){return id===this.selected||this.marked.has(id);}
 
  size(){const r=this.canvas.getBoundingClientRect();return [Math.max(1,r.width),Math.max(1,r.height)];}
 
