@@ -102,10 +102,11 @@ def _solids(ho):
         pts = np.asarray(run["out"]["points"], float)
         tri = np.asarray(run["out"]["triangles"])
         zs = sorted(set(pts[:, 2].tolist()))
+        tz = pts[tri, 2]
+        lo, hi = tz.min(axis=1), tz.max(axis=1)
         bands = []
         for za, zb in zip(zs, zs[1:]):
-            mine = [t for t in tri.tolist() if min(pts[t, 2]) >= za and max(pts[t, 2]) <= zb]
-            bands.append(((za, zb), pts, mine))
+            bands.append(((za, zb), pts, tri[(lo >= za) & (hi <= zb)].tolist()))
         out.append(("cylinder", run["column"], bands))
     for i, sd in ho.spheres.items():
         pts = np.asarray(sd["out"]["points"], float)
