@@ -35,7 +35,7 @@ import os
 import numpy as np
 import pytest
 
-from galerkin import box_mesh
+from galerkin import QuadraticMesh3D, box_mesh
 from galerkin import _thermal3d_p2 as p2
 from galerkin.core.tets import tet_gradients
 from galerkin.thermal3d import solve_steady_heat_3d
@@ -88,13 +88,13 @@ def analysis(n):
     """(L2 error, H1-seminorm error, unknowns, the reaction sums over z0's and over z1's dofs) of the
     quadratic solve on the n x n x n Kuhn mesh."""
     mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
-    space = p2.space(mesh)
+    space = QuadraticMesh3D(mesh)
     exterior = mesh.boundary_faces()
     nodes = np.unique(exterior)
     prescribed = {int(i): float(v) for i, v in zip(nodes, exact(mesh.nodes[nodes]))}
-    lifted = p2.lift_faces(space, exterior)
-    points = p2.dof_points(mesh, space)
-    edge_values = {tuple(int(i) for i in space.edges[d - space.nodes]): float(exact(points[d]))
+    lifted = space.lift_faces(exterior)
+    points = space.nodes
+    edge_values = {tuple(int(i) for i in space.edges[d - space.linear_mesh.num_nodes]): float(exact(points[d]))
                    for d in np.unique(lifted[:, 3:])}
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=1.0, prescribed_temperature=prescribed,
                                     prescribed_edge_temperature=edge_values)
@@ -102,14 +102,14 @@ def analysis(n):
     grad, volume = tet_gradients(mesh)
     corners = mesh.nodes[mesh.tets]                                          # (T, 4, 3)
     where = np.einsum("qa,tad->tqd", bary, corners)                          # (T, Q, 3)
-    local = solution.full_temperature[space.cells]                           # (T, 10)
+    local = solution.full_temperature[space.tets]                           # (T, 10)
     value = np.einsum("qi,ti->tq", p2.basis(bary), local)
     gradient = np.einsum("tqid,ti->tqd", p2.basis_gradients(grad, bary), local)
     w = weights[None, :] * volume[:, None]
     l2 = np.sqrt((w * (value - exact(where)) ** 2).sum())
     h1 = np.sqrt((w * ((gradient - exact_gradient(where)) ** 2).sum(axis=2)).sum())
-    rates = tuple(float(solution.full_reaction_heat_rate[np.unique(p2.lift_faces(
-        space, mesh.tagged_faces[tag]))].sum()) for tag in ("z0", "z1"))
+    rates = tuple(float(solution.full_reaction_heat_rate[np.unique(space.lift_faces(mesh.tagged_faces[tag]))].sum())
+                  for tag in ("z0", "z1"))
     return l2, h1, solution.unknowns, rates
 
 
