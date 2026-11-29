@@ -29,6 +29,11 @@ Since 2026-11-27 it runs the Studio 3D mesh job's process tests (tests/simcase/t
 no HTTP client: the Studio pins have no httpx) on every platform: the spawn child, Cancel's termination
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
+
+Since 2026-11-29 --shard selects the checks after the shared setup (builds, install,
+audits), named in CHECKS: CI runs each OS as two jobs, --shard workspace (the workspace
+browser check) and --shard consumers (all other checks). The default, all, runs every
+check in one process, in the same order as before.
 """
 import argparse
 from email.parser import BytesParser
@@ -56,22 +61,43 @@ PACKAGES = {"galerkin": "galerkin", "galerkin-refsol": "refsol", "meshine": "mes
 # the sources; it is a build product, not a source file of the sdist.
 BUILT_IN_PLACE = re.compile(r"_kernel\.(.+\.so|pyd)$")
 ROOT = Path(__file__).resolve().parents[1]
+# The checks after the shared setup (check_commands), in the order the full run takes them.
+CHECKS = ("installed-consumers", "installed-io", "source-target", "steady-boundary-source-target",
+          "studio-workspace-browser", "studio-multiphysics-browser",
+          "studio-multiphysics-session-browser", "studio-project-browser")
+# CI runs each OS in two jobs at the same time (platform-install.yml). Each job repeats the
+# setup (builds, install, audits) and runs its own checks; the workspace browser check alone
+# took 26.0 of Windows' 47.9 minutes in main run 46216361047, the other checks 17.8 together.
+# The shards divide CHECKS exactly (tools/tests/test_check_platform_install.py); "all" runs
+# every check in one process, as before.
+SHARDS = {"workspace": ("studio-workspace-browser",),
+          "consumers": ("installed-consumers", "installed-io", "source-target",
+                        "steady-boundary-source-target", "studio-multiphysics-browser",
+                        "studio-multiphysics-session-browser", "studio-project-browser"),
+          "all": CHECKS}
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".validation-platform")
-    args = parser.parse_args()
+    parser.add_argument("--shard", choices=sorted(SHARDS), default="all",
+                        help="the checks to run after the shared setup (default: all)")
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     (output / "environment.json").write_text(json.dumps({
         "platform": platform.platform(), "python": sys.version,
         "commit": os.environ.get("GITHUB_SHA"),
         "scope": "eight installed packages; external Gmsh not executed",
+        "shard": args.shard, "checks": list(SHARDS[args.shard]),
     }, indent=2)+"\n", encoding="utf-8")
     # CPU model and BLAS kernel of this runner, for last-bit numerical differences.
     subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "report_numeric_runtime.py"),
@@ -80,9 +106,11 @@ def main():
     env = {**os.environ, "MPLBACKEND": "Agg", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
 
-    def run(*argv, cwd):
+    def run(*argv, cwd, check=None):
         index = len(commands)
         record = {"argv": list(map(str, argv)), "cwd": str(cwd), "exit": None}
+        if check:
+            record["check"] = check
         commands.append(record)
         try:
             with (output / f"command-{index:02d}.log").open("w", encoding="utf-8") as log:
@@ -255,7 +283,19 @@ def main():
         env["OPENPHYSICS_INSTALL_MANIFEST"] = str(output / "package-byte-manifest.json")
         env["OPENPHYSICS_INSTALL_REPORT"] = str(output / "installed-origins.json")
         run(python, "-I", "-X", "utf8", tests / "test_platform_install.py", cwd=work)
-        run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra",
+        for name, argv, cwd in check_commands(python, tests, output, work):
+            if name in SHARDS[args.shard]:
+                run(*argv, cwd=cwd, check=name)
+
+def check_commands(python, tests, output, work):
+    """The checks run after the shared setup, in order: (name, argv, cwd) for each command.
+
+    Every shard builds, installs and audits the same wheels first; this list is what the
+    shards divide (SHARDS). The argv are the same whichever shard runs them.
+    """
+    commands = [
+        ("installed-consumers", (
+            python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra",
             "--confcutdir", tests, "--basetemp", output / "consumer-files",
             "--junitxml=" + str(output / "installed-tests.xml"),
             # The cavity consumer's Studio rejection check stays in check_distributions.py
@@ -284,43 +324,45 @@ def main():
             tests / "test_export_regions.py",
             tests / "test_studio_mesh3d_process.py",
             tests / "test_studio_heat3d_process.py",
-            str(tests / "original_scalar.py")+"::test_slab_te_matches_refsol_through_the_whole_chain",
-            cwd=work)
-        # Installed save/I-O robustness: every transient and steady-boundary platform
-        # consumer, plus the save-ownership subset of the shipped thermal tests.
-        io_selection = ("not test_shipped_thermal_io or partial_failure_safe_cleanup or "
-                        "simultaneous_writers_preserve_winner or existing_target_unchanged or "
-                        "fields_disabled_cli_and_expected_errors or cli_nonfinite_summary_exit1")
-        run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", tests,
-            "-k", io_selection, "--junitxml=" + str(output / "installed-io-tests.xml"),
-            tests / "test_shipped_thermal_io.py", tests / "test_transient_headless_windows.py",
-            tests / "test_steady_boundary_platform.py", cwd=work)
-        # Target protection from the same consumer files with the checkout's root
-        # conftest selecting this exact source for API imports; the CLI subprocesses
-        # stay isolated and use the installed wheels built from the same checkout.
-        for name, selection, test_file in (
-                ("source-target", "api_and_cli_preserve_existing_target",
-                 ROOT / "tools" / "wheel_consumers" / "test_thermal_simcase_wheel.py"),
-                ("steady-boundary-source-target", "test_boundary_api_and_cli_preserve_existing_target",
-                 ROOT / "tests" / "simcase" / "test_steady_boundary_platform.py")):
-            run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", ROOT,
-                "-k", selection, "--junitxml=" + str(output / f"{name}-tests.xml"), test_file, cwd=ROOT)
-        # The installed Studio workspace in a real browser on this OS (see the docstring).
-        # It fails rather than skips when no preinstalled Chrome or Edge is found.
-        run("node", ROOT / "tools" / "studio_browser" / "studio_workspace_browser.mjs",
-            "--python", python, "--output", output / "studio-workspace-browser", cwd=work)
-        # The multiphysics model (heat -> optical modes) in the same browser: its coupled n_eff
-        # must equal the installed engine's run of the same document exactly.
-        run("node", ROOT / "tools" / "studio_browser" / "studio_multiphysics_browser.mjs",
-            "--python", python, "--output", output / "studio-multiphysics-browser", cwd=work)
-        # Multiphysics session files (version 8): saved, opened and saved again byte for byte,
-        # every array equal to the server's reply, recovery, the 16 MiB limit and the refusals.
-        run("node", ROOT / "tools" / "studio_browser" / "studio_multiphysics_session_browser.mjs",
-            "--python", python, "--output", output / "studio-multiphysics-session-browser", cwd=work)
-        # Project files (P3): both models of a tab in one file, saved, then opened after a server
-        # restart in a new browser profile with the same values and no run started.
-        run("node", ROOT / "tools" / "studio_browser" / "studio_project_browser.mjs",
-            "--python", python, "--output", output / "studio-project-browser", cwd=work)
+            str(tests / "original_scalar.py")+"::test_slab_te_matches_refsol_through_the_whole_chain"),
+         work)]
+    # Installed save/I-O robustness: every transient and steady-boundary platform
+    # consumer, plus the save-ownership subset of the shipped thermal tests.
+    io_selection = ("not test_shipped_thermal_io or partial_failure_safe_cleanup or "
+                    "simultaneous_writers_preserve_winner or existing_target_unchanged or "
+                    "fields_disabled_cli_and_expected_errors or cli_nonfinite_summary_exit1")
+    commands.append(("installed-io", (
+        python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", tests,
+        "-k", io_selection, "--junitxml=" + str(output / "installed-io-tests.xml"),
+        tests / "test_shipped_thermal_io.py", tests / "test_transient_headless_windows.py",
+        tests / "test_steady_boundary_platform.py"), work))
+    # Target protection from the same consumer files with the checkout's root
+    # conftest selecting this exact source for API imports; the CLI subprocesses
+    # stay isolated and use the installed wheels built from the same checkout.
+    for name, selection, test_file in (
+            ("source-target", "api_and_cli_preserve_existing_target",
+             ROOT / "tools" / "wheel_consumers" / "test_thermal_simcase_wheel.py"),
+            ("steady-boundary-source-target", "test_boundary_api_and_cli_preserve_existing_target",
+             ROOT / "tests" / "simcase" / "test_steady_boundary_platform.py")):
+        commands.append((name, (
+            python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", ROOT,
+            "-k", selection, "--junitxml=" + str(output / f"{name}-tests.xml"), test_file), ROOT))
+    # The installed Studio workspace in a real browser on this OS (see the docstring).
+    # It fails rather than skips when no preinstalled Chrome or Edge is found.
+    # The multiphysics model (heat -> optical modes) in the same browser: its coupled n_eff
+    # must equal the installed engine's run of the same document exactly.
+    # Multiphysics session files (version 8): saved, opened and saved again byte for byte,
+    # every array equal to the server's reply, recovery, the 16 MiB limit and the refusals.
+    # Project files (P3): both models of a tab in one file, saved, then opened after a server
+    # restart in a new browser profile with the same values and no run started.
+    for name, script in (("studio-workspace-browser", "studio_workspace_browser.mjs"),
+                         ("studio-multiphysics-browser", "studio_multiphysics_browser.mjs"),
+                         ("studio-multiphysics-session-browser", "studio_multiphysics_session_browser.mjs"),
+                         ("studio-project-browser", "studio_project_browser.mjs")):
+        commands.append((name, ("node", ROOT / "tools" / "studio_browser" / script,
+                                "--python", python, "--output", output / name), work))
+    assert tuple(name for name, _, _ in commands) == CHECKS
+    return commands
 
 
 if __name__ == "__main__":

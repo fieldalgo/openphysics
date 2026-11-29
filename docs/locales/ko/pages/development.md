@@ -183,7 +183,9 @@ python -m pip install -r tools/requirements-py312-windows-thermal.txt
 python -X utf8 tools/check_platform_install.py
 ```
 
-마지막 단계인 설치된 Studio 작업 공간 브라우저 점검에는 `PATH`에 Node 22 이상과 미리 설치된
+`--shard`는 공통 준비(빌드, 설치, 감사는 늘 실행) 뒤의 검사 일부를 실행합니다. `workspace`는 설치된
+Studio 작업 공간 브라우저 점검을, `consumers`는 나머지 검사 모두를 실행하고, 기본값 `all`은 모두를 한
+프로세스에서 실행합니다. 작업 공간 점검을 포함한 Studio 브라우저 점검에는 `PATH`에 Node 22 이상과 미리 설치된
 Chrome, Chromium 또는 Edge가 필요합니다(흔한 위치에서 찾거나 `CHROME_PATH`로 지정). 없으면
 건너뛰지 않고 실패합니다.
 
@@ -201,12 +203,12 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `linux-py312-tests` | Ubuntu 24.04, job 열여섯 개 | 고정 RII 데이터베이스로 전체 소스 시험을 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `installed-tests` | Ubuntu 24.04, job 열여섯 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·광섬유 기준·길이 단위 독립성 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험 |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 두 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험; OS마다 한 작업은 Studio 작업 공간 브라우저 점검을, 다른 작업은 나머지 검사를 같은 빌드와 설치 뒤에 실행 |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
 | `geometry3d-full` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`를 실행(시드 고정 상자 집합 200개 모두, pull request에서는 소스 부분이 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5도 실행(pull request에서는 건너뜀), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 69초인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
 
-필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩 모두 포함) 모두 성공해야 통과하며, 하나라도
+필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩과 설치 플랫폼 job 여섯 개 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 meshloom V26 job 세 개, `geometry3d-full`, `studio-mesh3d-w8`도 성공해야 합니다. pull request에서는
 이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다.
 
@@ -763,7 +765,7 @@ notices, slow 연구.
 - 설치 시험: 부분마다 `installed-test-results-<k>-of-16`. 빌드한 배포물, `installed-tests.xml`,
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, 라이선스 보고서, 교차 검사
   기록이 든 `.validation/` 디렉터리입니다.
-- 설치 플랫폼: `installed-packages-<os>-<run_id>`. 모든 명령의 종료 코드와 로그,
+- 설치 플랫폼: OS와 shard(`workspace`, `consumers`)마다 `installed-packages-<os>-<shard>-<run_id>`. 모든 명령의 종료 코드와 로그,
   환경 정보, 체크섬, 설치 위치, JUnit XML, `numeric-runtime.json`이 들어 있습니다.
 - 단위 배치 동등성(수동 실행 전용): `units-batch-equivalence-<os>-<run_id>`. 비교
   보고서(문서와 배열마다의 SHA-256 표와 적용한 규칙 항목), 문서 목록, 양쪽 기록의 manifest가
