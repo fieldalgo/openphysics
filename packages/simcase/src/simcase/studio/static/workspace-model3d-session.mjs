@@ -26,6 +26,26 @@ export const TRANSIENT_KIND='thermal.transient3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
 export const JOULE_KIND='joule.steady3d';
 const STEADY_KIND='thermal.steady3d';
+/**
+ * The kinds this Studio runs, one row per row of the server's kind table (studio/run_kinds.py): its run
+ * record, the session version that first holds it, and the surface fields its record keeps beside the
+ * temperature. A session of any version whose document is of another kind is refused before anything
+ * opens. A new kind is one row here.
+ */
+const KIND_TABLE=Object.freeze([
+ {kind:STEADY_KIND,record:RUN_RECORD,version:1,fields:[]},
+ {kind:TRANSIENT_KIND,record:TRANSIENT_RECORD,version:2,fields:[]},
+ {kind:JOULE_KIND,record:JOULE_RECORD,version:2,fields:['electric_potential','current_density_magnitude']}]);
+export const MODEL3D_KINDS=Object.freeze(KIND_TABLE.map(k=>k.kind));
+const rowOfKind=kind=>KIND_TABLE.find(k=>k.kind===kind)||null;
+const rowOfRecord=result=>KIND_TABLE.find(k=>k.record===result)||null;
+const andList=items=>items.length<2?items.join(''):`${items.slice(0,-1).join(', ')} and ${items.at(-1)}`;
+const orList=items=>items.length<2?items.join(''):`${items.slice(0,-1).join(', ')} or ${items.at(-1)}`;
+/** The refusal of a document of a kind this Studio does not run (null when it runs it, or has no physics). */
+function unknownKind(document){
+ const kind=documentKind(document);
+ return kind===null||rowOfKind(kind)?null:`This model3d session holds a ${kind} document, which this Studio does not run; it runs ${andList(MODEL3D_KINDS)} documents.`;
+}
 export const MAX_RUNS=10;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fail=message=>{throw new Error(message);};
@@ -57,8 +77,8 @@ export function documentKind(document){
 /** The version a model is written as: 2 when its document or a run is of a kind after steady heat
  * (thermal.transient3d, and since J1 joule.steady3d), else 1. */
 export const sessionVersion=(document,runs=[])=>
- [TRANSIENT_KIND,JOULE_KIND].includes(documentKind(document))||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
-const recordWords=version=>version===1?RUN_RECORD:`${RUN_RECORD}, ${TRANSIENT_RECORD} or ${JOULE_RECORD}`;
+ (rowOfKind(documentKind(document))?.version??1)>1||runs.some(r=>isObject(r)&&r.result!==RUN_RECORD)?2:1;
+const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k=>k.record));
 
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
  * kept runs when there are any. */
@@ -79,6 +99,7 @@ function checkDocument(document){
  if(!isObject(document))fail('The model3d session holds no document.');
  if(document.openphysics!=='0.3')fail('The model3d session holds a document that is not format 0.3.');
  if(!isObject(document.geometry)||document.geometry.version!==1)fail('The model3d session holds a document without a version 1 geometry block.');
+ const unknown=unknownKind(document);if(unknown)fail(unknown);
 }
 
 const HEX64=/^[0-9a-f]{64}$/;
@@ -90,12 +111,13 @@ const isFrames=f=>Array.isArray(f)&&f.every((v,i)=>Number.isInteger(v)&&v>=0&&(i
  * thermal-transient3d-run-v1 (its kept frames: the surface temperature is frames x nodes) and (J1)
  * joule-steady3d-run-v1 (its map also keeps V per node and |J| per triangle). */
 export function isRecord(r,version=1){
- const transient=version>=2&&isObject(r)&&r.result===TRANSIENT_RECORD,joule=version>=2&&isObject(r)&&r.result===JOULE_RECORD;
- if(!isObject(r)||(r.result!==RUN_RECORD&&!transient&&!joule)||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
+ const row=isObject(r)?rowOfRecord(r.result):null;
+ if(!row||row.version>version||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;
+ const transient=row.record===TRANSIENT_RECORD;
  if(!isObject(r.document)||r.document.openphysics!=='0.3'||!isObject(r.values)||!isObject(r.mesh))return false;
  if(!isCount(r.mesh.nodes)||!isCount(r.mesh.tetrahedra))return false;
  if(transient&&(!isFrames(r.frames)||!isObject(r.values.time)||!Array.isArray(r.values.time.values)))return false;
- if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...(joule?['electric_potential','current_density_magnitude']:[])].every(k=>typeof r.surface[k]==='string')
+ if(r.maps==='kept')return isObject(r.surface)&&['positions','indices','temperature',...row.fields].every(k=>typeof r.surface[k]==='string')
   &&(!transient||(r.frames.length>=1&&isFrames(r.surface.frames)&&r.surface.frames.join()===r.frames.join()));
  return r.maps==='not kept'&&isObject(r.counts)&&(!transient||r.frames.length===0);
 }
