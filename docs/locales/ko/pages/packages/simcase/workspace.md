@@ -378,9 +378,10 @@ yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrud
 same coordinate 9000.000000000002 m*). 이런 거부도 Messages에 같은 방식으로 보이고, 트리는 경로가 가리키는 특징을, 없으면
 **Mesh 1**(*refused*)을 표시합니다. 형상은 만들어졌으므로 보기는 흐려지지 않으며, Mesh는 거부의 말을 이유로 꺼집니다.
 한도를 넘는 추정(`E-MESH-ESTIMATE`)은 Messages에 한 번, 쉬운 말로 보입니다: *Component 1 needs about 19,215,000 tetrahedra;
-the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 6 min). 12.9 µm: under a minute (estimated
-up to about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값이고, 둘째는 추정 시간이 45 s 이하인 가장 작은
-값입니다(엔진의 추정, 사면체당 0.6 ms이므로 약 75,000개; 잰 시간이 아님). 크기마다 버튼(**Use 6.36 µm**, **Use 12.9 µm**)이
+the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest allowed: 6.36 µm, about 597,583
+tetrahedra (estimated up to about 6 min).* 먼저 나오는 크기는 추정 시간이 45 s 이하인 가장 작은 값이고(엔진의 추정, 사면체당 0.6 ms이므로
+약 75,000개; 잰 시간이 아님), *finest allowed*는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값입니다(한 크기가 둘 다이면 한 문장이
+그것을 말함). 크기마다 같은 순서로 버튼(**Use 12.9 µm**, **Use 6.36 µm**)이
 있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며, 추정이 잰 시간보다 3–4배쯤 높으므로 상한으로 읽힙니다. 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
 *too fine*으로 읽힙니다. 엔진의 문장과 그 키는 **Details** 아래에
