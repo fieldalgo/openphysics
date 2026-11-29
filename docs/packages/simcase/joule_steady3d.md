@@ -145,8 +145,22 @@ the run stops at galerkin's heat balance check (`heat solve failed the normalize
 tolerance`): the Joule power is below 2e-5 W against nodes at 300 K, and `thermal.steady3d`
 refuses a small source the same way on this mesh (1 W/m³ with one face at 300 K). At σ = 1e-8
 S/m and below, to a ratio of 1e20, it stops at galerkin's electric power balance check
-(`electric solve failed discrete power balance`). Each is a `ValueError` naming the physics
-entry; no result is written.
+(`electric solve failed discrete power balance`). No result is written. Until 2026-11-29 both
+reached `simcase run` as a bare `ValueError` (`error: physics.joule (joule.steady3d): heat solve
+failed the normalized heat balance tolerance`, exit status 1); the kind now refuses them by name
+(`E-CONTRACT`):
+
+- a conductivity ratio of 1e3 or more between regions, at
+  `materials.<lowest-conductivity material>.electrical_conductivity`: `The electrical conductivity
+  ratio between regions is about 1e5 (lower 1 S/m, core 1e-05 S/m); above about 1e3 the solve does
+  not pass its balance checks. Give the insulator a larger conductivity or treat it as void.`
+- a Joule heat too small for the heat check below that ratio, at
+  `physics.<n>.prescribed_electric_potential`: `The Joule heat (… W) is too small for the heat
+  solve's balance check at temperatures near 300 K; raise the potentials or the conductivity.`
+
+Every other galerkin error passes through unchanged. The checks are in
+`tests/simcase/test_joule_steady3d.py` (one per band: core 1e-5 and 1e-10 S/m, and a uniform
+1e-6 S/m stack; ratios 1e2 and 1e3 still run, the current within 1e-12 of the series formula).
 
 ## Limits
 
@@ -154,8 +168,11 @@ entry; no result is written.
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
-- Very small Joule loads against temperatures near 300 K, and very poor conductors next to good
-  ones, stop at galerkin's balance checks: in the measured stack every conductivity ratio from
-  1e4 up stopped at one of them (see the measurement above).
+- **An insulator next to a conductor**: conductivity ratios up to 1e3 run, with the current
+  equal to the series formula to ≤ 2e-15; from 1e4 to 1e6 the run fails galerkin's heat balance
+  tolerance and from 1e8 to 1e20 its electric power balance, refused by name (`E-CONTRACT`, the
+  words above). Give an insulating region a conductivity within 1e3 of its neighbours, or make
+  it void. A Joule heat too small against temperatures near 300 K (and no heat at all) is refused
+  the same way by the heat check.
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
   open the kind, and `simcase export` refuses the layout.
