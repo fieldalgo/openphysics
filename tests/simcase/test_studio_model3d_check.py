@@ -10,7 +10,7 @@ Pre-registered checks (fixed before measuring; never loosened):
   selection" writes, resolved by ``build_mesh3d``, gives the same mesh faces as the same selector
   typed by hand, and those are exactly the mesh faces of the picked complex face: 10/10.
 - W5 (server part): one document per E-3D-COMBINATION stem the check can raise (footprint layers
-  alone, footprint layers beside other features, a feature type not taken yet: an extruded circle, cylinder,
+  alone, a curved footprint beside other features, a feature type not taken yet: an extruded circle, cylinder,
   sphere): the refusal carries the engine's message as written, its code and features[i]: 100%.
   The stem "... round to the same coordinate" is raised before meshing: the check answers it under
   ``mesh`` (test_studio_model3d_check_mesh.py); circle_segments is not applicable.
@@ -57,10 +57,12 @@ def doc3d(features, *, domain=(0, 10, 0, 10, 0, 5), background="air", footprint=
     keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
     comps = {"c": {"dimension": "3d", "length_unit": "um", "domain": dict(zip(keys, domain)),
                    "background": {"material": background}, "features": features}}
-    if footprint:       # the 2D component a footprint layer names
+    if footprint:       # the 2D component a footprint layer names ("circle": one circle feature instead)
+        feature = ({"name": "via", "type": "circle", "cx": 3, "cy": 3, "r": 1, "material": "m"} if footprint == "circle"
+                   else {"name": "pad", "type": "rect", "x": 2, "y": 2, "w": 2, "h": 2, "material": "m"})
         comps["fp"] = {"dimension": "2d", "length_unit": "um", "depth": None,
                        "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10}, "background": {"material": "air"},
-                       "features": [{"name": "pad", "type": "rect", "x": 2, "y": 2, "w": 2, "h": 2, "material": "m"}]}
+                       "features": [feature]}
     return {"openphysics": "0.3", "geometry": {"version": 1, "components": comps}}
 
 
@@ -208,7 +210,7 @@ def test_new_selection_route(client):
 FOOT = {"name": "f", "type": "layers", "z0": 0, "layers": [{"name": "a", "thickness": 1, "footprint": "fp"}]}
 W5 = {      # (features, the features[i] refused, whether the document needs the footprint component)
     "footprint layers alone (S1)": ([FOOT], 0, True),
-    "footprint layers beside other features (S2)": ([box("b0", (0, 0, 0), (1, 1, 1)), FOOT], 1, True),
+    "curved footprint beside other features (S2)": ([box("b0", (0, 0, 0), (1, 1, 1)), FOOT], 1, "circle"),
     "extruded circle not taken yet (S3)": ([box("b0", (0, 0, 0), (1, 1, 1)),
                                             {"name": "e", "type": "extrude", "zmin": 0, "zmax": 1, "material": "m",
                                              "profile": {"type": "circle", "cx": 0.5, "cy": 0.5, "r": 0.5}}], 1,
