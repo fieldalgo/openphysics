@@ -3,11 +3,8 @@
 """Quadratic (P2) 3D steady heat with prescribed temperatures and sources (slice 2, private entry).
 
 ``galerkin._thermal3d_p2.solve_steady_heat`` solves -div(k grad T) = Q on the 10-node space of a
-straight-sided ``Mesh3D``. Prescribed data is nodal, ``{node: T}`` on exterior nodes as for P1, and
-is taken as linear along an edge: the mid-edge dof of an edge of an exterior triangle whose three
-vertices are all prescribed is fixed at the mean of its endpoints. (The P1 API prescribes exterior
-nodes only, so there is no interface tag to cover.) Two prescribed nodes that span no such triangle
-(a single node, a line of nodes) leave the mid-edge dof between them free.
+straight-sided ``Mesh3D``. A prescribed temperature fixes exactly the dofs its key names: a face tag
+(every vertex and mid-edge node of the tag's faces, one value) or a node of the quadratic space.
 
 Pre-registered (2026-11-29, before the implementation):
 
@@ -26,13 +23,30 @@ Pre-registered (2026-11-29, before the implementation):
 - Q12, tags and rates (prescribed tags): the reactions summed over a tag's vertices AND its faces'
   edge dofs give that boundary's heat rate; the two tags sum to minus the generated heat within
   1e-10. The mutation that drops the edge dofs from the sum is shown to miss by far more.
-- L, a prescribed line: the vertex values hold exactly and the mid-edge dofs between them are
-  solved (free); a prescribed triangle fixes its three mid-edge dofs at the endpoint means.
+
+The prescribed-temperature rule (2026-11-29, after it was shown that the first rule, "the mid-edge dof of an edge of an exterior triangle with three
+prescribed vertices is fixed", fixes dofs on faces nobody prescribed; gates fixed before the code):
+
+- D1, one layer of tetrahedra between two prescribed faces (``box_mesh(1, 0.8, 0.6, n, n, 1)``,
+  n = 3 and 6; z0 300 K, z1 340 K, k 2.5, Q 4e3), in the tag form and in the node form: every dof
+  within 1e-10 of the spread of the exact field; the heat rate through z0, -1093.333... W, within
+  1e-10 relative; the fixed set is the union of the two tags' quadratic nodes (no dof of the four
+  side faces beyond the rims).
+- D2, convection on x0 and the field T = 290 + (12 + 30 y)(1 + 60 x) prescribed node by node on
+  x1, y0 and y1 (linear on each of those faces, so in the space; the flux through x0 is matched by
+  its convection): every dof within 1e-10 of the spread, n = 3 and 6.
+- D3, the P1 form: a vertex-only dict that names both ends of an exterior edge is refused with the
+  remedy; one vertex, and two vertices with no common edge, fix exactly themselves.
+- D4, a dof named twice: different values refused, naming both sources; equal values accepted.
+- D5, keys and values: a node id out of range (which used to alias another edge), an interior
+  mid-edge node, a bool, 0.9, a text value, an unknown tag and a node set without faces are refused.
+- D7, mutation: with the vertex-union rule put back, D1 fails (recorded in the commit).
+- D8: in D1 the tag form and the node form give bit-identical result arrays.
 """
 import numpy as np
 import pytest
 
-from galerkin import Mesh3D, box_mesh
+from galerkin import Mesh3D, QuadraticMesh3D, box_mesh
 from galerkin import _thermal3d_p2 as p2
 from galerkin.kernels import source_load_3d
 from galerkin.thermal3d import solve_steady_heat_3d
@@ -89,7 +103,7 @@ def exact_slab(z):
 def test_q1_a_slab_with_a_uniform_source_is_reproduced_exactly(distort):
     mesh = slab(distort=distort)
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
-                                    prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+                                    prescribed_temperature={"z0": TA, "z1": TB})
     points = solution.space.nodes
     exact = exact_slab(points[:, 2])
     assert solution.full_temperature.shape == (solution.space.num_nodes,)
@@ -113,7 +127,7 @@ def test_q1_a_slab_with_a_uniform_source_is_reproduced_exactly(distort):
 def test_q8_the_lumped_generated_heat_is_the_p1_load():
     mesh = slab(distort="xyz")
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
-                                    prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+                                    prescribed_temperature={"z0": TA, "z1": TB})
     p1_load = source_load_3d(mesh, np.full(mesh.num_tets, Q1_SOURCE))
     assert solution.generated_heat_rate.shape == (mesh.num_nodes,)
     assert np.abs(solution.generated_heat_rate - p1_load).max() <= 1e-12 * np.abs(p1_load).max()
@@ -127,7 +141,7 @@ def test_q8_the_lumped_generated_heat_is_the_p1_load():
 def test_q12_a_tags_rate_takes_its_vertices_and_its_edge_dofs():
     mesh = slab(distort="xyz")
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
-                                    prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+                                    prescribed_temperature={"z0": TA, "z1": TB})
     generated = Q1_SOURCE * np.prod(LENGTHS)
     both = tag_rate(solution, mesh, "z0") + tag_rate(solution, mesh, "z1")
     assert abs(both + generated) <= 1e-10 * generated
@@ -165,7 +179,7 @@ def test_q3_two_materials_with_a_source_in_one():
     zi, exact, into_z1 = two_layer(n, level)
     solution = p2.solve_steady_heat(mesh, thermal_conductivity={"lower": K_LOW, "upper": K_UP},
                                     heat_source_density={"lower": Q_LOW, "upper": 0.0},
-                                    prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+                                    prescribed_temperature={"z0": TA, "z1": TB})
     points = solution.space.nodes
     want = exact(points[:, 2])
     assert np.abs(solution.full_temperature - want).max() <= 1e-10 * want.max()
@@ -177,60 +191,179 @@ def test_q3_two_materials_with_a_source_in_one():
     assert solution.relative_conservation_residual <= 1e-10
 
 
-# ----------------------------------------------------------------------------- L
+# ----------------------------------------------------------------------------- D1-D8
 
 
-def test_a_prescribed_line_leaves_the_mid_edge_dofs_between_its_nodes_free():
+def quadratic_ids(mesh, values):
+    """{node of the quadratic space: K} for {tag: K}: the node form of the same data."""
+    space = QuadraticMesh3D(mesh)
+    return {int(dof): value for tag, value in values.items() for dof in np.unique(space.tagged_faces[tag])}
+
+
+ARRAYS = ("full_temperature", "temperature", "heat_flux", "full_generated_heat_rate", "full_reaction_heat_rate",
+          "full_residual_heat_rate", "reaction_heat_rate", "residual_heat_rate", "prescribed_dofs")
+
+
+@pytest.mark.parametrize("n", [3, 6])
+def test_d1_one_layer_between_two_prescribed_faces(n):
+    mesh = box_mesh(*LENGTHS, n, n, 1)
+    kwargs = dict(thermal_conductivity=K1, heat_source_density=Q1_SOURCE)
+    by_tag = p2.solve_steady_heat(mesh, prescribed_temperature={"z0": TA, "z1": TB}, **kwargs)
+    by_node = p2.solve_steady_heat(mesh, prescribed_temperature=quadratic_ids(mesh, {"z0": TA, "z1": TB}), **kwargs)
+    space = by_tag.space
+    exact = exact_slab(space.nodes[:, 2])
+    into_z0 = -AREA * (K1 * (TB - TA) / L + Q1_SOURCE * L / 2)
+    assert abs(into_z0 + 1093.3333333333333) < 1e-9
+    named = np.union1d(np.unique(space.tagged_faces["z0"]), np.unique(space.tagged_faces["z1"]))
+    for solution in (by_tag, by_node):
+        assert np.abs(solution.full_temperature - exact).max() <= 1e-10 * (exact.max() - exact.min())
+        assert abs(tag_rate(solution, mesh, "z0") - into_z0) <= 1e-10 * abs(into_z0)
+        assert np.array_equal(solution.prescribed_dofs, named)
+    # no dof of the four side faces is fixed beyond the rims of z0 and z1
+    sides = np.unique(np.concatenate([np.unique(space.tagged_faces[tag]) for tag in ("x0", "x1", "y0", "y1")]))
+    z = space.nodes[np.intersect1d(sides, by_tag.prescribed_dofs), 2]
+    assert len(z) and np.all((z == 0.0) | (z == L))
+    for name in ARRAYS:                                              # D8: the two forms cannot drift
+        assert np.array_equal(getattr(by_tag, name), getattr(by_node, name)), name
+    # the P1 solve of the same problem, for the rate
+    linear = solve_steady_heat_3d(mesh, prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}), **kwargs)
+    assert abs(linear.reaction_heat_rate[mesh.boundary["z0"]].sum() - into_z0) <= 1e-10 * abs(into_z0)
+
+
+@pytest.mark.parametrize("n", [3, 6])
+def test_d2_two_adjacent_prescribed_faces_and_convection(n):
+    def field(points):
+        return 290.0 + (12.0 + 30.0 * points[:, 1]) * (1.0 + 60.0 * points[:, 0])
+    mesh = box_mesh(*LENGTHS, n, n, n)
+    space = QuadraticMesh3D(mesh)
+    dofs = np.unique(np.concatenate([np.unique(space.tagged_faces[tag]) for tag in ("x1", "y0", "y1")]))
+    solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, convection={"x0": (150.0, 290.0)},
+                                    prescribed_temperature=dict(zip(dofs.tolist(), field(space.nodes[dofs]).tolist())))
+    # on x0 the field leaves K1 dT/dx = 60 K1 (12 + 30 y) = 150 (T - 290): the convection's own flux
+    assert K1 * 60.0 == 150.0
+    exact = field(space.nodes)
+    assert np.abs(solution.full_temperature - exact).max() <= 1e-10 * (exact.max() - exact.min())
+    assert np.array_equal(solution.prescribed_dofs, dofs)
+
+
+def test_d3_the_p1_form_of_a_face_or_a_line_is_refused_with_the_remedy():
+    mesh = box_mesh(*LENGTHS, 3, 3, 1)
+    words = ("and no mid-edge node; with element_order=2 give the face tag ({'z0': 300.0}) or the mid-edge nodes "
+             "as well, numbered as galerkin.QuadraticMesh3D(mesh).nodes")
+    with pytest.raises(ValueError) as err:
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+    assert str(err.value).startswith("prescribed_temperature names both ends of ") and str(err.value).endswith(words)
+    assert solve_steady_heat_3d(mesh, thermal_conductivity=K1,
+                                prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB})).temperature.shape
     mesh = slab()
     line = [int(i) for i in np.flatnonzero((mesh.nodes[:, 0] == 0) & (mesh.nodes[:, 2] == 0))]
-    values = {node: 300.0 + 10.0 * k for k, node in enumerate(line)}
+    with pytest.raises(ValueError) as err:
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature={i: 300.0 for i in line})
+    assert str(err.value) == (f"prescribed_temperature names both ends of {len(line) - 1} exterior edges "
+                              f"(e.g. ({line[0]}, {line[1]})) " + words)
+    face = [int(i) for i in mesh.tagged_faces["z0"][0]]
+    with pytest.raises(ValueError, match="names both ends of 3 exterior edges"):
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=dict.fromkeys(face, 300.0))
+    # the line and the triangle written for this space: their mid-edge nodes named too
+    space = QuadraticMesh3D(mesh)
+    between = [space.linear_mesh.num_nodes + k for k, (a, b) in enumerate(space.edges.tolist())
+               if a in line and b in line]
+    values = {**{i: 300.0 + 10.0 * k for k, i in enumerate(line)}, **{d: 400.0 + d for d in between}}
     solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
                                     prescribed_temperature=values)
-    for node, value in values.items():
-        assert solution.full_temperature[node] == value
-    assert sorted(solution.prescribed_dofs.tolist()) == sorted(line)        # no edge dof is fixed
-    space = solution.space
-    between = [space.linear_mesh.num_nodes + k for k, (a, b) in enumerate(space.edges.tolist()) if a in values and b in values]
-    assert len(between) == len(line) - 1
-    scale = np.abs(solution.full_generated_heat_rate).max()
-    assert np.abs(solution.full_residual_heat_rate[between]).max() <= 1e-9 * scale      # solved, not prescribed
-    means = [0.5 * (values[a] + values[b]) for a, b in space.edges.tolist() if a in values and b in values]
-    assert np.abs(solution.full_temperature[between] - means).max() > 1e-3            # and not the endpoint mean
+    assert sorted(solution.prescribed_dofs.tolist()) == sorted(values)
+    assert all(solution.full_temperature[dof] == value for dof, value in values.items())
+    lifted = [int(i) for i in space.lift_faces([face])[0]]
+    values = dict(zip(lifted, (300.0, 310.0, 330.0, 307.5, 320.0, 315.0)))
+    solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
+                                    prescribed_temperature=values)
+    assert sorted(solution.prescribed_dofs.tolist()) == sorted(lifted)
+    assert all(solution.full_temperature[dof] == value for dof, value in values.items())
+    # vertices that share no exterior edge are taken as written
+    apart = [int(mesh.boundary["z0"][0]), int(mesh.boundary["z1"][-1])]
+    assert not np.isin(space.edges, apart).all(axis=1).any()
+    for chosen in (apart[:1], apart):
+        solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
+                                        prescribed_temperature=dict.fromkeys(chosen, 300.0))
+        assert solution.prescribed_dofs.tolist() == sorted(chosen)
 
 
-def test_a_prescribed_triangle_fixes_its_mid_edge_dofs_at_the_endpoint_means():
+def test_d4_a_dof_named_twice():
     mesh = slab()
-    face = [int(i) for i in mesh.tagged_faces["z0"][0]]
-    values = dict(zip(face, (300.0, 310.0, 330.0)))
-    solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values)
-    lifted = solution.space.lift_faces([face])[0]
-    assert sorted(solution.prescribed_dofs.tolist()) == sorted(lifted.tolist())
-    for dof, (i, j) in zip(lifted[3:], ((0, 1), (1, 2), (2, 0))):
-        assert solution.full_temperature[dof] == 0.5 * (values[face[i]] + values[face[j]])
+    with pytest.raises(ValueError) as err:
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature={"z0": 300.0, "x0": 310.0})
+    rim = np.intersect1d(*(np.unique(QuadraticMesh3D(mesh).tagged_faces[tag]) for tag in ("z0", "x0")))
+    assert str(err.value) == (f"prescribed_temperature gives node {rim[0]} two temperatures: 300.0 K from tag 'z0' "
+                              "and 310.0 K from tag 'x0'")
+    node = int(mesh.boundary["z0"][0])
+    with pytest.raises(ValueError, match=f"gives node {node} two temperatures: 300.0 K from tag 'z0' and 301.0 K "
+                                         "from its own entry"):
+        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature={"z0": 300.0, node: 301.0})
+    # the same value twice is one entry (with a source: a body at one temperature and no heat
+    # anywhere is refused by the heat-balance backstop of both solvers, a known limit of theirs)
+    space = QuadraticMesh3D(mesh)
+    same = p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
+                                prescribed_temperature={"z0": 300.0, "x0": 300.0, node: 300.0})
+    assert np.array_equal(same.prescribed_dofs, np.union1d(*(np.unique(space.tagged_faces[t]) for t in ("z0", "x0"))))
+
+
+def test_d5_keys_and_values_are_validated():
+    mesh = box_mesh(*LENGTHS, 2, 2, 2)
+    space = QuadraticMesh3D(mesh)
+    assert (mesh.num_nodes, space.num_nodes) == (27, 125)
+
+    def refused(prescribed):
+        with pytest.raises(ValueError) as err:
+            p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=prescribed)
+        return str(err.value)
+    assert refused({"z0": 300.0, 125: 777.0}) == "Dirichlet node 125 must lie on the exterior mesh boundary"
+    assert refused({"z0": 300.0, -1: 777.0}) == "Dirichlet node -1 must lie on the exterior mesh boundary"
+    exterior = np.unique(space.lift_faces(mesh.boundary_faces()))
+    inside = int(np.setdiff1d(np.arange(27, 125), exterior)[0])       # a mid-edge node inside the body
+    assert refused({"z0": 300.0, inside: 777.0}) == f"Dirichlet node {inside} must lie on the exterior mesh boundary"
+    assert refused({"z0": 300.0, True: 777.0}) == "Dirichlet node indices must be integers"
+    assert refused({"z0": 300.0, 0.9: 777.0}) == "Dirichlet node indices must be integers"
+    assert refused({"z0": 300.0, (20, 51): 777.0}) == "Dirichlet node indices must be integers"
+    for text in ({"z0": 300.0, 30: "305"}, {"z0": "300"}):           # a text value: the public refusal for text
+        with pytest.raises(TypeError, match="prescribed_temperature: SI numbers only"):
+            p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=text)
+    assert refused({"z0": float("nan")}) == "Dirichlet temperature must be a finite real scalar"
+    assert refused({"top": 300.0}) == (
+        "prescribed_temperature names 'top', which is not a tag with faces on this mesh (tags with faces: "
+        "['x0', 'x1', 'y0', 'y1', 'z0', 'z1']); name its node ids instead, numbered as "
+        "galerkin.QuadraticMesh3D(mesh).nodes")
+    # a node set without faces is not promoted to the edges between its nodes
+    line = np.flatnonzero((mesh.nodes[:, 0] == 0) & (mesh.nodes[:, 2] == 0))
+    sets = Mesh3D(mesh.nodes, mesh.tets, {"line": line}, regions=mesh.regions, region_names=mesh.region_names)
+    with pytest.raises(ValueError, match="names 'line', which is not a tag with faces on this mesh"):
+        p2.solve_steady_heat(sets, thermal_conductivity=K1, prescribed_temperature={"line": 300.0})
 
 
 # ----------------------------------------------------------------------------- Q7
 
 
 def same_refusal(**kwargs):
+    """The same refusal from both solvers; ``tags`` {tag: K} is given to the linear one as its nodes."""
     mesh = kwargs.pop("mesh")
+    tags = kwargs.pop("tags", None)
     with pytest.raises(ValueError) as linear:
-        solve_steady_heat_3d(mesh, **kwargs)
+        solve_steady_heat_3d(mesh, **kwargs,
+                             **({} if tags is None else {"prescribed_temperature": fixed_on(mesh, tags)}))
     with pytest.raises(ValueError) as quadratic:
-        p2.solve_steady_heat(mesh, **kwargs)
+        p2.solve_steady_heat(mesh, **kwargs, **({} if tags is None else {"prescribed_temperature": tags}))
     assert str(quadratic.value) == str(linear.value)
     return str(linear.value)
 
 
 def test_q7_bad_inputs_are_refused_in_the_p1_words():
     mesh = slab()
-    fixed = fixed_on(mesh, {"z0": TA})
+    fixed = {"z0": TA}
     assert "needs a Dirichlet node or positive convection" in same_refusal(
         mesh=mesh, thermal_conductivity=1.0, prescribed_temperature={})
-    same_refusal(mesh=mesh, thermal_conductivity=float("nan"), prescribed_temperature=fixed)
-    same_refusal(mesh=mesh, thermal_conductivity=-1.0, prescribed_temperature=fixed)
-    same_refusal(mesh=mesh, thermal_conductivity={"nowhere": 1.0}, prescribed_temperature=fixed)
-    same_refusal(mesh=mesh, thermal_conductivity=1.0, prescribed_temperature=fixed,
+    same_refusal(mesh=mesh, thermal_conductivity=float("nan"), tags=fixed)
+    same_refusal(mesh=mesh, thermal_conductivity=-1.0, tags=fixed)
+    same_refusal(mesh=mesh, thermal_conductivity={"nowhere": 1.0}, tags=fixed)
+    same_refusal(mesh=mesh, thermal_conductivity=1.0, tags=fixed,
                  heat_source_density=np.ones(3))
     interior = int(np.flatnonzero(np.all((mesh.nodes > 1e-9) & (mesh.nodes < np.array(LENGTHS) - 1e-9), axis=1))[0])
     assert "must lie on the exterior mesh boundary" in same_refusal(
@@ -253,25 +386,8 @@ def test_q7_a_wrong_solution_fails_the_free_residual_check(monkeypatch):
     monkeypatch.setattr(p2, "_solve_dirichlet", wrong)
     with pytest.raises(ValueError, match="heat solve failed the normalized free residual tolerance"):
         p2.solve_steady_heat(mesh, thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
-                             prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+                             prescribed_temperature={"z0": TA, "z1": TB})
 
-
-
-def test_a_private_edge_value_replaces_the_endpoint_mean():
-    """``prescribed_edge_temperature`` (private; the order test uses it for data that is not linear
-    along an edge): the given edge of a fully prescribed exterior face takes its own value."""
-    mesh = slab()
-    face = [int(i) for i in mesh.tagged_faces["z0"][0]]
-    values = dict(zip(face, (300.0, 310.0, 330.0)))
-    solution = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
-                                    prescribed_edge_temperature={(face[1], face[0]): 307.5})
-    lifted = solution.space.lift_faces([face])[0]
-    assert solution.full_temperature[lifted[3]] == 307.5                         # the edge (v0 v1), either order
-    assert solution.full_temperature[lifted[4]] == 320.0                         # the others keep the mean
-    with pytest.raises(ValueError, match="not an edge of a fully prescribed exterior face"):
-        other = [int(i) for i in mesh.tagged_faces["z1"][0]]
-        p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=values,
-                             prescribed_edge_temperature={(other[0], other[1]): 1.0})
 
 
 # ----------------------------------------------------------------------------- orientation at solve time
@@ -299,12 +415,17 @@ def test_o1_a_mesh_edited_after_construction_is_solved_as_it_stands(edit):
     the dof table must come from one mesh: the P1 solve is exact on these, and so is this one."""
     mesh = box_mesh(*LENGTHS, 3, 3, 3)
     edit(mesh)
-    kwargs = dict(thermal_conductivity=K1, heat_source_density=Q1_SOURCE,
-                  prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}))
+    kwargs = dict(thermal_conductivity=K1, heat_source_density=Q1_SOURCE)
     exact = exact_slab(mesh.nodes[:, 2])
-    linear = solve_steady_heat_3d(mesh, **kwargs)
+    linear = solve_steady_heat_3d(mesh, prescribed_temperature=fixed_on(mesh, {"z0": TA, "z1": TB}), **kwargs)
     assert np.abs(linear.temperature - exact).max() <= 1e-10 * exact.max()
-    solution = p2.solve_steady_heat(mesh, **kwargs)
+    if mesh.tagged_faces:
+        named = {"z0": TA, "z1": TB}
+    else:                                                # node sets only: the nodes of the two planes, by id
+        z = QuadraticMesh3D(mesh).nodes[:, 2]
+        named = {**dict.fromkeys(np.flatnonzero(z == 0.0).tolist(), TA),
+                 **dict.fromkeys(np.flatnonzero(z == L).tolist(), TB)}
+    solution = p2.solve_steady_heat(mesh, prescribed_temperature=named, **kwargs)
     full = exact_slab(solution.space.nodes[:, 2])
     assert np.abs(solution.full_temperature - full).max() <= 1e-10 * full.max()
     assert np.array_equal(solution.space.nodes[:mesh.num_nodes], mesh.nodes)

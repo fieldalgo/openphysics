@@ -3,9 +3,9 @@
 """Quadratic (P2) 3D steady heat: the observed order on a smooth field (slice 4, Q4).
 
 T = sin(pi x) sin(pi y) sinh(sqrt(2) pi z) / sinh(sqrt(2) pi) on the unit cube: harmonic, so there
-is no source, and k = 1. Every face is prescribed. The public input is nodal and linear along an
-edge, which would cap the order at 2 here, so the test gives the mid-edge dofs of the boundary
-their exact values through the private ``prescribed_edge_temperature`` (``analysis``).
+is no source, and k = 1. Every face is prescribed, node by node of the quadratic space: the vertices
+and the mid-edge nodes of the boundary take the exact field there (``analysis``). Mid-edge values
+at the mean of their endpoints would cap the order at 2 here.
 
 Pre-registered (2026-11-29; the numbers were fixed from theory before any
 run). Observed order = log2 of the error ratio of a pair of
@@ -89,15 +89,9 @@ def analysis(n):
     quadratic solve on the n x n x n Kuhn mesh."""
     mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
     space = QuadraticMesh3D(mesh)
-    exterior = mesh.boundary_faces()
-    nodes = np.unique(exterior)
-    prescribed = {int(i): float(v) for i, v in zip(nodes, exact(mesh.nodes[nodes]))}
-    lifted = space.lift_faces(exterior)
-    points = space.nodes
-    edge_values = {tuple(int(i) for i in space.edges[d - space.linear_mesh.num_nodes]): float(exact(points[d]))
-                   for d in np.unique(lifted[:, 3:])}
-    solution = p2.solve_steady_heat(mesh, thermal_conductivity=1.0, prescribed_temperature=prescribed,
-                                    prescribed_edge_temperature=edge_values)
+    dofs = np.unique(space.lift_faces(mesh.boundary_faces()))
+    prescribed = {int(d): float(v) for d, v in zip(dofs, exact(space.nodes[dofs]))}
+    solution = p2.solve_steady_heat(mesh, thermal_conductivity=1.0, prescribed_temperature=prescribed)
     bary, weights = tet_rule()
     grad, volume = tet_gradients(mesh)
     corners = mesh.nodes[mesh.tets]                                          # (T, 4, 3)
