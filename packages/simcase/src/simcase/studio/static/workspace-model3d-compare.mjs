@@ -56,6 +56,22 @@ export function compareRows(a,b,unit){
 }
 
 /**
+ * review F6: a heat-rate row is matched and named by its key in both runs. When that key is a named selection
+ * whose entry differs between A's and B's documents, the row keeps A, B and B − A and gets a note: the page
+ * cannot tell a reused name from a deliberate edit, so it says what is true. A tag key (z1) gets none; a
+ * geometry change is in the inputs list already. {label: note}.
+ */
+export function keyNotes(a,b){
+ const entry=(d,k)=>{for(const c of Object.values(d?.geometry?.components||{}))if(c.selections?.[k]!==undefined)return c.selections[k];return undefined;};
+ const qa=a.values?.heat_rate_by_selection||{},qb=b.values?.heat_rate_by_selection||{},out={};
+ for(const k of Object.keys(qa))if(k in qb){
+  const ea=entry(a.document,k),eb=entry(b.document,k);
+  if((ea!==undefined||eb!==undefined)&&JSON.stringify(ea)!==JSON.stringify(eb))out[`Heat rate through ${k}`]=`${k} is defined differently in run B (see Inputs that differ)`;
+ }
+ return out;
+}
+
+/**
  * V6: the line under the table about heat rates' sign: B − A is run B minus run A, in the run table's
  * convention (positive into the model). An example uses the first selection both runs have, when both
  * rates have the same sign and differ; null without heat rates.
