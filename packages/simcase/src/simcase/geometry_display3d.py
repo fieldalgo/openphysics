@@ -512,16 +512,37 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
 # face is its exact polygon (straight edges exact, circles as n-gons) triangulated by meshloom's
 # constrained Delaunay triangulation of a facet.
 
-def _polygon_face(axis, coord, loops, length):
+def nested_segments(cyls, length) -> dict:
+    """The display n of every cylinder circle (cx, cy, r) of the general route: the rule's, raised for the
+    outer circle of a nested pair so that its inscribed n-gon clears the inner circle. With d the distance of
+    the centres, an inner circle strictly inside (d + r_i < r_o) lies strictly inside the outer n-gon's incircle
+    r_o cos(pi / n) when n > pi / acos((d + r_i) / r_o); n_min = ceil(pi / acos(q)) + 1. Only pairs whose z
+    ranges share a plane count. build_mesh3d refuses gaps g = r_o - d - r_i below 3e-8 of the diagonal, and
+    n_min ~ pi sqrt(r_o / 2g), so for any document it accepts n_min stays below about 9,100."""
+    out = {(c.cx, c.cy, c.r): ring_segments(c.r, length) for c in cyls}
+    for o in cyls:
+        for i in cyls:
+            if i is o or i.r >= o.r or max(o.z0, i.z0) > min(o.z1, i.z1):
+                continue
+            d = math.hypot(i.cx - o.cx, i.cy - o.cy)
+            q = (d + i.r) / o.r
+            if q < 1:
+                key = (o.cx, o.cy, o.r)
+                out[key] = max(out[key], math.ceil(math.pi / math.acos(q)) + 1)
+    return out
+
+
+def _polygon_face(axis, coord, loops, length, segments=None):
     """(vertices pm, triangles, edges) of a planar face whose loops are pm point lists and circles
-    ("circle", cu, cv, r): the outer loop first, then holes."""
+    ("circle", cu, cv, r): the outer loop first, then holes. ``segments`` gives a circle's n by (cu, cv, r)
+    (``nested_segments``); else the rule's."""
     from meshloom._core import triangulate_facet
     ua, va = (i for i in range(3) if i != axis)
     rings, n_used = [], 0
     for j, lp in enumerate(loops):
         if lp[0] == "circle":
             _, cu, cv, r = lp
-            n = ring_segments(r, length)
+            n = (segments or {}).get((cu, cv, r)) or ring_segments(r, length)
             n_used = max(n_used, n)
             ring = _ring(cu, cv, r, n)
         else:
@@ -590,6 +611,11 @@ def _general_shapes(comp) -> Display3D:
     """The display shape of a general curved component (``geometry_curved3d``): its exact complex, drawn."""
     from . import geometry_curved3d as curved
     cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+    import meshloom
+    if not meshloom.kernel_available():                # planar faces need meshloom's facet triangulation
+        raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom's compiled kernel, "
+                            "which is not available here (meshloom.kernel_available() is False)",
+                            path=f"geometry.components.{comp.name}", code="E-CONTRACT")
     A = cx.analysis
     dom = comp.domain
     diag = math.sqrt(sum((dom[k + "max"] - dom[k + "min"]) ** 2 for k in AXES))
@@ -598,13 +624,14 @@ def _general_shapes(comp) -> Display3D:
     out.voids = {c.region for c in cx.cells if c.void}
     cyl = {c.i: c for c in A.cyls}
     sph = {s.i: s for s in A.sphs}
+    nseg = nested_segments(A.cyls, length)
     for f in cx.faces:
         minus = () if f.minus is None else (f.minus.region,)
         plus = () if f.plus is None else (f.plus.region,)
         area = (float(f.area[0]) + float(f.area[1]) * math.pi) / PM ** 2
         if f.kind == "cylinder":
             c = cyl[f.feature]
-            n = ring_segments(c.r, length)
+            n = nseg[(c.cx, c.cy, c.r)]
             za, zb = f.z
             out.add("cylinder", f.provenance, minus, plus, area, n, _cylinder_side(c.cx, c.cy, c.r, za, zb, n),
                     ("cylinder", c.cx, c.cy, c.r, za, zb, n),
@@ -625,7 +652,7 @@ def _general_shapes(comp) -> Display3D:
             for k, _z in f.holes:
                 d0 = A.columns[k][0]
                 loops.append(("circle", d0.cx, d0.cy, d0.r))
-            v, t, e, n = _polygon_face(f.axis, f.coord, loops, length)
+            v, t, e, n = _polygon_face(f.axis, f.coord, loops, length, nseg)
             ext = [(float(v[:, i].min()), float(v[:, i].max())) for i in range(3)]
             ext[f.axis] = (f.coord, f.coord)
             out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops),
