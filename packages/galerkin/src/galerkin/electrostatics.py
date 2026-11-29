@@ -276,7 +276,7 @@ def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None, space=None):
     coefficient = lift(xp, eps_r) * epsilon_0
     if space is not None:                   # P2: the measure is inside the exact element integrals
         axisymmetric = measure is not None and measure.axisymmetric
-        element = xp.reshape(coefficient, (-1, 1, 1))*xp.asarray(p2.unit_stiffness(mesh, axisymmetric))
+        element = xp.reshape(coefficient, (-1, 1, 1))*xp.asarray(p2.stiffness_of(mesh, space, axisymmetric))
         stiffness = forms.matrix(space.cells, space.cells, element, (space.size, space.size))
     else:
         if measure is not None and measure.axisymmetric:
@@ -380,7 +380,7 @@ def _charge_load(mesh, charge_density, measure=None, space=None):
     if space is not None:                   # P2: rho per triangle times the exact int phi_i (2 pi r)
         xp = live_namespace(rho)
         axisymmetric = measure is not None and measure.axisymmetric
-        local = lift(xp, rho)[:, None]*xp.asarray(p2.unit_load(mesh, axisymmetric))
+        local = lift(xp, rho)[:, None]*xp.asarray(p2.load_of(mesh, space, axisymmetric))
         return forms.vector(space.cells, local, space.size)
     if measure is not None and measure.axisymmetric:
         radius = mesh.nodes[cells, 0]
@@ -500,8 +500,16 @@ def _open_boundary(mesh, tag, prescribed, triangles, space=None):
     s = (x + 1)/2
     a, b = mesh.nodes[edges[:, 0]], mesh.nodes[edges[:, 1]]
     points = a[:, None, :] + s[None, :, None]*(b - a)[:, None, :]
-    length = np.linalg.norm(b - a, axis=1)
-    weight = (w/2)[None, :]*length[:, None]*2*np.pi*points[..., 0]                 # dS = 2 pi r ds
+    length = np.linalg.norm(b - a, axis=1)[:, None]*np.ones_like(s)[None, :]
+    if space is not None and space.moved:
+        # A curved arc: the quadratic edge x(s) = sum N_k(s) x_k through its moved midpoint.
+        middle = np.array([space.moved.get(space.edge_dof[(int(min(i, j)), int(max(i, j)))],
+                                           (mesh.nodes[i] + mesh.nodes[j])/2) for i, j in edges])
+        shape, slope = p2.edge_shape(s), np.stack([4*s - 3, 4*s - 1, 4 - 8*s])
+        corners = np.stack([a, b, middle], axis=1)                                   # (E, 3, 2)
+        points = np.einsum("kq,eka->eqa", shape, corners)
+        length = np.linalg.norm(np.einsum("kq,eka->eqa", slope, corners), axis=2)
+    weight = (w/2)[None, :]*length*2*np.pi*points[..., 0]                            # dS = 2 pi r ds
     cos_theta = (points[..., 1] - center)/np.hypot(points[..., 0], points[..., 1] - center)
     legendre = _legendre(int(modes.max()), cos_theta)[modes]                          # (K, E, Q)
     if space is None:
@@ -570,7 +578,7 @@ def _refuse_text(relative_permittivity, conductors, free_charge_density=None, re
 
 def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None,
                          reference_electric_potential=None, coordinate_system="cartesian", open_boundary=None,
-                         element_order=1):
+                         element_order=1, curved_edges=None):
     """Solve ``-div(eps0 eps_r grad V) = rho`` on a conforming 2D P1 mesh in metres, in SI.
 
     relative_permittivity: eps_r: a scalar, an exact region-name table or a
@@ -607,6 +615,10 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     potentials at the nodes, element fields at the triangle centroids, and the nodal
     charges with each edge's charge split between its endpoints, so conductor and
     free charge sums are exact. See docs/packages/galerkin/electrostatics_p2.md.
+    curved_edges (element_order=2 only): {tag of mesh.boundary_edges: (center, radius)}
+    in metres, the circle on which those edges lie; their midpoint nodes move onto it
+    and the triangles along them become isoparametric (curved). None (the default)
+    keeps every triangle straight-sided.
 
     Returns an ElectrostaticsResult (planar: charges and energy per metre of
     depth) or, axisymmetric, an AxisymmetricElectrostaticsResult (charges in C,
@@ -619,7 +631,7 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
     raw = _solve(mesh, permittivity=_kernel_permittivity(relative_permittivity), conductors=conductors,
                  ground=ground, charge_density=0.0 if free_charge_density is None else free_charge_density,
                  reference_potential=reference_electric_potential, coordinate_system=coordinate_system,
-                 open_boundary=open_boundary, element_order=element_order)
+                 open_boundary=open_boundary, element_order=element_order, curved_edges=curved_edges)
     return _result_class(coordinate_system)(
         raw.mesh, *(_frozen(to_public(v)) for v in (raw.potential, raw.electric_field, raw.flux_density,
                                                     raw.permittivity)),
@@ -628,7 +640,7 @@ def solve_electrostatics(mesh, *, relative_permittivity, conductors, ground=None
 
 
 def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_potential, shared=None,
-           coordinate_system="cartesian", open_boundary=None, element_order=1):
+           coordinate_system="cartesian", open_boundary=None, element_order=1, curved_edges=None):
     """The electrostatic solve in the kernel convention, exp(+i omega t): the body of
     solve_electrostatics before the galerkin step.
 
@@ -652,10 +664,12 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
         _check_axis_conductors(p, sets)
     gauges = _gauges(reference_potential, n)
     space = None
+    if curved_edges is not None and _element_order(element_order) != 2:
+        raise ValueError("curved_edges needs element_order=2")
     if _element_order(element_order) == 2:
         # P2: the unknowns are the nodes and the edge midpoints; a conductor holds the edges
         # between its own nodes, and an edge belongs to its endpoints' component.
-        space = p2.space(mesh)
+        space = p2.curve(p2.space(mesh), mesh, curved_edges)
         nodes_of = {name: nodes for name, (nodes, _) in sets.items()}
         sets = {name: (p2.extend(space, nodes), volts) for name, (nodes, volts) in sets.items()}
         labels = p2.labels(space, labels)
@@ -759,7 +773,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     if is_live(residual):
         reaction = scatter_add(xp, n, fixed, residual[fixed])
     electric = -(element_gradient(mesh, increment) if space is None else
-                 p2.centroid_gradient(mesh, space, increment))
+                 p2.gradient_of(mesh, space, increment))
     eps_abs = lift(xp, eps_r)*epsilon_0
     displacement = eps_abs[:, None]*electric
     energy = 0.5*(increment@(residual+lift(xp, load)))
@@ -790,7 +804,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
 # -- capacitance ----------------------------------------------------------------
 
 def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, coordinate_system="cartesian",
-                       open_boundary=None, element_order=1):
+                       open_boundary=None, element_order=1, curved_edges=None):
     """Maxwell capacitance matrix per metre of depth (F/m, capacitance_per_depth) of the
     named conductors against ``ground``; with coordinate_system="axisymmetric" the
     capacitance (F) over the full revolution of an (r, z) mesh, as solve_electrostatics.
@@ -810,7 +824,8 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, 
     open_boundary (axisymmetric only, as for solve_electrostatics) puts the reference
     at infinity: ``ground`` may then be None, and the energy route includes the
     exterior energy of the boundary term. element_order=2 solves with P2 elements, as
-    solve_electrostatics; the energy route then uses every P2 dof.
+    solve_electrostatics; the energy route then uses every P2 dof. curved_edges as for
+    solve_electrostatics.
     """
     _refuse_text(relative_permittivity, conductors)
     permittivity = _kernel_permittivity(relative_permittivity)
@@ -829,11 +844,14 @@ def capacitance_matrix(mesh, *, relative_permittivity, conductors, ground=None, 
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, permittivity=permittivity, conductors=spec, ground=ground, charge_density=0.0,
                               reference_potential=None, shared=shared, coordinate_system=coordinate_system,
-                              open_boundary=open_boundary, element_order=element_order))
+                              open_boundary=open_boundary, element_order=element_order,
+                              curved_edges=curved_edges))
     eps_r = _relative_permittivity(mesh, permittivity)
     xp = live_namespace(eps_r)
     # The energy route's own assembly.
-    space = p2.space(mesh) if _element_order(element_order) == 2 else None
+    if curved_edges is not None and _element_order(element_order) != 2:
+        raise ValueError("curved_edges needs element_order=2")
+    space = p2.curve(p2.space(mesh), mesh, curved_edges) if _element_order(element_order) == 2 else None
     exterior = None
     if open_boundary is not None:
         held = {int(i): 0.0 for nodes in [*conductors.values(), *([] if ground is None else [ground])]
