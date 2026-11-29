@@ -237,3 +237,31 @@ def test_convection_on_a_corner_triangle_takes_its_consistent_share():
     for moved in (full.reaction_heat_rate - reduced.reaction_heat_rate,
                   full.outward_convective_heat_rate - reduced.outward_convective_heat_rate):
         np.testing.assert_allclose(moved, expected, rtol=0, atol=1e-12 * scale)
+
+
+@pytest.mark.parametrize("solver", ["steady", "transient"])
+def test_a_face_with_one_free_node_per_triangle_is_accepted(solver):
+    """The accepting side of the rule: a tag is accepted as soon as one of its triangles has a node that
+    is not fixed. On the one-element box with only z0 fixed, every triangle of x0 touches z0 (1 or 2
+    prescribed nodes each, none with 0 or 3), so a flux there is accepted and heats the free nodes."""
+    mesh = box_mesh(1.0, 1.0, 0.1, 3, 3, 1)
+    prescribed = dirichlet_from_faces(mesh, {"z0": T_FIXED})
+    counts = sorted(sum(int(n) in prescribed for n in face) for face in mesh.tagged_faces["x0"])
+    assert counts == [1, 1, 1, 2, 2, 2], counts
+    result = (steady if solver == "steady" else transient)(mesh, prescribed, "x0", "flux")
+    hottest = result.temperature.max() if solver == "steady" else result.temperature[-1].max()
+    assert hottest > T_FIXED + 1.0
+
+
+@pytest.mark.parametrize("where", ["first", "last"])
+def test_a_tag_is_accepted_wherever_its_fully_prescribed_triangle_sits(where):
+    """The corner triangle (all three nodes fixed) first or last in the tag's face list: the tag is
+    accepted, and the solve is the same as in box_mesh's own order."""
+    mesh, _, prescribed, corners = setup("corner")
+    faces = mesh.tagged_faces["z1"]
+    dead = np.array([all(int(n) in prescribed for n in f) for f in faces])
+    reordered = np.concatenate([faces[dead], faces[~dead]] if where == "first" else [faces[~dead], faces[dead]])
+    reference = steady(mesh, prescribed, "z1", "flux")
+    mesh.tagged_faces["z1"] = reordered
+    moved = steady(mesh, prescribed, "z1", "flux")
+    np.testing.assert_allclose(moved.temperature, reference.temperature, rtol=0, atol=1e-12)

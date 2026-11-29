@@ -36,7 +36,10 @@ the steady 3D solve's has, so a long relaxation whose flows decay toward zero
 rounding: the threshold never falls below about 2.2e-318 W. The floor is an absolute
 power, so it covers models whose stiffness entries stay below roughly 1e5 W/K; a much
 stiffer or larger model (a 10 km block of k = 400 W/(m K) on a coarse mesh) can still stop
-the same way late in a relaxation. A residual below the floor passes whatever the scale.
+the same way late in a relaxation. A residual below that threshold (about 2.2e-318 W)
+passes whatever the scale. This behaviour assumes gradual underflow, the default on Linux,
+macOS and Windows: with flush-to-zero or denormals-are-zero set in the process, subnormal
+flows become zero and the solve can stop earlier.
 
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with

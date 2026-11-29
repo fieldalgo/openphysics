@@ -16,9 +16,6 @@ from galerkin import box_mesh
 from galerkin._thermal3d import free_residual_failed
 from galerkin.transient_heat3d import solve_transient_heat_3d
 
-TINY = np.finfo(float).tiny
-
-
 def test_relaxation_into_subnormal_flows_runs_to_the_end():
     side = 1e-4
     mesh = box_mesh(side, side, side, 3, 3, 3)
@@ -50,7 +47,12 @@ def test_the_reported_storage_follows_the_temperatures_into_the_subnormal_range(
     (about 300 K they round away). On every interval the reported storage rate equals M (T1 - T0) / dt
     with M assembled here, within 1e-9 of the interval's largest storage and 8 subnormal ulps: a wrong
     time step or a wrong reported storage in the subnormal tail (interval 92 still stores 8e-321 W)
-    shows up."""
+    shows up.
+
+    Its limits: the check has teeth through interval 92 only, since from interval 93 on the storage is
+    exactly 0 and a wrong factor on it changes nothing; and it holds the storage, not the temperatures,
+    so a solve with a wrong step from interval 92 on that keeps its own storage consistent is held by
+    the heater tests elsewhere, not here."""
     side, rho_c = 1e-4, 1.63e6
     mesh = box_mesh(side, side, side, 3, 3, 3)
     times = np.concatenate([[0.0, 1e-3], np.geomspace(1e-2, 1e5, 150)])
@@ -80,6 +82,11 @@ def test_the_reported_storage_follows_the_temperatures_into_the_subnormal_range(
 ])
 def test_free_residual_floor_is_not_a_blanket_pass(residual, scale, failed):
     assert free_residual_failed(np.array([residual, -residual / 2]), scale) is failed
+
+
+def test_one_nonfinite_residual_entry_fails():
+    assert free_residual_failed(np.array([np.nan, 1e-30]), 1.0) is True
+    assert free_residual_failed(np.array([1e-30, np.inf]), 1.0) is True
 
 
 def test_the_largest_residual_counts_whatever_its_sign():
