@@ -354,7 +354,10 @@ def _evaluate(comp: Component, *, through_meshloom: bool) -> Complex3D:
                             "ones go through simcase.geometry_engine")
     from . import geometry_builders3d as builders
     if builders.has_curved(comp):
-        shape, _ = builders.recognise(comp)        # refuses by name what no builder takes
+        if builders.builder_shape(comp) is None:   # general cylinders and spheres: their exact complex
+            from . import geometry_curved3d as curved
+            return curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+        shape, _ = builders.recognise(comp)
         _refuse(f"component {comp.name!r} holds sampled surfaces (meshloom builder.{shape}): the exact 3D complex "
                 "of a sampled surface is not built yet; simcase.build_mesh3d meshes the component",
                 f"geometry.components.{comp.name}")

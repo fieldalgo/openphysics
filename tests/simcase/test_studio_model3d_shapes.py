@@ -115,7 +115,9 @@ def test_a_section_of_card_2_is_exact(client):
     assert reply["ok"] is False and "z = 2 m" in reply["refused"] and "domain" in reply["refused"]
 
 
-def test_a_cylinder_no_builder_takes_keeps_the_builders_words(client):
+def test_a_cylinder_no_builder_takes_is_drawn(client):
+    # refused with the staging words until slice 5-display, which draws general cylinders and spheres
     feats = [{"name": "via", "type": "cylinder", "cx": 0, "cy": 0, "r": 0.3, "zmin": 0, "zmax": 0.5, "material": "Cu"}]
     view = client.post("/api/model3d/display", json={"doc": G.doc(feats, (-1, 1, -1, 1, 0, 1), "FR4")}).json()
-    assert view == {"ok": False, "refused": f"cylinder 'via' {G.STAGED}"}
+    assert view["ok"] is True and view["faces"]
+    assert any("via.side" in f["names"] for f in view["faces"])
