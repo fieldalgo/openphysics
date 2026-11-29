@@ -209,13 +209,20 @@ def validate_mechanics3d(doc) -> None:
             if region not in plan.regions:
                 _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
                         f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
-    thermal_named = set(p.get("prescribed_temperature") or {}) | set(p.get("inward_heat_flux") or {}) \
-        | set(p.get("convection") or {})
-    for tag in sorted(plan.tags - thermal_named):
-        _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} has no thermal condition: "
-                 "it is insulated")
-    for tag in sorted(plan.tags - set(p.get("supports") or {})):
-        _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} has no support: it is traction free")
+    thermal = [k for key in ("prescribed_temperature", "inward_heat_flux", "convection") for k in p.get(key) or {}]
+    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, thermal, path).items()):
+        if free == total:
+            _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} has no thermal condition: "
+                     "it is insulated")
+        elif free:
+            _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} is partly insulated: "
+                     f"{free} of {total} faces have no thermal condition")
+    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, list(p.get("supports") or {}), path).items()):
+        if free == total:
+            _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} has no support: it is traction free")
+        elif free:
+            _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} is partly supported: {free} of "
+                     f"{total} faces have no support; they are traction free")
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
