@@ -1,9 +1,0 @@
-# Fixed
-
-## English
-
-- `galerkin`: **`solve_material_cavity` on unstructured meshes is about 20 times faster.** Every sparse LU of the material cavity solver (the gradient Gram matrix, the shifted operator and the impedance iteration's operator) used SuperLU's `MMD_AT_PLUS_A` ordering with the default partial pivoting. That ordering is symmetric, so partial pivoting chose off-diagonal pivots and broke the supernodes. On the meshloom E5 slab cavity at h = 0.06 m (6189 nodes, 28313 free edges, Linux, one BLAS thread), the shifted LU took 187 s and the solve 219.6 s, against 13.05 s for the empty E4 cavity through `solve_cavity`. The factorizations now run in SuperLU's symmetric mode (`SymmetricMode=True`, `diag_pivot_thresh=0.1`): the same fill, a shifted LU of 3.9 s with a backward error of 1.7e-16, and an E5 solve of 10.8 s. Pre-registered checks: k² within 1e-12 relative of the previous code in every galerkin and simcase cavity test (largest difference 3.1e-14 on E5), `solve_cavity` bit-identical, mode and spurious-mode counts and P4/P5 unchanged, box-mesh tests no more than 10 % slower. [Material cavity](docs/packages/galerkin/material_cavity.md#numerical-method-and-failure-policy).
-
-## 한국어
-
-- `galerkin`: **비정형 메시에서 `solve_material_cavity`가 약 20배 빨라졌습니다.** 재료 공진기 솔버의 모든 희소 LU(기울기 Gram 행렬, 이동 연산자, 임피던스 반복의 연산자)가 SuperLU의 `MMD_AT_PLUS_A` 순서를 기본 부분 피벗팅과 함께 썼습니다. 이 순서는 대칭이므로 부분 피벗팅이 대각이 아닌 피벗을 골라 슈퍼노드를 깨뜨렸습니다. h = 0.06 m의 meshloom E5 슬래브 공진기(노드 6189개, 자유 에지 28313개, Linux, BLAS 스레드 1개)에서 이동 LU는 187초, 풀이는 219.6초 걸렸고, `solve_cavity`로 푼 빈 E4 공진기는 13.05초였습니다. 이제 인수분해는 SuperLU 대칭 모드(`SymmetricMode=True`, `diag_pivot_thresh=0.1`)로 돌아갑니다. 채움은 같고, 이동 LU는 3.9초에 후방 오차 1.7e-16이며, E5 풀이는 10.8초입니다. 사전 등록한 검사: 모든 galerkin·simcase 공진기 테스트에서 k²가 이전 코드와 상대 1e-12 이내(E5에서 최대 3.1e-14), `solve_cavity`는 비트까지 같음, 모드 수·가짜 모드 수와 P4/P5는 그대로, 상자 메시 테스트는 10 % 넘게 느려지지 않음. [재료 공진기](packages/galerkin/material_cavity.md#수치-방법과-실패-정책).

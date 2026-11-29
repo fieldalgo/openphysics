@@ -131,16 +131,8 @@ to free-edge circulations and `P = I - C (C^T M C)^-1 C^T M`, with plain transpo
   mode is not used, because it requires a Hermitian positive M. T annihilates gradients
   (`nu = 0`, dropped) and keeps physical values. The candidate count, `ncv`, tolerance
   `1e-10`, iteration limit and seed follow the vacuum solver.
-  Every sparse LU (the gradient Gram matrix, the shifted operator and the impedance
-  iteration's operator) uses SuperLU's `MMD_AT_PLUS_A` ordering in symmetric mode
-  (`SymmetricMode=True`, `diag_pivot_thresh=0.1`): it pivots on the diagonal while the
-  diagonal entry is at least 0.1 of its column's largest. The ordering permutes rows and
-  columns symmetrically, so with the default partial pivoting it loses the diagonal pivots and
-  the supernodes. On the meshloom E5 cavity at h = 0.06 m (28313 free edges, Linux, one BLAS
-  thread), the shifted LU took 187 s that way and 3.9 s in symmetric mode, with the same fill
-  (16.5 million entries) and a backward error of 1.7e-16. The whole solve took 219.6 s
-  and now takes 10.8 s. On Kuhn box meshes the numbering already kept the diagonal pivots,
-  and their solve time changed by a few per cent.
+  Sparse LU factorizations use the `MMD_AT_PLUS_A` ordering, which suits the symmetric
+  sparsity pattern.
 
 Physical candidates are those with `|k0^2|` above `1e-8` times the analytic vacuum
 fundamental divided by `max|eps_r mu_r|`. The requested number nearest the target in
@@ -442,7 +434,3 @@ other two rows are in `tests/galerkin/test_cavity_mesh.py`.
 - Regions of the box solver are boxes aligned with grid planes, with no staircase or
   curved interfaces; `solve_material_cavity` takes the regions its mesh carries.
 - Search, cluster and count policies are those of the vacuum solver.
-- A lossless problem (real `eps_r`, `mu_r` and PEC walls) is still solved in complex
-  arithmetic with `eigs`, about twice the cost of `solve_cavity`'s real `eigsh` path per
-  factorization and solve. A real symmetric path for that case would change the algorithm
-  and is left as a later decision.
