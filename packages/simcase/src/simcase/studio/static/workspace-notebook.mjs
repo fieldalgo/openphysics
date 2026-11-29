@@ -8,7 +8,7 @@ import {readOpticalField,fieldScalars,FIELD_METADATA,PML_FIELD_METADATA,physical
 import {isCompactRecord,decodeField,encodeField,compactRecord,isCompactField,markCompact,singlePrecision,compactFieldBytes,COMPACT_FIELD_KEYS} from './workspace-field-encoding.mjs';
 import {shapesBlock,shapeText} from './workspace-shapes.mjs';
 import {opticalModes} from './workspace-modes.mjs';
-import {MULTIPHYSICS_VERSION,MULTIPHYSICS_VERSIONS,readMultiphysicsSession,sessionJson,recordDigest,sizeText} from './workspace-multiphysics-session.mjs';
+import {MULTIPHYSICS_VERSION,MULTIPHYSICS_VERSIONS,readMultiphysicsSession,sessionJson,recordDigest,sizeText,protoKeyPath,protoKeyText} from './workspace-multiphysics-session.mjs';
 import {MAX_SESSION_BYTES,FIELD_HEADROOM_BYTES,FIELD_BUDGET_BYTES,mbText} from './workspace-budget.mjs';
 import {isModel3dSession,readModel3dSession} from './workspace-model3d-session.mjs';
 export {MAX_SESSION_BYTES};
@@ -614,6 +614,7 @@ export function parseSession(text,{recovered=false}={}){
   // a leading byte order mark is removed for version 8 files only: optical files read as before
   try{doc=text.startsWith('\uFEFF')?JSON.parse(text.slice(1)):undefined;}catch{}
   if(doc?.format!=='openphysics-studio-session'||!MULTIPHYSICS_VERSIONS.includes(doc.version))throw new Error('Session is not valid JSON.');}
+ const proto=protoKeyPath(doc);if(proto!==null)throw new Error(protoKeyText(proto,'session'));
  // a 3D model's session (application "model3d", its own versions from 1) is read before the
  // version rules of the optical and multiphysics sessions below, which stay as they were
  if(isModel3dSession(doc))return readModel3dSession(doc);

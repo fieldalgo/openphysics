@@ -67,6 +67,23 @@ function write(value,sorted){
   return '{'+keys.map(k=>JSON.stringify(k)+':'+write(value[k],sorted)).join(',')+'}';}
  throw new Error('A session holds only JSON values.');
 }
+/** The path of the first key named "__proto__" in a parsed file, or null. JSON.parse keeps such a key as
+ * an own property, but copying it with out[key]=value sets out's prototype, so the readers refuse it
+ * before reading. "" is the top level; paths read like runs[0].result.physics. */
+export function protoKeyPath(value){
+ const todo=[[value,'']];
+ while(todo.length){
+  const [v,at]=todo.pop();
+  if(v===null||typeof v!=='object')continue;
+  if(Array.isArray(v)){for(let i=v.length-1;i>=0;i--)if(v[i]!==null&&typeof v[i]==='object')todo.push([v[i],`${at}[${i}]`]);continue;}
+  if(Object.hasOwn(v,'__proto__'))return at;
+  const keys=Object.keys(v);
+  for(let i=keys.length-1;i>=0;i--){const x=v[keys[i]];if(x!==null&&typeof x==='object')todo.push([x,at?`${at}.${keys[i]}`:keys[i]]);}
+ }
+ return null;
+}
+/** The refusal of a "__proto__" key at path in a file of the named kind ("session", "project"). */
+export const protoKeyText=(path,kind)=>`Unknown key "__proto__" ${path?`at ${path}`:'at the top level'} in the ${kind} file.`;
 /** The file text of a value: its keys in their order, the §2 number rules. */
 export const sessionJson=value=>write(value,false);
 /** The digest text of a value: sorted keys (UTF-16 order, as Array.prototype.sort), the same numbers. */

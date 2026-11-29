@@ -15,7 +15,7 @@
 // and edits; it is not an authentication. name, savedAt, studio, title and card are for display
 // only and are in no digest.
 import {parseSession,OPTICAL_SESSION_VERSIONS,SESSION_VERSION,MAX_SESSION_BYTES} from './workspace-notebook.mjs';
-import {MULTIPHYSICS_VERSIONS,sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
+import {MULTIPHYSICS_VERSIONS,sessionJson,sha256Hex,byteLength,sizeText,protoKeyPath,protoKeyText} from './workspace-multiphysics-session.mjs';
 import {isModel3dSession} from './workspace-model3d-session.mjs';
 
 export const PROJECT_FORMAT='openphysics-studio-project';
@@ -136,6 +136,7 @@ export function readProject(text,{limit=MAX_PROJECT_BYTES,parse=JSON.parse}={}){
  const size=byteLength(text);
  if(size>limit)fail(`This project file is ${sizeText(size)}, over the 64 MiB limit.`);
  let doc;try{doc=parse(text.startsWith('﻿')?text.slice(1):text);}catch{fail('This project file is not valid JSON.');}
+ const proto=protoKeyPath(doc);if(proto!==null)fail(protoKeyText(proto,'project'));
  if(!isProject(doc))fail('This is not a project file.');
  if(Number.isInteger(doc.version)&&doc.version>PROJECT_FILE_VERSION_3D)fail(newerProjectText(doc.version));
  if(doc.version!==PROJECT_FILE_VERSION&&doc.version!==PROJECT_FILE_VERSION_3D)fail('Unsupported project file version.');

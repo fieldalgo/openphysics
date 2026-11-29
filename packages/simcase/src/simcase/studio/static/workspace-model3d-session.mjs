@@ -9,7 +9,7 @@
 // every check before anything is used. The 16 MiB session limit applies.
 // parseSession (workspace-notebook.mjs) sends a file with application "model3d" here before its own
 // version rules, so the other session files read exactly as before.
-import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
+import {sessionJson,sha256Hex,byteLength,sizeText,protoKeyPath,protoKeyText} from './workspace-multiphysics-session.mjs';
 
 export const MODEL3D_APPLICATION='model3d';
 export const MODEL3D_SESSION_VERSION=1;
@@ -67,6 +67,7 @@ function isRecord(r){
 
 /** A parsed model3d session file checked: {application, version, document, view, runs}. */
 export function readModel3dSession(doc){
+ const proto=protoKeyPath(doc);if(proto!==null)fail(protoKeyText(proto,'session'));
  if(Number.isInteger(doc.version)&&doc.version>MODEL3D_SESSION_VERSION)
   fail(`This model3d session is version ${doc.version}, newer than this Studio reads (version ${MODEL3D_SESSION_VERSION}). Open it in a newer Studio.`);
  if(doc.version!==MODEL3D_SESSION_VERSION)fail('Unsupported model3d session version.');
