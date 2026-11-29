@@ -254,3 +254,27 @@ def test_the_convection_matrix_is_the_consistent_one():
     assert abs(p @ (robin @ q) - H * exact) <= 1e-12 * H * exact
     on_face = len(np.unique(space.lift_faces(faces)))
     assert robin.nnz > on_face and abs(robin - robin.T).max() <= 1e-14 * abs(robin).max()   # not diagonal
+
+
+def test_the_reference_temperature_rule_is_the_linear_solvers():
+    """The quadratic module holds a copy of the linear solver's rule (it cannot import it); the two
+    give the same references and anchors on seeded inputs of every kind the rule reads."""
+    from galerkin import thermal3d
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        count = int(rng.integers(1, 6))
+        labels = rng.integers(0, count, 40)
+        nodes = rng.choice(40, int(rng.integers(0, 5)), replace=False)
+        prescribed = {int(n): float(rng.uniform(250, 400)) for n in nodes}
+        samples = []
+        for _ in range(int(rng.integers(0, 4))):
+            faces = rng.integers(0, 40, (3, 3))
+            if rng.random() < 0.5:
+                samples.append(("inward_heat_flux", faces, None, 7.0))
+            else:
+                pair = (float(rng.choice([0.0, 5.0])), float(rng.uniform(250, 400)))
+                samples.append(("convection", faces, None, pair))
+        mine = p2._reference_temperatures(count, labels, prescribed, samples)
+        theirs = thermal3d._reference_temperatures(count, labels, prescribed, samples)
+        assert all(np.array_equal(a, b) for a, b in zip(mine, theirs))
+
