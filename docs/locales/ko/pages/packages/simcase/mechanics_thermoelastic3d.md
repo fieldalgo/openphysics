@@ -156,6 +156,10 @@ simcase.check_thermoelastic3d_supports(doc, built) # None, 또는 run과 같은 
 `prescribed_displacement = {(node, component): 0.0}`를 함께 넘깁니다. 문서 실행과 이 직접 호출은 바이트까지 같은
 배열을 줍니다.
 
+정상 온도가 0 K 아래로 내려가면(예: 강한 바깥 방향 열유속) 열 풀이 뒤, 탄성 풀이 전에 `physics.<name>`에서
+`E-DOMAIN`으로 멈춥니다: "physics.<name>: the steady temperature falls to … K, below 0 K; check the heat flux,
+sources and convection".
+
 ## 결과
 
 결과 형식은 `mechanics.thermoelastic3d-result-v1`, layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.
