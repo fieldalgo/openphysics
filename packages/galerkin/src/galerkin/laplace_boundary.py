@@ -141,6 +141,12 @@ def solve_grounded_rectangle(polygons, *, width, height, panels_per_edge=32, gro
     1e-10; these checks do not replace panel and outer-domain convergence.
     Ill-conditioned or unresolved inputs raise ValueError without fallback.
     """
+    return _rectangle_result(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
+                             ground_modes=ground_modes, interpolation_degree=interpolation_degree)[0]
+
+
+def _rectangle_result(polygons, *, width, height, panels_per_edge, ground_modes, interpolation_degree):
+    """The one checked solve; the panel currents are kept for the optional edge output."""
     width, height = _positive(width, "width"), _positive(height, "height")
     count = _integer(panels_per_edge, "panels_per_edge", 1, 256)
     modes = _integer(ground_modes, "ground_modes", 64, 4096)
@@ -201,4 +207,49 @@ def solve_grounded_rectangle(polygons, *, width, height, panels_per_edge=32, gro
         capacitance, np.asarray(parts), integrated, len(a), condition,
         max(reciprocity, capacitance_reciprocity), residual, current_error,
         matrix_error, ground_error, 1 if labels is None else int(labels.max() + 1),
-    )
+    ), dict(current=current, a=a, b=b, owners=owners, unit=unit, count=count)
+
+
+@dataclass(frozen=True)
+class RectangleBoundaryEdgesResult:
+    """Whole surfaces and each conductor's straight-edge decomposition.
+
+    The fields are those of the two-ground edges result. Edges follow conductor
+    order and each conductor's admitted counter-clockwise boundary; a clockwise
+    input is reversed and the first vertex is not otherwise moved. Endpoints are
+    in metres, Gram entries in 1/metre and signed integrals dimensionless, for
+    unit integrated conductor currents. The grounded bottom is not split: it
+    stays the last surface of ``whole``.
+    """
+
+    whole: RectangleBoundaryResult
+    edge_owners: np.ndarray
+    edge_starts: np.ndarray
+    edge_ends: np.ndarray
+    edge_current_gram: np.ndarray
+    edge_current_integrals: np.ndarray
+    partition_error: float
+
+    def __post_init__(self):
+        kernel.freeze_edges(self)
+
+
+def solve_grounded_rectangle_edges(polygons, *, width, height, panels_per_edge=32, ground_modes=512,
+                                   interpolation_degree=10):
+    """Add straight-edge currents to one :func:`solve_grounded_rectangle` solve.
+
+    The domain, admission rules, defaults and whole-surface checks are those of
+    :func:`solve_grounded_rectangle`, and ``whole`` is its result bit for bit.
+    Each edge Gram is summed from that solve's panel currents on the edge. Edge
+    sums must reproduce each whole conductor at entrywise relative 1e-10, without
+    a diagonal floor; signed sums and scaled symmetry/PSD checks also use 1e-10.
+    Failure raises ValueError, without fallback. These consistency checks are not
+    convergence estimates: an edge Gram converges more slowly with panels than a
+    whole conductor's, because the corner density is split between two edges.
+    """
+    whole, raw = _rectangle_result(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
+                                   ground_modes=ground_modes, interpolation_degree=interpolation_degree)
+    n = len(whole.capacitance_per_permittivity)
+    return RectangleBoundaryEdgesResult(whole, *kernel.edge_currents(
+        raw['current'], raw['a'], raw['b'], raw['owners'], raw['count'], raw['unit'],
+        whole.current_gram[:n], whole.current_integrals[:n]))
