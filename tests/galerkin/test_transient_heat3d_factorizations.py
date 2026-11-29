@@ -6,17 +6,20 @@
 The previous cache (before this change) was functools.lru_cache(maxsize=8) keyed on the exact
 step size. A float grid such as linspace(0, 7, 201) has seven step sizes that differ in the last
 bits, so it was factored seven times, and a geometric grid kept eight factorizations it never
-reused. Now a step reuses a held factorization of step size k within 1e-12 k + 8 eps |t_end|
-(while that is at most 1e-8 k), with one refinement solve; at most four factorizations that
-have not been reused are held, and eight in all. With thermal contact, and wherever the
-tolerance exceeds its cap, the keys are exact and the cache behaves as before.
+reused. Now a step reuses a held factorization of step size k within 1e-12 k + 8 eps
+max(|t_0|, |t_end|) (while that is at most 1e-8 k), with one refinement solve; at most four
+factorizations that have not been reused (by a later step, or by matching one of the last 64
+factored sizes) are held, and eight in all. With thermal contact, and wherever the tolerance
+exceeds its cap, the keys are exact and the cache behaves as before.
 
 PREVIOUS holds the factorization counts of the previous cache, measured once with a splu spy
 on commit 2b101aa (integers: the counts depend only on the time grid, built here from
 np.linspace and np.cumsum, whose basic operations are correctly rounded on every platform).
-Every grid factors no more often than PREVIOUS, except grids whose exact step sizes repeat
-in a cycle of five to eight sizes: a size dropped while it was still unproven is built once
-more, so those exceed PREVIOUS by (sizes - 4) once per run.
+The new rule can factor more often than the previous one: each time a set of five to eight step
+sizes that were not factored before comes into use, up to (sizes - 4) of them can be factored
+once more, so at most four extra per such set (the exact cycles and PATTERNS below). The
+largest ratio to the previous rule found is 1.5 (8 -> 12 for a newly seen set of eight sizes
+used twice), in 40,000 random patterns and a structured scan; it is not a proven bound.
 
 Peak memory and wall time are not asserted here; studies/transient_heat3d_factorizations.py
 reports them.
@@ -76,6 +79,8 @@ GRIDS = {
     "beyond the relative term": (1.0 + cycle([0.01, 0.01 * (1 + 3e-12)], 20), False, 4, 2, 2),
     "contact: pulse train from 10 s": (train(FOUR, 4, 25, 10.0), True, 8, 8, 8),
     "contact: three-segment train": (train((1e-3, 20e-3, 52e-3), 4, 30, 10.0), True, 6, 6, 6),
+    # exact keys count as reused at once, so five sizes in rotation never thrash (6 otherwise)
+    "contact: exact five-size cycle": (cycle([k / 32 for k in range(1, 6)], 8), True, 5, 5, 5),
 }
 
 
@@ -158,9 +163,54 @@ def test_each_grid_factors_as_counted_and_no_more_than_the_previous_cache_allows
     times, contact, previous, now, alive = GRIDS[name]
     (solve_contact if contact else solve)(times)
     assert (counted["made"], counted["alive"]) == (now, alive), name
-    sizes = len(np.unique(np.diff(times))) if name.startswith("exact") else 4
-    assert counted["made"] <= previous + max(sizes - 4, 0), name
     assert counted["alive"] <= thermal._FACTORIZATIONS == 8
+
+
+def quantized(sizes, t0=0.0):
+    """Steps in units of 1/4096 s: every step size and time is exact."""
+    return np.concatenate([[t0], t0 + np.cumsum(np.asarray(sizes) / 4096.0)])
+
+
+# name: (step sizes in 1/4096 s, factorizations of the previous cache measured on 2b101aa, factorizations now)
+PATTERNS = {
+    # ten successive sets of five new sizes, three periods each: one extra per set
+    "successive five-size sets": (sum(([10 * p + j for j in range(1, 6)] * 3 for p in range(1, 11)), []), 50, 60),
+    # three kept sizes and five changed per phase
+    "three kept, five changed": (sum((([1, 2, 3] + [10 * p + j for j in range(1, 6)]) * 3 for p in range(1, 11)), []),
+                                 53, 66),
+    # five consecutive sizes, sliding by one: needs a hit to count as reuse (40 without)
+    "sliding window": (sum(([5 + r, 1 + r, 2 + r, 3 + r, 4 + r, 5 + r] for r in range(20)), []), 24, 25),
+    # four sizes used 50 times stay held while four new ones arrive (12 without)
+    "reused sizes stay": ([1, 2, 3, 4] * 50 + [5, 6, 7, 8] + [1, 2, 3, 4], 8, 8),
+    # sizes 1-5 return after twelve others: recognised as built before by the last 64 sizes (23 with 8)
+    "sizes return after twelve others": ([1, 2, 3, 4, 5] + list(range(10, 22)) + [1, 2, 3, 4, 5] * 2, 22, 22),
+    # the oldest fresh factorization is dropped first (9 when the newest is)
+    "oldest fresh dropped first": ([3, 8, 8, 2, 4, 5, 6, 6, 1, 4, 1, 8, 2, 4, 8, 5, 6, 4, 7, 5, 6, 4, 4, 5, 5, 7, 5, 4, 7],
+                                   8, 8),
+}
+
+
+@pytest.mark.parametrize("name", PATTERNS)
+def test_a_step_pattern_factors_as_counted(name, counted):
+    sizes, _, now = PATTERNS[name]      # the previous count is documentation, not asserted
+    solve(quantized(sizes))
+    assert counted["made"] == now, (name, counted["made"])
+
+
+def test_the_tolerance_follows_the_step_end_time(counted):
+    # The third step differs from the second by more than the tolerance at its start time and
+    # by less than at its end time, so it reuses the second step's factorization: two in all
+    # (three if the tolerance were taken at the start time; the previous cache made three).
+    solve(np.array([0.0, 66.07662125088078, 93.80268469222308, 121.52874813353745]))
+    assert counted["made"] == 2
+
+
+def test_a_grid_from_a_negative_origin_keeps_one_key_per_nominal_step(counted):
+    # From -10 s the times keep ulp(10 s) of rounding near t = 0; the previous cache made 544.
+    times = train(FOUR, 4, 200, -10.0)
+    assert times[0] < 0 < times[-1]
+    solve(times)
+    assert (counted["made"], counted["alive"]) == (4, 4)
 
 
 def test_a_geometric_grid_holds_at_most_four_factorizations(counted):
@@ -170,13 +220,27 @@ def test_a_geometric_grid_holds_at_most_four_factorizations(counted):
     assert counted["alive"] <= thermal._FRESH == 4
 
 
+def solve_from_zero(times, n=3):
+    """From 0 K with 0 K on z0, so the temperature keeps every bit of the increments."""
+    mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+    return solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=times,
+                                   initial_temperature=np.zeros(mesh.num_nodes),
+                                   prescribed_temperature=dirichlet_from_faces(mesh, {"z0": 0.0}),
+                                   heat_source_density=1e3)
+
+
 @pytest.mark.parametrize("name", [name for name, grid in GRIDS.items() if not grid[1] and grid[3] < grid[2]])
 def test_a_grouped_grid_agrees_with_exact_step_keys(name, monkeypatch):
+    # Relative to the rise (from 0 K) and on the storage rate, which sees each increment. With the
+    # refinement the two agree to rounding (at most 1.2e-15 here); skipping it leaves a first-order
+    # error |dt - k| / dt of the increment (2e-14 to 6e-13 on these grids), so 1e-14 separates them.
     times = GRIDS[name][0]
-    grouped = solve(times, n=3)
+    grouped = solve_from_zero(times)
     exact_keys(monkeypatch)
-    exact = solve(times, n=3)
-    assert np.max(np.abs(grouped.temperature - exact.temperature)) <= 1e-12 * np.max(np.abs(exact.temperature))
+    exact = solve_from_zero(times)
+    for field in ("temperature", "heat_storage_rate"):
+        a, b = getattr(grouped, field), getattr(exact, field)
+        assert np.max(np.abs(a - b)) <= 1e-14 * np.max(np.abs(b)), (name, field)
 
 
 def test_the_refinement_solve_runs_on_a_grouped_step(counted):
@@ -235,13 +299,15 @@ def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(m
     monkeypatch.setattr(thermal, "_integrate", spy)
     times = np.arange(41) / 32.0
     mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
-    # A flux and a convective face make every term of the right-hand side nonzero.
+    # A flux on x0 and convection on y0 make every term of the right-hand side nonzero, and the
+    # free nodes on their common edge carry both.
     result = solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=times,
                                      initial_temperature=np.full(mesh.num_nodes, 300.0),
                                      prescribed_temperature=dirichlet_from_faces(mesh, {"z0": 300.0}),
                                      heat_source_density=1e3, inward_heat_flux={"x0": 8.0},
-                                     convection={"x1": (2.0, 302.0)})
+                                     convection={"y0": (2.0, 302.0)})
     (mesh, _, steps, initial, reference, free, fixed, mass, stiffness, _, outward, ambient, source) = captured["args"][:13]
+    assert np.any((outward[free] != 0) & (ambient[free] != 0))
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
     load = thermal._source_load(mesh, source)
     shifted = initial - reference

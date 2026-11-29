@@ -19,34 +19,43 @@ face tags to W/m² entering the body. `convection` maps tags to
 `heat_source_density` is in W/m³ and accepts a scalar, region map or array
 in tetrahedron order. A callable takes the interval midpoint in seconds and
 returns one of these forms. Include each heater switching time in the time grid.
-Equal step sizes reuse their sparse factorization. A step also reuses a held factorization of
-step size `k` when `|dt - k| <= 1e-12 k + 8 eps |t|`, with `t` the interval's end time and `eps`
-the double precision epsilon, followed by one refinement solve with its own matrix `M/dt + K`.
-The second term covers the rounding of the two times: far from `t = 0`, segments written as
-`t_start + linspace(...)` give one nominal step a spread of a few `ulp(t)`. The tolerance is used
-only while it is at most `1e-8 k`; then the refined step is within about `1e-16` of an exact solve.
-At most four factorizations that have not been reused are held, and up to eight in all; a step
-size that comes back (it matches one of the last 64 factored sizes) is kept. So a float grid such
-as `numpy.linspace(0, 7, 201)`, whose step sizes differ only in their last bits, is factored once;
-a pulse train or cycle of up to four step sizes factors each size once, and one of five to eight
-sizes at most twice; a geometric grid, which never reuses a step, keeps at most four
-factorizations in memory. With thermal contact, and wherever `t/dt` is so large that the rounding
-of `t` exceeds `1e-8 dt`, step sizes are exact keys with eight held, as before this rule: there
-the factorizations and the results are the previous ones, bit for bit.
+Steps whose sizes differ by less than about one part in 10¹² share one sparse factorization, as do
+steps whose sizes differ only by the rounding of the time values (for example segments written as
+`t_start + linspace(...)` far from `t = 0`). Precisely, a step of size `dt` ending at time `t`
+reuses a held factorization of step size `k` when `|dt - k| <= 1e-12 k + 8 eps max(|t_0|, |t|)`,
+with `t_0` the first time of the grid and `eps` the double precision epsilon (the rounding of the
+times follows the grid's origin as well as the step's end), as long as that tolerance is at most
+`1e-8 k`. One refinement solve with the step's own matrix `M/dt + K` follows. Its truncation
+error, in the mass norm, is at most `(|dt - k|/dt)²` of the step's solution (at most `1e-16` at
+the cap); the result agrees with an exact-key solve to the rounding of the solve. Agreement to
+`1e-12` of the largest temperature is what the tests check on a well-conditioned box, not a
+general guarantee: on a nearly singular step the two differ by rounding alone, as an exact-key
+solve differs from a more precise one.
 
-Limitations: a grid whose exact step sizes repeat in a cycle of five to eight sizes is factored
-once more per size beyond four than before this rule (at most four extra factorizations per
-solve, not per cycle), because a size is dropped while it is still unproven; a rotation of more
-than eight distinct sizes refactors at every change, as before. Measured once on one machine
-(2026-11-29, Linux x86_64, Intel Xeon @ 2.10 GHz, 4 CPUs, Python 3.12.3, one BLAS thread;
-15,625-node box, 200 steps), peak memory was 408.75 MiB for an exactly binary grid, 408.70 MiB
-for the linspace grid, 919.51 MiB for a geometric grid and 651.68 MiB for a grid cycling through
-three step sizes, against 408.00, 1134.57, 1505.72 and 1257.18 MiB before this rule; the
-three-size cycle factors 3 times instead of 15. Memory and time depend on the machine: only the
-factorization counts and the direction carry over. A memory guard registered after an earlier
-result, (c′), failed as registered (919.50 against 885.30 MiB); its formula counted two
-factorisations where one is alive, and no memory bound replaces it
-([study](../../../studies/transient_heat3d_factorizations.py)).
+At most four factorizations that have not been reused are held, and up to eight in all. A
+factorization counts as reused once a later step uses it, or when its size matches one of the last
+64 factored sizes. So a float grid such as `numpy.linspace(0, 7, 201)`, whose step sizes differ
+only in their last bits, is factored once; a pulse train or cycle of up to four step sizes factors
+each size once, and one of five to eight sizes at most twice; a geometric grid, which never reuses
+a step, keeps at most four factorizations in memory. With thermal contact, and wherever `t/dt` is
+so large that the rounding of `t` exceeds `1e-8 dt`, step sizes are exact keys with eight held (the
+previous cache peaked at nine during a build): there the factorizations and the results are the
+previous ones, bit for bit.
+
+Limitations: each time a set of five to eight step sizes that were not factored before comes into
+use, up to `(sizes - 4)` of them can be factored once more than under the previous rule, so at most
+four extra per such set. The largest ratio to the previous rule found is 1.5 (8 → 12 for a newly
+seen set of eight sizes used twice), in 40,000 random patterns and a structured scan; it is not a
+proven bound. A rotation of more than eight distinct sizes refactors at every change, as before.
+Measured once on one machine (2026-11-29, Linux x86_64, Intel Xeon @ 2.10 GHz, 4 CPUs, Python
+3.12.3, one BLAS thread; 15,625-node box, 200 steps), peak memory was 408.75 MiB for an exactly
+binary grid, 408.70 MiB for the linspace grid, 919.51 MiB for a geometric grid and 651.68 MiB for a
+grid cycling through three step sizes, against 408.00, 1134.57, 1505.72 and 1257.18 MiB with every
+step on the exact-key path of the same code; the three-size cycle factors 3 times instead of 15.
+Memory and time depend on the machine: only the factorization counts and the direction carry
+over. A memory guard registered after an earlier result, (c′), failed as registered (919.50
+against 885.30 MiB); its formula counted two factorisations where one is alive, and no memory bound
+replaces it ([study](../../../studies/transient_heat3d_factorizations.py)).
 
 The result stores `time` (S,) and `temperature` (S, N), including the initial
 state. Each nodal rate is (S−1, N) in W. For each interval, the sum of
