@@ -76,11 +76,17 @@ test('Q3: the Names panel shows the names that select only this face first, then
 });
 
 test('Q4: Regions closes on Escape (focus back on its summary) and on a press outside it',()=>{
+ // the decisions: Escape on the open box closes it and focuses its summary; other keys and a closed box do nothing
+ assert.equal(M.regionsKeyAction('Escape',true),'close-and-focus');
+ for(const [key,open] of [['Escape',false],['Enter',true],[' ',true],['Tab',true],['ArrowDown',true]])assert.equal(M.regionsKeyAction(key,open),null,`${JSON.stringify(key)} open=${open}`);
+ // a press: outside the open box closes it; inside it (a region's checkbox) or with the box closed, nothing
+ assert.equal(M.regionsPressAction(true,false),'close');
+ assert.equal(M.regionsPressAction(true,true),null);assert.equal(M.regionsPressAction(false,false),null);assert.equal(M.regionsPressAction(false,true),null);
+ // the page acts on those decisions (the box, the summary's focus and the capture listener are the DOM's)
  const page=read('workspace-model3d-view.mjs');
- assert.ok(page.includes("regionsBox.onkeydown=e=>{if(e.key==='Escape'&&regionsBox.open){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}};"));
+ assert.ok(page.includes("if(regionsKeyAction(e.key,regionsBox.open)==='close-and-focus'){e.preventDefault();e.stopPropagation();closeRegions(regionsBox);regionsBox.querySelector('summary')?.focus();}"));
+ assert.ok(page.includes("if(box&&regionsPressAction(box.open,box.contains(e.target))==='close')closeRegions(box);"));
  assert.ok(page.includes("globalThis.document.addEventListener('pointerdown',closeRegionsOutside,true);"));
- assert.ok(page.includes("function closeRegionsOutside(e){const box=globalThis.document.getElementById('m3-regions');if(box?.open&&!box.contains(e.target))closeRegions(box);}"));
- assert.ok(page.includes('function closeRegions(box){box.open=false;regionsOpen=false;}'));
 });
 
 test('Q5: the two Cut (CSV) links have distinct accessible names',()=>{
