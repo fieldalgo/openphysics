@@ -283,6 +283,373 @@ fn thin_facets(xyz: &[P3], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool], ca
     Ok(())
 }
 
+/// Thin gaps between facets, before refinement: two parts of the input a distance d apart
+/// with no facet joining them, where no small-angle rule applies. Two cases:
+/// - two unlocked facets whose planes are parallel in doubles (the test of the facet-facet
+///   small-angle rule, which then exempts nothing) and that share no input point: over the
+///   area A where they overlap seen along the normal, a vertex of one lies in the
+///   equatorial ball of the subfacet across, so both are split until their subfacets have
+///   a circumradius of about d: with two equilateral triangles of circumradius r = d sqrt 2
+///   per point, 2 A / (5.196 d^2) points;
+/// - an input segment that does not touch a facet F (neither end on F) and whose facets all
+///   meet F's plane at 60 degrees or more (else the facet-facet rule exempts it): over the
+///   length L_r of the segment within r of F, subsegments of length 2r, a strip of
+///   equilateral subfacets of width 2r on F, and a mesh graded away from the segment with
+///   slope 1 (an assumption) need about (2 pi + 0.5 + 0.770) L_r / r points; the largest over
+///   r = d sqrt(2)^k, k = 1..8.
+/// Parts whose estimate is below max(cap / 100, 1000) are left out, so the many small terms
+/// of an ordinary surface do not add up; when the sum of the others exceeds the point cap,
+/// refinement ends at once with the error the cap would give, naming the largest part.
+/// Like thin_facets it is an estimate, not a bound: measured, refinement needed 1.4 to 4.3
+/// times as many points (lab study meshloom-thin-gap, 2026-11-29).
+fn thin_gaps(g: &mut MixedPoints, xyz: &[P3], facets: &[Vec<Vec<u32>>], subfacets: &[Vec<[u32; 3]>],
+             frame: &[([u32; 3], usize)], fverts: &[Vec<u32>], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool],
+             cap: usize) -> Result<(), String> {
+    const C_P: f64 = 2.0 * 1.299 * 2.0;
+    const C_E: f64 = 2.0 * std::f64::consts::PI + 0.5 + 2.0 / 2.598;
+    let thr = (cap as f64 / 100.0).max(1000.0);
+    let nf = facets.len();
+    let unit = |v: P3| -> Option<P3> {
+        let l = dot(&v, &v).sqrt();
+        (l > 0.0 && l.is_finite()).then(|| v.map(|x| x / l))
+    };
+    // per unlocked facet: unit normal (Newell, outer loop), area, bounding box of its subfacets
+    let mut normal: Vec<Option<P3>> = vec![None; nf];
+    let mut area = vec![0.0f64; nf];
+    let mut bb: Vec<(P3, P3)> = vec![([0.0; 3], [0.0; 3]); nf];
+    for fi in 0..nf {
+        if locked_facet[fi] || subfacets[fi].is_empty() {
+            continue;
+        }
+        let lp = &facets[fi][0];
+        let mut n = [0.0f64; 3];
+        for i in 0..lp.len() {
+            let (a, b) = (xyz[lp[i] as usize], xyz[lp[(i + 1) % lp.len()] as usize]);
+            let c = cross(&a, &b);
+            for k in 0..3 {
+                n[k] += c[k];
+            }
+        }
+        normal[fi] = unit(n);
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for t in &subfacets[fi] {
+            let q = t.map(|v| xyz[v as usize]);
+            let c = cross(&sub3(&q[1], &q[0]), &sub3(&q[2], &q[0]));
+            area[fi] += dot(&c, &c).sqrt() / 2.0;
+            for p in q {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+            }
+        }
+        bb[fi] = (lo, hi);
+    }
+    let live: Vec<usize> = (0..nf).filter(|&f| normal[f].is_some()).collect();
+    let share = |a: usize, b: usize| -> bool {
+        let (x, y) = (&fverts[a], &fverts[b]);
+        let (mut i, mut j) = (0, 0);
+        while i < x.len() && j < y.len() {
+            match x[i].cmp(&y[j]) {
+                std::cmp::Ordering::Less => i += 1,
+                std::cmp::Ordering::Greater => j += 1,
+                std::cmp::Ordering::Equal => return true,
+            }
+        }
+        false
+    };
+    let apart = |a: &(P3, P3), b: &(P3, P3), r: f64| (0..3).any(|k| b.0[k] > a.1[k] + r || a.0[k] > b.1[k] + r);
+    // (estimate, description) of each part above thr
+    let mut parts: Vec<(f64, String)> = Vec::new();
+
+    // parallel facets
+    let reach_p: Vec<f64> = area.iter().map(|a| (2.0 * a / (C_P * thr)).sqrt()).collect();
+    let mut order = live.clone();
+    order.sort_by(|&i, &j| bb[i].0[0].total_cmp(&bb[j].0[0]));
+    for (oi, &i) in order.iter().enumerate() {
+        let ni = normal[i].unwrap();
+        for &j in &order[oi + 1..] {
+            if bb[j].0[0] > bb[i].1[0] + reach_p[i] {
+                break;
+            }
+            let reach = reach_p[i].min(reach_p[j]);
+            if apart(&bb[i], &bb[j], reach) || share(i, j) {
+                continue;
+            }
+            let nj = normal[j].unwrap();
+            let c = cross(&ni, &nj);
+            if dot(&c, &c) > 1e-12 {
+                continue;
+            }
+            let d = dot(&ni, &sub3(&xyz[facets[j][0][0] as usize], &xyz[facets[i][0][0] as usize])).abs();
+            if !(d < reach) {
+                continue;
+            }
+            // one plane exactly (a facet inside a coplanar facet): no gap, whatever doubles say
+            let [p, q, r] = frame[i].0;
+            if d == 0.0 || g.orient3d([p, q, r, facets[j][0][0]]) == 0 {
+                continue;
+            }
+            // overlap seen along the normal: the subfacets of both in facet i's plane basis
+            let u = unit(cross(&ni, &if ni[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] })).unwrap();
+            let v = cross(&ni, &u);
+            let to2 = |t: &[u32; 3]| -> Vec<[f64; 2]> {
+                let mut q: Vec<[f64; 2]> = t.iter().map(|&x| { let p = xyz[x as usize]; [dot(&p, &u), dot(&p, &v)] }).collect();
+                if area2(&q) < 0.0 {
+                    q.reverse();
+                }
+                q
+            };
+            let (ti, tj): (Vec<Vec<[f64; 2]>>, Vec<Vec<[f64; 2]>>) = (subfacets[i].iter().map(to2).collect(), subfacets[j].iter().map(to2).collect());
+            let bx = |q: &Vec<[f64; 2]>| q.iter().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
+                |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
+            let bj: Vec<_> = tj.iter().map(bx).collect();
+            let mut a = 0.0;
+            for p in &ti {
+                let b = bx(p);
+                for (q, c) in tj.iter().zip(&bj) {
+                    if c.0[0] > b.1[0] || b.0[0] > c.1[0] || c.0[1] > b.1[1] || b.0[1] > c.1[1] {
+                        continue;
+                    }
+                    a += area2(&clip2(p, q)).abs();
+                }
+            }
+            let n = 2.0 * a / (C_P * d * d);
+            if n >= thr {
+                parts.push((n, format!("facets {i} and {j} are parallel and {d:.3e} apart over an area of {a:.3e}, \
+                                       with no facet joining them")));
+            }
+        }
+    }
+
+    // segments near facets they do not touch
+    let mut on: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
+    for (fi, es) in fedges.iter().enumerate() {
+        for &e in es {
+            on.entry(e).or_default().push(fi as u32);
+        }
+    }
+    let mut segs: Vec<((u32, u32), Vec<u32>)> = on.into_iter().filter(|(_, fs)| fs.iter().any(|&f| !locked_facet[f as usize])).collect();
+    segs.sort_unstable();
+    // subfacets of the live facets, by the low x of their boxes
+    let mut tris: Vec<(usize, [u32; 3], (P3, P3))> = Vec::new();
+    for &f in &live {
+        for t in &subfacets[f] {
+            let q = t.map(|v| xyz[v as usize]);
+            tris.push((f, *t, (std::array::from_fn(|k| q[0][k].min(q[1][k]).min(q[2][k])),
+                               std::array::from_fn(|k| q[0][k].max(q[1][k]).max(q[2][k])))));
+        }
+    }
+    tris.sort_by(|a, b| a.2 .0[0].total_cmp(&b.2 .0[0]));
+    let maxw = tris.iter().map(|t| t.2 .1[0] - t.2 .0[0]).fold(0.0f64, f64::max);
+    for ((a, b), inc) in &segs {
+        let (pa, pb) = (xyz[*a as usize], xyz[*b as usize]);
+        let len = dot(&sub3(&pb, &pa), &sub3(&pb, &pa)).sqrt();
+        if !(len > 0.0) {
+            continue;
+        }
+        let reach = C_E * len / (std::f64::consts::SQRT_2 * thr);
+        let sb: (P3, P3) = (std::array::from_fn(|k| pa[k].min(pb[k])), std::array::from_fn(|k| pa[k].max(pb[k])));
+        let at = |t: f64| -> P3 { std::array::from_fn(|k| pa[k] + t * (pb[k] - pa[k])) };
+        let start = tris.partition_point(|t| t.2 .0[0] < sb.0[0] - reach - maxw);
+        // per near subfacet: its parameter of least distance and that distance
+        let mut near: Vec<([P3; 3], f64, f64, usize)> = Vec::new();
+        for (f, t, tb) in &tris[start..] {
+            if tb.0[0] > sb.1[0] + reach {
+                break;
+            }
+            if apart(&sb, tb, reach) || inc.contains(&(*f as u32)) || fverts[*f].binary_search(a).is_ok() || fverts[*f].binary_search(b).is_ok() {
+                continue;
+            }
+            let q = t.map(|v| xyz[v as usize]);
+            let dist = |s: f64| tri_dist(&at(s), &q);
+            // ternary search on the convex distance; the distance changes by at most len per unit
+            // of s, so a subfacet whose distance stays above reach over [lo, hi] is dropped early,
+            // and the search ends once [lo, hi] is below a millionth of the distance
+            let (mut lo, mut hi) = (0.0f64, 1.0f64);
+            let mut far = false;
+            for _ in 0..100 {
+                let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                let (d1, d2) = (dist(m1), dist(m2));
+                let low = d1.min(d2);
+                if low - len * (hi - lo) >= reach {
+                    far = true;
+                    break;
+                }
+                if len * (hi - lo) <= 1e-6 * low {
+                    break;
+                }
+                if d1 <= d2 { hi = m2 } else { lo = m1 }
+            }
+            if far {
+                continue;
+            }
+            let tm = (lo + hi) / 2.0;
+            let dm = dist(tm);
+            if !(dm < reach) {
+                continue;
+            }
+            // a segment exactly in F's plane (on F, as an edge of a facet inside a coplanar facet):
+            // no gap across, whatever doubles say
+            let [p, q2, r] = frame[*f].0;
+            if dm == 0.0 || (g.orient3d([p, q2, r, *a]) == 0 && g.orient3d([p, q2, r, *b]) == 0) {
+                continue;
+            }
+            // the facet-facet small-angle rule exempts the encroachments when a facet on the
+            // segment meets F's plane below 60 degrees (as angle_below_60 measures it)
+            let nf_ = normal[*f].unwrap();
+            let pw = at(tm);
+            let cf = closest_on_tri(&pw, &q);
+            let exempt = inc.iter().any(|&g| {
+                let Some(ng) = normal[g as usize] else { return false };
+                let gp = xyz[facets[g as usize][0][0] as usize];
+                let dir = cross(&nf_, &ng);
+                let dd = dot(&dir, &dir);
+                if !(dd > 1e-12) {
+                    return false;
+                }
+                let (d1, d2) = (dot(&nf_, &q[0]), dot(&ng, &gp));
+                let (x, y) = (cross(&ng, &dir), cross(&dir, &nf_));
+                let pl: P3 = std::array::from_fn(|k| (d1 * x[k] + d2 * y[k]) / dd);
+                let perp = |w: P3| -> P3 { let s = dot(&w, &dir) / dd; std::array::from_fn(|k| w[k] - s * dir[k]) };
+                let (uf, ug) = (perp(sub3(&cf, &pl)), perp(sub3(&pw, &pl)));
+                let (lf, lg) = (dot(&uf, &uf).sqrt(), dot(&ug, &ug).sqrt());
+                lf > 0.0 && lg > 0.0 && dot(&uf, &ug) > 0.5 * lf * lg
+            });
+            if !exempt {
+                near.push((q, tm, dm, *f));
+            }
+        }
+        let Some(&(_, _, d, fd)) = near.iter().min_by(|x, y| x.2.total_cmp(&y.2)) else { continue };
+        let mut best = 0.0f64;
+        for k in 1..=8 {
+            let r = d * std::f64::consts::SQRT_2.powi(k);
+            let mut iv: Vec<(f64, f64)> = Vec::new();
+            for (q, tm, dm, _) in &near {
+                if *dm > r {
+                    continue;
+                }
+                let dist = |s: f64| tri_dist(&at(s), q);
+                let end = |inside: f64, outside: f64| -> f64 {
+                    if dist(outside) <= r {
+                        return outside;
+                    }
+                    let (mut i, mut o) = (inside, outside);
+                    for _ in 0..60 {
+                        let m = (i + o) / 2.0;
+                        if dist(m) <= r { i = m } else { o = m }
+                    }
+                    i
+                };
+                iv.push((end(*tm, 0.0), end(*tm, 1.0)));
+            }
+            iv.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let (mut total, mut cur): (f64, Option<(f64, f64)>) = (0.0, None);
+            for (lo, hi) in iv {
+                match cur {
+                    Some((c0, c1)) if lo <= c1 => cur = Some((c0, c1.max(hi))),
+                    _ => {
+                        if let Some((c0, c1)) = cur {
+                            total += c1 - c0;
+                        }
+                        cur = Some((lo, hi));
+                    }
+                }
+            }
+            if let Some((c0, c1)) = cur {
+                total += c1 - c0;
+            }
+            best = best.max(C_E * total * len / r);
+        }
+        if best >= thr {
+            parts.push((best, format!("input edge {a}-{b} runs {d:.3e} from facet {fd}, which it does not touch, \
+                                       with no facet joining them")));
+        }
+    }
+    let sum: f64 = parts.iter().map(|p| p.0).sum();
+    if sum > cap as f64 {
+        let (_, what) = parts.iter().max_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
+        return Err(format!("thin gap: {what}, so refinement would need about {sum:.1e} points there, more than \
+                            the cap of {cap} (max_points); merge or widen that part of the input"));
+    }
+    Ok(())
+}
+
+/// Twice the signed area of a 2D polygon.
+fn area2(q: &[[f64; 2]]) -> f64 {
+    let n = q.len();
+    (0..n).map(|i| q[i][0] * q[(i + 1) % n][1] - q[(i + 1) % n][0] * q[i][1]).sum::<f64>() / 2.0
+}
+
+/// A convex polygon clipped by a convex polygon (both counter-clockwise), Sutherland-Hodgman.
+fn clip2(subject: &[[f64; 2]], clipper: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = subject.to_vec();
+    for i in 0..clipper.len() {
+        if out.is_empty() {
+            break;
+        }
+        let (a, b) = (clipper[i], clipper[(i + 1) % clipper.len()]);
+        let side = |p: &[f64; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        let inp = std::mem::take(&mut out);
+        for j in 0..inp.len() {
+            let (p, q) = (inp[j], inp[(j + 1) % inp.len()]);
+            let (sp, sq) = (side(&p), side(&q));
+            if sp >= 0.0 {
+                out.push(p);
+            }
+            if (sp >= 0.0) != (sq >= 0.0) {
+                let t = sp / (sp - sq);
+                out.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+            }
+        }
+    }
+    out
+}
+
+/// The point of triangle q closest to x (Ericson, Real-Time Collision Detection, 5.1.5).
+fn closest_on_tri(x: &P3, q: &[P3; 3]) -> P3 {
+    let (a, b, c) = (q[0], q[1], q[2]);
+    let (ab, ac, ap) = (sub3(&b, &a), sub3(&c, &a), sub3(x, &a));
+    let (d1, d2) = (dot(&ab, &ap), dot(&ac, &ap));
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return a;
+    }
+    let bp = sub3(x, &b);
+    let (d3, d4) = (dot(&ab, &bp), dot(&ac, &bp));
+    if d3 >= 0.0 && d4 <= d3 {
+        return b;
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return std::array::from_fn(|k| a[k] + v * ab[k]);
+    }
+    let cp = sub3(x, &c);
+    let (d5, d6) = (dot(&ab, &cp), dot(&ac, &cp));
+    if d6 >= 0.0 && d5 <= d6 {
+        return c;
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return std::array::from_fn(|k| a[k] + w * ac[k]);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return std::array::from_fn(|k| b[k] + w * (c[k] - b[k]));
+    }
+    let den = 1.0 / (va + vb + vc);
+    let (v, w) = (vb * den, vc * den);
+    std::array::from_fn(|k| a[k] + ab[k] * v + ac[k] * w)
+}
+
+/// Distance from x to triangle q.
+fn tri_dist(x: &P3, q: &[P3; 3]) -> f64 {
+    let e = sub3(x, &closest_on_tri(x, q));
+    dot(&e, &e).sqrt()
+}
+
 fn ekey(a: u32, b: u32) -> (u32, u32) {
     (a.min(b), a.max(b))
 }
@@ -3014,6 +3381,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
     }
     thin_facets(&xyz, &fedges, &locked_facet, opt.max_points)?;
+    thin_gaps(&mut g, &xyz, &plc.facets, &b.plc.subfacets, &frame, &fverts, &fedges, &locked_facet, opt.max_points)?;
     let mut chain_of: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
     for (c, ch) in b.plc.rec.chains.iter().enumerate() {
         chain_of.entry(ekey(ch[0], ch[ch.len() - 1])).or_default().push(c as u32);

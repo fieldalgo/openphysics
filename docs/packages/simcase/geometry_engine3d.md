@@ -366,16 +366,17 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 - The estimate sees a thin feature's grading only along the grid lines through it: around a
   small isolated thin box it counts low, and where two axes are thin at once it counts high.
 - The estimate does not count slivers thinner than 1e-6 of the domain diagonal (it treats their
-  two faces as one): between the 3e-8 tolerance and that size meshloom may not return (the
-  862 pm case below), so the estimate can pass a document that never finishes meshing; Studio's
-  mesh job is cancellable there.
+  two faces as one). Between the 3e-8 tolerance and that size, the two cases measured (two
+  boxes as a strip and as a gap, the 862 pm cases below) now end at once with a meshloom
+  `RefineError` naming the thin facet or the two close faces; a shape not measured there may
+  still refine for minutes, and Studio's mesh job is cancellable.
 - Pieces far thinner than the element size, though above the tolerance, may not mesh. Two
   boxes with a face offset by 862 pm (6e-8 of a 14.4 mm diagonal) at h = 0.8 mm did not mesh in
   600 s on 2026-11-27, where the same boxes without the offset mesh in about a second. meshloom
-  now ends such an input at once with a `RefineError` naming the thin facet when it would need
-  more points than its cap. Two faces close together with no facet joining them can still
-  refine for minutes ([meshloom limits](../meshloom/overview.md#limits)). Studio meshes in a
-  separate, cancellable process.
+  now ends such an input at once with a `RefineError` naming the thin facet, or the two faces
+  when they are close together with no facet joining them, when it would need more points than
+  its cap; near the cap it can still refine for minutes ([meshloom
+  limits](../meshloom/overview.md#limits)). Studio meshes in a separate, cancellable process.
 - Faces and cells are listed per fine 2D cell and slab; the complex is an in-memory
   diagnostic structure, not a persisted format.
 - Python: the complex is built in pure Python with exact integers. A component with many

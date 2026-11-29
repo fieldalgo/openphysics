@@ -84,9 +84,12 @@ mesh's surface. It runs no physics and changes no file.
   longer than the estimate". There is no percentage: meshloom reports none.
 - **Cancel meshing** terminates the child process; the page says "Meshing cancelled;
   nothing kept." Cancel is the one name for this action ("Stop run" stays the name for
-  runs). meshloom cannot be interrupted and, on some thin inputs, does not return for
-  minutes (for example two boxes inside the background, face to face 6e-8 of the domain
-  diagonal apart); the child process is what makes such a job end.
+  runs). meshloom cannot be interrupted; the child process is what makes a job end. Two
+  boxes inside the background, face to face 6e-8 of the domain diagonal apart, used to mesh
+  for minutes and now end at once with meshloom's "thin gap" message. A gap whose estimate
+  stays under the cap can still mesh for minutes (two boxes whose faces meet over a
+  0.2 µm patch, 6e-8 apart, took 143 s); Cancel ends such a job (the meshloom overview's
+  limits say which gaps it checks).
 - **One job at a time.** A server meshes one 3D model at a time; a second request is
   answered 429 "Studio is already meshing one 3D model; wait for it or cancel it."
 - **Reuse.** The server keeps up to four meshes for the life of the server process, each
