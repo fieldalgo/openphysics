@@ -335,8 +335,8 @@ tetrahedra · about 5 s*, 서버의 추정), **Study 1 · Steady**, 보관한 �
 **Add feature**는 **Box**, **Layers**, **Cylinder**, **Sphere**를 내놓고, **Extrude**는 이유와 함께 흐리게 보입니다
 (*Extrude comes with a later geometry step*). 새 원기둥은 x–y 중심에서 영역 높이 전체를 지나며 r은 x–y 범위 중 작은 것의
 4분의 1이고, 새 구는 중심에 있으며 r은 가장 작은 범위의 4분의 1입니다. 원기둥과 구는 meshloom의 builder 형상(슬래브를 지나는
-원기둥 하나, 구 하나, 동심 구)에서만 받으며, builder가 모델을 받는지는 엔진의 말로 된 검사의 답입니다
-([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3)). 원기둥 행은 *r 0.3 m · z 0–1 m*, 구 행은
+원기둥 하나, 구 하나, 동심 구)에서, 그리고 상자와 층 사이에서는 일반 경로로 받으며, 모델을 받는지는 엔진의 말로 된 검사의 답입니다
+([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3), [일반 원통과 구](geometry_engine3d.md#일반-원통과-구슬라이스-5)). 원기둥 행은 *r 0.3 m · z 0–1 m*, 구 행은
 *r 0.3 m*로 읽힙니다. 영역에 대한 중심이나 반지름은 조합이라 서버만 검사하며, 그 거부는 범위 문장이 아닙니다. 영역 옆면을 가로지르거나 한 줄에서 닿는 원기둥은
 옆면과 r에서 계산한 Studio의 제안으로 읽힙니다: *Cylinder via crosses the domain side x = 1 m. Keep cx < 0.7 m (cx + r < 1 m): cx = 0.6 m
 leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r = 0.1 m leaves one element size (0.1 m) to the side; r = 0.19 m forms.*
