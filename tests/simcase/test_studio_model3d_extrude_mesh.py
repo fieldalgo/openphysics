@@ -8,10 +8,13 @@ slab layers and a trapezoid extrude across their interface) of ``model3d_extrude
 - mesh to display: every exterior or interface triangle of the mesh has a display face id, and that
   face's name set equals the set of part surfaces that hold the triangle, found here from the
   document's numbers alone (the planes of the domain, the layers and the extrude's caps and sides):
-  0 triangles without a face, 0 mismatches. Through the mesh job, every face is meshed and its
+  0 triangles without a face, 0 mismatches; and per face (two faces can share a name set) the mesh
+  triangles' area is the face's exact area and they lie in its extent. Through the mesh job, every face is meshed and its
   triangles lie on its plane (a sloped side: on the plane of its normal).
 - run: X4 through ``POST /api/model3d/run`` with 300 K on z0 and 301 K on z1 answers; with no source
-  the heat rates of z0 and z1 balance (relative residual <= 1e-10). The 3D route has no balance
+  the heat rates of z0 and z1 balance (relative residual <= 1e-10). An extrude through the whole
+  height of a slab, 400 W/(m K) inside and 1 outside: the exact parallel-conduction rate, within 1e-9
+  (a check that fails when the two materials are swapped). The 3D route has no balance
   tolerance of its own; 1e-10 is the one the thermal checks use (``relative_conservation_residual``
   in tests/simcase/test_thermal*.py), taken here with the coordinator's acceptance. With one conductivity everywhere the exact answer is linear in z, which P1 holds: max nodal
   \\|T_h - T\\| <= 1e-10 K and the top heat rate within 1e-9 relative (W7's thresholds).
@@ -118,6 +121,24 @@ def test_every_mesh_triangle_maps_to_the_display_face_of_its_names(case):
           f"{missing} without a face, {mismatches} mismatches")
     assert sloped == (2 if case == "X2 trapezoid" else 4)
     assert (missing, mismatches) == (0, 0)
+    # per face, not only per name set (two faces can share one: X4's pad.left below and above the
+    # layer interface): the mesh triangles of a face have the face's exact area and lie in its extent
+    positions = b64(display, "positions", "f4", 3).astype(np.float64)
+    indices = b64(display, "indices", "u4", 3)
+    origin = np.array(display["origin_m"])
+    nodes_m = np.asarray(built.mesh.nodes)[used] - origin
+    tri = nodes_m[local]
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
+    shared = 0
+    for f in display["faces"]:
+        mine = faces == f["id"]
+        exact = f["area"] * display["metres_per_unit"] ** 2
+        assert abs(float(area[mine].sum()) - exact) <= 1e-9 * exact, (case, f["id"], f["names"])
+        own = positions[indices[f["first_triangle"]:f["first_triangle"] + f["triangle_count"]].reshape(-1)]
+        lo, hi = own.min(axis=0) - 1e-9, own.max(axis=0) + 1e-9
+        assert np.all((tri[mine] >= lo) & (tri[mine] <= hi)), (case, f["id"], f["names"])
+        shared += sum(1 for g in display["faces"] if g["names"] == f["names"]) > 1
+    assert shared == (0 if case == "X2 trapezoid" else 8)        # pad.left, pad.right, pad.y0, pad.y1: two faces each
 
 
 def wait(client, url, limit=WAIT):
@@ -204,6 +225,31 @@ def test_run_of_layers_with_an_extrude_answers_and_balances(client):
     assert abs(rates["z1"]) > series
     surface = client.get(f"/api/model3d/runs/{run}/surface").json()
     assert len(b64(surface, "temperature", "f4")) == len(b64(surface, "positions", "f4", 3))
+
+
+def through(inside, outside):
+    """A trapezoid extrude through the whole height of one slab: conductivity ``inside`` in the
+    extrude and ``outside`` around it. Heat flows in parallel, so the exact field is linear in z."""
+    slab = {"name": "stack", "type": "layers", "z0": 0, "layers": [{"name": "a", "thickness": 2.5, "material": "ma"}]}
+    return heat(X.doc([slab, X.extrude("pad", X.TRAPEZOID, (0, 2.5), "mc")]), {"ma": outside, "mc": inside})
+
+
+def test_run_tells_the_extrude_s_material_from_its_neighbour_s(client):
+    """The balance and the one-conductivity field hold for any conforming mesh whatever its regions.
+    This one does not: the top heat rate is (T1 - T0) / L (k_in A_in + k_out A_out), with A_in = 9 mm^2
+    from the profile and A_out = 91 mm^2, and P1 holds the linear field exactly. With the two
+    conductivities swapped the rate is 14.5636 W instead of 1.4764 W."""
+    expected = lambda k_in, k_out: (k_in * 9e-6 + k_out * 91e-6) / 2.5e-3  # noqa: E731
+    run = solved(client, through(400.0, 1.0))
+    r = model3d_api.runs.get(run).result
+    error = float(np.max(np.abs(r.temperature - (300.0 + np.asarray(r.mesh.nodes)[:, 2] / 2.5e-3))))
+    rate = abs(client.get(f"/api/model3d/runs/{run}/values").json()["heat_rate_by_selection"]["z1"]["value"])
+    print(f"extrude through a slab: max error {error:.3g} K, top rate {rate!r} W against {expected(400.0, 1.0)!r} W "
+          f"(relative {abs(rate - expected(400.0, 1.0)) / expected(400.0, 1.0):.3g}); swapped it would be "
+          f"{expected(1.0, 400.0)!r} W")
+    assert error <= 1e-10
+    assert abs(rate - expected(400.0, 1.0)) <= 1e-9 * expected(400.0, 1.0)
+    assert abs(rate - expected(1.0, 400.0)) > 0.5 * rate            # a swapped assignment cannot pass
 
 
 def test_run_with_one_conductivity_is_the_exact_linear_field(client):
