@@ -775,6 +775,10 @@ export const SURFACE_END='(surface)';
  * Y4: the line under the cut legend: a cut's own range is often a few kelvin, so its colours stretch the
  * P1 field's mesh-scale variation (it halves or better when the element size halves); the line says so.
  */
+/** Q5: the accessible names of the two Cut (CSV) links: the run page's names the run and the cut, the
+ * view toolbar's the section it shows. */
+export const runCutName=(i,cut,unit)=>`Cut (CSV) of Run ${i+1} at ${cut.axis} = ${cut.at} ${shownUnit(unit)}`;
+export const SECTION_CUT_NAME='Cut (CSV) of the section shown';
 export const cutSpanText=(cut,axis,at,unit)=>`Cut ${axis} = ${at} ${shownUnit(unit)} spans ${sig6(cut.temperature_max.value-cut.temperature_min.value)} K; the colours stretch that range, so mesh-scale steps show.`;
 export const cutLegend=(cut,unit)=>`Cut ${cut.axis} = ${cut.at} ${shownUnit(unit)}: ${sig6(cut.temperature_min.value)}–${sig6(cut.temperature_max.value)} K`;
 /** U5: a saved cut's file name, with the model and the plane: "via-in-a-layer-stack-3d-heat-cut-z-505um.csv"
