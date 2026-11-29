@@ -262,7 +262,8 @@ function featureSummary(comp,f,checked=null){
   const z0=v('zmin'),z1=v('zmax');return z0===null||z1===null?`r ${r} ${u}`:`r ${r} ${u} · z ${z0}–${z1} ${u}`;}
  return '';
 }
-const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
+/** Q6: "1 feature", "2 features": a count with its noun in the singular for one. */
+export const plural=(n,one)=>`${n} ${one}${n===1?'':'s'}`;
 /**
  * The tree rows (design 5.2, for this step): Component 1 · 3D · <unit>, with Parameters, Geometry 1
  * (Domain, the numbered features and Form result) and Materials. check: the last /api/model3d/check
@@ -727,7 +728,7 @@ export function durationText(seconds){
 export function meshDoneText(view,status){
  const s=view.stats,n=x=>Number(x).toLocaleString('en-US');
  const how=status?.reused?' (the kept mesh of this geometry and mesh block)':` in ${durationText(status?.elapsed_s)}`;
- return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(s.tetrahedra)} tetrahedra, ${s.regions} regions.`;
+ return `Meshed Component 1${how}: ${n(s.nodes)} nodes, ${n(s.tetrahedra)} tetrahedra, ${plural(s.regions,'region')}.`;
 }
 /** V7: the label over the Mesh 1 page's stats when they are no longer the document's mesh, or null. */
 export const keptMeshLabel=(view,check)=>!view||!check?.mesh?null:check.mesh.ok&&check.mesh.key===view.key?null:'Kept mesh (before the last change)';
