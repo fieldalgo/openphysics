@@ -48,10 +48,25 @@ const report = {base, dump, sections: {}, classB: [], failures: []};
 const fail = (where, text, detail = {}) => { report.failures.push({where, text, ...detail}); console.log(`FAIL ${where}: ${text}`); };
 
 // ---- the page's quotes: each numbered section's *italic* spans, EN and KO -------------------------------
+// the page's text outside HTML comments, line by line: a scan that keeps whether it is inside a
+// comment across lines (no pattern replacement, so no comment opener can be left behind)
+function uncommented(markdown) {
+  const out = [];
+  let inside = false;
+  for (const line of markdown.split('\n')) {
+    let kept = '', at = 0;
+    while (at < line.length) {
+      if (inside) { const end = line.indexOf('-->', at); if (end < 0) { at = line.length; break; } inside = false; at = end + 3; }
+      else { const start = line.indexOf('<!--', at); if (start < 0) { kept += line.slice(at); break; } kept += line.slice(at, start); inside = true; at = start + 4; }
+    }
+    out.push(kept);
+  }
+  return out;
+}
 function quotes(markdown) {
   const sections = {};
   let current = null;
-  for (const line of markdown.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const line of uncommented(markdown)) {
     const h = /^## (\d+)\. /.exec(line);
     if (h) { current = +h[1]; sections[current] = []; continue; }
     if (/^## /.test(line)) { current = null; continue; }
