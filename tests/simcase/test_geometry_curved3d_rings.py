@@ -13,7 +13,9 @@ below t for t < 5.5 R. prepare asserts on every hand-off that the sampled surfac
 meet, and refuses by name if they ever do.
 
 Gate G-RX (pre-registered with the coordinator, 2026-11-29, before measuring): 5 kinds x 6 gaps (gap / R =
-1e-1 ... 1e-6, R = 1 mm, h 1 mm):
+1e-1 ... 1e-6, R = 1 mm, h 1 mm), with 3e-2, 2e-2 and 3e-3 added (coordinator, 2026-11-29) so that each kind
+the bounding-box stem lets through has at least three hand-offs below the hand-off limit (a sphere in a
+cylinder has none until review finding 12: its box leaves the circle for any gap below 0.29 R):
 - on every hand-off (built with the element limit raised to 1e7, prepare only), no sampled point of an inner
   surface lies outside or on its outer surface's sampled solid (exact orientation tests per convex band, after
   accepting at once the points within the band's inradius less a 1e-9 relative margin); a hand-off above the
@@ -46,7 +48,7 @@ from simcase.geometry_document import GeometryError  # noqa: E402
 from simcase.geometry_engine3d import _prepare, build_mesh3d  # noqa: E402
 
 DOMAIN = (0, 6, 0, 6, 0, 3)
-GAPS = ["0.1", "0.03", "0.01", "0.003", "0.001", "0.0001", "0.00001", "0.000001"]
+GAPS = ["0.1", "0.03", "0.02", "0.01", "0.003", "0.001", "0.0001", "0.00001", "0.000001"]
 HANDOFF_LIMIT = 10 ** 7
 FAR = T._box("far", 0, 0.5, 0, 0.5, 0, 0.5, "m2")           # keeps concentric spheres off the builder route
 
@@ -257,3 +259,15 @@ def test_a_coarse_hand_off_is_refused_in_the_rule_s_words(monkeypatch):
     assert str(err.value).startswith("cylinders 'ring' and 'core' are 0.01 mm apart, closer than their sampling ("), \
         str(err.value)
     assert str(err.value).endswith(" mm) can keep apart")
+
+
+def test_the_diagnostic_gives_the_gap_s_sampling_size():
+    """G1c seed 90 holds a nested pair 0.125 mm apart at h 0.25 mm: both sides of that slab are sampled at
+    s_p = 0.15 mm, and I-SURFACE-SAMPLED says so; seed 0 has no thin nested gap and says nothing of it."""
+    doc, _, _ = T.g1c_doc(90)
+    infos = [d.message for d in build_mesh3d(doc).diagnostics if d.code == "I-SURFACE-SAMPLED"]
+    marked = [m for m in infos if "h_s is s_p = min(h, 1.2 t) of a thin nested gap" in m]
+    assert len(marked) == 2, infos
+    assert all("h_s = 150000000 pm; m = " in m for m in marked), marked
+    doc, _, _ = T.g1c_doc(0)
+    assert not any("thin nested gap" in d.message for d in build_mesh3d(doc).diagnostics)

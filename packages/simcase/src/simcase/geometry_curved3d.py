@@ -1061,12 +1061,13 @@ def _sample(A, cx):
         for g in groups:
             levels = sorted({L[p[1]] for p in g} | {L[p[2] + 1] for p in g})
             hs = min(_surface_size(A, p[4], p[5]) for p in g)
-            hs_m = _m(hs)
+            hs_m, gap = _m(hs), False
             for kk, z0, z1, s_p in col_caps:
                 if kk == k and z0 < levels[-1] and levels[0] < z1 and s_p < hs_m:
-                    hs_m = s_p
+                    hs_m, gap = s_p, True
             out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m)
-            runs.append({"column": k, "levels": levels, "h": hs, "out": out, "segments": int(out["segments"]),
+            runs.append({"column": k, "levels": levels, "h": round(hs_m * PM_PER_M) if gap else hs, "gap": gap,
+                         "out": out, "segments": int(out["segments"]),
                          "faces": [piece_face[(k, L[p[1]])] for p in g], "pieces": g})
     spheres = {}
     for f in cx.faces:
@@ -1074,14 +1075,17 @@ def _sample(A, cx):
             continue
         sp = next(t for t in A.sphs if t.i == f.sphere)
         hs = _surface_size(A, f.minus, f.plus)
-        n = builder.sphere_frequency(_m(sp.r), min(_m(hs), sph_caps.get(sp.i, _m(hs))))
+        gap = sph_caps.get(sp.i, _m(hs)) < _m(hs)
+        if gap:
+            hs = round(sph_caps[sp.i] * PM_PER_M)
+        n = builder.sphere_frequency(_m(sp.r), sph_caps[sp.i] if gap else _m(hs))
         out = builder.sphere_patch(tuple(_m(v) for v in sp.c), _m(sp.r), frequency=n)
         pts, tri = out["points"], out["triangles"]
         c = np.array([_m(v) for v in sp.c])
         nrm = np.cross(pts[tri[:, 1]] - pts[tri[:, 0]], pts[tri[:, 2]] - pts[tri[:, 0]])
         nrm /= np.linalg.norm(nrm, axis=1)[:, None]
         inradius = float(np.min(np.abs(np.einsum("ij,ij->i", pts[tri[:, 0]] - c, nrm))))
-        spheres[sp.i] = {"face": f.index, "h": hs, "out": out, "frequency": n, "inradius": inradius}
+        spheres[sp.i] = {"face": f.index, "h": hs, "gap": gap, "out": out, "frequency": n, "inradius": inradius}
     return runs, spheres
 
 
@@ -1936,9 +1940,10 @@ def _sampled(cx, comp, ho, provenance, nodes):
         desc = []
         for run in runs:
             m = run["segments"]
+            why = "; h_s is s_p = min(h, 1.2 t) of a thin nested gap" if run.get("gap") else ""
             desc.append(f"h_s = {run['h']} pm; m = {m} points per ring; ring z levels "
                         f"{', '.join(str(z) for z in run['levels'])} pm ({len(run['out']['points']) // m} rings in the "
-                        f"run); sagitta bound r(1 - cos(pi/m)) = {r * (1 - math.cos(math.pi / m)):.3e} m")
+                        f"run); sagitta bound r(1 - cos(pi/m)) = {r * (1 - math.cos(math.pi / m)):.3e} m{why}")
         cxy = (Fraction(c.cx, PM_PER_M), Fraction(c.cy, PM_PER_M))
         worst = _v5(nodes, provenance.get(part), cxy, Fraction(c.r, PM_PER_M))
         out.append(Diagnostic("I-SURFACE-SAMPLED", _path(comp, c.i),
@@ -1956,7 +1961,8 @@ def _sampled(cx, comp, ho, provenance, nodes):
         out.append(Diagnostic("I-SURFACE-SAMPLED", _path(comp, sp.i),
                               f"{part}: sphere sampled by meshloom builder.sphere_patch ({version}); centre "
                               f"({sp.c[0]}, {sp.c[1]}, {sp.c[2]}) pm, r = {sp.r} pm; h_s = {sd['h']} pm; frequency "
-                              f"n = {sd['frequency']} ({npts} points); measured V5 deviation {worst:.2e}"))
+                              f"n = {sd['frequency']} ({npts} points); measured V5 deviation {worst:.2e}"
+                              f"{'; h_s is s_p = min(h, 1.2 t) of a thin nested gap' if sd.get('gap') else ''}"))
     return out
 
 
