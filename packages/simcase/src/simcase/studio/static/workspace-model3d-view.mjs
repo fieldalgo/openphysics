@@ -231,7 +231,8 @@ export function createModel3dView(ctx){
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
   if(m&&h?.prescribed_temperature?.[m[1]]!==undefined){const f=fixedFeatures(doc,routeOf(doc,check),lastGood,check).find(x=>x.key===m[1]);
-   if(f)return `<h3>Fixed temperature</h3><p>On ${f.names.length===1?`<code>${esc(f.names[0])}</code>`:`${f.faces?f.faces.length:f.names.length} faces`}.</p>`+heatField('fixed',f.key,'Temperature',f.value)+
+   if(f)return `<h3>Fixed temperature</h3><p>On ${f.names.length===1?`<code>${esc(f.names[0])}</code>`:`${f.faces?f.faces.length:f.names.length} faces`}.</p>`+
+    (f.selection?`<p class="muted" id="m3-fixed-key">Key: <code>${esc(f.key)}</code></p>`:'')+heatField('fixed',f.key,'Temperature',f.value)+
     selectionList(f.names,`Fixed temperature ${f.n}`)+
     `<div class="m3-actions"><button type="button" data-m3-unfixed="${esc(f.key)}">Delete</button></div>`;}
   m=/^heat:source:(.+)$/.exec(selection);
@@ -249,7 +250,7 @@ export function createModel3dView(ctx){
    const unit=runLengthUnit(r),live=heat.live[i],u=shownUnit(unit);
    const same=keptRunFor(doc,heat.records)===i;
    return `<h3>Run ${i+1} · Temperature</h3>`+
-    `<table class="m3-values" id="m3-values"><tbody>${valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{expected:expectedHeatRate(r.document),sources:heatSourceRegions(r.document)}).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
+    `<table class="m3-values" id="m3-values"><tbody>${valuesRows(withExtremes(r.values,live&&heat.liveValues?.get(live)),unit,{document:r.document,expected:expectedHeatRate(r.document),sources:heatSourceRegions(r.document)}).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
     `<p class="muted" id="m3-sign">${esc(HEAT_RATE_SIGN)}</p>`+
     `<p class="muted">Mesh: ${r.mesh.nodes.toLocaleString('en-US')} nodes, ${r.mesh.tetrahedra.toLocaleString('en-US')} tetrahedra (${esc(r.mesh.route)}).${same?' These are the current inputs.':' The inputs have changed since this run.'}</p>`+(otherMeshText(heat.records,i)?`<p class="m3-notice" id="m3-run-other-mesh" role="note">${esc(otherMeshText(heat.records,i))}</p>`:'')+
     `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
