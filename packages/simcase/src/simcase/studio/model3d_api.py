@@ -32,7 +32,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
-from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry
+from simcase import (GeometryError, cell_features3d, display_complex3d, display_shapes3d, face_triangles3d,
+                     parse_geometry)
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
 
@@ -191,10 +192,37 @@ def _rectangles(face) -> list[tuple[int, int, int, int]]:
     return sorted(out, key=lambda r: (r[2], r[0], r[3], r[1]))
 
 
+def _plane_axes(face) -> tuple[int, int]:
+    """Two coordinate axes that chart the face's plane one to one: the other two axes of an
+    axis-aligned face; x and z for a sloped side (it is vertical and not along y)."""
+    if face.plane is not None:               # a sloped side (its axis is not one of the three)
+        return 0, 2
+    ua, va = (i for i in range(3) if i != face.axis)
+    return ua, va
+
+
+def _rectilinear(face) -> bool:
+    """Whether the face is an axis-aligned polygon of axis-aligned edges (``_rectangles`` takes it)."""
+    if face.plane is not None:
+        return False
+    ua, va = _plane_axes(face)
+    return all(p[ua] == q[ua] or p[va] == q[va] for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1]))
+
+
 def tessellate(cx) -> list[tuple[int, list, list]]:
-    """``(face index, pm vertices, triangles)`` of every face of the complex, in face order."""
+    """``(face index, pm vertices, triangles)`` of every face of the complex, in face order: a
+    rectilinear face as rectangles (two triangles each), any other face as the exact triangles of its
+    own vertices (``simcase.face_triangles3d``; pm values may be rationals there: derived points of
+    sloped edges), so the outline and the triangles agree."""
     out = []
     for face in cx.faces:
+        if not _rectilinear(face):
+            index, vertices, triangles = {}, [], []
+            for t in face_triangles3d(cx, face.index):
+                triangles.append(tuple(index.setdefault(p, len(index)) for p in t))
+            vertices = list(index)
+            out.append((face.index, vertices, triangles))
+            continue
         ua, va = (i for i in range(3) if i != face.axis)
         index: dict = {}
         vertices: list = []
@@ -238,6 +266,18 @@ def display_view(doc: dict, component: str | None = None) -> dict:
     return _display(*complex_of(doc, component))
 
 
+def _where(face, comp) -> dict:
+    """Where a face lies: ``axis`` and ``at`` (document units) of an axis-aligned face; for a sloped
+    side ``axis`` and ``at`` are null and ``shape`` is ``"sloped"`` with ``normal``, the unit normal
+    towards its plus side."""
+    if face.plane is None:
+        return {"axis": AXES[face.axis], "at": float(Fraction(face.coord) / comp.pm_per_unit)}
+    nx, ny, _ = face.plane
+    length = math.hypot(float(nx), float(ny))
+    # the engine's plane normal points to the minus side (the right of the curve)
+    return {"axis": None, "at": None, "shape": "sloped", "normal": [-float(nx) / length, -float(ny) / length, 0.0]}
+
+
 def _alone(cx) -> dict:
     """Per face, its provenance names that select that face and no other (sorted)."""
     faces_of: dict = {}
@@ -260,7 +300,7 @@ def _display(model, comp, cx) -> dict:
         indices += [[base + i for i in t] for t in triangles]
         owner += [face_index] * len(triangles)
         regions = [sorted({cx.cells[c].region for c in side}) for side in face.sides]
-        faces.append({"id": face_index, "axis": AXES[face.axis], "at": float(Fraction(face.coord) / comp.pm_per_unit),
+        faces.append({"id": face_index, **_where(face, comp),
                       "names": sorted(face.provenance), "alone": alone[face_index],
                       "minus": regions[0], "plus": regions[1],
                       "exterior": face.exterior, "tag": face.tag,
@@ -310,10 +350,14 @@ _FEATURE = re.compile(r"features\[(\d+)\]")
 
 
 def _boxes(comp, feature) -> list:
-    """The exact pm boxes (x0, x1, y0, y1, z0, z1) a box or a layers feature of slab layers fills."""
+    """The exact pm boxes (x0, x1, y0, y1, z0, z1) a box, a rect extrude or a layers feature of slab
+    layers fills."""
     d = feature.data
     if feature.type == "box":
         return [tuple(d[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))]
+    if feature.type == "extrude":            # beside a cylinder or a sphere the engine takes rect profiles only
+        r = d["profile"]
+        return [(r["x"], r["x"] + r["w"], r["y"], r["y"] + r["h"], d["zmin"], d["zmax"])]
     dom = comp.domain
     out, z = [], d["z0"]
     for lay in d["layers"]:
@@ -333,23 +377,35 @@ def _overlap(a, b) -> int:
     return v
 
 
+def _bodies(cx, count: int) -> tuple[list, set]:
+    """Per feature, the exact volume (pm^3) of its body inside the domain, and the pairs (i, j), i < j,
+    of features whose bodies share volume: from the complex, whose every cell lies inside or outside
+    each feature's body as a whole (``simcase.cell_features3d``). For boxes and slab layers this is
+    the overlap of their boxes."""
+    volume, pairs = [0] * count, set()
+    for c, inside in zip(cx.cells, cell_features3d(cx)):
+        for n, i in enumerate(inside):
+            volume[i] += c.volume
+            pairs.update((i, j) for j in inside[n + 1:])
+    return volume, pairs
+
+
 def _coverage(comp, cx) -> list:
     """Per feature: its volume inside the domain, the volume its own cells keep (from the complex),
-    the later features that take part of it (their box overlaps it and they keep volume), for a box
-    its evaluated size and for a layers feature each layer's evaluated [z0, z1], in the component's unit."""
-    dom = comp.domain
-    domain = tuple(dom[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))
-    boxes = [_boxes(comp, f) for f in comp.features]
-    owned = [0] * len(boxes)
+    the later features that take part of it (their body overlaps it and they keep volume), for a box
+    its evaluated size, for a layers feature each layer's evaluated [z0, z1] and for an extrude its
+    profile type and evaluated [zmin, zmax], in the component's unit."""
+    count = len(comp.features)
+    volumes, pairs = _bodies(cx, count)
+    owned = [0] * count
     for c in cx.cells:
         if c.feature_index >= 0:
             owned[c.feature_index] += c.volume
     unit3 = comp.pm_per_unit ** 3
     out = []
     for i, f in enumerate(comp.features):
-        volume = sum(_overlap(b, domain) for b in boxes[i])
-        by = [j for j in range(i + 1, len(boxes)) if owned[j] > 0
-              and any(_overlap(a, b) > 0 for a in boxes[i] for b in boxes[j])]
+        volume = volumes[i]
+        by = [j for j in range(i + 1, count) if owned[j] > 0 and (i, j) in pairs]
         refs = ", ".join(f"{j + 1} ({comp.features[j].id})" for j in by)
         if volume == 0:
             coverage, text = "outside", "outside the domain; adds no region"
@@ -362,11 +418,14 @@ def _coverage(comp, cx) -> list:
         entry = {"index": i, "id": f.id, "type": f.type, "volume": float(Fraction(volume) / unit3),
                  "owned": float(Fraction(owned[i]) / unit3), "coverage": coverage, "covered_by": by, "text": text}
         if f.type == "box":                  # the evaluated size in the component's unit (the tree's note)
-            x0, x1, y0, y1, z0, z1 = boxes[i][0]
+            x0, x1, y0, y1, z0, z1 = _boxes(comp, f)[0]
             entry["size"] = [float(Fraction(b - a) / comp.pm_per_unit) for a, b in ((x0, x1), (y0, y1), (z0, z1))]
         elif f.type == "layers":             # each layer's evaluated z range, bottom first (the Layers row)
             entry["layers"] = [[float(Fraction(b[4]) / comp.pm_per_unit), float(Fraction(b[5]) / comp.pm_per_unit)]
-                               for b in boxes[i]]
+                               for b in _boxes(comp, f)]
+        elif f.type == "extrude":            # the profile and the evaluated z range (the Extrude row)
+            entry["profile"] = f.data["profile"]["type"]
+            entry["z"] = [float(Fraction(f.data[k]) / comp.pm_per_unit) for k in ("zmin", "zmax")]
         out.append(entry)
     return out
 
@@ -566,7 +625,8 @@ def _summary(cx, comp, regions, faces) -> str:
     for r in regions:
         lines.append(f"  region {r['name']}: {'void' if r['void'] else r['material']}, volume {r['volume']:g} {unit}^3")
     for f in faces:
-        lines.append(f"  face {f['id']}: {f['axis']} = {f['at']:g}, area {f['area']:g} {unit}^2, "
+        where = "sloped" if f["axis"] is None else f"{f['axis']} = {f['at']:g}"
+        lines.append(f"  face {f['id']}: {where}, area {f['area']:g} {unit}^2, "
                      + " ".join(f["names"]) + (f" [tag {f['tag']}]" if f["tag"] else ""))
     return "\n".join(lines)
 
@@ -590,6 +650,11 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
     for face in cx.faces:
         if face.axis == a:
             continue
+        if not _rectilinear(face):
+            for p, q in _cut(face_triangles3d(cx, face.index), a, at_pm):
+                segments.append([to_m(p), to_m(q)])
+                owner.append(face.index)
+            continue
         ua, va = (i for i in range(3) if i != face.axis)
         along = va if ua == a else ua
         spans = []
@@ -609,6 +674,28 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
             "faces": sorted(set(owner)), "regions": cut,
             "segments": _b64(np.array(segments, dtype=np.float32).reshape(-1, 2, 3), "f4"),
             "segment_faces": _b64(np.array(owner, dtype=np.uint32), "u4")}
+
+
+def _cut(triangles, a: int, at_pm) -> list[tuple]:
+    """Where the plane coordinate[a] == at_pm cuts a face that is not rectilinear, given the face's
+    exact triangles: exact pm segments (p, q), merged where they meet. Each triangle gives the segment
+    it shares with the plane (an edge in the plane included, as a rectangle's side is); the triangles
+    cover the face, so the union is the exact cut."""
+    spans = []
+    for t in triangles:
+        points = set()
+        for p, q in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            dp, dq = p[a] - at_pm, q[a] - at_pm
+            if dp == 0:
+                points.add(tuple(p))
+            if dq == 0:
+                points.add(tuple(q))
+            if (dp < 0 < dq) or (dq < 0 < dp):
+                w = Fraction(dp, dp - dq)
+                points.add(tuple(at_pm if i == a else p[i] + (q[i] - p[i]) * w for i in range(3)))
+        if len(points) >= 2:                  # collinear: tuple order is order along the line
+            spans.append((min(points), max(points)))
+    return _union(spans)
 
 
 def _union(spans):
@@ -772,6 +859,9 @@ def _coverage_shapes(comp, shapes) -> list:
             elif f.type == "layers":
                 entry["layers"] = [[float(Fraction(b[4]) / comp.pm_per_unit), float(Fraction(b[5]) / comp.pm_per_unit)]
                                    for b in boxes[i]]
+            elif f.type == "extrude":
+                entry["profile"] = f.data["profile"]["type"]
+                entry["z"] = [float(Fraction(f.data[k]) / comp.pm_per_unit) for k in ("zmin", "zmax")]
             out.append(entry)
         return out
     unit3 = (float(comp.pm_per_unit) / PM) ** 3
