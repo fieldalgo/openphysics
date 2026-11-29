@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Separate admissible infinitesimal rigid motions from bulk deformation."""
+from math import sumprod
+
 import numpy as np
 from scipy import linalg, sparse
 
@@ -85,8 +87,24 @@ class RigidCoordinates:
                 offset = values[on_axis][0]
                 values[on_axis] -= offset
                 offsets.append(offset)
-            rigid = linalg.solve(basis[selected], values[selected])
-            deformation = values - basis @ rigid
+            pilots = basis[selected]
+            rigid = linalg.solve(pilots, values[selected])
+            deformation = values.copy()
+            if np.any(rigid):
+                # Form v - B q as one extended-precision dot, including v in
+                # the sum. Rounding B q first can hide the pilot solve's error
+                # at the pilots yet leave it in other nodal components.
+                weights = [1., *(-rigid).tolist()]
+                deformation = np.fromiter(
+                    (sumprod(weights, [float(value), *row.tolist()]) for value, row in zip(values, basis)),
+                    dtype=float, count=len(values))
+                pilot_error = deformation[selected]
+                if np.any(pilot_error):
+                    correction = linalg.solve(pilots, pilot_error)
+                    # Apply the small correction to the small residual before
+                    # rounding the rigid coefficients back to nodal precision.
+                    deformation -= basis @ correction
+                    rigid += correction
             # A field constructed from an infinitesimal spin can differ from
             # its rigid reconstruction by a few rounded products. Amplifying
             # that residual by a very large stiffness or stiffness damping
