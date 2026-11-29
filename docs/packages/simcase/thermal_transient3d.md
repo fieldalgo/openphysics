@@ -140,11 +140,37 @@ and tags, and the echoed inputs. Its own keys:
 | `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (a node fixed by two names counts under the first), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
-| `relative_conservation_residual` | interval | \|imbalance\| over the sum of the five terms' magnitudes |
+| `relative_conservation_residual` | interval | \|imbalance\| over the sum of the five terms' magnitudes; on an interval with no flow at all, \|imbalance\| over C·Θ/Δt (below) |
+| `conservation_scale` | — | J, C·Θ: the total heat capacity C = 1ᵀ M 1 times the run's temperature span Θ |
 | `insulated` | — | the sorted exterior names with no condition |
 
 Rates are sampled at the interval end, as galerkin samples them. The change in `stored_heat` over
 an interval is its duration times `heat_storage_rate`.
+
+**The relative residual on an interval with no flow.**
+- *No flow* means the generated, reaction, prescribed and convective totals are all exactly 0: a
+  source window that is off, and no fixed temperature or convection exchanging heat. The test is
+  exact equality, with no threshold.
+- Then the storage is the imbalance itself, and it is rounding. Dividing it by the interval's terms
+  would read 1. Instead the key divides it by C·Θ/Δt, where:
+  - C = 1ᵀ M 1 is the total heat capacity in J/K;
+  - Θ is the run's temperature span in K: max − min over every nodal temperature at every time, the
+    fixed temperatures and the convection ambients;
+  - Δt is the interval.
+- The key then measures the spurious temperature change in that step as a fraction of the run's span,
+  not against that interval's flows. It reads 0 when the imbalance or C·Θ is 0.
+- `conservation_scale` reports C·Θ.
+- Every interval with flow keeps |imbalance| over the sum of the five terms' magnitudes.
+- Measured: card 1 insulated, with the source on from 0.25 to 1 s, read 1 on its two later intervals
+  before this rule and reads 1.1e-12 and 9.4e-13 with it. A storage error of 1 % of the run's largest
+  generated rate on such an interval reads 6.7e-3.
+
+A limit remains when an interval's flows are tiny but not exactly 0, such as a body cooling back to
+its ambient. Then the key keeps the flow-relative definition and compares rounding with rounding.
+Measured: card 1 with a 1 ms source and convection at h = 1e4 W/(m² K) to 300 K, by 20 s. The
+convective rate fell to 2e-18 W and the imbalance to 6e-29 W, and the key stayed at most 1.6e-11,
+because the storage rate is formed from the temperature step and its rounding shrinks with it. When
+the flows are that small, read `heat_rate_imbalance` in W.
 
 `fields.npz` holds:
 
