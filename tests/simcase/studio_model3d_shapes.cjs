@@ -15,9 +15,10 @@ const sphereDoc=()=>{const d=card2();comp(d).features=[{name:'ball',type:'sphere
 const field=(doc,node,label)=>M.fieldsOf(doc,node).find(f=>f.label===label);
 const edit=(doc,node,label,raw)=>M.editField(doc,field(doc,node,label),raw);
 
-test('F2: Add feature takes Cylinder and Sphere; Extrude stays greyed with its reason',()=>{
- assert.deepEqual(M.FEATURE_TYPES.filter(t=>t.available).map(t=>t.label),['Box','Layers','Cylinder','Sphere']);
- assert.deepEqual(M.FEATURE_TYPES.filter(t=>!t.available).map(t=>[t.label,t.reason]),[['Extrude','Extrude comes with a later geometry step']]);
+test('F2: Add feature takes Box, Layers, Extrude, Cylinder and Sphere',()=>{
+ assert.deepEqual(M.FEATURE_TYPES.filter(t=>t.available).map(t=>t.label),['Box','Layers','Extrude','Cylinder','Sphere']);
+ assert.deepEqual(M.FEATURE_TYPES.filter(t=>!t.available).map(t=>[t.label,t.reason]),[]);
+ assert.equal(comp(M.addFeature(card2(),'extrude')).features.at(-1).profile.type,'rect');
  // a cylinder through the whole slab at the domain's x-y centre, a quarter of the smaller x-y extent
  const c=M.addFeature(card2(),'cylinder');
  assert.deepEqual(comp(c).features.at(-1),{name:'cylinder',type:'cylinder',cx:0,cy:0,r:0.5,zmin:0,zmax:1,material:'slab'});
