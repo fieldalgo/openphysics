@@ -88,7 +88,7 @@ test('F1: the reader refuses a 3D model where version 2 does not allow it, by na
  // version 1 knows no model3d kind: its refusal as before
  refused(mutate(two,d=>{d.version=1;}),'Via in a layer stack (3D heat) is of an unknown kind.');
  refused(mutate(two,d=>{d.models.push({...d.models[2],id:'m4'});}),'A project file holds at most one model3d model.');
- refused(mutate(two,d=>{d.version=3;}),'This project file is version 3, newer than this Studio reads (version 2). Open it in a newer Studio.');
+ refused(mutate(two,d=>{d.version=4;}),'This project file is version 4, newer than this Studio reads (version 3). Open it in a newer Studio.');
  refused(mutate(two,d=>{d.models[2].card='layer-stack';}),'Via in a layer stack (3D heat) names an unknown Library card.');
  // the kind against the session
  const optical=JSON.parse(two).models[0].session;

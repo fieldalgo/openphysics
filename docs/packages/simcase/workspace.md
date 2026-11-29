@@ -87,7 +87,7 @@ What each kind of file holds:
 
 | Kind | Holds | Named | Made by |
 |---|---|---|---|
-| Project file | Every model of the tab, each as its session file, in one file (version 1, or version 2 with a [3D model](#3d-models-experimental); [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
+| Project file | Every model of the tab, each as its session file, in one file (version 1, version 2 with a [3D model](#3d-models-experimental), or version 3 with two to four 3D components; [Project files](#project-files)). | The name chosen in Save As, `untitled-project.json` suggested for an untitled project | **File › Save**, **Save As…** |
 | Session file | One model's inputs with its completed runs, their names and pins and the comparison (optical: the lowest of versions 7 and 9 to 14 and 16 that holds what it has, for example 10 with an [open boundary](#open-boundary-in-the-optical-workspace), 13 with more than six runs, [14](#optical-session-files-version-14) with fields at single precision, [16](#optical-session-files-version-16) with run times); the inputs of steady heat and Joule heating; or a multiphysics model with its runs and without-heater results (version 8, [15](#session-files-of-multiphysics-models-version-15) with more than six runs, [17](#session-files-of-multiphysics-models-version-17) with compact maps). File › Open also reads optical version 6. | `<model>-session-YYYY-MM-DD-HHMM.json`, or the name chosen | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | Model file | The model's inputs only: no runs and no computed results (optical, steady heat and Joule heating inputs, version 7 or 8, or 9 with an open boundary; or a multiphysics document). | After the model, for example `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
@@ -233,10 +233,11 @@ tab changes; one failure refuses the whole file with *Project not opened: <reaso
 is unchanged.*, and the workspace, its runs and Undo stay as they were. The checks, in order:
 
 1. the size, at most 64 MiB, before the text is parsed; valid JSON, a leading byte order mark removed;
-2. the envelope: `format`, `version` 1 or 2 (a newer one is refused by name: *This project file is
-   version 3, newer than this Studio reads (version 2). Open it in a newer Studio.*), no unknown key,
-   the types, 1 to 8 models with unique ids, at most one workspace model, at most one 3D model (kind
-   `model3d`, version 2 only), and `active` naming one of them;
+2. the envelope: `format`, `version` 1, 2 or 3 (a newer one is refused by name: *This project file is
+   version 4, newer than this Studio reads (version 3). Open it in a newer Studio.*), no unknown key,
+   the types, 1 to 8 models with unique ids, at most one workspace model, 3D models (kind `model3d`)
+   only in version 2 (at most one: *A project file holds at most one model3d model.*) and version 3
+   (at most four: *A project file holds at most 4 model3d models.*), and `active` naming one of them;
 3. for each model, its kind against its session's version, then the session's text rebuilt from the
    file and its size and SHA-256 compared with the entry's (*Heated silicon waveguide changed after it
    was saved (its check value does not match).*), then the session read as a session file is, every
@@ -288,7 +289,17 @@ so every model still exports as a session file older Studios open. **Version 2**
 version 1 plus the kind `model3d` (card `layer-stack-3d`), whose session is the
 [3D model's session file](#3d-models-experimental). Studio writes version 2 only for a project that
 holds a 3D model; a project without one is written as version 1, byte for byte as before, and version
-1 files are read as before (a `model3d` entry in a version 1 file is *of an unknown kind*). A model's
+1 files are read as before (a `model3d` entry in a version 1 file is *of an unknown kind*).
+**Version 3** (several 3D components, approved 2026-11-29) is version 2 with up to four `model3d`
+entries and no new key: component N is the N-th `model3d` entry in `models`, in the order Studio
+writes them, and each entry's session is that component's own 3D session file with its runs (at most
+10), byte for byte what **Export › Model with runs** writes for it. Studio writes the lowest version
+that holds the project: no 3D component version 1, one version 2, two to four version 3, so version
+1 and 2 files are byte for byte as before; a fifth is refused before anything is written (*A project
+holds at most 4 3D components; remove one first.*). A version 3 file with one `model3d` entry is
+read and opened as one 3D model. Until the tree shows several components, Studio refuses to open a
+project of two to four of them before the tab changes: *Project not opened: This project holds 2 3D
+components; this Studio shows one 3D component per tab. The current project is unchanged.* A model's
 kind must match its session: *Via in a layer stack (3D heat) is a model3d model, but its session is of
 version 9 (an optical session).* Not in version 1: comparisons
 across models, heat and Joule heating results (their inputs are in the workspace model), undo
