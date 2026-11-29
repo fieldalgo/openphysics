@@ -120,6 +120,40 @@ try {
     record('P2', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, plusZ, plusX, mesh: meshT, result, compare, errors: seen.pageErrors});
     await ctx.close();
   }
+  // P3: card 1 at 1440 × 600 (the page scrolls): (a) the wheel over #m3-canvas without focus does not zoom
+  // (dataset.camera not "zoom") and the page scrolls; (b) after a click on the canvas the wheel zooms and the page
+  // does not scroll; (c) after a click outside (#m3-names) the wheel over the canvas scrolls again, no zoom; (d)
+  // Ctrl+wheel without focus zooms; (e) after Run, the same (a) and (b) on #m3-result-canvas: 5/5.
+  if (want('P3')) {
+    const {page, seen, ctx} = await open(browser, {width: 1440, height: 600});
+    await card(page, 'layer-stack-3d');
+    // the scroll position of every scrolled box (the page and the panels), summed
+    const scrolled = () => page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('*')]
+      .reduce((t, e) => t + (e && e.scrollHeight > e.clientHeight ? e.scrollTop : 0), 0));
+    const camera = id => page.evaluate(id => document.getElementById(id)?.dataset.camera ?? null, id);
+    const reset = id => page.evaluate(id => { const c = document.getElementById(id); if (c) c.dataset.camera = 'none'; }, id);
+    const over = async id => { await page.evaluate(id => document.getElementById(id).scrollIntoView({block: 'center'}), id); await page.waitForTimeout(100);
+      const b = await page.$eval(`#${id}`, e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      await page.mouse.move(b[0], b[1]); return b; };
+    const turn = async () => { await page.mouse.wheel(0, 240); await page.waitForTimeout(250); };
+    const blur = () => page.evaluate(() => document.activeElement?.blur());
+    const step = async (id, setup) => { await reset(id); await setup(); const before = await scrolled(); await turn();
+      return {camera: await camera(id), moved: (await scrolled()) - before}; };
+    await blur(); await over('m3-canvas');
+    const a = await step('m3-canvas', async () => {});
+    const b = await step('m3-canvas', async () => { const at = await over('m3-canvas'); await page.mouse.click(at[0], at[1]); await page.waitForTimeout(150); });
+    const c = await step('m3-canvas', async () => { await page.click('#m3-names h3'); await over('m3-canvas'); });
+    await reset('m3-canvas'); await blur(); await over('m3-canvas');
+    await page.keyboard.down('Control'); await page.mouse.wheel(0, -240); await page.waitForTimeout(250); await page.keyboard.up('Control');
+    const d = {camera: await camera('m3-canvas')};
+    await run(page, 1); await page.waitForTimeout(300); await blur();
+    const ea = await step('m3-result-canvas', async () => { await over('m3-result-canvas'); });
+    const eb = await step('m3-result-canvas', async () => { const at = await over('m3-result-canvas'); await page.mouse.click(at[0], at[1]); await page.waitForTimeout(150); });
+    const rows = [a.camera !== 'zoom' && a.moved > 0, b.camera === 'zoom' && b.moved === 0, c.camera !== 'zoom' && c.moved > 0, d.camera === 'zoom',
+      ea.camera !== 'zoom' && ea.moved > 0 && eb.camera === 'zoom' && eb.moved === 0];
+    record('P3', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 5, a, b, c, d, result: {a: ea, b: eb}});
+    await ctx.close();
+  }
 } finally {
   await browser.close();
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2));
