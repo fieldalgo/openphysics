@@ -47,7 +47,7 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
-import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
+import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
 import {saveToFile,sanitizeFileName,modelFileName,notWrittenNotice,rememberFile,currentFileFor,suggestedSaveName,downloadAgainNote,asksBeforeDownloadAgain,downloadAgainQuestion,nextDownloadAgain,DOWNLOAD_AGAIN_BUTTONS,fileHoldsText,PROJECT_PICKER_DESCRIPTION} from './workspace-files.mjs';
 import {setupMenus} from './workspace-file-menu.mjs';
 import {createProjectIds,model3dKey} from './workspace-project-ids.mjs';
@@ -2431,6 +2431,7 @@ async function openProjectFile(file){
   const loaded=await workspaceLoads.read(async()=>{
    const read=readProject(await file.text()),multi=read.models.filter(m=>m.kind==='multiphysics');
    if(multi.length>1)throw new Error(`This project holds ${multi.length} multiphysics models; this Studio holds one per tab.`);
+   const components=componentsRefusal(read);if(components)throw new Error(components);
    for(const m of multi){try{await checkSessionModels(m.session,validateModel);}catch(e){throw new Error(`${m.title}: ${e.message}`);}}
    return read;});
   if(!loaded)return;
