@@ -117,7 +117,8 @@ component, and an omitted name with no or several `3d` components are refused by
   are not meshed and not listed. Faces with equal sides and provenance are merged, in the
   plane and across slabs; a horizontal face whose boundary meets itself at a vertex is
   split into rectangles (axis-aligned boundaries) or into its fine cells, a pinched fine
-  cell into triangles, so that every loop meshloom receives is simple. A sloped side is
+  cell into the triangulation of its own vertices whose smallest altitude is largest
+  ([extrudes](#extrudes-slice-2)), so that every loop meshloom receives is simple. A sloped side is
   one vertical quad per fine curve and run of slabs: it is split at every 2D vertex, and the
   horizontal faces keep every vertex along a sloped edge, so no point ever has to be put
   into a sloped edge after rounding.
