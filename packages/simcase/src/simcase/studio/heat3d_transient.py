@@ -28,11 +28,13 @@ from pathlib import Path
 
 import numpy as np
 
-from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays
-from simcase.thermal_transient3d import MAXIMUM_TIMES, MAXIMUM_VALUES
+from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, quantities, reader
 from . import run_kinds
 
 PHYSICS = "thermal.transient3d"
+#: the engine's caps (simcase.thermal_transient3d.MAXIMUM_TIMES and MAXIMUM_VALUES; a check keeps them equal)
+MAXIMUM_TIMES = 200
+MAXIMUM_VALUES = 20_000_000
 #: Studio's guards (engine: positive heat capacity; any initial temperature)
 CAPACITY_RANGE = (1e3, 1e8)
 INITIAL_RANGE = (1.0, 2000.0)
@@ -80,14 +82,54 @@ def show_time(t: float, times) -> str:
     return f"{_g(float(t) / scale)} {name}"
 
 
+def _si(value, name, unit=None):
+    """The SI float of a document value (a quantity string, a value object, or a number in ``unit``)."""
+    if isinstance(value, dict) and "value" in value:
+        value, unit = value["value"], value.get("unit", unit)
+    if unit is not None and not isinstance(value, str):
+        value = f"{value} {unit}"
+    return float(quantities.q(value, name))
+
+
 def _resolved(doc: dict):
-    """The SI tree of the document as the reader resolves it before the kind's own check, or None."""
-    from simcase.resolve import resolve_tree
-    try:
-        found = resolve_tree(copy.deepcopy(doc))._document
-    except Exception:       # the engine's reader gives the refusal below
+    """What Studio's guards read from the authored document, in SI (simcase's public ``quantities``),
+    before the kind's own reader: ``{"study": {"time"}, "materials", "physics"}``; a value that does not
+    read is left out (the engine's reader then gives its refusal)."""
+    if not isinstance(doc, dict):
         return None
-    return getattr(found, "si", None) if found is not None else None
+    out = {"study": {}, "materials": {}, "physics": {}}
+    times = (doc.get("study") or {}).get("time") if isinstance(doc.get("study"), dict) else None
+    try:
+        if isinstance(times, dict):
+            out["study"]["time"] = [_si(v, "time", times.get("unit")) for v in times["values"]]
+        elif isinstance(times, list):
+            out["study"]["time"] = [_si(v, "time") for v in times]
+    except Exception:       # the engine's reader gives the refusal
+        pass
+    for name, spec in (doc.get("materials") or {}).items():
+        if isinstance(spec, dict) and "volumetric_heat_capacity" in spec:
+            try:
+                out["materials"][name] = {"volumetric_heat_capacity": _si(spec["volumetric_heat_capacity"],
+                                                                          "volumetric_heat_capacity")}
+            except Exception:
+                pass
+    for name, p in (doc.get("physics") or {}).items():
+        if not isinstance(p, dict):
+            continue
+        read = {"heat_source_density": p.get("heat_source_density")}
+        for key, quantity in (("initial_temperature", "initial_temperature"),):
+            try:
+                if key in p:
+                    read[key] = _si(p[key], quantity)
+            except Exception:
+                pass
+        try:
+            if isinstance(p.get("heat_source_window"), list):
+                read["heat_source_window"] = [_si(v, "time") for v in p["heat_source_window"]]
+        except Exception:
+            pass
+        out["physics"][name] = read
+    return out
 
 
 def _guards(si) -> tuple[str, str] | None:
@@ -152,8 +194,7 @@ def read(doc: dict, refused) -> None:
 
 
 def time_count(doc: dict) -> int:
-    si = _resolved(doc)
-    return len(si["study"]["time"])
+    return len(Document.from_dict(copy.deepcopy(doc)).si["study"]["time"])
 
 
 def size_refusal(doc: dict, nodes: int) -> str | None:
@@ -168,7 +209,6 @@ def size_refusal(doc: dict, nodes: int) -> str | None:
 
 def child(doc: dict, component: str, workdir: str, conn) -> None:
     """The solve child: read the kept mesh back, solve, write the history and the summary."""
-    from simcase import results_common
     out = Path(workdir)
     try:
         with np.load(out / MESH, allow_pickle=False) as f:
@@ -180,7 +220,7 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
         for name, value in (("time", result.time), ("temperature", result.temperature),
                             ("stored_heat", result.stored_heat)):
             np.save(out / f"{name}.npy", np.asarray(value, dtype=np.float64), allow_pickle=False)
-        (out / SUMMARY).write_text(results_common.dumps_summary(result.summary()), encoding="utf-8")
+        (out / SUMMARY).write_text(reader.dumps(result.summary(), ensure_ascii=True, allow_nan=False), encoding="utf-8")
         conn.send(("done", None))
     except (DocumentError, GeometryError) as exc:
         conn.send(("error", {"message": str(exc), "code": getattr(exc, "code", None)}))
@@ -218,10 +258,9 @@ def held_from(workdir: str, mesh_arrays: dict, doc: dict, component: str) -> Hel
 
 def held_of(result) -> Held:
     """``Held`` of a ``simcase.solve_transient_thermal3d`` result (the direct path a check compares with)."""
-    from simcase import results_common
     return Held(result.mesh, np.asarray(result.time, dtype=np.float64),
                 np.asarray(result.temperature, dtype=np.float64), np.asarray(result.stored_heat, dtype=np.float64),
-                json.loads(results_common.dumps_summary(result.summary())))
+                json.loads(reader.dumps(result.summary(), ensure_ascii=True, allow_nan=False)))
 
 
 def values(summary: dict, studio: dict) -> dict:

@@ -397,3 +397,10 @@ def test_the_mesh_job_is_refused_while_a_solve_child_holds_the_slot(client):
     finally:
         jobs.release_slot("h3d-aaaaaaaaaaaa")
 
+
+
+def test_studio_s_caps_are_the_engine_s():
+    """Studio reads simcase through its public API only; its copies of the engine's caps stay equal."""
+    from simcase import thermal_transient3d as engine
+    assert (heat3d_transient.MAXIMUM_TIMES, heat3d_transient.MAXIMUM_VALUES) == (engine.MAXIMUM_TIMES,
+                                                                                 engine.MAXIMUM_VALUES)
