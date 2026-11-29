@@ -475,13 +475,15 @@ jobs:
     # the tests gate there. It also runs the cavity studies P4 and P5 of
     # tests/simcase/test_geometry_cavity3d.py (about 4 min locally, 2026-11-27), which pull
     # requests skip, and the thin-layer estimate checks G-1 and G-2 of
-    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min), and the transient 3D heat checks TH3
-    # and TH3t of tests/simcase/test_thermal_transient3d_main.py (seconds). It installs the abi3 wheel
+    # tests/simcase/test_mesh3d_estimate_thin.py (about 2 min), the transient 3D heat checks TH3
+    # and TH3t of tests/simcase/test_thermal_transient3d_main.py (seconds), and slice 5's G1c on all
+    # 200 sets with P6 and X1 (tests/simcase/test_geometry_curved3d.py; about 10 min on one core,
+    # 2026-11-29). It installs the abi3 wheel
     # meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
@@ -614,6 +616,38 @@ jobs:
                            "test_th3_a_heater_pulse_bar_converges_to_its_fourier_series",
                            "test_th3t_the_pulse_error_decreases_with_the_time_step"], names
           print(suite.get("tests"), "tests; TH3 and TH3t ran")
+          PY
+      # Slice 5 (geometry_engine3d.md, General cylinders and spheres): G1c on all 200 sets with G2, G3
+      # and G10, the coax heat check P6 and the reported X1; their measurements are JUnit properties,
+      # summarised here.
+      - name: Run G1c on all 200 sets, P6 and X1, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -o junit_family=legacy test_geometry_curved3d.py \
+            --junitxml="$RUNNER_TEMP/g3d-out/curved3d.xml"
+          python - "$RUNNER_TEMP/g3d-out/curved3d.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          cases = list(suite.iter("testcase"))
+          props = lambda c: {p.get("name"): p.get("value") for p in c.iter("property")}  # noqa: E731
+          g1c = [props(c) for c in cases if c.get("name", "").startswith("test_g1c_g2_g3_g10_")]
+          assert len(g1c) == 200, len(g1c)
+          for key in ("wrong", "wrong2", "band"):
+              print(f"G1c {key}: total {sum(int(p[key]) for p in g1c)} over {len(g1c)} sets")
+          for key in ("b1_ratio", "b2", "v5"):
+              print(f"G1c {key}: max {max(float(p[key]) for p in g1c):.3e}")
+          print("G1c tetrahedra:", min(int(p["tets"]) for p in g1c), "to", max(int(p["tets"]) for p in g1c),
+                "; all convex:", all(p["convex"] == "True" for p in g1c))
+          for name in ("test_p6_coax_heat_rate_converges",
+                       "test_x1_a_via_through_two_layers_extrude_route_against_the_meshloom_route"):
+              (case,) = [c for c in cases if c.get("name") == name]
+              for k, v in props(case).items():
+                  print(name.split("_")[1].upper(), k, v)
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
