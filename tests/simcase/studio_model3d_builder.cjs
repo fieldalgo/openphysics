@@ -30,13 +30,13 @@ test('the card is its own Library group, with the square-via note',()=>{
 
 test('the tree (design 5.2): Component 1 with Parameters, Geometry 1 (Domain, numbered features, Form result) and Materials',()=>{
  const check={features:[{text:'covered in part by 2 (via)'},{text:'',size:[20,20,10]}],regions:[1,2,3,4],display:{faces:new Array(23).fill({})},domain:DOMAIN1,
-  mesh:{ok:true,estimate:{tetrahedra:2402,seconds:1.4411},key:'k'}};
+  mesh:{ok:true,estimate:{tetrahedra:2402,seconds:2.62452},key:'k'}};
  const rows=M.treeRows(card(),check,null,W);
  assert.deepEqual(rows.map(r=>[r.label,r.level,r.note]),[['Component 1 · 3D · µm',1,''],['Parameters',2,'t_ox = 10 µm · via_w = 20 µm'],['Geometry 1',2,''],
   ['Domain',3,'x 0–200 · y 0–200 · z 0–610 µm'],['1 Layers stack',3,'sub · oxide · top (covered in part by 2 (via))'],['2 Box via',3,'20 × 20 × 10 µm'],
   ['Form result',3,'4 regions · 23 faces'],['Materials',2,'Si · Si (top) · SiO2 · Cu'],
   ['Heat transfer (3D)',2,''],['Thermal conductivity',3,'from Materials'],['Fixed temperature 1',3,'z0 · 300 K'],['Heat source 1',3,'Si (top) · 1e12 W/m³'],
-  ['Insulated',3,'every other outer face'],['Mesh 1',2,'size 40 µm · Estimate 2,400 tetrahedra · about 1 s'],['Study 1 · Steady',2,''],['Results',2,'no run yet']]);
+  ['Insulated',3,'every other outer face'],['Mesh 1',2,'size 40 µm · Estimate 2,400 tetrahedra · about 3 s'],['Study 1 · Steady',2,''],['Results',2,'no run yet']]);
  // the card's own fields that name a parameter show it with its written value
  assert.equal(M.fieldNote(card(),'features[0].layers[1].thickness'),'= t_ox (10 µm)');
  assert.equal(M.fieldNote(card(),'features[1].xmin'),'','an expression is the server\'s to evaluate');
