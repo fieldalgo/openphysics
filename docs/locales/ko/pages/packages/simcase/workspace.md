@@ -432,6 +432,21 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 표시는 없습니다. 형상 거부나 메시 전 거부가 Run의 이유에서 먼저이므로, reader가 같은 문서를 거부해도(예: 허용 오차 아래의
 특징) 특징이나 Mesh 1만 표시하고 Heat transfer (3D)는 표시하지 않습니다.
 
+**Selection lists.** **Fixed temperature** 페이지와 경계 선택의 페이지는 특징의 면을 **Selection**으로 나열합니다: 이름마다
+그것이 가리키는 면과 **Remove**(Undo 한 단계), 그리고 보기에서 고른 면을 더하는 **Add picked face**(페이지를 연 채로 고름; Use for는
+면 아래에 그대로)가 있습니다. 이름은 Use for 규칙을 따릅니다. 이미 고정 온도에 든 면은 거부되고(*Face 5 is already in Fixed
+temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
+temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 여러 면의 특징은 트리
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
+- **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`(N은
+  특징의 번호)과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
+- **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
+  값과 **Delete**는 그 모두에 적용됩니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
+  불리며, 그 옆면의 모든 면을 담습니다.
+
+*한계:* 형식에 특징 id가 없으므로 builder와 extrude 경로에서는 값이 같은 키들이 한 특징입니다. 따로 더한 같은 값의 고정 온도
+둘은 하나로 보입니다.
+
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
@@ -545,6 +560,7 @@ thermal-steady3d-run-v1 record.* 3D 모델은 아직 브라우저 복구에 보�
 | C3-4 | ΔT 범례가 두 `/surface` 응답에서 바로 계산한 것과 같음 | 같은 글 | 같음 | 비교 브라우저 검사 |
 | C3-5 | 중첩: 모든 고정 온도를 + 10 K한 카드 2; 노드 전체의 \|T_B − T_A − 10 K\| 최대와 \|q_B − q_A\|/\|q_A\| | ≤ 1e-8 K; ≤ 1e-9 | 9.1e-13 K; 6.2e-13과 4.0e-13(범례 *10–10 K*) | `test_studio_model3d_compare_superposition.py`; 비교 브라우저 검사 |
 | C3-6 | Compare에서 키보드만(탭은 Enter, 고르개는 화살표), 1440 × 900과 390 × 844, 실행 하나 | 포인터 이벤트 0; 콘솔 오류·CSP 위반·가로 스크롤 없음; *Compare needs two runs of this 3D model.* | 요구대로 | 비교 브라우저 검사 |
+| PX2 | (a) 카드 1: W4의 면 10개를 하나의 이름 있는 선택에 하나씩 더함(첫 면은 Use for → New selection, 그다음 Add picked face); 더할 때마다(k) 쓴 선택의 서버 면이 손으로 친 `{"boundary": {"any": W4[0..k]}}`의 면과 같음. (b) 카드 1(meshloom): W4의 바깥 면 4개를 한 Fixed temperature(300 K, z0의 값)에, 손으로 친 any와 같고 키 하나; `via.x0`는 종류의 말로 거부되고 문서는 그대로; 그다음 Run. (c) 카드 2(builder)와 (d) 단독 layers 문서(extrude): Fixed temperature 1 + 고른 면 둘: 면마다 같은 값의 키 하나, 트리 행 하나. node: 세 경로의 더하기·빼기 도우미, 한 면으로 돌아가기, 묶는 규칙, 중복 거부 | (a) 10/10; (b) 4/4, 1/1, Run 완료; (c) 1/1; (d) 1/1; node 8/8 | (a) 10/10; (b) 4/4, 1/1, *Heat rate through fixed_temperature_2*; (c) 키 `z0`, `x0`, `y1`; (d) 키 `z0`, `left`, `top`; node 8/8 | `tests/simcase/studio_model3d_y6b.cjs`, `tools/studio_browser/model3d_y6b_browser.mjs` |
 | W13 | 키보드만: 카드 열기, 회전, 보기 5, 면 목록에서 `via.z1` 고르기, Use for → New selection; 그다음 Mesh 1, 크기 8 µm, Mesh, Cancel meshing, Tab으로 Messages의 취소 줄에 닿음, 서버에서 작업이 *cancelled*, 크기 40 µm, 다시 Mesh해 메시 보기까지 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 브라우저 검사 |
 
 순수 도우미(`workspace-model3d.mjs`)는 `tests/simcase/studio_model3d_builder.cjs`가, 열·Run·Results는
