@@ -479,9 +479,15 @@ what `build_mesh3d` refuses, in the same code, path and words (D7). It meshes no
   `area` is the exact face's area in m².
 - **Planar faces.** Their exact polygons: straight edges exact, each circle (a disk, an annulus or a
   hole) the inscribed n-gon with n = min(256, max(48, ⌈2πr/ℓ⌉)), ℓ = diagonal / 200, as for the
-  builder shapes. They are triangulated by meshloom's constrained Delaunay triangulation of a facet
-  (`meshloom._core.triangulate_facet`). Every vertex lies on the face's integer plane; circle vertices
-  lie on their circle.
+  builder shapes, with one exception: the outer circle of a nested pair (an inner circle at centre
+  distance d with d + r_i < r_o, z ranges sharing a plane) takes n = max(that n, ⌈π / acos((d + r_i)/r_o)⌉ + 1),
+  on every face and section of its column, so that the inner circle lies strictly inside the outer
+  n-gon's incircle r_o cos(π/n). `build_mesh3d` refuses gaps g = r_o − d − r_i below 3e-8 of the
+  diagonal, and that n is about π √(r_o / 2g), so for any document it accepts n stays below about
+  9,100. They are triangulated by meshloom's constrained Delaunay triangulation of a facet
+  (`meshloom._core.triangulate_facet`, a private entry: the display of general cylinders and spheres
+  needs meshloom's compiled kernel and is refused by name, `E-CONTRACT`, without it; the builder shapes'
+  display does not). Every vertex lies on the face's integer plane; circle vertices lie on their circle.
 - **Curved faces.** A cylinder side piece is two rings of the same n-gon over its z range; a sphere is
   the geodesic grid of f = min(64, max(8, ⌈1.05 r/ℓ⌉)).
 - **Regions.** One `DisplayRegion` per region of the complex, with its exact volume (m³).
@@ -754,6 +760,7 @@ through recorded decisions; the first registrations are listed failed.
 | D7 | the 11 slice 5 refusal documents | `display_shapes3d` and `build_mesh3d` refuse with the same code, path and words | 100% | 100% |
 | D5-L (review fix D-6) | the 25 G1c PR seeds, a plane on every feature coordinate of every axis (box bounds, cylinder z ends, centres and centre ± r, sphere centres and centre ± r, both domain faces): 591 planes | section regions against an exact oracle (each feature's one-sided limit on the plane from either side inside the domain, later wins, at the witnesses of the plane's breakpoint grid); and, for regions with no curved face, against the prism route's regions on the base complex | 0; equal | 0 on 591 planes; equal |
 | D-9 (review fix) | the 25 G1c PR seeds at both domain faces of every axis (150 planes) | (a) the intervals each display planar face without a circle covers, against the prism route's rule on its base face; (b) segment ends that meet no other segment's end or interior (1e-12 ℓ) | 0; 0 | 0; 0 |
+| D-7 (review fix) | 200 seeded documents: an outer cylinder r_o ∈ [0.3, 1] mm and an inner one r_i ∈ [0.05, 0.3 r_o] at a gap log-uniform in [3e-8 diagonal, 1e-3 r_o], toward a chord midpoint (100) or at random (100), over the full z range or half of it; the gap/r decades 1e-1 … 1e-6; a 2 mm outer and 0.2 mm inner circle 1e-4 mm apart | every document `build_mesh3d`'s pre-mesh path accepts is drawn: exceptions; inner ring vertices not strictly inside the outer polygon (exact orientation test); ring vertices off their circle (1e-12 ℓ) | 0; 0; 0 | 200 of 200 accepted and drawn (108 raised before the fix); 0; 0; the largest n 5,104 |
 | Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
 
 ### Stored references (slice 6)
