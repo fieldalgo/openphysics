@@ -361,6 +361,11 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
                 raise ValueError(f"locked_facets holds facet indices in [0, {len(facets)}), got {fi!r}")
             locked.append(int(fi))
         locked = sorted(set(locked))
+    if h is None and label_h:
+        # the kernel refines when its h is positive: with sizes per region only (and no
+        # ratio or field) it got 0 and returned the recovered mesh unrefined; every named
+        # region has its own size, so this number is a fallback that no region uses
+        h = max(label_h)
     size_field = None
     if size_fn is not None:
         size_field, h = _size_field(size_fn, p)
