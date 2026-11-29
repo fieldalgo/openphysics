@@ -78,7 +78,7 @@ Escape는 한 단계를 닫고 초점을 돌려주며, Tab은 메뉴를 모두 �
 
 | 종류 | 담는 것 | 이름 | 만드는 명령 |
 |---|---|---|---|
-| 프로젝트 파일 | 탭의 모든 모델을 각각 세션 파일로 한 파일에(버전 1, [3D 모델](#3d-모델실험적)이 있으면 버전 2, [프로젝트 파일](#프로젝트-파일)). | Save As에서 고른 이름, 이름 없는 프로젝트에는 `untitled-project.json` 제안 | **File › Save**, **Save As…** |
+| 프로젝트 파일 | 탭의 모든 모델을 각각 세션 파일로 한 파일에(버전 1, [3D 모델](#3d-모델실험적)이 있으면 버전 2, 3D 구성 요소가 둘에서 넷이면 버전 3, [프로젝트 파일](#프로젝트-파일)). | Save As에서 고른 이름, 이름 없는 프로젝트에는 `untitled-project.json` 제안 | **File › Save**, **Save As…** |
 | 세션 파일 | 한 모델의 입력과 완료한 실행, 실행 이름과 고정, 비교(광학: 버전 7, 9–14, 16 가운데 담은 내용을 담는 가장 낮은 버전, 예를 들어 [열린 경계](#광학-작업-공간의-열린-경계)가 있으면 10, 실행이 6개를 넘으면 13, 필드가 단정밀도이면 [14](#광학-세션-파일버전-14), 실행 시각이 있으면 [16](#광학-세션-파일버전-16)), 정상 열과 Joule 가열의 입력, 또는 실행과 히터 없는 결과를 포함한 다중물리 모델(버전 8, 실행이 6개를 넘으면 [15](#다중물리-모델의-세션-파일버전-15), 압축 맵이 있으면 [17](#다중물리-모델의-세션-파일버전-17)). File › Open은 광학 버전 6도 읽습니다. | `<model>-session-YYYY-MM-DD-HHMM.json`, 또는 고른 이름 | **File › Export › Model with runs (session file)…**, **Results › Export this run** |
 | 모델 파일 | 모델 입력만: 실행도 계산 결과도 없음(광학, 정상 열, Joule 가열 입력, 버전 7 또는 8, 열린 경계가 있으면 9, 또는 다중물리 문서). | 모델 이름. 예: `optical-waveguide.json`, `heat-conduction.json`, `joule-heating.json`, `heated-silicon-waveguide.json` | **File › Export › Model file…** |
 | 브라우저 초안 | 광학 입력, 이 브라우저에만(파일 아님). | — | **File › Browser copy › Save browser draft** |
@@ -197,9 +197,10 @@ runs (session file)…**에만 나옵니다.
 작업 공간, 실행, Undo는 그대로입니다. 검사 순서:
 
 1. 텍스트를 해석하기 전에 크기(64 MiB 이하), 그다음 올바른 JSON(맨 앞 byte order mark는 뺌)
-2. 바깥 구조: `format`, `version` 1 또는 2(더 새 버전은 이름을 들어 거부: *This project file is version 3, newer
-   than this Studio reads (version 2). Open it in a newer Studio.*), 모르는 키 없음, 형식, id가 겹치지 않는 1–8개
-   모델, 작업 공간 모델은 많아야 하나, 3D 모델(종류 `model3d`, 버전 2에서만)도 많아야 하나, `active`가 그중 하나를 가리킴
+2. 바깥 구조: `format`, `version` 1, 2 또는 3(더 새 버전은 이름을 들어 거부: *This project file is version 4, newer
+   than this Studio reads (version 3). Open it in a newer Studio.*), 모르는 키 없음, 형식, id가 겹치지 않는 1–8개
+   모델, 작업 공간 모델은 많아야 하나, 3D 모델(종류 `model3d`)은 버전 2에서 많아야 하나(*A project file holds at most
+   one model3d model.*), 버전 3에서 많아야 넷(*A project file holds at most 4 model3d models.*), `active`가 그중 하나를 가리킴
 3. 모델마다 종류와 세션 버전, 파일에서 다시 만든 세션 텍스트의 크기와 SHA-256(*Heated silicon waveguide changed
    after it was saved (its check value does not match).*), 그리고 세션 파일처럼 읽은 세션. 메시지마다 모델
    제목이 앞에 붙음
@@ -243,7 +244,15 @@ digest도 마찬가지입니다. 모델 하나는 16 MiB 이하라서 모든 모
 수 있습니다. **버전 2**(결정 F1)는 버전 1에 종류 `model3d`(카드 `layer-stack-3d`)를 더한 것이며, 그 세션은
 [3D 모델의 세션 파일](#3d-모델실험적)입니다. Studio는 3D 모델이 있는 프로젝트만 버전 2로 쓰고, 없는 프로젝트는
 전처럼 바이트까지 같은 버전 1로 씁니다. 버전 1 파일은 전처럼 읽습니다(버전 1 파일 안의 `model3d` 항목은 *of an
-unknown kind*). 모델의 종류는 그 세션과 맞아야 합니다: *Via in a layer stack (3D heat) is a model3d model, but its
+unknown kind*). **버전 3**(여러 3D 구성 요소, 2026-11-29 승인)은 버전 2에 `model3d` 항목을 넷까지 둔 것이며 새 키는
+없습니다. 구성 요소 N은 `models`의 N번째 `model3d` 항목(Studio가 쓰는 순서)이고, 각 항목의 세션은 그 구성 요소의
+실행(10개까지)을 담은 자체 3D 세션 파일로, **Export › Model with runs**가 그 구성 요소에 쓰는 것과 바이트까지 같습니다.
+Studio는 프로젝트를 담는 가장 낮은 버전으로 씁니다: 3D 구성 요소가 없으면 버전 1, 하나면 버전 2, 둘에서 넷이면
+버전 3이므로 버전 1과 2 파일은 전처럼 바이트까지 같습니다. 다섯 번째는 쓰기 전에 거부합니다(*A project holds at most
+4 3D components; remove one first.*). `model3d` 항목이 하나인 버전 3 파일은 3D 모델 하나로 읽고 엽니다. 트리가 여러
+구성 요소를 보여 주기 전까지 Studio는 둘에서 넷을 담은 프로젝트를 탭이 바뀌기 전에 열기를 거부합니다: *Project not
+opened: This project holds 2 3D components; this Studio shows one 3D component per tab. The current project is
+unchanged.* 모델의 종류는 그 세션과 맞아야 합니다: *Via in a layer stack (3D heat) is a model3d model, but its
 session is of version 9 (an optical session).* 버전 1에 없는 것: 모델 사이의 비교, 정상 열과 Joule 가열 결과(입력은 작업 공간 모델에 있음), undo
 기록, provider 목록, 실패하거나 멈춘 실행. 브라우저 복구는 전처럼 모델마다 기록하며 프로젝트 전체를 복원하지
 않습니다.
