@@ -70,3 +70,6 @@ li input[type=checkbox]{margin:0 0 0 auto;align-self:center}
 #mesh-stats dt{color:var(--muted)}
 #mesh-stats dd{margin:0;font-variant-numeric:tabular-nums}
 @media (max-width:900px){main{grid-template-columns:1fr}}
+
+/* P2: the axis triad over a 3D view (model3d-view.mjs): it takes no pointer events */
+svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;overflow:visible;z-index:1}

@@ -6,10 +6,13 @@
 // vendored unmodified and served by Studio (docs/third-party.md, browser-served files).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {SHADE,VIEWS,cross,curvedShade,decode,drawn,faceRegion,faceShown,fit,frameOf,norm,orbit,pan,pick,rayAt,
- regionColor,toFrame,viewCamera,zoomBy} from '/model3d-assets/model3d-model.mjs';
+ regionColor,toFrame,triadAxes,viewCamera,zoomBy} from '/model3d-assets/model3d-model.mjs';
 
 const STEP=Math.PI/12;                       // 15 degrees per arrow key
 const SELECTED=new THREE.Color('#d1242f');
+// P2: the axis triad in the view's bottom-left corner (SVG over the canvas, no pointer events, not in the tab order)
+const TRIAD={size:56,centre:28,length:18,colour:{x:'#d1242f',y:'#1a7f37',z:'#0969da'}};
+const SVG='http://www.w3.org/2000/svg';
 
 export class View3D{
  /** canvas: the drawing surface; onPick(faceId|null) is called on a pick or a keyboard select. */
@@ -141,6 +144,33 @@ export class View3D{
   cam.position.set(...f.position);cam.up.set(...this.cam.up);cam.lookAt(...this.cam.target);
   cam.updateProjectionMatrix();
   this.renderer.render(this.scene,cam);
+  this.drawTriad(f);
+ }
+
+ /** P2: draw the x/y/z triad for the camera frame f, beside the canvas in its container. */
+ drawTriad(f){
+  const parent=this.canvas.parentElement;if(!parent||!globalThis.document)return;
+  if(!this.triad){
+   const svg=document.createElementNS(SVG,'svg');svg.setAttribute('class','m3-triad');svg.setAttribute('aria-hidden','true');
+   svg.setAttribute('focusable','false');svg.setAttribute('viewBox',`0 0 ${TRIAD.size} ${TRIAD.size}`);
+   svg.setAttribute('width',TRIAD.size);svg.setAttribute('height',TRIAD.size);
+   this.triadParts={};
+   for(const a of ['x','y','z']){
+    const line=document.createElementNS(SVG,'line'),label=document.createElementNS(SVG,'text');
+    line.setAttribute('data-axis',a);line.setAttribute('stroke',TRIAD.colour[a]);line.setAttribute('stroke-width','2');line.setAttribute('stroke-linecap','round');
+    label.setAttribute('fill',TRIAD.colour[a]);label.setAttribute('font-size','11');label.setAttribute('text-anchor','middle');label.setAttribute('dominant-baseline','central');label.textContent=a;
+    svg.append(line,label);this.triadParts[a]={line,label};
+   }
+   this.triad=svg;
+  }
+  if(this.triad.parentElement!==parent){
+   if(getComputedStyle(parent).position==='static')parent.style.position='relative';
+   parent.append(this.triad);
+  }
+  const c=TRIAD.centre,L=TRIAD.length;
+  for(const {axis,dx,dy} of triadAxes(f)){const {line,label}=this.triadParts[axis];
+   line.setAttribute('x1',c);line.setAttribute('y1',c);line.setAttribute('x2',c+L*dx);line.setAttribute('y2',c+L*dy);
+   label.setAttribute('x',c+(L+7)*dx);label.setAttribute('y',c+(L+7)*dy);}
  }
 
  /** The face at a canvas point (CSS pixels), or null. */
