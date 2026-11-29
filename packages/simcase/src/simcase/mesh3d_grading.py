@@ -177,12 +177,22 @@ def size_function(gradings: list):
 
 
 def capped(gradings: list, cap: float | None = None) -> list:
-    """The gradings as the estimate counts them: the same ramps with ``refinement_distance`` replaced
-    by max(refinement_distance, |far - near| / g), g ``cap`` (``FIELD_SLOPE_CAP``). The mesher does not
-    coarsen faster than about g per unit distance, whatever a shorter distance asks. The mesher is
-    still handed the document's own grading."""
+    """The gradings as the estimate counts them: the mesher does not coarsen faster than about g per
+    unit distance (g ``cap``, ``FIELD_SLOPE_CAP``), whatever a shorter distance asks, and the ramp is
+    held at its fine end. With near <= far the fine end is the selection: ``refinement_distance``
+    becomes max(refinement_distance, (far - near) / g). With near > far the fine end is at
+    ``refinement_distance`` and beyond: ``near`` becomes min(near, far + g refinement_distance), so the
+    counted size is min(near, far + g (D - d)) at a distance d < D and far beyond D. The mesher's
+    own field is ``handed``'s, not this one."""
     g = FIELD_SLOPE_CAP if cap is None else float(cap)
-    return [replace(x, distance=max(x.distance, abs(x.far - x.near) / g)) for x in gradings]
+    out = []
+    for x in gradings:
+        if x.near > x.far:
+            reach = x.far + g * x.distance
+            out.append(replace(x, near=reach) if reach < x.near else x)
+        else:
+            out.append(replace(x, distance=max(x.distance, abs(x.far - x.near) / g)))
+    return out
 
 
 def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap: float | None = None) -> float:
