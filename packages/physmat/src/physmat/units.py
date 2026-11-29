@@ -63,7 +63,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 __all__ = ["q", "q_array", "convert", "convert_array", "convert_complex", "is_quantity_text", "quantity", "menu",
-           "display_groups", "normalize", "length_to_pm", "pm_to_m", "generate_tables", "Quantity", "Conversion",
+           "display_groups", "normalize", "length_to_pm", "pm_to_m", "exact_number", "generate_tables", "Quantity", "Conversion",
            "ArrayConversion", "ComplexConversion", "Diagnostic", "Fix", "Suggestion", "GridLength", "UnitError",
            "UnitWarning", "LENGTH_UNITS", "DIAGNOSTIC_CODES"]
 
@@ -418,6 +418,8 @@ def _decimal_fraction(text: str) -> Fraction | None:
     if m is None:
         raise ValueError(f"not a decimal literal: {text!r}")
     _, whole, frac, esign, edigits = m.groups()
+    if not (whole or frac):                 # "", ".", "e5": no digit, not a literal
+        raise ValueError(f"not a decimal literal: {text!r}")
     digits = ((whole or "") + (frac or "")).lstrip("0")
     if not digits:
         return Fraction(0)
@@ -463,6 +465,20 @@ def _bare_number(value: Any) -> tuple[Fraction | None, str]:
     if not math.isfinite(x):
         return None, text
     return _decimal_fraction(text), text
+
+
+def exact_number(value: Any) -> Fraction | None:
+    """The exact value of a decimal literal text or a bare JSON or Python number, as the quantity reader
+    reads it: the text's power of ten (or an integer's size) is checked before any arithmetic, so no
+    Fraction or Decimal of an oversized literal is built.
+
+    Returns None when the value is far outside a double: a power of ten beyond +-1000, an integer over
+    1100 bits, or a non-finite float or Decimal. Raises ValueError for text that is not an ASCII decimal
+    literal (``"1e"``, ``"0x10"``, ``" 1 "``, ``"1_000"``, ``"NaN"``, non-ASCII digits) and TypeError for a
+    bool or another type. A float is read through its shortest repr, as its JSON text is."""
+    if isinstance(value, str):
+        return _decimal_fraction(value)
+    return _bare_number(value)[0]
 
 
 def _integer_literal(value: Any) -> bool:
