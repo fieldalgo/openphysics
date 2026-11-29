@@ -1,0 +1,291 @@
+"""Stage 5, slice 5-display review fixes (D-6, D-9, D-7, D-11, D-14 of the #487 review).
+
+Pre-registered (2026-11-29; fixed before the code):
+
+- D5-L (D-6): a section's regions follow one convention, the prism route's: a non-void region is met when
+  the closed plane meets it in a set of positive area. A plane on an interface lists both sides, a plane on a
+  feature's own face lists the feature, a plane on the domain boundary lists the cells inside it, and a plane
+  tangent to a cylinder or sphere meets it in a line or a point only, so it lists nothing there (D5''s
+  tangent rule). Planes on every feature coordinate of the 25 G1c pull-request seeds, on every axis (box
+  bounds, cylinder z ends, centres and centre +- r, sphere centres and centre +- r, both domain faces), against
+  the oracle below: 0 mismatches. D5''s recorded result (random planes) is not touched.
+
+  The oracle shares no code with the engine or the display. For each side s in (+, -) it takes the
+  one-sided limit of every feature on the plane, exactly in Fractions: a box is there from + when
+  lo <= at < hi (from -: lo < at <= hi) and open in the plane; a cylinder along z likewise on its z range,
+  an open disk; a cylinder across x or y, and a sphere, when |at - c| < r, an open strip or disk. The region
+  at a witness point is the last feature there, else the background; the oracle's regions are the non-void
+  regions over both sides and all witnesses
+  (on a domain face, the one side inside the domain). Witnesses: the centre and the four quarter points of every cell
+  of the grid of the plane's breakpoints (domain and box bounds, the extremes and centres of every disk and
+  strip, and the circles' crossings with the other breakpoint lines and with each other). The in-plane tests
+  run in floats; a witness closer than 1e-9 mm to a boundary it is tested against is re-tested exactly.
+  An oracle miss counts as a failure (as D5's first registration did).
+
+  A second, independent reference (not the oracle): on the same planes, for every region with no curved
+  face, the prism route's answer, Studio's ``_cell_spans`` on the curved complex's base prism complex. It is
+  valid for axis-aligned cells only (a cell whose closed extent holds the plane meets it in positive area);
+  G1c has no sloped extrudes, so every base cell of the 25 seeds is axis-aligned and none is left out.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from fractions import Fraction
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+meshloom = pytest.importorskip("meshloom")
+if not meshloom.kernel_available():
+    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
+
+import test_geometry_curved3d as C  # noqa: E402
+from simcase import display_shapes3d, parse_geometry  # noqa: E402
+
+PM_PER_MM = 10 ** 9
+SEEDS = list(range(0, 200, 8))
+GRID = [Fraction(g) for g in C.GRID]
+
+
+def shapes_of(d):
+    return display_shapes3d(parse_geometry(d))
+
+
+# ----------------------------------------------------------------------------- the D5-L oracle
+
+def _region(f):
+    return f.get("region") or f["name"]
+
+
+def _box_bounds(f):
+    return [(Fraction(f[f"{a}min"]), Fraction(f[f"{a}max"])) for a in "xyz"]
+
+
+def _along(lo, hi, at, side):
+    return lo <= at < hi if side > 0 else lo < at <= hi
+
+
+def plane_shapes(feats, axis, at, side):
+    """The features present on the plane ``axis = at`` (mm) in the limit from ``side``: (feature, shape),
+    shape ("rect", (u0, u1), (v0, v1)) or ("disk", (cu, cv), rho2) or ("strip", w-centre, half2, (z0, z1)),
+    in-plane coordinates (u, v) the two other axes in order."""
+    out = []
+    for f in feats:
+        if f["type"] == "box":
+            b = _box_bounds(f)
+            if _along(*b[axis], at, side):
+                u, v = (b[i] for i in range(3) if i != axis)
+                out.append((f, ("rect", u, v)))
+        elif f["type"] == "cylinder":
+            z0, z1 = C._clip_z(f)
+            cx, cy, r = Fraction(f["cx"]), Fraction(f["cy"]), Fraction(f["r"])
+            if axis == 2:
+                if _along(z0, z1, at, side):
+                    out.append((f, ("disk", (cx, cy), r * r)))
+            else:
+                d = at - (cx if axis == 0 else cy)
+                if abs(d) < r and z0 < z1:
+                    out.append((f, ("strip", cy if axis == 0 else cx, r * r - d * d, (z0, z1))))
+        else:
+            c = [Fraction(f[k]) for k in ("cx", "cy", "cz")]
+            r = Fraction(f["r"])
+            d = at - c[axis]
+            if abs(d) < r:
+                out.append((f, ("disk", tuple(c[i] for i in range(3) if i != axis), r * r - d * d)))
+    return out
+
+
+def _inside_exact(shape, q):
+    kind = shape[0]
+    if kind == "rect":
+        (u0, u1), (v0, v1) = shape[1], shape[2]
+        return u0 < q[0] < u1 and v0 < q[1] < v1
+    if kind == "disk":
+        (cu, cv), rho2 = shape[1], shape[2]
+        return (q[0] - cu) ** 2 + (q[1] - cv) ** 2 < rho2
+    w, half2, (z0, z1) = shape[1], shape[2], shape[3]
+    return (q[0] - w) ** 2 < half2 and z0 < q[1] < z1
+
+
+def _inside_float(shape, P):
+    """(inside, margin) per point in floats; margin is the distance (mm) to the shape's boundary."""
+    kind = shape[0]
+    if kind == "rect":
+        (u0, u1), (v0, v1) = [tuple(map(float, s)) for s in shape[1:3]]
+        m = np.minimum.reduce([P[:, 0] - u0, u1 - P[:, 0], P[:, 1] - v0, v1 - P[:, 1]])
+        return m > 0, np.abs(m)
+    if kind == "disk":
+        (cu, cv), rho = (float(shape[1][0]), float(shape[1][1])), math.sqrt(float(shape[2]))
+        m = rho - np.hypot(P[:, 0] - cu, P[:, 1] - cv)
+        return m > 0, np.abs(m)
+    w, half, (z0, z1) = float(shape[1]), math.sqrt(float(shape[2])), (float(shape[3][0]), float(shape[3][1]))
+    m = np.minimum.reduce([half - np.abs(P[:, 0] - w), P[:, 1] - z0, z1 - P[:, 1]])
+    return m > 0, np.abs(m)
+
+
+def _breakpoints(axis, shapes_both):
+    others = [i for i in range(3) if i != axis]
+    bu = {0.0, float(GRID[others[0]])}
+    bv = {0.0, float(GRID[others[1]])}
+    circles = []
+    for _f, s in shapes_both:
+        if s[0] == "rect":
+            bu.update(map(float, s[1]))
+            bv.update(map(float, s[2]))
+        elif s[0] == "disk":
+            (cu, cv), rho = (float(s[1][0]), float(s[1][1])), math.sqrt(float(s[2]))
+            bu.update((cu - rho, cu, cu + rho))
+            bv.update((cv - rho, cv, cv + rho))
+            circles.append((cu, cv, rho))
+        else:
+            w, half = float(s[1]), math.sqrt(float(s[2]))
+            bu.update((w - half, w, w + half))
+            bv.update(map(float, s[3]))
+    for cu, cv, rho in circles:                       # crossings with the other breakpoint lines
+        for u in list(bu):
+            if abs(u - cu) < rho:
+                h = math.sqrt(rho * rho - (u - cu) ** 2)
+                bv.update((cv - h, cv + h))
+        for v in list(bv):
+            if abs(v - cv) < rho:
+                h = math.sqrt(rho * rho - (v - cv) ** 2)
+                bu.update((cu - h, cu + h))
+    for i, (au, av, ar) in enumerate(circles):        # circle-circle crossings
+        for bu_, bv_, br in circles[i + 1:]:
+            dd = math.hypot(bu_ - au, bv_ - av)
+            if 0 < dd < ar + br and dd > abs(ar - br):
+                a = (ar * ar - br * br + dd * dd) / (2 * dd)
+                h = math.sqrt(max(ar * ar - a * a, 0.0))
+                mu, mv = au + a * (bu_ - au) / dd, av + a * (bv_ - av) / dd
+                for sgn in (1, -1):
+                    bu.add(mu + sgn * h * (bv_ - av) / dd)
+                    bv.add(mv - sgn * h * (bu_ - au) / dd)
+    clip = lambda s, hi: sorted(x for x in s if 0.0 <= x <= hi)  # noqa: E731
+    return clip(bu, float(GRID[others[0]])), clip(bv, float(GRID[others[1]]))
+
+
+def _witnesses(bu, bv):
+    pts = []
+    for u0, u1 in zip(bu, bu[1:]):
+        if u1 - u0 <= 0:
+            continue
+        for v0, v1 in zip(bv, bv[1:]):
+            if v1 - v0 <= 0:
+                continue
+            for fu, fv in ((0.5, 0.5), (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)):
+                pts.append((u0 + fu * (u1 - u0), v0 + fv * (v1 - v0)))
+    return np.array(pts, dtype=np.float64)
+
+
+def oracle_regions(feats, background, axis, at):
+    """The non-void regions the closed plane ``axis = at`` (mm, exact) meets in positive area."""
+    inside = [s for s in (1, -1) if (s > 0 and at < GRID[axis]) or (s < 0 and at > 0)]   # not from outside
+    sides = {s: plane_shapes(feats, axis, at, s) for s in inside}
+    bu, bv = _breakpoints(axis, [x for s in inside for x in sides[s]])
+    P = _witnesses(bu, bv)
+    out = set()
+    for s in inside:
+        label = np.full(len(P), -1)
+        for k, (_f, shape) in enumerate(sides[s]):
+            inside, margin = _inside_float(shape, P)
+            close = np.nonzero(margin < 1e-9)[0]
+            for i in close:                           # re-tested exactly
+                q = (Fraction(P[i, 0]), Fraction(P[i, 1]))
+                inside[i] = _inside_exact(shape, q)
+            label[inside] = k
+        for k in set(label.tolist()):
+            if k < 0:
+                if background is not None:
+                    out.add("background")
+            else:
+                f = sides[s][k][0]
+                if f["material"] is not None:
+                    out.add(_region(f))
+    return out
+
+
+def feature_coordinates(feats, axis):
+    """Every feature coordinate on ``axis`` inside the closed domain, both domain faces included (mm)."""
+    lim = GRID[axis]
+    out = {Fraction(0), lim}
+    for f in feats:
+        if f["type"] == "box":
+            out.update(_box_bounds(f)[axis])
+        elif f["type"] == "cylinder":
+            if axis == 2:
+                out.update(C._clip_z(f))
+            else:
+                c, r = Fraction(f["cx" if axis == 0 else "cy"]), Fraction(f["r"])
+                out.update((c - r, c, c + r))
+        else:
+            c, r = Fraction(f["c" + "xyz"[axis]]), Fraction(f["r"])
+            out.update((c - r, c, c + r))
+    return sorted(x for x in out if 0 <= x <= lim)
+
+
+def d5l_planes():
+    return [(seed, axis, at) for seed in SEEDS for axis in range(3)
+            for at in feature_coordinates(C.g1c_case(seed)[0], axis)]
+
+
+# ----------------------------------------------------------------------------- D5-L
+
+def _base_regions(cx, axis, at_pm):
+    """The second reference: the prism route's regions (Studio's ``_cell_spans``) on the base complex."""
+    from simcase.studio.model3d_api import _cell_spans
+    base = cx.base
+    return {c.region for c in base.cells if _cell_spans(base, c, axis, at_pm)}
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_d5l_sections_on_feature_coordinates_meet_the_oracle_s_regions(seed, record_property):
+    from simcase import geometry_curved3d as curved
+    d, feats, background = C.g1c_doc(seed)
+    D = shapes_of(d)
+    comp = parse_geometry(d).components["c"]
+    cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})[1]
+    curved_regions = {n for f in D.faces if f.shape != "plane" or f.segments for n in f.minus + f.plus}
+    mismatched, prism = [], []
+    for axis in range(3):
+        for at in feature_coordinates(feats, axis):
+            at_pm = int(at * PM_PER_MM)
+            got = set(D.section(axis, at_pm)["regions"])
+            want = oracle_regions(feats, background, axis, at)
+            if got != want:
+                mismatched.append(("xyz"[axis], str(at), sorted(got), sorted(want)))
+            plain = {r.name for r in D.regions if not r.void} - curved_regions
+            ref = _base_regions(cx, axis, at_pm) & plain
+            if got & plain != ref:
+                prism.append(("xyz"[axis], str(at), sorted(got & plain), sorted(ref)))
+    record_property("d5l_mismatches", str(mismatched))
+    record_property("d5l_prism_mismatches", str(prism))
+    assert not mismatched, f"D5-L seed {seed}: regions differ from the oracle: {mismatched}"
+    assert not prism, f"D5-L seed {seed}: regions differ from the prism route's: {prism}"
+
+
+def _doc(feats, domain=(0, 4, 0, 3, 0, 2), size="0.25 mm"):
+    return C.s1.doc(feats, domain=domain, background="bg", size=size)
+
+
+def test_d6_the_reviewer_s_cases():
+    """Layers l1/l2 (interface z = 1), a box over z 0..2 and a blind via; two same-region boxes."""
+    layers = {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "l1", "thickness": 1, "material": "a", "region": "a"},
+        {"name": "l2", "thickness": 1, "material": "b", "region": "b"}]}
+    chip = {"name": "chip", "type": "box", "xmin": 0.5, "xmax": 1.5, "ymin": 0.5, "ymax": 1.5, "zmin": 0, "zmax": 2,
+            "material": "Si"}
+    via = {"name": "via", "type": "cylinder", "cx": 3, "cy": 1.5, "r": 0.3, "zmin": 0, "zmax": 1.5, "material": "Cu"}
+    D = shapes_of(_doc([layers, chip, via]))
+    assert sorted(D.section("z", 999_999_000)["regions"]) == ["a", "chip", "via"]
+    assert sorted(D.section("z", PM_PER_MM)["regions"]) == ["a", "b", "chip", "via"]
+    halves = [{"name": n, "type": "box", "xmin": x0, "xmax": x1, "ymin": 0, "ymax": 3, "zmin": 0, "zmax": 1,
+               "material": "Cu", "region": "body"} for n, x0, x1 in (("p", 1, 3), ("q", 3, 5))]
+    ball = {"name": "ball", "type": "sphere", "cx": 3, "cy": 1.5, "cz": 1.5, "r": 0.3, "material": "Cu"}
+    D = shapes_of(_doc([*halves, ball], domain=(0, 6, 0, 3, 0, 2)))
+    assert "body" in D.section("x", 2_999_999_000)["regions"]
+    assert "body" in D.section("x", 3 * PM_PER_MM)["regions"]
