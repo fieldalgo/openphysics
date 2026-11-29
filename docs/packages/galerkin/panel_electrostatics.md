@@ -120,7 +120,7 @@ ground = result.whole.current_gram[-1, 0, 0]                   # 1/m, the ground
   which carry the return current. `whole.current_gram` has no wall surface.
 - **Two grounds** (`solve_two_ground_rectangle_edges`): see [two-ground edges](two-ground-edges.md).
 
-Measured on 2026-11-29 (Linux, Python 3.12.14, NumPy 2.5.4, SciPy 1.18.1), in
+Measured on 2026-11-29 (Linux, Python 3.12.3, NumPy 2.5.4, SciPy 1.18.1), in
 `tests/galerkin/test_panel_edge_currents.py`, which also runs one polygon list through
 all three edge solvers and requires the same owners and endpoints edge for edge; the strip is 0.3 mm × 35 µm, 0.2 mm above
 the bottom of a 6 mm × 3 mm box unless stated:
