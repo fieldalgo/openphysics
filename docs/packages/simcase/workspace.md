@@ -412,7 +412,9 @@ size between the cylinder and the side, where there is room. The bounds are stri
 a side), inside only (beyond a domain side the cylinder would leave the model), and a value is named
 only after the server's check has formed and estimated the mesh with it (a two-significant-digit value
 one step inside the bound, up to three steps). The engine's sentence (*cylinder 'via' crosses the side
-domain.x1 …* or *… touches domain.x1 at one line …*) and its code are under Details. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
+domain.x1 …* or *… touches domain.x1 at one line …*) and its code are under Details, after a first line in the
+page's own words, *Cylinder via in Component 1 crosses the domain side x = 1 m.*, under **For support**: the
+code, the path (*geometry.components.c.features[0]*) and the sentence. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
 tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*); a layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
 regions and the selections, and the faces are listed under the view.
@@ -476,8 +478,9 @@ the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, t
 3–4× above the measured time; while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
-tree's Mesh 1 row reads *too fine*. The engine's sentence and its key are
-under **Details**. Mesh and Run say *Fix 1 problem in Messages to mesh* (*… to run*), and Mesh 1's page
+tree's Mesh 1 row reads *too fine*. **Details** starts *Mesh 1 of Component 1: its element size gives more
+tetrahedra than the limit, 600,000.*; the engine's sentence (with its formula, *T = 6.3 sum(V/s^3)*) and its key
+are under its **For support**. Every lead names the component as the tree does (*Component 1*, not its key). Mesh and Run say *Fix 1 problem in Messages to mesh* (*… to run*), and Mesh 1's page
 *Mesh is not available: see Messages.* The size field is labelled **Element size**.
 
 **Mesh 1.** Its page shows the estimate and the `element_size` of the document's mesh block (a

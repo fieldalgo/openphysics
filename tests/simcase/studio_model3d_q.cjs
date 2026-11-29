@@ -119,3 +119,29 @@ test('Q9: a too-fine mesh names the under-a-minute size first, and the other as 
  assert.equal(M.meshRefusalText({...OFF,suggested_minute:6.38},'um'),`Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 6.38 µm: about 599,783 tetrahedra (estimated ${M.meshTimeText(359.87)}).`);
  assert.deepEqual(M.meshSizeOffers({...OFF,suggested_minute:null},'um').map(o=>o.label),['Use 6.38 µm']);
 });
+
+test('Q10: a refusal\'s Details start in the page\'s words; codes, paths and the formula are for support',()=>{
+ const c2=JSON.parse(read('model3d-via-slab-3d.json'));c2.geometry.components.c.features[0].cx=0.8;
+ const crossing={ok:false,code:'E-3D-COMBINATION',path:'geometry.components.c.features[0]',feature_index:0,
+  refused:"cylinder 'via' crosses the side domain.x1 of component 'c' (meshloom's via_in_slab builder takes a cylinder strictly inside the domain)"};
+ const internal=lead=>[/stack3d/,/\bc\b/,/E-[A-Z0-9-]+/,/geometry\.components/,/domain\.[xyz][01]/,/features\[/,/sum\(V/].filter(r=>r.test(lead)).map(String);
+ const lead=M.refusalLead(crossing,c2);
+ assert.equal(lead,'Cylinder via in Component 1 crosses the domain side x = 1 m.');
+ assert.deepEqual(internal(lead),[]);
+ // the main message names the side in the same words
+ assert.ok(M.crossingAdvice(crossing,c2).side.includes('crosses the domain side x = 1 m'));
+ const mesh={ok:false,code:'E-MESH-ESTIMATE',path:'mesh.element_count_limit',tetrahedra:19057500,limit:600000,suggested_size:6.38,suggested_tetrahedra:599783,
+  suggested_seconds:359.87,suggested_minute:14.2,minute_tetrahedra:73896,minute_seconds:44.34,
+  refused:"component 'stack3d': about 19057500 tetrahedra from the element sizes (T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); the limit is 600000 (mesh.element_count_limit)"};
+ const c1=JSON.parse(read('model3d-layer-stack-3d.json'));
+ const meshLead=M.refusalLead(mesh,c1);
+ assert.equal(meshLead,'Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.');
+ assert.deepEqual(internal(meshLead),[]);
+ assert.ok(!meshLead.includes('19,057,500'),'the count is said once, in the message above');
+ const none={ok:false,code:'E-3D-EMPTY',path:'geometry.components.stack3d',refused:"component 'stack3d' has nothing to mesh: every cell is void (material null)"};
+ assert.equal(M.refusalLead(none,c1),'Component 1 has nothing to mesh: every region is void (no material).');
+ assert.deepEqual(internal(M.refusalLead(none,c1)),[]);
+ assert.equal(M.FOR_SUPPORT,'For support');
+ const page=read('workspace-model3d-view.mjs');
+ assert.ok(page.includes('<details><summary>Details</summary><p class="m3-detail-lead">${esc(lead)}</p><details class="m3-support"><summary>${esc(FOR_SUPPORT)}</summary>'));
+});
