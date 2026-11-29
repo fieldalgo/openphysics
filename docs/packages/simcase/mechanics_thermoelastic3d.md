@@ -105,7 +105,13 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
   x, y or z, decided on the mesh; anything else is refused in words: "a roller needs one plane
   face normal to x, y or z; ball.surface is not one".
 - An outer face with no support is traction free and is reported once as `I-DEFAULT-BOUNDARY`
-  at `physics.<name>.supports.<tag>`.
+  at `physics.<name>.supports.<tag>`. A tag counts as supported (or, for heat, as having a
+  condition) when its faces lie within the faces the supports (or the heat conditions) select,
+  whatever name selects them: `domain.z0` covers `z0`. A tag only some of whose faces are selected
+  gets "boundary 'z0' is partly supported: 1 of 2 faces have no support; they are traction free"
+  (for heat: "… is partly insulated: n of m faces have no thermal condition"), as `patch.z0` gives
+  for `z0` in TS5. The faces are counted by `simcase.thermal3d.default_boundaries`, which the 3D heat
+  kinds share.
 - A node held by two supports keeps each held component once. Its reaction counts under the
   first support in document order that holds it.
 

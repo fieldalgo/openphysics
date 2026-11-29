@@ -104,7 +104,11 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
   판단합니다. 그 밖에는 말로 거절합니다. 예: "a roller needs one plane face normal to x, y or z; ball.surface is
   not one".
 - 지지가 없는 바깥 면은 traction이 없으며 `physics.<name>.supports.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번
-  알립니다.
+  알립니다. 태그의 면이 지지(열이면 열 조건)가 고른 면 안에 들면, 어느 이름으로 골랐든 그 태그는 지지된 것(열이면
+  조건이 있는 것)으로 셉니다. `domain.z0`은 `z0`을 덮습니다. 면의 일부만 골린 태그는
+  "boundary 'z0' is partly supported: 1 of 2 faces have no support; they are traction free"를 받습니다(열이면
+  "… is partly insulated: n of m faces have no thermal condition"). TS5에서 `patch.z0`이 `z0`에 주는 것이
+  이것입니다. 면은 3D 열 종류들이 함께 쓰는 `simcase.thermal3d.default_boundaries`가 셉니다.
 - 두 지지가 잡는 절점은 잡힌 성분마다 한 번씩만 잡힙니다. 그 반력은 그 성분을 잡는 지지 가운데 문서 순서로
   첫 번째에 셉니다.
 
