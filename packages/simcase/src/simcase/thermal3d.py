@@ -529,6 +529,33 @@ def _accept(doc, mesh):
     return mesh.mesh, route, mesh
 
 
+def default_boundaries(plan, comp, keys, where) -> dict:
+    """``{tag: (unclaimed, total)}`` for every tag of the plan: how many of the tag's faces no key in
+    ``keys`` selects, whatever the key is called (a tag, a provenance name, a selection, a builder part or
+    an extrude side), out of the tag's faces. Faces are the plan's: complex faces on the meshloom route,
+    the hand-off's parts on the builder route, the tag itself on the extrude route (where a tag is claimed
+    only by its own name). ``keys`` are validated names; ``where`` is only a path for the selector rules."""
+    keys = list(keys)
+    if plan.route == "extrude":
+        return {tag: (0 if tag in keys else 1, 1) for tag in plan.tags}
+    if plan.route == "builder":
+        exterior = plan.handoff.exterior
+
+        def faces(name):
+            if name in plan.tags:
+                return set(exterior.get(name, ())) or {name}
+            return set(_builder_names(plan, comp, name, where))
+    else:
+        def faces(name):
+            return set(_boundary_faces(plan, comp, name, where))
+    claimed = set().union(*(faces(k) for k in keys)) if keys else set()
+    out = {}
+    for tag in plan.tags:
+        mine = faces(tag)
+        out[tag] = (len(mine - claimed), len(mine))
+    return out
+
+
 def mesh_diagnostics(doc, mesh, route, built) -> list:
     """The diagnostics of the mesh a 3D heat kind solves on (thermal.steady3d, thermal.transient3d,
     joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, I-THIN-LAYER);
