@@ -750,7 +750,57 @@ def _section_shapes(model, comp, shapes, axis: str, at) -> dict:
 
 def _coverage_shapes(comp, shapes) -> list:
     """Per feature, from the exact volumes: a via or a lone sphere keeps its whole body (full); in
-    concentric spheres each one but the innermost keeps its shell (partial, covered by the later ones)."""
+    concentric spheres each one but the innermost keeps its shell (partial, covered by the later ones).
+    A general component (shape ``"general"``: boxes and layers with cylinders and spheres) takes
+    ``_coverage``'s rule and fields per feature: its exact body in the domain against the exact volume
+    its own atoms keep (``Display3D.feature_volumes``), compared exactly as a + b pi pm^3."""
+    if shapes.shape == "general":
+        dom = comp.domain
+        domain = tuple(dom[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))
+        bodies, boxes = [], []
+        for f in comp.features:
+            d = f.data
+            if f.type == "cylinder":
+                z0, z1 = max(d["zmin"], domain[4]), min(d["zmax"], domain[5])
+                bbox = (d["cx"] - d["r"], d["cx"] + d["r"], d["cy"] - d["r"], d["cy"] + d["r"], z0, z1)
+                inside = z0 < z1 and _overlap(bbox, domain) > 0
+                bodies.append((Fraction(0), Fraction(d["r"] ** 2 * (z1 - z0)) if inside else Fraction(0)))
+                boxes.append([bbox])
+            elif f.type == "sphere":
+                bodies.append((Fraction(0), Fraction(4, 3) * d["r"] ** 3))
+                boxes.append([tuple(v for a in "xyz" for v in (d[f"c{a}"] - d["r"], d[f"c{a}"] + d["r"]))])
+            else:
+                boxes.append(_boxes(comp, f))
+                bodies.append((Fraction(sum(_overlap(b, domain) for b in boxes[-1])), Fraction(0)))
+        owned = [tuple(shapes.feature_volumes.get(i, (Fraction(0), Fraction(0)))) for i in range(len(bodies))]
+        zero = (Fraction(0), Fraction(0))
+        unit3 = comp.pm_per_unit ** 3
+
+        def value(v):
+            return float(v[0] / unit3) + float(v[1] / unit3) * math.pi
+        out = []
+        for i, f in enumerate(comp.features):
+            by = [j for j in range(i + 1, len(bodies)) if owned[j] != zero
+                  and any(_overlap(a, b) > 0 for a in boxes[i] for b in boxes[j])]
+            refs = ", ".join(f"{j + 1} ({comp.features[j].id})" for j in by)
+            if bodies[i] == zero:
+                coverage, text = "outside", "outside the domain; adds no region"
+            elif owned[i] == zero:
+                coverage, text = "none", f"covered by {refs}; adds no region"
+            elif owned[i] != bodies[i]:
+                coverage, text = "partial", f"covered in part by {refs}"
+            else:
+                coverage, text = "full", ""
+            entry = {"index": i, "id": f.id, "type": f.type, "volume": value(bodies[i]), "owned": value(owned[i]),
+                     "coverage": coverage, "covered_by": by, "text": text}
+            if f.type == "box":
+                x0, x1, y0, y1, z0, z1 = boxes[i][0]
+                entry["size"] = [float(Fraction(b - a) / comp.pm_per_unit) for a, b in ((x0, x1), (y0, y1), (z0, z1))]
+            elif f.type == "layers":
+                entry["layers"] = [[float(Fraction(b[4]) / comp.pm_per_unit), float(Fraction(b[5]) / comp.pm_per_unit)]
+                                   for b in boxes[i]]
+            out.append(entry)
+        return out
     unit3 = (float(comp.pm_per_unit) / PM) ** 3
     volume = {r.name: r.volume for r in shapes.regions}
     out = []

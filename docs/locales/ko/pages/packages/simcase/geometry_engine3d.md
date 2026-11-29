@@ -317,9 +317,18 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 - 원판과 고리 띠 면(주 면의 이름에 `<id>.bottom`, `<id>.top`을 더해 가짐);
 - 구(`<id>.surface`).
 
-곡면의 minus 쪽은 바깥입니다. `volume_of_region(name)`은 정확하며 a + bπ pm³입니다. `evaluate3d`,
-`display_complex3d`, `display_shapes3d`는 이런 구성 요소를 계속 이름을 밝혀 거부합니다(`E-3D-COMBINATION`).
-일반 곡면 구성 요소의 Studio 보기는 뒤 단계입니다.
+곡면의 minus 쪽은 바깥입니다. `volume_of_region(name)`은 정확하며 a + bπ pm³입니다. `evaluate3d`와
+`display_complex3d`는 이 구성을 돌려주고, `display_shapes3d`가 이를 그립니다([아래](#일반-원통과-구의-표시슬라이스-5-display)).
+인터페이스는 다음과 같습니다.
+
+| 속성 | 뜻 |
+|---|---|
+| `faces` | `CurvedFace`: `kind`(`plane`, `cylinder`, `sphere`), `provenance`, `minus`/`plus`(소유자; `minus_region`, `plus_region`은 영역 이름, 빈 곳이나 바깥이면 None), `exterior`, `tag`, `area`(정확한 (a, b), a + bπ pm²), `sides` |
+| `cells` | 영역마다 `RegionCell` 하나: `index`, `region`, `material`, `void`, `feature_index`(피처 순서로 첫 소유자, 배경은 −1) |
+| `faces[i].sides` | (minus, plus)를 `cells` 색인의 집합으로, 바깥이면 빈 집합: 프리즘 구성의 면 인터페이스이므로 그것을 위해 쓴 코드(Studio의 메시 작업)가 곡면 구성도 그대로 읽습니다 |
+| `region_names()` | 빈 곳이 아닌 영역을 피처 순서로, 배경은 마지막에: 프리즘 구성의 순서와 같음 |
+| `volumes`, `volume_of_region(r)`, `volume_m3(r)` | 정확한 영역 부피 (a, b), a + bπ pm³; `volume_m3`는 m³ |
+| `feature_volumes` | 피처마다 그 피처가 지니는 정확한 부피, 피처 색인(배경은 −1)별 (a, b), a + bπ pm³(`Fraction`) |
 
 **표본화.** 표본화한 곡면마다 그 피처에서 `I-SURFACE-SAMPLED`로 보고합니다.
 
@@ -361,6 +370,30 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 오차 아래의 틈은 나중 피처를 대며 계약의 `E-CONTRACT` 문장으로 거부합니다. 틈은 원과 옆면, 두 원, 고리 높이,
 구와 면·원통·다른 구 사이의 틈입니다.
 
+## 일반 원통과 구의 표시(슬라이스 5-display)
+
+`display_shapes3d`는 builder 모양이 아닌 원통이나 구를 가진 구성 요소를 정확한 `CurvedComplex3D`에서 모양
+`"general"`로 그립니다. `build_mesh3d`와 같은 검사를 하므로, `build_mesh3d`가 거부하는 것을 같은 코드, 경로, 문구로
+거부합니다(D7). 아무것도 메시하지 않습니다.
+
+- **면.** 구성 면마다 `DisplayFace` 하나를 구성의 순서로 둡니다. 표시 면 i는 구성 면 i이므로, 메시의 면
+  id(`result.facet_faces`)가 표시의 면 id입니다. `names`는 구성 면의 출처, `minus`와 `plus`는 영역 이름(곡면의 minus
+  쪽은 바깥), `area`는 정확한 면의 넓이(m²)입니다.
+- **평면.** 정확한 다각형입니다. 곧은 변은 정확하고, 원(원판, 고리 띠, 구멍)은 builder 모양과 같이 내접 n각형
+  n = min(256, max(48, ⌈2πr/ℓ⌉)), ℓ = 대각선 / 200입니다. meshloom의 facet 제약 Delaunay 삼각분할
+  (`meshloom._core.triangulate_facet`)로 삼각형을 만듭니다. 모든 꼭짓점은 면의 정수 평면 위에, 원의 꼭짓점은 그 원
+  위에 놓입니다.
+- **곡면.** 원통 옆면 조각은 그 z 범위에서 같은 n각형 고리 둘이고, 구는 f = min(64, max(8, ⌈1.05 r/ℓ⌉))의 측지
+  격자입니다.
+- **영역.** 구성의 영역마다 정확한 부피(m³)의 `DisplayRegion` 하나입니다. `Display3D.feature_volumes`는 구성의
+  `feature_volumes`입니다. 피처마다 지니는 정확한 부피를 피처 색인(배경은 −1)별 (a, b), a + bπ pm³로 줍니다.
+  builder 모양에서는 비어 있습니다.
+- **단면.** `section(axis, at)`은 builder 모양처럼 정확합니다. 평면은 곧은 변과 원에 대한 홀짝 규칙으로 자릅니다.
+  영역은 평면이 그 면 하나의 열린 범위를 지나거나 그 면 하나를 품는 곳에서 나열합니다. 슬라이스 5-display부터
+  builder 모양에도 그렇습니다. 정확히 접하는 평면에서 builder의 원통이나 구는 더 이상 그 영역을 나열하지 않습니다.
+
+Studio는 검사의 덮임 말고는 바꾸지 않고 이런 구성 요소를 그립니다([3D 보기](studio_3d.md#원통과-구)).
+
 ## meshloom에 넘기기
 
 - **좌표(규칙 H1).** pm 값 k마다 `float(Fraction(k, 10**12))` 미터가 되며 한 번만 반올림합니다. 그래서
@@ -391,14 +424,9 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 
 코드 `E-3D-COMBINATION`, 피처의 `features[i]`에서, 계약의 메시지 줄기로(메시지는 영어로 나옵니다):
 
-- builder 모양이 아닌 `cylinder`나 `sphere`에 `evaluate3d`와 `display_complex3d`가 주는 말(`build_mesh3d`는
-  이를 일반 경로로 받음, [슬라이스 5](#일반-원통과-구슬라이스-5)): `<type> '<name>' is not taken yet in a 3d
-  component; boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in
-  meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)`. 도메인 높이 전체를 지나지만 원판이
-  도메인의 한 옆면 바깥에 완전히 놓인 `cylinder`도 builder를 부르기 전에 같은 말을 받습니다.
 - 원 프로파일의 `extrude`: `extrude '<name>' is not taken yet in a 3d component (an extruded circle is a
   cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in
-  meshloom's builder shapes only (…)`
+  meshloom's builder shapes only (…)`. builder 모양이 아닌 `cylinder`나 `sphere`는 일반 경로로 받습니다([슬라이스 5](#일반-원통과-구슬라이스-5)).
 - 도메인 옆면을 가로지르거나 닿는 원통, 도메인 면에 닿거나 가로지르는 구, 서로 닿거나 가로지르는 두 구는 계약의
   고정 줄기로(`cylinder '<a>' crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>'
   touches domain.<s> at one line; …`, `sphere '<a>' touches or crosses domain.<s>; …`, `spheres '<a>' and '<b>'
@@ -553,6 +581,23 @@ G1c의 생성기(`g1c_case(seed)`)는 다음과 같습니다.
 pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를 실행합니다. `geometry3d-full`은 시드 200개
 전체, P6, X1을 실행합니다.
 
+슬라이스 5-display는 측정 전에 등록했으며(2026-11-29), `tests/simcase/test_geometry_display3d_curved.py`,
+`tests/simcase/test_studio_model3d_curved_agreement.py`, `tests/simcase/test_studio_model3d_coverage_general.py`가
+실행합니다. 검사 둘은 결과를 본 뒤 기록된 결정으로 다시 등록했으며, 처음 등록은 실패로 적습니다.
+
+| ID | 사례 | 지표 | 기준 | 측정(Linux, 2026-11-29) |
+|---|---|---|---|---|
+| D1(처음 등록) | W5 문서 넷과 G1c 시드 0, 8, 16에서 Studio의 검사, 표시, 메시 추정, 메시, 실행 | 모두 받거나, 모두 같은 코드·경로·문구로 거부 | 7/7 | 정의상 실패: mesh 블록이 없는 W5 문서 둘은 검사가 받는데 추정이 거부함(결정 2026-11-29-openphysics-geometry-stage5-slice5-display-d1-after-result) |
+| D1′ | 같은 일곱; mesh 블록이 없는 문서는 검사의 `mesh` 부분이 메시에 대한 답이며, 경로는 엔진 거부에서 비교(Studio의 추정·메시 응답에는 경로가 없음) | D1과 같음 | 7/7 | 7/7(PR: 시드 0에서 메시와 실행; main: 일곱 모두) |
+| D2 | G1c PR 시드 25개 | 메시 출처 삼각형 가운데 그 출처와 이름이 같은 표시 면 정확히 하나에 들지 않는 것 | 0 | 0 |
+| D3 | 같음 | 표시 면 넓이와 정확한 면 넓이, 영역 부피와 `volume_m3`(상대) | ≤ 1e-15 | 최대 1.76e-16; n각형 넓이 부족은 보고만: 최대 2.85e-3 |
+| D4 | 같음 | 정수 평면 밖의 평면 꼭짓점, 정확한 곡면에서 1e-12 ℓ보다 먼 곡면·원 꼭짓점 | 0 | 0 |
+| D5(처음 등록) | G1c PR 시드마다 축마다 시드 고정 평면 3개 | 정확한 교선 밖의 선분 끝; 단면 영역과 시드 고정 점 200개에서의 판정 | 0; 같음 | 0; 평면 225개 중 8개에서 실패: 무작위 점이 작은 실제 영역을 놓침 |
+| D5′ | 같은 평면; 판정 점에 자른 원통·구의 중심과 자른 상자마다 증인 점을 더함(결정 2026-11-29-openphysics-geometry-stage5-slice5-display-d5-after-result); 거의 접하는 평면과 접하는 평면 | D5와 같음 | 0; 같음 | 0; 평면 225개와 접하는 경우 6개에서 같음(고치기 전에는 닫힌 범위 규칙이 접하는 평면에서 영역을 나열함) |
+| D6 | C1, C4, C5, C11 | main c358762와 비교한 `display_shapes3d`의 SHA-256 | 같음 | 같음 |
+| D7 | 슬라이스 5 거부 문서 11개 | `display_shapes3d`와 `build_mesh3d`가 같은 코드·경로·문구로 거부 | 100% | 100% |
+| 덮임 | C4와 C11의 Studio 검사를 main과 비교; 일반 문서(나중 원통이 지나는 상자, 나중 상자가 덮은 상자와 구) | 덮임 JSON이 main과 같음; 정확한 지닌 부피와 몸체 부피; full, partial, none을 모두 만남 | 같음; 1e-15 | 같음; 그대로 |
+
 ### 저장된 참조(슬라이스 6)
 
 두 경우에 메시와 풀이를 따로 둔 저장 참조가 있습니다. 메시는 `gmsh` 실행 파일(4.15.2, GPL-2.0-or-later)이
@@ -618,14 +663,11 @@ pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를
   아닙니다. meshloom이 그런 집합을 `RoundingError`로 거부할 수 있으며, 관련 패싯의 출처와 함께 다시
   알립니다([검증](#검증)의 검사 F). main f3af49fd(2026-11-29)에서는 퍼즈 집합 60개 가운데 그런 것이 없으며, 모두
   메시되거나 허용 오차 미만으로 거부됩니다.
-- 곡면 구성 요소는 `build_mesh3d`가 메시하지만 `evaluate3d`와 `display_complex3d`는 이름을 밝혀 거부합니다.
-  3D 보기는 builder 모양을 `display_shapes3d`의 표시 모양으로 그리고, 일반 곡면 구성 요소는 아직 그리지
-  않습니다(슬라이스 5-display). 일반 구성 요소의 `build_mesh3d` 결과에서 `result.complex`는 정확한
-  `CurvedComplex3D`입니다.
-- 슬라이스 5-display 전까지, builder 모양이 아닌 원통과 구에 대한 Studio의 동작은 다음과 같습니다.
-  - 검사와 3D 보기는 `display_complex3d`의 단계 문구로 거부합니다.
-  - 메시 추정은 답합니다.
-  - Mesh와 Run은 시작한 뒤 형성 단계에서 같은 단계 문구로 끝납니다.
+- builder 모양에는 정확한 구성이 없습니다. `evaluate3d`와 `display_complex3d`는 이름을 밝혀 거부하고, 3D 보기는
+  `display_shapes3d`의 표시 모양으로 그립니다. 일반 곡면 구성 요소에는 정확한 `CurvedComplex3D`가 있고(`evaluate3d`,
+  `display_complex3d`, `result.complex`), `display_shapes3d`가 이를 그립니다.
+- 둘 다 표시를 위해 그린 것입니다. 그린 고리와 구는 메시의 표본이 아니라 표시 규칙의 n각형과 격자입니다. 원들이
+  표시 n각형의 처짐보다 가까운 평면은 삼각분할할 수 없을 수 있습니다. 아래 검사에서는 일어나지 않았습니다.
 - 영역마다 크기 하나입니다. 등급 크기나 표면 크기는 아직 없습니다.
 - 추정은 얇은 피처의 등급을 그 피처를 지나는 격자선을 따라서만 봅니다. 따로 떨어진 작은 얇은 상자
   둘레에서는 적게 세고, 두 축이 함께 얇은 곳에서는 많이 셉니다.

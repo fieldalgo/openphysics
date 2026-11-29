@@ -170,13 +170,15 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
 display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 법선으로 음영을 넣습니다.
 
 - 표시, 단면, 검사 응답은 파싱한 모델의 피처 종류로 갈립니다. 원통이나 구를 가진 구성 요소는
-  `display_shapes3d`로 가고, 다른 구성 요소는 복합체의 응답을 그대로 둡니다. 어느 builder도 받지 않는 원통이나
-  구는 전처럼 builder의 문구로 거부합니다.
+  `display_shapes3d`로 가고, 다른 구성 요소는 복합체의 응답을 그대로 둡니다. builder 모양이 아닌 원통이나 구를
+  가진 구성 요소(5단계 슬라이스 5)는 정확한 구성에서 그립니다([일반 원통과 구](geometry_engine3d.md#일반-원통과-구의-표시슬라이스-5-display)).
+  메시와 실행은 meshloom 경로를 거치며, 메시의 면 id가 표시의 면 id입니다.
 - 표시 응답은 모든 필드를 유지합니다. 면마다 `shape`(`plane`, `cylinder`, `sphere`)와 `segments`(n 또는 f,
   직사각형은 0)가 붙고, 곡면은 `axis`와 `at`이 null이며, 응답에 `display_note`가 붙습니다. 단면은 정확합니다.
   원통을 z로 자르면 n각형, x나 y로 자르면 ±√(r² − d²)의 두 선, 구를 d < r에서 자르면 ρ = √(r² − d²)의 원입니다.
 - 검사(`check_view_shapes`)는 정확한 부피로 피처의 덮임(비아는 `full`, C11에서는 가장 안쪽을 뺀 구가
-  `partial`, 안쪽 구들에 "covered in part by"), 정확한 부피의 영역, 빈 선택, `mesh` 아래 슬라이스 3의 추정(경로
+  `partial`, 안쪽 구들에 "covered in part by"; 일반 구성 요소에서는 상자와 층을 포함한 모든 피처가 정확한 몸체와 그
+  피처가 지니는 정확한 부피를 a + bπ로 비교해 아래 상자의 규칙을 받음), 정확한 부피의 영역, 빈 선택, `mesh` 아래 슬라이스 3의 추정(경로
   `builder`), 그리고 상자와 층처럼 `run`(아래)을 답합니다: 카드 2에서는 `{"ok": true}`, `via.side`에 고정 온도를 주면
   *Fixed temperature needs an outer face; via.side is inside.*(E-CONTRACT).
 - **Mesh**와 **Run**이 이 구성 요소를 받습니다. 메시 작업의 자식 프로세스는 builder 메시의 경계·경계면

@@ -376,8 +376,17 @@ that matches a builder shape keeps that route unchanged (G7).
 - the spheres (`<id>.surface`).
 
 A curved face's minus side is its outside. `volume_of_region(name)` is exact, a + bπ pm³.
-`evaluate3d`, `display_complex3d` and `display_shapes3d` still refuse such a component by name
-(`E-3D-COMBINATION`): the Studio view of a general curved component is a later step.
+`evaluate3d` and `display_complex3d` return this complex, and `display_shapes3d` draws it
+([below](#display-of-general-cylinders-and-spheres-slice-5-display)). Its interface:
+
+| Attribute | Meaning |
+|---|---|
+| `faces` | `CurvedFace`s: `kind` (`plane`, `cylinder`, `sphere`), `provenance`, `minus`/`plus` (owners; `minus_region`, `plus_region` give region names, None for void or outside), `exterior`, `tag`, `area` (exact (a, b), a + bπ pm²), `sides` |
+| `cells` | one `RegionCell` per region: `index`, `region`, `material`, `void`, `feature_index` (its first owner in feature order, −1 the background) |
+| `faces[i].sides` | (minus, plus) as sets of `cells` indices, empty for the outside: the prism complex's face interface, so code written for it (Studio's mesh job) reads a curved complex unchanged |
+| `region_names()` | the non-void regions in feature order, the background last, as the prism complex orders them |
+| `volumes`, `volume_of_region(r)`, `volume_m3(r)` | exact region volumes (a, b), a + bπ pm³; `volume_m3` in m³ |
+| `feature_volumes` | the exact volume each feature keeps, by feature index (−1 the background), as (a, b) for a + bπ pm³ (`Fraction`s) |
 
 **Sampling.** Each sampled surface is reported as `I-SURFACE-SAMPLED` at its feature.
 
@@ -428,6 +437,35 @@ cylinder ends. Below-tolerance clearances are refused with the contract's `E-CON
 naming the later feature: a circle to a side, two circles, ring levels, and a sphere to a face, a
 cylinder or another sphere.
 
+## Display of general cylinders and spheres (slice 5-display)
+
+`display_shapes3d` draws a component with cylinders or spheres in no builder shape as shape
+`"general"`, from its exact `CurvedComplex3D`. It runs the same checks as `build_mesh3d`, so it refuses
+what `build_mesh3d` refuses, in the same code, path and words (D7). It meshes nothing.
+
+- **Faces.** One `DisplayFace` per complex face, in the complex's order: display face i is complex
+  face i, so the mesh's face ids (`result.facet_faces`) are the display's. `names` are the complex
+  face's provenance; `minus` and `plus` are region names (a curved face's minus side is its outside);
+  `area` is the exact face's area in m².
+- **Planar faces.** Their exact polygons: straight edges exact, each circle (a disk, an annulus or a
+  hole) the inscribed n-gon with n = min(256, max(48, ⌈2πr/ℓ⌉)), ℓ = diagonal / 200, as for the
+  builder shapes. They are triangulated by meshloom's constrained Delaunay triangulation of a facet
+  (`meshloom._core.triangulate_facet`). Every vertex lies on the face's integer plane; circle vertices
+  lie on their circle.
+- **Curved faces.** A cylinder side piece is two rings of the same n-gon over its z range; a sphere is
+  the geodesic grid of f = min(64, max(8, ⌈1.05 r/ℓ⌉)).
+- **Regions.** One `DisplayRegion` per region of the complex, with its exact volume (m³).
+  `Display3D.feature_volumes` is the complex's `feature_volumes`: the exact volume each feature keeps,
+  (a, b) for a + bπ pm³ by feature index, −1 the background. It is empty for the builder shapes.
+- **Sections.** `section(axis, at)` is exact as for the builder shapes. A planar face is cut by the
+  even-odd rule over its straight edges and circles. A region is listed where the plane passes through
+  the open extent of one of its faces, or holds one of its faces. Since slice 5-display this also
+  holds for the builder shapes: a builder cylinder or sphere at an exactly tangent plane no longer
+  lists its region.
+
+Studio draws these components with no change of its own apart from the check's coverage
+([3D view](studio_3d.md#cylinders-and-spheres)).
+
 ## The meshloom hand-off
 
 - **Coordinates (rule H1).** Each pm value k becomes `float(Fraction(k, 10**12))` metres,
@@ -466,15 +504,10 @@ The mesh carries meshloom's guarantees on the doubles galerkin receives: exact
 
 Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's message stems:
 
-- a `cylinder` or `sphere` in no builder shape, from `evaluate3d` and `display_complex3d`
-  (`build_mesh3d` takes it on the general route, [slice 5](#general-cylinders-and-spheres-slice-5)):
-  `<type> '<name>' is not taken yet in a 3d component; boxes, slab layers and rect, trapezoid and
-  polygon extrudes are, and cylinders and spheres in meshloom's builder shapes only (one cylinder
-  through the whole slab, one sphere, concentric spheres)`; a cylinder through the domain height whose disk lies wholly
-  outside a domain side gets the same words, before the builder is called;
 - an `extrude` of a circle profile: `extrude '<name>' is not taken yet in a 3d component (an
   extruded circle is a cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes
-  are, and cylinders and spheres in meshloom's builder shapes only (…)`;
+  are, and cylinders and spheres in meshloom's builder shapes only (…)`; a `cylinder` or `sphere` in no
+  builder shape is taken on the general route ([slice 5](#general-cylinders-and-spheres-slice-5));
 - a cylinder crossing or touching a domain side, a sphere touching or crossing a domain face,
   and two spheres touching or crossing, with the contract's fixed stems (`cylinder '<a>'
   crosses the side domain.<s> between z = <z0> and <z1> <unit>; …`, `cylinder '<a>' touches
@@ -639,6 +672,24 @@ The configurations slice 5 adds are each meshed and checked like a G1c set:
 Pull requests run the 25 G1c seeds range(0, 200, 8) and the configuration and refusal tests;
 `geometry3d-full` runs all 200 seeds, P6 and X1.
 
+Slice 5-display, pre-registered (2026-11-29), run by
+`tests/simcase/test_geometry_display3d_curved.py`, `tests/simcase/test_studio_model3d_curved_agreement.py`
+and `tests/simcase/test_studio_model3d_coverage_general.py`. Two checks were re-registered after a result,
+through recorded decisions; the first registrations are listed failed.
+
+| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+|---|---|---|---|---|
+| D1 (first registration) | Studio's check, display, mesh estimate, mesh and run on the four W5 documents and G1c seeds 0, 8, 16 | all accept, or all refuse with the same code, path and words | 7/7 | failed by definition: the two W5 documents without a mesh block are checked ok while the estimate refuses (decision 2026-11-29-openphysics-geometry-stage5-slice5-display-d1-after-result) |
+| D1′ | the same seven; for a document without a mesh block the check's `mesh` part is its answer for meshing, its path compared at the engine refusal (Studio's estimate and mesh replies carry none) | as D1 | 7/7 | 7/7 (PR: mesh and run on seed 0; main: all seven) |
+| D2 | G1c PR seeds (25) | mesh provenance triangles not in exactly one display face whose names equal the triangle's provenance | 0 | 0 |
+| D3 | the same | display face area against the exact face area; region volume against `volume_m3` (relative) | ≤ 1e-15 | at most 1.76e-16; n-gon area deficit reported: at most 2.85e-3 |
+| D4 | the same | planar vertices off their integer plane; curved and circle vertices off their exact surface by more than 1e-12 ℓ | 0 | 0 |
+| D5 (first registration) | 3 seeded planes per axis per G1c PR seed | segment ends off the exact intersection; section regions against the oracle at 200 seeded points | 0; equal | 0; failed on 8 of 225 planes: the random points miss small real regions |
+| D5′ | the same planes; oracle points plus a witness at each cut cylinder's or sphere's centre and in each cut box (decision 2026-11-29-openphysics-geometry-stage5-slice5-display-d5-after-result); and near-tangent and tangent planes | as D5 | 0; equal | 0; equal on 225 planes and the 6 tangent cases (a closed-extent rule listed a region at a tangent plane before the fix) |
+| D6 | C1, C4, C5, C11 | SHA-256 of `display_shapes3d` against main c358762 | identical | identical |
+| D7 | the 11 slice 5 refusal documents | `display_shapes3d` and `build_mesh3d` refuse with the same code, path and words | 100% | 100% |
+| Coverage | Studio's check of C4 and C11 against main; general documents (a box with a later cylinder, a box covered by a later box beside a sphere) | coverage JSON identical to main; exact owned and body volumes; full, partial and none met | identical; 1e-15 | identical; as stated |
+
 ### Stored references (slice 6)
 
 Two cases have a stored reference with its own mesh and solve. The mesh comes from the `gmsh`
@@ -713,14 +764,13 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   with the provenance of the facets involved (check F under [validation](#validation)). None of
   the 60 fuzz sets does on main f3af49fd (2026-11-29): all of them mesh or are refused below the
   tolerance.
-- Curved components are meshed by `build_mesh3d`, but `evaluate3d` and `display_complex3d` refuse
-  them by name; the 3D view draws builder shapes from `display_shapes3d`'s display shape and does
-  not draw general curved components yet (slice 5-display). `build_mesh3d`'s `result.complex` is the
-  exact `CurvedComplex3D` of a general one.
-- Studio until slice 5-display, for cylinders and spheres in no builder shape:
-  - the check and the 3D view refuse with the staging words of `display_complex3d`;
-  - the mesh estimate answers;
-  - Mesh and Run start, and end at their forming step with those staging words.
+- Builder shapes have no exact complex: `evaluate3d` and `display_complex3d` refuse them by name,
+  and the 3D view draws them from `display_shapes3d`'s display shape. General curved components
+  have their exact `CurvedComplex3D` (`evaluate3d`, `display_complex3d`, `result.complex`), which
+  `display_shapes3d` draws.
+- Both are drawn for display: the drawn rings and spheres are the display rule's n-gons and grids,
+  not the mesh's sampling. A planar face whose circles lie closer together than the display n-gons'
+  sagitta could not be triangulated; none occurred in the checks below.
 - One size per region; no graded sizes or sizes on surfaces yet.
 - The estimate sees a thin feature's grading only along the grid lines through it: around a
   small isolated thin box it counts low, and where two axes are thin at once it counts high.
