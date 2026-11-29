@@ -112,13 +112,17 @@ test('Q7: the cut line says the colours\' range in plain words; why steps show i
  assert.ok(read('workspace-model3d-view.mjs').includes('<details class="m3-help" id="m3-cut-help"><summary>${esc(CUT_STEPS_SUMMARY)}</summary><p>${esc(CUT_STEPS_HELP)}</p></details>'));
 });
 
-test('Q8: when the hottest point is not on the surface, the line says where it is',()=>{
+test('Q8: when the hottest point is not on the surface, the line says the region it is inside',()=>{
  const surface=hi=>({temperature_min:{value:300,unit:'K'},temperature_max:{value:hi,unit:'K'}});
  const inside={temperature_max:{value:362.2991,unit:'K',region:'Si (top)'}};
  assert.equal(M.surfaceSpanText(surface(362.24412),inside),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.');
- // at a node two regions share (/extremes), in placeWords' words
+ // Q8r: no "interface" variant. The surface map holds every interface node (test_studio_heat3d_run.py, Q8r), so
+ // a Tmax at an interface node is on the map and the second sentence never shows for it; given regions anyway,
+ // the sentence names the node's own region
  const shared={temperature_max:{value:362.2991,unit:'K',region:'SiO2',regions:['SiO2','Si (top)']}};
- assert.equal(M.surfaceSpanText(surface(362.24412),shared),'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is at the SiO2 / Si (top) interface, not on the outer surface.');
+ for(const regions of [['SiO2','Si (top)'],['Si'],[],undefined]){const t=M.surfaceSpanText(surface(362.24412),{temperature_max:{...shared.temperature_max,regions}});
+  assert.ok(!/interface/.test(t),t);assert.equal(t,'Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside SiO2, not on the outer surface.');}
+ // the run table and Messages keep placeWords' "at the A / B interface" (a node, not the surface line)
  assert.equal(M.placeWords(shared.temperature_max),'at the SiO2 / Si (top) interface');
  // equal to 6 significant digits: no second sentence
  assert.equal(M.surfaceSpanText(surface(1127.3312),{temperature_max:{value:1127.3349,unit:'K',region:'Si (top)'}}),'Colours span the surface, 300–1127.33 K.');

@@ -629,9 +629,8 @@ surface temperature in one saturated map, blue at the minimum through cyan, gree
 red at the maximum, with its colour bar titled *Surface
 temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
 *362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
-300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming where the whole model's
-Tmax is (*… is at the SiO2 / Si (top) interface, …* at a node two regions share, from `/extremes` on a run this
-Studio holds), or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
+300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
+model's Tmax is inside, or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
 (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
