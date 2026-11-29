@@ -15,8 +15,9 @@ Pre-registered checks (fixed before implementation; never loosened):
   Threshold: equal, 2/2. (R0-1a, the one-time comparison with main 2b101aa, is in the PR.)
 - R0-2: a document whose one physics entry is of a kind not in ``RUN_KINDS`` is refused by
   ``/api/model3d/check`` (run part) and by ``POST /api/model3d/run`` with ``E-CONTRACT`` and the words
-  "Studio's 3D run does not take <kind> documents yet; it takes thermal.steady3d, thermal.transient3d."
-  (T1 wired thermal.transient3d: the list gained it, and the case took thermal.transient2d); nothing starts
+  "Studio's 3D run does not take <kind> documents yet; it takes joule.steady3d, thermal.steady3d, thermal.transient3d."
+  (T1 wired thermal.transient3d: the list gained it, and the case took thermal.transient2d; J1 added
+  joule.steady3d); nothing starts
   (``processes_started``, the mesh jobs and the runs are unchanged). Zero entries keep today's words.
 - R0-3: the kind-to-solver table is one place in code, ``studio/run_kinds.py``: it lists
   thermal.steady3d with its record, mesher and solver, and ``heat3d_runs`` and ``mesh3d_jobs`` name
@@ -49,8 +50,8 @@ from simcase.studio import app, heat3d_runs, mesh3d_jobs, model3d_api, run_kinds
 STATIC = Path(model3d_api.__file__).parent / "static"
 CARDS = ("model3d-layer-stack-3d.json", "model3d-via-slab-3d.json")
 WAIT = 300.0
-NO_PHYSICS = ("Run takes a thermal.steady3d or thermal.transient3d document (one physics entry of type "
-              "'thermal.steady3d' or 'thermal.transient3d')")
+NO_PHYSICS = ("Run takes a joule.steady3d, thermal.steady3d or thermal.transient3d document (one physics "
+              "entry of type 'joule.steady3d', 'thermal.steady3d' or 'thermal.transient3d')")
 
 
 @pytest.fixture
@@ -121,7 +122,7 @@ def test_r0_1b_the_dispatched_route_equals_the_mesher_and_solver_called_directly
 def test_r0_2_a_kind_that_is_not_wired_is_refused_and_nothing_starts(client, kind):
     doc = card(CARDS[0])
     doc["physics"] = {"heat": {"type": kind}}
-    words = f"Studio's 3D run does not take {kind} documents yet; it takes thermal.steady3d, thermal.transient3d."
+    words = f"Studio's 3D run does not take {kind} documents yet; it takes joule.steady3d, thermal.steady3d, thermal.transient3d."
     jobs, runs = model3d_api.jobs, model3d_api.runs
     before = (jobs.processes_started, sorted(jobs.jobs), sorted(runs.runs))
     answer = client.post("/api/model3d/check", json={"doc": doc})
@@ -142,7 +143,7 @@ def test_r0_2_zero_entries_are_worded_from_the_table(client):
 
 
 def test_r0_3_the_kind_table_is_one_place():
-    assert list(run_kinds.RUN_KINDS) == ["thermal.steady3d", "thermal.transient3d"]      # T1 added the second
+    assert list(run_kinds.RUN_KINDS) == ["thermal.steady3d", "thermal.transient3d", "joule.steady3d"]   # T1, J1
     row = run_kinds.RUN_KINDS["thermal.steady3d"]
     assert (row.physics, row.record) == ("thermal.steady3d", "thermal-steady3d-run-v1")
     assert row.mesher is simcase.build_thermal3d_mesh and row.solver is simcase.solve_thermal3d
@@ -166,7 +167,7 @@ def test_r0_4_a_type_that_is_not_a_string_is_refused_in_json_words(client, kind,
     doc = card(CARDS[0])
     doc["physics"] = {"heat": {"type": kind}}
     words = (f"Studio's 3D run takes a physics type written as a name in quotes; this entry's type is {shown}. "
-             "It takes thermal.steady3d, thermal.transient3d.")
+             "It takes joule.steady3d, thermal.steady3d, thermal.transient3d.")
     answer = client.post("/api/model3d/check", json={"doc": doc})
     print(f"R0-4 {kind!r}: {answer.json()['run']}")
     assert answer.json()["run"] == {"ok": False, "refused": words, "code": "E-CONTRACT"}
