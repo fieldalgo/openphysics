@@ -401,7 +401,9 @@ def test_d9_the_reviewer_s_counts():
 # 1e-3 r_o], toward a chord midpoint of the outer rule's n-gon (100) or a random direction (100), over the full
 # z range or z 0..1 (half each). Every document build_mesh3d's pre-mesh path accepts is drawn: 0 exceptions,
 # every inner ring vertex strictly inside the outer polygon (exact orientation test on the doubles), D4 (ring
-# vertices on their circle within 1e-12 l). Plus the gap/r decades 1e-1 ... 1e-6 and the reviewer's case.
+# vertices on their circle within 1e-12 l); the display never raises anything but a named GeometryError, and every
+# display refusal is also a build refusal with the same code, path and words (D-14). Plus the gap/r decades
+# 1e-1 ... 1e-6 and the reviewer's case.
 
 DIAG = math.sqrt(4 ** 2 + 3 ** 2 + 2 ** 2)
 
@@ -482,6 +484,8 @@ def _check_nested(cases):
         except GeometryError as e:
             if built is None:
                 failures.append((case, f"display refused a document build accepts: {e}"))
+            elif (str(e), e.code, e.path) != (str(built), built.code, built.path):
+                failures.append((case, f"display refused in other words than build: {e} / {built}"))
             refused += 1
             continue
         except Exception as e:                        # noqa: BLE001 - the defect this test is for
@@ -620,3 +624,68 @@ def test_d11_the_face_cache_does_not_mix_documents():
     assert all(set(fb.minus + fb.plus) & {"other", "l0_b", "l1_b", "l2_b", "l3_b", "background"} for _, fb in pairs)
     assert not any("via" in fb.minus + fb.plus for fb in Db.faces)
     assert all(not fb.vertices.flags.writeable for _, fb in pairs)
+
+
+# ----------------------------------------------------------------------------- D-14: draw what can be drawn
+#
+# Pre-registered (2026-11-29): the display draws what can be drawn and refuses only what
+# it cannot draw, and never crashes; whatever it refuses, build_mesh3d refuses too, with the same code, path and
+# words. Build's mesh checks (geometry_curved3d.check, the ``mesh`` part of Studio's check) stay out of the
+# display, so Studio's contract holds: the shape forms and a below-tolerance or rounding refusal arrives in
+# ``mesh`` (W5). Rows: build refuses each document; the display draws the tolerance rows and the cylinder-end
+# rounding row, and refuses by name the prism rounding row (it crashed: "the facet's outer loop is collinear")
+# and the all-void row (nothing to draw).
+
+
+def _cyl(n, cx, cy, r, z0, z1, m="Cu"):
+    return {"name": n, "type": "cylinder", "cx": cx, "cy": cy, "r": r, "zmin": z0, "zmax": z1, "material": m}
+
+
+def _box(n, x0, x1, y0, y1, z0, z1, m="Si"):
+    return {"name": n, "type": "box", "xmin": x0, "xmax": x1, "ymin": y0, "ymax": y1, "zmin": z0, "zmax": z1,
+            "material": m}
+
+
+_MM = dict(domain=(0, 4, 0, 3, 0, 2), size="0.25 mm")
+_BIG = dict(unit="pm", domain=(0, 9_007_000_000_000_000, 0, 1_000_000_000_000_000, 0, 9_007_000_000_000_000),
+            size="1 km")
+_P = 1_000_000_000_000_000                             # 1 km in pm
+DRAWN, REFUSED = "drawn", "refused"
+D14 = {
+    "a cylinder 1 pm from a box side (the reviewer's)": (
+        [_box("b", 0, 1, 0, 3, 0, 2), _cyl("v", 1.5 + 1e-9, 1.5, 0.5, 0, 2), _cyl("w", 3.2, 1.5, 0.3, 0, 2)], "bg", _MM, DRAWN),
+    "every cell void": ([_cyl("v", 1, 1.5, 0.3, 0, 2, None), _cyl("w", 3, 1.5, 0.3, 0, 2, None)], None, _MM,
+                        REFUSED),
+    "a piece below the tolerance between two boxes": (
+        [_box("a", 0, 1, 0, 3, 0, 2), _box("b", 1.000000001, 2, 0, 3, 0, 2), _cyl("v", 3, 1.5, 0.3, 0, 2),
+         _cyl("w", 3.5, 0.5, 0.2, 0, 2)], "bg", _MM, DRAWN),
+    "two prism values that round to one double": (
+        [_box("west", 0, 9_000_000_000_000_001, 0, _P, 0, _P, "Cu"),
+         _box("east", 9_000_000_000_000_002, 9_007_000_000_000_000, 0, _P, 0, _P, "Al"),
+         _cyl("v", 3 * _P, _P // 2, _P // 10, 0, _P), _cyl("w", 6 * _P, _P // 2, _P // 10, 0, _P)], "bg", _BIG,
+        REFUSED),
+    "a cylinder end and a prism value that round to one double": (
+        [_box("low", 0, 9_007_000_000_000_000, 0, _P, 0, 9_000_000_000_000_001),
+         _cyl("v", 3 * _P, _P // 2, _P // 10, 0, 9_000_000_000_000_002), _cyl("w", 6 * _P, _P // 2, _P // 10, 0, _P)],
+        "bg", _BIG, DRAWN),
+    "a builder via 1 pm from the domain side": ([_cyl("v", 0.5 + 1e-9, 1.5, 0.5, 0, 2)], "bg", _MM, DRAWN),
+}
+
+
+@pytest.mark.parametrize("case", sorted(D14))
+def test_d14_the_display_draws_what_it_can_and_refuses_in_build_s_words(case):
+    from simcase.geometry_document import GeometryError
+    from simcase.geometry_engine3d import build_mesh3d
+    feats, background, kw, expected = D14[case]
+    d = C.s1.doc(feats, background=background, **kw)
+    with pytest.raises(GeometryError) as built:
+        build_mesh3d(d)
+    b = built.value
+    if expected == DRAWN:
+        D = shapes_of(d)
+        assert D.faces
+        return
+    with pytest.raises(GeometryError) as shown:
+        shapes_of(d)
+    s = shown.value
+    assert (str(s), s.code, s.path) == (str(b), b.code, b.path)
