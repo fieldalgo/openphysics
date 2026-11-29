@@ -481,7 +481,9 @@ See [third-party software](../../third-party.md).
   shells and wedges over a slab needed 1.4 to 4.3 times the estimate, and with the cap set
   just below the estimate every run reached it. Near the cap the estimate is low enough
   to let some inputs refine to the cap point by point (a gap of 1e-3 of the diagonal
-  between parallel faces, say). Facets that meet below 60 degrees (a sphere near a face,
+  between parallel faces, say). Studio's test of cancelling a long mesh job
+  (`slow_patch` in `tests/simcase/test_studio_mesh3d_process.py`) relies on one such
+  input; a check that refuses it needs a new long-running input for that test. Facets that meet below 60 degrees (a sphere near a face,
   a flat wedge) are left to the small-angle rule and meshed at every gap measured, down
   to 1e-10. Locked facets are not checked, nor gaps within one plane (two facets in the
   same plane, or an edge lying in a facet's plane, decided exactly).
