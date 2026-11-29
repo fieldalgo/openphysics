@@ -30,6 +30,26 @@ capacitance_matrix(mesh, ..., element_order=2)
   Dirichlet-to-Neumann projections use the quadratic edge shape functions, and
   degrees up to twice the number of arc edges are kept.
 
+## Curved edges
+
+`curved_edges={tag: (center, radius)}` (with `element_order=2` only) names, per tag
+of `mesh.boundary_edges`, the circle in metres on which those edges lie: in (x, y),
+or in (r, z) when axisymmetric. The nodes must lie on the circle to `1e-8` of the
+radius, and every edge must subtend less than a half turn.
+
+- Each such edge's midpoint node moves onto the circle, at the angle bisecting its
+  endpoints. Every triangle then uses its quadratic (isoparametric) map: stiffness,
+  load and the `2 pi r` measure are integrated with the Jacobian at the 36
+  quadrature points, and the centroid field uses the Jacobian there.
+- An open-boundary arc listed in `curved_edges` is integrated along the curved edges.
+- A tag may also hold interior edges; both triangles that share a curved edge are
+  curved.
+- `curved_edges=None` (the default) keeps every triangle straight-sided, and its
+  numbers are unchanged.
+
+meshine does not pass boundary-curve descriptions into a galerkin `Mesh`, so the
+circle is given here per tag.
+
 ## Results
 
 Results keep their P1 shape and names.
@@ -92,15 +112,30 @@ The test file also checks that `element_order=1` gives the default solve bit for
 bit, and that `element_order` values 0, 3, `True`, `2.0` and `"2"` raise
 `ValueError`.
 
+### Curved edges
+
+Validated by `tests/galerkin/test_electrostatics_p2_curved.py`; the gates there
+were set after a first measurement run.
+
+| Case | Straight-sided P2 | Curved P2 | Gate (curved) |
+|---|---|---|---|
+| Isolated sphere `a = 1`, `eps_r = 2`, DtN arc `R = 2` and the sphere both curved, n = 2, 4, 8, 16 | 2.30e-2, 6.08e-3, 1.56e-3, 3.96e-4 (order 1.92 to 1.98) | 5.70e-4, 4.72e-5, 3.36e-6, 2.24e-7 (order 3.59, 3.81, 3.91) | order > 3.5, finest < 5e-7, 1000 times below straight |
+| Planar coax on `annulus_mesh(1, 3, n, 4n)`, n = 2, 4, 8, 16 | 2.56e-2, 3.02e-3, 3.68e-4, 4.53e-5 (order 3.08, 3.04, 3.02) | 6.19e-3, 4.16e-4, 2.80e-5, 1.83e-6 (order 3.89, 3.89, 3.94) | order > 3.8, finest < 5e-6 |
+| Annulus area by a uniform free charge, n = 2, 4, 8 | 9.97e-2, 2.55e-2, 6.41e-3 | 7.78e-4, 4.93e-5, 3.09e-6 | order > 3.6, finest < 5e-6 |
+
+In every case charge C = energy C to `1e-12`, and the charges balance with infinity
+to `1e-10`. The JAX derivative through a curved DtN solve passes. The refusals are
+tested: `element_order=1`, an unknown tag, nodes off the circle, a malformed spec,
+an empty mapping and a node pair that is not a mesh edge.
+
 ## Limitations
 
-- **Curved boundaries.** Straight-sided P2 on a polygonal curved boundary keeps
-  the polygon's `O(h^2)` geometric error. For the sphere that error dominates:
-  P2 converges at order 2 and here is less accurate than P1, whose discretisation
-  and geometric errors partly cancel. P2 pays off where boundaries are straight in
-  the computational plane (coaxial and planar layers, vias' barrels and planes in
-  (r, z)) or finely resolved, as in the annulus above. Curved (isoparametric)
-  elements are not provided.
+- **Curved boundaries.** Without `curved_edges`, straight-sided P2 on a polygonal
+  curved boundary keeps the polygon's `O(h^2)` geometric error. For the sphere that
+  error dominates: P2 converges at order 2 and is less accurate than P1, whose
+  discretisation and geometric errors partly cancel. Give the circles with
+  `curved_edges` (order 4 above). Only circular arcs are described; other curves
+  stay polygonal.
 - **Data per triangle.** The free charge density and permittivity are constant per
   triangle, as in P1. A smoothly varying density is sampled at the centroids and
   limits the order to 2.
