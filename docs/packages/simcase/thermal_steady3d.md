@@ -216,8 +216,10 @@ q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was 
 The oxide error is largely gone: the Tmax gains shrink from +4.9 K to +1.6 K and level off near
 887–888 K, about 1 % below the reference. The rest is in the Si next to the via, which the
 controls leave at 40 µm and where heat converges into the via and spreads out of it. The 1.7 µm
-mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`, which is
-checked against the estimate only.
+mesh has more tetrahedra than the estimate and than the 600,000 `element_count_limit`. It was
+built when that limit was checked against the estimate only. The built mesh is now checked too,
+so at the default limit this document is refused after meshing with `E-MESH-COUNT`
+([3D boxes and slab layers](geometry_engine3d.md#use)).
 
 ## Limits
 
