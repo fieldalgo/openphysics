@@ -69,7 +69,12 @@ test('Q3: the Names panel shows the names that select only this face first, then
  assert.deepEqual(M.namesPanel(view,view.faces[2]),{own:['stack.sub.domain.x0'],shared:[['domain.x0','also selects face 7']]});
  assert.equal(M.OWN_NAMES_HEAD,'Selects only this face:');assert.equal(M.SHARED_NAMES_HEAD,'Shared with other faces:');
  assert.equal(M.NO_OWN_NAME,'No name selects only this face.');
- assert.equal(M.NAMES_ANY,undefined);
+ // the module's own exports: the panel's words are these, and the old "Any of these names" export is gone
+ // (Object.keys of the namespace, so a missing module or a renamed export fails here)
+ const names=Object.keys(M);
+ for(const n of ['namesPanel','OWN_NAMES_HEAD','SHARED_NAMES_HEAD','NO_OWN_NAME'])assert.ok(names.includes(n),n);
+ assert.ok(!names.includes('NAMES_ANY'));
+ assert.ok(!Object.values(M).some(v=>typeof v==='string'&&/^Any of these names/.test(v)),'no export holds the old words');
  const page=read('workspace-model3d-view.mjs');
  assert.ok(!page.includes('m3-names-any'));
  assert.ok(page.includes('<ul id="m3-names-own">${own.map(n=>`<li><strong><code>${esc(n)}</code></strong></li>`).join(\'\')}</ul>'));
