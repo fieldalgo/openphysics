@@ -775,7 +775,8 @@ def _crosses(a, b, c, d) -> bool:
 
 def _triangulate(outer: list, holes: list) -> list:
     """Triangles (counter-clockwise, on the loops' own vertices) of a polygon with holes whose loops may
-    touch at vertices: holes are bridged into the outer loop, then ears are clipped (exact)."""
+    touch at vertices: holes are bridged into the outer loop, then ears are clipped (exact tests), the ear
+    with the largest smallest angle first, so that clipping makes no needless sliver."""
     if _signed_area2(outer) < 0:
         outer = outer[::-1]
     holes = [h[::-1] if _signed_area2(h) > 0 else list(h) for h in holes]
@@ -809,6 +810,7 @@ def _triangulate(outer: list, holes: list) -> list:
     tris = []
     while len(poly) > 3:
         n = len(poly)
+        best = None                             # (smallest angle, index): the ear with the largest one is clipped
         for i in range(n):
             a, b, c = poly[i - 1], poly[i], poly[(i + 1) % n]
             if _orient(a, b, c) <= 0:
@@ -817,15 +819,30 @@ def _triangulate(outer: list, holes: list) -> list:
             if any(p not in corners and _orient(a, b, p) >= 0 and _orient(b, c, p) >= 0 and _orient(c, a, p) >= 0
                    for p in poly):
                 continue
-            tris.append([a, b, c])
-            del poly[i]
-            break
-        else:
+            q = _min_angle(a, b, c)
+            if best is None or q > best[0]:
+                best = (q, i)
+        if best is None:
             raise GeometryError("internal: a pinched face of the complex has no ear to clip")
+        i = best[1]
+        tris.append([poly[i - 1], poly[i], poly[(i + 1) % n]])
+        del poly[i]
     if _orient(*poly) <= 0:
         raise GeometryError("internal: a pinched face of the complex leaves a degenerate triangle")
     tris.append(list(poly))
     return tris
+
+
+def _min_angle(a, b, c) -> float:
+    """The smallest angle (radians) of triangle abc, which ``_triangulate`` maximizes over the ears: it
+    only chooses among ears found by the exact tests, so rounding here cannot make a face invalid."""
+    pts = [tuple(float(v) for v in p) for p in (a, b, c)]
+    out = math.pi
+    for k in range(3):
+        o, p, q = pts[k], pts[k - 1], pts[(k + 1) % 3]
+        u, w = (p[0] - o[0], p[1] - o[1]), (q[0] - o[0], q[1] - o[1])
+        out = min(out, abs(math.atan2(u[0] * w[1] - u[1] * w[0], u[0] * w[0] + u[1] * w[1])))
+    return out
 
 
 def _signed_area2(loop: list) -> int:
