@@ -24,3 +24,17 @@ test('Q1: the dock heading states the last run, and says nothing is computed onl
  assert.ok(read('workspace-app.mjs').includes(" const text=m3View.active()?m3View.sequenceHeading():applicationChosen()&&isOptical()?"));
  assert.ok(read('workspace-model3d-view.mjs').includes("sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),"));
 });
+
+test('Q2: each 3D field is named by its label alone, and a length shows its unit beside the box',()=>{
+ const view=read('workspace-model3d-view.mjs');
+ // the field, the fixed field and the heat field: the input's accessible name is the label's own span
+ assert.ok(view.includes('<span><span id="${id}-label">${esc(field.label)}</span>${field.optional?\' (optional)\':\'\'}</span>'));
+ assert.ok(view.includes('<input id="${id}" aria-labelledby="${id}-label" data-m3-field="${esc(key)}"'));
+ assert.ok(view.includes('<span id="${id}-label">${esc(field.label)}</span><input id="${id}" aria-labelledby="${id}-label" value="${esc(field.value)}" readonly'));
+ assert.ok(view.includes('<span id="${id}-label">${esc(label)}</span><input id="${id}" aria-labelledby="${id}-label" data-m3-heat="${kind}"'));
+ // a length's unit, the component's, beside the box
+ assert.ok(view.includes("const unit=field.kind==='length'?`<small class=\"m3-unit\" aria-hidden=\"true\">${esc(shownUnit(componentOf().length_unit))}</small>`:'';"));
+ const c2=JSON.parse(read('model3d-via-slab-3d.json'));
+ assert.deepEqual(M.fieldsOf(c2,'feature:0').filter(f=>f.kind==='length').map(f=>f.label),['cx','cy','r','zmin','zmax']);
+ assert.equal(M.shownUnit('um'),'µm');assert.equal(M.shownUnit('m'),'m');
+});
