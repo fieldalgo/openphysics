@@ -1163,9 +1163,9 @@ DESIGN_MENUS = {
     "body_force_density": ("N/m^3", "kN/m^3", "N/mm^3"), "gravitational_acceleration": ("m/s^2",),
     **_menus("strain elastic_strain thermal_strain engineering_shear_strain_xy", ("1", "ppm")),
     **_menus("interface_normal_stiffness interface_tangential_stiffness", ("Pa/m", "MPa/mm", "GPa/mm")),
-    **_menus("force reaction_force bond_force normal_force tangential_force", ("mN", "N", "kN")),
+    **_menus("force reaction_force bond_force normal_force tangential_force force_tolerance", ("mN", "N", "kN")),
     "outward_normal": BARE,
-    **_menus("moment bending_moment torsional_moment", ("N mm", "N m")),
+    **_menus("moment bending_moment torsional_moment moment_tolerance", ("N mm", "N m")),
     **_menus("centroid moment_origin", L_MENU),
     **_menus("force_per_depth reaction_force_per_depth", ("N/m", "N/mm", "kN/m")),
     "velocity": ("mm/s", "m/s"), "acceleration": ("mm/s^2", "m/s^2"),
@@ -1539,7 +1539,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Axisymmetric electrostatics adds the 4 bases of AXISYMMETRIC_CHARGE_OUTPUT_ONLY.
     # thermal.transient3d's residual floor adds conservation_scale (J, output only): 287 and 420 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
-    assert len(units._ENTRIES) == 288 and len(names) == 421
+    assert len(units._ENTRIES) == 290 and len(names) == 423
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
