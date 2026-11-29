@@ -600,3 +600,6 @@ dialog::backdrop{background:#162a4b66}
 .card-3d-cell{display:flex;flex-direction:column;gap:6px}
 .card-3d-cell>button[data-model3d-card]{flex:1}
 #m3-replace-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+/* P2: the axis triad over a 3D view (model3d-view.mjs): it takes no pointer events */
+svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-width:none;pointer-events:none;overflow:visible;z-index:1}
