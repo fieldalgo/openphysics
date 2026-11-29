@@ -1399,7 +1399,9 @@ jobs:
     # the server's RSS stays within 50 MB. Since the 3D heat run (studio_3d.md, W8-run) it also starts
     # a run of the heat card at 8.4 um (260,510 tetrahedra, an estimate of about 70 s) and cancels it
     # 3 s in, during its mesh step: the child must have
-    # exited 2 s after Cancel and the run keeps nothing.
+    # exited 2 s after Cancel and the run keeps nothing. Since T1 (studio_3d.md, TH7) it also cancels a
+    # 3D transient run 3 s into its solve: the solve child must have exited 2 s after Cancel, the run
+    # keeps nothing and the server's RSS stays within 50 MB.
     # Without OPENPHYSICS_STUDIO_W8=1 the tests are not collected; this job runs them
     # on main pushes and manual dispatch only, so pull requests allocate no runner for it, and is
     # in the tests gate there. It installs the abi3 wheel meshloom-v26-wheel builds.
@@ -1432,20 +1434,24 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/w8" "$RUNNER_TEMP/w8-out"
           cp tests/simcase/test_studio_mesh3d_job.py tests/simcase/test_studio_heat3d_run.py \
+            tests/simcase/test_studio_heat3d_transient_cancel.py \
             tests/simcase/model3d_fixtures.py "$RUNNER_TEMP/w8/"
           cd "$RUNNER_TEMP/w8"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
-          python -m pytest -q -ra -s -p no:cacheprovider test_studio_mesh3d_job.py test_studio_heat3d_run.py -k w8 --junitxml="$RUNNER_TEMP/w8-out/w8.xml" | tee "$RUNNER_TEMP/w8-out/w8.log"
+          python -m pytest -q -ra -s -p no:cacheprovider test_studio_mesh3d_job.py test_studio_heat3d_run.py test_studio_heat3d_transient_cancel.py -k "w8 or th7_cancel" --junitxml="$RUNNER_TEMP/w8-out/w8.xml" | tee "$RUNNER_TEMP/w8-out/w8.log"
           python - "$RUNNER_TEMP/w8-out/w8.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
           counts = {k: int(suite.get(k)) for k in ("tests", "skipped", "failures", "errors")}
-          assert counts == {"tests": 2, "skipped": 0, "failures": 0, "errors": 0}, counts
+          assert counts == {"tests": 3, "skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(case.get("name") for case in suite.iter("testcase"))
+          assert "test_th7_cancel_a_transient_run_in_its_solve_on_a_real_server" in names, names
           PY
           # the report lines, wherever they start: with -s, pytest's progress dot of the test before
           # can share the line ('.W8-run {...}')
           grep -o 'W8 {.*' "$RUNNER_TEMP/w8-out/w8.log"
           grep -o 'W8-run {.*' "$RUNNER_TEMP/w8-out/w8.log"
+          grep -o 'TH7 {.*' "$RUNNER_TEMP/w8-out/w8.log"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:

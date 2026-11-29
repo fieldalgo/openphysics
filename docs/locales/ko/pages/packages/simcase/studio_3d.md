@@ -111,17 +111,20 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 
 ## 실행
 
-`POST /api/model3d/run`은 `thermal.steady3d` 문서([3D 정상 열](thermal_steady3d.md))를 서버에서 풀고
+`POST /api/model3d/run`은 `thermal.steady3d` 문서([3D 정상 열](thermal_steady3d.md)) 또는
+`thermal.transient3d` 문서([3D 과도 열](thermal_transient3d.md); [시간 의존](#시간-의존))를 서버에서 풀고
 값, 겉면 지도, 단면, 탐침을 응답합니다. 사면체와 해는 서버 밖으로 나가지 않습니다.
 
 - **프로세스 전에 거부**합니다. 읽기 또는 추정의 문구 그대로입니다: `thermal.steady3d` 항목 하나가 아닌
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
 - **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
-  (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버. 지금 표에는 `thermal.steady3d`만
-  있습니다. 물리 항목 하나가 다른 종류인 문서는 확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400,
-  `E-CONTRACT`): *Studio's 3D run does not take thermal.transient3d documents yet; it takes thermal.steady3d.*
-  문자열이 아닌 `type`은 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in
-  quotes; this entry's type is 5. It takes thermal.steady3d.* 메시만 있는 문서는 전처럼 `thermal.steady3d` 메셔로 메시합니다.
+  (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
+  돌리는지. 표에는 `thermal.steady3d`와 `thermal.transient3d`가 있습니다. 물리 항목 하나가 다른 종류인 문서는
+  확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
+  thermal.transient2d documents yet; it takes thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
+is 5. It takes thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+  `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
   보관합니다. `solve`: 서버 스레드에서 `simcase.mesh3d_from_arrays`로 되읽은 보관 메시에
@@ -130,8 +133,10 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   가운데 `step`, 경과·예상 시간, `longer_than_estimate`(메시 단계에서만: 예상 시간은 메시 추정), `route`.
 - **한 번에 실행 하나**, 서버마다 메시 자식 프로세스 하나. 메시가 필요한 실행은 메시 작업이 도는 동안 거부합니다(429,
   "Studio is already running one 3D heat model; wait for it or cancel it." 또는 메시 작업의 문구). 메시를 보관한
-  실행은 자식 프로세스가 필요 없으므로 도는 메시 작업 옆에서 풉니다.
-- **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 풀이는 중단할 수 없으므로
+  실행은 자식 프로세스가 필요 없으므로 도는 메시 작업 옆에서 풉니다. 다만 시간 의존 실행은 풀이 자식 프로세스가
+  그 자리 하나를 차지하므로, 메시 작업이 도는 동안 거부하고(메시 작업의 문구) 그것이 푸는 동안 메시 작업은
+  시작하지 않습니다.
+- **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 정상 실행의 풀이는 중단할 수 없으므로
   solve 단계의 Cancel은 실행을 취소로 표시하고("Run cancelled; nothing kept.") 풀이가 돌아오면 결과를
   버립니다.
 - **고정 온도가 없는 연결된 영역 묶음**은 galerkin의 검사(사면체 모서리의 연결 성분)에서 영역 이름을 들어
@@ -154,11 +159,67 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
 | `export/run.json` | `{values, document}` |
 | `record?maps=kept` | 실행 기록 `thermal-steady3d-run-v1`: `document`, `document_sha256`, `values`, `mesh`, `maps`(`kept`이면 `surface`, `not kept`이면 그 개수; [멀티피직스 실행의 maps](workspace.md)와 같음) |
 
-`cut`, `probe`, `export/cut.csv`와 단면(`POST /api/model3d/section`)이 읽는 수(`at`, `point`의 각 좌표)는 무엇을 계산하기 전에 그 글자로
+`cut`, `probe`, `export/cut.csv`, `export/probe.csv`와 단면(`POST /api/model3d/section`)이 읽는 수(`at`, `point`의 각 좌표)는 무엇을 계산하기 전에 그 글자로
 읽습니다: ASCII 숫자의 십진수, 64자 이하, 10의 거듭제곱이 −300에서 300(첫 유효 숫자부터 세므로 `1e300`과
 `0.001e303`은 읽고 `1e301`은 읽지 않습니다). 그 밖의 수는 400 "at: the number is out of range (at most 64
 characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답하므로, 읽은 수는 어느 길이 단위에서도
 미터로 유한한 길이입니다.
+
+정상 실행의 응답은 `time`을 받지 않고, 주면 거부합니다(400, *time: a steady run has no study times*).
+
+### 시간 의존
+
+실행 경로는 `thermal.transient3d` 문서([3D 과도 열](thermal_transient3d.md))를 `thermal.steady3d` 문서처럼
+받습니다. 화면에는 아직 Time dependent 연구가 없습니다.
+
+- **시각.** 범위(시작, 끝, 걸음 수)나 목록으로 넣고, `study.time` `{"unit": "s", "values": […]}`로 씁니다.
+  많아야 200개(엔진 상한), 증가해야 합니다.
+- **Studio의 가드**는 엔진의 읽기보다 먼저, 화면과 실행 경로가 같은 문구로 검사합니다:
+  - *The study has 201 times; the 3D transient run takes at most 200 times.*
+  - *Study times must increase; 2 ms comes after 3 ms.*
+  - *Heat capacity of Cu is 5e9 J/(m³ K); Studio takes 1e3 to 1e8.*
+  - *Initial temperature 0.5 K is outside 1 to 2000 K.*
+
+  시각은 연구의 표시 단위로 보입니다: s, ms, µs, ns 가운데 마지막 시각이 1 이상이 되는 가장 큰 단위.
+- **엔진의 거부를 Studio 문구로.** 코드와 경로로 대응시킵니다:
+  - *Heat capacity is missing for SiO2 (Materials).* (`E-PROPERTY-MISSING`)
+  - *Heat source 1 turns off at 1.5 ms, which is not a study time; add it to the times.*
+  - 초기 온도 거부는 엔진 문구 그대로입니다: *Initial temperature 300 K differs from Fixed temperature
+    301 K on z1; at t = 0 they must agree.*
+  - 나머지 거부도 엔진 문구 그대로입니다.
+- **열원 전체에 창 하나.** 창은 열원 노드에서 정하고 모든 열원이 같이 씁니다. 엔진이
+  `heat_source_window` 하나만 받기 때문입니다. 창이 서로 다르면 실행 전에 거부합니다: *Heat sources 1
+  and 2 have different on times; the 3D transient run takes one window for all heat sources.*
+- **크기.** 실행 하나에 연구 시각 수 × 메시 노드 수가 20,000,000 값 이하여야 합니다(float64로 약 160 MB).
+  넘으면 *200 times × 105,633 nodes is over the 20,000,000 values a run keeps; use fewer times or a coarser
+  mesh.*로 거부합니다(400, `E-CONTRACT`). 노드 수는 메시가 있어야 알 수 있습니다:
+  - 구성 요소의 메시를 보관하고 있으면 어떤 프로세스보다 먼저 거부합니다.
+  - 아니면 메시 단계가 돌고, 메시 자식 프로세스 뒤, 풀이 자식 프로세스 전에 거부로 실행이 끝납니다.
+- **풀이는 spawn 자식 프로세스에서** 메시처럼 돌므로 **Cancel run**이 그것을 끝냅니다. galerkin 풀이에는 걸음
+  콜백이 없습니다. 풀이는 서버의 자식 프로세스 자리 하나를 차지하므로, 도는 동안 메시 작업은 시작하지 않습니다
+  (429). 자식은 보관 메시를 `simcase.mesh3d_from_arrays`로 되읽어 `simcase.solve_transient_thermal3d`로 풀고,
+  시각, 온도 이력(S × N), 저장 열, 엔진 요약을 정해진 이름으로 임시 디렉터리에 씁니다. 부모는 그것을 되읽고
+  디렉터리를 지운 뒤에야 실행이 끝났다고 알립니다. 정상 실행은 지금처럼 스레드에서 돕니다.
+- **연구 시각에서의 응답.** `surface?time=i`, `cut {axis, at, time}`, `probe {point, time}`,
+  `extremes?time=i`, `&time=i`를 붙인 `export/cut.csv`와 `export/surface.csv`는 연구 시각의 번호를 받습니다.
+  없거나 범위 밖이면 400입니다: *time: the index of a study time, 0 to 4*. 보간한 시각은 없습니다.
+  `probe {point, time: "all"}`은 T(t) 계열을 응답하고, `export/probe.csv?point=x,y,z`는 `# probe over time:
+  (100, 100, 600) um`, `# run`, `# document_sha256`, `# point_m: …`, `# region: …` 다음에
+  `time_s,temperature_K`로 씁니다. 탐침의 사면체 네 꼭짓점 온도가 모두 같으면 그 온도를 정확히 응답합니다
+  (초기 시각의 표본은 초기 온도입니다).
+- **값**은 엔진 요약의 키를 그대로 담습니다(`time`, 시각마다 `minimum_temperature`, `maximum_temperature`와 그
+  `_location`, `stored_heat`, `generated_heat_rate`, `heat_storage_rate`, `outward_heat_rate_by_boundary`,
+  `heat_rate_imbalance` 등). 벽시계 `timing`은 뺍니다. Studio는 `run`, `component`, `document_sha256`과 `mesh`
+  안의 메시 키를 더합니다.
+- **기록** `thermal-transient3d-run-v1`: F3의 최상위 키(`result`, `run`, `document`, `document_sha256`,
+  `values`, `mesh`, `maps`, 그다음 `surface` 또는 `counts`)에 `frames`를 더합니다. `frames`는 겉면 지도를 보관한
+  시각 번호를 정렬한 것입니다: 첫 시각, 마지막 시각, 그리고 `record?frames=2,7`이 요청한 시각이며 많아야
+  12개입니다. `surface.temperature`는 frames × 겉면 노드, float32입니다. 값만 있는 기록은 `frames: []`입니다.
+- **보관하는 실행.** 끝난 시간 의존 실행이 서버 메모리에 차지하는 크기는 모두 합해 512 MiB가
+  상한입니다(`heat3d_transient.HELD_BYTES`). 가장 오래된 것부터 버리고 가장 새 것은 늘 남깁니다. 버린 실행의
+  응답은 다시 계산하라고 합니다: *Recompute this run to show t = 0.5 ms.*
+- **보관한 프레임**은 풀이의 float64 절점 온도를 그 인덱스에서 float32로 바꾼 값과 정확히 같으므로, 각 값에서
+  2⁻²⁴ 이내입니다. 기록의 `frames`는 순증가합니다.
 
 ## 원통과 구
 
@@ -333,6 +394,17 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | W7 | 경로로 푼 E1과 `refsol.thermal3d.layered_slab`(P1에서 정확): 노드 최대 \|T_h − T\|; 윗면 열유량(`heat_rate_by_selection.z1`)의 상대 오차 | ≤ 1e-10; ≤ 1e-9 | 1.4e-12 K; 2.5e-11 | 같은 곳 |
 | W17 | E1의 단면과 유리수 산술(`fractions.Fraction`)로 계산한 정확한 P1 절단: 같은 점, 최대 \|T − T_exact\|; 평면 여섯(1 mm 경계면의 z, z = 1.2345 mm, x = 3.3, y = 7.1, 면 x = 0과 z = 2.5 mm), 압출·meshloom 경로, 경로를 거친 z = 1.2345 mm의 `cut.csv` | ≤ 1e-12 K | 최악 2.8e-14 K(노드 평면에서 0) | `tests/simcase/test_studio_heat3d_slice.py`, `test_studio_heat3d_run.py` |
 | W8-run | 실행의 mesh 단계에서 Cancel: 8.4 µm의 열 카드(사면체 260,510개, 약 70초; 2026-11-29 시간 추정 전에는 11 µm)를 실제 서버 프로세스에서 실행 시작 3초 뒤 취소 | Cancel 2초 뒤 자식 종료; 실행은 취소, 남긴 것 없음; 파일 없음 | 모두 만족 | `tests/simcase/test_studio_heat3d_run.py`, CI 작업 `studio-mesh3d-w8` |
+| TH1 | `thermal.transient3d`인 E1(extrude)과 카드 1(meshloom)을 `POST /api/model3d/run`으로, 입력을 직접 적어 `build_thermal3d_mesh`와 galerkin의 `solve_transient_heat_3d`를 부른 것과 비교; 경로의 기록을 직접 쓴 기록과 비교(실행 id 제외) | 노드, 사면체, T(S × N), 저장 열의 SHA-256 같음; 기록 같음 | 2/2 같음; 2/2 같음 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH2 | 카드 1, 모든 면 단열, 영역마다 Q = 4 K/s × C를 0.25–1초에, 시각 0, 0.25, 0.75, 1, 1.5, 2초, 경로로 | max \|T − T_exact\| ≤ 1e-10 K; 저장 열 증가분 상대 1e-9 이하 | 6.764e-12 K; 성립 | 같은 곳 |
+| TH4 | 40 µm의 카드 1, 열원 항상 켜짐, 10초까지 기하 간격 200 시각, 같은 보관 메시에서 `thermal.steady3d` 경로와 비교 | max \|T(10 s) − T_steady\| ≤ 1e-6 K | 3.297e-12 K | 같은 곳 |
+| TH5 | 경로의 값에서 구간마다 에너지 장부: 열유속, 대류, 창이 있는 카드 1; TH3 막대(구간 112개) | 상대 1e-9 이하, 모든 구간 | 8.862e-13; 5.454e-12 | 같은 곳 |
+| TH6 | 프레임 2와 5에서 단면(z = 550 µm, x = 123.4 µm)과 탐침(점 6개)을 유리수 P1 절단(W17 방법)과 P1 보간에 비교; 탐침 계열 | ≤ 1e-12 K; 첫 표본이 초기 온도와 정확히 같음 | 2.841e-14 K, 3.477e-14 K; 탐침 5.124e-14 K; 정확히 같음 | 같은 곳 |
+| TH7 | 211초로 잰 풀이(h = 2.1 mm의 TH3 막대, 노드 105,633개, 시각 150개)를 실제 서버 프로세스에서 3초 뒤 Cancel | Cancel 2초 뒤 풀이 자식 종료; 남긴 것 없음; RSS 50 MB 안 | 모두 성립(RSS +7.0 MB, 남은 파일 없음) | `tests/simcase/test_studio_heat3d_transient_cancel.py`, CI 작업 `studio-mesh3d-w8` |
+| TH8 | Studio 문구의 거부: 초기 ≠ 고정, 연구 시각이 아닌 창 끝, 빠진 열용량, 증가하지 않는 시각, 보관 메시의 크기(시각 200 × 노드 105,633) | 적힌 문구; 프로세스 시작 없음 | 5 / 5 | `tests/simcase/test_studio_heat3d_transient.py` |
+| PX1 | Mesh 뒤 한 기하의 정상 실행과 과도 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0(풀이 자식: 정상 0, 과도 1) | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH11 | 카드 1의 `record?frames=1,3`: 보관한 겉면 값마다 그 인덱스의 풀이 float64 절점 온도와 비교 | 그것의 float32와 정확히 같아 상대 2⁻²⁴ 이내; `frames` 순증가 | 같음; 최악 5.716e-08(2⁻²⁴ = 5.960e-08); 프레임 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
+| TH12 | 2D 열 경로(정상·과도의 validate와 run)에 보낸 `thermal.transient3d` 문서 | 그곳에서 거부(`unsupported_physics`); 작업 시작 없음 | 4 / 4 | 같은 곳 |
+| TH13 | 상수를 바꾼 크기 거부, 200 시각 가드, 열용량과 초기 온도 범위 | 수가 가드의 상수를 따름 | 적은 대로 | 같은 곳 |
 | W1(a) 모양 | C1, C4, C5, C11과 E2 카드: 메시의 경계·경계면 삼각형마다 표시 면 id가 있고, 그 면의 이름 집합이 같은 h에서 meshloom의 builder 메시에 슬라이스 3의 태그 표를 적용한 독립 표와 같음 | 불일치 0 | 0(삼각형 720, 1614, 1662, 1220, 5658개) | `tests/simcase/test_studio_model3d_shapes_mesh.py` |
 | W1(b) 모양 | 같은 다섯: 평면 표시 면마다 float32 이전 pm에서 `vertices[:, axis] == coord`가 정확히 성립 | 평면 밖 꼭짓점 0 | 0(평면 면 8, 6, 0, 0, 8개) | `tests/simcase/test_geometry_display3d.py` |
 | W2 모양 | 정확한 넓이에 대한 표시 넓이, s(x) = sin x / x: 직사각형 상대 오차, 원판 (A − A_h)/A ≤ 1 − s(2π/n), 고리 0 ≤ A_h − A ≤ πr²(1 − s(2π/n)), 원통 옆면 (A − A_h)/A ≤ 1 − s(π/n), 구 0 ≤ (A − A_h)/A ≤ max_f (ρ_f/R)²(각각 + 1e-12) | 직사각형 ≤ 1e-6, 각 한계 | 직사각형 0, 원판 4.14e-4, 고리 A의 3.15e-5, 옆면 1.04e-4(n = 126, 한계에 닿음), 구 1.18e-4~4.56e-4(한계 2.24e-4~8.63e-4) | 같은 곳 |
@@ -433,12 +505,17 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   것이고, meshloom 안의 진행은 보여 줄 수 없습니다.
 - 보관한 메시는 서버 메모리에 있고 서버와 함께 사라집니다. 모델 작업 공간은 아직 메시를
   보여 주지 않습니다.
-- 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 최근 성공한 실행 열 개의
-  메시, 해, 응답을 메모리에 두며, 이 열 개는 서버의 모든 탭을 합해 셉니다. 다른 탭의 실행이 어떤 기록의 실행을
-  밀어내면, 그 기록을 보일 때나 그 기록의 단면·탐침이 거부될 때 그렇다고 말하고, 단면, 탐침, CSV 내보내기 대신
-  Recompute를 내놓습니다: *Run 1 is no longer on the server (the server keeps the newest 10 runs); recompute it to
-  cut, probe or export.* 실행이 밀려날 때 이미 페이지에 있던 Surface (CSV) 링크는 여전히 404(*no such 3D heat
-  run*)로 답하며, 기록을 다시 보이면 바뀝니다.
+- 정상 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 시간 의존 실행의
+  풀이는 Cancel이 끝내는 자식 프로세스입니다. 서버는 최근 성공한 실행 열 개의 메시, 해, 응답을 메모리에 두며,
+  이 열 개는 서버의 모든 탭을 합해 셉니다. 시간 의존 실행은 모두 합해 512 MiB 안에서 둡니다. 다른 탭의 실행이
+  어떤 기록의 실행을 밀어내면, 그 기록을 보일 때나 그 기록의 단면·탐침이 거부될 때 그렇다고 말하고, 단면, 탐침,
+  CSV 내보내기 대신 Recompute를 내놓습니다: *Run 1 is no longer on the server (the server keeps the newest 10
+  runs); recompute it to cut, probe or export.* 실행이 밀려날 때 이미 페이지에 있던 Surface (CSV) 링크는 여전히
+  404(*no such 3D heat run*)로 답하며, 기록을 다시 보이면 바뀝니다.
+- 시간 의존 실행(T1): 실행 하나에 연구 시각 200개, 온도 값 20,000,000개까지; 열원 전체에 창 하나; 연구 시각
+  사이의 시각은 없음. 보관 바이트 상한 512 MiB는 PX5에서 정했습니다: 카드 실행
+  하나가 2.74 MB를, 값 상한의 실행 하나가 약 170 MB를 차지하므로 상한은 끝난 카드 실행 열 개를 모두 또는 값
+  상한의 가장 새 실행 세 개를 남깁니다.
 - meshloom builder 모양(원통, 구)의 구성 요소는 정확한 복합체가 아니라 표시 모양으로 그립니다. 그린 고리와
   구는 정확한 곡면에서 표시 규칙의 한계(W2) 안에 있고, 메시는 자기 크기 안에서 이를 따릅니다. 곡면 모양 면에서는
   아직 선택을 만들 수 없습니다("Use for → New selection"은 엔진의 문구로 거부하며, builder 경로는 선택이나 경계
