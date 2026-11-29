@@ -624,6 +624,27 @@ jobs:
                            "test_d4b_non_blind_card1_graded_from_its_via[2]"], names
           print(suite.get("tests"), "tests; the blind and non-blind graded-estimate checks ran")
           PY
+      # The accuracy of thermal.steady3d under a distance grading against the scikit-fem reference
+      # (thermal_steady3d.md, validation): D1 and D2 on card 1 graded from its via at 2, 1.5 and 1 um,
+      # and R0, the reference one level finer (about 5 min locally, 2026-11-29), which pull requests skip.
+      - name: Run the graded accuracy checks D1, D2 and R0, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+        run: |
+          cp tests/simcase/test_crosscheck_skfem_thermal_steady3d.py tests/galerkin/crosscheck.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider test_crosscheck_skfem_thermal_steady3d.py -k "x3 or r0" --junitxml="$RUNNER_TEMP/g3d-out/graded-accuracy.xml"
+          python - "$RUNNER_TEMP/g3d-out/graded-accuracy.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(c.get("name", "") for c in suite.iter("testcase"))
+          assert names == ["test_r0_the_reference_one_level_finer",
+                           "test_x3_card1_graded_from_its_via_against_skfem_p2"], names
+          print(suite.get("tests"), "tests; D1, D2 and R0 ran")
+          PY
       # TH3 and TH3t of thermal.transient3d (docs/packages/simcase/thermal_transient3d.md): the
       # heater-pulse bar against its Fourier series at h 0.05, 0.025 and 0.0125 m, and at dt 1/8, 1/16
       # and 1/32 s (seconds locally, 2026-11-29), which pull requests skip.
