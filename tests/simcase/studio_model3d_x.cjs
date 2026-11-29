@@ -57,7 +57,7 @@ test('X4: the estimate refusal offers a Use button per size, the smallest first'
  assert.deepEqual(M.meshSizeOffers({...OFF,suggested_size:null,suggested_minute:null},'um'),[]);
  assert.deepEqual(M.meshSizeOffers({ok:false,code:'E-OTHER',refused:'x'},'um'),[]);
  // the time words: under 45 s in seconds, from 45 s in minutes
- assert.match(M.meshRefusalText({...OFF,minute_seconds:44.4},'um'),/13\.4 µm: under a minute \(estimated about 44 s\)\.$/);
+ assert.match(M.meshRefusalText({...OFF,minute_seconds:44.4},'um'),/13\.4 µm: under a minute \(estimated up to about 44 s\)\.$/);
 });
 
 test('X6: the line under the surface bar: the surface span and the whole model\'s Tmax',()=>{

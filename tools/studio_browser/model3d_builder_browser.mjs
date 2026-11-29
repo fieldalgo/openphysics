@@ -51,6 +51,8 @@ await mkdir(out, {recursive: true});
 const CARD = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-layer-stack-3d.json'), 'utf8'));
 const CARD2 = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
 const MESH = await import(pathToFileURL(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-mesh-model.mjs')).href);
+// Y2: Studio 3D's own estimate words (an upper bound); the geometry lab keeps slice C's
+const M3 = await import(pathToFileURL(join(ROOT, 'packages/simcase/src/simcase/studio/static/workspace-model3d.mjs')).href);
 const V1 = await readFile(join(ROOT, 'tests/simcase/studio_session_fixtures/project-v1.json'), 'utf8');
 const W4_NAMES = ['stack.sub.domain.x0', 'stack.oxide.domain.y1', 'stack.top.domain.x1', 'stack.top.top', 'via.x0', 'via.x1',
   'via.y0', 'via.y1', 'via.z0', 'via.z1'];
@@ -159,7 +161,7 @@ try {
       const treeOk = tree.heading.endsWith('Component 1 · 3D · µm') && tree.project.startsWith('Untitled project · not saved to a file')
         && JSON.stringify(tree.rows.map(r => r[0])) === JSON.stringify(['parameters', 'geometry', 'domain', 'feature:0', 'feature:1', 'form', 'materials',
           'heat', 'heat:k', 'heat:fixed:z0', 'heat:source:Si (top)', 'heat:insulated', 'mesh', 'study', 'results'])
-        && notes.mesh === `size 40 µm · ${MESH.estimateText(answer.mesh.estimate)}`
+        && notes.mesh === `size 40 µm · ${M3.studioEstimateText(answer.mesh.estimate)}`
         && notes['feature:0'] === 'sub · 0–500 µm · oxide · 500–510 µm · top · 510–610 µm (covered in part by 2 (via))' && notes['feature:1'] === '20 × 20 × 10 µm'
         && notes.form === `${tree.server.regions} regions · ${tree.server.faces} faces` && notes.materials === 'Si · Si (top) · SiO2 · Cu';
       record('Tree (design 5.2)', treeOk, tree);
@@ -391,10 +393,10 @@ try {
     const second = await page.evaluate(() => ({disabled: document.getElementById('m3-mesh')?.disabled === true, block: document.getElementById('m3-block')?.textContent || '',
       estimate: document.getElementById('m3-estimate')?.textContent || ''}));
     const cases = [
-      {name: 'estimate shown before meshing', ok: first.estimate === MESH.estimateText(direct.estimate) && first.note.endsWith(MESH.estimateText(direct.estimate)) && first.meshEnabled},
+      {name: 'estimate shown before meshing', ok: first.estimate === M3.studioEstimateText(direct.estimate) && first.note.endsWith(M3.studioEstimateText(direct.estimate)) && first.meshEnabled},
       {name: '1.5 times the limit: Mesh disabled with the refusal, no job requested', ok: overDirect.ok === false && second.disabled
         && second.block === 'Fix 1 problem in Messages to mesh' && second.estimate === 'Mesh is not available: see Messages.' && meshPosts.length === 0},
-      {name: 'the estimate equals /api/model3d/mesh/estimate', ok: first.estimate === MESH.estimateText(direct.estimate)},
+      {name: 'the estimate equals /api/model3d/mesh/estimate', ok: first.estimate === M3.studioEstimateText(direct.estimate)},
     ];
     const passed = cases.filter(c => c.ok).length;
     record('W9 through the workspace', passed === 3 && !seen.pageErrors.length, {passed, of: 3, cases, first, second, direct: direct.estimate, overRefused: overDirect.refused, meshPosts});
