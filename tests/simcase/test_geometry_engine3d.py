@@ -402,11 +402,6 @@ REFUSALS = {
     "extrude": ([BOX, {"name": "pad", "type": "extrude", "profile": {"type": "rect", "x": 0, "y": 0, "w": 1, "h": 1},
                        "zmin": 0, "zmax": 1, "material": "Cu"}], None, 1,
                 ["extrude 'pad' is not taken yet in a 3d component; boxes and slab layers are"]),
-    "cylinder": ([BOX, {"name": "via", "type": "cylinder", "cx": 5, "cy": 5, "r": 1, "zmin": 0, "zmax": 1,
-                        "material": "Cu"}], None, 1,
-                 ["cylinder 'via' is not taken yet in a 3d component; boxes and slab layers are"]),
-    "sphere": ([BOX, {"name": "ball", "type": "sphere", "cx": 7, "cy": 7, "cz": 1, "r": 0.5, "material": "Cu"}], None,
-               1, ["sphere 'ball' is not taken yet in a 3d component; boxes and slab layers are"]),
     "footprint layers": ([BOX, {"name": "stack", "type": "layers", "z0": 0, "layers": [
         {"name": "sub", "thickness": 1, "footprint": "plan"}]}], None, 1,
         ["layers 'stack' has footprint layers; with other features a 3d component takes slab layers only, "
@@ -431,6 +426,22 @@ def test_g6_feature_refusals(case):
     assert err.value.path == f"geometry.components.c.features[{index}]"
     for stem in stems:
         assert stem in str(err.value)
+
+
+#: slice 5 takes these (they were refused with the staging message; coordinator decision 2026-11-29, item 1)
+TAKEN = {
+    "cylinder": [BOX, {"name": "via", "type": "cylinder", "cx": 5, "cy": 5, "r": 1, "zmin": 0, "zmax": 1,
+                       "material": "Cu"}],
+    "sphere": [BOX, {"name": "ball", "type": "sphere", "cx": 7, "cy": 7, "cz": 1, "r": 0.5, "material": "Cu"}],
+}
+
+
+@pytest.mark.parametrize("case", sorted(TAKEN))
+def test_a_cylinder_or_sphere_beside_a_box_meshes_on_the_general_route(case):
+    result = build_mesh3d(_with_plan(doc(TAKEN[case])), "c")
+    assert result.complex.curved and v1_bad(result.mesh) == 0 and check_v2(result)
+    assert {"core", "background"} <= set(result.mesh.region_names)
+    assert any(d.code == "I-SURFACE-SAMPLED" for d in result.diagnostics)
 
 
 def test_g6_two_values_rounding_to_one_double_are_refused_by_both_names():
