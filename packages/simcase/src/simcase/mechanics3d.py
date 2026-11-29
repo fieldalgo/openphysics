@@ -1,0 +1,692 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``mechanics.thermoelastic3d``: steady heat, then thermal stress, on a ``3d`` component (format 0.3).
+
+The geometry, mesh routes and heat keys are those of ``thermal.steady3d`` (``thermal3d``), plus
+``inward_heat_flux`` and ``convection`` on outer faces. Each material gives ``youngs_modulus``,
+``poisson_ratio`` and ``linear_expansion_coefficient`` besides ``thermal_conductivity``; the physics
+entry gives ``stress_free_temperature`` and ``supports`` ({boundary: "fixed" | "roller"}). A fixed
+boundary holds all three displacement components of its nodes at zero; a roller holds the normal
+component of a plane face normal to x, y or z. Every other outer face is traction free.
+
+The run meshes once (``thermal3d.build``), solves ``galerkin.solve_steady_heat_3d`` and passes its
+nodal temperature to ``galerkin.solve_thermoelasticity_3d`` on the same mesh (one-way coupling).
+Before either solve the supports must hold every connected part of the mesh against all six rigid
+motions. The result is saved as ``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``.
+"""
+
+from __future__ import annotations
+
+import copy
+import time
+
+import numpy as np
+
+from . import thermal3d as t3
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+
+PHYSICS = "mechanics.thermoelastic3d"
+RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v1"
+FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
+SUPPORT_KINDS = ("fixed", "roller")
+MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
+#: a roller face's triangle normals and node coordinates must agree within this fraction of the extent
+PLANE_TOLERANCE = 1e-9
+#: the rank test of the six rigid motions at the constrained components, on coordinates scaled to O(1)
+RIGID_RANK_TOLERANCE = 1e-9
+REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; each "
+                 "prescribed (node, component) counts under the first support in document order that holds it")
+_T = ["xx", "xy", "xz", "yx", "yy", "yz", "zx", "zy", "zz"]
+#: array name -> (registry quantity or None for a structural array, location, components)
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "temperature": ("temperature", "nodes", None),
+    "heat_flux": ("heat_flux", "tetrahedron_centroids", ["x", "y", "z"]),
+    "generated_heat_rate": ("generated_heat_rate", "nodes", None),
+    "reaction_heat_rate": ("reaction_heat_rate", "nodes", None),
+    "residual_heat_rate": ("residual_heat_rate", "nodes", None),
+    "outward_prescribed_heat_rate": ("outward_prescribed_heat_rate", "nodes", None),
+    "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", None),
+    "thermal_prescribed_node_ids": (None, "thermal_prescribed_nodes", None),
+    "prescribed_temperature": ("prescribed_temperature", "thermal_prescribed_nodes", None),
+    "displacement": ("displacement", "nodes", ["x", "y", "z"]),
+    "strain": ("strain", "tetrahedra", [f"strain_{c}" for c in _T]),
+    "stress": ("stress", "tetrahedra", [f"stress_{c}" for c in _T]),
+    "von_mises_stress": ("von_mises_stress", "tetrahedra", None),
+    "applied_force": ("applied_force", "nodes", ["x", "y", "z"]),
+    "reaction_force": ("reaction_force", "nodes", ["x", "y", "z"]),
+    "residual_force": ("residual_force", "nodes", ["x", "y", "z"]),
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _slots():
+    p = "physics.*{" + PHYSICS + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), kind="quantity", **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    not_yet = f"{PHYSICS} does not take loads yet; the supports and the thermal strain are its only data"
+    from_materials = f"{PHYSICS} takes it from materials.<m>"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           q("stress_free_temperature", "stress_free_temperature", required=True),
+           q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT"), default=None,
+             default_reason="absent: no volumetric heat source (no value is assumed)"),
+           q("heat_source_density.*", "heat_source_density"),
+           obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
+           obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
+           obj("convection"), obj("convection.*"),
+           q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+           q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           refused("prescribed_displacement", f"{PHYSICS} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
+                   "a prescribed nonzero displacement is not taken yet"),
+           refused("traction", not_yet), refused("gauge_pressure", not_yet),
+           refused("body_force_density", not_yet), refused("gravitational_acceleration", not_yet),
+           refused("force", not_yet),
+           refused("absolute_pressure", "an absolute pressure is not a load", "E-ABSOLUTE-AS-LOAD"),
+           refused("plane", f"{PHYSICS} solves the 3d body; plane is a 2D key"),
+           refused("outward_heat_flux", "inputs are inward_: write inward_heat_flux (positive into the body, so "
+                   "an outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN"),
+           refused("mean_linear_expansion_coefficient", "mean_linear_expansion_coefficient is not read in this "
+                   "release; give linear_expansion_coefficient in materials.<m>"),
+           refused("volumetric_expansion_coefficient", "volumetric_expansion_coefficient is not read in this "
+                   "release; give linear_expansion_coefficient in materials.<m>")]
+    out += [refused(key, from_materials) for key in MATERIAL_KEYS]
+    results = {"save_fields": True, "plots": False}
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: list(MATERIAL_KEYS)}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of mechanics documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one static solve"}]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    """A mechanics.thermoelastic3d document has a version 1 block with one ``3d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{PHYSICS} takes a version 1 geometry block with exactly one component, of "
+                "dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension",
+                f"{PHYSICS} takes a 3d component; 2d regions take mechanics.thermoelastic2d")
+    return None
+
+
+# ----------------------------------------------------------------------------- validation
+
+#: the boundary keys of the physics entry and the condition each names in a refusal
+_BOUNDARY_KEYS = (("prescribed_temperature", "Fixed temperature"), ("inward_heat_flux", "Heat flux"),
+                  ("convection", "Convection"), ("supports", "A support"))
+
+
+def _check_name(plan, comp, key, where, need):
+    if plan.route == "extrude":
+        if key not in t3.EXTRUDE_TAGS:
+            _refuse(f"{where}: no tag of that name on the extrude route; expected one of {list(t3.EXTRUDE_TAGS)}",
+                    where, "E-SELECTION-UNKNOWN")
+    elif plan.route == "builder":
+        t3._builder_names(plan, comp, key, where, need)
+    else:
+        t3._boundary_faces(plan, comp, key, where, need)
+
+
+def validate_mechanics3d(doc) -> None:
+    from physmat.units import Diagnostic
+    if doc.si is None:
+        _refuse(f"{PHYSICS} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    materials = doc.si["materials"]
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
+                    where, "E-MATERIAL-UNKNOWN")
+        for key in MATERIAL_KEYS:
+            if key not in materials[mname]:
+                what = {"linear_expansion_coefficient": "thermal expansion coefficient",
+                        "thermal_conductivity": "thermal conductivity", "youngs_modulus": "Young's modulus",
+                        "poisson_ratio": "Poisson ratio"}[key]
+                _refuse(f"{where}.{key}: {mname} gives no {what}; {PHYSICS} needs {key} for every material",
+                        f"{where}.{key}", "E-PROPERTY-MISSING")
+    for key, need in _BOUNDARY_KEYS:
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    anchored = any(float(c["heat_transfer_coefficient"]) > 0 for c in (p.get("convection") or {}).values())
+    if not p.get("prescribed_temperature") and not anchored:
+        _refuse(f"{path}.prescribed_temperature: steady heat needs a prescribed temperature on an outer face or a "
+                "positive convection coefficient", f"{path}.prescribed_temperature", "E-KEY-MISSING")
+    source = p.get("heat_source_density")
+    if isinstance(source, dict):
+        for region in source:
+            if region not in plan.regions:
+                _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
+                        f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+    thermal_named = set(p.get("prescribed_temperature") or {}) | set(p.get("inward_heat_flux") or {}) \
+        | set(p.get("convection") or {})
+    for tag in sorted(plan.tags - thermal_named):
+        _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} has no thermal condition: "
+                 "it is insulated")
+    for tag in sorted(plan.tags - set(p.get("supports") or {})):
+        _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} has no support: it is traction free")
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+
+
+def _default(doc, Diagnostic, where, message):
+    found = Diagnostic("I-DEFAULT-BOUNDARY", where, message)
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
+# ----------------------------------------------------------------------------- solver inputs
+
+def _faces(doc, mesh, built, key):
+    """The (F, 3) exterior triangles a boundary name selects, by the route's selector rules."""
+    if built is None:
+        return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3), dtype=int))).reshape(-1, 3)
+    if built.complex is None:                  # builder route: tags and part names (validated)
+        if key in mesh.tagged_faces:
+            return np.asarray(mesh.tagged_faces[key]).reshape(-1, 3)
+        if key in built.provenance_faces:
+            return np.asarray(built.provenance_faces[key]).reshape(-1, 3)
+        faces = [v for q, v in built.provenance_faces.items() if q.split(".", 1)[0] == key]
+        return np.concatenate(faces).reshape(-1, 3) if faces else np.zeros((0, 3), dtype=int)
+    from .geometry_engine3d import _resolve_boundary
+    chosen = _resolve_boundary(built.complex, doc.component, key, key, ())
+    faces = [built.facet_faces[fi] for fi, fidx in enumerate(built.face_of_facet) if fidx in chosen]
+    return np.concatenate(faces).reshape(-1, 3) if faces else np.zeros((0, 3), dtype=int)
+
+
+def heat_inputs(doc, mesh, built):
+    """``(heat mesh, galerkin.solve_steady_heat_3d keyword arguments, {key: prescribed nodes})``.
+
+    A flux or convection name that is a face tag of the mesh is passed as that tag; any other name
+    is added as a face tag of a shallow copy of the mesh (the nodes and tetrahedra are shared)."""
+    name, p = next(iter(doc.si["physics"].items()))
+    kwargs, by_key = t3.solver_inputs(doc, mesh, built)
+    extra, flux, convection = {}, {}, {}
+    for key, value in (p.get("inward_heat_flux") or {}).items():
+        flux[_tag(doc, mesh, built, key, extra)] = float(value)
+    for key, value in (p.get("convection") or {}).items():
+        convection[_tag(doc, mesh, built, key, extra)] = (float(value["heat_transfer_coefficient"]),
+                                                          float(value["ambient_temperature"]))
+    heat_mesh = mesh
+    if extra:
+        heat_mesh = copy.copy(mesh)
+        heat_mesh.tagged_faces = {**mesh.tagged_faces, **extra}
+    if flux:
+        kwargs["inward_heat_flux"] = flux
+    if convection:
+        kwargs["convection"] = convection
+    return heat_mesh, kwargs, by_key
+
+
+def _tag(doc, mesh, built, key, extra):
+    if key in mesh.tagged_faces:
+        return key
+    tag = f"selection:{key}"
+    extra[tag] = _faces(doc, mesh, built, key)
+    return tag
+
+
+def _roller_axis(doc, mesh, faces, where, key):
+    """The axis (0, 1, 2) a roller face is normal to; anything but one plane normal to x, y or z is refused."""
+    x = mesh.nodes
+    extent = max(float(np.ptp(x, axis=0).max()), np.finfo(float).tiny)
+    tri = x[faces]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    axis = int(np.argmax(np.abs(n[0])))
+    plane = np.ptp(tri[:, :, axis]) <= PLANE_TOLERANCE * extent
+    if not (np.all(np.abs(n[:, axis]) >= 1 - PLANE_TOLERANCE) and plane):
+        _refuse(f"{where}: a roller needs one plane face normal to x, y or z; {key} is not one", where)
+    return axis
+
+
+def support_inputs(doc, mesh, built):
+    """``(prescribed_displacement {(node, component): 0.0} sorted, {support key: [(node, component)]})``:
+    each (node, component) belongs to the first support in document order that holds it."""
+    name, p = next(iter(doc.si["physics"].items()))
+    owned, by_key = {}, {}
+    for key, kind in p["supports"].items():
+        where = f"physics.{name}.supports.{key}"
+        faces = _faces(doc, mesh, built, key)
+        if not len(faces):
+            _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
+        nodes = np.unique(faces).tolist()
+        comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
+        mine = []
+        for node in nodes:
+            for c in comps:
+                if (node, c) not in owned:
+                    owned[(node, c)] = key
+                    mine.append((node, c))
+        by_key[key] = mine
+    return {k: 0.0 for k in sorted(owned)}, by_key
+
+
+def check_rigid_motions(doc, mesh, fixed):
+    """Refuse supports that leave a connected part of the mesh free to move or turn (rank 6 of the six
+    rigid motions at the constrained components of each part)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    name = next(iter(doc.si["physics"]))
+    tets = np.asarray(mesh.tets)
+    rows = np.repeat(tets[:, :1], 3, axis=1).ravel()
+    cols = tets[:, 1:].ravel()
+    graph = coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(mesh.num_nodes, mesh.num_nodes))
+    _, labels = connected_components(graph, directed=False)
+    keys = np.array(list(fixed), dtype=int).reshape(-1, 2)
+    used = np.unique(tets)
+    for part in np.unique(labels[used]):
+        members = used[labels[used] == part]
+        x = mesh.nodes[members]
+        centre = x.mean(axis=0)
+        scale = max(float(np.ptp(x, axis=0).max()), np.finfo(float).tiny)
+        mine = keys[labels[keys[:, 0]] == part] if len(keys) else keys
+        rank = 0
+        if len(mine):
+            r = (mesh.nodes[mine[:, 0]] - centre) / scale
+            c = mine[:, 1]
+            modes = np.zeros((len(mine), 6))
+            modes[np.arange(len(mine)), c] = 1.0
+            for a in range(3):                  # rotation about axis a: u = e_a x r
+                e = np.zeros(3)
+                e[a] = 1.0
+                modes[:, 3 + a] = np.cross(e, r)[np.arange(len(mine)), c]
+            rank = np.linalg.matrix_rank(modes, tol=RIGID_RANK_TOLERANCE)
+        if rank < 6:
+            _refuse(f"Supports leave {doc.component.name} free to move or turn; fix one face, or add rollers on "
+                    "three faces.", f"physics.{name}.supports")
+
+
+def mechanics_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.solve_thermoelasticity_3d`` besides the temperature."""
+    name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+
+    def by_region(key):
+        return {r: float(materials[m][key]) for r, m in table.items()}
+
+    return {"stress_free_temperature": float(p["stress_free_temperature"]),
+            "linear_expansion_coefficient": by_region("linear_expansion_coefficient"),
+            "youngs_modulus": by_region("youngs_modulus"), "poisson_ratio": by_region("poisson_ratio"),
+            "prescribed_displacement": fixed}
+
+
+def von_mises(stress):
+    s = np.asarray(stress, dtype=float)
+    d = (s[:, 0, 0] - s[:, 1, 1]) ** 2 + (s[:, 1, 1] - s[:, 2, 2]) ** 2 + (s[:, 2, 2] - s[:, 0, 0]) ** 2
+    shear = s[:, 0, 1] ** 2 + s[:, 1, 2] ** 2 + s[:, 0, 2] ** 2
+    return np.sqrt(0.5 * d + 3.0 * shear)
+
+
+# ----------------------------------------------------------------------------- running
+
+def run_mechanics3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_thermoelastic3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.thermoelastic3d`` document on an existing mesh: ``build_thermal3d_mesh``'s
+    result for the document, or that mesh read back by ``mesh3d_from_arrays``. The result is
+    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of the other route, or of another
+    component, is refused."""
+    doc.validate()
+    if doc.sole_physics()[1].get("type") != PHYSICS:
+        raise DocumentError(f"solve_thermoelastic3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    mesh, route, built = t3._accept(doc, mesh)
+    return _solve(doc, mesh, route, built, 0.0, verbose)
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    name, _p = doc.sole_physics()
+    if built is not None:
+        doc.diagnostics.extend(built.diagnostics)          # I-MESH-ESTIMATE (and I-SURFACE-SAMPLED)
+    t0 = time.perf_counter()
+    fixed, supports = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed)
+    heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
+    mech_kwargs = mechanics_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
+        solid = solve_thermoelasticity_3d(mesh, temperature=heat.temperature, **mech_kwargs)
+    except ValueError as exc:
+        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+    t_solve = time.perf_counter() - t0
+    result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
+                                  {"mesh": t_mesh, "solve": t_solve}, built)
+    i = result.maximum_displacement_node
+    printed = [doc.summary(),
+               f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
+               f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()                    # validate complete output even without saving raw fields
+    return result
+
+
+# ----------------------------------------------------------------------------- the result
+
+class Mechanics3DRunResult:
+    """The result of a ``mechanics.thermoelastic3d`` run: the mesh (``galerkin.Mesh3D``, metres), the heat
+    solution (``SteadyHeat3DResult``), the elastic solution (``Elasticity3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_03
+    field_layout = FIELD_LAYOUT_03
+
+    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.heat = heat
+        self.solid = solid
+        self.route = route
+        self.heat_inputs = heat_inputs_
+        self.by_key = by_key
+        self.supports = supports
+        self.timings = timings
+        self.built = built
+        self.von_mises_stress = von_mises(solid.stress)
+        self.log = []
+
+    @property
+    def temperature(self):
+        return self.heat.temperature
+
+    @property
+    def displacement(self):
+        return self.solid.displacement
+
+    @property
+    def stress(self):
+        return self.solid.stress
+
+    @property
+    def strain(self):
+        return self.solid.strain
+
+    @property
+    def reaction_force(self):
+        return self.solid.reaction_force
+
+    @property
+    def node_coordinates(self):
+        return self.mesh.nodes
+
+    @property
+    def tetrahedra(self):
+        return self.mesh.tets
+
+    @property
+    def maximum_displacement_node(self) -> int:
+        return int(np.argmax(np.linalg.norm(self.solid.displacement, axis=1)))
+
+    @property
+    def maximum_displacement(self) -> float:
+        return float(np.linalg.norm(self.solid.displacement[self.maximum_displacement_node]))
+
+    def reaction_force_by_support(self) -> dict:
+        """N: the reaction force vector of each support, over the (node, component) pairs it owns."""
+        reaction = np.asarray(self.solid.reaction_force)
+        out = {}
+        for key, pairs in self.supports.items():
+            force = np.zeros(3)
+            for node, c in pairs:
+                force[c] += reaction[node, c]
+            out[key] = force
+        return out
+
+    def heat_rates_by_boundary(self) -> dict:
+        reaction = np.asarray(self.heat.reaction_heat_rate)
+        out, seen = {}, set()
+        for key, nodes in self.by_key.items():
+            mine = [n for n in nodes.tolist() if n not in seen]
+            seen.update(mine)
+            out[key] = float(reaction[mine].sum())
+        return out
+
+    def _optional(self, name):
+        a = getattr(self.heat, name)
+        return np.zeros(self.mesh.num_nodes) if a is None else np.asarray(a, dtype=float)
+
+    def arrays(self) -> dict:
+        fixed = self.heat_inputs["prescribed_temperature"]
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "temperature": np.asarray(self.heat.temperature, dtype=float),
+                "heat_flux": np.asarray(self.heat.heat_flux, dtype=float),
+                "generated_heat_rate": np.asarray(self.heat.generated_heat_rate, dtype=float),
+                "reaction_heat_rate": np.asarray(self.heat.reaction_heat_rate, dtype=float),
+                "residual_heat_rate": np.asarray(self.heat.residual_heat_rate, dtype=float),
+                "outward_prescribed_heat_rate": self._optional("outward_prescribed_heat_rate"),
+                "outward_convective_heat_rate": self._optional("outward_convective_heat_rate"),
+                "thermal_prescribed_node_ids": np.array(sorted(fixed), dtype=np.int64),
+                "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float),
+                "displacement": np.asarray(self.solid.displacement, dtype=float),
+                "strain": np.asarray(self.solid.strain, dtype=float),
+                "stress": np.asarray(self.solid.stress, dtype=float),
+                "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
+                "applied_force": np.asarray(self.solid.applied_force, dtype=float),
+                "reaction_force": np.asarray(self.solid.reaction_force, dtype=float),
+                "residual_force": np.asarray(self.solid.residual_force, dtype=float),
+                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
+                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        heat = self.heat
+        load = np.asarray(heat.generated_heat_rate)
+        reaction = np.asarray(heat.reaction_heat_rate)
+        out_p, out_c = arrays["outward_prescribed_heat_rate"], arrays["outward_convective_heat_rate"]
+        source_heat = float(load.sum())
+        outward_reaction = -float(reaction.sum())
+        outward = outward_reaction + float(out_p.sum()) + float(out_c.sum())
+        scale = max(float(np.abs(load).sum() + np.abs(reaction).sum() + np.abs(out_p).sum() + np.abs(out_c).sum()),
+                    np.finfo(float).tiny)
+        k = np.asarray(heat.thermal_conductivity)
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "reaction_sign": REACTION_SIGN,
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        result["stress_free_temperature"] = vo(p["stress_free_temperature"], "stress_free_temperature")
+        source = p.get("heat_source_density")
+        if isinstance(source, dict):
+            result["heat_source_density"] = {r: vo(v, "heat_source_density") for r, v in source.items()}
+        elif source is not None:
+            result["heat_source_density"] = vo(source, "heat_source_density")
+        result["prescribed_temperature"] = {t: vo(v, "prescribed_temperature")
+                                            for t, v in (p.get("prescribed_temperature") or {}).items()}
+        result["inward_heat_flux"] = {t: vo(v, "inward_heat_flux") for t, v in (p.get("inward_heat_flux") or {}).items()}
+        result["convection"] = {t: {"heat_transfer_coefficient": vo(c["heat_transfer_coefficient"],
+                                                                    "heat_transfer_coefficient"),
+                                    "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                                for t, c in (p.get("convection") or {}).items()}
+        result["supports"] = dict(p["supports"])
+        result["prescribed_nodes"] = len(arrays["thermal_prescribed_node_ids"])
+        result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
+                                                    for key, v in self.heat_rates_by_boundary().items()}
+        result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
+        result["maximum_thermal_conductivity"] = vo(k.max(), "maximum_thermal_conductivity")
+        result["minimum_temperature"] = vo(heat.temperature.min(), "minimum_temperature")
+        result["maximum_temperature"] = vo(heat.temperature.max(), "maximum_temperature")
+        result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
+        result["outward_reaction_heat_rate"] = vo(outward_reaction, "outward_reaction_heat_rate")
+        result["outward_prescribed_heat_rate"] = vo(float(out_p.sum()), "outward_prescribed_heat_rate")
+        result["outward_convective_heat_rate"] = vo(float(out_c.sum()), "outward_convective_heat_rate")
+        result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
+        result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
+                                                      "relative_conservation_residual")
+        i = self.maximum_displacement_node
+        result["maximum_displacement"] = vo(self.maximum_displacement, "maximum_displacement")
+        result["maximum_displacement_node"] = i
+        result["maximum_displacement_position"] = ta(self.mesh.nodes[i], "position")
+        vm = self.von_mises_stress
+        result["maximum_von_mises_stress_by_region"] = {
+            r: vo(float(vm[self.mesh.regions == j].max(initial=0.0)), "maximum_von_mises_stress")
+            for j, r in enumerate(self.mesh.region_names)}
+        result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
+                                               for key, v in self.reaction_force_by_support().items()}
+        solid_reaction = np.asarray(self.solid.reaction_force)
+        free = np.ones((self.mesh.num_nodes, 3), dtype=bool)
+        free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
+        residual = np.asarray(self.solid.residual_force)
+        result["reaction_force"] = ta(solid_reaction.sum(axis=0), "reaction_force")
+        result["force_imbalance"] = ta((np.asarray(self.solid.applied_force) + solid_reaction).sum(axis=0),
+                                       "force_imbalance")
+        result["maximum_residual_force"] = vo(float(np.abs(residual[free]).max(initial=0.0)),
+                                              "maximum_residual_force")
+        results_common.dumps_summary(result)            # finite JSON only
+        return result
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
+        ``model.json`` and ``log.txt``, written as the 2D kinds write them."""
+        from . import results_common
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete mechanics result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            if self.doc.si["results"]["save_fields"]:
+                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
+                              metadata_json=results_common.metadata_json(summary))
+                for key, value in arrays.items():
+                    a = np.asarray(value)
+                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                        raise ValueError(f"mechanics raw array {key} must be finite")
+                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+def summary_mechanics3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    where = f"physics.{name}"
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: steady heat, then thermal stress, on a 3d component",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{_authored(doc, 'mesh.element_size')}",
+           f"  stress_free_temperature {_authored(doc, f'{where}.stress_free_temperature')}"]
+    temperatures = {t: _authored(doc, f"{where}.prescribed_temperature.{t}")
+                    for t in (p.get("prescribed_temperature") or {})}
+    out.append(f"  prescribed_temperature {temperatures}; inward_heat_flux on {sorted(p.get('inward_heat_flux') or {})}"
+               f"; convection on {sorted(p.get('convection') or {})}; other exterior faces insulated")
+    out.append(f"  supports {dict(p.get('supports') or {})}; other exterior faces traction free")
+    source = p.get("heat_source_density")
+    out.append("  no heat_source_density" if source is None else "  heat_source_density given")
+    out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
+    return "\n".join(out)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=PHYSICS, types=frozenset({PHYSICS}), precedence=38,
+    validate=validate_mechanics3d, run=run_mechanics3d, summary=summary_mechanics3d,
+    result_types=(Mechanics3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.thermoelastic3d",
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
