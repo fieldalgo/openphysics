@@ -369,7 +369,7 @@ def test_mesh_view_assets_and_the_lab_page(client):
     assert "Stop" not in page.split('id="mesh3d"')[1].split("</section>")[0]   # Cancel is the one name
 
 
-# W8 runs on main pushes and manual dispatch only (the validate.yml job studio-mesh3d-w8, Linux:
+# W8 runs on main pushes and manual dispatch only (the main-only.yml job studio-mesh3d-w8, Linux:
 # it reads /proc). Elsewhere it is not collected, rather than skipped: the installed-package runs
 # fail on any skip.
 if os.environ.get("OPENPHYSICS_STUDIO_W8") == "1":

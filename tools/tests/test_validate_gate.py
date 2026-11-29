@@ -33,8 +33,9 @@ GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
 PR_JOBS = ["linux-py312", "linux-py312-tests", "installed-tests", "blas-kernels", "installed-platforms"]
-MAIN_ONLY_JOBS = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "geometry3d-full",
-                  "studio-mesh3d-w8"]
+# The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
+# succeeded (tools/tests/test_main_only_split.py).
+MAIN_ONLY_JOBS = ["main-only"]
 
 
 def load(path=VALIDATE):
@@ -113,7 +114,8 @@ GATE_CASES = [
     (PUSH, needs(**{"installed-tests": "failure"}), False),
     (PUSH, needs(main_only="skipped"), False),
     (DISPATCH, needs(), True),
-    (DISPATCH, needs(**{"geometry3d-full": "cancelled"}), False),
+    (DISPATCH, needs(**{"main-only": "cancelled"}), False),
+    (DISPATCH, needs(**{"main-only": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped"), True),
     (PULL_REQUEST, needs(main_only="skipped", **{"blas-kernels": "failure"}), False),
     (PULL_REQUEST, needs(main_only="skipped", **{"installed-platforms": "skipped"}), False),

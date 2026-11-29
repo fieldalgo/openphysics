@@ -207,13 +207,40 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 두 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험; OS마다 한 작업은 Studio 작업 공간 브라우저 점검을, 다른 작업은 나머지 검사를 같은 빌드와 설치 뒤에 실행 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
-| `geometry3d-full` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1과 G1-P 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`와 `tests/simcase/test_geometry_engine3d_extrude.py`를 실행(시드 고정 상자 집합 200개와 프리즘 집합 200개 모두, pull request에서는 소스 부분이 각각 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5, `tests/simcase/test_mesh3d_count_limit.py`의 사면체 수 거부 A1도 실행(pull request에서는 건너뜀), `tests/simcase/test_thermal_transient3d_main.py`의 3D 과도 열 검사 TH3와 TH3t도 실행([3D 구성 요소의 과도 열](packages/simcase/thermal_transient3d.md#검증)), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
+| `geometry3d-full-*`(`main-only.yml`의 job 여섯 개: `g1-boxes`, `g1p-prisms`, `curved-builders`, `cavity`, `estimate`, `count-transient`) | Ubuntu 24.04, job 여섯 개를 동시에; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1과 G1-P 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`와 `tests/simcase/test_geometry_engine3d_extrude.py`를 실행(시드 고정 상자 집합 200개와 프리즘 집합 200개 모두, pull request에서는 소스 부분이 각각 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5, `tests/simcase/test_mesh3d_count_limit.py`의 사면체 수 거부 A1도 실행(pull request에서는 건너뜀), `tests/simcase/test_thermal_transient3d_main.py`의 3D 과도 열 검사 TH3와 TH3t도 실행([3D 구성 요소의 과도 열](packages/simcase/thermal_transient3d.md#검증)), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 69초인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
+| `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; 수동 실행에서만 | 브랜치에 대해 `main-only.yml`의 job을 `validate.yml`의 나머지 없이 돌리고 gate `main-only-gate`; 같은 head SHA의 green pull request 실행과 함께일 때에만 증거(아래 참조) |
 
 필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩과 설치 플랫폼 job 여섯 개 모두 포함) 모두 성공해야 통과하며, 하나라도
-실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 meshloom V26 job 세 개, `geometry3d-full`, `studio-mesh3d-w8`도 성공해야 합니다. pull request에서는
-이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
+실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 job `main-only`도 성공해야 합니다. 이 job은
+`.github/workflows/main-only.yml`(meshloom V26 job 세 개, `geometry3d-full-*` job 여섯 개, `studio-mesh3d-w8`)을 부르며,
+그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`가 돌지 않으므로
+`tests`는 그것이 건너뜀이기를 요구합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
 `tests`가 요구하는 job이 아닙니다. 결과는 pull request에 보이지만 병합을 막지 않습니다.
+
+**main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은
+`.github/workflows/main-only.yml`(`on: workflow_call`)에만 적혀 있습니다. `validate.yml`은 이것을 job `main-only`로
+부르고, 그 검사는 `main-only / <job>`으로 보입니다. 2026-11-29까지 형상 검사는 job 하나 `geometry3d-full`(패키지
+문서와 시험 파일이 아직 쓰는 이름)이었고, 30분 한도를 넘어섰습니다(수동 실행 46246819995: G1과 G1-P 단계만
+22분 21초, job은 30분에 취소). 이제 검사 묶음마다 job 하나씩, 여섯 job이 동시에 돌며, 각 job은
+`OPENPHYSICS_GEOMETRY3D_FULL=1`, 같은 pytest 줄, "돌았는지 확인" JUnit 단언 중 자기 몫, 자기 artifact
+`geometry3d-full-<family>`를 가집니다. GitHub는 불린 job이 건너뛰어졌을 때 부르는 job의 결과를 문서화하지 않으므로,
+파일 자체의 `gate` job(`if: always()`)이 다른 job을 모두 기다리고 하나라도 성공하지 않으면 실패합니다.
+`tools/tests/test_main_only_split.py`가 확인하는 것: 여섯 묶음이 합쳐 `geometry3d-full`이 돌리던 것을 정확히
+돌리는지(시험 파일마다 한 번, 같은 플래그, 단언 줄마다 한 묶음), gate가 다른 job을 모두 기다리는지, 하나가 건너뜀·취소·실패면
+필수 `tests`가 실패하는지(gate를 bash로 실행), `validate.yml`이 이 job을 직접 정의하지 않는지. 검사 묶음을 더하려면
+`geometry3d-full-*` job 하나를 복사해 새 id를 주고 gate의 `needs`와 그 시험에 적습니다. 한 묶음이 지금까지 본 가장
+느린 runner에서 20분을 넘으면, 명시적 k/n 분할과 모든 시드가 정확히 한 번 도는지 보는 시험으로 시드별로 나눕니다.
+
+**Validate main-only.** `.github/workflows/validate-main-only.yml`은 같은 파일을 브랜치에 대해 수동 실행에서만
+돌립니다(`gh workflow run validate-main-only.yml --ref <branch>`). `validate.yml`의 나머지는 돌리지 않습니다. job은
+`dispatch-main-only / <job>`으로 보이고 gate는 `tests`가 아니라 `main-only-gate`입니다. `main-only-gate`가 green이라는
+것은 그 SHA에서 main 전용 job이 통과했다는 뜻일 뿐이며, 같은 head SHA의 pull request 실행이 green일 때에만 main 전용
+단계의 증거가 됩니다. `workflow_dispatch` 실행의 검사는 pull request의 필수 검사에 결코 세지 않습니다. GitHub가 거기서
+평가하지 않습니다([필수 상태 검사 문제 해결](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)).
+pull request의 head SHA에서 `validate.yml`을 전체 수동 실행하면 `tests` 검사도 올라가지만, pull request의 필수 `tests`를
+채우지도 늦추지도 않습니다(PR #463: 수동 실행의 `tests`가 06:58 UTC에 통과했고, PR은 pull request 실행의 `tests` 3초
+뒤인 08:42에 병합).
 
 **gate는 건너뛰지 않습니다.** `if`로 건너뛴 job은 필수 검사에서 통과로 세고, GitHub는 head 커밋에서
 워크플로마다 가장 새 check suite만 평가합니다. 그래서 `tests`는 모든 이벤트에서 돕니다(`if: always()`).

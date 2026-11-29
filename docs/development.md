@@ -231,14 +231,47 @@ not run it. It has five parts, run in parallel:
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, two jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout; on each OS one job runs the Studio workspace browser check and the other every other check, both after the same builds and install |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
-| `geometry3d-full` | Ubuntu 24.04; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) and the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
+| `geometry3d-full-*` (six jobs in `main-only.yml`: `g1-boxes`, `g1p-prisms`, `curved-builders`, `cavity`, `estimate`, `count-transient`) | Ubuntu 24.04, six jobs at the same time; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) and the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
+| `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all five parts
 succeed (all sixteen jobs of each split part and all six installed-platform jobs among them); a failed, cancelled or skipped part fails it. On main
-pushes and manual dispatch it also needs the three meshloom V26 jobs, `geometry3d-full` and `studio-mesh3d-w8` to succeed; on pull
-requests they do not run, and it needs them skipped. Every change, including documentation, needs it. `pyodide-smoke` is not
-among the jobs `tests` needs: its result shows on the pull request and does not block it.
+pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
+`.github/workflows/main-only.yml` (the three meshloom V26 jobs, the six `geometry3d-full-*` jobs and
+`studio-mesh3d-w8`), whose own gate job fails unless every one of them succeeded. On pull requests
+`main-only` does not run, and `tests` needs it skipped. Every change, including documentation, needs it.
+`pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
+not block it.
+
+**Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
+do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
+calls it as the job `main-only`; their checks show as `main-only / <job>`. Until 2026-11-29 the
+geometry checks were one job, `geometry3d-full` (the name the package pages and test files still
+use), which outgrew its 30-minute limit (a manual dispatch, run 46246819995: the G1 and G1-P step alone took
+22 min 21 s, and the job was cancelled at 30 min). They are now six jobs, one per family of checks,
+run at the same time, each with `OPENPHYSICS_GEOMETRY3D_FULL=1`, the same pytest lines and its own
+share of the "check that it ran" JUnit assertions, and its own artifact `geometry3d-full-<family>`.
+GitHub does not document the result of a calling job when a called job is skipped, so the file's
+own `gate` job (`if: always()`) needs every other job and fails unless each one succeeded.
+`tools/tests/test_main_only_split.py` checks that the families together run exactly what
+`geometry3d-full` ran (each test file once, with the same flags; each assertion line in one family),
+that the gate needs every other job, that one skipped, cancelled or failed job fails the required
+`tests` (the gates run with bash), and that `validate.yml` defines none of these jobs itself. To add
+a check family, copy a `geometry3d-full-*` job, give it a new id and list it in the gate's `needs`
+and in that test. If a family takes more than 20 minutes on the slowest runner seen, split it by
+seed with an explicit k/n partition and a test that every seed runs exactly once.
+
+**Validate main-only.** `.github/workflows/validate-main-only.yml` runs the same file for a branch
+on manual dispatch only (`gh workflow run validate-main-only.yml --ref <branch>`), without the rest
+of `validate.yml`; its jobs show as `dispatch-main-only / <job>` and its gate is `main-only-gate`,
+never `tests`. A green `main-only-gate` means only that the main-only jobs passed on that SHA; it
+counts as evidence for main-only steps only together with a green pull request run on the same head
+SHA. Checks of a `workflow_dispatch` run never count for a pull request's required checks: GitHub
+does not evaluate them there ([troubleshooting required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)).
+A full dispatch of `validate.yml` on a pull request's head SHA posts a `tests` check too, but it
+neither satisfies nor delays the pull request's required `tests` (PR #463: the dispatch's `tests`
+passed at 06:58 UTC; the PR merged at 08:42, 3 s after its pull request run's `tests`).
 
 **The gate never skips.** A job skipped by its `if` counts as passing for a required check, and
 GitHub evaluates only the newest check suite of a workflow on the head commit. So `tests` runs on

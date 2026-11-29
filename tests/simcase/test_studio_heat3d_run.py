@@ -490,7 +490,7 @@ def w8_cancel_a_run_in_its_mesh_step_on_a_real_server(tmp_path):
         log.close()
 
 
-# W8 runs on main pushes and manual dispatch only (validate.yml's studio-mesh3d-w8 job, Linux: it reads
+# W8 runs on main pushes and manual dispatch only (main-only.yml's studio-mesh3d-w8 job, Linux: it reads
 # /proc). Elsewhere it is not collected, rather than skipped: the installed-package runs fail on any skip.
 if os.environ.get("OPENPHYSICS_STUDIO_W8") == "1":
     test_w8_cancel_a_run_in_its_mesh_step_on_a_real_server = w8_cancel_a_run_in_its_mesh_step_on_a_real_server

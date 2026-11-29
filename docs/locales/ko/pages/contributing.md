@@ -63,7 +63,9 @@ OpenPhysics는 개발 중인 프로젝트입니다. [패키지 개요](overview.
    review to validate."라는 말과 함께 바로 실패합니다. 이 빨간 검사는 정상이며, PR을 ready for
    review로 바꾸면 실제 실행이 시작됩니다.
 2. 변경을 검토하고 관련 검사를 돌린 뒤 **Ready for review**로 바꿉니다. 검증은 Ready PR,
-   main push, 명시적 수동 실행에서 돕니다.
+   main push, 명시적 수동 실행에서 돕니다. 반영 전에 브랜치의 main 전용 job을 확인하려면
+   `Validate main-only`(`validate-main-only.yml`)를 수동 실행합니다. 이 실행은 같은 head SHA의
+   pull request 실행이 green일 때에만 그 증거가 됩니다.
 3. 문서만 바꾼 변경을 포함해 모든 변경에 필수 검사 **`tests`**가 필요합니다. 배지만이
    아니라 해당 실행의 로그와 artifact를 확인하세요. 검사 범위는
    [개발 안내](development.md#ci가-돌리는-것)에 있습니다.
@@ -74,7 +76,10 @@ OpenPhysics는 개발 중인 프로젝트입니다. [패키지 개요](overview.
    기록하세요. 충돌한 PR만 수동 rebase와 재검증이 필요합니다. merge queue나 반영 전 결합
    상태 재실행은 없으며, `main` push 실행이 결합 상태를 검증하고 이후 push로 취소되지
    않습니다. 실패한 `main` 실행은 조사해서 해당 상태를 릴리스하기 전에 PR로 수정하거나
-   되돌리세요.
+   되돌리세요. `main`이 움직이는 동안 기다린 브랜치는 공유된 한 줄 때문에 깨끗이 다시 적용되지
+   않게 될 수 있고, 그러면 PR에 실행이 전혀 생기지 않습니다. 오래 사는 브랜치는
+   push할 때마다 바로 앞에 최신 `main` 위로 다시 적용되는지 시험하세요(`git merge-tree --write-tree
+   origin/main <head>`, 그리고 Rebase and merge를 위해 그 커밋들을 `origin/main` 위에 cherry-pick).
 
 병합된 기능 브랜치는 자동으로 삭제됩니다. 남은 작업은 병합 전에 별도 브랜치에 보존하세요.
 공유되거나 제출된 이력은 보존하고, 다시 적용해야 하면 새 브랜치를 쓰세요. 서로 의존하거나
