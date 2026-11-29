@@ -587,6 +587,9 @@ a feature depends on the mesh route:
 - **meshloom:** a selection becomes `{"boundary": {"any": [...]}}`. A fixed temperature on a second face
   writes the named selection `fixed_temperature_N` (N is the feature's number) with one key on it, in
   the key's place. Back to one face, the key is that face's name again and the selection is removed.
+  That selection belongs to its fixed temperature: its own page shows the entry and its faces with
+  *fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.* and **Open Fixed
+  temperature 2**, and offers no Add picked face, Remove or Delete; it goes when the feature is deleted.
 - **builder and extrude:** these routes take no selections
   ([the kind](thermal_steady3d.md)), so a feature is one key per face, each with the same value, and the
   value and **Delete** apply to all of them. On the extrude route a face is named by its side (`left`,
