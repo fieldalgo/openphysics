@@ -10,6 +10,8 @@ and PyTorch arrays rather than silently cutting a derivative. A solver that
 differentiates uses ``real_value``, which runs the same checks on a snapshot
 and returns the value itself.
 """
+from collections.abc import Sequence
+
 import numpy as np
 
 from .backend import is_live, lift, live_namespace, namespace, require_float64, to_numpy
@@ -96,6 +98,33 @@ def finite_scalar(value, label):
     if not np.isfinite(a):
         raise ValueError(f"{label} must be a finite real scalar")
     return a
+
+
+def optional_nonnegative_scalar(value, name):
+    if value is None:
+        return 0.0
+    scalar = finite_scalar(value, name)
+    if scalar < 0:
+        raise ValueError(f"{name} must be nonnegative")
+    return scalar
+
+
+def sample_indices(value, count):
+    """Increasing integer indices selecting exact rows of a sampled history."""
+    if value is None:
+        return tuple(range(count))
+    if isinstance(value, np.ndarray):
+        if value.ndim != 1:
+            raise ValueError("sample_indices must be a one-dimensional integer sequence")
+    elif not isinstance(value, Sequence):
+        raise ValueError("sample_indices must be a one-dimensional integer sequence")
+    if not len(value) or any(isinstance(i, (bool, np.bool_))
+                             or not isinstance(i, (int, np.integer)) for i in value):
+        raise ValueError("sample_indices must contain one or more integer indices")
+    indices = tuple(int(i) for i in value)
+    if indices[0] < 0 or indices[-1] >= count or any(a >= b for a, b in zip(indices, indices[1:])):
+        raise ValueError("sample_indices must be strictly increasing and within the history")
+    return indices
 
 
 def readonly_copy(value):

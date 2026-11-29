@@ -1,7 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Quasistatic 3D elastic response to a prescribed nodal temperature history."""
-from collections.abc import Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -9,7 +8,7 @@ import numpy as np
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _elasticity3d
-from .core.checks import real_array
+from .core.checks import real_array, sample_indices as _sample_indices
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
 
@@ -26,23 +25,6 @@ class ThermoelasticityHistory3DResult(ResultSurface):
     time: np.ndarray
     sample_indices: tuple[int, ...]
     steps: tuple[Elasticity3DResult, ...]
-
-
-def _sample_indices(value, count):
-    if value is None:
-        return tuple(range(count))
-    if isinstance(value, np.ndarray):
-        if value.ndim != 1:
-            raise ValueError("sample_indices must be a one-dimensional integer sequence")
-    elif not isinstance(value, Sequence):
-        raise ValueError("sample_indices must be a one-dimensional integer sequence")
-    if not len(value) or any(isinstance(i, (bool, np.bool_))
-                             or not isinstance(i, (int, np.integer)) for i in value):
-        raise ValueError("sample_indices must contain one or more integer indices")
-    indices = tuple(int(i) for i in value)
-    if indices[0] < 0 or indices[-1] >= count or any(a >= b for a, b in zip(indices, indices[1:])):
-        raise ValueError("sample_indices must be strictly increasing and within the history")
-    return indices
 
 
 def solve_thermoelasticity_history_3d(
