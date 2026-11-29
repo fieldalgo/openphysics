@@ -39,7 +39,7 @@ def _graph(mesh, pairs):
     return sparse.csr_matrix((np.ones(len(edges), dtype=bool), edges.T), shape=(mesh.num_nodes,) * 2)
 
 
-def interface_geometry(mesh, perfect, normal, tangent, traction):
+def interface_geometry(mesh, perfect, normal, tangent, traction, *, lift_faces=None):
     if perfect is None:
         perfect = ()
     if isinstance(perfect, (str, bytes)) or not isinstance(perfect, Sequence):
@@ -48,11 +48,14 @@ def interface_geometry(mesh, perfect, normal, tangent, traction):
     pairs = [*perfect, *values]
     if not pairs:
         return None, None, pairs, []
-    excluded = (mesh.tagged_faces[tag] for tag in (traction or {}))
+    geometry = mesh if lift_faces is None else mesh.linear_mesh
+    excluded = (geometry.tagged_faces[tag] for tag in (traction or {}))
     exact = []
     elastic = []
-    matched = matched_surface_pairs(mesh, pairs, excluded, "mechanical interfaces")
+    matched = matched_surface_pairs(geometry, pairs, excluded, "mechanical interfaces")
     for i, (pair, a, b) in enumerate(matched):
+        if lift_faces is not None:
+            a, b = lift_faces(a), lift_faces(b)
         if i < len(perfect):
             exact.append((a, b))
         else:
@@ -112,25 +115,35 @@ class ElasticInterface:
         vectors = np.cross(vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0])
         twice_area = np.hypot.reduce(vectors, axis=1)
         unit = vectors / twice_area[:, None]
-        # Each component of the virtual spring work includes the same P1
-        # triangle mass A(1+delta_ij)/12. Compute the tangential projector
-        # from cross products to preserve its small diagonal on near-axial faces.
+        # The exact face mass integrates N_i N_j. Quadratic local order
+        # is the three vertices followed by the 01, 12 and 20 edge nodes.
+        nodes_per_face = a.shape[1]
+        if nodes_per_face == 3:
+            mass = 1. + np.eye(3)
+            area_scale = twice_area / 24
+        else:
+            mass = np.array([[6, -1, -1, 0, -4, 0], [-1, 6, -1, 0, 0, -4], [-1, -1, 6, -4, 0, 0],
+                             [0, 0, -4, 32, 16, 16], [-4, 0, 0, 16, 32, 16], [0, -4, 0, 16, 16, 32]])
+            area_scale = twice_area / 360
+        # The cross products preserve the small diagonal of the tangential
+        # projector on near-axial faces.
         cross = np.cross(unit[:, None, :], np.eye(3))
         tangent = np.einsum("tik,tjk->tij", cross, cross)
         normal = unit[:, :, None] * unit[:, None, :]
-        normal_scale = kn * (twice_area / 24)
-        tangent_scale = kt * (twice_area / 24)
+        normal_scale = kn * area_scale
+        tangent_scale = kt * area_scale
         if not (np.all(np.isfinite(normal_scale) & (normal_scale > 0))
                 and np.all(np.isfinite(tangent_scale) & (tangent_scale > 0))):
             raise ValueError("elastic interface stiffness times area exceeds floating-point range")
         facet = normal_scale[:, None, None] * normal + tangent_scale[:, None, None] * tangent
         _check_directional_resolution(facet, unit, normal_scale, tangent_scale)
-        indices = (3 * local[:, :, None] + np.arange(3)).reshape(-1, 9)
-        mass = 1. + np.eye(3)
+        width = 3 * nodes_per_face
+        indices = (3 * local[:, :, None] + np.arange(3)).reshape(-1, width)
+        self.mass_pattern = mass
         coefficients = sign[:, :, None] * mass * sign[:, None, :]
         blocks = coefficients[:, :, None, :, None] * facet[:, None, :, None, :]
-        stiffness = sparse.coo_matrix((blocks.ravel(), (np.repeat(indices, 9, axis=1).ravel(),
-                                                        np.tile(indices, (1, 9)).ravel())),
+        stiffness = sparse.coo_matrix((blocks.ravel(), (np.repeat(indices, width, axis=1).ravel(),
+                                                        np.tile(indices, (1, width)).ravel())),
                                       shape=(count, count)).tocsr()
         # Limit the column stiffness to the softer adjacent solid. A scaled
         # jump then remains resolvable at high interface-to-bulk stiffness.
@@ -182,9 +195,10 @@ class ElasticInterface:
     def forces(self, scaled_jump):
         jump = scaled_jump.reshape(-1, 3)[self.local] * self.sign[:, :, None]
         traction = np.einsum("taij,taj->tai", self.face_law, jump)
-        # Multiplication by the triangle mass pattern 1 + delta_ij. A/12 is
-        # already included in face_law. Each force acts on the original side A.
-        loads = -(traction.sum(axis=1, keepdims=True) + traction)
+        if self.a.shape[1] == 3:
+            loads = -(traction.sum(axis=1, keepdims=True) + traction)
+        else:
+            loads = -np.einsum("ab,tbj->taj", self.mass_pattern, traction)
         node_force = np.zeros((self.difference.shape[1] // 3, 3))
         np.add.at(node_force, self.a, loads)
         np.add.at(node_force, self.b, -loads)

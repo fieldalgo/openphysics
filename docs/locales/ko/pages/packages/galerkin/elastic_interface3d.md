@@ -110,3 +110,5 @@ python examples/galerkin/elastic_interface_heater_3d.py --refined
 열팽창은 0으로 두어, 두께가 있는 층을 표현할 때 생기는 기계적 차이를 살폈습니다. 층을 직접 표현한
 모델의 면내 메시를 세분화하면 끝단 변위가 0.82% 변해, 두 모델 사이의 끝단 변위
 차이 0.14%보다 컸습니다.
+
+같은 열 이력을 10절점 사면체에 입력한 모멘트의 수렴은 [2차 고체 요소 예제](quadratic_elasticity3d.md)에서 확인할 수 있습니다.

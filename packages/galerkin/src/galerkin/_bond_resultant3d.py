@@ -55,9 +55,11 @@ def selected_rows(value, count):
 
 
 def _area_at_nodes(triangles, areas, count):
-    # The integral of each P1 triangle basis is one third of its area. The
-    # common third cancels in the ratio used to apportion nodal forces.
-    return np.bincount(triangles.ravel(), weights=np.repeat(areas, 3), minlength=count)
+    # Linear hat functions use A/3. On a six-node triangle, subdividing at
+    # the midpoints gives positive A/12 and A/4 shares to corners and edges.
+    # A given mesh node has one type throughout its trace, so its constant
+    # factor cancels in the selected-to-total tributary ratio.
+    return np.bincount(triangles.ravel(), weights=np.repeat(areas, triangles.shape[1]), minlength=count)
 
 
 def force_moment(points, forces, areas, normal, position):
@@ -125,7 +127,7 @@ def bond_sides(mesh, interfaces, groups):
         nodes, inverse = np.unique(faces, return_inverse=True)
         points = mesh.nodes[nodes]
         triangles = inverse.reshape(faces.shape)
-        vertices = points[triangles]
+        vertices = points[triangles[:, :3]]
         vectors = np.cross(vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0])
         twice_areas = np.hypot.reduce(vectors, axis=1)
         normal = _planar_normal(points, vertices, vectors, twice_areas)

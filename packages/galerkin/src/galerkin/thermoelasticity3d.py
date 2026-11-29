@@ -1,13 +1,9 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Small-strain isotropic thermoelasticity from prescribed Mesh3D temperatures."""
-import numpy as np
-
 from ._public import refuse_tagged_text, refuse_text
-from .core.checks import real_array
-from . import _elasticity3d
+from . import _solid_elasticity3d
 from .elasticity3d import Elasticity3DResult
-from .mesh3d import Mesh3D
 
 __all__ = ["solve_thermoelasticity_3d"]
 
@@ -17,9 +13,10 @@ def solve_thermoelasticity_3d(
     youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
 ):
-    """Solve the 3D elastic problem with isotropic free expansion on P1 tetrahedra.
+    """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
     Temperatures are nonnegative K in mesh node order, with a scalar reference.
+    A quadratic solid accepts temperatures on the original vertices or all quadratic nodes.
     Expansion (1/K), Young's modulus (Pa) and Poisson's ratio can be scalars or
     tables keyed by material region name. The elastic solver takes component
     displacements in m, body-force densities in N/m³ and total tractions in Pa.
@@ -40,15 +37,8 @@ def solve_thermoelasticity_3d(
     ):
         refuse_text(name, value)
     refuse_tagged_text("traction", traction)
-    if not isinstance(mesh, Mesh3D):
-        raise TypeError("solve_thermoelasticity_3d takes a galerkin.Mesh3D")
-
-    nodal = real_array(temperature, "temperature")
-    if nodal.shape != (mesh.num_nodes,):
-        raise ValueError(f"temperature must have shape ({mesh.num_nodes},) in mesh node order")
-    if np.any(nodal < 0):
-        raise ValueError("temperature must be nonnegative in K")
-    fields, = _elasticity3d.thermoelastic_snapshots(
+    nodal = _solid_elasticity3d.temperature_field(mesh, temperature)
+    fields, = _solid_elasticity3d.thermoelastic_snapshots(
         mesh, (nodal,), stress_free_temperature=stress_free_temperature,
         linear_expansion_coefficient=linear_expansion_coefficient,
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,

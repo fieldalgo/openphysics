@@ -1,0 +1,40 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Static equilibrium of straight-sided ten-node tetrahedra with optional interfaces."""
+from ._elastic_interface3d import interface_geometry
+from ._elasticity3d import ElasticEquilibrium, refuse_mechanical_text
+from ._quadratic_bulk3d import QuadraticBulk
+
+
+class QuadraticEquilibrium(ElasticEquilibrium):
+    """Reuse the tie, spring and support equations with quadratic bulk and face integrals."""
+
+    def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
+                 body_force_density=None, traction=None, bonded_interfaces=None,
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None):
+        refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
+        self.mesh = mesh
+        self.bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                  body_force_density=body_force_density, traction=traction)
+        self.applied, self.stiffness = self.bulk.applied, self.bulk.stiffness
+        geometry = interface_geometry(mesh, bonded_interfaces, interface_normal_stiffness,
+                                      interface_tangential_stiffness, traction, lift_faces=mesh.lift_faces)
+        self._prepare(mesh, prescribed_displacement, geometry, refine_unbonded=True)
+
+    def _load(self, thermal_strain):
+        if thermal_strain is None:
+            return self.applied
+        return self.applied + self.bulk.thermal_load(thermal_strain)
+
+    def _bonded_fields(self, independent, thermal_strain):
+        displacement = independent[self.dofs].reshape(-1, 3)
+        if self.spring is None:
+            strain, stress, internal = self.bulk.fields(displacement, thermal_strain)
+            magnitudes = None
+        else:
+            strain, stress, internal, magnitudes = self.bulk.fields(displacement, thermal_strain, force_scale=True)
+        return displacement, strain, stress, internal - self.applied, magnitudes
+
+    def _add_internal_magnitudes(self, force_scale, magnitudes):
+        # QuadraticBulk accumulates absolute local forces in bounded batches.
+        force_scale += magnitudes
