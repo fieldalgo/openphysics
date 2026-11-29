@@ -135,3 +135,13 @@ test('Y6b PX2 helper: Add picked face on a selection builds {"boundary": {"any":
  s=M.removeFromSelection(M.removeFromSelection(s,'lid','via.x0'),'lid','stack.top.top');
  assert.deepEqual(sels(s).lid,{boundary:'stack.sub.domain.x0'});
 });
+
+test('Y6b-3: on the extrude route the fill is the face\'s side (left, right, bottom, top, z0, z1), the only names the route takes',()=>{
+ const lone=card1();lone.geometry.components.stack3d.features=lone.geometry.components.stack3d.features.filter(f=>f.type==='layers');
+ const f=id=>V1.faces.find(x=>x.id===id);
+ assert.equal(M.styledBoundaryName(f(6),lone,V1,ids1(lone),'extrude'),'left','an x0 face: its side');
+ assert.equal(M.styledBoundaryName(f(20),lone,V1,ids1(lone),'extrude'),'top','a y1 face');
+ assert.equal(M.styledBoundaryName(f(5),lone,V1,ids1(lone),'extrude'),'z1');
+ assert.equal(M.styledBoundaryName(f(1),lone,V1,ids1(lone),'extrude'),null,'not on a side: no name the route takes');
+ assert.equal(M.styledBoundaryName(f(6),card1(),V1,ids1(card1()),'meshloom'),'stack.sub.domain.x0','other routes as before');
+});
