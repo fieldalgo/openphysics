@@ -80,22 +80,24 @@ try {
     await ctx.close();
   }
   // Q2: getByLabel(name, {exact: true}) in #inspector resolves to exactly one input whose value is the
-  // document's, with the component's unit beside it (.m3-unit): card 2's cylinder cx, cy, r, zmin, zmax
-  // ("m"), a box added to it (xmin…zmax) and a layers feature added (layer 1 thickness); card 1's Mesh 1
-  // Element size ("µm"): 4/4.
+  // document's; the unit beside its box (.m3-unit) is the component's where the value is empty or a bare number
+  // and absent otherwise; the input's accessible description (aria-describedby) holds that unit and its note:
+  // card 2's cylinder cx, cy, r, zmin, zmax ("m"), a box added to it (xmin…zmax) and a layers feature added
+  // (layer 1 thickness); card 1's Mesh 1 Element size "40 um" (no unit beside it), then "0.02 mm" (none), and
+  // the stack's empty optional Element size ("µm"), where typing 5 stores "5 um": 6/6.
   if (want('Q2')) {
     const {page, seen, ctx} = await open(browser);
-    const labelled = async (names, unit) => {
-      const rows = [];
-      for (const name of names) {
-        const box = page.locator('#inspector').getByLabel(name, {exact: true});
-        const n = await box.count();
-        const got = n === 1 ? await box.evaluate(e => ({value: e.value, key: e.dataset.m3Field,
-          unit: e.parentElement?.querySelector('.m3-unit')?.textContent ?? null})) : null;
-        rows.push({name, n, ...got});
-      }
-      return {rows, ok: rows.every(r => r.n === 1 && r.unit === unit && r.value !== undefined)};
+    const field = async name => {
+      const box = page.locator('#inspector').getByLabel(name, {exact: true});
+      const n = await box.count();
+      const got = n === 1 ? await box.evaluate(e => ({value: e.value, key: e.dataset.m3Field,
+        unit: e.parentElement?.querySelector('.m3-unit')?.textContent ?? null,
+        description: (e.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()})) : null;
+      return {name, n, ...got};
     };
+    const unitRule = (r, unit) => r.n === 1 && r.value !== undefined && (M.unitBeside(r.value) ? r.unit === unit && r.description.startsWith(unit) : r.unit === null);
+    const labelled = async (names, unit) => { const rows = []; for (const name of names) rows.push(await field(name));
+      return {rows, ok: rows.every(r => unitRule(r, unit))}; };
     await card(page, 'via-slab-3d');
     await page.click('#tree [data-m3-node="feature:0"]'); await page.waitForTimeout(200);
     const cyl = await labelled(['cx', 'cy', 'r', 'zmin', 'zmax'], 'm');
@@ -110,15 +112,25 @@ try {
     const layers = await labelled(['layer 1 thickness'], 'm');
     await ctx.close();
     const two = await open(browser);
-    await card(two.page, 'layer-stack-3d');
-    await two.page.click('#tree [data-m3-node="mesh"]'); await two.page.waitForTimeout(200);
-    const page2 = two.page;
-    const mesh = await (async () => { const b = page2.locator('#inspector').getByLabel('Element size', {exact: true}); const n = await b.count();
-      return {n, unit: n === 1 ? await b.evaluate(e => e.parentElement?.querySelector('.m3-unit')?.textContent ?? null) : null}; })();
+    const p2 = two.page, field2 = async name => { const b = p2.locator('#inspector').getByLabel(name, {exact: true}); const n = await b.count();
+      return {n, ...(n === 1 ? await b.evaluate(e => ({value: e.value, unit: e.parentElement?.querySelector('.m3-unit')?.textContent ?? null,
+        description: (e.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()})) : {})}; };
+    await card(p2, 'layer-stack-3d');
+    await p2.click('#tree [data-m3-node="mesh"]'); await p2.waitForTimeout(200);
+    const mesh = await field2('Element size');
+    await setField(p2, 'mesh.element_size', '0.02 mm');
+    const meshMm = await field2('Element size');
+    await p2.click('#tree [data-m3-node="feature:0"]'); await p2.waitForTimeout(200);
+    const layerSize = await field2('Element size');
+    await setField(p2, 'features[0].element_size', '5');
+    const stored = await field2('Element size');
     await two.ctx.close();
-    const rows = [cyl.ok && values, box.ok, layers.ok, mesh.n === 1 && mesh.unit === 'µm'];
+    const rows = [cyl.ok && values, box.ok, layers.ok,
+      mesh.n === 1 && mesh.value === '40 um' && mesh.unit === null && mesh.description === '= 0.00004 m',
+      meshMm.n === 1 && meshMm.value === '0.02 mm' && meshMm.unit === null,
+      layerSize.n === 1 && layerSize.value === '' && layerSize.unit === 'µm' && stored.value === '5 um' && stored.unit === null];
     record('Q2', rows.every(Boolean) && !seen.pageErrors.length && !two.seen.pageErrors.length,
-      {passed: rows.filter(Boolean).length, of: 4, cylinder: cyl, values, box, layers, mesh});
+      {passed: rows.filter(Boolean).length, of: rows.length, cylinder: cyl, values, box, layers, mesh, meshMm, layerSize, stored});
   }
   // Q3: card 1, the face whose names include stack.oxide.top (and via.z1): #m3-names-own strong lists exactly
   // the face's alone names (those that select only it), first; #m3-names-shared lists the other names, each
