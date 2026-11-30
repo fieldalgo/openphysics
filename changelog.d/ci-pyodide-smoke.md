@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- CI: **a browser-runtime smoke check, the `pyodide-smoke` job of `Validate packages`.** Every other job runs where NumPy's index type is 64-bit, so none could see meshine's `refine` stop in the browser on a 64-bit repeat count. The job starts Pyodide 314.0.8 (CPython 3.14 on wasm32, 32-bit index type; MPL-2.0, a CI tool only) in Node, runs one case there and under the job's Python (a strip over a ground plane meshed by `meshine.generate` with segment splits, `meshine.extrude`, galerkin's capacitance and electrostatic solve, `assemble_stiffness` with `connected_components` and `spsolve`) and compares them: counts and connectivity digests equal, solved values to a relative 1e-11. Its first run found the same refused call twice in galerkin's mesh validation. With the repeat counts of `refine` or `extrude` put back to 64-bit, it fails with the cast error. It took 8 to 9 s in a cloud container and has not yet run on a hosted runner; it is not among the jobs the required `tests` check needs. `tools/tests/test_pyodide_smoke.py` runs the case natively. [Development guide](docs/development.md#what-ci-runs).
+
+## 한국어
+
+- CI: **브라우저 런타임 스모크 검사, `Validate packages`의 `pyodide-smoke` job.** 다른 job은 모두 NumPy 색인 형식이 64비트인 곳에서 돌아서, meshine의 `refine`이 64비트 반복 횟수 때문에 브라우저에서 멈추는 것을 볼 수 없었습니다. 이 job은 Node에서 Pyodide 314.0.8(wasm32용 CPython 3.14, 색인 형식 32비트. MPL-2.0이며 CI 도구로만 씀)을 띄우고, 사례 하나를 거기와 job의 Python에서 돌려(`meshine.generate`가 선분을 나누며 만드는 접지면 위 스트립 메시, `meshine.extrude`, galerkin의 정전 용량과 정전 풀이, `assemble_stiffness` 결과에 `connected_components`와 `spsolve`) 비교합니다. 개수와 연결 다이제스트는 같아야 하고 풀이 값은 상대 1e-11 안에서 맞아야 합니다. 처음 돌렸을 때 galerkin의 메시 검증에서 같은 거부 호출 두 곳을 찾았습니다. `refine`이나 `extrude`의 반복 횟수를 64비트로 되돌리면 변환 오류로 실패합니다. 클라우드 컨테이너에서 8~9초 걸렸고 호스팅 러너에서는 아직 돌리지 않았습니다. 필수 검사 `tests`가 요구하는 job이 아닙니다. `tools/tests/test_pyodide_smoke.py`가 사례를 네이티브로 돌립니다. [개발 안내](development.md#ci가-돌리는-것).
