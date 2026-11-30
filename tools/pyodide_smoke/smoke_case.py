@@ -16,6 +16,9 @@ Paths taken, each of which stopped or could stop on a 32-bit index type:
 - ``meshine.extrude`` of that footprint through two layers with unequal sub-layer counts.
 - ``galerkin.capacitance_matrix`` and ``solve_electrostatics`` on the triangle mesh, and
   ``assemble_stiffness`` with ``connected_components`` and ``spsolve`` on its free block.
+- The edge table of the mesh check (``galerkin.core.triangles.edge_table``) on three triangles
+  whose node numbers are near 50,000: its key low*nodes+high passes 2**31 there, which a mesh
+  of the case's own size never reaches. With a 32-bit key the edges come back wrong, silently.
 """
 
 import contextlib
@@ -37,6 +40,7 @@ SUBSTRATE_TOP = 1 * MM
 STRIP = (-0.5 * MM, 0.5 * MM, 1 * MM, 1.1 * MM)     # a thick strip lying on the substrate
 EPS_R = {"substrate": 4.0, "air": 1.0}
 LAYERS = (0.0, 1 * MM, 3 * MM)                      # extrusion levels
+EDGE_KEY_NODES = 50_000                             # 50,000**2 > 2**31; the bound is 46,340 nodes
 DIVISIONS = (1, 2)                                  # sub-layers per layer
 
 
@@ -60,6 +64,7 @@ def run():
     import galerkin
     import meshine
     from galerkin import capacitance_matrix, from_mesher, solve_electrostatics
+    from galerkin.core.triangles import edge_table
     from galerkin.kernels import assemble_stiffness
     from meshine import Domain, check, extrude, generate, rectangle
 
@@ -98,6 +103,10 @@ def run():
     u[free] = spla.spsolve(Kc[free][:, free], -(Kc[free] @ u))
     charge = float((K @ u)[strip].sum())            # in units of eps0 per metre of depth
 
+    # triangles in the platform's default integer type, as a mesh carries them; no node array is needed
+    n = EDGE_KEY_NODES
+    edges, edge_counts, _slots = edge_table(np.array([[n - 3, n - 2, n - 1], [n - 2, n - 4, n - 1], [0, 1, 2]]), n)
+
     nodes, triangles = np.asarray(tri.nodes), np.asarray(tri.triangles)
     a, b, c = (nodes[triangles[:, k]] for k in range(3))
     area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
@@ -113,7 +122,9 @@ def run():
                   "tet_nodes": int(len(tet.nodes)), "tetrahedra": int(len(tet.tetrahedra)),
                   "tetrahedra_sha256": _digest(tet.tetrahedra, "int64"),
                   "stiffness_nnz": int(K.nnz), "components": int(n_components),
-                  "strip_nodes": int(len(strip)), "ground_nodes": int(len(ground))},
+                  "strip_nodes": int(len(strip)), "ground_nodes": int(len(ground)),
+                  "edge_table_edges": [[int(u), int(v)] for u, v in edges.tolist()],
+                  "edge_table_counts": [int(c) for c in edge_counts.tolist()]},
         # compared to a relative tolerance
         "close": {"area_m2": float(area.sum()), "node_x_abs_sum_m": float(np.abs(nodes[:, 0]).sum()),
                   "node_y_sum_m": float(nodes[:, 1].sum()), "tet_volume_m3": tet_volume,
