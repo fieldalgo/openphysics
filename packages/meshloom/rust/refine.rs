@@ -67,9 +67,166 @@ pub struct RefineStats {
     pub edge_removals: u32,
     /// Lawson flips restoring the Delaunay property after insertions.
     pub lawson_flips: u32,
+    /// M8 prototype: exemption zones (balls around small-angle apexes)
+    pub zones: u32,
+    /// M8 prototype: quality splits not made because of a zone
+    pub zone_rejected: u32,
+}
+
+/// M8 prototype (exemption zones, not for landing): closed balls around
+/// input vertices where two input segments meet below 60 degrees (`small_apex`), of radius
+/// C_A * min(shortest input segment at z, distance from z to the nearest input segment or
+/// facet not through z). Fixed from the input before refinement.
+const ZONE_C_A: f64 = 0.5;
+
+struct Zones {
+    balls: Vec<(P3, f64)>,
+    cell: f64,
+    grid: HashMap<[i64; 3], Vec<u32>>,
+    big: Vec<u32>,
+}
+
+fn cell_of(x: &P3, s: f64) -> [i64; 3] {
+    std::array::from_fn(|k| (x[k] / s).floor() as i64)
+}
+
+/// Cells of a box [lo, hi] at cell size s, or None when more than `max` cells.
+fn cells_of(lo: &P3, hi: &P3, s: f64, max: i64) -> Option<Vec<[i64; 3]>> {
+    let (a, b) = (cell_of(lo, s), cell_of(hi, s));
+    let n: i64 = (0..3).map(|k| b[k] - a[k] + 1).product();
+    if n > max || n <= 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(n as usize);
+    for i in a[0]..=b[0] {
+        for j in a[1]..=b[1] {
+            for k in a[2]..=b[2] {
+                out.push([i, j, k]);
+            }
+        }
+    }
+    Some(out)
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.retain(|x| *x > 0.0 && x.is_finite());
+    if v.is_empty() {
+        return 1.0;
+    }
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+}
+
+impl Zones {
+    fn none() -> Zones {
+        Zones { balls: Vec::new(), cell: 1.0, grid: HashMap::new(), big: Vec::new() }
+    }
+
+    /// `segs`: the input segments (end points); `tris`: the subfacets with their facet's
+    /// input vertices.
+    fn build(xyz: &[P3], small_apex: &[bool], segs: &[(u32, u32)], tris: &[([u32; 3], u32)],
+             fverts: &[Vec<u32>]) -> Zones {
+        let apex: Vec<u32> = (0..small_apex.len() as u32).filter(|&v| small_apex[v as usize]).collect();
+        if apex.is_empty() {
+            return Zones::none();
+        }
+        let len = |e: &(u32, u32)| { let d = sub3(&xyz[e.1 as usize], &xyz[e.0 as usize]); dot(&d, &d).sqrt() };
+        let mut lz = vec![f64::INFINITY; xyz.len()];
+        for e in segs {
+            let l = len(e);
+            for v in [e.0, e.1] {
+                if l < lz[v as usize] {
+                    lz[v as usize] = l;
+                }
+            }
+        }
+        // features in a grid of the median shortest segment at the apexes
+        let s = median(apex.iter().map(|&z| lz[z as usize]).collect());
+        let nseg = segs.len();
+        let mut fgrid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        let mut fbig: Vec<u32> = Vec::new();
+        let bbox = |pts: &[P3]| -> (P3, P3) {
+            let lo = std::array::from_fn(|k| pts.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+            let hi = std::array::from_fn(|k| pts.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+            (lo, hi)
+        };
+        let feature_box = |i: usize| -> (P3, P3) {
+            if i < nseg {
+                bbox(&[xyz[segs[i].0 as usize], xyz[segs[i].1 as usize]])
+            } else {
+                let t = tris[i - nseg].0;
+                bbox(&t.map(|v| xyz[v as usize]))
+            }
+        };
+        for i in 0..nseg + tris.len() {
+            let (lo, hi) = feature_box(i);
+            match cells_of(&lo, &hi, s, 4096) {
+                Some(cs) => for c in cs { fgrid.entry(c).or_default().push(i as u32); },
+                None => fbig.push(i as u32),
+            }
+        }
+        let mut balls = Vec::new();
+        for &z in &apex {
+            let l = lz[z as usize];
+            if !(l > 0.0 && l.is_finite()) {
+                continue;
+            }
+            let pz = xyz[z as usize];
+            let lo: P3 = std::array::from_fn(|k| pz[k] - l);
+            let hi: P3 = std::array::from_fn(|k| pz[k] + l);
+            let cand: Vec<u32> = match cells_of(&lo, &hi, s, 32768) {
+                Some(cs) => {
+                    let mut v: Vec<u32> = cs.iter().filter_map(|c| fgrid.get(c)).flatten().copied().chain(fbig.iter().copied()).collect();
+                    v.sort_unstable();
+                    v.dedup();
+                    v
+                }
+                None => (0..(nseg + tris.len()) as u32).collect(),
+            };
+            let mut d = l;
+            for i in cand {
+                let i = i as usize;
+                let di = if i < nseg {
+                    let e = segs[i];
+                    if e.0 == z || e.1 == z { continue; }
+                    seg_dist(&pz, &xyz[e.0 as usize], &xyz[e.1 as usize])
+                } else {
+                    let (t, fi) = tris[i - nseg];
+                    if fverts[fi as usize].binary_search(&z).is_ok() || t.contains(&z) { continue; }
+                    tri_dist(&pz, &t.map(|v| xyz[v as usize]))
+                };
+                d = d.min(di);
+            }
+            let r = ZONE_C_A * d;
+            if r > 0.0 {
+                balls.push((pz, r));
+            }
+        }
+        let cell = median(balls.iter().map(|b| b.1).collect());
+        let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        let mut big = Vec::new();
+        for (i, (c, r)) in balls.iter().enumerate() {
+            let lo: P3 = std::array::from_fn(|k| c[k] - r);
+            let hi: P3 = std::array::from_fn(|k| c[k] + r);
+            match cells_of(&lo, &hi, cell, 4096) {
+                Some(cs) => for q in cs { grid.entry(q).or_default().push(i as u32); },
+                None => big.push(i as u32),
+            }
+        }
+        Zones { balls, cell, grid, big }
+    }
+
+    fn contains(&self, p: &P3) -> bool {
+        if self.balls.is_empty() {
+            return false;
+        }
+        let hit = |i: &u32| { let (c, r) = self.balls[*i as usize]; let d = sub3(p, &c); dot(&d, &d) <= r * r };
+        self.grid.get(&cell_of(p, self.cell)).is_some_and(|v| v.iter().any(hit)) || self.big.iter().any(hit)
+    }
 }
 
 struct State<'a> {
+    zones: Zones,
     g: MixedPoints,
     cx: Complex,
     xyz: Vec<P3>,
@@ -3107,9 +3264,39 @@ impl State<'_> {
     }
 
     /// Splits a bad tetrahedron at its circumcentre, unless the point is rejected.
-    fn split_tet(&mut self, t: u32) -> Result<(), String> {
+    fn face_in_zone(&self, f: &[u32; 3]) -> bool {
+        f.iter().any(|&v| self.zones.contains(&self.xyz[v as usize]))
+    }
+
+    fn edge_in_zone(&self, e: (u32, u32)) -> bool {
+        self.zones.contains(&self.xyz[e.0 as usize]) || self.zones.contains(&self.xyz[e.1 as usize])
+    }
+
+    /// Whether t is bad by the size bound (its circumradius above alpha h at its centre).
+    fn size_bad(&self, t: u32) -> bool {
+        let hs = self.hsz[t as usize];
+        if !(hs > 0.0) {
+            return false;
+        }
+        let p = self.cx.tets[t as usize].map(|v| self.xyz[v as usize]);
+        let Some(c) = circumcentre(p) else { return false };
+        let r = dot(&sub3(&c, &p[0]), &sub3(&c, &p[0])).sqrt();
+        r > self.opt.alpha * self.size_at(hs, &c)
+    }
+
+    /// M8 prototype: a quality split (not a size split) is not made when its point lies in
+    /// a zone, nor when it would split a subsegment or subfacet with a vertex in a zone.
+    fn zone_reject(&mut self) {
+        self.stats.zone_rejected += 1;
+    }
+
+    fn split_tet(&mut self, t: u32, quality_only: bool) -> Result<(), String> {
         let v = self.cx.tets[t as usize];
         let Some(c) = circumcentre(v.map(|x| self.xyz[x as usize])) else { return Ok(()) };
+        if quality_only && self.zones.contains(&c) {
+            self.zone_reject();
+            return Ok(());
+        }
         let rt = dot(&sub3(&c, &self.xyz[v[0] as usize]), &sub3(&c, &self.xyz[v[0] as usize])).sqrt();
         let p = self.new_point(SPoint::vol(c));
         // walk from t to the tetrahedron holding p
@@ -3155,6 +3342,10 @@ impl State<'_> {
                                 }
                                 return Ok(());
                             }
+                            if quality_only && self.face_in_zone(&k) {
+                                self.zone_reject();
+                                return Ok(());
+                            }
                             return self.split_subfacet(k);
                         }
                         return Ok(());
@@ -3188,6 +3379,10 @@ impl State<'_> {
                 if self.in_closed_face(k, fi, p) {
                     self.drop_point(p);
                     self.stats.rejected += 1;
+                    if quality_only && self.face_in_zone(&k) {
+                        self.zone_reject();
+                        return Ok(());
+                    }
                     return self.split_subfacet(k);
                 }
             }
@@ -3198,6 +3393,10 @@ impl State<'_> {
             // the circumcentre encroaches: split what it encroaches (subsegments first)
             self.drop_point(p);
             self.stats.rejected += 1;
+            if quality_only && (es.iter().any(|&e| self.edge_in_zone(e)) || fs.iter().any(|f| self.face_in_zone(f))) {
+                self.zone_reject();
+                return Ok(());
+            }
             if let Some(&e) = es.first() {
                 if self.segment_exempt_r(e, rt / 2.0) {
                     self.stats.exempt += 1;
@@ -3498,8 +3697,20 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
         (0..plc.points.len()).map(|v| all[v] > 0 && all[v] == tri[v]).collect()
     };
+    let zones = {
+        let segs: Vec<(u32, u32)> = b.plc.rec.chains.iter().filter(|ch| ch[0] != ch[ch.len() - 1])
+            .map(|ch| ekey(ch[0], ch[ch.len() - 1])).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let tris: Vec<([u32; 3], u32)> = b.plc.subfacets.iter().enumerate()
+            .flat_map(|(fi, ts)| ts.iter().map(move |t| (*t, fi as u32))).collect();
+        Zones::build(&xyz, &small_apex, &segs, &tris, &fverts)
+    };
+    if let Ok(path) = std::env::var("MESHLOOM_ZONES_OUT") {
+        let body: String = zones.balls.iter().map(|(c, r)| format!("[{:e},{:e},{:e},{:e}]", c[0], c[1], c[2], r)).collect::<Vec<_>>().join(",\n");
+        let _ = std::fs::write(path, format!("[{body}]\n"));
+    }
+    let zone_count = zones.balls.len() as u32;
     let mut st = State {
-        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
+        zones, g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         _p: std::marker::PhantomData,
@@ -3514,6 +3725,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             st.cx.remove(t);
         }
     }
+    st.stats.zones = zone_count;
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
     st.segq.extend(keys);
@@ -3562,7 +3774,11 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                     } else {
                         st.split_subfacet(f)?;
                     }
-                } else if st.subfacet_too_large(f) || st.subfacet_skinny(f) {
+                } else if st.subfacet_too_large(f) || (st.subfacet_skinny(f) && !{
+                    let z = st.face_in_zone(&f);
+                    if z { st.zone_reject(); }
+                    z
+                }) {
                     st.split_subfacet(f)?;
                 }
             }
@@ -3573,7 +3789,8 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             v.sort_unstable();
             if st.cx.alive[t as usize] && v == s && st.quality(t).is_some() {
                 let before = st.g.s.len();
-                st.split_tet(t)?;
+                let quality_only = !st.size_bad(t);
+                st.split_tet(t, quality_only)?;
                 if st.g.s.len() > before && st.cx.alive[t as usize] {
                     // a rejected circumcentre split a subsegment or subfacet that left t: retry t,
                     // a few times only (a circumcentre on a facet whose splits never reach t
@@ -3621,7 +3838,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                 continue;
             }
             let before = (st.g.s.len(), st.stats.volume_points);
-            st.split_tet(t)?;
+            st.split_tet(t, true)?;
             if st.g.s.len() > before.0 {
                 st.stats.sliver_points += 1;
                 if st.stats.volume_points > before.1 {
