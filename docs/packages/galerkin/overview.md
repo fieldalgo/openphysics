@@ -142,6 +142,14 @@ The modules sit in layers: physics modules over coupling and the public assembly
 modules, both over core, and core over the mesh types. [Architecture](../../architecture.md#inside-galerkin-core-physics-and-coupling)
 describes them and the steps for [adding a physics](../../architecture.md#adding-a-physics).
 
+The public assembly functions (`assemble_stiffness`, `assemble_mass`,
+`assemble_boundary_mass`, `assemble_curlcurl`, `assemble_edge_mass`,
+`assemble_edge_grad`, their `_3d` forms and `assemble_mode_system`) return SciPy
+sparse arrays (`csr_array`), not sparse matrices: `@` is the matrix product and `*`
+the entrywise product, and `sum(axis=...)` returns a 1-D array. Their index arrays
+are 32-bit whenever they fit, as the earlier `csr_matrix` stored them, so they can
+go straight to `scipy.sparse.csgraph` on every supported SciPy.
+
 The analytical, convergence and independent-validation tests, the examples
 and the documentation are outside the package, at the repository root:
 `tests/galerkin/`, `examples/galerkin/` and `docs/packages/galerkin/`.

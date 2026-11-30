@@ -39,7 +39,7 @@ from .core.checks import refuse_live
 from .core.spaces import TRI_LOCAL_EDGES, EdgeSpace  # noqa: F401 (EdgeSpace is public here)
 
 
-def assemble_curlcurl(space: EdgeSpace, coeff=1.0) -> sp.csr_matrix:
+def assemble_curlcurl(space: EdgeSpace, coeff=1.0) -> sp.csr_array:
     """S_ee' = int c (curl W_e)(curl W_e') dx — closed form since curls are constant.
 
     coeff: scalar or per-triangle array (T,). For Maxwell this is 1/mu_r.
@@ -49,7 +49,7 @@ def assemble_curlcurl(space: EdgeSpace, coeff=1.0) -> sp.csr_matrix:
     return forms.matrix(te, te, kernels.nedelec_curlcurl(space, coeff), (space.num_edges,) * 2).to_scipy()
 
 
-def assemble_edge_mass(space: EdgeSpace, coeff=1.0) -> sp.csr_matrix:
+def assemble_edge_mass(space: EdgeSpace, coeff=1.0) -> sp.csr_array:
     """M_ee' = int c W_e . W_e' dx — 3-point edge-midpoint rule (exact to degree 2).
 
     W_e . W_e' is quadratic in the barycentric coordinates and the midpoint rule
@@ -61,7 +61,7 @@ def assemble_edge_mass(space: EdgeSpace, coeff=1.0) -> sp.csr_matrix:
     return forms.matrix(te, te, kernels.nedelec_mass(space, coeff), (space.num_edges,) * 2).to_scipy()
 
 
-def assemble_edge_grad(space: EdgeSpace, coeff=1.0) -> sp.csr_matrix:
+def assemble_edge_grad(space: EdgeSpace, coeff=1.0) -> sp.csr_array:
     """Coupling matrix G_en = int c W_e . grad phi_n dx, shape (num_edges, num_nodes).
 
     This is the bridge between the H(curl) edge space and the H1 nodal space —
