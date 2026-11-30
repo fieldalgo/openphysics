@@ -61,7 +61,8 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
     counts = _divisions(np.diff(z), divisions, size)
     sub_z = np.concatenate([z[k] + (z[k + 1] - z[k]) * np.arange(counts[k]) / counts[k]
                             for k in range(n_layers)] + [z[-1:]])
-    layer_of = np.repeat(np.arange(n_layers), counts)              # layer index of each sub-layer
+    # repeat counts as intp: np.repeat refuses int64 counts where intp is 32-bit (wasm32)
+    layer_of = np.repeat(np.arange(n_layers), counts.astype(np.intp))   # layer index of each sub-layer
     n_sub = len(layer_of)
 
     P = np.asarray(footprint.nodes, dtype=float)
