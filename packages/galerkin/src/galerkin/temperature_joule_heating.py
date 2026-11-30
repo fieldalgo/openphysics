@@ -269,7 +269,7 @@ class _JointNewton:
         H, G, B, _ = _scalar_boundary_system(samples, n, labels, [0.]*count, np.zeros(count, dtype=bool))
         k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
         cells = np.asarray(mesh.triangles)
-        heat = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, k), (n, n)).to_scipy()+H
+        heat = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, k), (n, n)).to_scipy_array()+H
         self.mesh, self.n, self.cells = mesh, n, cells
         self.heat_operator = heat.tocsr()
         self.heat_rhs = np.asarray(B)-np.asarray(G)

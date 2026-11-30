@@ -185,10 +185,10 @@ def _coo(xp, matrix):
 
 
 def _scipy(matrix):
-    """SciPy CSR numbers of a CooMatrix or SciPy matrix."""
+    """SciPy CSR numbers of a CooMatrix (as ``csr_array``) or of a SciPy sparse matrix or array."""
     if issparse(matrix):
         return matrix.tocsr()
-    return CooMatrix(matrix.rows, matrix.cols, to_numpy(matrix.values), matrix.shape).to_scipy()
+    return CooMatrix(matrix.rows, matrix.cols, to_numpy(matrix.values), matrix.shape).to_scipy_array()
 
 
 class TransientHeatResult(ResultSurface):
@@ -634,8 +634,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
     try:
         element_mass, element_stiffness = _element_matrices(private_mesh, k, capacity, measure)
         cells = private_mesh.triangles
-        mass = forms.matrix(cells, cells, element_mass, (len(p), len(p))).to_scipy()
-        stiffness = forms.matrix(cells, cells, element_stiffness, (len(p), len(p))).to_scipy()
+        mass = forms.matrix(cells, cells, element_mass, (len(p), len(p))).to_scipy_array()
+        stiffness = forms.matrix(cells, cells, element_stiffness, (len(p), len(p))).to_scipy_array()
         _finite(mass.data, stiffness.data)
         if np.any(mass.diagonal() <= 0):
             raise ValueError("consistent mass lost positive diagonal at this numeric scale")

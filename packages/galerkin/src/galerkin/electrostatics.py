@@ -286,7 +286,7 @@ def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None, space=None):
     if open_boundary is not None:
         stiffness = stiffness + _open_stiffness(open_boundary, eps_r, xp)
     numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
-                        stiffness.shape).to_scipy()
+                        stiffness.shape).to_scipy_array()
     if not np.all(np.isfinite(numbers.data)):
         raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
     return stiffness, numbers
@@ -733,7 +733,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     if numpy_shared:
         if "stiffness" not in shared:
             shared["stiffness"] = _stiffness(mesh, eps_r, xp, measure, exterior, space)
-        # On NumPy K_numbers is stiffness.to_scipy(), the matrix that
+        # On NumPy K_numbers is stiffness.to_scipy_array(), the matrix that
         # core_solve.solve_dirichlet and stiffness.matvec would build anew.
         stiffness, K_numbers = shared["stiffness"]
     else:
