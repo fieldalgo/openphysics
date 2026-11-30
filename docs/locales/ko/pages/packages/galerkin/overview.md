@@ -134,6 +134,13 @@ core 아래 메시 형식이 있습니다.
 [아키텍처](../../architecture.md#galerkin-안-core-physics-coupling)에 층 설명과
 [새 물리 추가하기](../../architecture.md#새-물리-추가하기) 절차가 있습니다.
 
+공개 조립 함수(`assemble_stiffness`, `assemble_mass`, `assemble_boundary_mass`,
+`assemble_curlcurl`, `assemble_edge_mass`, `assemble_edge_grad`, 그 `_3d` 판과
+`assemble_mode_system`)는 SciPy sparse 행렬이 아니라 sparse 배열(`csr_array`)을
+돌려줍니다. `@`가 행렬곱, `*`가 원소별 곱이고 `sum(axis=...)`는 1차원 배열을
+돌려줍니다. 색인 배열은 예전 `csr_matrix`처럼 들어맞는 한 32비트이므로, 지원하는
+모든 SciPy에서 `scipy.sparse.csgraph`에 바로 넘길 수 있습니다.
+
 해석해·수렴·독립 검증 시험, 예제, 문서는 패키지 밖, 저장소 루트의 `tests/galerkin/`,
 `examples/galerkin/`, `docs/packages/galerkin/`(한국어는
 `docs/locales/ko/pages/packages/galerkin/`)에 있습니다.
