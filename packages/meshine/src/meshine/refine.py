@@ -442,7 +442,7 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region], seg_keys: 
     in a region" are the two ways this stage can end up with nothing, and they call
     for different fixes, so the caller needs to tell them apart.
     """
-    from scipy.sparse import coo_matrix
+    from scipy.sparse import coo_array
     from scipy.sparse.csgraph import connected_components
 
     T = len(simp)
@@ -453,7 +453,10 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region], seg_keys: 
     degenerate = np.abs(area2) <= AREA_EPS * _longest_edge_squared(p)
 
     a, b = _unconstrained_links(simp, neighbors, on_segment, seg_keys)
-    graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(T, T))
+    # 32-bit indices when they fit, as coo_matrix chose them: SciPy 1.11's csgraph
+    # takes no other, and coo_array keeps the int64 of a and b.
+    index = np.int32 if T <= np.iinfo(np.int32).max else np.int64
+    graph = coo_array((np.ones(len(a)), (a.astype(index), b.astype(index))), shape=(T, T))
     ncomp, labels = connected_components(graph, directed=False)
 
     big = np.where(degenerate, -1.0, np.abs(area2))
