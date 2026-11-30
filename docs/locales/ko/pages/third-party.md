@@ -273,7 +273,8 @@ origin에 요청하지 않았음을 확인합니다.
 | EMpy 2.2.3(PyPI 배포판 `ElectroMagneticPython`; PyPI의 `EMpy` 프로젝트는 무관한 도구) | MIT | SOI strip과 정사각형 코어의 모드 TE 비율과 n_eff 레퍼런스 도구(`tests/simcase/test_reference_empy_modes.py`). 생성기가 해시 고정 PyPI 휠(`tests/simcase/reference_values/empy/requirements.txt`)로 별도 환경에 설치함. 의존성이 아니고 이 저장소의 CI가 설치하지 않음. 수치 결과만 `tests/simcase/reference_values/empy/`에 저장하고 코드는 복사하지 않음 |
 | Node.js | MIT | CI에서 Studio JavaScript 검사 실행 |
 | Chrome 또는 Chromium | Chrome 약관 / BSD-3-Clause | CI Studio 브라우저 검사에 이미 설치된 브라우저 사용 |
-| GitHub Actions `actions/checkout`, `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact` | MIT | CI 전용. 커밋으로 고정 |
+| Pyodide 314.0.8(npm 패키지 `pyodide`와 그 npm 의존성 `ws`, `@types/emscripten`, 그리고 Pyodide CDN의 NumPy 2.4.6·SciPy 1.18.0 빌드) | MPL-2.0(Pyodide), MIT(`ws`, `@types/emscripten`), BSD-3-Clause(NumPy와 SciPy, 그 wheel이 담은 구성 요소 포함) | CI에서 Node로 [브라우저 런타임 스모크 검사](development.md#ci가-돌리는-것)를 실행(`tools/pyodide_smoke/`). 실행 때 수정 없이 내려받고 `package-lock.json`과 SHA-256으로 고정하며, 저장소나 배포판에 복사하지 않고 패키지 코드가 import하지 않음 |
+| GitHub Actions `actions/checkout`, `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact`, `actions/cache` | MIT | CI 전용. 커밋으로 고정 |
 
 ## 데이터와 출판 수치
 

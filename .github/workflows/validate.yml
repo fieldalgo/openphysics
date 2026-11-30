@@ -354,6 +354,46 @@ jobs:
             tests/refsol/test_fiber_group_index.py \
             tests/refsol/test_fiber_fields.py
 
+  pyodide-smoke:
+    # The browser runtime (Pyodide: CPython on wasm32) has a 32-bit index type, numpy's intp.
+    # Every other job runs where intp is int64, so none of them can see a call that refuses an
+    # int64 array there: meshine's refine stopped in the browser on np.repeat's counts while
+    # every check here passed. This job runs one small meshine and galerkin case
+    # (tools/pyodide_smoke) under Pyodide in Node and under this job's Python, and compares
+    # the two. It is not among the jobs the tests gate needs: a failure shows on the pull
+    # request without blocking it (docs/development.md, "Browser-runtime smoke check").
+    # Measured in a cloud container on 2026-11-30: the check itself about 9 s with the
+    # packages cached, plus about 1 s to fetch them (17 MB); the limit only stops a hung run.
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.19.0"
+          cache: npm
+          cache-dependency-path: tools/pyodide_smoke/package-lock.json
+      # The Pyodide builds of numpy and scipy and the array-api-compat wheel; run.mjs checks
+      # each file's pinned SHA-256 whether it comes from this cache or from the network.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: tools/pyodide_smoke/.cache
+          key: pyodide-smoke-${{ hashFiles('tools/pyodide_smoke/package-lock.json', 'tools/pyodide_smoke/pins.json') }}
+      # The native side of the comparison needs only the three libraries the case imports,
+      # at the versions the validation environment pins.
+      - name: Install the native reference libraries
+        run: python -m pip install -c tools/requirements-py312-linux.txt numpy scipy array-api-compat
+      - name: Install the pinned Pyodide runtime
+        working-directory: tools/pyodide_smoke
+        run: npm ci
+      - name: Run meshine and galerkin under Pyodide and compare with the native run
+        working-directory: tools/pyodide_smoke
+        run: node run.mjs
+
   meshloom-v26-wheel:
     # V26 of the 3D plan in full (docs/packages/meshine/validation3d.md): C1-C9 at h = 0.1,
     # the same SHA-256 per case over 3 fresh processes and 2 runs in one process, on Python

@@ -309,7 +309,8 @@ its own file, are accepted, and the files stay unmodified.
 | EMpy 2.2.3 (PyPI distribution `ElectroMagneticPython`; the PyPI project named `EMpy` is unrelated) | MIT | Reference tool for the mode TE fraction and n_eff of the SOI strip and the square core (`tests/simcase/test_reference_empy_modes.py`). Installed from hash-pinned PyPI wheels (`tests/simcase/reference_values/empy/requirements.txt`) into a separate environment by its generator; not a dependency and not installed by this repository's CI. Only its numerical results are stored, in `tests/simcase/reference_values/empy/`; no code is copied |
 | Node.js | MIT | Runs the Studio JavaScript checks in CI |
 | Chrome or Chromium | Chrome terms / BSD-3-Clause | Already-installed browser for the Studio browser check in CI |
-| GitHub Actions `actions/checkout`, `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact` | MIT | CI only, pinned by commit |
+| Pyodide 314.0.8 (npm package `pyodide`, with its npm dependencies `ws` and `@types/emscripten`, and Pyodide's builds of NumPy 2.4.6 and SciPy 1.18.0 from its CDN) | MPL-2.0 (Pyodide); MIT (`ws`, `@types/emscripten`); BSD-3-Clause (NumPy and SciPy, with the components their wheels bundle) | Runs the [browser-runtime smoke check](development.md#what-ci-runs) in CI under Node (`tools/pyodide_smoke/`): fetched unmodified at run time, pinned by `package-lock.json` and by SHA-256, never copied into the repository or a distribution and never imported by package code |
+| GitHub Actions `actions/checkout`, `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact`, `actions/cache` | MIT | CI only, pinned by commit |
 
 ## Data and published numbers
 
