@@ -255,7 +255,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         half = 0.5 * np.linalg.norm(P[seg_arr[:, 0]] - P[seg_arr[:, 1]], axis=1)
         near_all = tree.query_ball_point(mids, half * (1 - 1e-9))
         # a segment is encroached when a vertex other than its ends is in its diametral circle
-        count = np.fromiter(map(len, near_all), dtype=np.int64, count=len(near_all))
+        # counts are repeat counts: np.repeat takes only what casts safely to intp, which is
+        # 32-bit in the browser runtime (wasm32), where an int64 array is refused
+        count = np.fromiter(map(len, near_all), dtype=np.intp, count=len(near_all))
         near = np.fromiter(itertools.chain.from_iterable(near_all), dtype=np.int64, count=int(count.sum()))
         owner = np.repeat(np.arange(len(seg_objs)), count)
         other = (near != seg_arr[owner, 0]) & (near != seg_arr[owner, 1])
