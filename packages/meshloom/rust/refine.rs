@@ -86,10 +86,12 @@ pub fn zone_of_tets(balls: &[[f64; 4]], nodes: &[P3], tets: &[[u32; 4]]) -> Vec<
     tets.iter().map(|t| t.iter().map(|&v| at[v as usize]).filter(|&i| i > 0).min().unwrap_or(0)).collect()
 }
 
-/// M8 prototype (exemption zones, not for landing): closed balls around
-/// input vertices where two input segments meet below 60 degrees (`small_apex`), of radius
+/// M8 prototype (exemption zones, not for landing), iteration 2: closed balls around input
+/// vertices where two input segments (every facet edge and segment) meet below
+/// theta_B = asin(1 / (2 B)), B the run's radius-edge bound (`ratio_cos`), of radius
 /// C_A * min(shortest input segment at z, distance from z to the nearest input segment or
-/// facet not through z). Fixed from the input before refinement.
+/// facet not through z). No zones without a ratio bound. Fixed from the input before
+/// refinement.
 const ZONE_C_A: f64 = 0.5;
 
 struct Zones {
@@ -137,9 +139,23 @@ impl Zones {
 
     /// `segs`: the input segments (end points); `tris`: the subfacets with their facet's
     /// input vertices.
-    fn build(xyz: &[P3], small_apex: &[bool], segs: &[(u32, u32)], tris: &[([u32; 3], u32)],
+    fn build(xyz: &[P3], ratio: f64, segs: &[(u32, u32)], tris: &[([u32; 3], u32)],
              fverts: &[Vec<u32>]) -> Zones {
-        let apex: Vec<u32> = (0..small_apex.len() as u32).filter(|&v| small_apex[v as usize]).collect();
+        if !(ratio > 0.0) {
+            return Zones::none();
+        }
+        // apexes below theta_B: two segments at v whose directions' cosine exceeds ratio_cos(B)
+        let cosb = ratio_cos(ratio);
+        let mut dirs: HashMap<u32, Vec<P3>> = HashMap::new();
+        for &(a, b) in segs {
+            let d = sub3(&xyz[b as usize], &xyz[a as usize]);
+            dirs.entry(a).or_default().push(d);
+            dirs.entry(b).or_default().push(d.map(|x| -x));
+        }
+        let mut apex: Vec<u32> = dirs.iter().filter(|(_, ds)| ds.iter().enumerate().any(|(i, u)| ds[i + 1..].iter().any(|w| {
+            dot(u, w) > cosb * dot(u, u).sqrt() * dot(w, w).sqrt()
+        }))).map(|(&v, _)| v).collect();
+        apex.sort_unstable();
         if apex.is_empty() {
             return Zones::none();
         }
@@ -3737,7 +3753,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             .map(|ch| ekey(ch[0], ch[ch.len() - 1])).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let tris: Vec<([u32; 3], u32)> = b.plc.subfacets.iter().enumerate()
             .flat_map(|(fi, ts)| ts.iter().map(move |t| (*t, fi as u32))).collect();
-        Zones::build(&xyz, &small_apex, &segs, &tris, &fverts)
+        Zones::build(&xyz, opt.ratio, &segs, &tris, &fverts)
     };
     if let Ok(path) = std::env::var("MESHLOOM_ZONES_OUT") {
         let body: String = zones.balls.iter().map(|(c, r)| format!("[{:e},{:e},{:e},{:e}]", c[0], c[1], c[2], r)).collect::<Vec<_>>().join(",\n");
