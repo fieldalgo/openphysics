@@ -14,7 +14,7 @@ Consistent units: whatever units the caller's numbers have (SI from the solvers)
 from collections.abc import Mapping
 
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_array
 
 from .core.backend import Backend, backend_of, is_live, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import finite_scalar
@@ -40,7 +40,7 @@ def scalar_boundary_system(samples, n, labels, anchors, constrained):
     ``constrained`` (one entry per connected component, from ``labels``) are updated
     in place: a component without Dirichlet support is anchored at the ambient
     temperature of its first positive h sample. The shifted load integrates
-    h*(ambient - offset of the component). H is SciPy CSR on NumPy and a CooMatrix
+    h*(ambient - offset of the component). H is a SciPy CSR array (``csr_array``) on NumPy and a CooMatrix
     of the live library otherwise; the loads are arrays of that library. Shared so
     that the Newton step of galerkin.temperature_joule_heating linearizes the
     operator this heat solve uses; internal (galerkin.kernels re-exports it).
@@ -81,7 +81,7 @@ def scalar_boundary_system(samples, n, labels, anchors, constrained):
     cols = np.concatenate(cols) if cols else np.zeros(0, dtype=int)
     if backend_of(xp) is Backend.NUMPY:
         entries = np.concatenate(entries) if entries else np.zeros(0)
-        return coo_matrix((entries, (rows, cols)), shape=(n, n)).tocsr(), G, B, shifted_B
+        return coo_array((entries, (rows, cols)), shape=(n, n)).tocsr(), G, B, shifted_B
     return CooMatrix(rows, cols, xp.concat(entries) if entries else xp.zeros(0, dtype=xp.float64),
                      (n, n)), G, B, shifted_B
 

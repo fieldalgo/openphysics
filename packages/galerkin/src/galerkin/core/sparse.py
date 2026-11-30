@@ -55,6 +55,23 @@ class CooMatrix:
         import scipy.sparse as sp
         return sp.coo_matrix((self.values, (self.rows, self.cols)), shape=self.shape).tocsr()
 
+    def to_scipy_array(self):
+        """A SciPy CSR sparse array (``csr_array``), for galerkin's own solves.
+
+        The same entries as :meth:`to_scipy`, summed in the same order (the index
+        arrays keep their 64-bit type, which ``csr_matrix`` narrows to 32 bits), but
+        SciPy's array interface: ``*`` is entrywise and ``@`` the product, and
+        ``sum(axis=...)`` returns a 1-D ndarray. SciPy is
+        deprecating the matrix classes (``csr_matrix``) in favour of these.
+        :meth:`to_scipy` still returns ``csr_matrix`` because the assembly functions
+        return it to callers. NumPy values only, as for :meth:`to_scipy`.
+        """
+        if backend_of(self.xp) is not Backend.NUMPY:
+            raise TypeError("to_scipy_array needs NumPy values; converting JAX or PyTorch values "
+                            "would cut their derivatives")
+        import scipy.sparse as sp
+        return sp.coo_array((self.values, (self.rows, self.cols)), shape=self.shape).tocsr()
+
     def coalesce(self):
         """The same matrix with each (row, col) pair once, duplicates added.
 
@@ -69,12 +86,12 @@ class CooMatrix:
     def matvec(self, x):
         """``A @ x`` for x of shape (n,), in the values' library.
 
-        On NumPy this is the SciPy CSR product of :meth:`to_scipy`, so it rounds
+        On NumPy this is the SciPy CSR product of :meth:`to_scipy_array`, so it rounds
         as the hand-written assembly's ``K @ x`` did; elsewhere a scatter-add.
         """
         xp = live_namespace(self.values, x)
         if backend_of(xp) is Backend.NUMPY:
-            return self.to_scipy() @ x
+            return self.to_scipy_array() @ x
         return scatter_add(xp, self.shape[0], self.rows, lift(xp, self.values) * lift(xp, x)[self.cols])
 
     def __add__(self, other):
