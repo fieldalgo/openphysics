@@ -319,7 +319,12 @@ names may change before the mesher's public API.
   bound, when the Delaunay cavity cannot be inserted: the minimal cavity would split that
   side of the edge alone and leave a subfacet whose area is a rounding error (flat in
   doubles); splitting both sides needs the point on the edge exactly, which a facet
-  point's coordinates in doubles cannot always give. A cap on inserted
+  point's coordinates in doubles cannot always give. A tetrahedron is left in the same
+  way (counted in `rejected_points`) when its circumcentre is, within 2⁻⁴⁰ of its
+  circumradius, a vertex of the tetrahedron holding it: with five nearly cospherical
+  points, two tetrahedra have circumcentres a few ulps apart, and the one an insertion at
+  the first did not remove would otherwise add an edge about 10¹² times shorter than its
+  circumradius and a cascade of ratio splits from it. A cap on inserted
   points (`max_points`, or by default 20·V/h³ + 200·A/h² + 100·n₀, plus 200·A/ℓ² with a
   ratio where ℓ is the shortest input edge, between 1,000 and 5,000,000) ends refinement
   with `RefineError` instead of a hang. A facet with two input edges that share no end
