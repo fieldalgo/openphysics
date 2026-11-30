@@ -73,6 +73,9 @@ pub struct RefineStats {
     pub zone_rejected: u32,
     /// M8 prototype: the zones, as (centre x, y, z, radius)
     pub zone_balls: Vec<[f64; 4]>,
+    /// Diagnostic (M8 measurement): volume points inserted within SAME_POINT of the
+    /// circumradius from a vertex of their cavity (a near pair); counts only
+    pub near_pairs: u32,
 }
 
 /// M8 prototype: per tetrahedron, 0 when no vertex lies in a zone, else 1 + the index of
@@ -3439,6 +3442,16 @@ impl State<'_> {
             self.drop_point(p);
             self.stats.rejected += 1;
             return Ok(());
+        }
+        {
+            let pp = self.xyz[p as usize];
+            let near = cav.iter().any(|&ct| self.cx.tets[ct as usize].iter().any(|&q| q != p && {
+                let d = sub3(&self.xyz[q as usize], &pp);
+                dot(&d, &d).sqrt() <= rt * SAME_POINT
+            }));
+            if near {
+                self.stats.near_pairs += 1;
+            }
         }
         if !self.insert(p, &cav, &[])? && !self.insert_minimal(p, &[found])? {
             self.drop_point(p);
