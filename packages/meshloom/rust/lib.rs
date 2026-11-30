@@ -25,7 +25,7 @@ mod size;
 use predicates::{two_product, P3};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyList};
 
 /// Exactness probe for the wheel tests: the error term of a*b computed with
 /// plain operations. Python compares it with the exact rational residual; an
@@ -543,6 +543,21 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("quality_edge_removals", rs.edge_removals)?;
     d.set_item("zones", rs.zones)?;
     d.set_item("zone_rejected", rs.zone_rejected)?;
+    {
+        // M8 prototype: the zones and, per tetrahedron, 0 or 1 + the first zone holding a vertex
+        let zs = PyList::empty(py);
+        for (i, b) in rs.zone_balls.iter().enumerate() {
+            let z = PyDict::new(py);
+            z.set_item("id", i + 1)?;
+            z.set_item("kind", "apex")?;
+            z.set_item("center", (b[0], b[1], b[2]))?;
+            z.set_item("radius", b[3])?;
+            zs.append(z)?;
+        }
+        d.set_item("exempt_zones", zs)?;
+        let zt = refine::zone_of_tets(&rs.zone_balls, &m.nodes, &m.tets);
+        d.set_item("exempt_tet", PyBytes::new(py, &zt.iter().flat_map(|x| (*x as i64).to_le_bytes()).collect::<Vec<u8>>()))?;
+    }
     d.set_item("inverted_after_rounding", m.repair.inverted)?;
     d.set_item("flips23", m.repair.flips23)?;
     d.set_item("flips32", m.repair.flips32)?;
