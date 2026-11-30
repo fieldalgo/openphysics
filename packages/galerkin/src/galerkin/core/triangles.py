@@ -84,7 +84,8 @@ def overlap_pairs(centers, radii, block=4096):
     for start in range(0, count, block):
         stop = min(start+block, count)
         found = tree.query_ball_point(centers[start:stop], 2*radii[start:stop]*(1+1e-12))
-        sizes = np.fromiter(map(len, found), dtype=np.int64, count=stop-start)
+        # repeat counts as intp: np.repeat refuses int64 counts where intp is 32-bit (wasm32)
+        sizes = np.fromiter(map(len, found), dtype=np.intp, count=stop-start)
         rows = np.repeat(np.arange(start, stop, dtype=np.int64), sizes)
         cols = np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(rows))
         del found
@@ -238,7 +239,8 @@ def _node_inside_edge(p, edges, band=1e-9):
     v = p[b]-p[a]
     length = np.linalg.norm(v, axis=1)
     found = cKDTree(p).query_ball_point((p[a]+p[b])/2, length/2*(1+1e-12))
-    sizes = np.fromiter(map(len, found), dtype=np.int64, count=len(found))
+    # repeat counts as intp, as in overlap_pairs
+    sizes = np.fromiter(map(len, found), dtype=np.intp, count=len(found))
     edge = np.repeat(np.arange(len(edges)), sizes)
     node = np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(edge))
     del found
