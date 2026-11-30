@@ -83,9 +83,11 @@ function compare(native, wasm) {
   const failures = [];
   const rows = [];
   for (const key of Object.keys(native.exact)) {
-    const ok = native.exact[key] === wasm.exact[key];
-    rows.push([key, native.exact[key], wasm.exact[key], ok ? "same" : "DIFFERENT"]);
-    if (!ok) failures.push(`${key}: native ${native.exact[key]}, Pyodide ${wasm.exact[key]}`);
+    // JSON text, so a list (the edge table) is compared entry by entry
+    const a = JSON.stringify(native.exact[key]), b = JSON.stringify(wasm.exact[key]);
+    const ok = a === b;
+    rows.push([key, a, b, ok ? "same" : "DIFFERENT"]);
+    if (!ok) failures.push(`${key}: native ${a}, Pyodide ${b}`);
   }
   for (const key of Object.keys(native.close)) {
     const a = native.close[key], b = wasm.close[key];

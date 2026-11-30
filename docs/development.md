@@ -968,6 +968,11 @@ the two outputs:
 - `galerkin.capacitance_matrix` and `solve_electrostatics` on that mesh, and
   `galerkin.kernels.assemble_stiffness` with SciPy's `connected_components` and `spsolve` on its
   free block;
+- `galerkin.core.triangles.edge_table`, the edge table of the mesh check, on three triangles whose
+  node numbers are near 50,000. Its key `low*nodes+high` passes 2^31 above 46,340 nodes, which a
+  mesh of the case's own size never reaches; a 32-bit key wraps there without a warning. With the
+  64-bit key put back to the triangles' own type in the working tree, the Pyodide run returns edges
+  such as (-35903, 32702) and the check fails;
 - the Pyodide run must report a 32-bit `intp`, and the case must split at least one segment.
 
 Counts, the SHA-256 of the triangle, region and tetrahedron arrays and the number of matrix entries
@@ -1007,8 +1012,9 @@ to start the runtime and load NumPy and SciPy, 3.1 s for the case under Pyodide,
 has not yet run on a hosted runner. `tools/tests/test_pyodide_smoke.py` runs the case natively in the
 source suite and checks the pins and the job definition. This is a smoke check of one path per
 package, not a validation of the browser runtime: simcase, the 3D solvers and the eigenvalue
-solvers do not run in it, and a 32-bit default integer can also overflow silently in index
-arithmetic on large meshes, which this small case cannot show. To move to another Pyodide release,
+solvers do not run in it. A 32-bit default integer also overflows silently in index arithmetic
+(an `int32` array times a size wraps with no warning), and only on meshes far larger than this
+case: such an expression needs its own small probe here, as the edge table has. To move to another Pyodide release,
 change the version in `package.json`, run `npm install` there, and read the new NumPy and SciPy
 versions from the run's first lines.
 
