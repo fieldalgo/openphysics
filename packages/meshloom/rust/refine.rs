@@ -41,7 +41,7 @@ pub struct RefineOptions {
     pub max_points: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct RefineStats {
     pub segment_points: u32,
     pub facet_points: u32,
@@ -71,6 +71,16 @@ pub struct RefineStats {
     pub zones: u32,
     /// M8 prototype: quality splits not made because of a zone
     pub zone_rejected: u32,
+    /// M8 prototype: the zones, as (centre x, y, z, radius)
+    pub zone_balls: Vec<[f64; 4]>,
+}
+
+/// M8 prototype: per tetrahedron, 0 when no vertex lies in a zone, else 1 + the index of
+/// the first zone (in `balls` order) holding one of its vertices.
+pub fn zone_of_tets(balls: &[[f64; 4]], nodes: &[P3], tets: &[[u32; 4]]) -> Vec<u32> {
+    let z = Zones::from_balls(balls.iter().map(|b| ([b[0], b[1], b[2]], b[3])).collect());
+    let at: Vec<u32> = nodes.iter().map(|p| z.first(p)).collect();
+    tets.iter().map(|t| t.iter().map(|&v| at[v as usize]).filter(|&i| i > 0).min().unwrap_or(0)).collect()
 }
 
 /// M8 prototype (exemption zones, not for landing): closed balls around
@@ -202,6 +212,10 @@ impl Zones {
                 balls.push((pz, r));
             }
         }
+        Zones::from_balls(balls)
+    }
+
+    fn from_balls(balls: Vec<(P3, f64)>) -> Zones {
         let cell = median(balls.iter().map(|b| b.1).collect());
         let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
         let mut big = Vec::new();
@@ -214,6 +228,14 @@ impl Zones {
             }
         }
         Zones { balls, cell, grid, big }
+    }
+
+    /// 1 + the index of the first zone holding p, or 0.
+    fn first(&self, p: &P3) -> u32 {
+        let hit = |i: &&u32| { let (c, r) = self.balls[**i as usize]; let d = sub3(p, &c); dot(&d, &d) <= r * r };
+        let a = self.grid.get(&cell_of(p, self.cell)).and_then(|v| v.iter().filter(hit).min().copied());
+        let b = self.big.iter().filter(hit).min().copied();
+        match (a, b) { (Some(x), Some(y)) => x.min(y) + 1, (Some(x), None) | (None, Some(x)) => x + 1, _ => 0 }
     }
 
     fn contains(&self, p: &P3) -> bool {
@@ -3726,6 +3748,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
     }
     st.stats.zones = zone_count;
+    st.stats.zone_balls = st.zones.balls.iter().map(|(c, r)| [c[0], c[1], c[2], *r]).collect();
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
     st.segq.extend(keys);

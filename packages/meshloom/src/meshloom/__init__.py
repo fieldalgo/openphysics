@@ -122,6 +122,10 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
         if len(f):
             by_tag.setdefault(tags[i], []).append(f)
     m["facet_faces_by_tag"] = {t: np.concatenate(v) for t, v in by_tag.items()}
+    # M8 prototype: per tetrahedron, 0 outside the zones, else 1 + the first zone holding a vertex
+    zt = m["stats"].pop("exempt_tet", None)
+    m["exempt_tet"] = (np.frombuffer(zt, dtype=np.int64).copy() if zt is not None
+                       else np.zeros(len(m["tetrahedra"]), dtype=np.int64))
     return m
 
 
