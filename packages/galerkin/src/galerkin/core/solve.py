@@ -332,7 +332,14 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     blocks and the SuperLU factor of each fixed node set and dtype are kept in
     it and reused, so every solve gives the numbers of a fresh call. The caller
     must not change ``K`` while the dict is in use.
+
+    A SciPy sparse matrix (``csr_matrix`` and the other ``*_matrix`` classes) is
+    viewed as the sparse array of the same format, sharing its data, before the
+    blocks are cut: the same entries and the same products, without building the
+    matrix classes SciPy is deprecating.
     """
+    key_matrix = K
+    K = _as_sparse_array(K)
     n = K.shape[0]
     # Complex support: solve in complex arithmetic if K, f, or any boundary
     # value is complex.
@@ -350,10 +357,10 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None):
     fixed = np.where(is_fixed)[0]
 
     if factor and cache is not None:
-        key = (id(K), fixed.tobytes())
+        key = (id(key_matrix), fixed.tobytes())
         if key not in cache:
             K_F = K[free]
-            cache[key] = (K, K_F[:, free], K_F[:, fixed], {})
+            cache[key] = (key_matrix, K_F[:, free], K_F[:, fixed], {})
         _, K_FF, K_FD, factors = cache[key]
         rhs = f[free] - K_FD @ V[fixed]
         # _superlu_solve, with the factor of each dtype made once.
@@ -393,6 +400,13 @@ def scipy_solve_dirichlet_columns(K, loads, fixed, values):
     columns = [scipy_solve_dirichlet(K, loads[:, j], {nodes: values[:, j]}, factor=True, cache=cache)
                for j in range(loads.shape[1])]
     return np.stack(columns, axis=1) if columns else np.zeros((n, 0), dtype=np.result_type(K.dtype, loads, values))
+
+
+def _as_sparse_array(K):
+    """``K`` as the SciPy sparse array of its format (sharing the data) if it is a sparse matrix."""
+    if isinstance(K, sp.spmatrix):
+        return getattr(sp, f"{K.format}_array")(K)
+    return K
 
 
 def _superlu_factor(A, dtype):

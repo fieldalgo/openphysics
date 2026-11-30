@@ -240,7 +240,7 @@ def solve_steady_electric_outward(mesh, *, conductivity, dirichlet, outward_curr
     cells = np.asarray(mesh.triangles)
     stiffness = forms.matrix(cells, cells, kernels.p1_stiffness(mesh, sigma), (len(p), len(p)))
     K_numbers = CooMatrix(stiffness.rows, stiffness.cols, to_numpy(stiffness.values),
-                          stiffness.shape).to_scipy()
+                          stiffness.shape).to_scipy_array()
     if not np.all(np.isfinite(K_numbers.data)):
         raise ValueError("assembled electric stiffness exceeds floating-point range")
     bc = {(node,): value-offsets[labels[node]]
