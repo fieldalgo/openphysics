@@ -28,13 +28,14 @@ class _EdgeOwners:
         self.triangles = np.asarray(triangles)
         self.nodes = nodes
         edges, counts, slots = edge_table(self.triangles, nodes)
-        self.keys = edges[:, 0]*nodes+edges[:, 1]
+        # 64-bit keys, as edge_table builds them: the product passes 2**31 above 46,340 nodes
+        self.keys = edges[:, 0].astype(np.int64)*int(nodes)+edges[:, 1]
         self.counts = counts
         self.first = slots[np.concatenate(([0], np.cumsum(counts)[:-1]))]
 
     def lookup(self, a, b):
         """(count, slot) of the edge with sorted ends a <= b."""
-        key = a*self.nodes+b
+        key = int(a)*int(self.nodes)+int(b)         # Python integers: no fixed width
         index = np.searchsorted(self.keys, key)
         if index == len(self.keys) or self.keys[index] != key:
             return 0, -1

@@ -213,3 +213,34 @@ def test_c5_second_call_is_far_cheaper(capsys):
     with capsys.disabled():
         print(f"\ntriangle_geometry n=32 (2145 nodes): first {cold*1e3:.1f} ms, cached {warm*1e3:.2f} ms")
     assert warm < cold/5
+
+
+# Node numbers near 50,000: the edge key low*nodes+high passes 2**31 (the bound is 46,340 nodes).
+EDGE_KEY_NODES = 50_000
+EDGE_KEY_TRIANGLES = [[49_997, 49_998, 49_999], [49_998, 49_996, 49_999], [0, 1, 2]]
+EDGE_KEY_EDGES = [[0, 1], [0, 2], [1, 2], [49_996, 49_998], [49_996, 49_999], [49_997, 49_998], [49_997, 49_999],
+                  [49_998, 49_999]]
+EDGE_KEY_COUNTS = [1, 1, 1, 1, 1, 1, 1, 2]
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.intp, int])
+def test_edge_table_keys_do_not_wrap_above_46340_nodes(dtype):
+    """32-bit triangles (the default integer where intp is 32-bit, or an int32 array anywhere)
+    made a 32-bit key that wrapped without a warning: the edges came back with negative nodes."""
+    edges, counts, slots = edge_table(np.array(EDGE_KEY_TRIANGLES, dtype=dtype), EDGE_KEY_NODES)
+    assert edges.dtype == np.int64
+    assert edges.tolist() == EDGE_KEY_EDGES
+    assert counts.tolist() == EDGE_KEY_COUNTS
+    assert sorted(slots.tolist()) == list(range(9))
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64])
+def test_edge_owner_lookup_above_46340_nodes(dtype):
+    from galerkin.core.boundary import _EdgeOwners
+    owners = _EdgeOwners(np.array(EDGE_KEY_TRIANGLES, dtype=dtype), EDGE_KEY_NODES)
+    assert owners.keys.dtype == np.int64
+    assert owners.lookup(49_998, 49_999) == (2, 1)           # local edge 1 of triangle 0, the lowest of its two
+    assert owners.lookup(49_996, 49_998) == (1, 3)           # local edge 0 of triangle 1
+    assert owners.lookup(np.int32(49_997), np.int32(49_999)) == (1, 2)
+    assert owners.lookup(49_996, 49_997) == (0, -1)          # two nodes that are not an edge
+
