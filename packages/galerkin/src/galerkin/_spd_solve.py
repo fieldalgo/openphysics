@@ -23,8 +23,8 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
 
 Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
 not a descent (``p . K p`` or ``r . z`` not positive); a diagonal that is not positive and finite;
-the correction test not met; ``x = 0`` with a nonzero residual; the max-norm residual of the
-returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
+the correction test not met; a solution that is zero after a correction; the max-norm residual of
+the returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
 """
 import math
 
@@ -128,9 +128,6 @@ def _iterate(A, b, correction_limit, counts):
         if not np.any(residual):
             x = np.ldexp(x, back)                 # the residual is exactly zero: nothing to correct
             return x if np.all(np.isfinite(x)) else None
-        largest = float(np.max(np.abs(x)))
-        if largest == 0.0:
-            return None
         correction, converged, used = _pcg(A, diagonal, residual, cap - counts["iterations"])
         counts["iterations"] += used
         counts["corrections"] += 1

@@ -34,6 +34,11 @@ refined with the residual accumulated in extended precision (``exact_solution``)
 - T7 scales: conductivities of 1e-307, 1e-308 and 1e+200 W/(m K) are solved by the iteration to G1 against
   the exact solution of the same system; a product that underflows is not read as convergence.
 - T8 a zero right-hand side, a non-finite right-hand side, a diagonal that is not positive.
+- T11 the rest of the acceptance: the solves of a call share one cap (a cap one iteration short of
+  what the first solve and its correction need together ends in the direct call); a residual that is
+  exactly zero is accepted without a correction; a returned vector whose max-norm residual is above
+  1e-12 is not accepted, and a solution that is zero after a correction is not either. The last two
+  are shown with a stand-in for the inner solve: no input was found that reaches them.
 - T9 the shape-derivative path above the threshold: the iteration is not called, and the base
   numbers equal the direct solve's in the same process.
 - T10 the cap is ceil(100 n^(1/3)) exactly.
@@ -317,6 +322,50 @@ def test_t8_zero_and_non_finite_right_hand_sides_and_a_bad_diagonal(monkeypatch)
     assert counts["iterations"] == 0
     saddle = sp.csr_array(np.array([[1.0, 2.0], [2.0, 1.0]]))    # positive diagonal, not definite: p . A p < 0
     assert iterate(saddle, np.array([1.0, -1.0]), {}, correction_limit=1e-10) is None
+
+
+def test_t11_the_solves_of_a_call_share_one_cap(monkeypatch):
+    mesh, keywords, _ = problem(N + 1)
+    spy = Spy(monkeypatch)
+    solve_steady_heat_3d(mesh, **keywords)
+    needed, cap = spy.counts["iterations"], spy.counts["cap"]
+    assert spy.direct == 0 and spy.counts["corrections"] == 1 and needed < cap
+    monkeypatch.setattr(spd, "iteration_cap", lambda n: needed - 1)      # enough for either solve, not for both
+    result = solve_steady_heat_3d(mesh, **keywords)
+    assert spy.direct == 1 and spy.counts["corrections"] == 1 and spy.counts["iterations"] == needed - 1
+    assert result.temperature.tobytes() == direct_solve(mesh, keywords).temperature.tobytes()
+
+
+def test_t11_a_residual_that_is_exactly_zero_is_accepted_without_a_correction():
+    A = sp.csr_array(np.diag([2.0, 4.0, 8.0, 16.0]))             # one preconditioned step solves it exactly
+    b = np.array([1.0, 8.0, 2.0, 4.0])
+    counts = {}
+    V = spd.iterate_dirichlet(A, b, {}, correction_limit=1e-10, counts=counts)
+    assert V is not None and np.array_equal(V, b / A.diagonal())
+    assert (counts["iterations"], counts["corrections"], counts["last_correction"]) == (1, 0, None)
+
+
+def _chain(n=50):
+    A = sp.diags_array([-np.ones(n - 1), 2.0 * np.ones(n), -np.ones(n - 1)], offsets=[-1, 0, 1], format="csr")
+    return A, np.ones(n)
+
+
+def test_t11_a_returned_vector_with_a_residual_above_the_limit_is_not_accepted(monkeypatch):
+    A, b = _chain()
+    accepted = spd.iterate_dirichlet(A, b, {}, correction_limit=1e-10)
+    assert accepted is not None and spd.residual_measure(A, accepted, b, np.arange(len(b))) <= spd.RESIDUAL_LIMIT
+    inner = spd._iterate
+    monkeypatch.setattr(spd, "_iterate", lambda *args: inner(*args) * (1.0 + 1e-6))     # a stand-in: "accepted", off by 1e-6
+    assert spd.residual_measure(A, accepted * (1.0 + 1e-6), b, np.arange(len(b))) > spd.RESIDUAL_LIMIT
+    assert spd.iterate_dirichlet(A, b, {}, correction_limit=1e-10) is None
+
+
+def test_t11_a_solution_that_is_zero_after_a_correction_is_not_accepted(monkeypatch):
+    A, b = _chain()
+    monkeypatch.setattr(spd, "_pcg", lambda A, diagonal, b, maxiter: (np.zeros(len(b)), True, 1))   # a stand-in
+    counts = {}
+    assert spd.iterate_dirichlet(A, b, {}, correction_limit=1e-10, counts=counts) is None
+    assert counts["corrections"] == 1 and counts["last_correction"] is None
 
 
 def test_t9_the_shape_derivative_path_keeps_the_direct_solve_above_the_threshold(monkeypatch):
