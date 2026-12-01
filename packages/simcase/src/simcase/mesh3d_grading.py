@@ -95,14 +95,17 @@ def resolve(cx, comp, entries: list) -> list:
         if isinstance(select, dict) and set(select) == {"region"}:
             name = select["region"]
             shown = f'"{name}"' if isinstance(name, str) else "its name"
-            raise GeometryError(f'{path}: select {select!r}: the {{"region": ...}} wrapper belongs to the '
+            raise GeometryError(f'{path}: select {E.written(select)}: the {{"region": ...}} wrapper belongs to the '
                                 f"component's selections block; here write the region's name ({shown}), or "
                                 '{"feature": id}, {"material": m} or {"any": [...]}', path=path, code="E-CONTRACT")
         try:
             kind, chosen = cx.select(select)
         except GeometryError as exc:                    # the selector's words, with this control's index
             words = str(exc)
-            if words.startswith("mesh.controls: select "):
+            theirs = f"mesh.controls: select {select!r}"     # the selector prints the value as Python does
+            if words.startswith(theirs):
+                words = f"{path}: select {E.written(select)}" + words[len(theirs):]
+            elif words.startswith("mesh.controls: select "):
                 words = path + words[len("mesh.controls"):]
             raise GeometryError(words, path=path, code=getattr(exc, "code", "E-CONTRACT")) from None
         if kind != "region":
@@ -112,7 +115,7 @@ def resolve(cx, comp, entries: list) -> list:
             select = entry["select"]
             if isinstance(select, str) and comp.selections.get(select, {}).get("optional", False):
                 continue                # the document allows this selection to be empty: nothing to grade from
-            raise GeometryError(f"{path}: select {select!r} selects no region of component {comp.name!r}; a "
+            raise GeometryError(f"{path}: select {E.written(select)} selects no region of component {comp.name!r}; a "
                                 "distance grading needs a region to measure the distance from", path=path,
                                 code="E-CONTRACT")
         by_slab: dict = {}
