@@ -177,7 +177,7 @@ def test_r1_the_meshloom_route_refuses_an_unknown_name_in_the_selectors_words(en
     prefix = "mesh.controls: select 'nowhere': "
     sentence = str(size_control.value)
     assert sentence.startswith(prefix)
-    assert "mesh.controls[0]: select 'nowhere': " + sentence[len(prefix):] in words, (words, sentence)
+    assert 'mesh.controls[0]: select "nowhere": ' + sentence[len(prefix):] in words, (words, sentence)
     assert code == size_control.value.code
 
 
@@ -212,6 +212,8 @@ def test_f1_a_select_that_is_no_selection_is_refused_at_its_path(entry, select, 
     if entry != "simcase.run":
         assert (code, path) == ("E-VALUE-FORM", "mesh.controls[1].select"), (words, code, path)
         assert words.startswith("mesh.controls[1].select: expected a region selection"), words
+        # the value is shown as the document writes it (JSON), not as Python prints it
+        assert words.endswith(", got " + json.dumps(select)), words
 
 
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
@@ -224,11 +226,11 @@ def test_f2_a_gradings_selection_refusal_names_its_control(entry):
                                    {"select": select, "near": "2 um", "far": "40 um", "refinement_distance": "100 um"}]
         return refusal(ENTRIES[entry], doc)
     words, _code, path = refused("nope")
-    assert path == "mesh.controls[1]" and words.startswith("mesh.controls[1]: select 'nope': "), (words, path)
+    assert path == "mesh.controls[1]" and words.startswith('mesh.controls[1]: select "nope": '), (words, path)
     words, _code, path = refused({"feature": "nope"})
-    assert path == "mesh.controls[1]" and words.startswith("mesh.controls[1]: select {'feature': 'nope'}: "), words
+    assert path == "mesh.controls[1]" and words.startswith('mesh.controls[1]: select {"feature": "nope"}: '), words
     words, code, path = refused({"region": "SiO2"})
     assert (code, path) == ("E-CONTRACT", "mesh.controls[1]") and words == (
-        "mesh.controls[1]: select {'region': 'SiO2'}: the {\"region\": ...} wrapper belongs to the component's "
+        "mesh.controls[1]: select {\"region\": \"SiO2\"}: the {\"region\": ...} wrapper belongs to the component's "
         "selections block; here write the region's name (\"SiO2\"), or {\"feature\": id}, {\"material\": m} or "
         "{\"any\": [...]}"), words

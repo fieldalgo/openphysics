@@ -95,11 +95,11 @@ def resolve(cx, comp, entries: list) -> list:
         if isinstance(select, dict) and set(select) == {"region"}:
             name = select["region"]
             shown = f'"{name}"' if isinstance(name, str) else "its name"
-            raise GeometryError(f'{path}: select {select!r}: the {{"region": ...}} wrapper belongs to the '
+            raise GeometryError(f'{path}: select {E.written(select)}: the {{"region": ...}} wrapper belongs to the '
                                 f"component's selections block; here write the region's name ({shown}), or "
                                 '{"feature": id}, {"material": m} or {"any": [...]}', path=path, code="E-CONTRACT")
-        try:                                            # the selector's words, under this control's index
-            kind, chosen = cx.select(select, where=f"{path}: select {select!r}")
+        try:                                            # the selector's words, under this control's index,
+            kind, chosen = cx.select(select, where=f"{path}: select {E.written(select)}")   # value as written
         except GeometryError as exc:
             raise GeometryError(str(exc), path=path, code=getattr(exc, "code", "E-CONTRACT")) from None
         if kind != "region":
@@ -109,7 +109,7 @@ def resolve(cx, comp, entries: list) -> list:
             select = entry["select"]
             if isinstance(select, str) and comp.selections.get(select, {}).get("optional", False):
                 continue                # the document allows this selection to be empty: nothing to grade from
-            raise GeometryError(f"{path}: select {select!r} selects no region of component {comp.name!r}; a "
+            raise GeometryError(f"{path}: select {E.written(select)} selects no region of component {comp.name!r}; a "
                                 "distance grading needs a region to measure the distance from", path=path,
                                 code="E-CONTRACT")
         by_slab: dict = {}
