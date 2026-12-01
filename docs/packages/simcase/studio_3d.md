@@ -425,7 +425,7 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   exact area in `faces` is not affected (W2′). The check takes the width from the drawn triangles
   (the thinnest one), not from the face's outline, so a face drawn with a sliver triangle gets a
   looser bound than its outline would give. Measured on 46,627 faces of 671 documents (the 27
-  of W2, the review's slabs and plates, and the touching families of the 3D engine's tests): the
+  of W2, slabs and plates with random holes, and the touching families of the 3D engine's tests): the
   worst error is 0.158 of the bound; on 24 faces about 1 pm wide (polygons that touch on a step
   that is not on the 1 pm grid) the bound exceeds 1 and says nothing, and on 7 of those float64
   on the exact vertices no longer gives the area to 1e-12 either.

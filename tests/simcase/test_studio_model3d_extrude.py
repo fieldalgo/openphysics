@@ -229,8 +229,8 @@ def test_w2_display_areas_match_the_exact_faces(label, doc):
     the worst effect of rounding each vertex by half a float32 step at distance L; (iii) per document,
     the float32 total area against the exact total, <= 1e-6 relative.
 
-    w comes from the drawn triangles, so a sliver triangle loosens (ii) for its face (the second
-    review's note 10). Measured outside this test on 46,627 faces of 671 documents: worst error /
+    w comes from the drawn triangles, so a sliver triangle loosens (ii) for its face. Measured
+    outside this test on 46,627 faces of 671 documents: worst error /
     bound 0.158; the bound exceeds 1 (says nothing) on 24 faces about 1 pm wide of lattice_touch,
     and (i) fails on 7 of those. None of them is in this test's documents."""
     rows, reach, total = w2_rows(doc)
@@ -442,7 +442,7 @@ def test_an_extrude_outside_the_domain_or_fully_covered_adds_no_region(client):
 
 
 def test_a_feature_wholly_outside_the_domain_is_covered_by_nothing(client):
-    """A change of this slice (found by the review): the check used to list a later feature whose box
+    """The check used to list a later feature whose box
     overlapped an earlier one anywhere, also outside the domain. ``volume``, ``owned`` and ``coverage``
     are all about the part inside the domain, and nothing inside the model takes volume from a body
     that has none there, so ``covered_by`` is empty for a feature wholly outside. Before: [1]."""
@@ -478,7 +478,7 @@ def test_a_rect_extrude_beside_a_cylinder_is_checked_on_the_shapes_route(client)
 
 
 def test_a_face_with_two_holes_is_answered_on_every_route(client):
-    """The review's document (2026-11-29): two small triangle extrudes, so the domain's z0 face has two holes.
+    """Two small triangle extrudes, so the domain's z0 face has two holes.
     Display, check and the x and y sections were refused with "internal: a pinched face of the complex
     has no triangulation"; the mesh job is in test_studio_model3d_extrude_mesh.py."""
     import model3d_holes_fixtures as H
@@ -498,7 +498,7 @@ def test_a_face_with_two_holes_is_answered_on_every_route(client):
 
 @pytest.mark.parametrize("name", ["D1", "A", "B", "C"])
 def test_two_extrudes_touching_at_a_vertex_beside_another_are_answered_on_every_route(client, name):
-    """The second review's documents (2026-11-29): two extrudes touch at one vertex, beside a third.
+    """Four written documents: two extrudes touch at one vertex, beside a third.
     Display, check and sections answered 200 with the refusal "internal: a pinched face of the
     complex has no triangulation"."""
     import model3d_holes_fixtures as H
