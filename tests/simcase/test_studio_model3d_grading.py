@@ -4,13 +4,18 @@
 
 ``/api/model3d/mesh/estimate``, ``/api/model3d/check`` and the mesh job each run the engine on the
 document. A grading can add a second diagnostic to the estimate (``I-MESH-GRADING-CAPPED``, when
-``far - near`` is more than ``refinement_distance``).
+``far - near`` is more than ``refinement_distance``) and can put a document far over its limit,
+where the engine stops counting early and refuses with "at least N".
 
 - G1: card 1 graded from its via, capped (1 / 40 / 4 um) and not capped (2 / 40 / 200 um): the
   estimate and the check answer 200 with the estimate's own words (``I-MESH-ESTIMATE``) and the note
   passed on in ``notes`` (one message when capped, none otherwise); the mesh job ends done, with the
   note in its diagnostics when capped, and its tetrahedra are at least three times the ungraded
   card's.
+- G2: card 1 with its oxide graded 1 / 40 / 150 um (far over the limit): the check answers 200 with
+  the engine's refusal as written ("at least N ..."), gives no size advice and says so, and makes no
+  estimate with a lifted limit. The element-size advice of an ungraded over-limit document is
+  unchanged.
 """
 import json
 import time
@@ -79,3 +84,31 @@ def test_g1_the_estimate_the_check_and_the_mesh_job_answer_a_graded_document(cli
     finally:
         model3d_api.jobs.shutdown()
         model3d_api.jobs.kept.clear()
+
+
+def test_g2_a_graded_document_far_over_its_limit_is_answered_without_a_lifted_estimate(client, monkeypatch):
+    limits = []
+    real = simcase.estimate_mesh3d
+
+    def spy(document, component=None):
+        limits.append((getattr(document, "data", document).get("mesh") or {}).get("element_count_limit", 600000))
+        return real(document, component)
+    monkeypatch.setattr(simcase, "estimate_mesh3d", spy)
+    monkeypatch.setattr(model3d_api.mesh3d_jobs, "estimate_mesh3d", spy)
+    doc = card("SiO2", 1, 40, 150)
+    t0 = time.monotonic()
+    check = client.post("/api/model3d/check", json={"doc": doc})
+    seconds = time.monotonic() - t0
+    assert check.status_code == 200, check.text
+    mesh = check.json()["mesh"]
+    assert not mesh["ok"] and mesh["code"] == "E-MESH-ESTIMATE"
+    assert "at least " in mesh["refused"] and "about " not in mesh["refused"].split(" tetrahedra")[0]
+    assert mesh["tetrahedra"] is None and mesh["suggested_size"] is None and mesh["suggested_minute"] is None
+    assert mesh["advice"] == model3d_api.NO_SIZE_ADVICE_UNDER_A_GRADING
+    assert limits and all(limit <= 600000 for limit in limits), limits
+    assert len(limits) <= 2 and seconds < 60, (limits, seconds)
+    # an ungraded over-limit document keeps its element-size advice
+    limits.clear()
+    plain = client.post("/api/model3d/check", json={"doc": card(element_size="3 um")}).json()["mesh"]
+    assert plain["code"] == "E-MESH-ESTIMATE" and isinstance(plain["suggested_size"], float)
+    assert "advice" not in plain and 10 ** 12 in limits
