@@ -106,6 +106,9 @@ builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그�
 |---|---|
 | 세 키를 함께 주지 않음 | `a distance grading needs near, far and refinement_distance together, got [...]`(`E-CONTRACT`, 2D 규칙의 문구) |
 | 양수가 아니거나 길이가 아닌 값 | `mesh.controls[i].<key>`에서 물리량 등록부의 메시지(`E-DOMAIN`, `E-UNIT-DIMENSION`). `near`와 `far`는 `element_size`로, 거리는 `refinement_distance`로 읽음 |
+| 선택이 아닌 `select`(null, 수, 목록, 선택자 키가 정확히 하나가 아닌 객체) | `expected a region selection, a name or an object with one selector key such as {"feature": id}, got <value>`(`mesh.controls[i].select`의 `E-VALUE-FORM`. `element_size` 제어도 같음) |
+| 선택자가 모르는 이름이나 id | 제어의 색인 아래에 선택자의 문장: `mesh.controls[i]: select '<name>': '<name>' is not a selection, a region or a feature id` |
+| `{"region": ...}` 감싸개 | `select {'region': 'SiO2'}: the {"region": ...} wrapper belongs to the component's selections block; here write the region's name ("SiO2"), or {"feature": id}, {"material": m} or {"any": [...]}` |
 | 경계 선택 | `a distance grading on a boundary selection is not taken yet for 3d components; select a region` |
 | 기울어진 옆면이 있는 셀을 선택함(사다리꼴이나 기울어진 다각형 압출, 또는 그것에 잘린 셀) | `a distance grading measures the distance to cells with axis-aligned sides; the selection holds '<provenance>', which has a sloped side` |
 | 표본 곡면이 있는 구성 요소(원통, 구) | `a distance grading (near, far, refinement_distance) is not taken yet for a 3d component with a sampled surface`(`E-3D-COMBINATION`) |
