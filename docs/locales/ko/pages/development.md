@@ -228,9 +228,36 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 파일 자체의 `gate` job(`if: always()`)이 다른 job을 모두 기다리고 하나라도 성공하지 않으면 실패합니다.
 `tools/tests/test_main_only_split.py`가 확인하는 것: 여섯 묶음이 합쳐 `geometry3d-full`이 돌리던 것을 정확히
 돌리는지(시험 파일마다 한 번, 같은 플래그, 단언 줄마다 한 묶음), gate가 다른 job을 모두 기다리는지, 하나가 건너뜀·취소·실패면
-필수 `tests`가 실패하는지(gate를 bash로 실행), `validate.yml`이 이 job을 직접 정의하지 않는지. 검사 묶음을 더하려면
-`geometry3d-full-*` job 하나를 복사해 새 id를 주고 gate의 `needs`와 그 시험에 적습니다. 한 묶음이 지금까지 본 가장
-느린 runner에서 20분을 넘으면, 명시적 k/n 분할과 모든 시드가 정확히 한 번 도는지 보는 시험으로 시드별로 나눕니다.
+필수 `tests`가 실패하는지(gate를 bash로 실행), `validate.yml`이 이 job을 직접 정의하지 않는지.
+
+**main 전용 묶음에 검사 더하기.** pull request는 건너뛰고 main이 전부 돌리는 검사는 `validate.yml`이 아니라
+`main-only.yml`의 job에 넣으며, 자기 커밋 하나로 넣습니다.
+
+1. **묶음.** 검사가 import하는 시험 파일이나 주제가 같은 묶음에 넣습니다. 맞는 묶음이 없으면 새 묶음을
+   만듭니다(5단계).
+2. **pytest 줄.** `env: OPENPHYSICS_GEOMETRY3D_FULL: "1"`(검사 자체의 스위치가 있으면 그것도)을 가진 run 단계에
+   넣습니다. 그 단계는 실행할 파일을 `$RUNNER_TEMP/g3d`에 복사하고, 그 디렉터리로 옮겨, 파일을 명시적으로
+   적고(디렉터리는 적지 않으므로 보조 모듈이 수집되지 않음) `--junitxml="$RUNNER_TEMP/g3d-out/<name>.xml"`을
+   씁니다. 체크아웃 밖에서 도는 이유는, 루트 `conftest.py`가 meshloom을 컴파일된 커널 없이 소스에서 import해
+   시험을 건너뛰게 하기 때문입니다.
+3. **돌았는지 확인.** 같은 단계가 이어서 그 JUnit 보고서를 읽습니다. 첫 단언은 수 줄
+   `assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts`이고, 다음 단언은 새 시험을 정확한
+   이름이나 정확한 개수로 적으며, 단계는 `<n> tests; <what> ran`을 출력합니다. pytest에서 건너뛴 시험은
+   통과로 세므로, 이 줄이 없으면 건너뛴 검사가 green으로 보입니다.
+4. **준비 단계.** 묶음의 "Prepare the copy outside the checkout" 단계는 실행 파일이 import하거나 읽지만
+   실행하지 않는 모듈과 데이터 파일(`test_geometry_engine3d.py`, 저장된 참조값 JSON 등)을 run 단계보다 먼저
+   모두 복사합니다.
+5. **새 묶음.** `geometry3d-full-cavity`를 새 id `geometry3d-full-<family>`로 복사하고, artifact 이름은 id와
+   같게, `needs: meshloom-v26-wheel`과 `timeout-minutes: 30`으로 둡니다. id를 gate의 `needs`, `RESULTS`, job
+   개수에 적습니다. 한 묶음은 지금까지 본 가장 느린 runner에서 job 시작부터 끝까지 20분 이하여야 하며, 실제
+   실행에서 20분을 넘으면 명시적 k/n 분할과 모든 시드가 정확히 한 번 도는지 보는 시험으로 시드별로 나눕니다.
+6. **시험.** `tools/tests/test_main_only_split.py`에서 실행 파일과 pytest 플래그를 `BEFORE_FILES`에, 새 단언
+   줄을 `BEFORE_ASSERTIONS`에, 복사만 하는 파일을 그 묶음의 `HELPERS`에, 새 묶음을 `FAMILIES`에 더합니다. 이
+   목록들은 묶음들이 합쳐 돌리는 것을 고정하며, 항목을 지우려면 커밋 메시지에 이유를 적어야 합니다. 시험은
+   이 규칙을 `geometry3d-full-*` job에 적용하므로, 다른 접두사로 job을 더하는 커밋은 시험도 그 job까지 넓힙니다.
+7. **병합 전.** 브랜치를 한 번 수동 실행합니다(`gh workflow run validate-main-only.yml --ref <branch>`). run
+   id, green `main-only-gate`, 같은 head SHA의 green pull request 실행, 새 검사의 job 시간(분)을 pull request에
+   적습니다. rebase한 뒤에는 다시 수동 실행합니다.
 
 **Validate main-only.** `.github/workflows/validate-main-only.yml`은 같은 파일을 브랜치에 대해 수동 실행에서만
 돌립니다(`gh workflow run validate-main-only.yml --ref <branch>`). `validate.yml`의 나머지는 돌리지 않습니다. job은
