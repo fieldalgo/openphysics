@@ -644,17 +644,33 @@ def test_el2_two_materials_in_one_layer_both_routes_reported():
 
 
 @pytest.mark.parametrize("cap, i", [("top", 1), ("bottom", 0)])
-def test_a_footprint_polygon_edge_named_like_a_cap_is_refused(cap, i):
+def test_a_footprint_polygon_edge_named_like_a_cap_keeps_its_name(cap, i):
+    """A footprint side is named one level deeper than the layer's cap (<id>.<layer>.<feature>.<part> against
+    <id>.<layer>.<cap>), so an edge named top or bottom clashes with nothing: the side stack.sub.pad.<cap> is on
+    the faces facing y only, the cap stack.sub.<cap> on z faces only, and a selection on each takes its own
+    (coordinator, 2026-11-29: the footprint-polygon refusal of 26626aa6 is dropped)."""
     edges = ["a", "b", "c"]
     edges[i] = cap
     pad = {"name": "pad", "type": "polygon", "points": [[1, 1], [3, 1], [1, 2]], "edges": edges, "material": "Cu"}
+    side, layer_cap = f"stack.sub.pad.{cap}", f"stack.sub.{cap}"
     d = fdoc([BOX, STACK], _plan([pad], "FR4"), size="0.5 mm")
-    with pytest.raises(GeometryError) as err:
-        build_mesh3d(d, "c")
-    e = err.value
-    assert (e.code, e.path) == ("E-VALUE-FORM", f"geometry.components.fp.features[0].edges[{i}]")
-    assert str(e) == (f"layers 'stack': footprint 'fp' polygon 'pad' edge {i + 1} is named '{cap}', which is a "
-                      "layer's cap name; choose another name")
+    d["geometry"]["components"]["c"]["selections"] = {"side": {"boundary": side}, "cap": {"boundary": layer_cap}}
+    result = build_mesh3d(d, "c")
+    by = {}
+    for f in result.complex.faces:
+        for n in f.provenance:
+            by.setdefault(n, []).append(f)
+    assert by[side] and all(f.axis not in (0, 2) for f in by[side])    # y-facing (or sloped): not a z face
+    assert by[layer_cap] and all(f.axis == 2 for f in by[layer_cap])
+    nodes = result.mesh.nodes
+    for name, faces in (("side", by[side]), ("cap", by[layer_cap])):
+        kind, tris = result.selections[name]
+        assert kind == "boundary" and len(tris)
+        z = nodes[tris][..., 2]
+        if name == "cap":
+            assert np.all(z == z.flat[0])
+        else:
+            assert not np.all(z == z.flat[0])
 
 
 def test_footprint_edges_named_z0_and_z1_name_the_faces_the_user_named():
