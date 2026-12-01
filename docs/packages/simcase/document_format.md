@@ -216,7 +216,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 
 | Code | When |
 |---|---|
-| `E-MESH-ESTIMATE` | the estimated triangle count (2A/h² over the domain, plus the same for every shape, feature or control with its own size, plus the radial grading) exceeds `mesh.element_count_limit`; the message names a `length_unit` that would give a sane count |
+| `E-MESH-ESTIMATE` | the estimated triangle count (2A/h² over the domain, plus the same for every shape, feature or control with its own size, plus the radial grading) exceeds `mesh.element_count_limit`; the message names a `length_unit` that would give a sane count. A size too small to square gives an infinite count and this code; a size whose square is beyond a double is `E-DOMAIN` at the size's own path, and a grading the estimate cannot compute in doubles is `E-DOMAIN` at `mesh.grading` |
 | `E-MESH-COUNT` | a 3D component's built mesh (meshloom or builder route) has more tetrahedra than `mesh.element_count_limit`, which before meshing is checked against the estimate only; the message gives the count, the limit and the estimate, and nothing is returned or solved |
 | `W-GEOMETRY-SCALE` | the estimate is below 10; or `length_unit` `m`, every shape number a whole number and a diagonal above 10 m (millimetres written as metres); or, with a vacuum wavelength, a smallest feature outside 1e-3..1e3 wavelengths or a domain above 1e4 |
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
