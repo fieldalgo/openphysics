@@ -334,3 +334,16 @@ def test_e6_every_section_segment_has_length_and_faces_follow_the_positive_lengt
     assert (length > 0).all(), (name, axis, at_pm, length.tolist())
     want = [f.index for f in cx.faces if _shares_a_segment(f, a, Fraction(at_pm))]
     assert view["faces"] == want, (name, axis, at_pm)
+
+
+# ---- E7: "covered by" counts only volume shared inside the domain ----------------------------------
+
+def test_e7_a_later_feature_that_overlaps_only_outside_the_domain_does_not_cover(client):
+    # a reaches outside the domain at x < 0; b's arm x -4..-1 overlaps a there only, and its other arm
+    # (y 6..8) keeps volume inside the domain: b takes nothing of a inside the domain
+    a = box("a", (-5, 0, 0), (2, 2, 1))
+    b = extrude("b", {"type": "polygon", "points": [[-4, 0], [-1, 0], [-1, 6], [5, 6], [5, 8], [-4, 8]]})
+    view = check(client, doc3d([a, b]))
+    fa, fb = view["features"]
+    assert fb["owned"] > 0
+    assert (fa["coverage"], fa["covered_by"], fa["text"], fa["volume"], fa["owned"]) == ("full", [], "", 4.0, 4.0)
