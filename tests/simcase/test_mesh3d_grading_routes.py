@@ -13,10 +13,24 @@ extrude route ignored a grading that had been refused before the grading was imp
   ``build_thermal3d_mesh``, ``simcase.run``) a grading is either honoured (the mesh, or the
   estimate, differs from the ungraded document's) or refused with the route's exact words, code and
   path; it is never ignored. The extrude route's words: "mesh.controls[i]: a distance grading
-  (near, far, refinement_distance) is not taken for a 3d component that holds one layers feature
-  (the extrude route); add a feature, or use element_size" (``E-CONTRACT``).
+  (near, far, refinement_distance) is not taken for a 3d component that holds only a layers
+  feature; set mesh.element_size or the layers feature's element_size, or add a feature"
+  (``E-CONTRACT``). (First accepted as "...holds one layers feature (the extrude route); add a
+  feature, or use element_size": the hint named a control the route ignores and the words named
+  the route's internal name; both were changed by the coordinator's decisions of 2026-11-29.)
 - A grading on a name that does not exist is refused on every route: in the selector's words on the
   meshloom route, and by the route's own refusal where the route takes no grading at all.
+
+- W0 (coordinator decision 2026-11-29, after the review's fix showed that the route read no
+  ``mesh.controls`` entry at all): a 3d component that holds only a layers feature refuses EVERY
+  ``mesh.controls`` entry on its three entry points, an ``element_size`` control, a control on a name
+  that does not exist and an entry with unknown keys alike: "mesh.controls[i]: a 3d component that
+  holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers
+  feature's element_size, or add a feature" (``E-CONTRACT`` at ``mesh.controls[i]``). Before, each was
+  ignored without a word (6,528 tetrahedra with and without it). An empty list is no entry.
+  ``simcase.run`` reads the document first, so an entry that is not a control at all (unknown keys,
+  not an object) is refused there in the document reader's words (``E-KEY-UNKNOWN``,
+  ``E-VALUE-FORM``) before the route is reached.
 
 ``build_mesh3d`` refuses the extrude route itself, with or without a control, as before.
 """
@@ -37,7 +51,10 @@ from simcase.thermal3d import build_thermal3d_mesh  # noqa: E402
 
 STATIC = Path(simcase.__file__).parent / "studio" / "static"
 EXTRUDE_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_distance) is not taken for a 3d "
-                 "component that holds one layers feature (the extrude route); add a feature, or use element_size")
+                 "component that holds only a layers feature; set mesh.element_size or the layers feature's "
+                 "element_size, or add a feature")
+NO_ENTRY_WORDS = ("mesh.controls[{i}]: a 3d component that holds only a layers feature takes no mesh.controls entry; "
+                  "set mesh.element_size or the layers feature's element_size, or add a feature")
 SAMPLED_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_distance) is not taken yet for a 3d "
                  "component with a sampled surface")
 
@@ -98,6 +115,41 @@ def test_r1_the_extrude_route_refuses_a_grading_by_name(entry, select):
     assert ENTRIES[entry](layers_only()) > 0                         # the ungraded document is taken
     words, code, path = refusal(ENTRIES[entry], doc)
     assert EXTRUDE_WORDS in words and (code, path) == ("E-CONTRACT", "mesh.controls[0]"), (words, code, path)
+
+
+CONTROLS = {"a size on a region": [{"select": "SiO2", "element_size": "5 um"}],
+            "a size on no name": [{"select": "nowhere", "element_size": "5 um"}],
+            "unknown keys": [{"select": "SiO2", "sizes": "5 um"}],
+            "not an object": ["SiO2"]}
+
+
+READER_FIRST = {("simcase.run", "unknown keys"): "E-KEY-UNKNOWN", ("simcase.run", "not an object"): "E-VALUE-FORM"}
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_thermal3d_mesh", "simcase.run"])
+@pytest.mark.parametrize("case", list(CONTROLS))
+def test_w0_a_lone_layers_component_takes_no_mesh_controls_entry(entry, case):
+    doc = layers_only()
+    plain = ENTRIES[entry](doc)
+    doc["mesh"]["controls"] = []
+    assert ENTRIES[entry](doc) == plain                              # an empty list is no entry
+    doc["mesh"]["controls"] = copy.deepcopy(CONTROLS[case])
+    words, code, path = refusal(ENTRIES[entry], doc)
+    if (entry, case) in READER_FIRST:                                # not a control at all: the reader's refusal
+        assert code == READER_FIRST[entry, case] and "mesh.controls[0]" in words, (words, code)
+        return
+    assert NO_ENTRY_WORDS.format(i=0) in words and (code, path) == ("E-CONTRACT", "mesh.controls[0]"), (words, code)
+
+
+def test_w0_the_refusal_names_the_first_entry_and_a_grading_keeps_its_own_words():
+    doc = layers_only()
+    doc["mesh"]["controls"] = [{"select": "SiO2", "near": "2 um", "far": "40 um", "refinement_distance": "100 um"},
+                               {"select": "SiO2", "element_size": "5 um"}]
+    words, code, path = refusal(ENTRIES["estimate_mesh3d"], doc)
+    assert EXTRUDE_WORDS in words and path == "mesh.controls[0]"
+    doc["mesh"]["controls"].reverse()
+    words, code, path = refusal(ENTRIES["estimate_mesh3d"], doc)
+    assert NO_ENTRY_WORDS.format(i=0) in words and path == "mesh.controls[0]"
 
 
 def test_r1_build_mesh3d_refuses_the_extrude_route_itself():
