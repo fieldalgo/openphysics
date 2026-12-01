@@ -3,6 +3,7 @@
 """Shared tetrahedral thermal loads, boundary assembly and implicit time integration."""
 from collections.abc import Mapping
 from collections import OrderedDict
+import math
 
 import numpy as np
 import scipy.sparse as sp
@@ -229,6 +230,44 @@ class StepFactorizations:
                 if value is not None and abs(dt - key) <= value:
                     return key
         return None
+
+    def group_count(self, times, steps):
+        """The factorizations the steps would build if none were dropped: the step-size groups.
+
+        With nothing dropped a step builds exactly when no size built before matches it, so the
+        count does not depend on which matching size the cache's order would return. A match
+        needs |dt - k| <= tolerance(k) <= _GROUPING_CAP k, so k lies in
+        [dt / (1 + cap), dt / (1 - cap)]; the built sizes are bucketed by log2 in buckets of
+        width log2(1 + 2 cap), the window's buckets (one more on each side) are searched, and
+        each candidate is tested with tolerance() itself. About constant work per step, where
+        lifting the limits of factor() compares every miss with every built size.
+        """
+        built, buckets, count = set(), {}, 0
+        cap = _GROUPING_CAP
+        width = math.log2(1 + 2 * cap) if 0 < cap < 0.5 else None
+        for i, step in enumerate(steps):
+            dt, end_time = float(step), float(times[i + 1])
+            if dt in built:
+                continue
+            match = False
+            if not self.contact and cap > 0:
+                if width is None:
+                    candidates = built
+                else:
+                    low = math.floor(math.log2(dt / (1 + cap)) / width) - 1
+                    high = math.floor(math.log2(dt / (1 - cap)) / width) + 1
+                    candidates = (key for bucket in range(low, high + 1) for key in buckets.get(bucket, ()))
+                for key in candidates:
+                    value = self.tolerance(key, end_time)
+                    if value is not None and abs(dt - key) <= value:
+                        match = True
+                        break
+            if not match:
+                built.add(dt)
+                if width is not None:
+                    buckets.setdefault(math.floor(math.log2(dt) / width), []).append(dt)
+                count += 1
+        return count
 
     def factor(self, dt, end_time):
         """The factorization for a step of dt ending at end_time, and the step size it was built for."""
