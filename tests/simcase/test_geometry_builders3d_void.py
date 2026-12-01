@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""A void feature in a two-region builder shape (review of the E1 and Joule series, 2026-11-29).
+"""A void feature in a two-region builder shape: a void via through the slab or a void sphere in the box.
 
 ``via_in_slab`` (C4) and ``sphere_in_box`` (C5) were recognised with a void via or sphere, which nothing
 downstream handles: a lone void sphere raised ``KeyError: None`` (``prepare``'s volumes; Studio's check
