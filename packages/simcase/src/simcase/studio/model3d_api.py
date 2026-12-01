@@ -862,7 +862,7 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
             k = 0 if ua == a else 1                  # the piece coordinate the plane fixes
             for piece in _trapezoids(face):
                 span = _line_span(piece, k, at_pm)
-                if span is not None:
+                if span is not None and span[0] < span[1]:      # a piece touching the line at a vertex shares no length
                     spans.append(span)
         for s0, s1 in _union(spans):
             p, q = [0, 0, 0], [0, 0, 0]
