@@ -429,7 +429,7 @@ try {
       && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
     // while the current document's check has not answered, the route is not known: the page says to wait and writes nothing
     const WAIT = 'Wait for the check to answer, then use the face.', FIXED = 'Wait for the check to answer, then edit this fixed temperature.';
-    await page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue(); });
+    await page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue().catch(() => {}); });
     await page.click('#tree [data-m3-node="mesh"]');
     await page.fill('[data-m3-field="mesh.element_size"]', '2 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
     await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checking', null, {timeout: 2000}).catch(() => {});
@@ -521,7 +521,7 @@ try {
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     // Use for → New selection on face 5, its request delayed 3 s; Fixed temperature 1 set to 305 K meanwhile
-    await page.route('**/api/model3d/selection', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue(); });
+    await page.route('**/api/model3d/selection', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue().catch(() => {}); });
     await pickFace(page, 5); await page.selectOption('#m3-use', 'new'); await page.click('#m3-use-go');
     await page.click('#tree [data-m3-node="heat:fixed:z0"]');
     const field = '[data-m3-heat="fixed"][data-m3-key="z0"]';
