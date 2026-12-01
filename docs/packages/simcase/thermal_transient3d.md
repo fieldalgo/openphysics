@@ -140,50 +140,61 @@ and tags, and the echoed inputs. Its own keys:
 | `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (a node fixed by two names counts under the first), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
-| `relative_conservation_residual` | interval | \|imbalance\| over the sum of the five terms' magnitudes; on an interval whose net totals are all exactly 0, \|imbalance\| over C·Θ/Δt (below) |
-| `conservation_scale` | — | J, C·Θ: the total heat capacity C = 1ᵀ M 1 times the run's temperature span Θ |
+| `relative_conservation_residual` | interval | \|imbalance\| over the run's largest gross heat rate D (below) |
+| `largest_gross_heat_rate` | — | W, D (below) |
 | `insulated` | — | the sorted exterior names with no condition |
 
 Rates are sampled at the interval end, as galerkin samples them. The change in `stored_heat` over
 an interval is its duration times `heat_storage_rate`.
 
-**The relative residual on an interval with no flow.**
-- *No flow* means that the net generated, reaction, prescribed and convective totals are all exactly 0: a
-  source window that is off, and no fixed temperature or convection exchanging heat. The test is
-  exact equality, with no threshold.
-- Then the storage is the imbalance itself, and it is rounding. Dividing it by the interval's terms
-  would read 1. Instead the key divides it by C·Θ/Δt, where:
-  - C = 1ᵀ M 1 is the total heat capacity in J/K;
-  - Θ is the run's temperature span in K: max − min over every nodal temperature at every time, the
-    fixed temperatures and the convection ambients;
-  - Δt is the interval.
-- The key then measures the spurious temperature change in that step as a fraction of the run's span,
-  not against that interval's flows. It reads 0 when the imbalance or C·Θ is 0.
-- `conservation_scale` reports C·Θ.
-- Every interval with flow keeps |imbalance| over the sum of the five terms' magnitudes.
-- Measured: card 1 insulated, with the source on from 0.25 to 1 s, read 1 on its two later intervals
-  before this rule and reads 1.1e-12 and 9.4e-13 with it. A storage error of 1 % of the run's largest
-  generated rate on such an interval reads 6.7e-3.
+**The relative residual.**
+- D_k is the interval's gross heat rate: the sum over nodes of \|storage\| + \|generated\| +
+  \|reaction\| + \|prescribed\| + \|convective\|. It is summed over nodes, not over boundaries,
+  because flows of opposite sign inside one face would cancel in a boundary's total.
+- The key is \|imbalance_k\| / D, where D = max_k D_k is the run's largest gross heat rate, reported
+  as `largest_gross_heat_rate` (W). It is 0 on every interval when D is 0, because then every term,
+  and so the imbalance, is 0. A D that is not finite (rates near the float64 limit, which no document
+  reaches) is refused with a `ValueError`.
+- On a correct solve the imbalance is the rounding of the conduction terms, about 1e-14 to 3e-14 W on
+  card 1 whatever the steps. D depends on the study times: the settling run below has D = 7.73e-2 W
+  with a 1 ms first step and 8.10e-5 W with 100 s steps.
+- Measured on card 1 with the test study times, all at most 1e-9:
+  - a body settling at 400 K from 300 K through convection on `z1`, 60 times to 200 s: 3.2e-13;
+  - a wall between convection ambients of 300 K on `z0` and 400 K on `z1`: 1.5e-13;
+  - a flux of +1e3 W/m² on `z1` and −1e3 W/m² on `z0`: 3.1e-15 on card 1 and 1.1e-14 on the
+    extrude stack;
+  - the insulated card with its source on from 0.25 to 1 s: 1.3e-12, its largest, on 0.75–1 s with
+    the source on; 8.2e-13 and 7.0e-13 after the window;
+  - a 1 ms pulse, then cooling back to the ambient by 20 s: 4.3e-15 on the pulse interval and at
+    most 2.7e-15 while cooling.
+- A storage error of 1 % of the run's largest generated rate reads 5.0e-3 whether its interval has
+  flow or not.
+- An idle convection entry (h = 0) leaves the key's bytes unchanged.
+- The solve's own check is galerkin's free residual, which every interval must pass. No threshold is
+  applied to this key: it is reported, not checked.
 
-**What the key does not measure.** The key divides the imbalance by the magnitudes of the interval's
-net totals (generated, reaction, prescribed, convective, storage), not by the heat that crosses each
-boundary. So on a correct solve it reads about 1 whenever those totals cancel, or have decayed to
-rounding. Measured on card 1:
-- a body settling at an ambient that is not its initial temperature (convection on `z1`, 300 K → 400 K,
-  no source): largest key 1.000, on 25 intervals above 1e-9, with |imbalance| at most 2.5e-14 W;
-- a wall between two convection ambients (300 K on `z0`, 400 K on `z1`) at steady state, with
-  1.917e-2 W passing through: key 1.000 on 28 of 60 intervals, while |imbalance| over the gross
-  boundary flow is 2.962e-13;
-- a flux of +1e3 W/m² on `z1` and −1e3 W/m² on `z0`: key 0.991 on 6 of 6 intervals.
+**What the run-level scale hides.**
+- A correct run reads larger with long steps or slow heating, because D falls while the imbalance
+  stays at rounding. The settling body on five grids:
 
-The no-flow branch tests the net totals. On the extrude stack the same ± flux is classed as an
-interval with no flow, because its totals cancel exactly, even though 0.1 W passes through the
-body. In these cases the key is not a pass/fail measure of the solve. The solve's own check is
-galerkin's free residual, which every interval must pass. Read `heat_rate_imbalance` (W) against
-the boundary rates in `outward_heat_rate_by_boundary`. A benign case also exists: card 1 with a
-1 ms source and convection at h = 1e4 W/(m² K) to 300 K, by 20 s. There the convective rate fell
-to 2e-18 W and the imbalance to 6e-29 W, and the key stayed at most 1.6e-11, because the storage
-rate is formed from the temperature step and its rounding shrinks with it.
+  | Study times | D (W) | Largest key |
+  |---|---|---|
+  | 60 intervals to 200 s | 7.73e-2 | 3.2e-13 |
+  | 2 intervals to 200 s | 8.10e-5 | 3.5e-10 |
+  | 2 intervals to 2000 s | 8.11e-6 | 1.4e-9 |
+  | 2 intervals to 20000 s | 8.11e-7 | 2.6e-8 |
+  | 1 interval to 100000 s | 8.11e-8 | 4.0e-7 |
+
+  The insulated card heated uniformly by 3 K from 0.25 s to 10,000 s (times 0, 0.25, 0.75, 1, 1.5, 2
+  and 10,000 s) reads 4.4e-8, with max \|T − T_exact\| = 2.7e-7 K. These values move with the BLAS
+  kernel. With OpenBLAS's Haswell or Zen kernels the last row reads 3.2e-7.
+- An interval whose own flows are small is measured against the run's largest flow, so a large
+  relative error of that interval can read small. On the cooling run, the first interval whose gross
+  rate is at most 1e-6 of D is interval 30 (1.489 to 1.885 s, D_k / D = 2.77e-7). There, an error of
+  1 % of that interval's own gross rate reads 2.77e-9.
+- So the key checks the run's balance at the scale of its largest flows, not each interval's own
+  accuracy. To judge an interval on its own, read `heat_rate_imbalance` (W) against its boundary rates
+  in `outward_heat_rate_by_boundary`.
 
 `fields.npz` holds:
 
