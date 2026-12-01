@@ -399,7 +399,7 @@ the limit is 600,000. Element size 9.8 µm: under a minute (estimated about 45 s
 tetrahedra (estimated about 3 min).* 먼저 나오는 크기는 추정 시간이 45 s 이하인 가장 작은 값이고(엔진의 추정, 2 s에 추정
 사면체당 0.26 ms를 더한 값이므로 약 165,000개; 잰 시간이 아님, [메시 시간](geometry_engine3d.md#메시-시간)), *finest allowed*는 같은 추정이 받는
 세 유효 숫자 격자의 가장 작은 값입니다(한 크기가 둘 다이면 한 문장이 그것을 말함). 크기마다 같은 순서로 버튼(**Use 9.8 µm**, **Use 6.36 µm**)이
-있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected about 45 s)*)과 형상 실험 페이지의 시간은 한 형식이며, 올림하므로 추정보다 작게 보이지 않습니다: 1분 미만은 초 단위(44.4 s는 *about 45 s*), 60 s부터는 분 단위(60.1 s는 *about 2 min*이므로 1분부터는 말이 추정의 두 배까지 될 수 있음)입니다. 추정은 잰 문서의 어떤 실행에서도 넘지 않았고 잰 시간의 1.3–2.7배였지만 상한은 아닙니다: 개수가 낮게 잡힌 문서, 더 느린 기계, 개수가 보지 못할 만큼 얇은 특징은 더 걸릴 수 있습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
+있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected about 45 s)*)과 형상 실험 페이지의 시간은 한 형식이며, 올림하므로 추정보다 작게 보이지 않습니다: 1분 미만은 초 단위(44.4 s는 *about 45 s*), 60 s부터는 분 단위(60.1 s는 *about 2 min*이므로 1분부터는 말이 추정의 두 배까지 될 수 있음)입니다. 기록된 연구의 기계에서(2026-11-29) 잰 문서의 어떤 실행도 추정을 넘지 않았고 추정은 그곳에서 잰 시간의 1.3–2.7배였으며, 이는 기계에 따라 달라집니다. 상한은 아닙니다: 개수가 낮게 잡힌 문서, 더 느린 기계, 개수가 보지 못할 만큼 얇은 특징은 더 걸릴 수 있습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
 *too fine*으로 읽힙니다. **Details**는 *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*로
 시작하고, 엔진의 문장(공식 *T = 6.3 sum(V/s^3)* 포함)과 그 키는 그 **For support** 아래에 있습니다. 첫 줄은 언제나 구성 요소를 트리처럼 부릅니다(키가 아니라 *Component 1*). Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
@@ -410,8 +410,8 @@ tetrahedra (estimated about 3 min).* 먼저 나오는 크기는 추정 시간이
 Messages가 머리말의 이유를 말합니다(2D 모델의 리본 Mesh는 그대로). 그래픽 머리말의 **Mesh**는 Studio의 메시 작업([3D 보기의 메시 경로](studio_3d.md#보내는-것과-응답))을
 별도 프로세스로 실행합니다: 단계(*Forming geometry → Meshing (expected about 5 s) → Checking the mesh → Ready*), 경과 시간,
 추정의 두 배를 넘으면 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel meshing**이며, 취소는 프로세스를 끝내고
-아무것도 남기지 않습니다(Messages에 *Meshing cancelled; nothing kept.*). 끝나면 Messages가 *Meshed Component 1 in 2.8 s: 2,176
-nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (the kept mesh of this geometry and mesh block): …*)라고
+아무것도 남기지 않습니다(Messages에 *Meshing cancelled; nothing kept.*). 끝나면 Messages가 배포된 카드 1에 *Meshed Component 1 in 2.2 s: 1,551
+nodes, 6,774 tetrahedra, 4 regions.*(시간은 그 작업의 것이며 2026-12-01 클라우드 컨테이너에서 2.2–2.4 s)(보관한 메시면 *Meshed Component 1 (the kept mesh of this geometry and mesh block): …*)라고
 말하고, 지난 실행의 상태 줄을 지우며, 페이지가 메시 통계를 나열하고(문서의 메시가 더는 맞지 않으면, 거절도 포함해 *Kept mesh
 (before the last change)*라는 제목 아래), 보기가 **Mesh view**(영역별 색, 메시 모서리; 같은 조작과
 면 고르기)로 바뀝니다. **Geometry**로 돌아갑니다. 형상과 mesh 블록이 바뀌지 않은 메시는 바로 재사용합니다. 편집한 뒤에는 메시

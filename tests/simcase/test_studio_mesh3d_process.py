@@ -29,6 +29,13 @@ meshloom = pytest.importorskip("meshloom")
 needs_kernel = pytest.mark.skipif(not meshloom.kernel_available(), reason="meshloom's compiled kernel is not built")
 #: a bound on any wait here, so a broken job fails the test instead of hanging the suite
 WAIT = 120.0
+#: What the slow_patch test holds whatever the meshloom version, and what geometry_engine3d.md's
+#: "Meshing time" says it holds (EN and KO; test_the_meshing_time_docs_state_what_the_slow_patch_test_holds):
+#: still meshing past FLAG_FACTOR times its estimate and at least STILL_MESHING_S, then ended by Cancel
+#: within CANCEL_WITHIN_S.
+FLAG_FACTOR = 2
+STILL_MESHING_S = 8.0
+CANCEL_WITHIN_S = 2.0
 
 
 @pytest.fixture
@@ -62,7 +69,9 @@ def slow_patch():
     """Two boxes whose faces meet over a 0.2 um x 0.2 um patch, 6e-8 of the domain diagonal apart, with no
     facet joining them. The estimate counts no feature this thin (2.72 s), and meshloom's thin-gap check
     estimates fewer points than the cap there (it is low near the cap; its overview's limits), so meshloom
-    refines towards the patch for minutes: 143 s on a 2026 cloud runner before it meshes. If a later
+    refines towards the patch for minutes. How it ends if not cancelled depends on the meshloom version: it
+    meshed in 114 s on main 1ba1ab0c, and ended in the count refusal (612,598 tetrahedra, over the limit of
+    600,000) after 116.6 s on main f3af49fd (geometry_engine3d.md, "Meshing time"). If a later
     meshloom check refuses this input (meshloom overview, Limits, "Thin gaps between facets", which
     names this test), the test needs another input that meshes for minutes."""
     gap = 6e-8 * math.sqrt(10 ** 2 + 10 ** 2 + 2.5 ** 2)
@@ -111,13 +120,13 @@ def test_a_job_in_meshloom_s_non_return_is_cancellable(jobs):
     estimate = reply["estimate"]["seconds"]
     assert estimate < 5
     job = jobs.jobs[reply["job"]]
-    past = max(8.0, 2 * estimate)
+    past = max(STILL_MESHING_S, FLAG_FACTOR * estimate)
     status = wait(jobs, job.id, lambda s: s["step"] == "meshing" and s["elapsed_s"] > past, limit=60)
     assert status["status"] == "running" and status["longer_than_estimate"] is True
     t0 = time.monotonic()
     answer = jobs.cancel_job(job.id)
     took = time.monotonic() - t0
-    assert answer["cancelled"] and answer["exited"] and took < 2.0, took
+    assert answer["cancelled"] and answer["exited"] and took < CANCEL_WITHIN_S, took
     assert not job.process.is_alive() and not Path(job.tmpdir).exists() and jobs.kept == {}
 
 
@@ -216,3 +225,17 @@ def test_the_child_uses_the_spawn_context_and_temporary_directories():
     assert jobs.ctx.get_start_method() == "spawn"
     source = Path(mesh3d_jobs.__file__).read_text(encoding="utf-8")
     assert "get_context(\"spawn\")" in source and "tempfile.mkdtemp(" in source
+
+
+def test_the_meshing_time_docs_state_what_the_slow_patch_test_holds():
+    """geometry_engine3d.md's "Meshing time" promises, for slow_patch, what the test above holds and
+    nothing else; its numbers are this file's constants, in EN and KO."""
+    assert FLAG_FACTOR == 2, "the pages word the factor as 'twice' and '두 배'"
+    root = Path(__file__).resolve().parents[2] / "docs"
+    read = lambda p: " ".join((root / p).read_text(encoding="utf-8").split())  # noqa: E731
+    en = read("packages/simcase/geometry_engine3d.md")
+    ko = read("locales/ko/pages/packages/simcase/geometry_engine3d.md")
+    assert f"still meshing past twice its estimate, and at least {STILL_MESHING_S:g} s" in en
+    assert f"Cancel ends it within {CANCEL_WITHIN_S:g} s" in en
+    assert f"추정의 두 배를 넘고 최소 {STILL_MESHING_S:g} s" in ko
+    assert f"Cancel이 {CANCEL_WITHIN_S:g} s 안에" in ko
