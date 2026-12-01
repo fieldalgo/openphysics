@@ -83,6 +83,8 @@ result.save("out/")                                   # summary.json, fields.npz
 | 증가하지 않는 시각 | `E-CONTRACT`, `study.time.values[i]` | `study.time step[i]: expected increasing times` |
 | 시각 200개 초과 | `E-CONTRACT`, `study.time` | `study.time: 201 times; thermal.transient3d takes at most 200` |
 | 온도 값(시각 수 × 절점 수) 20,000,000개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. Use fewer study times or a larger mesh.element_size.` |
+| 유한하지 않은 풀이 온도. 푼 뒤에 검사합니다 | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
+| 0 K 이하의 풀이 온도. 푼 뒤에 검사합니다 | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
 
 다음도 거부합니다.
 
@@ -243,6 +245,14 @@ TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/
 
 - 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
+- **열을 빼내는 곳이 없으면 긴 구간에서 온도 수준의 자릿수를 잃습니다.** 고정 온도도 대류도 없으면 수준을 붙잡는
+  것이 없어서, 물체가 열을 저장하는 시간보다 훨씬 긴 후진 오일러 구간 하나는 거의 특이한 계를 풉니다. 히터
+  막대(0.05 × 0.05 × 0.2 m, k = 2 W/(m K), C = 1000 J/(m³ K), 저장 시간 L²C/k = 20 s)를 `z0`로 들어오는
+  1e3 W/m² 말고는 단열하고 구간 하나 [0, t]로 풀어 Linux x86-64에서 잰 값(2026-11-29): 저장 열의 상대 오차는
+  t = 1e3 s에서 1.4e-12, 1e6 s에서 1.2e-9, 1e9 s에서 9.4e-7, 1e12 s에서 1.0e-3, 1e13 s에서 4.0e-2입니다.
+  1e15 s에서는 수준을 잃습니다. 기본 커널은 약 -3.8e15 K를 돌려주어 거부되고(`E-TEMPERATURE-NONPOSITIVE`),
+  OpenBLAS의 Haswell 커널은 약 +6.0e16 K를 돌려주어 거부되지 않습니다. 이 거부는 물리적이지 않은 결과를 잡을 뿐이며, 물리적인 범위 안의 큰 오차는 그대로 돌려줍니다. `z1`에 대류가 있으면 같은 구간이 반올림
+  수준까지 맞습니다.
 - **v1에서는 문서마다 고정 온도 값이 하나입니다.** galerkin은 t = 0에서 초기 온도가 모든 고정 온도와 같기를
   요구하고, 초기 온도는 균일합니다. 따라서 한 문서의 모든 `prescribed_temperature`가 같은 값입니다.
 - **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은

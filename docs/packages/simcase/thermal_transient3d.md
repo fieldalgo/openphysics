@@ -88,6 +88,8 @@ Refused, with code and path:
 | times that do not increase | `E-CONTRACT`, `study.time.values[i]` | `study.time step[i]: expected increasing times` |
 | more than 200 times | `E-CONTRACT`, `study.time` | `study.time: 201 times; thermal.transient3d takes at most 200` |
 | more than 20,000,000 temperature values (times × nodes), checked after meshing and before solving | `E-MESH-ESTIMATE`, `study.time` | `200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. Use fewer study times or a larger mesh.element_size.` |
+| a solved temperature that is not finite, checked after solving | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
+| a solved temperature at or below 0 K, checked after solving | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
 
 The following are also refused:
 
@@ -261,6 +263,15 @@ TH3's 0.0125 m value (0.7437 %). Its 1/8 and 1/32 s values had not been seen bef
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).
+- **A long interval with no heat sink loses digits of the temperature level.** With no fixed
+  temperature and no convection, nothing holds the level, and one backward-Euler interval far longer
+  than the time the body takes to store heat solves a nearly singular system. Measured on the heater
+  bar (0.05 × 0.05 × 0.2 m, k = 2 W/(m K), C = 1000 J/(m³ K), storage time L²C/k = 20 s), insulated but
+  for 1e3 W/m² into `z0`, one interval [0, t], Linux x86-64, 2026-11-29: the relative error of the
+  stored heat is 1.4e-12 at t = 1e3 s, 1.2e-9 at 1e6 s, 9.4e-7 at 1e9 s, 1.0e-3 at 1e12 s and 4.0e-2
+  at 1e13 s. At 1e15 s the level is lost: the default kernels return about -3.8e15 K, which is refused
+  (`E-TEMPERATURE-NONPOSITIVE`), and OpenBLAS's Haswell kernel about +6.0e16 K, which is not. The
+  refusal catches a result that is not physical; a large error that stays physical is returned. With convection on `z1` the same intervals are correct to rounding.
 - **One fixed-temperature value per document in v1.** galerkin requires the initial temperature
   to equal every fixed temperature at t = 0, and the initial temperature is uniform. So every
   `prescribed_temperature` in a document has the same value.
