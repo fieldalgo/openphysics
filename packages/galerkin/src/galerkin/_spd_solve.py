@@ -1,36 +1,39 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Dirichlet solve of a large symmetric positive definite system: conjugate gradients, then a direct solve.
+"""Dirichlet solve of a large symmetric positive definite system by conjugate gradients, accepted by a correction.
 
 Internal module, consistent units: not part of galerkin's public API. The steady 3D heat
 solve (``galerkin.thermal3d``) is its one caller, and only above ``ITERATIVE_ABOVE`` free
 unknowns; at or below that number it keeps ``galerkin.solver.solve_dirichlet`` (SuperLU's
 ``spsolve``) and its results bit for bit.
 
-The rule, fixed before the implementation (docs/packages/galerkin/thermal3d.md):
+``iterate_dirichlet`` returns a solution or ``None``. ``None`` means "not accepted": the caller
+then makes the direct call it makes below the threshold, and that call's result or refusal is
+final. The rule (docs/packages/galerkin/thermal3d.md):
 
-- conjugate gradients on the free block with the diagonal as preconditioner, from zero, until
-  ``||b - K x||_2 <= CG_RTOL ||b||_2``, for at most ``iteration_cap(n)`` iterations;
-- then the residual of the whole system on the free rows, in the measure the heat solve gates
-  (max norm over the max norm of ``|K| |x| + |f|``), must be at most ``RESIDUAL_LIMIT``;
-- otherwise (the cap reached, the residual above the limit, or a diagonal that is not
-  positive and finite) SuperLU factors the block in symmetric mode and solves it.
+- the free block and its right-hand side are scaled by powers of two (exact), so that no product
+  of the recurrence underflows or overflows for a system whose entries are far from 1;
+- conjugate gradients on the scaled block with its diagonal as preconditioner, from zero, until
+  the recursively updated residual satisfies ``||r||_2 <= CG_RTOL ||b||_2``;
+- then the residual ``b - K x`` is computed from K and x, the correction equation ``K e = r`` is
+  solved by the same iteration, ``x`` becomes ``x + e``, and the result is accepted when
+  ``max|e| <= correction_limit * max|x|`` (the caller's limit; x is the solver's own variable, the
+  increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections;
+- every solve of one call together takes at most ``iteration_cap(n)`` iterations.
 
-SuperLU is asked for ``MMD_AT_PLUS_A`` only together with ``SymmetricMode``: that ordering
-without symmetric mode was measured 23 times slower than the default on a 12,220-unknown
-heat system.
+Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
+not a descent (``p . K p`` or ``r . z`` not positive); a diagonal that is not positive and finite;
+the correction test not met; ``x = 0`` with a nonzero residual; the max-norm residual of the
+returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
 """
-import inspect
+import math
 
 import numpy as np
-import scipy.sparse.linalg as spla
 
 ITERATIVE_ABOVE = 10_000
 CG_RTOL = 1e-13
+CORRECTION_ROUNDS = 3
 RESIDUAL_LIMIT = 1e-12
-
-# SciPy 1.12 renamed cg's relative tolerance from ``tol`` to ``rtol``; checked once by signature.
-_RTOL_NAME = "rtol" if "rtol" in inspect.signature(spla.cg).parameters else "tol"
 
 
 def iteration_cap(n: int) -> int:
@@ -53,29 +56,107 @@ def residual_measure(K, V, f, free) -> float:
     return float(np.linalg.norm(residual, np.inf)) / scale
 
 
-def _iterate(A, b):
-    """``(x, converged)`` of Jacobi-preconditioned conjugate gradients from zero."""
-    diagonal = A.diagonal()
+def _exponent(value: float) -> int:
+    """e with 2^e at or below a positive finite value (scaling by 2^-e with ldexp is exact, also for
+    subnormal values, where 1 / 2^e would overflow)."""
+    return math.frexp(value)[1] - 1
+
+
+def _pcg(A, diagonal, b, maxiter):
+    """``(x, converged, iterations)``: conjugate gradients with the diagonal as preconditioner, from zero.
+
+    Converged when the recursively updated residual has ``||r||_2 <= CG_RTOL ||b||_2``. Not converged
+    when ``maxiter`` is reached, when a number is not finite, or when ``r . z`` or ``p . A p`` is not
+    positive (the matrix is then not positive definite to working precision)."""
+    x = np.zeros(len(b))
+    target = CG_RTOL * float(np.linalg.norm(b))
+    r = b.copy()
+    if not np.isfinite(target) or (target == 0.0 and np.any(b)):
+        return x, False, 0                         # the norm overflowed, or underflowed to zero: not a solve
+    if float(np.linalg.norm(r)) <= target:
+        return x, True, 0
+    z = r / diagonal
+    p = z.copy()
+    rz = float(r @ z)
+    for iteration in range(1, maxiter + 1):
+        if not (rz > 0.0 and np.isfinite(rz)):
+            return x, False, iteration - 1
+        Ap = A @ p
+        curvature = float(p @ Ap)
+        if not (curvature > 0.0 and np.isfinite(curvature)):
+            return x, False, iteration - 1
+        step = rz / curvature
+        x += step * p
+        r -= step * Ap
+        norm = float(np.linalg.norm(r))
+        if not np.isfinite(norm):
+            return x, False, iteration
+        if norm <= target:
+            return x, True, iteration
+        z = r / diagonal
+        rz_next = float(r @ z)
+        p *= rz_next / rz
+        p += z
+        rz = rz_next
+    return x, False, maxiter
+
+
+def _iterate(A, b, correction_limit, counts):
+    """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done."""
     n = A.shape[0]
-    preconditioner = spla.LinearOperator((n, n), matvec=lambda v: v / diagonal, dtype=float)
-    x, info = spla.cg(A, b, M=preconditioner, atol=0.0, maxiter=iteration_cap(n), **{_RTOL_NAME: CG_RTOL})
-    return x, info == 0
+    cap = iteration_cap(n)
+    counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
+    diagonal = A.diagonal()
+    largest_load = float(np.max(np.abs(b)))
+    if not (np.all(np.isfinite(diagonal)) and np.all(diagonal > 0) and np.all(np.isfinite(A.data))
+            and np.isfinite(largest_load)):
+        return None
+    matrix_exponent, load_exponent = _exponent(float(diagonal.max())), _exponent(largest_load)
+    back = load_exponent - matrix_exponent
+    A = A.copy()
+    A.data = np.ldexp(A.data, -matrix_exponent)
+    diagonal = np.ldexp(diagonal, -matrix_exponent)
+    b = np.ldexp(b, -load_exponent)
+    x, converged, used = _pcg(A, diagonal, b, cap)
+    counts["iterations"] = used
+    if not converged:
+        return None
+    for _ in range(CORRECTION_ROUNDS):
+        residual = b - A @ x
+        if not np.all(np.isfinite(residual)):
+            return None
+        if not np.any(residual):
+            x = np.ldexp(x, back)                 # the residual is exactly zero: nothing to correct
+            return x if np.all(np.isfinite(x)) else None
+        largest = float(np.max(np.abs(x)))
+        if largest == 0.0:
+            return None
+        correction, converged, used = _pcg(A, diagonal, residual, cap - counts["iterations"])
+        counts["iterations"] += used
+        counts["corrections"] += 1
+        if not converged:
+            return None
+        x = x + correction
+        largest = float(np.max(np.abs(x)))
+        if not (np.isfinite(largest) and largest > 0.0):
+            return None
+        counts["last_correction"] = float(np.max(np.abs(correction))) / largest
+        if counts["last_correction"] <= correction_limit:
+            x = np.ldexp(x, back)
+            return x if np.all(np.isfinite(x)) else None
+    return None
 
 
-def _direct(A, b):
-    """SuperLU in symmetric mode. An exactly singular block raises RuntimeError."""
-    factor = spla.splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                       options={"SymmetricMode": True})
-    return factor.solve(b)
-
-
-def solve_dirichlet_spd(K, f, dirichlet) -> np.ndarray:
-    """``V`` with ``K V = f`` on the free nodes and ``V = g`` on the keys of ``dirichlet``.
+def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None):
+    """``V`` with ``K V = f`` on the free nodes and ``V = g`` on the keys of ``dirichlet``, or None.
 
     K: real symmetric (N, N) SciPy CSR whose free block is positive definite; f: (N,) real.
-    dirichlet: {node index: value}. The split into free and fixed nodes is
-    ``galerkin.solver.solve_dirichlet``'s. Raises RuntimeError for a singular free block.
+    dirichlet: {node index: value}; the split into free and fixed nodes is
+    ``galerkin.solver.solve_dirichlet``'s. None when the iteration is not accepted (module docstring):
+    the caller then solves directly. ``counts``, a dict, receives ``unknowns``, ``cap``,
+    ``iterations``, ``corrections`` and ``last_correction``.
     """
+    counts = {} if counts is None else counts
     n = K.shape[0]
     V = np.zeros(n)
     is_fixed = np.zeros(n, dtype=bool)
@@ -86,16 +167,20 @@ def solve_dirichlet_spd(K, f, dirichlet) -> np.ndarray:
     free = np.flatnonzero(~is_fixed)
     fixed = np.flatnonzero(is_fixed)
     if not len(free):
-        return V
+        return None
     rows = K[free]
     A = rows[:, free].tocsr()
     b = f[free] - rows[:, fixed] @ V[fixed]
+    if not np.all(np.isfinite(b)):
+        return None
     if not np.any(b):
-        return V                                  # the solution of a positive definite block with b = 0
-    diagonal = A.diagonal()
-    if np.all(np.isfinite(diagonal)) and np.all(diagonal > 0):
-        V[free], converged = _iterate(A, b)
-        if converged and np.all(np.isfinite(V)) and residual_measure(K, V, f, free) <= RESIDUAL_LIMIT:
-            return V
-    V[free] = _direct(A, b)
+        counts.update(unknowns=len(free), cap=iteration_cap(len(free)), iterations=0, corrections=0,
+                      last_correction=None)
+        return V if np.all(A.diagonal() > 0) else None        # the solution of a definite block with b = 0
+    x = _iterate(A, b, correction_limit, counts)
+    if x is None:
+        return None
+    V[free] = x
+    if not residual_measure(K, V, f, free) <= RESIDUAL_LIMIT:
+        return None
     return V

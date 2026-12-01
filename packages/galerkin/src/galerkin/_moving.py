@@ -184,14 +184,15 @@ def solve_steady_heat_moving(mesh: Mesh, motion: MeshMotion, *, thermal_conducti
 
 
 def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivity, prescribed_temperature,
-                                heat_source_density=None):
+                                heat_source_density=None, direct_solve):
     """``thermal3d.solve_steady_heat_3d`` on X0 + t W with the derivative with respect to ``motion.t``.
 
     Internal: reached through ``motion=``. The ordinary solve on the moved Mesh3D gives the
     numbers and every check; one more live solve of the P1 system assembled from the live node
     coordinates attaches the derivative, on the increment over each component's first
     Dirichlet value: u = u0 + K(t)^-1 (b(t) - K(t) u0), T = u + offset. The barycentric
-    gradients are the cofactor rows (e2 x e3, e3 x e1, e1 x e2) / det, the volume det / 6."""
+    gradients are the cofactor rows (e2 x e3, e3 x e1, e1 x e2) / det, the volume det / 6. ``direct_solve``
+    is thermal3d's steady solve with the direct solve at every size, which thermal3d hands over."""
     from . import thermal3d
 
     xp, t = _live_t(motion.t)
@@ -206,9 +207,9 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     for node, value in prescribed_temperature.items():
         _numpy_data(value, "prescribed_temperature", sampled=False)
     moved = _checked_step(mesh, W, t)
-    base = thermal3d.solve_steady_heat_3d(moved, thermal_conductivity=thermal_conductivity,
-                                          prescribed_temperature=prescribed_temperature,
-                                          heat_source_density=heat_source_density)
+    # The numbers of the direct solve at every size: the live solve below linearizes around them.
+    base = direct_solve(moved, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
+                        heat_source_density=heat_source_density)
     n = mesh.num_nodes
     tets = mesh.tets
     X = lift(xp, mesh.nodes) + t * lift(xp, W)
