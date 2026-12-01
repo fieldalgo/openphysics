@@ -29,7 +29,7 @@ __all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TE
 #: "Meshing time"; studies/mesh3d_time_bound_study.py).
 START_SECONDS = 2.0
 SECONDS_PER_TETRAHEDRON = 2.6e-4
-#: the extrude route's time per tetrahedron (s), not measured; kept from before the bound above
+#: the extrude route's time per tetrahedron (s), not measured; kept from before the estimate above
 EXTRUDE_SECONDS_PER_TETRAHEDRON = 6e-4
 
 
