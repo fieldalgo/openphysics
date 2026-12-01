@@ -15,6 +15,9 @@
 //      shows the engine's words as written and the code under Details, the tree marks features[i]
 //      (else Mesh 1 for a mesh refusal), and Mesh says why it is disabled: 100%; and a rect extrude,
 //      which the complex takes (stage 5 slice 2), is checked: its coverage, no refusal, no mark;
+//  Sloped side: card 1 with its via a trapezoid extrude, via.right picked in the faces list at
+//      1440 x 900 and 390 x 844: the names panel reads "Face N · sloped side" and the interior hint
+//      names no axis side;
 //  Piece bound: one extrude of a 259-point polygon (257 pieces) opened from a file shows the bound's
 //      words as written and E-DOMAIN under Details, marks no feature, and Mesh says why it is disabled;
 //  W5 curved (E2-UI) one document per stem the check raises for cylinders and spheres, each edited in
@@ -274,6 +277,29 @@ try {
     const passed = rows.filter(r => r.ok).length;
     record('W5', passed === rows.length && !seen.pageErrors.length, {passed, of: rows.length, rows, pageErrors: seen.pageErrors,
       notApplicable: ['"... round to the same coordinate" and circle_segments: raised by build_mesh3d when meshing (slice C), not by the check']});
+    await page.close();
+  }
+
+  // ---- Sloped side: the names panel of a trapezoid extrude's sloped side, at both sizes ------------
+  for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+    // card 1 with the via written as a trapezoid extrude (its sides via.left and via.right slope)
+    const doc = structuredClone(CARD), comp = doc.geometry.components.stack3d, via = comp.features[1];
+    comp.features[1] = {name: 'via', type: 'extrude', zmin: via.zmin, zmax: via.zmax, material: via.material,
+      profile: {type: 'trapezoid', cx: 100, y: '100 - via_w / 2', w: 'via_w', h: 'via_w', w_top: 'via_w / 2'}};
+    const {page, seen} = await open(browser, viewport);
+    await openFile(page, 'sloped.json', session(doc));
+    await checked(page);
+    const face = await page.evaluate(() => [...document.querySelectorAll('#m3-faces li')]
+      .find(li => (li.getAttribute('aria-label').split(': ')[1] || '').split(', ').includes('via.right'))?.dataset.face);
+    await page.click(`#m3-faces li[data-face="${face}"]`);
+    const shown = await page.evaluate(() => ({face: document.getElementById('m3-names').dataset.face,
+      title: document.querySelector('#m3-names p')?.textContent || '', hint: document.getElementById('m3-names-interior')?.textContent || '',
+      names: [...document.querySelectorAll('#m3-names code')].map(e => e.textContent)}));
+    const ok = shown.face === face && shown.title === `Face ${face} · sloped side`
+      && shown.hint === 'Interior face: hide via, the region on one side of it, with Regions in the view toolbar to see it.'
+      && shown.names.includes('via.right') && !/null|plane/.test(shown.title + shown.hint) && !seen.pageErrors.length;
+    record(`Sloped side ${viewport.width}x${viewport.height}`, ok, {...shown, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, `sloped-side-${viewport.width}.png`)});
     await page.close();
   }
 

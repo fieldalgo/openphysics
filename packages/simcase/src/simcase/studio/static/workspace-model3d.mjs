@@ -741,7 +741,8 @@ export function nameScopes(view,face){
 /** V9: for an interior face, how to see it: hide the region on its + side (above it for a z face) with Regions. */
 export function interiorHint(face){
  if(face.exterior||!face.plus?.length)return null;
- const where=face.axis==='z'?'the region above it':`the region on its +${face.axis} side`;
+ // a face with no axis (a sloped extrude side, a curved face) has no + side to name
+ const where=face.axis==='z'?'the region above it':face.axis==null?'the region on one side of it':`the region on its +${face.axis} side`;
  return `Interior face: hide ${face.plus.join(', ')}, ${where}, with Regions in the view toolbar to see it.`;
 }
 /** U7: the line under a face's names: each one picks this face (some also pick others). */
