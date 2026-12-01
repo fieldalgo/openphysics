@@ -91,3 +91,39 @@ def test_v3_the_refusal_also_answers_a_size_that_meshes_in_about_a_minute(client
     below = round(m - 10 ** (math.floor(math.log10(m)) - 2), 12)
     under = estimate(f"{below} um")
     assert under.seconds > 45 or under.tetrahedra > mesh["limit"], "the grid value below is over 45 s"
+
+
+def box(lx, ly, lz, size):
+    comp = {"dimension": "3d", "length_unit": "mm",
+            "domain": {"xmin": 0, "xmax": lx, "ymin": 0, "ymax": ly, "zmin": 0, "zmax": lz},
+            "background": {"material": "Si"}, "features": []}
+    return {"openphysics": "0.3", "geometry": {"version": 1, "components": {"c": comp}},
+            "materials": {"Si": {"thermal_conductivity": "130 W/(m K)"}}, "mesh": {"element_size": size}}
+
+
+def raised(doc, size, unit):
+    trial = copy.deepcopy(doc)
+    trial["mesh"]["element_size"], trial["mesh"]["element_count_limit"] = f"{size} {unit}", 10 ** 12
+    return simcase.estimate_mesh3d(trial)
+
+
+@pytest.mark.parametrize(("doc", "unit", "minute"), [
+    (box(2100, 70, 70, "0.5 mm"), "mm", 7.32),       # elongated: the search started too high and stopped short
+    (box(2400, 80, 80, "0.5 mm"), "mm", 8.37),
+    (card("2 um"), "um", 9.8),                       # card 1, a cube and a plate: unchanged
+    (box(10, 10, 10, "0.05 mm"), "mm", 0.337),
+    (box(100, 100, 2, "0.05 mm"), "mm", 0.914),
+], ids=["2100x70x70", "2400x80x80", "card1", "cube", "plate"])
+def test_the_minute_size_is_the_smallest_on_long_domains_too(client, doc, unit, minute):
+    """X4: ``suggested_minute`` is the smallest grid size whose estimate is at most 45 s and within the
+    limit, on elongated domains too. Their search used to start from seconds proportional to tetrahedra,
+    which the 2 s fixed part makes too high for a small probe, and its 60-step walk down stopped short
+    (2100 x 70 x 70 mm offered 8.63 mm, 131 grid steps above 7.32)."""
+    mesh = client.post("/api/model3d/check", json={"doc": doc}).json()["mesh"]
+    assert mesh["code"] == "E-MESH-ESTIMATE"
+    m = mesh["suggested_minute"]
+    assert m == minute
+    at = raised(doc, m, unit)
+    assert at.seconds <= 45 and at.tetrahedra <= mesh["limit"]
+    below = raised(doc, round(m - 10 ** (math.floor(math.log10(m)) - 2), 12), unit)
+    assert below.seconds > 45 or below.tetrahedra > mesh["limit"], "one grid step down is not accepted"
