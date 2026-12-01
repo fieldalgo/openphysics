@@ -583,10 +583,14 @@ faces as a **Selection**: each name with the faces it names and **Remove** (one 
 **Add picked face**, which adds the face picked in the view (pick it with the page open; Use for stays
 under the face). The name follows the Use for rule. A face already in a fixed temperature is refused
 (*Face 5 is already in Fixed temperature 1.*), and so is a face already in the selection (*Face 5 is
-already in lid.*). An inner face is checked first and refused in the kind's words (*Fixed temperature
+already in lid.*). A face holds one fixed temperature: **Use for → Fixed temperature** and **Add fixed
+temperature** go through the same server-checked edit and refuse a key that covers a face already in a
+fixed temperature in the same words (a key on face 6 when Fixed temperature 2 holds it: *Face 6 is
+already in Fixed temperature 2.*), and so is a key the document already has; the faces are the
+server's answer for the edited document. An inner face is checked first and refused in the kind's words (*Fixed temperature
 needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
 feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). An edit that waits
-for the server's check (Use for → Fixed temperature, Add picked face) is written only if the model has not
+for the server's check (Use for → Fixed temperature, Add fixed temperature, Add picked face) is written only if the model has not
 changed meanwhile; otherwise nothing is written (*The model changed while the check ran; nothing was
 added. Add the face again.*, or *… nothing was written.*). An open Fixed temperature follows its feature
 when an edit, Undo or Redo changes its key (equal values grouping on the builder route, or back to one

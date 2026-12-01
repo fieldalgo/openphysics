@@ -48,10 +48,26 @@ def lone_layers_refused():
     return doc
 
 
+def card1_fixed_overlap():
+    """Card 1 with Fixed temperature 2 on the selection fixed_temperature_2 (stack.sub.domain.x0 and stack.top.domain.x1),
+    and keys added on face 6 (stack.sub.domain.x0), face 13 (stack.top.domain.x1) and z1: the answer gives each key's
+    faces, from which the page refuses a key on a face already in a fixed temperature."""
+    doc = card("model3d-layer-stack-3d.json")
+    comp = doc["geometry"]["components"]["stack3d"]
+    comp["selections"] = {**comp.get("selections", {}),
+                          "fixed_temperature_2": {"boundary": {"any": ["stack.sub.domain.x0", "stack.top.domain.x1"]}}}
+    doc["physics"]["heat"]["prescribed_temperature"] = {
+        "z0": "300 K", "fixed_temperature_2": "310 K", "stack.sub.domain.x0": "320 K", "stack.top.domain.x1": "330 K",
+        "z1": "340 K"}
+    return doc
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
     "lone-layers": ("model3d-layer-stack-3d.json without its via and heat source", "stack3d", lone_layers),
+    "card1-fixed-overlap": ("model3d-layer-stack-3d.json with fixed_temperature_2 on stack.sub.domain.x0 and "
+                            "stack.top.domain.x1, and keys on those two names and z1", "stack3d", card1_fixed_overlap),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }
