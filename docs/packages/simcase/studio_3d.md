@@ -208,7 +208,8 @@ vertex normals.
 - The check (`check_view_shapes`) answers the features' coverage from exact volumes (a via is
   `full`; in C11 each sphere but the innermost is `partial`, "covered in part by" the inner ones; for
   a general component every feature, boxes and layers included, gets the boxes' rule below from its
-  exact body and the exact volume it keeps, compared as a + bπ),
+  exact body and the exact volume it keeps, compared as a + bπ; there a cylinder or a sphere counts
+  as sharing volume with another feature where its bounding box does),
   the regions with exact volumes, no selections, slice 3's estimate under `mesh`
   (route `builder`), and `run` as for boxes and layers (below): on card 2, `{"ok": true}`; a fixed
   temperature on `via.side` gives *Fixed temperature needs an outer face; via.side is inside.*
@@ -239,7 +240,7 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   triangle), `triangle_faces` (uint32, the face id of each triangle), and the face
   outlines `edges` (float32 segment end points) with `edge_faces`.
 - `faces` gives per face: `id`, `axis` and `at` (its plane, in the component's
-  length unit), `names` (the sorted provenance), the regions on its `minus` and
+  length unit; both null on a sloped side of a trapezoid or polygon extrude, a vertical quad), `names` (the sorted provenance), the regions on its `minus` and
   `plus` sides, `exterior`, `tag`, the exact `area`, and its triangle range.
   `regions` gives name, material, `void`, exact `volume` and faces; `selections`
   and `tags` follow the engine; `summary` is a text listing.
@@ -259,8 +260,12 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     `layers`, each layer's evaluated `[z0, z1]` from the bottom in the same unit. The coverage is `full`, `partial`
     ("covered in part by N (id)"), `none` ("covered by N (id); adds no region") or `outside`
     ("outside the domain; adds no region"). N lists the later features (numbered
-    from 1) whose box overlaps it and that keep volume themselves. All of this is
-    computed exactly from the complex, in pm.
+    from 1) whose shape shares volume with it and that keep volume themselves; a box in the
+    notch of an L-shaped extrude does not cover it, although their bounding boxes overlap. The
+    volume inside the domain is the footprint (a box, a slab layer, a rect, trapezoid or polygon
+    extrude's profile) clipped to the domain times its z extent clipped to the domain, in exact
+    rationals; `owned` sums the feature's cells in the complex. All of this is exact in pm until
+    it is written in the unit.
   - `parameters`: SI value, unit, the written value, and `used_by`, the fields of
     the component that name the parameter.
   - `regions`, `selections`, and the display answer under `display`.
@@ -438,8 +443,9 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   loses unsaved 3D work. A tab opened with **Open in a new tab** (`/workspace?card=…&fresh=1`)
   offers no browser recovery and writes none, so the recovery records of the tab it came from stay
   as they are.
-- Boxes and slab layers only, as stage 5 slice 1; read-only (no feature editing in
-  3D).
+- Boxes, slab layers and rect, trapezoid and polygon extrudes (stage 5 slices 1 and 2) and the
+  builder shapes below; read-only (no feature editing in 3D). The builder's Add feature offers boxes,
+  layers, cylinders and spheres; an extrude is written in the document.
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
