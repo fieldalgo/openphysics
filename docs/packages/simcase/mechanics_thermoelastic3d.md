@@ -302,42 +302,62 @@ The observed slope is 1.34. No pass is claimed.
   formats.
 - **Size.** The elastic solve is a direct sparse factorisation, whose memory and time grow quickly
   with the mesh. After meshing and before any solve, on every route, a mesh with more than
-  **67,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-COUNT` at
-  `mesh.element_size`: "mesh.element_size: 22,589 nodes × 3 = 67,767 displacement unknowns; the
-  limit is 67,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the costliest
-  shape, a compact cube. A thin part with the same unknowns needs much less (TS5's 67,475-tetrahedron
-  strip, 44,490 unknowns, solves in seconds), so the bound refuses some meshes that would fit. It is
-  expected to rise, or go, when the elastic solve stops being a direct factorisation; that change
-  edits this number and this paragraph. The bound says where the measured compact cube crossed
-  4 GiB on the machine below (its largest passing point uses 4,032 MiB, 98 % of the line). It is not
-  a promise that every model under it fits in 4 GiB, since another shape or mesh with more fill per
-  unknown could need more, nor that a model over it would not fit. Studio's card 1
-  (`model3d-layer-stack-3d.json`) at 10 µm, 129,462 tetrahedra and 78,516 unknowns, is refused,
-  though it measured 1,937 MiB and 56.75 s; at 12 µm, 78,743 tetrahedra and 49,746 unknowns, it
-  solves in 966 MiB and 18.9 s.
+  **100,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-COUNT` at
+  `mesh.element_size`: "mesh.element_size: 37,320 nodes × 3 = 111,960 displacement unknowns; the
+  limit is 100,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the
+  costliest shape, a compact cube. A thin part with the same unknowns needs much less (TS5's
+  67,475-tetrahedron strip, 44,490 unknowns, solves in seconds), so the bound refuses some meshes
+  that would fit. It is expected to rise, or go, when the elastic solve stops being a direct
+  factorisation; that change edits this number and this paragraph. The bound says where the
+  measured compact cube crossed 4 GiB on the machine below (its largest passing point uses
+  3,939 MiB, 96 % of the line). It is not a promise that every model under it fits in 4 GiB, since
+  another shape or mesh with more fill per unknown could need more, nor that a model over it would
+  not fit. Nothing is measured between rungs. On the extrude route nothing is measured between
+  94,743 unknowns (3,878 MiB) and 190,170, so a document near 100,000 unknowns on that route may
+  peak somewhat above 4,096 MiB. Studio's card 1 (`model3d-layer-stack-3d.json`) with solid
+  mechanics at 10 µm, 129,462 tetrahedra and 78,516 unknowns, is accepted; measured the same way
+  (one fresh process, one BLAS thread), its elastic solve took 47.74 s and the run peaked at
+  1,932.8 MiB.
 
-  The bound is 3N of the largest point of a compact-cube ladder that, with every smaller point,
-  keeps peak memory within 4 GiB and the elastic solve within 30 min, rounded down to two
-  significant figures. The cube: 10 mm, one steel (200 GPa, 0.3, 12 ppm/K), z0 fixed at 350 K,
-  stress free at 300 K, on the extrude route (layers) and the meshloom route (a box), one fresh
-  process per point. Machine: 4 cores, 15 GB, Python 3.12, one BLAS thread, nothing else running
-  (2026-11-29). The meshloom sizes were chosen from the mesh estimate with one calibration point
-  before running; a first start was stopped before any point finished and discarded.
+  The bound is 3N of the largest point of the union of two compact-cube ladders, sorted by
+  unknowns, that with every smaller point keeps peak memory within 4,096 MiB and the elastic solve
+  within 1,800 s, rounded down to two significant figures: 102,531 → 100,000. The first failing
+  points are 111,960 (meshloom, 5,753 MiB) and 190,170 (extrude, 11,334 MiB); time binds nowhere.
+  The cube: 10 mm, one steel (200 GPa, 0.3, 12 ppm/K), z0 fixed at 350 K, stress free at 300 K, on
+  the extrude route (layers) and the meshloom route (a box), one fresh process per point, each
+  printing the files it imported and its meshloom kernel's sha256; each route stops at its first
+  point over 4 GiB. Peak memory is the process's VmHWM, and the factor's size is `SuperLU.nnz`,
+  read without building L or U. The size bound itself was lifted inside the measuring process for
+  the points above 67,000 unknowns (the bound then shipped); below that it was in place and never
+  reached. Machine: 4 cores, 15 GB, Python 3.12, one BLAS thread, nothing else running
+  (2026-11-29, 15:34–16:36 UTC). The same 23 points give the same unknown counts on the tree this
+  page describes. An earlier table measured its harness's copies of L and U, and is replaced.
 
-| route | size | tetrahedra | nodes | unknowns 3N | heat s | elastic s | factor s | nnz(L)+nnz(U) | per unknown | peak MiB | |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| extrude | 1 mm | 15,360 | 3,179 | 9,537 | 0.15 | 0.75 | 0.47 | 6,303,993 | 661 | 265 | ✓ |
-| extrude | 0.85 mm | 18,432 | 3,757 | 11,271 | 0.17 | 0.96 | 0.67 | 8,614,127 | 764 | 318 | ✓ |
-| extrude | 0.7 mm | 46,080 | 8,720 | 26,160 | 0.86 | 9.73 | 8.27 | 40,012,204 | 1,530 | 1,063 | ✓ |
-| extrude | 0.6 mm | 52,224 | 9,810 | 29,430 | 0.82 | 13.56 | 11.81 | 49,605,669 | 1,686 | 1,282 | ✓ |
-| extrude | 0.55 mm | 58,368 | 10,900 | 32,700 | 1.44 | 17.24 | 14.57 | 59,442,870 | 1,818 | 1,438 | ✓ |
-| meshloom | 0.45 mm | 58,682 | 12,305 | 36,915 | 1.26 | 16.51 | 15.10 | 64,655,204 | 1,751 | 1,544 | ✓ |
-| meshloom | 0.42 mm | 71,263 | 14,773 | 44,319 | 1.99 | 28.43 | 26.72 | 89,000,473 | 2,008 | 2,068 | ✓ |
-| meshloom | 0.39 mm | 87,123 | 17,779 | 53,337 | 3.03 | 41.38 | 39.13 | 119,023,070 | 2,232 | 2,732 | ✓ |
-| meshloom | 0.375 mm | 97,499 | 19,729 | 59,187 | 4.61 | 60.85 | 58.52 | 143,775,324 | 2,429 | 3,259 | ✓ |
-| meshloom | 0.365 mm | 104,937 | 21,089 | 63,267 | 4.52 | 63.99 | 61.40 | 153,474,897 | 2,426 | 3,473 | ✓ |
-| meshloom | 0.355 mm | 113,124 | 22,589 | 67,767 | 4.51 | 74.49 | 71.86 | 179,167,026 | 2,644 | 4,032 | ✓ |
-| extrude | 0.5 mm | 122,880 | 22,869 | 68,607 | 5.31 | 104.79 | 97.24 | 189,460,484 | 2,762 | 4,255 | over 4 GiB |
+| route | size | tetrahedra | nodes | unknowns 3N | heat s | elastic s | factor s | SuperLU nnz | peak MiB | |
+|---|---|---|---|---|---|---|---|---|---|---|
+| extrude | 1 mm | 15,360 | 3,179 | 9,537 | 0.13 | 0.64 | 0.47 | 6,308,322 | 218 | ✓ |
+| extrude | 0.85 mm | 18,432 | 3,757 | 11,271 | 0.17 | 0.94 | 0.74 | 8,617,830 | 254 | ✓ |
+| extrude | 0.7 mm | 46,080 | 8,720 | 26,160 | 0.83 | 8.63 | 8.07 | 40,020,714 | 610 | ✓ |
+| extrude | 0.6 mm | 52,224 | 9,810 | 29,430 | 0.87 | 12.58 | 11.96 | 49,614,972 | 716 | ✓ |
+| extrude | 0.55 mm | 58,368 | 10,900 | 32,700 | 1.41 | 14.79 | 14.05 | 59,456,430 | 754 | ✓ |
+| meshloom | 0.45 mm | 58,682 | 12,305 | 36,915 | 1.03 | 15.16 | 14.37 | 64,669,098 | 807 | ✓ |
+| meshloom | 0.42 mm | 71,263 | 14,773 | 44,319 | 1.84 | 25.91 | 24.85 | 89,017,380 | 1,056 | ✓ |
+| meshloom | 0.39 mm | 87,123 | 17,779 | 53,337 | 2.64 | 39.30 | 38.09 | 119,045,052 | 1,763 | ✓ |
+| meshloom | 0.375 mm | 97,499 | 19,729 | 59,187 | 3.50 | 57.45 | 55.94 | 143,797,878 | 2,122 | ✓ |
+| meshloom | 0.365 mm | 104,937 | 21,089 | 63,267 | 4.27 | 54.93 | 53.29 | 153,499,272 | 2,260 | ✓ |
+| meshloom | 0.355 mm | 113,124 | 22,589 | 67,767 | 4.33 | 69.65 | 67.88 | 179,220,726 | 2,474 | ✓ |
+| extrude | 0.5 mm | 122,880 | 22,869 | 68,607 | 5.30 | 90.41 | 88.75 | 189,493,848 | 2,604 | ✓ |
+| extrude | 0.48 mm | 129,024 | 23,958 | 71,874 | 6.53 | 114.47 | 112.92 | 215,171,760 | 2,788 | ✓ |
+| meshloom | 0.34 mm | 127,968 | 25,346 | 76,038 | 6.46 | 117.52 | 115.53 | 237,921,678 | 2,901 | ✓ |
+| extrude | 0.45 mm | 141,312 | 26,136 | 78,408 | 8.40 | 138.73 | 136.74 | 248,299,764 | 3,082 | ✓ |
+| extrude | 0.42 mm | 147,456 | 27,225 | 81,675 | 12.14 | 134.99 | 132.67 | 251,944,470 | 3,192 | ✓ |
+| meshloom | 0.33 mm | 139,441 | 27,505 | 82,515 | 7.21 | 159.24 | 156.80 | 278,585,022 | 3,220 | ✓ |
+| extrude | 0.4 mm | 153,600 | 28,314 | 84,942 | 9.46 | 160.48 | 158.42 | 266,850,438 | 3,346 | ✓ |
+| meshloom | 0.32 mm | 153,006 | 30,068 | 90,204 | 8.83 | 134.36 | 132.00 | 278,542,026 | 3,424 | ✓ |
+| extrude | 0.37 mm | 172,032 | 31,581 | 94,743 | 14.73 | 235.71 | 232.82 | 342,848,292 | 3,878 | ✓ |
+| meshloom | 0.31 mm | 171,739 | 34,177 | 102,531 | 12.88 | 177.16 | 174.33 | 341,077,620 | 3,939 | ✓ |
+| meshloom | 0.3 mm | 188,509 | 37,320 | 111,960 | 13.67 | 272.06 | 268.72 | 416,446,878 | 5,753 | over 4 GiB |
+| extrude | 0.35 mm | 356,352 | 63,390 | 190,170 | 75.14 | 1229.61 | 1223.80 | 1,034,302,740 | 11,334 | over 4 GiB |
 
-  The two routes' fill per unknown agrees where they meet: 1,818 (extrude, 0.55 mm) and 1,751
+  The two routes' fill per unknown agrees where they meet: 1,818 (extrude, 0.55 mm) and 1,752
   (meshloom, 0.45 mm) at 32,700 and 36,915 unknowns.
