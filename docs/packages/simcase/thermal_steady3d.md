@@ -93,7 +93,7 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one. |
 | `physics.<name>.heat_source_density` | one value, or `{region: value}` over the meshed regions; absent: no source |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m` |
-| `mesh.element_size` | required; on the meshloom route also `mesh.element_count_limit` and `mesh.controls` `element_size`, as [build_mesh3d](geometry_engine3d.md#use) takes them |
+| `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls` `element_size`, as [build_mesh3d](geometry_engine3d.md#use) takes them |
 
 Every exterior face that no `prescribed_temperature` names is insulated; each default tag
 left unnamed is reported once as `I-DEFAULT-BOUNDARY`. A node fixed by two names must get one

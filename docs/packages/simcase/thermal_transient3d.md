@@ -110,8 +110,8 @@ The size limit holds the histories in check. galerkin returns temperature (S, N)
 rate histories (S − 1, N), all float64, whatever the document saves. So 2e7 temperature values
 bound about 7 × 8 B × 2e7 = 1.12 GB of histories. The measured slope is 61 B per value: peak RSS
 grew 106, 117, 161 and 247 MB at S = 2, 51, 101 and 201 on a bar of N = 14,739 nodes with exact
-1/16 s steps. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, not
-the time limit.
+1/16 s steps. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
+mesh route, not the time limit.
 
 ## On an existing mesh
 
