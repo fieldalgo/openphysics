@@ -95,7 +95,7 @@
  ],
  "generator": {
   "path": "studies/geometry3d_slice6_reference_values.py",
-  "sha256": "ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb",
+  "sha256": "c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812",
   "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases hs1 --levels 0.2 0.1 0.05",
   "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
   "clean": true
@@ -375,7 +375,7 @@
   "Tm at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 2.02e-15 against e_R/100 = 1.21e-07: holds"
  ],
  "failed_or_discarded": [
-  "the registered linear-solve stop, true relative residual <= 1e-12: HS1-T at h = 0.05 m reached 6.70e-12 against its float64 rounding level 1.08e-11 (generator refusal: 3.49e-12 after 211 iterations); re-registered on 2026-11-29, before any record was written, as the backward-error stop",
+  "the registered linear-solve stop, true relative residual <= 1e-12: HS1-T at h = 0.05 m reached 6.70e-12 against its float64 rounding level 1.08e-11 (generator refusal: 3.49e-12 after 211 iterations); re-registered on 2026-11-29 at about 14:23Z as the backward-error stop, after that refusal and before the stored records were generated (16:45:44Z and 16:47:30Z); trial records at other levels had been written before it",
   "our path's dT_max on the main tier (h = 0.2, 0.1, 0.05 m): its registered monotonicity and order gates FAILED (errors 5.482e-4, 7.721e-4, 8.001e-5 against this record's dT_max; over the two levels the 3 e_R rule keeps, the error rises; order -0.494). Our reading, not a proven mechanism: a P1 nodal maximum is a sampled quantity; all three signed errors are negative; the maximum's node moves between levels; this record's own P2 sequence is monotone. dT_max is a regression guard from then on, and Tm was registered to gate"
  ],
  "not_run": [
@@ -396,6 +396,16 @@
    "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
    "review": "independent review of the slice 6 records, 2026-12-01",
    "approval": "approved by the maintainer's process on 2026-12-01; provenance only, values unchanged"
+  },
+  {
+   "date": "2026-12-01",
+   "mode": "restamp",
+   "reason": "provenance only: restamp checks the regeneration chain and takes its review and approval texts as arguments; the HS1 failed_or_discarded text states when the stop was re-registered (generator sha256 ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb -> c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812)",
+   "previous_content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+   "content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "second independent review of the slice 6 records, 2026-12-01",
+   "approval": "approved on 2026-12-01 in the review of the slice 6 records; provenance only, values unchanged"
   }
  ],
  "inputs": {

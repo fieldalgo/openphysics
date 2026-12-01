@@ -1,0 +1,71 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A provenance-only restamp of an ``openphysics.reference-values/1`` record (docs/stored-reference-values.md).
+
+``restamp_record`` changes only the generator's hash and the record's failed_or_discarded texts. It
+refuses, writing nothing, when:
+- the stored values_sha256 or content_sha256 does not follow from the record's own inputs and values;
+- the content_sha256 does not join the last regeneration entry (a value changed and rehashed);
+- the reason, review or approval text is empty.
+When nothing changes it writes nothing and adds no entry. Otherwise it appends one restamp entry whose
+previous and resulting content hashes are both the record's current, unchanged content hash.
+
+Standard library and NumPy only: no reference tool is imported here.
+"""
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False,
+                      ensure_ascii=False).encode("utf-8")
+
+
+def _values_sha256(values):
+    digest = hashlib.sha256()
+    arrays = {v["name"]: np.asarray(v["data"], dtype=v["dtype"]).reshape(v["shape"]) for v in values}
+    for name, array in sorted(arrays.items()):
+        array = np.asarray(array)
+        for part in (name, array.dtype.str, repr(array.shape)):
+            digest.update(part.encode("utf-8") + b"\0")
+        digest.update(array.tobytes(order="C"))
+    return digest.hexdigest()
+
+
+def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, review, approval, tool_version, date):
+    """Restamp the record at ``path``; returns "restamped" or "nothing to restamp"."""
+    path = Path(path)
+    for name, text in (("reason", reason), ("review", review), ("approval", approval),
+                       ("tool_version", tool_version), ("date", date)):
+        if not isinstance(text, str) or not text.strip():
+            raise SystemExit(f"{path.name}: a restamp needs a non-empty {name}; nothing restamped")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    values_sha256 = _values_sha256(record["values"])
+    content_sha256 = hashlib.sha256(_canonical({"inputs": record["inputs"],
+                                                "values_sha256": values_sha256})).hexdigest()
+    if (values_sha256, content_sha256) != (record["values_sha256"], record["content_sha256"]):
+        raise SystemExit(f"{path.name}: the stored hashes do not follow from its inputs and values; "
+                         "nothing restamped")
+    if record["regeneration"] and record["regeneration"][-1]["content_sha256"] != content_sha256:
+        raise SystemExit(f"{path.name}: content_sha256 {content_sha256} does not join the last regeneration entry "
+                         f"({record['regeneration'][-1]['content_sha256']}); a restamp may not follow a value "
+                         "change; nothing restamped")
+    if (record["generator"]["sha256"] == generator_sha256
+            and record["failed_or_discarded"] == list(failed_or_discarded)):
+        print(f"{path.name}: nothing to restamp (generator hash and texts already current); no entry added")
+        return "nothing to restamp"
+    before = record["generator"]["sha256"]
+    record["generator"]["sha256"] = generator_sha256
+    record["failed_or_discarded"] = list(failed_or_discarded)
+    record["regeneration"].append({
+        "date": date, "mode": "restamp", "reason": f"{reason} (generator sha256 {before} -> {generator_sha256})",
+        "previous_content_sha256": content_sha256, "content_sha256": content_sha256,
+        "tool_version": tool_version, "review": review, "approval": approval})
+    path.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"restamped {path.name}: values_sha256 {values_sha256} and content_sha256 {content_sha256}, each "
+          "recomputed from the stored inputs and values, equal to the stored ones and joining the last "
+          "regeneration entry")
+    return "restamped"

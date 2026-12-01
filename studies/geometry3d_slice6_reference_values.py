@@ -20,9 +20,10 @@ The records are ``openphysics.reference-values/1``. Run from the repository root
   difference against the stored record and exits nonzero on any difference. It writes nothing.
 - ``--write DIR [--levels H1 H2 H3] [--product-commit SHA]`` writes new records into DIR; it refuses
   to overwrite a record that exists in tests/ (use --restamp, or a reviewed rebaseline).
-- ``--restamp --reason TEXT`` changes provenance only in the stored records (the generator's hash and
-  its fixed texts), keeps their content and value hashes, refuses otherwise, and appends a restamp
-  entry to ``regeneration``.
+- ``--restamp --reason TEXT --review TEXT --approval TEXT`` changes provenance only in the stored records
+  (the generator's hash and its fixed texts) through studies/reference_restamp.py: it refuses a record
+  whose hashes do not follow from its values or do not join its last regeneration entry, adds no entry
+  when nothing changed, and otherwise appends one restamp entry.
 Fewer than three levels are refused up front, except C9's stored two levels 0.12 and 0.06 m.
 """
 import argparse
@@ -762,8 +763,9 @@ def run_hs1(args, workdir):
 #: The failure texts each record carries (provenance: outside its content hash).
 FAILED_OR_DISCARDED = {"c9": [], "hs1": ["the registered linear-solve stop, true relative residual <= 1e-12: HS1-T at h = 0.05 m "
                           "reached 6.70e-12 against its float64 rounding level 1.08e-11 (generator refusal: 3.49e-12 "
-                          "after 211 iterations); re-registered on 2026-11-29, before any record was written, as the "
-                          "backward-error stop",
+                          "after 211 iterations); re-registered on 2026-11-29 at about 14:23Z as the backward-error "
+                          "stop, after that refusal and before the stored records were generated (16:45:44Z and "
+                          "16:47:30Z); trial records at other levels had been written before it",
                           "our path's dT_max on the main tier (h = 0.2, 0.1, 0.05 m): its registered monotonicity and "
                           "order gates FAILED (errors 5.482e-4, 7.721e-4, 8.001e-5 against this record's dT_max; over "
                           "the two levels the 3 e_R rule keeps, the error rises; order -0.494). Our reading, not a "
@@ -812,26 +814,17 @@ def compare(case, fresh, stored):
     return same
 
 
-def restamp(case, reason):
-    path = STORED / RECORD_FILES[case]
-    record = json.loads(path.read_text(encoding="utf-8"))
-    stored = {v["name"]: np.asarray(v["data"], dtype=v["dtype"]).reshape(v["shape"]) for v in record["values"]}
-    values_sha256 = values_digest(stored)
-    content_sha256 = hashlib.sha256(canonical_json({"inputs": record["inputs"], "values_sha256": values_sha256})).hexdigest()
-    if (values_sha256, content_sha256) != (record["values_sha256"], record["content_sha256"]):
-        raise SystemExit(f"{case}: the stored hashes do not match the stored inputs and values; nothing restamped")
-    before = record["generator"]["sha256"]
-    record["generator"]["sha256"] = text_digest(__file__)
-    record["failed_or_discarded"] = _plain(list(FAILED_OR_DISCARDED[case]))
-    record["regeneration"].append({
-        "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"), "mode": "restamp",
-        "reason": f"{reason} (generator sha256 {before} -> {record['generator']['sha256']})",
-        "previous_content_sha256": content_sha256, "content_sha256": content_sha256,
-        "tool_version": f"gmsh {gmshio.gmsh_version()}, scikit-fem {skfem.__version__}",
-        "review": "independent review of the slice 6 records, 2026-12-01",
-        "approval": "approved by the maintainer's process on 2026-12-01; provenance only, values unchanged"})
-    path.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"restamped {path.name}: content_sha256 {content_sha256}, values_sha256 {values_sha256} (unchanged)")
+def restamp(case, args):
+    """The provenance-only restamp of one stored record, by studies/reference_restamp.py."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reference_restamp", Path(__file__).with_name("reference_restamp.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.restamp_record(
+        STORED / RECORD_FILES[case], generator_sha256=text_digest(__file__),
+        failed_or_discarded=_plain(list(FAILED_OR_DISCARDED[case])), reason=args.reason, review=args.review,
+        approval=args.approval, tool_version=f"gmsh {gmshio.gmsh_version()}, scikit-fem {skfem.__version__}",
+        date=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"))
 
 
 def main(argv=None):
@@ -841,13 +834,15 @@ def main(argv=None):
     parser.add_argument("--levels", type=float, nargs="+", default=None, help="levels for --write")
     parser.add_argument("--restamp", action="store_true", help="provenance-only update of the stored records")
     parser.add_argument("--reason", default=None, help="why (required with --restamp)")
+    parser.add_argument("--review", default=None, help="the review of the restamp (required with --restamp)")
+    parser.add_argument("--approval", default=None, help="who approved it and when (required with --restamp)")
     parser.add_argument("--product-commit", default=None, help="the repository commit this generator was read from")
     args = parser.parse_args(argv)
     if args.restamp:
-        if not args.reason or args.write or args.levels:
-            raise SystemExit("--restamp needs --reason and takes neither --write nor --levels")
+        if args.write or args.levels:
+            raise SystemExit("--restamp takes neither --write nor --levels")
         for case in args.cases:
-            restamp(case, args.reason)
+            restamp(case, args)
         return
     if args.levels and not args.write:
         raise SystemExit("--levels is for --write; compare mode uses each record's stored levels")
