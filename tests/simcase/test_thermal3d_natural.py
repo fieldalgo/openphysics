@@ -135,6 +135,8 @@ def test_the_four_overlap_cases_read_the_same_in_both_kinds(kind, physics, selec
 
 
 def test_one_definition_each_of_the_walk_the_retag_and_the_overlap_check():
+    """A grep gate over packages/simcase/src (subpackages included): one definition of each piece, by
+    name and by the share refusal's words. A copy under another name, with other words, passes it."""
     import re
     src = Path(simcase.__file__).parent
     text = {p.name: p.read_text(encoding="utf-8") for p in src.glob("*.py")}
@@ -290,3 +292,72 @@ def test_a_fixed_name_that_resolves_to_nothing_is_labelled_prescribed_temperatur
     with pytest.raises(GeometryError) as err:
         inputs(doc, mesh, built)
     assert str(err.value).startswith("prescribed_temperature.nosuch: "), str(err.value)
+
+
+# ----------------------------------------------------------------------------- behaviour no other test pins
+
+@pytest.mark.parametrize("order", [["z1", "domain.z1"], ["domain.z1", "z1"]])
+def test_the_held_refusal_names_the_first_fixed_name_in_document_order(order):
+    data = kt.card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                            "prescribed_temperature": {k: "300 K" for k in order},
+                            "inward_heat_flux": {"hot": FLUX}})
+    (comp,) = data["geometry"]["components"].values()
+    comp["selections"] = {"hot": {"boundary": "domain.z1"}}
+    path = "physics.heat.inward_heat_flux.hot"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(data), verbose=False)
+    assert str(err.value) == (f"{path}: hot names faces that {order[0]} holds at a fixed temperature; a heat flux "
+                              "cannot act on a fully prescribed-temperature face")
+
+
+def test_the_faces_returned_are_the_solver_mesh_s(monkeypatch):
+    """The module returns each name's faces as the solver mesh tags them, not as the walk found them: a
+    solver mesh whose rows are in another order is what comes back."""
+    from simcase.thermal3d import build
+    data = kt.card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                            "prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"hot": FLUX}})
+    (comp,) = data["geometry"]["components"].values()
+    comp["selections"] = {"hot": {"boundary": "domain.z1"}}
+    doc = Document.from_dict(data)
+    mesh, _route, built = build(doc)
+    original = nat.tagged
+
+    def reordered(mesh, claims):
+        out = original(mesh, claims)
+        out.tagged_faces["hot"] = np.asarray(out.tagged_faces["hot"])[::-1, ::-1].copy()
+        return out
+    monkeypatch.setattr(nat, "tagged", reordered)
+    solver_mesh, faces = nat.natural(doc, mesh, built)
+    walked = nat.selection_faces(doc, mesh, built, "hot")
+    got = faces[("inward_heat_flux", "hot")]
+    assert np.array_equal(got, solver_mesh.tagged_faces["hot"]) and not np.array_equal(got, walked)
+    assert nat.face_keys(got) == nat.face_keys(walked)
+
+
+def test_a_terminal_that_is_not_a_tag_is_retagged_for_the_electric_solve():
+    """A fixed potential on a selection (not a mesh tag) gives the same currents as the tag it selects."""
+    cu = {"cu": {"electrical_conductivity": "1 S/m", "thermal_conductivity": "400 W/(m K)"}}
+    currents = []
+    for terminal in ("z1", "hot"):
+        data = kj.layered(via=True, materials=cu, physics={
+            "type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", terminal: "0 V"},
+            "prescribed_temperature": {"z0": "300 K"}})
+        (comp,) = data["geometry"]["components"].values()
+        comp["selections"] = {"hot": {"boundary": "domain.z1"}}
+        result = simcase.run(Document.from_dict(data), verbose=False)
+        assert result.route == "meshloom" and "hot" not in result.mesh.tagged_faces
+        currents.append(list(result.balance()["inward_current"].values()))
+    assert currents[0] == currents[1] and currents[0][0] > 0
+
+
+def test_a_feature_id_on_the_builder_route_selects_the_faces_of_its_parts():
+    """selection_faces' builder branch for a name that is neither a tag nor a part: a feature id, whose
+    faces are those of the parts named <id>.<part>."""
+    from simcase.thermal3d import build
+    doc = Document.from_dict(kj.card2())
+    mesh, route, built = build(doc)
+    assert route == "builder" and "via" not in mesh.tagged_faces and "via" not in built.provenance_faces
+    parts = [p for p in built.provenance_faces if p.startswith("via.")]
+    assert parts
+    expected = set().union(*(nat.face_keys(np.asarray(built.provenance_faces[p]).reshape(-1, 3)) for p in parts))
+    assert nat.face_keys(nat.selection_faces(doc, mesh, built, "via")) == expected
