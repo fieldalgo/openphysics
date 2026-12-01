@@ -38,7 +38,14 @@ to the nearest node where that component is prescribed. The largest of the three
 smallest extent of the mesh's bounding box, is the reach, over the whole mesh, bonded bodies
 included: 6 for a 6:1 cantilever, 100 for a 100:1 plate held on one edge, 1 for the same plate held
 on its large face. A constraint on one component alone (a symmetry plane, plane strain, a roller)
-does not shorten the reach of the others. Otherwise, linear and ten-node tetrahedra alike,
+does not shorten the reach of the others. An operator is also factored at construction unless every
+supported component of the mesh is one rigid body: elements are joined through common faces, and
+two groups of elements are joined when the nodes they share (the nodes of a bonded interface, which
+identifies the nodes of coincident triangles, count as shared) include three that are not on one
+line. A part that hangs on the rest by one node or along one edge leaves the operator singular
+although every component is supported; a factorization may report that ("singular supported elastic
+system"), an iteration from zero does not, so such a model is not iterated and answers as in earlier
+releases. Otherwise, linear and ten-node tetrahedra alike,
 nothing is factored at construction. Each right-hand side (a load, or the refinement that
 bonded and ten-node solves make against the element stresses) is solved by an iteration:
 
@@ -56,8 +63,18 @@ The factorization of earlier releases is built once per operator, at the first o
 whose iteration is not accepted; the iterations summed over the operator's right-hand sides passing
 `ceil(100 n^(1/3)) n / 10,000`; a check of the solve failing on an iterated result. From then on it
 solves every right-hand side of that operator, and its result or refusal is final: the numbers are
-those of earlier releases. A result does not say which path produced it. The test of step 3 is an
-estimate, not a bound, and it is a statement about the iteration's results only.
+those of earlier releases. A result does not say which path produced it.
+
+A result obtained by the iteration has passed the correction test of step 3: one more solve on the
+residual of the assembled system changed no displacement component by more than `1e-10` of the
+largest. The test is an estimate, not a bound, and the error of an accepted result follows its last
+correction: a 13,872-unknown cube of two layers whose held layer is 20,000 times softer than the
+other, under a thermal strain, is accepted with a last correction of 4.6e-11 and a displacement
+4.3e-11 from the exact solution of the assembled system (stress 2.8e-13); the factorization of
+earlier releases is 1.5e-10 from it on the same system (stress 1.3e-12). With a body force and a
+contrast of 27,000 the iteration is accepted at 2.3e-11 with 2.9e-11 (stress 7.9e-11) where the
+factorization is at 3.4e-10 (stress 4.6e-10), and at 20,000 and 30,000 it is not accepted (measured
+2026-12-01, NumPy's default dispatch). With the stiff layer held the same contrasts give 3e-15.
 
 Measured on 2026-12-01, one thread (4-core Intel Xeon 2.10 GHz, 15 GB, Linux, Python 3.12.3, NumPy
 2.5.4, SciPy 1.18.1); no test asserts a time or a memory figure. "Error" is the largest difference in
@@ -105,6 +122,14 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
   assembled system, measured as above: the 100:1 plate 3.4e-9 of the largest displacement, the 30:1
   cantilever 1.6e-10, the 10:1 cantilever 1.7e-11, the 2400:1 strip 2.1e-4 (3.3e-4 for the same shape
   given in micrometres). These are the results of earlier releases and are not changed.
+- "singular supported elastic system" is raised at construction, as in earlier releases, for every
+  model whose operator is factored there, a part hanging on one node included; a sequence of
+  temperature snapshots of such a model raises before its first snapshot. An operator that enters
+  the iteration is positive definite by the rigid-body check, so its factorization, if it is built
+  later, is not expected to report a singular matrix; if it did, the error would come from the first
+  solve that needs it. No such model is known. The factorization itself does not report every
+  singular operator: a tetrahedron hanging on one edge of a cube returns displacements of 1e10 m
+  without an error, in earlier releases and now.
 - Ten-node tetrahedra have no memory guard: the factorization needed 4.4 GB at 70,644 unknowns
   (measured 2026-11-29), and it is built whenever the iteration is not accepted.
 - A Young's modulus so small that the operator's diagonal is below 2^-960 is not iterated. There the
