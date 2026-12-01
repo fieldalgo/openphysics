@@ -91,6 +91,31 @@ def is_extrude_route(comp) -> bool:
     return len(comp.features) == 1 and comp.features[0].type == "layers"
 
 
+def _mesh_route(comp) -> str:
+    """``build_thermal3d_mesh``'s route for a parsed ``3d`` component: ``extrude`` (``meshine.extrude``,
+    a lone slab ``layers`` feature), ``builder`` (cylinders and spheres in meshloom's builder shapes) or
+    ``meshloom``."""
+    if is_extrude_route(comp):
+        return "extrude"
+    from .geometry_builders3d import has_curved
+    return "builder" if has_curved(comp) else "meshloom"
+
+
+def thermal3d_mesh_route(document, component: str | None = None) -> str:
+    """The route ``build_thermal3d_mesh`` meshes a document's ``3d`` component on, without meshing:
+    ``"extrude"`` (``meshine.extrude``: a component holding only one slab ``layers`` feature),
+    ``"builder"`` (cylinders and spheres in meshloom's builder shapes) or ``"meshloom"``. ``document`` is a
+    format 0.3 document (a dict or a ``simcase.Document``) with a version 1 geometry block; ``component``
+    is picked as ``build_thermal3d_mesh`` picks it. It reads the geometry only (no mesh block needed), so
+    it answers also where the mesh estimate refuses the element size."""
+    from .geometry_document import _pick, parse
+    comp = _pick(parse(getattr(document, "data", document)), component)
+    if comp.dimension != "3d":
+        from .geometry_document import GeometryError
+        raise GeometryError(f"component {comp.name!r} is {comp.dimension}: the 3D mesh routes take 3d components")
+    return _mesh_route(comp)
+
+
 def _entry(doc):
     doc.sole_physics()
     name, p = next(iter(doc.si["physics"].items()))
@@ -371,7 +396,7 @@ def build_thermal3d_mesh(document, component: str | None = None):
     data = getattr(document, "data", document)
     model = parse(data)
     comp = _pick(model, component)
-    if comp.dimension != "3d" or not is_extrude_route(comp):
+    if comp.dimension != "3d" or _mesh_route(comp) != "extrude":
         return build_mesh3d(data, component)
     return _extrude(model, comp, _element_size(data, comp),
                     limit=_mesh_options(data, comp)["element_count_limit"])

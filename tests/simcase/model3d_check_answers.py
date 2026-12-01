@@ -4,8 +4,8 @@
 (tests/simcase/studio_model3d_y6b.cjs), recorded so those tests use the server's faces, not hand-written ones.
 
 Each fixture is studio_session_fixtures/model3d-check-<name>.json: the document's source, the component, and the
-answer cut to what the helpers read (ok, the mesh estimate's route, the display faces without their triangles,
-boundary_keys and selections). Write them again from the repository root with
+answer cut to what the helpers read (ok, the route, the mesh estimate's route, the display faces without their
+triangles, boundary_keys and selections). Write them again from the repository root with
 
     python tests/simcase/model3d_check_answers.py
 
@@ -39,10 +39,21 @@ def lone_layers():
     return doc
 
 
+def lone_layers_refused():
+    """The lone layers document with fixed temperatures on z0, left and top (300 K) and z1 (310 K), and an element
+    size the estimate refuses: the route is still answered, and the extrude route groups the three keys."""
+    doc = lone_layers()
+    doc["mesh"]["element_size"] = "0.5 um"
+    doc["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "left": "300 K", "top": "300 K", "z1": "310 K"}
+    return doc
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
     "lone-layers": ("model3d-layer-stack-3d.json without its via and heat source", "stack3d", lone_layers),
+    "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
+                            "stack3d", lone_layers_refused),
 }
 
 
@@ -51,6 +62,7 @@ def cut(answer):
     estimate = (answer.get("mesh") or {}).get("estimate") or {}
     return {
         "ok": answer.get("ok"),
+        "route": answer.get("route"),
         "mesh": {"ok": (answer.get("mesh") or {}).get("ok"), "estimate": {"route": estimate.get("route")}},
         "display": {"faces": [{k: f.get(k) for k in FACE_KEYS} for f in answer["display"]["faces"]]},
         "boundary_keys": answer.get("boundary_keys"),

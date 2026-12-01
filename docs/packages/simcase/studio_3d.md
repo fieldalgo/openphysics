@@ -267,6 +267,9 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     estimate (`suggested_tetrahedra`, `suggested_seconds`, `minute_tetrahedra`, `minute_seconds`;
     the engine's estimate, not a measured time). The shape is formed either way, so the
     answer stays `"ok": true`; on the card it adds about 7 ms to the check's 8 ms.
+  - `route`: the mesh route the run takes for the component (`simcase.thermal3d_mesh_route`:
+    `extrude`, `builder` or `meshloom`), on every answer of a formed component, also when `mesh`
+    refuses the size.
   - `domain`: the component's domain in its length unit, with parameters and expressions evaluated
     (numbers), for the workspace's Domain row, size guards and Add feature's defaults.
   - `run`: whether Run would take the document, read as `POST /api/model3d/run` reads it before it

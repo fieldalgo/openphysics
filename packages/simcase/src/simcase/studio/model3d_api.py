@@ -31,7 +31,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
-from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry
+from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
 
@@ -374,7 +374,8 @@ def check_view(doc: dict, component: str | None = None) -> dict:
             "features": _coverage(comp, cx), "regions": display["regions"],
             "parameters": _parameters(doc, model, cx.component),
             "selections": display["selections"], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp), **_boundary_answer(doc, comp, display, cx)}
+            "domain": _domain(comp), "route": thermal3d_mesh_route(doc, cx.component),
+            **_boundary_answer(doc, comp, display, cx)}
 
 
 #: the extrude route's tags (z0, z1 and the footprint's sides) on the display complex's domain tags
@@ -392,8 +393,7 @@ def _boundary_answer(doc: dict, comp, display: dict, cx) -> dict:
     heat = (doc.get("physics") or {}).get("heat") if isinstance(doc.get("physics"), dict) else None
     keys = list((heat or {}).get("prescribed_temperature") or {}) if isinstance(heat, dict) else []
     faces = display["faces"]
-    route = ("builder" if cx is None else
-             "extrude" if len(comp.features) == 1 and comp.features[0].type == "layers" else "meshloom")
+    route = thermal3d_mesh_route(doc, comp.name)          # the run's own route choice
     out = []
     for key in keys:
         if route == "meshloom":
@@ -761,7 +761,8 @@ def check_view_shapes(doc: dict, component: str | None = None) -> dict:
             "features": _coverage_shapes(comp, shapes), "regions": display["regions"],
             "parameters": _parameters(doc, model, shapes.component),
             "selections": [], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp), **_boundary_answer(doc, comp, display, None)}
+            "domain": _domain(comp), "route": thermal3d_mesh_route(doc, shapes.component),
+            **_boundary_answer(doc, comp, display, None)}
 
 
 # ----------------------------------------------------------------------------- the routes
