@@ -8,6 +8,7 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
+from . import _spd_solve
 from ._bond_resultant3d import bond_sides
 from ._elastic_interface3d import ElasticInterface, interface_geometry
 from ._elastic_patch3d import ElasticPatches
@@ -18,6 +19,16 @@ from .core.checks import finite_scalar, real_array, refuse_live
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
+
+
+_CORRECTION_LIMIT = 1e-10
+
+
+def _factor(operator):
+    try:
+        return splu(operator)
+    except RuntimeError as exc:
+        raise ValueError("singular supported elastic system") from exc
 
 
 def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
@@ -288,10 +299,14 @@ class ElasticEquilibrium:
         operator = reduced[self.free][:, self.free].tocsc()
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator)
-        try:
-            self.factor = splu(operator) if self.free.size else None
-        except RuntimeError as exc:
-            raise ValueError("singular supported elastic system") from exc
+        # Above the threshold a symmetric free block (no spring interface) is solved per right-hand
+        # side by the iteration of _spd_solve, accepted by a correction of at most _CORRECTION_LIMIT
+        # of the largest unknown; this factorization is then built only when that is not accepted.
+        if self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE:
+            self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
+                                                   correction_limit=_CORRECTION_LIMIT)
+        else:
+            self.factor = _factor(operator) if self.free.size else None
 
     def _body_maximum(self, grouped):
         """Free-equation infinity norm on each solid connected by perfect ties."""
@@ -320,6 +335,19 @@ class ElasticEquilibrium:
         np.add.at(force_scale, self.mesh.tets, np.abs(element_force))
 
     def fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
+        solver = self.factor
+        if not isinstance(solver, _spd_solve.RepeatedSolve):
+            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+        before = solver.iterated
+        try:
+            return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+        except ValueError:
+            if solver.iterated == before:           # nothing here came from the iteration: the refusal stands
+                raise
+        solver.use_direct()                         # a check failed on an iterated result: the direct solve decides
+        return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+
+    def _fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
         mesh = self.mesh
         rhs = self._load(thermal_strain)
         independent = self.prescribed.copy()
