@@ -23,8 +23,9 @@ test('Y6b-2: a filled boundary name follows the model\'s style: its tag when the
  assert.equal(M.styledBoundaryName(f(5),plain,VIEW1,ids(plain)),'stack.top.top','no tag-named boundary: the latest feature\'s name');
  assert.equal(M.styledBoundaryName(f(4),card1(),VIEW1,ids(card1())),'via.z1','no tag on the face: its own name');
  assert.equal(M.styledBoundaryName(f(6),card1(),VIEW1,ids(card1())),'stack.sub.domain.x0','x0 names three faces: not the face alone');
- const view2={faces:[{id:1,tag:'z1',alone:['domain.z1']}]};
- assert.equal(M.styledBoundaryName(view2.faces[0],card2(),view2,ids(card2())),'z1','card 2 (z0 and z1 held)');
+ // card 2 as the server displays it: the z1 tag spans faces 6 and 7, so no face takes it alone; face 7 is named by its own name
+ const view2=answer('card2').display;
+ assert.equal(M.styledBoundaryName(view2.faces.find(x=>x.id===7),card2(),view2,ids(card2())),'via.top','card 2 (z0 and z1 held): z1 is not face 7\'s alone');
 });
 
 test('Y6b-1: the faces a node\'s boundary names, from the check\'s display: a name, a tag, a selection and an any-list',()=>{
@@ -147,21 +148,23 @@ test('Y6b-3: on the extrude route the fill is the face\'s side (left, right, bot
 // ---- Y6b-4: a named selection's faces are the server's (check.selections[].entries) ----
 test('Y6b-4: a named selection lights, counts, lists and refuses by the server\'s entries; the client\'s own resolution only without one',()=>{
  const doc=card1();doc.geometry.components.stack3d.selections={lid:{boundary:'stack.top.top'}};
- // a hand-made check answer whose entries differ from what the display faces would give (client: [5])
- const check={ok:true,regions:[],display:V1,mesh:{ok:true,estimate:{route:'meshloom'}},selections:[{name:'lid',kind:'boundary',entries:[5,6]}]};
+ // the server's recorded answer for this document (model3d-check-card1-lid.json)
+ const check={...answer('card1-lid'),regions:[]};
  assert.deepEqual(M.boundaryFaces(V1,doc,'lid'),[5],'the client alone');
- assert.deepEqual(M.resolvedFaces(V1,doc,check,'lid'),[5,6],'the server\'s entries');
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'lid'),[5],'the server\'s entries');
  assert.deepEqual(M.resolvedFaces(V1,doc,{...check,selections:[]},'lid'),[5],'no entry: the client\'s');
- assert.deepEqual(M.resolvedFaces(V1,doc,check,'z0'),[0],'a plain key: the client\'s (the check resolves named selections only)');
+ assert.deepEqual(M.resolvedFaces(V1,doc,check,'z0'),[0],'a plain key: the server\'s boundary_keys');
  const W={estimateText:()=>'',meshBlocked:()=>null};
- assert.equal(M.treeRows(doc,check,null,W).find(r=>r.key==='selection:lid').note,'2 faces');
+ assert.equal(M.treeRows(doc,check,null,W).find(r=>r.key==='selection:lid').note,'1 face');
  // a fixed temperature on a fixed_temperature_N selection: its faces and the duplicate refusal follow the server
  let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));
- const c2={...check,selections:[{name:'fixed_temperature_1',kind:'boundary',entries:[0,6,7]}]};
- assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1,c2)[0].faces,[0,6,7]);
- assert.equal(M.treeRows(r.doc,c2,null,W).find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'3 faces · 300 K');
- assert.throws(()=>M.addFaceToFixed(r.doc,'meshloom',r.key,7,V1,ids1(r.doc),c2),{message:'Face 7 is already in Fixed temperature 1.'});
- assert.throws(()=>M.addFaceToSelection(doc,'lid',6,V1,ids1(doc),check),{message:'Face 6 is already in lid.'});
+ assert.deepEqual([sels(r.doc).fixed_temperature_1,pt(r.doc)],[{boundary:{any:['z0','stack.sub.domain.x0']}},{fixed_temperature_1:'300 K'}],
+  'the document recorded as model3d-check-card1-fixed1.json');
+ const c2={...answer('card1-fixed1'),regions:[]};
+ assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1,c2)[0].faces,[0,6]);
+ assert.equal(M.treeRows(r.doc,c2,null,W).find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'2 faces · 300 K');
+ assert.throws(()=>M.addFaceToFixed(r.doc,'meshloom',r.key,6,V1,ids1(r.doc),c2),{message:'Face 6 is already in Fixed temperature 1.'});
+ assert.throws(()=>M.addFaceToSelection(doc,'lid',5,V1,ids1(doc),check),{message:'Face 5 is already in lid.'});
  // while a check is running, no count the page cannot back: the selection row has no note; the feature shows its value only
  const busy=M.treeRows(r.doc,c2,null,W,{checking:true});
  assert.equal(M.treeRows(doc,check,null,W,{checking:true}).find(x=>x.key==='selection:lid').note,'');
@@ -215,8 +218,7 @@ test('F6: results name a generated key\'s feature in that run\'s document; a pla
 // ---- review F2: any selector the server takes; region selections; the 3D component by name ----
 test('F2: a selection of any selector form counts the server\'s faces; a region selection lights no face; the 3D component is the one named',()=>{
  const doc=card1();doc.geometry.components.stack3d.selections={around:{boundary:{of:'via'}},cu:{region:{material:'Cu'}},mixed:{boundary:{any:['z0',{of:'via'}]}}};
- const check={ok:true,regions:[],display:V1,mesh:{ok:true,estimate:{route:'meshloom'}},
-  selections:[{name:'around',kind:'boundary',entries:[2,4,9,10,17,18]},{name:'cu',kind:'region',entries:[4]},{name:'mixed',kind:'boundary',entries:[0,2,4,9,10,17,18]}]};
+ const check={...answer('card1-selector-forms'),regions:[]};      // the server's recorded answer for this document
  const notes=Object.fromEntries(M.treeRows(doc,check,null,{estimateText:()=>'',meshBlocked:()=>null}).filter(r=>r.key.startsWith('selection:')).map(r=>[r.label,r.note]));
  assert.deepEqual(notes,{around:'6 faces',cu:'region',mixed:'7 faces'});
  assert.deepEqual(M.resolvedFaces(V1,doc,check,'cu'),[],'a region selection names no face');
@@ -233,12 +235,13 @@ test('F2: a selection of any selector form counts the server\'s faces; a region 
 
 // ---- boundary keys: the server resolves each written key; the page compares it with the picked face ----
 test('boundary keys: a plain key\'s faces are the server\'s (check.boundary_keys); a refused selection has none',()=>{
- const doc=card1();
- const check={ok:true,regions:[],display:V1,boundary_keys:[{key:'z0',faces:[0,1]}],selections:[{name:'lid',kind:'boundary',entries:null,refused:'the builder route takes no selections'}]};
- assert.deepEqual(M.resolvedFaces(V1,doc,check,'z0'),[0,1],'the server\'s faces for the key');
- assert.deepEqual(M.resolvedFaces(V1,doc,check,'lid'),[],'a selection the route refuses names no face');
- assert.deepEqual(M.resolvedFaces(V1,doc,{display:V1},'z0'),[0],'no answer yet: the page\'s own');
- assert.equal(M.treeRows(doc,{...check,mesh:{ok:true,estimate:{route:'meshloom'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).find(r=>r.key==='heat:fixed:z0').note,'z0 · 300 K');
+ // card 2 (builder route) with lid = {boundary: domain.z1}: the server's recorded answer (model3d-check-card2-selection.json)
+ const doc=card2();Object.values(doc.geometry.components).find(c=>c.dimension==='3d').selections={lid:{boundary:'domain.z1'}};
+ const check={...answer('card2-selection'),regions:[]};
+ assert.deepEqual(M.resolvedFaces(V2,doc,check,'z0'),[4,5],'the server\'s faces for the key');
+ assert.deepEqual(M.resolvedFaces(V2,doc,check,'lid'),[],'a selection the route refuses names no face');
+ assert.deepEqual(M.resolvedFaces(V2,doc,{display:V2},'z0'),[4,5],'no answer yet: the page\'s own');
+ assert.equal(M.treeRows(doc,check,null,{estimateText:()=>'',meshBlocked:()=>null}).find(r=>r.key==='heat:fixed:z0').note,'z0 · 300 K');
 });
 test('boundary keys: the written name must cover exactly what the edit means, or the edit is refused in words',()=>{
  assert.equal(M.writtenFacesProblem({name:'z1',faceId:5,expected:[5],server:[5]}),null);
