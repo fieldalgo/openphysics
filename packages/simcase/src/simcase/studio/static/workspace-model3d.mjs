@@ -1165,8 +1165,8 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
  // the key's own entries: a boundary name, or a selection's boundary written out
  const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
  const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
- // review F6: a generated name is an identity, never renumbered. A new one is fixed_temperature_<position> when that is
- // free; otherwise one more than the largest number in use among such names (never "_2_2", never below one in use)
+ // a generated name is an identity, never renumbered. A new one is fixed_temperature_N: N is the feature's number
+ // when that name is unused, otherwise one more than the largest number in use
  let sel=`fixed_temperature_${f.n}`;
  if(taken.has(sel)){let k=1+Math.max(0,...[...taken].map(x=>/^fixed_temperature_(\d+)$/.exec(x)).filter(Boolean).map(m=>Number(m[1])));
   for(sel=`fixed_temperature_${k}`;taken.has(sel);)sel=`fixed_temperature_${++k}`;}
