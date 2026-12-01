@@ -550,14 +550,9 @@ pub(crate) fn triangulate_checked(pts: &[P3], loops: &[Vec<u32>], extra_points: 
         .collect();
     // simple loops: no two constraint edges meet except at a shared end, where they
     // must not overlap
-    for x in 0..cons.len() {
-        for y in x + 1..cons.len() {
-            let (p, q) = cons[x];
-            let (r, s) = cons[y];
-            if segments_meet(&t, p, q, r, s) {
-                return Err(bad(3, format!("loop edges {p}-{q} and {r}-{s} intersect")));
-            }
-        }
+    if let Some((x, y)) = first_meeting_pair(&t, pts, axis, &cons) {
+        let ((p, q), (r, s)) = (cons[x], cons[y]);
+        return Err(bad(3, format!("loop edges {p}-{q} and {r}-{s} intersect")));
     }
 
     // the extra points must lie on the plane too
@@ -669,6 +664,79 @@ pub(crate) fn cdt<P: PlanePred>(pred: &P, axis: usize, points: &[u32], boundary:
         .filter(|(tri, &p)| tri[2] != GHOST && p == 1)
         .map(|(tri, _)| if flip { [tri[0], tri[2], tri[1]] } else { *tri })
         .collect())
+}
+
+/// The first pair (x, y), x < y in lexicographic order, of `cons` whose segments meet
+/// (`segments_meet`), as the all-pairs loop would find it. Segments that meet have
+/// overlapping closed bounding boxes in the projection, so only pairs that share a cell
+/// of a uniform grid over the boxes are tested, each pair once (in the first cell both
+/// cover).
+fn first_meeting_pair<P: PlanePred>(t: &Tri<P>, pts: &[P3], axis: usize, cons: &[(u32, u32)]) -> Option<(usize, usize)> {
+    let n = cons.len();
+    if n < 64 {
+        for x in 0..n {
+            for y in x + 1..n {
+                let ((p, q), (r, s)) = (cons[x], cons[y]);
+                if segments_meet(t, p, q, r, s) {
+                    return Some((x, y));
+                }
+            }
+        }
+        return None;
+    }
+    let (i, j) = pr::kept_axes(axis);
+    let xy = |v: u32| [pts[v as usize][i], pts[v as usize][j]];
+    let boxes: Vec<[f64; 4]> = cons.iter().map(|&(p, q)| {
+        let (a, b) = (xy(p), xy(q));
+        [a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]
+    }).collect();
+    let lo = [boxes.iter().map(|b| b[0]).fold(f64::INFINITY, f64::min), boxes.iter().map(|b| b[1]).fold(f64::INFINITY, f64::min)];
+    let hi = [boxes.iter().map(|b| b[2]).fold(f64::NEG_INFINITY, f64::max), boxes.iter().map(|b| b[3]).fold(f64::NEG_INFINITY, f64::max)];
+    let g = ((n as f64).sqrt().ceil() as usize).clamp(1, 4096);
+    let span = [hi[0] - lo[0], hi[1] - lo[1]];
+    // a monotone map from a coordinate to its cell, so overlapping boxes share a cell
+    let cell = |c: f64, d: usize| -> usize {
+        if !(span[d] > 0.0) {
+            return 0;
+        }
+        let f = ((c - lo[d]) / span[d] * g as f64).floor();
+        if f.is_nan() || f < 0.0 { 0 } else { (f as usize).min(g - 1) }
+    };
+    let range = |b: &[f64; 4]| [cell(b[0], 0), cell(b[1], 1), cell(b[2], 0), cell(b[3], 1)];
+    let ranges: Vec<[usize; 4]> = boxes.iter().map(range).collect();
+    let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); g * g];
+    for (s, r) in ranges.iter().enumerate() {
+        for cy in r[1]..=r[3] {
+            for cx in r[0]..=r[2] {
+                buckets[cy * g + cx].push(s as u32);
+            }
+        }
+    }
+    let overlap = |a: &[f64; 4], b: &[f64; 4]| a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+    let mut best: Option<(usize, usize)> = None;
+    for (c, bucket) in buckets.iter().enumerate() {
+        let (cx, cy) = (c % g, c / g);
+        for (m, &x) in bucket.iter().enumerate() {
+            for &y in &bucket[m + 1..] {
+                let (x, y) = if x < y { (x as usize, y as usize) } else { (y as usize, x as usize) };
+                if let Some(bst) = best {
+                    if (x, y) >= bst {
+                        continue;
+                    }
+                }
+                let (rx, ry) = (&ranges[x], &ranges[y]);
+                // test each pair in the first cell of the overlap of its cell ranges only
+                if rx[0].max(ry[0]) != cx || rx[1].max(ry[1]) != cy || !overlap(&boxes[x], &boxes[y]) {
+                    continue;
+                }
+                let ((p, q), (r, s)) = (cons[x], cons[y]);
+                if segments_meet(t, p, q, r, s) {
+                    best = Some((x, y));
+                }
+            }
+        }
+    }
+    best
 }
 
 /// True when closed segments p-q and r-s share any point other than one common end at

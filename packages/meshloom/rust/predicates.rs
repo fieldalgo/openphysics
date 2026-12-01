@@ -690,6 +690,14 @@ pub fn orient2d_proj(axis: usize, a: &P3, b: &P3, c: &P3) -> i8 {
 /// incircle determinant, so the sign is exact without forming a plane basis. Exact,
 /// degree 4.
 pub fn incircle_plane(axis: usize, a: &P3, b: &P3, c: &P3, d: &P3) -> i8 {
+    if let Some(s) = incircle_plane_filter(axis, a, b, c, d) {
+        return s;
+    }
+    incircle_plane_exact(axis, a, b, c, d)
+}
+
+/// [`incircle_plane`] by exact evaluation alone.
+pub(crate) fn incircle_plane_exact(axis: usize, a: &P3, b: &P3, c: &P3, d: &P3) -> i8 {
     let (i, j) = kept_axes(axis);
     let row = |p: &P3| {
         let mut w = Expansion::diff(p[0], d[0]).mul(&Expansion::sum(p[0], d[0]));
@@ -700,6 +708,48 @@ pub fn incircle_plane(axis: usize, a: &P3, b: &P3, c: &P3, d: &P3) -> i8 {
     };
     det3_exact(&row(a), &row(b), &row(c)).sign()
 }
+
+/// The floating-point evaluation of [`incircle_plane`]'s determinant with a forward
+/// error bound: `Some(sign)` when the computed value is larger in magnitude than the
+/// bound, so the sign is the exact one; `None` otherwise (the exact evaluation decides).
+///
+/// With u = 2^-53 and no underflow (coordinates in the kernel's domain keep every
+/// difference, sum and the products of the lifted column above 2^-1022 unless zero),
+/// each lifted entry w = sum_k (p_k - d_k)(p_k + d_k) is computed within gamma_5 W,
+/// W = sum_k |(p_k - d_k)(p_k + d_k)|, and each of the six terms of the cofactor
+/// expansion x (y w' - y' w) carries at most seven roundings, so the error is below
+/// (gamma_7 + gamma_5 (1 + gamma_7)) P <= 12.01 u P with P = sum over the six terms of
+/// |x y| W. P is computed in floating point from the computed |x|, |y|, W, within a
+/// factor (1 + gamma_12); 16 u P-hat covers both, and P-hat itself cannot underflow
+/// (each nonzero |x y| W is at least 2^-688). The products y w' of a cancelled w' can
+/// underflow (an absolute error of at most 2^-1075 each), and that error is then
+/// multiplied by x; differences and sums that underflow are exact. The absolute term
+/// (1 + |x_a| + |x_b| + |x_c|) 2^-1016 covers this.
+#[inline]
+fn incircle_plane_filter(axis: usize, a: &P3, b: &P3, c: &P3, d: &P3) -> Option<i8> {
+    let (i, j) = kept_axes(axis);
+    let row = |p: &P3| {
+        let t = [(p[0] - d[0]) * (p[0] + d[0]), (p[1] - d[1]) * (p[1] + d[1]), (p[2] - d[2]) * (p[2] + d[2])];
+        [p[i] - d[i], p[j] - d[j], t[0] + t[1] + t[2], t[0].abs() + t[1].abs() + t[2].abs()]
+    };
+    let (ra, rb, rc) = (row(a), row(b), row(c));
+    let det = ra[0] * (rb[1] * rc[2] - rc[1] * rb[2]) - rb[0] * (ra[1] * rc[2] - rc[1] * ra[2])
+        + rc[0] * (ra[1] * rb[2] - rb[1] * ra[2]);
+    let perm = ra[0].abs() * (rb[1].abs() * rc[3] + rc[1].abs() * rb[3])
+        + rb[0].abs() * (ra[1].abs() * rc[3] + rc[1].abs() * ra[3])
+        + rc[0].abs() * (ra[1].abs() * rb[3] + rb[1].abs() * ra[3]);
+    let bound = 16.0 * EPS * perm + (1.0 + ra[0].abs() + rb[0].abs() + rc[0].abs()) * INCIRCLE_PLANE_ABS;
+    if det > bound {
+        Some(1)
+    } else if -det > bound {
+        Some(-1)
+    } else {
+        None
+    }
+}
+
+/// 2^-1016: the absolute part of [`incircle_plane_filter`]'s bound.
+const INCIRCLE_PLANE_ABS: f64 = 64.0 * f64::MIN_POSITIVE;
 
 /// incircle_plane with ties broken by the same index-ordered perturbation as
 /// [`insphere_sos`]: the lifted coordinate of the point with the largest index is
@@ -817,5 +867,66 @@ mod tests {
         assert_eq!(insphere_exact(&a, &b, &c, &d, &[0.25, 0.25, 0.25]), 1);
         assert_eq!(incircle3d(&b, &c, &d, &[0.3, 0.3, 0.4]), 1);
         assert_eq!(incircle3d(&b, &c, &d, &[-1.0, 1.0, 1.0]), -1);
+    }
+
+    /// The filtered in-plane circle test agrees with the exact evaluation: random points,
+    /// points on a circle (cocircular up to rounding), nearly coincident points and the
+    /// tilted plane z = x, on every dropped axis.
+    #[test]
+    fn incircle_plane_filter_agrees_with_exact() {
+        let mut s = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let embed = |axis: usize, tilted: bool, u: f64, v: f64| -> P3 {
+            if tilted {
+                return [u, v, u];
+            }
+            match axis {
+                0 => [0.375, u, v],
+                1 => [v, 0.375, u],
+                _ => [u, v, 0.375],
+            }
+        };
+        let (mut decided, mut total) = (0usize, 0usize);
+        for round in 0..60_000 {
+            let tilted = round % 4 == 3;
+            let axis = if tilted { 0 } else { round % 3 };
+            let kind = round % 5;
+            let scale = [1.0, 1e-30, 1e30, 3.0e-7, 1.0][kind];
+            let mut uv = [[0.0f64; 2]; 4];
+            for q in uv.iter_mut() {
+                match kind {
+                    0 | 2 => *q = [rnd() * scale, rnd() * scale],
+                    1 | 3 => {
+                        let a = rnd() * std::f64::consts::TAU;
+                        *q = [0.5 + scale * a.cos(), 0.25 + scale * a.sin()];
+                    }
+                    _ => {
+                        let k = (rnd() * 64.0).floor();
+                        let a = k * std::f64::consts::TAU / 64.0;
+                        *q = [a.cos(), a.sin()];
+                    }
+                }
+            }
+            let p: Vec<P3> = uv.iter().map(|q| embed(axis, tilted, q[0], q[1])).collect();
+            if p.iter().flatten().any(|x| !in_domain(*x)) {
+                continue;
+            }
+            let ax = axis;
+            let random = kind == 0 || kind == 2;
+            total += random as usize;
+            let exact = incircle_plane_exact(ax, &p[0], &p[1], &p[2], &p[3]);
+            if let Some(f) = incircle_plane_filter(ax, &p[0], &p[1], &p[2], &p[3]) {
+                decided += random as usize;
+                assert_eq!(f, exact, "filter disagrees on {p:?} (axis {ax})");
+            }
+            assert_eq!(incircle_plane(ax, &p[0], &p[1], &p[2], &p[3]), exact);
+        }
+        // random points in general position: the filter decides nearly all
+        assert!(decided * 100 > total * 95, "the filter decided only {decided} of {total} random cases");
     }
 }
