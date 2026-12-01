@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat with inward flux and convection faces (slice 3, private entry).
+"""Quadratic (P2) 3D steady heat with inward flux and convection faces (private entry).
 
 The natural data is the P1 solver's: ``inward_heat_flux`` {exterior face tag: W/m^2} and
 ``convection`` {exterior face tag: (h W/(m^2 K), ambient K)}, constant on a tag, validated by the
