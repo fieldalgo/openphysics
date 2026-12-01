@@ -7,6 +7,7 @@ the tests in `tests/` and the checks in `tools/` are.
 | Script | Record |
 |---|---|
 | `cavity3d_convergence_diagnosis.py` | [Rectangular PEC 111 doublet convergence diagnosis](../docs/packages/galerkin/cavity3d_convergence_diagnosis.md) |
+| `mesh3d_time_bound_study.py` | The 3D meshing time bound, 2 s + 0.26 ms per estimated tetrahedron, against Studio mesh jobs; its recorded run in `mesh3d_time_bound_results.json` ([meshing time](../docs/packages/simcase/geometry_engine3d.md#meshing-time)) |
 | `mesh3d_estimate_transition_calibration.py` | The interface-transition coefficient c_t of the 3D mesh estimate, fitted on its own calibration set ([3D boxes and slab layers](../docs/packages/simcase/geometry_engine3d.md#use)) |
 
 Run a study from the repository root in the pinned environment of the
