@@ -85,7 +85,8 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
     1. a name that selects no mesh face: ``E-SELECTION-UNKNOWN`` at ``physics.<n>.<group>.<name>``;
     2. a name on faces, all or some, that a ``fixed`` name holds: ``E-CONTRACT`` at that path, naming the
        first such fixed name in document order;
-    3. two names sharing a face: ``E-CONTRACT`` at the second name's path."""
+    3. two names sharing a face: ``E-CONTRACT`` at the second name's path, naming the first name read before
+       it (heat-flux names in document order, then convection names) that shares one of its faces."""
     name, p = next(iter(doc.si["physics"].items()))
     held_by = {}
     for key in p.get(fixed) or {}:
@@ -104,11 +105,13 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
             if held is not None:
                 _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
                         "cannot act on a fully prescribed-temperature face", where)
+            sharers = {owner[f] for f in keys if f in owner} - {key}
+            other = next((k for _g, k in claims if k in sharers), None)        # the first name read before
+            if other is not None:
+                _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
+                        where)
             for f in keys:
-                other = owner.setdefault(f, key)
-                if other != key:
-                    _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
-                            where)
+                owner.setdefault(f, key)
             claims[(group, key)] = faces
     return claims
 
