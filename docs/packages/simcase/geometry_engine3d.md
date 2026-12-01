@@ -135,13 +135,15 @@ under-estimated, or a slower machine, can take longer)*. Studio and the geometry
 formatter, rounded up and never shown below the estimate: whole seconds under 60 s, whole minutes
 from 60 s, so from a minute on the words can be up to twice the estimate (60.1 s reads *about 2 min*).
 
-**Measured.** On one machine class (a cloud container with an Intel Xeon at 2.30 GHz, 4 vCPU, one thread
-per core), the recorded study (`studies/mesh3d_time_bound_study.py`, its results in
+**Measured, on one machine.** What follows is a dated observation of one machine, not a target: the
+time varies with the machine and its load. On a cloud container with an Intel Xeon at 2.30 GHz, 4 vCPU,
+one thread per core, the recorded study (`studies/mesh3d_time_bound_study.py`, its results in
 `studies/mesh3d_time_bound_results.json`: Studio cards 1 and 2 from about 8,000 to 580,000 estimated
 tetrahedra and the G-3 and G-4 documents above, each through Studio's own mesh job, three repeats; main
 ddaf0df9, 2026-11-29) found no run above the estimate: it was 1.34–2.66 times the slowest repeat
-(median 2.34). The targets of at most 3 and a median of at most 2.5 were chosen from that data after
-measuring. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times the measured time.
+(median 2.34). The study's targets of at most 3 and a median of at most 2.5 were chosen from that data
+after measuring; no test asserts them. The earlier 0.6 ms per estimated tetrahedron was 2.5–6.1 times
+the measured time on that machine.
 
 **Where it does not hold.** The estimate rests on the count, so it is low wherever the count is low.
 The tightest case of the study, G-3 with SiO2 and via at 3.4 µm (36.9 s against 27.5 s, a margin of
@@ -149,7 +151,12 @@ The tightest case of the study, G-3 with SiO2 and via at 3.4 µm (36.9 s against
 that margin falls to about 1.0, and inside the band the count tests accept (up to 1.5 for G-3 and G-4,
 2.0 for G-1 and G-2) it goes below 1. A slower or loaded machine takes longer too. A document whose
 parts meet over a patch too thin for the count to see (the repository's `slow_patch` test document:
-estimated about 3 s) meshes for minutes; Cancel stops it. Thin gaps with no facet joining them are
+estimated about 3 s) runs far past its estimate. What a test holds whatever the meshloom version
+(`tests/simcase/test_studio_mesh3d_process.py`): the job is still meshing past twice its estimate,
+and at least 8 s, with *taking longer than the estimate* set, and Cancel ends it within 2 s, leaving
+no process and no files. How it ends if nobody cancels it depends on the meshloom version: on the
+recorded runs it ran for minutes and ended in a finished mesh (main 1ba1ab0c, 114 s) or in the count
+refusal (main f3af49fd, the table below). Thin gaps with no facet joining them are
 refused at once with meshloom's "thin gap" message. Measured once through Studio's mesh job, outside
 the study (main f3af49fd with this change, meshloom kernel sha256 e5e240fe…, the same machine class,
 one job at a time, 2026-11-29; `studies/mesh3d_time_outside.py`, its output in
