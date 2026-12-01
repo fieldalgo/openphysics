@@ -18,7 +18,7 @@ eight corners and centre), so that sample reads at most near + 0.559 l, and the 
 whenever l > 2.27 near. Every ancestor cell is larger, so the octree always descends to cells of at
 most 2.27 near around the selection.
 
-Pre-registered (2026-11-29, before any mesh was built with the fix):
+Pre-registered (decided 2026-11-29, before any mesh was built with the fix):
 
 - V0, the rule the argument needs, pinned on meshloom's octree itself: a constant size c in a cube of
   edge 4 c gives 1 + 8 + 64 cells (a cell is split while its edge exceeds the size, not when equal);
@@ -41,7 +41,7 @@ Pre-registered (2026-11-29, before any mesh was built with the fix):
 - V6, the limit of the argument: a selection thinner than about two ``near`` is not refused; the
   octree still reaches cells of at most 2.27 near around it, so the size found inside it is at most
   about that. Pinned on a 1 um plate graded with near 2 um.
-- N1, the note (2026-11-29): a grading that is handed over with a longer
+- N1, the note (decided 2026-11-29): a grading that is handed over with a longer
   distance says so, ``I-MESH-GRADING-CAPPED`` (info) at ``mesh.controls[i]``, once per such entry, from
   ``build_mesh3d`` and from ``estimate_mesh3d``: "mesh.controls[0]: the grading asks the size to go from
   1 um to 40 um over 4 um, 9.75 times faster than the distance; it is meshed as if refinement_distance
