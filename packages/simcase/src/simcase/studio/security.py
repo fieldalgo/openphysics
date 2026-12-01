@@ -15,8 +15,9 @@ before any route runs:
   ``Origin`` must come from the same origin; without ``Origin``, a ``Referer`` or
   ``Sec-Fetch-Site`` naming another site is refused. Requests with none of these
   headers (command-line clients, test clients) are unchanged;
-- the optical JSON routes, the geometry lab's evaluation and the multiphysics validate and run
-  routes take only ``application/json`` bodies up to a byte cap; the routes then read the
+- the optical JSON routes, the geometry lab's evaluation, the multiphysics validate and run
+  routes and the 3D routes that read a body (``MODEL3D_BODY_ROUTES``, and a 3D run's cut and probe;
+  not the two cancel routes, which read none) take only ``application/json`` bodies up to a byte cap; the routes then read the
   buffered bytes with ``simcase.reader`` (``bodies.read_envelope``), which refuses duplicate
   keys, ``NaN``, ``Infinity``, malformed and non-UTF-8 text and accepts a leading UTF-8 byte
   order mark.
@@ -41,7 +42,17 @@ OPTICAL_BODY_ROUTES = frozenset({"/api/validate", "/api/mesh", "/api/run", "/api
                                  "/api/geometry-lab/evaluate", "/api/multiphysics/validate",
                                  "/api/multiphysics/run"})
 OPTICAL_BODY_BYTES = 1 << 20
+#: the 3D routes that read a JSON body, under the same cap (a run's cut and probe: _MODEL3D_RUN_BODY)
+MODEL3D_BODY_ROUTES = frozenset({"/api/model3d/display", "/api/model3d/section", "/api/model3d/check",
+                                 "/api/model3d/selection", "/api/model3d/mesh/estimate", "/api/model3d/mesh",
+                                 "/api/model3d/run"})
+_MODEL3D_RUN_BODY = re.compile(r"/api/model3d/runs/[^/]+/(?:cut|probe)")
 _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", which int() refuses
+
+
+def _capped(path: str) -> bool:
+    """Whether a POST to this path is read under the body cap."""
+    return path in OPTICAL_BODY_ROUTES or path in MODEL3D_BODY_ROUTES or _MODEL3D_RUN_BODY.fullmatch(path) is not None
 
 
 def is_loopback(host: str) -> bool:
@@ -163,7 +174,7 @@ class StudioGuard:
             await self._refuse(send, *problem)
             return
         method = scope.get("method", "GET").upper()
-        if method == "POST" and scope.get("path") in OPTICAL_BODY_ROUTES:
+        if method == "POST" and _capped(scope.get("path") or ""):
             body = await self._read_capped(headers, receive)
             if isinstance(body, tuple):
                 await self._refuse(send, *body)
