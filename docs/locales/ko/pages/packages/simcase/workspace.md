@@ -370,7 +370,7 @@ same coordinate 9000.000000000002 m*). 이런 거부도 Messages에 같은 방�
 the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 3 min). 9.8 µm: under a minute (estimated
 up to about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값이고, 둘째는 추정 시간이 45 s 이하인 가장 작은
 값입니다(엔진의 시간 상한, 2 s에 추정 사면체당 0.26 ms를 더한 값이므로 약 165,000개; 잰 시간이 아님, [메시 시간](geometry_engine3d.md#메시-시간)). 크기마다 버튼(**Use 6.36 µm**, **Use 9.8 µm**)이
-있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며 상한으로 읽힙니다. 시간 상한은 잰 기계에서 잰 시간의 1.3–2.7배였습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
+있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며 올림한 상한으로 읽힙니다: 1분 미만은 초 단위(44.4 s는 *up to about 45 s*), 60 s부터는 분 단위(60.1 s는 *up to about 2 min*)입니다. 시간 상한은 잰 기계에서 잰 시간의 1.3–2.7배였습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
 *too fine*으로 읽힙니다. 엔진의 문장과 그 키는 **Details** 아래에
 있습니다. Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
