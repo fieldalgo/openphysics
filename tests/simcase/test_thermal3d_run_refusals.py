@@ -93,7 +93,7 @@ def test_a_fine_mesh_with_a_small_limit_is_refused_before_extruding(monkeypatch)
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(data), verbose=False)
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
-    assert "2457600 tetrahedra on the extrude route" in str(err.value)
+    assert "2,457,600 tetrahedra on the extrude route" in str(err.value)
 
 
 @pytest.mark.parametrize("kind", list(DOCS))
