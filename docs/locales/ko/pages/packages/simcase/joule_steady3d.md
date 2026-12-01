@@ -107,7 +107,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 |---|---|---|
 | `inward_current` | A | 고정 전위 이름마다, 모델 안쪽이 양 |
 | `current_imbalance` | A | `inward_current`의 합 |
-| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째). 두 전위가 같거나(전류가 흐르지 않음) 그 전류가 0이면 R은 없습니다 |
+| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째). 두 전위가 같거나(전류가 흐르지 않음) 그 전류가 0이면(열린 회로: 두 이름이 서로 닿지 않는 물체에 있음) R은 없습니다 |
 | `inward_electric_power` | W | Σ V_k I_k, 단자가 공급하는 전력 |
 | `joule_power` | W | 사면체에 걸친 ∫ J·E dV |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
