@@ -76,12 +76,15 @@ def reuse_key(doc: dict) -> str:
 
 def estimate(doc: dict, component: str | None = None) -> dict:
     """The ``I-MESH-ESTIMATE`` answer of a document's 3d component, without meshing; raises
-    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words)."""
+    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words). The estimate
+    can carry other diagnostics beside its own (``I-MESH-GRADING-CAPPED`` for a distance grading
+    that is meshed with a longer distance): their messages are passed on in ``notes``, in order."""
     found = estimate_mesh3d(doc, component)
-    (info,) = found.diagnostics
+    info = next(d for d in found.diagnostics if d.code == "I-MESH-ESTIMATE")
     return {"code": info.code, "message": info.message, "component": found.component,
             "tetrahedra": found.tetrahedra, "limit": found.limit, "seconds": found.seconds,
-            "route": found.route, "count": found.count}
+            "route": found.route, "count": found.count,
+            "notes": [d.message for d in found.diagnostics if d is not info]}
 
 
 # ----------------------------------------------------------------------------- the child
