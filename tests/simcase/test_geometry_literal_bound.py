@@ -77,10 +77,10 @@ def refusal(doc):
     return exc.value
 
 
-@pytest.mark.parametrize("value,raw", [(Decimal("1E+999999999"), "Decimal('1E+999999999')"),
-                                       (Decimal("-1E+999999999"), "Decimal('-1E+999999999')"),
-                                       (Decimal("1E-999999999"), "Decimal('1E-999999999')"),
-                                       (Decimal("1E+1001"), "Decimal('1E+1001')")])
+@pytest.mark.parametrize("value,raw", [(Decimal("1E+999999999"), "1E+999999999"),
+                                       (Decimal("-1E+999999999"), "-1E+999999999"),
+                                       (Decimal("1E-999999999"), "1E-999999999"),
+                                       (Decimal("1E+1001"), "1E+1001")])
 def test_a_bare_number_out_of_the_bound_is_far_outside(value, raw):
     e = refusal(doc_with(XMAX, value))
     assert e.code == "E-DOMAIN" and str(e) == f"geometry.components.stack3d.domain.xmax: {raw} {FAR}"
@@ -144,7 +144,7 @@ def test_the_three_routes_answer_the_refusal():
     body = json.dumps({"doc": doc_with(XMAX, "__V__"), "component": "stack3d"}).replace('"__V__"', "1e999999999")
     for route in ("/api/geometry-lab/evaluate", "/api/model3d/check"):
         reply = client.post(route, content=body.encode(), headers={"Content-Type": "application/json"}).json()
-        assert reply["ok"] is False and reply["refused"] == f"geometry.components.stack3d.domain.xmax: Decimal('1E+999999999') {FAR}", (route, reply)
+        assert reply["ok"] is False and reply["refused"] == f"geometry.components.stack3d.domain.xmax: 1E+999999999 {FAR}", (route, reply)
     mp = client.get("/api/multiphysics/template").json()
     mp = mp.get("doc", mp)
     mp_text = json.dumps({"doc": mp})
@@ -185,3 +185,37 @@ def test_the_digit_bound_is_physmat_s_and_a_value_error():
         units.exact_number("0." + "1" * (DIGITS + 1))
     assert isinstance(e.value, ValueError) and (e.value.digits, e.value.limit, e.value.side) == (DIGITS + 1, DIGITS, "after")
     assert units.exact_number("0." + "1" * DIGITS) == Fraction("0." + "1" * DIGITS)
+
+
+# ---- a ratio parameter's range refusal, and an oversized Python int: no bare exception -----------------
+
+def ranged(value, lo=0, hi=1):
+    d = copy.deepcopy(CARD)
+    d["geometry"]["parameters"]["r"] = {"kind": "ratio", "value": value, "range": [lo, hi]}
+    return d
+
+
+@pytest.mark.parametrize("value,shown", [("1e400", "1e+400"), (Decimal("1E+400"), "1e+400"),
+                                         ("1e1000", "1e+1000"), (Decimal("1E+1000"), "1e+1000"),
+                                         ("-1e1000", "-1e+1000")])
+def test_a_ratio_value_outside_its_range_is_refused_in_words_whatever_its_size(value, shown):
+    e = refusal(ranged(value))
+    assert e.code == "E-DOMAIN" and e.path == "geometry.parameters.r.value"
+    assert str(e) == f"geometry.parameters.r: value {shown} is outside its range [0.0, 1.0]"
+
+
+def test_a_ratio_value_of_the_python_float_1e1000_is_not_finite():
+    e = refusal(ranged(1e1000))       # the Python float 1e1000 is inf: E-JSON, as before
+    assert e.code == "E-JSON"
+
+
+@pytest.mark.parametrize("value,old", [(2, "2.0"), (Decimal("0.5") * -1, "-0.5"), ("3 / 2", "1.5")])
+def test_a_range_refusal_of_an_ordinary_value_keeps_its_words(value, old):
+    assert str(refusal(ranged(value))) == f"geometry.parameters.r: value {old} is outside its range [0.0, 1.0]"
+
+
+@pytest.mark.parametrize("where", ["xmax", "ratio"])
+def test_an_oversized_python_int_is_refused_by_its_size_not_its_digits(where):
+    d = doc_with(XMAX, 10 ** 5000) if where == "xmax" else ranged(10 ** 5000)
+    e = refusal(d)
+    assert e.code == "E-DOMAIN" and "an integer of 16610 bits is far outside the pm grid" in str(e)
