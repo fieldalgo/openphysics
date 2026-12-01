@@ -240,6 +240,12 @@ after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).
+- Above 10,000 free temperature unknowns (roughly 50,000 tetrahedra on the Studio cards) the linear system is solved by an
+  iteration with a direct fallback, not by the direct factorization of smaller models
+  ([the rule, its cost and its bounds](../galerkin/thermal3d.md#linear-solve)). Such a result agrees
+  with the direct solve to 1e-10 of the temperature rise and is the same bit for bit only on the same
+  machine, library versions and thread count; at or below 10,000 unknowns results are those of
+  earlier releases, bit for bit. The result does not yet say which of the two solves ran.
 - The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
   under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
   2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).
