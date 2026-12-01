@@ -15,6 +15,7 @@ oversized literal, so a test that builds one fails at once.
 """
 import copy
 import json
+import re
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -28,9 +29,14 @@ STATIC = Path(geometry_document.__file__).parent / "studio" / "static"
 CARD = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
 FAR = "is far outside the pm grid"
 GRID = "is outside the grid range |k| < 2^63 pm"
+DIGITS = 4300      # Python's int() string limit: what Fraction(text) read before the literal bound
 
 
 def _oversized(arg) -> bool:
+    if not isinstance(arg, (str, Decimal, float)):
+        return False                      # Fractions and ints: built from values already read
+    if isinstance(arg, (str, Decimal)) and max(map(len, re.findall(r"[0-9]+", str(arg))), default=0) > DIGITS:
+        return True                       # a digit run longer than the digit bound: an int() of it is the cost
     text = str(arg).strip().lower()
     if "e" not in text:
         return False
@@ -47,9 +53,10 @@ def guarded(monkeypatch):
     for module in (geometry_document, units):
         def fraction(*args, _real=module.Fraction):
             if any(_oversized(a) for a in args):
-                raise AssertionError(f"Fraction built for an oversized literal {args!r}")
+                raise AssertionError(f"Fraction built for an oversized literal {str(args)[:60]!r}")
             return _real(*args)
         monkeypatch.setattr(module, "Fraction", fraction)
+
 
 
 def doc_with(path, value):
@@ -117,6 +124,18 @@ def test_accepted_values_are_read_as_before():
     parse_geometry(CARD)
 
 
+@pytest.mark.parametrize("route", ["/api/geometry-lab/evaluate", "/api/model3d/check"])
+def test_a_long_decimal_text_is_refused_on_the_routes(route):
+    # the reproduction: a 320,002-character xmax (0.111...) was read in full on the batch tip, 171 s on the check
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import server
+    client = TestClient(server.app, raise_server_exceptions=False)
+    reply = client.post(route, json={"doc": doc_with(XMAX, "0." + "1" * 320000), "component": "stack3d"})
+    assert reply.status_code == 200 and reply.json()["ok"] is False
+    assert reply.json()["refused"] == _digits_words(320000, "after") and len(reply.text) < 500
+
+
 def test_the_three_routes_answer_the_refusal():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
@@ -135,3 +154,34 @@ def test_the_three_routes_answer_the_refusal():
     reply = client.post("/api/multiphysics/validate", content=json.dumps(tree).replace('"__V__"', "1e999999999").encode(),
                         headers={"Content-Type": "application/json"}).json()
     assert reply["ok"] is False and any(d["code"] == "E-DOMAIN" and FAR in d["message"] for d in reply["diagnostics"]), reply
+
+
+# ---- the digit bound: a literal's digit runs, before and after its point, at most DIGITS each ------------
+
+def _digits_words(n, where):
+    return (f"geometry.components.stack3d.domain.xmax: a number with {n:,} digits {where} its point; "
+            f"at most {DIGITS:,} are read on each side")
+
+
+@pytest.mark.parametrize("text", ["0." + "1" * DIGITS, "0." + "0" * 999 + "1" * (DIGITS - 999), "1" * 3 + "." + "1" * DIGITS])
+def test_a_literal_just_inside_the_digit_bound_is_read(text):
+    try:                                                     # read: the card takes it, or the domain refuses it
+        parse_geometry(doc_with(XMAX, text))
+    except GeometryError as e:
+        assert "digits" not in str(e) and "far outside" not in str(e), str(e)[:120]
+
+
+@pytest.mark.parametrize("text,n,where", [("0." + "1" * (DIGITS + 1), DIGITS + 1, "after"),
+                                          ("0." + "1" * 320000, 320000, "after"),
+                                          ("1" * (DIGITS + 1), DIGITS + 1, "before"),
+                                          ("2 * 0." + "1" * (DIGITS + 1), DIGITS + 1, "after")])
+def test_a_literal_over_the_digit_bound_is_refused_before_any_conversion(text, n, where):
+    e = refusal(doc_with(XMAX, text))
+    assert e.code == "E-DOMAIN" and str(e) == _digits_words(n, where)
+
+
+def test_the_digit_bound_is_physmat_s_and_a_value_error():
+    with pytest.raises(units.LiteralTooLong) as e:
+        units.exact_number("0." + "1" * (DIGITS + 1))
+    assert isinstance(e.value, ValueError) and (e.value.digits, e.value.limit, e.value.side) == (DIGITS + 1, DIGITS, "after")
+    assert units.exact_number("0." + "1" * DIGITS) == Fraction("0." + "1" * DIGITS)
