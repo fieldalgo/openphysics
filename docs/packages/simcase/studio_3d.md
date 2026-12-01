@@ -465,20 +465,31 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   to 1: `1`, `1.0` or `true`). The refusal is `E-DOMAIN` at `geometry.components.<name>.features`, for example
   *component 'c': 257 pieces (boxes, slab layers, and extrude profile points minus 2 each); Studio's
   3D view takes at most 256 per component.* Python and the command line are not bounded. Below the
-  limit, a component of many slab layers with many boxes can still take minutes to check.
-  Observed on 1 Dec 2026 (Intel Xeon at 2.10 GHz, 4 vCPU, one process per request, domain
-  100 × 100 × 5 µm, element size 1 µm), seconds for check / display / section:
+  limit, a component can still take minutes: many slab layers with many boxes, and boxes or
+  extrudes that cross one another (each piece crossing many others) take minutes to check, and
+  crossing extrudes also to cut a section. Observed on 1 Dec 2026 (Intel Xeon at 2.10 GHz, 4 vCPU,
+  one process per request, domain 100 × 100 × 5 µm, element size 1 µm), seconds for check /
+  display / section; the two crossing columns were measured the same day in one process (FastAPI
+  TestClient) on an idle machine:
 
-  | Pieces | One star | One spiral | Many 18-point stars | Boxes | 32 layers + boxes | Identical boxes | Identical stars |
-  |---|---|---|---|---|---|---|---|
-  | 256 | 4.1 / 0.78 / 0.77 | 5.5 / 0.51 / 0.34 | 8.5 / 0.97 / 0.66 | 31.0 / 3.62 / 5.42 | over 600 / 6.59 / 53.9 | 0.45 / 0.21 / 0.21 | 0.22 / 0.10 / 0.09 |
-  | 128 | 1.06 / 0.25 / 0.22 | 1.50 / 0.19 / 0.14 | 2.22 / 0.30 / 0.25 | 8.22 / 1.36 / 1.52 | 286 / 2.39 / 14.9 | 0.30 / 0.13 / 0.12 | 0.14 / 0.07 / 0.06 |
-  | 64 | 0.33 / 0.10 / 0.10 | 0.46 / 0.12 / 0.07 | 0.71 / 0.17 / 0.14 | 2.64 / 0.53 / 0.59 | 47.8 / 0.61 / 1.64 | 0.22 / 0.12 / 0.11 | 0.11 / 0.05 / 0.05 |
+  | Pieces | One star | One spiral | Many 18-point stars | Boxes | 32 layers + boxes | Identical boxes | Identical stars | Crossing strips | Crossing bars |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 256 | 4.1 / 0.78 / 0.77 | 5.5 / 0.51 / 0.34 | 8.5 / 0.97 / 0.66 | 31.0 / 3.62 / 5.42 | over 600 / 6.59 / 53.9 | 0.45 / 0.21 / 0.21 | 0.22 / 0.10 / 0.09 | check: no answer after 528 | — |
+  | 128 | 1.06 / 0.25 / 0.22 | 1.50 / 0.19 / 0.14 | 2.22 / 0.30 / 0.25 | 8.22 / 1.36 / 1.52 | 286 / 2.39 / 14.9 | 0.30 / 0.13 / 0.12 | 0.14 / 0.07 / 0.06 | 111.8 / 6.0 / 304.4 | — |
+  | 64 | 0.33 / 0.10 / 0.10 | 0.46 / 0.12 / 0.07 | 0.71 / 0.17 / 0.14 | 2.64 / 0.53 / 0.59 | 47.8 / 0.61 / 1.64 | 0.22 / 0.12 / 0.11 | 0.11 / 0.05 / 0.05 | 10.8 / 1.3 / 9.2 | check 398.8 |
+
+  *Crossing strips*: slanted 4-point polygon extrudes (2 pieces each), half at one slope and half
+  at the other, each crossing every strip of the other slope, their z ranges staggered; at 128
+  pieces 302.6 s of the section is its scan of the 142,560 cells' spans. *Crossing bars*: 32 boxes
+  along x and 32 along y, each crossing every bar of the other direction.
 
   The layers-plus-boxes family holds no extrude and takes the same time without the bound (its check
   49.2 s at 64 pieces on the code before it; 256 boxes 28.2 s there against 31.0 s here). Its time is
   the engine's mesh estimate, which grows with the layers times the footprint; pieces do not count
-  that, so the bound does not cap it.
+  that, so the bound does not cap it. The crossing bars hold only boxes and take as long on the code
+  before the extrude routes (check 386.4 s there, 398.8 s here). The crossing strips are
+  extrudes, which the 3D view takes only since this release, so extrude documents reach the
+  section's cell scan only from it.
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
