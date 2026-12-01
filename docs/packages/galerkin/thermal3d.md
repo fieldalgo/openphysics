@@ -96,8 +96,11 @@ the same result bit for bit. A result does not say which path produced it.
 
 The iteration, on the free block of the system for the increment from the reference temperature:
 
+0. The iteration is entered only when every diagonal entry of the block is at least 2^-960 (about
+   1e-289) and finite; otherwise the solve is the direct one. Below that the stored entries
+   themselves lose digits, and a correction test on such a matrix says nothing about the model.
 1. The block and its right-hand side are scaled by powers of two, which is exact, so that a
-   conductivity of 1e-308 or 1e+200 W/(m K) neither underflows nor overflows in a product.
+   conductivity of 1e-200 or 1e+200 W/(m K) neither underflows nor overflows in a product.
 2. Conjugate gradients with the diagonal as preconditioner, from zero, until the recursively updated
    residual is at most `1e-13` of the right-hand side in the 2-norm.
 3. The residual is then computed from the matrix and the solution, a correction is solved from it by
@@ -170,11 +173,12 @@ Other cases, recorded on the same machine and date (direct solve's outcome, then
 | The same, h = 10 W/(m^2 K) (1e7 K above ambient) | 1,080 (3,054) | 9.2e-11 | direct solve refused at the heat-balance gate (1.6e-9); the iteration passes at 92% of the correction limit, error 4.0e-11. This row is NumPy's default and baseline dispatch; under OpenBLAS's Haswell kernels it took two corrections and 1,615 iterations, last correction 6.9e-11, error 9.9e-11. Not a dependable acceptance |
 | The same, h = 1e-3 and 1e-6 W/(m^2 K) | 3,054 (3,054) | 5.1e-7, none | not accepted; the direct solve refuses both, as before |
 | Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 1,212 (4,415) | 1.3e-13 | direct solve refused at the heat-balance gate (1.26e-10 against `1e-10`); the iteration is accepted with a balance of 1.4e-11 and an error of 2.9e-13 |
-| An 11,638-node box with a conductivity of 1e-307, 1e-308 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | direct solve refused for the first two (the factorization reports a singular matrix; stiffness entries are subnormal); the iteration is accepted with an error of 5.7e-15 in all three |
+| An 11,638-node box with a conductivity of 1e-200 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | solved by both; the iteration is accepted with an error of 5.7e-15 (without the power-of-two scaling its recurrence fails on both) |
+| A 15,625-node unit box with a conductivity of 1e-288 W/(m K) and smaller (diagonal 5.6e-290 and below; 1e-287 is entered, in all three settings) | not entered | none | the diagonal is below 2^-960: the direct solve decides, as in earlier releases. It solves down to 1e-306 (2.4e-12 from the answer at an ordinary conductivity there) and refuses 1e-307 and smaller ("nonfinite heat solution or residual") |
 | A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted; the direct solve refuses it at the heat-balance gate, as before. No solver reaches 1e-10 of the increment here (direct: 6.1e-9) |
 
-So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack, the
-conductivities near the smallest double); none that it solved is refused. An accepted iteration is
+So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack);
+none that it solved is refused. An accepted iteration is
 within the correction test of the exact solution, which is not always closer to it than the direct
 solve is. Where a body is held only by a weak convection its temperature level, not its shape,
 is poorly determined, for every solver: relative to `T_max - T_min` the error of any solve there is
