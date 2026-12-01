@@ -194,6 +194,9 @@ class _Analysis:
 
     def _refuse_options(self):
         comp, opts = self.comp, self.opts
+        if opts.get("gradings"):
+            from .geometry_builders3d import _refuse_grading
+            _refuse_grading(opts)
         if opts["controls"]:
             where = opts["controls"][0]["path"]
             _refuse(f"{where}: a 3d component with a sampled surface takes element sizes on features and the "

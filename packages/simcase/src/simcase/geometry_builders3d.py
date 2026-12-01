@@ -182,8 +182,16 @@ def _check_clearance(comp: Component, shape: str, curved: list) -> None:
                                   located=True)
 
 
+def _refuse_grading(opts: dict) -> None:
+    where = opts["gradings"][0]["path"]
+    _refuse(f"{where}: a distance grading (near, far, refinement_distance) is not taken yet for a 3d component "
+            "with a sampled surface", where)
+
+
 def _sizes_refused(comp: Component, opts: dict) -> None:
     where = None
+    if opts.get("gradings"):
+        _refuse_grading(opts)
     if opts["controls"]:
         where = opts["controls"][0]["path"]
     elif comp.background.get("mesh_size") is not None:
