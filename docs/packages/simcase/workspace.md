@@ -666,8 +666,12 @@ answer. Without that answer the route is not known, and the page says why. While
 read *The geometry is refused (see Messages): fix it, then use the face.*; either way they write
 nothing. The tree lists each prescribed-temperature key as its own Fixed temperature row, as written.
 A Fixed temperature page keeps its heading, its names and its **Temperature**, which sets the keys it
-shows (grouped as the last answered route grouped them; the open key alone before any answer), and
-says what holds back its faces and Delete: *The check is running: adding or removing faces and Delete
+shows. They are grouped by a route the check answered for this model only while what decides the route
+is unchanged: the 3D component's name and the types of its features, in order (one lone layers feature
+is the extrude route, any cylinder or sphere the builder route). After Open, New, or an edit to those,
+or before any answer, the field sets the open key alone and the page says *Only z0 is set here; the
+fixed temperature's other keys, if any, appear when the check answers.* The page also says what holds
+back its faces and Delete: *The check is running: adding or removing faces and Delete
 wait for its answer.* or *The geometry is refused (see Messages): fix it, then add or remove faces or
 delete this fixed temperature.* A key typed by name is still taken.
 

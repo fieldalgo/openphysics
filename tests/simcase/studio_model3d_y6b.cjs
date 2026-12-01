@@ -493,3 +493,49 @@ test('the owner of a selection reached through another is the feature of the key
  const r=M.removeFaceFromFixed(two,'meshloom','fixed_temperature_1','stack.sub.domain.x0');
  assert.deepEqual([r.key,pt(r.doc),Object.keys(sels(r.doc))],['z0',{z0:'300 K'},['fixed_temperature_1','outer']],'outer still names it: it stays');
 });
+
+// ---- a remembered route counts only for the document and route-deciding inputs it answered ----
+test('the route basis is the 3D component\'s name and its features\' types; a remembered route holds only on the same basis',()=>{
+ const c1=card1(),c2=card2();
+ assert.equal(M.routeBasis(c1),JSON.stringify(['stack3d',['layers','box']]));
+ const memo1={route:'meshloom',basis:M.routeBasis(c1)},memo2={route:'builder',basis:M.routeBasis(c2)};
+ assert.equal(M.rememberedRoute(memo1,c1),'meshloom');
+ assert.equal(M.rememberedRoute(memo1,c2),null,'another document');
+ assert.equal(M.rememberedRoute(memo2,c1),null);
+ assert.equal(M.rememberedRoute(null,c1),null);
+ // what does not decide the route keeps it: a temperature, a length, a parameter, the mesh, an unknown key on a feature
+ const same=card1();same.physics.heat.prescribed_temperature.z0='310 K';same.geometry.components.stack3d.features[1].xmax=150;
+ same.geometry.parameters.t_ox.value=5;same.mesh.element_size='40 um';same.geometry.components.stack3d.features[1].x=-1e6;
+ assert.equal(M.rememberedRoute(memo1,same),'meshloom');
+ // what decides it drops it: a feature added, deleted or of another type, its order, the component's name
+ const added=card1();added.geometry.components.stack3d.features.push({name:'b2',type:'box',xmin:0,xmax:1,ymin:0,ymax:1,zmin:0,zmax:1,material:'Cu'});
+ const lone=loneDoc(),typed=card1();typed.geometry.components.stack3d.features[1].type='cylinder';
+ const moved=card1();moved.geometry.components.stack3d.features.reverse();
+ const renamed=card1();renamed.geometry.components={other:renamed.geometry.components.stack3d};
+ for(const [what,d] of [['added',added],['deleted (lone layers)',lone],['another type',typed],['reordered',moved],['renamed',renamed]])
+  assert.equal(M.rememberedRoute(memo1,d),null,what);
+});
+test('the Fixed temperature page without a route groups only by a route remembered for this basis, else sets the open key alone and says so',()=>{
+ const ONE='Only z0 is set here; the fixed temperature\'s other keys, if any, appear when the check answers.';
+ // (1) card 1 answered (meshloom), card 2 open with z0 and x0 at 300 K: no remembered route; z0 alone, said
+ const c2=card2();c2.physics.heat.prescribed_temperature={z0:'300 K',x0:'300 K',z1:'301 K'};
+ const memo1={route:'meshloom',basis:M.routeBasis(card1())};
+ const p1=M.fixedPageWithoutRoute(c2,'z0',memo1,{checking:true});
+ assert.deepEqual([p1.route,p1.keys,p1.names,p1.oneKey],[null,['z0'],['z0'],ONE]);
+ assert.deepEqual(pt(M.setFixedFeatureValue(c2,p1.route,'z0','310')),{z0:'310 K',x0:'300 K',z1:'301 K'});
+ // the same page with card 2's own remembered route groups z0 and x0, and sets both
+ const memo2={route:'builder',basis:M.routeBasis(card2())};
+ const own=M.fixedPageWithoutRoute(c2,'z0',memo2,{checking:true});
+ assert.deepEqual([own.route,own.keys,own.oneKey],['builder',['z0','x0'],null]);
+ assert.deepEqual(pt(M.setFixedFeatureValue(c2,own.route,'z0','310')),{z0:'310 K',x0:'310 K',z1:'301 K'});
+ // (2) card 2 answered (builder), card 1 open with z0 and z1 at 300 K: z1 is another feature on its route; only z0
+ const c1=card1();c1.physics.heat.prescribed_temperature={z0:'300 K',z1:'300 K'};
+ const p2=M.fixedPageWithoutRoute(c1,'z0',memo2,{checking:true});
+ assert.deepEqual([p2.names,p2.oneKey],[['z0'],ONE]);
+ assert.deepEqual(pt(M.setFixedFeatureValue(c1,p2.route,'z0','320')),{z0:'320 K',z1:'300 K'});
+ // (4) card 1 answered, card 2 refused (an unknown key on its first feature): only z0, with the refusal's words
+ const bad=card2();bad.physics.heat.prescribed_temperature={z0:'300 K',x0:'300 K',z1:'301 K'};Object.values(bad.geometry.components)[0].features[0].q=1;
+ const p4=M.fixedPageWithoutRoute(bad,'z0',memo1,{refused:{ok:false,refused:'unknown key'}});
+ assert.deepEqual([p4.keys,p4.oneKey,p4.words],[['z0'],ONE,'The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.']);
+ assert.deepEqual(pt(M.setFixedFeatureValue(bad,p4.route,'z0','330')),{z0:'330 K',x0:'300 K',z1:'301 K'});
+});
