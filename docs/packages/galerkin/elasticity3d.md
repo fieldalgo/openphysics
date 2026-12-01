@@ -33,10 +33,12 @@ and reactions under both volume and surface loading.
 An operator of at most 10,000 free displacement unknowns, every operator with a spring interface,
 and every body that reaches further from its supports than 3.5 times its thickness, is factored once
 at construction (SuperLU, `scipy.sparse.linalg.splu`), as in earlier releases, with the same results
-bit for bit. The reach is the largest distance from any node to the nearest node with a prescribed
-displacement component, divided by the smallest extent of the mesh's bounding box, taken over the
-whole mesh, bonded bodies included: 6 for a 6:1 cantilever, 100 for a 100:1 plate held on one edge,
-1 for the same plate held on its large face. Otherwise, linear and ten-node tetrahedra alike,
+bit for bit. The reach is taken for each displacement component: the largest distance from any node
+to the nearest node where that component is prescribed. The largest of the three, divided by the
+smallest extent of the mesh's bounding box, is the reach, over the whole mesh, bonded bodies
+included: 6 for a 6:1 cantilever, 100 for a 100:1 plate held on one edge, 1 for the same plate held
+on its large face. A constraint on one component alone (a symmetry plane, plane strain, a roller)
+does not shorten the reach of the others. Otherwise, linear and ten-node tetrahedra alike,
 nothing is factored at construction. Each right-hand side (a load, or the refinement that
 bonded and ten-node solves make against the element stresses) is solved by an iteration:
 
@@ -89,7 +91,7 @@ releases, before the reach was part of the rule):
 | Two bonded layers held on the lower layer's edge, 3.5:1 and 5:1 (two solves a call) | 3.6, 5.0 | 3,139 and 3,568 in two solves, yes | 3.5, 3.8 | 4.4, 2.8 |
 | Ten-node cantilever 3:1, 3.5:1 (two solves a call) | 3, 3.5 | 3,853, 3,713 in two solves, yes | 8.4, 5.5 | 16.7, 5.9 |
 
-Computing the reach took 3 to 5 ms at these sizes. What the reach does not see still enters the
+Computing the reach (three nearest-neighbour searches) took 10 to 30 ms at 11,000 to 24,000 nodes. What the reach does not see still enters the
 iteration and, when it is not accepted, costs the iterations of the cap before the factorization:
 
 - a Poisson ratio toward 0.5. A 26,460-unknown cube is accepted at 0.40, 0.45 and 0.48 (1,257, 1,665
