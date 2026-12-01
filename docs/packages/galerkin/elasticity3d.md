@@ -68,13 +68,15 @@ those of earlier releases. A result does not say which path produced it.
 A result obtained by the iteration has passed the correction test of step 3: one more solve on the
 residual of the assembled system changed no displacement component by more than `1e-10` of the
 largest. The test is an estimate, not a bound, and the error of an accepted result follows its last
-correction: a 13,872-unknown cube of two layers whose held layer is 20,000 times softer than the
-other, under a thermal strain, is accepted with a last correction of 4.6e-11 and a displacement
+correction: a 13,872-unknown cube of two layers, the free one at 200 GPa and the held one 20,000
+times softer (200 GPa / 20,000), under a thermal strain, is accepted with a last correction of 4.6e-11 and a displacement
 4.3e-11 from the exact solution of the assembled system (stress 2.8e-13); the factorization of
 earlier releases is 1.5e-10 from it on the same system (stress 1.3e-12). With a body force and a
-contrast of 27,000 the iteration is accepted at 2.3e-11 with 2.9e-11 (stress 7.9e-11) where the
+contrast of 27,000 (held layer 200 GPa / 27,000) the iteration is accepted at 2.3e-11 with 2.9e-11 (stress 7.9e-11) where the
 factorization is at 3.4e-10 (stress 4.6e-10), and at 20,000 and 30,000 it is not accepted (measured
-2026-12-01, NumPy's default dispatch). With the stiff layer held the same contrasts give 3e-15.
+2026-12-01, NumPy's default dispatch). These rows belong to those moduli: with the
+held layer at 200 GPa and the other one stiffer by the same factors the numbers differ. With the stiff
+layer held and the free one softer the same contrasts give 3e-15.
 
 Measured on 2026-12-01, one thread (4-core Intel Xeon 2.10 GHz, 15 GB, Linux, Python 3.12.3, NumPy
 2.5.4, SciPy 1.18.1); no test asserts a time or a memory figure. "Error" is the largest difference in
@@ -108,7 +110,7 @@ releases, before the reach was part of the rule):
 | Two bonded layers held on the lower layer's edge, 3.5:1 and 5:1 (two solves a call) | 3.6, 5.0 | 3,139 and 3,568 in two solves, yes | 3.5, 3.8 | 4.4, 2.8 |
 | Ten-node cantilever 3:1, 3.5:1 (two solves a call) | 3, 3.5 | 3,853, 3,713 in two solves, yes | 8.4, 5.5 | 16.7, 5.9 |
 
-Computing the reach (three nearest-neighbour searches) took 10 to 30 ms at 11,000 to 24,000 nodes. What the reach does not see still enters the
+Computing the reach (three nearest-neighbour searches) took 10 to 30 ms at 11,000 to 24,000 nodes, and counting the rigid parts 8 to 60 ms at 25,000 to 144,000 tetrahedra and about 2 s at two million (two tied bodies, 362,952 nodes). What the reach does not see still enters the
 iteration and, when it is not accepted, costs the iterations of the cap before the factorization:
 
 - a Poisson ratio toward 0.5. A 26,460-unknown cube is accepted at 0.40, 0.45 and 0.48 (1,257, 1,665

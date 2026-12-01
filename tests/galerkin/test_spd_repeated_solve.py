@@ -153,3 +153,25 @@ def test_a_factorization_that_raises_is_attempted_once(monkeypatch):
     with pytest.raises(ValueError, match="^singular$"):
         repeated.use_direct()
     assert attempts == [1] and repeated.factorizations == 0 and repeated.iterated == 1
+    monkeypatch.undo()                                                 # the iteration could converge again; it is not asked
+    with pytest.raises(ValueError, match="^singular$"):
+        repeated.solve(b)
+    assert attempts == [1] and repeated.iterated == 1
+
+
+@pytest.mark.parametrize("exponent,accepted", [(-40, True), (-37, False)])
+def test_the_residual_limit_from_both_sides(monkeypatch, exponent, accepted):
+    """The identity with a right-hand side of ones and the stand-in vector 1 + 2^k: the residual is 2^k
+    and the measure 2^k / (2 + 2^k), 4.5e-13 for k = -40 and 3.6e-12 for k = -37, a factor of about
+    three inside and outside 1e-12. Every number involved is a sum or product of powers of two that is
+    exact in double precision, and the one division is correctly rounded: the same in every setting."""
+    matrix = sp.csc_array(sp.eye_array(4))
+    repeated, direct = solver(matrix)
+    b = np.ones(4)
+    off = b + 2.0 ** exponent
+    measure = spd.residual_measure(repeated.matrix, off, b, np.arange(4))
+    assert measure == 2.0 ** exponent / (2.0 + 2.0 ** exponent) and (measure <= 1e-12) == accepted
+    monkeypatch.setattr(spd, "_iterate", lambda *args: off.copy())
+    x = repeated.solve(b)
+    assert (repeated.iterated, direct.built) == ((1, 0) if accepted else (0, 1))
+    assert np.array_equal(x, off if accepted else b)

@@ -143,15 +143,16 @@ def rigid_bodies(mesh, merged=None):
     if parts == 1:
         return 1
     identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
-    pairs = np.unique(np.column_stack((np.repeat(part, tets.shape[1]), identity[tets].ravel())), axis=0)
-    pairs = pairs[np.argsort(pairs[:, 1], kind="stable")]
-    node, first, members = np.unique(pairs[:, 1], return_index=True, return_counts=True)
+    # One integer per (node, part) pair, node first, sorted: the parts of a node are then adjacent.
+    pairs = np.unique(identity[tets].astype(np.int64).ravel() * parts + np.repeat(part, tets.shape[1]))
+    node_of, part_of = np.divmod(pairs, parts)
+    node, first, members = np.unique(node_of, return_index=True, return_counts=True)
     common = {}
     for start, size in zip(first[members > 1], members[members > 1]):
-        here = pairs[start:start + size, 0]
+        here = part_of[start:start + size]
         for i in range(size):
             for j in range(i + 1, size):
-                common.setdefault((int(here[i]), int(here[j])), []).append(int(pairs[start, 1]))
+                common.setdefault((int(here[i]), int(here[j])), []).append(int(node_of[start]))
     representative = np.empty(int(identity.max()) + 1, dtype=int)
     representative[identity] = np.arange(mesh.num_nodes)
     nodes = np.asarray(mesh.nodes, dtype=float)

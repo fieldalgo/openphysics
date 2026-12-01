@@ -621,6 +621,27 @@ def test_t11_collinearity_on_exact_inputs():
     assert e3._not_collinear(np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-7, 0.0]]))       # 1e-7 of the length
     assert not e3._not_collinear(np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-9, 0.0]]))   # 1e-9: counted as a line
     assert e3._not_collinear(1e-6 * np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-7, 0.0]]))
+    short_first = np.array([[0.0, 0.0, 0.0], [1e-9, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-9, 0.0]])
+    assert not e3._not_collinear(short_first)                           # measured along the longest offset, not the first
+    assert e3._not_collinear(short_first + [0.0, 0.0, 0.0]) is False
+    assert e3._not_collinear(np.array([[0.0, 0.0, 0.0], [1e-9, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-7, 0.0]]))
+
+
+def test_t11_the_count_of_rigid_parts_does_not_depend_on_the_order_of_nodes_and_elements():
+    rng = np.random.default_rng(7)
+    h = L / 4                                                            # the spacing of a 4^3 cube
+    ring = [[(L, L, L), (L - h, L, L), (L - h / 2, L + h, L + h), (L - h / 2, L + 2 * h, L + h)],
+            [(L, 0.0, L), (L - h, 0.0, L), (L - h / 2, L + h, L + h), (L - h / 2, L + 2 * h, L + h)]]
+    for parts, expected in ((PARTS["one node"], 2), (ring, 3), (THREE_NODES, 1)):
+        mesh, _, _ = with_parts(4, parts)
+        assert e3.rigid_bodies(mesh) == expected
+        order = rng.permutation(mesh.num_nodes)
+        new_index = np.empty(mesh.num_nodes, dtype=int)
+        new_index[order] = np.arange(mesh.num_nodes)
+        shuffled = Mesh3D(mesh.nodes[order], new_index[mesh.tets][rng.permutation(mesh.num_tets)])
+        assert e3.rigid_bodies(shuffled) == expected
+    doubled = Mesh3D(np.vstack([mesh.nodes, mesh.nodes[:1]]), mesh.tets)             # a node no element uses
+    assert e3.rigid_bodies(doubled) == 1
 
 
 def _large_cube(n):
