@@ -210,6 +210,46 @@ def test_d4b_non_blind_card1_graded_from_its_via(near):
         assert thin_layer(result) == []
 
 
+# ----------------------------------------------------------------------------- C1: near > far
+
+
+def coarse_near(distance, far=10):
+    """A 200 um cube at 40 um with a centred 20 um box; the grading is coarse on the box and fine
+    (``far``) everywhere farther than ``distance`` from it."""
+    return cube([box("b", 90, 110)], [grading("b", 40, far, distance)])
+
+
+def test_c1_the_cap_of_a_grading_that_is_fine_far_away_is_anchored_at_its_distance():
+    """With near > far the fine end is at ``refinement_distance``: the counted size is
+    min(near, far + g (D - d)) inside the distance and far beyond it. A grading with near <= far is
+    counted as before, bit for bit."""
+    g = mesh3d_grading.FIELD_SLOPE_CAP
+    blocks = np.array([[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]])
+    steep = mesh3d_grading.Grading(40.0, 10.0, 20.0, blocks, "p")          # slope 1.5
+    points = np.array([[1.0 + d, 0.5, 0.5] for d in (0.0, 5.0, 19.0, 20.0, 80.0)])
+    counted = mesh3d_grading.size_at(points, mesh3d_grading.capped([steep]))
+    assert np.allclose(counted, [10 + g * 20, 10 + g * 15, 10 + g * 1, 10.0, 10.0], rtol=1e-14)
+    gentle = mesh3d_grading.Grading(12.0, 10.0, 20.0, blocks, "p")         # slope 0.1: as written
+    assert mesh3d_grading.capped([gentle]) == [gentle]
+    for near, far, distance in ((3.0, 60.0, 60.0), (3.0, 60.0, 400.0), (5.0, 5.0, 7.0)):
+        rising = mesh3d_grading.Grading(near, far, distance, blocks, "p")
+        (out,) = mesh3d_grading.capped([rising])
+        assert (out.near, out.far, out.distance) == (near, far, max(distance, abs(far - near) / g))
+
+
+def test_c1_non_blind_a_coarse_selection_in_a_fine_body():
+    """NON-BLIND: the review built this document (41,492 tetrahedra) and gave both estimates (23,848
+    with the cap at the wrong end, 41,670 with no cap) before the model was corrected."""
+    r, _ = ratio(coarse_near(20))
+    assert BAND[0] <= r <= BAND[1], r
+
+
+def test_c1_blind_a_longer_distance():
+    """Blind: fixed with the model, before it was built or estimated."""
+    r, _ = ratio(coarse_near(60))
+    assert BAND[0] <= r <= BAND[1], r
+
+
 if FULL:
     def test_d4b_blind_1_card1_graded_from_its_via_at_1_um():
         r, _ = ratio(card1({"feature": "via"}, 1, 40, 200))
@@ -219,3 +259,8 @@ if FULL:
         r, result = ratio(card1("SiO2", 3, 40, 150))
         assert BAND[0] <= r <= BAND[1], r
         print("I-THIN-LAYER with the oxide graded:", thin_layer(result))
+
+    def test_c1_blind_a_finer_far_size():
+        """Blind: fixed with the model, before it was built or estimated."""
+        r, _ = ratio(coarse_near(20, far=5))
+        assert BAND[0] <= r <= BAND[1], r
