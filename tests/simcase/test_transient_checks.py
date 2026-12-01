@@ -246,3 +246,87 @@ def test_k_1e300_over_1e_9_s_returns_with_the_rise_lost_a_documented_limit():
     result = run(Document.from_dict(_hot_bar("1e300", 1e-9)), verbose=False)
     rise = float(np.max(np.asarray(result.solution.temperature)[-1])) - 300.0
     assert rise < 0.5e-9
+
+
+# ----------------------------------------------------------------------------- what each part of the check uses
+
+def test_a_fixed_face_holds_the_level_over_one_1e15_s_interval():
+    """The bar fixed at 300 K on z0 and heated by 1000 W/m^3, over one interval of 1e15 s: the free capacity over
+    the step is about 1e-15 of the conduction to the fixed face, so the level rate is that conduction. The result
+    is accepted and is thermal.steady3d's on the same mesh (about 310 K at z1, 300 K + Q L^2 / (2 k)). Without
+    the coupling term the same imbalance would read as a level error of about 5e-2 of T_max."""
+    data = _bar()
+    physics = data["physics"]["heat"]
+    physics.pop("heat_source_window")
+    physics["prescribed_temperature"] = {"z0": "300 K"}
+    data["study"]["time"]["values"] = [0, 1e15]
+    result = run(Document.from_dict(data), verbose=False)
+    steady = {k: v for k, v in data.items() if k != "study"}
+    steady["materials"] = {"bar": {"thermal_conductivity": "2 W/(m K)"}}
+    steady["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"},
+                                  "heat_source_density": "1000 W/m^3"}}
+    reference = run(Document.from_dict(steady), verbose=False)
+    assert np.array_equal(result.mesh.nodes, reference.mesh.nodes)
+    assert np.allclose(result.solution.temperature[-1], reference.solution.temperature, rtol=1e-9, atol=0)
+
+
+def test_the_level_rate_is_each_interval_s_capacity_over_its_own_step_plus_convection_plus_coupling(monkeypatch):
+    """Unequal steps, a fixed face and a convection face: the rate the check receives is, per interval,
+    free capacity / dt_k + convection + coupling from galerkin's uniform_shift_terms."""
+    import simcase.transient_checks as tc
+    from galerkin.transient_heat3d import uniform_shift_terms
+    seen = {}
+    original = tc.check_transient_result
+
+    def spy(*args, level_rate=None, **kwargs):
+        seen["rate"] = np.asarray(level_rate)
+        return original(*args, level_rate=level_rate, **kwargs)
+    monkeypatch.setattr(tc, "check_transient_result", spy)
+    data = _bar()
+    physics = data["physics"]["heat"]
+    physics.pop("heat_source_window")
+    physics["prescribed_temperature"] = {"z0": "300 K"}
+    physics["convection"] = {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    times = [0.0, 1.0, 3.0, 7.0]
+    data["study"]["time"]["values"] = times
+    result = run(Document.from_dict(data), verbose=False)
+    capacity, convection, coupling = uniform_shift_terms(result.mesh, **{
+        k: result.inputs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",
+                                      "convection")})
+    assert convection > 0 and coupling > 0
+    assert np.array_equal(seen["rate"], capacity / np.diff(times) + convection + coupling)
+
+
+def test_the_limit_uses_the_largest_temperature_at_any_time():
+    """The largest temperature, 1000 K, is at the first time; at the last every node is 300 K. 5e-4 K is
+    accepted against 1e-6 x 1000 K, though it is more than 1e-6 x 300 K."""
+    temperature = np.array([[1000.0, 300.0, 300.0, 300.0], [300.0] * 4])
+    check_transient_result("heat", TIME[:2], temperature, POSITIONS, imbalance=np.array([5e-4]),
+                           level_rate=np.array([1.0]))
+
+
+def test_the_limit_uses_the_largest_temperature_not_the_mean():
+    """One node at 3000 K, three at 300 K (mean 975 K): 2e-3 K is accepted against 1e-6 x 3000 K, though it
+    is more than 1e-6 x 975 K."""
+    temperature = np.array([[300.0, 300.0, 300.0, 3000.0]] * 2)
+    check_transient_result("heat", TIME[:2], temperature, POSITIONS, imbalance=np.array([2e-3]),
+                           level_rate=np.array([1.0]))
+
+
+def test_an_interval_with_no_positive_level_rate_has_no_level_error():
+    """A rate of 0 or below cannot come from a solve (the free capacity is positive); the check reads such an
+    interval as no level error, whatever its imbalance."""
+    temperature = np.full((3, 4), 300.0)
+    check_transient_result("heat", TIME, temperature, POSITIONS, imbalance=np.array([1.0, 1.0]),
+                           level_rate=np.array([0.0, -1.0]))
+
+
+def test_the_first_value_that_is_not_finite_is_named():
+    """Two values that are not finite at t = 1 s, at the second and the fourth node: the message names the
+    second node's position, (0.05, 0, 0) m."""
+    temperature = np.full((3, 4), 300.0)
+    temperature[1, 1] = np.nan
+    temperature[1, 3] = np.inf
+    with pytest.raises(DocumentError) as err:
+        check_transient_result("heat", TIME, temperature, POSITIONS)
+    assert "at t = 1 s, at (0.05, 0, 0) m;" in str(err.value)
