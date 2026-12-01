@@ -235,6 +235,24 @@ def test_an_internal_refusal_of_the_build_names_the_component(monkeypatch):
             assert [(d.code, d.path, d.message) for d in err.value.diagnostics] == [
                 ("E-CONTRACT", "geometry.components.c", "internal: a pinched face of the complex has no triangulation")]
 
+def test_an_internal_refusal_beside_a_cylinder_names_the_component(monkeypatch):
+    """A component with a cylinder or sphere builds its prisms through the same builder: a refusal
+    raised there without a path is placed at the component on that route too. Forced."""
+    from simcase import display_shapes3d, estimate_mesh3d
+
+    def refuse(*args, **kwargs):
+        raise GeometryError("internal: forced for the test")
+    d = doc([{"name": "b", "type": "box", "xmin": 1, "xmax": 4, "ymin": 1, "ymax": 4, "zmin": 0, "zmax": 1, "material": "mb"},
+             {"name": "pin", "type": "cylinder", "axis": "z", "cx": 7, "cy": 7, "r": 1, "zmin": 0.5, "zmax": 2, "material": "mc"}])
+    display_shapes3d(parse_geometry(d), "c")                     # forms when nothing is forced
+    monkeypatch.setattr(engine, "_plan_vertices", refuse)
+    for build in (lambda: display_shapes3d(parse_geometry(d), "c"), lambda: estimate_mesh3d(d, "c")):
+        with pytest.raises(GeometryError) as err:
+            build()
+        assert type(err.value) is GeometryError and str(err.value) == "internal: forced for the test"
+        assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+
+
 
 @pytest.mark.parametrize("block, where, words", [
     ({"selections": {"s": {"region": "nothing_here"}}}, "selections.s",

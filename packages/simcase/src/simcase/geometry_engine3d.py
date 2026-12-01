@@ -511,11 +511,16 @@ def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool =
                 "layers feature takes the meshine.extrude route (simcase.geometry_document.layer_stack)", path,
                 "E-CONTRACT")
     prisms = _prisms(comp, lone_layers=lone and not lone_footprint)
+    return _prism_build(comp, prisms)
+
+
+def _prism_build(comp: Component, prisms, extra_levels=()) -> Complex3D:
+    """The prism complex of the component (``_Builder.run``), for every route that builds one. A
+    refusal raised inside without a path (an internal one: a cell without a triangulation) is placed
+    at the component; one that has its own path (a selection, a feature) keeps it."""
     try:
-        return _Builder(comp, prisms).run()
+        return _Builder(comp, prisms).run(extra_levels=extra_levels)
     except GeometryError as exc:
-        # a refusal of the build that has no path (an internal one: a cell without a triangulation) is
-        # placed at the component; one that has its own path (a selection, a feature) keeps it
         _place(exc, f"geometry.components.{comp.name}")
         raise
 

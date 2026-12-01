@@ -168,7 +168,7 @@ class _Analysis:
         self._curved_features()
         self._check_regions()
         extra = sorted({z for c in self.cyls for z in (c.z0, c.z1)})
-        self.cx0 = E._Builder(comp, self.P).run(extra_levels=extra)
+        self.cx0 = E._prism_build(comp, self.P, extra)
         cx0 = self.cx0
         self.L = cx0.levels
         self.nslab = len(self.L) - 1
