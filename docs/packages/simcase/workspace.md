@@ -688,7 +688,8 @@ delete this fixed temperature.* A key typed by name is still taken.
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
 (`POST /api/model3d/run`, [the run routes](studio_3d.md#what-it-sends-and-answers)): *Meshing →
-Solving → Done*, the elapsed time and *taking longer than the estimate*. While it runs the button is
+Solving → Done*, the elapsed time and, during the mesh step only, *taking longer than the estimate* past twice
+the mesh estimate (the estimate covers the mesh step, not the solve). While it runs the button is
 **Cancel run** (*Run cancelled; nothing kept.*). **Study 1 · Steady** lists in one line what the run solves:
 *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.*, each
 fixed temperature in the document's order and each heat source as its density and the region key the

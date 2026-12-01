@@ -330,7 +330,9 @@ class Heat3DRuns:
             elapsed = end - run.started
             return {"run": run.id, "status": run.status, "step": run.step, "steps": list(STEPS),
                     "elapsed_s": round(elapsed, 3), "expected_s": run.expected,
-                    "longer_than_estimate": run.status == "running" and elapsed > 2 * run.expected,
+                    # the expected time is the mesh step's estimate, so only the mesh step can run longer
+                    "longer_than_estimate": run.status == "running" and run.step == "mesh"
+                    and elapsed > 2 * run.expected,
                     "reused": run.reused, "route": run.route, "error": run.error,
                     "has_result": run.status == "done", "key": run.key, "mesh_job": run.mesh_job}
 
