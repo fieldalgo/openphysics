@@ -702,6 +702,58 @@ def test_fuzz_t_junction_prisms_mesh_or_end_in_a_named_refusal():
     assert passed >= FUZZ_FLOOR, (counts, {s: o for s, o in outcomes.items() if o["kind"] == "fail"})
 
 
+# ----------------------------------------------------------------------------- regression guards for the page's numbers
+#
+# Guards, not evidence: each pins a number that the validation page states and that this code decides for a
+# fixed input, before meshloom, at the value measured on 2026-12-01. The registered thresholds above stay the
+# gates. Numbers that the mesher decides (sets meshed, tetrahedra, volume errors, meshloom's outcomes) are
+# observations in the page, with meshloom's kernel version, the kernel's hash and the date.
+
+
+def _below_tolerance_piece(d):
+    """The piece (pm) named by the below-tolerance refusal before the hand-off, or None if it is not refused so."""
+    from simcase.geometry_engine3d import _prepare
+    try:
+        _prepare(d)
+    except GeometryError as err:
+        if BELOW_TOLERANCE in str(err):
+            return float(str(err).split(" is ", 1)[1].split(" pm across", 1)[0])
+    return None
+
+
+def _plan_piece(d):
+    """The plan's smallest vertex-to-curve distance (pm), the "smallest piece" the page names."""
+    return math.sqrt(_pinched_cell_plan(d)[1])
+
+
+def _sig2(x):
+    return float(f"{x:.2g}")
+
+
+def test_guard_g1p_void_seeds():
+    """Guard: the G1-P sets whose every region is void and that are refused "nothing to mesh" are seeds 15 and
+    141 (over all 200; on pull requests, those of the 25 seeds run there, none)."""
+    from simcase.geometry_engine3d import _prepare
+    void = set()
+    for seed in G1P_SEEDS:
+        try:
+            _prepare(g1p_doc(seed)[0])
+        except GeometryError as err:
+            if "has nothing to mesh" in str(err):
+                void.add(seed)
+    assert void == {15, 141} & set(G1P_SEEDS)
+
+
+def test_guard_f_seeds_refused_below_the_tolerance_and_their_pieces():
+    """Guard: of the 60 F sets, seeds 16, 41, 42, 46 and 55 are refused below the tolerance before the hand-off,
+    with pieces from 0.097 to 0.30 pm (2 significant figures); seed 4's smallest piece is 8.4 um."""
+    pieces = {seed: _below_tolerance_piece(fuzz_case(seed)) for seed in FUZZ_SEEDS}
+    below = {seed: p for seed, p in pieces.items() if p is not None}
+    assert set(below) == {16, 41, 42, 46, 55}
+    assert (_sig2(min(below.values())), _sig2(max(below.values()))) == (0.097, 0.30)
+    assert _sig2(_plan_piece(fuzz_case(4))) == 8.4e6
+
+
 # ----------------------------------------------------------------------------- S1: slice 1 unchanged
 
 @pytest.mark.parametrize("seed", list(range(0, 200, 8)))
@@ -961,6 +1013,10 @@ def test_c_the_engine_s_pinched_cell_triangulation_is_the_optimum():
     print(f"(c) {cells} pinched cells, {brute} also by brute force; optimum / plan per set: "
           + ", ".join(f"{s} {n} {r:.3f}" for s, n, r in ratios))
     assert cells > 0 and brute > 0
+    # guards, not evidence (the page's T1 numbers, measured 2026-12-01): 42 cells, 3 by brute force, and the
+    # optimum at 0.60 to 1.89 times the plan's smallest vertex-to-curve distance (2 decimals)
+    assert (cells, brute) == (42, 3)
+    assert (round(min(r for _, _, r in ratios), 2), round(max(r for _, _, r in ratios), 2)) == (0.60, 1.89)
 
 
 def _pinched_cell_plan(d):
@@ -1008,6 +1064,13 @@ def test_fuzz_seed11_meshes():
     """Fuzz seed 11: its pinched background cell was clipped into a 0.33 pm triangle (refused as below the
     tolerance; the input's smallest piece is 13 um). It meshes and keeps G1(a), G1(b), V1 and V2."""
     assert fuzz_outcome(11)["kind"] == "meshed", fuzz_outcome(11)
+    # guards for the two numbers above (2 significant figures): the thinnest triangle on the pinched cell's own
+    # vertices, which a first-found ear could take, and the plan's smallest vertex-to-curve distance
+    d = fuzz_case(11)
+    (loops, _), = _pinched(d)[0]
+    pts = sorted({tuple(Fraction(c) for c in p) for lp in loops for p in lp})
+    thinnest = min(_alt2(a, b, c) for a, b, c in __import__("itertools").combinations(pts, 3) if _o(a, b, c))
+    assert _sig2(math.sqrt(thinnest)) == 0.33 and _sig2(_plan_piece(d)) == 1.3e7
 
 
 # ----------------------------------------------------------------------------- edge names like a cap
