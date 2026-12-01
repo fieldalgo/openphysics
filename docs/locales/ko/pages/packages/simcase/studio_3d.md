@@ -162,7 +162,7 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 - 검사(`check_view_shapes`)는 정확한 부피로 피처의 덮임(비아는 `full`, C11에서는 가장 안쪽을 뺀 구가
   `partial`, 안쪽 구들에 "covered in part by"), 정확한 부피의 영역, 빈 선택, `mesh` 아래 슬라이스 3의 추정(경로
   `builder`), 그리고 상자와 층처럼 `run`(아래)을 답합니다: 카드 2에서는 `{"ok": true}`, `via.side`에 고정 온도를 주면
-  *Fixed temperature needs an outer face; via.side is inside*(E-CONTRACT).
+  *Fixed temperature needs an outer face; via.side is inside.*(E-CONTRACT).
 - **Mesh**와 **Run**이 이 구성 요소를 받습니다. 메시 작업의 자식 프로세스는 builder 메시의 경계·경계면
   삼각형마다, 그 삼각형을 가진 출처 이름 집합과 이름 집합이 같은 표시 면을 붙입니다(`route: "builder"`).
 
@@ -220,7 +220,7 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
   - `run`: Run이 문서를 받을지 여부. `POST /api/model3d/run`이 무엇이든 시작하기 전에 읽는 대로
     읽습니다(`thermal.steady3d` physics 항목 하나, 그다음 종류의 reader): `{"ok": true}` 또는
     `{"ok": false, "refused": <reader의 말>, "code"}`, 예를 들어 *Fixed temperature needs an outer
-    face; via.z1 is inside*(`E-CONTRACT`). 실행, 메시 작업, 프로세스를 시작하지 않습니다(카드에서 약
+    face; via.z1 is inside.*(`E-CONTRACT`). 실행, 메시 작업, 프로세스를 시작하지 않습니다(카드에서 약
     10 ms). 고정 온도가 없는 연결된 영역 묶음은 메시에서만 찾을 수 있으므로, 그 거부는 실행에서 옵니다.
 - 형상을 만드는 중의 거부는 `{"ok": false, "refused": <엔진 메시지 그대로>, "code", "path",
   "feature_index"}`입니다. index는 경로가 가리키는 `features[i]`이거나 null이며, 빌더는

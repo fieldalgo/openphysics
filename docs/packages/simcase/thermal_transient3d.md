@@ -84,15 +84,15 @@ Refused, with code and path:
 |---|---|---|
 | a fixed temperature that differs from the initial one | `E-CONTRACT`, `physics.<n>.prescribed_temperature.<name>` | `Initial temperature 300 K differs from Fixed temperature 301 K on z1; at t = 0 they must agree.` |
 | a window end that is not a study time | `E-CONTRACT`, `physics.<n>.heat_source_window[i]` | `Source window end 0.3 s is not a study time; add it to study.time.` |
-| a material without `volumetric_heat_capacity` (or `thermal_conductivity`) | `E-PROPERTY-MISSING`, `materials.<m>.volumetric_heat_capacity` | `materials.<m>.volumetric_heat_capacity: required by thermal.transient3d (...)` |
+| a material without `volumetric_heat_capacity` (or `thermal_conductivity`) | `E-PROPERTY-MISSING`, `materials.<m>.volumetric_heat_capacity` | `Volumetric heat capacity is missing for <m>; thermal.transient3d needs it.` (the region follows the material when its name differs: `for Cu (region via)`) |
 | times that do not increase | `E-CONTRACT`, `study.time.values[i]` | `study.time step[i]: expected increasing times` |
 | more than 200 times | `E-CONTRACT`, `study.time` | `study.time: 201 times; thermal.transient3d takes at most 200` |
-| more than 2e7 temperature values (times × nodes), checked after meshing and before solving | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
+| more than 20,000,000 temperature values (times × nodes), checked after meshing and before solving | `E-MESH-ESTIMATE`, `study.time` | `200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. Use fewer study times or a larger mesh.element_size.` |
 
 The following are also refused:
 
 - a fixed temperature, flux or convection on an interior face (`Fixed temperature needs an outer
-  face; <name> is inside`, with `Heat flux` or `Convection` for the other two);
+  face; <name> is inside.`, with `Heat flux` or `Convection` for the other two);
 - a flux or convection on a name that also has a fixed temperature;
 - after meshing, with `E-CONTRACT` at the name's path: a flux or convection on faces that a fixed
   temperature holds under another name (`<path>: domain.z1 names faces that z1 holds at a fixed

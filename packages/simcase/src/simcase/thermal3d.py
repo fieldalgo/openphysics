@@ -61,6 +61,39 @@ def _refuse(message, path=None, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
 
+#: the words of a material property in a refusal
+PROPERTY_WORDS = {"thermal_conductivity": "Thermal conductivity",
+                  "volumetric_heat_capacity": "Volumetric heat capacity",
+                  "electrical_conductivity": "Electrical conductivity"}
+
+
+def plain(names) -> str:
+    """Names for a message or a summary line: separated by commas, no quotes or brackets."""
+    return ", ".join(str(n) for n in names) or "none"
+
+
+def property_missing(key, material, region, kind, advice=None) -> str:
+    """The one form of a missing material property: "<Property> is missing for <material>; <kind> needs
+    it." The region follows the material when its name differs; ``advice`` goes in parentheses."""
+    where = material if region == material else f"{material} (region {region})"
+    return (f"{PROPERTY_WORDS[key]} is missing for {where}; {kind} needs it"
+            + (f" ({advice})" if advice else "") + ".")
+
+
+def authored_entry(doc, base, key, unit="") -> str:
+    """The authored text of ``<base>.<key>`` for a message or a summary line; a key holding a dot
+    (``domain.x0``) is looked up in its quoted path form."""
+    from .reader import display_path, split_path
+    from .thermal import _authored
+    return _authored(doc, display_path(split_path(base) + [key]), unit)
+
+
+def selection_message(exc, where) -> str:
+    """A selector's message without the path the renderer prints in front of it."""
+    text = str(exc)
+    return text[len(where) + 2:] if text.startswith(f"{where}: ") else text
+
+
 # ----------------------------------------------------------------------------- reading
 
 def _slots():
@@ -103,7 +136,7 @@ def _entry(doc):
                 f"{path}.thermal_conductivity")
     extra = sorted(set(p) - ALLOWED_KEYS)
     if extra:
-        _refuse(f"{path}.{extra[0]}: thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature "
+        _refuse(f"thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature "
                 "and heat_source_density, and every other exterior face is insulated", f"{path}.{extra[0]}",
                 "E-KEY-UNKNOWN")
     return name, p, path
@@ -186,7 +219,7 @@ def _builder_parts(plan):
     return exterior, set(ho.interior.values())
 
 
-def _builder_names(plan, comp, key, where, label="Fixed temperature", end=""):
+def _builder_names(plan, comp, key, where, label="Fixed temperature", end="."):
     """The part names a ``prescribed_temperature`` key names on the builder route: a tag, a part, or a
     feature id (all its parts); an interior part is refused."""
     exterior, interior = _builder_parts(plan)
@@ -200,11 +233,11 @@ def _builder_names(plan, comp, key, where, label="Fixed temperature", end=""):
         if inside:
             _refuse(f"{label} needs an outer face; {key} is inside{end}", where)
         return mine
-    _refuse(f"{where}: {key!r} is not a tag, a part or a feature id of this component; expected one of "
-            f"{sorted(plan.tags | exterior)}", where, "E-SELECTION-UNKNOWN")
+    _refuse(f"{key} is not a tag, a part or a feature id of this component; expected one of "
+            f"{plain(sorted(plan.tags | exterior))}", where, "E-SELECTION-UNKNOWN")
 
 
-def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end=""):
+def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end="."):
     """The complex faces a ``prescribed_temperature`` key names (meshloom route)."""
     from .geometry_document import GeometryError
     from .geometry_engine3d import _resolve_boundary
@@ -212,9 +245,9 @@ def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end=""):
     try:
         chosen = _resolve_boundary(cx, comp, key, where, ())
     except GeometryError as exc:
-        _refuse(f"{where}: {exc}", where, "E-SELECTION-UNKNOWN")
+        _refuse(selection_message(exc, where), where, "E-SELECTION-UNKNOWN")
     if not chosen:
-        _refuse(f"{where}: {key!r} selects no face", where, "E-SELECTION-UNKNOWN")
+        _refuse(f"{key} selects no face", where, "E-SELECTION-UNKNOWN")
     inside = [i for i in chosen if not cx.faces[i].exterior]
     if inside:
         _refuse(f"{label} needs an outer face; {key} is inside{end}", where)
@@ -229,31 +262,31 @@ def validate_thermal3d(doc) -> None:
     name, p, path = _entry(doc)
     mesh = doc.si.get("mesh") or {}
     if "element_size" not in mesh:
-        _refuse('mesh.element_size: required by thermal.steady3d (for example "0.5 mm")', "mesh.element_size",
+        _refuse('required by thermal.steady3d (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
-            _refuse(f"mesh.{key}: thermal.steady3d does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+            _refuse(f"thermal.steady3d does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     plan = _plan(doc)
     comp = doc.component
     materials = doc.si["materials"]
     for region, mname in plan.regions.items():
         where = f"materials.{mname}"
         if mname is None or mname not in materials:
-            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
-                    where, "E-MATERIAL-UNKNOWN")
+            _refuse(f"region {region} names material {mname}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
         if "thermal_conductivity" not in materials[mname]:
-            _refuse(f"{where}.thermal_conductivity: required by thermal.steady3d", f"{where}.thermal_conductivity",
+            _refuse(property_missing("thermal_conductivity", mname, region, PHYSICS), f"{where}.thermal_conductivity",
                     "E-PROPERTY-MISSING")
     prescribed = p.get("prescribed_temperature") or {}
     if not prescribed:
-        _refuse(f"{path}.prescribed_temperature: a steady heat document needs a prescribed temperature on at least "
+        _refuse("a steady heat document needs a prescribed temperature on at least "
                 "one outer face; pure Neumann is unsupported", f"{path}.prescribed_temperature", "E-KEY-MISSING")
     for key in prescribed:
         where = f"{path}.prescribed_temperature.{key}"
         if plan.route == "extrude":
             if key not in EXTRUDE_TAGS:
-                _refuse(f"{where}: no tag of that name on the extrude route; expected one of {list(EXTRUDE_TAGS)}",
+                _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
                         where, "E-SELECTION-UNKNOWN")
         elif plan.route == "builder":
             _builder_names(plan, comp, key, where)
@@ -263,8 +296,8 @@ def validate_thermal3d(doc) -> None:
     if isinstance(source, dict):
         for region in source:
             if region not in plan.regions:
-                _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
-                        f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+                _refuse(f"no meshed region of that name; expected one of {plain(sorted(plan.regions))}",
+                        f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
     for tag in sorted(plan.tags - set(prescribed)):
         where = f"{path}.prescribed_temperature.{tag}"
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag!r} has no condition: it is insulated")
@@ -306,12 +339,24 @@ def _extrude_size(comp, element_size) -> float:
 
 
 def _footprint(comp, h):
-    from meshine import Domain, box_sides, generate, rectangle
+    """The 2D footprint mesh at size h. A size so small that the mesher passes its point limit is
+    refused at ``mesh.element_size`` (``E-CONTRACT``)."""
+    import re
+    from meshine import Domain, MeshSizeLimitError, box_sides, generate, rectangle
+    from .geometry_document import GeometryError
     d = comp.domain
     x0, x1, y0, y1 = (_metres(d[k]) for k in ("xmin", "xmax", "ymin", "ymax"))
     plate = Domain(size=h)
     plate.add_region("plate", rectangle(x0, y0, x1, y1))
-    return generate(plate, box_sides(x0, x1, y0, y1))
+    try:
+        return generate(plate, box_sides(x0, x1, y0, y1))
+    except MeshSizeLimitError as exc:
+        found = re.match(r"more than (\d+) points", str(exc))
+        points = f"more than {int(found.group(1)):,} points, the mesher's limit" if found else \
+            "more points than the mesher's limit"
+        raise GeometryError(f"mesh.element_size: at this element size the footprint mesh of component {comp.name} "
+                            f"needs {points}; use a larger mesh.element_size.",
+                            path="mesh.element_size", code="E-CONTRACT") from None
 
 
 def _sub_layers(model, comp, h) -> tuple[list, dict, int]:
@@ -394,7 +439,7 @@ def _element_size(data, comp):
         from physmat import units
         c = units.convert(mesh["element_size"], "element_size", path="mesh.element_size")
         if not c.ok:
-            raise GeometryError(f"mesh.element_size: {c.diagnostics[0].message if c.diagnostics else 'not a size'}",
+            raise GeometryError(c.diagnostics[0].message if c.diagnostics else "not a size",
                                 path="mesh.element_size", code="E-VALUE-FORM")
         size = c.value
     return size
@@ -414,7 +459,7 @@ def prescribed_nodes(doc, mesh, built):
     """``{node: temperature}`` of the ``prescribed_temperature`` keys in document order, and
     ``{key: node ids}`` (a node fixed by two keys must get one temperature)."""
     name, p = next(iter(doc.si["physics"].items()))
-    out, by_key = {}, {}
+    out, by_key, holder = {}, {}, {}
     for key, value in (p.get("prescribed_temperature") or {}).items():
         if built is None:
             nodes = np.asarray(mesh.boundary.get(key, []), dtype=int)
@@ -422,14 +467,17 @@ def prescribed_nodes(doc, mesh, built):
             nodes = _selection_nodes(doc, built, key)
         nodes = np.unique(nodes)
         if not len(nodes):
-            _refuse(f"physics.{name}.prescribed_temperature.{key}: selects no mesh node",
+            _refuse("selects no mesh node",
                     f"physics.{name}.prescribed_temperature.{key}", "E-SELECTION-UNKNOWN")
         for node in nodes.tolist():
             if node in out and out[node] != value:
-                _refuse(f"physics.{name}.prescribed_temperature: conflicting temperatures at node {node} "
-                        f"({out[node]!r} K and {value!r} K from {key!r})",
+                first, base = holder[node], f"physics.{name}.prescribed_temperature"
+                _refuse(f"{first} and {key} share nodes and fix them at {authored_entry(doc, base, first, 'K')} and "
+                        f"{authored_entry(doc, base, key, 'K')}; choose faces that do not touch, or give both the "
+                        "same temperature.",
                         f"physics.{name}.prescribed_temperature.{key}")
             out[node] = value
+            holder.setdefault(node, key)
         by_key[key] = nodes
     return dict(sorted(out.items())), by_key
 
@@ -511,9 +559,10 @@ def solve_thermal3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _accept(doc, mesh):
+def _accept(doc, mesh, builder="build_thermal3d_mesh"):
     """``(galerkin mesh, route, Mesh3DResult or None)`` of a given mesh, checked against the route
-    ``build`` would take for the document."""
+    ``build`` would take for the document. ``builder`` is the mesh function the calling kind exports,
+    named in the refusals."""
     from galerkin.mesh3d import Mesh3D
     from . import geometry_builders3d as builders
     from .geometry_engine3d import Mesh3DResult
@@ -522,13 +571,13 @@ def _accept(doc, mesh):
     if is_extrude_route(comp):
         if not isinstance(mesh, Mesh3D):
             _refuse(f"{where}: a component holding only one layers feature is solved on its meshine.extrude mesh "
-                    "(build_thermal3d_mesh), not on a build_mesh3d result", where)
+                    f"({builder}), not on a build_mesh3d result", where)
         return mesh, "extrude", None
     curved = builders.has_curved(comp)
     route = "builder" if curved else "meshloom"
     if not isinstance(mesh, Mesh3DResult) or (mesh.complex is None) != curved:
         _refuse(f"{where}: this component takes the {route} route; solve it on its build_mesh3d result "
-                "(build_thermal3d_mesh), not on a meshine.extrude mesh or another route's", where)
+                f"({builder}), not on a meshine.extrude mesh or another route's", where)
     if mesh.complex is not None and mesh.complex.component != comp.name:
         _refuse(f"{where}: the mesh is of component {mesh.complex.component!r}", where)
     return mesh.mesh, route, mesh
@@ -578,9 +627,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     printed = [doc.summary(),
-               f"temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K",
-               f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.12g} W; "
-               f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.12g} W"]
+               f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K",
+               f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
+               f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -753,8 +802,8 @@ def summary_thermal3d(doc) -> str:
     out = [f'{doc.si["name"]} (openphysics 0.3)', f"  physics {name}: steady heat on a 3d component",
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}"]
-    temperatures = {t: _authored(doc, f"{where}.prescribed_temperature.{t}")
-                    for t in (p.get("prescribed_temperature") or {})}
+    temperatures = plain(f"{t} {authored_entry(doc, f'{where}.prescribed_temperature', t)}"
+                         for t in (p.get("prescribed_temperature") or {}))
     out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
