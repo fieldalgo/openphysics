@@ -7,7 +7,8 @@
 //! A thin strip: an input edge e = (a, b) of length L and an input edge f with no common
 //! end point that runs along all of e a distance D away (a, the midpoint of e and b all
 //! within D of f), the two joined through a shared neighbour (f has an end point next to a
-//! or b), so that facets meeting at those points fill the strip between them. The thin
+//! or b) and on no common facet, so that facets meeting at those points fill the strip
+//! between them. Two edges of one facet are `refine::thin_facets`' case and left to it. The thin
 //! parts of one facet (`refine::thin_facets`) and the gaps between parts that do not
 //! touch (`refine::thin_gaps`) are checked in refinement; a strip across several facets
 //! (thin columns of a triangulated terrain, the side of a cylinder of many thin
@@ -73,13 +74,20 @@ pub fn thin_strips(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>
     }
     let mut locked_edges: Vec<(u32, u32)> = Vec::new();
     let mut edges: Vec<(u32, u32)> = Vec::new();
+    // (edge, facet) for every loop edge of an unlocked facet
+    let mut on_facet: Vec<((u32, u32), u32)> = Vec::new();
     for (fi, loops) in facets.iter().enumerate() {
-        let out = if is_locked[fi] { &mut locked_edges } else { &mut edges };
         for lp in loops {
             for i in 0..lp.len() {
                 let (a, b) = (lp[i], lp[(i + 1) % lp.len()]);
-                if a != b {
-                    out.push(ek(a, b));
+                if a == b {
+                    continue;
+                }
+                if is_locked[fi] {
+                    locked_edges.push(ek(a, b));
+                } else {
+                    edges.push(ek(a, b));
+                    on_facet.push((ek(a, b), fi as u32));
                 }
             }
         }
@@ -90,6 +98,25 @@ pub fn thin_strips(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>
     locked_edges.sort_unstable();
     locked_edges.dedup();
     edges.retain(|e| locked_edges.binary_search(e).is_err());
+    // the facets of each edge (CSR by edge index): two edges of one facet are thin_facets' case
+    on_facet.sort_unstable();
+    on_facet.dedup();
+    let mut fstart = vec![0usize; edges.len() + 1];
+    let mut fids: Vec<u32> = Vec::with_capacity(on_facet.len());
+    {
+        let mut j = 0;
+        for (i, e) in edges.iter().enumerate() {
+            while j < on_facet.len() && on_facet[j].0 < *e {
+                j += 1;
+            }
+            while j < on_facet.len() && on_facet[j].0 == *e {
+                fids.push(on_facet[j].1);
+                j += 1;
+            }
+            fstart[i + 1] = fids.len();
+        }
+    }
+    let facets_of = |i: usize| &fids[fstart[i]..fstart[i + 1]];
     let n = points.len();
     if edges.iter().any(|e| e.1 as usize >= n) {
         return Demand { edges: edges.len(), ..Demand::default() }; // the PLC check refuses it
@@ -114,7 +141,7 @@ pub fn thin_strips(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>
     let star = |v: u32| &at[start[v as usize]..start[v as usize + 1]];
     let mut d = Demand { edges: edges.len(), ..Demand::default() };
     let mut top = 0.0f64;
-    for &(a, b) in &edges {
+    for (ei, &(a, b)) in edges.iter().enumerate() {
         let (pa, pb) = (points[a as usize], points[b as usize]);
         let ab = sub(&pb, &pa);
         let len = dot(&ab, &ab).sqrt();
@@ -138,6 +165,10 @@ pub fn thin_strips(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>
                 for &fe in star(v) {
                     let (c, dd) = edges[fe as usize];
                     if c == a || c == b || dd == a || dd == b {
+                        continue;
+                    }
+                    // two edges of one facet: left to thin_facets (refinement, the actual cap)
+                    if facets_of(fe as usize).iter().any(|x| facets_of(ei).contains(x)) {
                         continue;
                     }
                     let (pc, pd) = (points[c as usize], points[dd as usize]);
@@ -220,6 +251,17 @@ mod tests {
         assert!(check(&p, &[], &f, &[], 0).is_ok());
         let msg = check(&p, &[], &f, &[], 1000).unwrap_err();
         assert!(msg.starts_with("thin strips: input edges"), "{msg}");
+    }
+
+    #[test]
+    fn two_edges_of_one_facet_are_left_to_thin_facets() {
+        // one thin rectangle as a single facet: its long edges are thin_facets' case
+        let p = vec![[0.0, 0.0, 0.0], [1e-3, 0.0, 0.0], [1e-3, 1.0, 0.0], [0.0, 1.0, 0.0]];
+        let f = vec![vec![vec![0u32, 1, 2, 3]]];
+        assert_eq!(thin_strips(&p, &[], &f, &[]).estimate, 0.0);
+        // the same rectangle as two triangles is a strip across facets
+        let f = vec![vec![vec![0u32, 1, 2]], vec![vec![0u32, 2, 3]]];
+        assert!(thin_strips(&p, &[], &f, &[]).estimate > 400.0);
     }
 
     #[test]

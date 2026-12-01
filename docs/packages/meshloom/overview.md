@@ -513,8 +513,9 @@ See [third-party software](../../third-party.md).
   edges a distance D apart (the thin columns of a triangulated terrain, the side of a
   cylinder of many thin rectangles) is checked from the input alone, before boundary
   recovery: an input edge of length L with a partner edge two steps away in the edge
-  graph, no common end point, running along all of it (both ends and the middle within
-  D) needs about L / (2D) - 1 points, as for thin parts of one facet. The sum counts
+  graph, no common end point and no common facet (two edges of one facet are the thin
+  parts above), running along all of it (both ends and the middle within D) needs about
+  L / (2D) - 1 points, as for thin parts of one facet. The sum counts
   points on input edges only (none on facets or inside), skips vertices of more than 64
   edges and locked facets, and so is a lower estimate. When it exceeds the cap (the given
   `max_points`, or 5,000,000, the largest derived cap), meshing ends at once with
