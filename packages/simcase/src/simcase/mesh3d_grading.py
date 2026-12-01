@@ -47,9 +47,14 @@ HANDED_SLOPE_NUMERATOR = 1              # the cap as an integer, for lengths in 
 NOTE = "I-MESH-GRADING-CAPPED"
 #: the quadrature splits a block while an edge exceeds this many times the smallest size in it
 QUADRATURE_CELL = 1.0
-#: at most this many quadrature cells; beyond it the remaining cells are integrated as they are
-#: (the count is then coarse, and far above any limit a mesh could meet)
+#: the cell limit of a quadrature that is given none (``excess``'s ``max_cells``)
 QUADRATURE_MAX_CELLS = 2_000_000
+#: the engine's cell limit is this many times the document's ``mesh.element_count_limit``: the largest
+#: cells / estimate of the registered grading documents is 2.227 (2026-11-29), so a document under its
+#: limit is integrated in full
+QUADRATURE_CELLS_PER_LIMIT = 2.5
+#: False (tests only) integrates in full where the count would stop as certainly over the limit
+EARLY_STOP = True
 #: points times blocks evaluated at once in the distance (bounds the temporary arrays)
 _CHUNK = 2_000_000
 _GAUSS = 0.5 / np.sqrt(3.0)
@@ -241,33 +246,69 @@ def capped(gradings: list, cap: float | None = None) -> list:
     return out
 
 
-def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap: float | None = None) -> float:
+class Excess(float):
+    """``excess``'s value, a float, with how it was reached: ``cells`` the quadrature cells
+    integrated (or held when the count stopped), ``most`` the largest number a level asked for (the
+    cells finished before it, its own finished cells and the pieces of its cut), ``lower_bound`` True when the certified stop ended the count (the value is then a lower
+    bound of the full one), ``capped`` True when the cell limit ended the refinement."""
+
+    cells: int = 0
+    most: int = 0
+    lower_bound: bool = False
+    capped: bool = False
+
+
+def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap: float | None = None, *,
+           max_cells: int | None = QUADRATURE_MAX_CELLS, certainly_over=None) -> float:
     """What the gradings add to the estimate's sum(V / s^3): the integral over the meshed volume of
     1 / min(s0, c f_g)^3 - 1 / s0^3 (dimensionless), s0 = min(h_r, 1.2 lfs), f_g ``size_at`` of the
     ``capped`` gradings and c ``factor`` (``FIELD_SIZE_FACTOR``). ``region_h`` maps each meshed region
-    to its size in metres.
+    to its size in metres. The value is an ``Excess``.
 
     Each meshed grid block of the complex is cut in halves along every edge longer than
     ``QUADRATURE_CELL`` times a lower bound of c f_g in it (the smallest of its eight corners and its
     centre less the grading's steepest slope times the half diagonal), and dropped where that bound
     is at least the region's size (the integrand is zero there). Each remaining cell is integrated
-    with the 2 x 2 x 2 Gauss rule. The rule and the order are fixed, so the value is reproducible."""
+    with the 2 x 2 x 2 Gauss rule. The rule and the order are fixed, so the value is reproducible.
+
+    The work is bounded in two ways.
+
+    ``max_cells``: no level is cut when the cells finished so far and the pieces of that cut would
+    number more than this; its cells are then integrated as they are (a coarse count), so at most
+    ``max_cells`` cells are ever integrated. The engine passes ``QUADRATURE_CELLS_PER_LIMIT`` times
+    the document's ``mesh.element_count_limit``.
+
+    ``certainly_over``: a function of a value of this integral that says whether the estimate it
+    gives is over the document's limit. At every level each cell held, finished or not, has a lower
+    bound of what it will add, V (1 / F^3 - 1 / S^3) where positive: F an UPPER bound of c f_g in
+    the cell (its centre's value plus the steepest slope times the half diagonal, at most the
+    largest size any grading reaches) and S a LOWER bound of s0 in it (the region's size and, for
+    each axis, 1.2 times the centre's distance to its second-nearest crossing less half the cell's
+    edge). Both bounds hold at every point of the cell, so they hold at every Gauss point of every
+    cell it is later cut into, none of which is dropped: the sum of these bounds is at most the
+    value the full count would return. When ``certainly_over`` of that sum is true the count stops
+    and returns the sum, marked ``lower_bound``: the document is over its limit whatever the rest
+    would add. Finished cells count with their bound too, not their integral, which is formed once,
+    at the end, in one fixed order."""
     if not gradings:
-        return 0.0
+        return Excess(0.0)
     gradings = capped(gradings, cap)
     c = FIELD_SIZE_FACTOR if factor is None else float(factor)
     slope = c * max(abs(g.far - g.near) / g.distance for g in gradings)
     floor = c * min(min(g.near, g.far) for g in gradings)
+    ceiling = c * min(max(g.near, g.far) for g in gradings)
     blocks = _grid_blocks(cx, region_h)
     if not blocks:
-        return 0.0
+        return Excess(0.0)
     lo = np.array([b[0] for b in blocks], dtype=np.float64)
     hi = np.array([b[1] for b in blocks], dtype=np.float64)
     owner = np.arange(len(blocks))
     h = np.array([b[2] for b in blocks], dtype=np.float64)
     corners = np.array([[i & 1, i >> 1 & 1, i >> 2 & 1] for i in range(8)], dtype=np.float64)
     done_lo, done_hi, done_owner = [], [], []
-    count = 0
+    count = most = 0
+    certain = 0.0                       # the lower bounds of the finished cells
+    was_capped = False
     while len(lo):
         edge = hi - lo
         samples = np.concatenate([(lo[:, None, :] + edge[:, None, :] * corners[None, :, :]).reshape(-1, 3),
@@ -275,13 +316,30 @@ def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap:
         f = c * size_at(samples, gradings)
         n = len(lo)
         smallest = np.minimum(f[:8 * n].reshape(n, 8).min(axis=1), f[8 * n:])
-        bound = np.maximum(smallest - slope * 0.5 * np.sqrt((edge * edge).sum(axis=1)), floor)
+        half_diagonal = 0.5 * np.sqrt((edge * edge).sum(axis=1))
+        bound = np.maximum(smallest - slope * half_diagonal, floor)
         keep = bound < h[owner]
+        centre_f = f[8 * n:][keep]
         lo, hi, owner, edge, bound = lo[keep], hi[keep], owner[keep], edge[keep], bound[keep]
+        half_diagonal = half_diagonal[keep]
         split = edge > QUADRATURE_CELL * bound[:, None]
         leaf = ~split.any(axis=1)
-        if count + len(lo) > QUADRATURE_MAX_CELLS:
+        pieces = int((1 << split[~leaf].sum(axis=1)).sum())
+        most = max(most, count + int(leaf.sum()) + pieces)
+        if max_cells is not None and count + int(leaf.sum()) + pieces > max_cells:
             leaf[:] = True
+            was_capped = True
+        if certainly_over is not None and len(lo):
+            upper = np.minimum(centre_f + slope * half_diagonal, ceiling) * (1.0 + 1e-12)
+            lower = _base_lower(blocks, owner, 0.5 * (lo + hi), 0.5 * edge, h) * (1.0 - 1e-12)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                least = np.where(lower > upper, edge.prod(axis=1) * (1.0 / upper ** 3 - 1.0 / lower ** 3), 0.0)
+            held = certain + float(least.sum())
+            if certainly_over(held):
+                out = Excess(held)
+                out.cells, out.most, out.lower_bound = count + len(lo), most, True
+                return out
+            certain += float(least[leaf].sum())
         done_lo.append(lo[leaf]); done_hi.append(hi[leaf]); done_owner.append(owner[leaf])
         count += int(leaf.sum())
         lo, hi, owner, split = lo[~leaf], hi[~leaf], owner[~leaf], split[~leaf]
@@ -296,7 +354,7 @@ def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap:
             owner, split = np.concatenate([owner, owner[cut]]), np.concatenate([split, split[cut]])
     lo, hi, owner = np.concatenate(done_lo), np.concatenate(done_hi), np.concatenate(done_owner)
     if not len(lo):
-        return 0.0
+        return Excess(0.0)
     order = np.argsort(owner, kind="stable")
     lo, hi, owner = lo[order], hi[order], owner[order]
     centre, half = 0.5 * (lo + hi), hi - lo
@@ -307,7 +365,33 @@ def excess(cx, region_h: dict, gradings: list, factor: float | None = None, cap:
         s0 = _base_size(blocks, owner, q, h)
         s = np.minimum(s0, c * size_at(q, gradings))
         total += float((volume * (1.0 / s ** 3 - 1.0 / s0 ** 3)).sum()) / 8.0
-    return total
+    out = Excess(total)
+    out.cells, out.most, out.capped = count, most, was_capped
+    return out
+
+
+def _base_lower(blocks: list, owner: np.ndarray, centre: np.ndarray, half_edge: np.ndarray,
+                h: np.ndarray) -> np.ndarray:
+    """A lower bound of s0 = min(h_r, 1.2 lfs) over each cell (centre, half edges; any order of
+    blocks): the distance to the second-nearest crossing along an axis changes by at most the
+    distance moved along it, so it is at least its value at the centre less the half edge."""
+    from .geometry_engine3d import LFS_SIZE_FACTOR
+    out = h[owner].copy()
+    order = np.argsort(owner, kind="stable")
+    sorted_owner = owner[order]
+    starts = np.flatnonzero(np.diff(sorted_owner, prepend=-1))
+    ends = np.append(starts[1:], len(owner))
+    for a0, a1 in zip(starts, ends):
+        rows = order[a0:a1]
+        crossings = blocks[int(sorted_owner[a0])][3]
+        for axis in range(3):
+            cross = crossings[axis]
+            if cross is None or len(cross) < 2:
+                continue
+            gaps = np.abs(centre[rows, axis, None] - cross[None, :])
+            second = np.partition(gaps, 1, axis=1)[:, 1]
+            out[rows] = np.minimum(out[rows], LFS_SIZE_FACTOR * (second - half_edge[rows, axis]))
+    return out
 
 
 def _grid_blocks(cx, region_h: dict) -> list:
