@@ -7,6 +7,7 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
 
 from . import _spd_solve
 from ._bond_resultant3d import bond_sides
@@ -22,6 +23,23 @@ from ._tetra_materials import region_property
 
 
 _CORRECTION_LIMIT = 1e-10
+_REACH_LIMIT = 3.5
+
+
+def support_reach(nodes, held_nodes):
+    """Largest distance from a node to the nearest held node, over the smallest extent of the bounding box.
+
+    nodes: (N, 3) coordinates; held_nodes: indices of the nodes with a prescribed displacement
+    component. A body that reaches far from its supports relative to its thickness (a cantilever, a
+    plate held on an edge) has a large value; a layer held on its large face has about 1 whatever its
+    width. Coordinates and the held set only; infinite without a held node or without thickness.
+    """
+    nodes = np.asarray(nodes, dtype=float)
+    thickness = float(np.min(np.ptp(nodes, axis=0), initial=np.inf)) if len(nodes) else 0.0
+    if not len(held_nodes) or not thickness > 0.0:
+        return np.inf
+    distance, _ = cKDTree(nodes[held_nodes]).query(nodes, workers=1)
+    return float(distance.max()) / thickness
 
 
 def _factor(operator):
@@ -299,10 +317,13 @@ class ElasticEquilibrium:
         operator = reduced[self.free][:, self.free].tocsc()
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator)
-        # Above the threshold a symmetric free block (no spring interface) is solved per right-hand
-        # side by the iteration of _spd_solve, accepted by a correction of at most _CORRECTION_LIMIT
-        # of the largest unknown; this factorization is then built only when that is not accepted.
-        if self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE:
+        # Above the threshold a symmetric free block (no spring interface) of a body that does not
+        # reach far from its supports is solved per right-hand side by the iteration of _spd_solve,
+        # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
+        # factorization is then built only when that is not accepted. A body that reaches further
+        # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
+        if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
+                and support_reach(mesh.nodes, np.unique(self.supports // 3)) <= _REACH_LIMIT):
             self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
                                                    correction_limit=_CORRECTION_LIMIT)
         else:
