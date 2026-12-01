@@ -384,9 +384,10 @@ def extrude_count(model, comp, element_size) -> dict:
 
 def extrude_limit_error(comp, count: int, limit: int, *, exact: bool):
     from .geometry_document import GeometryError
-    what = f"{count} tetrahedra" if exact else f"at least {count} tetrahedra"
-    return GeometryError(f"component {comp.name!r}: {what} on the extrude route (3 x footprint triangles x "
-                         f"sub-layers); the limit is {limit} (mesh.element_count_limit)",
+    what = f"{count:,} tetrahedra" if exact else f"at least {count:,} tetrahedra"
+    return GeometryError(f"component {comp.name}: {what} on the extrude route (3 x footprint triangles x "
+                         f"sub-layers); the limit is {limit:,}. Use a larger mesh.element_size or raise "
+                         "mesh.element_count_limit.",
                          path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
 
 
