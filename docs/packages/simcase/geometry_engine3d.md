@@ -153,6 +153,32 @@ quadrature over the grid blocks, so the value is reproducible, and without a gra
 absent and the estimate keeps its value bit for bit. The mesher is still handed the document's own
 grading.
 
+**The work of the count is bounded by the document's limit.** The quadrature costs about 10 µs and
+0.65 kB per cell (Linux, 2026-11-29; reported, not gated), and a document far over its limit would
+pay for every cell. Two rules bound it.
+
+- *The cell limit.* At most 2.5 × `mesh.element_count_limit` cells are integrated (1,500,000 at the
+  default limit; the registered documents need at most 2.227 × their estimate). A level whose cut
+  would pass that number is integrated as it stands, a coarser count. The bound scales with the
+  limit: a caller that raises `element_count_limit` raises the work bound with it.
+- *The certified stop.* At every level each cell has a lower bound of what it will add, from an
+  upper bound of the grading's size and a lower bound of s₀ in it. Once the sum puts the estimate
+  over the limit the count stops, and the refusal says so (`E-MESH-ESTIMATE`): "component
+  'stack3d': at least 804967 tetrahedra from the element sizes (T = 6.3 sum(V/s^3), s the element
+  size, smaller in thin layers and gaps; the count stopped once it was certainly over the limit);
+  the limit is 600000 (mesh.element_count_limit)". The number is the bound at the moment of
+  stopping, so it sits just above the limit: that document, card 1 with its oxide graded
+  1 / 40 / 150 µm, has a full estimate of about 2.9 million. The user learns "over the limit", not
+  "five times over". A refusal that was not stopped keeps "about N", and a document under its
+  limit is never stopped: its estimate is the full count, bit for bit.
+
+The refusal carries two attributes for callers that show their own words: `tetrahedra`, the number
+in the message, and `lower_bound`, True only for the certified stop. Measured on that document:
+26 s and 1.3 GiB with neither rule, 1.2 s and 0.4 GiB with both; with the oxide graded
+0.5 / 40 / 150 µm (a full estimate of about 20 million), 164 s and 7.9 GiB against 0.4 s. The stop
+is checked against the full count on 64 seeded over-limit documents (it is taken in 62) and on
+these: "at least N" is never above the full estimate.
+
 c and g were fitted once, jointly, by least squares on the relative residual, on their own
 calibration set, and frozen before the checks below were measured
 ([study](../../../studies/mesh3d_estimate_grading_calibration.py), which records the history and
