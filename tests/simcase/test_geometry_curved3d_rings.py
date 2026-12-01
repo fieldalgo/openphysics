@@ -23,12 +23,14 @@ cylinder has none until review finding 12: its box leaves the circle for any gap
   to 1e7 in review before the test had run at 1e9: at 1e9 the thinnest accepted gaps need hand-offs
   of about 1e7 points per surface;
 - at the default limit each document meshes with G1c (a) 0 wrong-region tetrahedra and b1 <= 1, or is refused
-  by name: by E-MESH-ESTIMATE, by the rule's words, or (a sphere in a cylinder, until review finding 12) by the
-  bounding-box stem;
+  by name: by E-MESH-ESTIMATE, or (a sphere in a cylinder, until review finding 12) by the bounding-box stem;
+- a document under the limit is never refused in the rule's words, at either limit: the rule is the hand-off
+  assertion, which the gap sampling must keep from firing. (Tightened in review, 2026-12-01: the gate first
+  also accepted the rule's refusal, so it passed with the gap sampling removed.)
 - one deliberately coarse hand-off (the gap sizes not applied, the assertion off) crosses, and the exact branch
   of the independent check is the one that finds it; with the assertion on, prepare refuses it in its words;
-- the reproduction documents (nested cylinders, gaps 0.05, 0.02, 0.01 mm, the inner one blind, limit 1e7) no
-  longer reach meshloom with crossing rings.
+- the reproduction documents (nested cylinders, gaps 0.05, 0.02, 0.01 mm, the inner one blind, limit 1e7) mesh,
+  with no crossing in their hand-offs.
 """
 
 import sys
@@ -84,7 +86,6 @@ def kind(name, gap):
 
 
 KINDS = ["coaxial disks", "off-centre disks", "concentric spheres", "off-centre spheres", "a sphere in a cylinder"]
-RULE = "closer than their sampling"
 BBOX = "a sphere lies strictly inside one region"
 
 
@@ -211,8 +212,7 @@ def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, mo
         _, _, ho, _ = _prepare(_doc(feats, limit=HANDOFF_LIMIT))
     except GeometryError as err:
         record_property("hand-off", f"refused: {err.code} {err}")
-        assert err.code in ("E-MESH-ESTIMATE", "E-3D-COMBINATION"), str(err)
-        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err) or BBOX in str(err), str(err)
+        assert err.code == "E-MESH-ESTIMATE" or (err.code == "E-3D-COMBINATION" and BBOX in str(err)), str(err)
     else:
         n = crossings(ho)
         record_property("crossings", n)
@@ -223,8 +223,7 @@ def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, mo
         result = build_mesh3d(_doc(feats))
     except GeometryError as err:
         record_property("mesh", f"refused: {err.code}")
-        assert err.code in ("E-MESH-ESTIMATE", "E-3D-COMBINATION"), str(err)
-        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err) or BBOX in str(err), str(err)
+        assert err.code == "E-MESH-ESTIMATE" or (err.code == "E-3D-COMBINATION" and BBOX in str(err)), str(err)
         return
     met = T.g1c_metrics(result, feats, "bg")
     record_property("wrong", met["wrong"])
@@ -235,12 +234,7 @@ def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, mo
 @pytest.mark.parametrize("gap", ["0.05", "0.02", "0.01"])
 def test_the_reproduction_documents_no_longer_cross(gap):
     feats = [T._cyl("ring", 3, 3, _mm(1 + Fraction(gap)), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
-    try:
-        result = build_mesh3d(_doc(feats, limit=10 ** 7))
-    except GeometryError as err:
-        assert "InvalidPLC" not in str(err) and "RecoveryError" not in str(err), str(err)
-        assert err.code == "E-MESH-ESTIMATE" or RULE in str(err), str(err)
-        return
+    result = build_mesh3d(_doc(feats, limit=10 ** 7))
     assert crossings(result.handoff) == 0
     assert len(result.mesh.tets) > 0
 
