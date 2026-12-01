@@ -8,6 +8,8 @@ the tests in `tests/` and the checks in `tools/` are.
 |---|---|
 | `cavity3d_convergence_diagnosis.py` | [Rectangular PEC 111 doublet convergence diagnosis](../docs/packages/galerkin/cavity3d_convergence_diagnosis.md) |
 | `mesh3d_estimate_transition_calibration.py` | The interface-transition coefficient c_t of the 3D mesh estimate, fitted on its own calibration set ([3D boxes and slab layers](../docs/packages/simcase/geometry_engine3d.md#use)) |
+| `transient_heat3d_factorizations.py` | [3D transient heat: step-size factorizations](../docs/packages/galerkin/transient_heat3d.md) (peak memory, wall time and factorizations of the cache, previous beside current; judges the three-size cycle and the counts, asserts nothing) |
+| `transient_heat3d_main_digests.py` | Digests of the 3D transient heat result arrays against the record of main 2b101aa in `transient_heat3d_main_digests.json` (bits on one machine, kernel and NumPy CPU dispatch; not an accuracy record and not a CI gate) |
 
 Run a study from the repository root in the pinned environment of the
 [development guide](../docs/development.md), for example

@@ -1,0 +1,268 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""The 3D transient heat solver's factorization cache: counts against the previous cache, and its arithmetic.
+
+The previous cache (before this change) was functools.lru_cache(maxsize=8) keyed on the exact
+step size. A float grid such as linspace(0, 7, 201) has seven step sizes that differ in the last
+bits, so it was factored seven times, and a geometric grid kept eight factorizations it never
+reused. Now a step reuses a held factorization of step size k within 1e-12 k + 8 eps |t_end|
+(while that is at most 1e-8 k), with one refinement solve; at most four factorizations that
+have not been reused are held, and eight in all. With thermal contact, and wherever the
+tolerance exceeds its cap, the keys are exact and the cache behaves as before.
+
+PREVIOUS holds the factorization counts of the previous cache, measured once with a splu spy
+on commit 2b101aa (integers: the counts depend only on the time grid, built here from
+np.linspace and np.cumsum, whose basic operations are correctly rounded on every platform).
+Every grid factors no more often than PREVIOUS, except grids whose exact step sizes repeat
+in a cycle of five to eight sizes: a size dropped while it was still unproven is built once
+more, so those exceed PREVIOUS by (sizes - 4) once per run.
+
+Peak memory and wall time are not asserted here; studies/transient_heat3d_factorizations.py
+reports them.
+"""
+
+import gc
+import weakref
+from collections import OrderedDict
+
+import numpy as np
+import pytest
+from scipy.sparse.linalg import splu as scipy_splu
+
+import galerkin._thermal3d as thermal
+from galerkin import box_mesh
+from galerkin.kernels import dirichlet_from_faces
+from galerkin.mesh3d import Mesh3D
+from galerkin.transient_heat3d import solve_transient_heat_3d
+
+
+def train(durations, steps, periods, t0=0.0):
+    """Each segment is t_start + linspace(0, duration, steps + 1)[:-1]: rise, hold, fall, rest."""
+    period, out = sum(durations), []
+    for k in range(periods):
+        start = t0 + k * period
+        for duration in durations:
+            out.append(start + np.linspace(0, duration, steps + 1)[:-1])
+            start = start + duration
+    out.append([t0 + periods * period])
+    return np.concatenate(out)
+
+
+def cycle(sizes, repeats, t0=0.0):
+    return np.concatenate([[t0], t0 + np.cumsum(np.tile(sizes, repeats))])
+
+
+FOUR, MICRO = (1e-3, 20e-3, 2e-3, 50e-3), (1e-6, 20e-6, 2e-6, 50e-6)
+# Ends a 1e-3 s step just inside the cap: 8 eps t = 0.99e-8 x 1e-3.
+T_WIDE = 0.99e-8 * 1e-3 / (8 * np.finfo(float).eps)
+# name: (time grid, thermal contact, factorizations of the previous cache, factorizations now, peak alive now)
+GRIDS = {
+    "pulse train from 10 s": (train(FOUR, 4, 25, 10.0), False, 8, 4, 4),
+    "microsecond pulse train from 10 s": (train(MICRO, 4, 25, 10.0), False, 8, 6, 6),
+    "pulse train from 1e5 s (beyond the cap)": (train(FOUR, 4, 25, 1e5), False, 50, 50, 8),
+    "pulse train crossing the cap": (train((0.1, 2.0, 0.2, 5.0), 4, 100, 1.404e5), False, 7, 5, 5),
+    "three-size cycle": (cycle([0.02, 0.035, 0.05], 67)[:201], False, 15, 3, 3),
+    "five-size cycle": (cycle([1e-3, 0.02, 2e-3, 0.05, 0.1], 40), False, 22, 6, 5),
+    "six-size cycle": (cycle([1e-3, 0.02, 2e-3, 0.05, 0.1, 0.035], 40), False, 32, 8, 6),
+    "eight-size cycle": (cycle([1e-3, 0.02, 2e-3, 0.05, 0.1, 0.035, 0.007, 0.013], 30), False, 31, 12, 8),
+    "exact five-size cycle": (cycle([k / 32 for k in range(1, 6)], 40), False, 5, 6, 5),
+    "exact six-size cycle": (cycle([k / 32 for k in range(1, 7)], 40), False, 6, 8, 6),
+    "exact eight-size cycle": (cycle([k / 32 for k in range(1, 9)], 30), False, 8, 12, 8),
+    "linspace(0, 7, 201)": (np.linspace(0, 7, 201), False, 7, 1, 1),
+    "binary": (np.arange(41) / 32.0, False, 1, 1, 1),
+    "refinement probe": (T_WIDE + cycle([1e-3, 1e-3 * (1 + 0.9e-8)], 60), False, 4, 1, 1),
+    "within the relative term only": (1.0 + cycle([0.01, 0.01 * (1 + 5e-13)], 20), False, 5, 1, 1),
+    "beyond the relative term": (1.0 + cycle([0.01, 0.01 * (1 + 3e-12)], 20), False, 4, 2, 2),
+    "contact: pulse train from 10 s": (train(FOUR, 4, 25, 10.0), True, 8, 8, 8),
+    "contact: three-segment train": (train((1e-3, 20e-3, 52e-3), 4, 30, 10.0), True, 6, 6, 6),
+}
+
+
+class _Factor:
+    """A weak-referenceable stand-in for SuperLU that counts live factorizations and solves."""
+
+    live = weakref.WeakSet()
+
+    def __init__(self, lu, record):
+        self.lu, self.record = lu, record
+
+    def solve(self, rhs):
+        self.record["solves"] += 1
+        return self.lu.solve(rhs)
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    record = {"made": 0, "alive": 0, "solves": 0, "calls": []}
+    inner = thermal.splu
+
+    def splu(matrix, *args, **kwargs):
+        record["made"] += 1
+        record["calls"].append((matrix.copy(), args, kwargs))
+        factor = _Factor(inner(matrix, *args, **kwargs), record)
+        _Factor.live.add(factor)
+        gc.collect()                    # counted with the new one built: what is alive at the peak
+        record["alive"] = max(record["alive"], len(_Factor.live))
+        return factor
+
+    monkeypatch.setattr(thermal, "splu", splu)
+    return record
+
+
+def exact_keys(monkeypatch):
+    """Exact step keys with eight held: the cache before this change."""
+    monkeypatch.setattr(thermal, "_GROUPING_CAP", -1.0)
+
+
+def solve(times, n=2):
+    mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+    return solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=times,
+                                   initial_temperature=np.full(mesh.num_nodes, 300.0),
+                                   prescribed_temperature=dirichlet_from_faces(mesh, {"z0": 300.0}),
+                                   heat_source_density=1e3)
+
+
+def contact_pair(n=(4, 2, 2)):
+    slab = box_mesh(1, 0.25, 0.25, *n)
+    faces = {"left_" + tag: tris for tag, tris in slab.tagged_faces.items()}
+    faces.update({"right_" + tag: tris + slab.num_nodes for tag, tris in slab.tagged_faces.items()})
+    return Mesh3D(np.vstack([slab.nodes, slab.nodes + [1, 0, 0]]), np.vstack([slab.tets, slab.tets + slab.num_nodes]),
+                  regions=np.repeat([0, 1], slab.num_tets), region_names=["left", "right"], tagged_faces=faces)
+
+
+def solve_contact(times):
+    mesh = contact_pair()
+    return solve_transient_heat_3d(mesh, time=times, initial_temperature=np.repeat([330.0, 300.0], mesh.num_nodes // 2),
+                                   thermal_conductivity={"left": 2.0, "right": 4.0},
+                                   volumetric_heat_capacity={"left": 2.0, "right": 4.0},
+                                   thermal_contact_conductance={("left_x1", "right_x0"): 1.5})
+
+
+def previous_cache(steps):
+    """The step sizes the previous lru_cache(maxsize=8) factored, in order."""
+    held, built = OrderedDict(), []
+    for dt in map(float, steps):
+        if dt in held:
+            held.move_to_end(dt)
+            continue
+        built.append(dt)
+        held[dt] = None
+        if len(held) > 8:
+            held.popitem(last=False)
+    return built
+
+
+@pytest.mark.parametrize("name", GRIDS)
+def test_each_grid_factors_as_counted_and_no_more_than_the_previous_cache_allows(name, counted):
+    times, contact, previous, now, alive = GRIDS[name]
+    (solve_contact if contact else solve)(times)
+    assert (counted["made"], counted["alive"]) == (now, alive), name
+    sizes = len(np.unique(np.diff(times))) if name.startswith("exact") else 4
+    assert counted["made"] <= previous + max(sizes - 4, 0), name
+    assert counted["alive"] <= thermal._FACTORIZATIONS == 8
+
+
+def test_a_geometric_grid_holds_at_most_four_factorizations(counted):
+    times = np.concatenate([[0.0], np.geomspace(1e-3, 7, 40)])
+    solve(times)
+    assert counted["made"] == len(np.unique(np.diff(times))) == 40
+    assert counted["alive"] <= thermal._FRESH == 4
+
+
+@pytest.mark.parametrize("name", [name for name, grid in GRIDS.items() if not grid[1] and grid[3] < grid[2]])
+def test_a_grouped_grid_agrees_with_exact_step_keys(name, monkeypatch):
+    times = GRIDS[name][0]
+    grouped = solve(times, n=3)
+    exact_keys(monkeypatch)
+    exact = solve(times, n=3)
+    assert np.max(np.abs(grouped.temperature - exact.temperature)) <= 1e-12 * np.max(np.abs(exact.temperature))
+
+
+def test_the_refinement_solve_runs_on_a_grouped_step(counted):
+    # Two step sizes 0.9e-8 apart share one factorization; without the refinement solve the
+    # grouped steps fail the solver's free residual tolerance.
+    times = GRIDS["refinement probe"][0]
+    solve(times, n=3)
+    steps = np.diff(times)
+    assert counted["made"] == 1
+    assert counted["solves"] == len(steps) + np.count_nonzero(steps != steps[0])
+
+
+EXACT_KEY_GRIDS = {"binary": np.arange(41) / 32.0, "geometric": np.concatenate([[0.0], np.geomspace(1e-3, 7, 40)]),
+                   "beyond the cap": GRIDS["pulse train from 1e5 s (beyond the cap)"][0]}
+
+
+@pytest.mark.parametrize("name", EXACT_KEY_GRIDS)
+def test_on_exact_key_grids_the_integration_does_what_the_previous_cache_did(name, counted, monkeypatch):
+    """Without grouping, each step is the previous code's step: the same splu call on the same matrix
+    M_ff/dt + K_ff, in the previous lru_cache(8)'s order, and one triangular solve per step with no
+    refinement. The results are then the previous bits by construction, on any BLAS or NumPy."""
+    captured = {}
+    inner = thermal._integrate
+
+    def spy(*args):
+        captured["args"] = args
+        return inner(*args)
+
+    monkeypatch.setattr(thermal, "_integrate", spy)
+    times = EXACT_KEY_GRIDS[name]
+    solve(times, n=3)
+    mesh, _, steps, _, _, free, _, mass, stiffness = captured["args"][:9]
+    assert counted["solves"] == len(steps)                                  # (iv) no refinement solve
+    built = previous_cache(steps)
+    assert counted["made"] == len(built)                                    # (ii)
+    mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
+    for dt, (matrix, args, kwargs) in zip(built, counted["calls"]):
+        assert args == () and kwargs == {}                                  # (i) the previous call
+        expected = (mass_free / dt + stiffness_free).tocsc()                # (iii)
+        assert all(np.array_equal(getattr(matrix, a), getattr(expected, a)) for a in ("data", "indices", "indptr"))
+
+
+def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(monkeypatch):
+    """A reference loop with the previous code's expressions (commit 2b101aa: rhs = load - outward +
+    ambient - K T, increment by one splu solve of M_ff/dt + K_ff, storage rate M delta / dt, residual
+    storage + K delta - rhs, T = shifted + reference) on the
+    solver's own assembled arrays gives the solver's temperatures exactly. The grid is exact-key
+    (one step size), so no grouping or refinement enters."""
+    captured = {}
+    inner = thermal._integrate
+
+    def spy(*args):
+        captured["args"] = args
+        return inner(*args)
+
+    monkeypatch.setattr(thermal, "_integrate", spy)
+    times = np.arange(41) / 32.0
+    mesh = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    # A flux and a convective face make every term of the right-hand side nonzero.
+    result = solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=times,
+                                     initial_temperature=np.full(mesh.num_nodes, 300.0),
+                                     prescribed_temperature=dirichlet_from_faces(mesh, {"z0": 300.0}),
+                                     heat_source_density=1e3, inward_heat_flux={"x0": 8.0},
+                                     convection={"x1": (2.0, 302.0)})
+    (mesh, _, steps, initial, reference, free, fixed, mass, stiffness, _, outward, ambient, source) = captured["args"][:13]
+    mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
+    load = thermal._source_load(mesh, source)
+    shifted = initial - reference
+    temperature, storage, residual = [initial], [], []
+    factors = {}
+    for dt in steps:
+        conducted = stiffness @ shifted
+        rhs = load - outward + ambient - conducted
+        delta = np.zeros(mesh.num_nodes)
+        dt = float(dt)
+        if dt not in factors:
+            factors[dt] = scipy_splu((mass_free / dt + stiffness_free).tocsc())
+        delta[free] = factors[dt].solve(rhs[free])
+        storage.append((mass @ delta) / dt)
+        residual.append(storage[-1] + stiffness @ delta - rhs)
+        shifted += delta
+        step = shifted + reference
+        step[fixed] = initial[fixed]
+        temperature.append(step)
+    # T = shifted + 300 K rounds away the last bits of each increment, so the rates, which see
+    # the increment itself, are compared too.
+    assert np.array_equal(result.temperature, np.array(temperature))
+    assert np.array_equal(result.heat_storage_rate, np.array(storage))
+    assert np.array_equal(result.residual_heat_rate, np.array(residual))
