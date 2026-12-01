@@ -1428,8 +1428,17 @@ def _grid_lines(cx: Complex3D):
 
 
 def written(value) -> str:
-    """A document value as the document writes it (its JSON text), for a refusal's words."""
-    return json.dumps(value, ensure_ascii=False, default=repr)
+    """A document value as the document writes it (its JSON text), for a refusal's words.
+
+    Never raises: a value only the Python API can hold and that has no JSON text (a key that is not a
+    string, a value that holds itself, one nested too deep) is shown as Python prints it."""
+    try:
+        return json.dumps(value, ensure_ascii=False, default=repr)
+    except (TypeError, ValueError, RecursionError):
+        try:
+            return repr(value)
+        except Exception:               # a repr that itself fails must not replace the refusal
+            return f"<{type(value).__name__}>"
 
 
 def _is_selection(expr) -> bool:
