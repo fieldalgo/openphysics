@@ -130,7 +130,7 @@ def test_a_cylinder_no_builder_takes_is_refused_by_both_in_recognise_s_words():
     assert str(e) == f"cylinder 'via' {G.STAGED}"
 
 
-def test_card_2_s_builder_estimate_states_the_engine_s_time_bound():
+def test_card_2_s_builder_estimate_states_the_engine_s_time_estimate():
     """Studio card 2 (curved: the builder route) states the same time estimate as the engine, number
     included: 25200 estimated tetrahedra, 2 s + 0.26 ms x 25200 = 8.552 s, said as "about 9 s"."""
     import pathlib
