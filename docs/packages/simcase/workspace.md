@@ -595,7 +595,10 @@ selection) is written only if the model has not changed meanwhile; otherwise not
 model changed while the check ran; nothing was added. Add the face again.*, *… nothing was written.*, or
 *… no selection was made. Use the face again.*). An open Fixed temperature follows its feature
 when an edit, Undo or Redo changes its key (equal values grouping on the builder route, or back to one
-face), and Undo takes the undone edit's line out of Messages (Redo shows it again). For a named selection
+face); so does the open page of a `fixed_temperature_N` selection when an Undo or Redo removes the
+selection (the feature that holds one of its names; a removed selection of your own opens Form result).
+Both wait for the check of the new model to answer. Undo takes the undone edit's line out of Messages
+(Redo shows it again). For a named selection
 (including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
 server check's (`/api/model3d/check`'s `selections[].entries`), and so are a fixed temperature's:
 the check answers `boundary_keys`, for each `prescribed_temperature` key in document order, the display
