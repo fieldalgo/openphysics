@@ -57,12 +57,18 @@ test('X4: the estimate refusal offers a Use button per size, the under-a-minute 
  assert.deepEqual(M.meshSizeOffers({...OFF,suggested_size:null,suggested_minute:null},'um'),[]);
  assert.deepEqual(M.meshSizeOffers({ok:false,code:'E-OTHER',refused:'x'},'um'),[]);
  // the time words (meshTimeText): under 60 s in whole seconds, from 60 s in whole minutes, each
- // rounded up, since the estimate is an upper bound and is never shown lower than it is
- assert.match(M.meshRefusalText({...OFF,minute_seconds:44.4},'um'),/Element size 13\.4 µm: under a minute \(estimated up to about 45 s\)\. Finest allowed: 6\.36 µm, about 597,583 tetrahedra \(estimated up to about 6 min\)\.$/);   // Q9 order
+ // rounded up, so an estimate is never shown lower than it is
+ assert.match(M.meshRefusalText({...OFF,minute_seconds:44.4},'um'),/Element size 13\.4 µm: under a minute \(estimated about 45 s\)\. Finest allowed: 6\.36 µm, about 597,583 tetrahedra \(estimated about 6 min\)\.$/);   // Q9 order
  // one case each side of the switch from seconds to minutes
- assert.equal(M.meshTimeText(59.9),'up to about 60 s');
- assert.equal(M.meshTimeText(60),'up to about 1 min');
- assert.equal(M.meshTimeText(60.1),'up to about 2 min');
+ assert.equal(M.meshTimeText(59.9),'about 60 s');
+ assert.equal(M.meshTimeText(60),'about 1 min');
+ assert.equal(M.meshTimeText(60.1),'about 2 min');
+ // no time is said for an estimate that is not a number of seconds
+ for(const s of [NaN,undefined,null,-1,Infinity])assert.equal(M.meshTimeText(s),'time not estimated',String(s));
+ // the second size only when the first reads 60 s or more: no "about 50 s" beside "under a minute"
+ const quick={...OFF,suggested_seconds:50};
+ assert.equal(M.meshRefusalText(quick,'um'),'Component 1 needs about 19,215,000 tetrahedra; the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated about 50 s).');
+ assert.deepEqual(M.meshSizeOffers(quick,'um'),[{size:6.36,label:'Use 6.36 µm'}]);
 });
 
 test('X6: the line under the surface bar: the surface span and the whole model\'s Tmax',()=>{

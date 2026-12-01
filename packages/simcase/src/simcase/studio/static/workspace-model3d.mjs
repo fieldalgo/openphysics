@@ -9,6 +9,7 @@
 import {betweenText} from './workspace-inputs.mjs';
 import {canonicalJson,RUN_RECORD} from './workspace-model3d-session.mjs';
 import {runWords} from './workspace-model3d-save.mjs';
+import {meshTimeText} from './workspace-mesh-time.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -480,14 +481,9 @@ const thousands=n=>Number(n).toLocaleString('en-US');
  * A refusal that blocks meshing, as Messages shows it: an estimate refusal in plain words, with the
  * smallest element size the server's estimate accepts; any other refusal in the engine's words.
  */
-/**
- * Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header). The
- * server's estimate is an upper bound (2 s plus 0.26 ms per estimated tetrahedron on the meshloom and
- * builder routes; docs/packages/simcase/geometry_engine3d.md, "Meshing time"), so the words round it
- * up, never down: under 60 s in whole seconds, from 60 s in whole minutes ("up to about 45 s" for
- * 44.4 s, "up to about 2 min" for 60.1 s).
- */
-export const meshTimeText=s=>s<60?`up to about ${Math.max(1,Math.ceil(s))} s`:`up to about ${Math.max(1,Math.ceil(s/60))} min`;
+/** Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header), shared
+ * with the geometry lab page: rounded up, never down ("about 45 s" for 44.4 s, "about 2 min" for 60.1 s). */
+export {meshTimeText};
 /** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
 const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
 /** Q11: a document's mesh settings as one text: Mesh 1's block and each feature's own element size, as written
@@ -529,9 +525,9 @@ export function otherMeshText(records,i){
 /** Q11: above Compare's table when the two runs' meshes are different (meshRelation): the heat-rate rows compare runs on different meshes. */
 export const rateMeshText=(a,b)=>{const n=x=>Number(x).toLocaleString('en-US');
  return `Different meshes (A: ${n(a.values.mesh.tetrahedra)} tetrahedra, B: ${n(b.values.mesh.tetrahedra)}): the heat-rate rows compare runs on different meshes.`;};
-/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · up to about 45 s". */
+/** Y2: Mesh 1's estimate line: "Estimate 75,000 tetrahedra · about 45 s". */
 export const studioEstimateText=e=>`Estimate ${twoFigures(e.tetrahedra)} tetrahedra · ${meshTimeText(e.seconds)}`;
-/** Y2: the header's meshing step: "Meshing (expected up to about 45 s)". */
+/** Y2: the header's meshing step: "Meshing (expected about 45 s)". */
 export const meshingLabel=status=>`Meshing (expected ${meshTimeText(status.expected_s)})`;
 /** Y2: the header's mesh line while the mesh is refused (no stale Ready or Meshing). */
 export const MESH_REFUSED_STATUS='Mesh is not available: see Messages.';
@@ -544,17 +540,21 @@ export function meshRefusalText(off,unit){
   // X4: the server's "under a minute" size (estimated at most 45 s); Q9: it comes first, and the smallest size the
   // limit takes is labelled for what it is, "Finest allowed"
   const finest=`about ${thousands(off.suggested_tetrahedra)} tetrahedra (estimated ${meshTimeText(off.suggested_seconds)}).`;
-  advice=typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size
+  advice=minuteOffered(off)
    ?`Element size ${size(off.suggested_minute)}: under a minute (estimated ${meshTimeText(off.minute_seconds)}). Finest allowed: ${size(off.suggested_size)}, ${finest}`
    :`Element size ${size(off.suggested_size)}: ${finest}`;
  }
  return `Component 1 needs about ${thousands(off.tetrahedra)} tetrahedra; the limit is ${thousands(off.limit)}. ${advice}`;
 }
+// the "under a minute" size is offered beside the finest allowed only when it is another size and the finest
+// reads a minute or more (no "about 50 s" beside "under a minute")
+const minuteOffered=off=>typeof off.suggested_minute==='number'&&off.suggested_minute!==off.suggested_size
+ &&!(typeof off.suggested_seconds==='number'&&off.suggested_seconds<60);
 /** X4: a "Use N µm" button per size the estimate refusal names (Q9: the under-a-minute size first, as the text names
  * them); [] for any other refusal. */
 export function meshSizeOffers(off,unit){
  if(!plainEstimate(off))return [];
- const u=shownUnit(unit),sizes=[off.suggested_minute,off.suggested_size].filter(h=>typeof h==='number');
+ const u=shownUnit(unit),sizes=[minuteOffered(off)?off.suggested_minute:null,off.suggested_size].filter(h=>typeof h==='number');
  return [...new Set(sizes)].map(h=>({size:h,label:`Use ${Number(Number(h).toPrecision(3))} ${u}`}));
 }
 export function meshReason({drafts=0,refused=null,check=null,running=false}={},words){
