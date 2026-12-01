@@ -313,3 +313,40 @@ def test_holders_of_different_faces_the_refusal_names_the_first_in_document_orde
         simcase.run(Document.from_dict(data), verbose=False)
     assert str(err.value) == (f"{path}: domain.z1 names faces that {order[0]} holds at a fixed temperature; a convection "
                               "cannot act on a fully prescribed-temperature face")
+
+
+# ----------------------------------------------------------------------------- the share refusal's first name
+
+CU2 = {"cu": {"electrical_conductivity": "2 S/m", "thermal_conductivity": "400 W/(m K)"}}
+
+
+def _via(physics):
+    """The three-layer document with the via (meshloom route), Cu at 2 S/m so the electric solve balances."""
+    return kj.layered(0.8, via=True, materials=CU2, physics={**JOULE, **physics})
+
+
+SHARE = {
+    "thermal.transient3d": (lambda flux: kt.card(physics={
+        "type": "thermal.transient3d", "initial_temperature": "300 K", "prescribed_temperature": {"z0": "300 K"},
+        "inward_heat_flux": flux, "convection": {"domain.x0": CONVECTION}}),
+        "heat", ["stack.sub.domain.x0", "stack.oxide.domain.x0"]),
+    "joule.steady3d": (lambda flux: _via({"prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": flux,
+                                          "convection": {"domain.x0": CONVECTION}}),
+                       "joule", ["stack.upper.domain.x0", "stack.lower.domain.x0"]),
+}
+
+
+@pytest.mark.parametrize("kind", list(SHARE))
+@pytest.mark.parametrize("reverse", [False, True])
+def test_the_share_refusal_names_the_first_earlier_name(kind, reverse):
+    """Two flux names on disjoint parts of x0, then a convection on all of x0: the convection shares faces with
+    both, and the refusal names the first of them in the order the names are read (heat-flux names in document
+    order, then convection names)."""
+    make, name, parts = SHARE[kind]
+    parts = parts[::-1] if reverse else parts
+    path = f"physics.{name}.convection.domain.x0"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(make({p: FLUX for p in parts})), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == (f"{parts[0]} and domain.x0 share faces; give each outer face one heat flux or "
+                              "convection key.")
