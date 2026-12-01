@@ -585,7 +585,7 @@ function heatRows(doc,check,refused,checking=false){
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
  // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
  // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
- for(const f of fixedFeatures(doc,routeOf(doc,check),check?.display||null,check))
+ for(const f of fixedFeatures(doc,answeredRoute(check,checking,refused),check?.display||null,check))
   rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
    note:f.names.length===1?`${f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
  const src=h.heat_source_density;
@@ -1080,23 +1080,17 @@ const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
 const EXTRUDE_NAME={x0:'left',x1:'right',y0:'bottom',y1:'top',z0:'z0',z1:'z1'};
 const EXTRUDE_TAG={left:'x0',right:'x1',bottom:'y0',top:'y1'};
 const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x==='string')?s.boundary.any:null;
-/** Y6b: the mesh route of a document: the check's estimate, else read from its features. */
-// review F3 (interim until the route is public): a face is placed in a boundary condition only on the route the
-// server's mesh estimate names; with no answer yet, or an estimate refused, the page says so and writes nothing
+/**
+ * The mesh route of the current document (extrude, builder or meshloom): the route the check answer names
+ * (the run's own choice, simcase.thermal3d_mesh_route, answered also when the mesh estimate is refused),
+ * only from an answer for the current document; null while a check runs or after a refusal.
+ */
+export function answeredRoute(check,checking=false,refused=null){return !checking&&!refused&&check?.ok?check.route??null:null;}
+/** What the page says where it needs the route and has none yet. */
 export const ROUTE_WAIT='Wait for the check to answer, then use the face.';
-export const ROUTE_REFUSED='The mesh size is refused, so this face\'s name on the mesh route is not known yet; fix the mesh size, then use the face.';
-export function knownRoute(check){return check?.mesh?.estimate?.route||null;}
-/** Why a picked face cannot be placed in a fixed temperature now (ROUTE_WAIT, ROUTE_REFUSED), or null. */
-export function faceRouteProblem(check){
- if(!check)return ROUTE_WAIT;
- if(check.ok===false)return null;      // the geometry is refused: its own words stand
- return knownRoute(check)?null:ROUTE_REFUSED;
-}
-export function routeOf(doc,check){
- const r=check?.mesh?.estimate?.route;if(r)return r;
- const types=(comp0(doc).features||[]).map(f=>f.type);
- return types.includes('extrude')?'extrude':types.some(t=>t==='cylinder'||t==='sphere')?'builder':'meshloom';
-}
+export const FIXED_WAIT='Wait for the check to answer, then edit this fixed temperature.';
+/** Why a picked face cannot be placed in a fixed temperature now (ROUTE_WAIT), or null. */
+export function faceRouteProblem(route){return route?null:ROUTE_WAIT;}
 /**
  * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
  * listed face), value, selection, faces}. On the meshloom route each key is a feature, and a key on a
