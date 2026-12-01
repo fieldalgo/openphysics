@@ -630,6 +630,12 @@ a feature depends on the mesh route:
   feature's page shows *Key: fixed_temperature_2*). That selection belongs to its fixed temperature: its own page shows the entry and its faces with
   *fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.* and **Open Fixed
   temperature 2**, and offers no Add picked face, Remove or Delete; it goes when the feature is deleted.
+  This holds for any selection named `fixed_temperature_N` that a fixed-temperature key names, whatever
+  its selector's form. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
+  listed as a one-entry list, and Add picked face makes it a list of two. Any other form (such as
+  `{"boundary": {"provenance": ...}}`) is shown read-only, with the faces the server resolves it to and
+  *fixed_temperature_2 is written in a form this page does not edit; it is shown as the server resolves
+  it.*; Delete still removes the key and the selection.
 - **builder and extrude:** these routes take no selections
   ([the kind](thermal_steady3d.md)), so a feature is one key per face, each with the same value, and the
   value and **Delete** apply to all of them. On the extrude route a face is named by its side (`left`,
