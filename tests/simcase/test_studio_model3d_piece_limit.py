@@ -131,3 +131,46 @@ def test_exactly_the_limit_answers(client, family):
     route = "/api/model3d/display" if family == "one polygon" else "/api/model3d/check"
     view = client.post(route, json={"doc": doc, "component": "c"}).json()
     assert view["ok"] is True, view.get("refused")
+
+
+@pytest.mark.parametrize("version", [1.0, True], ids=["1.0", "true"])
+def test_a_version_the_parser_takes_as_1_is_bounded_too(client, version, monkeypatch):
+    # the parser takes a block whose version equals 1 (geometry.version != 1 refuses), so 1.0 and true are
+    # version 1 to it; the bound counts whenever the parser would read the block
+    doc = doc3d([box(i) for i in range(300)])
+    doc["geometry"]["version"] = version
+    assert limits.piece_count_refusal(doc)[0] == "geometry.components.c.features"
+    _no_geometry(monkeypatch)
+    words = ("component 'c': 300 pieces (boxes, slab layers, and extrude profile points minus 2 each); "
+             "Studio's 3D view takes at most 256 per component.")
+    coded = {"ok": False, "refused": words, "code": "E-DOMAIN", "path": "geometry.components.c.features",
+             "feature_index": None}
+    assert client.post("/api/model3d/check", json={"doc": doc, "component": "c"}).json() == coded
+    assert client.post("/api/model3d/display", json={"doc": doc}).json() == {"ok": False, "refused": words}
+    assert client.post("/api/model3d/section", json={"doc": doc, "axis": "z", "at": 2}).json() == {
+        "ok": False, "refused": words}
+    assert client.post("/api/model3d/selection", json={"doc": doc, "component": "c", "face": 0, "name": "s"}).json() \
+        == coded
+    assert client.post("/api/model3d/mesh/estimate", json={"doc": doc}).json() == {
+        "ok": False, "refused": words, "code": "E-DOMAIN"}
+    mesh = client.post("/api/model3d/mesh", json={"doc": doc})
+    assert mesh.status_code == 400 and mesh.json()["detail"] == words and mesh.json()["code"] == "E-DOMAIN"
+    run_doc = dict(doc, physics={"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}})
+    run = client.post("/api/model3d/run", json={"doc": run_doc})
+    assert run.status_code == 400 and run.json()["detail"] == words and run.json()["code"] == "E-DOMAIN"
+
+
+def test_the_bound_reads_the_version_as_the_parser_does():
+    from simcase.geometry_document import GeometryError, parse
+    for version, read in ((1, True), (1.0, True), (True, True), ("1", False), (2, False), (None, False)):
+        doc = doc3d([box(0)])
+        doc["geometry"]["version"] = version
+        try:
+            parse(doc)
+            taken = True
+        except GeometryError as exc:
+            taken = exc.path != "geometry.version"
+        assert taken is read, version
+        big = doc3d([box(i) for i in range(257)])
+        big["geometry"]["version"] = version
+        assert (limits.piece_count_refusal(big) is not None) is read, version
