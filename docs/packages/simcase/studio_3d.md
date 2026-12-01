@@ -229,7 +229,10 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   null>}` (without a name, the first `3d` component). `GET /api/model3d/display`
   answers the card document. The answer is `{"ok": true, ...}` or `{"ok": false,
   "refused": <message>}`; requests are read as on the other lab routes
-  ([geometry lab](geometry_lab.md#what-it-sends-and-answers)).
+  ([geometry lab](geometry_lab.md#what-it-sends-and-answers)). Every 3D route that reads a body
+  (display, section, check, selection, mesh/estimate, mesh, run, and a run's cut and probe) takes
+  only `application/json` (else 415) up to 1 MiB, and answers a larger body with 413 "Studio request
+  bodies are limited to 1048576 bytes." before reading it; the two cancel routes read no body.
 - The display tessellation is built on the server from the exact complex, not
   from the mesh. Every face of the complex is an axis-aligned polygon (with holes);
   it is split exactly, in pm integers, into rectangles over the grid of its own
