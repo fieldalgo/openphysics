@@ -94,7 +94,7 @@ def _flat(result) -> list[_Component]:
     g, gs = tree["geometry"], si.get("geometry") or {}
     axes = [a for a in "xyz" if f"geometry.domain.{a}min" in pm and f"geometry.domain.{a}max" in pm]
     extents = [(pm[f"geometry.domain.{a}min"], pm[f"geometry.domain.{a}max"]) for a in axes]
-    shapes = []
+    shapes, where = [], []
     for i, s in enumerate(gs.get("shapes") or []):
         if not isinstance(s, dict):
             continue
@@ -115,11 +115,15 @@ def _flat(result) -> list[_Component]:
         except (KeyError, TypeError, IndexError, ValueError):
             pass
         shapes.append((area, side, size if isinstance(size, float) else None, s.get("name", f"shapes[{i}]")))
+        where.append(["geometry", "shapes", i, "element_size"])
     background = (gs.get("background") or {}).get("element_size")
     numbers = [k for path, k in pm.items() if path.partition(".")[0] == "geometry"]
     dimension = "3d" if len(axes) == 3 else "2d"
-    return [_Component("geometry", gs.get("length_unit"), dimension, extents, gs.get("depth"), g.get("depth"),
-                       shapes, background if isinstance(background, float) else None, numbers)]
+    comp = _Component("geometry", gs.get("length_unit"), dimension, extents, gs.get("depth"), g.get("depth"),
+                      shapes, background if isinstance(background, float) else None, numbers)
+    # where each size of a flat block is written, for the estimate's refusal of one it cannot square
+    comp.size_paths = {"background": ["geometry", "background", "element_size"], "shapes": where}
+    return [comp]
 
 
 def _version_1(result) -> list[_Component]:
@@ -195,42 +199,24 @@ def too_large(written) -> str:
     return f"{_shown(written)} is too large for the element count to be estimated"
 
 
-def _sizes(result):
-    """``(path, metres)`` of every element size the estimate squares, in the order it squares them."""
-    mesh, geometry = _mesh(result), result.si.get("geometry") if isinstance(result.si, dict) else None
-    yield ["mesh", "element_size"], mesh.get("element_size")
-    if isinstance(geometry, dict):
-        background = geometry.get("background")
-        yield ["geometry", "background", "element_size"], (background or {}).get("element_size") \
-            if isinstance(background, dict) else None
-        for i, shape in enumerate(geometry.get("shapes") or []):
-            yield ["geometry", "shapes", i, "element_size"], shape.get("element_size") if isinstance(shape, dict) else None
-    for i, control in enumerate(mesh.get("controls") or []):
-        yield ["mesh", "controls", i, "element_size"], control.get("element_size") if isinstance(control, dict) else None
-
-
-def _too_large(result) -> _NoEstimate:
-    """The refusal of the first size whose square is no double. It is only asked after a square
-    overflowed, so it names a value that raised."""
-    from .reader import display_path
-    for path, size in _sizes(result):
-        if isinstance(size, float) and math.isinf(size * size):
-            written = result.tree
-            for key in path:
-                written = written[key]
-            return _NoEstimate(Diagnostic("E-DOMAIN", display_path(path), too_large(written)))
-    return _NoEstimate(Diagnostic("E-DOMAIN", "mesh", "an element size is too large for the element count to be estimated"))
-
-
-def _count(result, area: float, size: float) -> float:
-    """2 A / h^2 in doubles. A size whose square is 0.0 gives an infinite count, as a size whose
-    square is subnormal always did; a size whose square overflows is refused."""
+def _count(result, area: float, size: float, path) -> float:
+    """2 A / h^2 in doubles for the size written at ``path``. A size whose square is 0.0 gives an
+    infinite count, as a size whose square is subnormal always did; a size whose square overflows
+    is refused at its own path, so the size named is the one that was squared."""
     try:
         return 2 * area / size ** 2
     except ZeroDivisionError:
         return math.inf
     except OverflowError:
-        raise _too_large(result) from None
+        from .reader import display_path
+        written = result.tree
+        try:
+            for key in path:
+                written = written[key]
+        except (KeyError, IndexError, TypeError):           # a size the tree does not hold as written
+            raise _NoEstimate(Diagnostic("E-DOMAIN", "mesh", "an element size is too large for the element count to "
+                                         "be estimated")) from None
+        raise _NoEstimate(Diagnostic("E-DOMAIN", display_path(path), too_large(written))) from None
 
 
 def estimate(result, comp: _Component) -> float | None:
@@ -247,18 +233,20 @@ def _estimate(result, comp: _Component) -> float | None:
     h = mesh.get("element_size")
     if not isinstance(h, float) or comp.dimension == "3d" or len(comp.extents) < 2:
         return None
-    if comp.background_size is not None:
-        h = min(h, comp.background_size)
-    n = _count(result, comp.area, h)
-    for area, _side, size, _name in comp.shapes:
+    paths = getattr(comp, "size_paths", None) or {}             # a flat block's; a version 1 size is on the grid
+    at = ["mesh", "element_size"]
+    if comp.background_size is not None and comp.background_size < h:
+        h, at = comp.background_size, paths.get("background", ())   # the smaller of the two is the one squared
+    n = _count(result, comp.area, h, at)
+    for i, (area, _side, size, _name) in enumerate(comp.shapes):
         if size is not None and area is not None:
-            n += _count(result, area, size)
-    for control in mesh.get("controls") or []:
+            n += _count(result, area, size, paths["shapes"][i] if "shapes" in paths else ())
+    for i, control in enumerate(mesh.get("controls") or []):
         size = control.get("element_size") if isinstance(control, dict) else None
         if isinstance(size, float):
             select = control.get("select")
             areas = [a for a, _s, _h, name in comp.shapes if name == select and a is not None]
-            n += _count(result, sum(areas) if areas else comp.area, size)
+            n += _count(result, sum(areas) if areas else comp.area, size, ["mesh", "controls", i, "element_size"])
     grading = mesh.get("grading")
     if isinstance(grading, dict) and all(isinstance(grading.get(k), float) for k in ("near", "far",
                                                                                       "refinement_distance")):
