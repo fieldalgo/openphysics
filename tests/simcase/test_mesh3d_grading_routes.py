@@ -221,14 +221,51 @@ def test_f1_a_select_that_is_no_selection_is_refused_at_its_path(entry, select, 
         assert words.endswith(", got " + json.dumps(select)), words
 
 
+def _one_box(name, select):
+    """A 10 mm cube at 2 mm with one 2 mm box of the given name, and an element_size control on ``select``."""
+    keys = ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")
+    comp = {"dimension": "3d", "length_unit": "mm", "domain": dict(zip(keys, (0, 10, 0, 10, 0, 10))),
+            "background": {"material": "air"},
+            "features": [{"name": name, "type": "box", **dict(zip(keys, (4, 6, 4, 6, 4, 6))), "material": "Cu"}]}
+    return {"openphysics": "0.3", "geometry": {"version": 1, "components": {"c": comp}},
+            "mesh": {"element_size": "2 mm", "controls": [{"select": select, "element_size": "0.5 mm"}]}}
+
+
+@pytest.mark.parametrize("select", [{"any": "s"}, {"any": ({"feature": "s"},)}],
+                         ids=["a one-character string under any", "a tuple under any"])
+def test_f1_what_any_took_before_the_form_check_is_still_read(select):
+    """The form check of ``select`` narrows nothing that was read before it: the members of ``any``
+    are walked as they were, a tuple like a list and a string character by character. Both select
+    the box named "s" here, as ``{"feature": "s"}`` does."""
+    want = _one_box("s", {"feature": "s"})
+    got = _one_box("s", select)
+    assert estimate_mesh3d(got).tetrahedra == estimate_mesh3d(want).tetrahedra
+    assert tetrahedra(build_mesh3d(got)) == tetrahedra(build_mesh3d(want))
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
+def test_f1_a_longer_string_under_any_keeps_the_selectors_sentence(entry):
+    """``{"any": "core"}`` is walked character by character, as before the form check, and the
+    selector refuses the first character in its own words."""
+    words, code, _path = refusal(ENTRIES[entry], _one_box("core", {"any": "core"}))
+    assert code == "E-CONTRACT" and words == ("mesh.controls: select {'any': 'core'}: 'c' is not a selection, a "
+                                              "region or a feature id"), words
+
+
 def _circular():
     loop = []
     loop.append(loop)
     return loop
 
 
+class _NoRepr:
+    def __repr__(self):
+        raise RuntimeError("no repr")
+
+
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
-@pytest.mark.parametrize("make", [lambda: {(1, 2): "x"}, _circular], ids=["a tuple key", "a circular list"])
+@pytest.mark.parametrize("make", [lambda: {(1, 2): "x"}, _circular, _NoRepr],
+                         ids=["a tuple key", "a circular list", "a value whose repr raises"])
 def test_f1_a_select_with_no_json_text_is_still_refused_by_name(entry, make):
     """A ``select`` only the Python API can hold, one that has no JSON text, is refused like any other
     that is no selection: with its code at its path, not with a bare ``TypeError`` or ``ValueError``
