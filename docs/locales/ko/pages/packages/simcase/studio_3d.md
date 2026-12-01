@@ -184,7 +184,8 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
   미터, 각각 정확한 pm 값에서 변환), `indices`(uint32, 삼각형마다 세 개),
   `triangle_faces`(uint32, 삼각형마다 면 id), 면 윤곽 `edges`(float32 선분 끝점)와
   `edge_faces`.
-- `faces`는 면마다 `id`, `axis`와 `at`(평면, 구성 요소의 길이 단위), `names`(정렬한
+- `faces`는 면마다 `id`, `axis`와 `at`(평면, 구성 요소의 길이 단위. trapezoid나 polygon
+  extrude의 기운 옆면, 곧 수직 사각형에서는 둘 다 null), `names`(정렬한
   출처), `minus`·`plus` 쪽 영역, `exterior`, `tag`, 정확한 `area`, 삼각형 범위를 줍니다.
   `regions`는 이름, 재료, `void`, 정확한 `volume`, 면을 주고, `selections`와 `tags`는
   엔진을 따르며, `summary`는 텍스트 목록입니다.
@@ -200,9 +201,12 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
     부피(`owned`, 둘 다 구성 요소 길이 단위의 세제곱), `coverage`; 상자는 계산된 `size`(구성 요소 길이 단위의 x, y, z,
     매개변수와 식을 계산한 값)도, 층 기능은 `layers`(아래부터 각 층의 계산된 `[z0, z1]`, 같은 단위)도 가집니다. coverage는 `full`,
     `partial`("covered in part by N (id)"), `none`("covered by N (id); adds no region"),
-    `outside`("outside the domain; adds no region")입니다. N은 그 상자와 겹치고 자기
-    부피가 남은 뒤쪽 기능 번호(1부터)입니다. 모두 복합체로 pm 단위에서 정확히
-    계산합니다.
+    `outside`("outside the domain; adds no region")입니다. N은 그 모양과 부피를 함께
+    차지하고 자기 부피가 남은 뒤쪽 기능 번호(1부터)입니다. L자 extrude의 오목한 곳에 놓인
+    상자는 둘의 경계 상자가 겹쳐도 그 extrude를 덮지 않습니다. 영역 안 부피는 바닥 모양(상자,
+    슬래브 층, rect·trapezoid·polygon extrude의 단면)을 영역으로 자른 넓이에 영역으로 자른 z
+    길이를 곱한 값이고, 정확한 유리수로 계산합니다. `owned`는 복합체에서 그 기능의 셀을 더한
+    값입니다. 모두 단위로 쓰기 전까지 pm 단위에서 정확합니다.
   - `parameters`: SI 값, 단위, 적은 값, 그 파라미터 이름을 쓰는 구성 요소 필드
     `used_by`.
   - `regions`, `selections`, 그리고 `display` 아래의 표시 응답.
@@ -356,7 +360,9 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
 - 3D 모델은 복구용으로 보관되지 않습니다. 보관하려면 프로젝트나 세션을 저장하십시오. 탭을 다시 불러오면
   저장하지 않은 3D 작업은 사라집니다. **Open in a new tab**으로 연 탭(`/workspace?card=…&fresh=1`)은 브라우저
   복구를 제안하지 않고 쓰지도 않으므로, 그 탭을 연 탭의 복구 기록은 그대로입니다.
-- 5단계 slice 1처럼 상자와 슬래브 층만, 읽기 전용(3D에서 기능 편집 없음).
+- 상자, 슬래브 층, rect·trapezoid·polygon extrude(5단계 slice 1과 2)와 아래 builder 모양만,
+  읽기 전용(3D에서 기능 편집 없음). 빌더의 Add feature는 상자, 층, 원통, 구를 내놓고, extrude는
+  문서에 적습니다.
 - 메시는 meshloom의 것(실험적)이고 품질도 meshloom의 것입니다. 추정은 엔진의 T이며
   실제 개수와 다릅니다(카드: 추정 20,160개, 실제 23,652개). 단계는 Studio가 아는
   것이고, meshloom 안의 진행은 보여 줄 수 없습니다.

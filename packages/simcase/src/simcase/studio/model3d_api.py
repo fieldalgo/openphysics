@@ -142,11 +142,56 @@ def _rectangles(face) -> list[tuple[int, int, int, int]]:
     return sorted(out, key=lambda r: (r[2], r[0], r[3], r[1]))
 
 
+def _uv(face):
+    return tuple(i for i in range(3) if i != face.axis)
+
+
+def _rectilinear(face) -> bool:
+    """Whether every edge of an axis-aligned face runs along one of its two axes."""
+    ua, va = _uv(face)
+    return all(p[ua] == q[ua] or p[va] == q[va] for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1]))
+
+
+def _trapezoids(face) -> list:
+    """An axis-aligned face whose edges are not all along its axes (a horizontal face of a trapezoid or
+    polygon extrude) as exact trapezoids [(u, v) x 4], counter-clockwise: the face cut into strips at
+    every vertex's v; in a strip its edges do not meet, so they pair up inside-outside (holes too)."""
+    ua, va = _uv(face)
+    edges = [((Fraction(p[ua]), Fraction(p[va])), (Fraction(q[ua]), Fraction(q[va])))
+             for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1]) if p[va] != q[va]]
+    edges = [(a, b) if a[1] < b[1] else (b, a) for a, b in edges]
+    vs = sorted({Fraction(p[va]) for loop in face.loops for p in loop})
+    out = []
+    for v0, v1 in zip(vs, vs[1:]):
+        crossing = []
+        for a, b in edges:
+            if a[1] <= v0 and b[1] >= v1:
+                at = [a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) for v in (v0, v1)]
+                crossing.append((at[0] + at[1], at[0], at[1]))
+        crossing.sort()
+        for (_, l0, l1), (_, r0, r1) in zip(crossing[::2], crossing[1::2]):
+            out.append([(l0, v0), (r0, v0), (r1, v1), (l1, v1)])
+    return out
+
+
+def _plane_pieces(face) -> list:
+    """The axis-aligned face as convex (u, v) polygons, counter-clockwise: its rectangles when every edge
+    runs along its axes (``_rectangles``), else its trapezoids."""
+    if _rectilinear(face):
+        return [[(u0, v0), (u1, v0), (u1, v1), (u0, v1)] for u0, u1, v0, v1 in _rectangles(face)]
+    return _trapezoids(face)
+
+
 def tessellate(cx) -> list[tuple[int, list, list]]:
-    """``(face index, pm vertices, triangles)`` of every face of the complex, in face order."""
+    """``(face index, pm vertices, triangles)`` of every face of the complex, in face order. A sloped
+    extrude side (a vertical quad, ``Face3D.axis`` 3) is its two triangles."""
     out = []
     for face in cx.faces:
-        ua, va = (i for i in range(3) if i != face.axis)
+        if face.axis not in (0, 1, 2):
+            loop = face.loops[0]
+            out.append((face.index, [tuple(p) for p in loop], [(0, k, k + 1) for k in range(1, len(loop) - 1)]))
+            continue
+        ua, va = _uv(face)
         index: dict = {}
         vertices: list = []
         triangles: list = []
@@ -158,9 +203,12 @@ def tessellate(cx) -> list[tuple[int, list, list]]:
                 index[(u, v)] = len(vertices)
                 vertices.append(tuple(p))
             return index[(u, v)]
-        for u0, u1, v0, v1 in _rectangles(face):
-            a, b, c, d = vertex(u0, v0), vertex(u1, v0), vertex(u1, v1), vertex(u0, v1)
-            triangles += [(a, b, c), (a, c, d)]
+        for piece in _plane_pieces(face):
+            corners = [vertex(u, v) for u, v in piece]
+            for t in ((0, 1, 2), (0, 2, 3)):
+                k = [corners[i] for i in t]
+                if len(set(k)) == 3:                    # a trapezoid with a corner of zero width is a triangle
+                    triangles.append(tuple(k))
         out.append((face.index, vertices, triangles))
     return out
 
@@ -211,7 +259,9 @@ def _display(model, comp, cx) -> dict:
         indices += [[base + i for i in t] for t in triangles]
         owner += [face_index] * len(triangles)
         regions = [sorted({cx.cells[c].region for c in side}) for side in face.sides]
-        faces.append({"id": face_index, "axis": AXES[face.axis], "at": float(Fraction(face.coord) / comp.pm_per_unit),
+        sloped = face.axis not in (0, 1, 2)          # a sloped extrude side: no axis, no single coordinate
+        faces.append({"id": face_index, "axis": None if sloped else AXES[face.axis],
+                      "at": None if sloped else float(Fraction(face.coord) / comp.pm_per_unit),
                       "names": sorted(face.provenance), "alone": alone[face_index],
                       "minus": regions[0], "plus": regions[1],
                       "exterior": face.exterior, "tag": face.tag,
@@ -260,47 +310,141 @@ def _display(model, comp, cx) -> dict:
 _FEATURE = re.compile(r"features\[(\d+)\]")
 
 
-def _boxes(comp, feature) -> list:
-    """The exact pm boxes (x0, x1, y0, y1, z0, z1) a box or a layers feature of slab layers fills."""
+def _cross(a, b, p):
+    """Twice the signed area of (a, b, p): > 0 when p is left of a -> b."""
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def _area(poly) -> Fraction:
+    """The exact area of a simple polygon (shoelace)."""
+    return abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1]))) / 2
+
+
+def _ccw(poly) -> list:
+    poly = [(Fraction(x), Fraction(y)) for x, y in poly]
+    if sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1])) < 0:
+        poly.reverse()
+    return poly
+
+
+def _clip(subject, convex) -> list:
+    """The part of a simple polygon inside a convex counter-clockwise one (Sutherland-Hodgman, exact)."""
+    out = list(subject)
+    for a, b in zip(convex[-1:] + convex[:-1], convex):
+        if not out:
+            break
+        inp, out, s = out, [], out[-1]
+        for p in inp:
+            cs, cp = _cross(a, b, s), _cross(a, b, p)
+            if (cp >= 0) != (cs >= 0):
+                t = cs / (cs - cp)
+                out.append((s[0] + t * (p[0] - s[0]), s[1] + t * (p[1] - s[1])))
+            if cp >= 0:
+                out.append(p)
+            s = p
+    return out
+
+
+def _triangles(poly) -> list:
+    """A simple counter-clockwise polygon as triangles (ear clipping, exact); a convex one as itself."""
+    n = len(poly)
+    if all(_cross(poly[k - 1], poly[k], poly[(k + 1) % n]) >= 0 for k in range(n)):
+        return [poly]
+    out, v = [], list(poly)
+    while len(v) > 3:
+        for strict in (False, True):        # a vertex on the cut is no ear first; strictly inside only if none is
+            for k in range(len(v)):
+                a, b, c = v[k - 1], v[k], v[(k + 1) % len(v)]
+                turn = _cross(a, b, c)
+                if turn < 0:
+                    continue
+                if turn > 0:
+                    others = [p for p in v if p not in (a, b, c)]
+                    if strict and any(_cross(a, b, p) > 0 and _cross(b, c, p) > 0 and _cross(c, a, p) > 0
+                                      for p in others):
+                        continue
+                    if not strict and any(_cross(a, b, p) >= 0 and _cross(b, c, p) >= 0 and _cross(c, a, p) >= 0
+                                          for p in others):
+                        continue
+                    out.append([a, b, c])
+                del v[k]                    # an ear, or a vertex on a straight run (no area)
+                break
+            else:
+                continue
+            break
+        else:
+            raise GeometryError("an extrude's polygon profile could not be cut into triangles")
+    if _cross(*v) > 0:
+        out.append(v)
+    return out
+
+
+def _profile(d) -> list:
+    """The corners (pm, exact) of an extrude's rect, trapezoid or polygon profile, as written."""
+    t = d["type"]
+    if t == "rect":
+        x, y, w, h = (Fraction(d[k]) for k in ("x", "y", "w", "h"))
+        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    if t == "trapezoid":
+        cx, y, w, h, wt = (Fraction(d[k]) for k in ("cx", "y", "w", "h", "w_top"))
+        return [(cx - w / 2, y), (cx + w / 2, y), (cx + wt / 2, y + h), (cx - wt / 2, y + h)]
+    return [tuple(p) for p in d["points"]]
+
+
+def _rect(x0, x1, y0, y1) -> list:
+    return [(Fraction(x0), Fraction(y0)), (Fraction(x1), Fraction(y0)), (Fraction(x1), Fraction(y1)),
+            (Fraction(x0), Fraction(y1))]
+
+
+def _pieces(comp, feature) -> list:
+    """The exact prisms a feature fills, as (convex counter-clockwise footprint in pm, z0, z1): a box,
+    each slab layer of a layers feature, an extrude's profile (a concave polygon cut into triangles).
+    The complex takes no other feature type (it refuses them first)."""
     d = feature.data
     if feature.type == "box":
-        return [tuple(d[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))]
+        return [(_rect(d["xmin"], d["xmax"], d["ymin"], d["ymax"]), d["zmin"], d["zmax"])]
+    if feature.type == "extrude":
+        return [(tri, d["zmin"], d["zmax"]) for tri in _triangles(_ccw(_profile(d["profile"])))]
     dom = comp.domain
     out, z = [], d["z0"]
     for lay in d["layers"]:
-        out.append((dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"], z, z + lay["thickness"]))
+        out.append((_rect(dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"]), z, z + lay["thickness"]))
         z += lay["thickness"]
     return out
 
 
-def _overlap(a, b) -> int:
-    """The exact volume (pm^3) two boxes share; 0 when they only touch."""
-    v = 1
-    for i in range(3):
-        lo, hi = max(a[2 * i], b[2 * i]), min(a[2 * i + 1], b[2 * i + 1])
-        if hi <= lo:
-            return 0
-        v *= hi - lo
-    return v
+def _shared(a, b) -> Fraction:
+    """The exact volume (pm^3) two convex prisms share; 0 when they only touch."""
+    dz = min(a[2], b[2]) - max(a[1], b[1])
+    if dz <= 0:
+        return Fraction(0)
+    common = _clip(a[0], b[0])
+    return _area(common) * dz if len(common) >= 3 else Fraction(0)
 
 
 def _coverage(comp, cx) -> list:
     """Per feature: its volume inside the domain, the volume its own cells keep (from the complex),
-    the later features that take part of it (their box overlaps it and they keep volume), for a box
-    its evaluated size and for a layers feature each layer's evaluated [z0, z1], in the component's unit."""
+    the later features that take part of it, for a box its evaluated size and for a layers feature
+    each layer's evaluated [z0, z1], in the component's unit.
+
+    Every number is exact until it is written in the unit: a feature's volume inside the domain is
+    its footprint clipped to the domain times its z extent clipped to the domain (a box, a slab layer,
+    a rect, trapezoid or polygon extrude, in exact rationals); the owned volume sums its cells in the
+    complex. A later feature takes part of it when it keeps volume and the two shapes share volume,
+    not only when their bounding boxes overlap (a box in the notch of an L-shaped extrude takes none)."""
     dom = comp.domain
-    domain = tuple(dom[k] for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"))
-    boxes = [_boxes(comp, f) for f in comp.features]
-    owned = [0] * len(boxes)
+    domain = (_rect(dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"]), dom["zmin"], dom["zmax"])
+    pieces = [_pieces(comp, f) for f in comp.features]
+    owned = [0] * len(pieces)
     for c in cx.cells:
         if c.feature_index >= 0:
             owned[c.feature_index] += c.volume
     unit3 = comp.pm_per_unit ** 3
     out = []
     for i, f in enumerate(comp.features):
-        volume = sum(_overlap(b, domain) for b in boxes[i])
-        by = [j for j in range(i + 1, len(boxes)) if owned[j] > 0
-              and any(_overlap(a, b) > 0 for a in boxes[i] for b in boxes[j])]
+        volume = sum((_shared(p, domain) for p in pieces[i]), Fraction(0))
+        by = [j for j in range(i + 1, len(pieces)) if owned[j] > 0
+              and any(_shared(a, b) > 0 for a in pieces[i] for b in pieces[j])]
         refs = ", ".join(f"{j + 1} ({comp.features[j].id})" for j in by)
         if volume == 0:
             coverage, text = "outside", "outside the domain; adds no region"
@@ -310,14 +454,15 @@ def _coverage(comp, cx) -> list:
             coverage, text = "partial", f"covered in part by {refs}"
         else:
             coverage, text = "full", ""
-        entry = {"index": i, "id": f.id, "type": f.type, "volume": float(Fraction(volume) / unit3),
+        entry = {"index": i, "id": f.id, "type": f.type, "volume": float(volume / unit3),
                  "owned": float(Fraction(owned[i]) / unit3), "coverage": coverage, "covered_by": by, "text": text}
+        d = f.data
         if f.type == "box":                  # the evaluated size in the component's unit (the tree's note)
-            x0, x1, y0, y1, z0, z1 = boxes[i][0]
-            entry["size"] = [float(Fraction(b - a) / comp.pm_per_unit) for a, b in ((x0, x1), (y0, y1), (z0, z1))]
+            entry["size"] = [float(Fraction(d[b] - d[a]) / comp.pm_per_unit)
+                             for a, b in (("xmin", "xmax"), ("ymin", "ymax"), ("zmin", "zmax"))]
         elif f.type == "layers":             # each layer's evaluated z range, bottom first (the Layers row)
-            entry["layers"] = [[float(Fraction(b[4]) / comp.pm_per_unit), float(Fraction(b[5]) / comp.pm_per_unit)]
-                               for b in boxes[i]]
+            entry["layers"] = [[float(Fraction(p[1]) / comp.pm_per_unit), float(Fraction(p[2]) / comp.pm_per_unit)]
+                               for p in pieces[i]]
         out.append(entry)
     return out
 
@@ -517,7 +662,8 @@ def _summary(cx, comp, regions, faces) -> str:
     for r in regions:
         lines.append(f"  region {r['name']}: {'void' if r['void'] else r['material']}, volume {r['volume']:g} {unit}^3")
     for f in faces:
-        lines.append(f"  face {f['id']}: {f['axis']} = {f['at']:g}, area {f['area']:g} {unit}^2, "
+        where = "sloped side" if f["axis"] is None else f"{f['axis']} = {f['at']:g}"
+        lines.append(f"  face {f['id']}: {where}, area {f['area']:g} {unit}^2, "
                      + " ".join(f["names"]) + (f" [tag {f['tag']}]" if f["tag"] else ""))
     return "\n".join(lines)
 
@@ -541,13 +687,26 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
     for face in cx.faces:
         if face.axis == a:
             continue
-        ua, va = (i for i in range(3) if i != face.axis)
+        if face.axis not in (0, 1, 2):              # a sloped extrude side
+            cut = _sloped_cut(face, a, at_pm)
+            if cut is not None:
+                segments.append([to_m(cut[0]), to_m(cut[1])])
+                owner.append(face.index)
+            continue
+        ua, va = _uv(face)
         along = va if ua == a else ua
         spans = []
-        for u0, u1, v0, v1 in _rectangles(face):
-            (c0, c1), (s0, s1) = ((u0, u1), (v0, v1)) if ua == a else ((v0, v1), (u0, u1))
-            if c0 <= at_pm <= c1:
-                spans.append((s0, s1))
+        if _rectilinear(face):
+            for u0, u1, v0, v1 in _rectangles(face):
+                (c0, c1), (s0, s1) = ((u0, u1), (v0, v1)) if ua == a else ((v0, v1), (u0, u1))
+                if c0 <= at_pm <= c1:
+                    spans.append((s0, s1))
+        else:
+            k = 0 if ua == a else 1                  # the piece coordinate the plane fixes
+            for piece in _trapezoids(face):
+                span = _line_span(piece, k, at_pm)
+                if span is not None:
+                    spans.append(span)
         for s0, s1 in _union(spans):
             p, q = [0, 0, 0], [0, 0, 0]
             p[face.axis] = q[face.axis] = face.coord
@@ -560,6 +719,32 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
             "faces": sorted(set(owner)), "regions": cut,
             "segments": _b64(np.array(segments, dtype=np.float32).reshape(-1, 2, 3), "f4"),
             "segment_faces": _b64(np.array(owner, dtype=np.uint32), "u4")}
+
+
+def _line_span(piece, k, at) -> tuple | None:
+    """Where the line coordinate[k] == at meets a convex (u, v) polygon: its exact span along the other
+    coordinate, or None."""
+    hits = []
+    for p, q in zip(piece, piece[1:] + piece[:1]):
+        if p[k] == q[k] == at:
+            hits += [p[1 - k], q[1 - k]]
+        elif min(p[k], q[k]) <= at <= max(p[k], q[k]) and p[k] != q[k]:
+            hits.append(p[1 - k] + (q[1 - k] - p[1 - k]) * Fraction(at - p[k]) / (q[k] - p[k]))
+    return (min(hits), max(hits)) if hits else None
+
+
+def _sloped_cut(face, a, at):
+    """Where the plane coordinate[a] == at cuts a sloped vertical quad: the two pm end points, or None."""
+    pts = face.loops[0]
+    z0, z1 = min(p[2] for p in pts), max(p[2] for p in pts)
+    e0, e1 = sorted({(p[0], p[1]) for p in pts})        # the side's two x-y end points
+    if a == 2:
+        return ((e0[0], e0[1], at), (e1[0], e1[1], at)) if z0 <= at <= z1 else None
+    if not min(e0[a], e1[a]) <= at <= max(e0[a], e1[a]):
+        return None
+    t = Fraction(at - e0[a]) / (e1[a] - e0[a])
+    x, y = e0[0] + t * (e1[0] - e0[0]), e0[1] + t * (e1[1] - e0[1])
+    return ((x, y, z0), (x, y, z1))
 
 
 def _union(spans):
