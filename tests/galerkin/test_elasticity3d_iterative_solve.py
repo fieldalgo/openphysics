@@ -39,7 +39,11 @@ motion left free are refused before any operator exists; T8 a factorization that
 solve is the same refusal as at construction; T9 a modulus whose diagonal is below 2^-960 is not
 iterated; T10 the reach: cantilevers at 3.4 and 3.6, at exactly 3.5, a thin plate held on an edge and on
 its large face, a support of one component alone (a far-end roller, plane strain) that does not shorten
-the reach of the others, and the measure on exact inputs.
+the reach of the others, and the measure on exact inputs; T11 the iteration is entered only when every
+supported component is one rigid body: a part hanging on one node, along one edge, or in a ring of edge
+hinges is factored at construction with the outcome of earlier releases (the same exception, sentence
+and moment, or the same bytes), a part meeting the rest in three separate nodes is entered, and the
+count of rigid parts and the collinearity test on exact inputs.
 """
 import os
 
@@ -323,6 +327,28 @@ def test_t8_a_factorization_that_raises_at_the_first_solve_is_the_refusal_of_con
         system.fields(strain_of(mesh))
 
 
+def test_t8_a_factorization_refused_after_an_iterated_solve_is_attempted_once(monkeypatch):
+    """Bonded bodies solve twice a call. The first solve is iterated; the second is not accepted and the
+    factorization raises: the call raises that refusal, and the factorization is not tried again."""
+    mesh, base, options, strain = two_bodies(16)
+    system = e3.ElasticEquilibrium(mesh, bonded_interfaces=BOND, **options)
+    attempts, calls = [], []
+    inner = spd._iterate
+
+    def singular(operator):
+        attempts.append(1)
+        raise RuntimeError("Factor is exactly singular")
+
+    def first_only(*args):
+        calls.append(1)
+        return inner(*args) if len(calls) == 1 else None
+    monkeypatch.setattr(e3, "splu", singular)
+    monkeypatch.setattr(spd, "_iterate", first_only)
+    with pytest.raises(ValueError, match="^singular supported elastic system$"):
+        system.fields(strain)
+    assert system.factor.iterated == 1 and attempts == [1]
+
+
 def test_t9_a_modulus_whose_diagonal_is_below_the_floor_is_not_iterated():
     mesh, face, build = cube(16, youngs_modulus=1e-290)
     system = build()
@@ -443,6 +469,135 @@ def test_t10_the_reach_on_exact_inputs():
     assert e3.support_reach(nodes, dofs(0, 4, components=(0, 1))) == np.inf    # z is prescribed nowhere
     assert e3.support_reach(nodes, []) == np.inf
     assert e3.support_reach(nodes * [1.0, 1.0, 0.0], dofs(0)) == np.inf        # no thickness
+
+
+def with_parts(n, parts):
+    """An n^3 cube of 10 mm held on z = 0, plus tetrahedra given by the coordinates of their four vertices;
+    a vertex that coincides with a node of the mesh so far is that node."""
+    cube_mesh = box_mesh(0.01, 0.01, 0.01, n, n, n)
+    nodes, tets = [tuple(point) for point in cube_mesh.nodes], [tuple(tet) for tet in cube_mesh.tets]
+    index = {tuple(np.round(point, 12)): i for i, point in enumerate(nodes)}
+    for part in parts:
+        ids = []
+        for point in part:
+            key = tuple(np.round(point, 12))
+            if key not in index:
+                index[key] = len(nodes)
+                nodes.append(tuple(point))
+            ids.append(index[key])
+        a, b, c, d = (np.array(nodes[i]) for i in ids)
+        if np.dot(np.cross(b - a, c - a), d - a) < 0:
+            ids[2], ids[3] = ids[3], ids[2]
+        tets.append(tuple(ids))
+    mesh = Mesh3D(np.array(nodes), np.array(tets))
+    support, face = held(mesh.nodes)
+    return mesh, support, face
+
+
+L, H = 0.01, 0.01 / 16
+PARTS = {
+    "one node": [[(L, L, L), (L + H, L, L), (L, L + H, L), (L, L, L + H)]],
+    "one edge": [[(L, L, L), (L - H, L, L), (L, L + H, L + H), (L - H / 2, L + H, L + 2 * H)]],
+    "a ring of edge hinges": [[(L, L, L), (L - H, L, L), (L - H / 2, L + H, L + H), (L - H / 2, L + 2 * H, L + H)],
+                              [(L, 0.0, L), (L - H, 0.0, L), (L - H / 2, L + H, L + H), (L - H / 2, L + 2 * H, L + H)]],
+}
+THREE_NODES = [[(0.0, 0.0, L), (L, 0.0, L), (0.0, L, L), (L / 4, L / 4, 1.5 * L)]]       # three corners of the top face
+
+
+def not_set_up(monkeypatch):
+    """A list that receives an entry whenever the iteration is set up for an operator."""
+    seen = []
+
+    class Recorded(spd.RepeatedSolve):
+        def __init__(self, *args, **options):
+            seen.append(1)
+            super().__init__(*args, **options)
+    monkeypatch.setattr(spd, "RepeatedSolve", Recorded)
+    return seen
+
+
+def outcome(build, load):
+    """What the call does: the exception with its moment, or the bytes of the fields."""
+    try:
+        system = build()
+    except Exception as refusal:
+        return "construction", type(refusal).__name__, str(refusal)
+    try:
+        fields = system.fields(*load)
+    except Exception as refusal:
+        return "solve", type(refusal).__name__, str(refusal)
+    return tuple(fields[key].tobytes() for key in FIELDS)
+
+
+@pytest.mark.parametrize("part", PARTS)
+@pytest.mark.parametrize("load", ["thermal strain, none in the part", "thermal strain in the part too", "body force"])
+def test_t11_a_part_on_a_hinge_is_factored_at_construction_as_before(monkeypatch, part, load):
+    mesh, support, _ = with_parts(16, PARTS[part])
+    extra = len(PARTS[part])
+    strain = np.r_[np.full(mesh.num_tets - extra, 1e-3), np.full(extra, 1e-3 if "too" in load else 0.0)]
+    options = dict(STEEL, prescribed_displacement=support, body_force_density=(0.0, 3e4, -7.8e4) if load == "body force" else None)
+
+    def build():
+        return e3.ElasticEquilibrium(mesh, **options)
+    assert e3.rigid_bodies(mesh) == 1 + extra and 3 * mesh.num_nodes - len(support) > N
+    set_up = not_set_up(monkeypatch)
+    now = outcome(build, () if load == "body force" else (strain,))
+    assert set_up == []
+    assert now == earlier(lambda: outcome(build, () if load == "body force" else (strain,)))
+    if part == "one node":                                               # three rotations free: the factorization reports it
+        assert now == ("construction", "ValueError", "singular supported elastic system")
+
+
+def test_t11_a_ten_node_part_on_one_node_is_factored_at_construction_as_before(monkeypatch):
+    linear, support, _ = with_parts(8, [[(L, L, L), (L + 2 * H, L, L), (L, L + 2 * H, L), (L, L, L + 2 * H)]])
+    mesh = QuadraticMesh3D.from_mesh(linear)
+    support, _ = held(mesh.nodes)
+
+    def build():
+        return QuadraticEquilibrium(mesh, prescribed_displacement=support, body_force_density=(0.0, 3e4, -7.8e4), **STEEL)
+    assert e3.rigid_bodies(mesh) == 2 and 3 * mesh.num_nodes - len(support) > N
+    set_up = not_set_up(monkeypatch)
+    now = outcome(build, ())
+    assert set_up == []
+    assert now == earlier(lambda: outcome(build, ()))
+
+
+def test_t11_a_part_meeting_the_rest_in_three_separate_nodes_is_entered_and_meets_the_gates():
+    mesh, support, face = with_parts(16, THREE_NODES)
+    assert e3.rigid_bodies(mesh) == 1                                    # joined by the three common nodes
+    system = e3.ElasticEquilibrium(mesh, prescribed_displacement=support, **STEEL)
+    fields, exact, record = observed(system, np.r_[strain_of(box_mesh(0.01, 0.01, 0.01, 16, 16, 16)), 1e-3])
+    gates("T11 a part on three nodes", system, fields, exact, record, face)
+
+
+def test_t11_snapshots_of_a_part_on_one_node_raise_before_the_first_snapshot():
+    from galerkin._solid_elasticity3d import thermoelastic_snapshots
+    mesh, support, _ = with_parts(16, PARTS["one node"])
+
+    def first():
+        snapshots = thermoelastic_snapshots(mesh, iter([np.full(mesh.num_nodes, 340.0)]), stress_free_temperature=300.0,
+                                            linear_expansion_coefficient=1.2e-5, prescribed_displacement=support, **STEEL)
+        return next(snapshots)
+    for call in (first, lambda: earlier(first)):
+        with pytest.raises(ValueError, match="^singular supported elastic system$"):
+            call()
+
+
+def test_t11_bonded_bodies_and_ten_node_elements_are_one_rigid_body_each():
+    mesh, base, options, _ = two_bodies(16)
+    tied = e3.ElasticEquilibrium(mesh, bonded_interfaces=BOND, **options)
+    assert isinstance(tied.factor, spd.RepeatedSolve)
+    assert e3.rigid_bodies(mesh) == 2 and e3.rigid_bodies(mesh, tied.dofs[::3] // 3) == 1      # two bodies, one when tied
+    assert e3.rigid_bodies(QuadraticMesh3D.from_mesh(box_mesh(1.0, 1.0, 1.0, 3, 3, 3))) == 1
+
+
+def test_t11_collinearity_on_exact_inputs():
+    line = np.array([[0.0, 0.0, 0.0], [1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [-1.0, -2.0, -3.0]])
+    assert not e3._not_collinear(line) and not e3._not_collinear(line[:2]) and not e3._not_collinear(line[[0, 0, 0]])
+    assert e3._not_collinear(np.vstack([line, [[0.0, 1.0, 0.0]]]))
+    assert e3._not_collinear(np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-7, 0.0]]))       # 1e-7 of the length
+    assert not e3._not_collinear(np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-9, 0.0]]))   # 1e-9: counted as a line
+    assert e3._not_collinear(1e-6 * np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.5, 1e-7, 0.0]]))
 
 
 def _large_cube(n):
