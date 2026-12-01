@@ -278,8 +278,13 @@ the heater bar insulated but for 1e3 W/m² into `z0`, one interval [0, t]:
 | 1e13 s | 3.8e-2 (2.9e-2), refused | 4.0e-2 | 9.6e-15 |
 | 1e15 s | refused (below 0 K, or 0.92 with Haswell) | 1.8 | 5.2e-15 |
 
-Without a heat sink the measure equals the relative error of the stored heat, so an accepted result
-has lost at most about 1e-6 of its level in this way. Over every result of the kind's tests and the
+Without a heat sink the measure equals the relative error of the stored heat over one interval, so
+each interval of an accepted result has lost at most about 1e-6 of the level in this way; the losses
+of the intervals add. Measured on Linux x86-64, Python 3.12.3, 2026-12-01: the heater bar (h =
+0.025 m) with no source, 1e3 W/m² into `z0` and out of `z1` and no heat sink, over 199 intervals of
+1e10 s, is accepted with a largest e/T_max of 9.6e-7 per interval, while its mean temperature has
+moved 0.0116 K from the exact 300 K, 3.3e-5 of T_max (350.0 K). With OpenBLAS's Haswell kernel the same
+run is refused at the interval from 1.48e12 s to 1.49e12 s. Over every result of the kind's tests and the
 cases that cancel or decay to rounding, the largest value under five CPU and BLAS settings is
 1.9e-12. Known gap: the measure sees only a uniform shift. A part of the body weakly tied to the
 sink or to the fixed temperatures can lose more than it shows, so this is a guard against the lost
