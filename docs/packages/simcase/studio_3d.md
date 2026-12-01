@@ -421,7 +421,13 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   profiles, and cylinders and spheres as below.
 - Positions are float32 metres from the domain centre, so a face much smaller than the domain is
   drawn with a relative area error up to about 4 × 2⁻²³ × (domain half-diagonal / face width); the
-  exact area in `faces` is not affected (W2′).
+  exact area in `faces` is not affected (W2′). The check takes the width from the drawn triangles
+  (the thinnest one), not from the face's outline, so a face drawn with a sliver triangle gets a
+  looser bound than its outline would give. Measured on 46,627 faces of 671 documents (the 27
+  of W2, the review's slabs and plates, and the touching families of the 3D engine's tests): the
+  worst error is 0.158 of the bound; on 24 faces about 1 pm wide (polygons that touch on a step
+  that is not on the 1 pm grid) the bound exceeds 1 and says nothing, and on 7 of those float64
+  on the exact vertices no longer gives the area to 1e-12 either.
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
