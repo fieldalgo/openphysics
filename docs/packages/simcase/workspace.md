@@ -607,7 +607,8 @@ the run meshes; extrude: the route's tags, its sides `left`, `right`, `bottom`, 
 `y0`, `y1` faces, `"on": "display"`; builder: the faces whose names include the key, a bare id naming
 its parts, `"on": "display"`), or `refused` (*Si names regions, not faces*, *no tag of that name on the
 extrude route; …*). On the builder and extrude routes a named selection answers `entries: null` (*the
-builder route takes no selections*) and names no face. The page resolves a name from the display faces
+builder route takes no selections*) and names no face; the selection's tree note and its page show those
+words, not a face count. The page resolves a name from the display faces
 itself only before the check has answered. A selection of any other selector the server takes
 (`{"of": …}`, `{"feature": …}`, `{"provenance": …}`, a feature id, a chain of selections, a nested
 `any`) shows its entry and the server's faces, with no per-name list; Add picked face is offered for
