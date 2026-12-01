@@ -761,8 +761,10 @@ through recorded decisions; the first registrations are listed failed.
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
-- The estimate with general cylinders and spheres is high for some shapes, and is never low by more
-  than 2× on its test sets (built / estimate, kernel built from main f3af49fd):
+- The estimate with general cylinders and spheres is high for some shapes. The figures below are
+  built / estimate measured on its test sets (2026-11-29 to 2026-12-01, kernel built from main
+  f3af49fd); on those sets it is never low by more than 2×, and other documents can lie lower than
+  these ranges:
   - Arrays and concentric cylinders: 0.81–0.91.
   - Concentric spheres: 0.60–0.62. The sampled triangles' mean edge is 1.144 times the estimate's
     1.0515 r/n (measured for n = 2–88), so the grading term counts the sphere finer than it is.
@@ -773,7 +775,9 @@ through recorded decisions; the first registrations are listed failed.
   - Small documents where the grading term dominates: of G1c's sets at h 0.25 mm with r 0.125 mm,
     the eight most affected measured 0.33–0.73. The lowest are G1c/141 at 1,342 / 4,126 = 0.33 (before
     the term it was 2.8× low) and G1c/69 at 678 / 1,618 = 0.42.
-  - So `E-MESH-ESTIMATE` can refuse an off-centre document whose mesh would fit. Raising
+  - Outside these sets, an independent check (2026-12-01) measured off-centre arrays at 0.429 and
+    0.419, off-centre spheres at 0.497 and centred disks at h 0.5 mm at 0.695.
+  - So for any of these shapes `E-MESH-ESTIMATE` can refuse a document whose mesh would fit. Raising
     `mesh.element_count_limit` lets it mesh, and the built mesh is still checked against the limit
     after meshing (`E-MESH-COUNT`).
 - The complex keeps no face between cells of one region, so the mesh does not conform to a
