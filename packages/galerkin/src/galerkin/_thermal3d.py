@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shared tetrahedral thermal loads, boundary assembly and implicit time integration."""
 from collections.abc import Mapping
-from functools import lru_cache
+from collections import OrderedDict
 
 import numpy as np
 import scipy.sparse as sp
@@ -159,6 +159,19 @@ def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity,
     return free_capacity, free_convective, fixed_coupling
 
 
+# A step reuses a held factorization of step size k when |dt - k| <= _STEP_GROUPING k +
+# _TIME_ROUNDING eps |t_end| (the rounding of the two times), followed by one refinement solve
+# with its own matrix; the tolerance is used only while it is at most _GROUPING_CAP k. At most
+# _FRESH factorizations that have not been reused are held, and _FACTORIZATIONS in all; a step
+# size matching one of the last _SEEN built sizes counts as reused.
+_STEP_GROUPING = 1e-12
+_TIME_ROUNDING = 8
+_GROUPING_CAP = 1e-8
+_FRESH = 4
+_FACTORIZATIONS = 8
+_SEEN = 64
+
+
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
                            inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None):
@@ -232,8 +245,50 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
-    @lru_cache(maxsize=8)
-    def factor(dt):
+    held = OrderedDict()        # step size -> (LU, weak contact data), least recently used first
+    proven = {}                 # held step size -> reused (True) or fresh (False)
+    built = OrderedDict()       # the last _SEEN step sizes factored (floats only)
+
+    def tolerance(key, end_time):
+        """The grouping tolerance for a held step size, or None beyond the cap (exact keys)."""
+        value = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * abs(end_time)
+        return value if value <= _GROUPING_CAP * key else None
+
+    def match(keys, dt, end_time):
+        if dt in keys:
+            return dt
+        if contact is None:
+            for key in keys:
+                value = tolerance(key, end_time)
+                if value is not None and abs(dt - key) <= value:
+                    return key
+        return None
+
+    def factor(dt, end_time):
+        """The factorization for a step of dt ending at end_time, and the step size it was built for.
+
+        Exact keys, as before this cache was changed, with thermal contact (whose interval system
+        is built from dt itself) and wherever the grouping tolerance exceeds its cap: such a
+        factorization counts as reused, so only the limit of _FACTORIZATIONS applies, least
+        recently used first, and the step needs no refinement. Otherwise a held step size k is
+        reused within 1e-12 k + 8 eps |end_time|: float grids such as linspace(0, 7, 201) give
+        step sizes that differ in the last bits, and t + linspace(...) segments far from t = 0
+        give one nominal step a spread of a few ulp(t). A new size that matches none of the last
+        _SEEN built sizes is fresh, and at most _FRESH fresh factorizations are held, so a grid
+        that never repeats a step (a geometric one) keeps at most four alive. Every eviction
+        happens before the new factorization is built.
+        """
+        key = match(held, dt, end_time)
+        if key is not None:
+            held.move_to_end(key)
+            return key, held[key]
+        reused = contact is not None or tolerance(dt, end_time) is None or match(built, dt, end_time) is not None
+        while len(held) >= _FACTORIZATIONS:
+            proven.pop(held.popitem(last=False)[0])
+        if not reused:
+            while sum(not value for value in proven.values()) >= _FRESH:
+                oldest = next(size for size in held if not proven[size])
+                del held[oldest], proven[oldest]
         matrix = (mass_free / dt + stiffness_free).tocsc()
         weak = None
         if contact is not None:
@@ -241,9 +296,15 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            return (splu(matrix) if matrix.shape[0] else None), weak
+            held[dt] = (splu(matrix) if matrix.shape[0] else None), weak
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
+        proven[dt] = reused
+        built[dt] = None
+        built.move_to_end(dt)
+        while len(built) > _SEEN:
+            built.popitem(last=False)
+        return dt, held[dt]
 
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
     absolute_mass, absolute_stiffness = abs(mass), abs(stiffness)
@@ -270,11 +331,15 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             delta = np.zeros(mesh.num_nodes)
             next_jump, contact_rate = None, None
             if contact is not None:
-                lu, weak = factor(float(dt))
+                _, (lu, weak) = factor(float(dt), float(times[i + 1]))
                 delta[free], next_jump, contact_rate = contact.advance(lu, weak, rhs, i)
             elif free.size:
-                lu, _ = factor(float(dt))
+                key, (lu, _) = factor(float(dt), float(times[i + 1]))
                 delta[free] = lu.solve(rhs[free])
+                if key != float(dt):
+                    # One refinement solve against this interval's own matrix M/dt + K.
+                    exact = (mass_free @ delta[free]) / dt + stiffness_free @ delta[free]
+                    delta[free] += lu.solve(rhs[free] - exact)
             return load, delta, rhs, next_jump, contact_rate
 
         if coupled_step is None:
