@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure helpers of the experimental 3D mesh job: the estimate's words, the steps Studio knows,
 // the elapsed time and the mesh stats. No DOM, no WebGL, no network, so Node tests them.
+import {meshTimeText} from './workspace-mesh-time.mjs';
 
 /** The steps of a mesh job, in order, as the status route names them. */
 export const STEPS=['forming','meshing','checking','ready'];
@@ -22,16 +23,10 @@ export function roundedCount(n){
  return (Math.round(n/e)*e).toLocaleString('en-US');
 }
 
-/** A duration in the estimate's rounding: under 1 s; seconds to one significant figure up to a
- * minute ("about 30 s"); whole minutes above ("about 3 min"). */
-export function durationText(seconds){
- if(!(seconds>=1))return 'under 1 s';
- if(seconds<9.5)return `about ${Math.round(seconds)} s`;
- if(seconds<59.5){const e=Math.pow(10,Math.floor(Math.log10(seconds)));return `about ${Math.round(seconds/e)*e} s`;}
- return `about ${Math.max(1,Math.round(seconds/60))} min`;
-}
+/** An estimated mesh time in words: the one formatter Studio 3D uses too (workspace-mesh-time.mjs). */
+export const durationText=meshTimeText;
 
-/** "Estimate 48,000 tetrahedra · about 30 s" of an estimate answer ({tetrahedra, seconds}). */
+/** "Estimate 48,000 tetrahedra · about 15 s" of an estimate answer ({tetrahedra, seconds}). */
 export function estimateText(estimate){
  return `Estimate ${roundedCount(estimate.tetrahedra)} tetrahedra · ${durationText(estimate.seconds)}`;
 }

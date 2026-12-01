@@ -354,14 +354,16 @@ def w8_cancel_a_long_job_on_a_real_server(tmp_path):
 
 def test_mesh_view_assets_and_the_lab_page(client):
     import re
-    for name in ("model3d-mesh-view.mjs", "model3d-mesh-model.mjs"):
+    for name in ("model3d-mesh-view.mjs", "model3d-mesh-model.mjs", "workspace-mesh-time.mjs"):
         reply = client.get("/model3d-assets/" + name)
         assert reply.status_code == 200 and reply.content == (F.STATIC / name).read_bytes()
         assert reply.headers["content-type"].startswith("text/javascript")
         text = reply.text
         assert "http" not in text and "import(" not in text and "eval(" not in text
     imports = lambda name: set(re.findall(r"""from\s*['"]([^'"]+)['"]""", (F.STATIC / name).read_text(encoding="utf-8")))
-    assert imports("model3d-mesh-model.mjs") == set()
+    # the lab's mesh words share Studio 3D's one time formatter (one edge in the import graph)
+    assert imports("model3d-mesh-model.mjs") == {"./workspace-mesh-time.mjs"}
+    assert imports("workspace-mesh-time.mjs") == set()
     assert imports("model3d-mesh-view.mjs") == {"/vendor/three-0.186.1/three.module.js", "/model3d-assets/model3d-view.mjs",
                                                  "/model3d-assets/model3d-model.mjs", "/model3d-assets/model3d-mesh-model.mjs"}
     assert {"/model3d-assets/model3d-mesh-view.mjs", "/model3d-assets/model3d-mesh-model.mjs"} <= \

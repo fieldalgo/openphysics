@@ -44,6 +44,7 @@ NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 ASSETS = {name: (STATIC / name, mime) for name, mime in (
     ("model3d-view.mjs", "text/javascript"), ("model3d-model.mjs", "text/javascript"),
     ("model3d-mesh-view.mjs", "text/javascript"), ("model3d-mesh-model.mjs", "text/javascript"),
+    ("workspace-mesh-time.mjs", "text/javascript"),
     ("model3d-via-stack.json", "application/json"), ("model3d-layer-stack-3d.json", "application/json"),
     ("model3d-via-slab-3d.json", "application/json"))}
 #: feature types meshed in meshloom's builder shapes; their components are drawn by ``display_shapes3d``
