@@ -402,7 +402,7 @@ wins: *1 Layers stack* · *sub · 0–500 µm · oxide · 500–510 µm · top �
 µm*) and **Form result** (*4 regions · 22 faces*, from the server's check), **Materials** (*Si ·
 Si (top) · SiO2 · Cu*), **Heat transfer (3D)** with **Thermal conductivity** (*from Materials*), each
 **Fixed temperature N** (*z0 · 300 K*), each **Heat source N** (*Si (top) · 1e12 W/m³*) and **Insulated**
-(*every other outer face*), **Mesh 1** (*size 40 µm · Estimate 2,400 tetrahedra · up to about 1 s*, the server's
+(*every other outer face*), **Mesh 1** (*size 40 µm · Estimate 7,900 tetrahedra · about 5 s*, the server's
 estimate), **Study 1 · Steady** and **Results** with the kept runs. The coverage words come from the exact complex: *covered in part by 2 (via)*, or
 *covered by 2 (b), 3 (c); adds no region* when later features take all of it. Geometry 1 offers **Add feature** with **Box**,
 **Layers**, **Cylinder** and **Sphere**; **Extrude** is greyed with its reason (*Extrude comes with a
@@ -489,18 +489,20 @@ round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in M
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
-tetrahedra; the limit is 600,000. Element size 9.8 µm: under a minute (estimated up to about 45 s). Finest
-allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 3 min).* The size named first is the smallest
-whose estimated time is at most 45 s (the engine's time bound, 2 s plus 0.26 ms per estimated tetrahedron, so
+tetrahedra; the limit is 600,000. Element size 9.8 µm: under a minute (estimated about 45 s). Finest
+allowed: 6.36 µm, about 597,583 tetrahedra (estimated about 3 min).* The size named first is the smallest
+whose estimated time is at most 45 s (the engine's estimate, 2 s plus 0.26 ms per estimated tetrahedron, so
 about 165,000 tetrahedra; not a measured time, [Meshing time](geometry_engine3d.md#meshing-time)); the *finest
 allowed* is the smallest on a three-significant-digit grid that the same estimate accepts (when one size is
 both, one sentence names it). Each size has a button, in the same order, **Use 9.8 µm** and **Use 6.36 µm**, that sets Mesh 1's
 **Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
-(expected up to about 45 s)*) is one formatter and reads as an upper bound, rounded up: whole seconds
-under a minute (44.4 s reads *up to about 45 s*), whole minutes from 60 s (60.1 s reads *up to about 2
-min*). The time bound was 1.3–2.7× the measured time on the
-machine it was measured on ([Meshing time](geometry_engine3d.md#meshing-time)); while the mesh is refused the header reads *Mesh is not available: see
+(expected about 45 s)*) and on the geometry lab page is one formatter, rounded up, never shown below the
+estimate: whole seconds under a minute (44.4 s reads *about 45 s*), whole minutes from 60 s (60.1 s reads
+*about 2 min*, so from a minute on the words can be up to twice the estimate). The estimate was not
+exceeded by any run of the measured documents, at 1.3–2.7× their measured time, but it is not a bound: an
+under-counted document, a slower machine, or a feature too thin for the count to see can take longer
+([Meshing time](geometry_engine3d.md#meshing-time)); while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
 tree's Mesh 1 row reads *too fine*. **Details** starts *Mesh 1 of Component 1: its element size gives more
@@ -514,7 +516,7 @@ The ribbon's **Run** (under Compute) runs as the header's **Run** does, or Messa
 ribbon's **Mesh** opens Mesh 1 and meshes, as the header's **Mesh** does, when meshing is allowed;
 otherwise Messages gives the header's reason (a 2D model's ribbon Mesh is unchanged).
 **Mesh** in the graphics header runs Studio's mesh job (the [3D view's mesh routes](studio_3d.md#what-it-sends-and-answers))
-in a separate process: the steps (*Forming geometry → Meshing (expected up to about 1 s) → Checking the
+in a separate process: the steps (*Forming geometry → Meshing (expected about 5 s) → Checking the
 mesh → Ready*), the elapsed time and *taking longer than the estimate* past twice the estimate. While
 it runs, the button is **Cancel meshing**; a cancel ends the process and keeps nothing (*Meshing
 cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.8 s: 2,176

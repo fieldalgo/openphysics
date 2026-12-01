@@ -1594,7 +1594,7 @@ class Mesh3DResult:
     and interior. ``selections`` maps each named selection to ``("region", tetrahedron indices)``
     or ``("boundary", (F, 3) faces)``, and ``selection_nodes`` to its node indices. ``facet_faces``
     gives the mesh faces of every hand-off facet, ``face_of_facet`` its complex face. ``diagnostics``
-    holds ``I-MESH-ESTIMATE``: the estimated tetrahedra and the meshing time bound (``mesh3d_estimate.mesh_seconds``)."""
+    holds ``I-MESH-ESTIMATE``: the estimated tetrahedra and the estimated meshing time (``mesh3d_estimate.mesh_seconds``)."""
 
     mesh: object
     complex: Complex3D
