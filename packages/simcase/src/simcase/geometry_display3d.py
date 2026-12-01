@@ -470,7 +470,9 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
     - its own, ``E-CONTRACT`` at the component: more than ``DISPLAY_TRIANGLES`` triangles with every circle at
       ``COARSE_FLOOR`` sides or the fewest its nesting needs; more than ``NESTED_SIDES`` sides raised by nesting
       on one planar face; meshloom not installed; meshloom's compiled kernel not available; a planar face
-      that meshloom's facet triangulation refuses both in absolute and in local coordinates (not met so far).
+      that meshloom's facet triangulation refuses both in absolute and in local coordinates;
+    - its own, ``E-CONTRACT`` at the cylinder whose circle has the most sides on the face: a planar face that,
+      drawn in doubles, has a triangle folded over (the geometry lies too far from the origin for its details).
 
     Its words equal build_mesh3d's when build has no earlier reason (build reads the mesh block first). It raises
     nothing but ``GeometryError``. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
@@ -669,13 +671,40 @@ class _Untriangulable(ValueError):
     """meshloom's facet triangulation refused a planar face in absolute and in local coordinates."""
 
 
+class _Folded(ValueError):
+    """A drawn planar face has a triangle of negative orientation on its drawn float vertices."""
+
+
+_ORIENT_BOUND = (3.0 + 16.0 * 2.0 ** -53) * 2.0 ** -53     # Shewchuk's ccwerrboundA: |det| above it has its sign
+
+
+def _negative_triangles(uv: np.ndarray, tris: np.ndarray) -> int:
+    """How many triangles of ``tris`` turn clockwise on the 2D float points ``uv``, decided exactly: the float
+    determinant where its error bound settles the sign, else the exact determinant of the same floats."""
+    if len(tris) == 0:
+        return 0
+    a, b, c = uv[tris[:, 0]], uv[tris[:, 1]], uv[tris[:, 2]]
+    left = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1])
+    right = (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    det = left - right
+    sure = np.abs(det) > _ORIENT_BOUND * (np.abs(left) + np.abs(right))
+    bad = int(np.count_nonzero(sure & (det < 0)))
+    for k in np.flatnonzero(~sure):
+        (ax, ay), (bx, by), (cx, cy) = ([Fraction(float(t)) for t in p] for p in (a[k], b[k], c[k]))
+        bad += (bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0
+    return bad
+
+
 def _draw_polygon_face(axis, coord, loops, ns):
     """(vertices pm, triangles, edges, the largest circle n) of a planar face: its loops' points and n-gons in
     float pm, triangulated by meshloom from those floats in m. Far from the origin the floats round to the
     coordinate's spacing (512 pm at 4e18 pm), which can make a near-wall n-gon cross the circle it holds; when
     the triangulation refuses the loops so, it is made again from the same points taken relative to an exact
     integer origin (the middle of the loops' extent) before they go to floats, which keeps the face's own scale.
-    The vertices stay the absolute floats. A face refused both ways raises ``_Untriangulable``."""
+    The vertices stay the absolute floats. A face refused both ways raises ``_Untriangulable``. The face is then
+    checked as drawn: every triangle's orientation on the drawn float vertices, decided exactly; a face with a
+    triangle of negative orientation (folded over, where the floats' spacing is coarser than its details) raises
+    ``_Folded``."""
     from meshloom._core import triangulate_facet
     ua, va = (i for i in range(3) if i != axis)
     ext = _loops_extent(axis, coord, loops)
@@ -705,9 +734,12 @@ def _draw_polygon_face(axis, coord, loops, ns):
             tris, _ = triangulate_facet(np.column_stack([np.vstack(local) / PM, np.zeros(len(uv))]), parts)
         except ValueError as e:
             raise _Untriangulable(str(e)) from None
+    tris = np.asarray(tris, dtype=np.int64)
+    if _negative_triangles(uv, tris):
+        raise _Folded()
     v = _lift(uv, axis, coord)
     edges = np.concatenate([_loop_edges(v[start[k]:start[k + 1]]) for k in range(len(rings))])
-    return v, np.asarray(tris, dtype=np.int64), edges, n_used
+    return v, tris, edges, n_used
 
 
 def _poly_section(face, a, at):
@@ -903,6 +935,14 @@ def _general_shapes(comp) -> Display3D:
                 raise GeometryError(f"component {comp.name!r}: face {', '.join(sorted(f.provenance))} cannot be "
                                     f"triangulated for display in absolute or in local coordinates ({err})",
                                     path=f"geometry.components.{comp.name}", code="E-CONTRACT") from None
+            except _Folded:
+                circles = [lp[1:] for lp in loops if lp[0] == "circle"]
+                key = max(circles, key=lambda k: (nseg.get(k) or ring_segments(k[2], length), k[2]))
+                c = next(c for c in A.cyls if (c.cx, c.cy, c.r) == key)
+                raise GeometryError(f"component {comp.name!r}: cylinder {c.f.name!r} lies too far from the origin for "
+                                    f"its details in doubles: face {', '.join(sorted(f.provenance))} would be drawn "
+                                    "folded. Move the geometry toward the origin or use a smaller length unit.",
+                                    path=f"geometry.components.{comp.name}.features[{c.i}]", code="E-CONTRACT") from None
             ext = _loops_extent(f.axis, f.coord, loops)
             out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops), ext)
     faces = tuple(out.faces)
