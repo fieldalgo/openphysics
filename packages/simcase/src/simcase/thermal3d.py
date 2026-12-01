@@ -498,19 +498,10 @@ def prescribed_nodes(doc, mesh, built):
 
 
 def _selection_nodes(doc, built, key):
-    if built.complex is None:                  # builder route: tags and part names (validated)
-        mesh = built.mesh
-        if key in mesh.tagged_faces:
-            return np.asarray(mesh.tagged_faces[key]).ravel()
-        if key in built.provenance_faces:
-            return np.asarray(built.provenance_faces[key]).ravel()
-        faces = [v for p, v in built.provenance_faces.items() if p.split(".", 1)[0] == key]
-        return np.concatenate(faces).ravel() if faces else np.zeros(0, dtype=int)
-    from .geometry_engine3d import _resolve_boundary
-    cx = built.complex
-    chosen = _resolve_boundary(cx, doc.component, key, f"prescribed_temperature.{key}", ())
-    faces = [built.facet_faces[fi] for fi, fidx in enumerate(built.face_of_facet) if fidx in chosen]
-    return np.concatenate(faces).ravel() if faces else np.zeros(0, dtype=int)
+    """The nodes of the faces a fixed-temperature name selects, face by face (thermal3d_natural's walk);
+    a meshloom-route name that resolves to nothing is labelled ``prescribed_temperature.<key>``."""
+    from .thermal3d_natural import selection_faces
+    return selection_faces(doc, built.mesh, built, key, f"prescribed_temperature.{key}").ravel()
 
 
 def solver_inputs(doc, mesh, built):
