@@ -84,6 +84,18 @@ def with_selection(make, component=None):
     return made
 
 
+def card1_with(selections, prescribed=None):
+    """Card 1 with `selections` added to its component (and its fixed temperatures replaced by `prescribed`)."""
+    def make():
+        doc = card("model3d-layer-stack-3d.json")
+        comp = doc["geometry"]["components"]["stack3d"]
+        comp["selections"] = {**comp.get("selections", {}), **selections}
+        if prescribed is not None:
+            doc["physics"]["heat"]["prescribed_temperature"] = prescribed
+        return doc
+    return make
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
@@ -99,6 +111,16 @@ CASES = {
                         with_selection(lambda: card("model3d-via-slab-3d.json"))),
     "lone-layers-selection": ("the lone layers document with lid = {boundary: domain.z1}", "stack3d",
                               with_selection(lone_layers, "stack3d")),
+    "card1-lid": ("model3d-layer-stack-3d.json with lid = {boundary: stack.top.top}", "stack3d",
+                  card1_with({"lid": {"boundary": "stack.top.top"}})),
+    "card1-fixed1": ("model3d-layer-stack-3d.json after Add picked face 6 on z0: fixed_temperature_1 = {boundary: {any: "
+                     "[z0, stack.sub.domain.x0]}} at 300 K", "stack3d",
+                     card1_with({"fixed_temperature_1": {"boundary": {"any": ["z0", "stack.sub.domain.x0"]}}},
+                                {"fixed_temperature_1": "300 K"})),
+    "card1-selector-forms": ("model3d-layer-stack-3d.json with around = {boundary: {of: via}}, cu = {region: {material: "
+                             "Cu}} and mixed = {boundary: {any: [z0, {of: via}]}}", "stack3d",
+                             card1_with({"around": {"boundary": {"of": "via"}}, "cu": {"region": {"material": "Cu"}},
+                                         "mixed": {"boundary": {"any": ["z0", {"of": "via"}]}}})),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }
