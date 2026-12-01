@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2, 10-node) tetrahedra for 3D heat: the space and the element matrices (slice 1).
+"""Quadratic (P2, 10-node) tetrahedra for 3D heat: the space and the element matrices.
 
 The space is ``galerkin.QuadraticMesh3D``, the one ten-node numbering in galerkin; heat uses its
 public surface only (``.tets``, ``.edges``, ``.nodes``, ``.lift_faces``, ``.linear_mesh``,
@@ -9,7 +9,7 @@ the mesh nodes (0..N-1) followed by one per mesh edge at its midpoint (N..N+E-1)
 by their endpoint pair. A tetrahedron lists its four vertices, then its edges (0 1), (1 2), (2 0),
 (0 3), (1 3), (2 3); a face lists its three vertices, then (0 1), (1 2), (2 0).
 
-Pre-registered (coordinator decision 2026-11-29, before the implementation). No solver here.
+Pre-registered (2026-11-29, before the implementation). No solver here.
 
 - S1, the numbering heat relies on: E equals the number of distinct vertex pairs of the tetrahedra;
   the edges are sorted by endpoint pair (``edge_nodes`` looks pairs up by that order, in either node

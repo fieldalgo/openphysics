@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat with prescribed temperatures and sources (slice 2, private entry).
+"""Quadratic (P2) 3D steady heat with prescribed temperatures and sources (private entry).
 
 ``galerkin._thermal3d_p2.solve_steady_heat`` solves -div(k grad T) = Q on the 10-node space of a
 straight-sided ``Mesh3D``. A prescribed temperature fixes exactly the dofs its key names: a face tag
 (every vertex and mid-edge node of the tag's faces, one value) or a node of the quadratic space.
 
-Pre-registered (coordinator decisions 2026-11-29, before the implementation):
+Pre-registered (2026-11-29, before the implementation):
 
 - Q1, exact reproduction: a slab with a uniform source and T fixed on z0 and z1; the exact T is
   quadratic in z. Every dof within 1e-10 relative (of the largest temperature) of exact, and the
@@ -24,7 +24,7 @@ Pre-registered (coordinator decisions 2026-11-29, before the implementation):
   edge dofs give that boundary's heat rate; the two tags sum to minus the generated heat within
   1e-10. The mutation that drops the edge dofs from the sum is shown to miss by far more.
 
-The prescribed-temperature rule (coordinator decision 2026-11-29, after the independent review
+The prescribed-temperature rule (2026-11-29, after the independent review
 showed that the first rule, "the mid-edge dof of an edge of an exterior triangle with three
 prescribed vertices is fixed", fixes dofs on faces nobody prescribed; gates fixed before the code):
 

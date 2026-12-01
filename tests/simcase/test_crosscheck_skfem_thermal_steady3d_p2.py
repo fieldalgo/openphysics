@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat against scikit-fem ``ElementTetP2`` on the same mesh (slice 4, Q6).
+"""Quadratic (P2) 3D steady heat against scikit-fem ``ElementTetP2`` on the same mesh (Q6).
 
 The meshes are simcase's meshes of the two Studio 3D heat cards (card 1 at 40 um on the meshloom
 route, card 2 at 0.1 m on the builder route); the solve is galerkin's private quadratic entry,
@@ -9,7 +9,7 @@ P1 solver. scikit-fem (BSD-3-Clause, a test-only tool) assembles its own P2 stif
 the same nodes and tetrahedra, with each tetrahedron's k and Q classified independently of
 simcase's region mapping, as the P1 check X1 of ``test_crosscheck_skfem_thermal_steady3d.py`` does.
 
-Pre-registered (coordinator decisions 2026-11-29, before any run):
+Pre-registered (2026-11-29, before any run):
 
 - Q6: the two dof sets are matched by coordinates (vertices, then edge midpoints). "Relative" is
   X1's ``crosscheck.relative_difference``: max |a - b| / max |b| over all entries (for
@@ -19,6 +19,14 @@ Pre-registered (coordinator decisions 2026-11-29, before any run):
 - Reported, not gated: the same temperature difference divided by the largest rise above the lowest
   fixed temperature. Dividing by the largest absolute temperature makes 1e-9 some 3e-7 to 1e-6 K,
   which is coarse against a rise of millikelvin, so the reader is shown both.
+
+The gate's margin (2026-12-01): the largest gated figure is card 2's heat rate on z0, 7.17e-11
+against 1e-9 with the default BLAS core and 7.39e-11 in the worst of eight settings run
+(OPENBLAS_CORETYPE Sandybridge), a margin of 13.5. It was 1.73e-12 until the solve was changed to
+work on the rise above a reference temperature, as the linear solver does: scikit-fem solves for
+the absolute temperature, so the two no longer share the rounding of K T at 300 K, and what is
+compared now holds scikit-fem's own rounding of it. The figures are differences between two
+codes' roundings, not errors of either against an exact value.
 """
 import numpy as np
 import pytest

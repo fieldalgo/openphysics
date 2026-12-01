@@ -1,14 +1,14 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat: the observed order on a smooth field (slice 4, Q4).
+"""Quadratic (P2) 3D steady heat: the observed order on a smooth field (Q4).
 
 T = sin(pi x) sin(pi y) sinh(sqrt(2) pi z) / sinh(sqrt(2) pi) on the unit cube: harmonic, so there
 is no source, and k = 1. Every face is prescribed, node by node of the quadratic space: the vertices
 and the mid-edge nodes of the boundary take the exact field there (``analysis``). Mid-edge values
 at the mean of their endpoints would cap the order at 2 here.
 
-Pre-registered (coordinator decisions 2026-11-29; the numbers were fixed from theory before any
-run and sent to the coordinator first). Observed order = log2 of the error ratio of a pair of
+Pre-registered (2026-11-29; the numbers were fixed from theory before any
+run). Observed order = log2 of the error ratio of a pair of
 ``box_mesh(1, 1, 1, n, n, n)`` meshes; the errors are integrated with a degree-7 rule.
 
 | Quantity | Theory | PR pair n = 4 -> 8 | Main pair n = 8 -> 16 |
@@ -17,7 +17,7 @@ run and sent to the coordinator first). Observed order = log2 of the error ratio
 | heat rate through z0 (reaction sum over its dofs), P2 | see below | >= 3.5 | >= 3.8 |
 | the same sum for the P1 solver | see below | >= 1.8 | >= 1.9 |
 
-The two heat-rate rows are guards CHOSEN AFTER THE MEASUREMENT (coordinator decision 2026-11-29),
+The two heat-rate rows are guards CHOSEN AFTER THE MEASUREMENT (2026-11-29),
 not blind thresholds: the first registration (>= 1.7 and >= 1.8, from an expected order of 2) was
 met at 3.851 and 3.960 and would have passed a drop to order 2. The measured P1 orders are 1.927
 and 1.986.
@@ -152,7 +152,7 @@ def test_q4_order_on_the_pair_4_to_8():
     assert l2 >= 2.5, l2
     assert h1 >= 1.7, h1
     assert z0 >= 3.5, z0                    # guards chosen after the measurement (3.851; P1 1.927)
-    assert linear_z0 >= 1.8, linear_z0
+    assert linear_z0 >= 1.8, linear_z0      # the linear solver's row, chosen after the measurement too
 
 
 if MAIN:
@@ -162,4 +162,4 @@ if MAIN:
         assert l2 >= 2.8, l2
         assert h1 >= 1.9, h1
         assert z0 >= 3.8, z0                # guards chosen after the measurement (3.960; P1 1.986)
-        assert linear_z0 >= 1.9, linear_z0
+        assert linear_z0 >= 1.9, linear_z0  # the linear solver's row, chosen after the measurement too
