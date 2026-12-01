@@ -603,7 +603,7 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
 
 
 # ----------------------------------------------------------------------------- the relative residual
-# Pre-registered (fixed before measuring; never loosened): relative_conservation_residual_k = |imbalance_k| / D,
+# The rule and its thresholds, set before measuring: relative_conservation_residual_k = |imbalance_k| / D,
 # D = max_k D_k, D_k the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| + |convective|
 # (0 when D is 0); the summary reports D as largest_gross_heat_rate (W). A correct solve reads <= 1e-9 on every
 # interval of RC1, RC6 and G1-G3 on their study times (the key of a correct run grows with the step: RC8); RC4 and
