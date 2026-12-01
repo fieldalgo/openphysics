@@ -947,7 +947,9 @@ def _triangulate(outer: list, holes: list) -> list:
     (2 area / longest edge) is largest, exactly (``_best_triangulation``). The holes are bridged into the
     outer loop: a lone hole by every valid bridge, the best kept (every triangulation of a polygon with
     one hole holds such an edge, so the result is optimal over all of them); with more holes, each by its
-    shortest valid bridge (optimal among the triangulations that hold those bridges)."""
+    shortest valid bridge (optimal among the triangulations that hold those bridges). A loop may pass
+    through a vertex more than once (two features touching there); a bridge then uses the occurrence
+    whose interior angle holds it, at both of its ends."""
     if _signed_area2(outer) < 0:
         outer = outer[::-1]
     holes = [h[::-1] if _signed_area2(h) > 0 else list(h) for h in holes]
@@ -958,7 +960,8 @@ def _triangulate(outer: list, holes: list) -> list:
         out = []
         for hi, m in enumerate(hole):
             for pi, q in enumerate(poly):
-                if _chord(m, q, edges + list(earlier), loops_all) and (not wedge or _in_wedge(poly, pi, m)):
+                if _chord(m, q, edges + list(earlier), loops_all) and \
+                        (not wedge or (_in_wedge(poly, pi, m) and _in_wedge(hole, hi, q))):
                     out.append(((m[0] - q[0]) ** 2 + (m[1] - q[1]) ** 2, hi, pi))
         if not out:
             raise GeometryError("internal: no bridge from a hole to its outer loop")
@@ -977,9 +980,10 @@ def _triangulate(outer: list, holes: list) -> list:
     else:
         poly, extra = list(outer), []
         for hole in sorted(holes, key=lambda h: -max(p[0] for p in h)):
-            # a bridge crosses no earlier bridge, and it ends on the occurrence of a repeated vertex (the
-            # end of an earlier bridge) whose interior angle holds it: otherwise the joined polygon
-            # overlaps itself and has no triangulation
+            # a bridge crosses no earlier bridge, and at each end it lies in the interior angle of the
+            # occurrence it uses: on the polygon a vertex repeats where an earlier bridge ends, on the
+            # hole where two features touch at a vertex (one hole loop through it twice). Otherwise the
+            # joined polygon overlaps itself and has no triangulation
             _, hi, pi = min(bridges(poly, hole, extra, wedge=True))
             poly, bridge = joined(poly, hole, hi, pi)
             extra.append(bridge)
@@ -995,7 +999,9 @@ def _triangulate(outer: list, holes: list) -> list:
 def _in_wedge(poly: list, i: int, m) -> bool:
     """Whether the direction from ``poly[i]`` to ``m`` lies strictly inside the interior angle of the
     counter-clockwise, weakly simple polygon at that occurrence of the vertex (exact). A vertex that
-    occurs more than once (the end of a bridge to a hole) has one interior angle per occurrence."""
+    occurs more than once (the end of a bridge to a hole) has one interior angle per occurrence.
+    The same rule holds for a hole loop, which runs clockwise: the cell is on the left of its edges
+    too, and a hole vertex where two features touch occurs twice, with one angle per occurrence."""
     prev, cur, nxt = poly[i - 1], poly[i], poly[(i + 1) % len(poly)]
     left_of_out, left_of_in = _orient(cur, nxt, m) > 0, _orient(prev, cur, m) > 0
     return (left_of_out and left_of_in) if _orient(prev, cur, nxt) > 0 else (left_of_out or left_of_in)
