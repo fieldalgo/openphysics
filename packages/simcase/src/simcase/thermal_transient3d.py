@@ -350,7 +350,7 @@ def solve_transient_thermal3d(doc, mesh, verbose=True):
                             code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
-    mesh, route, built = thermal3d._accept(doc, mesh)
+    mesh, route, built = thermal3d._accept(doc, mesh, builder="build_thermal3d_mesh")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
