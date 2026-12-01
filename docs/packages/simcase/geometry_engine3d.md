@@ -1032,7 +1032,10 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   counts their exact extents (centre ± r). Card 1 at 40, 20 and 10 µm names `SiO2` and `via` (about
   one element through the 10 µm oxide, where the Tmax rise is 4–9 % low,
   [3D steady heat](thermal_steady3d.md)); with both
-  controlled to 3.4 µm it names none. The thickness is the smallest extent of the region's
+  controlled to 3.4 µm it names none. Its hint names what acts on the route: a smaller
+  `mesh.controls` `element_size` here, and on a component that holds only a `layers` feature, which
+  takes no control, `mesh.element_size` or the feature's `element_size` at most half the thickness
+  (the message gives the number); following either removes the report. The thickness is the smallest extent of the region's
   axis-aligned bounding box, so a region thin only in part (an L-shape, a shell) or thin along a
   direction that is not an axis is not detected. It is an aid, not a resolution guarantee
   (`tests/simcase/test_mesh3d_thin_layer.py`).

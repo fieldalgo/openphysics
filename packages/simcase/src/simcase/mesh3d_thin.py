@@ -25,17 +25,25 @@ def _number(value: Fraction) -> str:
     return f"{float(value):.12g}"
 
 
-def _message(region: str, thickness: Fraction, unit: str, through: str) -> str:
-    return (f"region '{region}' is {_number(thickness)} {unit} thick and the mesh has about {through} "
+def _message(region: str, thickness: Fraction, unit: str, through: str, layers_only: bool = False) -> str:
+    """The words. The hint names what acts on the route: a ``mesh.controls`` size where a control
+    acts (the meshloom route), and on a component that holds only a layers feature, which takes no
+    control, the two sizes that do, with the largest size that gives two elements through."""
+    said = (f"region '{region}' is {_number(thickness)} {unit} thick and the mesh has about {through} "
             f"element(s) through it (fewer than {MIN_THROUGH}); results that vary across "
-            "it are under-resolved. Give it a smaller element size (mesh.controls) to add elements through it")
+            "it are under-resolved. ")
+    if layers_only:
+        return said + ("A 3d component that holds only a layers feature takes no mesh.controls entry: set "
+                       "mesh.element_size or the layers feature's element_size to at most half that thickness "
+                       f"({_number(thickness / MIN_THROUGH)} {unit}) to add elements through it")
+    return said + "Give it a smaller element size (mesh.controls) to add elements through it"
 
 
-def _diagnostic(comp, region, thickness_pm, through):
+def _diagnostic(comp, region, thickness_pm, through, layers_only=False):
     from physmat.units import Diagnostic
     t = Fraction(thickness_pm) / comp.pm_per_unit
     return Diagnostic(CODE, f"geometry.components.{comp.name}",
-                      _message(region, t, str(comp.length_unit), through))
+                      _message(region, t, str(comp.length_unit), through, layers_only))
 
 
 def meshloom_route(cx, comp, mesh) -> list:
@@ -97,5 +105,5 @@ def extrude_route(model, comp, mesh, h) -> list:
             continue                                  # thinnest across the footprint: not a layer count
         through = int(sum(int(counts[k]) for k in layers))
         if through < MIN_THROUGH:
-            out.append(_diagnostic(comp, region, thickness, str(through)))
+            out.append(_diagnostic(comp, region, thickness, str(through), layers_only=True))
     return out
