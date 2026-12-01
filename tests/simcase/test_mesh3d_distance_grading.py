@@ -252,6 +252,13 @@ def old_estimate(document):
                                            + engine._thin_excess(cx, region_h))
 
 
+#: "sizes per region" by hand, in mm: a 2 mm cube at 0.7 mm (volume 8) in a 10 mm cube at 1.5 mm
+#: (volume 992). Its six faces (area 6 x 4 = 24) and twelve edges (length 12 x 2 = 24) are an
+#: interface between the two sizes, where the estimate adds its transition terms:
+#: 6.3 [V_f / h_f^3 + V_c / h_c^3] + 6.3 [1.54 A (1 / h_f^2 - 1 / h_c^2) + 6.7 L (1 / h_f - 1 / h_c)]
+SIZES_PER_REGION_ESTIMATE = (6.3 * (8 / 0.7 ** 3 + 992 / 1.5 ** 3)
+                             + 6.3 * (1.54 * 24 * (1 / 0.49 - 1 / 2.25) + 6.7 * 24 * (1 / 0.7 - 1 / 1.5)))
+
 NO_GRADING = {
     "one size": doc([CORE]),
     "sizes per region": doc([dict(CORE, element_size="0.7 mm")], controls=[{"select": "background",
@@ -267,6 +274,10 @@ def test_d5_without_a_grading_the_call_and_the_estimate_are_the_same(name, monke
     assert handoff.h_field is None
     # bit for bit the engine's own estimate of the sizes, which the grading code does not touch
     assert handoff.estimate == engine._sizes(cx, comp, engine._mesh_options(document, comp))[1]
+    if name == "sizes per region":
+        # and the number itself, derived by hand, so that the check does not rest on the engine alone
+        assert handoff.estimate == pytest.approx(SIZES_PER_REGION_ESTIMATE, rel=1e-12, abs=0)
+        assert SIZES_PER_REGION_ESTIMATE == pytest.approx(3142.224108843537, rel=1e-12, abs=0)
     if name != "sizes per region":
         # and, where no two regions of different sizes meet, the closed form of that estimate (the
         # engine adds a transition term at such an interface, which this form does not hold)
