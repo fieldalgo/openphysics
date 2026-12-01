@@ -4,7 +4,7 @@
 //   node tools/studio_browser/model3d_z1_browser.mjs http://127.0.0.1:8765 out-dir
 // The server keeps the newest 10 done runs (Z1); each tab keeps up to 10 run records. Two tabs of one
 // server that run 6 times each make 12 runs, so the server no longer holds tab A's first two.
-// Pre-registered checks (fixed before implementation, accepted by the coordinator):
+// Pre-registered checks (fixed before implementation, accepted in review):
 //  Z1-tabs-a  tab A and tab B (card 2) run 6 times each, A first: after B's runs, A's Runs 1 and 2 are no
 //             longer on the server. Every record of both tabs is shown in turn and every action it shows is
 //             used (Probe, Section z = 0.5 and Apply, Surface (CSV), Cut (CSV)): no action request answers 404
