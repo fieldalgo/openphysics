@@ -1473,6 +1473,19 @@ def _grid_lines(cx: Complex3D):
     return sorted({v[0] for v in V}), sorted({v[1] for v in V})
 
 
+def _is_selection(expr) -> bool:
+    """Whether ``expr`` has the form of a selection: a name, or an object with exactly one selector
+    key (the members of ``any`` likewise). What it selects is the selector's to say."""
+    if isinstance(expr, str):
+        return True
+    if not isinstance(expr, dict) or len(expr) != 1:
+        return False
+    (key, value), = expr.items()
+    if key == "any":
+        return isinstance(value, list) and all(_is_selection(v) for v in value)
+    return isinstance(key, str)
+
+
 def _mesh_options(document: dict, comp: Component) -> dict:
     """``mesh.element_size``, ``mesh.element_count_limit`` and ``mesh.controls`` of a format 0.3
     document, lengths in pm."""
@@ -1498,6 +1511,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
         if not isinstance(entry, dict) or "select" not in entry:
             raise GeometryError(f"{where}: expected {{\"select\": ..., <one control>}}", path=where,
                                 code="E-VALUE-FORM")
+        if not _is_selection(entry["select"]):
+            raise GeometryError(f"{where}.select: expected a region selection, a name or an object with one "
+                                f"selector key such as {{\"feature\": id}}, got {entry['select']!r}",
+                                path=f"{where}.select", code="E-VALUE-FORM")
         if "circle_segment_count" in entry or "circle_segments" in entry:
             _refuse(f"mesh.controls: circle_segments on {entry['select']!r} is not taken for 3d surfaces yet; "
                     "use size", where)
