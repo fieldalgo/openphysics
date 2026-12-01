@@ -41,7 +41,7 @@ same criterion (``--check``; a miss is a stop):
 - K4: a 40 um box centred in a 200 um cube at 40 um, near 2, far 30, refinement_distance 80.
 - K5 (needs the estimate's terms beside a finer region): K-style 20 um box in the 200 um
   cube at 40 um, near 2, far 40, refinement_distance 100, with a second box [20, 60]^3 at 10 um. The
-  two terms are added as they are, which may count high and never low.
+  two terms are added as they are (where both act on one volume the sum counts it twice).
 
 What was seen before which freeze, so that blind and non-blind results can be told apart:
 - Before (c, g) were frozen: the 21 calibration cases (all of them, under both forms), and, by
