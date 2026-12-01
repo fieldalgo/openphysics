@@ -204,3 +204,40 @@ def words_of_neighbour() -> str:
 def test_the_neighbour_refusal_is_what_the_routes_are_compared_with(client):
     reply = client.post("/api/model3d/mesh/estimate", json={"doc": edited("mesh.element_size", NEIGHBOUR)})
     assert reply.json() == {"ok": False, "refused": f"mesh.element_size: {words_of_neighbour()}", "code": "E-DOMAIN"}
+
+
+# ---------------------------------------------------------------------------- a control size below the grid
+
+BELOW = ["0.4 pm", "0.5 pm", "1e-13 m", "1e-7 nm", "1e-290 m", "1." + "0" * 5000 + "e-170 m"]
+
+
+@pytest.mark.parametrize("value", BELOW, ids=[value[:12] for value in BELOW])
+def test_a_control_size_that_rounds_to_no_picometre_is_refused_as_the_other_sizes_are(value):
+    """A size below half a picometre has the count 0. ``mesh.element_size``, a feature's size and
+    the background's were refused for it; a control's divided by it."""
+    said = {}
+    for path in POSITIONS:
+        with pytest.raises(GeometryError) as caught:
+            simcase.estimate_mesh3d(edited(path, value))
+        assert (caught.value.code, caught.value.path) == ("E-DOMAIN", path)
+        said[path] = str(caught.value)
+    assert said == {path: f"{path}: must be positive" for path in POSITIONS}
+
+
+def test_the_smallest_control_size_on_the_grid_is_still_taken():
+    """Unchanged: one picometre is a size; what the estimate then says of it is the estimate's."""
+    with pytest.raises(GeometryError) as caught:
+        simcase.estimate_mesh3d(edited("mesh.controls[0].element_size", "1 pm"))
+    assert caught.value.code == "E-MESH-ESTIMATE"
+
+
+@pytest.mark.parametrize("route", ["check", "mesh/estimate", "mesh", "run"])
+def test_a_route_answers_the_refusal_of_a_control_size_below_the_grid(client, route):
+    path = "mesh.controls[0].element_size"
+    def post(value):
+        return client.post(f"/api/model3d/{route}", json={"doc": edited(path, value)})
+    beyond = post("1e300 um")                                  # the same position, refused since the first commit
+    for value in BELOW[:3]:
+        reply = post(value)
+        assert reply.status_code == beyond.status_code == (400 if route in ("mesh", "run") else 200)
+        assert reply.json() == _swap(beyond.json(), words("1e300 um"), "must be positive")
