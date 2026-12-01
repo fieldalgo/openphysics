@@ -1,8 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The 3D meshing time bound, 2 s + 0.26 ms per estimated tetrahedron, against measured mesh jobs.
+"""The 3D meshing time estimate, 2 s + 0.26 ms per estimated tetrahedron, against measured mesh jobs.
 
-``mesh3d_estimate`` gives the meshloom and builder routes the time bound
+``mesh3d_estimate`` gives the meshloom and builder routes the time estimate
 
     seconds = START_SECONDS + SECONDS_PER_TETRAHEDRON * T_est = 2 s + 0.26 ms * T_est
 
@@ -10,15 +10,15 @@ where T_est is the estimated tetrahedra (the count estimate itself is not part o
 study meshes a fixed set of documents through Studio's own mesh job (``Mesh3DJobs.start``: one child
 process per job, as Studio runs it; the kept mesh is cleared before each repeat, so every repeat
 meshes) and records the estimate, the tetrahedra built and the job's wall time (``elapsed_s``: from
-the start of the child to the result read). The bound is measured, not guaranteed: it holds on the
+the start of the child to the result read). The estimate is measured, not guaranteed: no run exceeded it on the
 machine class of the recorded run, and a slower machine or a heavily loaded one can take longer.
 
 Pre-registered (2026-11-29), before the constants were written:
 
-- T1 (recorded here, not a CI gate): the bound and its words rounded up are at least the slowest
+- T1 (recorded here, not a CI gate): the estimate and its words rounded up are at least the slowest
   measured repeat in every case. The constants stand only if T1 has no violation on main with the
   estimate of the graded-layer terms (ddaf0df9); otherwise the change stops, with no refit.
-- T2 (targets chosen from this data after measuring, not evidence): bound / slowest repeat at most
+- T2 (targets chosen from this data after measuring, not evidence): estimate / slowest repeat at most
   3.0 in every case, median at most 2.5.
 
 Cases: Studio card 1 (``model3d-layer-stack-3d.json``) with t_ox 10 um and 5 um, and card 2
@@ -30,7 +30,7 @@ and 2.4 um; a 20 um Cu box at 2 um in a Si block at 40 um; card 1's via alone at
 
 Recorded run (``mesh3d_time_bound_results.json``): main ddaf0df9, meshloom kernel built from it,
 2026-11-29, a cloud container with an Intel Xeon @ 2.30 GHz, 4 vCPU, one thread per core, Linux,
-Python 3.12, no OMP/RAYON/MKL/OPENBLAS variables set, one job at a time. T1: no violation; bound /
+Python 3.12, no OMP/RAYON/MKL/OPENBLAS variables set, one job at a time. T1: no violation; estimate /
 slowest repeat 1.34-2.66, median 2.34 (T2's targets met). The previous constant, 0.6 ms per estimated
 tetrahedron with no fixed part, was 2.51-6.07 times the slowest repeat (median 5.22).
 
@@ -115,7 +115,7 @@ def cases(skipped=None):
 
 
 def words_up(seconds):
-    """The bound in Studio's words, rounded up (meshTimeText)."""
+    """The estimate in Studio's words, rounded up (meshTimeText)."""
     return math.ceil(seconds) if seconds < 60 else 60 * math.ceil(seconds / 60)
 
 
@@ -175,11 +175,11 @@ def main(repeats=3, out=None):
                        "estimated_tetrahedra": est["tetrahedra"], "tetrahedra": built, "wall_s": status["elapsed_s"]}
                 runs.append(row)
                 print(json.dumps(row), flush=True)
-            bound = START_SECONDS + SECONDS_PER_TETRAHEDRON * est["tetrahedra"]
+            estimate_s = START_SECONDS + SECONDS_PER_TETRAHEDRON * est["tetrahedra"]
             old = 6e-4 * est["tetrahedra"]
             summary.append({"case": label, "estimated_tetrahedra": est["tetrahedra"], "tetrahedra": built,
-                            "wall_s_max": max(walls), "bound_s": round(bound, 2), "words_s": words_up(bound),
-                            "bound_over_wall": round(bound / max(walls), 2), "old_bound_s": round(old, 2),
+                            "wall_s_max": max(walls), "bound_s": round(estimate_s, 2), "words_s": words_up(estimate_s),
+                            "bound_over_wall": round(estimate_s / max(walls), 2), "old_bound_s": round(old, 2),
                             "old_bound_over_wall": round(old / max(walls), 2)})
     finally:
         jobs.shutdown()
