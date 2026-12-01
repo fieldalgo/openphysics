@@ -89,3 +89,56 @@ def test_unusable_bodies_keep_their_422(client):
     assert post(client, count="5000000").json()["detail"] == (
         "point_count is the number of wavelengths to sample, from 2 to 10000; 5000000 was asked")
     assert detail(client.post("/api/materials/preview", content=b"   ", headers={"Content-Type": "application/json"}))["type"] == "json_invalid"
+
+
+# ---- strings, null, the threadpool and a long count -------------------------------------------------------
+
+@pytest.mark.parametrize("field", ["vacuum_wavelength_minimum", "vacuum_wavelength_maximum"])
+@pytest.mark.parametrize("text", ['"inf"', '"-inf"', '"Infinity"', '"-Infinity"', '"NaN"', '"nan"', '"1e400"', '"-1e400"'])
+def test_a_wavelength_written_as_a_non_finite_string_is_422_and_never_inf(client, field, text):
+    from simcase.studio import server
+    minimum, maximum = (text, "2e-6") if field == "vacuum_wavelength_minimum" else ("4e-7", text)
+    model, refusal = server.preview_request((BASE % (minimum, maximum, "100")).encode())
+    assert model is None and refusal.status_code == 422
+    d = detail(post(client, minimum=minimum, maximum=maximum))
+    assert d["loc"] == ["body", field] and d["type"] == "finite_number"
+    assert d["msg"] == "Input should be a finite number"
+
+
+def test_a_wavelength_written_as_a_finite_string_is_read_as_before(client):
+    reply = post(client, minimum='"4e-7"', maximum='"2e-6"')
+    assert reply.status_code == 200 and len(reply.json()["vacuum_wavelength"]["values"]) == 100
+
+
+def test_a_body_of_null_is_answered_in_true_words(client):
+    reply = client.post("/api/materials/preview", content=b"null", headers={"Content-Type": "application/json"})
+    d = detail(reply)
+    assert d["loc"] == ["body"] and d["type"] == "model_type"
+    assert d["msg"] == "Input should be a valid dictionary or instance of MaterialPreview"
+
+
+def test_the_material_is_evaluated_in_the_threadpool(client, monkeypatch):
+    # the body is read on the event loop; the physmat evaluation runs in run_in_threadpool, off the loop
+    import threading
+    import physmat
+    from simcase.studio import server
+    loop_thread, seen = [], []
+    real = physmat.material
+
+    def material(name):
+        seen.append(threading.current_thread().name)
+        return real(name)
+    monkeypatch.setattr(server.physmat, "material", material)
+    real_body = server.preview_request
+    monkeypatch.setattr(server, "preview_request", lambda raw: loop_thread.append(threading.current_thread().name) or real_body(raw))
+    assert post(client).status_code == 200
+    assert seen and loop_thread and seen[0] != loop_thread[0]
+
+
+@pytest.mark.parametrize("count,shown", [("5000000", "5000000"), ("1e300", "a number of 301 digits"),
+                                         ("-1e300", "a number of 301 digits"), ("1" * 16, "a number of 16 digits"),
+                                         ("1" * 15, "1" * 15)])
+def test_the_count_range_refusal_never_prints_a_long_integer(client, count, shown):
+    reply = post(client, count=count)
+    assert reply.status_code == 422 and reply.json()["detail"] == (
+        f"point_count is the number of wavelengths to sample, from 2 to 10000; {shown} was asked")
