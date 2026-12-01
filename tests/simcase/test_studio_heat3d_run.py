@@ -462,8 +462,10 @@ def w8_cancel_a_run_in_its_mesh_step_on_a_real_server(tmp_path):
             except OSError:
                 assert server.poll() is None and time.monotonic() - t0 < 60, "the server did not start"
                 time.sleep(0.2)
-        doc = card("11 um")
+        # as W8: an estimate of at least 60 s, and in counts at least 250,000 tetrahedra within the limit
+        doc = card("8.4 um")
         est = _post(base + "/api/model3d/mesh/estimate", {"doc": doc})["estimate"]
+        assert 250_000 <= est["tetrahedra"] <= 600_000, est
         assert est["seconds"] >= 60, est
         run = _post(base + "/api/model3d/run", {"doc": doc})["run"]
         start = time.monotonic()
