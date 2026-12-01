@@ -269,7 +269,8 @@ n = min(256, max(48, ⌈2πr/ℓ⌉)), 원판은 같은 n각형의 부채, 고�
 
 - builder 모양이 아닌 `cylinder`나 `sphere`: `<type> '<name>' is not taken yet in a 3d component; boxes, slab
   layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in meshloom's builder shapes only
-  (one cylinder through the whole slab, one sphere, concentric spheres)`
+  (one cylinder through the whole slab, one sphere, concentric spheres)`. 도메인 높이 전체를 지나지만 원판이
+  도메인의 한 옆면 바깥에 완전히 놓인 `cylinder`도 builder를 부르기 전에 같은 말로 거부합니다.
 - 원 프로파일의 `extrude`: `extrude '<name>' is not taken yet in a 3d component (an extruded circle is a
   cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and spheres in
   meshloom's builder shapes only (…)`
