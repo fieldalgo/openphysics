@@ -160,3 +160,41 @@ def test_a_background_size_the_mesher_cannot_take_in_micrometres_is_refused_when
         assert str(caught.value) == f'{PATH["background"]}: "{value}" {TOO_LARGE}'              # outside the reader: with its path
     doc = Document.from_dict(sized(name, "background", "1e300 m"))                       # unchanged
     assert doc.canonical_json()
+
+
+# ---------------------------------------------------------------------------- which size is named
+
+def several(name, **sizes) -> dict:
+    tree = copy.deepcopy(examples.EXAMPLES[name])
+    for where, value in sizes.items():
+        if where == "mesh":
+            tree["mesh"]["element_size"] = value
+        elif where == "background":
+            tree["geometry"]["background"]["element_size"] = value
+        else:
+            tree["geometry"]["shapes"][int(where[-1])]["element_size"] = value
+    return tree
+
+
+BACKGROUND, SHAPE0 = "geometry.background.element_size", "geometry.shapes[0].element_size"
+
+
+@pytest.mark.parametrize("sizes, path, value", [
+    # the estimate squares the smaller of mesh.element_size and the background's size
+    ({"mesh": "1e300 m", "background": "1e200 m"}, BACKGROUND, "1e200 m"),
+    ({"mesh": "1e200 m", "background": "1e300 m"}, "mesh.element_size", "1e200 m"),
+    ({"mesh": "1e200 m", "background": "1e200 m"}, "mesh.element_size", "1e200 m"),
+    # a background size that is not the smaller one is not squared, however large
+    ({"background": "1e300 m", "shape0": "1e200 m"}, SHAPE0, "1e200 m"),
+    ({"mesh": "1e300 m", "background": "1 um", "shape0": "1e200 m"}, SHAPE0, "1e200 m"),
+    # of two shapes, the first one squared
+    ({"shape0": "1e200 m", "shape1": "1e201 m"}, SHAPE0, "1e200 m"),
+    ({"shape1": "1e201 m"}, "geometry.shapes[1].element_size", "1e201 m"),
+], ids=["background is smaller", "mesh is smaller", "equal", "background not squared", "mesh not squared", "first shape",
+        "second shape"])
+def test_the_size_named_is_the_one_whose_square_overflowed(sizes, path, value):
+    assert first_error(several("thermal_regions", **sizes)) == ("E-DOMAIN", path, f'"{value}" {TOO_LARGE}')
+
+
+def test_a_large_mesh_size_beside_a_smaller_background_size_is_read():
+    assert Document.from_dict(several("soi_strip", mesh="1e300 m", background="1 um")).canonical_json()
