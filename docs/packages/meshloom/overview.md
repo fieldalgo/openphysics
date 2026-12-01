@@ -360,6 +360,21 @@ names may change before the mesher's public API.
   bound. These passes run twice. `stats` counts each (`sliver_points`, `slivers_left`,
   `sliver_moves`, `smooth_moves`, `quality_flips`, `quality_edge_removals`,
   `lawson_flips`).
+- **Cap removal.** After those passes, before the last sliver moves, a cap is removed
+  where it can be. A cap is a sliver (smallest dihedral angle below 15°) inside the
+  domain with exactly two faces on the boundary or an interface, sharing an edge, whose
+  dihedral angle at that edge is above 165°: two input triangles of a nearly flat
+  surface, folded by less than 15° from flat, with a flat tetrahedron left between them
+  that no flip removed. The ring of its other edge (3 to 7 tetrahedra of one region, no
+  subfacet through the edge) is replaced by the star of one new volume point: the
+  centroid of the ring's vertices or of one of its tetrahedra, every new tetrahedron
+  positive by exact orient3d, kept when it raises the ring's worst (dihedral angle, q)
+  and keeps V7's bound. When the ring's star is refused, the same is tried on the ring
+  and the tetrahedra across its faces that are not subfacets (one layer, of one region,
+  a cavity with every vertex on its boundary). The boundary, its points and its
+  subfacets do not change. `stats` counts the caps found (`cap_targets`), those removed
+  (`cap_removals`) and those removed with the layer (`cap_layers`). A mesh without a
+  cap is the same, bit for bit, as without this step.
 
 ```python
 import numpy as np
@@ -452,6 +467,13 @@ See [third-party software](../../third-party.md).
   `ALPHA` (1.0) and the boundary's subfacet size (0.68 `alpha·h`) were chosen on V8's C2
   and C3 rows, so V8 does not check them independently. The curved surface edge
   (`SURFACE_EDGE` = 1) was set before V8 on C1 was measured.
+- **Caps are not all removed.** Cap removal takes the star of one point over the
+  ring of the cap's interior edge or that ring and one layer around it; when neither
+  has a valid star that raises the worst shape, the cap stays. On a nearly flat
+  100,000-triangle readiness terrain (ratio 2, 2026-12-01) the tetrahedra below 1° go
+  from 30 to 15 and the smallest dihedral angle from 0.011° to 0.79°; in a box around
+  the same terrain, from 27 to 19 and from 0.0015° to 0.51°. The tetrahedra left below
+  1° there are mostly not caps (one or no face on the boundary).
 - **A mesh depends on how the input is numbered.** The same arrays give the same mesh,
   bit for bit (V26). The same points and facets numbered differently can give a
   different mesh, equally valid: cospherical ties in the Delaunay tetrahedralization

@@ -29,8 +29,14 @@ facet, without coming near the limit.
   first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
   until three points met in doubles. A facet point within its rounding of a vertex is now
   that vertex.
+
+``on_edge`` also has caps: two of its input triangles are nearly flat (folded by less than
+15°) along a shared edge, and a tetrahedron between them with both as faces is a sliver
+the improvement passes left (smallest dihedral angle 0.011° before cap removal). Cap
+removal replaces the ring of its interior edge by the star of a new point.
 """
 
+import functools
 import json
 from pathlib import Path
 import subprocess
@@ -95,6 +101,18 @@ def check(m, case):
     return ""
 
 
+def min_dihedral(m):
+    """Smallest dihedral angle of the mesh in degrees (doubles)."""
+    p = np.asarray(m["nodes"], dtype=float)[np.asarray(m["tetrahedra"])]
+    best = np.inf
+    for i, j, k, l in [(0, 1, 2, 3), (0, 2, 1, 3), (0, 3, 1, 2), (1, 2, 0, 3), (1, 3, 0, 2), (2, 3, 0, 1)]:
+        e = p[:, j] - p[:, i]
+        n1, n2 = np.cross(e, p[:, k] - p[:, i]), np.cross(e, p[:, l] - p[:, i])
+        c = (n1 * n2).sum(1) / np.sqrt((n1 * n1).sum(1) * (n2 * n2).sum(1))
+        best = min(best, float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0))).min()))
+    return best
+
+
 def run_child(name):
     """Child process: one JSON line with the outcome of case `name`."""
     from meshloom import RefineError
@@ -104,7 +122,9 @@ def run_child(name):
                                 domain=case.get("domain", "regions"), region_points=case["region_points"],
                                 facet_tags=[f"f{i}" for i in range(len(case["facets"]))],
                                 max_points=case["max_points"])
-        out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"])}
+        out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"]),
+               "min_dihedral": min_dihedral(m), "cap_targets": m["stats"]["cap_targets"],
+               "cap_removals": m["stats"]["cap_removals"]}
     except RefineError as e:
         out = {"outcome": "RefineError", "msg": str(e)}
     except BaseException as e:  # anything else, panics included
@@ -112,6 +132,7 @@ def run_child(name):
     print(json.dumps(out), flush=True)
 
 
+@functools.lru_cache(maxsize=None)
 def outcome(name, limit):
     here = Path(__file__).resolve()
     code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import child_kernel; child_kernel.report(); "
@@ -139,6 +160,14 @@ def test_a_facet_point_on_an_edge_is_not_inserted_into_one_side():
     r = outcome("on_edge", LIMIT)
     assert r["outcome"] == "mesh", r
     assert r["invalid"] == "", r
+
+
+def test_caps_between_nearly_flat_facets_are_removed():
+    r = outcome("on_edge", LIMIT)  # the same child run as the test above
+    assert r["outcome"] == "mesh", r
+    assert r["cap_targets"] >= 1 and r["cap_removals"] >= 1, r
+    # without cap removal the smallest dihedral angle here is 0.011 degrees (two below 1)
+    assert r["min_dihedral"] > 1.0, r
 
 
 def test_a_cascade_at_a_small_corner_names_the_vertex():
