@@ -417,3 +417,39 @@ def test_a_name_both_held_and_shared_gets_the_held_refusal(case):
     assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
     assert str(err.value) == (f"{path}: {held} at a fixed temperature; a {label} cannot act on a fully "
                               "prescribed-temperature face")
+
+
+def _thermoelastic(data, physics):
+    """The same document as a mechanics.thermoelastic3d one: elastic values on every material, z0 held fixed,
+    and ``physics`` for its heat conditions."""
+    data = copy.deepcopy(data)
+    for m in data["materials"].values():
+        m.setdefault("youngs_modulus", "100 GPa")
+        m.setdefault("poisson_ratio", 0.3)
+        m.setdefault("linear_expansion_coefficient", "10 ppm/K")
+    data["physics"] = {"stress": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+                                  "supports": {"z0": "fixed"}, **physics}}
+    data.pop("study", None)
+    return data
+
+
+@pytest.mark.parametrize("kind", ["thermal.transient3d", "joule.steady3d", "mechanics.thermoelastic3d"])
+@pytest.mark.parametrize("order", [["via.top", "z1"], ["z1", "via.top"]])
+def test_holders_of_different_faces_the_refusal_names_the_first_in_document_order(kind, order):
+    """Card 2 in each kind (builder route): z1 and its subset via.top both fixed, so via.top's faces are held by
+    whichever comes first and z1's other faces by z1. The convection is on domain.z1, the same faces."""
+    fixed = {k: "300 K" for k in order}
+    if kind == "thermal.transient3d":
+        data, _capacity, _length = kt._card2({"type": kind, "initial_temperature": "300 K",
+                                              "prescribed_temperature": fixed, "convection": {"domain.z1": CONVECTION}}, 1)
+        name = "heat"
+    elif kind == "joule.steady3d":
+        data, name = _joule({"prescribed_temperature": fixed, "convection": {"domain.z1": CONVECTION}}), "joule"
+    else:
+        data = _thermoelastic(kj.card2(), {"prescribed_temperature": fixed, "convection": {"domain.z1": CONVECTION}})
+        name = "stress"
+    path = f"physics.{name}.convection.domain.z1"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(data), verbose=False)
+    assert str(err.value) == (f"{path}: domain.z1 names faces that {order[0]} holds at a fixed temperature; a convection "
+                              "cannot act on a fully prescribed-temperature face")

@@ -82,6 +82,9 @@ Refused, in words, with a code and a path:
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | a Joule document is heated by its current only |
 | a heat flux or convection name on faces, all or some, that a fixed temperature holds, under that name or another (checked on the mesh, at the run, before two names on one face) | `E-CONTRACT`, `physics.<n>.<inward_heat_flux or convection>.<name>` | `<path>: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux cannot act on a fully prescribed-temperature face` |
 
+The held refusal names the first fixed-temperature name, in document order, that holds one of the
+faces.
+
 Also refused: two `inward_heat_flux` or `convection` names on one face (`E-CONTRACT`, the same words as [3D transient heat](thermal_transient3d.md#keys), from the same checks), a temperature-dependent
 conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
