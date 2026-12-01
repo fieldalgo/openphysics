@@ -259,12 +259,17 @@ def _estimate(result, comp: _Component) -> float | None:
     if isinstance(grading, dict) and all(isinstance(grading.get(k), float) for k in ("near", "far",
                                                                                       "refinement_distance")):
         a, far, d = grading["near"], grading["far"], grading["refinement_distance"]
-        b = (far - a) / d
-        if b == 0:
-            disc = 2 * math.pi * d * d / (a * a)
-        else:
-            disc = 4 * math.pi * ((math.log(a + b * d) + a / (a + b * d)) - (math.log(a) + 1)) / (b * b)
-        n += disc + 2 * max(comp.area - math.pi * d * d, 0.0) / far ** 2
+        try:
+            b = (far - a) / d
+            if b == 0:
+                disc = 2 * math.pi * d * d / (a * a)
+            else:
+                disc = 4 * math.pi * ((math.log(a + b * d) + a / (a + b * d)) - (math.log(a) + 1)) / (b * b)
+            n += disc + 2 * max(comp.area - math.pi * d * d, 0.0) / far ** 2
+        except (OverflowError, ZeroDivisionError, ValueError):
+            # no key is named: with two extreme sizes the first one need not be the wrong one
+            raise _NoEstimate(Diagnostic("E-DOMAIN", "mesh.grading", "near, far and refinement_distance are too far "
+                                         "apart for the element count to be estimated")) from None
     return n
 
 
