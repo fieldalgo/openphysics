@@ -56,7 +56,7 @@ Open **Compare**. It shows Run 1 as A and Run 2 as B, and says first *Different 
 
 ## 4. Cut through the middle of a layer and export the cut
 
-Show Run 2's result. In the view toolbar, beside **Section** and **Apply**, open *Middle of a layer…* and choose *oxide (stack) · 500–505 µm*. Studio sets the section to z = *502.5*, the middle of the oxide, and applies it: the result shows the exact cut of the run's field, *Cut z = 502.5 µm: 346.315–351.913 K.*, and the line under the cut's legend reads *Colours use this cut's range, 346.315–351.913 K (5.6 K).* Its **Details**, *Why steps show*, explains the small steps you see on a cut.
+Show Run 2's result. In the view toolbar, beside **Section** and **Apply**, open *Middle of a layer…* and choose *oxide (stack) · 500–505 µm*. Studio sets the section to z = *502.5*, the middle of the oxide, and applies it: the result shows the exact cut of the run's field, *Cut z = 502.5 µm: 346.315–351.913 K.*, and the line under the cut's legend reads *Colours use this cut's range, 346.315–351.913 K (5.6 K).* The disclosure *Why steps show* under it explains the small steps you see on a cut.
 
 Choose **Cut (CSV)** beside **Apply** (its accessible name is *Cut (CSV) of the section shown*). Messages say *Cut (CSV) saved as via-in-a-layer-stack-3d-heat-cut-z-502.5um.csv.* The file starts with *# cut plane: z = 502.5 um (0.0005025 m)* and its columns are *x_m,y_m,z_m,temperature_K*: coordinates in metres, whatever the component's length unit.
 
@@ -78,7 +78,7 @@ Choose *Use cx = 0.6 m*: cx becomes *0.6* and the refusal goes. Close this tab.
 
 Back in the first tab, choose **File › Save**. Without a file chosen yet, Studio asks for a name and says what the file holds: *The file will hold Via in a layer stack (3D heat) (2 runs).* Choose **Download**. Messages say *Project file untitled-project.json sent to your browser's Downloads: Via in a layer stack (3D heat) (2 runs).*
 
-The project file is JSON with *"format": "openphysics-studio-project"* and *"version": 2*. Its model entry has *"kind": "model3d"*, and its session (*"application": "model3d"*) holds the document and the *2 runs*, each run's record with its values and surface map. It does not hold the mesh or the view: after opening the file, Mesh 1 meshes again, and a run's cut and probe need **Recompute** ([project files](workspace.md#project-files)).
+The project file is JSON with *"format": "openphysics-studio-project"* and *"version": 2*. Its model entry has *"kind": "model3d"*, and its session (*"application": "model3d"*) holds the document and the *2 runs*, each run's record with its values and surface map. It does not hold the mesh or the view: after opening the file, Mesh 1 meshes again, and a run's cut and probe need the run computed again ([project files](workspace.md#project-files)).
 
 ## 8. Limits you meet
 
