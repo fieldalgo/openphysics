@@ -2244,6 +2244,28 @@
    "places": ["result"],
    "description": {"en": "Engineering shear thermal strain gamma_xy = 2 thermal_strain_xy (output).", "ko": "공학 전단 열 변형률 gamma_xy = 2 thermal_strain_xy(출력)."}
   },
+  "force_tolerance": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["mN", "N", "kN"],
+   "kind": "difference",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Absolute tolerance on force.", "ko": "힘의 절대 허용오차."}
+  },
+  "moment_tolerance": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m"],
+   "kind": "difference",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Absolute tolerance on a moment of force.", "ko": "힘 모멘트의 절대 허용오차."}
+  },
   "force": {
    "dimension": {"M": 1, "L": 1, "T": -2},
    "unit": "N",

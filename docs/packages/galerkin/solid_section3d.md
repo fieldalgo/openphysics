@@ -51,3 +51,43 @@ The free half of the heater starts at x = 5 mm. Its cut has outward normal **−
 | 2 s, after cooling | −0.003012 | +0.003027 | −0.003186 | +0.003187 |
 
 The 4,608-element model uses linear vertex temperatures and quadratic displacements. At switch-off, the unbalanced transverse moment is +0.000903 N·mm, 3.05% of the bond moment. The coarser 864-element example gives 8.08%. With 11,520 elements the cut and bond moments are +0.030242 and −0.029661 N·mm, a 1.96% imbalance. The cut force and bond force along x sum to +0.00237 N (0.45% of the bond shear). The independently evaluated cut and bond fields provide a check on mesh resolution. [Quadratic heater convergence](quadratic_elasticity3d.md)
+
+## Check changes across meshes
+
+Pass solutions of the same problem on successively finer meshes to `check_section_mesh_convergence_3d`. Use the same material and loading, displacement order, region, geometry and time integration. A solved static solid exposes its displacement order (1 or 2) as `result.displacement_order`. Tetrahedron counts must increase. Check that refinement actually resolves the cut. Compare the physical geometry as well, since distinct shapes can have the same area and centroid.
+
+```python
+from galerkin.section_convergence3d import check_section_mesh_convergence_3d
+
+# Three solved thermal histories, from coarse to fine, all storing input step 64.
+report = check_section_mesh_convergence_3d(
+    [coarse, medium, fine], sample_index=64,
+    position=(.005, .004, .0015), outward_normal=(-1., 0., 0.), regions="heater",
+    relative_tolerance=.02, force_tolerance=1e-3, moment_tolerance=1e-7,
+)
+bend = report.loads["bending_moment_y"]
+print(report.time, report.element_counts, bend.values, bend.unit)
+print(report.area_changes, report.centroid_shifts)
+print(bend.absolute_changes, bend.relative_changes, bend.last_two_within_tolerance)
+```
+
+The same function accepts static results and individual thermoelastic snapshots with `sample_index` omitted. Full histories require the same saved input index and physical time. Check the earlier integration steps yourself. If time grids use different indices at the target time, pass the corresponding static snapshots when available. Each entry of `report.sections` gives the cut's area, centroid and resultant. Inspect `report.area_changes` (absolute differences in m²) and `report.centroid_shifts` (distances in m) before interpreting loads. A curved boundary may change gradually under refinement. An unexpected jump can indicate different geometry, region selection or length units.
+
+Read signed Cartesian components using `force_x`, `tangential_force_z`, `moment_z` or `bending_moment_y`; each vector supports x, y and z. The scalar names are `normal_force` and `torsional_moment`. Adjacent values give an absolute change in N or N·m and a fractional change relative to the magnitude of the finer value. A zero finer value gives `None` for the fraction. For a force or moment tolerance in SI, each pair passes when its absolute change is at most the absolute tolerance plus the relative tolerance times the magnitude of the finer value. With only a relative tolerance, the absolute allowance is zero. With no applicable tolerance, the trend reports measurements only. The last-two flag requires two consecutive comparisons and is `None` for fewer than three meshes.
+
+**A passing flag measures load agreement between the sampled meshes.** The geometry diagnostics have no automatic threshold, so a change in geometry can still produce a load flag. The flag gives no bound on the error against the physical load. Both increasing changes and oscillations can pass, since the test checks only the size of each change. Near a zero load, tiny nonzero finer values can give a large relative change or overflow to infinity. Choose an absolute tolerance in the load's units.
+
+For a P1 thermoelastic bar with a linear temperature gradient, the constant element strain and the temperature at the cut leave a position-dependent error of order element length. Several meshes can share that error. At a cut 73.4 mm along a 100 mm restrained bar, 240, 1,728 and 6,480 tetrahedra give −19.36 N on all three meshes. The support reaction is −20 N. The mesh differences pass at 0.1%, while the cut misses the reaction by 3.2%. Check a reaction or a free-body balance with independently evaluated loads.
+
+Run the three-mesh heater example from the repository root. The three quadratic solves can take a few minutes.
+
+```sh
+python examples/galerkin/section_load_convergence_3d.py
+```
+
+| Time | Cut bending moment, 864 → 4,608 → 11,520 tetrahedra (N·mm) | Adjacent changes | Finest free-body imbalance |
+|---|---|---|---|
+| Switch-off, 1 s | +0.03151633 → +0.03048039 → +0.03024171 | 3.3987% → 0.7893% | 1.9583% |
+| After cooling, 2 s | −0.00317428 → −0.00318564 → −0.00323320 | 0.3565% → 1.4711% | 0.0713% |
+
+The moment criterion adds 0.0001 N·mm to the 2% relative allowance. Only the final switch-off pair passes. Both cooling pairs pass even though the second change grows. The cooling force changes by 5.5031% and 4.9737%. Each passes because its absolute difference fits the combined allowance, which includes 1 mN. The example prints which pairs need the absolute allowance. Free-body imbalance compares the cut and joint moments on one mesh using `abs(cut + joint) / abs(joint)`. Together the two diagnostics show sensitivity to mesh resolution and load balance. [Interpreting convergence](../../validation/convergence.md)
