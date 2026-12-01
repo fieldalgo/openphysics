@@ -253,11 +253,16 @@ NINE = {        # the documents of E1-E3, as features
 
 def _shares_a_segment(face, a, at) -> bool:
     """Oracle, exact: whether the plane coordinate[a] == at meets the face (closed, holes excluded) in a
-    segment of positive length. A face lying in the plane is not cut (the section skips it)."""
+    segment of positive length. A face lying in the plane is not cut (the section skips it).
+
+    A sloped face is taken as the code takes it: one vertical quad of four points (its x-y line times
+    its z range). That model is the engine's for a sloped extrude side; the assertion below fails if a
+    sloped face ever has another shape, so the assumption cannot break silently."""
     pts = [tuple(Fraction(c) for c in p) for loop in face.loops for p in loop]
     if face.axis == a:
         return False
     if face.axis not in (0, 1, 2):              # a vertical quad: its x-y line and its z range
+        assert len(face.loops) == 1 and len(pts) == 4, (face.index, face.loops)
         z = [p[2] for p in pts]
         xy = sorted({(p[0], p[1]) for p in pts})
         if a == 2:
@@ -298,6 +303,18 @@ def test_e6_a_plane_touching_an_apex_lists_no_point_faces(client):
     view, length = _section(client, doc3d([extrude("e", TRIANGLE_CLIPPED)]), "y", 3)
     assert view["faces"] == [0, 3, 4, 5, 6, 11]
     assert (length > 0).all()
+
+
+def test_e6_the_minimal_apex_case(client):
+    # a triangle extrude whose apex (5, 4) touches the plane y = 4: the two sloped sides share the
+    # vertical edge x = 5, y = 4, z 1..3 with it; the top and bottom faces meet it at one point each
+    doc = doc3d([extrude("e", {"type": "polygon", "points": [[3, 2], [7, 2], [5, 4]]}, (1, 3))])
+    cx = display_complex3d(parse_geometry(doc), "c")
+    view, length = _section(client, doc, "y", 4)
+    assert (length > 0).all()
+    want = [f.index for f in cx.faces if _shares_a_segment(f, 1, Fraction(4_000_000))]
+    assert view["faces"] == want
+    assert sum(cx.faces[i].axis not in (0, 1, 2) for i in want) == 2
 
 
 def _planes(seed=7, count=36):
@@ -347,3 +364,48 @@ def test_e7_a_later_feature_that_overlaps_only_outside_the_domain_does_not_cover
     fa, fb = view["features"]
     assert fb["owned"] > 0
     assert (fa["coverage"], fa["covered_by"], fa["text"], fa["volume"], fa["owned"]) == ("full", [], "", 4.0, 4.0)
+
+
+# ---- E8: the clockwise polygon, a later feature that owns nothing, no degenerate triangle -------------
+
+def test_e8_a_clockwise_polygon_answers_as_its_counter_clockwise_twin(client):
+    clockwise = {"type": "polygon", "points": list(reversed(L_SHAPE["points"]))}
+    (e,) = check(client, doc3d([extrude("e", clockwise, (0, 2))]))["features"]
+    assert (e["volume"], e["owned"], e["coverage"]) == (24.0, 24.0, "full")
+    view = client.post("/api/model3d/display", json={"doc": doc3d([extrude("e", clockwise, (0, 2))]), "component": "c"}).json()
+    assert view["ok"] is True
+
+
+def test_e8_a_later_extrude_that_owns_nothing_does_not_cover(client):
+    # b lies inside the L and is itself covered whole by c: the L is covered by c, not by b
+    inner = extrude("b", {"type": "polygon", "points": [[1, 1], [2, 1], [2, 2], [1, 2]]}, (0, 2))
+    doc = doc3d([extrude("a", L_SHAPE, (0, 2)), inner, box("c", (1, 1, 0), (2, 2, 2))])
+    a, b, c = check(client, doc)["features"]
+    assert (b["owned"], b["coverage"], b["covered_by"]) == (0.0, "none", [2])
+    assert (a["coverage"], a["covered_by"], a["text"]) == ("partial", [2], "covered in part by 3 (c)")
+
+
+def test_e8_no_drawn_triangle_repeats_a_vertex(client):
+    # the triangle's top and bottom faces are cut into strips; the last strip ends in the apex (5, 4)
+    profile = {"type": "polygon", "points": [[3, 2], [7, 2], [5, 4]]}
+    import numpy as np
+    view = client.post("/api/model3d/display", json={"doc": doc3d([extrude("e", profile, (1, 3))]), "component": "c"}).json()
+    tri = _array(view, "indices", "<u4", 3).astype(int)
+    pos = _array(view, "positions", "<f4", 3)
+    assert all(len(set(t)) == 3 for t in tri.tolist())
+    area = 0.5 * np.linalg.norm(np.cross(pos[tri[:, 1]] - pos[tri[:, 0]], pos[tri[:, 2]] - pos[tri[:, 0]]), axis=1)
+    assert (area > 0).all()
+
+
+def test_e8_a_face_whose_edges_run_along_its_axes_is_drawn_as_before(client):
+    # documents without a sloped edge keep main's triangles: two per rectangle of _rectangles (the card,
+    # and an L whose faces all run along the axes)
+    import json
+    import simcase
+    from simcase.studio.model3d_api import _rectangles
+    card = json.loads((__import__("pathlib").Path(simcase.__file__).parent / "studio" / "static" /
+                       "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+    for doc in (card, doc3d([extrude("e", L_SHAPE, (0, 2)), box("b", (1, 1, 0), (2, 2, 1))])):
+        view = client.post("/api/model3d/display", json={"doc": doc}).json()
+        cx = display_complex3d(parse_geometry(doc), view["component"])
+        assert [f["triangle_count"] for f in view["faces"]] == [2 * len(_rectangles(f)) for f in cx.faces]
