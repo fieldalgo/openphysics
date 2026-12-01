@@ -150,6 +150,9 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
    `physmat.units.exact_number`로 읽으며, 10의 거듭제곱이 ±1000 밖이면 계산 전에 `E-DOMAIN` *<path>: <raw> is far
    outside the pm grid*로 거부합니다. 소수점 앞이나 뒤의 숫자가 4300개를 넘는 리터럴 글도 계산 전에 `E-DOMAIN`
    *<path>: a number with N digits after its point; at most 4,300 are read on each side*로 거부합니다.
+   매개변수의 맨 숫자는 길이가 아니라 비율이므로, 거기서는 *<raw> is far outside the range of a double; no value
+   can be stored.*라고 씁니다. 거부 문구는 요청의 글을 큰따옴표로 보여 줍니다(숫자는 그 글로, 너무 큰 정수는
+   크기로). 글이 40자보다 길면 앞의 40자, 줄임표, 길이를 보여 줍니다: `"0.1111…" (320,002 characters)`.
 3. **배율.** 결과에 문서 길이 단위와 1 pm의 정확한 비를 곱합니다. 십진 단위(nm, um, mm, m 등
    `packages/simcase/src/simcase/units.py:35-37`)에서는 문서 단위의 정수 값이 정수 pm가 됩니다.
 4. **한 번만 반올림.** 정수가 아닌 결과는 읽을 때 한 번만 가장 가까운 pm로 반올림합니다(동률이면

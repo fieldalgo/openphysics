@@ -28,6 +28,7 @@ from physmat import units
 STATIC = Path(geometry_document.__file__).parent / "studio" / "static"
 CARD = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
 FAR = "is far outside the pm grid"
+DOUBLE = "is far outside the range of a double; no value can be stored."    # a parameter's bare number, a ratio
 GRID = "is outside the grid range |k| < 2^63 pm"
 DIGITS = 4300      # Python's int() string limit: what Fraction(text) read before the literal bound
 
@@ -89,7 +90,7 @@ def test_a_bare_number_out_of_the_bound_is_far_outside(value, raw):
 @pytest.mark.parametrize("text", ["1e4000000", "1e400000 * 1e400000", "2 * (1e999999999)", "100 - 1e-999999999"])
 def test_a_literal_in_an_expression_out_of_the_bound_is_far_outside(text):
     e = refusal(doc_with(XMAX, text))
-    assert e.code == "E-DOMAIN" and str(e) == f"geometry.components.stack3d.domain.xmax: {text!r} {FAR}"
+    assert e.code == "E-DOMAIN" and str(e) == f'geometry.components.stack3d.domain.xmax: "{text}" {FAR}'
 
 
 def test_a_ratio_parameter_s_value_out_of_the_bound_is_far_outside():
@@ -98,7 +99,7 @@ def test_a_ratio_parameter_s_value_out_of_the_bound_is_far_outside():
     d["geometry"]["parameters"]["k2"] = {"kind": "ratio", "value": "3 * 1e999999999"}
     d["geometry"]["components"]["stack3d"]["domain"]["xmax"] = "200 * k / k2"
     e = refusal(d)
-    assert e.code == "E-DOMAIN" and FAR in str(e) and str(e).startswith("geometry.parameters.k")
+    assert e.code == "E-DOMAIN" and str(e) == f"geometry.parameters.k.value: 1E+999999999 {DOUBLE}"
 
 
 @pytest.mark.parametrize("value", [Decimal("1E+300"), Decimal("1E+999"), Decimal("1E+1000"), "1e1000", 1e308])
@@ -218,4 +219,39 @@ def test_a_range_refusal_of_an_ordinary_value_keeps_its_words(value, old):
 def test_an_oversized_python_int_is_refused_by_its_size_not_its_digits(where):
     d = doc_with(XMAX, 10 ** 5000) if where == "xmax" else ranged(10 ** 5000)
     e = refusal(d)
-    assert e.code == "E-DOMAIN" and "an integer of 16610 bits is far outside the pm grid" in str(e)
+    where_words = FAR if where == "xmax" else DOUBLE
+    assert e.code == "E-DOMAIN" and f"an integer of 16610 bits {where_words}" in str(e)
+
+
+# ---- what a refusal repeats of the request: at most SHOWN characters, never a Python repr ----------------
+
+LONG = "2 * " + "1" * 60 + "e4000"            # 69 characters
+BIG = Decimal("9" * 60 + "E+2000")              # its text "9.99…E+2059", 67 characters
+
+
+@pytest.mark.parametrize("value,shown", [
+    ("1e4000000", '"1e4000000"'),
+    (LONG, '"' + LONG[:40] + '…" (69 characters)'),
+    (Decimal("1E+1001"), "1E+1001"),
+    (BIG, str(BIG)[:40] + "… (67 characters)"),
+])
+def test_the_far_outside_refusal_shows_at_most_forty_characters_of_its_input(value, shown):
+    e = refusal(doc_with(XMAX, value))
+    assert str(e) == f"geometry.components.stack3d.domain.xmax: {shown} {FAR}"
+
+
+@pytest.mark.parametrize("text", ["1 +", "(1 + 2", "1 / 0", "1 $ 2"])
+def test_an_expression_refusal_quotes_a_long_expression_cut(text):
+    long = text + " " * 0 + " + 0" * 20000
+    with pytest.raises(GeometryError) as e:
+        parse_geometry(doc_with(XMAX, long if text != "1 +" else "0" + " + 0" * 20000 + " +"))
+    assert len(str(e.value)) < 300 and "characters)" in str(e.value) and "'" not in str(e.value).split(":", 1)[1][:3]
+
+
+def test_a_320_000_character_literal_far_outside_gets_a_short_reply():
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import server
+    client = TestClient(server.app, raise_server_exceptions=False)
+    reply = client.post("/api/model3d/check", json={"doc": doc_with(XMAX, "1" * 3 + "e" + "9" * 6 + " + 0" * 80000)})
+    assert reply.status_code == 200 and len(reply.text) < 500, len(reply.text)
