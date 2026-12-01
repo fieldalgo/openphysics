@@ -46,7 +46,8 @@ def check_transient_result(name: str, time, temperature, positions, *, imbalance
        shape (S - 1,), the heat rate that raises every free node by 1 K over that interval; see
        ``galerkin.transient_heat3d.uniform_shift_terms``): an interval whose level error
        e_k = |imbalance_k| / level_rate_k exceeds ``BALANCE_BOUND`` times the run's largest absolute
-       temperature (``E-CONTRACT`` at ``study.time``, the worst interval named).
+       temperature (``E-CONTRACT`` at ``study.time``, the worst interval named); an error exactly at
+       the bound is accepted (strictly greater refuses).
 
     Returns None otherwise."""
     T = np.asarray(temperature, dtype=float)
@@ -73,5 +74,7 @@ def check_transient_result(name: str, time, temperature, positions, *, imbalance
         k = int(np.argmax(error))
         raise DocumentError(f"study.time: on the interval from {_g(time[k])} s to {_g(time[k + 1])} s the energy "
                             f"balance leaves an error of the temperature level of {_g(error[k])} K, more than the "
-                            f"limit of {_g(limit)} K ({_g(BALANCE_BOUND)} of the largest temperature); use shorter "
-                            "intervals between study times.", path="study.time", code="E-CONTRACT")
+                            f"limit of {_g(limit)} K ({_g(BALANCE_BOUND)} of the largest temperature); the solve "
+                            "cannot keep its digits on this interval. Use shorter intervals between study times, or "
+                            "check the material values (thermal conductivity, heat capacity).",
+                            path="study.time", code="E-CONTRACT")

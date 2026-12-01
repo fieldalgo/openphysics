@@ -79,7 +79,9 @@ def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity,
 
     Over an interval dt that rate is ``free capacity / dt + convection + fixed coupling``. The matrices are
     assembled as the solve assembles them; each value is a sum of their entries, exactly 0.0 with no
-    convection or no prescribed node."""
+    convection or no prescribed node. The solve's other inputs do not enter the three sums: the heat
+    source, the inward heat flux, the time grid, the initial temperature, the prescribed temperatures'
+    values (only which nodes are prescribed) and the convection ambient temperatures."""
     return _uniform_shift_terms(mesh, thermal_conductivity=thermal_conductivity,
                                 volumetric_heat_capacity=volumetric_heat_capacity,
                                 prescribed_temperature=prescribed_temperature, convection=convection)
