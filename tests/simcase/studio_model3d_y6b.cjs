@@ -387,3 +387,24 @@ test('a named selection on a route that takes none: the tree note and the page s
  assert.equal(M.selectionRefusal(a1,'stack.top.top'),null,'no such selection: nothing to say');
  assert.equal(M.selectionRefusal(null,'lid'),null);
 });
+
+// ---- the two "current" predicates: a face is lit or picked on the kept mesh, and on the shown run, only when it is of the
+// current geometry ----
+test('the kept mesh is current when the check meshes the same key; the shown run when its geometry equals the model\'s',async()=>{
+ const X=await import(STATIC+'workspace-model3d-session.mjs');
+ const view={key:'k1'};
+ assert.equal(X.meshIsCurrent(view,{ok:true,mesh:{ok:true,key:'k1'}}),true);
+ assert.equal(X.meshIsCurrent(view,{ok:true,mesh:{ok:true,key:'k2'}}),false,'another mesh key: an earlier geometry or mesh block');
+ assert.equal(X.meshIsCurrent(view,{ok:true,mesh:{ok:false,refused:'too fine'}}),false,'the current document does not mesh');
+ assert.equal(X.meshIsCurrent(null,{ok:true,mesh:{ok:true,key:'k1'}}),false,'no mesh kept');
+ assert.equal(X.meshIsCurrent(view,null),false,'no answer for the current document');
+ const doc=card1(),rec={document:card1()};
+ assert.equal(X.runIsCurrent(rec,doc),true);
+ const hotter=card1();hotter.physics.heat.prescribed_temperature.z0='310 K';
+ assert.equal(X.runIsCurrent(rec,hotter),true,'the geometry is the same: a heat edit keeps the faces');
+ const reordered=card1();reordered.geometry=Object.fromEntries(Object.entries(reordered.geometry).reverse());
+ assert.equal(X.runIsCurrent(rec,reordered),true,'compared canonically: key order does not count');
+ const thinner=card1();thinner.geometry.parameters.t_ox.value=5;
+ assert.equal(X.runIsCurrent(rec,thinner),false,'another geometry');
+ assert.equal(X.runIsCurrent(null,doc),false,'no run shown');
+});
