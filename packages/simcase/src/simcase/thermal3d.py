@@ -338,18 +338,28 @@ def _extrude_size(comp, element_size) -> float:
 
 
 def _footprint(comp, h):
-    """The 2D footprint mesh at size h. A size so small that the mesher passes its point limit is
-    refused at ``mesh.element_size`` (``E-CONTRACT``)."""
+    """The 2D footprint mesh at size h. The mesher's own errors become coded refusals (``E-CONTRACT``): its
+    point limit and a refinement that does not converge at ``mesh.element_size``, an invalid footprint at
+    the component's path. Other exceptions, MemoryError included, pass through."""
     import re
-    from meshine import Domain, MeshSizeLimitError, box_sides, generate, rectangle
+    import meshine
+    from meshine import MeshInputError, MeshingError, MeshSizeLimitError
     from .geometry_document import GeometryError
     d = comp.domain
     x0, x1, y0, y1 = (_metres(d[k]) for k in ("xmin", "xmax", "ymin", "ymax"))
-    plate = Domain(size=h)
-    plate.add_region("plate", rectangle(x0, y0, x1, y1))
     try:
-        return generate(plate, box_sides(x0, x1, y0, y1))
-    except MeshSizeLimitError as exc:
+        plate = meshine.Domain(size=h)
+        plate.add_region("plate", meshine.rectangle(x0, y0, x1, y1))
+        return meshine.generate(plate, meshine.box_sides(x0, x1, y0, y1))
+    except MeshInputError as exc:
+        where = f"geometry.components.{comp.name}"
+        raise GeometryError(f"{where}: the footprint of component {comp.name} is not a valid mesh input ({exc}).",
+                            path=where, code="E-CONTRACT") from None
+    except MeshingError as exc:
+        if not isinstance(exc, MeshSizeLimitError):
+            raise GeometryError(f"mesh.element_size: the footprint mesh of component {comp.name} could not be built "
+                                f"at this element size ({exc}); try another mesh.element_size.",
+                                path="mesh.element_size", code="E-CONTRACT") from None
         found = re.match(r"more than (\d+) points", str(exc))
         points = f"more than {int(found.group(1)):,} points, the mesher's limit" if found else \
             "more points than the mesher's limit"
