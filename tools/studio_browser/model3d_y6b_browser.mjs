@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio 3D Y6b in a real browser, against a local Studio on this branch:
 //   node tools/studio_browser/model3d_y6b_browser.mjs http://127.0.0.1:8765 out-dir [Y6b2,...]
-// Pre-registered checks (thresholds fixed before measuring, accepted by the coordinator):
+// Pre-registered checks (thresholds fixed before measuring, accepted in review):
 //  Y6b2 card 1 (z0 held): face 5 → Use for → Fixed temperature fills "z1"; 330 + Apply reads "Fixed
 //       temperature 330 K on z1."; after Run the table has "Heat rate through z0" and "… z1" and no row naming
 //       stack.top.top; Heat transfer → Use picked face fills "z1" with "Filled from the picked face 5: z1.": 2/2.

@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // File › Save of a 3D model over 16 MiB (S16). Pre-registered checks (fixed before implementation;
-// never loosened; coordinator decision 2026-11-29):
+// never loosened; decided 2026-11-29):
 // - S16-1: ten card 1 records at 6.4 um, Run 10 (and Run 4) shown: Keep writes at most 16,777,216
 //   bytes, maps kept for the shown run then the newest while they fit, the rest values-only; the
 //   question and the notices name the runs without maps.

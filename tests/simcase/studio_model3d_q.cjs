@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Studio 3D fixes Q1–Q12 (agent round 3D-5), pure helpers and the page's own statements. The browser
+// Studio 3D fixes Q1–Q12 (review round 3D-5), pure helpers and the page's own statements. The browser
 // checks of the same items are tools/studio_browser/model3d_q_browser.mjs.
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
