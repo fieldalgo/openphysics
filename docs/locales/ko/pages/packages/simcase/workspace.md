@@ -479,7 +479,7 @@ nothing was added. Add the face again.*, *… nothing was written.*, 또는 *…
 묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라가며, Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는
 다시 보입니다). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
-  N은 만들 때의 특징 위치이고, 그 이름이 이미 쓰이면 다음의 쓰지 않은 번호(쓰는 것 중 가장 큰 번호 + 1)입니다. 특징을 지워도 다시 매기지 않으므로 트리의 특징 위치와 다를
+  N은 그 이름을 쓰지 않으면 특징의 번호, 그렇지 않으면 쓰는 것 중 가장 큰 번호보다 하나 큰 수입니다(둘 다 특징을 만들 때). 특징을 지워도 다시 매기지 않으므로 트리의 특징 위치와 다를
   수 있습니다(그러면 결과는 둘 다 밝힙니다: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, 특징 페이지는 *Key:
   fixed_temperature_2*). 그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
   remove its faces there.* 및 **Open Fixed temperature 2**와 함께 보이고, Add picked face, Remove, Delete는 없습니다. 특징을

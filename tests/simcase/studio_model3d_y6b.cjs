@@ -180,8 +180,8 @@ test('F1: a generated selection (a fixed_temperature_N a key uses) cannot be add
  assert.equal(M.selectionLock(d,'fixed_temperature_9'),null);assert.equal(M.selectionLock(d,'lid'),null);
 });
 
-// ---- review F6: a generated name is an identity: never renumbered; a new one is its position, or the next unused number ----
-test('F6: a new feature\'s generated name is fixed_temperature_<position> if free, else the largest in use + 1; deleting a feature renames nothing',()=>{
+// ---- a generated name is an identity: never renumbered ----
+test('a new feature\'s generated name is fixed_temperature_N: N is the feature\'s number when that name is unused, otherwise one more than the largest number in use; deleting a feature renames nothing',()=>{
  // two features of two faces: fixed_temperature_1 (z0 + x0 side face 6), fixed_temperature_2 (z1 + face 13)
  let d=card1();pt(d).z1='300 K';
  let r=M.addFaceToFixed(d,'meshloom','z0',6,V1,ids1(d));d=r.doc;
@@ -193,9 +193,9 @@ test('F6: a new feature\'s generated name is fixed_temperature_<position> if fre
  assert.equal(JSON.stringify(sels(d).fixed_temperature_2),kept,'its entry untouched');
  pt(d).z0='300 K';
  r=M.addFaceToFixed(d,'meshloom','z0',20,V1,ids1(d));
- assert.equal(r.key,'fixed_temperature_3','position 2 is taken: one more than the largest in use, never _2_2 and never 1');
+ assert.equal(r.key,'fixed_temperature_3','fixed_temperature_2 (the feature\'s number) is in use: one more than the largest number in use, never _2_2 and never 1');
  assert.deepEqual(M.fixedFeatures(r.doc,'meshloom',V1).map(f=>[f.n,f.key]),[[1,'fixed_temperature_2'],[2,'fixed_temperature_3']],'labels stay positional');
- // the commonest case: the name is the feature's position
+ // the commonest case: the name is unused, so N is the feature's number
  d=card1();pt(d).z1='300 K';
  assert.equal(M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d)).key,'fixed_temperature_2','Fixed temperature 2 is fixed_temperature_2');
 });
