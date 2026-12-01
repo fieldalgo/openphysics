@@ -94,6 +94,12 @@
 //      page says "inner belongs to Fixed temperature 3 (through lid); …" with no Add picked face or Delete, and its Open
 //      button opens Fixed temperature 3 (lid); (2) keys z0 and lid: inner is locked to Fixed temperature 2, and Form
 //      result's Delete of inner is refused in those words with the selections unchanged: 2/2.
+//  route-memory-per-document
+//      a route remembered from an answer counts only for its own document: (1) card 1 answered, then card 2 with z0 and x0
+//      at 300 K and its check held 4 s: Fixed temperature (z0) says "Only z0 is set here; the fixed temperature's other
+//      keys, if any, appear when the check answers." and 310 writes z0 only; (2) card 2 answered, then card 1 with z0 and
+//      z1 at 300 K held: "On z0." with the same words, and 320 leaves z1 at 300 K; (4) card 1 answered, then card 2
+//      refused (an unknown key on its first feature): the same words beside the refusal's, and 330 writes z0 only: 3/3.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -699,6 +705,43 @@ try {
       && JSON.stringify(after.geometry.components.stack3d.selections) === JSON.stringify({lid: {boundary: 'inner'}, inner: {boundary: 'stack.top.domain.x1'}});
     record('selection-chain-lock', ok1 && ok2 && !seen.pageErrors.length, {passed: [ok1, ok2].filter(Boolean).length, of: 2, one, ownerOpened, two,
       saidInner: saidInner.slice(0, 300), selections: after.geometry.components.stack3d.selections, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('route-memory-per-document')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const ONE = 'Only z0 is set here; the fixed temperature\'s other keys, if any, appear when the check answers.';
+    const field = '[data-m3-heat="fixed"][data-m3-key="z0"]';
+    const hold = () => page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 4000)); await r.continue().catch(() => {}); });
+    // open a document (answered first, or with its check held), set Fixed temperature (z0) while no route is known, then read the document
+    const setOnOpen = async (name, doc, value, held) => {
+      if (held) await hold();
+      let n = await checks(page); await openFile(page, name, session(doc));
+      if (!held) await answeredAfter(page, n);
+      await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await opened(page, 'Fixed temperature');
+      const shown = await page.evaluate(() => ({on: document.querySelector('#inspector h3 + p')?.textContent ?? null,
+        one: document.getElementById('m3-fixed-one-key')?.textContent ?? null, words: document.getElementById('m3-fixed-wait')?.textContent ?? null}));
+      n = await checks(page); await page.fill(field, value); await page.press(field, 'Enter');
+      if (held) await page.unroute('**/api/model3d/check');
+      await answeredAfter(page, n);
+      return {shown, pt: (await docNow(page)).physics.heat.prescribed_temperature}; };
+    const c2 = structuredClone(CARD2); c2.physics.heat.prescribed_temperature = {z0: '300 K', x0: '300 K', z1: '301 K'};
+    const c1 = structuredClone(CARD); c1.physics.heat.prescribed_temperature = {z0: '300 K', z1: '300 K'};
+    const bad = structuredClone(c2); Object.values(bad.geometry.components)[0].features[0].q = 1;
+    // (1) card 1 answered, then card 2 with its check held: z0 alone, said
+    const one = await setOnOpen('card2.json', c2, '310', true);
+    // (2) card 2 answered, then card 1 with its check held: z0 alone, z1 untouched
+    await setOnOpen('card2-again.json', c2, '300', false);
+    const two = await setOnOpen('card1.json', c1, '320', true);
+    // (4) card 1 answered, then card 2 refused: z0 alone, said, with the refusal's words
+    await setOnOpen('card1-again.json', structuredClone(CARD), '300', false);
+    const four = await setOnOpen('refused.json', bad, '330', false);
+    const ok1 = one.shown.one === ONE && JSON.stringify(one.pt) === JSON.stringify({z0: '310 K', x0: '300 K', z1: '301 K'});
+    const ok2 = two.shown.on === 'On z0.' && two.shown.one === ONE && JSON.stringify(two.pt) === JSON.stringify({z0: '320 K', z1: '300 K'});
+    const ok4 = four.shown.one === ONE && /^The geometry is refused/.test(four.shown.words || '') && JSON.stringify(four.pt) === JSON.stringify({z0: '330 K', x0: '300 K', z1: '301 K'});
+    record('route-memory-per-document', ok1 && ok2 && ok4 && !seen.pageErrors.length, {passed: [ok1, ok2, ok4].filter(Boolean).length, of: 3, one, two, four,
+      pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {
