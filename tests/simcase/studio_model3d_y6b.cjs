@@ -276,3 +276,27 @@ test('the extrude route groups by the answered route: z0, left and top are one f
  const waiting=M.treeRows(doc,ans,null,{estimateText:()=>'',meshBlocked:()=>null},{checking:true}).filter(x=>x.key.startsWith('heat:fixed:'));
  assert.deepEqual(waiting.map(x=>x.key),['heat:fixed:z0','heat:fixed:left','heat:fixed:top','heat:fixed:z1']);
 });
+
+// ---- one fixed temperature per face: Use for → Fixed temperature and Add fixed temperature refuse a key on a face that
+// a fixed temperature already holds, in the words Add picked face uses; the faces are the server's answer for the edit ----
+test('one fixed temperature per face: a new key on a face already in a fixed temperature is refused, whichever way it is added',()=>{
+ const a=answer('card1-fixed-overlap');      // the edited document: both keys below, and z1, added
+ const built=card1(),comp=built.geometry.components.stack3d;
+ comp.selections={...(comp.selections||{}),fixed_temperature_2:{boundary:{any:['stack.sub.domain.x0','stack.top.domain.x1']}}};
+ built.physics.heat.prescribed_temperature={z0:'300 K',fixed_temperature_2:'310 K'};
+ assert.equal(M.fixedOwnerProblem(built,'stack.sub.domain.x0',a),'Face 6 is already in Fixed temperature 2.','Use for on face 6');
+ assert.equal(M.fixedOwnerProblem(built,'stack.top.domain.x1',a),'Face 13 is already in Fixed temperature 2.','Add fixed temperature by name');
+ assert.equal(M.fixedOwnerProblem(built,'z0',a),'Face 0 is already in Fixed temperature 1.','a key the document already has');
+ assert.equal(M.fixedOwnerProblem(built,'z1',a),null,'face 5 is free');
+ assert.equal(M.fixedOwnerProblem(built,'nowhere',a),null,'a name the answer gives no faces for is left to the run');
+ // the words are Add picked face's
+ const fe=M.fixedFeatures(built,'meshloom',a.display,a).find(f=>f.key==='z0');
+ assert.throws(()=>M.addFaceToFixed(built,'meshloom','z0',6,a.display,ids1(built),a),{message:'Face 6 is already in Fixed temperature 2.'});
+ assert.deepEqual(fe.faces,[0]);
+ // the extrude route: a side already held is refused; the route is the answer's
+ const r=answer('lone-layers-refused'),lone=loneDoc();lone.mesh.element_size='0.5 um';
+ lone.physics.heat.prescribed_temperature={z0:'300 K',left:'300 K',top:'300 K',z1:'310 K'};
+ const held=structuredClone(lone);delete held.physics.heat.prescribed_temperature.left;
+ assert.equal(M.fixedOwnerProblem(held,'left',{...r,boundary_keys:r.boundary_keys}),null,'left is free before it is added');
+ assert.equal(M.fixedOwnerProblem(lone,'z1',r),'Face 3 is already in Fixed temperature 2.');
+});
