@@ -347,9 +347,9 @@ def test_d5_a_graded_mesh_is_the_same_in_fresh_processes():
         assert fresh == mine, (mine, fresh)
 
 
-# ----------------------------------------------------------------------------- E1, L1 (after the review)
+# ----------------------------------------------------------------------------- E1, L1
 #
-# Pre-registered (decided 2026-11-29, after the independent review).
+# Pre-registered (decided 2026-11-29).
 # - E1: a grading whose selection selects nothing used to be taken silently and capped the whole
 #   component at ``far``. An expression, or a named selection that is not optional, that selects no
 #   cell is refused, E-CONTRACT at mesh.controls[i]: "select <expr> selects no region of component
@@ -401,9 +401,9 @@ def test_l1_near_equal_to_far_is_a_constant_cap():
     assert len(build_mesh3d(document).mesh.tets) > len(build_mesh3d(doc([CORE])).mesh.tets)
 
 
-# ----------------------------------------------------------------------------- S1 (after the review)
+# ----------------------------------------------------------------------------- S1
 #
-# Pre-registered (decided 2026-11-29, after the independent review): "sloped" is decided on
+# Pre-registered (decided 2026-11-29): "sloped" is decided on
 # the selected cells themselves, slab by slab, not on the plan-wide 2D cells. A sloped extrude at another
 # height cuts the plan under an axis-aligned box or slab layer; the union of the selection's cells in a
 # slab is still bounded by axis-aligned sides, and its distance is exact. S1: such selections are taken and

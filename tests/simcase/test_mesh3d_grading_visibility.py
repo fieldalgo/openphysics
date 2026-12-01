@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The mesher sees every distance grading of a ``3d`` component, wherever the selection sits.
 
-Found by the independent review of this series: a steep grading on a small selection was dropped
-by the mesher with no message. meshloom samples the size field on an octree and splits a cell only
+The defect this guards against: a steep grading on a small selection was dropped by the mesher
+with no message. meshloom samples the size field on an octree and splits a cell only
 when its edge exceeds the smallest of nine samples (its eight corners and its centre;
 ``packages/meshloom/src/meshloom/_core.py``, ``SIZE_CELL = 1.0`` and
 ``split = (length > SIZE_CELL * np.minimum(corners.min(axis=1), centre)) & ...``). A small selection
@@ -26,7 +26,7 @@ Pre-registered (decided 2026-11-29, before any mesh was built with the fix):
 - V1: card 1 graded from its via with 1 / 40 / d um for d = 4, 6, 20: each mesh differs from the
   ungraded card's; the three are identical to each other (the same handed function); built >= 3 x the
   ungraded count.
-- V2: the reviewer's pair, a 5 um box in a 200 um cube at 40 um graded 0.5 / 40 / 5, centred at
+- V2: a pair, a 5 um box in a 200 um cube at 40 um graded 0.5 / 40 / 5, centred at
   (100, 100, 100) and at (112.5, 106.25, 100): mean edge length of the tetrahedra inside the box
   <= 1.92 x near; built / estimate in 0.67-1.5.
 - V3: 20 seeded placements (seed 0) of a cubic box of edge 4-10 um, at least 20 um inside a 200 um

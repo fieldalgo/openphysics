@@ -36,8 +36,8 @@ Pre-registered (decided 2026-11-29). Bands and documents were fixed before measu
 - D4(c): a graded document whose estimate is over its limit is refused with ``E-MESH-ESTIMATE``
   before meshing. D4(d): with the grading's term forced to zero the estimate under-counts, and
   ``E-MESH-COUNT`` still refuses after meshing.
-- Guards (decided 2026-11-29, after the independent review showed that a document whose
-  grading was dropped passed every band, since its estimate dropped with it): K1, the two non-blind
+- Guards (decided 2026-11-29: a document whose grading is dropped on the way to the mesher
+  passes every band, since its estimate drops with it): K1, the two non-blind
   and the two blind D4(b) checks also assert built >= 3 x the built count of the same document without
   its controls. The multiple was chosen knowing the counts (86,406 against 6,774, and so on): a
   guard, not a measurement. M1 keeps the mutation in the suite: with the gradings forced to an empty
@@ -286,8 +286,8 @@ def test_c1_the_cap_of_a_grading_that_is_fine_far_away_is_anchored_at_its_distan
 
 
 def test_c1_non_blind_a_coarse_selection_in_a_fine_body():
-    """NON-BLIND: the review built this document (41,492 tetrahedra) and gave both estimates (23,848
-    with the cap at the wrong end, 41,670 with no cap) before the model was corrected."""
+    """NON-BLIND: this document's built count (41,492 tetrahedra) and both estimates (23,848 with
+    the cap at the wrong end, 41,670 with no cap) were known before the model was corrected."""
     r, _ = ratio(coarse_near(20))
     assert BAND[0] <= r <= BAND[1], r
 
