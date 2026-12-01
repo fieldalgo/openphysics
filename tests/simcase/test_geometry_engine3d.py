@@ -525,8 +525,8 @@ def test_the_estimate_is_reported_as_an_info_diagnostic():
     assert d.code == "I-MESH-ESTIMATE" and d.severity == "info" and d.path == "geometry.components.c"
     T = 6.3 * 18 / 0.8 ** 3
     assert f"about {T:.0f} tetrahedra" in d.message
-    assert d.message.endswith(f"; meshing takes up to about {math.ceil(2 + T * 2.6e-4)} s (an upper estimate: 2 s plus 0.26 ms "
-                              "per estimated tetrahedron; docs/packages/simcase/geometry_engine3d.md, \"Meshing time\")")
+    assert d.message.endswith(f"; meshing takes about {math.ceil(2 + T * 2.6e-4)} s (estimated from the element count; a "
+                              "document whose count is under-estimated, or a slower machine, can take longer)")
 
 
 # ----------------------------------------------------------------------------- selections

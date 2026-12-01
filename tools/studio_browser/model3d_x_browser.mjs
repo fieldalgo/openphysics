@@ -22,7 +22,7 @@
 //      the project file (holding card 1) and only then shows card 2, and Messages' Undo brings card 1
 //      back; Replace without saving shows card 2 with no download: 6/6.
 //  X4  card 1, Mesh element size 2 µm: Messages reads meshRefusalText of the server's reply, of the form
-//      "Element size N µm: about … tetrahedra (estimated up to about … min). M µm: under a minute (estimated up to
+//      "Element size N µm: about … tetrahedra (estimated about … min). M µm: under a minute (estimated
 //      about … s)."; it has the buttons "Use N µm" and "Use M µm"; Use M µm sets the Mesh field to M, and
 //      the server's check there is ok with an estimate of at most 45 s; Use N µm (after Undo) sets N and
 //      the check is ok within the limit: 3/3.
@@ -264,7 +264,7 @@ try {
       await page.click(`[data-m3-use-size="${N}"]`); await checked(page); useN = await docSize(); thereN = await at(N);
     }
     const rows = [
-      shown.text === plain && new RegExp(`Element size ${N} µm: about [\\d,]+ tetrahedra \\(estimated up to about \\d+ min\\)\\. ${M} µm: under a minute \\(estimated up to about \\d+ s\\)\\.$`).test(shown.text),
+      shown.text === plain && new RegExp(`Element size ${N} µm: about [\\d,]+ tetrahedra \\(estimated about \\d+ min\\)\\. ${M} µm: under a minute \\(estimated about \\d+ s\\)\\.$`).test(shown.text),
       JSON.stringify(shown.buttons) === JSON.stringify([`Use ${N} µm`, `Use ${M} µm`]) && useM === `${M} um` && thereM?.ok === true && thereM.estimate.seconds <= 45,
       useN === `${N} um` && thereN?.ok === true && thereN.estimate.tetrahedra <= mesh.limit,
     ];
