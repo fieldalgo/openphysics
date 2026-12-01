@@ -6,11 +6,28 @@ Part 1: run() of thermal.steady3d, thermal.transient3d and joule.steady3d applie
 on the extrude route before extruding, with the refusal build_thermal3d_mesh gives (E-MESH-ESTIMATE at
 mesh.element_count_limit). Before, run() extruded and solved whatever the count.
 
-Part 2: a ValueError from the galerkin solve becomes a DocumentError at physics.<name>: E-DOMAIN when the
-solver says the values left the range it can compute or balance in, E-CONTRACT otherwise. Each matched
-sentence class is reached through the real solver, so a reworded solver sentence fails here. Before, a
-plain ValueError "physics.<name> (<kind>): <solver sentence>" left run(). Two equal fixed potentials of
-joule.steady3d return a result without a resistance; before, balance() divided by a zero current.
+Part 2: a ValueError from the galerkin solve becomes a DocumentError at physics.<name>, our words first and
+galerkin's sentence after them, as galerkin gives it. A sentence is E-DOMAIN only when a test here reaches it
+through the real solver, so a reworded sentence fails here instead of silently changing class:
+
+    galerkin's sentence                                              class     reached by
+    electrical_conductivity[<region>] must be a finite positive number  E-DOMAIN  joule, sigma 0 S/m
+    electric solution or Joule power exceeds floating-point range    E-DOMAIN  joule, V 1e300 V
+    heat solve failed the normalized heat balance tolerance          E-DOMAIN  steady, k 1e-300 W/(m K)
+    transient heat solve failed the free residual tolerance on interval <i>
+                                                                     E-DOMAIN  transient, Q 1e-300 W/m^3
+    electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-7 S/m in a layer
+    <condition> on '<name>' overlaps a fully prescribed temperature face
+                                                                     E-CONTRACT  corner triangles, one-cell bar
+    any other sentence (among them nonfinite heat solution or residual; singular or ill-conditioned
+    constrained heat system; singular electric system; time interval produces a nonfinite heat matrix;
+    nonfinite heat load on interval <i>; nonfinite transient heat solution on interval <i>; must be a
+    finite scalar > 0; must contain finite real numbers; the other "exceeds floating-point range" and
+    "failed ... tolerance" sentences)                               E-CONTRACT  not reached
+
+Before, a plain ValueError "physics.<name> (<kind>): <solver sentence>" left run(). With two fixed potentials,
+joule.steady3d leaves resistance out where it is undefined (equal potentials; no current, as between two
+bodies that do not touch); before, balance() divided by a zero current.
 """
 import copy
 import json
@@ -114,7 +131,11 @@ def test_an_element_count_limit_of_0_is_refused_as_the_mesh_builder_refuses_it(k
 
 # ----------------------------------------------------------------------------- part 2: solver refusals
 
-DOMAIN_HINT = "; check the material and boundary values for numbers near the limits of a double."
+POSITIVE = ("needs a finite positive value here", "check the material values")
+RANGE = ("goes beyond the floating-point range with these values",
+         "check the material and boundary values for very large or very small numbers")
+BALANCE = ("does not balance within its tolerance with these values",
+           "check the material and boundary values for numbers far apart in size")
 
 
 def _steady_card(k_si):
@@ -138,35 +159,39 @@ def _joule_card(**edit):
     return data
 
 
-# (document, physics name, kind, the solver's sentence): one row per matched class, through the real solver
+# (document, physics name, kind, our words, the solver's sentence): one row per E-DOMAIN sentence, through the
+# real solver. The finite-positive sentence names the solver's region ('background' on card 2, whose material is
+# "slab"), so it is matched by pattern, not pinned.
 DOMAIN = {
     "steady k=1e-300, balance tolerance": (
-        lambda: _steady_card("1e-300 W/(m K)"), "heat", "thermal.steady3d",
-        "heat solve failed the normalized heat balance tolerance"),
+        lambda: _steady_card("1e-300 W/(m K)"), "heat", "thermal.steady3d", BALANCE,
+        r"heat solve failed the normalized heat balance tolerance"),
     "transient Q=1e-300, residual tolerance": (
-        lambda: _transient_card("1e-300 W/m^3"), "heat", "thermal.transient3d",
-        "transient heat solve failed the free residual tolerance on interval 0"),
+        lambda: _transient_card("1e-300 W/m^3"), "heat", "thermal.transient3d", BALANCE,
+        r"transient heat solve failed the free residual tolerance on interval 0"),
     "joule V=1e300, floating-point range": (
-        lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d",
-        "electric solution or Joule power exceeds floating-point range"),
+        lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d", RANGE,
+        r"electric solution or Joule power exceeds floating-point range"),
     "joule sigma=1e-7 in the middle layer, power balance": (
         lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-7 S/m",
                                                     "thermal_conductivity": "1 W/(m K)"}}),
-        "joule", "joule.steady3d", "electric solve failed discrete power balance"),
+        "joule", "joule.steady3d", BALANCE, r"electric solve failed discrete power balance"),
     "joule sigma=0, finite positive": (
-        lambda: _joule_card(sigma_slab="0 S/m"), "joule", "joule.steady3d",
-        "electrical_conductivity['background'] must be a finite positive number"),
+        lambda: _joule_card(sigma_slab="0 S/m"), "joule", "joule.steady3d", POSITIVE,
+        r"electrical_conductivity\['[^']+'\] must be a finite positive number"),
 }
 
 
 @pytest.mark.parametrize("case", list(DOMAIN))
-def test_a_solve_out_of_range_is_refused_with_e_domain(case):
-    make, name, kind, solver = DOMAIN[case]
+def test_a_solver_sentence_a_test_reaches_is_e_domain_in_the_words_of_its_class(case):
+    import re
+    make, name, kind, (what, advice), pattern = DOMAIN[case]
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(make()), verbose=False)
+    cause = err.value.__cause__
+    assert type(cause) is ValueError and re.fullmatch(pattern, str(cause)), str(cause)
     assert (err.value.code, err.value.path) == ("E-DOMAIN", f"physics.{name}")
-    assert str(err.value) == f"the {kind} solve cannot use these values ({solver}){DOMAIN_HINT}"
-    assert type(err.value.__cause__) is ValueError and str(err.value.__cause__) == solver
+    assert str(err.value) == f"the {kind} solve {what} ({cause}); {advice}."
 
 
 FLUX = "1e4 W/m^2"
@@ -228,10 +253,16 @@ def test_a_solver_refusal_no_class_matches_is_e_contract_at_the_physics(case):
 
 
 @pytest.mark.parametrize("sentence, code", [
-    ("x exceeds floating-point range", "E-DOMAIN"),
-    ("x must be a finite positive number", "E-DOMAIN"),
-    ("x failed the y tolerance", "E-DOMAIN"),
-    ("x failed discrete power balance", "E-DOMAIN"),
+    ("electrical_conductivity['core'] must be a finite positive number", "E-DOMAIN"),
+    ("electric solution or Joule power exceeds floating-point range", "E-DOMAIN"),
+    ("heat solve failed the normalized heat balance tolerance", "E-DOMAIN"),
+    ("transient heat solve failed the free residual tolerance on interval 12", "E-DOMAIN"),
+    ("electric solve failed discrete power balance", "E-DOMAIN"),
+    ("assembled heat system exceeds floating-point range", "E-CONTRACT"),         # not reached by a test
+    ("heat solve failed the normalized free residual tolerance", "E-CONTRACT"),
+    ("nonfinite heat solution or residual", "E-CONTRACT"),
+    ("thermal_conductivity['core'] must be a finite positive number", "E-CONTRACT"),
+    ("x: electric solve failed discrete power balance", "E-CONTRACT"),           # the whole sentence must match
     ("anything else", "E-CONTRACT"),
 ])
 def test_solver_refusal_codes_by_the_solver_sentence(sentence, code):
@@ -249,3 +280,4 @@ def test_two_equal_fixed_potentials_return_a_result_without_a_resistance(potenti
     assert "resistance" not in balance and balance["potential_difference"] == 0.0
     assert set(balance["inward_current"]) == {"z0", "z1"}
     assert "resistance" not in json.dumps(result.summary(), default=str)
+

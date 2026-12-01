@@ -101,10 +101,11 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `2d`나 축대칭 구성 요소, 구성 요소 둘 이상
 - `mesh.subdivision_count`, `minimum_angle`, `grading`
 - `{"type": "single"}`이 아닌 스터디와 `results.plots`
-- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin이 값이 계산하거나 수지를 맞출 수 있는 범위를
-  벗어났다고 하면 `E-DOMAIN`(`the thermal.steady3d solve cannot use these values (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers near the limits of a double.`),
-  그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's
-  sentence>).`)
+- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin의 문장이 열 수지를 맞추지 못했다고 하면
+  `E-DOMAIN`(`the thermal.steady3d solve does not balance within its tolerance with these values (heat solve
+  failed the normalized heat balance tolerance); check the material and boundary values for numbers far apart
+  in size.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.steady3d solve cannot use these
+  inputs (<galerkin's sentence>).`)
 
 ## 결과
 
@@ -217,6 +218,8 @@ A1′: 추정 134,278, 실제 142,246).
 
 ## 한계
 
+- 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
+  영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - 기본 카드 1 메시(40 µm)는 10 µm 산화막을 사면체 한 층으로 지나며, 수렴한 scikit-fem P2 참조보다
   Tmax 상승을 약 8 % 낮게 예측합니다. 7 µm에서는 약 2.5 %입니다
   ([위 표](#독립-참조-studio-3d-카드의-scikit-fem-비교)).
