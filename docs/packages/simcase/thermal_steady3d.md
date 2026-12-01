@@ -109,11 +109,11 @@ Refused by name:
 - a `2d` or axisymmetric component, or more than one component;
 - `mesh.subdivision_count`, `minimum_angle` and `grading`;
 - any study other than `{"type": "single"}`, and `results.plots`;
-- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin says
-  they left the range it can compute or balance in (`the thermal.steady3d solve cannot use these values
-  (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers near the limits of a double.`), and `E-CONTRACT` for any other
-  refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's
-  sentence>).`).
+- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin's
+  sentence says the heat balance was not met (`the thermal.steady3d solve does not balance within its
+  tolerance with these values (heat solve failed the normalized heat balance tolerance); check the
+  material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these
+  inputs (<galerkin's sentence>).`).
 
 ## Results
 
@@ -231,6 +231,9 @@ after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1
 
 ## Limits
 
+- A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
+  the solver's arguments and regions rather than the document's paths and materials (for example
+  `electrical_conductivity['background']` for the material of the component's background).
 - The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
   under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
   2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).

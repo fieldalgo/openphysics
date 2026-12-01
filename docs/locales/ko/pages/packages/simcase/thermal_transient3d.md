@@ -97,11 +97,11 @@ result.save("out/")                                   # summary.json, fields.npz
 - physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
 - 객체로 적은 초기 온도. 균일한 값만 받습니다.
 - `2d` 또는 축대칭 구성 요소, 구성 요소 여러 개.
-- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin이 값이 계산하거나 수지를 맞출 수 있는 범위를
-  벗어났다고 하면 `E-DOMAIN`(`the thermal.transient3d solve cannot use these values (transient heat solve failed the free residual tolerance on
-  interval 0); check the material and boundary values for numbers near the limits of a double.`),
-  그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.transient3d solve cannot use these inputs (<galerkin's
-  sentence>).`).
+- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin의 문장이 구간의 잔차를 맞추지 못했다고 하면
+  `E-DOMAIN`(`the thermal.transient3d solve does not balance within its tolerance with these values (transient
+  heat solve failed the free residual tolerance on interval 0); check the material and boundary values for
+  numbers far apart in size.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.transient3d solve
+  cannot use these inputs (<galerkin's sentence>).`).
   이웃한 고정 면 때문에 세 노드가 모두 고정된 열유속·대류 면(모서리 삼각형, 또는 한 칸 길이 막대의 옆면)은
   풀이가 이렇게 거부합니다(`E-CONTRACT`).
 - `results.plots`.
@@ -228,6 +228,8 @@ TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/
 
 ## 제한 사항
 
+- 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
+  영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - **v1에서는 문서마다 고정 온도 값이 하나입니다.** galerkin은 t = 0에서 초기 온도가 모든 고정 온도와 같기를
   요구하고, 초기 온도는 균일합니다. 따라서 한 문서의 모든 `prescribed_temperature`가 같은 값입니다.
 - **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은

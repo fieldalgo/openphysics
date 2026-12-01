@@ -82,10 +82,18 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 `electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),
 `outward_heat_flux`, `2d` 구성 요소, `{"type": "single"}`이 아닌 study, `results.plots`.
 
-문서의 값을 쓸 수 없는 풀이는 `physics.<n>`에서 거부합니다. galerkin이 값이 계산하거나 수지를 맞출 수 있는 범위를
-벗어났다고 하면 `E-DOMAIN`(`the joule.steady3d solve cannot use these values (electric solution or Joule power
-exceeds floating-point range); check the material and boundary values for numbers near the limits of a
-double.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the joule.steady3d solve cannot use these inputs
+문서의 값을 쓸 수 없는 풀이는 `physics.<n>`에서 거부합니다. galerkin의 문장이 다음을 말하면 그 갈래의 말로
+`E-DOMAIN`입니다.
+- 값이 유한한 양수여야 함(`the joule.steady3d solve needs a finite positive value here
+  (electrical_conductivity['…'] must be a finite positive number); check the material values.`);
+- 값이 부동소수점 범위를 넘음(`the joule.steady3d solve goes beyond the floating-point range with these values
+  (electric solution or Joule power exceeds floating-point range); check the material and boundary values for
+  very large or very small numbers.`);
+- 수지를 맞추지 못함(`the joule.steady3d solve does not balance within its tolerance with these values
+  (electric solve failed discrete power balance); check the material and boundary values for numbers far apart
+  in size.`).
+
+그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the joule.steady3d solve cannot use these inputs
 (<galerkin's sentence>).`)입니다. 이웃한 고정 면 때문에 세 노드가 모두 고정된 열유속·대류 면(모서리 삼각형,
 또는 한 칸 길이 막대의 옆면)도 이렇게 거부합니다(`E-CONTRACT`).
 
@@ -148,6 +156,8 @@ failed discrete power balance`). 멈추는 곳은 메시에 따라 다릅니다:
 
 ## 한계
 
+- 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
+  영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - σ는 재료마다 상수 하나입니다. 온도 의존 종류는 아직 여기에 없습니다. 결합은 한 방향입니다. J·E가 가열하고
   온도는 σ를 바꾸지 않습니다.
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과

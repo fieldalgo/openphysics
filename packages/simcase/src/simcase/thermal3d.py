@@ -534,18 +534,32 @@ def _accept(doc, mesh):
     return mesh.mesh, route, mesh
 
 
-#: solver sentences that say the values left the range the solve can compute or balance in (E-DOMAIN)
-_OUT_OF_RANGE = re.compile(r"exceeds floating-point range|must be a finite positive number|failed the .* tolerance|failed discrete power balance")
+#: the galerkin sentences that a test reaches through the real solver, each with the words of its class
+#: (E-DOMAIN); any other sentence is E-CONTRACT. tests/simcase/test_thermal3d_run_refusals.py lists them.
+_DOMAIN = (
+    (re.compile(r"electrical_conductivity\[[^\]]*\] must be a finite positive number"),
+     "needs a finite positive value here", "check the material values"),
+    (re.compile(r"electric solution or Joule power exceeds floating-point range"),
+     "goes beyond the floating-point range with these values",
+     "check the material and boundary values for very large or very small numbers"),
+    (re.compile(r"heat solve failed the normalized heat balance tolerance"
+                r"|transient heat solve failed the free residual tolerance on interval \d+"
+                r"|electric solve failed discrete power balance"),
+     "does not balance within its tolerance with these values",
+     "check the material and boundary values for numbers far apart in size"),
+)
 
 
 def solver_refusal(name, kind, exc) -> DocumentError:
     """The refusal of a ``ValueError`` the galerkin solve of physics ``name`` (of ``kind``) raised: at
-    ``physics.<name>``, our sentence first and the solver's after it. ``E-DOMAIN`` when the solver's
-    sentence says the values left the range it can compute or balance in, ``E-CONTRACT`` otherwise."""
+    ``physics.<name>``, our sentence first and galerkin's after it, as galerkin gives it (it may name the
+    solver's arguments and regions). ``E-DOMAIN``, in the words of its class, for a sentence in
+    ``_DOMAIN`` (a value that must be finite and positive; a value beyond the floating-point range; a
+    failed balance or tolerance); ``E-CONTRACT`` for any other."""
     where = f"physics.{name}"
-    if _OUT_OF_RANGE.search(str(exc)):
-        return DocumentError(f"the {kind} solve cannot use these values ({exc}); check the material and boundary "
-                             "values for numbers near the limits of a double.", path=where, code="E-DOMAIN")
+    for sentence, what, advice in _DOMAIN:
+        if sentence.fullmatch(str(exc)):
+            return DocumentError(f"the {kind} solve {what} ({exc}); {advice}.", path=where, code="E-DOMAIN")
     return DocumentError(f"{where}: the {kind} solve cannot use these inputs ({exc}).", path=where, code="E-CONTRACT")
 
 
