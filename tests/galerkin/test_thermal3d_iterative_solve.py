@@ -31,8 +31,13 @@ refined with the residual accumulated in extended precision (``exact_solution``)
 - T6 what the iteration is: from zero (the first iterate of a 2 x 2 system by hand), with the
   diagonal as preconditioner (a two-material box that needs it to stay under the cap), stopping only
   on convergence (T3), counting every solve of a call against one cap.
-- T7 scales: conductivities of 1e-307, 1e-308 and 1e+200 W/(m K) are solved by the iteration to G1 against
-  the exact solution of the same system; a product that underflows is not read as convergence.
+- T7 scales: conductivities of 1e-200 and 1e+200 W/(m K), whose stiffness entries are ordinary numbers
+  but whose products in the recurrence underflow or overflow, are solved by the iteration to G1 against
+  the exact solution of the same system, and the recurrence without the power-of-two scaling fails on
+  both; a product that underflows is not read as convergence.
+- T12 the entry condition: with the smallest diagonal entry of the free block one binary order below
+  2^-960 the iteration is not entered and the result is the direct solve's, byte for byte; at the
+  first binary order at or above 2^-960 it is entered.
 - T8 a zero right-hand side, a non-finite right-hand side, a diagonal that is not positive.
 - T11 the rest of the acceptance: the solves of a call share one cap (a cap one iteration short of
   what the first solve and its correction need together ends in the direct call); a residual that is
@@ -43,6 +48,8 @@ refined with the residual accumulated in extended precision (``exact_solution``)
   numbers equal the direct solve's in the same process.
 - T10 the cap is ceil(100 n^(1/3)) exactly.
 """
+import warnings
+
 import numpy as np
 import pytest
 import scipy.sparse as sp
@@ -272,22 +279,66 @@ def _system(mesh, keywords):
     return K, np.zeros(mesh.num_nodes), {n: v - reference for n, v in keywords["prescribed_temperature"].items()}
 
 
-@pytest.mark.parametrize("conductivity", [1e-307, 1e-308, 1e200])
+@pytest.mark.parametrize("conductivity", [1e-200, 1e200])
 def test_t7_extreme_conductivities_are_solved_by_the_iteration_to_the_exact_solution(monkeypatch, conductivity):
-    """The source is scaled with the conductivity, so the temperatures are ordinary; 1e-307 and 1e-308
-    W/(m K) make the stiffness entries subnormal (about 5e-311 and 5e-312), and the direct solve of
-    earlier releases refuses both ("nonfinite heat solution or residual"). The reference is the exact
-    solution of the same assembled system."""
+    """The source is scaled with the conductivity, so the temperatures are ordinary, and so are the
+    stiffness entries (about 1e-203 and 1e+197). The recurrence's products are not: without the
+    power-of-two scaling ``r . r`` underflows to zero or overflows, and the unscaled solve fails."""
     mesh, keywords, _ = problem(N + 1, conductivity=conductivity, source=1e9 * conductivity / 130.0)
     exact = exact_temperature(mesh, keywords)
+    seen = {}
+    inner = spd._iterate
+
+    def recorded(A, b, correction_limit, counts):
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")                              # the overflow is what is being shown
+            seen["unscaled"] = spd._pcg(A, A.diagonal(), b, spd.iteration_cap(A.shape[0]))[1]
+        return inner(A, b, correction_limit, counts)
+    monkeypatch.setattr(spd, "_iterate", recorded)
     spy = Spy(monkeypatch)
     result = solve_steady_heat_3d(mesh, **keywords)
     increment = float(np.max(np.abs(exact - 300.0)))
     error = float(np.max(np.abs(result.temperature - exact))) / increment
     print("ITERATIVE-SCALES", {"conductivity": conductivity, "error": error, "direct_calls": spy.direct, **spy.counts})
+    assert seen["unscaled"] is False
+    assert spy.direct == 0 and spy.counts["iterations"] > 100 and spy.counts["last_correction"] <= 1e-10
     assert error <= 1e-10
-    if spy.direct == 0:
-        assert spy.counts["iterations"] > 100 and spy.counts["last_correction"] <= 1e-10
+
+
+@pytest.mark.parametrize("side", ["below", "above"])
+def test_t12_the_iteration_is_entered_only_above_the_diagonal_floor(monkeypatch, side):
+    floor = 2.0 ** -960
+    mesh, unit, _ = problem(N + 1, conductivity=1.0, source=0.0)
+    K, _, fixed = _system(mesh, unit)
+    free = np.setdiff1d(np.arange(mesh.num_nodes), list(fixed))
+    smallest = float(K.diagonal()[free].min())                       # at conductivity 1
+    order = int(np.ceil(np.log2(floor / smallest)))     # the first power of two at or above the floor
+    conductivity = 2.0 ** (order if side == "above" else order - 1)
+    mesh, keywords, _ = problem(N + 1, conductivity=conductivity, source=1e9 * conductivity / 130.0)
+    diagonal = _system(mesh, keywords)[0].diagonal()[free].min()
+    assert (diagonal >= floor) == (side == "above") and 0.5 * floor <= diagonal < 2.0 * floor
+    solves = []
+    inner = spd._pcg
+    monkeypatch.setattr(spd, "_pcg", lambda *args: solves.append(1) or inner(*args))
+    spy = Spy(monkeypatch)
+    result = solve_steady_heat_3d(mesh, **keywords)
+    if side == "above":
+        assert (spy.iterated, spy.direct) == (1, 0) and len(solves) == 2
+    else:
+        assert (spy.iterated, spy.direct) == (1, 1) and not solves
+        still = dict(keywords, prescribed_temperature=dict.fromkeys(keywords["prescribed_temperature"], 300.0),
+                     heat_source_density=None)                        # a zero right-hand side takes the direct call too
+        solve_steady_heat_3d(mesh, **still)
+        assert spy.direct == 2 and not solves
+        assert result.temperature.tobytes() == direct_solve(mesh, keywords).temperature.tobytes()
+
+
+def test_t12_the_floor_itself_is_enterable_and_nothing_below_or_not_finite_is():
+    floor = 2.0 ** -960
+    assert spd._enterable(np.array([1.0, floor]))
+    assert not spd._enterable(np.array([1.0, np.nextafter(floor, 0.0)]))
+    for bad in (0.0, -1.0, np.inf, np.nan):
+        assert not spd._enterable(np.array([1.0, bad]))
 
 
 def test_t7_a_product_that_underflows_is_not_convergence():
