@@ -27,30 +27,37 @@ with `t_0` the first time of the grid and `eps` the double precision epsilon (th
 times follows the grid's origin as well as the step's end), as long as that tolerance is at most
 `1e-8 k`. One refinement solve with the step's own matrix `M/dt + K` follows. Its truncation
 error, in the mass norm, is at most `(|dt - k|/dt)²` of the step's solution (at most `1e-16` at
-the cap); the result agrees with an exact-key solve to the rounding of the solve. Agreement to
-`1e-12` of the largest temperature is what the tests check on a well-conditioned box, not a
-general guarantee: on a nearly singular step the two differ by rounding alone, as an exact-key
-solve differs from a more precise one.
+the cap); the result agrees with an exact-key solve to the rounding of the solve. The tests check,
+on a well-conditioned box started from 0 K, that the temperature and the heat storage rate agree
+with an exact-key solve to `1e-14` of their largest values (of the rise); that is not a general
+guarantee: on a nearly singular step the two differ by rounding alone, as an exact-key solve
+differs from a more precise one. Times given in single precision are not grouped: their steps
+differ by far more than the tolerance (`linspace(0, 7, 201)` in `float32` is factored 9 times, as
+before).
 
 At most four factorizations that have not been reused are held, and up to eight in all. A
 factorization counts as reused once a later step uses it, or when its size matches one of the last
 64 factored sizes. So a float grid such as `numpy.linspace(0, 7, 201)`, whose step sizes differ
 only in their last bits, is factored once; a pulse train or cycle of up to four step sizes factors
-each size once, and one of five to eight sizes at most twice; a geometric grid, which never reuses
+each size once, and a fixed rotation (a cycle) of five to eight sizes at most twice each; a
+geometric grid, which never reuses
 a step, keeps at most four factorizations in memory. With thermal contact, and wherever `t/dt` is
 so large that the rounding of `t` exceeds `1e-8 dt`, step sizes are exact keys with eight held (the
 previous cache peaked at nine during a build): there the factorizations and the results are the
 previous ones, bit for bit.
 
-Limitations: each time a set of five to eight step sizes that were not factored before comes into
-use, up to `(sizes - 4)` of them can be factored once more than under the previous rule, so at most
-four extra per such set. The largest ratio to the previous rule found is 1.5 (8 → 12 for a newly
-seen set of eight sizes used twice), in 40,000 random patterns and a structured scan; it is not a
-proven bound. A rotation of more than eight distinct sizes refactors at every change, as before.
+Limitations: the rule can factor more often than the previous one. New step sizes that each return
+after four newer ones are factored on every step: 20 sizes in 33 steps take 20 factorizations under
+the previous rule and 33 now, and this family tends to 9/5 of the previous count. With exact step
+sizes the count is at most twice the previous rule's: a factorization the previous rule would not
+make can only follow the drop of one that had not been reused, that one was also a factorization
+under the previous rule, and each causes at most one extra. A rotation of more than eight distinct
+sizes refactors at every change, as before.
 A grouped step costs a second triangular solve (the refinement), so a long run on a nearly
 uniform float grid, where almost every step differs from the held one in its last bits, does
-about twice the solves of the previous version while factoring once; exactly representable step
-sizes, such as `k/2ⁿ` s, need no second solve. Measured once on one machine (2026-11-29, Linux
+about twice the solves of the previous version while factoring once; step sizes and times that
+are exactly representable (`k/2ⁿ` s from an exactly representable start, such as 0 or 10 s) need
+no second solve, while `0.1 + k/32` s already needs a few. Measured once on one machine (2026-11-29, Linux
 x86_64, Intel Xeon @ 2.10 GHz, 4 CPUs, Python 3.12.3, one BLAS thread), against the previous
 version of the code:
 
