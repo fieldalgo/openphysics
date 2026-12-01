@@ -199,17 +199,25 @@ def _number(value, path: str) -> Fraction:
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise GeometryError(f"{path}: {value} is not finite", path=path, code="E-JSON")
-        return _bounded(qty.exact_number(value), value, path)
+        return _bounded(_exact(value, path), value, path)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise GeometryError(f"{path}: expected a number, got {value!r}", path=path, code="E-VALUE-FORM")
     if isinstance(value, int):
         if path.split(".")[:2] == ["geometry", "parameters"]:
             # a parameter's integer reaches the resolver as it is: as_double refuses one beyond a double
             return Fraction(value)
-        return _bounded(qty.exact_number(value), value, path)
+        return _bounded(_exact(value, path), value, path)
     if value != value or value in (float("inf"), float("-inf")):
         raise GeometryError(f"{path}: {value!r} is not finite", path=path, code="E-JSON")
-    return _bounded(qty.exact_number(value), value, path)
+    return _bounded(_exact(value, path), value, path)
+
+
+def _exact(value, path: str):
+    """qty.exact_number of a literal, with its digit bound refused E-DOMAIN at ``path``."""
+    try:
+        return qty.exact_number(value)
+    except qty.LiteralTooLong as exc:
+        raise GeometryError(f"{path}: {exc}", path=path, code="E-DOMAIN") from None
 
 
 def _bounded(exact, raw, path: str) -> Fraction:
@@ -393,7 +401,7 @@ class _Evaluator:
         if kind == "num":
             # _TOKEN's \d takes any decimal digit (Fraction read "١٢٠" as 120): the same digits in ASCII
             ascii_tok = "".join(str(int(c)) if c.isdecimal() else c for c in tok)
-            return _bounded(qty.exact_number(ascii_tok), self._text, self._path), _LITERAL
+            return _bounded(_exact(ascii_tok, self._path), self._text, self._path), _LITERAL
         if kind == "name":
             saved = (self._toks, self._i, self._path, self._text)
             value = self.parameter(tok, self._path)
