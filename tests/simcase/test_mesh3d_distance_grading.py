@@ -325,3 +325,57 @@ if __name__ == "__main__":
         print(digest(DETERMINISM))
     else:
         print(json.dumps(sorted(NO_GRADING)))
+
+
+# ----------------------------------------------------------------------------- E1, L1 (after the review)
+#
+# Pre-registered (2026-11-29, after the independent review).
+# - E1: a grading whose selection selects nothing used to be taken silently and capped the whole
+#   component at ``far``. An expression, or a named selection that is not optional, that selects no
+#   cell is refused, E-CONTRACT at mesh.controls[i]: "select <expr> selects no region of component
+#   '<name>'; a distance grading needs a region to measure the distance from". An OPTIONAL named
+#   selection that is empty makes the grading a no-op: the ungraded mesh and estimate, bit for bit.
+# - L1: near, far and refinement_distance are refused when they round to 0 pm, E-DOMAIN at
+#   mesh.controls[i].<key>: "<raw> is below the engine's length resolution (1 pm)", before meshing.
+#   near = far stays legal (a constant cap).
+
+
+@pytest.mark.parametrize("select", [{"material": "Cu "}, {"any": []}])
+def test_e1_an_expression_that_selects_nothing_is_refused(select, monkeypatch):
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
+    refused(doc([CORE], controls=[grading(select, 0.25, 0.6, 2)]),
+            f"mesh.controls[0]: select {select!r} selects no region of component 'c'; a distance grading needs a "
+            "region to measure the distance from", "mesh.controls[0]")
+
+
+def test_e1_an_empty_optional_named_selection_makes_the_grading_a_no_op():
+    plain = doc([CORE])
+    empty = doc([CORE], controls=[grading("maybe", 0.25, 0.6, 2)])
+    empty["geometry"]["components"]["c"]["selections"] = {"maybe": {"region": {"material": "Cu "}, "optional": True}}
+    assert engine._prepare(empty)[2].h_field is None
+    assert engine._prepare(empty)[2].estimate == engine._prepare(plain)[2].estimate           # bit for bit
+    assert digest(empty) == digest(plain)
+    # beside a live grading the empty one adds nothing either
+    both = doc([CORE], controls=[grading("maybe", 0.25, 0.6, 2), grading("core", 0.5, 2, 4)])
+    both["geometry"]["components"]["c"]["selections"] = empty["geometry"]["components"]["c"]["selections"]
+    points = np.array([(5, 5, 5), (7, 7, 7), (0, 0, 0)], dtype=float) * MM
+    assert np.array_equal(field_of(both)(points), field_of(GRADED)(points))
+
+
+@pytest.mark.parametrize("key", ["near", "far", "refinement_distance"])
+def test_l1_a_length_that_rounds_to_zero_picometres_is_refused_before_meshing(key, monkeypatch):
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
+    entry = grading({"feature": "core"}, 0.5, 2, 4)
+    entry[key] = "1e-10 mm"                                   # 0.1 pm
+    refused(doc([CORE], controls=[entry]),
+            f"mesh.controls[0].{key}: '1e-10 mm' is below the engine's length resolution (1 pm)",
+            f"mesh.controls[0].{key}", "E-DOMAIN")
+
+
+def test_l1_near_equal_to_far_is_a_constant_cap():
+    document = doc([CORE], controls=[grading({"feature": "core"}, 1, 1, 4)])
+    estimate = estimate_mesh3d(document).tetrahedra
+    assert np.isfinite(estimate) and estimate > estimate_mesh3d(doc([CORE])).tetrahedra
+    points = np.array([(5, 5, 5), (7, 7, 7), (0, 0, 0)], dtype=float) * MM
+    assert np.array_equal(field_of(document)(points), np.full(3, 1 * MM))
+    assert len(build_mesh3d(document).mesh.tets) > len(build_mesh3d(doc([CORE])).mesh.tets)
