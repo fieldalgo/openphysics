@@ -25,8 +25,10 @@ python -m pip check
 maturin과 `packages/meshloom/rust-toolchain.toml`의 도구 모음으로 Rust 커널을 빌드하고, 시험이
 import하는 소스 옆에 확장 모듈을 둡니다. 빌드하지 않으면 `tests/meshloom`은 건너뜁니다. 그 확장 모듈은
 다음 editable 빌드까지 그 자리에 남습니다. 저장소 루트에서 같은 프로세스로 도는 시험은 더 새 wheel이 설치돼
-있어도 그것을 import하므로, `rust/`를 바꾼 뒤에는 다시 빌드하세요(자식 프로세스 시험과 `python -I` 스크립트는
-설치된 것을 씁니다).
+있어도 그것을 import하므로, `rust/`를 바꾼 뒤에는 다시 빌드하세요(`python -I` 스크립트는 설치된 것을 씁니다).
+자식 프로세스에서 메시를 만드는 `tests/meshloom` 시험은 시험 실행의 meshloom을 자식의 `PYTHONPATH` 맨 앞에
+넣습니다. 그래도 자식이 다른 meshloom(다른 패키지 폴더, 커널 파일, 커널 SHA-256)을 읽으면 둘을 함께 밝히며
+실패합니다. 이 실패는 메셔 결함이 아닙니다.
 `Cargo.lock`이나 도구 모음을 바꾸면 `python tools/build_meshloom_notices.py`로 라이선스 고지를 다시
 만드세요. CI는 `--check`로 확인합니다.
 

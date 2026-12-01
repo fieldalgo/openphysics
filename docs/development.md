@@ -28,7 +28,10 @@ Rust kernel with maturin (pinned in the requirements) and the toolchain of
 sources, where the tests import it. Without a build, `tests/meshloom` skips. That
 extension stays there until the next editable build: tests run in-process from the
 repository root import it even when a newer wheel is installed, so rebuild it after
-changing `rust/` (child-process tests and `python -I` scripts use the installed one). After
+changing `rust/` (`python -I` scripts use the installed one). The `tests/meshloom` tests that
+mesh in a child process put the test run's meshloom first on the child's `PYTHONPATH`, and fail,
+naming both, if the child still loads another meshloom (another package folder, kernel file or
+kernel SHA-256): such a failure is not a mesher defect. After
 changing `Cargo.lock` or the toolchain, regenerate the license notices with
 `python tools/build_meshloom_notices.py`; CI checks them with `--check`.
 

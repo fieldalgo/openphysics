@@ -43,6 +43,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+import child_kernel  # noqa: E402
 from geometry_defect_cases import CASES, CORNER_SHA256, ON_EDGE_SHA256, corner_case, on_edge_case  # noqa: E402
 
 # seconds: the meshes take 5-25 s on a 2026 cloud runner; the errors are immediate
@@ -113,14 +114,15 @@ def run_child(name):
 
 def outcome(name, limit):
     here = Path(__file__).resolve()
-    code = f"import sys; sys.path.insert(0, {str(here.parent)!r}); import {here.stem} as t; t.run_child({name!r})"
+    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import child_kernel; child_kernel.report(); "
+            f"import {here.stem} as t; t.run_child({name!r})")
     try:
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8",
-                              timeout=limit)
+                              timeout=limit, env=child_kernel.env())
     except subprocess.TimeoutExpired:
         pytest.fail(f"hang: case {name} did not end within {limit} s")
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    return json.loads(proc.stdout.strip().splitlines()[-1])
+    out = child_kernel.check(proc.stdout, proc.returncode, proc.stderr)
+    return json.loads(out.strip().splitlines()[-1])
 
 
 @pytest.mark.parametrize("name", ["seed55", "seed11", "seed171", "seed4"])

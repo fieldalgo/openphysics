@@ -42,6 +42,8 @@ if not meshloom.kernel_available():
 
 from meshloom._core import RefineError, mesh_plc  # noqa: E402
 
+import child_kernel  # noqa: E402
+
 try:  # the checker of V1-V4; the installed-wheel check copies it under another name
     import test_adversarial as A  # noqa: E402
 except ImportError:
@@ -238,10 +240,11 @@ def v26_digests():
 
 def test_v26_refinement_is_deterministic():
     here = Path(__file__).resolve()
-    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); "
+    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import child_kernel; child_kernel.report(); "
             f"import {here.stem} as T; print(' '.join(T.v26_digests()))")
-    fresh = [subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
-                            cwd=here.parent).stdout.split() for _ in range(3)]
+    runs = [subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=here.parent,
+                           env=child_kernel.env()) for _ in range(3)]
+    fresh = [child_kernel.check(r.stdout, r.returncode, r.stderr).split() for r in runs]
     inproc = [v26_digests() for _ in range(2)]
     assert all(len(d) == len(V26_CASES) for d in fresh + inproc)
     assert all(d == inproc[0] for d in fresh + inproc), fresh + inproc
