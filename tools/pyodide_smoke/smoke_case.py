@@ -77,7 +77,10 @@ def run():
                               (xmax, ymax), (xmin, ymax)])
     log = io.StringIO()
     with contextlib.redirect_stdout(log):
-        tri = generate(domain, _namer, min_angle=28, verbose=True)
+        # stable: with the default order, candidates of equal circumradius are taken in an order
+        # that depends on the SIMD level NumPy sorts with, so the mesh could differ between the two
+        # runs for a reason that is not the index type (docs/packages/meshine/overview.md)
+        tri = generate(domain, _namer, min_angle=28, verbose=True, candidate_order="stable")
     splits = [int(n) for n in re.findall(r"split (\d+) segments", log.getvalue()) if int(n)]
 
     tet = extrude(tri, LAYERS, divisions=DIVISIONS)
