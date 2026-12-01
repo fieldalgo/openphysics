@@ -719,18 +719,46 @@ def _regions_met(cx, a: int, at_pm) -> set:
     not regions. Exact: a cell is a 2D cell times a slab. A z plane meets it when the slab's closed
     range holds it. An x or y plane meets it when its line meets the closed 2D cell in positive
     length, read from the horizontal faces over the cells (every column of a region ends in one):
-    an edge of the face lies on the line, or an edge crosses it."""
+    ``_line_in_face``."""
     if a == 2:
         return {c.region for c in cx.cells
                 if not c.void and cx.levels[c.slab] <= at_pm <= cx.levels[c.slab + 1]}
     met = set()
     for face in cx.faces:
-        if face.axis != 2:
-            continue
-        edges = [(p[a] - at_pm, q[a] - at_pm, p, q) for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1])]
-        if any((dp < 0 < dq) or (dq < 0 < dp) or (dp == 0 == dq and p != q) for dp, dq, p, q in edges):
+        if face.axis == 2 and _line_in_face(face.loops, a, at_pm):
             met |= {cx.cells[c].region for c in face.minus | face.plus if not cx.cells[c].void}
     return met
+
+
+def _line_in_face(loops, a: int, at_pm) -> bool:
+    """Whether the line coordinate[a] == at_pm (a is 0 or 1) shares a piece of positive length with
+    the closed horizontal face of these loops; exact. The line meets the outline at vertices on it
+    and where an edge crosses it; between two consecutive such points it lies wholly inside the face,
+    wholly outside, or along an edge, so the middle of each piece decides it. A line through the
+    inside that meets the outline at vertices only (a diagonal of a convex face) is found this way;
+    a line that touches the face at one vertex has no piece."""
+    b = 1 - a
+    edges = [(p, q) for loop in loops for p, q in zip(loop, loop[1:] + loop[:1])]
+    cuts = set()
+    for p, q in edges:
+        dp, dq = p[a] - at_pm, q[a] - at_pm
+        if dp == 0:
+            cuts.add(Fraction(p[b]))
+        if (dp < 0 < dq) or (dq < 0 < dp):
+            cuts.add(p[b] + (q[b] - p[b]) * Fraction(dp, dp - dq))
+    cuts = sorted(cuts)
+    for lo, hi in zip(cuts, cuts[1:]):
+        mid, inside = (lo + hi) / 2, False
+        for p, q in edges:
+            dp, dq = p[a] - at_pm, q[a] - at_pm
+            if dp == 0 == dq:
+                if min(p[b], q[b]) <= mid <= max(p[b], q[b]):
+                    return True                      # the piece runs along this edge
+            elif (dp > 0) != (dq > 0) and mid < p[b] + (q[b] - p[b]) * Fraction(dp, dp - dq):
+                inside = not inside                  # a ray from the middle along the line crosses this edge
+        if inside:
+            return True
+    return False
 
 
 def _cell_spans(cx, cell, a, at_pm) -> bool:
