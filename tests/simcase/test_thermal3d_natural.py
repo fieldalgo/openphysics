@@ -142,3 +142,28 @@ def test_one_definition_each_of_the_walk_the_retag_and_the_overlap_check():
              for pattern in (r"def _?selection_faces\b", r"def _?tagged\b", r"def (_keys\(faces|face_keys\b)",
                              r"share faces; give each outer face")}
     assert found == {p: ["thermal3d_natural.py"] for p in found}, found
+
+
+# ----------------------------------------------------------------------------- a fixed name that resolves to nothing
+
+@pytest.mark.parametrize("kind", ["thermal.transient3d", "joule.steady3d"])
+def test_a_fixed_name_that_resolves_to_nothing_is_labelled_prescribed_temperature(kind):
+    """On the meshloom route the fixed names are walked by the module before prescribed_nodes in the Joule
+    kind; the walk labels a name that resolves to nothing as prescribed_nodes does (``prescribed_temperature.<key>``),
+    not by the bare key. Reached through solver_inputs, past the reader, which refuses an unknown name first."""
+    import simcase.joule3d as j3
+    from simcase import GeometryError
+    from simcase.thermal3d import build
+    if kind == "thermal.transient3d":
+        data, inputs = kt.e1(physics=None), tt.solver_inputs
+        data["geometry"]["components"]["pkg"]["features"].append(dict(kj.VIA, material="core"))
+    else:
+        data, inputs = kj.layered(via=True), j3.solver_inputs
+    doc = Document.from_dict(data)
+    mesh, route, built = build(doc)
+    assert route == "meshloom"
+    (physics,) = doc.si["physics"].values()
+    physics["prescribed_temperature"]["nosuch"] = 300.0
+    with pytest.raises(GeometryError) as err:
+        inputs(doc, mesh, built)
+    assert str(err.value).startswith("prescribed_temperature.nosuch: "), str(err.value)
