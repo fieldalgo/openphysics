@@ -638,8 +638,13 @@ a feature depends on the mesh route:
   *fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.* and **Open Fixed
   temperature 2**, and offers no Add picked face, Remove or Delete; it goes when the feature is deleted.
   This holds for any selection that a fixed-temperature key names, whatever its name (generated or your
-  own, such as `lid`) and its selector's form; its faces are added there under one fixed temperature per
-  face. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
+  own, such as `lid`) and its selector's form, and for every selection reached from it through selection
+  names, at any depth (*inner belongs to Fixed temperature 3 (through lid); add or remove its faces
+  there.*); its faces are added there under one fixed temperature per face. A selection that anything
+  still names (another selection, or any physics key or value) is not deleted: its page shows, and its
+  Delete in Form result says, *inner is used by selection lid; remove that use first.* The Fixed
+  temperature page's Delete removes its key and its selection, but keeps a selection something else
+  still names. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
   listed as a one-entry list, and Add picked face makes it a list of two. Any other form (such as
   `{"boundary": {"provenance": ...}}`) is shown read-only, with the faces the server resolves it to and
   *fixed_temperature_2 is written in a form this page does not edit; it is shown as the server resolves
