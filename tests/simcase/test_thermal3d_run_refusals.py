@@ -281,3 +281,32 @@ def test_two_equal_fixed_potentials_return_a_result_without_a_resistance(potenti
     assert set(balance["inward_current"]) == {"z0", "z1"}
     assert "resistance" not in json.dumps(result.summary(), default=str)
 
+
+def test_two_bodies_that_do_not_touch_return_an_open_circuit_without_a_resistance():
+    """Three layers (h 0.8 mm) with the middle one void: z0 and z1 are on two bodies that do not touch. No current
+    flows, so there is no resistance; before, balance() divided by the zero current (ZeroDivisionError)."""
+    data = kj.layered(0.8, physics={"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+                                    "prescribed_temperature": {"z0": "300 K", "z1": "300 K"}})
+    data["geometry"]["components"]["pkg"]["features"][0]["layers"][1]["material"] = None
+    balance = run(Document.from_dict(data), verbose=False).balance()
+    assert balance["inward_current"] == {"z0": 0.0, "z1": 0.0}
+    assert balance["potential_difference"] == 1.0 and "resistance" not in balance
+
+
+def test_equal_potentials_give_no_resistance_even_with_a_rounding_current():
+    """The solve gives exactly 0 A for equal potentials on every document tried; a current at rounding level must
+    not turn into a resistance of 0 ohm either. The solved result's currents are replaced by +-1e-18 A."""
+    data = _joule_card()
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": "1 V", "z1": "1 V"}
+    result = run(Document.from_dict(data), verbose=False)
+    solved = result.electric
+
+    class Rounding:
+        inward_current = {"z0": 1e-18, "z1": -1e-18}
+
+        def __getattr__(self, key):
+            return getattr(solved, key)
+    result.electric = Rounding()
+    balance = result.balance()
+    assert balance["inward_current"] == {"z0": 1e-18, "z1": -1e-18}
+    assert balance["potential_difference"] == 0.0 and "resistance" not in balance
