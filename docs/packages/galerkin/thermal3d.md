@@ -89,85 +89,96 @@ JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
 ## Linear solve
 
-Up to 10,000 free unknowns the free block is solved by SuperLU (`scipy.sparse.linalg.spsolve`), as in
-earlier releases, and the result is the same bit for bit. Above 10,000 free unknowns without thermal
-contact:
+A model with more than 10,000 free temperature unknowns and no thermal contact is solved by an
+iteration; every smaller model, every model with thermal contact and the shape-derivative path are
+solved by the direct solve (SuperLU, `scipy.sparse.linalg.spsolve`), as in earlier releases, with
+the same result bit for bit. A result does not say which path produced it.
 
-1. Conjugate gradients on the free block, preconditioned with its diagonal, from zero, until
-   `||b - K x||_2 <= 1e-13 ||b||_2`, for at most `ceil(100 n^(1/3))` iterations (n the number of free
+The iteration, on the free block of the system for the increment from the reference temperature:
+
+1. The block and its right-hand side are scaled by powers of two, which is exact, so that a
+   conductivity of 1e-308 or 1e+200 W/(m K) neither underflows nor overflows in a product.
+2. Conjugate gradients with the diagonal as preconditioner, from zero, until the recursively updated
+   residual is at most `1e-13` of the right-hand side in the 2-norm.
+3. The residual is then computed from the matrix and the solution, a correction is solved from it by
+   the same iteration and added, and the result is accepted when that correction changed no nodal
+   value by more than `1e-10` of the largest increment. The largest increment is the largest
+   `|T - T_ref|` over the nodes, where `T_ref` is the reference temperature of the node's connected
+   component (its first prescribed temperature, or the ambient of its convection). Up to three
+   corrections.
+4. All solves of one call together take at most `ceil(100 n^(1/3))` iterations (n the number of free
    unknowns: 3,028 at 27,763, 4,472 at 89,417).
-2. The residual of the whole system on the free rows is then computed from K, the solution and the
-   load, in the measure the solver already gates (its maximum over the maximum of `|K| |x| + |f|`),
-   and must be at most `1e-12`.
-3. When the iteration reaches its cap or the residual is above that limit, SuperLU factors the block
-   in symmetric mode (`MMD_AT_PLUS_A` ordering, no pivoting) and solves it.
 
-In short: a model with more than 10,000 free temperature unknowns and no thermal contact is solved by
-the iteration; every smaller model, and every model with thermal contact, by the direct solve. The
-residual and heat-balance refusals above apply to the result of either path, unchanged. The result
-does not yet record which path ran (step 1 alone, or step 3 after it). A solve with thermal contact, the shape-derivative path and
-every other solver keep their direct solve.
+The iteration is not accepted when the cap is reached, when a number is not finite or a step is not
+a descent, when the correction test is not met, or when the result fails one of the solver's checks
+above (residual, heat balance). The solve is then the direct one, as below 10,000 free unknowns, and
+its result or refusal is final; it carries no correction test. So a document that the direct solve
+solves is solved, with the direct solve's numbers when the iteration is not accepted.
 
-Why 10,000: it is the largest size at which the direct solve's factorization took under 1 s in the
-measurement below (12,220 unknowns, 0.63 s), rounded down to one significant figure. Why `1e-13`: the
-solver's own gates and the tests of this page pass with `1e-12`, `1e-13` and `1e-15` and fail with
-`1e-11`, so `1e-13` leaves one decade.
+A result obtained by the iteration has passed the correction test of step 3: one more solve on the
+residual of the assembled system changed no nodal temperature by more than `1e-10` of the largest
+increment. The test is an estimate, not a bound. On the 22 results of the iteration measured against
+the exact solution of the assembled system (below), the error was at most 16 times the last correction
+and at most 4.0e-11 of the largest increment.
 
-Cost of `solve_steady_heat_3d` and of the factorization alone, one thread (4-core Intel Xeon 2.10 GHz,
-15 GB, Linux, Python 3.12.3, NumPy 2.5.4, SciPy 1.18.1, 2026-11-29; measured, not asserted by any
-test). "Before" is the direct solve of earlier releases on the same assembled system. The whole run
-also meshes: 25 to 97 s on the meshloom and builder routes at these sizes, 1 to 3 s on the extrude
-route. The fill and memory columns were measured on 2026-11-29 on the same systems, for six of the nine
-cases. Card 2 at 0.045 m and the layer stack at 12 and 9.5 um were not among the sizes of that
-measurement, so their two cells read "not measured".
+Why 10,000: it is the largest size at which the direct solve's factorization took under 1 s
+(12,220 unknowns, 0.63 s, measured 2026-11-29), rounded down to one significant figure.
 
-| Case | Tetrahedra | Free unknowns | Whole solve before / now (s) | Iterations (cap) | Factor fill before, nnz(L+U)/nnz(K) | Peak memory of the solve before (MB) |
-| --- | ---: | ---: | --- | --- | ---: | ---: |
-| Card 1 ("Via in a layer stack"), 9.7 um | 141,409 | 27,763 | 3.89 / 1.04 | 359 (3,028) | 63 | 468 |
-| Card 1, 7.5 um | 296,041 | 56,517 | 21.3 / 2.44 | 451 (3,838) | 101 | 1,290 |
-| Card 1, 6.36 um | 476,892 | 89,417 | 70.3 / 4.14 | 530 (4,472) | 140 | 2,707 |
-| Card 2 ("Copper via through a slab"), 0.055 m | 125,583 | 21,061 | 4.11 / 1.01 | 192 (2,762) | 68 | 431 |
-| Card 2, 0.045 m | 224,944 | 37,814 | 13.8 / 1.75 | 229 (3,357) | not measured | not measured |
-| Card 2, 0.035 m | 459,994 | 77,031 | 88.2 / 3.42 | 274 (4,255) | 165 | 2,517 |
-| Layer stack alone (oxide 0.5 um), 12 um | 159,744 | 28,340 | 7.16 / 0.77 | 379 (3,049) | not measured | not measured |
-| Layer stack alone, 9.5 um | 399,360 | 70,785 | 67.2 / 2.91 | 538 (4,137) | not measured | not measured |
-| Layer stack alone, 7.8 um | 485,376 | 86,031 | 90.3 / 3.21 | 555 (4,415) | 147 | 2,706 |
+Measured on 2026-12-01, one thread (4-core Intel Xeon 2.10 GHz, 15 GB, Linux, Python 3.12.3, NumPy
+2.5.4, SciPy 1.18.1); no test asserts a time or a memory figure. "Error" is the largest difference
+from the exact solution of the assembled system (the factorization refined with the residual
+accumulated in extended precision) over the largest increment. The whole run also meshes: 25 to 97 s
+on the meshloom and builder routes at these sizes, 1 to 3 s on the extrude route.
 
-The direct solve asks SuperLU for no ordering, so SciPy's default (`COLAMD`) applies; its fill grows
-with size, and at 583,788 tetrahedra the factorization took 102 s and 3.3 GB where the iteration took
-1.5 s and 0.1 GB. The symmetric-mode factorization of step 3 took 40 s and 1.8 GB there.
-`MMD_AT_PLUS_A` without symmetric mode is not an alternative: it was 23 times slower than the default
-at 12,220 unknowns.
+| Case | Tetrahedra | Free unknowns | `solve_steady_heat_3d`, direct / iteration (s) | Iterations (cap) | Last correction | Error, iteration | Error, direct |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: |
+| Card 1 ("Via in a layer stack"), 9.7 um | 141,409 | 27,763 | 4.17 / 1.30 | 701 (3,028) | 6.3e-15 | 2.1e-15 | 3.6e-14 |
+| Card 1, 7.5 um | 296,041 | 56,517 | 22.8 / 3.02 | 879 (3,838) | 2.5e-14 | 1.6e-14 | 3.2e-13 |
+| Card 1, 6.36 um | 476,892 | 89,417 | 75.7 / 5.23 | 1,030 (4,472) | 4.6e-15 | 1.3e-14 | 4.6e-13 |
+| Card 2 ("Copper via through a slab"), 0.055 m | 125,583 | 21,061 | 4.21 / 0.92 | 399 (2,762) | 1.9e-12 | 2.9e-14 | 3.5e-14 |
+| Card 2, 0.045 m | 224,944 | 37,814 | 13.6 / 1.73 | 481 (3,357) | 2.2e-12 | 2.9e-14 | 3.7e-14 |
+| Card 2, 0.035 m | 459,994 | 77,031 | 92.3 / 4.00 | 592 (4,255) | 5.6e-12 | 2.9e-14 | 5.3e-14 |
+| Layer stack alone (oxide 0.5 um), 12 um | 159,744 | 28,340 | 7.69 / 1.25 | 761 (3,049) | 1.9e-14 | 1.5e-14 | 3.7e-13 |
+| Layer stack alone, 9.5 um | 399,360 | 70,785 | 75.0 / 3.09 | 1,070 (4,137) | 1.0e-14 | 9.2e-15 | 1.6e-12 |
+| Layer stack alone, 7.8 um | 485,376 | 86,031 | 98.9 / 4.28 | 1,120 (4,415) | 1.8e-14 | 1.5e-14 | 1.9e-12 |
 
-Against the direct solve of the same system, on the nine cases
-(`tests/simcase/test_thermal_steady3d_solver_gates.py`, main tier): the largest temperature difference
-is 5.6e-12 of the temperature rise (bound `1e-10`), the free residual measure at most 8.0e-15 (bound
-`1e-12`), the heat balance at most 4.2e-13 (bound `1e-12`; the direct solve gives 4.4e-13 on the same
-stack), each heat rate by boundary within 1.4e-12 of the sum of absolute nodal rates (bound `1e-10`),
-and no case took step 3.
+Every case took one correction and no direct solve, under NumPy's default and baseline CPU dispatch
+and under OpenBLAS's Haswell kernels alike. The last correction is the error of the first solve,
+which the correction removes: on card 2 at 0.035 m the result was 5.6e-12 from the exact solution
+before it and 2.9e-14 after. The correction costs as many iterations again as the first solve. The
+direct solve's factorization needed 2.7 GB at 476,892 tetrahedra (1.3 GB at 296,041, 0.47 GB at
+141,409; measured 2026-11-29); an accepted iteration needs no factorization, and a solve that is not
+accepted needs the direct solve's memory as before. Its heat balance on the nine cases was at most
+4.2e-13 (direct solve: 1.8e-12), and each heat rate by boundary was within 1.0e-14 of the exact
+solution's, relative to the sum of the absolute nodal rates.
 
-Hard cases, recorded (same machine and date):
+Bodies much longer than wide reach the cap: a 1 m x 1 mm rod of 4000 x 1 x 1 elements (15,996
+unknowns) used all 2,520 iterations (0.5 s) before the direct solve, which takes 0.07 s there.
 
-| Case | Iterations (cap) | Result |
-| --- | --- | --- |
-| Card 1 at 9.7 um, oxide conductivity lowered to a contrast of 1e5 and 1e8 | 364, 363 (3,028) | within the bounds above (2.5e-13 and 5.5e-14 of the rise) |
-| Layer stack at 12 um with a 0.5 um and a 0.05 um oxide, one element through | 379, 388 (3,049) | within the bounds (3.6e-13, 3.7e-13) |
-| Card 1 at 9.7 um held only by convection on z0, h = 1e6 and 1e4 W/(m^2 K) | 383, 423 (3,054) | 7.1e-14 and 4.2e-11 of the rise |
-| The same, h = 10, 1e-3 and 1e-6 W/(m^2 K) (temperatures of 1e7 K and more) | 621, 843, 1,731 (3,054) | the direct solve is refused at the heat-balance gate in all three (1.6e-9, 1.7e-5, 1.7e-2); the iteration is accepted at h = 10 (4.6e-11) and refused in the other two (1.4e-7, 7.1e-5) |
-| Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 603 (4,415) | the direct solve is refused at the heat-balance gate (1.26e-10 against `1e-10`); symmetric-mode SuperLU gives 2.3e-11 and the iteration 1.4e-11, both accepted |
+Other cases, recorded on the same machine and date (direct solve's outcome, then the result):
 
-So some documents that the direct factorization failed for conservation are now solved; none that it
-solved is refused (the nine cases, these ten, and every 3D heat test document). The values h = 1e6 and
-1e4 were added after the first three were seen. With h = 1e4 the margin to the `1e-10` bound is 2.4:
-a model held only by a weak convection has its temperature level, not its shape, poorly determined,
-and that level is the direction in which two solvers differ. No hard case reached the iteration cap
-(at most 1,731 of 3,054), so step 3 is tested by forcing the cap
-(`tests/galerkin/test_thermal3d_iterative_solve.py`).
+| Case | Iterations (cap) | Last correction | Outcome |
+| --- | --- | ---: | --- |
+| Card 1 at 9.7 um, oxide conductivity lowered to a contrast of 1e5 and 1e8 | 715, 723 (3,028) | 6.8e-15, 2.2e-14 | solved by both; errors 5.0e-15 and 2.5e-14 (direct: 2.5e-13, 6.0e-14) |
+| Layer stack at 12 um with a 0.5 um and a 0.05 um oxide, one element through | 761, 770 (3,049) | 1.9e-14, 1.8e-14 | solved by both |
+| Card 1 at 9.7 um held only by convection on z0, h = 1e6 and 1e4 W/(m^2 K) | 760, 842 (3,054) | 6.9e-15, 1.7e-13 | solved by both; errors 6.4e-15 and 2.1e-13 (direct: 6.3e-14, 3.4e-12) |
+| The same, h = 10 W/(m^2 K) (1e7 K above ambient) | 1,080 (3,054) | 9.2e-11 | direct solve refused at the heat-balance gate (1.6e-9); the iteration passes at 92% of the correction limit, error 4.0e-11. Not a dependable acceptance |
+| The same, h = 1e-3 and 1e-6 W/(m^2 K) | 3,054 (3,054) | 5.1e-7, none | not accepted; the direct solve refuses both, as before |
+| Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 1,212 (4,415) | 1.3e-13 | direct solve refused at the heat-balance gate (1.26e-10 against `1e-10`); the iteration is accepted with a balance of 1.4e-11 and an error of 2.9e-13 |
+| An 11,638-node box with a conductivity of 1e-307, 1e-308 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | direct solve refused for the first two (the factorization reports a singular matrix; stiffness entries are subnormal); the iteration is accepted with an error of 5.7e-15 in all three |
+| A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted; the direct solve refuses it at the heat-balance gate, as before. No solver reaches 1e-10 of the increment here (direct: 6.1e-9) |
+
+So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack, the
+conductivities near the smallest double); none that it solved is refused or changed for a less
+accurate number. Where a body is held only by a weak convection its temperature level, not its shape,
+is poorly determined, for every solver: relative to `T_max - T_min` the error of any solve there is
+far larger than relative to the largest increment (the alternating layers: 0.28 K across the body,
+100 K above ambient).
 
 Reproducibility above 10,000 free unknowns: the same machine, library versions and thread count give
-the same bits (two processes each at 1 and at 4 threads, card 1 at 7.5 um); 1 against 4 threads
-differed by 8.6e-12 K on an 870 K rise (1e-14). Across machines and platforms expect agreement to
-`1e-10` of the temperature rise, not bit for bit; macOS and Windows were not measured.
+the same bits; other thread counts, machines and platforms give results that differ in the last
+digits (1 against 4 threads on card 1 at 7.5 um: 1e-14 of the increment, measured 2026-11-29 on the
+solve before the correction was added). macOS and Windows were not measured.
 
 ## Finite thermal contact between solids
 
