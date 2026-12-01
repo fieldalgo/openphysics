@@ -20,7 +20,11 @@ import numpy as np
 
 from .diagnostics import DocumentError
 
-__all__ = ["check_transient_result"]
+__all__ = ["BALANCE_BOUND", "check_transient_result"]
+
+#: the largest accepted error of the temperature level an interval's energy imbalance makes, as a
+#: fraction of the run's largest absolute temperature
+BALANCE_BOUND = 1e-6
 
 
 def _g(value) -> str:
@@ -32,10 +36,19 @@ def _where(time, positions, k, node) -> str:
     return f"t = {_g(time[k])} s, at ({x}, {y}, {z}) m"
 
 
-def check_transient_result(name: str, time, temperature, positions) -> None:
+def check_transient_result(name: str, time, temperature, positions, *, imbalance=None, level_rate=None) -> None:
     """Refuse a temperature history ``temperature`` (K, shape (S, N)) at times ``time`` (s, shape (S,)) on
-    nodes at ``positions`` (m, shape (N, 3)) of the physics entry ``name``: first any value that is not
-    finite, then any value at or below 0 K (the lowest one is named). Returns None otherwise."""
+    nodes at ``positions`` (m, shape (N, 3)) of the physics entry ``name``, in this order:
+
+    1. any value that is not finite (``E-CONTRACT`` at ``physics.<name>``);
+    2. any value at or below 0 K, the lowest one named (``E-TEMPERATURE-NONPOSITIVE`` at ``physics.<name>``);
+    3. with ``imbalance`` (W, shape (S - 1,), each interval's energy imbalance) and ``level_rate`` (W/K,
+       shape (S - 1,), the heat rate that raises every free node by 1 K over that interval; see
+       ``galerkin.transient_heat3d.uniform_shift_terms``): an interval whose level error
+       e_k = |imbalance_k| / level_rate_k exceeds ``BALANCE_BOUND`` times the run's largest absolute
+       temperature (``E-CONTRACT`` at ``study.time``, the worst interval named).
+
+    Returns None otherwise."""
     T = np.asarray(temperature, dtype=float)
     time = np.asarray(time, dtype=float)
     bad = ~np.isfinite(T)
@@ -51,3 +64,14 @@ def check_transient_result(name: str, time, temperature, positions) -> None:
                             f"{_where(time, positions, int(k), int(node))}; check the heat leaving the body; "
                             "with no heat sink, use shorter intervals between study times.",
                             path=f"physics.{name}", code="E-TEMPERATURE-NONPOSITIVE")
+    if imbalance is None or level_rate is None:
+        return
+    rate = np.asarray(level_rate, dtype=float)
+    error = np.abs(np.asarray(imbalance, dtype=float)) / np.where(rate > 0.0, rate, np.inf)
+    limit = BALANCE_BOUND * float(np.max(np.abs(T)))
+    if error.size and float(error.max()) > limit:
+        k = int(np.argmax(error))
+        raise DocumentError(f"study.time: on the interval from {_g(time[k])} s to {_g(time[k + 1])} s the energy "
+                            f"balance leaves an error of the temperature level of {_g(error[k])} K, more than the "
+                            f"limit of {_g(limit)} K ({_g(BALANCE_BOUND)} of the largest temperature); use shorter "
+                            "intervals between study times.", path="study.time", code="E-CONTRACT")

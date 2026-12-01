@@ -90,6 +90,7 @@ Refused, with code and path:
 | more than 2e7 temperature values (times × nodes), checked after meshing and before solving | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
 | a solved temperature that is not finite, checked after solving | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
 | a solved temperature at or below 0 K, checked after solving | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
+| an interval whose energy imbalance moves the temperature level by more than 1e-6 of the run's largest temperature, checked after solving | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); use shorter intervals between study times.` |
 
 The following are also refused:
 
@@ -250,6 +251,40 @@ measured on it. The bar starts at rest, and 0.5 s is a whole number of steps at 
 The discrete and the exact solutions therefore only shift in time, so TH3t's 1/16 s value equals
 TH3's 0.0125 m value (0.7437 %). Its 1/8 and 1/32 s values had not been seen before the run.
 
+## What an accepted result guarantees
+
+Before a result is returned, `simcase.transient_checks.check_transient_result` refuses it when
+1. a solved temperature is not finite (`E-CONTRACT` at `physics.<n>`);
+2. a solved temperature is at or below 0 K (`E-TEMPERATURE-NONPOSITIVE` at `physics.<n>`);
+3. an interval's energy imbalance makes a temperature-level error above 1e-6 of the run's largest
+   temperature (`E-CONTRACT` at `study.time`, naming the interval, the error and the limit in K).
+
+The level error of interval k is e_k = |imbalance_k| / S_k (K): the uniform shift of every free node
+that the interval's imbalance would pay for. S_k is the heat rate that raises every free node by 1 K
+over the interval, free capacity / Δt_k + convection among free nodes + conduction to fixed nodes,
+from `galerkin.transient_heat3d.uniform_shift_terms`. With no heat sink S_k is the capacity over the
+step, so a long step's imbalance weighs heavily. A fixed temperature or a convection face holds the
+level, so S_k stays at least their conductance. The reported keys and the result format do not change.
+
+Measured e/T_max (Linux x86-64, 2026-12-01; default kernels, with OpenBLAS's Haswell kernel in brackets),
+the heater bar insulated but for 1e3 W/m² into `z0`, one interval [0, t]:
+
+| t | no heat sink | relative error of the stored heat | with convection on `z1` (h = 20 W/(m² K)) |
+|---|---|---|---|
+| 1e3 s | 1.3e-12 (8.1e-14) | 1.4e-12 | 4.2e-15 |
+| 1e6 s | 1.2e-9 (5.0e-10) | 1.2e-9 | 6.6e-15 |
+| 1e9 s | 9.4e-7 (9.3e-7) | 9.4e-7 | 0 |
+| 1e12 s | 1.0e-3 (2.4e-3), refused | 1.0e-3 | 2.5e-15 |
+| 1e13 s | 3.8e-2 (2.9e-2), refused | 4.0e-2 | 9.6e-15 |
+| 1e15 s | refused (below 0 K, or 0.92 with Haswell) | 1.8 | 5.2e-15 |
+
+Without a heat sink the measure equals the relative error of the stored heat, so an accepted result
+has lost at most about 1e-6 of its level in this way. Over every result of the kind's tests and the
+cases that cancel or decay to rounding, the largest value under five CPU and BLAS settings is
+1.9e-12. Known gap: the measure sees only a uniform shift. A part of the body weakly tied to the
+sink or to the fixed temperatures can lose more than it shows, so this is a guard against the lost
+level, not an accuracy guarantee.
+
 ## Limitations
 
 - **A long interval with no heat sink loses digits of the temperature level.** With no fixed
@@ -258,9 +293,10 @@ TH3's 0.0125 m value (0.7437 %). Its 1/8 and 1/32 s values had not been seen bef
   bar (0.05 × 0.05 × 0.2 m, k = 2 W/(m K), C = 1000 J/(m³ K), storage time L²C/k = 20 s), insulated but
   for 1e3 W/m² into `z0`, one interval [0, t], Linux x86-64, 2026-11-29: the relative error of the
   stored heat is 1.4e-12 at t = 1e3 s, 1.2e-9 at 1e6 s, 9.4e-7 at 1e9 s, 1.0e-3 at 1e12 s and 4.0e-2
-  at 1e13 s. At 1e15 s the level is lost: the default kernels return about -3.8e15 K, which is refused
-  (`E-TEMPERATURE-NONPOSITIVE`), and OpenBLAS's Haswell kernel about +6.0e16 K, which is not. The
-  refusal catches a result that is not physical; a large error that stays physical is returned. With convection on `z1` the same intervals are correct to rounding.
+  at 1e13 s. At 1e15 s the level is lost: the default kernels return about -3.8e15 K and OpenBLAS's
+  Haswell kernel about +6.0e16 K. A level error above 1e-6 of the largest temperature is refused (see
+  [What an accepted result guarantees](#what-an-accepted-result-guarantees)); below it, up to about
+  that fraction is lost unreported. With convection on `z1` the same intervals are correct to rounding.
 - **One fixed-temperature value per document in v1.** galerkin requires the initial temperature
   to equal every fixed temperature at t = 0, and the initial temperature is uniform. So every
   `prescribed_temperature` in a document has the same value.

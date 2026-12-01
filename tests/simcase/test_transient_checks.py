@@ -100,3 +100,71 @@ def test_the_code_s_registry_sentence_is_the_condition():
     from physmat.units import DIAGNOSTIC_CODES
     assert DIAGNOSTIC_CODES["E-TEMPERATURE-NONPOSITIVE"]["en"] == "A solved temperature is at or below 0 K."
     assert simcase.transient_checks.check_transient_result is check_transient_result
+
+
+# ----------------------------------------------------------------------------- (b) the level-error bound
+
+from simcase.transient_checks import BALANCE_BOUND                    # noqa: E402
+
+
+def test_the_bound_is_one_in_a_million():
+    assert BALANCE_BOUND == 1e-6
+
+
+def test_one_very_long_interval_without_a_heat_sink_is_refused_at_its_interval():
+    """The no-sink bar at t = 1e12 s: e / T_max is 1.0e-3 (2.4e-3 with OpenBLAS's Haswell kernel), at
+    least 1000 times the bound; the temperature stays above 0 K, so the backstop alone returns it."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(_flux_bar(1e12)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
+    message = str(err.value)
+    assert message.startswith("study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error "
+                              "of the temperature level of ")
+    assert " K, more than the limit of " in message
+    assert message.endswith(" K (1e-06 of the largest temperature); use shorter intervals between study times.")
+    error, limit = (float(x) for x in message.split("level of ")[1].split(" K (")[0].split(" K, more than the limit of "))
+    assert error >= 100 * limit
+
+
+def test_the_same_bar_on_a_long_but_safe_interval_is_accepted():
+    """At t = 1e6 s e / T_max is 1.2e-9 (5.0e-10 Haswell), at least 800 times below the bound."""
+    result = run(Document.from_dict(_flux_bar(1e6)), verbose=False)
+    assert result.summary()["relative_conservation_residual"]["values"][0] < 1e-8
+
+
+def test_the_same_long_interval_with_a_heat_sink_is_accepted():
+    """With convection on z1 the level is held: e / T_max stays at 1e-14 for every interval up to 1e15 s."""
+    data = _flux_bar(1e15)
+    data["physics"]["heat"]["convection"] = {"z1": {"heat_transfer_coefficient": "20 W/(m^2 K)",
+                                                    "ambient_temperature": "300 K"}}
+    result = run(Document.from_dict(data), verbose=False)
+    assert float(np.max(result.solution.temperature)) == pytest.approx(450.0, rel=1e-9)
+
+
+def test_the_balance_check_follows_the_temperature_checks_and_names_the_worst_interval():
+    temperature = np.full((3, 4), 300.0)
+    imbalance = np.array([1e-9, 3e-6])                # W
+    level_rate = np.array([1.0, 1.0])                 # W/K: errors 1e-9 K and 3e-6 K; limit 1e-6 * 300 = 3e-4 K
+    assert check_transient_result("heat", TIME, temperature, POSITIONS, imbalance=imbalance,
+                                  level_rate=level_rate) is None
+    with pytest.raises(DocumentError) as err:
+        check_transient_result("heat", TIME, temperature, POSITIONS, imbalance=np.array([1e-9, 3e-3]),
+                               level_rate=level_rate)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
+    assert str(err.value) == ("study.time: on the interval from 1 s to 2 s the energy balance leaves an error of the "
+                              "temperature level of 0.003 K, more than the limit of 0.0003 K (1e-06 of the largest "
+                              "temperature); use shorter intervals between study times.")
+    temperature[2, 1] = -1.0
+    with pytest.raises(DocumentError) as err:
+        check_transient_result("heat", TIME, temperature, POSITIONS, imbalance=np.array([1e-9, 3e-3]),
+                               level_rate=level_rate)
+    assert err.value.code == "E-TEMPERATURE-NONPOSITIVE"
+
+
+def test_the_review_s_1e15_s_document_is_refused_whichever_way_the_digits_fall():
+    """The default kernels return about -3.8e15 K (the backstop refuses it first); OpenBLAS's Haswell
+    kernel about +6.0e16 K (positive, so the level-error check refuses it: e / T_max is 0.92)."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(_flux_bar(1e15)), verbose=False)
+    assert (err.value.code, err.value.path) in {("E-TEMPERATURE-NONPOSITIVE", "physics.heat"),
+                                                ("E-CONTRACT", "study.time")}
