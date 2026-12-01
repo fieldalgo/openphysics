@@ -109,7 +109,9 @@ tetrahedra (extrude route; the exact count is known after the footprint mesh)" (
 The limit refuses either before any mesh. When only the lower bound is known and it is under the
 limit, `build_thermal3d_mesh` checks the exact count after the footprint mesh and refuses before
 extruding, with `E-MESH-ESTIMATE` in the same words, so nothing over the limit is built. On this
-route the seconds are rough: the route has its own time per tetrahedron (`EXTRUDE_SECONDS_PER_TETRAHEDRON`, not measured). Elsewhere `route` is
+route the seconds are rough: the route has its own time per tetrahedron (`EXTRUDE_SECONDS_PER_TETRAHEDRON`, not measured),
+and its message gives a range in the rounding below, from two thirds of the seconds to the seconds
+(*meshing takes roughly 12 s to 18 s*, or *roughly 2 min* when both ends read alike). Elsewhere `route` is
 `"meshloom"` or `"builder"` and `count` `"estimate"`.
 
 `simcase.geometry_engine3d.evaluate3d(model, component=None)` returns the complex alone,
@@ -131,9 +133,12 @@ estimate from the element count, not a bound and not a whole run's time (a run a
 0.26 ms per estimated tetrahedron (`mesh3d_estimate.mesh_seconds`, `START_SECONDS` and
 `SECONDS_PER_TETRAHEDRON`). The 2 s covers starting the mesh job and reading its result. The messages
 name no constant: *meshing takes about N s (estimated from the element count; a document whose count is
-under-estimated, or a slower machine, can take longer)*. Studio and the geometry lab page say it in one
-formatter, rounded up and never shown below the estimate: whole seconds under 60 s, whole minutes
-from 60 s, so from a minute on the words can be up to twice the estimate (60.1 s reads *about 2 min*).
+under-estimated, or a slower machine, can take longer)*, or *about N min* from a minute. The engine's
+message, Studio and the geometry lab page write the time by one rule (`mesh3d_estimate.mesh_time_text`
+and the pages' `meshTimeText`, held to one case table, `tests/simcase/mesh_time_text_cases.json`),
+rounded up and never shown below the estimate: whole seconds under 60 s, whole minutes from 60 s, so
+from a minute on the words can be up to twice the estimate (60.1 s reads *about 2 min*; 157.4 s,
+card 1 at 6.36 µm, *about 3 min*).
 
 **Measured, on one machine.** What follows is a dated observation of one machine, not a target: the
 time varies with the machine and its load. On a cloud container with an Intel Xeon at 2.30 GHz, 4 vCPU,
