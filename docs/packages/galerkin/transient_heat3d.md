@@ -78,6 +78,17 @@ earlier result, (c′), failed as registered (919.50 against 885.30 MiB); its fo
 factorisations where one is alive, and no memory bound replaces it
 ([study](../../../studies/transient_heat3d_factorizations.py)).
 
+`transient_heat_3d_factorization_plan(time=..., thermal_contact=False)` says what a solve on a
+time grid factors before any mesh exists. It returns `step_size_groups` (distinct step sizes after
+the grouping above: the factorizations a solve builds when none is dropped), `factorizations` (what
+the solve builds) and `held_at_most` (the most held at once). It runs the solver's own
+factorization cache over the steps, so the counts are the solver's, and it checks `time` as the
+solver does. The counts depend only on the time grid and on whether the study has a thermal
+contact; a study in which every node has a prescribed temperature builds no factorization, which
+the plan, not knowing the mesh, cannot tell. On `numpy.linspace(0, 7, 201)` it gives (1, 1, 1), on
+a geometric grid of 40 steps (40, 40, 4), and on a rotation of nine exact step sizes (9, 270, 8).
+`solve_transient_joule_heat_3d` integrates the heat the same way.
+
 The result stores `time` (S,) and `temperature` (S, N), including the initial
 state. Each nodal rate is (S−1, N) in W. For each interval, the sum of
 `heat_storage_rate` equals the sum of `generated_heat_rate` plus
