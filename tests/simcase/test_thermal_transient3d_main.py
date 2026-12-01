@@ -12,10 +12,10 @@ a = clamp(t - 1, 0, 2), b = max(t - 3, 0) and
 A_n(t) = [4Q / (C n pi lambda_n)] [1 - exp(-lambda_n a)] exp(-lambda_n b), theta = sum A_n sin(n pi z/L).
 The full-history error, max over every time and node of |T - 300 K - theta|, is at most 6 % of the
 peak of theta at h = 0.0125 m, and decreases from 0.05 to 0.025 to 0.0125 m. The "decreasing" clause
-failed on its first measurement (2.3955 %, 0.4508 %, 0.7437 %) and is recorded as FAILED (HQ decision
-2026-11-29-openphysics-thermal-transient3d-th3-after-result); the test prints it and gates the 6 % clause.
+failed on its first measurement (2.3955 %, 0.4508 %, 0.7437 %) and is recorded as FAILED
+(2026-11-29); the test prints it and gates the 6 % clause.
 
-TH3t (fixed before measuring; HQ decision 2026-11-29-openphysics-thermal-transient3d-th3-after-result):
+TH3t (fixed before measuring, 2026-11-29):
 the same bar at h = 0.0125 m with the pulse on 0.5-2.5 s instead, on [0, 3.5] s at dt = 1/8, 1/16 and
 1/32 s (29, 57 and 113 times), against the same series for that window: the full-history error
 decreases with dt, and the observed order log2(e(1/16) / e(1/32)) is at least 0.8.
@@ -93,7 +93,7 @@ if FULL:
                   f"{100 * error / peak:.4f} % of the peak {peak:.6f} K")
         assert errors[-1] <= 0.06, errors
         # The "decreasing" clause failed on its first measurement (2.3955 %, 0.4508 %, 0.7437 %) and
-        # stays recorded as FAILED (HQ decision 2026-11-29-openphysics-thermal-transient3d-th3-after-result):
+        # stays recorded as FAILED (2026-11-29):
         # it is printed, not gated. The 6 % clause above stays a regression gate.
         print(f"TH3 decreasing clause (recorded FAILED): {', '.join(f'{100 * e:.4f} %' for e in errors)}")
         # Regression guard, not new evidence: the measured errors, to 1e-2 relative (discretization
