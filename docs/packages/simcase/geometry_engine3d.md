@@ -223,7 +223,9 @@ The band 0.64–1.92 is meshloom's own graded gate (1.281 × [0.5, 1.5],
 at most 0.2, so they do not depend on g. One more check of that set, K5 (a grading beside a
 region of another size: the 20 µm box graded 2 / 40 / 100 µm with a second box at 10 µm), reads
 1.036 (20,673 / 19,960; 2026-12-01): the grading's term and the term beside a finer region are
-added as they are, which may count high and never low. The
+added as they are. Where both act on the same volume the sum counts it twice, so the sum is never
+below what either term alone gives; that is a statement about the two terms, not about the mesh
+(here the estimate is 3.5 % under the built count). The
 checks are in `tests/simcase/test_mesh3d_distance_grading.py` and
 `tests/simcase/test_mesh3d_estimate_grading.py`.
 
@@ -1149,6 +1151,13 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   its check set, and 1.22 on card 1 graded from its oxide (the estimate 18 % low).
 - A selection thinner than about two `near` is not meshed at `near` inside it (the bound is
   2.27 `near`).
+- **The estimate counts high on small and slender selections with steep gradings**, outside the
+  0.67–1.5 band of the registered checks. Observed on 2026-12-01, built / estimate: seeded cubes two
+  to three `near` wide 0.533–0.695 (9 of 12 under 0.67); a 1 × 1 × 60 µm rod 0.563; needles
+  0.592–0.779. The consequence: `E-MESH-ESTIMATE` can refuse a document whose mesh would fit (one
+  with a limit of 6,000 was refused at an estimate of about 6,656 and builds 3,554 tetrahedra, 59 %
+  of the limit). Raise `mesh.element_count_limit` for such a document; the count is checked again
+  after meshing. The constants are not refitted for these cases.
 - `I-THIN-LAYER` measures the built mesh by the median over a region's tetrahedra. A layer refined
   only near a graded selection can lose its report while most of its area still has one element
   through it: card 1 reports `SiO2` and `via`; graded from the via at 1.5 / 40 / 200 µm it
