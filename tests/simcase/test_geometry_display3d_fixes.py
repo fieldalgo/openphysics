@@ -1349,3 +1349,42 @@ def test_far_documents_are_drawn_unfolded_or_refused_by_name(record_property):
     assert not failures, f"{len(failures)} failures, first {failures[:3]}"
     assert drawn + far + built == len(cases) == (100 if FULL else 10)
 
+
+# ----------------------------------------------------------------------------- the exact decision against floats
+#
+# pm: domain 1e15 x 1e15 x 100,000,990,000,000 (tolerance 42,532,342.731... pm); big r 4e14 at (5e14, 5e14) holds
+# small r 1e14 at an offset (299,999,957,467,651, 61,329,669). Its exact gap is below the tolerance by about 4e-5 pm,
+# while the floats put it above (by 0.0188 pm as R - sqrt(D), and build's own hypot clearance accepts it). So the
+# exact test calls the pair undrawable, build's pre-mesh checks refuse nothing, and the display draws the pair at
+# the n of its exact gap's lower bound.
+
+_EDGE = dict(L=10 ** 15, Z=100_000_990_000_000, c=5 * 10 ** 14, dx=299_999_957_467_651, dy=61_329_669)
+
+
+def _edge_doc():
+    e = _EDGE
+    feats = [_cyl("big", e["c"], e["c"], 4 * 10 ** 14, 0, e["Z"]),
+             _cyl("small", e["c"] + e["dx"], e["c"] + e["dy"], 10 ** 14, 0, e["Z"], "Al")]
+    return C.s1.doc(feats, background="bg", unit="pm", domain=(0, e["L"], 0, e["L"], 0, e["Z"]), size="10 m")
+
+
+def test_nested_minimum_does_not_decide_in_floats():
+    from types import SimpleNamespace as NS
+    from simcase.geometry_display3d import nested_minimum
+    e = _EDGE
+    tol = 3e-8 * math.sqrt(2 * float(e["L"]) ** 2 + float(e["Z"]) ** 2)
+    R, D_ = 3 * 10 ** 14, e["dx"] ** 2 + e["dy"] ** 2
+    assert (R - Fraction(tol)) ** 2 < D_                               # exact: g < tolerance
+    assert float(R) - math.sqrt(D_) >= tol                             # floats: g >= tolerance
+    found = nested_minimum(NS(cx=0, cy=0, r=4 * 10 ** 14), NS(cx=e["dx"], cy=e["dy"], r=10 ** 14), tol)
+    assert found[0] is None and 0 < found[1] < tol
+
+
+def test_a_pair_the_exact_test_calls_undrawable_and_build_accepts_is_drawn_at_its_n():
+    from simcase import geometry_display3d as G
+    d = _edge_doc()
+    assert _premesh(d) is None
+    D = shapes_of(d)
+    big = [f for f in D.faces if f.shape == "cylinder" and "big.side" in f.names][0]
+    assert big.segments > G.ring_segments(4 * 10 ** 14, D.length) and big.segments == 9635
+    assert negative_triangles(D) == 0 and nested_violations_named(D, "big", "small") == (0, 0)
