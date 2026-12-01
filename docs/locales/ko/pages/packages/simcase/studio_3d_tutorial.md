@@ -44,7 +44,7 @@ tools/studio_browser/model3d_tutorial_browser.mjs가 단계를 수행하고, 인
 
 ## 4. 층 가운데를 잘라 단면 내보내기
 
-Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply** 옆에서 *Middle of a layer…*를 열고 *oxide (stack) · 500–505 µm*를 고르면, Studio가 단면을 산화막의 가운데인 z = *502.5*로 두고 적용합니다. 결과는 실행 장의 정확한 단면 *Cut z = 502.5 µm: 346.315–351.913 K.*를 보이고, 단면 범례 아래 줄은 *Colours use this cut's range, 346.315–351.913 K (5.6 K).*로 읽힙니다. 그 **Details**인 *Why steps show*가 단면에 보이는 작은 계단을 설명합니다.
+Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply** 옆에서 *Middle of a layer…*를 열고 *oxide (stack) · 500–505 µm*를 고르면, Studio가 단면을 산화막의 가운데인 z = *502.5*로 두고 적용합니다. 결과는 실행 장의 정확한 단면 *Cut z = 502.5 µm: 346.315–351.913 K.*를 보이고, 단면 범례 아래 줄은 *Colours use this cut's range, 346.315–351.913 K (5.6 K).*로 읽힙니다. 그 아래의 펼침 *Why steps show*가 단면에 보이는 작은 계단을 설명합니다.
 
 **Apply** 옆의 **Cut (CSV)**(접근 가능한 이름은 *Cut (CSV) of the section shown*)를 고르면 Messages가 *Cut (CSV) saved as via-in-a-layer-stack-3d-heat-cut-z-502.5um.csv.*라고 말합니다. 파일은 *# cut plane: z = 502.5 um (0.0005025 m)*로 시작하고 열은 *x_m,y_m,z_m,temperature_K*입니다: 구성 요소의 길이 단위와 상관없이 좌표는 미터입니다.
 
@@ -66,7 +66,7 @@ Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply*
 
 첫 탭으로 돌아가 **File › Save**를 고릅니다. 아직 고른 파일이 없으므로 Studio가 이름을 묻고 파일에 담길 것을 말합니다: *The file will hold Via in a layer stack (3D heat) (2 runs).* **Download**를 고르면 Messages가 *Project file untitled-project.json sent to your browser's Downloads: Via in a layer stack (3D heat) (2 runs).*라고 말합니다.
 
-프로젝트 파일은 *"format": "openphysics-studio-project"*와 *"version": 2*인 JSON입니다. 모델 항목은 *"kind": "model3d"*이고, 그 세션(*"application": "model3d"*)이 문서와 *2 runs*, 즉 실행마다 값과 면 지도가 든 기록을 담습니다. 메시와 보기는 담지 않습니다: 파일을 연 뒤 Mesh 1은 다시 메시하고, 실행의 단면과 탐침에는 **Recompute**가 필요합니다([프로젝트 파일](workspace.md#프로젝트-파일)).
+프로젝트 파일은 *"format": "openphysics-studio-project"*와 *"version": 2*인 JSON입니다. 모델 항목은 *"kind": "model3d"*이고, 그 세션(*"application": "model3d"*)이 문서와 *2 runs*, 즉 실행마다 값과 면 지도가 든 기록을 담습니다. 메시와 보기는 담지 않습니다: 파일을 연 뒤 Mesh 1은 다시 메시하고, 실행의 단면과 탐침에는 실행을 다시 계산해야 합니다([프로젝트 파일](workspace.md#프로젝트-파일)).
 
 ## 8. 만나게 되는 한계
 
