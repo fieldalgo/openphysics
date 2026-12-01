@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import math
 import re
+import sys
 from fractions import Fraction
 from pathlib import Path
 
@@ -32,7 +33,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry
-from simcase.geometry_document import as_double
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
 
@@ -347,11 +347,23 @@ def _parameters(doc: dict, model, comp_name: str) -> list:
         token = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w])")
         entry = raw.get(name) if isinstance(raw.get(name), dict) else {}
         out.append({"name": name, "kind": kind,
-                    "value": as_double(Fraction(value) / 10 ** 12 if kind == "length" else value,
-                                       f"geometry.parameters.{name}.value"),
+                    "value": _stored(Fraction(value) / 10 ** 12 if kind == "length" else value, name),
                     "unit": "m" if kind == "length" else "1", "written": entry.get("value"),
                     "used_by": sorted(p for p, text in fields if p != f"parameters.{name}" and token.search(text))})
     return out
+
+
+def _stored(value, name: str) -> float:
+    """The double of a parameter's exact value, or the reader's refusal of one that fits no double
+    (``simcase.geometry_document.as_double``: the same code, path and words, kept equal by a test;
+    Studio imports the exported names only)."""
+    try:
+        return float(value)
+    except OverflowError:
+        where = f"geometry.parameters.{name}.value"
+        largest = f"{sys.float_info.max:.1e}".replace("e+", "e")
+        raise GeometryError(f"{where}: the value is beyond the largest double (about {largest})",
+                            path=where, code="E-DOMAIN") from None
 
 
 def check_view(doc: dict, component: str | None = None) -> dict:

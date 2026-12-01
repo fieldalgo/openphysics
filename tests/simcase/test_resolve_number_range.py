@@ -166,6 +166,19 @@ def test_the_3d_check_answers_the_refusal_of_a_value(client, source, name, param
     assert sorted(known.json()) == sorted(reply.json()) and "is outside its range" in known.json()["refused"]
 
 
+@pytest.mark.parametrize("source", [CARD, SHAPES], ids=["boxes", "curved"])
+@pytest.mark.parametrize("name, parameters, literal", VALUES, ids=IDS)
+def test_the_3d_check_and_the_reader_refuse_in_the_same_words(client, source, name, parameters, literal):
+    """Studio forms this refusal itself (it imports the exported names only): its code, path and
+    sentence are the reader's for the same document."""
+    with pytest.raises(DocumentError) as caught:
+        Document.loads(json.dumps(tree_of(source, **parameters)).replace('"@"', literal))
+    read = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+    reply = _post(client, "check", tree_of(source, **parameters), literal).json()
+    assert (reply["code"], reply["path"], reply["refused"]) == (read.code, read.path, read.message)
+    assert read.code == "E-DOMAIN" and read.path == f"geometry.parameters.{name}.value"
+
+
 def test_the_3d_check_of_an_integer_range_end_carries_the_refusal_of_the_run(client):
     """The check's table reads values, not ranges: the shape is checked, and its ``run`` part says
     what Run would answer. It answered 500."""
