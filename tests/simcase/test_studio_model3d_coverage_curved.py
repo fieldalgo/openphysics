@@ -297,3 +297,39 @@ def test_seeded_pairs_agree_with_the_witness_grid(row):
           f"{len(disagreements)} disagreements")
     assert min(kept.values()) >= 40
     assert disagreements == []
+
+
+# ---- review 2, note 8: two prisms are decided by their boxes only when both are axis-aligned ---------
+
+TRIANGLE = polygon([(1, 1), (4, 1), (1, 4)])                # its box is 1..4 x 1..4
+CORNER = polygon([(4, 4), (3.5, 4), (4, 3.5)])              # inside that box, outside the triangle
+TRAPEZOID = {"type": "trapezoid", "cx": 3.75, "y": 3.5, "w": 0.5, "w_top": 0.25, "h": 0.5}
+
+
+@pytest.mark.parametrize("one, two", [
+    (extrude("tri", TRIANGLE), extrude("r", rect(3.5, 3.5, 0.5, 0.5))),
+    (extrude("trap", TRAPEZOID), extrude("tri", TRIANGLE)),
+    (extrude("tri", TRIANGLE), extrude("corner", CORNER)),
+    (extrude("tri", TRIANGLE), box("b", (3.5, 4), (3.5, 4))),
+], ids=["polygon x rect", "trapezoid x polygon", "polygon x polygon", "polygon x box"])
+def test_a_sloped_prism_is_not_decided_by_its_bounding_box(one, two):
+    """The second review found _share_volume True for pairs like these, whose boxes overlap and whose
+    bodies do not. The route does not reach them today (the engine refuses a trapezoid or polygon
+    extrude beside a cylinder or sphere); if it ever does, the check refuses by name instead of
+    answering from a bounding box."""
+    from simcase import GeometryError
+    comp = parse_geometry(doc([one, two])).components["c"]
+    for a, b in (comp.features, comp.features[::-1]):
+        with pytest.raises(GeometryError) as err:
+            model3d_api._share_volume(comp, a, b)
+        assert str(err.value) == (f"internal: Studio decides whether {a.name!r} and {b.name!r} share volume only for "
+                                  "boxes, slab layers and rect extrudes beside a cylinder or sphere")
+        assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+
+
+def test_axis_aligned_prisms_are_still_decided_by_their_boxes():
+    small = extrude("r", rect(3.5, 3.5, 0.5, 0.5))
+    assert share(small, box("b", (3.75, 5), (3.75, 5))) is True
+    assert share(small, box("b", (4, 5), (3.5, 4))) is False                 # they touch on a face
+    assert share(small, extrude("q", rect(3.9, 3.9, 1, 1))) is True
+    assert share(extrude("p", polygon([(1, 1), (3, 1), (3, 2), (1, 2)])), box("b", (2, 5), (1.5, 5))) is True   # a rectangle written as a polygon
