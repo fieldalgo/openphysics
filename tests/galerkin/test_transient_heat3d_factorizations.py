@@ -25,6 +25,7 @@ reports them.
 """
 
 import gc
+import re
 import weakref
 from collections import OrderedDict
 
@@ -36,7 +37,7 @@ import galerkin._thermal3d as thermal
 from galerkin import box_mesh
 from galerkin.kernels import dirichlet_from_faces
 from galerkin.mesh3d import Mesh3D
-from galerkin.transient_heat3d import solve_transient_heat_3d
+from galerkin.transient_heat3d import solve_transient_heat_3d, transient_heat_3d_factorization_plan
 
 
 def train(durations, steps, periods, t0=0.0):
@@ -374,3 +375,76 @@ def test_an_exact_key_grid_reproduces_the_previous_step_arithmetic_bit_for_bit(m
     assert np.array_equal(result.temperature, np.array(temperature))
     assert np.array_equal(result.heat_storage_rate, np.array(storage))
     assert np.array_equal(result.residual_heat_rate, np.array(residual))
+
+
+def _plan_grids():
+    """Every grid of this file whose counts the plan must reproduce: (times, thermal contact)."""
+    grids = [(times, contact) for times, contact, *_ in GRIDS.values()]
+    grids += [(quantized(sizes), False) for sizes, *_ in PATTERNS.values()]
+    grids.append((np.concatenate([[0.0], np.geomspace(1e-3, 7, 40)]), False))
+    grids.append((train(FOUR, 4, 200, -10.0), False))
+    grids.append((np.array([0.0, 66.07662125088078, 93.80268469222308, 121.52874813353745]), False))
+    grids += [(quantized(returning_after_four(n)), False) for n in (20, 40, 60)]
+    return grids
+
+
+def test_the_factorization_plan_gives_the_solver_counts(counted, monkeypatch):
+    for times, contact in _plan_grids():
+        plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
+        before = counted["made"]
+        counted["alive"] = 0
+        (solve_contact if contact else solve)(times)
+        assert (plan.factorizations, plan.held_at_most) == (counted["made"] - before, counted["alive"]), times[:4]
+    # step_size_groups: the factorizations with the fresh and total limits lifted
+    monkeypatch.setattr(thermal, "_FRESH", 10 ** 9)
+    monkeypatch.setattr(thermal, "_FACTORIZATIONS", 10 ** 9)
+    for times, contact in _plan_grids():
+        plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
+        before = counted["made"]
+        (solve_contact if contact else solve)(times)
+        assert plan.step_size_groups == counted["made"] - before, times[:4]
+
+
+def test_the_factorization_plan_on_the_documented_grids():
+    expect = {"linspace(0, 7, 201)": (1, 1, 1), "binary": (1, 1, 1), "three-size cycle": (3, 3, 3),
+              "contact: pulse train from 10 s": (8, 8, 8)}
+    for name, counts in expect.items():
+        times, contact, *_ = GRIDS[name]
+        plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
+        assert (plan.step_size_groups, plan.factorizations, plan.held_at_most) == counts, name
+    geometric = transient_heat_3d_factorization_plan(time=np.concatenate([[0.0], np.geomspace(1e-3, 7, 40)]))
+    assert (geometric.step_size_groups, geometric.factorizations, geometric.held_at_most) == (40, 40, 4)
+    nine = transient_heat_3d_factorization_plan(time=cycle([k / 32 for k in range(1, 10)], 30))
+    assert (nine.step_size_groups, nine.factorizations, nine.held_at_most) == (9, 270, 8)
+    returning = transient_heat_3d_factorization_plan(time=quantized(returning_after_four(20)))
+    assert (returning.step_size_groups, returning.factorizations) == (20, 33)
+    single = transient_heat_3d_factorization_plan(time=[0.0, 0.5])
+    assert (single.step_size_groups, single.factorizations, single.held_at_most) == (1, 1, 1)
+
+
+def test_with_every_node_prescribed_the_solver_factors_nothing_and_the_plan_does_not_know(counted):
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    times = np.linspace(0, 7, 201)
+    solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=times,
+                            initial_temperature=np.full(mesh.num_nodes, 300.0),
+                            prescribed_temperature=dirichlet_from_faces(
+                                mesh, {face: 300.0 for face in ("x0", "x1", "y0", "y1", "z0", "z1")}),
+                            heat_source_density=1e3)
+    assert counted["made"] == 0
+    plan = transient_heat_3d_factorization_plan(time=times)
+    assert (plan.step_size_groups, plan.factorizations, plan.held_at_most) == (1, 1, 1)
+
+
+@pytest.mark.parametrize("time", [[0.0], [[0.0, 1.0]], [0.0, 0.0], [0.0, np.nan], [1.0, 0.5], "1"])
+def test_the_factorization_plan_checks_time_as_the_solver_does(time):
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    with pytest.raises((TypeError, ValueError)) as solver:
+        solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=time,
+                                initial_temperature=np.full(mesh.num_nodes, 300.0))
+    with pytest.raises(solver.type, match=f"^{re.escape(str(solver.value))}$"):
+        transient_heat_3d_factorization_plan(time=time)
+
+
+def test_the_factorization_plan_takes_thermal_contact_as_a_switch():
+    with pytest.raises(TypeError, match="thermal_contact must be True or False"):
+        transient_heat_3d_factorization_plan(time=[0.0, 1.0], thermal_contact={("a", "b"): 1.0})

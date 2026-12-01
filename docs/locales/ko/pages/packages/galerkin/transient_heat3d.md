@@ -64,6 +64,15 @@
 대로 충족되지 않았습니다(919.50 MiB, 기준 885.30 MiB). 그 식은 살아 있는 분해 하나를 둘로 셌으며, 이를
 대신하는 메모리 한도는 없습니다([연구](../../../../../../studies/transient_heat3d_factorizations.py)).
 
+`transient_heat_3d_factorization_plan(time=..., thermal_contact=False)`은 메시가 생기기 전에 시간 격자의
+풀이가 무엇을 분해하는지 알려 줍니다. 반환값은 `step_size_groups`(위의 묶음 뒤에 남는 서로 다른 구간 길이 수,
+즉 아무 분해도 버리지 않을 때 풀이가 만드는 분해 수), `factorizations`(풀이가 만드는 분해 수),
+`held_at_most`(한 번에 보관하는 최대 분해 수)입니다. 솔버 자신의 분해 캐시를 구간마다 돌리므로 횟수는 솔버의
+횟수와 같고, `time`도 솔버와 같게 검사합니다. 횟수는 시간 격자와 열접촉 여부에만 달려 있습니다. 모든 절점에
+온도가 지정된 문제는 분해를 하나도 만들지 않지만, 메시를 모르는 이 함수는 그것을 알 수 없습니다.
+`numpy.linspace(0, 7, 201)`에서는 (1, 1, 1), 40 구간 기하 격자에서는 (40, 40, 4), 정확한 구간 길이 아홉 개가
+순환하면 (9, 270, 8)입니다. `solve_transient_joule_heat_3d`도 열을 같은 방식으로 적분합니다.
+
 결과의 `time` (S,)과 `temperature` (S, N)는 초기 상태를 포함합니다. 각 절점
 열률의 형태는 (S−1, N), 단위는 W입니다. 구간별 `heat_storage_rate`의 합은
 수치 잔차 범위에서 `generated_heat_rate`와 `reaction_heat_rate`를 더하고

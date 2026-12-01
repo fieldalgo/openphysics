@@ -6,11 +6,12 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ._public import ResultSurface
-from ._thermal3d import RATE_FIELDS, solve_transient_fields
+from ._public import ResultSurface, refuse_text
+from ._thermal3d import RATE_FIELDS, StepFactorizations, solve_transient_fields, time_steps
 from ._thermal3d import uniform_shift_terms as _uniform_shift_terms
 
-__all__ = ["TransientHeat3DResult", "solve_transient_heat_3d", "uniform_shift_terms"]
+__all__ = ["TransientHeat3DFactorizationPlan", "TransientHeat3DResult", "solve_transient_heat_3d",
+           "transient_heat_3d_factorization_plan", "uniform_shift_terms"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -85,3 +86,41 @@ def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity,
     return _uniform_shift_terms(mesh, thermal_conductivity=thermal_conductivity,
                                 volumetric_heat_capacity=volumetric_heat_capacity,
                                 prescribed_temperature=prescribed_temperature, convection=convection)
+
+
+@dataclass(frozen=True)
+class TransientHeat3DFactorizationPlan:
+    """What a transient 3D heat solve on a time grid factors: counts, dimensionless.
+
+    step_size_groups: distinct step sizes after the solver's grouping (sizes that differ only
+    by rounding count as one); the factorizations a solve builds when none is dropped.
+    factorizations: the sparse factorizations the solve builds. held_at_most: the most
+    factorizations it holds at once.
+    """
+
+    step_size_groups: int
+    factorizations: int
+    held_at_most: int
+
+
+def transient_heat_3d_factorization_plan(*, time, thermal_contact=False) -> TransientHeat3DFactorizationPlan:
+    """The factorizations solve_transient_heat_3d (and solve_transient_joule_heat_3d) builds on a time grid.
+
+    time is the solver's time argument in seconds, checked as the solver checks it (the same
+    errors; text is refused with TypeError). thermal_contact says whether the study has a thermal contact, which keeps exact
+    step sizes. The counts come from the solver's own factorization cache run over the steps,
+    so they are the solver's counts exactly. They depend only on the time grid and on the
+    contact, not on the mesh: a study in which every node has a prescribed temperature builds
+    no factorization, and the plan, which does not know the mesh, still reports the grid's
+    counts. On a single step all three counts are 1.
+    """
+    refuse_text("time", time)
+    if not isinstance(thermal_contact, (bool, np.bool_)):
+        raise TypeError("thermal_contact must be True or False")
+    times, steps = time_steps(time)
+    groups = StepFactorizations(times[0], thermal_contact, limits=False)
+    held = StepFactorizations(times[0], thermal_contact)
+    for i, dt in enumerate(steps):
+        groups.factor(float(dt), float(times[i + 1]))
+        held.factor(float(dt), float(times[i + 1]))
+    return TransientHeat3DFactorizationPlan(groups.made, held.made, held.held_at_most)
