@@ -207,7 +207,10 @@ after the heat solve ("physics.<name>: the steady temperature is not finite; che
 sources and convection"); a thermal strain, displacement, strain, stress, von Mises stress or
 reaction that is not finite is refused before or after the elastic solve ("physics.<name>: the
 thermal strain or the elastic solve is not finite; check linear_expansion_coefficient,
-youngs_modulus and the temperatures"), each with `E-DOMAIN` at `physics.<name>`.
+youngs_modulus and the temperatures"), each with `E-DOMAIN` at `physics.<name>`. Any other refusal
+of the heat or elastic solver reaches `run` with `E-CONTRACT` at `physics.<name>` and the solver's own
+sentence: "physics.stress: the steady heat solve failed: heat solve failed the normalized heat balance
+tolerance" (a thermal conductivity of 1e300 W/(m K) on the card), or "… the elastic solve failed: …".
 
 ## Results
 
