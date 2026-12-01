@@ -513,9 +513,12 @@ See [third-party software](../../third-party.md).
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
   them: a small curved feature needs a small h around it (its region's size, or
   `h_field`).
-  Meshing the unit cube at h = 0.03 (186,754 tetrahedra) took 19–21 s on one thread (two
-  repeats, 20.93 s and 19.21 s; `mesh_plc` with `RAYON_NUM_THREADS=1`, a cloud container with an
-  Intel Xeon at 2.30 GHz, kernel built 2026-11-29). Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
+  The unit cube as one region (`c2` in `tests/meshloom/test_refine.py`: 8 corners, 6 square
+  facets) meshed with `mesh_plc(points, facets, h=0.03)` and no `ratio` has 186,986 tetrahedra
+  and 36,978 nodes (the same with the kernels of main f3af49fd and 0514fce8). With
+  `RAYON_NUM_THREADS=1` it took 23.0 s and 23.8 s on 2026-12-01, on a cloud container with an
+  Intel Xeon at 2.30 GHz: an observation of one machine, which varies with the machine and its
+  load. Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
   input and recovery points (and the few points repair adds) only. A
   tetrahedron that rounding to doubles makes flat or inverted and that repair cannot fix
   raises `RoundingError`. Near-coplanar facets meeting at a segment are the hard case: in
