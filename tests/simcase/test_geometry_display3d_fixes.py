@@ -1118,20 +1118,110 @@ def _far_pair(x0, gap=162):
     return C.s1.doc(feats, background="bg", unit="pm", domain=(x0, x0 + w, x0, x0 + h, 0, z), size="0.5 mm")
 
 
-@pytest.mark.parametrize("x0", [0, 4 * 10 ** 18, 8 * 10 ** 18, 9 * 10 ** 18 - 4 * 10 ** 9])
-def test_a_near_wall_pair_far_from_the_origin_is_drawn_as_at_the_origin(x0):
+def negative_triangles(D):
+    """The drawn triangles of the planar faces whose orientation on the drawn float vertices, taken exactly, is
+    negative (folded over)."""
+    bad = 0
+    for f in D.faces:
+        if f.shape != "plane":
+            continue
+        u, v = [i for i in range(3) if i != f._cut[1]]
+        P = [(Fraction(float(p[u])), Fraction(float(p[v]))) for p in f.vertices]
+        for a, b, c in f.triangles:
+            if (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]) < 0:
+                bad += 1
+    return bad
+
+
+FAR = ("lies too far from the origin for its details in doubles: face ", " would be drawn folded. Move the geometry "
+       "toward the origin or use a smaller length unit.")
+
+
+def _assert_far_refusal(e, comp="c"):
+    assert e.code == "E-CONTRACT" and e.path.startswith(f"geometry.components.{comp}.features[")
+    assert str(e).startswith(f"component {comp!r}: cylinder ") and FAR[0] in str(e) and str(e).endswith(FAR[1])
+
+
+@pytest.mark.parametrize("x0, drawn", [(0, True), (4 * 10 ** 18, False), (8 * 10 ** 18, False),
+                                       (9 * 10 ** 18 - 4 * 10 ** 9, False)])
+def test_a_near_wall_pair_far_from_the_origin_is_drawn_unfolded_or_refused(x0, drawn):
+    """At x0 = 0 the pair is drawn with every planar triangle positively oriented and the small ring inside the big
+    n-gon; further out the drawn floats fold the face (12, 218 and 1,088 negative triangles before the check), so
+    the display refuses by name, at the big cylinder."""
+    from simcase.geometry_document import GeometryError
     d = _far_pair(x0)
     assert _premesh(d) is None
-    D = shapes_of(d)
-    at0 = shapes_of(_far_pair(0))
-    assert [f.segments for f in D.faces] == [f.segments for f in at0.faces]
-    big = [f for f in D.faces if f.shape == "cylinder" and "big.side" in f.names][0]
-    assert big.segments == 9244
-    for f, g in zip(D.faces, at0.faces):               # each face: as many triangles as at the origin, each on
-        assert f.triangles.shape == g.triangles.shape  # three distinct vertices of the face
-        t = f.triangles
-        assert t.min() >= 0 and t.max() < len(f.vertices)
-        assert np.all((t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]))
+    if drawn:
+        D = shapes_of(d)
+        assert negative_triangles(D) == 0 and nested_violations_named(D, "big", "small")[0] == 0
+        return
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    _assert_far_refusal(err.value)
+    assert err.value.path == "geometry.components.c.features[0]" and "cylinder 'big'" in str(err.value)
+
+
+def _second_far(x0, k, n=9236, gap=162):
+    """pm: domain 4e9 x 3e9 x 2e9 from (x0, x0, 0); big r 1.4e9 at its centre holds small r 2e8, gap ``gap`` pm,
+    toward the midpoint of chord k of a ``n``-gon."""
+    w, h, z = 4 * 10 ** 9, 3 * 10 ** 9, 2 * 10 ** 9
+    cx, cy, r_o, r_i = x0 + w // 2, x0 + h // 2, 1_400_000_000, 200_000_000
+    d, theta = r_o - r_i - gap, math.pi * (2 * k + 1) / n
+    feats = [_cyl("big", cx, cy, r_o, 0, z),
+             _cyl("small", cx + round(d * math.cos(theta)), cy + round(d * math.sin(theta)), r_i, 0, z, "Al")]
+    return C.s1.doc(feats, background="bg", unit="pm", domain=(x0, x0 + w, x0, x0 + h, 0, z), size="0.5 mm")
+
+
+def test_a_fold_the_absolute_triangulation_accepts_is_refused(monkeypatch):
+    """x0 8e18, chord 3: meshloom triangulates the absolute floats without a refusal and the face folds (222
+    negative triangles before the check); the display refuses by name."""
+    import meshloom._core as core
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+    real, refused = core.triangulate_facet, []
+
+    def counting(points, loops):
+        try:
+            return real(points, loops)
+        except ValueError:
+            refused.append(1)
+            raise
+    monkeypatch.setattr(core, "triangulate_facet", counting)
+    G._clear_face_cache()
+    d = _second_far(8 * 10 ** 18, 3)
+    assert _premesh(d) is None
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    _assert_far_refusal(err.value)
+    assert not refused
+
+
+def _metre_scale_far():
+    g = {"version": 1, "components": {"c": {
+        "dimension": "3d", "length_unit": "m",
+        "domain": {"xmin": "8898.18713376514", "xmax": "8898.187137293623", "ymin": "4449.09356688257",
+                   "ymax": "4449.093570313562", "zmin": "0", "zmax": 3.15403e-07},
+        "background": {"material": "bg"},
+        "features": [
+            {"name": "c0_0", "type": "cylinder", "cx": "8898.187135529381", "cy": "4449.093568598066",
+             "r": 1.325221e-06, "zmin": "0", "zmax": "0.000000315403", "material": "Cu", "region": "c0_0"},
+            {"name": "c0_1", "type": "cylinder", "cx": "8898.187135810715", "cy": "4449.093567547136",
+             "r": 2.37264e-07, "zmin": "0", "zmax": 1.57701e-07, "material": "Al", "region": "c0_1"},
+            {"name": "c0_2", "type": "cylinder", "cx": "8898.187135833772", "cy": "4449.093567347253",
+             "r": 3.6055e-08, "zmin": "0", "zmax": 7.885e-08, "material": "W", "region": "c0_2"}]}}}
+    return {"openphysics": "0.3", "geometry": g, "mesh": {"element_size": "0.5 um"}}
+
+
+def test_a_micrometre_pair_8_9_km_from_the_origin_is_refused_by_name():
+    """Unit m, about 8.9 km from the origin, a domain of about 3.5 um: the exact gap of c0_1 in c0_0 is above the
+    tolerance but its g / 2 margin is below the floats' spacing there, so the drawn face folds (2 negative
+    triangles before the check); build's pre-mesh path accepts it."""
+    from simcase.geometry_document import GeometryError
+    d = _metre_scale_far()
+    assert _premesh(d) is None
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    _assert_far_refusal(err.value)
 
 
 def test_a_face_the_triangulation_refuses_both_ways_is_refused_by_name(monkeypatch):
@@ -1189,3 +1279,73 @@ def test_the_face_bound_draws_16000_raised_sides_and_refuses_16001(dy_second, to
         sides = sorted(f.segments for f in D.faces if f.shape == "cylinder" and f.names[0].startswith("big"))
         assert sides == [8000, 8000] and sum(sides) == total
     G._clear_face_cache()
+
+
+# ----------------------------------------------------------------------------- far documents, a set to re-run
+#
+# 100 frozen documents of one near-wall pair far from the origin (pm: the 4 x 3 x 2 mm domain of _second_far shifted
+# by x0 log-uniform in [1e17, 9e18 - 4e9]; gap log-uniform in [170 pm, 1e5 pm], the tolerance being 161.6 pm; toward
+# the midpoint of a chord of the pair's nesting n-gon or at random). Each one build's pre-mesh path accepts is drawn
+# with 0 negative triangles and the small ring inside the big n-gon, or refused by name as too far from the origin;
+# nothing else. All 100 with OPENPHYSICS_GEOMETRY3D_FULL=1, every 10th without.
+
+
+def far_cases():
+    import random
+    from types import SimpleNamespace as NS
+    from simcase.geometry_display3d import nested_minimum
+    rng = random.Random(4_400_044)
+    out = []
+    for k in range(100):
+        x0 = int(10 ** rng.uniform(17, math.log10(9 * 10 ** 18 - 4 * 10 ** 9)))
+        gap = 10 ** rng.uniform(math.log10(170), 5)
+        if k % 2 == 0:
+            d = 1_200_000_000 - gap
+            n = nested_minimum(NS(cx=0, cy=0, r=1_400_000_000), NS(cx=round(d), cy=0, r=200_000_000), 0)[0]
+            theta = math.pi * (2 * rng.randrange(64) + 1) / n
+        else:
+            theta = rng.uniform(0, 2 * math.pi)
+        out.append((x0, gap, theta))
+    return out
+
+
+def far_doc(case):
+    x0, gap, theta = case
+    w, h, z = 4 * 10 ** 9, 3 * 10 ** 9, 2 * 10 ** 9
+    cx, cy, r_o, r_i = x0 + w // 2, x0 + h // 2, 1_400_000_000, 200_000_000
+    d = r_o - r_i - gap
+    feats = [_cyl("big", cx, cy, r_o, 0, z),
+             _cyl("small", cx + round(d * math.cos(theta)), cy + round(d * math.sin(theta)), r_i, 0, z, "Al")]
+    return C.s1.doc(feats, background="bg", unit="pm", domain=(x0, x0 + w, x0, x0 + h, 0, z), size="0.5 mm")
+
+
+def test_far_documents_are_drawn_unfolded_or_refused_by_name(record_property):
+    from simcase.geometry_document import GeometryError
+    cases = far_cases() if FULL else far_cases()[::10]
+    drawn, far, built, failures = 0, 0, 0, []
+    for j, case in enumerate(cases):
+        d = far_doc(case)
+        b = _premesh(d)
+        try:
+            D = shapes_of(d)
+        except GeometryError as e:
+            if b is not None and (str(e), e.code, e.path) == (str(b), b.code, b.path):
+                built += 1
+            elif b is None and FAR[0] in str(e) and str(e).endswith(FAR[1]):
+                far += 1
+            else:
+                failures.append((j, f"refusal neither build's nor the far one: {e}"))
+            continue
+        except Exception as e:                        # noqa: BLE001 - what this gate is for
+            failures.append((j, f"{type(e).__name__}: {e}"))
+            continue
+        if b is not None:
+            failures.append((j, f"drawn, build refuses: {b}"))
+        neg, outside = negative_triangles(D), nested_violations_named(D, "big", "small")[0]
+        if neg or outside:
+            failures.append((j, f"{neg} negative triangles, {outside} inner vertices outside"))
+        drawn += 1
+    record_property("far", f"drawn {drawn}, refused far {far}, refused by build {built}")
+    assert not failures, f"{len(failures)} failures, first {failures[:3]}"
+    assert drawn + far + built == len(cases) == (100 if FULL else 10)
+
