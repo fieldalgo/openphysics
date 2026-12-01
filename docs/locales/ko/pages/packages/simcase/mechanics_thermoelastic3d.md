@@ -140,7 +140,8 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 이름은 구성 요소의 이름입니다. 메시에 따로 떨어진 몸체가 여럿이면(공유 절점이 잇지 않으면), 풀린 몸체를 그
 영역 이름으로, extrude 경로에서는 층 이름으로 부릅니다: "Supports leave membrane, a separate body of c, free to
 move or turn; fix one of its faces, or add rollers on three of its faces, normal to x, y and z." 고정면 하나,
-또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는 사면체 130,000개에서 0.2초쯤 걸립니다.
+또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는 10 µm의 Studio 카드 1, 사면체 129,462개에서
+0.19초 걸렸습니다(AVX-512 Xeon, Python 3.12, BLAS 스레드 하나, 2026-12-01).
 
 **몸체마다의 온도.** 강체 운동 규칙 뒤, 어느 풀이보다 먼저, 따로 떨어진 몸체마다 온도가 정해져야 합니다.
 `prescribed_temperature`의 절점이나, 계수가 양수인 `convection`의 면이 있어야 합니다. 둘 다 없는 몸체는 위와
@@ -219,6 +220,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | 가장 큰 절점 \|u\|(m), 그 절점(같으면 첫 번째), 그 위치(m) |
 | `maximum_von_mises_stress_by_region` | 영역마다 사면체별 von Mises 응력의 최댓값(Pa) |
 | `reaction_force_by_support` | `{지지: {"unit": "N", "values": [Fx, Fy, Fz]}}`, 지지가 물체에 가하는 힘; 지지들의 합이 `reaction_force` |
+| `reaction_sign` | 부호 규약을 글로 적은 것: "reaction_force: force the support exerts on the body, positive along each axis; each prescribed (node, component) counts under the first support in document order that holds it" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 자유 성분의 최대 잔차(N) |
 
 `fields.npz`에 들어 있는 배열:
@@ -287,7 +289,8 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
   풀이보다 먼저, 모든 경로에서 **변위 미지수 100,000개**(3 × 절점) 넘는 메시는 `mesh.element_size`에서
   `E-MESH-COUNT`로 거절합니다: "mesh.element_size: 37,320 nodes × 3 = 111,960 displacement unknowns; the limit
   is 100,000. Use a larger mesh.element_size; …". 경계는 미지수를 세며 가장 비싼 모양인 꽉 찬 정육면체로 정합니다.
-  미지수가 같은 얇은 부품은 훨씬 덜 듭니다(TS5의 사면체 67,475개 띠, 미지수 44,490개는 몇 초에 풀림). 그래서 이
+  미지수가 같은 얇은 부품은 훨씬 덜 듭니다(TS5의 사면체 67,475개 띠, 미지수 44,490개는 같은 기계에서 탄성 풀이 4.6초, 실행 전체 17.7초,
+  2026-12-01). 그래서 이
   경계는 들어갈 메시도 일부 거절합니다. 탄성 풀이가 직접 분해가 아니게 되면 올라가거나 없어질 것이며, 그때는 이 수와
   이 문단을 고칩니다. 이 경계는 아래 기계에서 잰 꽉 찬 정육면체가 4 GiB를 넘은 곳을 말합니다(통과한 가장 큰 점이
   3,939 MiB로 선의 96 %). 경계 아래의 모든 모델이 4 GiB 안에 든다는 약속이 아니며(미지수당 채움이 더 큰 다른 모양이나
