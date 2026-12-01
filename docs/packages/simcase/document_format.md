@@ -222,10 +222,11 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
+| `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 
 Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN-LARGE`,
 `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`, `W-EFFECTIVE-INDEX-RANGE`,
-`W-ANISOTROPY-MISSING`, `E-TEMPERATURE-NONPOSITIVE`, `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`.
+`W-ANISOTROPY-MISSING`, `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`.
 A rectangle document has no tagged length, so only the extent line and the
 millimetres-as-metres pattern show a mis-declared rectangle.
 
