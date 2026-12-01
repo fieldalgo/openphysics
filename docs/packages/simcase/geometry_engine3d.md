@@ -521,8 +521,8 @@ that it refuses exactly these, and raises nothing but `GeometryError`:
   coordinates (“face <names> cannot be triangulated for display in absolute or in local coordinates
   (<meshloom's words>)”, see Planar faces);
 - its own, `E-CONTRACT` at the cylinder whose circle has the most sides on the face
-  (`geometry.components.<c>.features[<i>]`): a planar face that, drawn in doubles, has a triangle folded
-  over: “cylinder '<name>' lies too far from the origin for its details in doubles: face <names> would be
+  (`geometry.components.<c>.features[<i>]`; at the component for a face without a circle, which no
+  document reaches today): a planar face that, drawn in doubles, has a triangle folded over: “cylinder '<name>' lies too far from the origin for its details in doubles: face <names> would be
   drawn folded. Move the geometry toward the origin or use a smaller length unit.”
 
 So apart from its two counted limits and the last two refusals it draws every document `build_mesh3d` accepts. Its words equal
@@ -553,8 +553,10 @@ with a bad mesh option build names that and the display names its own reason. It
   face is then checked as drawn: every triangle's orientation on the drawn float vertices, decided
   exactly (a float determinant with its error bound, else exact rationals). A face with a triangle folded
   over is refused by name (see above): where the floats' spacing is coarser than a pair's clearance, the
-  drawn n-gons cross and no drawing of them is correct. Every vertex lies on the face's integer plane;
-  circle vertices lie on their circle.
+  drawn n-gons cross and no drawing of them is correct. Only a triangle turned over refuses: a triangle
+  that the floats' spacing collapses to zero area is drawn. Every vertex lies on the face's integer plane
+  and circle vertices lie on their circle, to the floats' spacing at their coordinates (far from the
+  origin the drawn vertices are rounded to it).
 - **Curved faces.** A cylinder side piece is two rings of the same n-gon over its z range; a sphere is
   the geodesic grid of f = min(64, max(8, ⌈1.05 r/ℓ⌉)).
 - **Size.** Before drawing, the display counts the triangles it will draw: a planar face V + 2H − 2
