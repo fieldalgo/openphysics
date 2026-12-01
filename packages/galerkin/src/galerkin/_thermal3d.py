@@ -129,6 +129,36 @@ def boundary_system(samples, labels, offsets):
     return robin, outward, ambient
 
 
+def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_temperature=None,
+                        convection=None):
+    """``(1^T M_FF 1 in J/K, 1^T H_FF 1 in W/K, -1^T K_FD 1 in W/K)`` of the system a transient 3D solve
+    integrates, from the same capacity M, conductance K and convection H it assembles; F are the free nodes
+    and D the prescribed ones. Each is a sum of matrix entries, exactly 0.0 when there is no convection or
+    no prescribed node. Raising every free node by 1 K over an interval dt takes the heat rate
+    ``1^T M_FF 1 / dt + 1^T H_FF 1 - 1^T K_FD 1``."""
+    for name, value in (("thermal_conductivity", thermal_conductivity),
+                        ("volumetric_heat_capacity", volumetric_heat_capacity),
+                        ("prescribed_temperature", prescribed_temperature), ("convection", convection)):
+        refuse_text(name, value)
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("uniform_shift_terms takes a galerkin.Mesh3D")
+    mesh.check()
+    exterior = mesh.boundary_faces()
+    prescribed = prescribed_nodes(mesh, exterior, {} if prescribed_temperature is None else prescribed_temperature)
+    fixed = np.array(sorted(prescribed), dtype=int)
+    free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
+    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    samples = list(natural_faces(mesh, exterior, prescribed, None, convection))
+    robin, _outward, _ambient = boundary_system(samples, np.zeros(mesh.num_nodes, dtype=int), np.zeros(1))
+    mass = _assemble_mass_3d(mesh, capacity)
+    conductance = _assemble_stiffness_3d(mesh, k)
+    free_capacity = float(mass[free][:, free].sum()) if free.size else 0.0
+    free_convective = float(robin[free][:, free].sum()) if free.size and robin.nnz else 0.0
+    fixed_coupling = -float(conductance[free][:, fixed].sum()) if free.size and fixed.size else 0.0
+    return free_capacity, free_convective, fixed_coupling
+
+
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
                            inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None):
