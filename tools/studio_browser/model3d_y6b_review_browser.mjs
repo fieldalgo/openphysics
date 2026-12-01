@@ -40,6 +40,10 @@
 //      mesh size 2 um: while it runs, Fixed temperature (z0) shows "Wait for the check to answer, then edit this fixed
 //      temperature.", the tree lists z0 and left as written, Use for → Fixed temperature on the x0 face says "Wait for the
 //      check to answer, then use the face." and the document is unchanged: 2/2.
+//  M1  one fixed temperature per face: card 1 with z0 300 K and fixed_temperature_2 (stack.sub.domain.x0 and
+//      stack.top.domain.x1) 310 K: (1) face 6, Use for → Fixed temperature fills stack.sub.domain.x0, Apply at 320 says
+//      "Face 6 is already in Fixed temperature 2."; (2) Heat transfer → Add fixed temperature on stack.top.domain.x1 at 330
+//      says "Face 13 is already in Fixed temperature 2."; the keys and selections are unchanged: 2/2.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -241,7 +245,8 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const addFixed = async (name, value) => { await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
       await page.fill('[data-m3-add-fixed] input[name=name]', name); await page.fill('[data-m3-add-fixed] input[name=value]', value);
-      await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page); };
+      await page.click('[data-m3-add-fixed] button[type=submit]');      // written once the server's check of the edit answers
+      await page.waitForSelector(`#tree [data-m3-node="heat:fixed:${name}"]`, {timeout: 30000}); await checked(page); };
     const addFace = async (node, id) => { await page.click(`#tree [data-m3-node="${node}"]`); await page.waitForSelector('#m3-sel-add');
       await page.click(`#m3-faces li[data-face="${id}"]`); await page.click('#m3-sel-add');
       await page.waitForFunction(id => (document.getElementById('mp-messages')?.textContent || '').includes(`Face ${id} added to`), id, {timeout: 30000}); await checked(page); };
@@ -284,7 +289,8 @@ try {
       await page.waitForTimeout(300); };
     await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
     await page.fill('[data-m3-add-fixed] input[name=name]', 'z1'); await page.fill('[data-m3-add-fixed] input[name=value]', '310');
-    await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page);
+    await page.click('[data-m3-add-fixed] button[type=submit]');
+    await page.waitForSelector('#tree [data-m3-node="heat:fixed:z1"]', {timeout: 30000}); await checked(page);
     await page.click('#m3-mesh'); await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
     await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
     await page.click('#tree [data-m3-node="feature:1"]'); await page.click('[data-m3-act="delete"]'); await checked(page);
@@ -399,13 +405,42 @@ try {
       wait, useWhy, go, rows, pageErrors: seen.pageErrors});
     await ctx.close();
   }
+  if (want('M1')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const two = structuredClone(CARD), comp = two.geometry.components.stack3d;
+    comp.selections = {...(comp.selections || {}), fixed_temperature_2: {boundary: {any: ['stack.sub.domain.x0', 'stack.top.domain.x1']}}};
+    two.physics.heat.prescribed_temperature = {z0: '300 K', fixed_temperature_2: '310 K'};
+    await openFile(page, 'two-fixed.json', session(two)); await checked(page);
+    const said = text => page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), text, {timeout: 30000})
+      .then(() => true).catch(() => false);
+    // (1) face 6 (stack.sub.domain.x0, in Fixed temperature 2): Use for → Fixed temperature 320
+    await pickFace(page, 6); await page.selectOption('#m3-use', 'fixed'); await page.waitForTimeout(150);
+    const fill = await page.evaluate(() => document.getElementById('m3-use-name')?.value ?? null);
+    await page.fill('#m3-use-temp', '320'); await page.click('#m3-use-go');
+    const one = fill === 'stack.sub.domain.x0' && await said('Face 6 is already in Fixed temperature 2.');
+    // (2) Heat transfer → Add fixed temperature on stack.top.domain.x1 (face 13, in Fixed temperature 2), 330
+    await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+    await page.fill('[data-m3-add-fixed] input[name=name]', 'stack.top.domain.x1'); await page.fill('[data-m3-add-fixed] input[name=value]', '330');
+    await page.click('[data-m3-add-fixed] button[type=submit]');
+    const second = await said('Face 13 is already in Fixed temperature 2.');
+    await checked(page).catch(() => {});
+    const after = await docNow(page), pt = after.physics.heat.prescribed_temperature;
+    const same = JSON.stringify(pt) === JSON.stringify(two.physics.heat.prescribed_temperature)
+      && JSON.stringify(after.geometry.components.stack3d.selections) === JSON.stringify(comp.selections);
+    record('M1', one && second && same && !seen.pageErrors.length, {passed: [one, second && same].filter(Boolean).length, of: 2, fill, pt,
+      pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
   if (want('F6C')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const addFixed = async (name, value) => { await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
       await page.fill('[data-m3-add-fixed] input[name=name]', name); await page.fill('[data-m3-add-fixed] input[name=value]', value);
-      await page.click('[data-m3-add-fixed] button[type=submit]'); await page.waitForTimeout(200); await checked(page); };
+      await page.click('[data-m3-add-fixed] button[type=submit]');      // written once the server's check of the edit answers
+      await page.waitForSelector(`#tree [data-m3-node="heat:fixed:${name}"]`, {timeout: 30000}); await checked(page); };
     const addFace = async (node, id) => { await page.click(`#tree [data-m3-node="${node}"]`); await page.waitForSelector('#m3-sel-add');
       await page.click(`#m3-faces li[data-face="${id}"]`); await page.click('#m3-sel-add');
       await page.waitForFunction(id => (document.getElementById('mp-messages')?.textContent || '').includes(`Face ${id} added to`), id, {timeout: 30000}); await checked(page); };
