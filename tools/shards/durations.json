@@ -1,5 +1,5 @@
 {
- "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; tests/simcase/test_geometry_curved3d.py (slice 5, new) and the slice 5-display files test_geometry_display3d_curved.py, test_studio_model3d_coverage_general.py and test_studio_model3d_curved_agreement.py (new) from local runs, 2026-11-29; tests/simcase/test_geometry_display3d_fixes.py (slice 5-display review fixes, new) from a local run, 2026-11-29",
+ "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; tests/simcase/test_geometry_curved3d.py (slice 5, new) and the slice 5-display files test_geometry_display3d_curved.py, test_studio_model3d_coverage_general.py and test_studio_model3d_curved_agreement.py (new) from local runs, 2026-11-29; tests/simcase/test_geometry_display3d_fixes.py (slice 5-display review fixes, new) from a local run, 2026-11-29; the five 3D distance-grading files tests/simcase/test_mesh3d_distance_grading.py, test_mesh3d_estimate_grading.py, test_mesh3d_estimate_work.py, test_mesh3d_grading_routes.py and test_mesh3d_grading_visibility.py (new) from local single-thread runs, 2026-12-01",
  "seconds": {
   "tests/galerkin/test_api_units_scan_galerkin.py": 131.3,
   "tests/galerkin/test_arpack_rng.py": 0.6,
@@ -476,6 +476,11 @@
   "tools/tests/test_run_installed_tests.py": 0.4,
   "tools/tests/test_studio_pins.py": 0.0,
   "tools/tests/test_studio_vendor_three_records.py": 0.0,
-  "tools/tests/test_worked_tutorials.py": 1.7
+  "tools/tests/test_worked_tutorials.py": 1.7,
+  "tests/simcase/test_mesh3d_distance_grading.py": 7.7,
+  "tests/simcase/test_mesh3d_estimate_grading.py": 49.0,
+  "tests/simcase/test_mesh3d_estimate_work.py": 31.9,
+  "tests/simcase/test_mesh3d_grading_routes.py": 53.6,
+  "tests/simcase/test_mesh3d_grading_visibility.py": 65.8
  }
 }

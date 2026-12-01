@@ -26,8 +26,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-#: the keys of a distance grading, given together
-KEYS = ("near", "far", "refinement_distance")
 #: the estimate's model of the mesh under a grading: its size is ``FIELD_SIZE_FACTOR`` times the
 #: grading's size with the slope capped at ``FIELD_SLOPE_CAP`` (``excess``, ``capped``). Fitted once,
 #: jointly, on their own calibration set and frozen (studies/mesh3d_estimate_grading_calibration.py,
