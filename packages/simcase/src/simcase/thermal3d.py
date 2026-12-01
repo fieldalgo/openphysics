@@ -453,23 +453,27 @@ def _metres(k) -> float:
     return float(Fraction(k, 10 ** 12))
 
 
-def refuse_extrude_grading(data) -> None:
-    """Refuse a ``mesh.controls`` distance grading on the ``meshine.extrude`` route, by name.
+def refuse_extrude_controls(data) -> None:
+    """Refuse every ``mesh.controls`` entry on the ``meshine.extrude`` route, by name.
 
     The route meshes a lone ``layers`` feature from ``mesh.element_size`` and the feature's
-    ``element_size`` and reads no ``mesh.controls`` entry. A grading it cannot honour is refused on
-    every entry point of the route (``estimate_mesh3d``, ``build_thermal3d_mesh`` and the kinds'
-    ``build``), so that it is never ignored."""
+    ``element_size`` and reads no ``mesh.controls`` entry: not a size, not a distance grading, and
+    it resolves no selection. An entry it cannot honour is refused on every entry point of the
+    route (``estimate_mesh3d``, ``build_thermal3d_mesh`` and the kinds' ``build``), so that it is
+    never ignored. The first entry is the one named; a grading keeps its own words."""
     from .geometry_document import GeometryError
     from .geometry_engine3d import GRADING_KEYS
     mesh = data.get("mesh") if isinstance(data.get("mesh"), dict) else {}
     controls = mesh.get("controls")
+    remedy = "set mesh.element_size or the layers feature's element_size, or add a feature"
     for i, entry in enumerate(controls if isinstance(controls, list) else []):
+        where = f"mesh.controls[{i}]"
         if isinstance(entry, dict) and set(entry) & set(GRADING_KEYS):
-            where = f"mesh.controls[{i}]"
             raise GeometryError(f"{where}: a distance grading (near, far, refinement_distance) is not taken for a "
-                                "3d component that holds one layers feature (the extrude route); add a feature, or "
-                                "use element_size", path=where, code="E-CONTRACT")
+                                f"3d component that holds only a layers feature; {remedy}",
+                                path=where, code="E-CONTRACT")
+        raise GeometryError(f"{where}: a 3d component that holds only a layers feature takes no mesh.controls "
+                            f"entry; {remedy}", path=where, code="E-CONTRACT")
 
 
 def extrude_mesh(doc):
@@ -479,7 +483,7 @@ def extrude_mesh(doc):
     ``geometry_engine3d.DEFAULT_ELEMENT_COUNT_LIMIT``) is checked against the exact count after the
     footprint mesh and before the extrusion, as ``build_thermal3d_mesh`` checks it."""
     from .geometry_engine3d import _mesh_options
-    refuse_extrude_grading(doc.data)
+    refuse_extrude_controls(doc.data)
     return _extrude(doc.geometry_model, doc.component, doc.si["mesh"]["element_size"],
                     limit=_mesh_options(doc.data, doc.component)["element_count_limit"])
 
@@ -592,7 +596,7 @@ def build_thermal3d_mesh(document, component: str | None = None):
     comp = _pick(model, component)
     if comp.dimension != "3d" or _mesh_route(comp) != "extrude":
         return build_mesh3d(data, component)
-    refuse_extrude_grading(data)
+    refuse_extrude_controls(data)
     return _extrude(model, comp, _element_size(data, comp),
                     limit=_mesh_options(data, comp)["element_count_limit"])
 
