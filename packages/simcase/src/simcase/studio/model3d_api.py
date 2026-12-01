@@ -507,6 +507,19 @@ MINUTE_SECONDS = 45.0
 """X4: the estimated time of the advice's "under a minute" size (the engine's estimate, not a measurement)."""
 
 
+NO_SIZE_ADVICE_UNDER_A_GRADING = (
+    "No element-size advice for a document with a distance grading: its count depends on the grading's near, "
+    "far and refinement_distance as well. Make near larger or refinement_distance shorter, or raise "
+    "mesh.element_count_limit.")
+
+
+def _graded(doc: dict) -> bool:
+    """Whether ``mesh.controls`` holds a distance grading (an entry with near, far or refinement_distance)."""
+    controls = (doc.get("mesh") or {}).get("controls")
+    return isinstance(controls, list) and any(
+        isinstance(entry, dict) and {"near", "far", "refinement_distance"} & set(entry) for entry in controls)
+
+
 def _estimate_advice(doc: dict, comp) -> dict:
     """What a plain E-MESH-ESTIMATE message needs (Studio's words; the engine's stay in ``refused``):
     ``tetrahedra`` (this document's estimate), ``limit``, ``suggested_size``: the smallest mesh element
@@ -516,11 +529,21 @@ def _estimate_advice(doc: dict, comp) -> dict:
     ``minute_tetrahedra``/``minute_seconds``). ``simcase.estimate_mesh3d`` is called, not changed; its
     seconds are the engine's time estimate (2 s plus 0.26 ms per estimated tetrahedron), not a measured time. The sizes are None
     when no single size is accepted (feature sizes, say); Studio's guard keeps a size at most the domain
-    diagonal / 4."""
+    diagonal / 4. A document with a distance grading gets no estimate here and no size: ``tetrahedra``
+    is None and ``advice`` says why (``NO_SIZE_ADVICE_UNDER_A_GRADING``)."""
     import copy
     from simcase import estimate_mesh3d
     unit = str(comp.length_unit)
     limit = int((doc.get("mesh") or {}).get("element_count_limit", 600000))
+    if _graded(doc):
+        # The advice searches mesh.element_size with the limit lifted to 10**12, and the engine bounds
+        # the estimate's work by the document's limit: lifted, one estimate of a graded document can
+        # take minutes and gigabytes, and the search repeats it. A grading's count is not governed by
+        # the element size either. So: no estimate here, no size, and the answer says why; the
+        # engine's own refusal (with "at least N" when it stopped counting early) stays in ``refused``.
+        return {"tetrahedra": None, "limit": limit, "suggested_size": None, "suggested_tetrahedra": None,
+                "suggested_seconds": None, "suggested_minute": None, "minute_tetrahedra": None,
+                "minute_seconds": None, "advice": NO_SIZE_ADVICE_UNDER_A_GRADING}
 
     def est(size):
         trial = copy.deepcopy(doc)
