@@ -137,21 +137,37 @@ over 4 um, 9.75 times faster than the distance; it is meshed as if refinement_di
 A refinement_distance below 39 um gives the same mesh". The document written with that distance
 gives the bit-identical mesh and no note. A grading with `near` ≥ `far` is given as written.
 
-**A short refinement distance does not buy a coarser mesh.** The mesher coarsens at its own
-rate, about 0.33 of size per unit distance, so a `refinement_distance` shorter than about
-(`far` − `near`) / 0.33 gives the same mesh density as that distance would. Measured on a 20 µm
-box graded to 40 µm in a 200 µm cube, the mean edge length over the requested size, away from the
-box, is 1.18–1.29 at a requested slope of 0.2, 0.64–0.87 at 0.36–0.39 and 0.04–0.42 at 0.72–0.78
-(inside the box it is 1.28–1.40 at every slope). meshloom defines no gradation bound of its own;
-0.33 is fitted (next paragraph).
+**A short refinement distance does not buy a coarser mesh.** Three statements of different
+standing, by the requested slope (`far` − `near`) / `refinement_distance`:
+
+- *Above 1, exact.* The mesher is given slope 1 (the paragraph above): every shorter distance gives
+  the same mesh, bit for bit.
+- *Between about 0.33 and 1, approximate, a fact of the mesher.* It coarsens at its own rate, so the
+  mesh is denser than requested away from the selection, and a shorter distance changes it only a
+  little: a 20 µm box in a 400 µm cube graded 3 / 60 µm builds 8,681 tetrahedra at a distance of
+  60 µm (slope 0.95) and 10,112 at 150 µm (slope 0.38). On a 20 µm box graded to 40 µm in a 200 µm
+  cube, the mean edge length over the requested size, away from the box, is 1.18–1.29 at a
+  requested slope of 0.2, 0.64–0.87 at 0.36–0.39 and 0.04–0.42 at 0.72–0.78 (inside the box it is
+  1.28–1.40 at every slope). meshloom defines no gradation bound of its own.
+- *The estimate's model.* The estimate counts every such grading at one slope, 0.33, a fitted
+  number (next paragraph), not a property the mesher guarantees: those two meshes have the same
+  estimate, 10,490.
+
+**The selection should be at least about two `near` wide.** The mesher is certain to reach cells of
+at most 2.27 `near` around the selection, no finer: a selection thinner than that is taken, and the
+size found inside it is at most about that bound rather than `near` (a 1 µm plate graded with
+`near` 2 µm is meshed at 2 µm around it).
 
 **The estimate under a grading.** T = 6.3 ∫ dV / s³ with s = min(h_r, 1.2 lfs, c f_g): the
 estimate above plus 6.3 ∫ [1 / min(s₀, c f_g)³ − 1 / s₀³] dV, s₀ = min(h_r, 1.2 lfs). f_g is the
-grading with its slope capped at g, that is, with `refinement_distance` replaced by
-max(`refinement_distance`, |`far` − `near`| / g); c = 1.06 and g = 0.33. The integral is a fixed
-quadrature over the grid blocks, so the value is reproducible, and without a grading the term is
-absent and the estimate keeps its value bit for bit. The mesher is still handed the document's own
-grading.
+grading with its slope capped at g and held at its fine end: for `near` ≤ `far`,
+`refinement_distance` replaced by max(`refinement_distance`, (`far` − `near`) / g); for
+`near` > `far`, where the fine size is reached at `refinement_distance` and holds beyond it, the
+size min(`near`, `far` + g (`refinement_distance` − d)) at a distance d inside it. c = 1.06 and
+g = 0.33. The integral is a fixed quadrature over the grid blocks, so the value is reproducible,
+and without a grading the term is absent and the estimate keeps its value bit for bit. This is the
+estimate's count only; what the mesher is given is the document's grading, with the one change of
+the paragraph above for slopes over 1.
 
 **The work of the count is bounded by the document's limit.** The quadrature costs about 10 µs and
 0.65 kB per cell (Linux, 2026-11-29; reported, not gated), and a document far over its limit would
@@ -192,7 +208,7 @@ estimate in 0.67–1.5 on the calibration set): 0.848–2.052, the case near 4 �
 | Check | Case | Band | Built / estimate (Linux, 2026-11-29) |
 |---|---|---|---|
 | K1–K4 | a calibration-check set not measured before the freeze: a 20 µm box in a 400 µm cube at 60 µm, near 3, far 60, distance 60, 150, 400 µm; a 40 µm box in a 200 µm cube at 40 µm, near 2, far 30, distance 80 µm | 0.67–1.5 | 0.828 (8,681 / 10,490), 0.964 (10,112 / 10,490), 0.919 (42,567 / 46,328), 1.086 (78,484 / 72,283) |
-| D4(b), blind | Studio card 1 with one grading added: from `via`, near 1 µm, far 40, distance 200 µm (its built count was known beforehand, its estimate was not); from `SiO2`, near 3 µm, far 40, distance 150 µm (never built or estimated before). Main pushes only | 0.67–1.5 | 1.040 (86,406 / 83,119); 1.218 (211,654 / 173,704) |
+| D4(b), blind | Studio card 1 with one grading added: from `via`, near 1 µm, far 40, distance 200 µm (its built count was known beforehand, its estimate was not); from `SiO2`, near 3 µm, far 40, distance 150 µm (never built or estimated before). Main tier (`OPENPHYSICS_GEOMETRY3D_FULL=1`) | 0.67–1.5 | 1.040 (86,406 / 83,119); 1.218 (211,654 / 173,704) |
 | D4(b), **not blind** | card 1 graded from `via` with near 2 and 1.5 µm (far 40, distance 200 µm). Their estimates at c = 1 without a cap were seen, by mistake, before the freeze | 0.67–1.5 | 1.029 (34,767 / 33,786); 1.008 (47,156 / 46,776) |
 | D4(a) | built size on card 1 at 1.5 / 40 / 200 µm: mean edge length of the tetrahedra within twice the target of a point, over the target min(h_r, f_g), at the via centre and 50 and 150 µm below it | 0.64–1.92 | 1.375, 1.224, 1.349 |
 | D6 | two gradings and a region size combine by minimum: a 400 µm cube at 40 µm with boxes graded 4 / 40 / 200 and 5 / 40 / 200 µm and a box of `element_size` 4 µm; at each point the smallest candidate is at most 1/3.5 of the next | 0.64–1.92 | 1.424, 1.219, 1.568 |
@@ -201,11 +217,19 @@ estimate in 0.67–1.5 on the calibration set): 0.848–2.052, the case near 4 �
 
 The band 0.64–1.92 is meshloom's own graded gate (1.281 × [0.5, 1.5],
 [meshloom](../meshloom/overview.md)), fixed before measuring. D4(a) and D6 use requested slopes of
-at most 0.2, so they do not depend on g. One more check, K5 (a grading beside a region of another
-size), needs the estimate's terms beside a finer region and is measured once those are on this
-branch's base; the two terms are added as they are, which may count high and never low. The
+at most 0.2, so they do not depend on g. One more check of that set, K5 (a grading beside a
+region of another size: the 20 µm box graded 2 / 40 / 100 µm with a second box at 10 µm), reads
+1.036 (20,673 / 19,960; 2026-12-01): the grading's term and the term beside a finer region are
+added as they are, which may count high and never low. The
 checks are in `tests/simcase/test_mesh3d_distance_grading.py` and
 `tests/simcase/test_mesh3d_estimate_grading.py`.
+
+
+The main-tier checks of the grading (the blind D4(b) cases, all 20 placements of the visibility
+test, the work bound's 64 documents and full counts, and X3 of
+[thermal.steady3d](thermal_steady3d.md)) are defined only with `OPENPHYSICS_GEOMETRY3D_FULL=1`. No
+CI job runs them yet: their numbers on this page are from local runs with that switch. Pull
+requests run the rest.
 
 `simcase.mesh3d_route(document, component=None)` names the route that meshes the component, from the
 parsed geometry alone, with no estimate and no meshing, so it answers when the estimate is refused:
@@ -936,10 +960,12 @@ through recorded decisions; the first registrations are listed failed.
 - One size per region, plus [distance gradings](#distance-grading) from region selections with
   axis-aligned sides; no sizes on surfaces yet, and no grading from a boundary selection, from a
   cell with a sloped side or in a component with a sampled surface.
-- A `refinement_distance` shorter than about (`far` − `near`) / 0.33 does not make the mesh
-  coarser: the mesher coarsens at its own rate. The estimate counts such a grading with the capped
-  slope; on the calibration and check sets it is within 0.79–1.23 and 0.83–1.09 of the built count,
-  and 18 % low on card 1 graded from its oxide.
+- A `refinement_distance` shorter than about (`far` − `near`) / 0.33 makes the mesh little or no
+  coarser ([above](#distance-grading)): the mesher coarsens at its own rate. The estimate counts
+  such a grading at slope 0.33; built / estimate is 0.79–1.23 on the calibration set, 0.83–1.09 on
+  its check set, and 1.22 on card 1 graded from its oxide (the estimate 18 % low).
+- A selection thinner than about two `near` is not meshed at `near` inside it (the bound is
+  2.27 `near`).
 - `I-THIN-LAYER` measures the built mesh by the median over a region's tetrahedra. A layer refined
   only near a graded selection can lose its report while most of its area still has one element
   through it: card 1 reports `SiO2` and `via`; graded from the via at 1.5 / 40 / 200 µm it

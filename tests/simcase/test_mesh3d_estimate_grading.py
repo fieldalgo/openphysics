@@ -9,10 +9,12 @@ grading with its slope capped at g (``refinement_distance`` replaced by max(refi
 anything below was measured; the history, including the one-constant form that failed its stop
 criterion, is in ``studies/mesh3d_estimate_grading_calibration.py``.
 
-Pre-registered (coordinator decisions 2026-11-29). Bands and documents were fixed before measuring.
+Pre-registered (decided 2026-11-29). Bands and documents were fixed before measuring.
 
-- K (PR: K1; the study runs K1-K4): the calibration-check set, not measured before the freeze.
-  built / estimate in [0.67, 1.5]. Measured 0.828, 0.964, 0.919, 1.086 (Linux, 2026-11-29).
+- K (PR: K1; the study runs K1-K5): the calibration-check set, not measured before the freeze.
+  built / estimate in [0.67, 1.5]. Measured 0.828, 0.964, 0.919, 1.086 (Linux, 2026-11-29), and
+  K5, a grading beside a region of another size, 1.036 (20,673 / 19,960; 2026-12-01, the first base
+  whose estimate has the term beside a finer region).
 - D4(b), built / estimate in [0.67, 1.5] on Studio card 1 with one grading added (the shipped card is
   not changed; the control is added here):
   - Blind 1 (main): via, near 1 um, far 40 um, distance 200 um. Its built count, 86,406, was known
@@ -34,7 +36,7 @@ Pre-registered (coordinator decisions 2026-11-29). Bands and documents were fixe
 - D4(c): a graded document whose estimate is over its limit is refused with ``E-MESH-ESTIMATE``
   before meshing. D4(d): with the grading's term forced to zero the estimate under-counts, and
   ``E-MESH-COUNT`` still refuses after meshing.
-- Guards (coordinator decision 2026-11-29, after the independent review showed that a document whose
+- Guards (decided 2026-11-29, after the independent review showed that a document whose
   grading was dropped passed every band, since its estimate dropped with it): K1, the two non-blind
   and the two blind D4(b) checks also assert built >= 3 x the built count of the same document without
   its controls. The multiple was chosen knowing the counts (86,406 against 6,774, and so on): a

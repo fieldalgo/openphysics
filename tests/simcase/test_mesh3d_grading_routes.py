@@ -6,7 +6,7 @@ A ``3d`` component is meshed by one of four routes: ``meshine.extrude`` (a lone 
 meshloom (boxes, slab layers and extrudes), meshloom's builder shapes (a cylinder or sphere a
 builder takes) and the general curved route. Only the meshloom route takes a distance grading.
 
-Pre-registered (coordinator decision 2026-11-29, after the independent review found that the
+Pre-registered (decided 2026-11-29, after the independent review found that the
 extrude route ignored a grading that had been refused before the grading was implemented):
 
 - R1: for each route and each entry point (``estimate_mesh3d``, ``build_mesh3d``,
@@ -17,11 +17,11 @@ extrude route ignored a grading that had been refused before the grading was imp
   feature; set mesh.element_size or the layers feature's element_size, or add a feature"
   (``E-CONTRACT``). (First accepted as "...holds one layers feature (the extrude route); add a
   feature, or use element_size": the hint named a control the route ignores and the words named
-  the route's internal name; both were changed by the coordinator's decisions of 2026-11-29.)
+  the route's internal name; both were changed by decisions of 2026-11-29.)
 - A grading on a name that does not exist is refused on every route: in the selector's words on the
   meshloom route, and by the route's own refusal where the route takes no grading at all.
 
-- W0 (coordinator decision 2026-11-29, after the review's fix showed that the route read no
+- W0 (decided 2026-11-29, after the review's fix showed that the route read no
   ``mesh.controls`` entry at all): a 3d component that holds only a layers feature refuses EVERY
   ``mesh.controls`` entry on its three entry points, an ``element_size`` control, a control on a name
   that does not exist and an entry with unknown keys alike: "mesh.controls[i]: a 3d component that

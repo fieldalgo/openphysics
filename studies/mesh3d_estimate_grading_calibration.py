@@ -19,7 +19,7 @@ Calibration set (um):
   the box with near 1, 2, 4, far 40, refinement_distance 100 (the thin-layer term and the grading
   act together).
 
-History (pre-registered with the coordinator, 2026-11-29).
+History (pre-registered on 2026-11-29).
 
 First form, FAILED. One constant, s = min(h_r, 1.2 lfs, c f), fitted by least squares on the
 relative residual (built - T(c)) / built over the 21 cases, with the stop criterion fixed
@@ -39,7 +39,7 @@ same criterion (``--check``; a miss is a stop):
 - K1-K3: a 20 um box centred in a 400 um cube at 60 um, near 3, far 60, refinement_distance 60, 150
   and 400.
 - K4: a 40 um box centred in a 200 um cube at 40 um, near 2, far 30, refinement_distance 80.
-- K5 (needs the estimate's terms beside a finer region, PR #471): K-style 20 um box in the 200 um
+- K5 (needs the estimate's terms beside a finer region): K-style 20 um box in the 200 um
   cube at 40 um, near 2, far 40, refinement_distance 100, with a second box [20, 60]^3 at 10 um. The
   two terms are added as they are, which may count high and never low.
 
@@ -58,7 +58,9 @@ the mean edge length of the tetrahedra whose centroid lies within twice the targ
 point, over the target min(h_r, f_g) (``local_edge_length``).
 
 Run from the repository root: ``python studies/mesh3d_estimate_grading_calibration.py`` (the fit) or
-``... --check`` (K1-K4, and K5 where the estimate has the terms of PR #471).
+``... --check`` (K1-K4, and K5 where the estimate has the terms beside a finer region), or
+``... --first-form`` (the calibration set under the first form, one constant and no cap, which
+failed its criterion: 0.848-2.052).
 """
 import json
 import sys
@@ -183,7 +185,7 @@ def check():
     transition = hasattr(engine, "transition_measures")
     for name, doc in CHECKS:
         if name == "K5" and not transition:
-            print("K5: not measured here: this estimate has no terms beside a finer region (PR #471)")
+            print("K5: not measured here: this estimate has no terms beside a finer region")
             continue
         estimate = estimate_mesh3d(doc).tetrahedra
         t0 = time.perf_counter()
@@ -194,7 +196,10 @@ def check():
                           "in_band": 0.67 <= ratio <= 1.5}), flush=True)
 
 
-def main():
+FIRST_FORM_FACTOR = 1.03        # the one constant of the first form, as fitted then; it had no slope cap
+
+
+def main(first_form=False):
     rows, terms, meshes = [], [], []
     for name, doc, centre, near, far, distance in CASES:
         base, term = parts(doc)
@@ -206,6 +211,16 @@ def main():
         terms.append((base, term))
         meshes.append(mesh)
         print(json.dumps(rows[-1]), flush=True)
+    if first_form:
+        # the form that failed its stop criterion: T = 6.3 integral(dV / min(s0, c f)^3), f the document's
+        # own grading (no cap; a cap of 1e9 leaves every refinement_distance as written)
+        ratios = {r["case"]: r["built"] / (b + t(FIRST_FORM_FACTOR, 1e9)) for r, (b, t) in zip(rows, terms)}
+        worst = max(ratios, key=ratios.get)
+        print(json.dumps({"form": "one constant, no cap", "c": FIRST_FORM_FACTOR,
+                          "built_over_estimate": [round(min(ratios.values()), 3), round(max(ratios.values()), 3)],
+                          "worst": worst, "criterion": [0.67, 1.5],
+                          "met": all(0.67 <= v <= 1.5 for v in ratios.values())}))
+        return
     c, g, residual = fit(rows, terms)
     on_bound = c in (0.80, 1.30) or g in (0.25, 0.60)
     ratios = [r["built"] / (b + t(c, g)) for r, (b, t) in zip(rows, terms)]
@@ -219,4 +234,4 @@ def main():
 
 
 if __name__ == "__main__":
-    check() if sys.argv[1:] == ["--check"] else main()
+    check() if sys.argv[1:] == ["--check"] else main(first_form=sys.argv[1:] == ["--first-form"])

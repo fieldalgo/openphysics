@@ -8,7 +8,7 @@ h0 on the selection, growing linearly with the distance from it to h1 at d and b
 reaches meshloom as ``h_field``, which caps every region's own size pointwise; several gradings
 combine by minimum.
 
-Pre-registered (coordinator decision 2026-11-29, before the implementation):
+Pre-registered (decided 2026-11-29, before the implementation):
 
 - C1, the size: the hand-off's ``h_field`` equals near + (far - near) min(d / distance, 1) at points
   whose distance d to the selection is known by hand: inside it (0), beside a face, off an edge and
