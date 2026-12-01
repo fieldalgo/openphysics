@@ -539,3 +539,17 @@ test('the Fixed temperature page without a route groups only by a route remember
  assert.deepEqual([p4.keys,p4.oneKey,p4.words],[['z0'],ONE,'The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.']);
  assert.deepEqual(pt(M.setFixedFeatureValue(bad,p4.route,'z0','330')),{z0:'330 K',x0:'300 K',z1:'301 K'});
 });
+
+// ---- a face already in two fixed temperatures is said; a name the user gave is what the tree row shows ----
+test('a face in two fixed temperatures is named with both; the tree shows a selection name the user gave',()=>{
+ const a={...answer('card1-face-twice'),regions:[]};
+ const doc=withSels({lid:{boundary:{any:['stack.sub.domain.x0','stack.top.domain.x1']}}},{z0:'300 K',lid:'310 K','stack.sub.domain.x0':'320 K'});
+ assert.deepEqual(M.facesInTwo(doc,'meshloom',a.display,a),['Face 6 is in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them.']);
+ assert.deepEqual(M.facesInTwo(card1(),'meshloom',V1,answer('card1')),[]);
+ assert.deepEqual(M.facesInTwo(doc,null,a.display,a),[],'no route: not said');
+ const W={estimateText:()=>'',meshBlocked:()=>null};
+ const lid={...answer('card1-lid-fixed'),regions:[]},named=withSels({lid:{boundary:'stack.top.domain.x1'}},{z0:'300 K','stack.sub.domain.x0':'305 K',lid:'310 K'});
+ assert.equal(M.treeRows(named,lid,null,W).find(r=>r.key==='heat:fixed:lid').note,'lid · 310 K','the name the user gave');
+ const gen={...answer('card1-fixed-plain'),regions:[]},g=withSels({fixed_temperature_2:{boundary:'stack.top.domain.x1'}},{z0:'300 K',fixed_temperature_2:'310 K'});
+ assert.equal(M.treeRows(g,gen,null,W).find(r=>r.key==='heat:fixed:fixed_temperature_2').note,'stack.top.domain.x1 · 310 K','a generated name keeps its entry');
+});

@@ -587,7 +587,8 @@ function heatRows(doc,check,refused,checking=false){
  // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
  for(const f of fixedFeatures(doc,answeredRoute(check,checking,refused),check?.display||null,check))
   rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
-   note:f.names.length===1?`${f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
+   // one entry: a selection name the user gave is shown as given; a generated one shows its entry
+   note:f.names.length===1?`${f.selection&&!GENERATED.test(f.selection)?f.selection:f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
  const src=h.heat_source_density;
  if(src!==undefined){
   const list=typeof src==='object'&&src!==null?Object.entries(src):[['every region',src]];
@@ -1224,6 +1225,18 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
  h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,sel);
  return {doc:out,key:sel};
 }
+/** Each face that two fixed temperatures hold, in words (a document saved before the per-face rule, or written by hand). */
+export function facesInTwo(doc,route,view,check=null){
+ if(!route)return [];
+ const all=fixedFeatures(doc,route,view,check),seen=new Map(),out=[];
+ for(const f of all)for(const id of f.faces||[]){
+  const first=seen.get(id);
+  if(first&&first!==f)out.push(`Face ${id} is in Fixed temperature ${first.n} and Fixed temperature ${f.n}; a face takes one fixed temperature: remove it from one of them.`);
+  else seen.set(id,f);
+ }
+ return out;
+}
+const GENERATED=/^fixed_temperature_\d+(?:_\d+)?$/;
 /**
  * One fixed temperature per face: why the key `name` may not be added to `doc` (a face it covers is already in a
  * fixed temperature), from the server's check answer for the edited document, or null. The words are Add picked
