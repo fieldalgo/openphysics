@@ -8,9 +8,10 @@
   parts; meshloom's boundary resolution).
 - ``face_keys``: a face set as sorted node triples, so faces compare whatever their node order.
 - ``tagged``: the mesh with each claimed name as a face tag of exactly its faces.
-- ``natural``: the checks, in this order for each name in document order: a name that selects no mesh
-  face, a name on faces a fixed temperature holds, two names sharing a face; then the re-tag. One name
-  in both maps acts on its faces twice, as a tag does.
+- ``check``: the checks, in this order for each name in document order: a name that selects no mesh
+  face, a name on faces a fixed temperature holds, two names sharing a face. One name in both maps acts
+  on its faces twice, as a tag does.
+- ``natural``: ``check``, then the re-tag (``tagged``).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import numpy as np
 
 from .diagnostics import DocumentError
 
-__all__ = ["NATURAL", "selection_faces", "face_keys", "tagged", "natural"]
+__all__ = ["NATURAL", "selection_faces", "face_keys", "tagged", "check", "natural"]
 
 #: the natural-condition maps and the words a refusal uses for each
 NATURAL = {"inward_heat_flux": "Heat flux", "convection": "Convection"}
@@ -76,22 +77,19 @@ def tagged(mesh, claims):
                   tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in out.items()})
 
 
-def natural(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL):
-    """``(solver mesh, {(group, name): faces})`` of the natural-condition names of the document's sole
-    physics, after the checks:
+def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> dict:
+    """``{(group, name): faces}`` of the natural-condition names of the document's sole physics, in
+    document order, the faces those of ``mesh``, after the checks:
 
     1. a name that selects no mesh face: ``E-SELECTION-UNKNOWN`` at ``physics.<n>.<group>.<name>``;
     2. a name on faces that a ``fixed`` name holds: ``E-CONTRACT`` at that path;
-    3. two names sharing a face: ``E-CONTRACT`` at the second name's path.
-
-    The solver mesh carries each name as a face tag of exactly its faces (``tagged``); the faces returned
-    are the solver mesh's."""
+    3. two names sharing a face: ``E-CONTRACT`` at the second name's path."""
     name, p = next(iter(doc.si["physics"].items()))
     held_by = {}
     for key in p.get(fixed) or {}:
         for f in face_keys(selection_faces(doc, mesh, built, key)):
             held_by.setdefault(f, key)
-    claims, owner, names = {}, {}, []
+    claims, owner = {}, {}
     for group, label in groups.items():
         for key in p.get(group) or {}:
             where = f"physics.{name}.{group}.{key}"
@@ -108,7 +106,13 @@ def natural(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL):
                 if other != key:
                     _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
                             where)
-            claims[key] = faces
-            names.append((group, key))
-    solver_mesh = tagged(mesh, claims)
-    return solver_mesh, {k: np.asarray(solver_mesh.tagged_faces[k[1]], dtype=int).reshape(-1, 3) for k in names}
+            claims[(group, key)] = faces
+    return claims
+
+
+def natural(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL):
+    """``(solver mesh, {(group, name): faces})``: ``check``, then the solver mesh, which carries each name
+    as a face tag of exactly its faces (``tagged``); the faces returned are the solver mesh's."""
+    claims = check(doc, mesh, built, fixed, groups)
+    solver_mesh = tagged(mesh, {key: faces for (_group, key), faces in claims.items()})
+    return solver_mesh, {k: np.asarray(solver_mesh.tagged_faces[k[1]], dtype=int).reshape(-1, 3) for k in claims}

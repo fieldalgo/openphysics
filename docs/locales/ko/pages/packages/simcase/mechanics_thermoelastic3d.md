@@ -103,8 +103,10 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 - 한 면에 열유속이나 대류 이름 둘: "z1 and domain.z1 share faces; give each outer face one heat flux or convection
   key."
 
-각각 그 이름의 경로에서 `E-CONTRACT`입니다. 메시 면을 하나도 고르지 않는 이름은 `E-SELECTION-UNKNOWN`으로
-거절합니다: "…: selects no mesh face".
+각각 그 이름의 경로에서 `E-CONTRACT`입니다. 메시 면을 하나도 고르지 않는 이름은 그 경로에서
+`E-SELECTION-UNKNOWN`으로 거절하며, 경로는 한 번만 출력됩니다: "physics.s.convection.z0: selects no mesh face
+(E-SELECTION-UNKNOWN)". 이 검사들은 `thermal.transient3d`와 `joule.steady3d`가 쓰는 `simcase.thermal3d_natural`의
+것입니다.
 
 열 조건이 없는 바깥 면은 단열이며
 `physics.<name>.inward_heat_flux.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번 알립니다.

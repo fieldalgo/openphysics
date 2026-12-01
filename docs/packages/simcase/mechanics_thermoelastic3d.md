@@ -104,7 +104,9 @@ solve, with `thermal.transient3d`'s rules and words:
 - two flux or convection names on one face: "z1 and domain.z1 share faces; give each outer face one
   heat flux or convection key.";
   each `E-CONTRACT` at the name's path. A name that selects no mesh face is refused with
-  `E-SELECTION-UNKNOWN`: "…: selects no mesh face".
+  `E-SELECTION-UNKNOWN` at its path, printed once: "physics.s.convection.z0: selects no mesh face
+  (E-SELECTION-UNKNOWN)". These checks are `simcase.thermal3d_natural`'s, the same as
+  `thermal.transient3d` and `joule.steady3d` use.
 
 An outer face with no thermal condition is insulated and is
 reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`.
