@@ -1150,3 +1150,42 @@ def test_a_face_the_triangulation_refuses_both_ways_is_refused_by_name(monkeypat
     assert str(e).startswith("component 'c': face ")
     assert str(e).endswith(" cannot be triangulated for display in absolute or in local coordinates (loop edges "
                            "0-1 and 5-6 intersect)")
+
+
+# ----------------------------------------------------------------------------- the face bound at 16,000 and 16,001
+#
+# Two nested pairs side by side (pm: domain 4e9 x 2e9 x 1e8; outer r 9.5e8 at (1e9, 1e9) and (3e9, 1e9), inner
+# r 1e8 at an offset (849,994,559, dy) from each): dy 3,000,093 needs n 8,000 and dy 3,000,105 needs n 8,001 (a gap of
+# about 146.5 pm, the tolerance 134.2 pm). The z0 and z1 faces hold both outer circles: 16,000 raised sides in all is
+# within NESTED_SIDES, 16,001 is refused. The faces' drawing is stubbed: the bound is decided before it.
+
+
+def _bound_doc(dy_second):
+    c0, c1, y, r_o, r_i, dx = 10 ** 9, 3 * 10 ** 9, 10 ** 9, 950_000_000, 100_000_000, 849_994_559
+    feats = [{**_cyl("big0", c0, y, r_o, 0, 10 ** 8), "region": "big0"},
+             {**_cyl("small0", c0 + dx, y + 3_000_093, r_i, 0, 10 ** 8, "Al"), "region": "small0"},
+             {**_cyl("big1", c1, y, r_o, 0, 10 ** 8), "region": "big1"},
+             {**_cyl("small1", c1 + dx, y + dy_second, r_i, 0, 10 ** 8, "Al"), "region": "small1"}]
+    return C.s1.doc(feats, background="bg", unit="pm", domain=(0, 4 * 10 ** 9, 0, 2 * 10 ** 9, 0, 10 ** 8),
+                    size="0.5 mm")
+
+
+@pytest.mark.parametrize("dy_second, total, refused", [(3_000_093, 16_000, False), (3_000_105, 16_001, True)])
+def test_the_face_bound_draws_16000_raised_sides_and_refuses_16001(dy_second, total, refused, monkeypatch):
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+    d = _bound_doc(dy_second)
+    assert _premesh(d) is None
+    monkeypatch.setattr(G, "_draw_polygon_face", _stub_draw())
+    G._clear_face_cache()
+    if refused:
+        with pytest.raises(GeometryError) as err:
+            shapes_of(d)
+        assert f"has circles that nesting raises to {total} sides in all (the most: 'big1' at 8001 sides" \
+            in str(err.value)
+        assert str(err.value).endswith("display_shapes3d draws at most 16000 such sides on one face")
+    else:
+        D = shapes_of(d)
+        sides = sorted(f.segments for f in D.faces if f.shape == "cylinder" and f.names[0].startswith("big"))
+        assert sides == [8000, 8000] and sum(sides) == total
+    G._clear_face_cache()
