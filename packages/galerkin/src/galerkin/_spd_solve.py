@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Dirichlet solve of a large symmetric positive definite system by conjugate gradients, accepted by a correction.
 
-Internal module, consistent units: not part of galerkin's public API. The steady 3D heat
-solve (``galerkin.thermal3d``) is its one caller, and only above ``ITERATIVE_ABOVE`` free
-unknowns; at or below that number it keeps ``galerkin.solver.solve_dirichlet`` (SuperLU's
-``spsolve``) and its results bit for bit.
+Internal module, consistent units: not part of galerkin's public API. Two callers, both only
+above ``ITERATIVE_ABOVE`` free unknowns: the steady 3D heat solve (``galerkin.thermal3d``, through
+``iterate_dirichlet``) and the 3D elastic equilibrium (``galerkin._elasticity3d``, through
+``RepeatedSolve``, one operator with several right-hand sides). At or below that number each keeps
+its direct solve (SuperLU) and its results bit for bit.
 
 ``iterate_dirichlet`` returns a solution or ``None``. ``None`` means "not accepted": the caller
 then makes the direct call it makes below the threshold, and that call's result or refusal is
@@ -191,3 +192,44 @@ def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None):
     if not residual_measure(K, V, f, free) <= RESIDUAL_LIMIT:
         return None
     return V
+
+
+class RepeatedSolve:
+    """``solve(b)`` for one symmetric positive definite operator and several right-hand sides.
+
+    Each right-hand side is solved by ``_iterate`` (module docstring) and its max-norm residual is
+    checked against ``RESIDUAL_LIMIT``. The caller's direct factorization, ``direct()`` (an object with
+    ``solve``), is built once, at the first of: a right-hand side whose iteration is not accepted;
+    the iterations summed over the right-hand sides exceeding ``budget`` =
+    ``iteration_cap(n) * n // ITERATIVE_ABOVE`` (checked before a solve starts); ``use_direct()``.
+    From then on every right-hand side is solved by that factorization and the iteration is not used
+    again. ``factorizations`` (0 or 1), ``iterations`` and ``iterated`` (accepted iterative solves)
+    say what was done; ``last`` holds the counts of the latest iteration.
+    """
+
+    def __init__(self, matrix, direct, *, correction_limit):
+        self.matrix = matrix.tocsr()
+        self.unknowns = self.matrix.shape[0]
+        self.budget = iteration_cap(self.unknowns) * self.unknowns // ITERATIVE_ABOVE
+        self.correction_limit = correction_limit
+        self._direct = direct
+        self._factor = None
+        self.factorizations = self.iterations = self.iterated = 0
+        self.last = {}
+
+    def use_direct(self):
+        """Build the direct factorization now, unless it exists; every later solve uses it."""
+        if self._factor is None:
+            self._factor = self._direct()
+            self.factorizations = 1
+        return self._factor
+
+    def solve(self, b):
+        if self._factor is None and self.iterations <= self.budget:
+            self.last = {}
+            x = _iterate(self.matrix, b, self.correction_limit, self.last)
+            self.iterations += self.last.get("iterations", 0)
+            if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
+                self.iterated += 1
+                return x
+        return self.use_direct().solve(b)
