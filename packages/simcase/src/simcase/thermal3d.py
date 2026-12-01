@@ -555,7 +555,7 @@ def solve_thermal3d(doc, mesh, verbose=True):
         raise DocumentError(f"solve_thermal3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
-    mesh, route, built = _accept(doc, mesh)
+    mesh, route, built = _accept(doc, mesh, builder="build_thermal3d_mesh")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
