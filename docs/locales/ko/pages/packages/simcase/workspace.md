@@ -661,6 +661,15 @@ Studio에 대해 `node tools/studio_browser/model3d_builder_browser.mjs http://1
 시간이 아니라 페이지 자신의 상태를 기다립니다: Messages는 `data-m3-state`(`checking` 또는 `checked`)와 `data-m3-checks`(그때의 모델에
 대해 답한 검사 수)를 가집니다.
 
+어느 CI 작업이 어느 검사를 돌리는지: node 테스트(`node --test tests/simcase/*.cjs`)는 `.github/workflows/validate.yml`의
+`linux-py312` 작업(단계 *Check all Studio JavaScript contracts*)에서, Python 테스트는 그 `linux-py312 tests (n/16)`과
+`installed-tests (n/16)` 작업에서 돕니다. 3D 브라우저 스크립트(`tools/studio_browser/model3d_*_browser.mjs`, 고정 온도와 선택의 면을
+보는 `model3d_faces_browser.mjs` 포함)는 어느 CI 작업도 돌리지 않습니다: 위처럼 로컬 Studio에 대고 손으로 돌리며, 쉼표로 나눈 행 목록을
+줄 수 있습니다. CI가 돌리는 브라우저 스크립트는 `studio_workspace_browser.mjs`, `studio_multiphysics_browser.mjs`,
+`studio_multiphysics_session_browser.mjs`, `studio_project_browser.mjs`(`.github/workflows/platform-install.yml`의 `platform-install`
+작업, shard `workspace`)와 `studio_thermal_browser.mjs`(`linux-py312`의 단계 *Build sdists and validate installed wheels*에서
+`tools/check_distributions.py`)입니다.
+
 ## 첫 광학 해석
 
 1. **Library → Optical waveguide**를 선택합니다(시작 화면이며 탭 이름은 **Library**). (Heated silicon waveguide 카드는
