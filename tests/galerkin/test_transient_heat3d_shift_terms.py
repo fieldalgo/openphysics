@@ -3,7 +3,10 @@
 """galerkin.transient_heat3d.uniform_shift_terms: the three sums of the system a transient 3D solve
 integrates (free capacity 1^T M_FF 1, free convection 1^T H_FF 1, free-to-fixed conduction -1^T K_FD 1).
 
-- They equal, bit for bit, the sums over the matrices the solve itself receives (captured in one solve).
+- They equal the sums over the matrices the solve itself receives (captured in one solve): bit for bit on the
+  2 x 1 x 1 box here, where every sum is an exact integer; to rounding on other meshes, since the solve sums
+  K + R and orders the fixed nodes as the prescribed dictionary does (36 distorted boxes with an unsorted
+  dictionary, 2026-12-01: the fixed coupling within 2 units in the last place, the other two equal).
 - Convection and fixed coupling are exactly 0.0 without convection or without a prescribed node.
 - On one tetrahedron without prescribed nodes the free capacity is C V, and on the unit box C times its
   volume (independent check: the consistent P1 capacity matrix sums to C V per tetrahedron).
