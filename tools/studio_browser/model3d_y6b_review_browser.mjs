@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio 3D: the independent review's findings on Y6b, reproduced in a real browser, against a local Studio:
 //   node tools/studio_browser/model3d_y6b_review_browser.mjs http://127.0.0.1:8765 out-dir [F7,...]
-// Pre-registered checks (accepted by the coordinator):
+// Pre-registered checks (accepted in review):
 //  F7  the Undo button of a Messages notice: on "Selection lid made from face 5." and on "Face 6 added to lid."
 //      a click raises no page error and brings the document back (its digest equals the one before the edit): 2/2.
 //  F1  card 1: face 5 → Use for → Fixed temperature 310, Add picked face 11 (Fixed temperature 2 on the generated
