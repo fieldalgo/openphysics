@@ -57,6 +57,9 @@
 //  S2  the open page of a generated selection follows its feature on Undo: card 1, Fixed temperature 1 (z0), Add picked
 //      face 6 (the key becomes fixed_temperature_1), open Selection fixed_temperature_1 (locked to Fixed temperature 1),
 //      Undo: the page is Fixed temperature 1 on z0 with its Temperature field: 1/1.
+//  S3  a named selection on a route that takes none says the server's words: lid = {boundary: domain.z1} on the lone
+//      layers document (extrude) and on card 2 (builder): the tree note and the selection page read "the extrude route
+//      takes no selections" and "the builder route takes no selections": 1/1.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -523,6 +526,28 @@ try {
       heading: document.querySelector('#inspector h3')?.textContent ?? null, field: !!document.querySelector('[data-m3-heat="fixed"][data-m3-key="z0"]')}));
     const ok = before === 'fixed_temperature_1 belongs to Fixed temperature 1; add or remove its faces there.' && after.heading === 'Fixed temperature' && after.field;
     record('S2', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, before, after, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('S3')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // the lone layers document (extrude route) with lid = {boundary: domain.z1}, then card 2 (builder route) with the same
+    const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
+    comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density;
+    comp.selections = {lid: {boundary: 'domain.z1'}};
+    const card2 = structuredClone(CARD2);
+    Object.values(card2.geometry.components).find(c => c.dimension === '3d').selections = {lid: {boundary: 'domain.z1'}};
+    const seenOf = async (name, doc, route) => { await openFile(page, name, session(doc)); await checked(page);
+      // the opened file's tree once its own check has answered: a note that names this route, or a face count
+      const note = await page.waitForFunction(r => { const t = document.querySelector('#tree [data-m3-node="selection:lid"] .m3-note')?.textContent || '';
+        return t.includes(`the ${r} route`) || / faces?$/.test(t) ? t : null; }, route, {timeout: 30000}).then(h => h.jsonValue()).catch(() => null);
+      await page.click('#tree [data-m3-node="selection:lid"]');
+      return {note, page: await page.evaluate(() => document.getElementById('m3-sel-faces')?.textContent ?? null)}; };
+    const extrude = await seenOf('lone.json', lone, 'extrude'), builder = await seenOf('card2.json', card2, 'builder');
+    const ok = extrude.note === 'the extrude route takes no selections' && extrude.page === 'the extrude route takes no selections'
+      && builder.note === 'the builder route takes no selections' && builder.page === 'the builder route takes no selections';
+    record('S3', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, extrude, builder, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('F6C')) {

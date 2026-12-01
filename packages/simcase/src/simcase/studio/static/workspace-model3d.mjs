@@ -320,8 +320,8 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
   problem:!!refused&&refused.feature_index===null&&!/^geometry\.parameters\b/.test(refused.path||'')});
  // Y6b-1: each named selection is a node under Form result, with the faces it resolves to in the check's display
  for(const name of Object.keys(comp.selections||{}))
-  rows.push({key:`selection:${name}`,label:name,level:4,problem:false,      // review F2: a region selection names cells, not faces
-   note:check?.display&&!checking?((check.selections||[]).find(s=>s.name===name)?.kind==='region'?'region':plural(resolvedFaces(check.display,doc,check,name).length,'face')):''});
+  rows.push({key:`selection:${name}`,label:name,level:4,problem:false,      // a region selection names cells, not faces
+   note:check?.display&&!checking?(selectionRefusal(check,name)??((check.selections||[]).find(s=>s.name===name)?.kind==='region'?'region':plural(resolvedFaces(check.display,doc,check,name).length,'face'))):''});
  rows.push({key:'materials',label:'Materials',level:2,note:Object.keys(doc.materials||{}).join(' · '),problem:false});
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
@@ -1022,6 +1022,8 @@ export function boundaryFaces(view,doc,name,depth=0){
  * (boundaryFaces): a check not answered yet, a plain boundary key, or the builder and extrude routes,
  * whose check answers no selections.
  */
+/** The server's words for a named selection it does not resolve (the builder and extrude routes take none), or null. */
+export function selectionRefusal(check,name){const s=(check?.selections||[]).find(x=>x.name===name);return typeof s?.refused==='string'?s.refused:null;}
 export function resolvedFaces(view,doc,check,name,route=null){
  const s=(check?.selections||[]).find(x=>x.name===name);
  if(s&&s.kind!=='boundary')return [];      // review F2: a region selection names no face
