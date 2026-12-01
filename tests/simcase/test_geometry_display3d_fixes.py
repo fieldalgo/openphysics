@@ -49,8 +49,9 @@ from simcase import display_shapes3d, parse_geometry  # noqa: E402
 
 PM_PER_MM = 10 ** 9
 SEEDS = list(range(0, 200, 8))
-#: the seeded searches (D-7's 200, N1's 300, N2(i)'s guard) run in full on main (geometry3d-full) and on a fixed
-#: subset on pull requests, each subset under a minute
+#: D-7's 200 nested pairs run on every run of this file. With OPENPHYSICS_GEOMETRY3D_FULL=1, N1 checks all 300 of its
+#: nested-pair documents and N2(i) compares the arrays of every D-7 document without a raised circle; without it, N1
+#: checks every 5th (60, coarsened ones among them) and N2(i) every 8th D-7 document. The assertions are the same.
 FULL = __import__("os").environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 GRID = [Fraction(g) for g in C.GRID]
 
@@ -502,12 +503,12 @@ def _check_nested(cases):
 
 
 def test_d7_seeded_nested_disks_near_the_wall_are_drawn(record_property):
-    cases = nested_cases() if FULL else nested_cases()[::8]
+    cases = nested_cases()
     drawn, refused, failures = _check_nested(cases)
     record_property("d7_drawn", drawn)
     record_property("d7_refused", refused)
     assert not failures, f"D-7: {len(failures)} failures, first {failures[:3]}"
-    assert (drawn, refused) == (len(cases), 0) and len(cases) == (200 if FULL else 25)
+    assert (drawn, refused) == (len(cases), 0) and len(cases) == 200
 
 
 @pytest.mark.parametrize("decade", [1, 2, 3, 4, 5, 6])
