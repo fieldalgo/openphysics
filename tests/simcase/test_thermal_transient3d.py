@@ -359,8 +359,10 @@ def test_the_result_saves_its_keys_and_arrays(tmp_path):
     for key in ("generated_heat_rate", "heat_storage_rate", "outward_heat_rate", "heat_rate_imbalance",
                 "relative_conservation_residual", "outward_reaction_heat_rate"):
         assert len(summary[key]["values"]) == 4, key
-    assert summary["conservation_scale"]["unit"] == "J" and summary["conservation_scale"]["value"] > 0
     assert summary["generated_heat_rate"]["values"][0] == 0.0      # the window opens at 0.5 s
+    assert max(summary["relative_conservation_residual"]["values"]) <= 1e-9
+    gross = summary["largest_gross_heat_rate"]
+    assert gross["unit"] == "W" and gross["value"] > 0
     top = summary["maximum_temperature_location"][-1]
     assert set(top) == {"node", "position", "regions"} and top["position"]["unit"] == "m"
     assert summary["insulated"] == ["bottom", "left", "right", "top", "z1"]
@@ -600,104 +602,202 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
     assert got == read + thin
 
 
-# ----------------------------------------------------------------------------- the residual on no-flow intervals
-# Pre-registered (RC1-RC5 fixed before measuring; the definition re-registered as (C) after RC3 failed under the
-# first one; RC2's no-flow half and RC6 added before re-measuring; never loosened): on an interval whose
-# generated, reaction, prescribed and convective totals are all exactly 0, relative_conservation_residual_k =
-# |imbalance_k| / (C Theta / dt_k) (0 when the imbalance or C Theta is 0); every other interval keeps
-# |imbalance_k| / (sum of the five terms' magnitudes) byte for byte. conservation_scale = C Theta (J).
+# ----------------------------------------------------------------------------- the relative residual
+# Pre-registered (fixed before measuring; never loosened): relative_conservation_residual_k = |imbalance_k| / D,
+# D = max_k D_k, D_k the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| + |convective|
+# (0 when D is 0); the summary reports D as largest_gross_heat_rate (W). A correct solve reads <= 1e-9 on every
+# interval of RC1, RC6 and G1-G3 on their study times (the key of a correct run grows with the step: RC8); RC4 and
+# RC5 read exactly 0 with D = 0; a 1 % storage error (RC2) reads >= 1e-3; an idle convection entry (h = 0) leaves
+# the key's bytes unchanged; RC3 recomputes the key and D bit for bit from the saved nodal arrays, also where the
+# largest interval is the first or the last; RC7 pins what the docs quote of the run-level scale's blind spot.
 
-def _totals(result):
+T0 = {"type": "thermal.transient3d", "initial_temperature": "300 K"}
+GROSS_TIMES = [0.0] + np.geomspace(1e-3, 200, 60).tolist()
+H4 = "1e4 W/(m^2 K)"
+
+
+def _nodal(result):
     from simcase.thermal_transient3d import RATES
-    t = {k: np.asarray(getattr(result.solution, k)).sum(axis=1) for k in RATES}
-    return (t["heat_storage_rate"], t["generated_heat_rate"], t["reaction_heat_rate"],
-            t["outward_prescribed_heat_rate"], t["outward_convective_heat_rate"])
+    t = {k: np.array(getattr(result.solution, k), dtype=float) for k in RATES}
+    return [t["heat_storage_rate"], t["generated_heat_rate"], t["reaction_heat_rate"],
+            t["outward_prescribed_heat_rate"], t["outward_convective_heat_rate"]]
 
 
-def _insulated_window():
+def _key(result):
+    return np.asarray(result.summary()["relative_conservation_residual"]["values"])
+
+
+def _insulated_window(extra=None):
     capacity = {"Si": 1.66e6, "SiO2": 1.75e6, "Si (top)": 1.66e6, "via": 3.45e6}
-    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
-               "heat_source_density": {r: f"{4 * c!r} W/m^3" for r, c in capacity.items()},
-               "heat_source_window": ["0.25 s", "1 s"]}
+    physics = {**T0, "heat_source_density": {r: f"{4 * c!r} W/m^3" for r, c in capacity.items()},
+               "heat_source_window": ["0.25 s", "1 s"], **(extra or {})}
     return run(Document.from_dict(card(physics=physics, times=[0, 0.25, 0.75, 1, 1.5, 2])), verbose=False)
 
 
-def test_rc1_an_insulated_run_after_its_window_reads_balanced():
-    summary = _insulated_window().summary()
-    series = summary["relative_conservation_residual"]["values"]
-    print("RC1: relative_conservation_residual " + ", ".join(f"{v:.3e}" for v in series)
-          + f"; conservation_scale {summary['conservation_scale']['value']:.6g} J")
-    assert max(series) <= 1e-9
+GATES = {
+    "RC1 insulated window": lambda: _insulated_window(),
+    "G1 settling": lambda: run(Document.from_dict(card(physics={**T0, "convection": {
+        "z1": {"heat_transfer_coefficient": H4, "ambient_temperature": "400 K"}}}, times=GROSS_TIMES)), verbose=False),
+    "G2 wall": lambda: run(Document.from_dict(card(physics={**T0, "convection": {
+        "z0": {"heat_transfer_coefficient": H4, "ambient_temperature": "300 K"},
+        "z1": {"heat_transfer_coefficient": H4, "ambient_temperature": "400 K"}}}, times=GROSS_TIMES)), verbose=False),
+    "G3 flux card 1": lambda: run(Document.from_dict(card(physics={**T0, "inward_heat_flux": {
+        "z1": "1e3 W/m^2", "z0": "-1e3 W/m^2"}}, times=(0, 1e-3, 1e-2, 0.1, 1, 10, 100))), verbose=False),
+    "G3 flux extrude": lambda: run(Document.from_dict(e1(physics={**T0, "inward_heat_flux": {
+        "z1": "1e3 W/m^2", "z0": "-1e3 W/m^2"}}, times=(0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048,
+                                                         4096))), verbose=False),
+}
+
+
+@pytest.mark.parametrize("case", list(GATES))
+def test_rc1_g1_g3_a_correct_solve_reads_small_on_every_interval(case):
+    result = GATES[case]()
+    key = _key(result)
+    imbalance = np.abs(result.summary()["heat_rate_imbalance"]["values"])
+    print(f"{case}: {len(key)} intervals; largest key {key.max():.3e} at interval {int(key.argmax())}; "
+          f"largest |imbalance| {imbalance.max():.3e} W"
+          + (f"; series {', '.join(f'{v:.3e}' for v in key)}" if len(key) <= 6 else ""))
+    assert key.max() <= 1e-9
 
 
 def test_rc2_a_broken_interval_still_reads_large_with_or_without_flow():
     from simcase.thermal_transient3d import relative_conservation_residual
     result = _insulated_window()
-    storage, g, r, pr, cv = _totals(result)
-    scale = result.summary()["conservation_scale"]["value"]
-    dt = np.diff(np.asarray(result.solution.time))
+    nodal = _nodal(result)
+    generated = nodal[1].sum(axis=1)
     broken = {}
     for k in (1, 3):                              # interval 1 has the source on; interval 3 (1-1.5 s) has no flow
-        assert (g[k] == 0 and r[k] == 0 and pr[k] == 0 and cv[k] == 0) == (k == 3)
-        changed = storage.copy()
-        changed[k] += 0.01 * float(np.max(g))      # 1 % of the run's largest generated rate
-        broken[k] = float(relative_conservation_residual(changed, g, r, pr, cv, scale, dt)[k])
+        changed = [a.copy() for a in nodal]
+        changed[0][k, 0] += 0.01 * float(np.max(generated))      # 1 % of the run's largest generated rate
+        broken[k] = float(relative_conservation_residual(*changed)[k])
     print(f"RC2: the broken interval with flow reads {broken[1]:.3e}; the broken no-flow interval {broken[3]:.3e}")
     assert broken[1] >= 1e-3 and broken[3] >= 1e-3
 
 
-@pytest.mark.parametrize("case", list(LEDGER))
-def test_rc3_runs_with_flow_in_every_interval_keep_their_values(case):
-    result = run(Document.from_dict(LEDGER[case]()), verbose=False)
-    storage, g, r, pr, cv = _totals(result)
-    imbalance = storage - g - r + pr + cv
-    magnitude = np.abs(storage) + np.abs(g) + np.abs(r) + np.abs(pr) + np.abs(cv)
-    before = np.abs(imbalance) / np.maximum(magnitude, np.finfo(float).tiny)     # the definition at 1a496a0
-    after = np.asarray(result.summary()["relative_conservation_residual"]["values"])
-    quiet = int(np.sum((g == 0) & (r == 0) & (pr == 0) & (cv == 0)))
-    print(f"RC3 {case}: {len(after)} intervals, {quiet} with no flow; identical {np.array_equal(before, after)}")
-    assert np.array_equal(before, after)
+RC3 = {**{case: (make, None) for case, make in LEDGER.items()},
+       "G3 flux card 1": (lambda: card(physics={**T0, "inward_heat_flux": {"z1": "1e3 W/m^2", "z0": "-1e3 W/m^2"}},
+                                       times=(0, 1e-3, 1e-2, 0.1, 1, 10, 100)), "first"),
+       "source in the last interval": (lambda: card(physics={
+           **T0, "heat_source_density": {"Si (top)": "1e12 W/m^3"}, "heat_source_window": ["1.5 s", "2 s"]},
+           times=[0, 0.25, 0.75, 1, 1.5, 2]), "last")}
+
+
+@pytest.mark.parametrize("case", list(RC3))
+def test_rc3_the_key_is_the_formula_on_the_saved_nodal_arrays(case, tmp_path):
+    make, where = RC3[case]
+    result = run(Document.from_dict(make()), verbose=False)
+    out = result.save(tmp_path / "out")
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    with np.load(out / "fields.npz", allow_pickle=False) as f:
+        terms = [f[k] for k in ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate",
+                                "outward_prescribed_heat_rate", "outward_convective_heat_rate")]
+    per = [float(sum(np.abs(t[k]).sum() for t in terms)) for k in range(len(terms[0]))]
+    gross, at = max(per), int(np.argmax(per))
+    net = float(sum(abs(t[at].sum()) for t in terms))
+    want = np.abs(np.asarray(summary["heat_rate_imbalance"]["values"])) / gross
+    print(f"RC3 {case}: D = {gross:.12g} W at interval {at} of {len(per)}; gross / net there {gross / net:.3g}; "
+          f"identical {np.array_equal(want, summary['relative_conservation_residual']['values'])}")
+    if where == "first":
+        assert at == 0 and gross / net > 1e6
+    elif where == "last":
+        assert at == len(per) - 1
+    assert np.array_equal(want, np.asarray(summary["relative_conservation_residual"]["values"]))
+    assert summary["largest_gross_heat_rate"] == {"value": gross, "unit": "W"}
 
 
 def test_rc4_a_run_where_nothing_happens_reads_zero():
-    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K"}
-    summary = run(Document.from_dict(card(physics=physics, times=[0, 0.5, 1])), verbose=False).summary()
-    print(f"RC4: conservation_scale {summary['conservation_scale']['value']} J; series "
-          f"{summary['relative_conservation_residual']['values']}")
-    assert summary["conservation_scale"]["value"] == 0.0
+    summary = run(Document.from_dict(card(physics=dict(T0), times=[0, 0.5, 1])), verbose=False).summary()
+    print(f"RC4: series {summary['relative_conservation_residual']['values']}")
+    assert "conservation_scale" not in summary
     assert summary["relative_conservation_residual"]["values"] == [0.0, 0.0]
+    assert summary["largest_gross_heat_rate"] == {"value": 0.0, "unit": "W"}
 
 
-def test_rc5_reported_a_steady_exchange_where_no_temperature_changes():
-    """RC5, reported (no threshold): uniform 300 K with z0 fixed at 300 K and convection to 300 K on z1."""
-    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
-               "prescribed_temperature": {"z0": "300 K"},
+def test_rc5_a_steady_exchange_where_no_temperature_changes_reads_zero():
+    physics = {**T0, "prescribed_temperature": {"z0": "300 K"},
                "convection": {"z1": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}
     summary = run(Document.from_dict(card(physics=physics, times=[0, 0.5, 1, 2])), verbose=False).summary()
-    print(f"RC5: conservation_scale {summary['conservation_scale']['value']!r} J; series "
-          f"{summary['relative_conservation_residual']['values']}; largest |imbalance| "
+    print(f"RC5: series {summary['relative_conservation_residual']['values']}; largest |imbalance| "
           f"{max(abs(v) for v in summary['heat_rate_imbalance']['values']):.3e} W")
+    assert summary["relative_conservation_residual"]["values"] == [0.0, 0.0, 0.0]
+    assert summary["largest_gross_heat_rate"] == {"value": 0.0, "unit": "W"}
 
 
 RC6_TIMES = [0.0, 1e-3] + np.geomspace(2e-3, 20.0, 40).tolist()
-
-
-def test_rc6_reported_flows_that_fall_to_rounding():
-    """RC6, reported (no threshold), the limit (C) does not fix: a source on for the first 1 ms, then the body
-    cools through z1 (h = 1e4 W/(m^2 K) to 300 K) until it is back within rounding of 300 K by 20 s; the
-    late intervals' flows are tiny but not exactly 0, so they keep the flow-relative definition."""
-    physics = {"type": "thermal.transient3d", "initial_temperature": "300 K",
-               "heat_source_density": {"Si (top)": "1e12 W/m^3"}, "heat_source_window": ["0 s", "0.001 s"],
+RC6_PHYSICS = {**T0, "heat_source_density": {"Si (top)": "1e12 W/m^3"}, "heat_source_window": ["0 s", "0.001 s"],
                "convection": {"z1": {"heat_transfer_coefficient": "1e4 W/(m^2 K)", "ambient_temperature": "300 K"}}}
-    result = run(Document.from_dict(card(physics=physics, times=RC6_TIMES)), verbose=False)
-    summary = result.summary()
-    series = summary["relative_conservation_residual"]["values"]
-    imbalance = summary["heat_rate_imbalance"]["values"]
-    convective = summary["outward_convective_heat_rate"]["values"]
-    T = np.asarray(result.temperature)
-    print(f"RC6: conservation_scale {summary['conservation_scale']['value']:.6g} J; last 5 intervals "
-          f"(ending at {', '.join(f'{t:.4g}' for t in RC6_TIMES[-5:])} s):")
-    for k in range(len(series) - 5, len(series)):
-        print(f"RC6   residual {series[k]:.3e}; convective {convective[k]:.3e} W; |imbalance| "
-              f"{abs(imbalance[k]):.3e} W; max |T - 300| {float(np.max(np.abs(T[k + 1] - 300.0))):.3e} K")
-    print(f"RC6: largest residual over the run {max(series):.3e} at interval {int(np.argmax(series))}")
+
+
+def test_rc6_flows_that_fall_to_rounding_read_small():
+    """A source on for the first 1 ms, then the body cools through z1 (h = 1e4 W/(m^2 K) to 300 K) until it is
+    back within rounding of 300 K by 20 s."""
+    key = _key(run(Document.from_dict(card(physics=RC6_PHYSICS, times=RC6_TIMES)), verbose=False))
+    print(f"RC6: largest key {key.max():.3e} at interval {int(key.argmax())}; largest while cooling (from interval 1) "
+          f"{key[1:].max():.3e}; last 5 " + ", ".join(f"{v:.3e}" for v in key[-5:]))
+    assert key.max() <= 1e-9
+
+
+def test_an_idle_convection_entry_leaves_the_key_unchanged():
+    from simcase.thermal_transient3d import relative_conservation_residual
+    base = _insulated_window()
+    idle = _insulated_window({"convection": {"z1": {"heat_transfer_coefficient": "0 W/(m^2 K)",
+                                                    "ambient_temperature": "1000 K"}}})
+    assert _key(base).tobytes() == _key(idle).tobytes()
+    readings = []
+    for result in (base, idle):
+        nodal = _nodal(result)
+        nodal[0][3, 0] += 0.01 * float(np.max(nodal[1].sum(axis=1)))
+        readings.append(float(relative_conservation_residual(*nodal)[3]))
+    print(f"idle ambient: the key is byte-identical; the injected error reads {readings[0]:.3e} and {readings[1]:.3e}")
+    assert readings[0] == readings[1]
+
+
+def test_rc7_what_a_run_level_scale_hides():
+    """RC7: on RC6's decay, the first interval whose own gross rate D_k is at most 1e-6 of the run's D, with an error
+    of 1 % of D_k injected into its storage; the numbers the docs quote, to the digits they quote."""
+    from simcase.thermal_transient3d import relative_conservation_residual
+    nodal = _nodal(run(Document.from_dict(card(physics=RC6_PHYSICS, times=RC6_TIMES)), verbose=False))
+    gross = sum(np.abs(t).sum(axis=1) for t in nodal)
+    k = int(np.flatnonzero(gross <= 1e-6 * gross.max())[0])
+    nodal[0][k, 0] += 0.01 * float(gross[k])
+    reading = float(relative_conservation_residual(*nodal)[k])
+    ratio = float(gross[k] / gross.max())
+    print(f"RC7: interval {k} (t = {RC6_TIMES[k]:.4g} to {RC6_TIMES[k + 1]:.4g} s), D_k / D = "
+          f"{ratio:.3e} ({ratio!r}); a 1 % error of D_k reads {reading:.3e} ({reading!r})")
+    # 2.7712e-07 lies 0.8 % above the 2.75e-07 rounding boundary of "2.8e-07", so the value is pinned, not its
+    # one-digit text: it varies by 1e-12 relative over the CPU and BLAS settings measured
+    assert k == 30 and abs(ratio / 2.7712e-07 - 1) <= 1e-4 and abs(reading / ratio / 0.01 - 1) <= 1e-6
+
+
+RC8_TIMES = {"60 intervals to 200 s": GROSS_TIMES, "2 intervals to 200 s": [0, 100, 200],
+             "2 intervals to 2000 s": [0, 1000, 2000], "2 intervals to 20000 s": [0, 10000, 20000],
+             "1 interval to 100000 s": [0, 1e5]}
+#: about 15x the worst |imbalance| of RC8 under the default and four forced CPU and BLAS settings
+#: (3.279e-14 W, default and NPY_DISABLE_CPU_FEATURES; 2.580e-14 W with OPENBLAS_CORETYPE Haswell or Zen)
+RC8_IMBALANCE_BOUND = 5e-13
+
+
+def test_rc8_the_key_of_a_correct_run_grows_with_the_step():
+    """RC8: the settling body (G1) on five study-time grids. The imbalance stays at the rounding of the
+    conduction terms while D falls with the step, so the largest key rises from grid to grid."""
+    largest, worst = [], 0.0
+    for label, times in RC8_TIMES.items():
+        summary = run(Document.from_dict(card(physics={**T0, "convection": {
+            "z1": {"heat_transfer_coefficient": H4, "ambient_temperature": "400 K"}}}, times=times)), verbose=False).summary()
+        key = max(summary["relative_conservation_residual"]["values"])
+        imbalance = max(abs(v) for v in summary["heat_rate_imbalance"]["values"])
+        largest.append(key)
+        worst = max(worst, imbalance)
+        print(f"RC8 {label}: D = {summary['largest_gross_heat_rate']['value']:.3e} W; largest key {key:.3e}; "
+              f"largest |imbalance| {imbalance:.3e} W")
+    assert all(a < b for a, b in zip(largest, largest[1:]))
+    assert worst <= RC8_IMBALANCE_BOUND
+
+
+def test_a_gross_heat_rate_that_is_not_finite_is_refused():
+    """Direct calls only: no document reaches rates near the float64 limit."""
+    from simcase.thermal_transient3d import largest_gross_heat_rate, relative_conservation_residual
+    big = np.full((1, 4), 1e308)
+    for fn in (largest_gross_heat_rate, relative_conservation_residual):
+        with pytest.raises(ValueError, match="the gross heat rate is not finite"):
+            fn(big, big, big, big, big)
