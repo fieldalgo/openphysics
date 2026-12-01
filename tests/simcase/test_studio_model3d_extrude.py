@@ -564,3 +564,24 @@ def test_w4_new_selection_resolves_to_the_picked_face(label, make, count):
     assert {"X2 trapezoid": {"pad.left", "pad.right", "pad.y0", "pad.y1", "pad.top"},
             "X3 polygon": {"pad.e1", "pad.e2", "pad.e3", "pad.top"},
             "X3b concave polygon": {"pad.south", "pad.east", "pad.ne", "pad.nw", "pad.west", "pad.top"}}[label] <= sides
+
+
+def test_the_closed_extent_rule_agrees_with_the_section_rule_on_axis_aligned_cells():
+    """model3d_api._cell_spans (the rule sections had first, kept as the reference of
+    test_geometry_display3d_fixes.py) and _regions_met (the section's rule) give the same regions on
+    every plane through a vertex coordinate of 20 seeded box sets: for an axis-aligned cell the
+    closed extent holds the plane exactly when the plane meets the cell in positive area."""
+    from model3d_fixtures import g1_doc
+    from simcase import GeometryError
+    planes = 0
+    for seed in range(20):
+        try:
+            cx = complex_of(g1_doc(seed))
+        except GeometryError:                        # a set the engine refuses by name (all void)
+            continue
+        for a in range(3):
+            for at in sorted({p[a] for f in cx.faces for loop in f.loops for p in loop}):
+                spans = {c.region for c in cx.cells if model3d_api._cell_spans(cx, c, a, at)}
+                assert spans == model3d_api._regions_met(cx, a, at), (seed, a, at)
+                planes += 1
+    assert planes > 200

@@ -733,6 +733,19 @@ def _regions_met(cx, a: int, at_pm) -> set:
     return met
 
 
+def _cell_spans(cx, cell, a, at_pm) -> bool:
+    """Whether the cell meets the plane (its bounding faces reach both sides or touch it).
+
+    The rule sections had before ``_regions_met``; the two agree for an axis-aligned cell (its closed
+    extent holds the plane exactly when the plane meets it in positive area). Kept, unchanged, as the
+    prism route's reference of ``tests/simcase/test_geometry_display3d_fixes.py`` (D5-L); the section
+    itself does not use it."""
+    if cell.void:
+        return False
+    coords = [p[a] for f in cx.faces if cell.index in f.minus | f.plus for loop in f.loops for p in loop]
+    return bool(coords) and min(coords) <= at_pm <= max(coords)
+
+
 # ----------------------------------------------------------------------------- builder shapes
 # A component whose cylinders or spheres are in a meshloom builder shape has no exact complex; its
 # answers come from ``simcase.display_shapes3d`` (faces with the mesh's provenance names, drawn by the
