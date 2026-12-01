@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from typing import Any
 
 from physmat import units as qty
@@ -214,15 +214,15 @@ def _bounded(exact, raw, path: str) -> Fraction:
     return exact
 
 
-def _shown_value(x: Fraction):
-    """An exact value for a message: its float when that is finite (the words the reader always gave),
-    else 17 significant digits through Decimal, which takes any exponent the literal bound lets through."""
+def _double(x: Fraction, name: str, where: str) -> float:
+    """An exact parameter value as the double a range refusal prints. One beyond a double (an expression can
+    build 1e1000000 from bounded literals) is refused in the quantity reader's words: float() raises at once,
+    and no other form of the value is built (a Decimal of it cost seconds and overflowed past 1e999999)."""
     try:
         return float(x)
     except OverflowError:
-        with localcontext() as ctx:
-            ctx.prec = 17
-            return format((Decimal(x.numerator) / Decimal(x.denominator)).normalize(), "g")
+        raise GeometryError(f"{name}: {where} is far outside the range of a double; no value can be stored.",
+                            path=f"{name}.{where}", code="E-DOMAIN") from None
 
 
 def is_unit_symbol(name: str) -> bool:
@@ -292,10 +292,11 @@ class _Evaluator:
                 lo, hi = (self.parameter_value(v, f"geometry.parameters.{name}.range[{i}]", kind)[0]
                           for i, v in enumerate(lo_hi))
                 if not lo <= value <= hi:
-                    shown = (lambda x: _shown_value(x / 10 ** 12)) if kind == "length" else _shown_value
                     unit = " m" if kind == "length" else ""
-                    raise GeometryError(f"geometry.parameters.{name}: value {shown(value)}{unit} is outside its "
-                                        f"range [{shown(lo)}, {shown(hi)}]{unit}",
+                    shown = [_double(x / 10 ** 12 if kind == "length" else x, f"geometry.parameters.{name}", where)
+                             for x, where in ((value, "value"), (lo, "range[0]"), (hi, "range[1]"))]
+                    raise GeometryError(f"geometry.parameters.{name}: value {shown[0]}{unit} is outside its "
+                                        f"range [{shown[1]}, {shown[2]}]{unit}",
                                         path=f"geometry.parameters.{name}.value", code="E-DOMAIN")
         finally:
             self.ppu = saved
