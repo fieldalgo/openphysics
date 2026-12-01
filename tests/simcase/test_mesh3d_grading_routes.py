@@ -183,3 +183,26 @@ def test_r1_the_curved_routes_refuse_a_grading_by_name(entry, via_top, select):
     assert ENTRIES[entry](doc) > 0
     words, code, path = refusal(ENTRIES[entry], graded(doc, select, 0.02, 0.1, 0.3, "m"))
     assert SAMPLED_WORDS in words and (code, path) == ("E-3D-COMBINATION", "mesh.controls[0]"), (words, code)
+
+
+# ----------------------------------------------------------------------------- the select of a control
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d", "build_thermal3d_mesh", "simcase.run"])
+@pytest.mark.parametrize("select", [None, 3, ["via"], {}, {"feature": "via", "material": "Cu"}, {"any": [3]}],
+                         ids=["null", "a number", "a list", "an empty object", "two keys", "a number in any"])
+@pytest.mark.parametrize("control", ["grading", "size"])
+def test_f1_a_select_that_is_no_selection_is_refused_at_its_path(entry, select, control):
+    """A ``select`` that is not a selection at all (not a name, not an object with one selector key)
+    is refused with a code at ``mesh.controls[i].select`` for a grading and for an ``element_size``
+    control alike, never with a bare exception. ``simcase.run`` may refuse it earlier, in the
+    document reader's words; then too it is a coded refusal that names the control."""
+    doc = card1()
+    keys = ({"near": "2 um", "far": "40 um", "refinement_distance": "100 um"} if control == "grading"
+            else {"element_size": "5 um"})
+    doc["mesh"]["controls"] = [{"select": "SiO2", "element_size": "20 um"}, {"select": select, **keys}]
+    words, code, path = refusal(ENTRIES[entry], doc)
+    assert "mesh.controls[1]" in words, words
+    if entry != "simcase.run":
+        assert (code, path) == ("E-VALUE-FORM", "mesh.controls[1].select"), (words, code, path)
+        assert words.startswith("mesh.controls[1].select: expected a region selection"), words
