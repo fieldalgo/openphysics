@@ -115,7 +115,7 @@ def _entry(doc):
             _refuse(f"{path}.{key}: {PHYSICS} takes {key} from materials.<m>", f"{path}.{key}")
     extra = sorted(set(p) - ALLOWED_KEYS)
     if extra:
-        _refuse(f"{path}.{extra[0]}: {PHYSICS} does not take {extra[0]}; it takes "
+        _refuse(f"{PHYSICS} does not take {extra[0]}; it takes "
                 f"{', '.join(sorted(ALLOWED_KEYS - {'type'}))}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     return name, p, path
 
@@ -125,8 +125,8 @@ def _check_name(plan, comp, key, where, label):
     try:
         if plan.route == "extrude":
             if key not in thermal3d.EXTRUDE_TAGS:
-                _refuse(f"{where}: no tag of that name on the extrude route; expected one of "
-                        f"{list(thermal3d.EXTRUDE_TAGS)}", where, "E-SELECTION-UNKNOWN")
+                _refuse(f"no tag of that name on the extrude route; expected one of "
+                        f"{thermal3d.plain(thermal3d.EXTRUDE_TAGS)}", where, "E-SELECTION-UNKNOWN")
         elif plan.route == "builder":
             thermal3d._builder_names(plan, comp, key, where)
         else:
@@ -153,13 +153,13 @@ def validate_transient3d(doc) -> None:
     name, p, path = _entry(doc)
     mesh = doc.si.get("mesh") or {}
     if "element_size" not in mesh:
-        _refuse(f'mesh.element_size: required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
+        _refuse(f'required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
-            _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+            _refuse(f"{PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     if "initial_temperature" not in p:
-        _refuse(f'{path}.initial_temperature: required by {PHYSICS} (for example "300 K")',
+        _refuse(f'required by {PHYSICS} (for example "300 K")',
                 f"{path}.initial_temperature", "E-KEY-MISSING")
     times = study_times(doc)
     plan = thermal3d._plan(doc)
@@ -168,12 +168,12 @@ def validate_transient3d(doc) -> None:
     for region, mname in plan.regions.items():
         where = f"materials.{mname}"
         if mname is None or mname not in materials:
-            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
-                    where, "E-MATERIAL-UNKNOWN")
+            _refuse(f"region {region} names material {mname}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
         for key in ("thermal_conductivity", "volumetric_heat_capacity"):
             if key not in materials[mname]:
-                _refuse(f"{where}.{key}: required by {PHYSICS} (material {mname!r} of region {region!r})",
-                        f"{where}.{key}", "E-PROPERTY-MISSING")
+                _refuse(thermal3d.property_missing(key, mname, region, PHYSICS), f"{where}.{key}",
+                        "E-PROPERTY-MISSING")
     initial = float(p["initial_temperature"])
     prescribed = p.get("prescribed_temperature") or {}
     for key, value in prescribed.items():
@@ -195,13 +195,13 @@ def validate_transient3d(doc) -> None:
     if isinstance(source, dict):
         for region in source:
             if region not in plan.regions:
-                _refuse(f"{path}.heat_source_density.{region}: no meshed region of that name; expected one of "
-                        f"{sorted(plan.regions)}", f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
+                _refuse(f"no meshed region of that name; expected one of {thermal3d.plain(sorted(plan.regions))}",
+                        f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
     window = p.get("heat_source_window")
     if window is not None:
         where = f"{path}.heat_source_window"
         if window[0] is None:
-            _refuse(f"{where}: a source window is [t_on, t_off], both times, for example [\"1 s\", \"3 s\"]",
+            _refuse('a source window is [t_on, t_off], both times, for example ["1 s", "3 s"]',
                     f"{where}[0]", "E-VALUE-FORM")
         if source is None:
             _refuse(f"{where}: a source window needs heat_source_density", where)
@@ -266,7 +266,7 @@ def _natural(doc, mesh, built):
             where = f"physics.{name}.{kind}.{key}"
             faces = _selection_faces(doc, mesh, built, key)
             if not len(faces):
-                _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
+                _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
             keys = _keys(faces)
             held = next((fixed[f] for f in keys if f in fixed), None)
             if held is not None:
@@ -322,10 +322,8 @@ def check_size(doc, mesh):
     """Refuse, before solving, a run whose temperature history (times x nodes) exceeds the limit."""
     s, n = len(doc.si["study"]["time"]), int(mesh.num_nodes)
     if s * n > MAXIMUM_VALUES:
-        def e(v, spec):
-            return format(v, spec).replace("e+0", "e").replace("e+", "e")
-        _refuse(f"study.time: {s} times × {n:,} nodes = {e(s * n, '.3g')} temperature values; the limit is "
-                f"{e(MAXIMUM_VALUES, '.0e')}", "study.time", "E-MESH-ESTIMATE")
+        _refuse(f"{s} times × {n:,} nodes = {s * n:,} temperature values; the limit is {MAXIMUM_VALUES:,}. "
+                "Use fewer study times or a larger mesh.element_size.", "study.time", "E-MESH-ESTIMATE")
 
 
 def run_transient3d(doc, verbose=True):
@@ -375,8 +373,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     T = solution.temperature
     printed = [doc.summary(),
                f"transient heat: {len(solution.time)} times, {mesh.num_nodes} nodes; temperature "
-               f"{T.min():.12g} K to {T.max():.12g} K; stored heat {solution.stored_heat[0]:.12g} J to "
-               f"{solution.stored_heat[-1]:.12g} J"]
+               f"{T.min():.6g} K to {T.max():.6g} K; stored heat {solution.stored_heat[0]:.6g} J to "
+               f"{solution.stored_heat[-1]:.6g} J"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -645,17 +643,17 @@ def summary_transient3d(doc) -> str:
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}",
            f"  initial_temperature {_authored(doc, f'{where}.initial_temperature', 'K')}; {len(times)} study times "
-           f"from {times[0]:.12g} s to {times[-1]:.12g} s"]
-    temperatures = {t: _authored(doc, f"{where}.prescribed_temperature.{t}")
-                    for t in (p.get("prescribed_temperature") or {})}
-    natural = sorted(set(p.get("inward_heat_flux") or {}) | set(p.get("convection") or {}))
+           f"from {times[0]:.6g} s to {times[-1]:.6g} s"]
+    temperatures = thermal3d.plain(f"{t} {thermal3d.authored_entry(doc, f'{where}.prescribed_temperature', t)}"
+                                   for t in (p.get("prescribed_temperature") or {}))
+    natural = thermal3d.plain(sorted(set(p.get("inward_heat_flux") or {}) | set(p.get("convection") or {})))
     out.append(f"  prescribed_temperature {temperatures}; inward_heat_flux or convection on {natural}; "
                "other exterior faces insulated")
     source = p.get("heat_source_density")
     window = p.get("heat_source_window")
     out.append("  no heat_source_density" if source is None else
-               "  heat_source_density given" + ("" if window is None else f", on from {window[0]:.12g} s to "
-                                                                          f"{window[1]:.12g} s"))
+               "  heat_source_density given" + ("" if window is None else f", on from {window[0]:.6g} s to "
+                                                                          f"{window[1]:.6g} s"))
     out.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
     return "\n".join(out)
 

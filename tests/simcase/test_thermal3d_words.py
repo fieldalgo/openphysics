@@ -1,0 +1,206 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""The words of the 3D heat kinds' refusals and summary lines (thermal.steady3d, thermal.transient3d and
+the shared helpers in simcase.thermal3d).
+
+- A refusal whose code is not E-CONTRACT is rendered as ``<path>: <message> (<code>)``, so its message
+  does not name its path again: each rendered line holds the path once.
+- A missing material property reads "<Property> is missing for <material>; <kind> needs it.", with the
+  region after the material when its name differs.
+- Two fixed temperatures on faces that share nodes are named by their keys and their values as written.
+- An inner face ends its sentence with a full stop, for every label.
+- The size refusal writes the limit out and says what to change; exactly the limit is accepted.
+- The mesh-route refusal names the builder the calling kind exports.
+- Summary and run lines print names separated by commas and values to 6 significant digits.
+"""
+
+import copy
+import io
+import contextlib
+from types import SimpleNamespace
+
+import pytest
+
+import simcase
+import simcase.thermal3d as t3
+import simcase.thermal_transient3d as tt
+from simcase import Document, DocumentError, build_thermal3d_mesh, run, solve_thermal3d, solve_transient_thermal3d
+from simcase.diagnostics import error_lines
+
+import test_thermal_steady3d as ks
+import test_thermal_transient3d as kt
+
+
+def _line(data):
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    (line,) = error_lines(err.value.diagnostics)
+    return err.value, line
+
+
+def _steady(physics):
+    return ks.e1(via=True, physics={"type": "thermal.steady3d", **physics})
+
+
+def _transient(**over):
+    data = kt.card()
+    data["physics"]["heat"].update(over)
+    return data
+
+
+PATH_ONCE = {
+    "steady extrude tag": (lambda: ks.e1(physics={"type": "thermal.steady3d", "prescribed_temperature": {"lid": "300 K"}}),
+                           "physics.heat.prescribed_temperature.lid", "E-SELECTION-UNKNOWN",
+                           "no tag of that name on the extrude route; expected one of left, right, bottom, top, z0, z1"),
+    "steady selector": (lambda: _steady({"prescribed_temperature": {"nowhere": "300 K"}}),
+                        "physics.heat.prescribed_temperature.nowhere", "E-SELECTION-UNKNOWN",
+                        "'nowhere' is not a selection, a tag, a provenance name or a feature id"),
+    "steady source region": (lambda: _steady({"prescribed_temperature": {"z0": "300 K"},
+                                              "heat_source_density": {"nope": "1 W/m^3"}}),
+                             "physics.heat.heat_source_density.nope", "E-SELECTION-UNKNOWN",
+                             "no meshed region of that name; expected one of core, lower, upper, via"),
+    "steady no fixed temperature": (lambda: _steady({"prescribed_temperature": {}}),
+                                    "physics.heat.prescribed_temperature", "E-KEY-MISSING",
+                                    "a steady heat document needs a prescribed temperature on at least one outer "
+                                    "face; pure Neumann is unsupported"),
+    "steady no element size": (lambda: {**ks.e1(), "mesh": {}}, "mesh.element_size", "E-KEY-MISSING",
+                               'required by thermal.steady3d (for example "0.5 mm")'),
+    "transient no element size": (lambda: {**kt.card(), "mesh": {}}, "mesh.element_size", "E-KEY-MISSING",
+                                  'required by thermal.transient3d (for example "0.5 mm")'),
+    "transient extrude tag": (lambda: {**kt.e1(), "physics": {"heat": {**kt.e1()["physics"]["heat"],
+                                                                       "prescribed_temperature": {"lid": "300 K"}}}},
+                              "physics.heat.prescribed_temperature.lid", "E-SELECTION-UNKNOWN",
+                              "no tag of that name on the extrude route; expected one of left, right, bottom, top, "
+                              "z0, z1"),
+    "transient source region": (lambda: _transient(heat_source_density={"stack.top": "1 W/m^3"}),
+                                "physics.heat.heat_source_density.stack.top", "E-SELECTION-UNKNOWN",
+                                "no meshed region of that name; expected one of Si, Si (top), SiO2, via"),
+    "transient window form": (lambda: _transient(heat_source_window=[None, "1 ms"]),
+                              "physics.heat.heat_source_window[0]", "E-VALUE-FORM",
+                              'a source window is [t_on, t_off], both times, for example ["1 s", "3 s"]'),
+    "transient face": (lambda: _transient(inward_heat_flux={"via.side": "1 W/m^2"}),
+                       "physics.heat.inward_heat_flux.via.side", "E-SELECTION-UNKNOWN", "via.side selects no face"),
+}
+
+
+@pytest.mark.parametrize("case", list(PATH_ONCE))
+def test_a_coded_refusal_names_its_path_once(case):
+    build, path, code, message = PATH_ONCE[case]
+    err, line = _line(build())
+    assert (err.code, err.path) == (code, path)
+    assert line == f"{path}: {message} ({code})"
+
+
+@pytest.mark.parametrize("kind, data, key, words, region", [
+    ("thermal.transient3d", lambda: kt.card(), "volumetric_heat_capacity", "Volumetric heat capacity", " (region via)"),
+    ("thermal.steady3d", lambda: ks.e1(via=True), "thermal_conductivity", "Thermal conductivity", " (region via)"),
+])
+def test_a_missing_property_has_one_form(kind, data, key, words, region):
+    doc = data()
+    material = "Cu" if kind == "thermal.transient3d" else "cu"
+    doc["materials"][material].pop(key)
+    err, line = _line(doc)
+    assert (err.code, err.path) == ("E-PROPERTY-MISSING", f"materials.{material}.{key}")
+    assert err.diagnostics[0].message == f"{words} is missing for {material}{region}; {kind} needs it."
+
+
+def test_a_missing_property_names_no_region_when_it_is_the_material_s_name():
+    data = kt.e1()
+    data["materials"]["core"].pop("volumetric_heat_capacity")
+    err, _ = _line(data)
+    assert err.diagnostics[0].message == "Volumetric heat capacity is missing for core; thermal.transient3d needs it."
+
+
+def test_fixed_temperatures_that_share_nodes_are_named_by_key_and_value():
+    data = _steady({"prescribed_temperature": {"z0": "300 K", "domain.x0": "310 K"}})
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.heat.prescribed_temperature.domain.x0")
+    assert str(err.value) == ("z0 and domain.x0 share nodes and fix them at 300 K and 310 K; choose faces that do not "
+                              "touch, or give both the same temperature.")
+
+
+@pytest.mark.parametrize("label", ["Fixed temperature", "Heat flux", "Convection"])
+def test_an_inner_face_ends_its_sentence(label):
+    key = {"Fixed temperature": "prescribed_temperature", "Heat flux": "inward_heat_flux",
+           "Convection": "convection"}[label]
+    value = {"Fixed temperature": "300 K", "Heat flux": "1 W/m^2",
+             "Convection": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}[label]
+    physics = {"prescribed_temperature": {"z0": "300 K"}}
+    physics.setdefault(key, {})["via.z0"] = value
+    data = kt.card()
+    data["physics"]["heat"].update(physics)
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    assert str(err.value) == f"{label} needs an outer face; via.z0 is inside."
+
+
+@pytest.mark.parametrize("nodes, refused", [(100_000, False), (100_001, True)])
+def test_the_size_limit_is_exact(nodes, refused):
+    """B3, a regression guard: 200 times x 100,000 nodes is exactly the limit and is accepted;
+    100,001 nodes give 20,000,200 values and are refused."""
+    doc = SimpleNamespace(si={"study": {"time": [0.0] * 200}})
+    mesh = SimpleNamespace(num_nodes=nodes)
+    if not refused:
+        tt.check_size(doc, mesh)
+        return
+    with pytest.raises(DocumentError) as err:
+        tt.check_size(doc, mesh)
+    assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "study.time")
+    assert str(err.value) == ("200 times × 100,001 nodes = 20,000,200 temperature values; the limit is 20,000,000. "
+                              "Use fewer study times or a larger mesh.element_size.")
+
+
+@pytest.mark.parametrize("solve, slab, via", [
+    (solve_thermal3d, lambda: ks.e1(0.8), lambda: ks.e1(0.8, via=True)),
+    (solve_transient_thermal3d, lambda: kt.e1(), lambda: kt.card()),
+])
+def test_a_mesh_of_the_other_route_names_a_builder_the_kind_exports(solve, slab, via):
+    for doc, mesh in ((slab(), via()), (via(), slab())):
+        with pytest.raises(DocumentError) as err:
+            solve(Document.from_dict(doc), build_thermal3d_mesh(copy.deepcopy(mesh)), verbose=False)
+        name = str(err.value).split("(", 1)[1].split(")", 1)[0]
+        assert name in simcase.__all__ and callable(getattr(simcase, name)), name
+
+
+def test_accept_takes_the_builder_name_from_its_caller():
+    with pytest.raises(DocumentError) as err:
+        t3._accept(Document.from_dict(ks.e1(0.8)), build_thermal3d_mesh(ks.e1(0.8, via=True)), builder="build_x")
+    assert "(build_x)" in str(err.value)
+
+
+def test_summary_lines_print_plain_names_and_values():
+    data = _steady({"prescribed_temperature": {"z0": "300 K", "domain.x1": "301 K"}})
+    lines = Document.from_dict(data).summary().splitlines()
+    assert "  prescribed_temperature z0 300 K, domain.x1 301 K; other exterior faces insulated" in lines
+    data = kt.card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                            "prescribed_temperature": {"z0": "300 K"},
+                            "convection": {"z1": {"heat_transfer_coefficient": "10 W/(m^2 K)",
+                                                  "ambient_temperature": "300 K"}},
+                            "heat_source_density": {"Si (top)": "1e12 W/m^3"},
+                            "heat_source_window": ["0.0001 s", "0.0005 s"]})
+    lines = Document.from_dict(data).summary().splitlines()
+    assert "  prescribed_temperature z0 300 K; inward_heat_flux or convection on z1; other exterior faces insulated" \
+        in lines
+    assert "  heat_source_density given, on from 0.0001 s to 0.0005 s" in lines
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run(Document.from_dict(data), verbose=True)
+    (line,) = [x for x in buf.getvalue().splitlines() if x.startswith("transient heat:")]
+    assert line == ("transient heat: 5 times, 1551 nodes; temperature 300 K to 476.519 K; stored heat 0.012164 J to "
+                    "0.0135949 J")
+
+
+@pytest.mark.parametrize("kind", ["thermal.steady3d", "thermal.transient3d", "joule.steady3d"])
+def test_an_element_size_too_small_for_the_footprint_mesh_is_refused_at_its_path(kind):
+    """The shared extrude helper meshes the footprint first; at 1e-300 m the mesher passes its point limit.
+    That was a bare MeshSizeLimitError with no code or path."""
+    import test_joule_steady3d as kj
+    data = {"thermal.steady3d": ks.e1, "thermal.transient3d": kt.e1, "joule.steady3d": kj.layered}[kind]()
+    data["mesh"]["element_size"] = "1e-300 m"
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "mesh.element_size")
+    assert str(err.value) == ("mesh.element_size: at this element size the footprint mesh of component pkg needs more "
+                              "than 300,000 points, the mesher's limit; use a larger mesh.element_size.")

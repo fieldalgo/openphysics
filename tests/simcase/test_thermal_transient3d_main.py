@@ -38,6 +38,11 @@ FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 K, C, Q, L = 2.0, 1000.0, 1000.0, 0.2
 TIMES = [i / 16 for i in range(113)]                    # 0 to 7 s
 SIZES = (0.05, 0.025, 0.0125)
+#: regression guards (measured 2026-11-29 on Linux x86-64, the pinned environment): TH3's error over the
+#: peak at the three sizes, TH3t's at the three steps, and TH3t's order from 1/16 to 1/32 s
+TH3_MEASURED = (0.023955, 0.004508, 0.007437)
+TH3T_MEASURED = (0.016599, 0.007437, 0.002778)
+TH3T_ORDER = 1.4207
 
 
 def bar(h, window=("1 s", "3 s"), times=TIMES):
@@ -91,6 +96,9 @@ if FULL:
         # stays recorded as FAILED (HQ decision 2026-11-29-openphysics-thermal-transient3d-th3-after-result):
         # it is printed, not gated. The 6 % clause above stays a regression gate.
         print(f"TH3 decreasing clause (recorded FAILED): {', '.join(f'{100 * e:.4f} %' for e in errors)}")
+        # Regression guard, not new evidence: the measured errors, to 1e-2 relative (discretization
+        # errors, so no rounding margin is involved).
+        assert np.allclose(errors, TH3_MEASURED, rtol=1e-2, atol=0.0), errors
 
     def test_th3t_the_pulse_error_decreases_with_the_time_step():
         errors = []
@@ -108,3 +116,6 @@ if FULL:
         print(f"TH3t: observed order from 1/16 to 1/32 s: {order:.4f}")
         assert errors[0] > errors[1] > errors[2], errors
         assert order >= 0.8, order
+        # Regression guard, not new evidence: the measured errors and order, to 1e-2 relative.
+        assert np.allclose(np.asarray(errors) / peak, TH3T_MEASURED, rtol=1e-2, atol=0.0), errors
+        assert abs(order - TH3T_ORDER) <= 1e-2 * TH3T_ORDER, order
