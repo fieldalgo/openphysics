@@ -83,7 +83,7 @@ test('Y6b (4) builder: one key per face with the same value, next to the feature
  r=M.addFaceToFixed(r.doc,'builder',r.key,3,V2,ids2(r.doc));
  assert.deepEqual(Object.entries(pt(r.doc)),[['z0','300 K'],['x0','300 K'],['y1','300 K'],['z1','301 K']]);
  assert.equal(sels(r.doc),undefined,'no selection on the builder route');
- const rows=M.treeRows(r.doc,{ok:true,regions:[],display:V2,mesh:{ok:true,estimate:{route:'builder'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).filter(x=>x.key.startsWith('heat:fixed:'));
+ const rows=M.treeRows(r.doc,{ok:true,route:'builder',regions:[],display:V2,mesh:{ok:true,estimate:{route:'builder'}}},null,{estimateText:()=>'',meshBlocked:()=>null}).filter(x=>x.key.startsWith('heat:fixed:'));
  assert.deepEqual(rows.map(x=>[x.key,x.label,x.note]),[['heat:fixed:z0','Fixed temperature 1','4 faces · 300 K'],['heat:fixed:z1','Fixed temperature 2','z1 · 301 K']]);
 });
 test('Y6b (5) extrude: the same, one key per face, named by its side (the route\'s tags left, right, bottom, top, z0, z1)',()=>{
@@ -113,11 +113,10 @@ test('Y6b (7) grouping on builder and extrude is by equal value (no feature id i
  const d=card2();pt(d).z1='300 K';
  assert.deepEqual(M.fixedFeatures(d,'builder',V2).map(f=>f.keys),[['z0','z1']],'two features added separately with equal values show as one');
  assert.deepEqual(M.fixedFeatures(d,'meshloom',V2).map(f=>f.keys),[['z0'],['z1']]);
- assert.equal(M.routeOf(d,{mesh:{ok:true,estimate:{route:'builder'}}}),'builder');
- // review F3: the server names the lone layers document's route; the page's own guess from the feature types does not
- assert.equal(M.knownRoute(answer('lone-layers')),'extrude');
- assert.equal(M.routeOf(loneDoc(),null),'meshloom','the guess is wrong here, so a face is placed only on knownRoute');
- assert.equal(M.routeOf(card1(),null),'meshloom');
+ // the route is the check answer's (the run's own choice); the page makes no guess from the feature types
+ assert.equal(M.answeredRoute(answer('lone-layers')),'extrude');
+ assert.equal(M.answeredRoute(answer('card1')),'meshloom');
+ assert.equal(M.answeredRoute(answer('card2')),'builder');
 });
 test('Y6b (8) a face already in a feature is refused, with the feature\'s name',()=>{
  assert.throws(()=>M.addFaceToFixed(card1(),'meshloom','z0',0,V1,ids1(card1())),{message:'Face 0 is already in Fixed temperature 1.'});
@@ -252,13 +251,28 @@ test('boundary keys: the written name must cover exactly what the edit means, or
  assert.equal(M.sideText('left',[4,5,6],'x0'),'left covers faces 4, 5, 6 (the x0 side).');
 });
 
-// ---- review F3 (interim): a face is placed in a fixed temperature only on the route the server's estimate names ----
-test('F3: no check answer yet, or an estimate refused, places no face; the words say which',()=>{
+// ---- a face is placed in a fixed temperature only on the route the current document's check answer names ----
+test('the route: the current document\'s check answer names it, also when the estimate is refused; none before that answer',()=>{
+ const refused=answer('lone-layers-refused');
+ assert.equal(refused.mesh.ok,false,'the recorded answer refuses the element size');
+ assert.equal(M.answeredRoute(refused),'extrude','the route is answered all the same');
+ assert.equal(M.faceRouteProblem(M.answeredRoute(refused)),null);
+ assert.equal(M.answeredRoute(refused,true),null,'a check is running: the answer is for an earlier document');
+ assert.equal(M.answeredRoute(refused,false,{ok:false,refused:'cannot be formed'}),null,'the current document is refused');
+ assert.equal(M.answeredRoute(null),null);
  assert.equal(M.faceRouteProblem(null),'Wait for the check to answer, then use the face.');
- const refusedMesh={ok:true,regions:[],display:V1,mesh:{ok:false,refused:'component \'stack3d\': at least 1252210440 tetrahedra on the extrude route',code:'E-MESH-ESTIMATE'}};
- assert.equal(M.faceRouteProblem(refusedMesh),'The mesh size is refused, so this face\'s name on the mesh route is not known yet; fix the mesh size, then use the face.');
- assert.equal(M.knownRoute(refusedMesh),null,'no guess from the feature types');
- assert.equal(M.faceRouteProblem({ok:true,display:V1,mesh:{ok:true,estimate:{route:'extrude'}}}),null);
- assert.equal(M.knownRoute({ok:true,mesh:{ok:true,estimate:{route:'extrude'}}}),'extrude');
- assert.equal(M.faceRouteProblem({ok:false,refused:'the geometry cannot be formed'}),null,'a refused geometry keeps its own words');
+ assert.equal(M.FIXED_WAIT,'Wait for the check to answer, then edit this fixed temperature.');
+});
+test('the extrude route groups by the answered route: z0, left and top are one feature, and Delete removes all three',()=>{
+ const rec=JSON.parse(fs.readFileSync(path.join(__dirname,'studio_session_fixtures','model3d-check-lone-layers-refused.json'),'utf8'));
+ const doc=loneDoc();doc.mesh.element_size='0.5 um';
+ doc.physics.heat.prescribed_temperature={z0:'300 K',left:'300 K',top:'300 K',z1:'310 K'};
+ const ans={...rec.answer,regions:[]},route=M.answeredRoute(ans); // the recording keeps no region list
+ const rows=M.treeRows(doc,ans,null,{estimateText:()=>'',meshBlocked:()=>null}).filter(x=>x.key.startsWith('heat:fixed:'));
+ assert.deepEqual(rows.map(x=>[x.key,x.label]),[['heat:fixed:z0','Fixed temperature 1'],['heat:fixed:z1','Fixed temperature 2']]);
+ assert.deepEqual(M.fixedFeatures(doc,route,ans.display,ans).map(f=>f.keys),[['z0','left','top'],['z1']]);
+ assert.deepEqual(pt(M.removeFixedFeature(doc,route,'z0')),{z1:'310 K'});
+ // while a check of this document runs, the route is not known: each key is listed as written, as its own row
+ const waiting=M.treeRows(doc,ans,null,{estimateText:()=>'',meshBlocked:()=>null},{checking:true}).filter(x=>x.key.startsWith('heat:fixed:'));
+ assert.deepEqual(waiting.map(x=>x.key),['heat:fixed:z0','heat:fixed:left','heat:fixed:top','heat:fixed:z1']);
 });

@@ -3,6 +3,7 @@
  "component": "stack3d",
  "answer": {
   "ok": true,
+  "route": "meshloom",
   "mesh": {
    "ok": true,
    "estimate": {
