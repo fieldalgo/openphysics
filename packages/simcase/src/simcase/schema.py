@@ -407,7 +407,7 @@ class Document:
         if len(items) != 1:
             raise DocumentError(
                 f"this document declares {len(items)} physics ({', '.join(n for n, _ in items)}); "
-                "solving more than one, and coupling them, is not implemented yet")
+                "solving more than one, and coupling them, is not implemented yet", path="physics")
         return items[0]
 
     # -- validation ----------------------------------------------------------

@@ -100,3 +100,20 @@ def test_imprint_is_refused_at_finalize_by_the_flat_builder():
     assert caught.value.path == "geometry.components.main.finalize" and caught.value.code == "E-CONTRACT"
     assert str(caught.value) == ("component 'main': finalize 'imprint' needs the stage 2 engine; the flat block's "
                                  "builder would remove the covered boundaries")
+
+
+# ---------------------------------------------------------------------------- one physics
+
+def twice(doc):
+    doc = copy.deepcopy(doc)
+    name = next(iter(doc["physics"]))
+    doc["physics"]["second"] = copy.deepcopy(doc["physics"][name])
+    return doc, name
+
+
+@pytest.mark.parametrize("build", [card, lambda: examples.EXAMPLES["soi_strip"], lambda: examples.EXAMPLES["thermal_regions"]],
+                         ids=["thermal.steady3d", "em.modes2d", "thermal.steady2d"])
+def test_two_physics_are_refused_at_physics(build):
+    doc, name = twice(build())
+    assert first_error(doc) == ("E-CONTRACT", "physics", f"this document declares 2 physics ({name}, second); "
+                                "solving more than one, and coupling them, is not implemented yet")
