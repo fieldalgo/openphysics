@@ -167,9 +167,8 @@ test('S16-2: a file saved with Keep reads back; Compare on a run without its map
  assert.ok(!view.includes("why='Recompute to compare the surface.'"));
 });
 
-// Guards the size question of a 3D project over the limit: it names every run that Keep writes without its
-// map, and Keep leaves out no map the question did not name; the Replace question says when the file lacks
-// maps the tab holds.
+// S16 (R2, R3): the question names the runs Keep writes without maps, and Keep writes
+// nothing the question did not name; the Replace question says when the file lacks maps the tab holds.
 test('S16 R3: the size question names every run Keep leaves without its map, and Keep writes only what it named',()=>{
  const doc=card64(),big=record64();big.surface.positions+='A'.repeat(4*40000);   // a 1.93 MB record
  const runs=[withId(json('model3d-run-record.json'),0),...Array.from({length:9},(_,i)=>withId(big,i+1))];
