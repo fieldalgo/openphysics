@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Quadratic (P2) 3D steady heat: the checks and details no other test noticed when broken.
 
-The independent review of the quadratic heat series changed the code one place at a time and
-listed the changes that every test let through. Each has a test here that fails under it (the
-commit records the run of each mutation):
+Each item below is a single change to the code under which every other test of the quadratic
+solve still passed. Each has a test here that fails under it (the commit records the run of each
+mutation):
 
 - M-balance: the heat-balance check removed, or its tolerance 1e-2.
 - M-residual: the free-residual check on the vertex dofs only.
@@ -289,8 +289,8 @@ def test_the_reference_temperature_rule_is_the_linear_solvers():
 def test_a_body_at_one_temperature_is_solved_by_both_orders(tags):
     """No source and one prescribed temperature: the body is at that temperature and no heat flows.
     Both solvers solve for the rise above a reference, so K T at 300 K is never formed and its
-    rounding cannot fail the heat balance (the linear solver's rule on main; the quadratic solve
-    shifted only with flux or convection faces and refused these)."""
+    rounding cannot fail the heat balance (a solve that shifts only when flux or convection faces
+    are present refuses these bodies)."""
     mesh = slab()
     linear = solve_steady_heat_3d(mesh, thermal_conductivity=K1, prescribed_temperature={
         int(v): value for tag, value in tags.items() for v in mesh.boundary[tag]})
