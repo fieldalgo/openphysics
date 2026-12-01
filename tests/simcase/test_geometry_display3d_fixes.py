@@ -1388,3 +1388,82 @@ def test_a_pair_the_exact_test_calls_undrawable_and_build_accepts_is_drawn_at_it
     big = [f for f in D.faces if f.shape == "cylinder" and "big.side" in f.names][0]
     assert big.segments > G.ring_segments(4 * 10 ** 14, D.length) and big.segments == 9635
     assert negative_triangles(D) == 0 and nested_violations_named(D, "big", "small") == (0, 0)
+
+
+# ----------------------------------------------------------------------------- the folded-face check itself
+#
+# _negative_triangles takes the float determinant where its error bound settles the sign and the exact determinant
+# of the same floats otherwise. Two hand-made triples near 1e18, each on the line y = x with one coordinate moved by
+# one ulp: in the first the float determinant is negative but inside the bound (the exact half decides it); in the
+# second the float determinant is positive and the exact one negative (trusting the float sign would miss it).
+
+_INSIDE = ((5.057943870632477e+18, 5.057943870632477e+18), (4.08693007075922e+18, 4.08693007075922e+18),
+           (3.8072839101614403e+18, 3.807283910161441e+18))
+_WRONG = ((8.608823274427428e+18, 8.608823274427429e+18), (3.3455345605790915e+18, 3.3455345605790915e+18),
+          (3.8129454146934743e+18, 3.812945414693475e+18))
+
+
+def _float_and_exact(p):
+    (ax, ay), (bx, by), (cx, cy) = p
+    left, right = (bx - ax) * (cy - ay), (by - ay) * (cx - ax)
+    F_ = [Fraction(t) for t in (ax, ay, bx, by, cx, cy)]
+    exact = (F_[2] - F_[0]) * (F_[5] - F_[1]) - (F_[3] - F_[1]) * (F_[4] - F_[0])
+    return left - right, abs(left) + abs(right), exact
+
+
+@pytest.mark.parametrize("triple, float_sign", [(_INSIDE, -1), (_WRONG, 1)])
+def test_negative_triangles_decides_near_collinear_floats_exactly(triple, float_sign):
+    from simcase.geometry_display3d import _ORIENT_BOUND, _negative_triangles
+    det, scale, exact = _float_and_exact(triple)
+    assert exact < 0 and abs(det) <= _ORIENT_BOUND * scale and (det > 0) == (float_sign > 0)
+    uv = np.array(triple, dtype=np.float64)
+    assert _negative_triangles(uv, np.array([[0, 1, 2]])) == 1
+    assert _negative_triangles(uv, np.array([[0, 2, 1]])) == 0
+
+
+def test_a_face_triangulated_after_the_local_retry_is_checked_too(monkeypatch):
+    """A stand-in makes meshloom refuse every absolute attempt, so every planar face of the x0 = 4e18 pair is
+    triangulated from its local points; the face big.bottom / domain.z0 still folds on its drawn floats and is
+    refused."""
+    import meshloom._core as core
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+    real, calls = core.triangulate_facet, [0]
+
+    def absolute_refused(points, loops):
+        calls[0] += 1
+        if calls[0] % 2:
+            raise ValueError("stand-in: the absolute attempt is refused")
+        return real(points, loops)
+    monkeypatch.setattr(core, "triangulate_facet", absolute_refused)
+    G._clear_face_cache()
+    with pytest.raises(GeometryError) as err:
+        shapes_of(_far_pair(4 * 10 ** 18))
+    _assert_far_refusal(err.value)
+    assert "face big.bottom, domain.z0 would be drawn folded" in str(err.value)
+    G._clear_face_cache()
+
+
+def test_a_folded_face_without_a_circle_is_refused_at_the_component(monkeypatch):
+    """No document reaches it today (beside a general cylinder only boxes, slab layers and rect extrudes are
+    taken): a stand-in reports a face of straight edges only as folded; the display refuses at the component."""
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+    real = G._draw_polygon_face
+
+    def fold_straight_faces(axis, coord, loops, ns):
+        if not any(lp[0] == "circle" for lp in loops):
+            raise G._Folded()
+        return real(axis, coord, loops, ns)
+    monkeypatch.setattr(G, "_draw_polygon_face", fold_straight_faces)
+    G._clear_face_cache()
+    d = C.s1.doc([_box("b", 0, 1, 0, 3, 0, 2), _cyl("v", 2.5, 1.5, 0.5, 0, 2), _cyl("w", 3.5, 0.5, 0.2, 0, 2)],
+                 background="bg", **_MM)
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    e = err.value
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    assert str(e).startswith("component 'c': face ") and str(e).endswith(
+        " lies too far from the origin for its details in doubles and would be drawn folded. Move the geometry "
+        "toward the origin or use a smaller length unit.")
+    G._clear_face_cache()
