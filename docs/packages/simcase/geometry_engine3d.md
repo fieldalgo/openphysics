@@ -422,7 +422,7 @@ Slice 2, pre-registered (coordinator decisions of 2026-11-27 and 2026-11-29), ru
 | G2, G3 | every G1-P mesh | provenance faces on their part's exact surface (sloped parts within 1e-12 of the diagonal); every complex face on a part's surface lists it; one tag per exterior face; V1, V2 | 0; all hold | 0; all hold |
 | G6 | a circle profile; two derived coordinates that round to one double | code, path, both names | 100% | 100% |
 | A4 | rect, trapezoid and polygon extrudes | part names; selectors on them | as listed above | as listed |
-| F | 60 seeded sets of 2–3 polygon extrudes in pm with a T-junction (a vertex of one on another's sloped edge) and collinear sloped shared planes, each in a subprocess with a 120 s limit | a set passes if it meshes and keeps G1(a), G1(b), V1 and V2, or ends in a named `RoundingError`, or in the below-tolerance refusal before the hand-off; any other exception or a timeout fails it | ≥ 30 of 60 pass | 59 pass: 54 meshed (volume error at most 6.0e-15), 0 `RoundingError`, 5 refused below the tolerance (seeds 16, 41, 42, 46, 55: pieces of 0.097–0.30 pm); 1 fails (seed 4: meshloom `RefineError` "subfacet … is degenerate in doubles" on an input whose smallest piece is 8.4 µm; `meshloom_reproducers/fuzz_seed4.json`); no timeout |
+| F | 60 seeded sets of 2–3 polygon extrudes in pm with a T-junction (a vertex of one on another's sloped edge) and collinear sloped shared planes, each in a subprocess with a 120 s limit | a set passes if it meshes and keeps G1(a), G1(b), V1 and V2, or ends in a named `RoundingError`, or in the below-tolerance refusal before the hand-off; any other exception or a timeout fails it | ≥ 30 of 60 pass | 60 pass: 55 meshed (volume error at most 6.0e-15), 0 `RoundingError`, 5 refused below the tolerance (seeds 16, 41, 42, 46, 55: pieces of 0.097–0.30 pm); 0 fail; no timeout (main f3af49fd, meshloom kernel 0.0.2, sha256 e5e240fe, 2026-11-29). Seed 4 (smallest piece 8.4 µm) failed before with meshloom `RefineError` "subfacet … is degenerate in doubles"; it meshes since meshloom ea5ca8d9 (a facet point within rounding of a vertex is that vertex), whose own test is `seed4` in `tests/meshloom/test_geometry_defects.py` |
 | T1 | every pinched cell of G1-P and F (42 cells) | the engine's smallest altitude against an independent DP in the test file (no engine code) and, for cells of at most 10 vertices, a brute-force enumeration of all triangulations | equal, exactly | equal (42 cells; 3 by brute force) |
 | T2 | the same cells | every triangle's altitude at least 3e-8 of the diagonal, or the set ends in the below-tolerance refusal | 0 violations | 0; one set (F seed 55) is below and is refused |
 | S1 | slice 1's 25 pull-request G1 seeds and E1 | complex and meshloom hand-off SHA-256 against main's record (`geometry3d_slice1_digests.json`) | identical | identical |
@@ -468,7 +468,8 @@ G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 - A vertex of one profile on the sloped edge of another (a T-junction) is exact in the
   complex but not in doubles: meshloom may refuse such a set with `RoundingError`, re-reported
   with the provenance of the facets involved (check F under [validation](#validation)). None of
-  the 60 fuzz sets did on 2026-11-29; one ended in a meshloom `RefineError` instead.
+  the 60 fuzz sets does on main f3af49fd (2026-11-29): all of them mesh or are refused below the
+  tolerance.
 - Builder-shaped components are meshed by `build_mesh3d`, but `evaluate3d` and
   `display_complex3d` refuse them by name (no exact complex of a sampled surface is built
   yet); the 3D view draws them from `display_shapes3d`'s display shape, not from an exact
