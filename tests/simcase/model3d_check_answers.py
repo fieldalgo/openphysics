@@ -62,12 +62,28 @@ def card1_fixed_overlap():
     return doc
 
 
+def card1_fixed_form(selector):
+    """Card 1 with Fixed temperature 2 on the selection fixed_temperature_2 written as `selector`."""
+    def make():
+        doc = card("model3d-layer-stack-3d.json")
+        comp = doc["geometry"]["components"]["stack3d"]
+        comp["selections"] = {**comp.get("selections", {}), "fixed_temperature_2": {"boundary": selector}}
+        doc["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "fixed_temperature_2": "310 K"}
+        return doc
+    return make
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
     "lone-layers": ("model3d-layer-stack-3d.json without its via and heat source", "stack3d", lone_layers),
     "card1-fixed-overlap": ("model3d-layer-stack-3d.json with fixed_temperature_2 on stack.sub.domain.x0 and "
                             "stack.top.domain.x1, and keys on those two names and z1", "stack3d", card1_fixed_overlap),
+    "card1-fixed-plain": ("model3d-layer-stack-3d.json with Fixed temperature 2 on fixed_temperature_2 = "
+                          "{boundary: stack.top.domain.x1}", "stack3d", card1_fixed_form("stack.top.domain.x1")),
+    "card1-fixed-other": ("model3d-layer-stack-3d.json with Fixed temperature 2 on fixed_temperature_2 = "
+                          "{boundary: {provenance: stack.top.domain.x1}}", "stack3d",
+                          card1_fixed_form({"provenance": "stack.top.domain.x1"})),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }
