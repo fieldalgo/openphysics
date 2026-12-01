@@ -35,7 +35,7 @@ fixed before any run from an expected order of 2 and are not raised after seeing
 expectation was wrong: the measured orders are 3.851 and 3.960 for P2 and 1.927 and 1.986 for P1,
 twice the element's degree, which holds here only because the side faces' flux vanishes towards
 z0 in this field. The gates therefore sit far below what is observed and would pass a drop to
-order 2 (noted by the independent review), so they were replaced by the guards of the table.
+order 2, so they were replaced by the guards of the table.
 The z1 sum's observed order is REPORTED for P1 and P2, without a gate, as
 the measured row behind the statement that a per-face rate summed from reactions is exact for the
 union of the prescribed faces, and for one face alone only when it shares no edge with another.
