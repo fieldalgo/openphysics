@@ -1345,7 +1345,11 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
     region_points = _region_points(cx)
     h, estimate = _sizes(cx, comp, mesh_opts)
     from . import mesh3d_grading
-    field = mesh3d_grading.size_function(mesh3d_grading.resolve(cx, comp, mesh_opts.get("gradings") or []))
+    gradings = mesh3d_grading.resolve(cx, comp, mesh_opts.get("gradings") or [])
+    if gradings:                        # no grading: no term, the estimate is unchanged
+        sizes = h if isinstance(h, dict) else dict.fromkeys((c.region for c in cx.cells if not c.void), h)
+        estimate += TETRAHEDRA_PER_VOLUME * mesh3d_grading.excess(cx, sizes, gradings)
+    field = mesh3d_grading.size_function(gradings)
     return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field)
 
 
@@ -1624,12 +1628,25 @@ def _thin_excess(cx: Complex3D, region_h: dict) -> float:
     feature is seen only along the lines through it. Faces closer than ``LFS_FLOOR`` of the domain
     diagonal count as one: a sliver that thin may make meshloom not return (a meshloom backlog
     item), which no count describes; Studio's job is cancellable there."""
+    total = 0.0
+    for _a, _ib, _ic, area, pos, m, e, line, cross in _grid_runs(cx):
+        for q in range(m, e):
+            total += area * _line_excess(cross, pos[q], pos[q + 1], float(region_h[line[q]]))
+    return total
+
+
+def _grid_runs(cx: Complex3D):
+    """The runs of meshed grid blocks along every grid line, in the order ``_thin_excess`` adds them:
+    ``(axis, ib, ic, area, pos, m, e, line, cross)`` with ``pos`` the grid coordinates along the
+    axis (pm), ``line[q]`` the region of block q (None: void or outside), the run the blocks
+    m <= q < e, ``area`` the line's cross-section (pm^2, a float) and ``cross`` the run's sorted
+    meshed crossings (its two ends and every change of region, less those closer than the floor)."""
     xs, ys = _grid_lines(cx)
     grid = _grid_cells(cx, xs, ys)
     zs = cx.levels
     cell_at = {(c.fine, c.slab): c for c in cx.cells}
     nx, ny, nz = len(xs) - 1, len(ys) - 1, len(zs) - 1
-    key = {}                                       # block -> (region, h) of a meshed block, or None
+    key = {}                                       # block -> region of a meshed block, or None
     for i in range(nx):
         for j in range(ny):
             fine = grid[i][j]
@@ -1639,7 +1656,6 @@ def _thin_excess(cx: Complex3D, region_h: dict) -> float:
     coords = (xs, ys, zs)
     dom = cx.domain
     floor = LFS_FLOOR * math.sqrt(sum((dom[f"{a}max"] - dom[f"{a}min"]) ** 2 for a in "xyz"))
-    total = 0.0
     for a in range(3):
         b, c = [d for d in range(3) if d != a]
         n = (nx, ny, nz)
@@ -1666,10 +1682,8 @@ def _thin_excess(cx: Complex3D, region_h: dict) -> float:
                     for q in [q for q in range(m + 1, e) if line[q - 1] != line[q]] + [e]:
                         if pos[q] - cross[-1] >= floor:   # a sliver below the floor is not counted
                             cross.append(pos[q])
-                    for q in range(m, e):
-                        total += area * _line_excess(cross, pos[q], pos[q + 1], float(region_h[line[q]]))
+                    yield a, ib, ic, area, pos, m, e, line, cross
                     m = e
-    return total
 
 
 def _line_excess(cross: list, lo: int, hi: int, h: float) -> float:
