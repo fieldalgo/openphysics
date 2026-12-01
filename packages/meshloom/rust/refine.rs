@@ -68,7 +68,7 @@ pub struct RefineStats {
     /// Lawson flips restoring the Delaunay property after insertions.
     pub lawson_flips: u32,
     /// M8 gap-zone prototype: zones made (parallel facets, segment near facet, narrow facet)
-    pub gap_zones: [u32; 3],
+    pub gap_zones: [u32; 4],
     /// M8 gap-zone prototype: encroachments across a gap left unsplit (rule G1)
     pub gap_exempt: u32,
     /// M8 gap-zone prototype: quality splits not made because of a gap zone (rule G2)
@@ -90,12 +90,132 @@ pub enum ThinPart {
     Parallel(u32, u32, f64),
     SegFacet((u32, u32), f64, Vec<u32>),
     Narrow(u32, (u32, u32), (u32, u32), f64),
+    /// iteration 2: an input vertex at d from facets that share no input vertex with its own
+    VertexFacet(u32, f64, Vec<u32>),
+}
+
+/// Iteration 2 (gap-zone prototype): an input vertex v gets a point-facet part when a facet
+/// sharing no input vertex with the facets at v lies closer than ZONE_C_A times the shortest
+/// input segment at v (the apex zones' c_a = 1/2, not a new constant). Only on inputs that
+/// already have a thin part (inputs refused today).
+const ZONE_C_A: f64 = 0.5;
+
+fn vertex_facet_parts(xyz: &[P3], npts: usize, chains: &[Vec<u32>], subfacets: &[Vec<[u32; 3]>],
+                      fverts: &[Vec<u32>], locked_facet: &[bool]) -> Vec<ThinPart> {
+    let mut lz = vec![f64::INFINITY; npts];
+    for ch in chains {
+        let (a, b) = (ch[0] as usize, ch[ch.len() - 1] as usize);
+        if a == b || a >= npts || b >= npts {
+            continue;
+        }
+        let d = sub3(&xyz[a], &xyz[b]);
+        let l = dot(&d, &d).sqrt();
+        lz[a] = lz[a].min(l);
+        lz[b] = lz[b].min(l);
+    }
+    // facets at each input vertex, and the input vertices of those facets (its ring)
+    let mut at: Vec<Vec<u32>> = vec![Vec::new(); npts];
+    for (f, vs) in fverts.iter().enumerate() {
+        for &v in vs {
+            if (v as usize) < npts {
+                at[v as usize].push(f as u32);
+            }
+        }
+    }
+    let mut tris: Vec<([P3; 3], u32)> = Vec::new();
+    for (f, ts) in subfacets.iter().enumerate() {
+        if locked_facet[f] {
+            continue;
+        }
+        for t in ts {
+            tris.push((t.map(|v| xyz[v as usize]), f as u32));
+        }
+    }
+    let mut ls: Vec<f64> = lz.iter().copied().filter(|x| x.is_finite() && *x > 0.0).collect();
+    if ls.is_empty() || tris.is_empty() {
+        return Vec::new();
+    }
+    ls.sort_by(f64::total_cmp);
+    let cell = ls[ls.len() / 2];
+    let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+    let mut big: Vec<u32> = Vec::new();
+    for (i, (q, _)) in tris.iter().enumerate() {
+        let lo: P3 = std::array::from_fn(|k| q[0][k].min(q[1][k]).min(q[2][k]));
+        let hi: P3 = std::array::from_fn(|k| q[0][k].max(q[1][k]).max(q[2][k]));
+        let (a, b) = (gcell(&lo, cell), gcell(&hi, cell));
+        let n: i64 = (0..3).map(|k| b[k] - a[k] + 1).product();
+        if n <= 0 || n > 4096 {
+            big.push(i as u32);
+            continue;
+        }
+        for u in a[0]..=b[0] {
+            for v in a[1]..=b[1] {
+                for w in a[2]..=b[2] {
+                    grid.entry([u, v, w]).or_default().push(i as u32);
+                }
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    for v in 0..npts {
+        let l = lz[v];
+        if !(l.is_finite() && l > 0.0) || at[v].is_empty() {
+            continue;
+        }
+        let reach = ZONE_C_A * l;
+        let pv = xyz[v];
+        let (a, b) = (gcell(&pv.map(|x| x - reach), cell), gcell(&pv.map(|x| x + reach), cell));
+        let n: i64 = (0..3).map(|k| b[k] - a[k] + 1).product();
+        let mut cand: Vec<u32> = if n > 0 && n <= 32768 {
+            let mut c = Vec::new();
+            for u in a[0]..=b[0] {
+                for w in a[1]..=b[1] {
+                    for z in a[2]..=b[2] {
+                        if let Some(l) = grid.get(&[u, w, z]) {
+                            c.extend(l.iter().copied());
+                        }
+                    }
+                }
+            }
+            c.extend(big.iter().copied());
+            c
+        } else {
+            (0..tris.len() as u32).collect()
+        };
+        cand.sort_unstable();
+        cand.dedup();
+        let ring: Vec<u32> = {
+            let mut r: Vec<u32> = at[v].iter().flat_map(|&f| fverts[f as usize].iter().copied()).collect();
+            r.sort_unstable();
+            r.dedup();
+            r
+        };
+        let mut near: Vec<(f64, u32)> = Vec::new();
+        for i in cand {
+            let (q, f) = &tris[i as usize];
+            if fverts[*f as usize].iter().any(|x| ring.binary_search(x).is_ok()) {
+                continue;
+            }
+            let d = tri_dist(&pv, q);
+            if d < reach {
+                near.push((d, *f));
+            }
+        }
+        let Some(d) = near.iter().map(|x| x.0).min_by(f64::total_cmp) else { continue };
+        if !(d > 0.0) {
+            continue;
+        }
+        let fs: Vec<u32> = near.iter().filter(|x| x.0 <= GAP_C * d).map(|x| x.1).collect();
+        parts.push(ThinPart::VertexFacet(v as u32, d, fs));
+    }
+    parts
 }
 
 #[derive(Debug, Clone)]
 pub enum Feat {
     Facets(Vec<u32>),
     Seg(u32, u32),
+    Point(u32),
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +277,12 @@ impl GapZones {
                 }
                 ThinPart::Narrow(fi, s, o, d) => (2u8, d, Feat::Seg(s.0, s.1), Feat::Seg(o.0, o.1),
                                                    (vec![], vec![seg(s)]), (vec![], vec![seg(o)]), fi),
+                ThinPart::VertexFacet(v, d, mut fs) => {
+                    fs.sort_unstable();
+                    fs.dedup();
+                    let yg = (tris(&fs), vec![]);
+                    (3u8, d, Feat::Point(v), Feat::Facets(fs), (vec![], vec![seg((v, v))]), yg, NONE)
+                }
             };
             let r = GAP_C * d;
             if !(r > 0.0) {
@@ -3322,8 +3448,9 @@ impl State<'_> {
     }
 
     /// Whether a vertex on facets `wf` and segment chains `wc` lies on feature a.
-    fn on_feat(&self, a: &Feat, wf: &[u32], wc: &[u32]) -> bool {
+    fn on_feat(&self, a: &Feat, w: u32, wf: &[u32], wc: &[u32]) -> bool {
         match a {
+            Feat::Point(v) => *v == w,
             Feat::Facets(fs) => wf.iter().any(|f| fs.binary_search(f).is_ok()),
             Feat::Seg(p, q) => self.chain_of.get(&ekey(*p, *q)).is_some_and(|cs| cs.iter().any(|c| wc.contains(c))),
         }
@@ -3343,10 +3470,11 @@ impl State<'_> {
             let zone = &self.gz.zones[z as usize];
             for a in [&zone.x, &zone.y] {
                 let on = match a {
+                    Feat::Point(_) => false,
                     Feat::Seg(p, q) => ekey(*p, *q) == ends,
                     Feat::Facets(fs) => fs.iter().any(|&f| self.fedges[f as usize].binary_search(&ends).is_ok()),
                 };
-                if on && !self.on_feat(a, wf, wc) {
+                if on && !self.on_feat(a, w, wf, wc) {
                     return true;
                 }
             }
@@ -3368,7 +3496,7 @@ impl State<'_> {
             }
             for a in [&zone.x, &zone.y] {
                 if let Feat::Facets(fs) = a {
-                    if fl.iter().any(|x| fs.binary_search(x).is_ok()) && !self.on_feat(a, wf, wc) {
+                    if fl.iter().any(|x| fs.binary_search(x).is_ok()) && !self.on_feat(a, w, wf, wc) {
                         return true;
                     }
                 }
@@ -3827,7 +3955,11 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     }
     let mut thin = thin_facets(&xyz, &fedges, &locked_facet, opt.max_points)?;
     thin.extend(thin_gaps(&mut g, &xyz, &plc.facets, &b.plc.subfacets, &frame, &fverts, &fedges, &locked_facet, opt.max_points)?);
-    let mut gap_kinds = [0u32; 3];
+    let mut gap_kinds = [0u32; 4];
+    if !thin.is_empty() {
+        // iteration 2: point-facet parts, only where a thin part exists already
+        thin.extend(vertex_facet_parts(&xyz, plc.points.len(), &b.plc.rec.chains, &b.plc.subfacets, &fverts, &locked_facet));
+    }
     let gz = GapZones::build(&xyz, &b.plc.subfacets, thin);
     for z in &gz.zones {
         gap_kinds[z.kind as usize] += 1;

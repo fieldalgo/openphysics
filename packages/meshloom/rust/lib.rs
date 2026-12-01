@@ -543,7 +543,7 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("quality_edge_removals", rs.edge_removals)?;
     // M8 gap-zone prototype (not for landing): zones by kind, rule counters, and per tetrahedron
     // 0 or 1 + the first zone holding one of its vertices
-    d.set_item("gap_zones", (rs.gap_zones[0], rs.gap_zones[1], rs.gap_zones[2]))?;
+    d.set_item("gap_zones", (rs.gap_zones[0], rs.gap_zones[1], rs.gap_zones[2], rs.gap_zones[3]))?;
     d.set_item("gap_exempt", rs.gap_exempt)?;
     d.set_item("gap_rejected", rs.gap_rejected)?;
     d.set_item("gap_edge_size", rs.gap_edge_size)?;
