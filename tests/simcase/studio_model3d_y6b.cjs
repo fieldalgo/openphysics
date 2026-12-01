@@ -474,12 +474,21 @@ test('a selection that anything still names is not deleted; the words name what 
  assert.equal(M.deleteSelectionProblem(doc,'inner'),'inner is used by selection lid; remove that use first.');
  assert.equal(M.deleteSelectionProblem(doc,'lid'),'lid is used by physics.heat.prescribed_temperature.lid; remove that use first.');
  assert.equal(M.deleteSelectionProblem(doc,'free'),null);
- // a convection and a heat-flux key name selections too (the 3D kind takes neither, but no Delete leaves them naming nothing)
+ // a use is a key of a map the page knows to take boundary names (the 3D kind's prescribed_temperature); a convection or
+ // heat-flux map is not one the 3D kind takes (its reader refuses the document by the unknown key), so it is not a use here
  const other=withSels({side:{boundary:'stack.top.domain.x1'},top:{boundary:'z1'}},{z0:'300 K'},{convection:{side:{h:'10 W/(m^2 K)',T_inf:'300 K'}},heat_flux:{top:'5 W/m^2'}});
- assert.equal(M.deleteSelectionProblem(other,'side'),'side is used by physics.heat.convection.side; remove that use first.');
- assert.equal(M.deleteSelectionProblem(other,'top'),'top is used by physics.heat.heat_flux.top; remove that use first.');
- const two=withSels({x:{boundary:'z1'},y:{boundary:'x'}},{x:'300 K'},{heat_flux:{x:'1 W/m^2'}});
- assert.equal(M.deleteSelectionProblem(two,'x'),'x is used by selection y, physics.heat.prescribed_temperature.x and physics.heat.heat_flux.x; remove those uses first.');
+ assert.equal(M.deleteSelectionProblem(other,'side'),null);
+ assert.equal(M.deleteSelectionProblem(other,'top'),null);
+ const two=withSels({x:{boundary:'z1'},y:{boundary:'x'},w:{boundary:{any:['x','z0']}}},{x:'300 K'},{heat_flux:{x:'1 W/m^2'}});
+ assert.equal(M.deleteSelectionProblem(two,'x'),'x is used by selection y, selection w and physics.heat.prescribed_temperature.x; remove those uses first.');
+ // a region-keyed map is not a use: a selection named like a region key may be deleted (the server asks for it gone)
+ const via=withSels({via:{boundary:'via.z1'}},{z0:'300 K'},{heat_source_density:{via:'1e12 W/m^3'}});
+ assert.equal(M.deleteSelectionProblem(via,'via'),null);
+ const cu=withSels({Cu:{boundary:'via.z1'}},{z0:'300 K'},{heat_source_density:{Cu:'1e12 W/m^3'}});
+ assert.equal(M.deleteSelectionProblem(cu,'Cu'),null);
+ // a value elsewhere in physics equal to the name is not a use either
+ const typed=withSels({'thermal.steady3d':{boundary:'z1'}},{z0:'300 K'});
+ assert.equal(M.deleteSelectionProblem(typed,'thermal.steady3d'),null);
  // the Fixed temperature page's own Delete keeps a selection another selection still names
  const kept=M.removeFixedFeature(withSels({lid:{boundary:'stack.top.domain.x1'},outer:{boundary:'lid'}},{z0:'300 K',lid:'310 K'}),'meshloom','lid');
  assert.deepEqual([pt(kept),Object.keys(sels(kept))],[{z0:'300 K'},['lid','outer']]);
