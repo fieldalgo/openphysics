@@ -79,3 +79,22 @@ def test_the_bound_is_read_on_the_text_before_any_fraction(monkeypatch):
 
 def test_exact_number_is_public():
     assert "exact_number" in units.__all__
+
+
+def test_the_digit_bound_is_counted_on_the_text_before_any_conversion(monkeypatch):
+    # Python's int() string limit: Fraction(text) read at most this many digits on each side of the point
+    limit = units.MAX_LITERAL_DIGITS
+    assert limit == 4300 and {"LiteralTooLong", "MAX_LITERAL_DIGITS"} <= set(units.__all__)
+    inside = ["0." + "1" * limit, "1" * 100 + "." + "1" * limit]
+    assert [units.exact_number(t) for t in inside] == [Fraction(Decimal(t)) for t in inside]
+    def refuse(*args, **kwargs):
+        raise AssertionError("built for a literal over the digit bound")
+    monkeypatch.setattr(units, "Fraction", refuse)
+    monkeypatch.setattr(units, "Decimal", refuse)
+    for text, digits, side in [("0." + "1" * (limit + 1), limit + 1, "after"), ("1" * (limit + 1), limit + 1, "before"),
+                               ("-" + "1" * (limit + 1) + ".5e3", limit + 1, "before"), ("0." + "1" * 320000, 320000, "after")]:
+        with pytest.raises(units.LiteralTooLong) as e:
+            units.exact_number(text)
+        assert (e.value.digits, e.value.side, e.value.limit) == (digits, side, limit)
+        assert str(e.value) == f"a number with {digits:,} digits {side} its point; at most {limit:,} are read on each side"
+        assert isinstance(e.value, ValueError) and "111" not in str(e.value)

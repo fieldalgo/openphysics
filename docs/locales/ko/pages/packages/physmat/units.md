@@ -436,6 +436,10 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 정수거나, 유한하지 않은 float나 `Decimal`이면 `None`을 돌려줍니다. ASCII 십진 리터럴이 아닌 글(`"1e"`, `"0x10"`,
 `" 1 "`, `"1_000"`, `"NaN"`, ASCII가 아닌 숫자, `""`)은 `ValueError`, `bool`이나 다른 형은 `TypeError`를
 일으킵니다. float는 JSON 글처럼 가장 짧은 repr로 읽습니다: `exact_number(0.1) == Fraction(1, 10)`.
+소수점 앞이나 뒤의 숫자가 `MAX_LITERAL_DIGITS`(4300)개를 넘는 글은 `LiteralTooLong`을 일으킵니다. 이것은
+`ValueError`이며 `digits`, `side`, `limit`에 개수를 담습니다(메시지에는 글이 아니라 개수만 나옵니다). 숫자는
+변환 전에 글에서 셉니다. 4300은 숫자 글을 정수로 바꿀 때 Python이 두는 한도로, `exact_number`가 생기기 전에
+`Fraction(text)`가 따르던 한도이므로 그때 읽던 리터럴은 하나도 거부하지 않습니다.
 
 `import physmat.units`는 표준 라이브러리만 있으면 됩니다. 이제 `physmat`은 다른 하위 모듈과
 이름을 처음 쓸 때 읽으므로 numpy와 scipy는 재료 모듈만 가져옵니다.
