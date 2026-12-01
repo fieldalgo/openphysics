@@ -14,7 +14,6 @@ joule.steady3d return a result without a resistance; before, balance() divided b
 """
 import copy
 import json
-import time
 
 import pytest
 
@@ -58,20 +57,59 @@ def test_run_applies_the_count_limit_on_the_extrude_route_before_extruding(kind,
     assert calls == []
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
     assert str(err.value) == str(built.value)
+    # the same code, path and sentence; run() raises the kind's DocumentError, the builder its GeometryError
+    assert type(err.value) is DocumentError and type(built.value) is GeometryError
 
 
-def test_a_fine_mesh_with_a_small_limit_is_refused_at_once():
+def test_a_fine_mesh_with_a_small_limit_is_refused_before_extruding(monkeypatch):
     """The document that ran until memory ran out: element_size 0.1 mm (2,457,600 tetrahedra) and a limit
-    of 1000. Refused after the footprint mesh, before any extrusion or solve."""
+    of 1000. Refused after the footprint mesh, before any extrusion or solve: the extruder is replaced by a
+    stand-in that fails the test, so a regression fails at once instead of building the mesh."""
+    import meshine
+
+    def refuse(*args, **kwargs):
+        pytest.fail("the extruder was called for a document above its element count limit")
+    monkeypatch.setattr(meshine, "extrude", refuse)
     data = ks.e1(0.8)
     data["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "z1": "301 K"}
     data["mesh"] = {"element_size": "0.1 mm", "element_count_limit": 1000}
-    t0 = time.perf_counter()
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(data), verbose=False)
-    assert time.perf_counter() - t0 < 1.0
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
     assert "2457600 tetrahedra on the extrude route" in str(err.value)
+
+
+@pytest.mark.parametrize("kind", list(DOCS))
+@pytest.mark.parametrize("size", ["1e-300 m", "4e-13 m"])
+def test_an_element_size_below_a_picometre_is_refused_as_the_mesh_builder_refuses_it(kind, size, monkeypatch):
+    """Sizes are kept in whole picometres; one that rounds to 0 is refused by the size check the mesh routes
+    share (E-DOMAIN, "must be positive"), before the footprint mesh. Before, the footprint mesher ran into its
+    point limit (a bare MeshSizeLimitError)."""
+    import meshine
+    monkeypatch.setattr(meshine, "extrude", lambda *a, **k: pytest.fail("the extruder was called"))
+    data = DOCS[kind]()
+    data["mesh"]["element_size"] = size
+    with pytest.raises(GeometryError) as built:
+        build_thermal3d_mesh(copy.deepcopy(data))
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-DOMAIN", "mesh.element_size")
+    assert str(err.value) == str(built.value) == "mesh.element_size: must be positive"
+
+
+@pytest.mark.parametrize("kind", list(DOCS))
+def test_an_element_count_limit_of_0_is_refused_as_the_mesh_builder_refuses_it(kind):
+    """The reader accepts 0 (it refuses a negative limit); the check the mesh routes share takes a positive
+    integer only. Before, run() on the extrude route ignored the limit and solved (7,680 tetrahedra)."""
+    data = DOCS[kind]()
+    data["mesh"]["element_count_limit"] = 0
+    Document.from_dict(copy.deepcopy(data))                    # the reader accepts it
+    with pytest.raises(GeometryError) as built:
+        build_thermal3d_mesh(copy.deepcopy(data))
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-VALUE-FORM", "mesh.element_count_limit")
+    assert str(err.value) == str(built.value) == "mesh.element_count_limit: a positive integer"
 
 
 # ----------------------------------------------------------------------------- part 2: solver refusals
