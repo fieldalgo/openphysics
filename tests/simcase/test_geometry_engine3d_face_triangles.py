@@ -205,6 +205,20 @@ def test_g2_the_pinch_meshes():
     assert set(result.mesh.region_names) == {"ms", "t0", "t1", "t3", "p", "background"}
 
 
+def test_an_internal_refusal_of_the_build_is_never_pathless(monkeypatch):
+    """No pinched cell is known to lack a triangulation any more; if one did, the refusal names the
+    component, so a page can place it. Forced here by making the triangulation fail."""
+    def no_triangulation(outer, holes):
+        raise GeometryError("internal: a pinched face of the complex has no triangulation")
+    monkeypatch.setattr(engine, "_triangulate", no_triangulation)
+    from simcase import estimate_mesh3d
+    for build in (lambda d: display_complex3d(parse_geometry(d), "c"), lambda d: estimate_mesh3d(d, "c")):
+        with pytest.raises(GeometryError) as err:
+            build(H.pinch())
+        assert str(err.value) == "internal: a pinched face of the complex has no triangulation"
+        assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.c")
+
+
 PINCH_SEEDS = range(400) if FULL else range(40)
 
 
