@@ -310,7 +310,9 @@ try {
     await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
     await page.click('#m3-fixed-from-face');
     const filled = await page.evaluate(() => ({name: document.querySelector('[data-m3-add-fixed] input[name=name]')?.value ?? null, line: document.getElementById('m3-fixed-from-face-why')?.textContent ?? null}));
-    await page.fill('[data-m3-add-fixed] input[name=value]', '330 K'); await page.click('[data-m3-add-fixed] button[type=submit]'); await checked(page);
+    await page.fill('[data-m3-add-fixed] input[name=value]', '330 K'); await page.click('[data-m3-add-fixed] button[type=submit]');
+    // the add is written once the server's check of the edit answers: wait for its node, then for the check of the new model
+    await page.waitForSelector('#tree [data-m3-node="heat:fixed:z1"]', {timeout: 30000}).catch(() => {}); await checked(page);
     const added = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:z1"] .m3-note')?.textContent ?? null);     // Y6b-2: z1
     const rows = [
       !!place.use && place.use[0] > place.title - 1 && place.use[1] <= place.faces && place.use[1] <= place.inner && place.scrolled === 0,

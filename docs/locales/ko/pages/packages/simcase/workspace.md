@@ -452,7 +452,10 @@ transfer (3D)를 표시하고 Messages에 종류의 말 그대로 보입니다. 
 **Selection lists.** **Fixed temperature** 페이지와 경계 선택의 페이지는 특징의 면을 **Selection**으로 나열합니다: 이름마다
 그것이 가리키는 면과 **Remove**(Undo 한 단계), 그리고 보기에서 고른 면을 더하는 **Add picked face**(페이지를 연 채로 고름; Use for는
 면 아래에 그대로)가 있습니다. 이름은 Use for 규칙을 따릅니다. 이미 고정 온도에 든 면은 거부되고(*Face 5 is already in Fixed
-temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
+temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already in lid.*). 한 면에는 고정 온도가 하나입니다. **Use for → Fixed
+temperature**와 **Add fixed temperature**는 같은 서버 검사 편집을 거치며, 이미 고정 온도에 든 면을 덮는 키를 같은 말로 거부합니다(Fixed
+temperature 2가 면 6을 가질 때 면 6의 키: *Face 6 is already in Fixed temperature 2.*). 문서에 이미 있는 키도 그렇습니다. 면은 편집한
+문서에 대한 서버의 응답입니다. 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
 temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
 (`/api/model3d/check`의 `selections[].entries`)이며, 고정 온도의 면도 그렇습니다. 검사는 `boundary_keys`로
 `prescribed_temperature` 키마다, 문서 순서대로, 그 키가 문서 자신의 경로에서 풀리는 표시 면을 답합니다(meshloom: 실행이 메시하는
@@ -470,7 +473,7 @@ also take faces 11, 12; nothing was changed.*). extrude 경로에서는 Messages
 side).*). 특징의 Selection 목록도 이름마다 같은 방식으로 풀므로, extrude 경로에서 `left`는 그 `x0` 옆면의 면을 나열합니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
-행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add picked
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
 face)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
 nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
 묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라가며, Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는
