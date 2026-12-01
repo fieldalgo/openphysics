@@ -1304,18 +1304,14 @@ export function reachedSelections(comp,name){
  while(todo.length){const n=todo.pop();if(seen.has(n)||sels[n]===undefined)continue;seen.add(n);for(const m of namesIn(sels[n]))todo.push(m);}
  return seen;
 }
-/** What names a selection: another selection of its component ("selection lid") or a physics key or value at any depth
- * ("physics.heat.prescribed_temperature.lid"), in document order. */
+/** What names a selection: another selection of its component ("selection lid"), or a key of the map the page knows to
+ * take boundary names, the heat kind's prescribed_temperature ("physics.heat.prescribed_temperature.lid"). A region-keyed
+ * map (heat_source_density) and any other value equal to the name are not uses. */
 export function selectionUsers(doc,sel){
  const comp=comp0(doc),out=[];
  for(const [n,s] of Object.entries(comp.selections||{}))if(n!==sel&&namesIn(s).has(sel))out.push(`selection ${n}`);
- const walk=(v,path)=>{
-  if(typeof v==='string'){if(v===sel)out.push(path);return;}
-  if(Array.isArray(v)){v.forEach((e,i)=>walk(e,`${path}[${i}]`));return;}
-  if(v&&typeof v==='object')for(const [k,w] of Object.entries(v)){if(k===sel)out.push(`${path}.${k}`);walk(w,`${path}.${k}`);}
- };
- for(const [name,entry] of Object.entries(doc.physics||{}))walk(entry,`physics.${name}`);
- return [...new Set(out)];
+ if(Object.hasOwn(heatOf(doc)?.prescribed_temperature||{},sel))out.push(`physics.${heatKey(doc)}.prescribed_temperature.${sel}`);
+ return out;
 }
 const listed=a=>a.length<3?a.join(' and '):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
 /** Why a selection's Delete is refused (something still names it), or null. */
