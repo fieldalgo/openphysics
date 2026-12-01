@@ -225,8 +225,10 @@ def _bounded(exact, raw, path: str) -> Fraction:
     is shown by the quantity reader's display text (an oversized int by its size: its digits may be more
     than Python converts to text); an expression text by its repr."""
     if exact is None:
-        shown = repr(raw) if isinstance(raw, str) else qty._bare_number(raw)[1]
-        raise GeometryError(f"{path}: {shown} is far outside the pm grid", path=path, code="E-DOMAIN")
+        # a parameter's bare number is a ratio (a length parameter carries its unit): not on the pm grid
+        where = ("is far outside the range of a double; no value can be stored." if path.split(".")[:2] == ["geometry", "parameters"]
+                 else "is far outside the pm grid")
+        raise GeometryError(f"{path}: {_shown(raw)} {where}", path=path, code="E-DOMAIN")
     return exact
 
 
@@ -261,7 +263,7 @@ def _tokens(text: str, path: str):
     while pos < len(text):
         m = _TOKEN.match(text, pos)
         if not m:
-            raise GeometryError(f"{path}: cannot read {text[pos:].strip()!r} in expression {text!r}; "
+            raise GeometryError(f"{path}: cannot read {_shown(text[pos:].strip())} in expression {_shown(text)}; "
                                 "allowed are decimal numbers, parameter names, + - * / and parentheses")
         pos = m.end()
         kind = m.lastgroup
@@ -324,7 +326,7 @@ class _Evaluator:
         if isinstance(raw, str) and qty.is_quantity_text(raw):
             if kind != "length":
                 raise GeometryError(f"{path}: a {kind} parameter is a bare number or an expression, not "
-                                    f"{raw!r}", path=path, code="E-VALUE-FORM")
+                                    f"{_shown(raw)}", path=path, code="E-VALUE-FORM")
             grid = qty.length_to_pm(raw, path=path)
             if grid.error is not None:
                 raise GeometryError(f"{path}: {grid.error.message}", path=path, code=grid.error.code)
@@ -339,7 +341,7 @@ class _Evaluator:
     def value(self, raw, path: str) -> tuple[Fraction, str]:
         if isinstance(raw, str):
             if qty.is_quantity_text(raw):
-                raise GeometryError(f"{path}: {raw!r}: a shape number is bare, read in its component's "
+                raise GeometryError(f"{path}: {_shown(raw)}: a shape number is bare, read in its component's "
                                     "length_unit; give a tagged length to a parameter and use its name",
                                     path=path, code="E-VALUE-FORM")
             return self.expression(raw, path)
@@ -355,7 +357,7 @@ class _Evaluator:
         self._toks, self._i, self._path, self._text = toks, 0, path, text
         result = self._sum()
         if self._i != len(toks):
-            raise GeometryError(f"{path}: unexpected {toks[self._i][1]!r} in expression {text!r}")
+            raise GeometryError(f"{path}: unexpected {_shown(toks[self._i][1])} in expression {_shown(text)}")
         return result
 
     def _peek(self):
@@ -393,7 +395,7 @@ class _Evaluator:
                 left = (left[0] * right[0], _mul_kind(left[1], right[1], self._path))
             else:
                 if right[0] == 0:
-                    raise GeometryError(f"{self._path}: division by zero in {self._text!r}")
+                    raise GeometryError(f"{self._path}: division by zero in {_shown(self._text)}")
                 left = (left[0] / right[0], _div_kind(left[1], right[1], self._path))
         return left
 
@@ -410,7 +412,7 @@ class _Evaluator:
     def _atom(self):
         kind, tok = self._peek()
         if kind is None:
-            raise GeometryError(f"{self._path}: expression {self._text!r} ends early")
+            raise GeometryError(f"{self._path}: expression {_shown(self._text)} ends early")
         self._i += 1
         if kind == "num":
             # _TOKEN's \d takes any decimal digit (Fraction read "١٢٠" as 120): the same digits in ASCII
@@ -424,14 +426,31 @@ class _Evaluator:
         if tok == "(":
             value = self._sum()
             if self._peek()[1] != ")":
-                raise GeometryError(f"{self._path}: missing ')' in {self._text!r}")
+                raise GeometryError(f"{self._path}: missing ')' in {_shown(self._text)}")
             self._i += 1
             return value
-        raise GeometryError(f"{self._path}: unexpected {tok!r} in expression {self._text!r}")
+        raise GeometryError(f"{self._path}: unexpected {_shown(tok)} in expression {_shown(self._text)}")
+
+
+#: characters of request text a refusal repeats
+SHOWN = 40
 
 
 def _shown(raw) -> str:
-    return repr(raw) if isinstance(raw, str) else str(raw)
+    """Request text or a number as a refusal shows it, never a Python repr: text in double quotes, a number
+    by the quantity reader's display text (an oversized int by its size). Longer than SHOWN characters, its
+    first SHOWN then the length: ``"0.1111…" (320,002 characters)``."""
+    if isinstance(raw, str):
+        text = raw
+    else:
+        try:
+            text = qty._bare_number(raw)[1]
+        except TypeError:
+            text = str(raw)
+    if len(text) <= SHOWN:
+        return f'"{text}"' if isinstance(raw, str) else text
+    cut = f'"{text[:SHOWN]}…"' if isinstance(raw, str) else f"{text[:SHOWN]}…"
+    return f"{cut} ({len(text):,} characters)"
 
 
 def _unit_in_expression(path: str, name: str) -> GeometryError:
@@ -541,7 +560,7 @@ class _Reader:
             self.roundings.append(Rounding(path, raw if isinstance(raw, str) else repr(raw), Fraction(k) - exact))
             self.diagnostics.append(_rounding(path, raw, self.unit, exact, k))
         if abs(k) >= GRID_LIMIT:
-            raise GeometryError(f"{path}: {raw!r} is outside the grid range |k| < 2^63 pm", path=path,
+            raise GeometryError(f"{path}: {_shown(raw)} is outside the grid range |k| < 2^63 pm", path=path,
                                 code="E-DOMAIN")
         self.pm_values[path] = k
         return k
@@ -566,7 +585,7 @@ class _Reader:
             raise GeometryError(f"{path}: {_cut(raw, grid.error.message)}", path=path, code=grid.error.code)
         self.diagnostics.extend(grid.diagnostics)
         if abs(grid.picometres) >= GRID_LIMIT:
-            raise GeometryError(f"{path}: {raw!r} is outside the grid range |k| < 2^63 pm", path=path,
+            raise GeometryError(f"{path}: {_shown(raw)} is outside the grid range |k| < 2^63 pm", path=path,
                                 code="E-DOMAIN")
         self.pm_values[path] = grid.picometres
         return grid.picometres
