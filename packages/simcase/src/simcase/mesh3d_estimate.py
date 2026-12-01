@@ -29,7 +29,8 @@ SECONDS_PER_TETRAHEDRON = 6e-4
 class Mesh3DEstimate:
     """``estimate_mesh3d``'s result: the component, the estimated tetrahedra T (rounded to an
     integer), the limit in effect (``mesh.element_count_limit``), the expected seconds at 0.6 ms per
-    tetrahedron, and ``diagnostics``: the ``I-MESH-ESTIMATE`` diagnostic ``build_mesh3d`` adds.
+    tetrahedron, and ``diagnostics``: the ``I-MESH-ESTIMATE`` diagnostic ``build_mesh3d`` adds, and its
+    ``I-MESH-GRADING-CAPPED`` for each distance grading that is meshed with a longer distance.
     ``route`` is ``"meshloom"``, ``"builder"`` or ``"extrude"``; ``count`` says what ``tetrahedra``
     is: ``"estimate"`` (T = 6.3 integral(dV/s^3) on the meshloom route, 6.3 sum(V/h^3) on the builder
     route), ``"exact"`` or ``"lower bound"`` (the extrude route)."""
@@ -93,7 +94,8 @@ def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
     _, comp, handoff, info = _engine._prepare(document, component)
     estimate = float(handoff.estimate)
     return Mesh3DEstimate(comp.name, round(estimate), int(handoff.max_points),
-                          estimate * SECONDS_PER_TETRAHEDRON, (info,), route_of(comp), "estimate")
+                          estimate * SECONDS_PER_TETRAHEDRON, (info, *getattr(handoff, "notes", ())),
+                          route_of(comp), "estimate")
 
 
 def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
