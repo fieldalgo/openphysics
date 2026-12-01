@@ -121,7 +121,9 @@ def test_one_very_long_interval_without_a_heat_sink_is_refused_at_its_interval()
     assert message.startswith("study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error "
                               "of the temperature level of ")
     assert " K, more than the limit of " in message
-    assert message.endswith(" K (1e-06 of the largest temperature); use shorter intervals between study times.")
+    assert message.endswith(" K (1e-06 of the largest temperature); the solve cannot keep its digits on this "
+                            "interval. Use shorter intervals between study times, or check the material values "
+                            "(thermal conductivity, heat capacity).")
     error, limit = (float(x) for x in message.split("level of ")[1].split(" K (")[0].split(" K, more than the limit of "))
     assert error >= 100 * limit
 
@@ -153,7 +155,9 @@ def test_the_balance_check_follows_the_temperature_checks_and_names_the_worst_in
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
     assert str(err.value) == ("study.time: on the interval from 1 s to 2 s the energy balance leaves an error of the "
                               "temperature level of 0.003 K, more than the limit of 0.0003 K (1e-06 of the largest "
-                              "temperature); use shorter intervals between study times.")
+                              "temperature); the solve cannot keep its digits on this interval. Use shorter "
+                              "intervals between study times, or check the material values (thermal conductivity, "
+                              "heat capacity).")
     temperature[2, 1] = -1.0
     with pytest.raises(DocumentError) as err:
         check_transient_result("heat", TIME, temperature, POSITIONS, imbalance=np.array([1e-9, 3e-3]),
@@ -168,3 +172,77 @@ def test_the_review_s_1e15_s_document_is_refused_whichever_way_the_digits_fall()
         run(Document.from_dict(_flux_bar(1e15)), verbose=False)
     assert (err.value.code, err.value.path) in {("E-TEMPERATURE-NONPOSITIVE", "physics.heat"),
                                                 ("E-CONTRACT", "study.time")}
+
+
+# ----------------------------------------------------------------------------- the bound, pinned without a solve
+
+@pytest.mark.parametrize("error, refused", [(2.97e-4, False), (3.03e-4, True)])
+def test_the_bound_is_pinned_on_a_synthetic_ledger(error, refused):
+    """Literal numbers, no solve: every temperature is 300 K and the level rate 1 W/K, so the level error in K
+    is the imbalance in W and the limit is 1e-6 x 300 K = 3e-4 K. 2.97e-4 K (0.99 of the limit) is
+    accepted, 3.03e-4 K (1.01 of it) refused. BALANCE_BOUND = 1e-5 accepts the second; 1e-8 refuses the
+    first."""
+    temperature = np.full((2, 4), 300.0)
+    keys = dict(imbalance=np.array([error]), level_rate=np.array([1.0]))
+    if not refused:
+        assert check_transient_result("heat", np.array([0.0, 1.0]), temperature, POSITIONS, **keys) is None
+        return
+    with pytest.raises(DocumentError) as err:
+        check_transient_result("heat", np.array([0.0, 1.0]), temperature, POSITIONS, **keys)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
+    assert "more than the limit of 0.0003 K (1e-06 of the largest temperature)" in str(err.value)
+
+
+def test_an_error_exactly_at_the_bound_is_accepted():
+    """Strictly greater refuses: the error equal to BALANCE_BOUND x T_max (computed as the code computes it)."""
+    temperature = np.full((2, 4), 300.0)
+    keys = dict(imbalance=np.array([BALANCE_BOUND * 300.0]), level_rate=np.array([1.0]))
+    assert check_transient_result("heat", np.array([0.0, 1.0]), temperature, POSITIONS, **keys) is None
+
+
+def test_the_page_quotes_the_bound_formatted_from_the_constant():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    words = f"({format(BALANCE_BOUND, '.6g')} of the largest temperature)"
+    for page in ("docs/packages/simcase/thermal_transient3d.md",
+                 "docs/locales/ko/pages/packages/simcase/thermal_transient3d.md"):
+        assert words in (root / page).read_text(encoding="utf-8"), page
+
+
+# ----------------------------------------------------------------------------- very large conductivity
+
+def _hot_bar(k, t):
+    """The heater bar insulated all round, 1000 W/m^3 everywhere and C = 1000 J/(m^3 K): exactly 300 + t K."""
+    data = _bar()
+    p = data["physics"]["heat"]
+    for key in ("prescribed_temperature", "heat_source_window"):
+        p.pop(key)
+    p["heat_source_density"] = "1000 W/m^3"
+    data["materials"]["bar"]["thermal_conductivity"] = f"{k} W/(m K)"
+    data["study"]["time"]["values"] = [0, t]
+    return data
+
+
+@pytest.mark.parametrize("k", ["1e20", "1e300"])
+def test_a_conductance_that_swamps_the_capacity_over_0_5_s_is_refused(k):
+    """The rise of 0.5 K is lost (300.00003 or 300 K returned); e / T_max reads 1.7e-3 on every setting."""
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(_hot_bar(k, 0.5)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "study.time")
+
+
+def test_k_1e20_over_1e_9_s_is_accepted_and_right():
+    """Error 1.1e-13 K (default) and 5.7e-14 K (Haswell) against an exact rise of 1e-9 K."""
+    result = run(Document.from_dict(_hot_bar("1e20", 1e-9)), verbose=False)
+    error = float(np.max(np.abs(np.asarray(result.solution.temperature)[-1] - (300.0 + 1e-9))))
+    assert error <= 1e-11                              # 88x the worst setting's error (1.1e-13 K)
+
+
+def test_k_1e300_over_1e_9_s_returns_with_the_rise_lost_a_documented_limit():
+    """A known limit, pinned: the capacity term (C V / dt) is below the rounding of the conductance term and
+    the body has no fixed temperature or convection, so the 1e-9 K rise is lost while the level error
+    (1e-9 K, 3.3e-12 of 300 K) is far under the bound. A later detection must move this test and the
+    Limitations text together."""
+    result = run(Document.from_dict(_hot_bar("1e300", 1e-9)), verbose=False)
+    rise = float(np.max(np.asarray(result.solution.temperature)[-1])) - 300.0
+    assert rise < 0.5e-9

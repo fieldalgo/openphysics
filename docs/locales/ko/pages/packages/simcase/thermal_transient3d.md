@@ -85,7 +85,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | 온도 값(시각 수 × 절점 수) 2e7개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
 | 유한하지 않은 풀이 온도. 푼 뒤에 검사합니다 | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
 | 0 K 이하의 풀이 온도. 푼 뒤에 검사합니다 | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
-| 에너지 불균형이 온도 수준을 실행의 가장 높은 온도의 1e-6보다 많이 옮기는 구간. 푼 뒤에 검사합니다 | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); use shorter intervals between study times.` |
+| 에너지 불균형이 온도 수준을 실행의 가장 높은 온도의 1e-6보다 많이 옮기는 구간. 푼 뒤에 검사합니다 | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); the solve cannot keep its digits on this interval. Use shorter intervals between study times, or check the material values (thermal conductivity, heat capacity).` |
 
 다음도 거부합니다.
 
@@ -269,6 +269,13 @@ TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/
 
 ## 제한 사항
 
+- **균형 검사는 구간마다 온도 수준을 지키며, 모든 변화를 지키지는 않습니다.** 구간의 에너지 불균형이 실행의
+  가장 높은 온도의 1e-6을 넘는 균일한 온도 오차에 해당하면 거부합니다. 그보다 작은 변화는 보지 못합니다.
+  Linux x86-64에서 본 값(2026-12-01, 기본 커널과 OpenBLAS Haswell 커널 모두): 사방을 단열하고 1000 W/m³로
+  가열한(정확한 상승률 1 K/s) 히터 막대에 열전도율 1e300 W/(m K)와 구간 하나 1e-9 s를 주면, 정확한 답
+  300.000000001 K 대신 300 K를 돌려줍니다. 구간의 열용량 항이 전도 항의 반올림보다 작고, 물체에 고정 온도도
+  대류도 없을 때 이렇게 됩니다. 같은 물체를 0.5 s로 풀면 0.5 K 상승을 잃고 거부됩니다. 구간마다 한도 아래인
+  오차가 여러 구간에 걸쳐 쌓일 수도 있습니다.
 - **열을 빼내는 곳이 없으면 긴 구간에서 온도 수준의 자릿수를 잃습니다.** 고정 온도도 대류도 없으면 수준을 붙잡는
   것이 없어서, 물체가 열을 저장하는 시간보다 훨씬 긴 후진 오일러 구간 하나는 거의 특이한 계를 풉니다. 히터
   막대(0.05 × 0.05 × 0.2 m, k = 2 W/(m K), C = 1000 J/(m³ K), 저장 시간 L²C/k = 20 s)를 `z0`로 들어오는
