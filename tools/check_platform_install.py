@@ -242,6 +242,9 @@ def main():
             ROOT / "tests/meshloom/test_recovery.py": tests / "test_meshloom_recovery.py",
             # the C10 adversarial inputs meshed and checked (V1-V4) on every platform
             ROOT / "tests/meshloom/test_adversarial.py": tests / "test_meshloom_adversarial.py",
+            # the helper the child-process tests (fuzz, refine, thin gaps) import to start their
+            # children on the tested meshloom and to name both kernels when they differ
+            ROOT / "tests/meshloom/child_kernel.py": tests / "child_kernel.py",
             ROOT / "tests/meshloom/test_fuzz.py": tests / "test_meshloom_fuzz.py",
             # repair of what rounding inverts, checked against V1-V4 (same inputs everywhere)
             ROOT / "tests/meshloom/test_repair.py": tests / "test_meshloom_repair.py",
