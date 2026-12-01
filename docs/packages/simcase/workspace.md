@@ -870,7 +870,9 @@ The face helpers' tests (`tests/simcase/studio_model3d_y6b.cjs`) read the server
 card 1, card 2, the lone layers document and each edited document a test uses (each recording names its
 document), recorded in `tests/simcase/studio_session_fixtures/model3d-check-*.json`
 by `python tests/simcase/model3d_check_answers.py`; `tests/simcase/test_studio_model3d_check_fixtures.py`
-asserts that each recorded answer still equals the server's.
+asserts that each recorded answer still equals the server's. The browser checks wait on the page's own
+state, not on fixed times: Messages carries `data-m3-state` (`checking` or `checked`) and `data-m3-checks`
+(the number of checks answered for the then-current model).
 
 ## First optical study
 
