@@ -435,7 +435,7 @@ pm 정수에서 정확하게 합니다.
 | 다른 피처와 함께 쓴 발자국의 선분 | `layers {a!r}: footprint {fp!r} has segment {f!r}; beside other features a footprint layer takes no segments yet` |
 | 다른 피처와 함께 쓴 `finalize: "imprint"` 발자국 | `layers {a!r}: footprint {fp!r} uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only` |
 | 3D 곡면의 `circle_segments` | `mesh.controls: circle_segments on {sel!r} is not taken for 3d surfaces yet; use size` |
-| 함께 반올림되는 두 값 | `{a}.{part} and {b}.{part} round to the same coordinate {x} m` |
+| 함께 반올림되는 두 값 | `{a}.{part} and {b}.{part} round to the same coordinate {x} m ({axis} = {u} {unit} and {w} {unit})`; 기울어진 변의 꼭짓점은 그 변으로 `{e1}/{e2} at {e3}`처럼 이름 붙임(다른 좌표가 일정한 변이 있으면 "at" 뒤에) |
 
 **메시 생성기 경로.** `layers` 피처 하나만 가진 `3d` 구성 요소는 `meshine.extrude` 경로를 그대로
 유지합니다. 그 밖의 모든 `3d` 구성 요소는 meshloom으로 갑니다. 기존 `em.cavity3d` 문서는 지금 경로와 결과를

@@ -571,7 +571,8 @@ def test_g6_derived_coordinates_rounding_to_one_double_are_refused_by_both_names
         build_mesh3d(d)
     assert err.value.code == "E-3D-COMBINATION"
     assert err.value.path == "geometry.components.c.features[1]"
-    assert "B.e2 and A.y1 round to the same coordinate 50000.0 m" in str(err.value)
+    assert str(err.value) == ("B.e2/B.e3 and B.e3 at A.y1 round to the same coordinate 50000.0 m "
+                              "(x = 49999999999999997 pm and 49999999999999999 pm)")
 
 
 # ----------------------------------------------------------------------------- F: T-junction fuzz
@@ -1139,4 +1140,96 @@ def test_h1_names_the_two_parts_that_hold_the_values(y0, h):
         build_mesh3d(d)
     e = err.value
     assert (e.code, e.path) == ("E-3D-COMBINATION", "geometry.components.c.features[1]")
-    assert str(e) == "west.right and east.left round to the same coordinate 9000.000000000002 m"
+    assert str(e) == ("west.right and east.left round to the same coordinate 9000.000000000002 m "
+                      "(x = 9000000000000001 pm and 9000000000000002 pm)")
+
+
+# ----------------------------------------------------------------------------- the rounding words: every name holds its value
+#
+# Template (ii), 2026-11-29: "<a> and <b> round to the same coordinate <m> m (<axis> = <u> <unit> and <w> <unit>)".
+# Gate: over G1-P, G1-L and E1 and the derived-vertex and domain-edge rows, every defining value the check names is
+# held by the part named, checked exactly against the plan (a box or slab bound, a domain side, or a profile vertex
+# with that coordinate whose curves are the ones named), and every refusal of this kind names two different parts
+# and writes the two values as exact decimals of the pm integers in the component's unit.
+
+
+def _name_holds(cx, comp, a, value, name):
+    from simcase.geometry_engine3d import _plan_vertices
+    axis = "xyz"[a]
+    if name in (f"domain.{axis}0", f"domain.{axis}1"):
+        return value == comp.domain[f"{axis}{'min' if name.endswith('0') else 'max'}"]
+    for p in cx.prisms:
+        if p.profiled and a < 2:
+            continue
+        for j, part in ((2 * a, f"{axis}0"), (2 * a + 1, f"{axis}1")):
+            if p.part(part) == name and p.bounds[j] == value:
+                return True
+    base, _, at = name.partition(" at ")
+    curves, left = base.split("/"), at.split("/") if at else []
+    for v, by in zip(_plan_vertices(cx._plan), cx._vertex_names):
+        if v[a] != value:
+            continue
+        if not at and len(curves) == 1 and name in by[a]:
+            return True                                  # a curve of constant coordinate through the vertex
+        held = by[None] - by[1 - a]
+        if not by[a] and sorted(held or by[None]) == curves and sorted(by[None] & by[1 - a] if held else []) == left:
+            return True                                  # the curves that meet there, the left-out ones after "at"
+    return False
+
+
+def _rounding_gate(d):
+    """(named values checked, refusals of this kind) for one document; asserts the gate."""
+    from simcase.geometry_engine3d import _evaluate, _exact_decimal, _metres, _pick, _rounding_names, parse
+    comp = _pick(parse(d), "c")
+    try:
+        cx = _evaluate(comp, through_meshloom=False)
+    except GeometryError as err:                       # E1, one layers feature: the meshloom route's complex
+        assert "meshine.extrude route" in str(err)
+        cx = _evaluate(comp, through_meshloom=True)
+    checked, refusals = 0, []
+    for a, axis in enumerate("xyz"):
+        named = _rounding_names(cx, comp, a)
+        for value, (_fid, name, _i) in named.items():
+            assert _name_holds(cx, comp, a, value, name), (axis, value, name)
+            checked += 1
+        values = sorted(named)
+        for u, w in zip(values, values[1:]):
+            if _metres(u) == _metres(w):
+                na, nb = named[u][1], named[w][1]
+                assert na != nb, (na, nb)
+                unit = comp.length_unit
+                suffix = (f"({axis} = {_exact_decimal(Fraction(u) / comp.pm_per_unit)} {unit} and "
+                          f"{_exact_decimal(Fraction(w) / comp.pm_per_unit)} {unit})")
+                assert Fraction(suffix.split(" = ")[1].split(f" {unit}")[0]) * comp.pm_per_unit == u
+                refusals.append(f"{na} and {nb} round to the same coordinate {_metres(u)!r} m {suffix}")
+    return checked, refusals
+
+
+def _derived_row_doc():
+    k = 5 * 10 ** 16
+    Y = k // 2
+    feats = [{"name": "A", "type": "extrude", "profile": {"type": "rect", "x": 0, "y": 0, "w": 2 * k, "h": Y},
+              "zmin": 0, "zmax": k, "material": "Cu"},
+             {"name": "B", "type": "extrude", "profile": {"type": "polygon",
+                                                          "points": [[k, Y - 1], [k + 1, Y + 1], [k - 3, Y + 2]]},
+              "zmin": 0, "zmax": k, "material": "Al"}]
+    return doc(feats, unit="pm", domain=(0, 2 * k, 0, 2 * k, 0, k), background=None, size="10 km")
+
+
+def test_the_rounding_words_name_parts_that_hold_their_values():
+    import test_geometry_engine3d_footprint as fp
+    docs = [("g1p", s, g1p_doc(s)[0]) for s in G1P_SEEDS] + [("g1l", s, fp.g1l_doc(s)[0]) for s in fp.G1L_SEEDS]
+    docs += [("e1", 0, s1.e1()), ("derived", 0, _derived_row_doc())]
+    docs += [("edge", i, doc(_west_east(y0, h), unit="pm", domain=(0, 9_007_000_000_000_000, 0, _KM, 0, _KM),
+                             background=None, size="1 km")) for i, (y0, h) in enumerate([(0, _KM), (_KM // 4, _KM // 2)])]
+    checked, refusals = 0, {}
+    for source, seed, d in docs:
+        n, r = _rounding_gate(d)
+        checked += n
+        if r:
+            refusals[(source, seed)] = r
+            with pytest.raises(GeometryError) as err:
+                build_mesh3d(d)
+            assert str(err.value) == r[0]
+    assert set(refusals) == {("derived", 0), ("edge", 0), ("edge", 1)}, refusals
+    assert checked > 0
