@@ -159,9 +159,23 @@ With holes the growth depends on the layout: plates with 4, 16 and 64 box holes 
 square of the vertex count (powers 2.07 and 2.0), but on a layout that hides each hole's nearest
 vertices behind long walls the count grows by 5.44, 6.34, 7.02 and 7.46 at each doubling of the
 holes (14,660,230 tests for 452 vertices and 128 holes, about 1.3 s), towards the cube; the test
-holds it to at most 9. The engine's own pinched cells keep the dynamic programme, which costs
-more: a cell of 74 vertices with one hole took about 25 s (6,345,650 tests; every bridge of a
-lone hole is tried). Three branches that no document reaches are forced in the same file: the
+holds it to at most 9. The engine's own pinched cells keep the dynamic programme, and a
+pinched cell with one hole costs far more: every bridge between the hole and the outer loop is
+tried, each with the whole programme. Observed on 2026-12-01 (one core; exact orientation tests
+and seconds for one build of the complex):
+
+| layout | sides | vertices of the cell | orientation tests | seconds |
+|---|---|---|---|---|
+| a polygon wall around a polygon bore, a tab touching the bore | 8, 12, 16, 24, 32 | 19, 27, 35, 51, 67 | 114,259; 806,339; 3,489,754; 20,482,005; 76,673,196 | 0.10; 0.74; 3.2; 17; 66 |
+| a polygon with a tab on a slab (the outer loop is the domain's four corners) | 8, 12, 16, 24, 32 | 15, 19, 23, 31, 39 | 19,085; 62,215; 100,983; 231,919; 528,116 | 0.02; 0.07; 0.08; 0.18; 0.48 |
+
+On the wall the count grows as the vertex count to the power 4.7 to 5.7 between neighbouring
+rows; a profile of that kind with more sides is minutes per build. Studio pays the build more
+than once (counted): a check of a new or edited document builds the complex twice, and three
+times when the document has `thermal.steady3d` physics (the display's complex, the estimate,
+the run's own check), one less for the same document again; the display and the sections of an
+unchanged document build nothing; the mesh estimate builds it once; a mesh job and a run build
+it again in their own processes. Three branches that no document reaches are forced in the same file: the
 fallback from the ear clipping to the dynamic programme (on no answer and on a wrong one), the
 refusal by name when both fail, and the ear clipping's "no bridge" exit. The ear clipping's
 second pass over all vertices was not reached by 2.04 million seeded polygons (1.08 million
