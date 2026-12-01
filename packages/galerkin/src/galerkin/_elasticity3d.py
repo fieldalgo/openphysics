@@ -26,20 +26,30 @@ _CORRECTION_LIMIT = 1e-10
 _REACH_LIMIT = 3.5
 
 
-def support_reach(nodes, held_nodes):
-    """Largest distance from a node to the nearest held node, over the smallest extent of the bounding box.
+def support_reach(nodes, prescribed_dofs):
+    """How far the body reaches from its supports, in units of the smallest extent of its bounding box.
 
-    nodes: (N, 3) coordinates; held_nodes: indices of the nodes with a prescribed displacement
-    component. A body that reaches far from its supports relative to its thickness (a cantilever, a
-    plate held on an edge) has a large value; a layer held on its large face has about 1 whatever its
-    width. Coordinates and the held set only; infinite without a held node or without thickness.
+    nodes: (N, 3) coordinates; prescribed_dofs: indices ``3 * node + component`` of the prescribed
+    displacement components. For each of the three components, the largest distance from any node to
+    the nearest node whose that component is prescribed; the result is the largest of the three over
+    the smallest extent. A cantilever or a plate held on an edge has a large value; a layer held on its
+    large face has about 1 whatever its width; a constraint on one component alone (a symmetry plane,
+    plane strain) does not shorten the reach of the others. Coordinates and the prescribed set only;
+    infinite when a component is prescribed nowhere or the box has no thickness.
     """
     nodes = np.asarray(nodes, dtype=float)
+    prescribed_dofs = np.asarray(prescribed_dofs, dtype=int)
     thickness = float(np.min(np.ptp(nodes, axis=0), initial=np.inf)) if len(nodes) else 0.0
-    if not len(held_nodes) or not thickness > 0.0:
+    if not thickness > 0.0:
         return np.inf
-    distance, _ = cKDTree(nodes[held_nodes]).query(nodes, workers=1)
-    return float(distance.max()) / thickness
+    furthest = 0.0
+    for component in range(3):
+        held = np.unique(prescribed_dofs[prescribed_dofs % 3 == component] // 3)
+        if not len(held):
+            return np.inf
+        distance, _ = cKDTree(nodes[held]).query(nodes, workers=1)
+        furthest = max(furthest, float(distance.max()))
+    return furthest / thickness
 
 
 def _factor(operator):
@@ -323,7 +333,7 @@ class ElasticEquilibrium:
         # factorization is then built only when that is not accepted. A body that reaches further
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
-                and support_reach(mesh.nodes, np.unique(self.supports // 3)) <= _REACH_LIMIT):
+                and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT):
             self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
                                                    correction_limit=_CORRECTION_LIMIT)
         else:
