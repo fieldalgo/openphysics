@@ -1467,3 +1467,16 @@ def test_a_folded_face_without_a_circle_is_refused_at_the_component(monkeypatch)
         " lies too far from the origin for its details in doubles and would be drawn folded. Move the geometry "
         "toward the origin or use a smaller length unit.")
     G._clear_face_cache()
+
+
+def test_a_triangle_collapsed_to_zero_area_is_not_counted_as_folded():
+    """Only a triangle turned over refuses: three floats near 1e18 exactly on y = x (zero area; the float
+    determinant is inside the bound, so the exact half decides) count 0 in both orientations and both orders."""
+    from simcase.geometry_display3d import _negative_triangles
+    a, b = 5.057943870632477e+18, 4.08693007075922e+18
+    c = float(np.nextafter(3.8072839101614403e+18, np.inf))
+    for triple in (((a, a), (b, b), (c, c)), ((a, a), (c, c), (b, b))):
+        det, scale, exact = _float_and_exact(triple)
+        assert exact == 0
+        uv = np.array(triple, dtype=np.float64)
+        assert _negative_triangles(uv, np.array([[0, 1, 2], [0, 2, 1]])) == 0
