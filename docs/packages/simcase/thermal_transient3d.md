@@ -90,7 +90,7 @@ Refused, with code and path:
 | more than 20,000,000 temperature values (times × nodes), checked after meshing and before solving | `E-MESH-ESTIMATE`, `study.time` | `200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. Use fewer study times or a larger mesh.element_size.` |
 | a solved temperature that is not finite, checked after solving | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
 | a solved temperature at or below 0 K, checked after solving | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
-| an interval whose energy imbalance moves the temperature level by more than 1e-6 of the run's largest temperature, checked after solving | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); use shorter intervals between study times.` |
+| an interval whose energy imbalance moves the temperature level by more than 1e-6 of the run's largest temperature, checked after solving | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); the solve cannot keep its digits on this interval. Use shorter intervals between study times, or check the material values (thermal conductivity, heat capacity).` |
 
 The following are also refused:
 
@@ -298,6 +298,15 @@ level, not an accuracy guarantee.
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).
+- **The balance check guards the temperature level, per interval, not every change.** It refuses
+  when an interval's energy imbalance equals a uniform temperature error above 1e-6 of the run's
+  largest temperature. A change smaller than that is not seen. Observed on Linux x86-64, 2026-12-01
+  (default kernels and OpenBLAS's Haswell kernel alike): the heater bar insulated all round, heated by
+  1000 W/m³ (an exact rise of 1 K/s), with a thermal conductivity of 1e300 W/(m K) and one interval of
+  1e-9 s, returns 300 K where the exact answer is 300.000000001 K. This happens when the capacity
+  term over the interval is below the rounding of the conductance term and the body has no fixed
+  temperature or convection. The same body over 0.5 s loses its 0.5 K rise and is refused. Errors
+  below the bound in each interval can also add up over many intervals.
 - **A long interval with no heat sink loses digits of the temperature level.** With no fixed
   temperature and no convection, nothing holds the level, and one backward-Euler interval far longer
   than the time the body takes to store heat solves a nearly singular system. Measured on the heater
