@@ -13,9 +13,10 @@ where the engine stops counting early and refuses with "at least N".
   note in its diagnostics when capped, and its tetrahedra are at least three times the ungraded
   card's.
 - G2: card 1 with its oxide graded 1 / 40 / 150 um (far over the limit): the check answers 200 with
-  the engine's refusal as written ("at least N ..."), gives no size advice and says so, and makes no
-  estimate with a lifted limit. The element-size advice of an ungraded over-limit document is
-  unchanged.
+  the engine's refusal as written ("at least N ..."), gives no size advice, says so in the reply's
+  ``advice`` key, and makes no estimate with a lifted limit. This is the reply of the route: the page
+  does not read ``advice`` and shows the refusal alone. The element-size advice of an ungraded
+  over-limit document is unchanged.
 """
 import json
 import time
