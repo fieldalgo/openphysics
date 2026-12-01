@@ -413,7 +413,7 @@ pushes and manual dispatch ([what CI runs](../../development.md#what-ci-runs)). 
 in that job only. Pull requests run a smoke test of E4 and E5 at h = 0.24 m, which checks only
 that each case meshes and solves.
 
-Slice 2, pre-registered (coordinator decisions of 2026-11-27 and 2026-11-29), run by
+Slice 2, pre-registered on 2026-11-27 and 2026-11-29, run by
 `tests/simcase/test_geometry_engine3d_extrude.py`:
 
 | ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
@@ -433,7 +433,7 @@ vertices can meet it in G1-P seed 175 (the best is 300 µm against 500 µm) and 
 24, 27 and 53. The optimum is 0.60–1.89 times that distance over the pinched sets. Pull
 requests run 25 of the G1-P seeds; `geometry3d-full` runs all 200.
 
-Slice 3, pre-registered (decision 2026-11-27-openphysics-geometry-stage5-adopted), run by
+Slice 3, pre-registered with the adopted design (2026-11-27), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
 [3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
 
