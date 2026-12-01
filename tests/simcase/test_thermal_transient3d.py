@@ -398,9 +398,10 @@ THREE_SIZES = np.concatenate([[0.0], np.cumsum(np.tile([0.02, 0.035, 0.05], 33))
 def test_step_sizes_are_counted_as_galerkin_factors_them():
     """The reader quotes galerkin's factorization plan for the times: sizes that differ only by
     rounding count as one, so linspace(0, 1, 11) (four float64 differences, one factorization) is
-    not reported, and a cycle of three sizes is three, not its fifteen float64 differences."""
+    not reported, and a cycle of three sizes is three, not its fourteen float64 differences."""
     from galerkin.transient_heat3d import transient_heat_3d_factorization_plan
     assert len(set(np.diff(np.linspace(0, 1, 11)).tolist())) == 4
+    assert len(set(np.diff(THREE_SIZES).tolist())) == 14
     assert _step_sizes_info(np.linspace(0, 1, 11).tolist()) == []
     assert _step_sizes_info([i / 16 for i in range(65)]) == []
     cases = {"three sizes": (THREE_SIZES, (3, 3, 3)), "two sizes": ([0, 1 / 16, 2 / 16, 4 / 16], (2, 2, 2)),
