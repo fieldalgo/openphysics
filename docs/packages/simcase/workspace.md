@@ -624,8 +624,8 @@ a feature depends on the mesh route:
 - **meshloom:** a selection becomes `{"boundary": {"any": [...]}}`. A fixed temperature on a second face
   writes the named selection `fixed_temperature_N` with one key on it, in
   the key's place. Back to one face, the key is that face's name again and the selection is removed.
-  N is the feature's position when it was created, or, when that name is taken, the next unused number
-  (one more than the largest in use); it is not renumbered when features are deleted, so it can differ
+  N is the feature's number when that name is unused, otherwise one more than the largest number in use
+  (both when the feature is created); it is not renumbered when features are deleted, so it can differ
   from the feature's position in the tree
   (results then name both: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, and the
   feature's page shows *Key: fixed_temperature_2*). That selection belongs to its fixed temperature: its own page shows the entry and its faces with
