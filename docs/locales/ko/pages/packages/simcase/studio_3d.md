@@ -341,7 +341,8 @@ W14는 2026-11-27에 Linux의 headless Chromium 158(Xeon 2.1 GHz, CPU 4개, GPU 
 경로가 자기 파일만 보냄, 순수 도우미(`tests/simcase/studio_model3d.cjs`: 카메라 계약,
 조작, 면 고르기, 보이기).
 
-브라우저 검사는 로컬에서 돌립니다(Playwright와 실행 가능한 Chromium 필요, CI 밖).
+브라우저 검사는 로컬에서 돌립니다(Playwright와 실행 가능한 Chromium 필요, CI 밖). 다만
+`model3d_faces_browser.mjs`는 CI가 job `studio-3d-faces-browser`에서 돌립니다([CI가 돌리는 것](../../development.md#ci가-돌리는-것)).
 실행 중인 Studio에 대고 돌립니다.
 
 ```sh

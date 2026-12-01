@@ -274,6 +274,7 @@ origin에 요청하지 않았음을 확인합니다.
 | Node.js | MIT | CI에서 Studio JavaScript 검사 실행 |
 | Chrome 또는 Chromium | Chrome 약관 / BSD-3-Clause | CI Studio 브라우저 검사에 이미 설치된 브라우저 사용 |
 | Pyodide 314.0.8(npm 패키지 `pyodide`와 그 npm 의존성 `ws`, `@types/emscripten`, 그리고 Pyodide CDN의 NumPy 2.4.6·SciPy 1.18.0 빌드) | MPL-2.0(Pyodide), MIT(`ws`, `@types/emscripten`), BSD-3-Clause(NumPy와 SciPy, 그 wheel이 담은 구성 요소 포함) | CI에서 Node로 [브라우저 런타임 스모크 검사](development.md#ci가-돌리는-것)를 실행(`tools/pyodide_smoke/`). 실행 때 수정 없이 내려받고 `package-lock.json`과 SHA-256으로 고정하며, 저장소나 배포판에 복사하지 않고 패키지 코드가 import하지 않음 |
+| Playwright 1.63.0(npm 패키지 `playwright`와 `playwright-core`, 그리고 그 버전이 내려받는 Chromium 빌드) | Apache-2.0(Playwright), BSD-3-Clause(Chromium, 그것이 담은 구성 요소 포함) | CI에서 [Studio 3D 면 브라우저 검사](development.md#ci가-돌리는-것)를 실행(`tools/studio_browser/`). 실행 때 수정 없이 내려받고 `package-lock.json`으로 고정하며, 저장소나 배포판에 복사하지 않고 패키지 코드가 import하지 않음 |
 | GitHub Actions `actions/checkout`, `actions/setup-python`, `actions/setup-node`, `actions/upload-artifact`, `actions/cache` | MIT | CI 전용. 커밋으로 고정 |
 
 ## 데이터와 출판 수치

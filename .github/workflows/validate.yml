@@ -394,6 +394,77 @@ jobs:
         working-directory: tools/pyodide_smoke
         run: node run.mjs
 
+  studio-3d-faces-browser:
+    # The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium
+    # against a real Studio server: tools/studio_browser/model3d_faces_browser.mjs (21 pre-registered
+    # rows, docs/packages/simcase/studio_3d.md). It is the only guard of six call sites of that page:
+    # six mutations there pass every other check and fail only in this script. Playwright and its
+    # Chromium are pinned by tools/studio_browser/package-lock.json (playwright 1.63.0, Apache-2.0).
+    # Not yet among the jobs the tests gate needs: it joins them in its own commit after the pull
+    # request that adds it and the next five main pushes are all green (docs/development.md, "Studio
+    # 3D faces browser check"). Not required does not mean not needed: read its result before merging.
+    # Measured in a cloud container (4 cores) on 2026-12-01: the script 89-94 s for its 21 rows (two
+    # runs), the Studio server's peak RSS 189 MiB; the limit only stops a hung run.
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24.19.0"
+          cache: npm
+          cache-dependency-path: tools/studio_browser/package-lock.json
+      - name: Install Gmsh system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install the pinned environment and the packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps --no-build-isolation \
+            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
+            -e packages/meshloom \
+            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+          python -m pip check
+          python -c "import meshloom; assert meshloom.kernel_available(), meshloom.__file__"
+      # The browser Playwright 1.63.0 drives, downloaded by Playwright and kept between runs.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: studio-browser-${{ runner.os }}-${{ hashFiles('tools/studio_browser/package-lock.json') }}
+      - name: Install the pinned Playwright
+        working-directory: tools/studio_browser
+        run: npm ci
+      - name: Install Playwright's Chromium and its system libraries
+        working-directory: tools/studio_browser
+        run: npx playwright install --with-deps chromium
+      - name: Run the faces browser check against a local Studio
+        run: |
+          mkdir -p "$RUNNER_TEMP/faces-browser"
+          python -m simcase.studio --no-browser --port 8765 > "$RUNNER_TEMP/faces-browser/studio-server.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:8765/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8765/
+          node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 "$RUNNER_TEMP/faces-browser"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: studio-3d-faces-browser
+          path: ${{ runner.temp }}/faces-browser/
+          if-no-files-found: warn
+
   main-only:
     # meshloom's V26 in full, the stage 5 geometry checks in full and the Studio 3D mesh job's W8, in
     # .github/workflows/main-only.yml (written only there): on main pushes and manual dispatch, not on

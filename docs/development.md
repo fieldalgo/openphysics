@@ -230,6 +230,7 @@ not run it. It has five parts, run in parallel:
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), fiber-reference and length-unit independence tests under two forced OpenBLAS kernels |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, two jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout; on each OS one job runs the Studio workspace browser check and the other every other check, both after the same builds and install |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
+| `studio-3d-faces-browser` | Ubuntu 24.04; not yet needed by `tests` | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`; Studio 3D faces browser check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
 | `geometry3d-full-*` (six jobs in `main-only.yml`: `g1-boxes`, `g1p-prisms`, `curved-builders`, `cavity`, `estimate`, `count-transient`) | Ubuntu 24.04, six jobs at the same time; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)) and slice 6's stored-reference ladder of `tests/simcase/test_reference_geometry3d_slice6.py` (in `curved-builders`; pull requests run its h = 0.2 m tier only), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
@@ -243,6 +244,19 @@ pushes and manual dispatch it also needs the job `main-only` to succeed: it call
 `main-only` does not run, and `tests` needs it skipped. Every change, including documentation, needs it.
 `pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
 not block it.
+
+**Studio 3D faces browser check** (`studio-3d-faces-browser`). The job runs
+`tools/studio_browser/model3d_faces_browser.mjs` in Chromium against a Studio server it starts. It is
+the only guard of six call sites of the Studio 3D page: six mutations there pass every other check
+and fail only in this script. Playwright is pinned in `tools/studio_browser/package-lock.json`
+(1.63.0, Apache-2.0; a CI tool, never part of a distribution), and the job downloads the Chromium
+that version drives. Until the pull request that adds it and the next five main pushes are all
+green, `tests` does not need it; it then joins the jobs `tests` needs in its own commit, and a
+failure in that window is root-caused before anything else is done to the job. Not required does
+not mean not needed: read its result before merging. To run it locally, from the repository root:
+`(cd tools/studio_browser && npm ci && npx playwright install chromium)`, then
+`python -m simcase.studio --no-browser --port 8765 &` and
+`node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`.
 
 **Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
 do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
