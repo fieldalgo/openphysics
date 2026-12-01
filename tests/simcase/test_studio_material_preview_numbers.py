@@ -142,3 +142,18 @@ def test_the_count_range_refusal_never_prints_a_long_integer(client, count, show
     reply = post(client, count=count)
     assert reply.status_code == 422 and reply.json()["detail"] == (
         f"point_count is the number of wavelengths to sample, from 2 to 10000; {shown} was asked")
+
+
+@pytest.mark.parametrize("field", ["vacuum_wavelength_minimum", "vacuum_wavelength_maximum", "point_count", "name"])
+def test_a_long_string_is_not_repeated_whole(client, field):
+    # pydantic's 422 carries the input: a 320,000-character string came back whole (320,131 bytes)
+    body = {"name": "physmat:Si", field: "1" * 320000} if field != "name" else {"name": 7, "point_count": "x" * 320000}
+    reply = client.post("/api/materials/preview", json=body)
+    assert reply.status_code == 422 and len(reply.text) < 600, len(reply.text)
+    long = [d["input"] for d in reply.json()["detail"] if isinstance(d.get("input"), str) and len(d["input"]) > 80]
+    assert long and all(x.endswith("… (320,000 characters)") and len(x) == 80 + len("… (320,000 characters)") for x in long)
+
+
+def test_a_short_input_is_still_shown_whole(client):
+    reply = client.post("/api/materials/preview", json={"name": "physmat:Si", "point_count": "abc"})
+    assert detail(reply)["input"] == "abc"
