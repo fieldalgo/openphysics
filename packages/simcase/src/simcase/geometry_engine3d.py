@@ -1301,6 +1301,7 @@ class _Handoff:
     max_points: int
     estimate: float                 # tetrahedra
     h_field: object = None          # the distance gradings as meshloom's h_field (metres), or None
+    notes: tuple = ()               # I-MESH-GRADING-CAPPED diagnostics of the gradings
 
 
 def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
@@ -1350,7 +1351,8 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
         sizes = h if isinstance(h, dict) else dict.fromkeys((c.region for c in cx.cells if not c.void), h)
         estimate += TETRAHEDRA_PER_VOLUME * mesh3d_grading.excess(cx, sizes, gradings)
     field = mesh3d_grading.size_function(gradings)
-    return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field)
+    return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field,
+                    tuple(mesh3d_grading.notes(comp, gradings)))
 
 
 def _meshed(cx: Complex3D, f: Face3D) -> bool:
@@ -1795,6 +1797,7 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     result = _mesh(cx, comp, ho)
     check_element_count(comp, len(result.mesh.tets), ho)
     result.diagnostics.append(info)
+    result.diagnostics.extend(ho.notes)                                               # I-MESH-GRADING-CAPPED
     from . import mesh3d_thin
     result.diagnostics.extend(mesh3d_thin.meshloom_route(cx, comp, result.mesh))      # I-THIN-LAYER
     return result
