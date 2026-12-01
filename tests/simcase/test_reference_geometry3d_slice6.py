@@ -26,10 +26,18 @@ and a quantity gates a tier only if 3 e_R <= tau_design for that tier (rule 4). 
   resolution); with fewer than two such levels the order is "not evaluable" and only the error gate
   applies.
 dT_max, decided after the result (2026-11-29): its registered monotonicity and order gates FAILED on
-the main tier (the errors and the order are in the record's failed_or_discarded). The thresholds were
-not changed. From then on dT_max is a regression guard: every level within 1e-2 on the main tier and
+the main tier. Errors 5.482e-4, 7.721e-4, 8.001e-5 at h = 0.2, 0.1, 0.05 m; over the two levels the
+3 e_R rule keeps (0.2 and 0.1) the error rises, order -0.494; the finest is within 1e-2. Our reading,
+not a proven mechanism: a P1 nodal maximum is a sampled quantity; all three signed errors are
+negative; the maximum's node moves between levels ((0.021, 0.033, 1.0), (0, 0, 1.0), then
+(-0.027, -0.032, 0.958) m inside the via); the reference's own P2 sequence is monotone. The thresholds
+were not changed. From then on dT_max is a regression guard: every level within 1e-2 on the main tier and
 within 5e-2 on the PR tier, with no monotonicity or order. Tm was registered on 2026-11-29 before any
 value of ours was computed for it, with the gates first registered for dT_max.
+Measured on our path after the records were committed (Linux, main f3af49fd, meshloom kernel sha256
+e5e240fe...90e8; 4,859, 30,234 and 203,072 tetrahedra): Q 5.499e-3, 2.105e-3, 8.401e-4 (order 1.355);
+Tm 8.592e-3, 2.842e-3, 8.261e-4 (order 1.689); dT_max as above. All gates hold except dT_max's two that
+failed.
 Counted gate, HS1-T at every level: our z0 reaction heat rate equals the source total, 360 W, within
 a relative 1e-9.
 
