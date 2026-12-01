@@ -15,6 +15,8 @@
 //      shows the engine's words as written and the code under Details, the tree marks features[i]
 //      (else Mesh 1 for a mesh refusal), and Mesh says why it is disabled: 100%; and a rect extrude,
 //      which the complex takes (stage 5 slice 2), is checked: its coverage, no refusal, no mark;
+//  Piece bound: one extrude of a 259-point polygon (257 pieces) opened from a file shows the bound's
+//      words as written and E-DOMAIN under Details, marks no feature, and Mesh says why it is disabled;
 //  W5 curved (E2-UI) one document per stem the check raises for cylinders and spheres, each edited in
 //      the form from a good shape (circle_segments opened from a file): the engine's words as written
 //      with no words of Studio's, the code under Details, the tree mark on features[i] (else Mesh 1),
@@ -277,6 +279,30 @@ try {
     const passed = rows.filter(r => r.ok).length;
     record('W5', passed === rows.length && !seen.pageErrors.length, {passed, of: rows.length, rows, pageErrors: seen.pageErrors,
       notApplicable: ['"... round to the same coordinate" and circle_segments: raised by build_mesh3d when meshing (slice C), not by the check']});
+    await page.close();
+  }
+
+  // ---- Piece bound: a component of more than 256 pieces is refused before it is evaluated -----------
+  {
+    // one extrude of a 259-point star (257 pieces) in the W5 stems' 10 x 10 x 5 um domain
+    const star = Array.from({length: 259}, (_, k) => {const r = k % 2 ? 3 : 4.5, a = 2 * Math.PI * k / 259;
+      return [Number((5 + r * Math.cos(a)).toFixed(6)), Number((5 + r * Math.sin(a)).toFixed(6))];});
+    const keys = ['xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax'];
+    const doc = {openphysics: '0.3', materials: {m: {}, air: {}}, mesh: {element_size: '1 um'}, geometry: {version: 1, components: {c: {
+      dimension: '3d', length_unit: 'um', domain: Object.fromEntries(keys.map((k, i) => [k, [0, 10, 0, 10, 0, 5][i]])),
+      background: {material: 'air'}, features: [{name: 'e', type: 'extrude', zmin: 1, zmax: 3, material: 'm', profile: {type: 'polygon', points: star}}]}}}};
+    const words = "component 'c': 257 pieces (boxes, slab layers, and extrude profile points minus 2 each); Studio's 3D view takes at most 256 per component.";
+    const {page, seen} = await open(browser, {width: 1440, height: 900});
+    await openFile(page, 'pieces.json', session(doc));
+    await page.waitForSelector('[data-m3-refusal]', {timeout: 15000});
+    const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-refusal] p').textContent,
+      details: document.querySelector('[data-m3-refusal] details')?.textContent || '',
+      marked: [...document.querySelectorAll('[data-m3-node].has-problem')].map(b => b.dataset.m3Node),
+      block: document.getElementById('m3-block')?.textContent || ''}));
+    const ok = shown.text === words && shown.details.includes('E-DOMAIN') && !shown.marked.some(m => m.startsWith('feature:'))
+      && shown.block === 'Fix 1 problem in Messages to mesh' && !seen.pageErrors.length;
+    record('Piece bound', ok, {...shown, pageErrors: seen.pageErrors});
+    await page.screenshot({path: join(out, 'piece-bound.png')});
     await page.close();
   }
 
