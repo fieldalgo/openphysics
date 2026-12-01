@@ -175,7 +175,10 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 - `POST /api/model3d/display`는 `{"doc": <문서>, "component": <이름 또는 null>}`을
   받습니다(이름이 없으면 첫 `3d` 구성 요소). `GET /api/model3d/display`는 카드 문서를
   답합니다. 응답은 `{"ok": true, ...}` 또는 `{"ok": false, "refused": <메시지>}`이고,
-  요청은 다른 실험실 경로와 같이 읽습니다([형상 실험실](geometry_lab.md#보내는-것과-받는-것)).
+  요청은 다른 실험실 경로와 같이 읽습니다([형상 실험실](geometry_lab.md#보내는-것과-받는-것)). 본문을 읽는
+  3D 경로(display, section, check, selection, mesh/estimate, mesh, run, 실행의 cut과 probe)는 모두
+  `application/json`만(아니면 415) 1 MiB까지 받고, 더 큰 본문은 읽기 전에 413 "Studio request
+  bodies are limited to 1048576 bytes."로 답합니다. 두 취소 경로는 본문을 읽지 않습니다.
 - 표시용 삼각형은 메시가 아니라 정확한 복합체로 서버에서 만듭니다. 복합체의 면은 모두
   축에 나란한 다각형(구멍 포함)이고, pm 정수로 자기 꼭짓점 좌표 격자의 직사각형으로
   정확히 나눈 뒤 직사각형마다 삼각형 두 개로 나눕니다. 모든 삼각형은 자기 면의 평면
