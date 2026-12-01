@@ -99,6 +99,13 @@ The iteration, on the free block of the system for the increment from the refere
 0. The iteration is entered only when every diagonal entry of the block is at least 2^-960 (about
    1e-289) and finite; otherwise the solve is the direct one. Below that the stored entries
    themselves lose digits, and a correction test on such a matrix says nothing about the model.
+   The floor is a statement about the stored matrix only. A mesh whose element volumes are below the
+   smallest normal number (2.2e-308 m^3) loses digits inside the element arithmetic, before
+   assembly, on either path and with diagonals far above the floor: a unit box of 24^3 elements with
+   perturbed interior nodes, scaled to an edge of 1e-104 m with the source scaled so that the
+   temperature stays the same (volumes 1.5e-318 to 3.0e-317 m^3, diagonal about 1e-106), is returned
+   5.7e-9 of the largest increment from the answer at an edge of 1 m by the direct solve and by the
+   iteration alike, and 8.4e-6 at 1e-105 m (measured 2026-12-01).
 1. The block and its right-hand side are scaled by powers of two, which is exact, so that a
    conductivity of 1e-200 or 1e+200 W/(m K) neither underflows nor overflows in a product.
 2. Conjugate gradients with the diagonal as preconditioner, from zero, until the recursively updated
@@ -174,7 +181,7 @@ Other cases, recorded on the same machine and date (direct solve's outcome, then
 | The same, h = 1e-3 and 1e-6 W/(m^2 K) | 3,054 (3,054) | 5.1e-7, none | not accepted; the direct solve refuses both, as before |
 | Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 1,212 (4,415) | 1.3e-13 | direct solve refused at the heat-balance gate (1.26e-10 against `1e-10`); the iteration is accepted with a balance of 1.4e-11 and an error of 2.9e-13 |
 | An 11,638-node box with a conductivity of 1e-200 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | solved by both; the iteration is accepted with an error of 5.7e-15 (without the power-of-two scaling its recurrence fails on both) |
-| A 15,625-node unit box with a conductivity of 1e-288 W/(m K) and smaller (diagonal 5.6e-290 and below; 1e-287 is entered, in all three settings) | not entered | none | the diagonal is below 2^-960: the direct solve decides, as in earlier releases. It solves down to 1e-306 (2.4e-12 from the answer at an ordinary conductivity there) and refuses 1e-307 and smaller ("nonfinite heat solution or residual") |
+| A unit box of 24^3 elements with 300 K and 340 K on two opposite faces (14,375 free unknowns; smallest free diagonal 0.056 times the conductivity) at 1e-288 W/(m K) and smaller (1e-287 is entered, in all three settings) | not entered | none | the diagonal is below 2^-960: the direct solve decides, as in earlier releases. It solves down to 1e-306 (2.4e-12 from the answer at an ordinary conductivity there) and refuses 1e-307 and smaller ("nonfinite heat solution or residual") |
 | A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted; the direct solve refuses it at the heat-balance gate, as before. No solver reaches 1e-10 of the increment here (direct: 6.1e-9) |
 
 So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack);
