@@ -105,6 +105,9 @@ def recognise(comp: Component):
         d = feats[first].data
         if (d["zmin"], d["zmax"]) != (dom["zmin"], dom["zmax"]) or bg is None:
             _staged(comp, first)
+        if any(d[f"c{axis}"] + d["r"] <= dom[f"{axis}min"] or d[f"c{axis}"] - d["r"] >= dom[f"{axis}max"]
+               for axis in "xy"):
+            _staged(comp, first)            # its disk lies wholly outside a domain side: no via in a slab
         if len(curved) > 1:
             _staged(comp, curved[1])
         return "via_in_slab", curved

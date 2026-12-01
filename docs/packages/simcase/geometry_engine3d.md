@@ -322,7 +322,8 @@ Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's mess
 - a `cylinder` or `sphere` in no builder shape: `<type> '<name>' is not taken yet in a 3d
   component; boxes, slab layers and rect, trapezoid and polygon extrudes are, and cylinders and
   spheres in meshloom's builder shapes only (one cylinder through the whole slab, one sphere,
-  concentric spheres)`;
+  concentric spheres)`; a cylinder through the domain height whose disk lies wholly outside a domain
+  side is refused the same way, before the builder is called;
 - an `extrude` of a circle profile: `extrude '<name>' is not taken yet in a 3d component (an
   extruded circle is a cylinder); boxes, slab layers and rect, trapezoid and polygon extrudes
   are, and cylinders and spheres in meshloom's builder shapes only (…)`;
