@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -784,10 +784,11 @@ export function createModel3dView(ctx){
    else if(sel){next=addFaceToSelection(doc,sel[1],f.id,lastGood,ids,check);owner=sel[1];}
    else return;
   }catch(e){lastNotice={text:e.message,undo:false,error:true};renderDock();return;}
-  const built=doc;      // review F8: committed only if the model is still the one the edit was built from
+  const built=doc;      // committed only if the model is still the one the edit was built from (staleEdit)
   if(fixed){
    const a=await heatAccepted(next);if(!a)return;
-   if(doc!==built){lastNotice={text:CHANGED_WHILE_CHECKING+' nothing was added. Add the face again.',undo:false,error:true};renderDock();return;}
+   const stale=staleEdit(built,doc,'nothing was added. Add the face again.');
+   if(stale){lastNotice={text:stale,undo:false,error:true};renderDock();return;}
    // the server's faces for the feature after the edit must be its faces before with this face (or its side)
    const route=routeNow(),before=fixedFeatures(doc,route,lastGood,check).find(x=>x.key===fixed[1]);
    const after=fixedFeatures(next,route,a.display||lastGood,a).find(x=>x.key===key);
@@ -811,7 +812,7 @@ export function createModel3dView(ctx){
  // Use for → Fixed temperature: the edit goes to the server's check first, and a face the heat kind
  // refuses (an inner face) is not written; Messages shows the kind's words, the document is unchanged
  async function fixedOn(name,raw,face=null){
-  const built=doc;      // review F8
+  const built=doc;      // committed only if the model is still the one the edit was built from (staleEdit)
   let next;
   try{next=setFixedTemperature(doc,name,raw);}catch(e){lastNotice={text:e.message,undo:false};renderDock();return;}
   let a;
@@ -819,7 +820,8 @@ export function createModel3dView(ctx){
   if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
    lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
    globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return;}
-  if(doc!==built){lastNotice={text:CHANGED_WHILE_CHECKING+' nothing was written.',undo:false,error:true};renderDock();return;}
+  const stale=staleEdit(built,doc,'nothing was written.');
+  if(stale){lastNotice={text:stale,undo:false,error:true};renderDock();return;}
   // one fixed temperature per face: a face the key covers that a fixed temperature already holds is refused
   const owned=a.ok?fixedOwnerProblem(built,name,a):null;
   if(owned){lastNotice={text:owned,undo:false,error:true};renderDock();return;}
@@ -838,15 +840,16 @@ export function createModel3dView(ctx){
   const base=(f.alone[0]||'face').replace(/[^A-Za-z0-9_]/g,'_');let name=base,k=2;while(taken.has(name))name=`${base}_${k++}`;return name;
  }
  async function newSelection(id,name){
+  const built=doc;      // committed only if the model is still the one the request was built from (staleEdit)
   let reply;
   try{reply=await ctx.request('/api/model3d/selection',{doc,component:componentName(doc),face:id,name});}
   catch(e){ctx.notice('Selection not made: '+e.message);return;}
   if(!reply.ok){lastNotice={text:reply.refused,undo:false,details:refusalMessage(reply).details};renderDock();ctx.notice(reply.refused);return;}
+  const stale=staleEdit(built,doc,SELECTION_NOT_MADE);
+  if(stale){lastNotice={text:stale,undo:false,error:true};renderDock();return;}
   commit(reply.doc);selection='form';lastNotice={text:`Selection ${name} made from face ${id}.`,undo:true};ctx.render();
  }
 
- // Review F8: an edit that waited for the server's check is not written over a model changed meanwhile
- const CHANGED_WHILE_CHECKING='The model changed while the check ran;';
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
  // review F5: the notice of the undone edit goes with it; Redo shows it again (one step)
  let undoneNotice=null;
