@@ -1455,6 +1455,10 @@ def _mesh_options(document: dict, comp: Component) -> dict:
             lengths = {key: reader.element_size(entry[key], f"{where}.{key}",
                                                 "refinement_distance" if key == "refinement_distance"
                                                 else "element_size") for key in GRADING_KEYS}
+            for key in GRADING_KEYS:                # positive for the registry, yet 0 on the engine's pm grid
+                if lengths[key] <= 0:
+                    raise GeometryError(f"{where}.{key}: {entry[key]!r} is below the engine's length resolution "
+                                        "(1 pm)", path=f"{where}.{key}", code="E-DOMAIN")
             gradings.append({"select": entry["select"], "near": lengths["near"], "far": lengths["far"],
                              "distance": lengths["refinement_distance"], "path": where})
             continue
