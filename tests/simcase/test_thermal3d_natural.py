@@ -361,3 +361,30 @@ def test_a_feature_id_on_the_builder_route_selects_the_faces_of_its_parts():
     assert parts
     expected = set().union(*(nat.face_keys(np.asarray(built.provenance_faces[p]).reshape(-1, 3)) for p in parts))
     assert nat.face_keys(nat.selection_faces(doc, mesh, built, "via")) == expected
+
+
+# ----------------------------------------------------------------------------- the path, printed once
+
+def test_the_held_and_the_no_face_refusals_print_their_path_once():
+    """error_lines renders an E-CONTRACT message as written and any other code as "<path>: <message> (<code>)":
+    the held refusal (E-CONTRACT) names its own path, "selects no mesh face" (E-SELECTION-UNKNOWN) does not,
+    and each prints its path exactly once. The share refusal does not name its path (it prints the two names
+    and the advice), and is left as it is."""
+    from simcase.diagnostics import error_lines
+    from simcase.thermal3d import build
+    data = kt.card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                            "prescribed_temperature": {"z1": "300 K"}, "inward_heat_flux": {"domain.z1": FLUX}})
+    with pytest.raises(DocumentError) as held:
+        simcase.run(Document.from_dict(data), verbose=False)
+    path = "physics.heat.inward_heat_flux.domain.z1"
+    (line,) = error_lines(held.value.diagnostics)
+    assert held.value.code == "E-CONTRACT" and line.count(path) == 1 and str(held.value).count(path) == 1
+
+    doc = Document.from_dict(kt.e1(0.8))                              # extrude route: an unknown name has no tag
+    mesh, _route, built = build(doc)
+    doc.si["physics"]["heat"]["inward_heat_flux"] = {"nosuch": 1e3}
+    with pytest.raises(DocumentError) as none:
+        nat.natural(doc, mesh, built)
+    path = "physics.heat.inward_heat_flux.nosuch"
+    (line,) = error_lines(none.value.diagnostics)
+    assert none.value.code == "E-SELECTION-UNKNOWN" and line == f"{path}: selects no mesh face (E-SELECTION-UNKNOWN)"
