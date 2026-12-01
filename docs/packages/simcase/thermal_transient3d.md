@@ -104,6 +104,8 @@ The following are also refused:
   or convection key.`, at the later name).
   The held refusal names the first fixed-temperature name, in document order, that holds one of the
   faces.
+  The shared refusal names the first name read before it, heat-flux names in document order and then
+  convection names, so a document that lists convection first still gets the flux name.
 - a name that selects no face (`E-SELECTION-UNKNOWN`), and a source on a region that is not meshed;
 - `thermal_conductivity` or `volumetric_heat_capacity` on the physics entry, since both come from
   `materials`;

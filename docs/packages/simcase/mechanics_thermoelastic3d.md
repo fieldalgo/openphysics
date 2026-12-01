@@ -105,7 +105,10 @@ solve, with `thermal.transient3d`'s rules and words:
   heat flux or convection key.";
   each `E-CONTRACT` at the name's path.
   The held refusal names the first fixed-temperature name, in document order, that holds one of the
-  faces. A name that selects no mesh face is refused with
+  faces.
+  The shared refusal names the first name read before it, heat-flux names in document order and then
+  convection names, so a document that lists convection first still gets the flux name. A name that
+  selects no mesh face is refused with
   `E-SELECTION-UNKNOWN` at its path, printed once: "physics.s.convection.z0: selects no mesh face
   (E-SELECTION-UNKNOWN)". These checks are `simcase.thermal3d_natural`'s, the same as
   `thermal.transient3d` and `joule.steady3d` use.

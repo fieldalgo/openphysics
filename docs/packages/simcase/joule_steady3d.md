@@ -84,6 +84,8 @@ Refused, in words, with a code and a path:
 
 The held refusal names the first fixed-temperature name, in document order, that holds one of the
 faces.
+The shared refusal names the first name read before it, heat-flux names in document order and then
+convection names, so a document that lists convection first still gets the flux name.
 
 Also refused: two `inward_heat_flux` or `convection` names on one face (`E-CONTRACT`, the same words as [3D transient heat](thermal_transient3d.md#keys), from the same checks), a temperature-dependent
 conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,

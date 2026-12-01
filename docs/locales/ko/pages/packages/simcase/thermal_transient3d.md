@@ -97,6 +97,7 @@ result.save("out/")                                   # summary.json, fields.npz
   fully prescribed-temperature face`), 면을 공유하는 두 열유속·대류 이름(`domain.z1 and z1 share faces;
   give each outer face one heat flux or convection key.`, 뒤의 이름에서).
   고정 온도가 가진 면의 거부는 그 면 하나를 가진 고정 온도 이름 가운데 문서 순서로 첫 번째를 댑니다.
+  면 공유 거부는 그보다 먼저 읽힌 이름 가운데 첫 번째를 댑니다. 열유속 이름을 문서 순서로 읽은 다음 대류 이름을 읽으므로, 대류를 먼저 적은 문서도 열유속 이름을 받습니다.
 - 면을 하나도 고르지 않는 이름(`E-SELECTION-UNKNOWN`)과 메시되지 않은 영역의 열원.
 - physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
 - 객체로 적은 초기 온도. 균일한 값만 받습니다.

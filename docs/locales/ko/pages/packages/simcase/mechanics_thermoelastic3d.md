@@ -104,7 +104,9 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
   key."
 
 각각 그 이름의 경로에서 `E-CONTRACT`입니다.
-고정 온도가 가진 면의 거부는 그 면 하나를 가진 고정 온도 이름 가운데 문서 순서로 첫 번째를 댑니다. 메시 면을 하나도 고르지 않는 이름은 그 경로에서
+고정 온도가 가진 면의 거부는 그 면 하나를 가진 고정 온도 이름 가운데 문서 순서로 첫 번째를 댑니다.
+면 공유 거부는 그보다 먼저 읽힌 이름 가운데 첫 번째를 댑니다. 열유속 이름을 문서 순서로 읽은 다음 대류 이름을 읽으므로, 대류를 먼저 적은 문서도 열유속 이름을 받습니다.
+메시 면을 하나도 고르지 않는 이름은 그 경로에서
 `E-SELECTION-UNKNOWN`으로 거절하며, 경로는 한 번만 출력됩니다: "physics.s.convection.z0: selects no mesh face
 (E-SELECTION-UNKNOWN)". 이 검사들은 `thermal.transient3d`와 `joule.steady3d`가 쓰는 `simcase.thermal3d_natural`의
 것입니다.
