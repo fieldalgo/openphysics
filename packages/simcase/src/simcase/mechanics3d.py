@@ -417,12 +417,11 @@ def check_rigid_motions(doc, mesh, fixed, route):
     of_tet = labels[tets[:, 0]]
     groups = np.unique(labels[used])
     several = len(groups) > 1
+    def ways(k):
+        return f"in {k} independent way" + ("" if k == 1 else "s")
+
     for group in groups:
         who = _loose(doc, mesh, route, of_tet, group, several)
-        words = (f"Supports leave {who} free to move or turn; fix one of its faces, or add rollers on three of its "
-                 "faces, normal to x, y and z." if several else
-                 f"Supports leave {who} free to move or turn; fix one face, or add rollers on three faces, "
-                 "normal to x, y and z.")
         members = used[labels[used] == group]
         x = mesh.nodes[members]
         centre = x.mean(axis=0)
@@ -436,7 +435,11 @@ def check_rigid_motions(doc, mesh, fixed, route):
                 rank = np.linalg.matrix_rank(_modes((mesh.nodes[mine[:, 0]] - centre) / scale, mine[:, 1]),
                                              tol=RIGID_RANK_TOLERANCE)
             if rank < 6:
-                _refuse(words, f"physics.{name}.supports")
+                free = ways(6 - rank)
+                _refuse(f"Supports leave {who} free to move or turn {free}; fix one of its faces, or add rollers on "
+                        "three of its faces, normal to x, y and z." if several else
+                        f"Supports leave {who} free to move or turn {free}; fix one face, or add rollers on three "
+                        "faces, normal to x, y and z.", f"physics.{name}.supports")
             continue
         # several parts: (node, part) pairs; each part's motions about its own centre, one scale
         pairs = np.unique(np.column_stack([mine_tets.ravel(), np.repeat(part_of, 4)]), axis=0)
@@ -461,7 +464,7 @@ def check_rigid_motions(doc, mesh, fixed, route):
                 blocks.append(row)
         rank = np.linalg.matrix_rank(np.vstack(blocks), tol=RIGID_RANK_TOLERANCE) if blocks else 0
         if rank < 6 * parts:
-            _refuse(f"Supports leave {who} free to move or turn: parts of it meet only along an "
+            _refuse(f"Supports leave {who} free to move or turn {ways(6 * parts - rank)}: parts of it meet only along an "
                     "edge or at a point; join them by a face, or support each part.", f"physics.{name}.supports")
 
 
