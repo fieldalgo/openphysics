@@ -383,7 +383,9 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
             if d.code == "I-THIN-LAYER"]
     assert [m for _c, _p, m in thin] == [
         "region 'core' is 0.5 mm thick and the mesh has about 1 element(s) through it (fewer than 2); results that "
-        "vary across it are under-resolved. Give it a smaller element size (mesh.controls) to add elements through it"]
+        "vary across it are under-resolved. A 3d component that holds only a layers feature takes no mesh.controls "
+        "entry: set mesh.element_size or the layers feature's element_size to at most half that thickness (0.25 mm) "
+        "to add elements through it"]
     read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
     got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
     assert got == read + thin
