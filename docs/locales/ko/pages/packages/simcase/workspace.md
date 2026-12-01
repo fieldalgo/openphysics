@@ -476,7 +476,9 @@ also take faces 11, 12; nothing was changed.*). extrude 경로에서는 Messages
 side).*). 특징의 Selection 목록도 이름마다 같은 방식으로 풀므로, extrude 경로에서 `left`는 그 `x0` 옆면의 면을 나열합니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
-행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 항목 하나인 특징은 사용자가 붙인 선택 이름을 그대로 보이고(*Fixed temperature 3 · lid · 310 K*),
+생성된 이름이면 그 항목을 보입니다. 이미 한 면을 두 고정 온도에 둔 모델(이 규칙 전에 저장했거나 손으로 쓴 것)은 검사 뒤 Messages에서 그렇다고
+말합니다: *Face 6 is in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them.* 서버를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
 face, Use for → New selection)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
 nothing was added. Add the face again.*, *… nothing was written.*, 또는 *… no selection was made. Use the face again.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
 묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라갑니다. Undo나 Redo가 `fixed_temperature_N` 선택을 없애면 그 선택의 열린 페이지도
@@ -672,7 +674,8 @@ Studio에 대해 `node tools/studio_browser/model3d_builder_browser.mjs http://1
 시간이 아니라 페이지 자신의 상태를 기다립니다: Messages는 `data-m3-state`(`checking` 또는 `checked`)와 `data-m3-checks`(그때의 모델에
 대해 답한 검사 수)를 가집니다.
 
-페이지의 몇몇 호출 자리는 브라우저로만 닿습니다: node 테스트는 DOM에 그리는 페이지의 보기 모듈을 돌릴 수 없습니다. 그 자리를
+페이지의 몇몇 호출 자리는 브라우저로만 닿습니다: 지금의 node 테스트 묶음에는 DOM이 없어서 그 테스트는 페이지의 보기 모듈을
+돌리지 않습니다. 그 자리를
 지키는 것은 `model3d_faces_browser.mjs`의 행뿐입니다: Use for → Fixed temperature와 Add fixed temperature의 면당 거부
 (`one-fixed-per-face`, `named-selection-lock`), Use for → New selection의 커밋 보호(`new-selection-guard`)와 Add picked face,
 Use for → Fixed temperature의 커밋 보호(`changed-while-checking`), 현재 응답에서 얻는 페이지의 경로(`route-from-check`,

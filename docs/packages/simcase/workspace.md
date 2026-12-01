@@ -591,7 +591,11 @@ fixed temperature in the same words (a key on face 6 when Fixed temperature 2 ho
 already in Fixed temperature 2.*), and so is a key the document already has; the faces are the
 server's answer for the edited document. An inner face is checked first and refused in the kind's words (*Fixed temperature
 needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
-feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). An edit that waits
+feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*); a feature of one entry
+shows a selection name you gave as you gave it (*Fixed temperature 3 · lid · 310 K*), and a generated
+name's entry. A model that already holds a face in two fixed temperatures (saved before this rule, or
+written by hand) says so in Messages once checked: *Face 6 is in Fixed temperature 2 and Fixed temperature
+3; a face takes one fixed temperature: remove it from one of them.* An edit that waits
 for the server (Use for → Fixed temperature, Add fixed temperature, Add picked face, and Use for → New
 selection) is written only if the model has not changed meanwhile; otherwise nothing is written (*The
 model changed while the check ran; nothing was added. Add the face again.*, *… nothing was written.*, or
@@ -890,8 +894,8 @@ asserts that each recorded answer still equals the server's. The browser checks 
 state, not on fixed times: Messages carries `data-m3-state` (`checking` or `checked`) and `data-m3-checks`
 (the number of checks answered for the then-current model).
 
-Some page call sites are reached only by a browser: a node test cannot run the page's view module, which
-draws into a DOM. Their only guards are rows of `model3d_faces_browser.mjs`: the per-face refusal in Use
+Some page call sites are reached only by a browser: the present node suite has no DOM, so its tests do
+not run the page's view module. Their only guards are rows of `model3d_faces_browser.mjs`: the per-face refusal in Use
 for → Fixed temperature and Add fixed temperature (`one-fixed-per-face`, `named-selection-lock`); the
 commit guard in Use for → New selection (`new-selection-guard`) and in Add picked face and Use for → Fixed
 temperature (`changed-while-checking`); the page's route from the current answer (`route-from-check`,
