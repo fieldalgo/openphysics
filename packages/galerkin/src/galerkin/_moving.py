@@ -206,7 +206,8 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     for node, value in prescribed_temperature.items():
         _numpy_data(value, "prescribed_temperature", sampled=False)
     moved = _checked_step(mesh, W, t)
-    base = thermal3d.solve_steady_heat_3d(moved, thermal_conductivity=thermal_conductivity,
+    # The numbers of the direct solve at every size: the live solve below linearizes around them.
+    base = thermal3d._solve_steady_heat_3d(moved, iterate=False, thermal_conductivity=thermal_conductivity,
                                           prescribed_temperature=prescribed_temperature,
                                           heat_source_density=heat_source_density)
     n = mesh.num_nodes
