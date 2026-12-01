@@ -34,6 +34,8 @@ __all__ = ["SteadyHeat3DResult", "solve_steady_heat_3d"]
 
 _RESIDUAL_TOLERANCE = 1e-10
 _BALANCE_TOLERANCE = 1e-10
+# The iteration's acceptance: a correction of at most this fraction of the largest temperature increment.
+_CORRECTION_LIMIT = 1e-10
 
 
 @dataclass(frozen=True, eq=False)
@@ -122,6 +124,16 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     quantity (SI numbers only). Raises ValueError on invalid input, a singular
     system, or a failed residual or heat-balance check.
     """
+    return _solve_steady_heat_3d(
+        mesh, iterate=True, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
+        heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
+        convection=convection, thermal_contact_conductance=thermal_contact_conductance)
+
+
+def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
+                          motion=None, inward_heat_flux=None, convection=None, thermal_contact_conductance=None):
+    """``solve_steady_heat_3d``. ``iterate=False`` keeps the direct solve at every size: the base solve
+    of the shape-derivative path (``_moving``) asks for it."""
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
@@ -139,7 +151,9 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         from ._moving import solve_steady_heat_3d_moving
         return solve_steady_heat_3d_moving(mesh, motion, thermal_conductivity=thermal_conductivity,
                                            prescribed_temperature=prescribed_temperature,
-                                           heat_source_density=heat_source_density)
+                                           heat_source_density=heat_source_density,
+                                           direct_solve=lambda moved, **inputs: _solve_steady_heat_3d(
+                                               moved, iterate=False, **inputs))
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     source = element_source(mesh, 0.0 if heat_source_density is None else heat_source_density)
     exterior_faces = mesh.boundary_faces()
@@ -185,54 +199,62 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
         raise ValueError("assembled heat system exceeds floating-point range")
     fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
+    def finish(increment, bulk_increment, contact_rate):
+        temperature = increment + node_offsets
+        temperature[fixed] = [prescribed[node] for node in fixed]
+        residual = stiffness @ bulk_increment - rhs
+        if contact_rate is not None:
+            residual += contact_rate
+        if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
+            raise ValueError("nonfinite heat solution or residual")
+        free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
+        nodal_scale = abs(stiffness) @ np.abs(bulk_increment) + np.abs(rhs)
+        if contact_rate is not None:
+            nodal_scale += np.abs(contact_rate)
+        scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
+        if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
+            raise ValueError("heat solve failed the normalized free residual tolerance")
+        reaction = np.zeros(mesh.num_nodes)
+        reaction[fixed] = residual[fixed]
+        convective = robin @ bulk_increment - ambient
+        rates = (load, reaction, -outward, -convective)
+        balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
+        balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
+        if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
+            raise ValueError("heat solve failed the normalized heat balance tolerance")
+        if contact_rate is not None:
+            # Check each original solid before the links joined its thermal graph.
+            # Internal contact rates cancel in the global balance above.
+            local = (*rates, -contact_rate)
+            imbalance = sum(np.bincount(body, weights=rate) for rate in local)
+            throughput = sum(np.bincount(body, weights=np.abs(rate)) for rate in local)
+            roundoff = 32 * np.finfo(float).eps * np.bincount(body, weights=nodal_scale)
+            if (not np.all(np.isfinite(imbalance) & np.isfinite(throughput) & np.isfinite(roundoff))
+                    or np.any(np.abs(imbalance) > _BALANCE_TOLERANCE * throughput + roundoff)):
+                raise ValueError("thermal contact failed the heat balance on a connected solid")
+        gradients, _ = _tet_gradients(mesh)
+        flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, bulk_increment[mesh.tets])
+        return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
+                                  balance_error, fixed, outward, convective, contact_rate)
+
+    if contact is None and iterate and mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
+        # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, accepted by a correction on
+        # the recomputed residual (the rule is in _spd_solve). When the iteration is not accepted, or a
+        # check below fails on its result, the direct solve of smaller systems follows and decides.
+        accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values, correction_limit=_CORRECTION_LIMIT)
+        if accepted is not None:
+            try:
+                return finish(accepted, accepted, None)
+            except ValueError:
+                pass
     contact_rate = None
     try:
         if contact is None:
-            # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, then symmetric-mode
-            # SuperLU (the rule is in _spd_solve). At or below it: the direct solve of earlier releases.
-            if mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
-                increment = _spd_solve.solve_dirichlet_spd(stiffness, rhs, fixed_values)
-            else:
-                increment = _solve_dirichlet(stiffness, rhs, fixed_values)
+            increment = _solve_dirichlet(stiffness, rhs, fixed_values)
             bulk_increment = increment
         else:
             increment, bulk_increment, contact_rate = contact.solve(stiffness, rhs, fixed_values, links,
                                                                    node_offsets, labels, anchored)
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    temperature = increment + node_offsets
-    temperature[fixed] = [prescribed[node] for node in fixed]
-    residual = stiffness @ bulk_increment - rhs
-    if contact_rate is not None:
-        residual += contact_rate
-    if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
-        raise ValueError("nonfinite heat solution or residual")
-    free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
-    nodal_scale = abs(stiffness) @ np.abs(bulk_increment) + np.abs(rhs)
-    if contact_rate is not None:
-        nodal_scale += np.abs(contact_rate)
-    scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
-    if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
-        raise ValueError("heat solve failed the normalized free residual tolerance")
-    reaction = np.zeros(mesh.num_nodes)
-    reaction[fixed] = residual[fixed]
-    convective = robin @ bulk_increment - ambient
-    rates = (load, reaction, -outward, -convective)
-    balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
-    balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-    if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
-        raise ValueError("heat solve failed the normalized heat balance tolerance")
-    if contact_rate is not None:
-        # Check each original solid before the links joined its thermal graph.
-        # Internal contact rates cancel in the global balance above.
-        local = (*rates, -contact_rate)
-        imbalance = sum(np.bincount(body, weights=rate) for rate in local)
-        throughput = sum(np.bincount(body, weights=np.abs(rate)) for rate in local)
-        roundoff = 32 * np.finfo(float).eps * np.bincount(body, weights=nodal_scale)
-        if (not np.all(np.isfinite(imbalance) & np.isfinite(throughput) & np.isfinite(roundoff))
-                or np.any(np.abs(imbalance) > _BALANCE_TOLERANCE * throughput + roundoff)):
-            raise ValueError("thermal contact failed the heat balance on a connected solid")
-    gradients, _ = _tet_gradients(mesh)
-    flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, bulk_increment[mesh.tets])
-    return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
-                              balance_error, fixed, outward, convective, contact_rate)
+    return finish(increment, bulk_increment, contact_rate)
