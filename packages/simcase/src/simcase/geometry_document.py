@@ -32,7 +32,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from fractions import Fraction
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Any
 
 from physmat import units as qty
@@ -221,10 +221,24 @@ def _exact(value, path: str):
 
 
 def _bounded(exact, raw, path: str) -> Fraction:
-    """A literal's exact value, or E-DOMAIN when the quantity reader's bound leaves it far outside."""
+    """A literal's exact value, or E-DOMAIN when the quantity reader's bound leaves it far outside. A number
+    is shown by the quantity reader's display text (an oversized int by its size: its digits may be more
+    than Python converts to text); an expression text by its repr."""
     if exact is None:
-        raise GeometryError(f"{path}: {raw!r} is far outside the pm grid", path=path, code="E-DOMAIN")
+        shown = repr(raw) if isinstance(raw, str) else qty._bare_number(raw)[1]
+        raise GeometryError(f"{path}: {shown} is far outside the pm grid", path=path, code="E-DOMAIN")
     return exact
+
+
+def _shown_value(x: Fraction):
+    """An exact value for a message: its float when that is finite (the words the reader always gave),
+    else 17 significant digits through Decimal, which takes any exponent the literal bound lets through."""
+    try:
+        return float(x)
+    except OverflowError:
+        with localcontext() as ctx:
+            ctx.prec = 17
+            return format((Decimal(x.numerator) / Decimal(x.denominator)).normalize(), "g")
 
 
 def is_unit_symbol(name: str) -> bool:
@@ -294,7 +308,7 @@ class _Evaluator:
                 lo, hi = (self.parameter_value(v, f"geometry.parameters.{name}.range[{i}]", kind)[0]
                           for i, v in enumerate(lo_hi))
                 if not lo <= value <= hi:
-                    shown = (lambda x: float(x) / 10 ** 12) if kind == "length" else float
+                    shown = (lambda x: _shown_value(x / 10 ** 12)) if kind == "length" else _shown_value
                     unit = " m" if kind == "length" else ""
                     raise GeometryError(f"geometry.parameters.{name}: value {shown(value)}{unit} is outside its "
                                         f"range [{shown(lo)}, {shown(hi)}]{unit}",
