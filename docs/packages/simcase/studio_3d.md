@@ -461,7 +461,8 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 - Studio's 3D routes (check, display, section, selection, mesh estimate, mesh and run) refuse a 3d
   component of more than 256 pieces before they read it: a box counts 1, each slab layer 1, an
   extrude of an n-point polygon n − 2 and of a rect or trapezoid 2; cylinders and spheres are not
-  counted. The refusal is `E-DOMAIN` at `geometry.components.<name>.features`, for example
+  counted. A geometry block is counted whenever the reader takes it as version 1 (a `version` equal
+  to 1: `1`, `1.0` or `true`). The refusal is `E-DOMAIN` at `geometry.components.<name>.features`, for example
   *component 'c': 257 pieces (boxes, slab layers, and extrude profile points minus 2 each); Studio's
   3D view takes at most 256 per component.* Python and the command line are not bounded. Below the
   limit, a component of many slab layers with many boxes can still take minutes to check.
