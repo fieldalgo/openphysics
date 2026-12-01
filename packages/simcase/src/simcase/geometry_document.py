@@ -1089,21 +1089,24 @@ def to_flat(model: GeometryModel, component: str | None = None, *, validation: b
     """
     comp = _pick(model, component)
     u = comp.to_unit
+    at = f"geometry.components.{comp.name}"         # each refusal names the place of what it refuses
     if comp.finalize == "imprint" and not validation:
         raise GeometryError(f"component {comp.name!r}: finalize 'imprint' needs the stage 2 engine; the flat "
-                            "block's builder would remove the covered boundaries")
+                            "block's builder would remove the covered boundaries", path=f"{at}.finalize")
     if comp.dimension == "axisymmetric":
-        raise GeometryError(f"component {comp.name!r}: a flat block has no axisymmetric form")
+        raise GeometryError(f"component {comp.name!r}: a flat block has no axisymmetric form", path=f"{at}.dimension")
     out: dict = {"length_unit": comp.length_unit, **({"depth": comp.depth} if comp.dimension == "2d" else {}),
                  "domain": {k: u(v) for k, v in comp.domain.items()}}
     if comp.background.get("material", "") is None or any(f.material is None for f in comp.features):
+        void = f"{at}.background.material" if comp.background.get("material", "") is None else next(
+            f"{at}.features[{i}].material" for i, f in enumerate(comp.features) if f.material is None)
         raise GeometryError(f"component {comp.name!r}: void (material null) needs the stage 2 engine; the flat "
-                            "block's builder meshes every region")
+                            "block's builder meshes every region", path=void)
     if "material" in comp.background:
         out["background"] = {"material": comp.background["material"]}
         if "mesh_size" in comp.background:
             raise GeometryError(f"component {comp.name!r}: a flat block compiled from a component has no background "
-                                "element_size")
+                                "element_size", path=f"{at}.background.element_size")
     elif not comp.features:
         return out
     shapes = []
@@ -1111,7 +1114,8 @@ def to_flat(model: GeometryModel, component: str | None = None, *, validation: b
         if f.type == "segment" and validation:
             continue
         if f.region != f.name:
-            raise GeometryError(f"feature {f.name!r}: merged regions need the stage 2 hand-off")
+            raise GeometryError(f"feature {f.name!r}: merged regions need the stage 2 hand-off",
+                                path=f"{at}.features[{i}].region")
         allowed = ("box",) if comp.dimension == "3d" else ("rect", "circle", "polygon", "trapezoid")
         if f.type not in allowed and comp.dimension == "3d" and validation:
             # the reader's flat compile of a 3d component (em.cavity3d reads boxes only)
