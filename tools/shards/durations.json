@@ -1,5 +1,5 @@
 {
- "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; tests/simcase/test_geometry_curved3d.py (slice 5, new) and the slice 5-display files test_geometry_display3d_curved.py, test_studio_model3d_coverage_general.py and test_studio_model3d_curved_agreement.py (new) from local runs, 2026-11-29; tests/simcase/test_geometry_display3d_fixes.py (slice 5-display review fixes, new) from a local run, 2026-11-29",
+ "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; tests/simcase/test_geometry_curved3d.py (slice 5, new) and the slice 5-display files test_geometry_display3d_curved.py, test_studio_model3d_coverage_general.py and test_studio_model3d_curved_agreement.py (new) from local runs, 2026-11-29; tests/simcase/test_geometry_display3d_fixes.py (slice 5-display fixes) from a local run, 2026-12-01",
  "seconds": {
   "tests/galerkin/test_api_units_scan_galerkin.py": 131.3,
   "tests/galerkin/test_arpack_rng.py": 0.6,
@@ -300,7 +300,7 @@
   "tests/simcase/test_geometry_design_velocity.py": 2.6,
   "tests/simcase/test_geometry_display3d.py": 8.5,
   "tests/simcase/test_geometry_display3d_curved.py": 127.2,
-  "tests/simcase/test_geometry_display3d_fixes.py": 174.4,
+  "tests/simcase/test_geometry_display3d_fixes.py": 377.2,
   "tests/simcase/test_geometry_document.py": 0.7,
   "tests/simcase/test_geometry_engine.py": 92.3,
   "tests/simcase/test_geometry_engine3d.py": 100.2,
