@@ -689,3 +689,141 @@ def test_d14_the_display_draws_what_it_can_and_refuses_in_build_s_words(case):
         shapes_of(d)
     s = shown.value
     assert (str(s), s.code, s.path) == (str(b), b.code, b.path)
+
+
+# ----------------------------------------------------------------------------- review 2, commit A (N1)
+#
+# Pre-registered (2026-11-29): nesting and n_min are decided on the exact pm integers (strict
+# nesting (r_o - r_i)^2 > dx^2 + dy^2; the gap g from integer square roots, a lower bound); a nested pair's
+# outer circle takes the smallest n whose sagitta r_o (1 - cos(pi/n)) is at most g / 2, so its inscribed n-gon
+# clears the inner circle by at least g / 2, and that n always wins over the D-11 cap. A pair whose gap is below
+# build_mesh3d's mesher tolerance cannot be drawn: only then the display runs build's pre-mesh sequence and
+# reports build's first refusal. N1: 300 frozen seeded nested-pair documents (half with a lowered triangle budget
+# so that coarsening happens): 0 exceptions other than GeometryError; every display refusal is build's own
+# (same code, path and words) and traced to an undrawable nested pair, or is one of the named display
+# refusals; every drawn document's inner ring strictly inside the outer polygon; D-14's drawn rows stay drawn.
+
+
+def _via_array_with_pair(k, big, small, layers=4, size="1 mm"):
+    feats = [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": f"l{i}", "thickness": 1, "material": f"m{i % 2}", "region": f"l{i}"} for i in range(layers)]}]
+    feats += [{"name": f"v{i}_{j}", "type": "cylinder", "cx": 0.5 + i, "cy": 0.5 + j, "r": 0.2, "zmin": 0,
+               "zmax": layers, "material": "Cu", "region": "via"} for i in range(k) for j in range(k)
+              if not (i < 2 and j < 2)]
+    feats += [big, small]
+    return C.s1.doc(feats, domain=(0, k, 0, k, 0, layers), background="bg", size=size)
+
+
+def test_n1_the_reviewer_s_coarsened_nested_pair_is_drawn():
+    """Finding 1: the 400-via document with a nested pair (n_min 42 under the rule's 48) crashed when coarsened."""
+    d_ = 0.997 * 0.4 - 0.05
+    big = _cyl("big", 1, 1, 0.4, 0, 4, "Al")
+    small = _cyl("small", round(1 + d_ * math.cos(math.pi / 32), 9), round(1 + d_ * math.sin(math.pi / 32), 9), 0.05,
+                 0, 4, "W")
+    D = shapes_of(_via_array_with_pair(20, big, small))
+    assert D.coarsened is not None
+    assert nested_violations_named(D, "big", "small") == (0, 0)
+
+
+def test_n1_a_pair_whose_nesting_rounds_away_in_floats_is_refused_in_build_s_words():
+    """Finding 5: q rounds to 1.0 in floats; the exact decision sees a sub-pm gap, which build refuses."""
+    from simcase.geometry_document import GeometryError
+    from simcase.geometry_engine3d import _prepare
+    d = C.s1.doc([_cyl("big", 2, 1.5, 1.000000001, 0, 2), _cyl("small", 2.8, 1.50004, 0.2, 0, 2, "Al")],
+                 background="bg", **_MM)
+    with pytest.raises(GeometryError) as built:
+        _prepare(d)
+    with pytest.raises(GeometryError) as shown:
+        shapes_of(d)
+    b, s = built.value, shown.value
+    assert (str(s), s.code, s.path) == (str(b), b.code, b.path)
+
+
+def nested_violations_named(D, big, small):
+    """(inner ring vertices of ``small`` not strictly inside ``big``'s polygon, ring vertices off their circle)."""
+    from fractions import Fraction as F
+    rings, off = {}, 0
+    for f in D.faces:
+        if f.shape != "cylinder":
+            continue
+        _, cx, cy, r, z0, z1, n = f._cut
+        ring = f.vertices[:n, :2]
+        off += int(np.sum(np.abs(np.hypot(ring[:, 0] - cx, ring[:, 1] - cy) - r) > 1e-12 * D.length))
+        for nm in f.names:
+            rings.setdefault(nm.split(".")[0], ring)
+    poly = [(F(p[0]), F(p[1])) for p in rings[big]]
+    bad = 0
+    for p in rings[small]:
+        q = (F(p[0]), F(p[1]))
+        bad += not all(_orient2(poly[j], poly[(j + 1) % len(poly)], q) > 0 for j in range(len(poly)))
+    return bad, off
+
+
+def n1_cases():
+    """Frozen before the first run: 300 nested pairs, 150 in the 4 x 3 x 2 mm domain and 150 in a 4 x 4 via array
+    (4 layers); gap log-uniform in [1e-4 pm, 1e-3 r_o]; toward a chord midpoint of the rule's n-gon or random;
+    the inner cylinder over the full z range or half of it; the triangle budget lowered (to 60 % of the drawing at
+    the full rule) in every second document."""
+    import random
+    rng = random.Random(9_100_009)
+    out = []
+    for k in range(300):
+        r_o = round(rng.uniform(0.3, 0.9 if k < 150 else 0.45), 3)
+        r_i = round(rng.uniform(0.05, 0.3 * r_o), 3)
+        gap_mm = 10 ** rng.uniform(math.log10(1e-13), math.log10(1e-3 * r_o))
+        if rng.random() < 0.5:
+            n = min(256, max(48, math.ceil(2 * math.pi * r_o / (DIAG / 200))))
+            theta = 2 * math.pi * (rng.randrange(n) + 0.5) / n
+        else:
+            theta = rng.uniform(0, 2 * math.pi)
+        out.append((k, r_o, r_i, gap_mm, theta, rng.random() < 0.5, k % 2 == 1))
+    return out
+
+
+def n1_doc(case):
+    k, r_o, r_i, gap_mm, theta, partial, _lower = case
+    if k < 150:
+        return nested_doc(r_o, r_i, gap_mm, theta, partial)
+    d_ = r_o - r_i - gap_mm
+    big = _cyl("big", 1, 1, r_o, 0, 4, "Al")
+    small = _cyl("small", round(1 + d_ * math.cos(theta), 9), round(1 + d_ * math.sin(theta), 9), r_i, 0,
+                 2 if partial else 4, "W")
+    return _via_array_with_pair(4, big, small, size="0.5 mm")
+
+
+def test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words(monkeypatch, record_property):
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+    budget = G.DISPLAY_TRIANGLES
+    failures, drawn, refused, coarse = [], 0, 0, 0
+    for case in n1_cases():
+        d = n1_doc(case)
+        built = _premesh(d)
+        monkeypatch.setattr(G, "DISPLAY_TRIANGLES", budget)
+        if case[-1]:
+            try:
+                monkeypatch.setattr(G, "DISPLAY_TRIANGLES", int(0.6 * drawn_count(shapes_of(d))))
+            except GeometryError:
+                pass
+        try:
+            D = shapes_of(d)
+        except GeometryError as e:
+            refused += 1
+            if built is None or (str(e), e.code, e.path) != (str(built), built.code, built.path):
+                if "display_shapes3d draws at most" not in str(e):
+                    failures.append((case[0], f"display refusal not build's: {e} / {built}"))
+            continue
+        except Exception as e:                        # noqa: BLE001 - what this gate is for
+            failures.append((case[0], f"{type(e).__name__}: {e}"))
+            continue
+        drawn += 1
+        coarse += D.coarsened is not None
+        bad, off = nested_violations_named(D, "big" if case[0] >= 150 else "big", "small")
+        if bad or off:
+            failures.append((case[0], f"{bad} inner vertices outside, {off} off their circle"))
+    record_property("n1", f"drawn {drawn}, refused {refused}, coarsened {coarse}")
+    assert not failures, f"N1: {len(failures)} failures, first {failures[:3]}"
+
+
+def drawn_count(D):
+    return sum(len(f.triangles) for f in D.faces)

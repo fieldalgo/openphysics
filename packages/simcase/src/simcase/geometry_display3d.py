@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
+from decimal import Decimal, localcontext
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -525,24 +526,68 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
 # face is its exact polygon (straight edges exact, circles as n-gons) triangulated by meshloom's
 # constrained Delaunay triangulation of a facet.
 
-def nested_segments(cyls, length) -> dict:
-    """The display n of every cylinder circle (cx, cy, r) of the general route: the rule's, raised for the
-    outer circle of a nested pair so that its inscribed n-gon clears the inner circle. With d the distance of
-    the centres, an inner circle strictly inside (d + r_i < r_o) lies strictly inside the outer n-gon's incircle
-    r_o cos(pi / n) when n > pi / acos((d + r_i) / r_o); n_min = ceil(pi / acos(q)) + 1. Only pairs whose z
-    ranges share a plane count. build_mesh3d refuses gaps g = r_o - d - r_i below 3e-8 of the diagonal, and
-    n_min ~ pi sqrt(r_o / 2g), so for any document it accepts n_min stays below about 9,100."""
-    out = {(c.cx, c.cy, c.r): ring_segments(c.r, length) for c in cyls}
+_PI = Decimal("3.14159265358979323846264338327950288419716939937510582097494459")
+
+
+def _one_minus_cos(x: Decimal) -> Decimal:
+    """1 - cos(x) = 2 sin^2(x / 2) for 0 < x <= pi / 3, by its Taylor series at 60 digits."""
+    h = x / 2
+    term, total, k = h, h, 1
+    while abs(term) > Decimal(10) ** -70:
+        term *= -h * h / ((2 * k) * (2 * k + 1))
+        total += term
+        k += 1
+    return 2 * total * total
+
+
+def nested_minimum(o, i, tolerance) -> tuple:
+    """(n_min, gap) of a nested pair decided on the exact pm integers, or None when i is not strictly inside o:
+    strict nesting is (r_o - r_i)^2 > dx^2 + dy^2; the gap g = r_o - r_i - d is taken from below (d rounded up
+    from its integer square root); n_min is the smallest n whose sagitta r_o (1 - cos(pi / n)) is at most g / 2,
+    so the outer circle's inscribed n-gon clears the inner circle by at least g / 2. With g at build_mesh3d's
+    mesher tolerance (3e-8 of the diagonal) n_min ~ pi sqrt(r_o / g) stays below about 12,900. ``n_min`` is None
+    when g is below ``tolerance`` (the pair cannot be drawn)."""
+    dx, dy = i.cx - o.cx, i.cy - o.cy
+    D, R = dx * dx + dy * dy, o.r - i.r
+    if R <= 0 or R * R <= D:
+        return None
+    root = math.isqrt(D)
+    gap = R - (root if root * root == D else root + 1)
+    if gap < tolerance or gap <= 0:
+        return (None, gap)
+    with localcontext() as ctx:
+        ctx.prec = 60
+        half, r = Decimal(gap) / 2, Decimal(o.r)
+        n = max(3, int(math.pi * math.sqrt(o.r / gap)) - 2)
+        while r * _one_minus_cos(_PI / n) > half:
+            n += 1
+        while n > 3 and r * _one_minus_cos(_PI / (n - 1)) <= half:
+            n -= 1
+    return (n, gap)
+
+
+def nested_segments(cyls, length, tolerance=0) -> tuple:
+    """(n by circle, nested minimum by circle, undrawable pairs) of the general route's cylinder circles
+    (cx, cy, r): the rule's n, raised to a nested pair's outer circle's ``nested_minimum``; the minimum (0 for a
+    circle that holds no nested circle) wins over any lowering. Only pairs whose z ranges share a plane count.
+    The undrawable pairs are those whose gap is below ``tolerance``."""
+    rule = {(c.cx, c.cy, c.r): ring_segments(c.r, length) for c in cyls}
+    minimum = dict.fromkeys(rule, 0)
+    undrawable = []
     for o in cyls:
         for i in cyls:
             if i is o or i.r >= o.r or max(o.z0, i.z0) > min(o.z1, i.z1):
                 continue
-            d = math.hypot(i.cx - o.cx, i.cy - o.cy)
-            q = (d + i.r) / o.r
-            if q < 1:
-                key = (o.cx, o.cy, o.r)
-                out[key] = max(out[key], math.ceil(math.pi / math.acos(q)) + 1)
-    return out
+            found = nested_minimum(o, i, tolerance)
+            if found is None:
+                continue
+            n, gap = found
+            if n is None:
+                undrawable.append((o, i, gap))
+                continue
+            key = (o.cx, o.cy, o.r)
+            minimum[key] = max(minimum[key], n)
+    return {k: max(rule[k], minimum[k]) for k in rule}, minimum, undrawable
 
 
 _FACE_CACHE: OrderedDict = OrderedDict()               # the drawn planar faces, least recently used first
@@ -723,9 +768,17 @@ def _general_shapes(comp) -> Display3D:
                 d0 = A.columns[k][0]
                 loops.append(("circle", d0.cx, d0.cy, d0.r))
             plan.append(("plane", loops))
-    full = nested_segments(A.cyls, length)
+    from .geometry_document import MESHER_RELATIVE_TOLERANCE
+    full, nested, undrawable = nested_segments(A.cyls, length, MESHER_RELATIVE_TOLERANCE * diag)
+    if undrawable:                                     # a nested pair too close to draw: build refuses it, so the
+        _build_refusal(A, comp)                        # display gives build's first refusal, in its words
+        full, nested, still = nested_segments(A.cyls, length, 1)    # none did: drawn at its tightest n
+        if still:                                      # (a gap under 1 pm that build takes: not met so far)
+            o, i, _g = still[0]
+            raise GeometryError(f"component {comp.name!r}: cylinder {i.f.name!r} lies within 1 pm of the wall of "
+                                f"{o.f.name!r}; the display cannot draw it", path=f"geometry.components.{comp.name}",
+                                code="E-CONTRACT")
     rule = {k: ring_segments(k[2], length) for k in full}
-    nested = {k: full[k] if full[k] > rule[k] else 0 for k in full}      # a nested pair's minimum, else none
     nseg, coarsened = full, None
     estimate = _estimate(plan, nseg, length)
     if estimate > DISPLAY_TRIANGLES:
@@ -772,6 +825,18 @@ def _general_shapes(comp) -> Display3D:
         shown.append(DisplayRegion(c.region, c.material, c.void, volume, on))
     return Display3D(comp.name, "general", dict(dom), length, faces, tuple(shown),
                      feature_volumes=dict(cx.feature_volumes), coarsened=coarsened)
+
+
+def _build_refusal(A, comp) -> None:
+    """build_mesh3d's pre-mesh checks in its order (geometry_curved3d.prepare): its first refusal, raised. Run only
+    for a component the display cannot draw (a nested pair below the mesher tolerance), so the display then
+    refuses in build's code, path and words; if none refuses, the pair is drawn at its tightest n."""
+    from . import geometry_curved3d as curved
+    from . import geometry_engine3d as engine
+    engine._check_rounding(A.cx0, comp)
+    curved._check_rounding(A)
+    curved._check_clearance(A)
+    engine._check_small_pieces(A.cx0, comp)
 
 
 def _loops_extent(axis, coord, loops) -> tuple:
