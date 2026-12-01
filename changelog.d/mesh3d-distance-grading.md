@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- `simcase`: a `3d` component on the meshloom route takes the distance grading of `mesh.controls`: `{"select": <region selection>, "near": h0, "far": h1, "refinement_distance": d}` gives the size h0 on the selection, growing linearly with the exact distance from it to h1 at d and beyond, as in 2D; several gradings and the regions' own sizes combine by minimum. It was refused by name before. A boundary selection, a selected cell with a sloped side and a component with a sampled surface are refused by name. The estimate counts a grading with its slope capped at 0.33 (the mesher does not coarsen faster, so a shorter `refinement_distance` does not buy a coarser mesh); built / estimate is 0.83–1.22 on the check and test sets, and a document without a grading keeps its mesh and its estimate bit for bit. On Studio card 1, a grading from the via at 1.5 / 40 / 200 µm brings `thermal.steady3d` within 0.71 % of the scikit-fem reference with 47,156 tetrahedra (8 % with the card's 40 µm mesh, which is unchanged). [3D boxes, slab layers and extrudes](docs/packages/simcase/geometry_engine3d.md#distance-grading), [thermal.steady3d](docs/packages/simcase/thermal_steady3d.md).
+
+## 한국어
+
+- `simcase`: meshloom 경로의 `3d` 구성 요소가 `mesh.controls`의 거리 등급을 받습니다. `{"select": <영역 선택>, "near": h0, "far": h1, "refinement_distance": d}`는 선택 위에서 크기 h0을 주고, 선택까지의 정확한 거리에 따라 선형으로 커져 d부터는 h1이 됩니다. 2D와 같으며, 등급 여럿과 영역 자체의 크기는 최솟값으로 합쳐집니다. 이전에는 이름을 밝혀 거부했습니다. 경계 선택, 기울어진 옆면이 있는 셀의 선택, 표본 곡면이 있는 구성 요소는 이름을 밝혀 거부합니다. 추정은 등급의 기울기를 0.33으로 제한해 셉니다(메셔가 그보다 빨리 성기게 하지 않으므로 `refinement_distance`를 더 짧게 줘도 메시가 더 성기게 되지 않음). 확인 집합과 시험 집합에서 만든 수 / 추정은 0.83–1.22이고, 등급이 없는 문서는 메시와 추정이 비트 단위로 그대로입니다. Studio 카드 1에서는 비아에서 1.5 / 40 / 200 µm로 등급을 주면 사면체 47,156개로 `thermal.steady3d`가 scikit-fem 참조의 0.71 % 안에 듭니다(카드의 40 µm 메시로는 8 %이며, 카드는 바꾸지 않음). [3D 상자, 판 층, 압출](packages/simcase/geometry_engine3d.md#거리-등급), [thermal.steady3d](packages/simcase/thermal_steady3d.md).
