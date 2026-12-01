@@ -10,9 +10,12 @@ are refused:
 
 - a size too large: ``E-DOMAIN`` at the size's own path;
 - a size too small: the count is infinite, which is the ``E-MESH-ESTIMATE`` that ``"1e-161 m"``
-  already got.
+  already got;
+- the radial grading, whose sizes too far apart raised ``ValueError`` (the logarithm of 0),
+  ``OverflowError`` or ``ZeroDivisionError``: ``E-DOMAIN`` at ``mesh.grading``, with no key named,
+  since with two extreme values the first one need not be the wrong one.
 
-The neighbours that were read are pinned.
+The neighbours that were read, and the grading that already got ``E-MESH-ESTIMATE``, are pinned.
 """
 import copy
 
@@ -21,6 +24,7 @@ import pytest
 from simcase import Document, DocumentError, examples
 
 TOO_LARGE = "is too large for the element count to be estimated"
+APART = "near, far and refinement_distance are too far apart for the element count to be estimated"
 
 
 def edited(name, keys, value) -> dict:
@@ -96,3 +100,26 @@ def test_a_size_whose_square_is_zero_is_the_infinite_count(position):
 def test_the_largest_size_whose_square_is_a_double_is_still_read(position):
     _path, build = SIZES[position]
     assert Document.from_dict(build("1.34e154 m")).canonical_json()
+
+
+# ---------------------------------------------------------------------------- the grading
+
+def graded(key, value) -> dict:
+    return edited("soi_strip", ["mesh", "grading", key], value)
+
+
+@pytest.mark.parametrize("key, value", [("near", "1e100 um"), ("near", "1e300 um"), ("far", "1e-200 um"),
+                                        ("far", "1e300 um"), ("refinement_distance", "1e300 um")])
+def test_a_grading_whose_arithmetic_fails_is_refused_at_the_grading(key, value):
+    assert first_error(graded(key, value)) == ("E-DOMAIN", "mesh.grading", APART)
+
+
+@pytest.mark.parametrize("key, value", [("near", "1e12 um"), ("near", "0.2 um"), ("near", "1e-200 um"),
+                                        ("far", "1e160 um"), ("refinement_distance", "1e-200 um")])
+def test_the_gradings_that_were_read_are_still_read(key, value):
+    assert Document.from_dict(graded(key, value)).canonical_json()
+
+
+def test_the_grading_that_already_got_the_estimate_refusal_keeps_it():
+    code, path, message = first_error(graded("refinement_distance", "1e160 um"))
+    assert (code, path) == ("E-MESH-ESTIMATE", "geometry") and message.startswith("about inf triangles")
