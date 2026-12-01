@@ -26,7 +26,7 @@
 // Result at 1440 x 900 and 390 x 844, and the display note on the curved face via.side), W6-UI (Run 1's
 // values table equals /api/model3d/runs/{id}/values through the page's rows), W11 (Save and Open with
 // the run, the project naming card via-slab-3d), F2 (Add feature → Sphere shown refused in the engine's
-// words, not silently fixed), W13 (keyboard only: via.side → Use for → Fixed temperature gives "Fixed
+// words, not silently fixed: the text is the server's own refusal of the document the page sent), W13 (keyboard only: via.side → Use for → Fixed temperature gives "Fixed
 // temperature needs an outer face; via.side is inside" with the document unchanged, then Run) and W14.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -348,9 +348,13 @@ try {
     }
     await page.close();
   }
-  // F2 on card 2: Add feature → Sphere is shown refused in the engine's words, not silently fixed
+  // F2 on card 2: Add feature → Sphere is shown refused in the engine's words, not silently fixed. The
+  // words are the server's own answer to the document the page sent (the check that refused it), so a
+  // change of the engine's sentence cannot leave a stale literal here.
   {
     const {page, seen} = await open(browser, {width: 1440, height: 900});
+    const answers = [];
+    page.on('response', r => { if (r.url().endsWith('/api/model3d/check') && r.request().method() === 'POST') answers.push(r.json().catch(() => null)); });
     await page.click('[data-model3d-card="via-slab-3d"]'); await checked(page);
     await page.click('[data-m3-node="geometry"]');
     const offered = await page.evaluate(() => [...document.querySelectorAll('[data-m3-add]')].map(b => b.textContent));
@@ -359,10 +363,12 @@ try {
     const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-refusal] p').textContent,
       rows: [...document.querySelectorAll('#tree [data-m3-node^="feature:"]')].map(b => b.textContent),
       marked: [...document.querySelectorAll('[data-m3-node].has-problem')].map(b => b.dataset.m3Node)}));
+    const server = await answers.at(-1);
     const ok = JSON.stringify(offered) === JSON.stringify(['Box', 'Layers', 'Cylinder', 'Sphere'])
-      && shown.text === "sphere 'sphere' is not taken yet in a 3d component; boxes and slab layers are, and cylinders and spheres in meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)"
+      && server?.ok === false && server.code === 'E-3D-COMBINATION' && server.feature_index === 1
+      && shown.text === server.refused && shown.text.startsWith("sphere 'sphere' is not taken yet in a 3d component; ")
       && shown.rows.length === 2 && /2 Sphere sphere/.test(shown.rows[1]) && JSON.stringify(shown.marked) === '["feature:1"]' && !seen.pageErrors.length;
-    record('F2 card 2', ok, {offered, ...shown});
+    record('F2 card 2', ok, {offered, ...shown, server});
     await page.close();
   }
   // W13 on card 2: keyboard only; Use for → Fixed temperature on via.side is the kind's refusal; Run
