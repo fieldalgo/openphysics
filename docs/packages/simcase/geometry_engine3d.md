@@ -125,7 +125,9 @@ Two helpers read that complex exactly, for display; they build nothing and chang
   A cell lies inside or outside each prism as a whole, so the answer is exact. The largest index
   listed is the cell's owner (`cell.feature_index`: later wins); an empty tuple is a background
   cell. With `cell.volume` this gives each feature's exact volume inside the domain and which
-  features share volume.
+  features share volume. A footprint layer is listed, by its `layers` feature, for every cell in
+  its slab: its body is the whole slab inside the domain, whatever its map leaves void, as a void
+  box still holds its cells.
 
 Both take the complex of boxes, slab layers and extrudes. The complex of a component with
 cylinders or spheres ([slice 5](#general-cylinders-and-spheres-slice-5)) is refused by name

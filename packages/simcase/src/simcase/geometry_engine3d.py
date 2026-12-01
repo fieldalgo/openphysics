@@ -474,7 +474,9 @@ def cell_features3d(complex3d: Complex3D) -> list[tuple]:
     The cell's owner (``cell.feature_index``, the last feature that holds it: later wins) is the
     largest index listed; an empty tuple is a background cell that no feature holds. With
     ``cell.volume`` this gives each feature's exact volume inside the domain (the sum over the cells
-    that list it) and which features share volume (two indices in one tuple).
+    that list it) and which features share volume (two indices in one tuple). A footprint layer is
+    listed, by its ``layers`` feature, for every cell in its slab: its body is the whole slab inside
+    the domain, whatever its map leaves void, as a void box still holds its cells.
 
     ``complex3d`` as for ``face_triangles3d``; the complex of a component with cylinders or spheres
     is refused by name (``E-CONTRACT`` at ``geometry.components.<name>``)."""
