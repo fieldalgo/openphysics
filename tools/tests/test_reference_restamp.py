@@ -117,3 +117,26 @@ def test_restamp_refuses_a_broken_regeneration_chain(record, nothing_to_change):
         restamp.restamp_record(record, generator_sha256=generator, failed_or_discarded=data["failed_or_discarded"],
                                **ARGS)
     assert record.read_bytes() == before
+
+
+def test_restamp_refuses_an_entry_that_does_not_join_the_one_before(record):
+    data = stored(record)
+    entry = data["regeneration"][1]
+    entry["mode"] = "rebaseline"
+    entry["previous_content_sha256"] = "0" * 64
+    record.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"regeneration\[1\] does not join regeneration\[0\]"):
+        restamp.restamp_record(record, generator_sha256="1" * 64, failed_or_discarded=data["failed_or_discarded"],
+                               **ARGS)
+
+
+@pytest.mark.parametrize("field, value, message", [("mode", "foo", "mode"), ("review", "", "review")])
+def test_restamp_refuses_an_entry_the_loader_refuses(record, field, value, message):
+    data = stored(record)
+    data["regeneration"][1][field] = value
+    record.write_text(json.dumps(data), encoding="utf-8")
+    before = record.read_bytes()
+    with pytest.raises(SystemExit, match=rf"regeneration\[1\].*{message}"):
+        restamp.restamp_record(record, generator_sha256="1" * 64, failed_or_discarded=data["failed_or_discarded"],
+                               **ARGS)
+    assert record.read_bytes() == before
