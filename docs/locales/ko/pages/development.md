@@ -163,6 +163,7 @@ python tools/check_licenses.py             # 설치된 라이선스를 검토 �
 python tools/check_markdown_links.py       # 모든 Markdown 파일의 상대 링크와 #앵커
 python tools/check_release_version.py      # 배포판 아홉 개의 버전이 하나인지
 python tools/changelog.py --check          # changelog.d/의 변경 기록 조각
+(cd tools/pyodide_smoke && npm ci && node run.mjs)   # Pyodide(32비트 색인 형식)에서 meshine과 galerkin
 ```
 
 빠르게 반복할 때는 바꾼 부분과 관련된 시험만 돌리고 전체 시험은 CI에 맡깁니다.
@@ -204,13 +205,15 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `installed-tests` | Ubuntu 24.04, job 열여섯 개 | sdist에서 빌드한 wheel 아홉 개를 모든 extra와 함께 checkout 밖에 설치하고 `tests/`의 Python 시험 전체를 시간이 고르게 나뉜 열여섯 부분으로 동시에 실행 |
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·광섬유 기준·길이 단위 독립성 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 두 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험; OS마다 한 작업은 Studio 작업 공간 브라우저 점검을, 다른 작업은 나머지 검사를 같은 빌드와 설치 뒤에 실행 |
+| `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
 | `geometry3d-full` | Ubuntu 24.04; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1과 G1-P 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`와 `tests/simcase/test_geometry_engine3d_extrude.py`를 실행(시드 고정 상자 집합 200개와 프리즘 집합 200개 모두, pull request에서는 소스 부분이 각각 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5, `tests/simcase/test_mesh3d_count_limit.py`의 사면체 수 거부 A1도 실행(pull request에서는 건너뜀), `tests/simcase/test_thermal_transient3d_main.py`의 3D 과도 열 검사 TH3와 TH3t도 실행([3D 구성 요소의 과도 열](packages/simcase/thermal_transient3d.md#검증)), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 69초인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
 
 필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩과 설치 플랫폼 job 여섯 개 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 meshloom V26 job 세 개, `geometry3d-full`, `studio-mesh3d-w8`도 성공해야 합니다. pull request에서는
-이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다.
+이 job들이 돌지 않으므로 건너뜀이어야 합니다. 문서만 바꾼 변경도 이 검사가 필요합니다. `pyodide-smoke`는
+`tests`가 요구하는 job이 아닙니다. 결과는 pull request에 보이지만 병합을 막지 않습니다.
 
 **gate는 건너뛰지 않습니다.** `if`로 건너뛴 job은 필수 검사에서 통과로 세고, GitHub는 head 커밋에서
 워크플로마다 가장 새 check suite만 평가합니다. 그래서 `tests`는 모든 이벤트에서 돕니다(`if: always()`).
@@ -736,6 +739,65 @@ Library를 읽습니다. 복원 버튼은 `checkVisibility()`가 참일 때만 �
 실행(`gh workflow run validate.yml --ref <branch>`)에서만 돌고 push와 pull request에서는
 건너뜁니다. `tests`에 들어 있지 않으므로 플랫폼마다 결과를 따로, 주장하는 커밋의 실행에서
 읽습니다.
+
+**브라우저 런타임 스모크 검사** (`pyodide-smoke`, `tools/pyodide_smoke/`). 패키지는 브라우저에서도
+돕니다. 그 런타임인 Pyodide(wasm32로 컴파일한 CPython)에서는 NumPy의 색인 형식 `intp`가 32비트입니다.
+다른 job은 모두 `intp`가 `int64`인 곳에서 돌아서, 64비트 배열을 거부하는 호출을 볼 수 없습니다.
+meshine의 `refine`이 `int64` 반복 횟수를 `np.repeat`에 넘겨 브라우저에서 "Cannot cast array data from
+dtype('int64') to dtype('int32') according to the rule 'safe'"로 멈췄을 때 여기의 검사는 모두
+통과했고, 이 검사를 처음 돌렸을 때 galerkin의 메시 검증(`galerkin.core.triangles`)에서 같은 호출 두
+곳이 더 나왔습니다. 이 job은 사례 하나(`tools/pyodide_smoke/smoke_case.py`)를 Node의 Pyodide와 job의
+Python에서 돌려 두 출력을 비교합니다.
+
+- 접지면 위 스트립(기판 위의 얇은 도체)에 대한 `meshine.generate`(세분이 10개 라운드에서 선분을
+  118번 나눠 노드 539개, 삼각형 982개)와, 그 바닥면을 하위 층 한 개·두 개인 두 층으로 올리는
+  `meshine.extrude`(사면체 8838개, `meshine.check`로 검사)
+- 그 메시에서 `galerkin.capacitance_matrix`와 `solve_electrostatics`, 그리고
+  `galerkin.kernels.assemble_stiffness` 결과의 자유 블록에 SciPy의 `connected_components`와 `spsolve`
+- 메시 검사의 변 표 `galerkin.core.triangles.edge_table`을 노드 번호가 50,000 근처인 삼각형 세 개로
+  호출합니다. 그 키 `low*nodes+high`는 노드 46,340개를 넘으면 2^31을 넘는데, 사례 크기의 메시는 거기에
+  닿지 않습니다. 32비트 키는 거기서 경고 없이 감싸집니다. 작업 트리에서 64비트 키를 삼각형 배열의
+  형식으로 되돌리면 Pyodide 실행이 (-35903, 32702) 같은 변을 돌려주고 검사가 실패합니다.
+- Pyodide 쪽 `intp`는 32비트여야 하고, 사례는 선분을 한 번 이상 나눠야 합니다.
+
+개수, 삼각형·영역·사면체 배열의 SHA-256, 행렬 항목 수는 같아야 하고, 넓이·부피·좌표 합·정전
+용량·저장 에너지·스트립 전하는 상대 1e-11 안에서 맞아야 합니다. 두 쪽의 NumPy와 SciPy 빌드가
+달라서 풀이 값에 비트 동일을 요구하지는 않습니다. 이 한계는 풀이에서 나옵니다. 강성 행렬 자유
+블록의 조건수가 916이므로 반올림이 해를 상대 916 x 2.2e-16 = 2e-13쯤 움직일 수 있고, 1e-11은 그
+50배입니다. 2026-11-30 측정(Pyodide 314.0.8의 Python 3.14.2, NumPy 2.4.6, SciPy 1.18.0과 Python 3.12의
+NumPy 2.5.4, SciPy 1.18.1)에서 노드 좌표는 비트까지 같았고 가장 큰 차이는 9.5e-16(에너지)이었습니다.
+작업 트리에서 `refine`이나 `extrude`의 반복 횟수를 `int64`로 되돌리면, 이 검사는 그 `np.repeat`
+호출에서 위의 변환 오류로 실패합니다.
+
+런타임은 npm 패키지 `pyodide`이고, `tools/pyodide_smoke/package-lock.json`이 무결성 해시와 함께
+고정합니다(314.0.8, MPL-2.0. CI 도구이며 어떤 배포판에도 들어가지 않습니다.
+[서드파티 소프트웨어](third-party.md#외부-프로그램) 참고). `run.mjs`는 Pyodide의 NumPy·SciPy 빌드를
+`cdn.jsdelivr.net`에서(패키지 자신의 `pyodide-lock.json`이 적은 파일과 SHA-256),
+`tools/pyodide_smoke/pins.json`이 고정한 순수 Python `array-api-compat` wheel을
+`files.pythonhosted.org`에서 받아, 쓰기 전에 SHA-256을 확인하고 `tools/pyodide_smoke/.cache/`(17 MB)에
+둡니다. 그래서 다음 실행은 네트워크가 필요 없습니다. CI에서 이 job은 `registry.npmjs.org`(`npm ci`)와
+PyPI(`pip`)에도 접속하고, npm 내려받기와 그 폴더를 lock 파일과 `pins.json`을 키로 캐시합니다.
+meshine과 galerkin은 체크아웃의 `src/` 트리에서 런타임의 메모리 파일 시스템으로 복사합니다. wheel은
+빌드하지 않습니다. 둘 다 순수 Python이라 wheel에 같은 파일이 들어 있고, wheel 자체는 배포판 job과
+설치 시험 job이 검사합니다. 로컬에서는 Node 22 이상과 numpy, scipy, array-api-compat이 있는 Python으로
+실행합니다.
+
+```bash
+cd tools/pyodide_smoke
+npm ci
+node run.mjs                 # --python <exe>로 네이티브 Python 지정(기본: python 또는 $PYTHON)
+```
+
+2026-11-30 클라우드 컨테이너(4코어)에서 파일이 캐시된 실행은 8.2~8.5초(런타임을 띄우고 NumPy와
+SciPy를 올리는 데 4.6초, Pyodide에서 사례 3.1초, 네이티브 0.6초), 캐시가 빈 실행은 9.0초(내려받기
+0.8초)였고, `npm ci`는 0.4~0.6초, `pip` 단계는 2.8초였습니다. 호스팅 러너에서는 아직 돌리지
+않았습니다. `tools/tests/test_pyodide_smoke.py`가 소스 시험에서 이 사례를 네이티브로 돌리고 고정값과
+job 정의를 검사합니다. 이것은 패키지마다 경로 하나를 보는 스모크 검사이지 브라우저 런타임의 검증이
+아닙니다. simcase, 3D 풀이, 고유값 풀이는 여기서 돌지 않습니다. 또 32비트 기본 정수는 색인
+산술에서 소리 없이 넘치는데(`int32` 배열에 크기를 곱하면 경고 없이 감싸짐), 이 사례보다 훨씬 큰
+메시에서만 그렇습니다. 그런 식은 변 표처럼 여기에 작은 탐침을 따로 둬야 합니다. 다른 Pyodide 릴리스로
+옮기려면 `package.json`의 버전을 바꾸고 그 폴더에서 `npm install`을 실행한 뒤, 실행 첫 줄에서 새
+NumPy와 SciPy 버전을 읽습니다.
 
 **대기열.** main 실행은 워크플로마다 하나의 동시성 그룹을 `queue: max`로 공유하며,
 새 push가 와도 취소되지 않습니다. 다른 ref는 `queue: single`이라 새 push가 이전

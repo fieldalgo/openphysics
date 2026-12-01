@@ -14,6 +14,7 @@ import scipy.linalg as la
 
 from galerkin import CavityMaterialRegion, MaterialCavityResult, solve_cavity_box, solve_material_cavity_box
 from galerkin.kernels import assemble_curlcurl_3d, assemble_edge_mass_3d, eval_edge_field_3d
+from galerkin.core.pivots import pivot_index
 from conftest import rate
 
 C0 = 299792458.0
@@ -79,7 +80,7 @@ def _check_result(result):
     vacuum_mass = assemble_edge_mass_3d(space)
     np.testing.assert_allclose(np.real(np.sum(q.conj() * (vacuum_mass @ q), axis=0)),
                                np.ones(count), rtol=1e-10)
-    pivots = q[np.argmax(abs(q), axis=0), np.arange(count)]
+    pivots = q[pivot_index(q, axis=0), np.arange(count)]
     assert np.all(pivots.real > 0) and np.all(abs(pivots.imag) <= 1e-14 * pivots.real)
     free, stiffness, mass = _independent_system(result)
     left, right = stiffness @ q[free], (mass @ q[free]) * result.wavenumber_squared

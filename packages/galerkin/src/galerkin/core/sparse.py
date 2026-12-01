@@ -48,12 +48,39 @@ class CooMatrix:
         return self.xp.reshape(flat, (n, m))
 
     def to_scipy(self):
-        """A SciPy CSR matrix. NumPy values only: SciPy cannot carry a derivative."""
+        """A SciPy CSR sparse array (``csr_array``). NumPy values only: SciPy cannot carry a derivative.
+
+        The entries are summed in the order ``csr_matrix`` summed them, so the values
+        are bit-for-bit those of the earlier ``csr_matrix`` return. The index arrays
+        stay 32-bit whenever they fit, as ``csr_matrix`` stored them: SciPy 1.11's
+        ``scipy.sparse.csgraph`` accepts no other index type and, given 64-bit
+        indices, prints an ignored exception and returns wrong labels instead of
+        raising. SciPy's array interface applies: ``*`` is entrywise and ``@`` the
+        matrix product, and ``sum(axis=...)`` returns a 1-D ndarray.
+        """
         if backend_of(self.xp) is not Backend.NUMPY:
             raise TypeError("to_scipy needs NumPy values; converting JAX or PyTorch values "
                             "would cut their derivatives")
         import scipy.sparse as sp
-        return sp.coo_matrix((self.values, (self.rows, self.cols)), shape=self.shape).tocsr()
+        fits = max(max(self.shape), len(self.values)) <= np.iinfo(np.int32).max
+        index = np.int32 if fits else np.int64
+        rows = np.asarray(self.rows).astype(index, copy=False)
+        cols = np.asarray(self.cols).astype(index, copy=False)
+        return sp.coo_array((self.values, (rows, cols)), shape=self.shape).tocsr()
+
+    def to_scipy_array(self):
+        """A SciPy CSR sparse array (``csr_array``), for galerkin's own solves.
+
+        The same entries as :meth:`to_scipy`, summed in the same order, but the index
+        arrays keep their 64-bit type, which :meth:`to_scipy` narrows to 32 bits when
+        they fit. For galerkin's solves, which never hand it to
+        ``scipy.sparse.csgraph``. NumPy values only, as for :meth:`to_scipy`.
+        """
+        if backend_of(self.xp) is not Backend.NUMPY:
+            raise TypeError("to_scipy_array needs NumPy values; converting JAX or PyTorch values "
+                            "would cut their derivatives")
+        import scipy.sparse as sp
+        return sp.coo_array((self.values, (self.rows, self.cols)), shape=self.shape).tocsr()
 
     def coalesce(self):
         """The same matrix with each (row, col) pair once, duplicates added.
@@ -69,12 +96,12 @@ class CooMatrix:
     def matvec(self, x):
         """``A @ x`` for x of shape (n,), in the values' library.
 
-        On NumPy this is the SciPy CSR product of :meth:`to_scipy`, so it rounds
+        On NumPy this is the SciPy CSR product of :meth:`to_scipy_array`, so it rounds
         as the hand-written assembly's ``K @ x`` did; elsewhere a scatter-add.
         """
         xp = live_namespace(self.values, x)
         if backend_of(xp) is Backend.NUMPY:
-            return self.to_scipy() @ x
+            return self.to_scipy_array() @ x
         return scatter_add(xp, self.shape[0], self.rows, lift(xp, self.values) * lift(xp, x)[self.cols])
 
     def __add__(self, other):

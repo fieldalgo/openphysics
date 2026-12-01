@@ -62,6 +62,7 @@ from ._cavity_common import (C0, DENSE_LIMIT, GRADIENT_LIMIT, RESIDUAL_LIMIT, ca
                              normalized_mesh, refuse_live_mesh_inputs, search_parameters)
 from .core.checks import positive_integer, positive_real, refuse_live, triple
 from .core.eigen import arpack_rng
+from .core.pivots import pivot_index
 from ._conventions import to_kernel, to_public
 from ._public import refuse_text
 
@@ -495,7 +496,7 @@ def _residual_inverse_iteration(eigenvalue, vector, stiffness, mass, wall_mass, 
         if gradient_lu is not None:
             correction = correction - gradient @ gradient_lu.solve(mass_gradient.T @ correction)
         x = x - correction
-        x /= x[np.argmax(np.abs(x))]
+        x /= x[pivot_index(x)]
     raise RuntimeError("surface-impedance residual inverse iteration did not converge in "
                        f"{_FIXED_POINT_ITERATIONS} iterations")
 
@@ -807,7 +808,7 @@ def _solve_material_cavity_numpy(space, eps, mu, pec, walls, conductivity, lossy
         if not np.isfinite(norms).all() or np.any(norms <= 0):
             raise RuntimeError("cavity eigensolver returned a zero or non-finite mass norm")
         vectors /= norms
-        pivots = vectors[np.argmax(np.abs(vectors), axis=0), np.arange(count)]
+        pivots = vectors[pivot_index(vectors, axis=0), np.arange(count)]
         vectors *= (np.abs(pivots) / pivots)[None, :]
         gram = vectors.conj().T @ (vacuum_mass @ vectors)
         if np.linalg.eigvalsh(0.5 * (gram + gram.conj().T)).min() < _INDEPENDENCE_LIMIT:

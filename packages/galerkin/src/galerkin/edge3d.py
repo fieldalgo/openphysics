@@ -54,7 +54,7 @@ _I = np.array([e[0] for e in LOCAL_EDGES])
 _J = np.array([e[1] for e in LOCAL_EDGES])
 
 
-def assemble_curlcurl_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_matrix:
+def assemble_curlcurl_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_array:
     """S_ef = int c (curl W_e) . (curl W_f) dV — closed form, curls are constant.
 
     coeff: real scalar or per-tetrahedron array (T,); a complex coefficient raises TypeError.
@@ -64,7 +64,7 @@ def assemble_curlcurl_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_matrix:
     return forms.matrix(te, te, kernels.nedelec3d_curlcurl(space, coeff), (space.num_edges,) * 2).to_scipy()
 
 
-def assemble_edge_mass_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_matrix:
+def assemble_edge_mass_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_array:
     """M_ef = int c W_e . W_f dV — exact closed form (see the module docstring).
 
     coeff: real scalar or per-tetrahedron array (T,); a complex coefficient raises TypeError.
@@ -74,7 +74,7 @@ def assemble_edge_mass_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_matrix:
     return forms.matrix(te, te, kernels.nedelec3d_mass(space, coeff), (space.num_edges,) * 2).to_scipy()
 
 
-def assemble_edge_grad_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_matrix:
+def assemble_edge_grad_3d(space: EdgeSpace3D, coeff=1.0) -> sp.csr_array:
     """G_en = int c W_e . grad phi_n dV, shape (num_edges, num_nodes).
 
     coeff: real scalar or per-tetrahedron array (T,); a complex coefficient raises TypeError.

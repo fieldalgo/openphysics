@@ -109,7 +109,8 @@ their imaginary parts are then set to zero.
 
 Each mode is normalized with the Hermitian **vacuum** edge mass `M0` on the returned
 SI mesh, `q^H M0 q = 1`, and its largest-magnitude coefficient is made real and
-positive. This is an arbitrary mathematical normalization: not volts, V/m, energy
+positive. When several coefficients are equally large (within a relative `1e-12`, as on a
+symmetric mesh), the one with the lowest index is used, so rounding does not decide it. This is an arbitrary mathematical normalization: not volts, V/m, energy
 or power. Distinct resonances are biorthogonal in the unconjugated bilinear form
 `q_i^T M(eps_r) q_j = 0`, not orthogonal in `M0`.
 

@@ -3,7 +3,7 @@
 """Successive-mesh changes in signed 3D section loads."""
 from collections.abc import Mapping
 from dataclasses import dataclass
-from math import isclose, isfinite
+from math import dist, isclose, isfinite
 from types import MappingProxyType
 
 import numpy as np
@@ -29,7 +29,7 @@ class SectionLoadTrend3D:
 
     @property
     def last_two_within_tolerance(self):
-        """None until a tolerance and three meshes are available."""
+        """Agreement on the last two mesh pairs. None until a tolerance and three meshes are available."""
         if self.within_tolerance is None or len(self.within_tolerance) < 2:
             return None
         return all(self.within_tolerance[-2:])
@@ -43,6 +43,16 @@ class SectionMeshConvergence3D:
     sections: tuple[SectionResultant3D, ...]
     loads: Mapping[str, SectionLoadTrend3D]
     time: float | None  # selected physical time in seconds for stored histories
+
+    @property
+    def area_changes(self) -> tuple[float, ...]:
+        """Absolute cut area changes (m²) between adjacent meshes."""
+        return tuple(abs(fine.area - coarse.area) for coarse, fine in zip(self.sections, self.sections[1:]))
+
+    @property
+    def centroid_shifts(self) -> tuple[float, ...]:
+        """Distances (m) between cut centroids on adjacent meshes."""
+        return tuple(dist(coarse.centroid, fine.centroid) for coarse, fine in zip(self.sections, self.sections[1:]))
 
 
 def _trend(values, unit, atol, rtol):
@@ -91,6 +101,8 @@ def check_section_mesh_convergence_3d(results, *, position, outward_normal, mome
     thermal or structural histories use one stored input index at the same physical time.
     Each tolerance checks |fine - coarse| <= absolute + relative * |fine| separately
     for each scalar component. Absolute tolerances are in N and N m, respectively.
+    Inspect area_changes (m²) and centroid_shifts (m) for changes to the physical cut.
+    Agreement measures changes between samples. Shared discretization errors can persist.
     """
     for name, value in (("position", position), ("outward_normal", outward_normal), ("moment_origin", moment_origin),
                         ("relative_tolerance", relative_tolerance), ("force_tolerance", force_tolerance),
@@ -117,8 +129,15 @@ def check_section_mesh_convergence_3d(results, *, position, outward_normal, mome
                  regions=regions)
     counts, sections = [], []
     first_family = first_time = None
-    for result in results:
-        cut, count, family, time = _cut(result, sample_index, plane)
+    try:
+        meshes = iter(results)
+    except TypeError as exc:
+        raise ValueError("results must be an iterable of at least two solved solids or stored solid histories") from exc
+    for level, result in enumerate(meshes, start=1):
+        try:
+            cut, count, family, time = _cut(result, sample_index, plane)
+        except ValueError as exc:
+            raise ValueError(f"mesh {level}: {exc}") from exc
         if counts:
             if count <= counts[-1]:
                 raise ValueError("supply meshes in strictly increasing tetrahedron count")

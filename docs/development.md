@@ -184,6 +184,7 @@ python tools/check_licenses.py             # installed licenses vs. the reviewed
 python tools/check_markdown_links.py       # relative links and #anchors in all Markdown files
 python tools/check_release_version.py      # one version across the nine distributions
 python tools/changelog.py --check          # changelog fragments in changelog.d/
+(cd tools/pyodide_smoke && npm ci && node run.mjs)   # meshine and galerkin under Pyodide (32-bit index type)
 ```
 
 For a quick loop, run the tests related to your change and leave the full suite
@@ -228,6 +229,7 @@ not run it. It has five parts, run in parallel:
 | `installed-tests` | Ubuntu 24.04, sixteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eight time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), fiber-reference and length-unit independence tests under two forced OpenBLAS kernels |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, two jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout; on each OS one job runs the Studio workspace browser check and the other every other check, both after the same builds and install |
+| `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
 | `geometry3d-full` | Ubuntu 24.04; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) and the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
@@ -235,7 +237,8 @@ not run it. It has five parts, run in parallel:
 The single required check is **`tests`**. It passes only when all five parts
 succeed (all sixteen jobs of each split part and all six installed-platform jobs among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the three meshloom V26 jobs, `geometry3d-full` and `studio-mesh3d-w8` to succeed; on pull
-requests they do not run, and it needs them skipped. Every change, including documentation, needs it.
+requests they do not run, and it needs them skipped. Every change, including documentation, needs it. `pyodide-smoke` is not
+among the jobs `tests` needs: its result shows on the pull request and does not block it.
 
 **The gate never skips.** A job skipped by its `if` counts as passing for a required check, and
 GitHub evaluates only the newest check suite of a workflow on the head commit. So `tests` runs on
@@ -947,6 +950,73 @@ check, needs that batch's baseline and runs locally. Only a manual dispatch runs
 the job (`gh workflow run validate.yml --ref <branch>`); pushes and pull requests
 skip it. It is not part of `tests`, so each platform's result is read on its own,
 from the run of the commit it is claimed for.
+
+**Browser-runtime smoke check** (`pyodide-smoke`, `tools/pyodide_smoke/`). The packages also run in
+the browser, under Pyodide (CPython compiled to wasm32), where NumPy's index type `intp` is 32-bit.
+Every other job runs where `intp` is `int64`, so none of them can see a call that refuses a 64-bit
+array there: meshine's `refine` passed `int64` repeat counts to `np.repeat` and stopped in the
+browser with "Cannot cast array data from dtype('int64') to dtype('int32') according to the rule
+'safe'" while every check here passed, and the first run of this check found the same call twice in
+galerkin's mesh validation (`galerkin.core.triangles`). The job runs one case,
+`tools/pyodide_smoke/smoke_case.py`, under Pyodide in Node and under the job's Python, and compares
+the two outputs:
+
+- `meshine.generate` on a strip over a ground plane (a thin conductor on a substrate; refinement
+  splits segments in 10 rounds, 118 splits, to 539 nodes and 982 triangles) and `meshine.extrude` of
+  that footprint through two layers with one and two sub-layers (8838 tetrahedra, checked by
+  `meshine.check`);
+- `galerkin.capacitance_matrix` and `solve_electrostatics` on that mesh, and
+  `galerkin.kernels.assemble_stiffness` with SciPy's `connected_components` and `spsolve` on its
+  free block;
+- `galerkin.core.triangles.edge_table`, the edge table of the mesh check, on three triangles whose
+  node numbers are near 50,000. Its key `low*nodes+high` passes 2^31 above 46,340 nodes, which a
+  mesh of the case's own size never reaches; a 32-bit key wraps there without a warning. With the
+  64-bit key put back to the triangles' own type in the working tree, the Pyodide run returns edges
+  such as (-35903, 32702) and the check fails;
+- the Pyodide run must report a 32-bit `intp`, and the case must split at least one segment.
+
+Counts, the SHA-256 of the triangle, region and tetrahedron arrays and the number of matrix entries
+must be equal; areas, volumes, coordinate sums, the capacitance, the stored energy and the strip
+charge must agree to a relative 1e-11. The two sides do not run the same NumPy and SciPy builds, so
+bit equality is not required of the solved values. The bound follows the solve: the free block of
+the stiffness has condition number 916, so rounding can move the solution by about 916 x 2.2e-16 =
+2e-13 relative, and 1e-11 is fifty times that. Measured on 2026-11-30 (Pyodide 314.0.8 with Python
+3.14.2, NumPy 2.4.6 and SciPy 1.18.0 against Python 3.12 with NumPy 2.5.4 and SciPy 1.18.1), the
+node coordinates were bit-identical and the largest difference was 9.5e-16 (the energy). With the
+`refine` or the `extrude` repeat counts put back to `int64` in the working tree, the check fails
+with the cast error above at that `np.repeat` call.
+
+The runtime is the npm package `pyodide`, pinned with its integrity hash in
+`tools/pyodide_smoke/package-lock.json` (314.0.8, MPL-2.0; a CI tool, never part of a
+distribution, see [third-party software](third-party.md#external-programs)). `run.mjs` fetches
+Pyodide's NumPy and SciPy builds from `cdn.jsdelivr.net` (the files and SHA-256 values that the
+package's own `pyodide-lock.json` names) and the pure-Python `array-api-compat` wheel pinned in
+`tools/pyodide_smoke/pins.json` from `files.pythonhosted.org`, checks each SHA-256 before use and
+keeps the files in `tools/pyodide_smoke/.cache/` (17 MB), so a later run needs no network. In CI the
+job also reaches `registry.npmjs.org` (`npm ci`) and PyPI (`pip`), and caches the npm download and
+that folder, keyed by the lock file and `pins.json`. meshine and galerkin are copied from the
+checkout's `src/` trees into the runtime's in-memory file system. No wheel is built: both are pure
+Python and their wheels hold the same files, and the wheels themselves are checked by the
+distribution and installed-test jobs. To run it locally, with Node 22 or newer and a Python that has
+numpy, scipy and array-api-compat:
+
+```bash
+cd tools/pyodide_smoke
+npm ci
+node run.mjs                 # --python <exe> names the native Python (default: python, or $PYTHON)
+```
+
+In a cloud container on 2026-11-30 (4 cores) the run took 8.2 to 8.5 s with the files cached (4.6 s
+to start the runtime and load NumPy and SciPy, 3.1 s for the case under Pyodide, 0.6 s natively) and
+9.0 s with an empty cache (0.8 s to fetch); `npm ci` took 0.4 to 0.6 s and the `pip` step 2.8 s. It
+has not yet run on a hosted runner. `tools/tests/test_pyodide_smoke.py` runs the case natively in the
+source suite and checks the pins and the job definition. This is a smoke check of one path per
+package, not a validation of the browser runtime: simcase, the 3D solvers and the eigenvalue
+solvers do not run in it. A 32-bit default integer also overflows silently in index arithmetic
+(an `int32` array times a size wraps with no warning), and only on meshes far larger than this
+case: such an expression needs its own small probe here, as the edge table has. To move to another Pyodide release,
+change the version in `package.json`, run `npm install` there, and read the new NumPy and SciPy
+versions from the run's first lines.
 
 **Queueing.** Main runs share one concurrency group per workflow with
 `queue: max` and are never cancelled by a newer push. Other refs use

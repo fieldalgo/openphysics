@@ -84,7 +84,8 @@ def overlap_pairs(centers, radii, block=4096):
     for start in range(0, count, block):
         stop = min(start+block, count)
         found = tree.query_ball_point(centers[start:stop], 2*radii[start:stop]*(1+1e-12))
-        sizes = np.fromiter(map(len, found), dtype=np.int64, count=stop-start)
+        # repeat counts as intp: np.repeat refuses int64 counts where intp is 32-bit (wasm32)
+        sizes = np.fromiter(map(len, found), dtype=np.intp, count=stop-start)
         rows = np.repeat(np.arange(start, stop, dtype=np.int64), sizes)
         cols = np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(rows))
         del found
@@ -158,8 +159,8 @@ def edge_table(triangles, nodes):
     ``triangles`` (and ``nodes``) in a cache bounded like the geometry cache and
     returned read-only; ``clear_geometry_cache`` empties it too.
 
-    ``edges`` (E, 2) lists each distinct edge once as (low, high) node, sorted
-    by low*nodes+high; ``counts`` (E,) is the number of triangles that contain
+    ``edges`` (E, 2), int64 whatever the integer type of ``triangles``, lists each
+    distinct edge once as (low, high) node, sorted by low*nodes+high; ``counts`` (E,) is the number of triangles that contain
     it; ``slots`` (3T,) the flat index 3*triangle+local edge of every
     occurrence, grouped by edge in that order (local edge e joins vertices e and
     e+1 mod 3, so the vertex opposite slot k is triangle k//3's vertex
@@ -174,7 +175,11 @@ def edge_table(triangles, nodes):
             if found is not None:
                 _edge_cache.move_to_end(key)
                 return found
-    first, second = t, np.roll(t, -1, axis=1)
+    # 64-bit keys: low*nodes+high passes 2**31 above 46,340 nodes, and where the triangles
+    # are 32-bit (the default integer of wasm32, or an int32 array anywhere) the product
+    # wraps without a warning and divmod then returns edges that are not in the mesh
+    first = t.astype(np.int64)
+    second = np.roll(first, -1, axis=1)
     flat = (np.minimum(first, second)*nodes+np.maximum(first, second)).ravel()
     unique, inverse, counts = np.unique(flat, return_inverse=True, return_counts=True)
     table = np.column_stack(np.divmod(unique, nodes)), counts, np.argsort(inverse.ravel(), kind="stable")
@@ -238,7 +243,8 @@ def _node_inside_edge(p, edges, band=1e-9):
     v = p[b]-p[a]
     length = np.linalg.norm(v, axis=1)
     found = cKDTree(p).query_ball_point((p[a]+p[b])/2, length/2*(1+1e-12))
-    sizes = np.fromiter(map(len, found), dtype=np.int64, count=len(found))
+    # repeat counts as intp, as in overlap_pairs
+    sizes = np.fromiter(map(len, found), dtype=np.intp, count=len(found))
     edge = np.repeat(np.arange(len(edges)), sizes)
     node = np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(edge))
     del found

@@ -134,7 +134,7 @@ def body_load(p, t, area, dofs, body_force):
 def check_solution(stiffness, u, load, fixed, what):
     """Raise ValueError for a nonfinite displacement or a free-DOF residual above 1e-9 of the load scale.
 
-    NumPy arguments: ``stiffness`` as SciPy CSR, ``u`` and ``load`` (2N,).
+    NumPy arguments: ``stiffness`` as SciPy CSR (array or matrix), ``u`` and ``load`` (2N,).
     """
     residual = stiffness @ u - load
     if not np.all(np.isfinite(u)) or not np.all(np.isfinite(residual)):
@@ -161,7 +161,7 @@ def displacement(xp, stiffness, load, dirichlet, p, boundary, count, labels, wha
         u = core_solve.solve_dirichlet(stiffness, load, {tuple(fixed): values} if len(fixed) else {})
     except (RuntimeError, ValueError) as exc:
         raise ValueError(f"singular or ill-conditioned constrained {what} system") from exc
-    check_solution(_numbers(stiffness).to_scipy(), to_numpy(u), to_numpy(load), fixed, what)
+    check_solution(_numbers(stiffness).to_scipy_array(), to_numpy(u), to_numpy(load), fixed, what)
     return u, fixed
 
 

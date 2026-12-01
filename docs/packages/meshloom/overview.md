@@ -314,7 +314,17 @@ names may change before the mesher's public API.
   circumcentre is already a vertex up to its rounding (within 2⁻⁴⁰ of its circumradius:
   above the circumcentre's few-ulp error, far below any point refinement places), which
   an earlier insertion at that point did not remove: the point would add an edge about
-  10¹² times shorter than the subfacet, and splitting the subfacets on it does not end. A cap on inserted
+  10¹² times shorter than the subfacet, and splitting the subfacets on it does not end. So
+  is one whose circumcentre lies on an edge of the subfacet holding it, within the same
+  bound, when the Delaunay cavity cannot be inserted: the minimal cavity would split that
+  side of the edge alone and leave a subfacet whose area is a rounding error (flat in
+  doubles); splitting both sides needs the point on the edge exactly, which a facet
+  point's coordinates in doubles cannot always give. A tetrahedron is left in the same
+  way (counted in `rejected_points`) when its circumcentre is, within 2⁻⁴⁰ of its
+  circumradius, a vertex of the tetrahedron holding it: with five nearly cospherical
+  points, two tetrahedra have circumcentres a few ulps apart, and the one an insertion at
+  the first did not remove would otherwise add an edge about 10¹² times shorter than its
+  circumradius and a cascade of ratio splits from it. A cap on inserted
   points (`max_points`, or by default 20·V/h³ + 200·A/h² + 100·n₀, plus 200·A/ℓ² with a
   ratio where ℓ is the shortest input edge, between 1,000 and 5,000,000) ends refinement
   with `RefineError` instead of a hang. A facet with two input edges that share no end
@@ -471,6 +481,14 @@ See [third-party software](../../third-party.md).
   of 1e-5 of the diagonal (144 nm) the boxes side by side meshed with 156,708 nodes and
   face to face reached the cap of 600,000 points, so a caller that merges nearby points
   should merge at that scale, not at 1e-8.
+- **Corners at very small input angles.** Where input segments meet at well under a degree
+  (a terrain wall meeting thin rows at 0.57 and 0.67 degrees), the small-angle rules do not
+  always stop refinement: the concentric shells halve towards the corner until points meet
+  in doubles, and refinement fails ("subfacet … is degenerate in doubles"). The error names
+  the vertex and the smallest angle between its segments. Widening the angles or putting
+  the segments in one facet avoids it. Inputs that mesh can bring shells within a few
+  hundred rounding units of a vertex too (a geometry-engine prism set), so no depth limit
+  separates the two; the error is given where the points meet.
 - **Thin gaps between facets.** Two parts of the input a gap d apart with no facet joining
   them are checked the same way, before refinement, where no small-angle rule applies:
   two facets whose planes are parallel in doubles and share no point (about

@@ -13,6 +13,7 @@ import scipy.sparse.linalg as spla
 
 from galerkin import CavityResult, solve_cavity_box
 from galerkin.kernels import assemble_curlcurl_3d, assemble_edge_mass_3d, eval_edge_field_3d
+from galerkin.core.pivots import pivot_index
 import galerkin.cavity as cavity
 
 C0 = 299792458.0
@@ -71,7 +72,7 @@ def _check_result(result):
     np.testing.assert_allclose(result.relative_residual, residual, atol=1e-12)
     fields = np.stack([eval_edge_field_3d(space, v) for v in q.T])
     assert np.linalg.norm(fields - result.mass_normalized_electric_field) / np.linalg.norm(fields) < 1e-12
-    assert np.all(q[np.argmax(abs(q), axis=0), np.arange(count)] > 0)
+    assert np.all(q[pivot_index(q, axis=0), np.arange(count)] > 0)
     # Incidence is assembled independently from endpoint orientations.
     boundary_nodes = np.unique(space.edges[walls])
     interior = np.setdiff1d(np.arange(result.mesh.num_nodes), boundary_nodes)

@@ -26,7 +26,7 @@ from .core.tets import tet_gradients  # noqa: F401 (re-exported here and by gale
 from .mesh3d import Mesh3D
 
 
-def assemble_stiffness_3d(mesh: Mesh3D, eps=1.0) -> sp.csr_matrix:
+def assemble_stiffness_3d(mesh: Mesh3D, eps=1.0) -> sp.csr_array:
     """K_mn = int (eps grad phi_n) . grad phi_m dV.
 
     eps: scalar, per-tetrahedron (T,), or per-tetrahedron 3x3 tensors (T, 3, 3).
@@ -36,7 +36,7 @@ def assemble_stiffness_3d(mesh: Mesh3D, eps=1.0) -> sp.csr_matrix:
     return forms.matrix(t, t, kernels.tet_stiffness(mesh, eps), (mesh.num_nodes,) * 2).to_scipy()
 
 
-def assemble_mass_3d(mesh: Mesh3D, coeff=1.0) -> sp.csr_matrix:
+def assemble_mass_3d(mesh: Mesh3D, coeff=1.0) -> sp.csr_array:
     """M_mn = int c phi_m phi_n dV, exact: M^e = c V/20 * (1 + delta_mn)."""
     refuse_live(coeff, "assemble_mass_3d coeff")
     t = mesh.tets

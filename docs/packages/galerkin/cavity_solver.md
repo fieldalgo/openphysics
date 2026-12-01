@@ -91,7 +91,8 @@ With Q the full coefficient array and M_SI the vacuum edge mass matrix on the
 returned SI mesh, `Q.T @ M_SI @ Q = I` within the tolerance below. These coefficients
 are line integrals under an arbitrary mathematical normalization; their units
 are **not volts**, and the reconstructed field is **not calibrated V/m or power**.
-The largest absolute edge coefficient of each mode is positive. Degenerate
+The largest absolute edge coefficient of each mode is positive. When several coefficients are equally large (within a relative `1e-12`, as on a
+symmetric mesh), the one with the lowest index is used, so rounding does not decide it. Degenerate
 subspaces can rotate their basis between solves; individual polarization labels,
 vector signs and eigenvectors are not unique physical identifiers.
 

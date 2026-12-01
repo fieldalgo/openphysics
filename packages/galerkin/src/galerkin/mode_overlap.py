@@ -76,6 +76,7 @@ from scipy.constants import c as _C_LIGHT, mu_0 as _MU_0
 from .assembly import assemble_mass
 from .core import kernels
 from .core.checks import one_of, positive_real, refuse_live
+from .core.pivots import pivot_index
 from .core.quadrature import triangle_symmetric_rule
 from .core.spaces import TRI_LOCAL_EDGES
 from .edge import EdgeSpace, assemble_edge_grad, assemble_edge_mass, eval_edge_field
@@ -518,7 +519,7 @@ def normalize_scalar(mesh: Mesh, phi, convention: str = "power"):
     if convention == "power":
         scale = np.sqrt(scalar_power(mesh, phi))
     else:
-        scale = phi[np.argmax(np.abs(phi))]
+        scale = phi[pivot_index(phi)]
     if not np.isfinite(scale) or scale == 0:
         raise ValueError("the field is zero or nonfinite and cannot be normalised")
     return phi / scale

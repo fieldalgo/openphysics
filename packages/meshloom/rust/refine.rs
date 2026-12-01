@@ -161,7 +161,10 @@ const LARGE_EDGE: f64 = 1.5;
 const PROJECT_GAP: f64 = 0.5;
 /// A facet point within SAME_POINT times its subfacet's circumradius R of a vertex of the
 /// subfacet holding it is that vertex (split_facet_toward leaves the subfacet, counted in
-/// exempt_subfacets, as for an exact match). 2^-40 = 9.1e-13:
+/// exempt_subfacets, as for an exact match). The same holds for a tetrahedron's
+/// circumcentre and a vertex of the tetrahedron holding it, with R the tetrahedron's
+/// circumradius (split_tet leaves the tetrahedron, counted in rejected_points, as for an
+/// exact match). 2^-40 = 9.1e-13:
 /// - above the circumcentre's rounding: a few ulps of the coordinates |x| and of R; fuzz
 ///   seed 4 gave 3.7e-15 R (|x| = 82 R), 250 times below. Where the coordinates' ulps
 ///   exceed 2^-40 R (R < 2.4e-4 |x|) it catches no more than the exact comparison did.
@@ -2274,6 +2277,47 @@ impl State<'_> {
         rc * std::f64::consts::SQRT_2 < parent
     }
 
+    /// The error for a subfacet whose points met in doubles. Where they met next to the apex
+    /// z of a small input angle (an input vertex of the subfacet or of its points' segments
+    /// and facets, within a millionth of the coordinates' size), refinement split towards z
+    /// without end until doubles ran out (a terrain wall meeting thin rows at 0.57 and 0.67
+    /// degrees): the error names z and the smallest angle between its segments. It changes
+    /// nothing else: this is the point where refinement failed before.
+    fn degenerate_subfacet(&self, f: [u32; 3]) -> String {
+        let n = self.g.input.len();
+        let x = f.map(|v| self.xyz[v as usize]);
+        let scale = x.iter().flatten().fold(0.0f64, |m, c| m.max(c.abs()));
+        let mut cand: Vec<u32> = Vec::new();
+        for &v in &f {
+            if (v as usize) < n {
+                cand.push(v);
+            } else {
+                let sp = &self.g.s[v as usize - n];
+                cand.extend([sp.a, sp.b, sp.c].into_iter().filter(|&q| q != NONE));
+            }
+        }
+        let near = cand.into_iter().filter(|&z| self.small_apex[z as usize]).map(|z| {
+            let d = x.iter().map(|p| { let q = sub3(p, &self.xyz[z as usize]); dot(&q, &q).sqrt() }).fold(0.0f64, f64::max);
+            (d, z)
+        }).filter(|&(d, _)| d <= 1e-6 * scale).min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((d, z)) = near else {
+            return format!("refinement: subfacet {f:?} is degenerate in doubles");
+        };
+        let pz = self.xyz[z as usize];
+        let ends = &self.seg_ends[z as usize];
+        let mut angle = f64::INFINITY;
+        for i in 0..ends.len() {
+            for j in i + 1..ends.len() {
+                let (a, b) = (sub3(&self.xyz[ends[i] as usize], &pz), sub3(&self.xyz[ends[j] as usize], &pz));
+                let c = dot(&a, &b) / (dot(&a, &a).sqrt() * dot(&b, &b).sqrt());
+                angle = angle.min(c.clamp(-1.0, 1.0).acos().to_degrees());
+            }
+        }
+        format!("refinement: points split towards input vertex {z}, the apex of a small input angle (its segments meet \
+                 at {angle:.3} degrees at the least), met in doubles within {d:.1e} of it (subfacet {f:?} is degenerate \
+                 in doubles); widen the angles at that vertex or join its segments in one facet")
+    }
+
     fn new_point(&mut self, sp: SPoint) -> u32 {
         let id = self.g.push(sp);
         let m = self.g.view();
@@ -2907,7 +2951,7 @@ impl State<'_> {
         let nrm = cross(&u, &w);
         let nn = dot(&nrm, &nrm);
         if nn == 0.0 {
-            return Err(format!("refinement: subfacet {f:?} is degenerate in doubles"));
+            return Err(self.degenerate_subfacet(f));
         }
         let (wn, nu) = (cross(&w, &nrm), cross(&nrm, &u));
         let o: P3 = std::array::from_fn(|k| x[0][k] + (dot(&u, &u) * wn[k] + dot(&w, &w) * nu[k]) / (2.0 * nn));
@@ -3029,7 +3073,31 @@ impl State<'_> {
             }
             return self.split_segment(e);
         }
-        if !self.insert(p, &cav, &plane)? && !self.insert_minimal(p, &seeds)? {
+        if self.insert(p, &cav, &plane)? {
+            self.stats.facet_points += 1;
+            return Ok(());
+        }
+        let on_edge = (0..3).any(|j| {
+            let (a, b) = (self.xyz[cur[j] as usize], self.xyz[cur[(j + 1) % 3] as usize]);
+            let (d, w) = (sub3(&b, &a), sub3(&pp, &a));
+            let n = cross(&d, &w);
+            dot(&n, &n).sqrt() <= rc * SAME_POINT * dot(&d, &d).sqrt()
+        });
+        if on_edge {
+            // the circumcentre lies on an edge of cur up to its rounding (the circumcentre of a
+            // right triangle on its hypotenuse, rounded to the far side) and the Delaunay cavity
+            // could not be inserted: the minimal cavity would split cur alone, leaving a
+            // subfacet on that edge whose area is a rounding error (flat in doubles, so its
+            // next split failed: E2E mixed 1e4). Splitting both sides needs p on the edge
+            // exactly, which a facet point's (s, r) in doubles cannot always give. Leave f,
+            // counted; inserting nothing cannot lengthen refinement, and an insertion that
+            // later changes f's neighbourhood queues it again
+            self.drop_point(p);
+            self.stats.rejected += 1;
+            self.stats.exempt_faces += 1;
+            return Ok(());
+        }
+        if !self.insert_minimal(p, &seeds)? {
             self.drop_point(p);
             self.stats.rejected += 1;
             return Err(format!("refinement: the cavity of facet point {p} is not star-shaped"));
@@ -3102,9 +3170,14 @@ impl State<'_> {
         };
         // a circumcentre on a subfacet: split the subfacet instead
         let w = self.cx.tets[found as usize];
-        if w.iter().any(|&x| self.xyz[x as usize] == self.xyz[p as usize]) {
-            // the circumcentre is (in doubles) a vertex already: t survived an earlier
-            // insertion of the same point; leave it
+        let pp = self.xyz[p as usize];
+        if w.iter().any(|&x| { let d = sub3(&self.xyz[x as usize], &pp); dot(&d, &d).sqrt() <= rt * SAME_POINT }) {
+            // the circumcentre is a vertex already, up to rounding (SAME_POINT, as on facets):
+            // t survived an earlier insertion of the same point, or of a point a few ulps
+            // away (five nearly cospherical points, two tetrahedra whose circumcentres differ
+            // in the last bit; the cavity reached the one next to t only by the star-shaped
+            // growth, and the flips could not remove t). Inserting it there left an edge of
+            // 1e-17 and a ratio cascade from it (the small-angle fan surface); leave t
             self.drop_point(p);
             self.stats.rejected += 1;
             return Ok(());
@@ -3154,6 +3227,16 @@ impl State<'_> {
         self.stats.volume_points += 1;
         Ok(())
     }
+}
+
+#[cfg(test)]
+type TestHook = for<'a, 'b> fn(&'b mut State<'a>) -> Result<RefineStats, String>;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: run on the refinement state once it is set up, in place of refinement,
+    /// to build a state that refinement reaches only on large inputs.
+    static TEST_HOOK: std::cell::Cell<Option<TestHook>> = const { std::cell::Cell::new(None) };
 }
 
 /// Refines the result of boundary recovery in place: its tetrahedra, Steiner points,
@@ -3440,6 +3523,10 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     for t in 0..st.cx.tets.len() as u32 {
         st.queue_tet(t);
     }
+    #[cfg(test)]
+    if let Some(hook) = TEST_HOOK.with(|h| h.take()) {
+        return hook(&mut st);
+    }
     let mut sliver_budget: Option<u32> = None;
     let mut retries: HashMap<[u32; 4], u8> = HashMap::new();
     loop {
@@ -3589,4 +3676,133 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     b.plc.rec.s = st.g.s.clone();
     b.plc.rec.chains = st.chains;
     Ok(st.stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plc::Plc;
+
+    fn cube(a: f64) -> Plc {
+        let mut points = Vec::new();
+        for z in [0.0, a] {
+            for (x, y) in [(0.0, 0.0), (a, 0.0), (a, a), (0.0, a)] {
+                points.push([x, y, z]);
+            }
+        }
+        let mut facets = vec![vec![vec![0, 1, 2, 3]], vec![vec![4, 5, 6, 7]]];
+        for k in 0..4u32 {
+            let (p, q) = (k, (k + 1) % 4);
+            facets.push(vec![vec![p, q, q + 4, p + 4]]);
+        }
+        Plc { points, segments: Vec::new(), facets }
+    }
+
+    fn lcg(seed: &mut u64) -> f64 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (*seed >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn locate(st: &mut State<'_>, p: u32) -> u32 {
+        for t in 0..st.cx.tets.len() as u32 {
+            if !st.cx.alive[t as usize] || !st.inside[t as usize] {
+                continue;
+            }
+            let w = st.cx.tets[t as usize];
+            if (0..4).all(|i| { let f = face(&w, i); st.orient([f[0], f[1], f[2], p]) > 0 }) {
+                return t;
+            }
+        }
+        panic!("no tetrahedron holds point {p} strictly");
+    }
+
+    fn insert_delaunay(st: &mut State<'_>, x: P3) -> u32 {
+        let p = st.new_point(SPoint::vol(x));
+        let t = locate(st, p);
+        let cav = st.cavity(p, &[t], &[]);
+        assert!(st.insert(p, &cav, &[]).unwrap(), "background point {x:?} not inserted");
+        p
+    }
+
+    fn find_tet(st: &State<'_>, v: [u32; 4]) -> Option<u32> {
+        let mut want = v;
+        want.sort_unstable();
+        (0..st.cx.tets.len()).find(|&t| {
+            let mut w = st.cx.tets[t];
+            w.sort_unstable();
+            st.cx.alive[t] && w == want
+        }).map(|t| t as u32)
+    }
+
+    /// The state behind the cascade on the small-angle fan surface (M8 prototype, 2026-11-30):
+    /// a tetrahedron t whose circumcentre lies, in doubles, a few ulps from a vertex q that
+    /// is not in t's closure, t having survived q's insertion (there the cavity reached the
+    /// tetrahedron next to t only by the star-shaped growth, and the Delaunay flips could not
+    /// remove t). Here: a Delaunay background, an obtuse t whose circumcentre lies just
+    /// beyond one face, and q one ulp from that circumcentre, inserted by a 1-4 split of the
+    /// tetrahedron holding it (no flips), so that t keeps q in its circumsphere.
+    fn split_next_to_vertex(st: &mut State<'_>) -> Result<RefineStats, String> {
+        let mut seed = 7u64;
+        for i in 1..8 {
+            for j in 1..8 {
+                for k in 1..8 {
+                    let x = [i, j, k].map(|n| n as f64 * 0.5 + 0.1 * (lcg(&mut seed) - 0.5));
+                    insert_delaunay(st, x);
+                }
+            }
+        }
+        // t: an equilateral base of circumradius 0.1 (turned off the axes) and an apex 0.09
+        // above its centre, so that the circumcentre lies 0.0106 below the base
+        let o = [2.25, 2.27, 2.23];
+        let mut v = [0u32; 4];
+        for (i, a) in [0.3f64, 2.4, 4.5].iter().enumerate() {
+            v[i] = insert_delaunay(st, [o[0] + 0.1 * a.cos(), o[1] + 0.1 * a.sin(), o[2]]);
+        }
+        v[3] = insert_delaunay(st, [o[0], o[1], o[2] + 0.09]);
+        let t = find_tet(st, v).expect("t is a tetrahedron of the Delaunay background");
+        let c = circumcentre(v.map(|x| st.xyz[x as usize])).unwrap();
+        let q = st.new_point(SPoint::vol([c[0], f64::from_bits(c[1].to_bits() + 1), c[2]]));
+        let h = locate(st, q);
+        assert_ne!(h, t, "the circumcentre lies outside t");
+        let w = st.cx.tets[h as usize];
+        let label = (st.inside[h as usize], st.hsz[h as usize]);
+        st.cx.remove(h);
+        for i in 0..4 {
+            let f = face(&w, i);
+            let id = st.cx.add([f[0], f[1], f[2], q]);
+            if id as usize >= st.inside.len() {
+                st.inside.resize(id as usize + 1, false);
+                st.hsz.resize(id as usize + 1, 0.0);
+            }
+            st.inside[id as usize] = label.0;
+            st.hsz[id as usize] = label.1;
+        }
+        st.rins[q as usize] = 0.01;
+        assert!(st.cx.alive[t as usize] && st.g.insphere_sos([v[0], v[1], v[2], v[3], q]) > 0,
+                "t survives q's insertion with q in its circumsphere");
+        let rt = dot(&sub3(&c, &st.xyz[v[0] as usize]), &sub3(&c, &st.xyz[v[0] as usize])).sqrt();
+        let n = st.xyz.len();
+        let volume_points = st.stats.volume_points;
+        st.split_tet(t)?;
+        let qx = st.xyz[q as usize];
+        let near: Vec<u32> = (0..st.xyz.len() as u32).filter(|&x| x != q && {
+            let d = sub3(&st.xyz[x as usize], &qx);
+            dot(&d, &d).sqrt() <= rt * SAME_POINT
+        }).collect();
+        assert!(near.is_empty(), "points {near:?} inserted within SAME_POINT r of vertex {q}");
+        assert_eq!((st.xyz.len(), st.stats.volume_points), (n, volume_points), "no point is inserted");
+        Ok(st.stats)
+    }
+
+    /// A tetrahedron's circumcentre within SAME_POINT times its circumradius of a vertex of
+    /// the tetrahedron holding it is that vertex: no point goes in there (an edge 1e12 times
+    /// shorter than the circumradius, and a ratio cascade from it).
+    #[test]
+    fn circumcentre_at_a_vertex_in_rounding_is_that_vertex() {
+        TEST_HOOK.with(|h| h.set(Some(split_next_to_vertex)));
+        let plc = cube(4.0);
+        let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000 };
+        refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
+    }
 }

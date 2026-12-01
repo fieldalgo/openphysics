@@ -17,6 +17,13 @@ facet, without coming near the limit.
   before it starts instead of reaching the cap point by point.
 - ``seed11``, ``seed171``: hung and failed with "subfacet ... is degenerate in doubles"
   on the geometry branch's build; they mesh on main since earlier changes, kept here.
+- ``on_edge`` (a readiness-generator terrain, E2E): failed with "subfacet ... is degenerate
+  in doubles". A right triangle's circumcentre on its hypotenuse rounded to the far side;
+  the Delaunay cavity could not be inserted, and the minimal cavity split that side alone,
+  leaving a subfacet whose area is a rounding error. Such a point is now not inserted.
+- ``corner`` (a readiness-generator terrain): wall segments meeting at 0.57 and 0.67 degrees;
+  splitting towards the corner does not end, and points meet in doubles there. The error
+  ("subfacet ... is degenerate in doubles") now names the vertex and the angle.
 - ``seed4``: failed with "subfacet ... is degenerate in doubles". Two subfacets of one wall
   share a circumcircle; the second's circumcentre came out a few ulps from the vertex the
   first had placed there, was inserted, and the skinny subfacets on that 1e-19 edge split
@@ -36,7 +43,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from geometry_defect_cases import CASES  # noqa: E402
+from geometry_defect_cases import CASES, CORNER_SHA256, ON_EDGE_SHA256, corner_case, on_edge_case  # noqa: E402
 
 # seconds: the meshes take 5-25 s on a 2026 cloud runner; the errors are immediate
 LIMIT = 300
@@ -90,10 +97,10 @@ def check(m, case):
 def run_child(name):
     """Child process: one JSON line with the outcome of case `name`."""
     from meshloom import RefineError
-    case = CASES[name]
+    case = {"on_edge": on_edge_case, "corner": corner_case}[name]()[0] if name in ("on_edge", "corner") else CASES[name]
     try:
         m = meshloom.generate3d(np.array(case["points"], dtype=float), case["facets"], h=case["h"],
-                                region_points=case["region_points"],
+                                domain=case.get("domain", "regions"), region_points=case["region_points"],
                                 facet_tags=[f"f{i}" for i in range(len(case["facets"]))],
                                 max_points=case["max_points"])
         out = {"outcome": "mesh", "invalid": check(m, case), "regions": len(m["region_names"])}
@@ -122,6 +129,23 @@ def test_meshes(name):
     assert r["outcome"] == "mesh", r
     assert r["invalid"] == "", r
     assert r["regions"] == len({n for _, n in CASES[name]["region_points"]}), r
+
+
+def test_a_facet_point_on_an_edge_is_not_inserted_into_one_side():
+    case, sha = on_edge_case()
+    assert sha == ON_EDGE_SHA256, "the readiness generator changed: rebuild this case from the old commit"
+    r = outcome("on_edge", LIMIT)
+    assert r["outcome"] == "mesh", r
+    assert r["invalid"] == "", r
+
+
+def test_a_cascade_at_a_small_corner_names_the_vertex():
+    case, sha = corner_case()
+    assert sha == CORNER_SHA256, "the readiness generator changed: rebuild this case from the old commit"
+    r = outcome("corner", ERROR_LIMIT)
+    assert r["outcome"] == "RefineError", r
+    assert "points split towards input vertex 615, the apex of a small input angle (its segments meet at 0.574 " \
+           "degrees at the least), met in doubles" in r["msg"], r
 
 
 @pytest.mark.parametrize("name, facet, edges", [

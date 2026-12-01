@@ -24,6 +24,7 @@ import scipy.sparse.linalg as spla
 from galerkin import Mesh, EdgeSpace
 from galerkin.kernels import assemble_mass, assemble_stiffness, eval_edge_field, solve_modes
 
+from ._pivots import pivot_index
 from .fields import VectorField
 
 def _takes_rng(solver) -> bool:
@@ -102,9 +103,9 @@ def solve(mesh: Mesh, eps_tri: np.ndarray, wavelength: float, boundary: dict[str
     guided = neff.real > np.sqrt(max(0., eps_tri.real.min()))
     fields = np.zeros((mesh.num_nodes, k), dtype=vecs.dtype)
     fields[free] = vecs
-    # normalise each field to unit maximum with positive peak
+    # normalise each field to unit maximum with positive peak (lowest index on a tie)
     for j in range(k):
-        i = np.argmax(np.abs(fields[:, j]))
+        i = pivot_index(fields[:, j])
         fields[:, j] /= fields[i, j]
     return {"neff": neff, "guided": guided, "fields": fields}
 

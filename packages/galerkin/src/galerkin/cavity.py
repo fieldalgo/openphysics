@@ -66,6 +66,7 @@ from .core.backend import lift, live_namespace, scatter_add
 from .core.checks import contains_live, positive_integer, positive_real, real_value, triple
 from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng  # noqa: F401 (public here)
 from .core.sparse import CooMatrix
+from .core.pivots import pivot_index
 from ._public import refuse_text
 
 __all__ = ["CavityResult", "solve_cavity_box", "solve_cavity", "DegenerateModeWarning"]
@@ -402,7 +403,7 @@ def _solve_cavity_numpy(space, pec, unit_nodes, components, interior_count, coun
         if not np.isfinite(norms).all() or np.any(norms <= 0):
             raise RuntimeError("cavity eigensolver returned a zero or non-finite mass norm")
         vectors /= norms
-        pivots = vectors[np.argmax(np.abs(vectors), axis=0), np.arange(count)]
+        pivots = vectors[pivot_index(vectors, axis=0), np.arange(count)]
         vectors *= np.where(pivots < 0, -1.0, 1.0)
         mass_vectors = mass @ vectors
         orthogonality = np.max(np.abs(vectors.T @ mass_vectors - np.eye(count)))

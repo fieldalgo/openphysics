@@ -9,8 +9,11 @@ are plain arrays here, independent of the geometry engine. ``seed*`` are seeded 
 assemblies of boxes and extruded polygons (``seed4`` from the T-junction fuzz of
 2026-11-29), ``seed171`` seven overlapping prisms with an
 8.3 um curve, ``strip`` and ``gap`` two boxes whose faces are 862 pm (6e-8 of the
-diagonal) apart, side by side and face to face.
+diagonal) apart, side by side and face to face. ``on_edge_case`` and ``corner_case`` build two more
+inputs from the boundary-recovery readiness generator.
 """
+
+import hashlib
 
 CASES = {
     "seed4": {
@@ -842,3 +845,68 @@ CASES = {
         "max_points": 600000,
     },
 }
+
+
+def on_edge_case():
+    """A terrain block from the boundary-recovery readiness generator (``cdt_inputs``,
+    category ``mixed`` without the fan cylinder and the box, columns and rows no thinner
+    than 1e-2 of a cell, pits at least 3e-4 of the diagonal above the bottom; 2,000 faces,
+    seed 2), one facet per triangle, ``domain="parity"``, h = E_max / 10. Before the fix a
+    right triangle's circumcentre on the bottom fell on its hypotenuse, rounded to the far
+    side, and the minimal cavity split that side alone: "subfacet [10956, 11082, 11705] is
+    degenerate in doubles". Returns the case and the SHA-256 of its points and triangles,
+    which the test compares with SHA256 below so that a change to the generator shows."""
+    import math
+
+    import numpy as np
+
+    import cdt_inputs as ci
+
+    faces, seed = 2000, 2
+    opt = dict(ci.OPTIONS["mixed"], fan=0, box=False, thin_min=1e-2)
+    rng = np.random.default_rng([seed, ci.CATEGORIES.index("mixed"), faces])
+    n = max(4, int(math.sqrt(faces / 4.0)))
+    gap_min = ci.GAP_MIN
+    ci.GAP_MIN = 3e-4  # _pits reads the module's smallest gap
+    try:
+        P, T, _ = ci._terrain(n, n, rng, opt, (0.0, 0.0, 0.0))
+    finally:
+        ci.GAP_MIN = gap_min
+    T = np.asarray(T, dtype=np.int64)
+    sha = hashlib.sha256(np.ascontiguousarray(P).tobytes() + np.ascontiguousarray(T).tobytes()).hexdigest()
+    e_max = max(float(np.linalg.norm(P[T[:, i]] - P[T[:, (i + 1) % 3]], axis=1).max()) for i in range(3))
+    case = {"points": P.tolist(), "facets": [[t] for t in T.tolist()], "h": e_max / 10, "domain": "parity",
+            "region_points": None, "max_points": 0}
+    return case, sha
+
+
+ON_EDGE_SHA256 = "34c37b44d8416667fb60624456d642fc53c0a4ce6a137367bf720d787a017412"
+
+
+def corner_case():
+    """A readiness terrain whose wall meets thin rows at corners of 0.57 and 0.67 degrees
+    (``mixed`` without the fan cylinder, the box and the pits, columns and rows no thinner
+    than 1e-2 of a cell; 3,000 faces, seed 4), one facet per triangle, ``domain="parity"``,
+    h = E_max / 10. Refinement splits towards such a corner without end until points meet
+    in doubles; the error ("subfacet ... is degenerate in doubles") now names the vertex and
+    the angle. Returns the case and the SHA-256 of its points and triangles."""
+    import math
+
+    import numpy as np
+
+    import cdt_inputs as ci
+
+    faces, seed = 3000, 4
+    opt = dict(ci.OPTIONS["mixed"], fan=0, box=False, pits=0, thin_min=1e-2)
+    rng = np.random.default_rng([seed, ci.CATEGORIES.index("mixed"), faces])
+    n = max(4, int(math.sqrt(faces / 4.0)))
+    P, T, _ = ci._terrain(n, n, rng, opt, (0.0, 0.0, 0.0))
+    T = np.asarray(T, dtype=np.int64)
+    sha = hashlib.sha256(np.ascontiguousarray(P).tobytes() + np.ascontiguousarray(T).tobytes()).hexdigest()
+    e_max = max(float(np.linalg.norm(P[T[:, i]] - P[T[:, (i + 1) % 3]], axis=1).max()) for i in range(3))
+    case = {"points": P.tolist(), "facets": [[t] for t in T.tolist()], "h": e_max / 10, "domain": "parity",
+            "region_points": None, "max_points": 0}
+    return case, sha
+
+
+CORNER_SHA256 = "3a47b2bec66770b9bf50aaaa7ab4c332f209fbeb4910128729416936a70a7219"

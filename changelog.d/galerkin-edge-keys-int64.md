@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **the 2D mesh check no longer builds its edge table from a 32-bit key.** `galerkin.core.triangles.edge_table` folded each edge into `low*nodes+high` in the integer type of the triangle array. Where that type is 32-bit (the default integer of the browser runtime, wasm32, or an `int32` array on any platform) the key passes 2^31 above 46,340 nodes and wraps without a warning, and the table returned edges that are not in the mesh. Under Pyodide a valid structured mesh of 46,400 to 46,720 nodes was refused with "nonconforming mesh: node inside an edge", meshes of 47,089 to 90,601 nodes ended in `MemoryError` after minutes, and unstructured meshes of 46,345 and 46,522 nodes passed the check with 3 and 153 wrong edges (their solved values still agreed with a 64-bit run to 1e-14). The key is now 64-bit, in `edge_table` and in the boundary-edge lookup of the flux, convection and traction conditions; `edge_table` returns `int64` edges whatever the triangles' type. Results with 64-bit triangles are unchanged, bit for bit. The [browser-runtime smoke check](docs/development.md#what-ci-runs) calls the edge table with node numbers near 50,000 and fails without the fix.
+
+## 한국어
+
+- `galerkin`: **2차원 메시 검사가 더는 32비트 키로 변 표를 만들지 않습니다.** `galerkin.core.triangles.edge_table`은 각 변을 삼각형 배열의 정수 형식 그대로 `low*nodes+high`로 접었습니다. 그 형식이 32비트인 곳(브라우저 런타임 wasm32의 기본 정수, 또는 어느 플랫폼에서든 `int32` 배열)에서는 노드 46,340개를 넘으면 키가 2^31을 넘어 경고 없이 감싸지고, 표가 메시에 없는 변을 돌려줬습니다. Pyodide에서 노드 46,400~46,720개의 정상 구조 메시는 "nonconforming mesh: node inside an edge"로 거부됐고, 47,089~90,601개 메시는 몇 분 뒤 `MemoryError`로 끝났으며, 노드 46,345개와 46,522개의 비구조 메시는 틀린 변 3개와 153개를 지닌 채 검사를 통과했습니다(풀이 값은 64비트 실행과 1e-14 안에서 같았습니다). 이제 `edge_table`과, 플럭스·대류·트랙션 조건의 경계 변 조회에서 키가 64비트입니다. `edge_table`은 삼각형의 형식과 관계없이 `int64` 변을 돌려줍니다. 64비트 삼각형에서의 결과는 비트 단위로 그대로입니다. [브라우저 런타임 스모크 검사](development.md#ci가-돌리는-것)가 노드 번호 50,000 근처로 변 표를 호출하며, 이 수정이 없으면 실패합니다.

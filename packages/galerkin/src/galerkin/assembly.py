@@ -33,7 +33,7 @@ from .core.checks import refuse_live
 from .mesh import Mesh
 
 
-def assemble_stiffness(mesh: Mesh, eps=1.0) -> sp.csr_matrix:
+def assemble_stiffness(mesh: Mesh, eps=1.0) -> sp.csr_array:
     """Global stiffness K_ij = int (eps grad phi_j) . grad phi_i dx.
 
     eps:
@@ -50,7 +50,7 @@ def assemble_stiffness(mesh: Mesh, eps=1.0) -> sp.csr_matrix:
     return forms.matrix(t, t, kernels.p1_stiffness(mesh, eps), (mesh.num_nodes,) * 2).to_scipy()
 
 
-def assemble_mass(mesh: Mesh, coeff=1.0) -> sp.csr_matrix:
+def assemble_mass(mesh: Mesh, coeff=1.0) -> sp.csr_array:
     """Mass matrix M_ij = int c phi_i phi_j dx.
 
     The -k^2 u term of the Helmholtz equation enters the weak form as -k^2 M.
@@ -63,7 +63,7 @@ def assemble_mass(mesh: Mesh, coeff=1.0) -> sp.csr_matrix:
     return forms.matrix(t, t, kernels.p1_mass(mesh, coeff), (mesh.num_nodes,) * 2).to_scipy()
 
 
-def assemble_boundary_mass(mesh: Mesh, edges: np.ndarray, coeff=1.0) -> sp.csr_matrix:
+def assemble_boundary_mass(mesh: Mesh, edges: np.ndarray, coeff=1.0) -> sp.csr_array:
     """Boundary mass matrix B_ij = int_Gamma c phi_i phi_j ds over given edges.
 
     A Robin/impedance/absorbing condition du/dn = gamma u enters the weak

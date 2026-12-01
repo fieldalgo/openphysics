@@ -122,6 +122,7 @@ from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # noqa: F401 (g
 from .core.backend import Backend, backend_of, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import contains_live, refuse_live
 from .core.sparse import CooMatrix
+from .core.pivots import pivot_index
 from .core.spaces import TRI_LOCAL_EDGES
 
 __all__ = ["STATIC_ROOT_TOL", "STATIC_DEFLATION_MIN_CUTOFF_DISTANCE", "assemble_mode_system", "solve_modes",
@@ -146,7 +147,8 @@ def assemble_mode_system(mesh: Mesh, eps_r, k0: float, mu_r=1.0,
     eps_r, mu_r: scalar or per-triangle (T,) relative material parameters, real
         or complex.
     coordinate_factors: optional (T, 3) diagonal coordinate Jacobian (sx,sy,h).
-    Returns (A, B, space); x = (e_t over edges, e_z over nodes), no BC applied.
+    Returns (A, B, space), A and B as SciPy ``csr_array``; x = (e_t over edges, e_z
+    over nodes), no BC applied.
     NumPy only: JAX and PyTorch values raise TypeError (solve_modes differentiates).
     """
     for name, value in (("eps_r", eps_r), ("k0", k0), ("mu_r", mu_r), ("coordinate_factors", coordinate_factors)):
@@ -161,13 +163,14 @@ def _assembled(mesh, eps_r, k0, mu_r, space, coordinate_factors):
     blocks = {name: m.to_scipy() for name, m in _mode_blocks(np, space, eps_r, mu_r, coordinate_factors).items()}
     S, Mt_eps, Mt_mu, G, K, M = (blocks[n] for n in ("S", "Mt_eps", "Mt_mu", "G", "K", "M"))
     n_e, n_n = space.num_edges, mesh.num_nodes
-    zero_en = sp.csr_matrix((n_e, n_n))
-    zero_nn = sp.csr_matrix((n_n, n_n))
+    zero_en = sp.csr_array((n_e, n_n))
+    zero_nn = sp.csr_array((n_n, n_n))
 
-    A = sp.bmat([[S - k0 ** 2 * Mt_eps, zero_en],
-                 [zero_en.T,            zero_nn]]).tocsr()
-    B = sp.bmat([[Mt_mu, G],
-                 [G.T,   K - k0 ** 2 * M]]).tocsr()
+    # csr_array of the bmat: SciPy 1.11's bmat returns a coo_matrix even for arrays.
+    A = sp.csr_array(sp.bmat([[S - k0 ** 2 * Mt_eps, zero_en],
+                              [zero_en.T,            zero_nn]]))
+    B = sp.csr_array(sp.bmat([[Mt_mu, G],
+                              [G.T,   K - k0 ** 2 * M]]))
     return A, B, space, M
 
 
@@ -809,7 +812,7 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     ez = np.zeros((len(keep), n_n), dtype=complex)
     for i, j in enumerate(keep):
         v = vecs[:, j]
-        pivot = v[np.argmax(np.abs(v))]
+        pivot = v[pivot_index(v)]
         v = v * (pivot.conjugate() / abs(pivot))  # fix ARPACK's phase
         # A real pencil can return complex bases of a degenerate eigenspace.
         # Taking real parts column by column can collapse independent directions.

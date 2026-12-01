@@ -255,7 +255,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         half = 0.5 * np.linalg.norm(P[seg_arr[:, 0]] - P[seg_arr[:, 1]], axis=1)
         near_all = tree.query_ball_point(mids, half * (1 - 1e-9))
         # a segment is encroached when a vertex other than its ends is in its diametral circle
-        count = np.fromiter(map(len, near_all), dtype=np.int64, count=len(near_all))
+        # counts are repeat counts: np.repeat takes only what casts safely to intp, which is
+        # 32-bit in the browser runtime (wasm32), where an int64 array is refused
+        count = np.fromiter(map(len, near_all), dtype=np.intp, count=len(near_all))
         near = np.fromiter(itertools.chain.from_iterable(near_all), dtype=np.int64, count=int(count.sum()))
         owner = np.repeat(np.arange(len(seg_objs)), count)
         other = (near != seg_arr[owner, 0]) & (near != seg_arr[owner, 1])
@@ -442,7 +444,7 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region], seg_keys: 
     in a region" are the two ways this stage can end up with nothing, and they call
     for different fixes, so the caller needs to tell them apart.
     """
-    from scipy.sparse import coo_matrix
+    from scipy.sparse import coo_array
     from scipy.sparse.csgraph import connected_components
 
     T = len(simp)
@@ -453,7 +455,10 @@ def _classify(P: np.ndarray, simp: np.ndarray, regions: list[Region], seg_keys: 
     degenerate = np.abs(area2) <= AREA_EPS * _longest_edge_squared(p)
 
     a, b = _unconstrained_links(simp, neighbors, on_segment, seg_keys)
-    graph = coo_matrix((np.ones(len(a)), (a, b)), shape=(T, T))
+    # 32-bit indices when they fit, as coo_matrix chose them: SciPy 1.11's csgraph
+    # takes no other, and coo_array keeps the int64 of a and b.
+    index = np.int32 if T <= np.iinfo(np.int32).max else np.int64
+    graph = coo_array((np.ones(len(a)), (a.astype(index), b.astype(index))), shape=(T, T))
     ncomp, labels = connected_components(graph, directed=False)
 
     big = np.where(degenerate, -1.0, np.abs(area2))

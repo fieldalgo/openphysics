@@ -91,6 +91,7 @@
       "galerkin.core.loads",
       "galerkin.core.materials",
       "galerkin.core.measure",
+      "galerkin.core.pivots",
       "galerkin.core.quadrature",
       "galerkin.core.solve",
       "galerkin.core.spaces",
