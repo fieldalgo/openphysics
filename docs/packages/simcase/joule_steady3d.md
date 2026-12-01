@@ -86,6 +86,14 @@ conductivity model, `electrical_conductivity` or `thermal_conductivity` on the p
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
 component, any study other than `{"type": "single"}` and `results.plots`.
 
+A solve that cannot use the document's values is refused at `physics.<n>`: with `E-DOMAIN` when
+galerkin says they left the range it can compute or balance in (`the joule.steady3d solve cannot use
+these values (electric solution or Joule power exceeds floating-point range); check the material
+and boundary values for numbers near the limits of a double.`), and with `E-CONTRACT` for any other
+refusal of the solve (`physics.<n>: the joule.steady3d solve cannot use these inputs (<galerkin's
+sentence>).`). A flux or convection face whose three nodes are all fixed through neighbouring fixed
+faces (a corner triangle, or a side face of a bar one cell long) is refused this way (`E-CONTRACT`).
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v1` and `field_layout`
@@ -97,7 +105,7 @@ the materials, the boundary values as given, and `balance`, in value objects:
 |---|---|---|
 | `inward_current` | A | per fixed-potential name, positive into the model |
 | `current_imbalance` | A | the sum of `inward_current` |
-| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first) |
+| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first), left out when the two potentials are equal (no current flows) or that current is zero |
 | `inward_electric_power` | W | Σ V_k I_k, the power the terminals supply |
 | `joule_power` | W | ∫ J·E dV over the tetrahedra |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
@@ -145,7 +153,7 @@ stack (2026-11-29). At h = 0.8 mm the middle layer at σ = 1e-2 to 1e-6 S/m (con
 `relative_conservation_residual` ≤ 5.5e-16; at σ = 1e-7 S/m and below, to a ratio of 1e20, the
 run stops at galerkin's electric power balance check (`electric solve failed discrete power
 balance`). Where it stops depends on the mesh: at h = 0.5 and 0.4 mm the run stops from σ = 1e-5
-S/m (ratio 1e5), at the same check. Each is a `ValueError` naming the physics entry; no result is
+S/m (ratio 1e5), at the same check. Each is refused with `E-DOMAIN` at `physics.<n>`; no result is
 written.
 
 ## Limits

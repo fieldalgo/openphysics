@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import time
 from fractions import Fraction
 
@@ -533,6 +534,21 @@ def _accept(doc, mesh):
     return mesh.mesh, route, mesh
 
 
+#: solver sentences that say the values left the range the solve can compute or balance in (E-DOMAIN)
+_OUT_OF_RANGE = re.compile(r"exceeds floating-point range|must be a finite positive number|failed the .* tolerance|failed discrete power balance")
+
+
+def solver_refusal(name, kind, exc) -> DocumentError:
+    """The refusal of a ``ValueError`` the galerkin solve of physics ``name`` (of ``kind``) raised: at
+    ``physics.<name>``, our sentence first and the solver's after it. ``E-DOMAIN`` when the solver's
+    sentence says the values left the range it can compute or balance in, ``E-CONTRACT`` otherwise."""
+    where = f"physics.{name}"
+    if _OUT_OF_RANGE.search(str(exc)):
+        return DocumentError(f"the {kind} solve cannot use these values ({exc}); check the material and boundary "
+                             "values for numbers near the limits of a double.", path=where, code="E-DOMAIN")
+    return DocumentError(f"{where}: the {kind} solve cannot use these inputs ({exc}).", path=where, code="E-CONTRACT")
+
+
 def mesh_diagnostics(doc, mesh, route, built) -> list:
     """The diagnostics of the mesh a 3D heat kind solves on (thermal.steady3d, thermal.transient3d,
     joule.steady3d): a build_mesh3d result's own (I-MESH-ESTIMATE, I-SURFACE-SAMPLED, I-THIN-LAYER);
@@ -557,7 +573,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     try:
         solution = solve_steady_heat_3d(mesh, **kwargs)
     except ValueError as exc:
-        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+        raise solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
