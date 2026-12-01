@@ -14,7 +14,13 @@ run). Observed order = log2 of the error ratio of a pair of
 | Quantity | Theory | PR pair n = 4 -> 8 | Main pair n = 8 -> 16 |
 | L2 error of T | 3 | >= 2.5 | >= 2.8 |
 | H1-seminorm error | 2 | >= 1.7 | >= 1.9 |
-| heat rate through z0 (reaction sum over its dofs) | 2, see below | >= 1.7 | >= 1.8 |
+| heat rate through z0 (reaction sum over its dofs), P2 | see below | >= 3.5 | >= 3.8 |
+| the same sum for the P1 solver | see below | >= 1.8 | >= 1.9 |
+
+The two heat-rate rows are guards CHOSEN AFTER THE MEASUREMENT (2026-11-29),
+not blind thresholds: the first registration (>= 1.7 and >= 1.8, from an expected order of 2) was
+met at 3.851 and 3.960 and would have passed a drop to order 2. The measured P1 orders are 1.927
+and 1.986.
 
 The coarse pair is expected to be pre-asymptotic (half a sine period across four cells), which is
 why its numbers are lower.
@@ -29,7 +35,7 @@ fixed before any run from an expected order of 2 and are not raised after seeing
 expectation was wrong: the measured orders are 3.851 and 3.960 for P2 and 1.927 and 1.986 for P1,
 twice the element's degree, which holds here only because the side faces' flux vanishes towards
 z0 in this field. The gates therefore sit far below what is observed and would pass a drop to
-order 2 (noted by the independent review; a tighter gate needs its own registration).
+order 2 (noted by the independent review), so they were replaced by the guards of the table.
 The z1 sum's observed order is REPORTED for P1 and P2, without a gate, as
 the measured row behind the statement that a per-face rate summed from reactions is exact for the
 union of the prescribed faces, and for one face alone only when it shares no edge with another.
@@ -132,25 +138,28 @@ def orders(coarse, fine):
           f"(order {found[2]:.3f})")
     # reported, not gated: the z1 sum, whose rim dofs carry the side faces' flux, for both orders
     la, lb = linear_rates(coarse), linear_rates(fine)
+    linear_z0 = np.log2(abs(la[0] - RATE_Z0) / abs(lb[0] - RATE_Z0))
     for name, a, b in (("P2", ra, rb), ("P1", la, lb)):
         ea, eb = abs(a[1] - RATE_Z1), abs(b[1] - RATE_Z1)
         print(f"reported n = {coarse} -> {fine}: {name} reaction sum over z1, exact {RATE_Z1:.6e} W: error {ea:.4e} -> "
               f"{eb:.4e} (order {np.log2(ea / eb):.3f}); over z0: {abs(a[0] - RATE_Z0):.4e} -> "
               f"{abs(b[0] - RATE_Z0):.4e} (order {np.log2(abs(a[0] - RATE_Z0) / abs(b[0] - RATE_Z0)):.3f})")
-    return found
+    return (*found, linear_z0)
 
 
 def test_q4_order_on_the_pair_4_to_8():
-    l2, h1, z0 = orders(4, 8)
+    l2, h1, z0, linear_z0 = orders(4, 8)
     assert l2 >= 2.5, l2
     assert h1 >= 1.7, h1
-    assert z0 >= 1.7, z0
+    assert z0 >= 3.5, z0                    # guards chosen after the measurement (3.851; P1 1.927)
+    assert linear_z0 >= 1.8, linear_z0
 
 
 if MAIN:
     @pytest.mark.slow
     def test_q4_order_on_the_pair_8_to_16():
-        l2, h1, z0 = orders(8, 16)
+        l2, h1, z0, linear_z0 = orders(8, 16)
         assert l2 >= 2.8, l2
         assert h1 >= 1.9, h1
-        assert z0 >= 1.8, z0
+        assert z0 >= 3.8, z0                # guards chosen after the measurement (3.960; P1 1.986)
+        assert linear_z0 >= 1.9, linear_z0
