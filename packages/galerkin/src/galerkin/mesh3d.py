@@ -41,6 +41,29 @@ __all__ = ["OUTWARD_FACES", "MeshCheckError", "Mesh3D", "tag_faces_by_node_sets"
 # positively oriented tetrahedron (volume (p1-p0).((p2-p0)x(p3-p0)) > 0).
 OUTWARD_FACES = np.array([[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]])
 
+# One int64 key per sorted face, (a N + b) N + c, orders faces as their rows do while N**3 fits.
+_KEY_LIMIT = 2 ** 63
+
+
+def _face_keys(sorted_faces, num_nodes):
+    """(F,) int64 keys of (F, 3) faces whose rows are sorted, or None when the row sort must run:
+    ``num_nodes**3`` does not fit an int64, or a node index lies outside ``[0, num_nodes)``."""
+    n = int(num_nodes)
+    if n ** 3 >= _KEY_LIMIT:
+        return None
+    if len(sorted_faces) and (sorted_faces[:, 0].min() < 0 or sorted_faces[:, 2].max() >= n):
+        return None
+    f = sorted_faces.astype(np.int64, copy=False)
+    return (f[:, 0] * n + f[:, 1]) * n + f[:, 2]
+
+
+def _faces_of_keys(keys, num_nodes, dtype):
+    """The (F, 3) sorted faces of ``_face_keys``' keys."""
+    n = max(int(num_nodes), 1)
+    rest, c = np.divmod(keys, n)
+    a, b = np.divmod(rest, n)
+    return np.stack((a, b, c), axis=1).astype(dtype, copy=False)
+
 
 class MeshCheckError(ValueError):
     """A ``Mesh3D`` breaks the tetrahedral mesh contract; ``problems`` lists every violation."""
@@ -191,7 +214,13 @@ class Mesh3D:
             t = self.tets
             f = np.concatenate([t[:, [1, 2, 3]], t[:, [0, 2, 3]],
                                 t[:, [0, 1, 3]], t[:, [0, 1, 2]]])
-            self._faces = np.unique(np.sort(f, axis=1), axis=0, return_counts=True)
+            f = np.sort(f, axis=1)
+            keys = _face_keys(f, self.num_nodes)
+            if keys is None:
+                self._faces = np.unique(f, axis=0, return_counts=True)
+            else:
+                uniq, count = np.unique(keys, return_counts=True)
+                self._faces = _faces_of_keys(uniq, self.num_nodes, f.dtype), count
         return self._faces
 
     def boundary_faces(self) -> np.ndarray:
@@ -209,8 +238,12 @@ class Mesh3D:
         opposite each vertex, read from ``OUTWARD_FACES``, is outward-wound.
         """
         f = self.tets[:, OUTWARD_FACES].reshape(-1, 3)
-        _, first, count = np.unique(np.sort(f, axis=1), axis=0, return_index=True,
-                                    return_counts=True)
+        ordered = np.sort(f, axis=1)
+        keys = _face_keys(ordered, self.num_nodes)
+        if keys is None:
+            _, first, count = np.unique(ordered, axis=0, return_index=True, return_counts=True)
+        else:
+            _, first, count = np.unique(keys, return_index=True, return_counts=True)
         return f[first[count == 1]]
 
     def validate(self) -> list[str]:
