@@ -117,8 +117,11 @@ def test_fixed_temperatures_that_share_nodes_are_named_by_key_and_value():
     with pytest.raises(DocumentError) as err:
         run(Document.from_dict(data), verbose=False)
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.heat.prescribed_temperature.domain.x0")
-    assert str(err.value) == ("z0 and domain.x0 share nodes and fix them at 300 K and 310 K; choose faces that do not "
-                              "touch, or give both the same temperature.")
+    assert str(err.value) == ("physics.heat.prescribed_temperature.domain.x0: z0 and domain.x0 share nodes and fix "
+                              "them at 300 K and 310 K; choose faces that do not touch, or give both the same "
+                              "temperature.")
+    (line,) = error_lines(err.value.diagnostics)
+    assert line.count("physics.heat.prescribed_temperature.domain.x0") == 1
 
 
 @pytest.mark.parametrize("label", ["Fixed temperature", "Heat flux", "Convection"])
