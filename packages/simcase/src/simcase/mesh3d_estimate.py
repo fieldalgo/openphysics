@@ -15,21 +15,42 @@ leaves to the ``meshine.extrude`` route, is counted on that route instead (``_ex
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from . import geometry_engine3d as _engine
 
-__all__ = ["Mesh3DEstimate", "estimate_mesh3d", "SECONDS_PER_TETRAHEDRON"]
+__all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TETRAHEDRON", "mesh_seconds",
+           "mesh_seconds_text"]
 
-#: the expected meshing time per tetrahedron (s): the slow end of the engine's 0.4-0.6 ms
-SECONDS_PER_TETRAHEDRON = 6e-4
+#: The meshing time bound of the meshloom and builder routes, an upper estimate: START_SECONDS (the
+#: mesh job's start and its result read) plus SECONDS_PER_TETRAHEDRON per estimated tetrahedron.
+#: Measured on one machine class, not guaranteed (docs/packages/simcase/geometry_engine3d.md,
+#: "Meshing time"; studies/mesh3d_time_bound_study.py).
+START_SECONDS = 2.0
+SECONDS_PER_TETRAHEDRON = 2.6e-4
+#: the extrude route's time per tetrahedron (s), not measured; kept from before the bound above
+EXTRUDE_SECONDS_PER_TETRAHEDRON = 6e-4
+
+
+def mesh_seconds(tetrahedra: float) -> float:
+    """The time bound (s) of a meshloom or builder mesh of ``tetrahedra`` estimated tetrahedra."""
+    return START_SECONDS + SECONDS_PER_TETRAHEDRON * tetrahedra
+
+
+def mesh_seconds_text(tetrahedra: float) -> str:
+    """The end of the engine's and the builder route's ``I-MESH-ESTIMATE``: the bound, rounded up, and
+    the two constants it is made of (one definition for both routes)."""
+    return (f"up to about {math.ceil(mesh_seconds(tetrahedra))} s (an upper estimate: {START_SECONDS:g} s plus "
+            f"{SECONDS_PER_TETRAHEDRON * 1e3:g} ms per estimated tetrahedron; docs/packages/simcase/geometry_engine3d.md, "
+            '"Meshing time")')
 
 
 @dataclass(frozen=True)
 class Mesh3DEstimate:
     """``estimate_mesh3d``'s result: the component, the estimated tetrahedra T (rounded to an
-    integer), the limit in effect (``mesh.element_count_limit``), the expected seconds at 0.6 ms per
-    tetrahedron, and ``diagnostics``: the ``I-MESH-ESTIMATE`` diagnostic ``build_mesh3d`` adds.
+    integer), the limit in effect (``mesh.element_count_limit``), the meshing time bound in seconds
+    (``mesh_seconds``; the extrude route's rough 0.6 ms per tetrahedron), and ``diagnostics``: the ``I-MESH-ESTIMATE`` diagnostic ``build_mesh3d`` adds.
     ``route`` is ``"meshloom"``, ``"builder"`` or ``"extrude"``; ``count`` says what ``tetrahedra``
     is: ``"estimate"`` (T = 6.3 integral(dV/s^3) on the meshloom route, 6.3 sum(V/h^3) on the builder
     route), ``"exact"`` or ``"lower bound"`` (the extrude route)."""
@@ -67,7 +88,7 @@ def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
     estimate = float(handoff.estimate)
     from . import geometry_builders3d as builders
     return Mesh3DEstimate(comp.name, round(estimate), int(handoff.max_points),
-                          estimate * SECONDS_PER_TETRAHEDRON, (info,),
+                          mesh_seconds(estimate), (info,),
                           "builder" if builders.has_curved(comp) else "meshloom", "estimate")
 
 
@@ -79,12 +100,12 @@ def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
     n, exact = found["tetrahedra"], found["exact"]
     if n > limit:
         raise thermal3d.extrude_limit_error(comp, n, limit, exact=exact)
-    seconds = n * SECONDS_PER_TETRAHEDRON
+    seconds = n * EXTRUDE_SECONDS_PER_TETRAHEDRON
     what = (f"{n} tetrahedra on the extrude route (3 x {found['footprint_triangles']} footprint triangles x "
             f"{found['sub_layers']} sub-layers)" if exact else
             f"at least {n} tetrahedra (extrude route; the exact count is known after the footprint mesh)")
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
-                      f"{what}; meshing takes roughly {seconds * 2 / 3:.3g}-{seconds:.3g} s (rough: 0.4-0.6 ms per "
-                      "tetrahedron is the meshloom route's speed)")
+                      f"{what}; meshing takes roughly {seconds * 2 / 3:.3g}-{seconds:.3g} s (rough: the extrude route "
+                      "was not measured)")
     return Mesh3DEstimate(comp.name, n, int(limit), seconds, (info,), "extrude",
                           "exact" if exact else "lower bound")
