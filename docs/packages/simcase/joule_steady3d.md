@@ -150,6 +150,9 @@ written.
 
 ## Limits
 
+- The heat stage above 10,000 free temperature unknowns is solved by an iteration with a direct
+  fallback, with the bounds and the reproducibility statement of
+  [3D steady heat](thermal_steady3d.md#limits); the electric stage keeps its direct solve.
 - σ is one constant per material; the temperature-dependent kind is not here yet. The coupling
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
