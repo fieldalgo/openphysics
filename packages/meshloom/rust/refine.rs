@@ -67,6 +67,10 @@ pub struct RefineStats {
     pub edge_removals: u32,
     /// Lawson flips restoring the Delaunay property after insertions.
     pub lawson_flips: u32,
+    /// caps (remove_caps) found after the improvement passes
+    pub cap_targets: u32,
+    /// caps whose interior edge's ring was replaced by the star of a new point
+    pub cap_removals: u32,
 }
 
 struct State<'a> {
@@ -1762,6 +1766,150 @@ impl State<'_> {
             return true;
         }
         false
+    }
+
+    /// Cap removal, after the improvement passes: a cap is a tetrahedron inside, with a size,
+    /// whose smallest dihedral angle is below DIHEDRAL_MIN, exactly two of whose faces are
+    /// subfacets, sharing edge ac, and whose dihedral angle at ac is above 180 - DIHEDRAL_MIN
+    /// degrees (two subfacets folded by less than DIHEDRAL_MIN, as two input triangles of a
+    /// nearly flat surface). Its other edge bd is interior; when no flip removed it, the ring
+    /// of bd (closed, 3 to EDGE_RING_MAX tetrahedra of one region, no subfacet through bd) is
+    /// replaced by the star of one new volume point x: every ring tetrahedron gives two, with
+    /// b or d replaced by x. Candidates for x: the centroid of the ring's vertices, then the
+    /// centroid of each ring tetrahedron. A candidate counts when every new tetrahedron has
+    /// exact orient3d > 0; the best of them by worst (dihedral, q) is taken when it raises the
+    /// ring's worst (`better`) and keeps V7 (`rho_ok`). The boundary is unchanged.
+    fn remove_caps(&mut self) {
+        let fold = (180.0 - DIHEDRAL_MIN).to_radians().cos();
+        let mut caps: Vec<([u32; 4], (u32, u32))> = Vec::new();
+        for t in 0..self.cx.tets.len() as u32 {
+            if !self.cx.alive[t as usize] || !self.inside[t as usize] || !(self.hsz[t as usize] > 0.0)
+                || self.min_dihedral(t) >= DIHEDRAL_MIN {
+                continue;
+            }
+            let v = self.cx.tets[t as usize];
+            let on: Vec<usize> = (0..4).filter(|&i| self.sub.contains_key(&key(face(&v, i)))).collect();
+            if on.len() != 2 {
+                continue;
+            }
+            // the faces opposite b = v[on[0]] and d = v[on[1]] are the subfacets; they share a, c
+            let (b, d) = (v[on[0]], v[on[1]]);
+            let ac: Vec<u32> = v.iter().copied().filter(|&x| x != b && x != d).collect();
+            let (a, c) = (ac[0], ac[1]);
+            let (pa, pb, pc, pd) = (self.xyz[a as usize], self.xyz[b as usize], self.xyz[c as usize], self.xyz[d as usize]);
+            let e = sub3(&pc, &pa);
+            let (n1, n2) = (cross(&e, &sub3(&pb, &pa)), cross(&e, &sub3(&pd, &pa)));
+            let nn = (dot(&n1, &n1) * dot(&n2, &n2)).sqrt();
+            if !(nn > 0.0) || !(dot(&n1, &n2) / nn < fold) {
+                continue;
+            }
+            let mut s = v;
+            s.sort_unstable();
+            caps.push((s, ekey(b, d)));
+        }
+        caps.sort_unstable();
+        self.stats.cap_targets += caps.len() as u32;
+        for (s, (b, d)) in caps {
+            if self.try_cap(s, b, d) {
+                self.stats.cap_removals += 1;
+            }
+        }
+    }
+
+    /// One cap-removal try (remove_caps): replaces the ring of edge bd by the star of a new
+    /// point when the cap with sorted vertices `s` is still there.
+    fn try_cap(&mut self, s: [u32; 4], b: u32, d: u32) -> bool {
+        let ring: Vec<u32> = self.cx.star[b as usize].iter().copied()
+            .filter(|&t| self.cx.alive[t as usize] && self.cx.tets[t as usize].contains(&d)).collect();
+        let still = ring.iter().any(|&t| {
+            let mut v = self.cx.tets[t as usize];
+            v.sort_unstable();
+            v == s
+        });
+        let n = ring.len();
+        if !still || self.seg.contains_key(&(b, d)) || n < 3 || n > EDGE_RING_MAX
+            || ring.iter().any(|&t| !self.inside[t as usize] || self.hsz[t as usize] != self.hsz[ring[0] as usize]) {
+            return false;
+        }
+        // closed: every face through bd is shared by two ring tetrahedra and is not a subfacet
+        let mut through: Vec<[u32; 3]> = Vec::with_capacity(2 * n);
+        for &t in &ring {
+            let v = self.cx.tets[t as usize];
+            for i in 0..4 {
+                let k = key(face(&v, i));
+                if k.contains(&b) && k.contains(&d) {
+                    through.push(k);
+                }
+            }
+        }
+        through.sort_unstable();
+        if through.len() != 2 * n {
+            return false;
+        }
+        for i in (0..through.len()).step_by(2) {
+            if through[i + 1] != through[i] || (i + 2 < through.len() && through[i + 2] == through[i])
+                || self.sub.contains_key(&through[i]) {
+                return false;
+            }
+        }
+        let mut order: Vec<([u32; 4], u32)> = ring.iter().map(|&t| {
+            let mut v = self.cx.tets[t as usize];
+            v.sort_unstable();
+            (v, t)
+        }).collect();
+        order.sort_unstable();
+        let ring: Vec<u32> = order.iter().map(|x| x.1).collect();
+        let old: Vec<[u32; 4]> = ring.iter().map(|&t| self.cx.tets[t as usize]).collect();
+        let os = self.shapes(&old);
+        let wo = Self::worst_of(&os);
+        let centroid = |pts: &[u32], xyz: &[P3]| -> P3 {
+            let mut c = [0.0; 3];
+            for &p in pts {
+                for k in 0..3 {
+                    c[k] += xyz[p as usize][k];
+                }
+            }
+            c.map(|x| x / pts.len() as f64)
+        };
+        let mut verts: Vec<u32> = old.iter().flatten().copied().collect();
+        verts.sort_unstable();
+        verts.dedup();
+        let mut cands: Vec<P3> = vec![centroid(&verts, &self.xyz)];
+        for v in &old {
+            cands.push(centroid(v, &self.xyz));
+        }
+        let mut best: Option<(P3, (f64, f64))> = None;
+        for c in cands {
+            if !c.iter().all(|x| x.is_finite()) {
+                continue;
+            }
+            let x = self.new_point(SPoint::vol(c));
+            let new: Vec<[u32; 4]> = old.iter().flat_map(|v| {
+                [v.map(|q| if q == d { x } else { q }), v.map(|q| if q == b { x } else { q })]
+            }).collect();
+            let ok = new.iter().all(|&t| self.orient(t) > 0);
+            if ok {
+                let w = Self::worst_of(&self.shapes(&new));
+                if best.as_ref().is_none_or(|(_, bw)| Self::better(w, *bw)) {
+                    best = Some((self.xyz[x as usize], w));
+                }
+            }
+            self.drop_point(x);
+        }
+        let Some((c, w)) = best else { return false };
+        if !Self::better(w, wo) {
+            return false;
+        }
+        let x = self.new_point(SPoint::vol(c));
+        let new: Vec<[u32; 4]> = old.iter().flat_map(|v| {
+            [v.map(|q| if q == d { x } else { q }), v.map(|q| if q == b { x } else { q })]
+        }).collect();
+        if !self.rho_ok(&old, &new) || new.iter().any(|&t| self.orient(t) <= 0) {
+            self.drop_point(x);
+            return false;
+        }
+        self.replace(&ring, &new);
+        true
     }
 
     /// Replaces tetrahedra `old` by `new` (labels of old[0]) and returns the new ids.
@@ -3657,6 +3805,9 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         st.slide_segments();
         st.flip_improve();
     }
+    let clock = crate::recovery::StageClock::start();
+    st.remove_caps();
+    clock.lap("refine, cap removal");
     st.perturb_slivers();
     st.stats.slivers_left = (0..st.cx.tets.len() as u32)
         .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0
