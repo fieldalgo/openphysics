@@ -71,6 +71,8 @@ pub struct RefineStats {
     pub cap_targets: u32,
     /// caps whose interior edge's ring was replaced by the star of a new point
     pub cap_removals: u32,
+    /// of cap_removals: those whose star also took the layer around the ring
+    pub cap_layers: u32,
 }
 
 struct State<'a> {
@@ -1896,9 +1898,9 @@ impl State<'_> {
             }
             self.drop_point(x);
         }
-        let Some((c, w)) = best else { return false };
+        let Some((c, w)) = best else { return self.try_cap_layer(&ring) };
         if !Self::better(w, wo) {
-            return false;
+            return self.try_cap_layer(&ring);
         }
         let x = self.new_point(SPoint::vol(c));
         let new: Vec<[u32; 4]> = old.iter().flat_map(|v| {
@@ -1906,9 +1908,160 @@ impl State<'_> {
         }).collect();
         if !self.rho_ok(&old, &new) || new.iter().any(|&t| self.orient(t) <= 0) {
             self.drop_point(x);
-            return false;
+            return self.try_cap_layer(&ring);
         }
         self.replace(&ring, &new);
+        true
+    }
+
+    /// When the ring's star is refused (try_cap): the same with the ring and the tetrahedra
+    /// across its boundary faces that are not subfacets (one layer, inside, of the ring's size).
+    /// The cavity must be a ball the star can fill: no subfacet between two of its
+    /// tetrahedra, no subsegment inside it, every vertex on its boundary, each boundary edge
+    /// in two boundary faces. Candidates, the positivity test (exact orient3d of every new
+    /// tetrahedron) and acceptance (`better` than the cavity's worst, `rho_ok`) are try_cap's.
+    fn try_cap_layer(&mut self, ring: &[u32]) -> bool {
+        let hs = self.hsz[ring[0] as usize];
+        let mut cav: Vec<u32> = ring.to_vec();
+        for &t in ring {
+            let v = self.cx.tets[t as usize];
+            for i in 0..4 {
+                let k = key(face(&v, i));
+                if self.sub.contains_key(&k) {
+                    continue;
+                }
+                let u = self.cx.neighbor(t, &k);
+                if u == NONE || ring.contains(&u) {
+                    continue;
+                }
+                if !self.inside[u as usize] || self.hsz[u as usize] != hs {
+                    return false;
+                }
+                cav.push(u);
+            }
+        }
+        let mut order: Vec<([u32; 4], u32)> = cav.iter().map(|&t| {
+            let mut v = self.cx.tets[t as usize];
+            v.sort_unstable();
+            (v, t)
+        }).collect();
+        order.sort_unstable();
+        order.dedup();
+        let cav: Vec<u32> = order.iter().map(|x| x.1).collect();
+        // faces: once on the boundary (with the tetrahedron and the vertex across), twice inside
+        let mut fl: Vec<([u32; 3], u32, usize)> = Vec::with_capacity(4 * cav.len());
+        for &t in &cav {
+            let v = self.cx.tets[t as usize];
+            for i in 0..4 {
+                fl.push((key(face(&v, i)), t, i));
+            }
+        }
+        fl.sort_unstable();
+        let mut bnd: Vec<(u32, usize)> = Vec::new();
+        let mut bverts: Vec<u32> = Vec::new();
+        let mut bedges: Vec<(u32, u32)> = Vec::new();
+        let mut i = 0;
+        while i < fl.len() {
+            let mut j = i + 1;
+            while j < fl.len() && fl[j].0 == fl[i].0 {
+                j += 1;
+            }
+            let k = fl[i].0;
+            match j - i {
+                1 => {
+                    bnd.push((fl[i].1, fl[i].2));
+                    bverts.extend(k);
+                    bedges.extend([ekey(k[0], k[1]), ekey(k[0], k[2]), ekey(k[1], k[2])]);
+                }
+                2 => {
+                    if self.sub.contains_key(&k) {
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+            i = j;
+        }
+        bverts.sort_unstable();
+        bverts.dedup();
+        bedges.sort_unstable();
+        let mut e = 0;
+        while e < bedges.len() {
+            let mut f = e + 1;
+            while f < bedges.len() && bedges[f] == bedges[e] {
+                f += 1;
+            }
+            if f - e != 2 {
+                return false;
+            }
+            e = f;
+        }
+        let old: Vec<[u32; 4]> = cav.iter().map(|&t| self.cx.tets[t as usize]).collect();
+        let mut verts: Vec<u32> = old.iter().flatten().copied().collect();
+        verts.sort_unstable();
+        verts.dedup();
+        if verts != bverts {
+            return false; // a vertex inside the cavity
+        }
+        for v in &old {
+            for a in 0..4 {
+                for c in a + 1..4 {
+                    let ed = ekey(v[a], v[c]);
+                    if self.seg.contains_key(&ed) && bedges.binary_search(&ed).is_err() {
+                        return false; // a subsegment inside the cavity
+                    }
+                }
+            }
+        }
+        let wo = Self::worst_of(&self.shapes(&old));
+        let centroid = |pts: &[u32], xyz: &[P3]| -> P3 {
+            let mut c = [0.0; 3];
+            for &p in pts {
+                for k in 0..3 {
+                    c[k] += xyz[p as usize][k];
+                }
+            }
+            c.map(|x| x / pts.len() as f64)
+        };
+        let mut cands: Vec<P3> = vec![centroid(&verts, &self.xyz)];
+        for v in &old {
+            cands.push(centroid(v, &self.xyz));
+        }
+        let star = |x: u32, old: &[[u32; 4]], bnd: &[(u32, usize)], cav: &[u32]| -> Vec<[u32; 4]> {
+            bnd.iter().map(|&(t, i)| {
+                let j = cav.iter().position(|&u| u == t).unwrap();
+                let mut w = old[j];
+                w[i] = x;
+                w
+            }).collect()
+        };
+        let mut best: Option<(P3, (f64, f64))> = None;
+        for c in cands {
+            if !c.iter().all(|x| x.is_finite()) {
+                continue;
+            }
+            let x = self.new_point(SPoint::vol(c));
+            let new = star(x, &old, &bnd, &cav);
+            if new.iter().all(|&t| self.orient(t) > 0) {
+                let w = Self::worst_of(&self.shapes(&new));
+                if best.as_ref().is_none_or(|(_, bw)| Self::better(w, *bw)) {
+                    best = Some((self.xyz[x as usize], w));
+                }
+            }
+            self.drop_point(x);
+        }
+        let Some((c, w)) = best else { return false };
+        if !Self::better(w, wo) {
+            return false;
+        }
+        let x = self.new_point(SPoint::vol(c));
+        let new = star(x, &old, &bnd, &cav);
+        if !self.rho_ok(&old, &new) || new.iter().any(|&t| self.orient(t) <= 0) {
+            self.drop_point(x);
+            return false;
+        }
+        self.replace(&cav, &new);
+        self.stats.cap_layers += 1;
         true
     }
 
