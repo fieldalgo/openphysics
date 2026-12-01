@@ -477,10 +477,10 @@ def prescribed_nodes(doc, mesh, built):
         for node in nodes.tolist():
             if node in out and out[node] != value:
                 first, base = holder[node], f"physics.{name}.prescribed_temperature"
-                _refuse(f"{first} and {key} share nodes and fix them at {authored_entry(doc, base, first, 'K')} and "
-                        f"{authored_entry(doc, base, key, 'K')}; choose faces that do not touch, or give both the "
-                        "same temperature.",
-                        f"physics.{name}.prescribed_temperature.{key}")
+                where = f"{base}.{key}"
+                _refuse(f"{where}: {first} and {key} share nodes and fix them at "
+                        f"{authored_entry(doc, base, first, 'K')} and {authored_entry(doc, base, key, 'K')}; choose "
+                        "faces that do not touch, or give both the same temperature.", where)
             out[node] = value
             holder.setdefault(node, key)
         by_key[key] = nodes
