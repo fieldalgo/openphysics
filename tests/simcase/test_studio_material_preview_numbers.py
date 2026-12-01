@@ -157,3 +157,47 @@ def test_a_long_string_is_not_repeated_whole(client, field):
 def test_a_short_input_is_still_shown_whole(client):
     reply = client.post("/api/materials/preview", json={"name": "physmat:Si", "point_count": "abc"})
     assert detail(reply)["input"] == "abc"
+
+
+# ---- any long input, and a long material name, are cut in what the route returns ------------------------
+
+S = "9" * 320000
+
+
+@pytest.mark.parametrize("body,kind", [({"material": S}, "missing"), ([S], "model_type"), ({"name": {"a": S}}, "string_type")])
+def test_an_input_that_is_not_a_short_string_is_cut_on_its_json_text(client, body, kind):
+    import json
+    reply = client.post("/api/materials/preview", json=body)
+    d = detail(reply)
+    text = json.dumps(body["name"] if kind == "string_type" else body)
+    assert d["type"] == kind and len(reply.text) < 700, len(reply.text)
+    assert d["input"] == f"{text[:80]}… ({len(text):,} characters)"
+
+
+@pytest.mark.parametrize("body", [{"material": "x"}, ["x"], {"name": {"a": "x"}}])
+def test_a_short_input_of_any_kind_is_shown_as_before(client, body):
+    d = detail(client.post("/api/materials/preview", json=body))
+    assert d["input"] == (body["name"] if isinstance(body, dict) and "name" in body else body)
+
+
+@pytest.mark.parametrize("name,shown", [(S, "'" + S[:80] + "…' (320,000 characters)"),
+                                        ("physmat:" + S, None)])
+def test_a_long_material_name_is_cut_in_the_404(client, name, shown):
+    reply = client.post("/api/materials/preview", json={"name": name})
+    assert reply.status_code == 404 and len(reply.text) < 700, len(reply.text)
+    words = reply.json()["detail"]
+    if shown is not None:
+        assert words == f'{shown}: a library material is written "physmat:<Name>"'
+    else:
+        assert words.startswith(f"\"unknown material '{S[:80]}…' (320,000 characters); names are exact")
+
+
+@pytest.mark.parametrize("name,words", [("Si", "'Si': a library material is written \"physmat:<Name>\""),
+                                        ("physmat:Nope", None)])
+def test_a_short_material_name_keeps_its_404(client, name, words):
+    reply = client.post("/api/materials/preview", json={"name": name})
+    assert reply.status_code == 404
+    if words is not None:
+        assert reply.json()["detail"] == words
+    else:
+        assert reply.json()["detail"].startswith("\"unknown material 'Nope'; names are exact")
