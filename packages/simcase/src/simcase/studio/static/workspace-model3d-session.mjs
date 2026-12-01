@@ -34,6 +34,10 @@ export function canonicalJson(value){
 }
 /** SHA-256 of canonicalJson: a digest that ignores key order (values, maps, documents of runs). */
 export const canonicalDigest=value=>sha256Hex(canonicalJson(value));
+/** Whether the kept mesh view is of the current model: the current document's check meshes the same key. */
+export function meshIsCurrent(view,check){return !!view&&!!check?.mesh?.ok&&check.mesh.key===view.key;}
+/** Whether a run is of the current geometry: its document's geometry equals the model's, compared canonically. */
+export function runIsCurrent(record,doc){return !!record&&!!doc&&canonicalDigest(record.document?.geometry??null)===canonicalDigest(doc.geometry);}
 
 /** The session text of a 3D model: its document, its view when given (not part of Undo), and its
  * kept runs when there are any. */

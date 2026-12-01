@@ -20,7 +20,7 @@ import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,stud
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
  model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
-import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
+import {writeModel3dSession,documentDigest,meshIsCurrent,runIsCurrent,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
 import {NEEDS_TWO,SAME_INPUTS,compareRows,keyNotes,heatRateNote,defaultPair,deltaLegend,deltaRange,deltaEnds,encodeF32,inputChanges,surfaceComparison} from './workspace-model3d-compare.mjs';
@@ -402,8 +402,8 @@ export function createModel3dView(ctx){
   const v=ensureViewer(),slot=host.querySelector('#m3-canvas-slot');
   // face ids are the current document's display ids; a mesh or run of an earlier geometry has its own, so
   // there neither the pick nor the lit faces are marked (and a pick there names no face of the current model)
-  meshCurrent=!!mesh.view&&!!check?.mesh?.ok&&check.mesh.key===mesh.view.key;
-  resultCurrent=onResult&&canonicalDigest(heat.records[heat.shown].document?.geometry??null)===canonicalDigest(doc.geometry);
+  meshCurrent=meshIsCurrent(mesh.view,check);
+  resultCurrent=onResult&&runIsCurrent(heat.records[heat.shown],doc);
   if(onResult){const rv=ensureResultViewer(),rec=heat.records[heat.shown];slot.append(heat.canvas);
    if(rv.source!==rec){rv.source=rec;rv.setHidden([...hidden]);rv.load(rec.surface);rv.setCut(heat.cut&&heat.cut.run===heat.shown?heat.cut.answer:null);}rv.select(resultCurrent?face:null);}
   else if(onMesh){const mv=ensureMeshViewer();slot.append(mesh.canvas);if(mv.view!==mesh.view){mv.setHidden([...hidden]);mv.load(mesh.view);}mv.select(meshCurrent?face:null);}
