@@ -88,10 +88,14 @@ def authored_entry(doc, base, key, unit="") -> str:
     return _authored(doc, display_path(split_path(base) + [key]), unit)
 
 
-def selection_message(exc, where) -> str:
-    """A selector's message without the path the renderer prints in front of it."""
+def selection_message(exc, where, key=None) -> str:
+    """A selector's message without the path the renderer prints in front of it, and with the name it
+    could not resolve written plainly rather than as a Python repr."""
     text = str(exc)
-    return text[len(where) + 2:] if text.startswith(f"{where}: ") else text
+    text = text[len(where) + 2:] if text.startswith(f"{where}: ") else text
+    if key is not None and text.startswith(f"{key!r} "):
+        text = f"{key} " + text[len(repr(key)) + 1:]
+    return text
 
 
 # ----------------------------------------------------------------------------- reading
@@ -162,7 +166,7 @@ def _plan(doc, kind=PHYSICS) -> _Plan:
         f = comp.features[0]
         where = f"geometry.components.{comp.name}"
         if any("footprint" in lay for lay in f.data["layers"]):
-            _refuse(f"{where}.features[0]: layers {f.name!r} has footprint layers; {kind} takes a lone "
+            _refuse(f"{where}.features[0]: layers {f.name} has footprint layers; {kind} takes a lone "
                     "layers feature of slab layers on the extrude route (footprint layers are not taken yet)",
                     f"{where}.features[0]")
         if comp.selections or comp.boundary_tags:
@@ -245,7 +249,7 @@ def _boundary_faces(plan, comp, key, where, label="Fixed temperature", end="."):
     try:
         chosen = _resolve_boundary(cx, comp, key, where, ())
     except GeometryError as exc:
-        _refuse(selection_message(exc, where), where, "E-SELECTION-UNKNOWN")
+        _refuse(selection_message(exc, where, key), where, "E-SELECTION-UNKNOWN")
     if not chosen:
         _refuse(f"{key} selects no face", where, "E-SELECTION-UNKNOWN")
     inside = [i for i in chosen if not cx.faces[i].exterior]
@@ -300,7 +304,7 @@ def validate_thermal3d(doc) -> None:
                         f"{path}.heat_source_density.{region}", "E-SELECTION-UNKNOWN")
     for tag in sorted(plan.tags - set(prescribed)):
         where = f"{path}.prescribed_temperature.{tag}"
-        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag!r} has no condition: it is insulated")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     if doc.si["study"] != {"type": "single"}:
@@ -580,7 +584,7 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
         _refuse(f"{where}: this component takes the {route} route; solve it on its build_mesh3d result "
                 f"({builder}), not on a meshine.extrude mesh or another route's", where)
     if mesh.complex is not None and mesh.complex.component != comp.name:
-        _refuse(f"{where}: the mesh is of component {mesh.complex.component!r}", where)
+        _refuse(f"{where}: the mesh is of component {mesh.complex.component}", where)
     return mesh.mesh, route, mesh
 
 
