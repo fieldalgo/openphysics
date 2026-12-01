@@ -265,7 +265,7 @@ motion이 없을 때와 같은 PEC 노드·변, 숫자인 k0·n_target을 받습
 - (T, 3) 중심의 열원 콜백을 motion과 함께 받습니다(2026-11-22). live 중심에서 한 번 더 부르므로, 받은 JAX·PyTorch 배열로
   계산해야 합니다. 그러면 결과의 `heat_source_density`도 미분을 나릅니다. `tests/galerkin/test_shape_derivative_3d_callbacks.py`에
   E3D1–E3D6이 있습니다. 모든 필드가 이동 메시 일반 풀이와 1e-12 이내, 미분이 Richardson 차분과 1e-8 이내, JAX와 PyTorch가
-  1e-12 이내, 늘인 상자의 고정 열원 Q0·x가 닫힌 식 열 비율과 그 미분에 1e-10 이내로 맞습니다.
+  1e-12 이내, 늘인 상자의 고정 열원 Q0·x가 닫힌 식 열률과 그 미분에 1e-10 이내로 맞습니다.
 
 `tests/galerkin/test_shape_derivative_3d.py`에 T1–T10이 있습니다(2026-11-21 구현 실행 전 사전 등록, 같은 날 측정):
 

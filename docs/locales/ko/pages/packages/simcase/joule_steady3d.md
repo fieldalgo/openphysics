@@ -10,7 +10,7 @@ J·E가 열 풀이를 가열하고, σ는 온도에 따라 바뀌지 않습니�
 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
 [`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
-Studio는 아직 이 종류를 열지 않습니다.
+Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다.
 
 ```json
 {
@@ -148,5 +148,5 @@ failed discrete power balance`). 멈추는 곳은 메시에 따라 다릅니다:
   닿지 않는 면 묶음이 있어야 합니다.
 - 좋은 도체 옆의 아주 나쁜 도체는 galerkin의 전기 전력 수지 검사에서 멈춥니다. 측정한 층에서는 메시에 따라 전도도
   비 1e5 또는 1e7 이상에서 멈췄습니다(위 측정).
-- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
-  `simcase export`는 이 배치를 거부합니다.
+- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio의 3D 보기는 형상을 그리고
+  메시하지만 이 종류를 실행하지는 않고, `simcase export`는 이 배치를 거부합니다.

@@ -161,7 +161,7 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares the two Studio 3D heat cards
 with scikit-fem 12.0.2 (BSD-3-Clause, the live test-only tool of the
 [reference comparisons](../../reference-comparisons.md)). The checks and thresholds were fixed
-before measuring (coordinator decision 2026-11-29).
+before measuring, on 2026-11-29.
 
 Card 1 ("Via in a layer stack") is used in its default state: 300 K on `z0` only, 1e12 W/m³ in
 `Si (top)`, every other face insulated. It has no analytical solution. The reference is
@@ -196,7 +196,7 @@ gaps for q1, q2, q3 and q4 at each size are:
 
 The cause is the P1 resolution of the 10 µm oxide, which carries about 470 K of the rise. Our
 meshes put about one tetrahedron layer through it at 40, 20 and 10 µm (`I-THIN-LAYER` names the
-oxide at all three; at 10 µm the finer level exists only around the via). X1 rules out the
+oxide and the via at all three). X1 rules out the
 solver. Our Tmax rise approaches the reference from below as the mesh is refined: 827, 818, 862,
 then 874 K at 7 µm, against 897 K. A P1 solve on scikit-fem's own grid does the same, 879 and
 891 K. This was a diagnosis run, not a gated check.
@@ -206,7 +206,7 @@ It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` a
 `via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2
 reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1,
 q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards
-(coordinator decision 2026-11-29). Measured on Linux, one core. The estimate column gives the
+(2026-11-29). Measured on Linux, one core. The estimate column gives the
 estimate when the meshes were built and the estimate of the current estimator, which counts the
 graded layer beside the refined oxide (the 3.4 µm document's 134,278 below):
 

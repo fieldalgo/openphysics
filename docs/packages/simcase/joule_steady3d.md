@@ -11,7 +11,8 @@ and σ does not depend on the temperature. The geometry, the mesh routes and the
 are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are those of
 [`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
-`galerkin.solve_steady_heat_3d` on the same mesh. Studio does not open the kind yet.
+`galerkin.solve_steady_heat_3d` on the same mesh. Studio's 3D view draws and meshes its geometry but does
+not run it.
 
 ```json
 {
@@ -158,5 +159,5 @@ written.
 - A very poor conductor next to a good one stops at galerkin's electric power balance check: in
   the measured stack from a conductivity ratio of 1e5 or 1e7 up, depending on the mesh (see the
   measurement above).
-- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
-  open the kind, and `simcase export` refuses the layout.
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
+  draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.
