@@ -473,9 +473,9 @@ also take faces 11, 12; nothing was changed.*). extrude 경로에서는 Messages
 side).*). 특징의 Selection 목록도 이름마다 같은 방식으로 풀므로, extrude 경로에서 `left`는 그 `x0` 옆면의 면을 나열합니다. 검사가 도는 동안 페이지는 개수를 보이지 않습니다. 선택
 페이지는 *Checking the faces…*로 읽히고, 선택의 트리 행에는 주석이 없으며, 여러 면의 특징은 값만 보이고, 밝힌 면이 없고, Add
 picked face는 *Wait for the check to answer, then add the face.*라고 알립니다. 여러 면의 특징은 트리
-행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버 검사를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
-face)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
-nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
+행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
+face, Use for → New selection)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
+nothing was added. Add the face again.*, *… nothing was written.*, 또는 *… no selection was made. Use the face again.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
 묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라가며, Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는
 다시 보입니다). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
