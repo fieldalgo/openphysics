@@ -9,8 +9,8 @@ its own manual dispatch. Until 2026-11-29 the geometry checks were one job, geom
 outgrew its 30-minute limit; they are now six family jobs that run at the same time. These tests:
 
 - pin what the single geometry3d-full job ran (its pytest invocations per test file, their flags and
-  every "check that it ran" assertion line, as written on 2026-11-29) and require the families to run
-  exactly that: each test file once with the same flags, each assertion line in exactly one family,
+  every "check that it ran" assertion line, as written on 2026-11-29), plus the steps added after the
+  split (marked where they are pinned), and require the families to run exactly that: each test file once with the same flags, each assertion line in exactly one family,
   the skipped/failures/errors line in every family, OPENPHYSICS_GEOMETRY3D_FULL=1 on every step that
   runs pytest, and every file a family runs copied in that family; the modules a family copies but
   does not run are pinned (HELPERS), and pytest gets explicit files only, so a helper is never
@@ -55,6 +55,8 @@ BEFORE_FILES = {
     "test_mesh3d_estimate_transition.py": "-q -ra -s -p no:cacheprovider",
     "test_mesh3d_count_limit.py": "-q -ra -s -p no:cacheprovider -k a1",
     "test_thermal_transient3d_main.py": "-q -ra -s -p no:cacheprovider",
+    # added after the split: slice 6's stored-reference ladder, in geometry3d-full-curved-builders
+    "test_reference_geometry3d_slice6.py": "-q -ra -p no:cacheprovider",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -62,7 +64,8 @@ HELPERS = {
     "geometry3d-full-g1-boxes": set(),
     "geometry3d-full-g1p-prisms": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
                                    "geometry3d_slice1_digests.json"},
-    "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json"},
+    "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
+                                        "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json"},
     "geometry3d-full-cavity": set(),
     "geometry3d-full-estimate": {"test_geometry_engine3d.py", "mesh3d_estimate_g5_main.json"},
     "geometry3d-full-count-transient": set(),
@@ -79,6 +82,8 @@ BEFORE_ASSERTIONS = [
     'assert "test_a1_the_oxide_controlled_card_at_3_4_um_over_its_limit_is_refused_after_meshing" in names, sorted(names)',
     "assert len(names) == 1, sorted(names)",
     'assert names == ["test_the_series_tends_to_the_exact_steady_profile",',
+    # added after the split, with slice 6's step
+    'assert "test_hs1_main_tier_ladder" in names, names',
 ]
 
 
