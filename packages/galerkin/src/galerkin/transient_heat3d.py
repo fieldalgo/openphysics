@@ -100,9 +100,7 @@ def transient_heat_3d_factorization_plan(*, time, thermal_contact=False) -> Tran
     if not isinstance(thermal_contact, (bool, np.bool_)):
         raise TypeError("thermal_contact must be True or False")
     times, steps = time_steps(time)
-    groups = StepFactorizations(times[0], thermal_contact, limits=False)
     held = StepFactorizations(times[0], thermal_contact)
     for i, dt in enumerate(steps):
-        groups.factor(float(dt), float(times[i + 1]))
         held.factor(float(dt), float(times[i + 1]))
-    return TransientHeat3DFactorizationPlan(groups.made, held.made, held.held_at_most)
+    return TransientHeat3DFactorizationPlan(held.group_count(times, steps), held.made, held.held_at_most)
