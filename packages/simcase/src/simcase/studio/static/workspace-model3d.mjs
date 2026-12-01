@@ -481,11 +481,13 @@ const thousands=n=>Number(n).toLocaleString('en-US');
  * smallest element size the server's estimate accepts; any other refusal in the engine's words.
  */
 /**
- * Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header): an upper
- * bound, since the engine's estimate (0.6 ms per tetrahedron) runs about 3–4× above the measured time:
- * "up to about 45 s", "up to about 6 min".
+ * Y2: the one formatter of an estimated mesh time in Studio 3D (Messages, Mesh 1, the header). The
+ * server's estimate is an upper bound (2 s plus 0.26 ms per estimated tetrahedron on the meshloom and
+ * builder routes; docs/packages/simcase/geometry_engine3d.md, "Meshing time"), so the words round it
+ * up, never down: under 60 s in whole seconds, from 60 s in whole minutes ("up to about 45 s" for
+ * 44.4 s, "up to about 2 min" for 60.1 s).
  */
-export const meshTimeText=s=>s<59.5?`up to about ${Math.max(1,Math.round(s))} s`:`up to about ${Math.max(1,Math.round(s/60))} min`;
+export const meshTimeText=s=>s<60?`up to about ${Math.max(1,Math.ceil(s))} s`:`up to about ${Math.max(1,Math.ceil(s/60))} min`;
 /** A count to two significant figures with separators (slice C's rounding): 74830 -> "75,000". */
 const twoFigures=n=>{if(!(n>=0))return '0';if(n<100)return String(Math.round(n));const e=Math.pow(10,Math.floor(Math.log10(n))-1);return (Math.round(n/e)*e).toLocaleString('en-US');};
 /** Q11: a document's mesh settings as one text: Mesh 1's block and each feature's own element size, as written
