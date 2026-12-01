@@ -508,9 +508,11 @@ nothing was added. Add the face again.*, *… nothing was written.*, 또는 *…
 그 응답이 없으면 경로를 모르며, 페이지는 그 까닭을 말합니다. 검사가 도는 동안 Use for → Fixed temperature, 고정 온도의 Add
 picked face, Heat transfer의 Use picked face는 *Wait for the check to answer, then use the face.*로 읽히고, 응답이 형상의 거부이면
 *The geometry is refused (see Messages): fix it, then use the face.*로 읽히며, 어느 쪽이든 아무것도 쓰지 않습니다. 트리는 고정 온도
-키마다 쓰인 그대로 자기 Fixed temperature 행을 하나씩 보입니다. Fixed temperature 페이지는 제목, 이름, **Temperature**를 유지하며
-(Temperature는 페이지가 보이는 키를 정하고, 마지막으로 답한 경로가 묶은 대로 묶으며, 응답이 한 번도 없었으면 열린 키만), 면과
-Delete를 막는 까닭을 말합니다: *The check is running: adding or removing faces and Delete wait for its answer.* 또는 *The geometry is
+키마다 쓰인 그대로 자기 Fixed temperature 행을 하나씩 보입니다. Fixed temperature 페이지는 제목, 이름, **Temperature**를 유지하며,
+Temperature는 페이지가 보이는 키를 정합니다. 그 키들은 경로를 정하는 것(3D 구성 요소의 이름과 특징들의 종류, 순서대로: 단독 layers 특징
+하나는 extrude 경로, 원통이나 구가 있으면 builder 경로)이 바뀌지 않은 동안에만 이 모델에 대해 검사가 답한 경로로 묶입니다. Open, New,
+그것들을 바꾸는 편집 뒤나 응답이 한 번도 없었으면 칸은 열린 키만 정하고 페이지는 *Only z0 is set here; the fixed temperature's other
+keys, if any, appear when the check answers.*라고 말합니다. 페이지는 면과 Delete를 막는 까닭도 말합니다: *The check is running: adding or removing faces and Delete wait for its answer.* 또는 *The geometry is
 refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.* 이름으로 친 키는 그대로 받습니다.
 
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
