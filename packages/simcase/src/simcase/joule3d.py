@@ -240,7 +240,7 @@ def solve_joule3d(doc, mesh, verbose=True):
         raise DocumentError(f"solve_joule3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
-    mesh, route, built = t3._accept(doc, mesh)
+    mesh, route, built = t3._accept(doc, mesh, builder="build_joule3d_mesh")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
