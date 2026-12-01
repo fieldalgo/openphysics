@@ -284,9 +284,11 @@ of the intervals add. Measured on Linux x86-64, Python 3.12.3, 2026-12-01: the h
 0.025 m) with no source, 1e3 W/m² into `z0` and out of `z1` and no heat sink, over 199 intervals of
 1e10 s, is accepted with a largest e/T_max of 9.6e-7 per interval, while its mean temperature has
 moved 0.0116 K from the exact 300 K, 3.3e-5 of T_max (350.0 K). With OpenBLAS's Haswell kernel the same
-run is refused at the interval from 1.48e12 s to 1.49e12 s. Over every result of the kind's tests and the
-cases that cancel or decay to rounding, the largest value under five CPU and BLAS settings is
-1.9e-12. Known gap: the measure sees only a uniform shift. A part of the body weakly tied to the
+run is refused at the interval from 1.48e12 s to 1.49e12 s. Over the 52 results of `test_thermal_transient3d.py` and
+`test_thermal_transient3d_main.py` (Linux x86-64, Python 3.12.3, 2026-12-01) the largest value is
+9.4e-13 with the default kernels and with numpy's baseline, and 1.9e-12 with OpenBLAS's Haswell
+kernel. The long intervals of `test_transient_checks.py`, chosen to approach the bound, reach 1.2e-9
+(5.0e-10 with Haswell). Known gap: the measure sees only a uniform shift. A part of the body weakly tied to the
 sink or to the fixed temperatures can lose more than it shows, so this is a guard against the lost
 level, not an accuracy guarantee.
 
