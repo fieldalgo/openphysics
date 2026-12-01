@@ -1159,6 +1159,19 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
  h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,sel);
  return {doc:out,key:sel};
 }
+/**
+ * One fixed temperature per face: why the key `name` may not be added to `doc` (a face it covers is already in a
+ * fixed temperature), from the server's check answer for the edited document, or null. The words are Add picked
+ * face's ("Face 6 is already in Fixed temperature 2."); the features are numbered in `doc`, on the answer's route.
+ * A name the answer gives no faces for is left to the run's own check.
+ */
+export function fixedOwnerProblem(doc,name,answer){
+ const faces=(answer?.boundary_keys||[]).find(k=>k.key===name)?.faces;
+ if(!faces?.length||!answer?.route)return null;
+ const owners=fixedFeatures(doc,answer.route,answer.display,answer);
+ for(const id of faces){const o=owners.find(f=>f.faces?.includes(id));if(o)return `Face ${id} is already in Fixed temperature ${o.n}.`;}
+ return null;
+}
 /** Y6b: Remove one listed face of Fixed temperature N: {doc, key}; back to one face, meshloom's key is that face's name again. */
 export function removeFaceFromFixed(doc,route,key,name){
  const [f]=featureOf(doc,route,null,key);
