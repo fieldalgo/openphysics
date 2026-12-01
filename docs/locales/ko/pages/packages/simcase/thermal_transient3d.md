@@ -85,6 +85,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | 온도 값(시각 수 × 절점 수) 2e7개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
 | 유한하지 않은 풀이 온도. 푼 뒤에 검사합니다 | `E-CONTRACT`, `physics.<n>` | `physics.heat: the solved temperature is not finite at t = … s, at (…) m; use shorter intervals between study times or check the inputs.` |
 | 0 K 이하의 풀이 온도. 푼 뒤에 검사합니다 | `E-TEMPERATURE-NONPOSITIVE`, `physics.<n>` | `the solved temperature falls to -4733.27 K at t = 1000 s, at (…) m; check the heat leaving the body; with no heat sink, use shorter intervals between study times.` |
+| 에너지 불균형이 온도 수준을 실행의 가장 높은 온도의 1e-6보다 많이 옮기는 구간. 푼 뒤에 검사합니다 | `E-CONTRACT`, `study.time` | `study.time: on the interval from 0 s to 1e+12 s the energy balance leaves an error of the temperature level of … K, more than the limit of … K (1e-06 of the largest temperature); use shorter intervals between study times.` |
 
 다음도 거부합니다.
 
@@ -234,6 +235,38 @@ TH3t는 TH3 뒤에 정했고, 어떤 시간 간격도 측정한 적이 없도록
 시작하고, 0.5 s는 집합의 모든 Δt에서 간격의 정수배입니다. 따라서 이산 해와 정확한 해가 시간에서 옮겨질 뿐이므로
 TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/32 s 값은 실행 전에 본 적이 없습니다.
 
+## 받아들인 결과가 보장하는 것
+
+결과를 돌려주기 전에 `simcase.transient_checks.check_transient_result`가 다음이면 거부합니다.
+1. 풀이 온도가 유한하지 않음(`physics.<n>`의 `E-CONTRACT`);
+2. 풀이 온도가 0 K 이하(`physics.<n>`의 `E-TEMPERATURE-NONPOSITIVE`);
+3. 구간의 에너지 불균형이 만드는 온도 수준 오차가 실행의 가장 높은 온도의 1e-6을 넘음(`study.time`의
+   `E-CONTRACT`. 구간, 오차, 한도를 K로 적음).
+
+구간 k의 수준 오차는 e_k = |imbalance_k| / S_k (K)입니다. 그 구간의 불균형이 모든 자유 절점의 균일한
+이동으로 치를 크기입니다. S_k는 구간 동안 모든 자유 절점을 1 K 올리는 열률, 즉 자유 열용량 / Δt_k + 자유
+절점 사이의 대류 + 고정 절점으로의 전도이며 `galerkin.transient_heat3d.uniform_shift_terms`에서 옵니다. 열을
+빼내는 곳이 없으면 S_k는 간격으로 나눈 열용량이어서 긴 간격의 불균형이 크게 셉니다. 고정 온도나 대류 면은
+수준을 붙잡으므로 S_k는 적어도 그 컨덕턴스입니다. 보고하는 키와 결과 형식은 바뀌지 않습니다.
+
+잰 e/T_max(Linux x86-64, 2026-12-01; 기본 커널, 괄호 안은 OpenBLAS Haswell 커널), `z0`로 들어오는 1e3 W/m²
+말고는 단열한 히터 막대, 구간 하나 [0, t]:
+
+| t | 열을 빼내는 곳 없음 | 저장 열의 상대 오차 | `z1`에 대류(h = 20 W/(m² K)) |
+|---|---|---|---|
+| 1e3 s | 1.3e-12 (8.1e-14) | 1.4e-12 | 4.2e-15 |
+| 1e6 s | 1.2e-9 (5.0e-10) | 1.2e-9 | 6.6e-15 |
+| 1e9 s | 9.4e-7 (9.3e-7) | 9.4e-7 | 0 |
+| 1e12 s | 1.0e-3 (2.4e-3), 거부 | 1.0e-3 | 2.5e-15 |
+| 1e13 s | 3.8e-2 (2.9e-2), 거부 | 4.0e-2 | 9.6e-15 |
+| 1e15 s | 거부(0 K 아래, Haswell에서는 0.92) | 1.8 | 5.2e-15 |
+
+열을 빼내는 곳이 없으면 이 측정은 저장 열의 상대 오차와 같으므로, 받아들인 결과는 이런 식으로 수준의 약 1e-6
+이상을 잃지 않았습니다. 이 종류의 시험 결과 전부와 상쇄되거나 반올림까지 줄어드는 경우에서, 다섯 가지 CPU·BLAS
+설정 아래 가장 큰 값은 1.9e-12입니다. 알려진 빈틈: 이 측정은 균일한 이동만 봅니다. 열을 빼내는 곳이나 고정
+온도에 약하게 묶인 부분은 보이는 것보다 많이 잃을 수 있으므로, 이것은 수준을 잃는 경우에 대한 방어이지
+정확도 보장이 아닙니다.
+
 ## 제한 사항
 
 - **열을 빼내는 곳이 없으면 긴 구간에서 온도 수준의 자릿수를 잃습니다.** 고정 온도도 대류도 없으면 수준을 붙잡는
@@ -241,9 +274,9 @@ TH3t의 1/16 s 값은 TH3의 0.0125 m 값(0.7437 %)과 같습니다. 1/8 s와 1/
   막대(0.05 × 0.05 × 0.2 m, k = 2 W/(m K), C = 1000 J/(m³ K), 저장 시간 L²C/k = 20 s)를 `z0`로 들어오는
   1e3 W/m² 말고는 단열하고 구간 하나 [0, t]로 풀어 Linux x86-64에서 잰 값(2026-11-29): 저장 열의 상대 오차는
   t = 1e3 s에서 1.4e-12, 1e6 s에서 1.2e-9, 1e9 s에서 9.4e-7, 1e12 s에서 1.0e-3, 1e13 s에서 4.0e-2입니다.
-  1e15 s에서는 수준을 잃습니다. 기본 커널은 약 -3.8e15 K를 돌려주어 거부되고(`E-TEMPERATURE-NONPOSITIVE`),
-  OpenBLAS의 Haswell 커널은 약 +6.0e16 K를 돌려주어 거부되지 않습니다. 이 거부는 물리적이지 않은 결과를 잡을 뿐이며, 물리적인 범위 안의 큰 오차는 그대로 돌려줍니다. `z1`에 대류가 있으면 같은 구간이 반올림
-  수준까지 맞습니다.
+  1e15 s에서는 수준을 잃습니다. 기본 커널은 약 -3.8e15 K, OpenBLAS의 Haswell 커널은 약 +6.0e16 K를 돌려줍니다.
+  가장 높은 온도의 1e-6을 넘는 수준 오차는 거부합니다([받아들인 결과가 보장하는 것](#받아들인-결과가-보장하는-것)).
+  그 아래에서는 그 비율쯤까지 알리지 않고 잃습니다. `z1`에 대류가 있으면 같은 구간이 반올림 수준까지 맞습니다.
 - **v1에서는 문서마다 고정 온도 값이 하나입니다.** galerkin은 t = 0에서 초기 온도가 모든 고정 온도와 같기를
   요구하고, 초기 온도는 균일합니다. 따라서 한 문서의 모든 `prescribed_temperature`가 같은 값입니다.
 - **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은
