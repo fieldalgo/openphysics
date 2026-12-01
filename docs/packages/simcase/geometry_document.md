@@ -532,7 +532,7 @@ are fixed:
 | a footprint segment beside other features | `layers {a!r}: footprint {fp!r} has segment {f!r}; beside other features a footprint layer takes no segments yet` |
 | a footprint with `finalize: "imprint"` beside other features | `layers {a!r}: footprint {fp!r} uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only` |
 | `circle_segments` on a 3D surface | `mesh.controls: circle_segments on {sel!r} is not taken for 3d surfaces yet; use size` |
-| two values rounding together | `{a}.{part} and {b}.{part} round to the same coordinate {x} m` |
+| two values rounding together | `{a}.{part} and {b}.{part} round to the same coordinate {x} m ({axis} = {u} {unit} and {w} {unit})`; a vertex of sloped edges is named by its edges, `{e1}/{e2} at {e3}` (the edge of constant other coordinate after "at", when there is one) |
 
 **Mesher route.** A `3d` component that holds only one `layers` feature keeps the
 `meshine.extrude` route, unchanged. Every other `3d` component goes to meshloom.

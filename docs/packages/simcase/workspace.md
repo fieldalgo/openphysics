@@ -486,7 +486,7 @@ labelled *Last shape that could be formed*, and Mesh says *Fix 1 problem in Mess
 The check also answers the mesh estimate (`simcase.estimate_mesh3d`), or the refusal that blocks
 meshing although the shape forms: the element count over its limit (`E-MESH-ESTIMATE`), a piece below
 the mesher tolerance (`E-CONTRACT`), or two values that round to one coordinate (*west.x1 and east.x0
-round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in Messages the same way;
+round to the same coordinate 9000.000000000002 m (x = 9000000000000001 pm and 9000000000000002 pm)*). Such a refusal is shown in Messages the same way;
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
