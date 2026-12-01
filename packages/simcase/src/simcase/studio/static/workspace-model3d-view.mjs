@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,fixedFeatures,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,fixedFeatures,fixedOwnerProblem,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -328,8 +328,8 @@ export function createModel3dView(ctx){
    const name=styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeNow());      // Y6b-2
    if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
    addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
-  if(addFixed)addFixed.onsubmit=e=>{e.preventDefault();const name=addFixed.elements.name.value.trim();
-   try{commit(setFixedTemperature(doc,name,addFixed.elements.value.value));selection=`heat:fixed:${name}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false};renderDock();}};
+  // Add fixed temperature takes the same server-checked edit as Use for → Fixed temperature (fixedOn)
+  if(addFixed)addFixed.onsubmit=e=>{e.preventDefault();fixedOn(addFixed.elements.name.value.trim(),addFixed.elements.value.value);};
   const addSource=host.querySelector('[data-m3-add-source]');
   if(addSource)addSource.onsubmit=e=>{e.preventDefault();const region=addSource.elements.region.value;
    try{commit(setHeatSource(doc,region,addSource.elements.value.value));selection=`heat:source:${region}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false};renderDock();}};
@@ -817,6 +817,9 @@ export function createModel3dView(ctx){
    lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
    globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return;}
   if(doc!==built){lastNotice={text:CHANGED_WHILE_CHECKING+' nothing was written.',undo:false,error:true};renderDock();return;}
+  // one fixed temperature per face: a face the key covers that a fixed temperature already holds is refused
+  const owned=a.ok?fixedOwnerProblem(built,name,a):null;
+  if(owned){lastNotice={text:owned,undo:false,error:true};renderDock();return;}
   // the server's faces for the written name must be the picked face (on the extrude route, its side)
   let side='';
   if(face&&a.ok){const route=a.route,k=(a.boundary_keys||[]).find(x=>x.key===name);
