@@ -543,6 +543,9 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("quality_edge_removals", rs.edge_removals)?;
     d.set_item("zones", rs.zones)?;
     d.set_item("zone_rejected", rs.zone_rejected)?;
+    d.set_item("a1_r2", rs.a1_r2.to_vec())?;
+    d.set_item("a1_r3", rs.a1_r3.to_vec())?;
+    d.set_item("a1_r4", rs.a1_r4.to_vec())?;
     d.set_item("near_pairs", rs.near_pairs)?;
     {
         // M8 prototype: the zones and, per tetrahedron, 0 or 1 + the first zone holding a vertex

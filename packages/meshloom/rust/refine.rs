@@ -71,6 +71,12 @@ pub struct RefineStats {
     pub zones: u32,
     /// M8 prototype: quality splits not made because of a zone
     pub zone_rejected: u32,
+    /// M8 second piece, iteration 1 (diagnostic): per site (R2 beyond a subfacet, R3 on a
+    /// subfacet, R4 encroachment), the guarded splits of gated tetrahedra that inserted
+    /// their point(s) ([0]) and those the guard still rejected ([1])
+    pub a1_r2: [u32; 2],
+    pub a1_r3: [u32; 2],
+    pub a1_r4: [u32; 2],
     /// M8 prototype: the zones, as (centre x, y, z, radius)
     pub zone_balls: Vec<[f64; 4]>,
     /// Diagnostic (M8 measurement): volume points inserted within SAME_POINT of the
@@ -3346,11 +3352,14 @@ impl State<'_> {
     }
 
     /// Runs a split with zone_guard set (see the field).
-    fn guarded(&mut self, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
+    fn guarded(&mut self, site: u8, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
         let old = self.zone_guard;
+        let before = self.stats.zone_rejected;
         self.zone_guard = true;
         let r = f(self);
         self.zone_guard = old;
+        let k = (self.stats.zone_rejected > before) as usize;
+        match site { 2 => self.stats.a1_r2[k] += 1, 3 => self.stats.a1_r3[k] += 1, _ => self.stats.a1_r4[k] += 1 }
         r
     }
 
@@ -3412,7 +3421,7 @@ impl State<'_> {
                             }
                             if quality_only && self.face_in_zone(&k) {
                                 if gated {
-                                    return self.guarded(|st| st.split_subfacet(k));
+                                    return self.guarded(2, |st| st.split_subfacet(k));
                                 }
                                 self.zone_reject();
                                 return Ok(());
@@ -3452,7 +3461,7 @@ impl State<'_> {
                     self.stats.rejected += 1;
                     if quality_only && self.face_in_zone(&k) {
                         if gated {
-                            return self.guarded(|st| st.split_subfacet(k));
+                            return self.guarded(3, |st| st.split_subfacet(k));
                         }
                         self.zone_reject();
                         return Ok(());
@@ -3477,14 +3486,14 @@ impl State<'_> {
                     self.stats.exempt += 1;
                     return Ok(());
                 }
-                return if guard { self.guarded(|st| st.split_segment(e)) } else { self.split_segment(e) };
+                return if guard { self.guarded(4, |st| st.split_segment(e)) } else { self.split_segment(e) };
             }
             if self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2) || v.iter().any(|&x| self.small_angle(x, &fs[0])) {
                 self.stats.exempt_faces += 1;
                 return Ok(());
             }
             let f0 = fs[0];
-            return if guard { self.guarded(|st| st.split_subfacet(f0)) } else { self.split_subfacet(f0) };
+            return if guard { self.guarded(4, |st| st.split_subfacet(f0)) } else { self.split_subfacet(f0) };
         }
         if !cav.contains(&t) {
             // the cavity p sees leaves t: inserting p would not remove t, and a neighbour with
@@ -4087,7 +4096,7 @@ mod tests {
         let rt = dot(&sub3(&c, &st.xyz[v[0] as usize]), &sub3(&c, &st.xyz[v[0] as usize])).sqrt();
         let n = st.xyz.len();
         let volume_points = st.stats.volume_points;
-        st.split_tet(t)?;
+        st.split_tet(t, true)?;
         let qx = st.xyz[q as usize];
         let near: Vec<u32> = (0..st.xyz.len() as u32).filter(|&x| x != q && {
             let d = sub3(&st.xyz[x as usize], &qx);
@@ -4095,7 +4104,7 @@ mod tests {
         }).collect();
         assert!(near.is_empty(), "points {near:?} inserted within SAME_POINT r of vertex {q}");
         assert_eq!((st.xyz.len(), st.stats.volume_points), (n, volume_points), "no point is inserted");
-        Ok(st.stats)
+        Ok(st.stats.clone())
     }
 
     /// A tetrahedron's circumcentre within SAME_POINT times its circumradius of a vertex of
