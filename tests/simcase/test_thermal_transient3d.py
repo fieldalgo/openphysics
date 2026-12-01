@@ -386,17 +386,46 @@ def test_export_refuses_the_transient_3d_layout_by_name(tmp_path):
         export_fields(out / "fields.npz", tmp_path / "x.vtu")
 
 
-def test_unequal_step_sizes_are_reported_once():
-    times = np.linspace(0, 1, 11).tolist()
-    n = len(set(np.diff(np.asarray(times)).tolist()))
-    assert n > 1
+def _step_sizes_info(times):
     data = e1(times=times)
     data["physics"]["heat"].pop("heat_source_window")
-    infos = [d for d in Document.from_dict(data).diagnostics if d.code == "I-STEP-SIZES"]
-    assert [(d.path, d.message) for d in infos] == [
-        ("study.time", f"{n} distinct step sizes; each of up to 8 keeps its own factorization")]
-    exact = Document.from_dict(e1(times=[i / 16 for i in range(65)]))
-    assert not [d for d in exact.diagnostics if d.code == "I-STEP-SIZES"]
+    return [(d.path, d.message) for d in Document.from_dict(data).diagnostics if d.code == "I-STEP-SIZES"]
+
+
+THREE_SIZES = np.concatenate([[0.0], np.cumsum(np.tile([0.02, 0.035, 0.05], 33))]).tolist()
+
+
+def test_step_sizes_are_counted_as_galerkin_factors_them():
+    """The reader quotes galerkin's factorization plan for the times: sizes that differ only by
+    rounding count as one, so linspace(0, 1, 11) (four float64 differences, one factorization) is
+    not reported, and a cycle of three sizes is three, not its fifteen float64 differences."""
+    from galerkin.transient_heat3d import transient_heat_3d_factorization_plan
+    assert len(set(np.diff(np.linspace(0, 1, 11)).tolist())) == 4
+    assert _step_sizes_info(np.linspace(0, 1, 11).tolist()) == []
+    assert _step_sizes_info([i / 16 for i in range(65)]) == []
+    cases = {"three sizes": (THREE_SIZES, (3, 3, 3)), "two sizes": ([0, 1 / 16, 2 / 16, 4 / 16], (2, 2, 2)),
+             "geometric": ([0.0] + np.geomspace(1e-3, 4.0, 49).tolist(), (49, 49, 4))}
+    for name, (times, counts) in cases.items():
+        plan = transient_heat_3d_factorization_plan(time=times)
+        assert (plan.step_size_groups, plan.factorizations, plan.held_at_most) == counts, name
+        assert _step_sizes_info(times) == [
+            ("study.time", f"{counts[0]} distinct step sizes (sizes that differ only by rounding count as one); "
+                           f"the solve builds up to {counts[1]} factorizations and keeps at most {counts[2]} at a time")], name
+
+
+def test_the_run_factors_as_many_times_as_the_reader_says(monkeypatch):
+    import galerkin._thermal3d as thermal
+    made, inner = [0], thermal.splu
+
+    def splu(matrix, *args, **kwargs):
+        made[0] += 1
+        return inner(matrix, *args, **kwargs)
+
+    monkeypatch.setattr(thermal, "splu", splu)
+    data = e1(h_mm=2.5, times=THREE_SIZES)
+    data["physics"]["heat"].pop("heat_source_window")
+    run(Document.from_dict(data), verbose=False)
+    assert made[0] == 3
 
 
 # ----------------------------------------------------------------------------- natural-condition names
