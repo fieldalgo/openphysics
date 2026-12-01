@@ -101,7 +101,7 @@ temperature.
 
 Refused by name:
 - a fixed temperature on an interior face (`E-CONTRACT`): `Fixed temperature needs an outer
-  face; <name> is inside` — galerkin fixes exterior nodes only;
+  face; <name> is inside.` — galerkin fixes exterior nodes only;
 - a name that selects no face and a source on a region that is not meshed (`E-SELECTION-UNKNOWN`);
 - `inward_heat_flux`, `convection` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
   `thermal_conductivity` on the physics entry (it comes from `materials`);
@@ -159,14 +159,14 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
 | P3 (main) | E3: C11 with a hole r = 0.5, k = 1 on (0.5, 0.75), k = 4 on (0.75, 1), T = 301 K inside and 300 K outside; Q = 16π/3 W; h 0.2, 0.1, 0.05 | e_Q(0.05) ≤ 5e-3; slope against h ≥ 1.6 | e_Q 3.25e-2, 1.05e-2, 2.07e-3; slope 1.99 |
 | P3(a) | E3: Q_h against V24's C_h = uᵀKu on the same mesh (Σ k_T \|∇u_T\|² V_T, u = T − 300 K) | ≤ 1e-9 relative (PR at 0.2, 0.1; main at all three) | 3.8e-14, 5.0e-15 |
 | The kind | E2 and E3 through `thermal.steady3d` against the direct path | Q_h and nodal T within 1e-12 relative | identical (0) |
-| Refusal | a fixed temperature on `via.side` (E2) or `sb.surface` (E3) | `Fixed temperature needs an outer face; <name> is inside` (`E-CONTRACT`) | as stated |
+| Refusal | a fixed temperature on `via.side` (E2) or `sb.surface` (E3) | `Fixed temperature needs an outer face; <name> is inside.` (`E-CONTRACT`) | as stated |
 
 ### Independent reference: scikit-fem on the Studio 3D cards
 
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares the two Studio 3D heat cards
 with scikit-fem 12.0.2 (BSD-3-Clause, the live test-only tool of the
 [reference comparisons](../../reference-comparisons.md)). The checks and thresholds were fixed
-before measuring (coordinator decision 2026-11-29).
+before measuring.
 
 Card 1 ("Via in a layer stack") is used in its default state: 300 K on `z0` only, 1e12 W/m³ in
 `Si (top)`, every other face insulated. It has no analytical solution. The reference is
@@ -209,8 +209,8 @@ then 874 K at 7 µm, against 897 K. A P1 solve on scikit-fem's own grid does the
 It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` and the feature
 `via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2
 reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1,
-q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards
-(coordinator decision 2026-11-29). Measured on Linux, one core:
+q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards.
+Measured on Linux, one core:
 
 | h_ox | Tetrahedra (estimate) | Run | e(q1) | e(q2) | e(q3) | e(q4) |
 |---|---|---|---|---|---|---|
