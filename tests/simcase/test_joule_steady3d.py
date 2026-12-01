@@ -293,7 +293,8 @@ def test_jh6_two_fixed_potentials_sharing_nodes_are_refused():
                "prescribed_temperature": {"z0": "300 K"}}
     err = _refused(bar(0.02, physics=physics), at_run=True)
     assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential.left")
-    assert _words(err) == "z0 and left share nodes; choose faces that do not touch."
+    assert _words(err) == ("physics.joule.prescribed_electric_potential.left: z0 and left share nodes; choose faces "
+                           "that do not touch.")
 
 
 def test_jh6_a_missing_electrical_conductivity_is_refused():
@@ -303,7 +304,8 @@ def test_jh6_a_missing_electrical_conductivity_is_refused():
     data["materials"]["SiO2"] = {"thermal_conductivity": "1.4 W/(m K)"}
     err = _refused(data)
     assert (err.code, err.path) == ("E-PROPERTY-MISSING", "materials.SiO2.electrical_conductivity")
-    assert _words(err) == "Electrical conductivity is missing for SiO2; an insulator needs a small positive value."
+    assert _words(err) == ("Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes "
+                           "a small positive value).")
 
 
 def test_jh6_a_connected_group_without_a_fixed_potential_is_refused():
@@ -323,7 +325,7 @@ def test_jh6_a_connected_group_without_a_fixed_potential_is_refused():
             "mesh": {"element_size": "1 mm"}}
     err = _refused(data, at_run=True)
     assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential")
-    assert _words(err) == "The connected group of regions 'via' has no fixed potential."
+    assert _words(err) == "physics.joule.prescribed_electric_potential: the connected group of regions via has no fixed potential."
 
 
 def test_jh6_a_joule_document_with_its_own_heat_source_is_refused():

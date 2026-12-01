@@ -73,9 +73,9 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | 경우 | 코드, 경로 | 문구 |
 |---|---|---|
 | 내부 면의 고정 전위 | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; via.z1 is inside.` |
-| 면이 노드를 공유하는 고정 전위 이름 둘(실행할 때 메시에서 검사) | `E-CONTRACT`, 두 번째 이름 | `z0 and left share nodes; choose faces that do not touch.` |
-| `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
-| 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
+| 면이 노드를 공유하는 고정 전위 이름 둘(실행할 때 메시에서 검사) | `E-CONTRACT`, 두 번째 이름 | `physics.<n>.prescribed_electric_potential.left: z0 and left share nodes; choose faces that do not touch.` |
+| `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes a small positive value).` |
+| 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `physics.<n>.prescribed_electric_potential: the connected group of regions via has no fixed potential.` |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | Joule 문서는 전류로만 가열됨 |
 
 또 거부합니다: 한 면에 `inward_heat_flux`나 `convection` 이름 둘, 온도 의존 전도도 모델, physics 항목의
