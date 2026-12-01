@@ -26,8 +26,13 @@ def _inputs():
                       prescribed_temperature={int(n): 300. for n in x0}, convection={"x1": (20., 290.)})
 
 
-def test_the_sums_are_those_of_the_matrices_the_solve_integrates(monkeypatch):
+@pytest.mark.parametrize("keep", [("prescribed_temperature",), ("convection",), ("prescribed_temperature", "convection")])
+def test_the_sums_are_those_of_the_matrices_the_solve_integrates(monkeypatch, keep):
+    """Per-region conductivity and capacity throughout; with a fixed face, with convection, and with both."""
     mesh, inputs = _inputs()
+    for key in ("prescribed_temperature", "convection"):
+        if key not in keep:
+            inputs.pop(key)
     captured = []
     original = internal._integrate
 
@@ -43,7 +48,8 @@ def test_the_sums_are_those_of_the_matrices_the_solve_integrates(monkeypatch):
                 -float(conductance[free][:, fixed].sum()))
     got = uniform_shift_terms(mesh, **inputs)
     assert got == expected
-    assert all(v > 0 for v in got)
+    assert got[0] > 0
+    assert (got[1] > 0) == ("convection" in keep) and (got[2] > 0) == ("prescribed_temperature" in keep)
 
 
 def test_without_convection_or_prescribed_nodes_the_other_two_are_exactly_zero():
