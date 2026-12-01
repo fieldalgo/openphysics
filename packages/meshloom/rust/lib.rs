@@ -8,6 +8,7 @@
 
 mod bigint;
 mod delaunay;
+mod demand;
 #[cfg(test)]
 mod exact_ref;
 mod facet;
@@ -470,8 +471,13 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
                 _ => ("Internal", e.to_string(), vec![]),
             })?;
         }
-        let mut b = facetrec::recover_boundary_checked(&plc, checked, max_depth).map_err(|e| ("RecoveryFail", e, vec![]))?;
         let locked = locked.unwrap_or_default();
+        // thin strips across facets, from the input alone: before recovery, so an input that
+        // would need more points than the cap ends in seconds (refinement took hours there)
+        if ratio > 0.0 {
+            demand::check(&plc.points, &plc.segments, &plc.facets, &locked, max_points).map_err(|e| ("RefineFail", e, vec![]))?;
+        }
+        let mut b = facetrec::recover_boundary_checked(&plc, checked, max_depth).map_err(|e| ("RecoveryFail", e, vec![]))?;
         // a locked facet keeps its triangles: no point on it or on its edges. Recovery may
         // put S points there; they move into the domain (design option (B), locked.rs)
         if let Some(&fi) = locked.iter().find(|&&fi| fi as usize >= b.plc.subfacets.len()) {
@@ -551,6 +557,40 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     d.set_item("regions_filled", b.regions)?;
     d.set_item("cavity_tetrahedra", b.removed)?;
     Ok((out, d))
+}
+
+/// The thin-strip point estimate of a PLC (`demand::thin_strips`), from the input alone:
+/// a dict of the estimate, the edges looked at, the edges with a strip, the largest term
+/// (edge, partner, distance, length, term) and the seconds it took. Internal: measurements.
+#[pyfunction]
+#[pyo3(signature = (coords, segments, facets, locked=None))]
+fn point_demand<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound<'py, PyBytes>,
+                     facets: Vec<Vec<Bound<'py, PyBytes>>>, locked: Option<Vec<u32>>) -> PyResult<Bound<'py, PyDict>> {
+    let points = points(coords.as_bytes())?;
+    let seg = u32s(segments.as_bytes(), "segment index")?;
+    if seg.len() % 2 != 0 {
+        return Err(PyValueError::new_err("segments must hold 2 indices each"));
+    }
+    let segments: Vec<[u32; 2]> = seg.chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+    let facets: Vec<Vec<Vec<u32>>> = facets.iter()
+        .map(|f| f.iter().map(|b| u32s(b.as_bytes(), "loop index")).collect::<PyResult<_>>())
+        .collect::<PyResult<_>>()?;
+    let locked = locked.unwrap_or_default();
+    let (dm, secs) = py.detach(move || {
+        let t0 = std::time::Instant::now();
+        let dm = demand::thin_strips(&points, &segments, &facets, &locked);
+        (dm, t0.elapsed().as_secs_f64())
+    });
+    let d = PyDict::new(py);
+    d.set_item("estimate", dm.estimate)?;
+    d.set_item("edges", dm.edges)?;
+    d.set_item("strip_edges", dm.strip_edges)?;
+    d.set_item("seconds", secs)?;
+    d.set_item("derived_cap_max", demand::DERIVED_CAP_MAX)?;
+    if let Some(((a, b), (c, e), dist, len, term)) = dm.top {
+        d.set_item("top", ((a, b), (c, e), dist, len, term))?;
+    }
+    Ok(d)
 }
 
 /// Delaunay tetrahedralization: `coords` n x 3 doubles, `order` an optional
@@ -709,6 +749,7 @@ fn _kernel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(verify_delaunay, m)?)?;
     m.add_function(wrap_pyfunction!(triangulate_facet, m)?)?;
     m.add_function(wrap_pyfunction!(check_plc, m)?)?;
+    m.add_function(wrap_pyfunction!(point_demand, m)?)?;
     Ok(())
 }
 
