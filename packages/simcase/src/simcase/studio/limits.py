@@ -7,7 +7,8 @@ the triangles of each extrude's profile (an n-point polygon is cut into n - 2 tr
 trapezoid is kept whole). Checking, drawing and cutting it pairs those prisms up, so the time grows
 with their number. Studio's 3D routes refuse a component with more than ``MAX_PIECES_PER_COMPONENT``
 pieces, counted from the raw document tree before it is read or any geometry is evaluated
-(``piece_count_refusal``). Cylinders and spheres, meshed in meshloom's builder shapes, are not
+(``piece_count_refusal``), whenever the reader would take the block as version 1 (a ``version``
+equal to 1, so also 1.0 and true). Cylinders and spheres, meshed in meshloom's builder shapes, are not
 counted. Python and the command line are not bounded. A body of any other shape is left to the
 readers, which refuse it as before.
 
@@ -68,7 +69,8 @@ def piece_count_refusal(doc) -> tuple[str, str] | None:
     """``(path, message)`` for the first ``3d`` component of a raw document tree with more pieces
     than ``MAX_PIECES_PER_COMPONENT``, or None (also for a tree of any other shape)."""
     geometry = doc.get("geometry") if isinstance(doc, dict) else None
-    if not isinstance(geometry, dict) or type(geometry.get("version")) is not int or geometry["version"] != 1:
+    # the reader's own test (geometry_document._Reader: version != 1 refuses), so 1.0 and true count as 1
+    if not isinstance(geometry, dict) or geometry.get("version") != 1:
         return None
     components = geometry.get("components")
     if not isinstance(components, dict):
