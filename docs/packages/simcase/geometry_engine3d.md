@@ -449,6 +449,44 @@ Slice 3, pre-registered (decision 2026-11-27-openphysics-geometry-stage5-adopted
 
 G8 and G9 run on main pushes and manual dispatch only (`geometry3d-full`).
 
+### Stored references (slice 6)
+
+Two cases have a stored reference with its own mesh and solve. The mesh comes from the `gmsh`
+executable (4.15.2, GPL-2.0-or-later), run as a separate process and never imported. The solve is
+scikit-fem 12.0.2 (BSD-3-Clause). The records are in `tests/simcase/reference_values/skfem/`, written
+by `studies/geometry3d_slice6_reference_values.py`. `tests/simcase/test_reference_geometry3d_slice6.py`
+reads them and imports no reference tool. Each value is extrapolated by Richardson at ratio 2
+(trusted order 1.0 to 4.5) and carries an error estimate e_R. The threshold is max(3 e_R, the design
+value), and a quantity gates a tier only if 3 e_R is at most the design value.
+
+| Case | Quantity | Extrapolated reference (from h = 0.2, 0.1, 0.05 m) | Ours: relative error at h = 0.2, 0.1, 0.05 m | Threshold | Result |
+|---|---|---|---|---|---|
+| HS1: a 0.6 m box via (k 100) through a 1 m slab (k 1) under a 0.2 m spreader (k 400), 2 m × 2 m; 300 K on z0, 301 K on z1 | Q, the heat rate through z1 | 38.452068 W (order 1.62, e_R 8.9e-5) | 5.5e-3, 2.1e-3, 8.4e-4 (order 1.36) | 5e-2 at 0.2 (pull requests, a regression guard); 1e-2 at 0.05, monotone, order ≥ 1.0 (main) | pass |
+| HS1 with 1e3 W/m³ in the via, 300 K on z0 | Tm, the mean temperature rise over the via | 3.0829054 K (order 1.61, e_R 1.2e-5) | 8.6e-3, 2.8e-3, 8.3e-4 (order 1.69) | as Q | pass |
+| the same | ΔT_max, the largest rise | 4.555087 K (order 1.61, e_R 1.2e-4) | 5.5e-4, 7.7e-4, 8.0e-5 | every level ≤ 1e-2 (a regression guard) | the registered monotonicity and order FAILED; the guard holds |
+| C9: [0,1]³ with the block [0.25,0.75]² × [0,0.5] at εr 4, PEC | the first four k² | two levels only (0.12, 0.06 m) | not compared | none | cannot gate |
+
+- **ΔT_max** was registered with Q's gates. On the main tier its error rose between 0.2 and 0.1 m
+  (order −0.49), the two levels above the reference's resolution. All three signed errors are
+  negative, and the maximum's node moves between levels. Our reading, not a proven mechanism: a P1
+  nodal maximum is a sampled quantity, while the reference's P2 sequence is monotone. The
+  thresholds were not changed. ΔT_max became a regression guard, and Tm was registered fresh before
+  any value of ours was computed for it.
+- **C9** cannot gate. h = 0.03 m (the registered finest level) was not run: it was predicted to need
+  31–40 GB of factor memory on a 16 GB machine. The first attempt (COLAMD) was stopped unfinished at
+  about 20 min and 4.3 GB. The fallback h = 0.04 m (79,067 unknowns) was stopped by the 80 % memory
+  rule at 13,331 MB. Two levels give no extrapolation, and 3 e_R (7.1e-2 to 7.6e-2) is above every
+  design value. A third level needs a larger machine, estimated at 45–55 GB for 0.03 m, or a
+  reference that does not need a full sparse factor.
+- The **linear solves** of HS1 stop on a normwise backward error of at most 1e-12, with the final
+  true relative residual within 10 times its rounding level. That criterion replaced "true relative
+  residual ≤ 1e-12", which float64 cannot certify for HS1-T at 0.05 m (rounding level 1.08e-11).
+- The main tier runs with `OPENPHYSICS_GEOMETRY3D_FULL=1` on Linux only. No CI job runs it yet, so a
+  1 % change of a stored reference passes CI until its step is added: pull requests check 5e-2 at
+  h = 0.2 m only.
+- The gates do not detect a lateral misplacement of the via by up to 0.2 m (a third of its width): Q,
+  Tm and ΔT_max barely change. A vertical one is caught, by Q and by the counted z0 heat rate.
+
 ## Limits
 
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
