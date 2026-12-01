@@ -14,7 +14,8 @@ readers, which refuse it as before.
 
 The bound does not bound every slow document: below it, a component of many slab layers with many
 boxes can still take minutes to check (the engine's mesh estimate grows with the layers times the
-footprint, which pieces do not count).
+footprint, which pieces do not count), and so can boxes or extrudes that cross one another (each
+piece crossing many others); crossing extrudes also take minutes to cut a section.
 """
 from __future__ import annotations
 
