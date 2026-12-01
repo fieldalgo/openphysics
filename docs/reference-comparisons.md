@@ -126,7 +126,7 @@ fixed before measuring. Card 1 ("Via in a layer stack") has no analytical soluti
 | X1 (graded) | same mesh: scikit-fem `ElementTetP1` on our card 1 mesh graded from its via (near 2 µm, far 40 µm, distance 200 µm; 34,767 tetrahedra); nodal T and the `z0` heat rate | 1e-9 | passed (≤ 1.5e-14) |
 | X3 D1 | card 1 graded from its via (near 1.5 µm): gap to the reference, q1–q4 | 1e-2 (a guard chosen after a prototype measurement) | passed (≤ 7.1e-3) |
 | X3 D2 | the same at near 2, 1.5, 1 µm: the gap strictly decreasing for q1–q4; e(1 µm) / e(2 µm) | decreasing; 0.6 (a guard chosen after a prototype measurement) | passed (decreasing; 0.49 to 0.55) |
-| R0 | the reference one level finer: (L3 − L2) / L3, q1–q4 | 1e-3 | passed (5.3e-4 to 6.7e-4) |
+| R0 (a study, run once) | the reference one level finer: (L3 − L2) / L3, q1–q4 | 1e-3 | passed (5.3e-4 to 6.7e-4) |
 
 G1 and G2 fail because the card's meshes resolve the 10 µm oxide with one or two tetrahedron
 layers. The same-mesh comparison (X1) rules out the solver. X2′ fails because the Si next to the
