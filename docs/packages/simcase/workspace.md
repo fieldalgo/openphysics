@@ -191,8 +191,8 @@ indicator:
   once a model changed;
 - *Untitled project · not saved to a file · kept for recovery in this browser* before the first save.
 - *Untitled project · changed since run-a.json, not saved · kept for recovery in this browser* once a
-  project made by File › Open of a session or model file (`run-a.json`) has changed (round 24, B2, the
-  coordinator's follow-up: it read *not saved to a file* beside the status bar's *Changed since session
+  project made by File › Open of a session or model file (`run-a.json`) has changed (round 24, B2: it
+  read *not saved to a file* beside the status bar's *Changed since session
   file run-a.json*). Just opened, it still reads *not saved to a file*; a nameless recovered record of a
   copy reads the same once changed. Only a project that never had any file keeps *not saved to a file*
   after a change.
@@ -880,6 +880,16 @@ by `python tests/simcase/model3d_check_answers.py`; `tests/simcase/test_studio_m
 asserts that each recorded answer still equals the server's. The browser checks wait on the page's own
 state, not on fixed times: Messages carries `data-m3-state` (`checking` or `checked`) and `data-m3-checks`
 (the number of checks answered for the then-current model).
+
+Some page call sites are reached only by a browser: a node test cannot run the page's view module, which
+draws into a DOM. Their only guards are rows of `model3d_faces_browser.mjs`: the per-face refusal in Use
+for → Fixed temperature and Add fixed temperature (`one-fixed-per-face`, `named-selection-lock`); the
+commit guard in Use for → New selection (`new-selection-guard`) and in Add picked face and Use for → Fixed
+temperature (`changed-while-checking`); the page's route from the current answer (`route-from-check`,
+`fixed-page-without-route`); following the open node (`follow-feature`, `selection-page-follows`); and
+lighting faces only on a mesh or run of the current geometry (`current-geometry-highlight`). The pure
+functions they call (`fixedOwnerProblem`, `staleEdit`, `answeredRoute`, `followedNode`, `meshIsCurrent`,
+`runIsCurrent`) have node tests.
 
 Which CI job runs which check: the node tests (`node --test tests/simcase/*.cjs`) run in the
 `linux-py312` job of `.github/workflows/validate.yml` (step *Check all Studio JavaScript contracts*), and
@@ -2067,8 +2077,8 @@ engine and older session files give the same number from the same samples:
   leakage into the PML, so its header's second line reads *absorption + leakage into the PML*, with the help “Material absorption
   (k) and leakage into the PML of the open boundary” and the note “Loss includes material
   absorption (k) and leakage into the PML of the open boundary. Leakage depends on what lies
-  outside the window: shapes touching an open edge continue through the PML.” Since round 24 (B6, a
-  coordinator decision) every table names the column **Loss (dB/cm)**, in Results, in Compare and in
+  outside the window: shapes touching an open edge continue through the PML.” Since round 24 (B6)
+  every table names the column **Loss (dB/cm)**, in Results, in Compare and in
   the heated model; a closed window's column read **Absorption loss (dB/cm)** before. Compare shows
   the same value as *Loss A (dB/cm)* and *Loss B (dB/cm)* under *Loss (dB/cm)* with the same second
   line; when one side is closed and the other open the group has no second line, and the note under
