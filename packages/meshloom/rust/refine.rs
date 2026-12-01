@@ -268,6 +268,10 @@ impl Zones {
 
 struct State<'a> {
     zones: Zones,
+    /// M8 iteration 1 of the second piece: while set (a quality split of a tetrahedron with
+    /// no vertex in a zone, of a subsegment or subfacet with a vertex in one), a segment or
+    /// facet point that lies in a zone is not inserted
+    zone_guard: bool,
     g: MixedPoints,
     cx: Complex,
     xyz: Vec<P3>,
@@ -3099,6 +3103,11 @@ impl State<'_> {
             return Ok(());
         }
         let p = self.new_point(SPoint::seg(a, b, tm));
+        if self.zone_guard && self.zones.contains(&self.xyz[p as usize]) {
+            self.drop_point(p);
+            self.zone_reject();
+            return Ok(());
+        }
         let seeds: Vec<u32> = self.cx.star[e.0 as usize].iter().copied()
             .filter(|&t| self.cx.alive[t as usize] && self.cx.tets[t as usize].contains(&e.1)).collect();
         let start: Vec<[u32; 3]> = seeds.iter().flat_map(|&t| (0..4).map(move |i| (t, i)))
@@ -3166,6 +3175,11 @@ impl State<'_> {
             return Err(format!("refinement: no frame for facet {fi}"));
         }
         let p = self.new_point(SPoint::fac(a, b, c, s, r));
+        if self.zone_guard && self.zones.contains(&self.xyz[p as usize]) {
+            self.drop_point(p);
+            self.zone_reject();
+            return Ok(());
+        }
         // walk across the facet's subfacets to the one holding p
         let mut cur = f;
         let mut steps = 0;
@@ -3331,6 +3345,15 @@ impl State<'_> {
         self.stats.zone_rejected += 1;
     }
 
+    /// Runs a split with zone_guard set (see the field).
+    fn guarded(&mut self, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
+        let old = self.zone_guard;
+        self.zone_guard = true;
+        let r = f(self);
+        self.zone_guard = old;
+        r
+    }
+
     fn split_tet(&mut self, t: u32, quality_only: bool) -> Result<(), String> {
         let v = self.cx.tets[t as usize];
         let Some(c) = circumcentre(v.map(|x| self.xyz[x as usize])) else { return Ok(()) };
@@ -3338,6 +3361,10 @@ impl State<'_> {
             self.zone_reject();
             return Ok(());
         }
+        // a tetrahedron with no vertex in a zone (gated): its quality split of a subsegment or
+        // subfacet with a vertex in a zone is judged by where the split's point lies (guarded),
+        // not rejected for that vertex
+        let gated = quality_only && !v.iter().any(|&x| self.zones.contains(&self.xyz[x as usize]));
         let rt = dot(&sub3(&c, &self.xyz[v[0] as usize]), &sub3(&c, &self.xyz[v[0] as usize])).sqrt();
         let p = self.new_point(SPoint::vol(c));
         // walk from t to the tetrahedron holding p
@@ -3384,6 +3411,9 @@ impl State<'_> {
                                 return Ok(());
                             }
                             if quality_only && self.face_in_zone(&k) {
+                                if gated {
+                                    return self.guarded(|st| st.split_subfacet(k));
+                                }
                                 self.zone_reject();
                                 return Ok(());
                             }
@@ -3421,6 +3451,9 @@ impl State<'_> {
                     self.drop_point(p);
                     self.stats.rejected += 1;
                     if quality_only && self.face_in_zone(&k) {
+                        if gated {
+                            return self.guarded(|st| st.split_subfacet(k));
+                        }
                         self.zone_reject();
                         return Ok(());
                     }
@@ -3434,7 +3467,8 @@ impl State<'_> {
             // the circumcentre encroaches: split what it encroaches (subsegments first)
             self.drop_point(p);
             self.stats.rejected += 1;
-            if quality_only && (es.iter().any(|&e| self.edge_in_zone(e)) || fs.iter().any(|f| self.face_in_zone(f))) {
+            let guard = quality_only && (es.iter().any(|&e| self.edge_in_zone(e)) || fs.iter().any(|f| self.face_in_zone(f)));
+            if guard && !gated {
                 self.zone_reject();
                 return Ok(());
             }
@@ -3443,13 +3477,14 @@ impl State<'_> {
                     self.stats.exempt += 1;
                     return Ok(());
                 }
-                return self.split_segment(e);
+                return if guard { self.guarded(|st| st.split_segment(e)) } else { self.split_segment(e) };
             }
             if self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2) || v.iter().any(|&x| self.small_angle(x, &fs[0])) {
                 self.stats.exempt_faces += 1;
                 return Ok(());
             }
-            return self.split_subfacet(fs[0]);
+            let f0 = fs[0];
+            return if guard { self.guarded(|st| st.split_subfacet(f0)) } else { self.split_subfacet(f0) };
         }
         if !cav.contains(&t) {
             // the cavity p sees leaves t: inserting p would not remove t, and a neighbour with
@@ -3761,7 +3796,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     }
     let zone_count = zones.balls.len() as u32;
     let mut st = State {
-        zones, g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
+        zones, zone_guard: false, g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         _p: std::marker::PhantomData,
