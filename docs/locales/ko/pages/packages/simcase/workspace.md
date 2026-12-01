@@ -519,7 +519,7 @@ refused (see Messages): fix it, then add or remove faces or delete this fixed te
 
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
-*taking longer than the estimate*. 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
+그리고 메시 단계에서만 메시 추정의 두 배를 넘으면 *taking longer than the estimate*(추정은 풀이가 아니라 메시 단계를 다룹니다). 실행 중에는 버튼이 **Cancel run**입니다(*Run cancelled; nothing kept.*). **Study 1 · Steady**는 실행이 푸는 것을 한 줄로
 보입니다: *Conditions: z0 at 300 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* 고정 온도는
 문서 순서대로, 열원은 밀도와 문서가 주는 영역 키로 적습니다. 이 줄은 발열량(W)을 적지 않습니다: 키가 어느 영역을 잡는지와 메시 부피는
 서버가 정하며, 발열량은 서버가 메시에서 계산하는 실행의 *Total heat source*입니다. Run을 시작할 수 없을
