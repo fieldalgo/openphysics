@@ -34,6 +34,12 @@ Pre-registered (2026-11-29). Bands and documents were fixed before measuring.
 - D4(c): a graded document whose estimate is over its limit is refused with ``E-MESH-ESTIMATE``
   before meshing. D4(d): with the grading's term forced to zero the estimate under-counts, and
   ``E-MESH-COUNT`` still refuses after meshing.
+- Guards (2026-11-29, after the independent review showed that a document whose
+  grading was dropped passed every band, since its estimate dropped with it): K1, the two non-blind
+  and the two blind D4(b) checks also assert built >= 3 x the built count of the same document without
+  its controls. The multiple was chosen knowing the counts (86,406 against 6,774, and so on): a
+  guard, not a measurement. M1 keeps the mutation in the suite: with the gradings forced to an empty
+  list at the hand-off, each of those checks fails on its guard.
 - ``I-THIN-LAYER`` is unchanged. It measures the built mesh (the median, over a region's
   tetrahedra, of their extent across it), so a layer refined only near a graded selection can lose
   its warning while most of its area still has one element through it; the case here records that.
@@ -96,6 +102,15 @@ def ratio(document):
     return built / estimate, result
 
 
+def refined(document, result):
+    """The guard: the built mesh has at least 3 x the tetrahedra of the same document without its
+    controls. A grading that is dropped anywhere on the way to the mesher fails here."""
+    plain = copy.deepcopy(document)
+    plain["mesh"]["controls"] = []
+    built, ungraded = len(result.mesh.tets), len(build_mesh3d(plain).mesh.tets)
+    assert built >= 3 * ungraded, f"not refined: built {built}, ungraded {ungraded}"
+
+
 def edge_over_size(mesh, point_um, target_um):
     """The mean edge length of the tetrahedra whose centroid lies within twice the target of the point,
     over the target."""
@@ -113,7 +128,8 @@ def edge_over_size(mesh, point_um, target_um):
 def test_k1_a_steep_grading_is_counted_with_the_capped_slope():
     """K1: the requested slope is 0.95; the estimate counts 0.33."""
     k1 = cube([box("b", 190, 210)], [grading({"feature": "b"}, 3, 60, 60)], edge=400, size="60 um")
-    r, _ = ratio(k1)
+    r, result = ratio(k1)
+    refined(k1, result)
     assert BAND[0] <= r <= BAND[1], r
     # a shorter distance than (far - near) / g changes nothing in the estimate
     k2 = cube([box("b", 190, 210)], [grading({"feature": "b"}, 3, 60, 150)], edge=400, size="60 um")
@@ -195,7 +211,9 @@ def thin_layer(result):
 @pytest.mark.parametrize("near", [2, 1.5])
 def test_d4b_non_blind_card1_graded_from_its_via(near):
     """NON-BLIND: these two estimates were seen at c = 1, uncapped, before the constants were frozen."""
-    r, result = ratio(card1({"feature": "via"}, near, 40, 200))
+    document = card1({"feature": "via"}, near, 40, 200)
+    r, result = ratio(document)
+    refined(document, result)
     assert BAND[0] <= r <= BAND[1], r
     if near == 1.5:
         # D4(a): the via centre, then 50 and 150 um below the via on its axis (distance 50 and 150 um)
@@ -208,6 +226,34 @@ def test_d4b_non_blind_card1_graded_from_its_via(near):
         # element through each); graded from the via, the oxide's many small tetrahedra near it move the
         # median and the 'SiO2' report is lost, though away from the via the oxide is meshed as before
         assert thin_layer(result) == []
+
+
+# ----------------------------------------------------------------------------- M1
+
+
+def dropped(monkeypatch):
+    """The mutation: every grading is lost at the hand-off (the estimate and the mesher get none)."""
+    monkeypatch.setattr(mesh3d_grading, "resolve", lambda cx, comp, entries: [])
+
+
+def test_m1_with_the_gradings_dropped_the_guarded_checks_fail(monkeypatch):
+    dropped(monkeypatch)
+    checks = [test_k1_a_steep_grading_is_counted_with_the_capped_slope,
+              lambda: test_d4b_non_blind_card1_graded_from_its_via(2),
+              lambda: test_d4b_non_blind_card1_graded_from_its_via(1.5)]
+    if FULL:
+        checks += [test_d4b_blind_1_card1_graded_from_its_via_at_1_um, test_d4b_blind_2_card1_graded_from_its_oxide]
+    for check in checks:
+        with pytest.raises(AssertionError, match="not refined: built"):
+            check()
+
+
+def test_m1_the_mutation_alone_passes_the_bands(monkeypatch):
+    """Why the guard exists: with the gradings dropped, the estimate drops with the mesh and
+    built / estimate stays in its band."""
+    dropped(monkeypatch)
+    r, _ = ratio(card1({"feature": "via"}, 2, 40, 200))
+    assert BAND[0] <= r <= BAND[1], r
 
 
 # ----------------------------------------------------------------------------- C1: near > far
@@ -252,11 +298,15 @@ def test_c1_blind_a_longer_distance():
 
 if FULL:
     def test_d4b_blind_1_card1_graded_from_its_via_at_1_um():
-        r, _ = ratio(card1({"feature": "via"}, 1, 40, 200))
+        document = card1({"feature": "via"}, 1, 40, 200)
+        r, result = ratio(document)
+        refined(document, result)
         assert BAND[0] <= r <= BAND[1], r
 
     def test_d4b_blind_2_card1_graded_from_its_oxide():
-        r, result = ratio(card1("SiO2", 3, 40, 150))
+        document = card1("SiO2", 3, 40, 150)
+        r, result = ratio(document)
+        refined(document, result)
         assert BAND[0] <= r <= BAND[1], r
         print("I-THIN-LAYER with the oxide graded:", thin_layer(result))
 
