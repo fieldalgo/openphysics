@@ -103,7 +103,7 @@ result.save("out/")                                   # summary.json, fields.npz
 (S − 1, N)을 모두 float64로 돌려줍니다. 따라서 온도 값 2e7개는 이력 약 7 × 8 B × 2e7 = 1.12 GB에 해당합니다.
 측정한 기울기는 값 하나에 61 B입니다. 절점 14,739개인 막대에서 정확한 1/16 s 간격으로 S = 2, 51, 101, 201일 때
 최대 RSS가 106, 117, 161, 247 MB 늘었습니다. 희소 분해는 그 위에 더해지며, 시각 한도가 아니라
-`mesh.element_count_limit`만이 묶습니다.
+모든 메시 경로에서 `mesh.element_count_limit`만이 묶습니다.
 
 ## 이미 있는 메시에서
 

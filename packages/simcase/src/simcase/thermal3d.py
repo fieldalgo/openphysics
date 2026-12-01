@@ -284,8 +284,12 @@ def _metres(k) -> float:
 def extrude_mesh(doc):
     """The ``meshine.extrude`` mesh of a lone slab ``layers`` component, as a ``galerkin.Mesh3D`` in metres:
     the domain rectangle meshed by meshine at the size, extruded through the layer levels with
-    sub-layers at most that size thick."""
-    return _extrude(doc.geometry_model, doc.component, doc.si["mesh"]["element_size"])
+    sub-layers at most that size thick. ``mesh.element_count_limit`` (the document's value, else
+    ``geometry_engine3d.DEFAULT_ELEMENT_COUNT_LIMIT``) is checked against the exact count after the
+    footprint mesh and before the extrusion, as ``build_thermal3d_mesh`` checks it."""
+    from .geometry_engine3d import _mesh_options
+    return _extrude(doc.geometry_model, doc.component, doc.si["mesh"]["element_size"],
+                    limit=_mesh_options(doc.data, doc.component)["element_count_limit"])
 
 
 #: the largest footprint triangle meshine's refinement leaves: circumradius <= 0.6 h (``generate``'s
