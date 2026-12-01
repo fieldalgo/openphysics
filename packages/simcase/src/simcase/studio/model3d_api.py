@@ -825,6 +825,124 @@ def _section_shapes(model, comp, shapes, axis: str, at) -> dict:
             "segment_faces": _b64(cut["faces"].astype(np.uint32), "u4")}
 
 
+def _solids(comp, feature) -> list:
+    """The bodies of a feature, exact in pm: ``("prism", polygon, z0, z1)`` for a box, each slab layer
+    and an extrude (the polygon counter-clockwise or not, its corners rational), ``("cylinder", cx, cy,
+    r, z0, z1)`` and ``("sphere", cx, cy, cz, r)``."""
+    d = feature.data
+    if feature.type == "cylinder":
+        return [("cylinder", d["cx"], d["cy"], d["r"], d["zmin"], d["zmax"])]
+    if feature.type == "sphere":
+        return [("sphere", d["cx"], d["cy"], d["cz"], d["r"])]
+    if feature.type == "extrude":
+        p = d["profile"]
+        if p["type"] == "rect":
+            poly = [(p["x"], p["y"]), (p["x"] + p["w"], p["y"]), (p["x"] + p["w"], p["y"] + p["h"]), (p["x"], p["y"] + p["h"])]
+        elif p["type"] == "trapezoid":
+            cx, y, w, wt, h = (Fraction(p[k]) for k in ("cx", "y", "w", "w_top", "h"))
+            poly = [(cx - w / 2, y), (cx + w / 2, y), (cx + wt / 2, y + h), (cx - wt / 2, y + h)]
+        else:
+            poly = [tuple(q) for q in p["points"]]
+        return [("prism", poly, d["zmin"], d["zmax"])]
+    return [("prism", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1) for x0, x1, y0, y1, z0, z1 in _boxes(comp, feature)]
+
+
+def _polygon_meets_disc(poly, rect, c, rho2) -> bool:
+    """Whether a polygon, the open rectangle ``rect`` (x0, x1, y0, y1) and the open disc of centre ``c``
+    and squared radius ``rho2`` share positive area; exact (rationals, no root). Either an edge of the
+    polygon, clipped to the open rectangle, comes closer to ``c`` than the radius, or none does and
+    the part K of the disc inside the rectangle lies wholly inside or wholly outside the polygon,
+    decided by one rational point of K."""
+    x0, x1, y0, y1 = rect
+    cx, cy = Fraction(c[0]), Fraction(c[1])
+    for p, q in zip(poly, poly[1:] + poly[:1]):
+        px, py, dx, dy = Fraction(p[0]), Fraction(p[1]), Fraction(q[0]) - p[0], Fraction(q[1]) - p[1]
+        lo, hi = Fraction(0), Fraction(1)               # the part of the edge strictly inside the rectangle
+        for start, step, low, high in ((px, dx, x0, x1), (py, dy, y0, y1)):
+            if step == 0:
+                if not low < start < high:
+                    lo, hi = Fraction(1), Fraction(0)
+                continue
+            a, b = sorted(((low - start) / step, (high - start) / step))
+            lo, hi = max(lo, a), min(hi, b)
+        if lo >= hi:
+            continue
+        t = min(hi, max(lo, ((cx - px) * dx + (cy - py) * dy) / (dx * dx + dy * dy)))
+        if (px + t * dx - cx) ** 2 + (py + t * dy - cy) ** 2 < rho2:
+            return True
+    qx, qy = min(max(cx, x0), x1), min(max(cy, y0), y1)   # the rectangle's point closest to the centre
+    if (qx - cx) ** 2 + (qy - cy) ** 2 >= rho2:
+        return False                                    # the disc does not reach into the rectangle
+    mx, my, t = Fraction(x0 + x1) / 2, Fraction(y0 + y1) / 2, Fraction(1)
+    while True:                                         # a point of K: from that point towards the rectangle's centre
+        wx, wy = qx + t * (mx - qx), qy + t * (my - qy)
+        if (wx - cx) ** 2 + (wy - cy) ** 2 < rho2 and x0 < wx < x1 and y0 < wy < y1:
+            break
+        t /= 2
+    inside = False
+    for p, q in zip(poly, poly[1:] + poly[:1]):
+        if (p[1] > wy) != (q[1] > wy) and wx < p[0] + (wy - p[1]) * Fraction(q[0] - p[0]) / (q[1] - p[1]):
+            inside = not inside
+    return inside
+
+
+def _share_volume(comp, a, b) -> bool:
+    """Whether the bodies of features ``a`` and ``b`` share positive volume inside the domain: exact, on
+    the pm values of the parsed model, with no bounding box of a cylinder or a sphere.
+
+    prism and cylinder: their z ranges overlap inside the domain and the footprint meets the disc
+    inside the domain's rectangle (``_polygon_meets_disc``). prism and sphere: the same with the
+    sphere's disc at the height of the prism's z range (inside the domain) closest to its centre.
+    cylinder and cylinder: z ranges overlap and the axes are closer than r1 + r2. sphere and sphere:
+    the centres are closer than R1 + R2. cylinder and sphere: with the sphere's disc at the closest
+    height of the cylinder's z range, the axis is closer to the centre than r + rho (decided on
+    squares). Two axis-aligned prisms (boxes, slab layers, rect extrudes): their boxes overlap inside
+    the domain. A cylinder or sphere the engine takes lies inside the domain in x and y, so the two
+    curved pairs take no clip there. A polygon prism beside another polygon prism does not occur on
+    this route (the engine refuses sloped extrudes beside curved features)."""
+    dom = comp.domain
+    rect, dz = (dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"]), (dom["zmin"], dom["zmax"])
+
+    def disc_at(sphere, lo, hi):
+        """The squared radius of the sphere's disc at the height of [lo, hi] closest to its centre."""
+        _, _, _, cz, r = sphere
+        z = min(max(cz, lo), hi)
+        return r * r - (z - cz) ** 2
+
+    def pair(s, t) -> bool:
+        kinds = (s[0], t[0])
+        if kinds == ("prism", "prism"):
+            (p, pz0, pz1), (q, qz0, qz1) = s[1:], t[1:]
+            box = lambda poly: (min(v[0] for v in poly), max(v[0] for v in poly),  # noqa: E731
+                                min(v[1] for v in poly), max(v[1] for v in poly))
+            (ax0, ax1, ay0, ay1), (bx0, bx1, by0, by1) = box(p), box(q)
+            return (max(ax0, bx0, rect[0]) < min(ax1, bx1, rect[1]) and max(ay0, by0, rect[2]) < min(ay1, by1, rect[3])
+                    and max(pz0, qz0, dz[0]) < min(pz1, qz1, dz[1]))
+        if "prism" in kinds:
+            (_, poly, pz0, pz1), other = (s, t) if s[0] == "prism" else (t, s)
+            lo, hi = max(pz0, dz[0]), min(pz1, dz[1])
+            if other[0] == "cylinder":
+                _, cx, cy, r, cz0, cz1 = other
+                return max(lo, cz0) < min(hi, cz1) and _polygon_meets_disc(poly, rect, (cx, cy), r * r)
+            rho2 = disc_at(other, lo, hi) if lo < hi else 0
+            return rho2 > 0 and _polygon_meets_disc(poly, rect, other[1:3], rho2)
+        if kinds == ("cylinder", "cylinder"):
+            (ax, ay, ar, az0, az1), (bx, by, br, bz0, bz1) = s[1:], t[1:]
+            return max(az0, bz0, dz[0]) < min(az1, bz1, dz[1]) and (ax - bx) ** 2 + (ay - by) ** 2 < (ar + br) ** 2
+        if kinds == ("sphere", "sphere"):
+            (ax, ay, az, ar), (bx, by, bz, br) = s[1:], t[1:]
+            return (ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2 < (ar + br) ** 2
+        (_, cx, cy, r, cz0, cz1), sphere = (s, t) if s[0] == "cylinder" else (t, s)
+        lo, hi = max(cz0, dz[0]), min(cz1, dz[1])
+        rho2 = disc_at(sphere, lo, hi) if lo < hi else 0
+        if rho2 <= 0:
+            return False
+        gap = (cx - sphere[1]) ** 2 + (cy - sphere[2]) ** 2 - r * r - rho2      # d < r + rho, without the root
+        return gap < 0 or gap * gap < 4 * r * r * rho2
+
+    return any(pair(s, t) for s in _solids(comp, a) for t in _solids(comp, b))
+
+
 def _coverage_shapes(comp, shapes) -> list:
     """Per feature, from the exact volumes: a via or a lone sphere keeps its whole body (full); in
     concentric spheres each one but the innermost keeps its shell (partial, covered by the later ones).
@@ -858,7 +976,7 @@ def _coverage_shapes(comp, shapes) -> list:
         out = []
         for i, f in enumerate(comp.features):
             by = [j for j in range(i + 1, len(bodies)) if owned[j] != zero
-                  and any(_overlap(a, b) > 0 for a in boxes[i] for b in boxes[j])]
+                  and _share_volume(comp, f, comp.features[j])]
             refs = ", ".join(f"{j + 1} ({comp.features[j].id})" for j in by)
             if bodies[i] == zero:
                 coverage, text = "outside", "outside the domain; adds no region"
