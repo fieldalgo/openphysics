@@ -145,7 +145,7 @@ def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
 def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
     from physmat.units import Diagnostic
     from . import thermal3d
-    thermal3d.refuse_extrude_grading(data)
+    thermal3d.refuse_extrude_controls(data)
     limit = _engine._mesh_options(data, comp)["element_count_limit"]
     found = thermal3d.extrude_count(model, comp, thermal3d._element_size(data, comp))
     n, exact = found["tetrahedra"], found["exact"]
