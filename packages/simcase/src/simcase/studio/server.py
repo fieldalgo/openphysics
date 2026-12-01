@@ -549,8 +549,16 @@ def preview_request(raw: bytes):
     try:
         return MaterialPreview.model_validate(tree), None
     except ValidationError as exc:
-        return None, JSONResponse({"detail": jsonable_encoder([{**e, "loc": ["body", *e["loc"]]} for e in exc.errors(include_url=False)])},
-                                  status_code=422)
+        return None, JSONResponse({"detail": jsonable_encoder([{**e, "loc": ["body", *e["loc"]], "input": _cut_input(e.get("input"))}
+                                                               for e in exc.errors(include_url=False)])}, status_code=422)
+
+
+def _cut_input(value):
+    """A refused input as the 422 repeats it: a string longer than 80 characters is cut, with its length (the
+    3D routes repeat 80 characters of a number too); any other input as pydantic gives it."""
+    if isinstance(value, str) and len(value) > 80:
+        return f"{value[:80]}… ({len(value):,} characters)"
+    return value
 
 
 @app.post("/api/materials/preview")
