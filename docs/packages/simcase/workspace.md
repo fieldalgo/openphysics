@@ -434,7 +434,9 @@ row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the
 on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it. A Mesh view
 of an earlier geometry (*Mesh of an earlier geometry; mesh again to update it*) and the Result view of a
 run of another geometry mark neither lit faces nor the pick, and a click there picks nothing: their
-faces are not the current model's.
+faces are not the current model's. The kept mesh is current when the current document's check meshes
+the same key (`meshIsCurrent`); a run when its geometry equals the model's, compared canonically, so a
+heat edit keeps its faces (`runIsCurrent`, in `workspace-model3d-session.mjs`).
 
 **Fields.** Each length takes a number in the component's unit, a quantity (`0.1 mm`), a parameter
 name or an expression (`100 - w / 2`). Beside it: the SI value of a number or quantity (*= 0.00009 m*),
