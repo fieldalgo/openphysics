@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,fixedWaitText,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,meshIsCurrent,runIsCurrent,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -36,7 +36,7 @@ export function createModel3dView(ctx){
  const {$}=ctx;
  let doc=null,title=CARD3D.title,history=null,shown=false,inProject=false;
  let card=null;                 // the Library card the model came from (its id), or null
- let check=null,refused=null,lastGood=null,lastDomain=null,request=0,checking=false,answers=0;      // answers: checks answered for the then-current model
+ let check=null,refused=null,lastGood=null,lastDomain=null,lastRoute=null,request=0,checking=false,answers=0;      // answers: checks answered for the then-current model
  let meshCurrent=false,resultCurrent=false;      // whether the mesh and the shown run are of the current geometry
  let selection='geometry',face=null,hidden=new Set();
  const drafts=new Map();          // field key → {raw, problem}
@@ -66,7 +66,7 @@ export function createModel3dView(ctx){
   catch(e){reply={ok:false,refused:'The Studio server could not check the model: '+e.message,code:null,path:null,feature_index:null};}
   if(id!==request)return;
   checking=false;answers++;
-  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;
+  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;lastRoute=reply.route??lastRoute;
    // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
    if(reply.mesh?.ok&&reply.mesh.estimate){const now={settings:meshSettings(doc),tetrahedra:reply.mesh.estimate.tetrahedra};
     const c=estimateChange(lastEstimate,now);if(c)estimateNote=c;else if(lastEstimate?.settings!==now.settings)estimateNote=null;lastEstimate=now;}}
@@ -209,7 +209,7 @@ export function createModel3dView(ctx){
    names.map(n=>{const ids=lastGood&&!checking?resolvedFaces(lastGood,doc,check,n,routeNow()):[];
     return `<li data-m3-sel-item="${esc(n)}"><code>${esc(n)}</code> <small>${esc(ids.map(i=>`face ${i}`).join(', '))}</small>`+
      (names.length>1?` <button type="button" data-m3-sel-remove="${esc(n)}" aria-label="Remove ${esc(n)}">Remove</button>`:'')+`</li>`;}).join('')+
-   `</ul>`+(fixed&&faceRouteProblem(routeNow())?`<p id="m3-sel-add-route" role="note">${esc(faceRouteProblem(routeNow()))}</p>`:
+   `</ul>`+(fixed&&faceRouteProblem(routeNow(),{checking,refused})?`<p id="m3-sel-add-route" role="note">${esc(faceRouteProblem(routeNow(),{checking,refused}))}</p>`:
    `<button type="button" id="m3-sel-add"${f?'':' disabled'} aria-describedby="m3-sel-add-why">Add picked face</button>`+
    `<small id="m3-sel-add-why">${f?'':'Pick a face in the view first.'}</small>`)+`</section>`;
  }
@@ -237,9 +237,13 @@ export function createModel3dView(ctx){
     (h?'':'<p>No heat physics yet: add a fixed temperature.</p>');
   }
   let m=/^heat:fixed:(.+)$/.exec(selection);
-  // while the current document has no check answer, its route (and so its features) is not known: wait
-  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined&&!routeNow())
-   return `<h3>Fixed temperature</h3><p>On <code>${esc(m[1])}</code>.</p><p class="muted" id="m3-fixed-wait" role="note">${esc(FIXED_WAIT)}</p>`;
+  // without a route for the current document (a check running, or the geometry refused) the page keeps the key's
+  // Temperature, grouped as the last answered route grouped it; faces and Delete wait, and the words say why
+  if(m&&h?.prescribed_temperature?.[m[1]]!==undefined&&!routeNow()){
+   const f=fixedFeatures(doc,lastRoute,null).find(x=>x.key===m[1])||{key:m[1],names:[m[1]],value:h.prescribed_temperature[m[1]],selection:null};
+   return `<h3>Fixed temperature</h3><p>On ${f.names.map(n=>`<code>${esc(n)}</code>`).join(', ')}.</p>`+
+    (f.selection?`<p class="muted" id="m3-fixed-key">Key: <code>${esc(f.key)}</code></p>`:'')+heatField('fixed',f.key,'Temperature',f.value)+
+    `<p class="muted" id="m3-fixed-wait" role="note">${esc(fixedWaitText({checking,refused}))}</p>`;}
   if(m&&h?.prescribed_temperature?.[m[1]]!==undefined){const f=fixedFeatures(doc,routeNow(),lastGood,check).find(x=>x.key===m[1]);
    if(f)return `<h3>Fixed temperature</h3><p>On ${f.names.length===1?`<code>${esc(f.names[0])}</code>`:`${f.faces?f.faces.length:f.names.length} faces`}.</p>`+
     (f.selection?`<p class="muted" id="m3-fixed-key">Key: <code>${esc(f.key)}</code></p>`:'')+heatField('fixed',f.key,'Temperature',f.value)+
@@ -314,7 +318,7 @@ export function createModel3dView(ctx){
   host.querySelectorAll('[data-m3-heat]').forEach(input=>input.addEventListener('change',()=>{
    const kind=input.dataset.m3Heat,key=input.dataset.m3Key,id=`${kind}:${key}`;
    try{
-    const next=kind==='fixed'?setFixedFeatureValue(doc,routeNow(),key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
+    const next=kind==='fixed'?setFixedFeatureValue(doc,routeNow()??lastRoute,key,input.value):kind==='source'?setHeatSource(doc,key,input.value):setConductivity(doc,key,input.value);
     drafts.delete(id);commit(next);
     // Messages follows the value: the notice of a fixed temperature says the one now in the model
     if(kind==='fixed')lastNotice={text:`Fixed temperature ${heatOf(next).prescribed_temperature[key]} on ${key}.`,undo:true};
@@ -329,7 +333,7 @@ export function createModel3dView(ctx){
   host.querySelector('#m3-fixed-from-face')?.addEventListener('click',()=>{
    const f=pickedFace();if(!f)return;
    const why=host.querySelector('#m3-fixed-from-face-why');
-   if(faceRouteProblem(routeNow())){why.textContent=faceRouteProblem(routeNow());return;}      // the current document's route only
+   if(faceRouteProblem(routeNow(),{checking,refused})){why.textContent=faceRouteProblem(routeNow(),{checking,refused});return;}      // the current document's route only
    const name=styledBoundaryName(f,doc,lastGood,doc.geometry.components[componentName(doc)].features.map(x=>x.name),routeNow());      // Y6b-2
    if(!name){why.textContent=`No single name selects face ${f.id} alone.`;return;}
    addFixed.elements.name.value=name;why.textContent=`Filled from the picked face ${f.id}: ${name}.`;addFixed.elements.value.focus();});
@@ -751,7 +755,7 @@ export function createModel3dView(ctx){
   // V1: Fixed temperature takes its value here; Apply waits for a valid one and says why
   const tempBox=box.querySelector('#m3-use-temp-box'),temp=box.querySelector('#m3-use-temp'),tempWhy=box.querySelector('#m3-use-temp-why');
   const routeWhy=box.querySelector('#m3-use-route');
-  const gate=()=>{const fixed=use.value==='fixed',route=fixed?faceRouteProblem(routeNow()):null,why=route||(fixed?useTemperatureProblem(temp.value):null);
+  const gate=()=>{const fixed=use.value==='fixed',route=fixed?faceRouteProblem(routeNow(),{checking,refused}):null,why=route||(fixed?useTemperatureProblem(temp.value):null);
    routeWhy.hidden=!route;routeWhy.textContent=route||'';nameInput.hidden=!!route;box.querySelector('#m3-use-name-label').hidden=!!route;
    tempBox.hidden=!fixed||!!route;tempWhy.hidden=!why||!!route;tempWhy.textContent=route?'':why||'';
    go.disabled=!can||!!why;if(why)go.setAttribute('aria-describedby',route?'m3-use-route':'m3-use-temp-why');else go.removeAttribute('aria-describedby');};
@@ -762,7 +766,7 @@ export function createModel3dView(ctx){
   temp.oninput=gate;
   temp.onkeydown=e=>{if(e.key==='Enter'&&!go.disabled)go.click();};
   go.onclick=()=>{
-   if(use.value==='fixed'){if(!faceRouteProblem(routeNow())&&!useTemperatureProblem(temp.value))fixedOn(nameInput.value.trim(),temp.value,f);return;}
+   if(use.value==='fixed'){if(!faceRouteProblem(routeNow(),{checking,refused})&&!useTemperatureProblem(temp.value))fixedOn(nameInput.value.trim(),temp.value,f);return;}
    newSelection(f.id,nameInput.value.trim());
   };
  }
@@ -779,7 +783,7 @@ export function createModel3dView(ctx){
   if(checking){lastNotice={text:'Wait for the check to answer, then add the face.',undo:false};renderDock();return;}      // Y6b-4
   const fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection),ids=doc.geometry.components[componentName(doc)].features.map(x=>x.name);
   let next,key=null,owner;
-  if(fixed&&faceRouteProblem(routeNow())){lastNotice={text:faceRouteProblem(routeNow()),undo:false};renderDock();return;}      // no route yet: say so, write nothing
+  if(fixed&&faceRouteProblem(routeNow(),{checking,refused})){lastNotice={text:faceRouteProblem(routeNow(),{checking,refused}),undo:false};renderDock();return;}      // no route yet: say so, write nothing
   try{
    if(fixed){const route=routeNow(),feat=fixedFeatures(doc,route,lastGood,check).find(x=>x.key===fixed[1]);
     const r=addFaceToFixed(doc,route,fixed[1],f.id,lastGood,ids,check);next=r.doc;key=r.key;owner=`Fixed temperature ${feat.n}`;}
