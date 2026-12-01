@@ -27,8 +27,8 @@ TANGENTIAL_STIFFNESS = SHEAR_MODULUS / LAYER_THICKNESS  # Pa/m
 
 def solve_heater_interfaces(time, *, nx=8, ny=6, nz=4, sample_indices=None,
                             normal_stiffness=NORMAL_STIFFNESS, tangential_stiffness=TANGENTIAL_STIFFNESS,
-                            quadratic=False):
-    """Return mesh, nodal temperatures, interval powers, finite and perfectly bonded mechanical histories."""
+                            quadratic=False, compare_perfect=True):
+    """Return mesh, temperatures, powers, finite history and optional perfectly bonded history."""
     if nx % 2:
         raise ValueError("use an even nx to align the measured patch with the middle of the heater")
     mesh, temperature, power = heater.heater_temperature_history(time, nx=nx, ny=ny, nz=nz)
@@ -42,7 +42,8 @@ def solve_heater_interfaces(time, *, nx=8, ny=6, nz=4, sample_indices=None,
     finite = solve_thermoelasticity_history_3d(
         mesh, **common, interface_normal_stiffness={heater.CONTACT: normal_stiffness},
         interface_tangential_stiffness={heater.CONTACT: tangential_stiffness})
-    perfect = solve_thermoelasticity_history_3d(mesh, **common, bonded_interfaces=[heater.CONTACT])
+    perfect = (solve_thermoelasticity_history_3d(mesh, **common, bonded_interfaces=[heater.CONTACT])
+               if compare_perfect else None)
     return mesh, temperature, power, finite, perfect
 
 

@@ -225,6 +225,20 @@ def _static_section_3d():
                                                 moment_origin=[.5, .5, .5])
 
 
+def _section_convergence_3d():
+    from galerkin import box_mesh
+    from galerkin.section_convergence3d import check_section_mesh_convergence_3d
+    solve, kwargs = _elasticity_3d()
+    results = []
+    for n in (1, 2):
+        mesh = box_mesh(1., 1., 1., n, 1, 1)
+        fixed = {(int(i), j): 0. for i in mesh.boundary["x0"] for j in range(3)}
+        results.append(solve(**{**kwargs, "mesh": mesh, "prescribed_displacement": fixed}))
+    return check_section_mesh_convergence_3d, dict(results=results, position=[.5, 0., 0.],
+        outward_normal=[1., 0., 0.], moment_origin=[.5, .5, .5], force_tolerance=1., moment_tolerance=1.,
+        relative_tolerance=.01)
+
+
 def _transient_section_3d():
     solve, kwargs = _structural_transient_3d()
     return solve(**kwargs).section_resultant, dict(sample_index=1, position=[.5, 0., 0.],
@@ -435,6 +449,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
+                "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.bond_resultant": _bond_resultant_3d,

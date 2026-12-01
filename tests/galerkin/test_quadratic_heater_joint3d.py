@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """End-to-end transfer of a DC pulse and vertex temperatures into a quadratic joint."""
 import numpy as np
+import pytest
 
 from elastic_interface_heater_3d import heater, mean_patch_jump, solve_heater_interfaces
+from section_load_convergence_3d import main as compare_heater_sections
 
 
 def test_pulse_and_cooldown_recover_the_small_finite_joint_moment():
@@ -24,3 +26,18 @@ def test_pulse_and_cooldown_recover_the_small_finite_joint_moment():
     np.testing.assert_allclose(tip[1] * 1e6, -.386097, rtol=.025)
     np.testing.assert_allclose(loads[1].force[0], -.521394, rtol=.015)
     assert loads[2].force[0] > 0.
+
+
+@pytest.mark.slow
+def test_three_mesh_heater_example_reports_changes_and_the_cooling_force_allowance(capsys):
+    compare_heater_sections()
+    output = capsys.readouterr().out
+    # The command can write its table to a non-UTF-8 terminal or redirected stream.
+    assert output.isascii()
+    rows = [line.split() for line in output.splitlines() if line.lstrip().startswith(("4608 ", "11520 "))]
+    moment_changes = [float(row[4]) for row in rows]
+    finest_imbalances = [float(row[-1]) for row in rows if row[0] == "11520"]
+    np.testing.assert_allclose(moment_changes, [3.3987, .7893, .3565, 1.4711], atol=.00015, rtol=0.)
+    np.testing.assert_allclose(finest_imbalances, [1.9583, .0713], atol=.00015, rtol=0.)
+    assert "Fx=True, My=False" in output and "Fx=True, My=True" in output
+    assert "Fx pairs: needs absolute allowance / needs absolute allowance" in output
