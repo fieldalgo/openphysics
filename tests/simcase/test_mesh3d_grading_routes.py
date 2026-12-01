@@ -18,8 +18,9 @@ extrude route ignored a grading that had been refused before the grading was imp
   (``E-CONTRACT``). (First accepted as "...holds one layers feature (the extrude route); add a
   feature, or use element_size": the hint named a control the route ignores and the words named
   the route's internal name; both were changed by decisions of 2026-11-29.)
-- A grading on a name that does not exist is refused on every route: in the selector's words on the
-  meshloom route, and by the route's own refusal where the route takes no grading at all.
+- A grading on a name that does not exist is refused on every route: in the selector's sentence on
+  the meshloom route, under the control's own index ("mesh.controls[i]: select ..."), and by the
+  route's own refusal where the route takes no grading at all.
 
 - W0 (decided 2026-11-29, after the review's fix showed that the route read no
   ``mesh.controls`` entry at all): a 3d component that holds only a layers feature refuses EVERY
@@ -172,7 +173,12 @@ def test_r1_the_meshloom_route_refuses_an_unknown_name_in_the_selectors_words(en
         doc = card1()
         doc["mesh"]["controls"] = [{"select": "nowhere", "element_size": "4 um"}]
         build_mesh3d(doc)
-    assert str(size_control.value) in words and code == size_control.value.code, (words, str(size_control.value))
+    # the same sentence of the selector; the grading's refusal names its control by index
+    prefix = "mesh.controls: select 'nowhere': "
+    sentence = str(size_control.value)
+    assert sentence.startswith(prefix)
+    assert "mesh.controls[0]: select 'nowhere': " + sentence[len(prefix):] in words, (words, sentence)
+    assert code == size_control.value.code
 
 
 @pytest.mark.parametrize("entry", list(ENTRIES))
@@ -206,3 +212,23 @@ def test_f1_a_select_that_is_no_selection_is_refused_at_its_path(entry, select, 
     if entry != "simcase.run":
         assert (code, path) == ("E-VALUE-FORM", "mesh.controls[1].select"), (words, code, path)
         assert words.startswith("mesh.controls[1].select: expected a region selection"), words
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
+def test_f2_a_gradings_selection_refusal_names_its_control(entry):
+    """What the selector refuses on a grading carries the control's index in its words and its path;
+    the ``{"region": ...}`` wrapper of the component's ``selections`` block is named as such."""
+    def refused(select):
+        doc = card1()
+        doc["mesh"]["controls"] = [{"select": "SiO2", "element_size": "20 um"},
+                                   {"select": select, "near": "2 um", "far": "40 um", "refinement_distance": "100 um"}]
+        return refusal(ENTRIES[entry], doc)
+    words, _code, path = refused("nope")
+    assert path == "mesh.controls[1]" and words.startswith("mesh.controls[1]: select 'nope': "), (words, path)
+    words, _code, path = refused({"feature": "nope"})
+    assert path == "mesh.controls[1]" and words.startswith("mesh.controls[1]: select {'feature': 'nope'}: "), words
+    words, code, path = refused({"region": "SiO2"})
+    assert (code, path) == ("E-CONTRACT", "mesh.controls[1]") and words == (
+        "mesh.controls[1]: select {'region': 'SiO2'}: the {\"region\": ...} wrapper belongs to the component's "
+        "selections block; here write the region's name (\"SiO2\"), or {\"feature\": id}, {\"material\": m} or "
+        "{\"any\": [...]}"), words

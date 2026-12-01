@@ -91,7 +91,20 @@ def resolve(cx, comp, entries: list) -> list:
     out = []
     for entry in entries:
         path = entry["path"]
-        kind, chosen = cx.select(entry["select"])
+        select = entry["select"]
+        if isinstance(select, dict) and set(select) == {"region"}:
+            name = select["region"]
+            shown = f'"{name}"' if isinstance(name, str) else "its name"
+            raise GeometryError(f'{path}: select {select!r}: the {{"region": ...}} wrapper belongs to the '
+                                f"component's selections block; here write the region's name ({shown}), or "
+                                '{"feature": id}, {"material": m} or {"any": [...]}', path=path, code="E-CONTRACT")
+        try:
+            kind, chosen = cx.select(select)
+        except GeometryError as exc:                    # the selector's words, with this control's index
+            words = str(exc)
+            if words.startswith("mesh.controls: select "):
+                words = path + words[len("mesh.controls"):]
+            raise GeometryError(words, path=path, code=getattr(exc, "code", "E-CONTRACT")) from None
         if kind != "region":
             raise GeometryError(f"{path}: a distance grading on a boundary selection is not taken yet for 3d "
                                 "components; select a region", path=path)
