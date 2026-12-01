@@ -105,6 +105,10 @@
 //      [stack.sub.domain.x0, stack.top.domain.x1]} at 310 K and stack.sub.domain.x0 at 320 K: Messages reads "Face 6 is
 //      in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them."
 //      and not "No problems": 1/1.
+//  open-resets
+//      Open leaves nothing of the previous model: (1) card 1 with lid = {boundary: stack.top.domain.x1} at 310 K, Fixed
+//      temperature (lid) Delete, then another session opened: Messages has no line of the delete and no Undo; (2) face 6
+//      picked on card 1, then card 2 opened: no face is picked: 2/2.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -763,6 +767,30 @@ try {
     const ok = JSON.stringify(said) === JSON.stringify(['Face 6 is in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them.'])
       && !noProblems;
     record('face-in-two', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, said, noProblems, lidNote, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('open-resets')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // (1) Fixed temperature (lid) deleted, then another session opened: no notice of the earlier model, no Undo
+    const lidDoc = structuredClone(CARD); lidDoc.geometry.components.stack3d.selections = {lid: {boundary: 'stack.top.domain.x1'}};
+    lidDoc.physics.heat.prescribed_temperature = {z0: '300 K', lid: '310 K'};
+    let n = await checks(page); await openFile(page, 'lid.json', session(lidDoc)); await answeredAfter(page, n);
+    await page.click('#tree [data-m3-node="heat:fixed:lid"]'); await opened(page, 'Fixed temperature');
+    n = await checks(page); await page.click('[data-m3-unfixed="lid"]'); await answeredAfter(page, n);
+    const deleted = await page.evaluate(() => (document.getElementById('mp-messages')?.textContent || '').includes('deleted'));
+    const other = structuredClone(CARD); other.physics.heat.prescribed_temperature = {z0: '305 K'};
+    n = await checks(page); await openFile(page, 'other.json', session(other)); await answeredAfter(page, n);
+    const messages = await page.evaluate(() => ({text: document.getElementById('mp-messages')?.textContent || '', undo: !!document.querySelector('#mp-messages [data-m3-undo]')}));
+    // (2) face 6 picked on card 1, then card 2 opened: nothing is picked
+    await pickFace(page, 6);
+    n = await checks(page); await openFile(page, 'card2.json', session(structuredClone(CARD2))); await answeredAfter(page, n);
+    const names = await page.evaluate(() => ({face: document.getElementById('m3-names')?.dataset.face ?? null, text: document.getElementById('m3-names')?.textContent?.slice(0, 80) ?? null}));
+    const ok1 = deleted && !/deleted/.test(messages.text) && !messages.undo;
+    const ok2 = names.face === null || names.face === '' || names.face === undefined;
+    record('open-resets', ok1 && ok2 && !seen.pageErrors.length, {passed: [ok1, ok2].filter(Boolean).length, of: 2, deleted,
+      messages: {...messages, text: messages.text.slice(0, 200)}, names, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {
