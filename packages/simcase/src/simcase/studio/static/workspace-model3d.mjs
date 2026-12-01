@@ -1089,6 +1089,14 @@ export function answeredRoute(check,checking=false,refused=null){return !checkin
 /** What the page says where it needs the route and has none yet. */
 export const ROUTE_WAIT='Wait for the check to answer, then use the face.';
 export const FIXED_WAIT='Wait for the check to answer, then edit this fixed temperature.';
+/**
+ * The commit guard of an edit that waited for the server (Add picked face, Use for → Fixed temperature, Add fixed
+ * temperature, Use for → New selection): null when the model is still the object the edit was built from, else
+ * the words that nothing was done. Each edit makes a new model object, so identity is the test.
+ */
+export const CHANGED_WHILE_CHECKING='The model changed while the check ran;';
+export const SELECTION_NOT_MADE='no selection was made. Use the face again.';
+export function staleEdit(built,now,what){return built===now?null:`${CHANGED_WHILE_CHECKING} ${what}`;}
 /** Why a picked face cannot be placed in a fixed temperature now (ROUTE_WAIT), or null. */
 export function faceRouteProblem(route){return route?null:ROUTE_WAIT;}
 /**
