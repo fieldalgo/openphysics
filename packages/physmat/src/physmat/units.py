@@ -505,7 +505,10 @@ def exact_number(value: Any) -> Fraction | None:
     bool or another type. A float is read through its shortest repr, as its JSON text is.
 
     A text with more than ``MAX_LITERAL_DIGITS`` digits before or after its point raises LiteralTooLong
-    (a ValueError) before any conversion: what ``Fraction(text)`` read before, and no more."""
+    (a ValueError) before any conversion: what ``Fraction(text)`` read before, and no more. The digit bound is
+    the text's only: a Python ``Decimal`` (which ``Fraction`` read with no digit limit) is bounded on its
+    power of ten alone, so a Decimal of many digits is read in full. A JSON request never gives one, since the
+    JSON reader bounds a number's length first; a Python caller that passes one owns its cost."""
     if isinstance(value, str):
         _literal_digits(value)
         return _decimal_fraction(value)
