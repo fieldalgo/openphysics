@@ -44,6 +44,8 @@ import numpy as np
 from simcase import (GeometryError, Mesh3DResult, build_thermal3d_mesh, display_complex3d, estimate_mesh3d,
                      mesh3d_to_arrays, parse_geometry, reader)
 
+from . import limits
+
 _log = logging.getLogger("simcase.studio")
 
 BUSY = "Studio is already meshing one 3D model; wait for it or cancel it."
@@ -74,9 +76,19 @@ def reuse_key(doc: dict) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def bound(doc) -> None:
+    """Raise ``GeometryError`` (``E-DOMAIN``, at the component's features) for a ``3d`` component of more
+    pieces than Studio's 3D routes evaluate (``limits.piece_count_refusal``), before anything reads it."""
+    found = limits.piece_count_refusal(doc)
+    if found is not None:
+        raise GeometryError(found[1], path=found[0], code="E-DOMAIN")
+
+
 def estimate(doc: dict, component: str | None = None) -> dict:
     """The ``I-MESH-ESTIMATE`` answer of a document's 3d component, without meshing; raises
-    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words)."""
+    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words; ``E-DOMAIN`` for a
+    component above Studio's piece bound, before the estimate)."""
+    bound(doc)
     found = estimate_mesh3d(doc, component)
     (info,) = found.diagnostics
     return {"code": info.code, "message": info.message, "component": found.component,

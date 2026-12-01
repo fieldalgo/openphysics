@@ -66,6 +66,7 @@ def _model_of(doc: dict, component: str | None):
             (not isinstance(geometry, dict) or "version" not in geometry):
         raise GeometryError("the document has a flat geometry block (no version); the region complex needs a "
                             "version 1 block (see docs/packages/simcase/geometry_document.md)")
+    mesh3d_jobs.bound(doc)                         # Studio's piece bound, before the document is read
     model = parse_geometry(doc)
     if component is None:
         solid = [n for n, c in model.components.items() if c.dimension == "3d"]
