@@ -5,7 +5,7 @@
 tests/galerkin/test_thermal3d_p2_order.py reaches L2 order 3 and H1 order 2 on a harmonic field
 because it gives every boundary node of the quadratic space, mid-edge nodes included, its exact
 value, and has no source. Two ordinary inputs fall short of that, and the order follows them, not
-the element (found by the independent review of the series; measured here, Linux, 2026-11-29):
+the element (measured here, Linux, 2026-11-29):
 
 (a) Boundary values that are linear along each edge (the mid-edge nodes at the mean of their
     endpoints, which is what vertex data or a constant per tag amounts to when the true field
