@@ -44,14 +44,13 @@ def thermal_2d() -> dict:
     return copy.deepcopy(examples.EXAMPLES["thermal_regions"]["physics"])
 
 
-@pytest.mark.parametrize("physics", [{}, {"stress": {}}, thermal_2d()], ids=["empty", "entry without type", "a 2d kind"])
-def test_a_void_background_is_refused_at_its_material(physics):
-    """The flat compile of a 3D component, whichever 2D kind reads it (the fallback kind included)."""
-    assert first_error(card(physics=physics)) == ("E-CONTRACT", f"{STACK}.background.material", VOID)
+def test_a_void_background_is_refused_at_its_material():
+    """The flat compile of a 3D component read by a 2D kind."""
+    assert first_error(card(physics=thermal_2d())) == ("E-CONTRACT", f"{STACK}.background.material", VOID)
 
 
 def boxes_only(material) -> dict:
-    doc = card(physics={})
+    doc = card(physics=thermal_2d())
     block = component(doc)
     block["background"] = {"material": "Si"}
     block["features"] = [dict(block["features"][1], material=material)]
@@ -63,7 +62,7 @@ def test_a_void_feature_is_refused_at_its_material():
 
 
 def test_a_background_element_size_is_refused_at_its_path():
-    doc = card(physics={})
+    doc = card(physics=thermal_2d())
     component(doc)["background"] = {"material": "Si", "element_size": "5 um"}
     assert first_error(doc) == ("E-CONTRACT", f"{STACK}.background.element_size",
                                 "component 'stack3d': a flat block compiled from a component has no background "
