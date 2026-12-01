@@ -8,7 +8,7 @@ grading's size in it (``mesh3d_grading.excess``). Its cost is linear in the cell
 card 1 with its oxide graded 1 / 40 / 150 um is refused at about 2.9 million tetrahedra after 21 s
 and 1.4 GiB (found by the independent review of the grading series).
 
-Two rules bound it (2026-11-29, fixed before the code):
+Two rules bound it (decided 2026-11-29, fixed before the code):
 
 - The cell limit: at most ``QUADRATURE_CELLS_PER_LIMIT`` = 2.5 times ``mesh.element_count_limit``
   cells are integrated (the largest cells / estimate of the registered documents is 2.227). It
