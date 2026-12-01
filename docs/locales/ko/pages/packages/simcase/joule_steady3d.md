@@ -10,7 +10,7 @@ J·E가 열 풀이를 가열하고, σ는 온도에 따라 바뀌지 않습니�
 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
 [`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
-Studio는 아직 이 종류를 열지 않습니다.
+Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다.
 
 ```json
 {
@@ -121,13 +121,14 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 
 ## 검증
 
-미리 정한 검사 JH1~JH6(`tests/simcase/test_joule_steady3d.py`), Linux(2026-11-29)에서 첫 측정:
+미리 정한 검사 JH1~JH6(`tests/simcase/test_joule_steady3d.py`), Linux x86-64, 고정한 환경(2026-11-29)에서 잰 값입니다. 측정 열은 관찰값이고 각 검사의 게이트는 기준
+열입니다.
 
 | 검사 | 사례 | 기준 | 측정 |
 |---|---|---|---|
-| JH1 비트 동일성 | 위 문서(Joule 문서로 만든 카드 2, builder 경로, 사면체 23,427개)를 `simcase.run`으로, `solve_steady_electric_3d` + `solve_steady_heat_3d` 직접 호출과 비교; `mesh3d_from_arrays`로 다시 읽은 메시에서 `solve_joule3d`도 | V, J·E, T, 단자 전류, 반력 열 비율의 SHA-256이 같음 | 둘 다 같음 |
+| JH1 비트 동일성 | 위 문서(Joule 문서로 만든 카드 2, builder 경로, 사면체 23,427개)를 `simcase.run`으로, `solve_steady_electric_3d` + `solve_steady_heat_3d` 직접 호출과 비교; `mesh3d_from_arrays`로 다시 읽은 메시에서 `solve_joule3d`도 | V, J·E, T, 단자 전류, 반력 열률의 SHA-256이 같음 | 둘 다 같음 |
 | JH2 직렬 세 층 | σ = 1, 0.01, 0.5 S/m, 두께 1, 0.5, 1 mm, `z0`–`z1`에 1 V, extrude 경로, h = 0.8과 0.4 mm | 조각별 선형 전위와 노드 최대 \|V_h − V\| ≤ 1e-10 V; I와 ΔV / Σ d_i/(σ_i A) ≤ 상대 1e-9 | 두 크기 모두 통과 |
-| JH3a 하나의 공유 조립 | 카드 2, σ_via = 100, σ_slab = 1 S/m, 1 V를 같은 메시에서 k = σ, ΔT = 1 K인 `thermal.steady3d`와 비교 | 상대 ≤ 1e-10 | V와 T − 300 K: 1.2e-12; I와 열 비율: 1.9e-12 |
+| JH3a 하나의 공유 조립 | 카드 2, σ_via = 100, σ_slab = 1 S/m, 1 V를 같은 메시에서 k = σ, ΔT = 1 K인 `thermal.steady3d`와 비교 | 상대 ≤ 1e-10 | V와 T − 300 K: 2.8e-14(1 V에 대해); I와 열률: 0(31.7514735245815 A와 W) |
 | JH3b 병렬 공식 | 같은 전류를 ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A와 비교 | h = 0.1 m에서 e_I ≤ 1e-2 | 7.5e-3(31.75 A; 다면체 비아) |
 | JH4 전력이 들어가는 막대 | z 방향 0.05 × 0.05 × 0.2 m, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0`는 300 K, `z1`은 h = 20 W/(m² K)로 300 K에 대류([기준해](../galerkin/electrothermomechanical_3d.md#독립-기준해)); h = 0.02, 0.01, 0.005 m | I = 0.25 A와 P = 0.5 W ≤ 상대 1e-9; 가장 큰 상승에 대한 노드 최대 온도 오차가 가장 고운 크기에서 ≤ 2 %, 감소 | I와 P는 세 크기 모두 통과; 2.0e-3, 5.9e-4, 1.8e-4 |
 | JH5 전력 수지 | 막대 셋과 카드 2 | Σ V_k I_k, ∫ J·E dV, 발생 열, 나가는 열이 상대 ≤ 1e-9로 일치 | 가장 큰 차이 1.8e-13(가장 고운 막대) |
@@ -147,5 +148,5 @@ failed discrete power balance`). 멈추는 곳은 메시에 따라 다릅니다:
   닿지 않는 면 묶음이 있어야 합니다.
 - 좋은 도체 옆의 아주 나쁜 도체는 galerkin의 전기 전력 수지 검사에서 멈춥니다. 측정한 층에서는 메시에 따라 전도도
   비 1e5 또는 1e7 이상에서 멈췄습니다(위 측정).
-- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio는 이 종류를 열지 않고,
-  `simcase export`는 이 배치를 거부합니다.
+- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio의 3D 보기는 형상을 그리고
+  메시하지만 이 종류를 실행하지는 않고, `simcase export`는 이 배치를 거부합니다.

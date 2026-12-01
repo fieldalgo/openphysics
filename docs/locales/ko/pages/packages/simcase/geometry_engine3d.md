@@ -5,10 +5,10 @@
 [문서 홈](../../index.md)
 
 **상태: 실험 단계.** meshloom 자체가 수용되기 전까지입니다([meshloom](../meshloom/overview.md)).
-`simcase.geometry_engine3d`는 [형상 문서 계약](geometry_document.md) 5단계의 슬라이스 1입니다. 계약의
-[5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)에 따라 `3d` 구성 요소의 `box`
-피처와 판 층으로 3D 영역 구성을 만들고 `meshloom.generate3d`로 메시합니다. 슬라이스 2는 사각형·사다리꼴·다각형
-프로파일의 `extrude` 피처를, 슬라이스 3은 meshloom builder 모양의 원통과 구를 더합니다
+`simcase.geometry_engine3d`는 [형상 문서 계약](geometry_document.md) 5단계의 슬라이스 1이며 슬라이스 2를
+포함합니다. 계약의 [5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)에 따라 `3d` 구성
+요소의 `box` 피처, 판 층, `extrude` 피처(사각형·사다리꼴·다각형 프로파일)로 3D 영역 구성을 만들고
+`meshloom.generate3d`로 메시합니다. 슬라이스 3은 meshloom builder 모양의 원통과 구를 더합니다
 ([아래](#builder-모양의-원통과-구슬라이스-3)). [`thermal.steady3d`](thermal_steady3d.md)가 이를 읽습니다.
 
 ## 사용
@@ -310,7 +310,7 @@ across, <ratio> of the component's diagonal, below the mesher tolerance 3e-08; i
 | G4 | m, mm, µm, nm로 쓴 E1, h = 0.8 mm | 정규 메시 배열의 SHA-256 | 같음 | 같음 |
 | G5 | E1, h = 0.8 mm, 새 프로세스 3개 | SHA-256 | 같음 | 같음 |
 | G6 | 위 거부마다 문서 하나 | 코드, 경로, 메시지 안의 이름 | 100% | 100% |
-| P1 | meshloom과 `meshine.extrude`를 거친 E1, `refsol.thermal3d.layered_slab`(P1에서 정확)과 비교 | 노드 최대 \|T_h − T\|; 윗면 열 비율 상대 오차 | ≤ 1e-10; ≤ 1e-9 | 아래 |
+| P1 | meshloom과 `meshine.extrude`를 거친 E1, `refsol.thermal3d.layered_slab`(P1에서 정확)과 비교 | 노드 최대 \|T_h − T\|; 윗면 열률 상대 오차 | ≤ 1e-10; ≤ 1e-9 | 아래 |
 | P4 | h = 0.24, 0.12, 0.06 m의 E4를 `galerkin.solve_cavity`로 풀어 `refsol.cavity.rectangular_cavity_modes`와 비교 | 첫 묶음(k² = 2π²인 세 모드)의 k² 상대 오차, 셋 중 최대 | h에 따라 감소; 관측 차수 ≥ 1.5; 가장 촘촘한 메시 < 1e-2 | 1.5e-2, 1.9e-3, 3.8e-4; 차수 2.63; 가장 촘촘한 메시 3.8e-4 |
 | P5 | h = 0.24, 0.12, 0.06 m의 E5를 `galerkin.solve_material_cavity`로 풀어 `refsol.material_cavity.slab_loaded_cavity_modes`와 비교 | 첫 네 모드의 k² 상대 오차(오름차순 계산값을 오름차순 기준 근에 대응), 넷 중 최대 | h에 따라 감소; 관측 차수 ≥ 1.5; 가장 촘촘한 메시 < 2e-2 | 1.1e-2, 2.8e-3, 9.0e-4; 차수 1.77; 가장 촘촘한 메시 9.0e-4 |
 
@@ -320,7 +320,7 @@ E1은 두께 1, 0.5, 1 mm(z 높이 0, 1, 1.5, 2.5 mm)인 판 층 셋으로, k = 
 
 P1 측정값:
 
-| 경로 | h (mm) | 사면체 | 최대 \|T_h − T\| | 윗면 열 비율 |
+| 경로 | h (mm) | 사면체 | 최대 \|T_h − T\| | 윗면 열률 |
 |---|---|---|---|---|
 | meshloom | 0.8 | 4,891 | 1.6e-15 | 1.7e-15 |
 | meshloom | 0.4 | 28,284 | 2.3e-15 | 1.4e-14 |
