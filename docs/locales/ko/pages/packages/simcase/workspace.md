@@ -655,7 +655,7 @@ Studio에 대해 `node tools/studio_browser/model3d_builder_browser.mjs http://1
 `node tools/studio_browser/model3d_heat_browser.mjs http://127.0.0.1:8765 out-dir`로 실행합니다. Compare의 순수 도우미
 (`workspace-model3d-compare.mjs`)는 `tests/simcase/studio_model3d_compare.cjs`가 검사하고, 그 브라우저 검사는
 `node tools/studio_browser/model3d_compare_browser.mjs http://127.0.0.1:8765 out-dir`로 실행합니다.
-면 도우미의 테스트(`tests/simcase/studio_model3d_y6b.cjs`)는 카드 1, 카드 2, 단독 layers 문서에 대한 서버 자신의 검사 응답을 읽으며,
+면 도우미의 테스트(`tests/simcase/studio_model3d_y6b.cjs`)는 카드 1, 카드 2, 단독 layers 문서와 테스트가 쓰는 편집한 문서마다(기록마다 그 문서를 밝힘) 서버 자신의 검사 응답을 읽으며,
 이 응답은 `python tests/simcase/model3d_check_answers.py`가 `tests/simcase/studio_session_fixtures/model3d-check-*.json`에
 기록합니다. `tests/simcase/test_studio_model3d_check_fixtures.py`는 기록한 응답마다 아직 서버의 것과 같은지 확인합니다.
 
