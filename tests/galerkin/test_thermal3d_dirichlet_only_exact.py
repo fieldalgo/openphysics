@@ -11,11 +11,13 @@ temperature linear in x.
 
 - One temperature (300 K on x0 of a unit cube): exactly 300 K everywhere, every reaction exactly 0.
 - Rises of 1e-3, 1e-4 and 1e-6 K across a unit cube (290 K on x0, 290 K + rise on x1, k = 1 W/(m K)):
-  T = 290 + rise x to 1e-12 K, the reaction rise W into x1 and out of x0 to a relative 1e-8, and a
-  balance of at most 1e-12.
-- A 1 x 1 x 1e-3 m slab one element thick (300 K on x0, 340 K on x1): T = 300 + 40 x to 1e-9 K (an
-  aspect ratio of 1000; 2.9e-10 K was measured before this bound was written), the reaction
-  k A dT / L = 0.04 W to a relative 1e-8.
+  T = 290 + rise x to 1e-12 K, the reaction into x1 and out of x0 to a relative 1e-12, and a
+  balance of at most 1e-12. The reaction's exact answer is the represented spread
+  (290.0 + rise) - 290.0, not ``rise``: 290 + rise is rounded on input (2.5e-9 relative at 1e-6 K).
+- A 1 x 1 x 1e-3 m slab one element thick (300 K on x0, 340 K on x1): T = 300 + 40 x to 5e-9 K (an
+  aspect ratio of 1000; this bound was written after the measurement, 2026-12-01: 2.934e-10 K with the
+  default (SkylakeX) and the Haswell OpenBLAS kernels and 4.339e-10 K with Sandybridge, a margin of 11.5
+  in the worst), the reaction k A dT / L = 0.04 W to a relative 1e-8.
 
 Two mutations show the checks still bite on these problems once the reactions are exact:
 
@@ -58,8 +60,9 @@ def test_a_small_rise_across_a_cube_is_linear_with_its_exact_reactions(rise):
                                 prescribed_temperature=faces(mesh, {"x0": 290.0, "x1": 290.0 + rise}))
     exact = 290.0 + rise * mesh.nodes[:, 0]
     assert np.abs(heat.temperature - exact).max() <= 1e-12
-    assert abs(face_reaction(heat, mesh, "x1") - rise) <= 1e-8 * rise          # k A rise / L, into x1
-    assert abs(face_reaction(heat, mesh, "x0") + rise) <= 1e-8 * rise          # and out of x0
+    spread = (290.0 + rise) - 290.0                                            # the rise as represented
+    assert abs(face_reaction(heat, mesh, "x1") - spread) <= 1e-12 * spread     # k A spread / L, into x1
+    assert abs(face_reaction(heat, mesh, "x0") + spread) <= 1e-12 * spread     # and out of x0
     assert heat.relative_conservation_residual <= 1e-12
 
 
@@ -68,7 +71,7 @@ def test_a_slab_one_element_thick_is_linear_with_its_exact_reaction():
     heat = solve_steady_heat_3d(mesh, thermal_conductivity=1.0,
                                 prescribed_temperature=faces(mesh, {"x0": 300.0, "x1": 340.0}))
     exact = 300.0 + 40.0 * mesh.nodes[:, 0]
-    assert np.abs(heat.temperature - exact).max() <= 1e-9
+    assert np.abs(heat.temperature - exact).max() <= 5e-9
     flow = 1.0 * 1e-3 * 40.0 / 1.0                                             # k A dT / L, W
     assert abs(face_reaction(heat, mesh, "x1") - flow) <= 1e-8 * flow
     assert abs(face_reaction(heat, mesh, "x0") + flow) <= 1e-8 * flow
