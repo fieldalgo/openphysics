@@ -1491,7 +1491,7 @@ def written(value) -> str:
     string, a value that holds itself, one nested too deep) is shown as Python prints it."""
     try:
         return json.dumps(value, ensure_ascii=False, default=repr)
-    except (TypeError, ValueError, RecursionError):
+    except Exception:                   # no JSON text, or a member whose own repr fails
         try:
             return repr(value)
         except Exception:               # a repr that itself fails must not replace the refusal
@@ -1500,14 +1500,18 @@ def written(value) -> str:
 
 def _is_selection(expr) -> bool:
     """Whether ``expr`` has the form of a selection: a name, or an object with exactly one selector
-    key (the members of ``any`` likewise). What it selects is the selector's to say."""
+    key (the members of ``any`` likewise). What it selects is the selector's to say.
+
+    It refuses nothing the selector read before this check: the selector walks ``any`` with a plain
+    loop, so a tuple is read as a list is, and a string character by character (a one-character name
+    selects, a longer one is refused in the selector's own words)."""
     if isinstance(expr, str):
         return True
     if not isinstance(expr, dict) or len(expr) != 1:
         return False
     (key, value), = expr.items()
     if key == "any":
-        return isinstance(value, list) and all(_is_selection(v) for v in value)
+        return isinstance(value, str) or (isinstance(value, (list, tuple)) and all(_is_selection(v) for v in value))
     return isinstance(key, str)
 
 
