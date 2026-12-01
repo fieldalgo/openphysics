@@ -397,7 +397,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
-NOT_FINITE = "the gross heat rate is not finite (inputs near the float64 limit)"
+NOT_FINITE = "the gross heat rate is not finite (inputs near the limits of a double)"
 
 
 def _terms(storage, generated, reaction, prescribed, convective):
@@ -422,7 +422,7 @@ def _relative(terms, gross):
 def largest_gross_heat_rate(storage, generated, reaction, prescribed, convective) -> float:
     """D (W): per interval, the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| +
     |convective| (the per-node rates, shape (S-1, N)); the maximum over intervals. 0 for no interval;
-    ``ValueError`` when it is not finite (rates near the float64 limit, which no document reaches)."""
+    ``ValueError`` when it is not finite (rates near the limits of a double, which no document reaches)."""
     return _gross(_terms(storage, generated, reaction, prescribed, convective))
 
 
