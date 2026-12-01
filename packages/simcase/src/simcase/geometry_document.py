@@ -499,8 +499,9 @@ class _Reader:
         self.pm_values[path] = k
         return k
 
-    def element_size(self, raw, path: str) -> int:
-        """An element size, a quantity string (or an annotated one), on the pm grid."""
+    def element_size(self, raw, path: str, quantity: str = "element_size") -> int:
+        """An element size, a quantity string (or an annotated one), on the pm grid. ``quantity`` names
+        another positive length of the registry (``refinement_distance``)."""
         accept = {}
         if isinstance(raw, dict) and "value" in raw:
             accept = raw.get("accept") or {}
@@ -508,7 +509,7 @@ class _Reader:
         if not isinstance(raw, (str, int, float, Decimal)) or isinstance(raw, bool):
             raise GeometryError(f"{path}: an element size is a quantity string such as \"0.5 um\"", path=path,
                                 code="E-VALUE-FORM")
-        c = qty.convert(raw, "element_size", path=path)
+        c = qty.convert(raw, quantity, path=path)
         if c.error is not None:
             raise GeometryError(f"{path}: {c.error.message}", path=path, code=c.error.code)
         for d in c.diagnostics:

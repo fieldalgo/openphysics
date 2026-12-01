@@ -66,6 +66,8 @@ LFS_FLOOR = 1e-6
 #: ``mesh.element_count_limit`` when the document gives none (the 2D estimate's default)
 DEFAULT_ELEMENT_COUNT_LIMIT = 600000
 CODE = "E-3D-COMBINATION"
+#: the keys of a ``mesh.controls`` distance grading, given together (``mesh3d_grading``)
+GRADING_KEYS = ("near", "far", "refinement_distance")
 #: ``Face3D.axis`` of a vertical face that is not axis-aligned (a sloped extrude side)
 SLOPED = 3
 
@@ -1241,6 +1243,7 @@ class _Handoff:
     h: object                       # float or {region: float}, metres
     max_points: int
     estimate: float                 # tetrahedra
+    h_field: object = None          # the distance gradings as meshloom's h_field (metres), or None
 
 
 def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
@@ -1284,7 +1287,9 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
         facets.append(out)
     region_points = _region_points(cx)
     h, estimate = _sizes(cx, comp, mesh_opts)
-    return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate)
+    from . import mesh3d_grading
+    field = mesh3d_grading.size_function(mesh3d_grading.resolve(cx, comp, mesh_opts.get("gradings") or []))
+    return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field)
 
 
 def _meshed(cx: Complex3D, f: Face3D) -> bool:
@@ -1421,7 +1426,7 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
         raise GeometryError("mesh.element_count_limit: a positive integer", path="mesh.element_count_limit",
                             code="E-VALUE-FORM")
-    controls = []
+    controls, gradings = [], []
     raw = mesh.get("controls") or []
     if not isinstance(raw, list):
         raise GeometryError("mesh.controls: expected a list", path="mesh.controls", code="E-VALUE-FORM")
@@ -1434,16 +1439,27 @@ def _mesh_options(document: dict, comp: Component) -> dict:
             _refuse(f"mesh.controls: circle_segments on {entry['select']!r} is not taken for 3d surfaces yet; "
                     "use size", where)
         _keys(entry, {"select"}, {"element_size", "near", "far", "refinement_distance", "z_divisions"}, where)
-        for key in ("near", "far", "refinement_distance", "z_divisions"):
-            if key in entry:
-                raise GeometryError(f"{where}.{key}: not taken for 3d components yet; use element_size",
-                                    path=f"{where}.{key}")
+        if "z_divisions" in entry:
+            raise GeometryError(f"{where}.z_divisions: not taken for 3d components yet; use element_size",
+                                path=f"{where}.z_divisions")
+        given = sorted(set(entry) - {"select"})
+        if set(given) & set(GRADING_KEYS):
+            if set(given) != set(GRADING_KEYS):
+                raise GeometryError(f"{where}: a distance grading needs near, far and refinement_distance "
+                                    f"together, got {given}", path=where, code="E-CONTRACT")
+            # the registry refuses a length that is not positive (E-DOMAIN), as for the 2D grading's slots
+            lengths = {key: reader.element_size(entry[key], f"{where}.{key}",
+                                                "refinement_distance" if key == "refinement_distance"
+                                                else "element_size") for key in GRADING_KEYS}
+            gradings.append({"select": entry["select"], "near": lengths["near"], "far": lengths["far"],
+                             "distance": lengths["refinement_distance"], "path": where})
+            continue
         if "element_size" not in entry:
             raise GeometryError(f"{where}: give element_size", path=where, code="E-KEY-MISSING")
         controls.append({"select": entry["select"], "size": reader.element_size(entry["element_size"],
                                                                                  f"{where}.element_size"),
                          "path": where})
-    return {"size": size, "element_count_limit": limit, "controls": controls}
+    return {"size": size, "element_count_limit": limit, "controls": controls, "gradings": gradings}
 
 
 def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict]:
@@ -1768,8 +1784,9 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
     points = np.array([[_metres(c) for c in p] for p in ho.points], dtype=np.float64)
     tags = [f"f{i}" for i in range(len(ho.facets))]
     try:
+        graded = {} if ho.h_field is None else {"h_field": ho.h_field}
         raw = meshloom.generate3d(points, ho.facets, h=ho.h, region_points=ho.region_points, facet_tags=tags,
-                                  max_points=ho.max_points)
+                                  max_points=ho.max_points, **graded)
     except (meshloom.KernelUnavailable,) as exc:
         raise Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:
