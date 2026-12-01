@@ -468,7 +468,8 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
       to one double; a nested pair closer than the mesher tolerance (build's first pre-mesh refusal);
     - its own, ``E-CONTRACT`` at the component: more than ``DISPLAY_TRIANGLES`` triangles with every circle at
       ``COARSE_FLOOR`` sides or the fewest its nesting needs; more than ``NESTED_SIDES`` sides raised by nesting
-      on one planar face; meshloom not installed; meshloom's compiled kernel not available.
+      on one planar face; meshloom not installed; meshloom's compiled kernel not available; a planar face
+      that meshloom's facet triangulation refuses both in absolute and in local coordinates (not met so far).
 
     Its words equal build_mesh3d's when build has no earlier reason (build reads the mesh block first). It raises
     nothing but ``GeometryError``. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
@@ -663,26 +664,46 @@ def _clear_face_cache() -> None:
         _FACE_CACHE.clear()
 
 
+class _Untriangulable(ValueError):
+    """meshloom's facet triangulation refused a planar face in absolute and in local coordinates."""
+
+
 def _draw_polygon_face(axis, coord, loops, ns):
+    """(vertices pm, triangles, edges, the largest circle n) of a planar face: its loops' points and n-gons in
+    float pm, triangulated by meshloom from those floats in m. Far from the origin the floats round to the
+    coordinate's spacing (512 pm at 4e18 pm), which can make a near-wall n-gon cross the circle it holds; when
+    the triangulation refuses the loops so, it is made again from the same points taken relative to an exact
+    integer origin (the middle of the loops' extent) before they go to floats, which keeps the face's own scale.
+    The vertices stay the absolute floats. A face refused both ways raises ``_Untriangulable``."""
     from meshloom._core import triangulate_facet
     ua, va = (i for i in range(3) if i != axis)
-    rings, n_used = [], 0
+    ext = _loops_extent(axis, coord, loops)
+    ou, ov = ((ext[k][0] + ext[k][1]) // 2 for k in (ua, va))
+    rings, local, n_used = [], [], 0
     for j, lp in enumerate(loops):
         if lp[0] == "circle":
             _, cu, cv, r = lp
             n = ns[j]
             n_used = max(n_used, n)
-            ring = _ring(cu, cv, r, n)
+            ring, near = _ring(cu, cv, r, n), _ring(cu - ou, cv - ov, r, n)
         else:
             ring = np.array([(p[ua], p[va]) for p in lp], dtype=np.float64)
-        area2 = float(np.sum(ring[:, 0] * np.roll(ring[:, 1], -1) - np.roll(ring[:, 0], -1) * ring[:, 1]))
+            near = np.array([(p[ua] - ou, p[va] - ov) for p in lp], dtype=np.float64)
+        area2 = float(np.sum(near[:, 0] * np.roll(near[:, 1], -1) - np.roll(near[:, 0], -1) * near[:, 1]))
         if (area2 < 0) == (j == 0):                    # outer counter-clockwise, holes clockwise
-            ring = ring[::-1]
+            ring, near = ring[::-1], near[::-1]
         rings.append(ring)
+        local.append(near)
     uv = np.vstack(rings)
-    flat = np.column_stack([uv / PM, np.zeros(len(uv))])
     start = np.cumsum([0] + [len(r) for r in rings])
-    tris, _ = triangulate_facet(flat, [np.arange(start[k], start[k + 1]) for k in range(len(rings))])
+    parts = [np.arange(start[k], start[k + 1]) for k in range(len(rings))]
+    try:
+        tris, _ = triangulate_facet(np.column_stack([uv / PM, np.zeros(len(uv))]), parts)
+    except ValueError:
+        try:
+            tris, _ = triangulate_facet(np.column_stack([np.vstack(local) / PM, np.zeros(len(uv))]), parts)
+        except ValueError as e:
+            raise _Untriangulable(str(e)) from None
     v = _lift(uv, axis, coord)
     edges = np.concatenate([_loop_edges(v[start[k]:start[k + 1]]) for k in range(len(rings))])
     return v, np.asarray(tris, dtype=np.int64), edges, n_used
@@ -875,7 +896,12 @@ def _general_shapes(comp) -> Display3D:
                     tuple((s.c[i] - s.r, s.c[i] + s.r) for i in range(3)))
         else:
             loops = data
-            v, t, e, n = _polygon_face(f.axis, f.coord, loops, length, nseg)
+            try:
+                v, t, e, n = _polygon_face(f.axis, f.coord, loops, length, nseg)
+            except _Untriangulable as err:
+                raise GeometryError(f"component {comp.name!r}: face {', '.join(sorted(f.provenance))} cannot be "
+                                    f"triangulated for display in absolute or in local coordinates ({err})",
+                                    path=f"geometry.components.{comp.name}", code="E-CONTRACT") from None
             ext = _loops_extent(f.axis, f.coord, loops)
             out.add("plane", f.provenance, minus, plus, area, n, (v, t, e), ("poly", f.axis, f.coord, loops), ext)
     faces = tuple(out.faces)
