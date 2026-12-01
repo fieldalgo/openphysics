@@ -29,6 +29,7 @@ Only the standard library is imported here, apart from ``physmat.units``.
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 from fractions import Fraction
 from decimal import Decimal
@@ -88,6 +89,18 @@ class GeometryError(CodedError):
 
     ``GeometryError(message, *, path=None, code="E-CONTRACT", diagnostics=())``: a format 0.3
     refusal carries its diagnostic code and path; ``str()`` is the message."""
+
+
+def as_double(value, path: str, what: str = "value") -> float:
+    """``float(value)`` of an exact integer or fraction, or ``E-DOMAIN`` at ``path`` where it
+    rounds to no double. The exact value is kept beside the double, so one that cannot be stored
+    is refused instead of raising ``OverflowError``."""
+    try:
+        return float(value)
+    except OverflowError:
+        largest = f"{sys.float_info.max:.1e}".replace("e+", "e")
+        raise GeometryError(f"{path}: the {what} is beyond the largest double (about {largest})",
+                            path=path, code="E-DOMAIN") from None
 
 
 @dataclass(frozen=True)
