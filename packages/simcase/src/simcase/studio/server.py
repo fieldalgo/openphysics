@@ -36,7 +36,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 import physmat
 from simcase import __version__, Document, DocumentError, SubspaceSweepResult, build_mesh, examples, run
@@ -76,7 +76,9 @@ _multiphysics_jobs = multiphysics_api.Jobs()
 
 
 class MaterialPreview(BaseModel):
-    """A physmat refractive index over a vacuum wavelength interval in metres (SI)."""
+    """A physmat refractive index over a vacuum wavelength interval in metres (SI). A wavelength written
+    as a string ("inf", "NaN", "1e400") is refused as not finite, as its number token is."""
+    model_config = ConfigDict(allow_inf_nan=False)
     name: str                                   # "physmat:<Name>"
     vacuum_wavelength_minimum: float = 4e-7
     vacuum_wavelength_maximum: float = 2e-6
@@ -530,9 +532,10 @@ def preview_request(raw: bytes):
     """``(MaterialPreview, None)`` for a usable preview body, else ``(None, the 422 reply)``. The body is
     read with ``reader.parse`` (exact numbers: no float inf or nan is built; NaN, Infinity and malformed
     text are refused as not readable JSON), each of its numbers with ``heat3d_runs.bounded_number`` (the
-    3D routes' bound and words), then by pydantic as before."""
+    3D routes' bound and words), then by pydantic (a wavelength string that is not finite refused there; a
+    body of null answered in pydantic's words, since null is readable JSON)."""
     tree, found = reader.parse(raw)
-    if tree is None or found:
+    if found:
         words = "; ".join(f"{d.path}: {d.message}" if d.path else d.message for d in found)
         return None, _preview_refusal("json_invalid", [0], "the request is not readable JSON: " + words, {})
     if isinstance(tree, dict):
@@ -552,13 +555,20 @@ def preview_request(raw: bytes):
 
 @app.post("/api/materials/preview")
 async def material_preview(request: Request):
-    """n and k (n + i k, k >= 0 for loss under exp(-i omega t)) over a vacuum wavelength interval in m."""
+    """n and k (n + i k, k >= 0 for loss under exp(-i omega t)) over a vacuum wavelength interval in m.
+    The body is read on the event loop; the rest, physmat's evaluation included, runs in the threadpool."""
     body, refusal = preview_request(await request.body())
     if refusal is not None:
         return refusal
+    return await run_in_threadpool(_material_preview, body)
+
+
+def _material_preview(body: MaterialPreview):
     if not 2 <= body.point_count <= PREVIEW_POINT_LIMIT:
+        count = str(body.point_count)
+        shown = count if len(count.lstrip("-")) <= 15 else f"a number of {len(count.lstrip('-'))} digits"
         raise HTTPException(422, f"point_count is the number of wavelengths to sample, from 2 to "
-                                 f"{PREVIEW_POINT_LIMIT}; {body.point_count} was asked")
+                                 f"{PREVIEW_POINT_LIMIT}; {shown} was asked")
     if not body.name.startswith("physmat:"):
         raise HTTPException(404, f'{body.name!r}: a library material is written "physmat:<Name>"')
     try:
