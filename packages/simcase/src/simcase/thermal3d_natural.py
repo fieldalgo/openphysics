@@ -83,7 +83,8 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
     document order, the faces those of ``mesh``, after the checks:
 
     1. a name that selects no mesh face: ``E-SELECTION-UNKNOWN`` at ``physics.<n>.<group>.<name>``;
-    2. a name on faces that a ``fixed`` name holds: ``E-CONTRACT`` at that path;
+    2. a name on faces, all or some, that a ``fixed`` name holds: ``E-CONTRACT`` at that path, naming the
+       first such fixed name in document order;
     3. two names sharing a face: ``E-CONTRACT`` at the second name's path."""
     name, p = next(iter(doc.si["physics"].items()))
     held_by = {}
@@ -98,7 +99,8 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
             if not len(faces):
                 _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
             keys = face_keys(faces)
-            held = next((held_by[f] for f in keys if f in held_by), None)
+            holders = {held_by[f] for f in keys if f in held_by}
+            held = next((k for k in p.get(fixed) or {} if k in holders), None)     # the first in document order
             if held is not None:
                 _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
                         "cannot act on a fully prescribed-temperature face", where)
