@@ -283,3 +283,34 @@ def test_a_range_bound_beyond_a_double_is_named_at_its_own_path():
     # the value 5 is outside [-1e1000, 1]: its lower bound has no double to print, and is named
     e = refusal(ranged(5, lo="0 - 1e1000", hi=1))
     assert e.path == "geometry.parameters.r.range[0]" and str(e) == f"geometry.parameters.r: range[0] {BEYOND}"
+
+
+# ---- the two other refusals that repeated request text: a wrong value form and an unknown key -------------
+
+def test_a_value_of_the_wrong_form_is_shown_cut():
+    e = refusal(doc_with(XMAX, [1] * 100000))
+    assert e.code == "E-VALUE-FORM" and len(str(e)) < 200 and "(300,000 characters)" in str(e)
+    assert str(e).startswith("geometry.components.stack3d.domain.xmax: expected a number, got [1, 1, 1")
+
+
+def test_a_python_fraction_over_the_digit_limit_is_shown_by_its_size():
+    e = refusal(doc_with(XMAX, Fraction(10 ** 5000 + 1, 3)))
+    assert e.code == "E-VALUE-FORM" and "a fraction of about 2^" in str(e) and len(str(e)) < 200
+
+
+def test_an_unknown_key_is_shown_cut():
+    d = copy.deepcopy(CARD)
+    d["geometry"]["components"]["stack3d"]["k" * 100000] = 1
+    e = refusal(d)
+    assert e.code == "E-KEY-UNKNOWN" and len(str(e)) < 200
+    assert str(e) == f'geometry.components.stack3d: unknown key "{"k" * 40}…" (100,000 characters)'
+
+
+@pytest.mark.parametrize("route", ["/api/geometry-lab/evaluate", "/api/model3d/check"])
+def test_the_routes_answer_those_refusals_short(route):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from simcase.studio import server
+    client = TestClient(server.app, raise_server_exceptions=False)
+    reply = client.post(route, json={"doc": doc_with(XMAX, [1] * 100000), "component": "stack3d"})
+    assert reply.status_code == 200 and reply.json()["ok"] is False and len(reply.text) < 600, len(reply.text)

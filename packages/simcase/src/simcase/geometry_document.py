@@ -186,7 +186,7 @@ def _number(value, path: str) -> Fraction:
             raise GeometryError(f"{path}: {value} is not finite", path=path, code="E-JSON")
         return _bounded(_exact(value, path), value, path)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise GeometryError(f"{path}: expected a number, got {value!r}", path=path, code="E-VALUE-FORM")
+        raise GeometryError(f"{path}: expected a number, got {_shown(value)}", path=path, code="E-VALUE-FORM")
     if isinstance(value, int):
         return _bounded(_exact(value, path), value, path)
     if value != value or value in (float("inf"), float("-inf")):
@@ -595,7 +595,7 @@ def _keys(obj: dict, required: set, optional: set, path: str, reserved: set = fr
         if k in reserved:
             raise GeometryError(f"{path}.{k}: reserved for a later version", path=f"{path}.{k}")
         if k not in required and k not in optional:
-            raise GeometryError(f"{path}: unknown key {k!r}", path=f"{path}.{k}", code="E-KEY-UNKNOWN")
+            raise GeometryError(f"{path}: unknown key {_shown(k)}", path=f"{path}.{k}", code="E-KEY-UNKNOWN")
 
 
 def parse(doc: dict) -> GeometryModel:

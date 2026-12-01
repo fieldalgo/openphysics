@@ -72,7 +72,7 @@ W5_CURVED = {
     "below tolerance": (lambda: cylinder(cx=0.7 - 4e-8), False, "E-CONTRACT", "geometry.components.c", None,
                         "below the mesher tolerance 3e-08"),
     "circle_segments": (lambda: cylinder(circle_segments=32), True, "E-KEY-UNKNOWN",
-                        "geometry.components.c.features[0].circle_segments", 0, "unknown key 'circle_segments'"),
+                        "geometry.components.c.features[0].circle_segments", 0, 'unknown key "circle_segments"'),
 }
 
 
