@@ -184,7 +184,7 @@ vertex normals.
   `full`; in C11 each sphere but the innermost is `partial`, "covered in part by" the inner ones),
   the regions with exact volumes, no selections, slice 3's estimate under `mesh`
   (route `builder`), and `run` as for boxes and layers (below): on card 2, `{"ok": true}`; a fixed
-  temperature on `via.side` gives *Fixed temperature needs an outer face; via.side is inside*
+  temperature on `via.side` gives *Fixed temperature needs an outer face; via.side is inside.*
   (E-CONTRACT).
 - **Mesh** and **Run** take these components: the mesh job's child maps each boundary or interface
   triangle of the builder's mesh to the display face whose name set equals the set of provenance
@@ -252,7 +252,7 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   - `run`: whether Run would take the document, read as `POST /api/model3d/run` reads it before it
     starts anything (one `thermal.steady3d` physics entry, then the kind's reader): `{"ok": true}` or
     `{"ok": false, "refused": <the reader's words>, "code"}`, for example *Fixed temperature needs an
-    outer face; via.z1 is inside* (`E-CONTRACT`). It starts no run, mesh job or process (about 10 ms
+    outer face; via.z1 is inside.* (`E-CONTRACT`). It starts no run, mesh job or process (about 10 ms
     on the card). A connected group of regions without a fixed temperature is found only on the
     mesh, so that refusal comes from a run.
 - A refusal while forming is `{"ok": false, "refused": <the engine's message as written>,

@@ -21,7 +21,7 @@ Pre-registered (the design's cases and thresholds, coordinator decision 2026-11-
   relative (PR at h 0.2 and 0.1, main at all three).
 - The kind against the direct path: Q_h and nodal T to 1e-12 relative, at each size the tier runs.
 - A fixed temperature on an interior part (C4's via.side, C11's sb.surface) is refused with
-  "Fixed temperature needs an outer face; <name> is inside" (E-CONTRACT).
+  "Fixed temperature needs an outer face; <name> is inside." (E-CONTRACT).
 PR runs h {0.2, 0.1}: P3(a), the refusals and the kind's equality are gated; P2 and P3 values are
 reported only. The main-only tests are defined only with OPENPHYSICS_GEOMETRY3D_FULL=1 (no skip; the
 geometry3d-full job checks in its JUnit report that they ran).
@@ -184,7 +184,7 @@ def test_a_fixed_temperature_on_an_interior_part_is_refused(make, name):
     (d,) = [x for x in err.value.diagnostics if x.severity == "error"]
     assert d.code == "E-CONTRACT"
     assert d.path == f"physics.heat.prescribed_temperature.{name}"
-    assert d.message == f"Fixed temperature needs an outer face; {name} is inside"
+    assert d.message == f"Fixed temperature needs an outer face; {name} is inside."
 
 
 def test_an_unknown_boundary_name_is_refused():
