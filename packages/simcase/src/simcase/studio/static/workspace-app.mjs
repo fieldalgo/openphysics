@@ -45,7 +45,7 @@ import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
 import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
-import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
+import {CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
@@ -2520,7 +2520,7 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
   return;}
  const session=loaded.value.session;
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
- if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:from?.title??session.document.name??CARD3D.title,card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
+ if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
 }catch(e){notice('Session open failed: '+e.message+' Current inputs and results kept.');}};
 

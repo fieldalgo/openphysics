@@ -58,6 +58,8 @@ export function freshCard(search){
 }
 /** The card a document came from (its name is the card's title), or null. */
 export const card3dOf=doc=>CARDS3D.find(c=>c.title===doc?.name)||null;
+/** The heading of a 3D model opened from a session file: its card's title, its own name, else the file's name. */
+export const fileHeading=(doc,fileName)=>card3dOf(doc)?.title??(typeof doc?.name==='string'&&doc.name?doc.name:fileName);
 
 /** Add feature: Box, Layers, Cylinder and Sphere are taken; Extrude is greyed with its reason. */
 export const FEATURE_TYPES=Object.freeze([
