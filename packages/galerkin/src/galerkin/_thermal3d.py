@@ -130,10 +130,11 @@ def boundary_system(samples, labels, offsets):
 
 
 # A step reuses a held factorization of step size k when |dt - k| <= _STEP_GROUPING k +
-# _TIME_ROUNDING eps |t_end| (the rounding of the two times), followed by one refinement solve
-# with its own matrix; the tolerance is used only while it is at most _GROUPING_CAP k. At most
-# _FRESH factorizations that have not been reused are held, and _FACTORIZATIONS in all; a step
-# size matching one of the last _SEEN built sizes counts as reused.
+# _TIME_ROUNDING eps max(|t_0|, |t_end|) (the rounding of the times, which follows the grid's
+# origin t_0 as well as the step's end), followed by one refinement solve with its own matrix;
+# the tolerance is used only while it is at most _GROUPING_CAP k. At most _FRESH factorizations
+# that have not been reused are held, and _FACTORIZATIONS in all; a factorization counts as
+# reused once a later step uses it, or when its size matches one of the last _SEEN built sizes.
 _STEP_GROUPING = 1e-12
 _TIME_ROUNDING = 8
 _GROUPING_CAP = 1e-8
@@ -218,10 +219,14 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     held = OrderedDict()        # step size -> (LU, weak contact data), least recently used first
     proven = {}                 # held step size -> reused (True) or fresh (False)
     built = OrderedDict()       # the last _SEEN step sizes factored (floats only)
+    origin = abs(float(times[0]))
 
     def tolerance(key, end_time):
-        """The grouping tolerance for a held step size, or None beyond the cap (exact keys)."""
-        value = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * abs(end_time)
+        """The grouping tolerance for a held step size, or None beyond the cap (exact keys).
+
+        The times' rounding is a few ulp of the larger of the origin and the step's end: a grid
+        written as t_0 + ... from a far negative t_0 keeps ulp(t_0) near t = 0."""
+        value = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * max(origin, abs(end_time))
         return value if value <= _GROUPING_CAP * key else None
 
     def match(keys, dt, end_time):
@@ -241,16 +246,18 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         is built from dt itself) and wherever the grouping tolerance exceeds its cap: such a
         factorization counts as reused, so only the limit of _FACTORIZATIONS applies, least
         recently used first, and the step needs no refinement. Otherwise a held step size k is
-        reused within 1e-12 k + 8 eps |end_time|: float grids such as linspace(0, 7, 201) give
-        step sizes that differ in the last bits, and t + linspace(...) segments far from t = 0
-        give one nominal step a spread of a few ulp(t). A new size that matches none of the last
-        _SEEN built sizes is fresh, and at most _FRESH fresh factorizations are held, so a grid
-        that never repeats a step (a geometric one) keeps at most four alive. Every eviction
-        happens before the new factorization is built.
+        reused within 1e-12 k + 8 eps max(|t_0|, |end_time|): float grids such as
+        linspace(0, 7, 201) give step sizes that differ in the last bits, and t + linspace(...)
+        segments far from t = 0 give one nominal step a spread of a few ulp(t). A factorization
+        is fresh until a later step uses it (a hit) unless its size matches one of the last
+        _SEEN built sizes; at most _FRESH fresh factorizations are held, so a grid that never
+        repeats a step (a geometric one) keeps at most four alive. Every eviction happens before
+        the new factorization is built.
         """
         key = match(held, dt, end_time)
         if key is not None:
             held.move_to_end(key)
+            proven[key] = True          # used again: no longer fresh
             return key, held[key]
         reused = contact is not None or tolerance(dt, end_time) is None or match(built, dt, end_time) is not None
         while len(held) >= _FACTORIZATIONS:
