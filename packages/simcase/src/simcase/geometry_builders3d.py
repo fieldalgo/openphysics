@@ -7,9 +7,10 @@ A 3d component whose features exactly match one of ``meshloom.builder``'s config
 pm values, is meshed by that builder at the document's h and handed to ``meshloom.generate3d``
 unchanged; the builder's tags are then renamed to the document's provenance names:
 
-- ``via_in_slab`` (C4): one z-cylinder spanning the whole domain height, strictly inside it in x-y,
-  with a non-void background (the slab);
-- ``sphere_in_box`` (C5): one sphere strictly inside the domain, non-void background;
+- ``via_in_slab`` (C4): one z-cylinder with a material spanning the whole domain height, strictly inside
+  it in x-y, with a non-void background (the slab);
+- ``sphere_in_box`` (C5): one sphere with a material strictly inside the domain, non-void background
+  (a void via or sphere in these two goes to ``geometry_curved3d``, which meshes the hole);
 - ``sphere`` (C1): one sphere, void background (the domain only bounds it);
 - ``nested_spheres`` (C11): concentric spheres listed outermost first (later wins gives the
   shells), void background; the innermost material may be null (a hole).
@@ -103,8 +104,8 @@ def recognise(comp: Component):
     dom = comp.domain
     if feats[first].type == "cylinder":
         d = feats[first].data
-        if (d["zmin"], d["zmax"]) != (dom["zmin"], dom["zmax"]) or bg is None:
-            _staged(comp, first)
+        if (d["zmin"], d["zmax"]) != (dom["zmin"], dom["zmax"]) or bg is None or feats[first].material is None:
+            _staged(comp, first)            # a void via: the general route meshes the hole
         if any(d[f"c{axis}"] + d["r"] <= dom[f"{axis}min"] or d[f"c{axis}"] - d["r"] >= dom[f"{axis}max"]
                for axis in "xy"):
             _staged(comp, first)            # its disk lies wholly outside a domain side: no via in a slab
@@ -116,6 +117,8 @@ def recognise(comp: Component):
         if feats[i].type != "sphere":
             _staged(comp, i)
     if len(curved) == 1:
+        if bg is not None and feats[first].material is None:
+            _staged(comp, first)            # a void sphere in a box: the general route meshes the hole
         return ("sphere" if bg is None else "sphere_in_box"), curved
     if bg is not None:
         _staged(comp, curved[1])
