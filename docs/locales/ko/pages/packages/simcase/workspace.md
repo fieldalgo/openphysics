@@ -559,9 +559,11 @@ Tmin, 고정 온도마다의 열률, 전체 열원, 수지 잔차), 그리고 �
 목록이 없습니다. 표 아래 한 줄이 열률의 부호를 읽어 줍니다: *Heat rates keep the run
 table's sign: positive into the model, negative out of it. B − A is run B minus run A, so −31.7515 W through z0 means more heat
 leaves through z0 in run B.*(예는 두 열률의 부호가 같고 다를 때만). 열률 행은 각 실행에서 특징의 위치와 관계없이 두 실행의 키로
-맞추고 이름 붙입니다(*Heat rate through fixed_temperature_2*). 그 키가 이름 있는 선택이고 두 문서에서 항목이 다르면, 행은 A, B, B − A를
+맞추고 이름 붙입니다(*Heat rate through fixed_temperature_2*). 그 키가 이름 있는 선택이고 두 문서에서 정의가 다르면, 행은 A, B, B − A를
 그대로 두고 *fixed_temperature_2 is defined differently in run B (see Inputs that differ)*로 읽힙니다. 다시 쓴 이름과 선택의 의도한
-편집은 같아 보이므로, 페이지는 사실을 말하고 아무것도 숨기지 않습니다. `z0` 같은 태그 키에는 이런 주석이 없습니다. **Inputs that differ**는 다른 문서 칸을 트리의 말로 나열합니다(*Fixed temperature z1: 301 K →
+편집은 같아 보이므로, 페이지는 사실을 말하고 아무것도 숨기지 않습니다. 정의는 각 실행의 문서 안에서 정규화해 비교합니다: 그 문서의
+선택인 이름은 그 정의로 읽고, `any` 항목의 순서는 세지 않으며, 항목 하나인 목록은 그 항목입니다. `{"of": …}` 같은 선택자는 같은
+방식으로 정규화한 정의로 비교합니다. `z0` 같은 태그 키에는 이런 주석이 없습니다. **Inputs that differ**는 다른 문서 칸을 트리의 말로 나열합니다(*Fixed temperature z1: 301 K →
 311 K*, *Parameter t_ox: 10 µm → 5 µm*, *Mesh element size: 0.1 m → 0.12 m*; 없으면 *Same inputs.*). 두 실행은 기록의
 메시 다이제스트(`values.mesh.digest`, 서버가 메시의 노드 좌표·사면체·영역으로 만든 SHA-256)가 같으면 메시를
 공유합니다. 그래서 두 실행 사이에 선택이나 경계를 더해 문서의 메시 키가 바뀌어도 메시는 같습니다. 다이제스트가 생기기 전의 Studio가
