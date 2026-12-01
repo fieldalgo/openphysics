@@ -10,11 +10,11 @@ A result is refused, before it is returned, when any solved temperature is
 The order is: not finite first, then not positive. The message gives the value (for the second), the
 time and the node position, and says what to change.
 
-An independent review found a bar insulated except for a flux into z0, solved in one backward-Euler
-interval of 1e15 s (about 5e13 times its storage time), returned near -3.8e15 K with no refusal. Which
-way the lost digits fall depends on the BLAS kernel (OpenBLAS's Haswell kernel returns about +6.0e16 K),
-so that document is not a test of this check; the document case here is heat leaving an insulated bar,
-whose temperature truly falls below 0 K in the linear model.
+A bar insulated except for a flux into z0, solved in one backward-Euler interval of 1e15 s (about 5e13
+times its storage time), was returned near -3.8e15 K with no refusal. Which way the lost digits fall
+depends on the BLAS kernel (OpenBLAS's Haswell kernel returns about +6.0e16 K), so that document is not a
+test of this check; the document case here is heat leaving an insulated bar, whose temperature truly falls
+below 0 K in the linear model.
 """
 
 import numpy as np
@@ -165,7 +165,7 @@ def test_the_balance_check_follows_the_temperature_checks_and_names_the_worst_in
     assert err.value.code == "E-TEMPERATURE-NONPOSITIVE"
 
 
-def test_the_review_s_1e15_s_document_is_refused_whichever_way_the_digits_fall():
+def test_a_flux_bar_over_one_1e15_s_interval_is_refused_whichever_way_the_digits_fall():
     """The default kernels return about -3.8e15 K (the backstop refuses it first); OpenBLAS's Haswell
     kernel about +6.0e16 K (positive, so the level-error check refuses it: e / T_max is 0.92)."""
     with pytest.raises(DocumentError) as err:
