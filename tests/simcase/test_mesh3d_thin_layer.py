@@ -21,7 +21,7 @@ extrude route).
 - T4: the meshes are bit-identical with the diagnostic bypassed.
 - T5: simcase.run and Studio's mesh job report it for card 1 at 40 um.
 
-The hint must work where it is given (decided 2026-11-29, after an audit found that the
+The hint must work where it is given (decided 2026-11-29: the
 hint named ``mesh.controls`` on a component that holds only a layers feature, where no control acts,
 and where a control is refused since then). On that route the words end "...are under-resolved. A 3d
 component that holds only a layers feature takes no mesh.controls entry: set mesh.element_size or the
