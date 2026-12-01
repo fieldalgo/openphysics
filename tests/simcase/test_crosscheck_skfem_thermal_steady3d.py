@@ -59,6 +59,9 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   D1's 1e-2 and D2's 0.6 were chosen AFTER a prototype measurement of the same three settings (max e
   8.5e-3, 7.1e-3 and 4.3e-3; ratios 0.49-0.55): they are regression guards on the implementation, not
   blind thresholds. The convergence evidence is D2's strict decrease.
+  Guard: each of the three meshes has at least 3 x the tetrahedra of the ungraded card (a multiple
+  chosen knowing the counts), and M1 keeps the mutation in the suite: with the gradings lost at the
+  hand-off X3 fails on that guard (without it, such a run would fail only D1 and D2).
 - R0: the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs),
   |L3 - L2| / L3 <= 1e-3 for q1-q4, recorded. L2 is below L3, so gaps measured against L2 (all of
   the above) are smaller than against L3 by that amount.
@@ -376,8 +379,11 @@ if FULL:
         implementation. The convergence evidence is D2's strict decrease."""
         ref = reference
         gaps = {}
+        _values, _outward, ungraded = ours_card1(doc=card(CARD1))
         for near in (2, 1.5, 1):
             values, outward, cells = ours_card1(doc=graded_card1(near))
+            # the guard (chosen knowing the counts): a grading dropped on the way to the mesher fails here
+            assert cells >= 3 * ungraded, f"not refined: built {cells}, ungraded {ungraded}"
             gaps[near] = {n: abs(values[n] - ref[n]) / ref[n] for n in NAMES}
             g3 = abs(outward - SOURCE_TOTAL) / SOURCE_TOTAL
             print(f"ours graded near {near} um ({cells} tetrahedra): "
@@ -391,6 +397,14 @@ if FULL:
             assert gaps[1.5][n] <= 1e-2, (n, gaps[1.5][n])                           # D1
             assert gaps[2][n] > gaps[1.5][n] > gaps[1][n], (n, [gaps[k][n] for k in (2, 1.5, 1)])   # D2, the evidence
             assert gaps[1][n] <= 0.6 * gaps[2][n], (n, gaps[1][n] / gaps[2][n])     # D2, the guard
+
+    @pytest.mark.slow
+    def test_m1_x3_fails_with_the_gradings_dropped(reference, monkeypatch):
+        """M1: with every grading lost at the hand-off, X3 fails on its guard."""
+        from simcase import mesh3d_grading
+        monkeypatch.setattr(mesh3d_grading, "resolve", lambda cx, comp, entries: [])
+        with pytest.raises(AssertionError, match="not refined: built"):
+            test_x3_card1_graded_from_its_via_against_skfem_p2(reference)
 
 
     @pytest.mark.slow
