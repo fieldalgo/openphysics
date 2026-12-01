@@ -144,7 +144,8 @@ The name is the component's. When the mesh holds several separate bodies (no sha
 them), the loose one is named by its regions, or on the extrude route by its layers: "Supports
 leave membrane, a separate body of c, free to move or turn; fix one of its faces, or add rollers on
 three of its faces, normal to x, y and z." One fixed face, or rollers on three faces normal to x,
-y and z, hold a box. The check takes about 0.2 s on 130,000 tetrahedra.
+y and z, hold a box. The check took 0.19 s on Studio's card 1 at 10 µm, 129,462 tetrahedra (an
+AVX-512 Xeon, Python 3.12, one BLAS thread, 2026-12-01).
 
 **Temperature of each body.** After the rigid-motion rule and before any solve, every separate
 body must have its temperature set: a node of a `prescribed_temperature`, or a face of a
@@ -229,6 +230,7 @@ and these values:
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node (the first on ties) and its position (m) |
 | `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, the force the support exerts on the body; the supports add up to `reaction_force` |
+| `reaction_sign` | the sign convention, in words: "reaction_force: force the support exerts on the body, positive along each axis; each prescribed (node, component) counts under the first support in document order that holds it" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
 
 `fields.npz` holds:
@@ -313,7 +315,8 @@ The observed slope is 1.34. No pass is claimed.
   `mesh.element_size`: "mesh.element_size: 37,320 nodes × 3 = 111,960 displacement unknowns; the
   limit is 100,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the
   costliest shape, a compact cube. A thin part with the same unknowns needs much less (TS5's
-  67,475-tetrahedron strip, 44,490 unknowns, solves in seconds), so the bound refuses some meshes
+  67,475-tetrahedron strip, 44,490 unknowns, solves its elastic system in 4.6 s, the whole run in
+  17.7 s, on the same machine, 2026-12-01), so the bound refuses some meshes
   that would fit. It is expected to rise, or go, when the elastic solve stops being a direct
   factorisation; that change edits this number and this paragraph. The bound says where the
   measured compact cube crossed 4 GiB on the machine below (its largest passing point uses
