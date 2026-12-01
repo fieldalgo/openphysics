@@ -16,7 +16,8 @@ slab layers and a trapezoid extrude across their interface) of ``model3d_extrude
   height of a slab, 400 W/(m K) inside and 1 outside: the exact parallel-conduction rate, within 1e-9
   (a check that fails when the two materials are swapped). The 3D route has no balance
   tolerance of its own; 1e-10 is the one the thermal checks use (``relative_conservation_residual``
-  in tests/simcase/test_thermal*.py), taken here with the coordinator's acceptance. With one conductivity everywhere the exact answer is linear in z, which P1 holds: max nodal
+  in tests/simcase/test_thermal*.py), taken here as the tolerance of this check. With one conductivity
+  everywhere the exact answer is linear in z, which P1 holds: max nodal
   \\|T_h - T\\| <= 1e-10 K and the top heat rate within 1e-9 relative (W7's thresholds).
 """
 import base64

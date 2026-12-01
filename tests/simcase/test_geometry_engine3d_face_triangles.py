@@ -481,7 +481,7 @@ def test_t1_the_smallest_written_document_meshes_with_its_region_volumes():
 
 
 def test_t2_apex_nearest_forms_with_its_exact_volumes(triangulations):
-    """My own family: the repeated vertex is the nearest bridge end (asserted inside the generator).
+    """Triangles touching at a vertex that is the nearest bridge end (asserted inside the generator).
     155 of its seeds 0-299 were refused before the fix."""
     cells = 0
     for seed in APEX_SEEDS:

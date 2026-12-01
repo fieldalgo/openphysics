@@ -174,8 +174,10 @@ rows; a profile of that kind with more sides is minutes per build. Studio pays t
 than once (counted): a check of a new or edited document builds the complex twice, and three
 times when the document has `thermal.steady3d` physics (the display's complex, the estimate,
 the run's own check), one less for the same document again; the display and the sections of an
-unchanged document build nothing; the mesh estimate builds it once; a mesh job and a run build
-it again in their own processes. Three branches that no document reaches are forced in the same file: the
+unchanged document build nothing; the mesh estimate builds it once; a mesh job builds it three
+times (once for its estimate, twice in its process), and a run builds it about ten times in the
+server (reading, estimate, read-back, solve) even when it reuses a kept mesh. One build pays a
+row of the table once for each such cell in the component. Three branches that no document reaches are forced in the same file: the
 fallback from the ear clipping to the dynamic programme (on no answer and on a wrong one), the
 refusal by name when both fail, and the ear clipping's "no bridge" exit. The ear clipping's
 second pass over all vertices was not reached by 2.04 million seeded polygons (1.08 million
