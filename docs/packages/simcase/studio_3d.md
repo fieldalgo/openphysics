@@ -265,8 +265,10 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     `layers`, each layer's evaluated `[z0, z1]` from the bottom in the same unit. The coverage is `full`, `partial`
     ("covered in part by N (id)"), `none` ("covered by N (id); adds no region") or `outside`
     ("outside the domain; adds no region"). N lists the later features (numbered
-    from 1) whose shape shares volume with it and that keep volume themselves; a box in the
-    notch of an L-shaped extrude does not cover it, although their bounding boxes overlap. The
+    from 1) whose shape shares volume with it inside the domain and that keep volume themselves; a
+    box in the notch of an L-shaped extrude does not cover it, although their bounding boxes
+    overlap, nor does a feature that overlaps it only outside the domain. A later feature is still
+    listed when an even later one hides the volume they share. The
     volume inside the domain is the footprint (a box, a slab layer, a rect, trapezoid or polygon
     extrude's profile) clipped to the domain times its z extent clipped to the domain, in exact
     rationals; `owned` sums the feature's cells in the complex. All of this is exact in pm until

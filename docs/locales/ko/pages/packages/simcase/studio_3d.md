@@ -225,9 +225,10 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
     부피(`owned`, 둘 다 구성 요소 길이 단위의 세제곱), `coverage`; 상자는 계산된 `size`(구성 요소 길이 단위의 x, y, z,
     매개변수와 식을 계산한 값)도, 층 기능은 `layers`(아래부터 각 층의 계산된 `[z0, z1]`, 같은 단위)도 가집니다. coverage는 `full`,
     `partial`("covered in part by N (id)"), `none`("covered by N (id); adds no region"),
-    `outside`("outside the domain; adds no region")입니다. N은 그 모양과 부피를 함께
-    차지하고 자기 부피가 남은 뒤쪽 기능 번호(1부터)입니다. L자 extrude의 오목한 곳에 놓인
-    상자는 둘의 경계 상자가 겹쳐도 그 extrude를 덮지 않습니다. 영역 안 부피는 바닥 모양(상자,
+    `outside`("outside the domain; adds no region")입니다. N은 영역 안에서 그 모양과
+    부피를 함께 차지하고 자기 부피가 남은 뒤쪽 기능 번호(1부터)입니다. L자 extrude의 오목한 곳에
+    놓인 상자는 둘의 경계 상자가 겹쳐도 그 extrude를 덮지 않고, 영역 밖에서만 겹치는 기능도 덮지
+    않습니다. 함께 차지하는 부피를 더 뒤쪽 기능이 가려도 그 뒤쪽 기능은 여전히 나열됩니다. 영역 안 부피는 바닥 모양(상자,
     슬래브 층, rect·trapezoid·polygon extrude의 단면)을 영역으로 자른 넓이에 영역으로 자른 z
     길이를 곱한 값이고, 정확한 유리수로 계산합니다. `owned`는 복합체에서 그 기능의 셀을 더한
     값입니다. 모두 단위로 쓰기 전까지 pm 단위에서 정확합니다.

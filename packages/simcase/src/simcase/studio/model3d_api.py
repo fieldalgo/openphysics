@@ -465,13 +465,19 @@ def _pieces(comp, feature) -> list:
     return out
 
 
-def _shared(a, b) -> Fraction:
-    """The exact volume (pm^3) two convex prisms share; 0 when they only touch."""
-    dz = min(a[2], b[2]) - max(a[1], b[1])
+def _shared(a, b, inside=None) -> Fraction:
+    """The exact volume (pm^3) two convex prisms share (within a third, ``inside``, when given); 0 when
+    they only touch."""
+    prisms = (a, b) if inside is None else (a, b, inside)
+    dz = min(p[2] for p in prisms) - max(p[1] for p in prisms)
     if dz <= 0:
         return Fraction(0)
-    common = _clip(a[0], b[0])
-    return _area(common) * dz if len(common) >= 3 else Fraction(0)
+    common = a[0]
+    for p in prisms[1:]:
+        common = _clip(common, p[0])
+        if len(common) < 3:
+            return Fraction(0)
+    return _area(common) * dz
 
 
 def _coverage(comp, cx) -> list:
@@ -482,8 +488,10 @@ def _coverage(comp, cx) -> list:
     Every number is exact until it is written in the unit: a feature's volume inside the domain is
     its footprint clipped to the domain times its z extent clipped to the domain (a box, a slab layer,
     a rect, trapezoid or polygon extrude, in exact rationals); the owned volume sums its cells in the
-    complex. A later feature takes part of it when it keeps volume and the two shapes share volume,
-    not only when their bounding boxes overlap (a box in the notch of an L-shaped extrude takes none)."""
+    complex. A later feature takes part of it when it keeps volume and the two shapes share volume
+    inside the domain, not only when their bounding boxes overlap (a box in the notch of an L-shaped
+    extrude takes none). A limit, as for boxes before: a later feature that shares volume with it
+    inside the domain is listed even when an even later one hides that volume."""
     dom = comp.domain
     domain = (_rect(dom["xmin"], dom["xmax"], dom["ymin"], dom["ymax"]), dom["zmin"], dom["zmax"])
     pieces = [_pieces(comp, f) for f in comp.features]
@@ -496,7 +504,7 @@ def _coverage(comp, cx) -> list:
     for i, f in enumerate(comp.features):
         volume = sum((_shared(p, domain) for p in pieces[i]), Fraction(0))
         by = [j for j in range(i + 1, len(pieces)) if owned[j] > 0
-              and any(_shared(a, b) > 0 for a in pieces[i] for b in pieces[j])]
+              and any(_shared(a, b, domain) > 0 for a in pieces[i] for b in pieces[j])]
         refs = ", ".join(f"{j + 1} ({comp.features[j].id})" for j in by)
         if volume == 0:
             coverage, text = "outside", "outside the domain; adds no region"
