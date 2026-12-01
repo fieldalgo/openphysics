@@ -77,8 +77,8 @@ mesh's surface. It runs no physics and changes no file.
   it as, for example, "Estimate 48,000 tetrahedra · about 30 s": T = 6.3 ∫ dV / s³ with s the
   element size, smaller in thin layers and gaps
   ([the estimate](geometry_engine3d.md#use)),
-  rounded to two significant figures, and the expected time at 0.6 ms per tetrahedron
-  (the slow end of the engine's 0.4–0.6 ms). Above `mesh.element_count_limit`, **Mesh** is
+  rounded to two significant figures, and the time bound, 2 s plus 0.26 ms per estimated
+  tetrahedron ([meshing time](geometry_engine3d.md#meshing-time)). Above `mesh.element_count_limit`, **Mesh** is
   disabled and the page shows the refusal in the estimate's words (`E-MESH-ESTIMATE`); the
   server refuses such a request before it starts any process. A mesh that turns out larger than
   the limit after meshing ends the job with `E-MESH-COUNT` in the engine's words (the count, the
