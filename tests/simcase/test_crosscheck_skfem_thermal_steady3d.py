@@ -51,7 +51,7 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   table is in docs/packages/simcase/thermal_steady3d.md. The remaining gap is in the Si next to
   the via, which the controls left at 40 um.
 
-- X3, the distance grading (coordinator decisions 2026-11-29; the shipped card is not changed, the
+- X3, the distance grading (decided 2026-11-29; the shipped card is not changed, the
   test adds one control): card 1 with ``mesh.controls`` ``{"select": {"feature": "via"}, "near": n,
   "far": "40 um", "refinement_distance": "200 um"}`` at n = 2, 1.5 and 1 um, same L2 reference.
   D1: e(1.5 um) <= 1e-2 for q1-q4. D2: e strictly decreasing over n = 2, 1.5, 1 um for each of q1-q4,
@@ -62,11 +62,13 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   Guard: each of the three meshes has at least 3 x the tetrahedra of the ungraded card (a multiple
   chosen knowing the counts), and M1 keeps the mutation in the suite: with the gradings lost at the
   hand-off X3 fails on that guard (without it, such a run would fail only D1 and D2).
-- R0: the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs),
-  |L3 - L2| / L3 <= 1e-3 for q1-q4, recorded. L2 is below L3, so gaps measured against L2 (all of
-  the above) are smaller than against L3 by that amount.
-  X1 on the graded mesh runs on pull requests; D1, D2 and R0 are the main tier (``slow``, defined
-  with OPENPHYSICS_GEOMETRY3D_FULL=1; R0 takes about 5 minutes).
+- R0, the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs):
+  |L3 - L2| / L3 <= 1e-3 for q1-q4. It needs several GiB and minutes, so it is a study, not a test:
+  ``studies/thermal_steady3d_card1_reference_l3.py`` (6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4; its docstring
+  names the run). L2 is below L3, so gaps measured against L2 (all of the above) are smaller than
+  against L3 by that amount.
+  X1 on the graded mesh runs on pull requests; D1 and D2 are the main tier (``slow``, defined with
+  OPENPHYSICS_GEOMETRY3D_FULL=1).
 
 The measured values are printed (``-s``) for the report; the X1 cases emit crosscheck records.
 """
@@ -405,22 +407,3 @@ if FULL:
         monkeypatch.setattr(mesh3d_grading, "resolve", lambda cx, comp, entries: [])
         with pytest.raises(AssertionError, match="not refined: built"):
             test_x3_card1_graded_from_its_via_against_skfem_p2(reference)
-
-
-    @pytest.mark.slow
-    def test_r0_the_reference_one_level_finer(reference):
-        """R0: L3 (every interval of L2 halved again) against L2, recorded and bounded by 1e-3. Our gaps
-        stay measured against L2, which is below L3: they are slightly smaller than against L3."""
-        sk = require_tool("scikit-fem")
-        global LINES_XY, LINES_Z
-        coarse = LINES_XY, LINES_Z
-        try:
-            LINES_XY, LINES_Z = tuple(_refined(LINES_XY)), tuple(_refined(LINES_Z))
-            values, dofs, cells = skfem_reference(sk, 2)       # level 2 of the once-refined lines is L3
-        finally:
-            LINES_XY, LINES_Z = coarse
-        r0 = {n: (values[n] - reference[n]) / values[n] for n in NAMES}
-        print(f"skfem L3: {dofs} P2 dofs, {cells} tetrahedra (quarter): "
-              + ", ".join(f"{n} {v:.6f} K" for n, v in values.items()))
-        print("R0 (L3 - L2) / L3 (<= 1e-3):", {n: f"{v:.3e}" for n, v in r0.items()})
-        assert all(abs(v) <= 1e-3 for v in r0.values()), r0
