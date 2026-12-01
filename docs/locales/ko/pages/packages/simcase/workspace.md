@@ -462,7 +462,8 @@ temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고
 복합체에서 엔진 자신의 선택자로; extrude: 그 경로의 태그, 옆면 `left`, `right`, `bottom`, `top`은 `x0`, `x1`, `y0`, `y1` 면,
 `"on": "display"`; builder: 이름에 그 키가 든 면, 맨 id는 그 부분들, `"on": "display"`). 아니면 `refused`입니다(*Si names
 regions, not faces*, *no tag of that name on the extrude route; …*). builder와 extrude 경로에서 이름 있는 선택은 `entries:
-null`(*the builder route takes no selections*)을 답하고 아무 면도 가리키지 않습니다. 페이지는 검사가 답하기 전에만 표시 면에서
+null`(*the builder route takes no selections*)을 답하고 아무 면도 가리키지 않습니다. 선택의 트리 주석과 페이지는 면 개수 대신
+그 말을 보입니다. 페이지는 검사가 답하기 전에만 표시 면에서
 이름을 직접 풉니다. 서버가 받는 다른 선택자(`{"of": …}`, `{"feature": …}`,
 `{"provenance": …}`, 특징 id, 선택의 사슬, 중첩된 `any`)의 선택은 항목과 서버의 면을 보이며 이름별 목록은 없습니다. Add picked face는
 `{"boundary": name}`과 `{"boundary": {"any": [names]}}`에만 있습니다. 영역 선택의 행은 *region*으로 읽히고, 그 페이지는 면이 아니라
