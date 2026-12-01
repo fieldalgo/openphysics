@@ -191,8 +191,12 @@ jobs:
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
-  geometry3d-full-g1p-prisms:
-    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): G1-P on all 200 prism sets of tests/simcase/test_geometry_engine3d_extrude.py (boxes, slab layers, rect, trapezoid and polygon extrudes), with the rest of that file; it imports the box and curved test modules, which are copied but not run here.
+  geometry3d-full-g1p-prisms-1:
+    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): G1-P on the 100 odd prism-set seeds of tests/simcase/test_geometry_engine3d_extrude.py (boxes, slab layers, rect, trapezoid and polygon extrudes), with the rest of that file; it imports the box and curved test modules, which are copied but not run here.
+    # G1-P is split by seed between this job and geometry3d-full-g1p-prisms-2 (the even seeds):
+    # OPENPHYSICS_GEOMETRY3D_G1P_PART=k/n keeps the seeds with seed % n == k % n. On main run
+    # 46667367153 the one job took 18:08 (pytest 1027.6 s: odd seeds 333 s, even seeds 464 s, the
+    # file's 36 other tests 230 s); this part was 563 s of it and part 2 464 s.
     # Pull requests run these files with fixed seed subsets in the source test parts and skip the
     # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
@@ -226,25 +230,88 @@ jobs:
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
-      - name: Run G1-P on all 200 sets, and check that it ran
+      - name: Run G1-P on the odd seeds with the rest of the file, and check that it ran
         env:
           OPENPHYSICS_GEOMETRY3D_FULL: "1"
+          OPENPHYSICS_GEOMETRY3D_G1P_PART: "1/2"
         run: |
           cd "$RUNNER_TEMP/g3d"
-          python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d_extrude.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-g1p.xml"
-          python - "$RUNNER_TEMP/g3d-out/geometry3d-g1p.xml" <<'PY'
+          python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d_extrude.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-g1p-1.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-g1p-1.xml" <<'PY'
           import sys, xml.etree.ElementTree as ET
           suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
           counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
           assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
           g1p = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1p_g2_g3_later_wins_prisms")]
-          assert len(g1p) == 200, len(g1p)
-          print(suite.get("tests"), "tests,", len(g1p), "G1-P sets")
+          seeds = sorted(int(c.get("name").split("[")[1].rstrip("]")) for c in g1p)
+          assert seeds == list(range(1, 200, 2)), seeds
+          assert int(suite.get("tests")) - len(g1p) == 36, (suite.get("tests"), len(g1p))
+          print(suite.get("tests"), "tests,", len(g1p), "G1-P sets (the odd seeds)")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: geometry3d-full-g1p-prisms
+          name: geometry3d-full-g1p-prisms-1
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-g1p-prisms-2:
+    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): G1-P on the 100 even prism-set seeds of tests/simcase/test_geometry_engine3d_extrude.py and nothing else of that file (-k), the other half of geometry3d-full-g1p-prisms-1's split; it imports the box and curved test modules, which are copied but not run here.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run G1-P on the even seeds, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+          OPENPHYSICS_GEOMETRY3D_G1P_PART: "2/2"
+        run: |
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k test_g1p_g2_g3_later_wins_prisms_against_the_oracle test_geometry_engine3d_extrude.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-g1p-2.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-g1p-2.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          g1p = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1p_g2_g3_later_wins_prisms")]
+          seeds = sorted(int(c.get("name").split("[")[1].rstrip("]")) for c in g1p)
+          assert seeds == list(range(0, 200, 2)), seeds
+          assert int(suite.get("tests")) == len(g1p), (suite.get("tests"), len(g1p))
+          print(suite.get("tests"), "tests,", len(g1p), "G1-P sets (the even seeds)")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-g1p-prisms-2
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
@@ -600,7 +667,7 @@ jobs:
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms, geometry3d-full-curved-builders, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, studio-mesh3d-w8]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-curved-builders, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, studio-mesh3d-w8]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -612,7 +679,8 @@ jobs:
             ${{ needs.meshloom-v26.result }}
             ${{ needs.meshloom-v26-compare.result }}
             ${{ needs.geometry3d-full-g1-boxes.result }}
-            ${{ needs.geometry3d-full-g1p-prisms.result }}
+            ${{ needs.geometry3d-full-g1p-prisms-1.result }}
+            ${{ needs.geometry3d-full-g1p-prisms-2.result }}
             ${{ needs.geometry3d-full-curved-builders.result }}
             ${{ needs.geometry3d-full-cavity.result }}
             ${{ needs.geometry3d-full-estimate.result }}
@@ -621,4 +689,4 @@ jobs:
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 10
+          test "$(echo $RESULTS | wc -w)" -eq 11
