@@ -115,7 +115,13 @@ The separation filter considers larger circumradii first. The default
 selection. Opt into `candidate_order="stable"` to retain the input candidate
 order when radii are equal; SIPI uses this mode for its cross-sections. An
 unstable tie order can select different points on native and WebAssembly NumPy
-builds. Stable ordering removes that source of variation, but does not guarantee
+builds, and on one native machine as well: NumPy sorts with the SIMD level the
+CPU offers, and candidates with equal radii come out in a different order with
+AVX-512, with AVX2 only and with neither. One 7,000-node domain meshed to 7,169,
+7,166 and 7,167 nodes on the same machine in those three cases, the last one
+bit for bit the Pyodide mesh (to see it, run with
+`NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR"`, then with `X86_V3`
+added). Stable ordering removes that source of variation, but does not guarantee
 identical meshes across all Qhull versions, floating-point platforms or
 geometrically equivalent input orderings. Choosing stable ordering can change
 meshes with tied candidates. Other values are rejected with `ValueError`.
