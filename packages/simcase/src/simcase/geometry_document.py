@@ -76,7 +76,7 @@ _FIELDS_3D = {
     "layers": ({"z0", "layers"}, set()),
 }
 _RESERVED_TYPES = {"ellipse"}
-_CAP_PARTS = ("bottom", "top")                  # an extrude's and a layer's cap parts: no profile edge takes them
+_CAP_PARTS = ("bottom", "top")                  # an extrude's cap parts: no profile edge of an extrude takes them
 _RESERVED_FEATURE_KEYS = {"rotation", "offset", "surface"}
 _SELECTOR_KEYS = {"feature", "provenance", "material", "between", "of", "any"}
 _RESERVED_SELECTOR_KEYS = {"inside", "kind", "all", "except", "covered_by"}
@@ -1121,15 +1121,6 @@ def _check_footprints(cname: str, f: Feature, comp: Component, components: dict)
         fp = components.get(lay["footprint"])
         if fp is None or fp.dimension != "2d":
             raise GeometryError(f"{lp}.footprint: {lay['footprint']!r} is not a 2d component")
-        for j, g in enumerate(fp.features):                  # a side must not be named like a layer's cap (A4)
-            if g.type != "polygon":
-                continue
-            for k, e in enumerate(g.data["edges"]):
-                if e in _CAP_PARTS:
-                    raise GeometryError(f"layers {f.name!r}: footprint {lay['footprint']!r} polygon {g.name!r} edge "
-                                        f"{k + 1} is named {e!r}, which is a layer's cap name; choose another name",
-                                        path=f"geometry.components.{lay['footprint']}.features[{j}].edges[{k}]",
-                                        code="E-VALUE-FORM")
         if any(fp.domain[k] != comp.domain[k] for k in ("xmin", "xmax", "ymin", "ymax")):
             raise GeometryError(f"{lp}.footprint: the footprint's x-y domain must equal this component's")
         regions = set(fp.region_names) | ({"background"} if fp.background.get("material", _MISSING) is not None
