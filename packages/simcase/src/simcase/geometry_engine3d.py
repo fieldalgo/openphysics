@@ -34,6 +34,7 @@ mesh arrays after meshing.
 from __future__ import annotations
 
 import bisect
+import json
 import math
 import re
 from dataclasses import dataclass, field
@@ -1485,6 +1486,11 @@ def _grid_lines(cx: Complex3D):
     return sorted({v[0] for v in V}), sorted({v[1] for v in V})
 
 
+def written(value) -> str:
+    """A document value as the document writes it (its JSON text), for a refusal's words."""
+    return json.dumps(value, ensure_ascii=False, default=repr)
+
+
 def _is_selection(expr) -> bool:
     """Whether ``expr`` has the form of a selection: a name, or an object with exactly one selector
     key (the members of ``any`` likewise). What it selects is the selector's to say."""
@@ -1525,7 +1531,7 @@ def _mesh_options(document: dict, comp: Component) -> dict:
                                 code="E-VALUE-FORM")
         if not _is_selection(entry["select"]):
             raise GeometryError(f"{where}.select: expected a region selection, a name or an object with one "
-                                f"selector key such as {{\"feature\": id}}, got {entry['select']!r}",
+                                f"selector key such as {{\"feature\": id}}, got {written(entry['select'])}",
                                 path=f"{where}.select", code="E-VALUE-FORM")
         if "circle_segment_count" in entry or "circle_segments" in entry:
             _refuse(f"mesh.controls: circle_segments on {entry['select']!r} is not taken for 3d surfaces yet; "
@@ -1545,8 +1551,8 @@ def _mesh_options(document: dict, comp: Component) -> dict:
                                                 else "element_size") for key in GRADING_KEYS}
             for key in GRADING_KEYS:                # positive for the registry, yet 0 on the engine's pm grid
                 if lengths[key] <= 0:
-                    raise GeometryError(f"{where}.{key}: {entry[key]!r} is below the engine's length resolution "
-                                        "(1 pm)", path=f"{where}.{key}", code="E-DOMAIN")
+                    raise GeometryError(f"{where}.{key}: {written(entry[key])} is below the engine's length "
+                                        "resolution (1 pm)", path=f"{where}.{key}", code="E-DOMAIN")
             gradings.append({"select": entry["select"], "near": lengths["near"], "far": lengths["far"],
                              "distance": lengths["refinement_distance"], "path": where})
             continue
