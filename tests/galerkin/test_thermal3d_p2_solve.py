@@ -24,9 +24,9 @@ Pre-registered (2026-11-29, before the implementation):
   edge dofs give that boundary's heat rate; the two tags sum to minus the generated heat within
   1e-10. The mutation that drops the edge dofs from the sum is shown to miss by far more.
 
-The prescribed-temperature rule (2026-11-29, after the independent review
-showed that the first rule, "the mid-edge dof of an edge of an exterior triangle with three
-prescribed vertices is fixed", fixes dofs on faces nobody prescribed; gates fixed before the code):
+The prescribed-temperature rule (2026-11-29; a first rule, "the mid-edge dof of an edge of an
+exterior triangle with three prescribed vertices is fixed", fixes dofs on faces nobody prescribed,
+which D1 shows; gates fixed before the code):
 
 - D1, one layer of tetrahedra between two prescribed faces (``box_mesh(1, 0.8, 0.6, n, n, 1)``,
   n = 3 and 6; z0 300 K, z1 340 K, k 2.5, Q 4e3), in the tag form and in the node form: every dof
