@@ -6,7 +6,7 @@ The grading's term of the estimate is a quadrature over cells cut until each is 
 grading's size in it (``mesh3d_grading.excess``). Its cost is linear in the cells, about 10 us and
 0.65 kB each (2026-11-29, Linux), and a document far over its limit used to pay for all of them:
 card 1 with its oxide graded 1 / 40 / 150 um is refused at about 2.9 million tetrahedra after 21 s
-and 1.4 GiB (found by the independent review of the grading series).
+and 1.4 GiB.
 
 Two rules bound it (decided 2026-11-29, fixed before the code):
 
@@ -20,7 +20,7 @@ Gates:
 
 - W1: for every registered grading document the engine's estimate equals the full count bit for
   bit, the cells are under the cell limit and the stop is not taken.
-- W2: the three over-limit documents of the review (card 1: oxide 1 / 40 / 150 and 0.5 / 40 / 150 um,
+- W2: three documents far over their limit (card 1: oxide 1 / 40 / 150 and 0.5 / 40 / 150 um,
   via 0.35 / 40 / 200 um) are refused with ``E-MESH-ESTIMATE``; at most the cell limit is integrated;
   a number from the stop is quoted as "at least N" in the accepted words and is over the limit; a
   refusal without the stop keeps the old words bit for bit. The number after "at least" is the bound
@@ -244,7 +244,7 @@ def test_w2_a_document_without_a_grading_keeps_the_old_words():
 
 
 @pytest.mark.parametrize("name", list(OVER))
-def test_w2_w3_the_reviews_over_limit_documents(name, monkeypatch):
+def test_w2_w3_three_documents_far_over_their_limit(name, monkeypatch):
     error, value = check_over_limit(OVER[name], monkeypatch)
     print(f"{name}: {str(error).split(' tetrahedra')[0].split(': ')[1]}; cells {value.cells}, "
           f"lower bound {value.lower_bound}, capped {value.capped}")
@@ -300,7 +300,7 @@ def test_w5_most_of_the_family_takes_the_stop():
 FULL_OXIDE_HALF_MICRON = 19_977_964
 
 
-def test_w5_the_finest_review_document_against_its_recorded_full_estimate():
+def test_w5_the_finest_document_against_its_recorded_full_estimate():
     error = refusal(OVER["oxide 0.5"])
     assert error.lower_bound and 600000 < error.tetrahedra <= FULL_OXIDE_HALF_MICRON
 
@@ -308,7 +308,7 @@ def test_w5_the_finest_review_document_against_its_recorded_full_estimate():
 if FULL:
     @pytest.mark.slow
     @pytest.mark.parametrize("name", ["oxide 1", "via 0.35"])
-    def test_w5_the_reviews_documents_against_their_full_estimates(name, monkeypatch):
+    def test_w5_two_documents_against_their_full_estimates(name, monkeypatch):
         error = refusal(OVER[name])
         whole = full_estimate(OVER[name])
         print(f"{name}: refused at {'at least' if error.lower_bound else 'about'} {error.tetrahedra}; "
