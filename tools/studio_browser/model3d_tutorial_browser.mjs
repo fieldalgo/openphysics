@@ -8,6 +8,9 @@
 //   node tools/studio_browser/model3d_tutorial_browser.mjs http://127.0.0.1:8765 out-dir
 //   node tools/studio_browser/model3d_tutorial_browser.mjs --python <python> --output <dir>   (starts its own Studio)
 //   ... --dump: write each step's snapshots to out-dir/snapshots.json and assert nothing (for writing the page)
+// The values the steps type or pick (a temperature, t_ox, an element size, cx, and the face numbers) are the
+// script's own, and each is asserted against the page's instruction (EN and KO): a page that tells the reader a
+// value the steps do not perform fails, even where no quote depends on it.
 // It writes report.json to the output directory and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
@@ -78,11 +81,34 @@ function quotes(markdown) {
   return sections;
 }
 let EN = null, KO = null;
+// ---- the inputs the steps type or pick: the script's own, each asserted against the page's instruction -----
+// (a page that tells the reader another value than the one performed fails here, even where no quote depends
+// on it); the face numbers are asserted against the server's face ids once the card is open
+const SPEC = {temperature: '330', t_ox: '5 um', element_size: '2 um', cx: '0.8'};
+const INSTRUCTIONS = [  // [what, English sentence, Korean sentence]: each found exactly once in its page
+  ['face_via', /\*\*Faces\*\* list \(face (\d+)\)/, /\*\*Faces\*\* 목록\(face (\d+)\)/],
+  ['face_top', /\(face (\d+), \*Face \d+ · z = /, /\(face (\d+), \*Face \d+ · z = /],
+  ['temperature', /Type (\d+) in \*\*Temperature \(K\)\*\*/, /\*\*Temperature \(K\)\*\*에 (\d+)을/],
+  ['t_ox', /set \*\*t_ox\*\* to (\d+(?:\.\d+)? um)/, /\*\*t_ox\*\*를 (\d+(?:\.\d+)? um)으로/],
+  ['element_size', /set \*\*Element size\*\* to (\d+(?:\.\d+)? um)/, /\*\*Element size\*\*를 (\d+(?:\.\d+)? um)으로/],
+  ['cx', /set \*\*cx\*\* to (\d+(?:\.\d+)?)/, /\*\*cx\*\*를 (\d+(?:\.\d+)?)로/],
+];
+const told = {};
 if (!dump) {
-  EN = quotes(await readFile(PAGE_EN, 'utf8')); KO = quotes(await readFile(PAGE_KO, 'utf8'));
+  const pages = {EN: await readFile(PAGE_EN, 'utf8'), KO: await readFile(PAGE_KO, 'utf8')};
+  EN = quotes(pages.EN); KO = quotes(pages.KO);
   for (const n of Object.keys(EN)) if (JSON.stringify(EN[n]) !== JSON.stringify(KO[n] || []))
     fail(`studio_3d_tutorial.md §${n}`, 'the Korean page does not quote the same spans in the same order', {en: EN[n], ko: KO[n] || []});
+  for (const [what, ...patterns] of INSTRUCTIONS) ['EN', 'KO'].forEach((lang, i) => {
+    const found = [...uncommented(pages[lang]).join('\n').matchAll(new RegExp(patterns[i].source, 'g'))].map(m => m[1]);
+    if (found.length !== 1) { fail(`studio_3d_tutorial.md (${lang})`, `the instruction for ${what} is found ${found.length} times, not once`); return; }
+    (told[what] ||= {})[lang] = found[0];
+    if (what in SPEC && found[0] !== SPEC[what])
+      fail(`studio_3d_tutorial.md (${lang})`, `the page tells the reader ${what} ${found[0]}; the steps perform ${SPEC[what]}`);
+  });
 }
+const toldFace = (what, id) => ['EN', 'KO'].forEach(lang => { if (told[what] && told[what][lang] !== String(id))
+  fail(`studio_3d_tutorial.md (${lang})`, `the page names face ${told[what][lang]} for ${what}; the server's face is ${id}`); });
 
 // ---- the browser and the steps ----------------------------------------------------------------------
 const browser = await chromium.launch();
@@ -120,20 +146,22 @@ try {
   await page.click('#tree [data-m3-node="form"]'); await page.waitForTimeout(200); await snap();
   const display = await page.evaluate(async () => (await fetch('/api/model3d/display')).json());
   const z1 = display.faces.find(f => f.alone.includes('via.z1')).id;
+  toldFace('face_via', z1);
   await page.click(`#m3-faces li[data-face="${z1}"]`); await page.waitForTimeout(200); await snap();
   // 2. Fix a temperature on a picked face and run
   begin(2);
   const top = display.faces.find(f => f.alone.includes('stack.top.top')).id;
+  toldFace('face_top', top);
   await page.click(`#m3-faces li[data-face="${top}"]`); await page.selectOption('#m3-use', 'fixed'); await page.waitForTimeout(150); await snap();
-  await page.fill('#m3-use-temp', '330'); await page.click('#m3-use-go');
-  await page.waitForFunction(() => /Fixed temperature 330 K on /.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}); await checked(); await snap();
+  await page.fill('#m3-use-temp', SPEC.temperature); await page.click('#m3-use-go');
+  await page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(`Fixed temperature ${t} K on `), SPEC.temperature, {timeout: 30000}); await checked(); await snap();
   await page.click('#tree [data-m3-node="study"]'); await page.waitForTimeout(200); await snap();
   live.run1 = await ran(1); await snap();
   await page.click('#tree [data-m3-node="run:1"]'); await page.waitForTimeout(400); await snap();
   live.record1 = await record(await live.run1);
   // 3. Change t_ox, run again and compare
   begin(3);
-  await page.click('#tree [data-m3-node="parameters"]'); await page.fill('[data-m3-param="t_ox"]', '5 um'); await page.press('[data-m3-param="t_ox"]', 'Enter');
+  await page.click('#tree [data-m3-node="parameters"]'); await page.fill('[data-m3-param="t_ox"]', SPEC.t_ox); await page.press('[data-m3-param="t_ox"]', 'Enter');
   await page.waitForTimeout(300); await checked(); await snap();
   live.run2 = await ran(2); await snap();
   live.record2 = await record(await live.run2);
@@ -154,7 +182,7 @@ try {
   await page.waitForTimeout(300); await snap(); (snaps[4]).push(...live.csvHead);
   // 5. When the mesh is too fine
   begin(5);
-  await page.click('#tree [data-m3-node="mesh"]'); await page.fill('[data-m3-field="mesh.element_size"]', '2 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
+  await page.click('#tree [data-m3-node="mesh"]'); await page.fill('[data-m3-field="mesh.element_size"]', SPEC.element_size); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
   await page.waitForSelector('[data-m3-mesh-refusal]', {timeout: 60000}); await checked(); await snap();
   await page.click('#undo-edit'); await checked(); await snap();
   // 6. Move the cylinder across a side (copper via card)
@@ -165,7 +193,7 @@ try {
   await page.click('#m3-replace-dialog [data-m3-act="tab"], #m3-replace-dialog button:has-text("Open in a new tab")');
   const tab = await opened; watch(tab); await tab.waitForLoadState();
   await tab.waitForSelector('#m3-faces li', {timeout: 60000}); await checked(tab); await snap(tab);
-  await tab.click('#tree [data-m3-node="feature:0"]'); await tab.fill('[data-m3-field="features[0].cx"]', '0.8'); await tab.press('[data-m3-field="features[0].cx"]', 'Enter');
+  await tab.click('#tree [data-m3-node="feature:0"]'); await tab.fill('[data-m3-field="features[0].cx"]', SPEC.cx); await tab.press('[data-m3-field="features[0].cx"]', 'Enter');
   await tab.waitForSelector('[data-m3-refusal]', {timeout: 60000}); await checked(tab);
   await tab.waitForSelector('[data-m3-advice-use]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(500);
   await tab.evaluate(() => document.querySelectorAll('[data-m3-refusal] > details').forEach(d => { d.open = true; })); await snap(tab);
