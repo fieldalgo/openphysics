@@ -67,9 +67,14 @@ result.save("out/")                                   # summary.json, fields.npz
 
 조건이 없는 바깥 면은 모두 단열입니다. 이름이 주어지지 않은 기본 태그는 한 번씩 `I-DEFAULT-BOUNDARY`로
 알립니다. 열원은 galerkin처럼 각 구간을 그 중점에서 봅니다. 창의 두 끝이 study 시각이므로 일부만 켜지는 구간은
-없습니다. study 시각의 서로 다른 시간 간격이 둘 이상이면(차이의 float64 값으로 세므로 마지막 비트만 다른 간격도
-따로 셉니다) 읽기 단계가 `study.time`에 `I-STEP-SIZES`를 한 번 알립니다:
-`<n> distinct step sizes; each of up to 8 keeps its own factorization`.
+없습니다. study 시각의 서로 다른 시간 간격이 둘 이상이면 읽기 단계가 `study.time`에 `I-STEP-SIZES`를 한 번 알립니다:
+`<n> distinct step sizes (sizes that differ only by rounding count as one); the solve builds up to
+<m> factorizations and keeps at most <h> at a time`. 세 수는 study 시각에 대한
+`galerkin.transient_heat3d.transient_heat_3d_factorization_plan`의 값으로, galerkin의
+[3차원 과도 열](../galerkin/transient_heat3d.md) 풀이가 쓰는 묶음 규칙을 따릅니다. 그래서 float64 차이가 네 값인
+`linspace(0, 1, 11)`은 간격 하나이고 알리지 않습니다. 메시가 생기기 전에는 자유 절점이 있는지 알 수 없으므로
+"up to"라고 적으며, 모든 절점이 고정된 실행은 분해하지 않습니다. 이 수는 열 풀이의 것이며, 구간 안에서 반복 풀이를
+하는 종류는 이 수를 인용하지 않습니다.
 메시 진단은 [`thermal.steady3d`](thermal_steady3d.md#키)와 같습니다. `build_mesh3d` 결과의 `I-MESH-ESTIMATE`와
 `I-SURFACE-SAMPLED`, 그리고 meshloom과 extrude 경로의 `I-THIN-LAYER`입니다.
 
@@ -235,7 +240,7 @@ Linux에서 측정했습니다(2026-11-29). `tests/simcase/test_thermal_transien
 | NK2 | 일반 태그가 없는 면: 카드 2의 `via.top`(builder)과 빈 배경 속 사다리꼴 extrude의 `tz.right`(meshloom), 나머지는 단열, 열원 없음. 열유속 q를 H(t) − H(0) = q A t와 비교(A는 기하로 찾은 바깥 삼각형 넓이의 합). 300 K에서 400 K로의 대류를 k = 1e4 W/(m K)에서 집중 후방 오일러 이력과 비교 | 열유속: 상대 1e-9. 대류: 최대 \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L은 도메인 대각선 | 열유속 4.3e-15, 8.1e-14. 대류 2.2e-3 K(기준 3.0e-2 K), 1.1e-2 K(기준 1.4e-1 K) |
 | NK3 | 고정 온도나 다른 이름이 가진 면의 이름 네 가지, 두 맵에 모두 있는 이름 하나 | 코드, 경로, 문구. 두 맵 실행은 `z1`로 쓴 실행과 같음 | 적은 대로 |
 | TH8 | 위의 거부 여섯 가지 | 문구, 코드, 경로 | 적은 대로. 크기 거부는 2.1 mm 막대(절점 105,633개)에서 풀기 전에 검사 |
-| `I-STEP-SIZES` | 시각 `linspace(0, 1, 11)`과 시각 i/16 s | 서로 다른 간격 수를 적은 진단 정확히 하나, 그리고 없음 | 적은 대로 |
+| `I-STEP-SIZES` | 시각 `linspace(0, 1, 11)`과 i/16 s, 0.02, 0.035, 0.05 s 순환(99 구간), [0, 1/16, 2/16, 4/16] s, 0과 1e-3에서 4 s까지 등비 시각 49개 | 없음, 없음, 그다음은 수가 galerkin 계획과 같은 진단 정확히 하나: (3, 3, 3), (2, 2, 2), (49, 49, 4). 순환을 실행하면 3번 분해함 | 적은 대로 |
 
 TH3의 "감소" 조건은 첫 측정에서 실패했고, 실패로 기록된 채 남습니다
 (2026-11-29; TH3t는 측정 전에 정함). 테스트는 세 값을 출력하고 6 % 조건만 게이트로 두며,
@@ -316,10 +321,12 @@ Python 3.12.3, 2026-12-01) 가장 큰 값은 기본 커널과 numpy 기준선에
 - **열유속 이력이 없습니다.** galerkin의 3D 과도 솔버는 온도와 절점 열률을 돌려주고 사면체마다의 열유속은
   돌려주지 않으므로, `fields.npz`에 `heat_flux`가 없습니다.
 - **초기 온도는 균일한 값만 받습니다.** 아핀 초기장이나 절점별 초기장은 없습니다.
-- **시간 간격마다 분해가 하나씩입니다.** galerkin은 서로 다른 시간 간격마다 희소 분해를 하나씩, 최대 여덟 개까지
-  보관합니다. `linspace`나 등비 간격처럼 간격이 서로 다른 시각은 최대 여덟 개를, 이진수로 정확한 같은 간격은
-  하나를 붙잡습니다. `I-STEP-SIZES`가 그 수를 알립니다. 등비 시각 200개인 카드 1(TH4: 절점 1,551개, 간격 199개)에서
-  최대 RSS는 143 MB로, 실행 전 프로세스보다 39 MB 많았습니다.
+- **시간 간격마다 분해가 하나씩입니다.** galerkin은 반올림만 다른 간격을 하나로 세어 서로 다른 시간 간격마다
+  분해하고, 한 번에 보관하는 분해 수를 제한합니다. `linspace` 시각은 간격 하나이고, 등비 시각은 구간 수만큼
+  간격이 있습니다. `I-STEP-SIZES`가 그 수를 알립니다. 2026-12-01에 한 기계(Linux x86_64, Intel Xeon 2.10 GHz,
+  Python 3.12.3, BLAS 스레드 하나)에서 관측한 값: 등비 시각 200개인 카드 1(TH4: 절점 1,551개, 간격 199개, 분해
+  199번, 최대 4개 보관)의 최대 RSS는 130.1 MiB로, 실행 전 프로세스보다 31.6 MiB 많았습니다. 메모리와 시간은 어떤
+  테스트도 확인하지 않으며 기계마다 다릅니다.
 - 고정 온도, 열유속, 대류, 물성은 시간에 따라 바뀌지 않습니다. 열원은 창에 따라 한 번 켜지고 꺼집니다. 복사와
   결합은 없습니다. Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않고,
   `simcase export`는 이 배치를 지원하지 않는다며 거부합니다.

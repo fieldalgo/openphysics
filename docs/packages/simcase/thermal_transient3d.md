@@ -72,9 +72,15 @@ faces, as a tag does.
 Every exterior face without a condition is insulated. Each default tag left unnamed is
 reported once as `I-DEFAULT-BOUNDARY`. The source sees each interval at its midpoint, as galerkin
 does. Because both ends of the window are study times, no interval is partly on. When the study
-times have more than one distinct step size (the float64 values of their differences, so steps
-that differ only in the last bits count), the reader reports once `I-STEP-SIZES` at `study.time`:
-`<n> distinct step sizes; each of up to 8 keeps its own factorization`.
+times have more than one distinct step size, the reader reports once `I-STEP-SIZES` at `study.time`:
+`<n> distinct step sizes (sizes that differ only by rounding count as one); the solve builds up to
+<m> factorizations and keeps at most <h> at a time`. The three counts are those of
+`galerkin.transient_heat3d.transient_heat_3d_factorization_plan` on the study times, the grouping
+galerkin's [3D transient heat](../galerkin/transient_heat3d.md) solve applies, so `linspace(0, 1, 11)`,
+whose float64 differences take four values, is one step size and is not reported. Before a mesh
+exists the reader cannot tell whether any node is free, so it says "up to"; a run with every node
+fixed factors nothing. The counts are those of the heat solve; a kind whose solver iterates within
+an interval does not quote them.
 The mesh's diagnostics are those of [`thermal.steady3d`](thermal_steady3d.md#keys): `I-MESH-ESTIMATE` and
 `I-SURFACE-SAMPLED` from a `build_mesh3d` result, and `I-THIN-LAYER` on the meshloom and extrude routes.
 
@@ -254,7 +260,7 @@ x86-64 with the pinned environment (2026-11-29); each check's gate is its thresh
 | NK2 | no plain tag: `via.top` of card 2 (builder) and `tz.right` of a trapezoid extrude in a void background (meshloom), otherwise insulated, no source. A flux q against H(t) − H(0) = q A t, A the summed area of the exterior triangles found from the geometry. Convection from 300 K to 400 K at k = 1e4 W/(m K) against the lumped backward-Euler history | flux: 1e-9 relative. Convection: max \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L the domain diagonal | flux 4.3e-15 and 8.1e-14; convection 2.2e-3 K (bound 3.0e-2 K) and 1.1e-2 K (bound 1.4e-1 K) |
 | NK3 | four names on faces that a fixed temperature or another name holds; one name in both maps | the code, path and words; the both-maps run equals the same run on `z1` | as stated |
 | TH8 | the six refusals above | the words, code and path | as stated; the size refusal is checked before solving on the bar at 2.1 mm (105,633 nodes) |
-| `I-STEP-SIZES` | times `linspace(0, 1, 11)` and times i/16 s | exactly one diagnostic with the distinct count, and none | as stated |
+| `I-STEP-SIZES` | times `linspace(0, 1, 11)` and i/16 s; a cycle of 0.02, 0.035 and 0.05 s (99 steps); [0, 1/16, 2/16, 4/16] s; 0 and 49 geometric times from 1e-3 to 4 s | none, none; then exactly one diagnostic whose counts equal galerkin's plan: (3, 3, 3), (2, 2, 2), (49, 49, 4); a run of the cycle factors 3 times | as stated |
 
 TH3's "decreasing" clause failed on its first measurement, and it stays recorded as failed
 (2026-11-29; TH3t was fixed before measuring). The test prints the three
@@ -348,11 +354,13 @@ level, not an accuracy guarantee.
 - **No heat-flux history.** galerkin's transient 3D solver returns temperatures and nodal heat
   rates, not the flux in each tetrahedron, so `fields.npz` has no `heat_flux`.
 - **Uniform initial temperature only.** There is no affine or nodal initial field.
-- **One factorization per step size.** galerkin keeps up to eight sparse factorizations, one for
-  each distinct step size. Times such as `linspace` or geometric steps, whose steps differ, hold
-  up to eight; equal steps that are exact in binary hold one. `I-STEP-SIZES` reports the count. On
-  card 1 with 200 geometric times (TH4: 1,551 nodes, 199 step sizes) the peak RSS was 143 MB, 39 MB
-  above the process before the run.
+- **One factorization per step size.** galerkin factors each distinct step size, counting sizes
+  that differ only by rounding as one, and holds a bounded number of factorizations at a time.
+  `linspace` times are one step size; geometric times are as many sizes as steps. `I-STEP-SIZES`
+  reports the counts. Observed on 2026-12-01 on one machine (Linux x86_64, Intel Xeon at 2.10 GHz,
+  Python 3.12.3, one BLAS thread): card 1 with 200 geometric times (TH4: 1,551 nodes, 199 step
+  sizes, 199 factorizations, at most 4 held) peaked at 130.1 MiB RSS, 31.6 MiB above the process
+  before the run. Memory and time are not asserted by any test and vary by machine.
 - Fixed temperatures, fluxes, convection and properties are constant in time; the source switches
   once, on its window. No radiation or coupling. Studio's 3D view draws and meshes its geometry but does not run
   it, and `simcase export` refuses its layout as unsupported.

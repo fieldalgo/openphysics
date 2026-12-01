@@ -211,10 +211,15 @@ def validate_transient3d(doc) -> None:
             if float(t) not in grid:
                 _refuse(f"Source window end {authored[i]} is not a study time; add it to study.time.",
                         f"{where}[{i}]")
-    steps = len(set(np.diff(np.asarray(times, dtype=float)).tolist()))
-    if steps > 1:
+    # galerkin's own factorization cache run over the times: before a mesh exists it cannot know
+    # whether any node is free, so the solve builds "up to" that many (none if every node is fixed).
+    from galerkin.transient_heat3d import transient_heat_3d_factorization_plan
+    counts = transient_heat_3d_factorization_plan(time=np.asarray(times, dtype=float))
+    if counts.step_size_groups > 1:
         found = Diagnostic("I-STEP-SIZES", "study.time",
-                           f"{steps} distinct step sizes; each of up to 8 keeps its own factorization")
+                           f"{counts.step_size_groups} distinct step sizes (sizes that differ only by rounding "
+                           f"count as one); the solve builds up to {counts.factorizations} factorizations and "
+                           f"keeps at most {counts.held_at_most} at a time")
         if not any(d.code == found.code for d in doc.diagnostics):
             doc.diagnostics.append(found)
     for tag in sorted(plan.tags - named):
