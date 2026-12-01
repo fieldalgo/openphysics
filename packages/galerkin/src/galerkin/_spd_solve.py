@@ -11,6 +11,11 @@ unknowns; at or below that number it keeps ``galerkin.solver.solve_dirichlet`` (
 then makes the direct call it makes below the threshold, and that call's result or refusal is
 final. The rule (docs/packages/galerkin/thermal3d.md):
 
+- the iteration is entered only when every diagonal entry of the free block is at least
+  ``DIAGONAL_FLOOR`` (2^-960) and finite. An entry of a positive definite block is at most
+  ``sqrt(a_ii a_jj)`` in magnitude, so above the floor every entry that matters at rounding level
+  (at least 2^-52 of that bound) is a normal number at or above 2^-1012. This is a statement about the
+  stored matrix, not about underflow inside an element's own arithmetic before assembly;
 - the free block and its right-hand side are scaled by powers of two (exact), so that no product
   of the recurrence underflows or overflows for a system whose entries are far from 1;
 - conjugate gradients on the scaled block with its diagonal as preconditioner, from zero, until
@@ -22,7 +27,7 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
 - every solve of one call together takes at most ``iteration_cap(n)`` iterations.
 
 Not accepted: the cap reached; a number that is not finite or a step of the recurrence that is
-not a descent (``p . K p`` or ``r . z`` not positive); a diagonal that is not positive and finite;
+not a descent (``p . K p`` or ``r . z`` not positive); a diagonal entry below the floor or not finite;
 the correction test not met; a solution that is zero after a correction; the max-norm residual of
 the returned vector above ``RESIDUAL_LIMIT`` (a check on what is returned: it bounds no error).
 """
@@ -34,6 +39,7 @@ ITERATIVE_ABOVE = 10_000
 CG_RTOL = 1e-13
 CORRECTION_ROUNDS = 3
 RESIDUAL_LIMIT = 1e-12
+DIAGONAL_FLOOR = 2.0 ** -960
 
 
 def iteration_cap(n: int) -> int:
@@ -60,6 +66,11 @@ def _exponent(value: float) -> int:
     """e with 2^e at or below a positive finite value (scaling by 2^-e with ldexp is exact, also for
     subnormal values, where 1 / 2^e would overflow)."""
     return math.frexp(value)[1] - 1
+
+
+def _enterable(diagonal) -> bool:
+    """Every diagonal entry is finite and at least ``DIAGONAL_FLOOR`` (so also positive)."""
+    return bool(np.all(np.isfinite(diagonal)) and np.all(diagonal >= DIAGONAL_FLOOR))
 
 
 def _pcg(A, diagonal, b, maxiter):
@@ -108,8 +119,7 @@ def _iterate(A, b, correction_limit, counts):
     counts.update(unknowns=n, cap=cap, iterations=0, corrections=0, last_correction=None)
     diagonal = A.diagonal()
     largest_load = float(np.max(np.abs(b)))
-    if not (np.all(np.isfinite(diagonal)) and np.all(diagonal > 0) and np.all(np.isfinite(A.data))
-            and np.isfinite(largest_load)):
+    if not (_enterable(diagonal) and np.all(np.isfinite(A.data)) and np.isfinite(largest_load)):
         return None
     matrix_exponent, load_exponent = _exponent(float(diagonal.max())), _exponent(largest_load)
     back = load_exponent - matrix_exponent
@@ -173,7 +183,7 @@ def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None):
     if not np.any(b):
         counts.update(unknowns=len(free), cap=iteration_cap(len(free)), iterations=0, corrections=0,
                       last_correction=None)
-        return V if np.all(A.diagonal() > 0) else None        # the solution of a definite block with b = 0
+        return V if _enterable(A.diagonal()) else None        # the solution of a definite block with b = 0
     x = _iterate(A, b, correction_limit, counts)
     if x is None:
         return None
