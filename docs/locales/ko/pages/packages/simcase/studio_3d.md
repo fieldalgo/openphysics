@@ -374,7 +374,8 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   문서에 적습니다.
 - Studio의 3D 경로(check, display, section, selection, 메시 추정, mesh, run)는 조각이 256개를 넘는 3d
   구성 요소를 읽기 전에 거부합니다. 상자는 1, 슬래브 층은 하나마다 1, 점 n개 polygon의 extrude는 n − 2,
-  rect나 trapezoid의 extrude는 2로 셉니다. 원통과 구는 세지 않습니다. 거부는
+  rect나 trapezoid의 extrude는 2로 셉니다. 원통과 구는 세지 않습니다. geometry 블록은 reader가 버전 1로
+  받는 한 셉니다(1과 같은 `version`: `1`, `1.0`, `true`). 거부는
   `geometry.components.<이름>.features`의 `E-DOMAIN`이며, 예를 들면 *component 'c': 257 pieces (boxes,
   slab layers, and extrude profile points minus 2 each); Studio's 3D view takes at most 256 per
   component.*입니다. Python과 명령줄에는 이 한계가 없습니다. 한계 아래에서도 슬래브 층이 많고 상자가
