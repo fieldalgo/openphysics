@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Security review S3: a 3D run record's mesh counts are numbers. The run view wrote mesh.nodes and
+// A 3D run record's mesh counts are numbers. The run view wrote mesh.nodes and
 // mesh.tetrahedra into markup as given, and the reader took a string there, so a session or project
 // file could add elements to the page. The reader now refuses a count that is not a finite
 // non-negative integer, in its own words; the view's escaping is checked in the browser
@@ -20,14 +20,14 @@ const MARKUP=['<img src="/api/quantities?from-injected-markup=1">','<style>#tree
  '<meta http-equiv="refresh" content="0;url=/geometry-lab">'];
 const WORDS='Run 1 of the model3d session is not a thermal-steady3d-run-v1 record.';
 
-test('S3: a mesh count that is markup is refused by the reader, in its words, through a session and a project entry',()=>{
+test('a mesh count that is markup is refused by the reader, in its words, through a session and a project entry',()=>{
  for(const field of ['nodes','tetrahedra'])for(const value of MARKUP){
   assert.throws(()=>S.readModel3dSession(sessionWith(field,value)),{message:WORDS},`${field}: ${value}`);
   // a project file's 3D entry is read by parseSession (workspace-project-file.mjs), which reads it the same way
   assert.throws(()=>N.parseSession(JSON.stringify(sessionWith(field,value))),{message:WORDS},`${field} through parseSession`);
  }
 });
-test('S3: counts must be finite non-negative integers; the fixture and integral counts are read as before',()=>{
+test('counts must be finite non-negative integers; the fixture and integral counts are read as before',()=>{
  for(const field of ['nodes','tetrahedra'])for(const value of ['1551',-1,1.5,null,true,[],{},1e400,Number.NaN])
   assert.throws(()=>S.readModel3dSession(JSON.parse(JSON.stringify(sessionWith(field,value)))),{message:WORDS},`${field}: ${JSON.stringify(value)}`);
  assert.equal(S.readModel3dSession(sessionWith('nodes',0)).runs.length,1);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Studio 3D Y6b in a real browser, against a local Studio on this branch:
 //   node tools/studio_browser/model3d_y6b_browser.mjs http://127.0.0.1:8765 out-dir [Y6b2,...]
-// Pre-registered checks (thresholds fixed before measuring, accepted in review):
+// Pre-registered checks (thresholds fixed before measuring):
 //  Y6b2 card 1 (z0 held): face 5 → Use for → Fixed temperature fills "z1"; 330 + Apply reads "Fixed
 //       temperature 330 K on z1."; after Run the table has "Heat rate through z0" and "… z1" and no row naming
 //       stack.top.top; Heat transfer → Use picked face fills "z1" with "Filled from the picked face 5: z1.": 2/2.
@@ -21,7 +21,7 @@
 //  PX2b card 1 (meshloom): W4's 4 outer faces on one Fixed temperature (Use for → Fixed temperature 300 K on the first,
 //       then Add picked face): after each the feature's faces equal the hand-typed any over them, on one key: 4/4;
 //       via.x0 is refused with the heat kind's words and the document unchanged: 1/1; then Run completes with
-//       "Heat rate through Fixed temperature 2 (fixed_temperature_2)" (review F6: the label and the key). (300 K, z0's value: stack.sub.domain.x0 meets z0 at an edge, and
+//       "Heat rate through Fixed temperature 2 (fixed_temperature_2)" (the label and the key). (300 K, z0's value: stack.sub.domain.x0 meets z0 at an edge, and
 //       two values there are refused by the solve as conflicting temperatures.)
 //  PX2c card 2 (builder): Fixed temperature 1 (z0) + Add picked face x0 and y1: keys z0, x0, y1, each 300 K, no
 //       selection, one tree row "Fixed temperature 1 · 4 faces · 300 K" (z0 is two faces): 1/1.
@@ -142,7 +142,7 @@ try {
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lit = id => page.evaluate(i => document.getElementById(i)?.dataset.highlight ?? null, id);
-    // review F9: the pick colour's pixels on a canvas, seen from a view (+z: the top, face 5; −z: the bottom, z0's face 0)
+    // the pick colour's pixels on a canvas, seen from a view (+z: the top, face 5; −z: the bottom, z0's face 0)
     const red = async (id, view) => { await page.click(`[data-m3-view="${view}"]:visible`); await page.waitForTimeout(400);
       return page.evaluate(async id => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const c = document.getElementById(id), t = document.createElement('canvas'); t.width = c.width; t.height = c.height;
