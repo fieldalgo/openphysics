@@ -497,7 +497,9 @@ allowed* is the smallest on a three-significant-digit grid that the same estimat
 both, one sentence names it). Each size has a button, in the same order, **Use 9.8 µm** and **Use 6.36 µm**, that sets Mesh 1's
 **Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
-(expected up to about 45 s)*) is one formatter and reads as an upper bound: the time bound was 1.3–2.7× the measured time on the
+(expected up to about 45 s)*) is one formatter and reads as an upper bound, rounded up: whole seconds
+under a minute (44.4 s reads *up to about 45 s*), whole minutes from 60 s (60.1 s reads *up to about 2
+min*). The time bound was 1.3–2.7× the measured time on the
 machine it was measured on ([Meshing time](geometry_engine3d.md#meshing-time)); while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
