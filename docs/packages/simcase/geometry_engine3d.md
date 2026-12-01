@@ -113,10 +113,13 @@ Two helpers read that complex exactly, for display; they build nothing and chang
 - `simcase.face_triangles3d(complex3d, face)` returns the exact triangles of face `face` (its index
   in `complex3d.faces`): a list of three `(x, y, z)` points each, in pm, `int` or
   `fractions.Fraction`. Every point is a vertex of the face's own loops, so the triangles' outline
-  is the face's outline; they do not overlap, cover the face and have positive area. It takes an
-  axis-aligned polygon with holes and a sloped side alike (the triangulation whose smallest
-  altitude is largest, in the face's own plane). The order and the winding carry no meaning. An
-  index outside the faces raises `IndexError`.
+  is the face's outline; they do not overlap, cover the face and have positive area. It takes
+  every face: an axis-aligned polygon with any number of holes and a sloped side alike. It is a
+  triangulation by exact ear clipping in the face's own plane, each hole joined to the boundary
+  by a bridge between two of the face's vertices; the order, the winding and the shape of the
+  triangles carry no meaning (it is not the triangulation of best shape, which the engine keeps
+  for its pinched cells). The work is quadratic in the face's vertex count for a face without
+  holes. `face` is an integer; one outside the faces raises `IndexError`.
 - `simcase.cell_features3d(complex3d)` returns, per cell (the order of `complex3d.cells`), the
   sorted indices in the component's `features` list of every feature whose body holds that cell.
   A cell lies inside or outside each prism as a whole, so the answer is exact. The largest index
@@ -126,12 +129,21 @@ Two helpers read that complex exactly, for display; they build nothing and chang
 
 Both take the complex of boxes, slab layers and extrudes. The complex of a component with
 cylinders or spheres ([slice 5](#general-cylinders-and-spheres-slice-5)) is refused by name
-(`E-CONTRACT` at `geometry.components.<name>`); `simcase.display_shapes3d` draws those. Checked in
+(`E-CONTRACT` at `geometry.components.<name>`); `simcase.display_shapes3d` draws those. Anything
+that is not a complex is a `TypeError`. Checked in
 `tests/simcase/test_geometry_engine3d_display_helpers.py` on 29 documents (rect, trapezoid and
 polygon extrudes, 20 seeded sets of slice 2's generator, a box with a hole, slab layers): the
 triangles' areas sum exactly to each face's area and every corner is a loop vertex on the exact
 plane; per feature, the volume of the cells that list it equals the volume of its prism clipped
-to the domain, computed from the document.
+to the domain, computed from the document. Faces with several holes are checked in
+`tests/simcase/test_geometry_engine3d_face_triangles.py`: written documents with 2, 3 and 8
+holes in a face that is not rectilinear; a slab with 2 to 12 random small sloped-sided extrudes
+and a plate with 2 to 16 random box holes (5 seeds each on a pull request, 40 in the full tier):
+none raises, and every face's triangles are pairwise disjoint, inside the face and sum exactly
+to its area. The same file checks the engine's own pinched cells beside further holes (a slab,
+two triangles sharing an apex and more triangles: 40 seeded sets, 400 in the full tier, each with
+its exact region volumes) and counts the work: the exact orientation tests for a polygon cap of
+64, 128, 256 and 512 points grow by at most 4.5 at each doubling (measured 3.75, 3.87, 3.93).
 
 ## What it builds
 

@@ -158,6 +158,19 @@ def test_the_mesh_job_answers_every_face_of_an_extrude_on_its_plane(client):
             assert np.allclose(pts[:, a], f["at"] * unit - view["origin_m"][a], atol=1e-6 * unit)
 
 
+def test_the_mesh_job_answers_a_model_whose_faces_have_two_holes(client):
+    """The review's document: the job meshed it and then failed while drawing the result."""
+    import model3d_holes_fixtures as H
+    doc = H.two_triangles()
+    job = client.post("/api/model3d/mesh", json={"doc": doc, "component": "c"}).json()["job"]
+    status = wait(client, f"/api/model3d/jobs/{job}")
+    assert status["status"] == "done", status
+    view = client.get(f"/api/model3d/jobs/{job}/result").json()
+    display = model3d_api.display_view(doc)
+    assert [(f["id"], f["names"]) for f in view["faces"]] == [(f["id"], f["names"]) for f in display["faces"]]
+    assert all(f["triangle_count"] > 0 for f in view["faces"]) and view["stats"]["regions"] == 3
+
+
 # ---- run ---------------------------------------------------------------------------------------------
 
 def heat(doc, conductivity):
