@@ -189,6 +189,12 @@ def _shown(written) -> str:
     return f'"{text}"' if len(text) <= SHOWN else f'"{text[:SHOWN]}"… ({len(text)} characters)'
 
 
+def too_large(written) -> str:
+    """The words for an authored element size no double can carry where it is needed."""
+    written = written.get("value") if isinstance(written, dict) else written
+    return f"{_shown(written)} is too large for the element count to be estimated"
+
+
 def _sizes(result):
     """``(path, metres)`` of every element size the estimate squares, in the order it squares them."""
     mesh, geometry = _mesh(result), result.si.get("geometry") if isinstance(result.si, dict) else None
@@ -212,9 +218,7 @@ def _too_large(result) -> _NoEstimate:
             written = result.tree
             for key in path:
                 written = written[key]
-            written = written.get("value") if isinstance(written, dict) else written
-            return _NoEstimate(Diagnostic("E-DOMAIN", display_path(path),
-                                          f"{_shown(written)} is too large for the element count to be estimated"))
+            return _NoEstimate(Diagnostic("E-DOMAIN", display_path(path), too_large(written)))
     return _NoEstimate(Diagnostic("E-DOMAIN", "mesh", "an element size is too large for the element count to be estimated"))
 
 

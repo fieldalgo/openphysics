@@ -123,3 +123,40 @@ def test_the_gradings_that_were_read_are_still_read(key, value):
 def test_the_grading_that_already_got_the_estimate_refusal_keeps_it():
     code, path, message = first_error(graded("refinement_distance", "1e160 um"))
     assert (code, path) == ("E-MESH-ESTIMATE", "geometry") and message.startswith("about inf triangles")
+
+
+# ---------------------------------------------------------------------------- a size no hand-off can convert
+
+def sized(name, where, value) -> dict:
+    keys = ["geometry", "background", "element_size"] if where == "background" else ["geometry", "shapes", 0, "element_size"]
+    return edited(name, keys, value)
+
+
+PATH = {"background": "geometry.background.element_size", "shape": "geometry.shapes[0].element_size"}
+
+
+@pytest.mark.parametrize("value", ["1.9e305 m", "1e308 m", "1.7e308 m"])
+@pytest.mark.parametrize("where", ["background", "shape"])
+@pytest.mark.parametrize("name", ["thermal_regions", "transient_thermal_regions"])
+def test_a_size_the_region_hand_off_cannot_write_in_the_length_unit_is_refused(name, where, value):
+    """The thermal region kinds write a size in the document's length unit (mm here) while they
+    validate; above about 1.8e305 m that double does not exist."""
+    assert first_error(sized(name, where, value)) == ("E-DOMAIN", PATH[where], f'"{value}" {TOO_LARGE}')
+
+
+@pytest.mark.parametrize("name", ["thermal_regions", "transient_thermal_regions", "soi_strip"])
+def test_a_background_size_the_mesher_cannot_take_in_micrometres_is_refused_when_meshed(name):
+    """A large background size beside a mesh.element_size is read (the estimate never squares it);
+    the mesher's micrometre double of it does not exist above about 1.8e302 m."""
+    from simcase import thermal_regions, views
+    for value in ("1e303 m", "1.7e305 m"):
+        doc = Document.from_dict(sized(name, "background", value))                      # still read
+        with pytest.raises(DocumentError) as caught:
+            if name == "soi_strip":
+                views.micrometre_frame(doc, None)
+            else:
+                views.region_mesh(thermal_regions.handoff_03(doc))
+        assert (caught.value.code, caught.value.path) == ("E-DOMAIN", PATH["background"])
+        assert str(caught.value) == f'{PATH["background"]}: "{value}" {TOO_LARGE}'              # outside the reader: with its path
+    doc = Document.from_dict(sized(name, "background", "1e300 m"))                       # unchanged
+    assert doc.canonical_json()
