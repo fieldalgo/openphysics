@@ -51,25 +51,30 @@ const report = {base, dump, sections: {}, classB: [], failures: []};
 const fail = (where, text, detail = {}) => { report.failures.push({where, text, ...detail}); console.log(`FAIL ${where}: ${text}`); };
 
 // ---- the page's quotes: each numbered section's *italic* spans, EN and KO -------------------------------
-// the page's text outside HTML comments, line by line: a scan that keeps whether it is inside a
-// comment across lines (no pattern replacement, so no comment opener can be left behind)
-function uncommented(markdown) {
+// the page's text outside HTML comments, line by line: a scan that keeps whether it is inside a comment across
+// lines. A comment still open at the end (an opener without its "-->") would hide every later line, so it is
+// thrown, with the line it opened on, and fails the script.
+function uncommented(markdown, name = 'the page') {
   const out = [];
-  let inside = false;
-  for (const line of markdown.split('\n')) {
+  let inside = false, opened = 0;
+  markdown.split('\n').forEach((line, i) => {
     let kept = '', at = 0;
     while (at < line.length) {
       if (inside) { const end = line.indexOf('-->', at); if (end < 0) { at = line.length; break; } inside = false; at = end + 3; }
-      else { const start = line.indexOf('<!--', at); if (start < 0) { kept += line.slice(at); break; } kept += line.slice(at, start); inside = true; at = start + 4; }
+      else { const start = line.indexOf('<!--', at); if (start < 0) { kept += line.slice(at); break; }
+        kept += line.slice(at, start); inside = true; opened = i + 1; at = start + 4; }
     }
     out.push(kept);
-  }
+  });
+  if (inside) throw new Error(`${name}: the HTML comment opened on line ${opened} is not closed`);
   return out;
 }
-function quotes(markdown) {
+//: the quotes each section holds: a stray opener or a broken span that drops quotes fails, not passes
+const QUOTE_COUNTS = {1: 13, 2: 19, 3: 11, 4: 10, 5: 6, 6: 19, 7: 7};
+function quotes(markdown, name) {
   const sections = {};
   let current = null;
-  for (const line of uncommented(markdown)) {
+  for (const line of uncommented(markdown, name)) {
     const h = /^## (\d+)\. /.exec(line);
     if (h) { current = +h[1]; sections[current] = []; continue; }
     if (/^## /.test(line)) { current = null; continue; }
@@ -96,16 +101,27 @@ const INSTRUCTIONS = [  // [what, English sentence, Korean sentence]: each found
 const told = {};
 if (!dump) {
   const pages = {EN: await readFile(PAGE_EN, 'utf8'), KO: await readFile(PAGE_KO, 'utf8')};
-  EN = quotes(pages.EN); KO = quotes(pages.KO);
+  try { EN = quotes(pages.EN, 'studio_3d_tutorial.md (EN)'); KO = quotes(pages.KO, 'studio_3d_tutorial.md (KO)'); }
+  catch (e) { fail('page', e.message); EN = EN || {}; KO = KO || {}; }
+  for (const [n, count] of Object.entries(QUOTE_COUNTS)) if ((EN[n] || []).length !== count)
+    fail(`studio_3d_tutorial.md §${n}`, `the section holds ${(EN[n] || []).length} quotes; the script expects ${count}`);
   for (const n of Object.keys(EN)) if (JSON.stringify(EN[n]) !== JSON.stringify(KO[n] || []))
     fail(`studio_3d_tutorial.md §${n}`, 'the Korean page does not quote the same spans in the same order', {en: EN[n], ko: KO[n] || []});
   for (const [what, ...patterns] of INSTRUCTIONS) ['EN', 'KO'].forEach((lang, i) => {
-    const found = [...uncommented(pages[lang]).join('\n').matchAll(new RegExp(patterns[i].source, 'g'))].map(m => m[1]);
+    let text = ''; try { text = uncommented(pages[lang]).join('\n'); } catch { return; }      // failed above
+    const found = [...text.matchAll(new RegExp(patterns[i].source, 'g'))].map(m => m[1]);
     if (found.length !== 1) { fail(`studio_3d_tutorial.md (${lang})`, `the instruction for ${what} is found ${found.length} times, not once`); return; }
     (told[what] ||= {})[lang] = found[0];
     if (what in SPEC && found[0] !== SPEC[what])
       fail(`studio_3d_tutorial.md (${lang})`, `the page tells the reader ${what} ${found[0]}; the steps perform ${SPEC[what]}`);
   });
+}
+// a page whose text fails these checks is not walked: the browser steps would only repeat the failure
+if (!dump && report.failures.length) {
+  await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1));
+  console.log(`page checks: failures ${report.failures.length}; the steps were not performed`);
+  if (server) server.kill();
+  process.exit(1);
 }
 const toldFace = (what, id) => ['EN', 'KO'].forEach(lang => { if (told[what] && told[what][lang] !== String(id))
   fail(`studio_3d_tutorial.md (${lang})`, `the page names face ${told[what][lang]} for ${what}; the server's face is ${id}`); });
