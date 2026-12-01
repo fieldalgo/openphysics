@@ -1097,6 +1097,25 @@ export const FIXED_WAIT='The check is running: adding or removing faces and Dele
 export const FIXED_REFUSED='The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.';
 export function fixedWaitText({checking=false,refused=null}={}){return checking?FIXED_WAIT:refused?FIXED_REFUSED:null;}
 /**
+ * What decides a document's mesh route (simcase.thermal3d_mesh_route): the 3D component's name and the types of its
+ * features, in order (one lone layers feature: extrude; any cylinder or sphere: builder; else meshloom). Nothing else
+ * (lengths, parameters, materials, the mesh block, physics) does.
+ */
+export function routeBasis(doc){return JSON.stringify([componentName(doc),(comp0(doc).features||[]).map(f=>f?.type??null)]);}
+/** A route remembered from an answer ({route, basis}) counts only for a document of the same basis. */
+export function rememberedRoute(memo,doc){return memo&&doc&&memo.basis===routeBasis(doc)?memo.route:null;}
+export const FIXED_ONE_KEY=key=>`Only ${key} is set here; the fixed temperature's other keys, if any, appear when the check answers.`;
+/**
+ * The Fixed temperature page while the current document has no route (a check running, or the geometry refused):
+ * {route, key, keys, names, value, selection, words, oneKey}. Its keys are grouped by a route remembered for this
+ * document's basis; without one the page sets the open key alone and says so (oneKey), so a split is never silent.
+ */
+export function fixedPageWithoutRoute(doc,key,memo,state={}){
+ const route=rememberedRoute(memo,doc),value=heatOf(doc)?.prescribed_temperature?.[key];
+ const f=(route?fixedFeatures(doc,route,null).find(x=>x.keys.includes(key)):null)||{key,keys:[key],names:[key],value,selection:null};
+ return {route,key:f.key,keys:f.keys,names:f.names,value:f.value,selection:f.selection,words:fixedWaitText(state),oneKey:route?null:FIXED_ONE_KEY(key)};
+}
+/**
  * The commit guard of an edit that waited for the server (Add picked face, Use for → Fixed temperature, Add fixed
  * temperature, Use for → New selection): null when the model is still the object the edit was built from, else
  * the words that nothing was done. Each edit makes a new model object, so identity is the test.
