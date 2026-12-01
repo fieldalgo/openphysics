@@ -161,7 +161,7 @@ this name or another.*(round 17). 저장 선택 창에서 기억한 파일은 �
   browser*
 - 처음 저장하기 전: *Untitled project · not saved to a file · kept for recovery in this browser*
 - File › Open으로 세션·모델 파일(`run-a.json`)을 열어 만든 프로젝트가 바뀐 뒤: *Untitled project · changed since run-a.json,
-  not saved · kept for recovery in this browser*(round 24, B2, 코디네이터의 후속 결정: 전에는 상태 표시줄의 *Changed since
+  not saved · kept for recovery in this browser*(round 24, B2: 전에는 상태 표시줄의 *Changed since
   session file run-a.json* 옆에서 *not saved to a file*였음). 막 연 때는 여전히 *not saved to a file*이고, 사본의 이름 없는
   복구 기록도 바뀐 뒤 같은 말을 합니다. 어떤 파일도 없었던 프로젝트만 변경 뒤에도 *not saved to a file*입니다.
 
@@ -665,6 +665,14 @@ Studio에 대해 `node tools/studio_browser/model3d_builder_browser.mjs http://1
 기록합니다. `tests/simcase/test_studio_model3d_check_fixtures.py`는 기록한 응답마다 아직 서버의 것과 같은지 확인합니다. 브라우저 검사는 정해진
 시간이 아니라 페이지 자신의 상태를 기다립니다: Messages는 `data-m3-state`(`checking` 또는 `checked`)와 `data-m3-checks`(그때의 모델에
 대해 답한 검사 수)를 가집니다.
+
+페이지의 몇몇 호출 자리는 브라우저로만 닿습니다: node 테스트는 DOM에 그리는 페이지의 보기 모듈을 돌릴 수 없습니다. 그 자리를
+지키는 것은 `model3d_faces_browser.mjs`의 행뿐입니다: Use for → Fixed temperature와 Add fixed temperature의 면당 거부
+(`one-fixed-per-face`, `named-selection-lock`), Use for → New selection의 커밋 보호(`new-selection-guard`)와 Add picked face,
+Use for → Fixed temperature의 커밋 보호(`changed-while-checking`), 현재 응답에서 얻는 페이지의 경로(`route-from-check`,
+`fixed-page-without-route`), 열린 노드 따라가기(`follow-feature`, `selection-page-follows`), 현재 형상의 메시나 실행에서만 면 밝히기
+(`current-geometry-highlight`). 그 자리가 부르는 순수 함수(`fixedOwnerProblem`, `staleEdit`, `answeredRoute`, `followedNode`,
+`meshIsCurrent`, `runIsCurrent`)에는 node 테스트가 있습니다.
 
 어느 CI 작업이 어느 검사를 돌리는지: node 테스트(`node --test tests/simcase/*.cjs`)는 `.github/workflows/validate.yml`의
 `linux-py312` 작업(단계 *Check all Studio JavaScript contracts*)에서, Python 테스트는 그 `linux-py312 tests (n/16)`과
@@ -1608,8 +1616,8 @@ HQ8 버전 8·15 고정 파일의 바이트 보존, HQ9 거부, HQ10 main c0dbc0
   씁니다. 열린 경계(PML)가 있는 다중물리 결과는 Im n_eff가 PML로의 누설을 포함하므로 머리글
   둘째 줄이 *absorption + leakage into the PML*이고, 도움말은 “Material absorption (k) and leakage into the PML of the open boundary”, 안내는
   “Loss includes material absorption (k) and leakage into the PML of the open boundary. Leakage depends
-  on what lies outside the window: shapes touching an open edge continue through the PML.”입니다. round 24(B6, 코디네이터
-  결정)부터 모든 표가 결과, Compare, 가열 모델에서 열 이름을 **Loss (dB/cm)**로 씁니다(전에는 닫힌 창의 열이 **Absorption loss
+  on what lies outside the window: shapes touching an open edge continue through the PML.”입니다. round 24(B6)부터
+  모든 표가 결과, Compare, 가열 모델에서 열 이름을 **Loss (dB/cm)**로 씁니다(전에는 닫힌 창의 열이 **Absorption loss
   (dB/cm)**). Compare는 같은 값을 같은 둘째 줄이 붙은 *Loss (dB/cm)* 아래 *Loss A (dB/cm)*, *Loss B (dB/cm)*로 보이며, 한쪽은
   닫힌 창이고 다른 쪽은 열린 경계이면 묶음에 둘째 줄이 없고 표 아래 안내가 각 쪽이 무엇을 세는지 밝힙니다. 문턱값은 없습니다:
   0이 아닌 Im n_eff는 아무리 작아도 그대로 보입니다. 엔진은 k > 0인 재료나 PML이 있을 때만 복소 n_eff를
