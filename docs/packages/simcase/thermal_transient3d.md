@@ -104,12 +104,11 @@ The following are also refused:
   `materials`;
 - an initial temperature that is an object (only a uniform value is taken);
 - a `2d` or axisymmetric component, or more than one component;
-- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin says
-  they left the range it can compute or balance in (`the thermal.transient3d solve cannot use these values
-  (transient heat solve failed the free residual tolerance on
-  interval 0); check the material and boundary values for numbers near the limits of a double.`), and `E-CONTRACT` for any other
-  refusal of the solve (`physics.<n>: the thermal.transient3d solve cannot use these inputs (<galerkin's
-  sentence>).`).
+- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin's
+  sentence says an interval's residual was not met (`the thermal.transient3d solve does not balance within
+  its tolerance with these values (transient heat solve failed the free residual tolerance on interval
+  0); check the material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.transient3d solve cannot use these
+  inputs (<galerkin's sentence>).`).
   A flux or convection face whose three nodes are all fixed through neighbouring fixed faces (a
   corner triangle, or a side face of a bar one cell long) is refused by the solve this way
   (`E-CONTRACT`).
@@ -248,6 +247,9 @@ TH3's 0.0125 m value (0.7437 %). Its 1/8 and 1/32 s values had not been seen bef
 
 ## Limitations
 
+- A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
+  the solver's arguments and regions rather than the document's paths and materials (for example
+  `electrical_conductivity['background']` for the material of the component's background).
 - **One fixed-temperature value per document in v1.** galerkin requires the initial temperature
   to equal every fixed temperature at t = 0, and the initial temperature is uniform. So every
   `prescribed_temperature` in a document has the same value.

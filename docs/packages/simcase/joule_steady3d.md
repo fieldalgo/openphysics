@@ -86,12 +86,19 @@ conductivity model, `electrical_conductivity` or `thermal_conductivity` on the p
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
 component, any study other than `{"type": "single"}` and `results.plots`.
 
-A solve that cannot use the document's values is refused at `physics.<n>`: with `E-DOMAIN` when
-galerkin says they left the range it can compute or balance in (`the joule.steady3d solve cannot use
-these values (electric solution or Joule power exceeds floating-point range); check the material
-and boundary values for numbers near the limits of a double.`), and with `E-CONTRACT` for any other
-refusal of the solve (`physics.<n>: the joule.steady3d solve cannot use these inputs (<galerkin's
-sentence>).`). A flux or convection face whose three nodes are all fixed through neighbouring fixed
+A solve that cannot use the document's values is refused at `physics.<n>`. With `E-DOMAIN`, in the
+words of its class, when galerkin's sentence says
+- a value must be finite and positive (`the joule.steady3d solve needs a finite positive value here
+  (electrical_conductivity['…'] must be a finite positive number); check the material values.`);
+- the values go beyond the floating-point range (`the joule.steady3d solve goes beyond the
+  floating-point range with these values (electric solution or Joule power exceeds floating-point
+  range); check the material and boundary values for very large or very small numbers.`);
+- a balance was not met (`the joule.steady3d solve does not balance within its tolerance with these
+  values (electric solve failed discrete power balance); check the material and boundary values for
+  numbers far apart in size.`).
+
+With `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the joule.steady3d solve cannot
+use these inputs (<galerkin's sentence>).`). A flux or convection face whose three nodes are all fixed through neighbouring fixed
 faces (a corner triangle, or a side face of a bar one cell long) is refused this way (`E-CONTRACT`).
 
 ## Results
@@ -158,6 +165,9 @@ written.
 
 ## Limits
 
+- A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
+  the solver's arguments and regions rather than the document's paths and materials (for example
+  `electrical_conductivity['background']` for the material of the component's background).
 - σ is one constant per material; the temperature-dependent kind is not here yet. The coupling
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
