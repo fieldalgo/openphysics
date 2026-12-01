@@ -257,10 +257,40 @@ own `gate` job (`if: always()`) needs every other job and fails unless each one 
 `tools/tests/test_main_only_split.py` checks that the families together run exactly what
 `geometry3d-full` ran (each test file once, with the same flags; each assertion line in one family),
 that the gate needs every other job, that one skipped, cancelled or failed job fails the required
-`tests` (the gates run with bash), and that `validate.yml` defines none of these jobs itself. To add
-a check family, copy a `geometry3d-full-*` job, give it a new id and list it in the gate's `needs`
-and in that test. If a family takes more than 20 minutes on the slowest runner seen, split it by
-seed with an explicit k/n partition and a test that every seed runs exactly once.
+`tests` (the gates run with bash), and that `validate.yml` defines none of these jobs itself.
+
+**Adding a check to a main-only family.** A check that pull requests skip and main runs in full
+goes into a job of `main-only.yml`, never into `validate.yml`, as its own commit:
+
+1. **Family.** Put it in the family whose test files it imports or whose subject it shares;
+   otherwise start a new family (step 5).
+2. **The pytest line.** It goes in a run step with `env: OPENPHYSICS_GEOMETRY3D_FULL: "1"` (and the
+   check's own switch, if it has one). The step copies each file it runs into `$RUNNER_TEMP/g3d`,
+   changes to that directory, names the files explicitly (never a directory, so no helper is
+   collected) and writes `--junitxml="$RUNNER_TEMP/g3d-out/<name>.xml"`. The tests run outside the
+   checkout because the root `conftest.py` would import meshloom's source without its compiled
+   kernel and skip them.
+3. **The check that it ran.** The same step then reads that JUnit report. Its first assertion is the
+   counts line, `assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts`; the next
+   names the new tests, by exact name or exact count, and the step prints `<n> tests; <what> ran`. A
+   test that skips counts as passing for pytest, so without these lines a skipped check reads green.
+4. **The prepare step.** The family's "Prepare the copy outside the checkout" step copies every
+   module and data file the run files import or read but do not run, such as
+   `test_geometry_engine3d.py` or a stored-reference JSON, before any run step.
+5. **A new family.** Copy `geometry3d-full-cavity` under a new id `geometry3d-full-<family>`, with
+   the artifact name equal to the id, `needs: meshloom-v26-wheel` and `timeout-minutes: 30`. List the
+   id in the gate's `needs`, in its `RESULTS` and in its job count. A family must take at most 20
+   minutes, job start to end, on the slowest runner seen; one that passes 20 minutes on a real run is
+   split by seed with an explicit k/n partition and a test that every seed runs exactly once.
+6. **The test.** In `tools/tests/test_main_only_split.py`, add each run file with its pytest flags to
+   `BEFORE_FILES`, each new assertion line to `BEFORE_ASSERTIONS`, the copied-only files to the
+   family's `HELPERS`, and a new family to `FAMILIES`. These lists pin what the families run
+   together; removing an entry needs its reason in the commit message. The test applies these rules
+   to `geometry3d-full-*` jobs, so a commit that adds a job under another prefix extends the test to
+   it.
+7. **Before merge.** Dispatch the branch once:
+   `gh workflow run validate-main-only.yml --ref <branch>`. Record the run id, the green `main-only-gate`, the green pull request run on the same
+   head SHA and the new check's job minutes in the pull request. After a rebase, dispatch again.
 
 **Validate main-only.** `.github/workflows/validate-main-only.yml` runs the same file for a branch
 on manual dispatch only (`gh workflow run validate-main-only.yml --ref <branch>`), without the rest
