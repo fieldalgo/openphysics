@@ -129,6 +129,10 @@ CASES = {
                        "stack.oxide.domain.x1]}} at 310 K", "stack3d",
                        card1_with({"lid": {"boundary": {"any": ["stack.top.domain.x1", "stack.oxide.domain.x1"]}}},
                                   {"z0": "300 K", "lid": "310 K"})),
+    "card1-face-twice": ("model3d-layer-stack-3d.json with lid = {boundary: {any: [stack.sub.domain.x0, "
+                         "stack.top.domain.x1]}} at 310 K and stack.sub.domain.x0 at 320 K: face 6 in two", "stack3d",
+                         card1_with({"lid": {"boundary": {"any": ["stack.sub.domain.x0", "stack.top.domain.x1"]}}},
+                                    {"z0": "300 K", "lid": "310 K", "stack.sub.domain.x0": "320 K"})),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }

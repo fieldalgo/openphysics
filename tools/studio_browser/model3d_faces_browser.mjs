@@ -100,6 +100,11 @@
 //      keys, if any, appear when the check answers." and 310 writes z0 only; (2) card 2 answered, then card 1 with z0 and
 //      z1 at 300 K held: "On z0." with the same words, and 320 leaves z1 at 300 K; (4) card 1 answered, then card 2
 //      refused (an unknown key on its first feature): the same words beside the refusal's, and 330 writes z0 only: 3/3.
+//  face-in-two
+//      a session that already holds a face in two fixed temperatures says so on open: card 1 with z0, lid = {any:
+//      [stack.sub.domain.x0, stack.top.domain.x1]} at 310 K and stack.sub.domain.x0 at 320 K: Messages reads "Face 6 is
+//      in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them."
+//      and not "No problems": 1/1.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -742,6 +747,22 @@ try {
     const ok4 = four.shown.one === ONE && /^The geometry is refused/.test(four.shown.words || '') && JSON.stringify(four.pt) === JSON.stringify({z0: '330 K', x0: '300 K', z1: '301 K'});
     record('route-memory-per-document', ok1 && ok2 && ok4 && !seen.pageErrors.length, {passed: [ok1, ok2, ok4].filter(Boolean).length, of: 3, one, two, four,
       pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('face-in-two')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const doc = structuredClone(CARD);
+    doc.geometry.components.stack3d.selections = {lid: {boundary: {any: ['stack.sub.domain.x0', 'stack.top.domain.x1']}}};
+    doc.physics.heat.prescribed_temperature = {z0: '300 K', lid: '310 K', 'stack.sub.domain.x0': '320 K'};
+    const n = await checks(page); await openFile(page, 'twice.json', session(doc)); await answeredAfter(page, n);
+    const said = await page.evaluate(() => [...document.querySelectorAll('[data-m3-face-twice]')].map(e => e.textContent));
+    const noProblems = await page.evaluate(() => /No problems/.test(document.getElementById('mp-messages')?.textContent || ''));
+    const lidNote = await page.evaluate(() => document.querySelector('#tree [data-m3-node="heat:fixed:lid"] .m3-note')?.textContent ?? null);
+    const ok = JSON.stringify(said) === JSON.stringify(['Face 6 is in Fixed temperature 2 and Fixed temperature 3; a face takes one fixed temperature: remove it from one of them.'])
+      && !noProblems;
+    record('face-in-two', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, said, noProblems, lidNote, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {
