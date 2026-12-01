@@ -488,9 +488,9 @@ def test_the_support_check_takes_only_this_kind():
 def test_a_support_that_selects_no_mesh_face_is_refused_by_both_names_as_run_refuses_it(monkeypatch, no_solve):
     # a validated name that selects no face of the mesh (made here by emptying x0's faces) is refused by
     # run, thermoelastic3d_supports and check_thermoelastic3d_supports with one code, path and message
-    import simcase.mechanics3d as m3
-    real = m3._faces
-    monkeypatch.setattr(m3, "_faces", lambda doc, mesh, built, key: real(doc, mesh, built, key)[:0]
+    import simcase.thermal3d_natural as nat
+    real = nat.selection_faces
+    monkeypatch.setattr(nat, "selection_faces", lambda doc, mesh, built, key: real(doc, mesh, built, key)[:0]
                         if key == "x0" else real(doc, mesh, built, key))
     data = card1()
     built = build_thermal3d_mesh(copy.deepcopy(data))
@@ -1199,8 +1199,7 @@ HEAT_REFUSALS = {
                                              "fixed temperature; a heat flux cannot act on a fully prescribed-temperature face"),
     "two names on one face": ("E-CONTRACT", "physics.stress.inward_heat_flux.domain.z1",
                               "z1 and domain.z1 share faces; give each outer face one heat flux or convection key."),
-    "a name with no face": ("E-SELECTION-UNKNOWN", "physics.s.convection.z0",
-                            "physics.s.convection.z0: selects no mesh face"),
+    "a name with no face": ("E-SELECTION-UNKNOWN", "physics.s.convection.z0", "selects no mesh face"),
 }
 
 

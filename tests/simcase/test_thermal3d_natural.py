@@ -63,3 +63,137 @@ def test_the_transient_kind_s_overlap_refusal_is_the_module_s(monkeypatch):
         simcase.run(Document.from_dict(data), verbose=False)
     assert calls == [1]
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.heat.inward_heat_flux.domain.z1")
+
+
+# ----------------------------------------------------------------------------- the Joule caller
+
+import copy                                                     # noqa: E402
+
+import test_joule_steady3d as kj                                # noqa: E402
+
+FLUX = "1e6 W/m^2"
+CONVECTION = {"heat_transfer_coefficient": "1e4 W/(m^2 K)", "ambient_temperature": "400 K"}
+JOULE = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"}}
+
+
+def _joule(physics):
+    return kj.card2(physics={**JOULE, **physics})
+
+
+@pytest.mark.parametrize("physics, path, held, key, label", [
+    ({"prescribed_temperature": {"z0": "300 K", "z1": "300 K"}, "inward_heat_flux": {"domain.z1": "1e3 W/m^2"}},
+     "physics.joule.inward_heat_flux.domain.z1", "z1", "domain.z1", "heat flux"),
+    ({"prescribed_temperature": {"z0": "300 K", "z1": "300 K"},
+      "convection": {"domain.z1": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}},
+     "physics.joule.convection.domain.z1", "z1", "domain.z1", "convection"),
+    ({"prescribed_temperature": {"z0": "300 K", "domain.z1": "300 K"}, "inward_heat_flux": {"z1": "1e3 W/m^2"}},
+     "physics.joule.inward_heat_flux.z1", "domain.z1", "z1", "heat flux"),
+    ({"prescribed_temperature": {"z0": "300 K", "z1": "300 K"}, "inward_heat_flux": {"z1": "1e3 W/m^2"}},
+     "physics.joule.inward_heat_flux.z1", "z1", "z1", "heat flux"),
+])
+def test_a_joule_natural_key_on_a_fixed_face_is_refused_with_a_code(physics, path, held, key, label):
+    """Was galerkin's codeless ValueError ("... overlaps a fully prescribed temperature face")."""
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(_joule(physics)), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == (f"{path}: {key} names faces that {held} holds at a fixed temperature; a {label} cannot act "
+                              "on a fully prescribed-temperature face")
+
+
+OVERLAP = [
+    ({"prescribed_temperature": {"z1": "300 K"}, "inward_heat_flux": {"domain.z1": FLUX}}, None,
+     "inward_heat_flux.domain.z1", "{path}: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux "
+                                   "cannot act on a fully prescribed-temperature face"),
+    ({"prescribed_temperature": {"domain.z1": "300 K"}, "convection": {"z1": CONVECTION}}, None,
+     "convection.z1", "{path}: z1 names faces that domain.z1 holds at a fixed temperature; a convection cannot act on "
+                      "a fully prescribed-temperature face"),
+    ({"prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"domain.z1": FLUX}, "convection": {"z1": CONVECTION}},
+     None, "convection.z1", "domain.z1 and z1 share faces; give each outer face one heat flux or convection key."),
+    ({"prescribed_temperature": {"z0": "300 K"}, "inward_heat_flux": {"z1": FLUX, "hot": FLUX}},
+     {"hot": {"boundary": "domain.z1"}}, "inward_heat_flux.hot",
+     "z1 and hot share faces; give each outer face one heat flux or convection key."),
+]
+
+
+@pytest.mark.parametrize("kind", ["thermal.transient3d", "joule.steady3d"])
+@pytest.mark.parametrize("physics, selections, tail, words", OVERLAP)
+def test_the_four_overlap_cases_read_the_same_in_both_kinds(kind, physics, selections, tail, words):
+    if kind == "thermal.transient3d":
+        name, data = "heat", kt.card(physics={"type": kind, "initial_temperature": "300 K", **copy.deepcopy(physics)})
+    elif selections:                       # card 2 is a builder (cylinder) model, which takes no selections
+        name, data = "joule", kj.layered(via=True, physics={**JOULE, **copy.deepcopy(physics)})
+    else:
+        name, data = "joule", _joule(copy.deepcopy(physics))
+    if selections:
+        (comp,) = data["geometry"]["components"].values()
+        comp["selections"] = selections
+    path = f"physics.{name}.{tail}"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == words.format(path=path)
+
+
+def test_one_definition_each_of_the_walk_the_retag_and_the_overlap_check():
+    import re
+    src = Path(simcase.__file__).parent
+    text = {p.name: p.read_text(encoding="utf-8") for p in src.glob("*.py")}
+    found = {pattern: sorted(n for n, t in text.items() for _ in re.finditer(pattern, t))
+             for pattern in (r"def _?selection_faces\b", r"def _?tagged\b", r"def (_keys\(faces|face_keys\b)",
+                             r"share faces; give each outer face")}
+    assert found == {p: ["thermal3d_natural.py"] for p in found}, found
+
+
+def test_one_walk_of_a_selection_by_what_it_does():
+    """A function anywhere in packages/simcase/src that reads a mesh's ``provenance_faces`` and
+    ``face_of_facet`` and calls ``_resolve_boundary`` is a walk of a selection, whatever its name. The face
+    walk is thermal3d_natural.selection_faces; thermal3d._selection_nodes is the node-level walk of the
+    fixed temperatures."""
+    import ast
+    src = Path(simcase.__file__).parent
+    found = []
+    for path in sorted(src.rglob("*.py")):
+        for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                attrs = {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute)}
+                calls = {getattr(n.func, "id", getattr(n.func, "attr", None))
+                         for n in ast.walk(fn) if isinstance(n, ast.Call)}
+                if {"provenance_faces", "face_of_facet"} <= attrs and "_resolve_boundary" in calls:
+                    found.append(f"{path.relative_to(src).as_posix()}:{fn.name}")
+    assert found == ["thermal3d.py:_selection_nodes", "thermal3d_natural.py:selection_faces"], found
+
+
+# ----------------------------------------------------------------------------- a name that selects no face
+
+import test_mechanics_thermoelastic3d as km                     # noqa: E402
+
+NO_FACE_KINDS = ("thermal.transient3d", "joule.steady3d", "mechanics.thermoelastic3d")
+
+
+def _no_face(kind):
+    """A void bottom layer on the extrude route: z0 holds no face, and a convection on z0 passes the reader."""
+    data = km._heat_case("a name with no face")
+    if kind == "mechanics.thermoelastic3d":
+        return data
+    for m in data["materials"].values():
+        m.setdefault("electrical_conductivity", "1e6 S/m")
+        m.setdefault("volumetric_heat_capacity", "3.5e6 J/(m^3 K)")
+    p = {"type": kind, "prescribed_temperature": {"top": "350 K"},
+         "convection": {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    if kind == "thermal.transient3d":
+        p["initial_temperature"] = "350 K"
+        data["study"] = kt._times((0, 1e-3, 2e-3))
+    if kind == "joule.steady3d":
+        p["prescribed_electric_potential"] = {"left": "1 V", "right": "0 V"}
+    data["physics"] = {"s": p}
+    return data
+
+
+@pytest.mark.parametrize("kind", NO_FACE_KINDS)
+def test_a_name_that_selects_no_face_is_refused_with_its_path_once_in_each_kind(kind):
+    from simcase.diagnostics import error_lines
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(_no_face(kind)), verbose=False)
+    path = "physics.s.convection.z0"
+    assert (err.value.code, err.value.path, str(err.value)) == ("E-SELECTION-UNKNOWN", path, "selects no mesh face")
+    assert error_lines(err.value.diagnostics) == [f"{path}: selects no mesh face (E-SELECTION-UNKNOWN)"]
