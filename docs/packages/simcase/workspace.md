@@ -655,12 +655,16 @@ values are one feature. Two fixed temperatures added separately with the same va
 The route is the check answer's `route` (`simcase.thermal3d_mesh_route`, the function the run meshes
 by), answered also while the mesh size is refused. The tree's grouping, the Fixed temperature page,
 its Delete, the face picked and the Selection list use only the route of the current document's
-answer. Until that answer arrives (a check running, or the document refused), the route is not known:
-Use for → Fixed temperature, Add picked face on a fixed temperature and Heat transfer's Use picked face
-read *Wait for the check to answer, then use the face.* and write nothing; the tree lists each
-prescribed-temperature key as its own Fixed temperature row, as written; and a Fixed temperature page
-shows its key and *Wait for the check to answer, then edit this fixed temperature.*, with no value,
-faces or Delete. A key typed by name is still taken.
+answer. Without that answer the route is not known, and the page says why. While a check runs, Use for
+→ Fixed temperature, Add picked face on a fixed temperature and Heat transfer's Use picked face read
+*Wait for the check to answer, then use the face.*; when the answer is a refusal of the geometry they
+read *The geometry is refused (see Messages): fix it, then use the face.*; either way they write
+nothing. The tree lists each prescribed-temperature key as its own Fixed temperature row, as written.
+A Fixed temperature page keeps its heading, its names and its **Temperature**, which sets the keys it
+shows (grouped as the last answered route grouped them; the open key alone before any answer), and
+says what holds back its faces and Delete: *The check is running: adding or removing faces and Delete
+wait for its answer.* or *The geometry is refused (see Messages): fix it, then add or remove faces or
+delete this fixed temperature.* A key typed by name is still taken.
 
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process
