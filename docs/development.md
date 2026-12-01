@@ -383,12 +383,16 @@ solves run about 2.3 times slower, so the test jobs' limit is 60 minutes; it onl
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
-runner). Since 2026-11-28 the table keeps each file's slowest time over eleven complete
-sets of parts (`--slowest`, below): about 398 minutes, or about 25 minutes per part on the
-slowest runner seen, against 12 to 38 minutes per job in the same runs by a one-run
-table. Since files are assigned whole, the largest file is a part's floor
-(`tests/galerkin/test_laplace_corner_linear_field.py`, 23.4 minutes on the slowest runner
-seen); the 5.5-minute M3 slab refinement study has its own file
+runner). Since 2026-12-01 the table keeps each file's slowest time over three complete main runs (`--slowest`,
+below; each run's sixteen source parts and sixteen installed parts): 572 test files, 332.1 minutes, or
+20.6 to 23.3 minutes per part by the table, against 25.4 to 26.1 minutes for the longest part in the
+same runs by the earlier table, which then missed 100 of the 572 collected files. The corner-harmonic
+files ran about five times faster in those runs than in the 2026-11-28 table, with their test files
+unchanged (`tests/galerkin/test_laplace_corner_harmonic_guard_field.py`: 1280.0 s then, 167.9 to
+236.6 s now); whether the runner or the library made the difference is not determined, and with the
+earlier times a part could reach about 52 minutes, inside the 60-minute limit. Since files are
+assigned whole, the largest file is a part's floor
+(`tests/galerkin/test_laplace_corner_linear_field.py`, 23.3 minutes in those runs); the 5.5-minute M3 slab refinement study has its own file
 (`tests/galerkin/test_cavity_mesh_slab_refinement.py`) for this reason. The corner-field
 modules share each dense solve between their tests through a cache, so they are split by
 the cached solve their tests share, never test by test, which would repeat those solves in
