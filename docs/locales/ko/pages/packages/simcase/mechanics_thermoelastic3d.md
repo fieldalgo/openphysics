@@ -120,6 +120,8 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 - `"roller"`는 법선 성분을 0으로 잡습니다. x, y, z 가운데 하나에 수직인 평면 한 장에서만 받으며, 메시에서
   판단합니다. 그 밖에는 말로 거절합니다. 예: "a roller needs one plane face normal to x, y or z; ball.surface is
   not one".
+- 메시 면을 하나도 고르지 않는 지지는 그 경로에서 `E-SELECTION-UNKNOWN`으로 거절하며, 경로는 한 번만
+  출력됩니다: "physics.stress.supports.x0: selects no mesh face (E-SELECTION-UNKNOWN)".
 - 지지가 없는 바깥 면은 traction이 없으며 `physics.<name>.supports.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번
   알립니다. 태그의 면이 지지(열이면 열 조건)가 고른 면 안에 들면, 어느 이름으로 골랐든 그 태그는 지지된 것(열이면
   조건이 있는 것)으로 셉니다. `domain.z0`은 `z0`을 덮습니다. 면의 일부만 골린 태그는
