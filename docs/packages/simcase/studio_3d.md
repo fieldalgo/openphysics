@@ -220,7 +220,9 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   `z`) and `"at"` (a number in the component's length unit, rounded once to pm).
   It answers the segments where the plane meets the closed faces (`segments`,
   float32, two end points each, same frame; `segment_faces`), the faces cut and
-  the regions met. A plane outside the domain is refused by name.
+  the regions met. A face is cut when the plane shares a segment of positive length with it (an edge
+  of the face lying in the plane counts; a single point does not), so every segment has positive
+  length; a face lying in the plane is not listed. A plane outside the domain is refused by name.
 - The answer is deterministic (W15): nothing unordered reaches it. Each face also
   lists under `alone` the names that select that face and no other.
 - `POST /api/model3d/check` is the 3D builder's check (same envelope). It answers
