@@ -1,0 +1,22 @@
+{
+  "about": "The one rule for writing an estimated 3D mesh time, read by studio_mesh_time_cases.cjs (meshTimeText in workspace-mesh-time.mjs) and test_mesh_time_text.py (simcase.mesh3d_estimate.mesh_time_text): rounded up, whole seconds under 60 s, whole minutes from 60 s, 'time not estimated' for anything that is not a finite non-negative number. A seconds value given as a string is that number in JavaScript's Number() and Python's float(): NaN, Infinity, -Infinity.",
+  "cases": [
+    {"seconds": 0, "text": "about 1 s"},
+    {"seconds": 0.2, "text": "about 1 s"},
+    {"seconds": 2, "text": "about 2 s"},
+    {"seconds": 2.0000001, "text": "about 3 s"},
+    {"seconds": 44.4, "text": "about 45 s"},
+    {"seconds": 59.4, "text": "about 60 s"},
+    {"seconds": 59.99999, "text": "about 60 s"},
+    {"seconds": 60, "text": "about 1 min"},
+    {"seconds": 60.1, "text": "about 2 min"},
+    {"seconds": 157.98, "text": "about 3 min"},
+    {"seconds": 3600, "text": "about 60 min"},
+    {"seconds": 3600.5, "text": "about 61 min"},
+    {"seconds": -1, "text": "time not estimated"},
+    {"seconds": "NaN", "text": "time not estimated"},
+    {"seconds": "Infinity", "text": "time not estimated"},
+    {"seconds": "-Infinity", "text": "time not estimated"},
+    {"seconds": null, "text": "time not estimated"}
+  ]
+}
