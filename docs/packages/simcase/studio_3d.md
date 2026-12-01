@@ -451,6 +451,26 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
 - Boxes, slab layers and rect, trapezoid and polygon extrudes (stage 5 slices 1 and 2) and the
   builder shapes below; read-only (no feature editing in 3D). The builder's Add feature offers boxes,
   layers, cylinders and spheres; an extrude is written in the document.
+- Studio's 3D routes (check, display, section, selection, mesh estimate, mesh and run) refuse a 3d
+  component of more than 256 pieces before they read it: a box counts 1, each slab layer 1, an
+  extrude of an n-point polygon n − 2 and of a rect or trapezoid 2; cylinders and spheres are not
+  counted. The refusal is `E-DOMAIN` at `geometry.components.<name>.features`, for example
+  *component 'c': 257 pieces (boxes, slab layers, and extrude profile points minus 2 each); Studio's
+  3D view takes at most 256 per component.* Python and the command line are not bounded. Below the
+  limit, a component of many slab layers with many boxes can still take minutes to check.
+  Observed on 1 Dec 2026 (Intel Xeon at 2.10 GHz, 4 vCPU, one process per request, domain
+  100 × 100 × 5 µm, element size 1 µm), seconds for check / display / section:
+
+  | Pieces | One star | One spiral | Many 18-point stars | Boxes | 32 layers + boxes | Identical boxes | Identical stars |
+  |---|---|---|---|---|---|---|---|
+  | 256 | 4.1 / 0.78 / 0.77 | 5.5 / 0.51 / 0.34 | 8.5 / 0.97 / 0.66 | 31.0 / 3.62 / 5.42 | over 600 / 6.59 / 53.9 | 0.45 / 0.21 / 0.21 | 0.22 / 0.10 / 0.09 |
+  | 128 | 1.06 / 0.25 / 0.22 | 1.50 / 0.19 / 0.14 | 2.22 / 0.30 / 0.25 | 8.22 / 1.36 / 1.52 | 286 / 2.39 / 14.9 | 0.30 / 0.13 / 0.12 | 0.14 / 0.07 / 0.06 |
+  | 64 | 0.33 / 0.10 / 0.10 | 0.46 / 0.12 / 0.07 | 0.71 / 0.17 / 0.14 | 2.64 / 0.53 / 0.59 | 47.8 / 0.61 / 1.64 | 0.22 / 0.12 / 0.11 | 0.11 / 0.05 / 0.05 |
+
+  The layers-plus-boxes family holds no extrude and takes the same time without the bound (its check
+  49.2 s at 64 pieces on the code before it; 256 boxes 28.2 s there against 31.0 s here). Its time is
+  the engine's mesh estimate, which grows with the layers times the footprint; pieces do not count
+  that, so the bound does not cap it.
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.

@@ -188,6 +188,10 @@ class Heat3DRuns:
 
     # -- start
     def start(self, doc: dict, component: str | None = None) -> dict:
+        try:
+            mesh3d_jobs.bound(doc)                 # Studio's piece bound, before the document is read
+        except GeometryError as exc:
+            raise Refused(400, str(exc), code=exc.code) from exc
         read_document(doc)
         try:
             est = mesh3d_jobs.estimate(doc, component)

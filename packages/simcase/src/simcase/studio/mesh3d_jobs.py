@@ -45,7 +45,7 @@ import numpy as np
 
 from simcase import (GeometryError, Mesh3DResult, display_complex3d, estimate_mesh3d,
                      mesh3d_to_arrays, parse_geometry, reader)
-from . import run_kinds
+from . import limits, run_kinds
 
 _log = logging.getLogger("simcase.studio")
 
@@ -77,11 +77,21 @@ def reuse_key(doc: dict) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def bound(doc) -> None:
+    """Raise ``GeometryError`` (``E-DOMAIN``, at the component's features) for a ``3d`` component of more
+    pieces than Studio's 3D routes evaluate (``limits.piece_count_refusal``), before anything reads it."""
+    found = limits.piece_count_refusal(doc)
+    if found is not None:
+        raise GeometryError(found[1], path=found[0], code="E-DOMAIN")
+
+
 def estimate(doc: dict, component: str | None = None) -> dict:
     """The ``I-MESH-ESTIMATE`` answer of a document's 3d component, without meshing; raises
-    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words). The estimate
-    can carry other diagnostics beside its own (``I-MESH-GRADING-CAPPED`` for a distance grading
-    that is meshed with a longer distance): their messages are passed on in ``notes``, in order."""
+    ``GeometryError`` (``E-MESH-ESTIMATE`` above the limit, in the estimate's words; ``E-DOMAIN`` for a
+    component above Studio's piece bound, before the estimate). The estimate can carry other
+    diagnostics beside its own (``I-MESH-GRADING-CAPPED`` for a distance grading that is meshed with a
+    longer distance): their messages are passed on in ``notes``, in order."""
+    bound(doc)
     found = estimate_mesh3d(doc, component)
     info = next(d for d in found.diagnostics if d.code == "I-MESH-ESTIMATE")
     return {"code": info.code, "message": info.message, "component": found.component,
