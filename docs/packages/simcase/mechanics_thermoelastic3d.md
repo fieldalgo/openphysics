@@ -135,15 +135,20 @@ share those nodes' displacement but can turn about the edge or the point, so the
 counted together: six per part, tied at every shared node, held when the rank is six times the
 number of parts. Supports that leave a motion free are refused with `E-CONTRACT` at
 `physics.<name>.supports`:
-- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces, normal
-  to x, y and z."
-- "Supports leave c free to move or turn: parts of it meet only along an edge or at a point; join
-  them by a face, or support each part." when parts meet only along an edge or at a point.
+- "Supports leave stack3d free to move or turn in 3 independent ways; fix one face, or add rollers on
+  three faces, normal to x, y and z."
+- "Supports leave c free to move or turn in 1 independent way: parts of it meet only along an edge
+  or at a point; join them by a face, or support each part." when parts meet only along an edge or
+  at a point.
+
+The number is how many independent motions are free: six for each face-connected part, less the
+rank the rule computes (3 for one roller on z0, 1 for rollers on z0 and x0, 1 for two cubes meeting
+at an edge, 4 for three meeting at an edge and a point).
 
 The name is the component's. When the mesh holds several separate bodies (no shared node joins
 them), the loose one is named by its regions, or on the extrude route by its layers: "Supports
-leave membrane, a separate body of c, free to move or turn; fix one of its faces, or add rollers on
-three of its faces, normal to x, y and z." One fixed face, or rollers on three faces normal to x,
+leave membrane, a separate body of c, free to move or turn in 6 independent ways; fix one of its
+faces, or add rollers on three of its faces, normal to x, y and z." One fixed face, or rollers on three faces normal to x,
 y and z, hold a box. The check took 0.19 s on Studio's card 1 at 10 µm, 129,462 tetrahedra (an
 AVX-512 Xeon, Python 3.12, one BLAS thread, 2026-12-01).
 
