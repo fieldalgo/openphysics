@@ -487,6 +487,9 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   h = 0.2 m only.
 - The gates do not detect a lateral misplacement of the via by up to 0.2 m (a third of its width): Q,
   Tm and ΔT_max barely change. A vertical one is caught, by Q and by the counted z0 heat rate.
+- A record re-forged consistently (a level changed, its order, extrapolation, e_R and hashes recomputed)
+  passes every test; only the generator's compare mode, which regenerates and diffs the record, catches
+  it, and no job runs compare mode automatically.
 
 ## Limits
 

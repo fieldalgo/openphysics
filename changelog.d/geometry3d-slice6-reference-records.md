@@ -2,7 +2,7 @@
 
 ## English
 
-- tests: **stored references for two 3D cases of the geometry engine (stage 5, slice 6).** Each has its own Gmsh mesh and a scikit-fem solve, extrapolated by Richardson with an error estimate. On the box via under a heat spreader, our heat rate Q and the via's mean temperature rise Tm converge to the reference: Q at order 1.36, 8.4e-4 at h = 0.05 m; Tm at order 1.69, 8.3e-4. The largest rise ΔT_max is within 1e-2 at every level, but its registered monotonicity and order gate failed, so it is kept as a regression guard. The block-loaded cavity C9 cannot gate: the finest levels need more memory than the 16 GB machine had. [3D boxes and slab layers](docs/packages/simcase/geometry_engine3d.md#stored-references-slice-6).
+- tests: **stored references for two 3D cases of the geometry engine (stage 5, slice 6).** Each has its own Gmsh mesh and a scikit-fem solve, extrapolated by Richardson with an error estimate. On the box via under a heat spreader, our heat rate Q and the via's mean temperature rise Tm converge to the reference: Q at order 1.36, 8.4e-4 at h = 0.05 m; Tm at order 1.69, 8.3e-4. The largest rise ΔT_max is within 1e-2 at every level, but its registered monotonicity and order gates failed, so it is kept as a regression guard. The block-loaded cavity C9 cannot gate: the finest levels need more memory than the 16 GB machine had. [3D boxes and slab layers](docs/packages/simcase/geometry_engine3d.md#stored-references-slice-6).
 
 ## 한국어
 
