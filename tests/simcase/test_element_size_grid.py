@@ -232,8 +232,9 @@ BELOW = ["0.4 pm", "0.5 pm", "1e-13 m", "1e-7 nm", "1e-290 m", "1." + "0" * 5000
 
 @pytest.mark.parametrize("value", BELOW, ids=[value[:12] for value in BELOW])
 def test_a_control_size_that_rounds_to_no_picometre_is_refused_as_the_other_sizes_are(value):
-    """A size below half a picometre has the count 0. ``mesh.element_size``, a feature's size and
-    the background's were refused for it; a control's divided by it."""
+    """A size of at most half a picometre has the count 0 (0.5 pm rounds to the even count).
+    ``mesh.element_size``, a feature's size and the background's were refused for it; a control's
+    divided by it."""
     said = {}
     for path in POSITIONS:
         with pytest.raises(GeometryError) as caught:
