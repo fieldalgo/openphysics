@@ -117,9 +117,14 @@ solves is solved, with the direct solve's numbers when the iteration is not acce
 
 A result obtained by the iteration has passed the correction test of step 3: one more solve on the
 residual of the assembled system changed no nodal temperature by more than `1e-10` of the largest
-increment. The test is an estimate, not a bound. On the 22 results of the iteration measured against
-the exact solution of the assembled system (below), the error was at most 16 times the last correction
-and at most 4.0e-11 of the largest increment.
+increment. The test is an estimate, not a bound, and an accepted result can sit at the acceptance
+level: a 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) with 1e6 W/m^3, held only by
+convection on z0 at h = 100 W/(m^2 K) (29,791 unknowns), which the direct solve refuses at the
+heat-balance gate, was accepted with a last correction of 9.0e-11 and an error of 1.04e-10 of the
+largest increment against the exact solution of the assembled system (2026-12-01, NumPy's default and
+baseline dispatch; 4.8e-11 and 5.8e-11 under OpenBLAS's Haswell kernels). On the 22 results of the
+iteration in the tables below, measured against that exact solution under the default dispatch, the
+error was at most 16 times the last correction and at most 4.0e-11 of the largest increment.
 
 Why 10,000: it is the largest size at which the direct solve's factorization took under 1 s
 (12,220 unknowns, 0.63 s, measured 2026-11-29), rounded down to one significant figure.
@@ -162,15 +167,16 @@ Other cases, recorded on the same machine and date (direct solve's outcome, then
 | Card 1 at 9.7 um, oxide conductivity lowered to a contrast of 1e5 and 1e8 | 715, 723 (3,028) | 6.8e-15, 2.2e-14 | solved by both; errors 5.0e-15 and 2.5e-14 (direct: 2.5e-13, 6.0e-14) |
 | Layer stack at 12 um with a 0.5 um and a 0.05 um oxide, one element through | 761, 770 (3,049) | 1.9e-14, 1.8e-14 | solved by both |
 | Card 1 at 9.7 um held only by convection on z0, h = 1e6 and 1e4 W/(m^2 K) | 760, 842 (3,054) | 6.9e-15, 1.7e-13 | solved by both; errors 6.4e-15 and 2.1e-13 (direct: 6.3e-14, 3.4e-12) |
-| The same, h = 10 W/(m^2 K) (1e7 K above ambient) | 1,080 (3,054) | 9.2e-11 | direct solve refused at the heat-balance gate (1.6e-9); the iteration passes at 92% of the correction limit, error 4.0e-11. Not a dependable acceptance |
+| The same, h = 10 W/(m^2 K) (1e7 K above ambient) | 1,080 (3,054) | 9.2e-11 | direct solve refused at the heat-balance gate (1.6e-9); the iteration passes at 92% of the correction limit, error 4.0e-11. This row is NumPy's default and baseline dispatch; under OpenBLAS's Haswell kernels it took two corrections and 1,615 iterations, last correction 6.9e-11, error 9.9e-11. Not a dependable acceptance |
 | The same, h = 1e-3 and 1e-6 W/(m^2 K) | 3,054 (3,054) | 5.1e-7, none | not accepted; the direct solve refuses both, as before |
 | Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 1,212 (4,415) | 1.3e-13 | direct solve refused at the heat-balance gate (1.26e-10 against `1e-10`); the iteration is accepted with a balance of 1.4e-11 and an error of 2.9e-13 |
 | An 11,638-node box with a conductivity of 1e-307, 1e-308 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | direct solve refused for the first two (the factorization reports a singular matrix; stiffness entries are subnormal); the iteration is accepted with an error of 5.7e-15 in all three |
 | A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted; the direct solve refuses it at the heat-balance gate, as before. No solver reaches 1e-10 of the increment here (direct: 6.1e-9) |
 
 So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack, the
-conductivities near the smallest double); none that it solved is refused or changed for a less
-accurate number. Where a body is held only by a weak convection its temperature level, not its shape,
+conductivities near the smallest double); none that it solved is refused. An accepted iteration is
+within the correction test of the exact solution, which is not always closer to it than the direct
+solve is. Where a body is held only by a weak convection its temperature level, not its shape,
 is poorly determined, for every solver: relative to `T_max - T_min` the error of any solve there is
 far larger than relative to the largest increment (the alternating layers: 0.28 K across the body,
 100 K above ambient).
