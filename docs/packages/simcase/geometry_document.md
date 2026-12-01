@@ -176,7 +176,9 @@ chosen separately. The grid is fixed and documents cannot change it.
 2. **Evaluation.** Expressions are evaluated in exact rational arithmetic. Each bare number and each
    literal in an expression is first read with `physmat.units.exact_number`, the quantity reader's bound:
    one whose power of ten is beyond ±1000 is refused, `E-DOMAIN` *<path>: <raw> is far outside the pm
-   grid*, before any arithmetic.
+   grid*, before any arithmetic. So is a literal text with more than 4300 digits before or after its
+   point, `E-DOMAIN` *<path>: a number with N digits after its point; at most 4,300 are read on each
+   side*.
 3. **Scaling.** The result is multiplied by the exact ratio of the document
    length unit to 1 pm. For decimal units (nm, um, mm, m and the others in
    `packages/simcase/src/simcase/units.py:35-37`), an integer value in the
