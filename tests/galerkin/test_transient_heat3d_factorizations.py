@@ -26,6 +26,7 @@ reports them.
 
 import gc
 import re
+import warnings
 import weakref
 from collections import OrderedDict
 
@@ -491,3 +492,24 @@ def test_the_step_size_groups_equal_the_cache_with_its_limits_lifted():
     for times, contact in grids:
         plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
         assert plan.step_size_groups == _groups_by_lifted_limits(times, contact), (times[:3], contact)
+
+
+def test_the_factorization_plan_takes_a_numpy_bool():
+    times = GRIDS["contact: pulse train from 10 s"][0]
+    assert (transient_heat_3d_factorization_plan(time=times, thermal_contact=np.True_)
+            == transient_heat_3d_factorization_plan(time=times, thermal_contact=True))
+
+
+@pytest.mark.parametrize("time", [[0.0, 0.0], [1.0, 0.5], [-1.7e308, 1.7e308]])
+def test_both_functions_refuse_bad_intervals_with_the_same_words(time):
+    # [-1.7e308, 1.7e308] overflows in the difference; with warnings as errors the overflow is
+    # still reported as this error, not as a RuntimeWarning.
+    mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    words = "^time intervals must be finite and strictly positive$"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match=words):
+            solve_transient_heat_3d(mesh, thermal_conductivity=1.0, volumetric_heat_capacity=1e6, time=time,
+                                    initial_temperature=np.full(mesh.num_nodes, 300.0))
+        with pytest.raises(ValueError, match=words):
+            transient_heat_3d_factorization_plan(time=time)
