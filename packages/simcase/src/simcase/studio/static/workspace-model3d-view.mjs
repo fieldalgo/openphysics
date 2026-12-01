@@ -37,7 +37,7 @@ export function createModel3dView(ctx){
  let doc=null,title=CARD3D.title,history=null,shown=false,inProject=false;
  let card=null;                 // the Library card the model came from (its id), or null
  let check=null,refused=null,lastGood=null,lastDomain=null,request=0,checking=false,answers=0;      // answers: checks answered for the then-current model
- let meshCurrent=false,resultCurrent=false;      // review F4: whether the mesh and the shown run are of the current geometry
+ let meshCurrent=false,resultCurrent=false;      // whether the mesh and the shown run are of the current geometry
  let selection='geometry',face=null,hidden=new Set();
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
@@ -177,7 +177,7 @@ export function createModel3dView(ctx){
     return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
      ((check?.selections||[]).find(s=>s.name===n)?.kind==='region'?`<p id="m3-sel-faces" class="muted">A region selection: it names cells, not faces, so no face is lit.</p>`:
       checking?`<p id="m3-sel-faces" class="muted">Checking the faces…</p>`:selectionRefusal(check,n)?`<p id="m3-sel-faces" class="muted">${esc(selectionRefusal(check,n))}</p>`:`<p id="m3-sel-faces">${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`)+
-     // review F1: a fixed temperature's own selection is edited and deleted only through its feature
+     // a fixed temperature's own selection is edited and deleted only through its feature
      (selectionLock(doc,n)?`<p id="m3-sel-locked">${esc(selectionLock(doc,n))}</p><button type="button" id="m3-sel-owner" data-m3-open-node="heat:fixed:${esc(n)}">Open ${esc(selectionLock(doc,n).split(' belongs to ')[1].split(';')[0])}</button>`:
      (listedNames(comp2.selections[n])?selectionList(listedNames(comp2.selections[n]),n):'')+
      `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`);}
@@ -205,7 +205,7 @@ export function createModel3dView(ctx){
  function selectionList(names,owner,fixed=false){
   const f=pickedFace();
   return `<section class="m3-sel-list" id="m3-sel-list" aria-label="Selection of ${esc(owner)}"><h4>Selection</h4><ul>`+
-   // review finding 9: each name resolved on the document's route (an extrude side such as left is its x0 face); none while a check runs
+   // each name resolved on the document's route (an extrude side such as left is its x0 face); none while a check runs
    names.map(n=>{const ids=lastGood&&!checking?resolvedFaces(lastGood,doc,check,n,routeNow()):[];
     return `<li data-m3-sel-item="${esc(n)}"><code>${esc(n)}</code> <small>${esc(ids.map(i=>`face ${i}`).join(', '))}</small>`+
      (names.length>1?` <button type="button" data-m3-sel-remove="${esc(n)}" aria-label="Remove ${esc(n)}">Remove</button>`:'')+`</li>`;}).join('')+
@@ -400,7 +400,7 @@ export function createModel3dView(ctx){
    `<p class="muted">Lengths in ${esc(shownUnit(comp.length_unit))}. A face's names say which surface of which feature it lies on.</p>`;
   host.querySelectorAll('.m3-ramp').forEach(ramp=>{ramp.style.background=ramp.dataset.ramp;});   // CSSOM, not an inline style attribute (CSP)
   const v=ensureViewer(),slot=host.querySelector('#m3-canvas-slot');
-  // review F4: face ids are the current document's display ids; a mesh or run of an earlier geometry has its own, so
+  // face ids are the current document's display ids; a mesh or run of an earlier geometry has its own, so
   // there neither the pick nor the lit faces are marked (and a pick there names no face of the current model)
   meshCurrent=!!mesh.view&&!!check?.mesh?.ok&&check.mesh.key===mesh.view.key;
   resultCurrent=onResult&&canonicalDigest(heat.records[heat.shown].document?.geometry??null)===canonicalDigest(doc.geometry);
@@ -853,7 +853,7 @@ export function createModel3dView(ctx){
  }
 
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
- // review F5: the notice of the undone edit goes with it; Redo shows it again (one step)
+ // the notice of the undone edit goes with it; Redo shows it again (one step)
  let undoneNotice=null;
  function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
  function redoEdit(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
