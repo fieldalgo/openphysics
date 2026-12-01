@@ -76,9 +76,9 @@ Refused, in words, with a code and a path:
 | Case | Code, path | Words |
 |---|---|---|
 | a fixed potential on an inner face | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential.<name>` | `Fixed potential needs an outer face; via.z1 is inside.` |
-| two fixed-potential names whose faces share a node (checked on the mesh, at the run) | `E-CONTRACT`, the second name | `z0 and left share nodes; choose faces that do not touch.` |
-| a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
-| a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
+| two fixed-potential names whose faces share a node (checked on the mesh, at the run) | `E-CONTRACT`, the second name | `physics.<n>.prescribed_electric_potential.left: z0 and left share nodes; choose faces that do not touch.` |
+| a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes a small positive value).` |
+| a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `physics.<n>.prescribed_electric_potential: the connected group of regions via has no fixed potential.` |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | a Joule document is heated by its current only |
 
 Also refused: two `inward_heat_flux` or `convection` names on one face, a temperature-dependent

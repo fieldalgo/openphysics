@@ -136,7 +136,7 @@ def _entry(doc):
     path = f"physics.{name}"
     extra = sorted(set(p) - ALLOWED_KEYS)
     if extra:
-        _refuse(f"{path}.{extra[0]}: {PHYSICS} does not take {extra[0]}; it takes prescribed_electric_potential, "
+        _refuse(f"{PHYSICS} does not take {extra[0]}; it takes prescribed_electric_potential, "
                 "prescribed_temperature, inward_heat_flux and convection", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     return name, p, path
 
@@ -145,7 +145,7 @@ def _check_key(plan, comp, group, key, where):
     label = LABELS[group]
     if plan.route == "extrude":
         if key not in t3.EXTRUDE_TAGS:
-            _refuse(f"{where}: no tag of that name on the extrude route; expected one of {list(t3.EXTRUDE_TAGS)}",
+            _refuse(f"no tag of that name on the extrude route; expected one of {t3.plain(t3.EXTRUDE_TAGS)}",
                     where, "E-SELECTION-UNKNOWN")
     elif plan.route == "builder":
         t3._builder_names(plan, comp, key, where, label, ".")
@@ -160,27 +160,28 @@ def validate_joule3d(doc) -> None:
     name, p, path = _entry(doc)
     mesh = doc.si.get("mesh") or {}
     if "element_size" not in mesh:
-        _refuse(f'mesh.element_size: required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
+        _refuse(f'required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
-            _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+            _refuse(f"{PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     plan = t3._plan(doc, PHYSICS)
     comp = doc.component
     materials = doc.si["materials"]
     for region, mname in plan.regions.items():
         where = f"materials.{mname}"
         if mname is None or mname not in materials:
-            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
-                    where, "E-MATERIAL-UNKNOWN")
+            _refuse(f"region {region} names material {mname}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
         if "electrical_conductivity" not in materials[mname]:
-            _refuse(f"Electrical conductivity is missing for {mname}; an insulator needs a small positive value.",
+            _refuse(t3.property_missing("electrical_conductivity", mname, region, PHYSICS,
+                                        "an insulator takes a small positive value"),
                     f"{where}.electrical_conductivity", "E-PROPERTY-MISSING")
         if "thermal_conductivity" not in materials[mname]:
-            _refuse(f"{where}.thermal_conductivity: required by {PHYSICS}", f"{where}.thermal_conductivity",
-                    "E-PROPERTY-MISSING")
+            _refuse(t3.property_missing("thermal_conductivity", mname, region, PHYSICS),
+                    f"{where}.thermal_conductivity", "E-PROPERTY-MISSING")
     if not p.get("prescribed_electric_potential"):
-        _refuse(f"{path}.prescribed_electric_potential: a Joule document needs a fixed potential on at least one "
+        _refuse("a Joule document needs a fixed potential on at least one "
                 "outer face", f"{path}.prescribed_electric_potential", "E-KEY-MISSING")
     for group in LABELS:
         for key in p.get(group) or {}:
@@ -188,7 +189,7 @@ def validate_joule3d(doc) -> None:
     convection = p.get("convection") or {}
     if not p.get("prescribed_temperature") and not any(c["heat_transfer_coefficient"] > 0
                                                        for c in convection.values()):
-        _refuse(f"{path}.prescribed_temperature: a steady Joule document needs a prescribed temperature or a "
+        _refuse("a steady Joule document needs a prescribed temperature or a "
                 "positive convection coefficient on an outer face; a fully insulated body has no steady state",
                 f"{path}.prescribed_temperature", "E-KEY-MISSING")
     potentials = set(p.get("prescribed_electric_potential") or {})
@@ -200,7 +201,7 @@ def validate_joule3d(doc) -> None:
                 ("prescribed_temperature", thermal, "has no heat condition: it is thermally insulated")):
             if tag in given:
                 continue
-            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"boundary {tag!r} {words}")
+            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"boundary {tag} {words}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
     if doc.si["study"] != {"type": "single"}:
@@ -309,11 +310,12 @@ def electric_terminals(doc, mesh, built):
     for key in p["prescribed_electric_potential"]:
         faces = _selection_faces(doc, mesh, built, key)
         if not len(faces):
-            _refuse(f"{where}.{key}: selects no mesh face", f"{where}.{key}", "E-SELECTION-UNKNOWN")
+            _refuse("selects no mesh face", f"{where}.{key}", "E-SELECTION-UNKNOWN")
         for node in np.unique(faces).tolist():
             other = owner.setdefault(node, key)
             if other != key:
-                _refuse(f"{other} and {key} share nodes; choose faces that do not touch.", f"{where}.{key}")
+                _refuse(f"{where}.{key}: {other} and {key} share nodes; choose faces that do not touch.",
+                        f"{where}.{key}")
         out[key] = faces
     labels, count = _region_groups(mesh)
     anchored = np.zeros(count, dtype=bool)
@@ -323,8 +325,7 @@ def electric_terminals(doc, mesh, built):
         tets = np.flatnonzero(labels[mesh.tets[:, 0]] == group)
         regions = sorted({names[r] for r in np.unique(mesh.regions[tets]).tolist()}) if mesh.regions is not None \
             else []
-        listed = ", ".join(repr(r) for r in regions)
-        _refuse(f"The connected group of regions {listed} has no fixed potential.", where)
+        _refuse(f"{where}: the connected group of regions {t3.plain(regions)} has no fixed potential.", where)
     return out
 
 
@@ -387,13 +388,13 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                               {"mesh": t_mesh, "solve": t_solve}, built)
     balance = result.balance()
     printed = [doc.summary(),
-               f"electric_potential: {electric.electric_potential.min():.12g} V to "
-               f"{electric.electric_potential.max():.12g} V",
-               "inward_current " + ", ".join(f"{k} {v:.12g} A" for k, v in balance["inward_current"].items()),
-               f"joule_power {electric.joule_power:.12g} W; inward_electric_power {electric.inward_electric_power:.12g} W",
-               f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
-               f"generated_heat_rate {balance['generated_heat_rate']:.12g} W; "
-               f"outward_heat_rate {balance['outward_heat_rate']:.12g} W"]
+               f"electric_potential: {electric.electric_potential.min():.6g} V to "
+               f"{electric.electric_potential.max():.6g} V",
+               "inward_current " + ", ".join(f"{k} {v:.6g} A" for k, v in balance["inward_current"].items()),
+               f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W",
+               f"temperature: {heat.temperature.min():.6g} K to {heat.temperature.max():.6g} K",
+               f"generated_heat_rate {balance['generated_heat_rate']:.6g} W; "
+               f"outward_heat_rate {balance['outward_heat_rate']:.6g} W"]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -636,9 +637,9 @@ def summary_joule3d(doc) -> str:
            f"{_authored(doc, 'mesh.element_size')}"]
     for group in ("prescribed_electric_potential", "prescribed_temperature", "inward_heat_flux"):
         if p.get(group):
-            out.append(f"  {group} " + str({k: _authored(doc, f"{where}.{group}.{k}") for k in p[group]}))
+            out.append(f"  {group} " + t3.plain(f"{k} {t3.authored_entry(doc, f'{where}.{group}', k)}" for k in p[group]))
     if p.get("convection"):
-        out.append(f"  convection on {sorted(p['convection'])}")
+        out.append(f"  convection on {t3.plain(sorted(p['convection']))}")
     out.append("  other exterior faces electrically and thermally insulating; heated by J.E only")
     out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
     return "\n".join(out)
