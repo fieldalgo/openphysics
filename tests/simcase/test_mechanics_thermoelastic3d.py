@@ -487,16 +487,21 @@ def test_the_support_check_takes_only_this_kind():
 
 def test_a_support_that_selects_no_mesh_face_is_refused_by_both_names_as_run_refuses_it(monkeypatch, no_solve):
     # a validated name that selects no face of the mesh (made here by emptying x0's faces) is refused by
-    # run, thermoelastic3d_supports and check_thermoelastic3d_supports with one code, path and message
+    # run, thermoelastic3d_supports and check_thermoelastic3d_supports with one code, path and message,
+    # and printed with its path once
     import simcase.thermal3d_natural as nat
+    from simcase.diagnostics import error_lines
     real = nat.selection_faces
     monkeypatch.setattr(nat, "selection_faces", lambda doc, mesh, built, key: real(doc, mesh, built, key)[:0]
                         if key == "x0" else real(doc, mesh, built, key))
     data = card1()
     built = build_thermal3d_mesh(copy.deepcopy(data))
-    expected = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
-    assert expected[:2] == ("E-SELECTION-UNKNOWN", "physics.stress.supports.x0")
-    assert expected[2].endswith("selects no mesh face")
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    expected = err.value.code, err.value.path, str(err.value)
+    assert expected == ("E-SELECTION-UNKNOWN", "physics.stress.supports.x0", "selects no mesh face")
+    assert error_lines(err.value.diagnostics) == [
+        "physics.stress.supports.x0: selects no mesh face (E-SELECTION-UNKNOWN)"]
     for fn in (simcase.thermoelastic3d_supports, simcase.check_thermoelastic3d_supports):
         assert _refusal(lambda: fn(Document.from_dict(copy.deepcopy(data)), built)) == expected
 
