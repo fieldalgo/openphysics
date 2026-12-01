@@ -408,3 +408,27 @@ test('the kept mesh is current when the check meshes the same key; the shown run
  assert.equal(X.runIsCurrent(rec,thinner),false,'another geometry');
  assert.equal(X.runIsCurrent(null,doc),false,'no run shown');
 });
+
+// ---- a selection a fixed-temperature key names belongs to that fixed temperature, whatever its name ----
+const withLid=(lid,prescribed)=>{const d=card1(),c=d.geometry.components.stack3d;
+ c.selections={...(c.selections||{}),lid:{boundary:lid}};d.physics.heat.prescribed_temperature=prescribed;return d;};
+test('a selection the user named is its fixed temperature\'s when a key names it: locked on its own page, edited under one fixed temperature per face',()=>{
+ // (a) lid = stack.top.domain.x1 at 310 K beside stack.sub.domain.x0 at 305 K (face 6)
+ const a=answer('card1-lid-fixed'),doc=withLid('stack.top.domain.x1',{z0:'300 K','stack.sub.domain.x0':'305 K',lid:'310 K'});
+ const lock='lid belongs to Fixed temperature 3; add or remove its faces there.';
+ assert.equal(M.selectionLock(doc,'lid'),lock);
+ assert.throws(()=>M.addFaceToSelection(doc,'lid',6,a.display,ids1(doc),a),{message:lock},'the selection page adds nothing');
+ const f=M.fixedFeatures(doc,'meshloom',a.display,a).find(x=>x.key==='lid');
+ assert.deepEqual([f.n,f.selection,f.names,f.faces],[3,'lid',['stack.top.domain.x1'],[13]]);
+ assert.throws(()=>M.addFaceToFixed(doc,'meshloom','lid',6,a.display,ids1(doc),a),{message:'Face 6 is already in Fixed temperature 2.'});
+ const r=M.addFaceToFixed(doc,'meshloom','lid',12,a.display,ids1(doc),a);
+ assert.deepEqual([r.key,sels(r.doc).lid],['lid',{boundary:{any:['stack.top.domain.x1','stack.oxide.domain.x1']}}],'a free face is added to lid itself');
+ // (b) lid = {any: [stack.top.domain.x1, stack.oxide.domain.x1]} at 310 K: locked; Delete of the feature removes key and selection
+ const b=answer('card1-lid-list'),doc2=withLid({any:['stack.top.domain.x1','stack.oxide.domain.x1']},{z0:'300 K',lid:'310 K'});
+ assert.equal(M.selectionLock(doc2,'lid'),'lid belongs to Fixed temperature 2; add or remove its faces there.');
+ assert.deepEqual(M.fixedFeatures(doc2,'meshloom',b.display,b).find(x=>x.key==='lid').faces,[12,13]);
+ const gone=M.removeFixedFeature(doc2,'meshloom','lid');
+ assert.deepEqual([pt(gone),sels(gone)?.lid],[{z0:'300 K'},undefined]);
+ // a selection no key names stays the user's own
+ assert.equal(M.selectionLock(withLid('stack.top.domain.x1',{z0:'300 K'}),'lid'),null);
+});

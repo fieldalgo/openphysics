@@ -487,7 +487,7 @@ nothing was added. Add the face again.*, *… nothing was written.*, 또는 *…
   수 있습니다(그러면 결과는 둘 다 밝힙니다: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, 특징 페이지는 *Key:
   fixed_temperature_2*). 그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
   remove its faces there.* 및 **Open Fixed temperature 2**와 함께 보이고, Add picked face, Remove, Delete는 없습니다. 특징을
-  지우면 함께 지워집니다. 고정 온도 키가 가리키는 `fixed_temperature_N`이라는 이름의 선택은 선택자의 꼴과 상관없이 모두 그렇습니다.
+  지우면 함께 지워집니다. 고정 온도 키가 가리키는 선택은 이름(생성된 것이든 `lid`처럼 사용자가 붙인 것이든)과 선택자의 꼴에 상관없이 모두 그렇습니다. 그 면은 거기서 한 면에 고정 온도 하나 규칙으로 더합니다.
   특징 페이지에서 그냥 이름(`{"boundary": "stack.top.domain.x1"}`)은 항목 하나인 목록으로 보이고, Add picked face는 그것을 항목
   둘인 목록으로 만듭니다. 그 밖의 꼴(`{"boundary": {"provenance": ...}}` 같은)은 서버가 푸는 면과 *fixed_temperature_2 is written
   in a form this page does not edit; it is shown as the server resolves it.*와 함께 읽기 전용으로 보입니다. Delete는 여전히 키와
