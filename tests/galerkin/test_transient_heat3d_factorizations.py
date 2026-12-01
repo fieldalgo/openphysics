@@ -483,6 +483,9 @@ def _generated_grids(seed=20261201, count=240):
             times = origin + np.concatenate([[0.0], np.cumsum(sizes)])
         if np.all(np.diff(times) > 0):
             grids.append((times, bool(rng.random() < 0.1)))
+    largest = np.finfo(float).max
+    for times in ([0.0, largest], [-largest / 2, largest / 2], [0.0, 5e-324], [0.0, 5e-324, 1e-323]):
+        grids += [(np.array(times), False), (np.array(times), True)]
     return grids
 
 
@@ -492,6 +495,12 @@ def test_the_step_size_groups_equal_the_cache_with_its_limits_lifted():
     for times, contact in grids:
         plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
         assert plan.step_size_groups == _groups_by_lifted_limits(times, contact), (times[:3], contact)
+
+
+def test_a_step_as_large_as_a_double_is_one_group():
+    # Its grouping window, taken as dt / (1 - cap), would overflow to infinity.
+    plan = transient_heat_3d_factorization_plan(time=[0.0, np.finfo(float).max])
+    assert (plan.step_size_groups, plan.factorizations, plan.held_at_most) == (1, 1, 1)
 
 
 def test_the_factorization_plan_takes_a_numpy_bool():
