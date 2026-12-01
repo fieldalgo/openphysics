@@ -221,6 +221,27 @@ def test_f1_a_select_that_is_no_selection_is_refused_at_its_path(entry, select, 
         assert words.endswith(", got " + json.dumps(select)), words
 
 
+def _circular():
+    loop = []
+    loop.append(loop)
+    return loop
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
+@pytest.mark.parametrize("make", [lambda: {(1, 2): "x"}, _circular], ids=["a tuple key", "a circular list"])
+def test_f1_a_select_with_no_json_text_is_still_refused_by_name(entry, make):
+    """A ``select`` only the Python API can hold, one that has no JSON text, is refused like any other
+    that is no selection: with its code at its path, not with a bare ``TypeError`` or ``ValueError``
+    from writing the value out. What follows "got " is not pinned for these."""
+    doc = card1()
+    doc["mesh"]["controls"] = [{"select": "SiO2", "element_size": "20 um"},
+                               {"select": make(), "near": "2 um", "far": "40 um", "refinement_distance": "100 um"}]
+    with pytest.raises(GeometryError) as err:
+        ENTRIES[entry](doc)
+    assert (err.value.code, err.value.path) == ("E-VALUE-FORM", "mesh.controls[1].select"), str(err.value)
+    assert str(err.value).startswith("mesh.controls[1].select: expected a region selection"), str(err.value)
+
+
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
 def test_f2_a_gradings_selection_refusal_names_its_control(entry):
     """What the selector refuses on a grading carries the control's index in its words and its path;
