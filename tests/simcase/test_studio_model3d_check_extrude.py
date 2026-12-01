@@ -233,3 +233,104 @@ def test_e5_the_section_cuts_a_trapezoid_extrude_exactly(client, axis, at, ends)
     got = {tuple(sorted(tuple(float(x) for x in np.round(p, 5)) for p in s)) for s in um}
     for e0, e1 in ends:
         assert tuple(sorted((tuple(map(float, e0)), tuple(map(float, e1))))) in got, sorted(got)
+
+
+# ---- E6: a section lists a face only where the plane shares a segment of positive length with it --
+
+TRIANGLE_CLIPPED = {"type": "polygon", "points": [[-3, -3], [3, -3], [3, 3]]}
+NINE = {        # the documents of E1-E3, as features
+    "rect after a box": [box("b0", (0, 0, 0), (1, 1, 1)), extrude("e", RECT)],
+    "trapezoid": [extrude("e", TRAPEZOID)],
+    "L": [extrude("e", L_SHAPE, (0, 2))],
+    "rect clipped": [extrude("e", {"type": "rect", "x": -2, "y": 8, "w": 4, "h": 4}, (4, 7))],
+    "trapezoid clipped": [extrude("e", {"type": "trapezoid", "cx": 0, "y": 0, "w": 6, "h": 3, "w_top": 2})],
+    "triangle clipped": [extrude("e", TRIANGLE_CLIPPED)],
+    "L and a box": [extrude("e", L_SHAPE, (0, 2)), box("b", (1, 1, 0), (2, 2, 1))],
+    "L and a notch box": [extrude("e", L_SHAPE, (0, 2)), box("b", (3, 3, 0), (5, 5, 2))],
+    "notch box and L": [box("b", (3, 3, 0), (5, 5, 2)), extrude("e", L_SHAPE, (0, 2))],
+}
+
+
+def _shares_a_segment(face, a, at) -> bool:
+    """Oracle, exact: whether the plane coordinate[a] == at meets the face (closed, holes excluded) in a
+    segment of positive length. A face lying in the plane is not cut (the section skips it)."""
+    pts = [tuple(Fraction(c) for c in p) for loop in face.loops for p in loop]
+    if face.axis == a:
+        return False
+    if face.axis not in (0, 1, 2):              # a vertical quad: its x-y line and its z range
+        z = [p[2] for p in pts]
+        xy = sorted({(p[0], p[1]) for p in pts})
+        if a == 2:
+            return min(z) <= at <= max(z)
+        lo, hi = sorted((xy[0][a], xy[-1][a]))
+        return lo <= at <= hi
+    other = next(i for i in range(3) if i not in (a, face.axis))
+    edges = [((Fraction(p[a]), Fraction(p[other])), (Fraction(q[a]), Fraction(q[other])))
+             for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1])]
+    params = set()
+    for (pa, po), (qa, qo) in edges:
+        if pa == qa == at:
+            params |= {po, qo}
+        elif min(pa, qa) <= at <= max(pa, qa) and pa != qa:
+            params.add(po + (qo - po) * (at - pa) / (qa - pa))
+    params = sorted(params)
+
+    def inside_or_on(s):
+        on = any(min(pa, qa) <= at <= max(pa, qa) and min(po, qo) <= s <= max(po, qo)
+                 and (qa - pa) * (s - po) == (qo - po) * (at - pa) for (pa, po), (qa, qo) in edges)
+        crossings = sum(1 for (pa, po), (qa, qo) in edges if (po > s) != (qo > s)
+                        and at < pa + (qa - pa) * (s - po) / (qo - po))
+        return on or crossings % 2 == 1
+    return any(inside_or_on((s0 + s1) / 2) for s0, s1 in zip(params, params[1:]))
+
+
+def _section(client, doc, axis, at):
+    import numpy as np
+    view = client.post("/api/model3d/section", json={"doc": doc, "component": "c", "axis": axis, "at": at}).json()
+    assert view["ok"] is True, view
+    seg = _array(view, "segments", "<f4", 6).reshape(-1, 2, 3)
+    return view, np.linalg.norm(seg[:, 1] - seg[:, 0], axis=1)
+
+
+def test_e6_a_plane_touching_an_apex_lists_no_point_faces(client):
+    # y = 3 meets the clipped triangle only along its apex edge x = 3, y = 3, z 0..1: e.e2 (5) and the
+    # sloped side e.e3 (11) share that edge; e.bottom (1) and e.top (2) meet the plane at one point
+    view, length = _section(client, doc3d([extrude("e", TRIANGLE_CLIPPED)]), "y", 3)
+    assert view["faces"] == [0, 3, 4, 5, 6, 11]
+    assert (length > 0).all()
+
+
+def _planes(seed=7, count=36):
+    """Seeded planes through vertices and edges of the nine documents' complexes (integer pm only)."""
+    import random
+    rng = random.Random(seed)
+    out = []
+    names = sorted(NINE)
+    while len(out) < count:
+        name = rng.choice(names)
+        doc = doc3d(NINE[name])
+        cx = display_complex3d(parse_geometry(doc), "c")
+        a = rng.randrange(3)
+        coords = sorted({Fraction(p[a]) for f in cx.faces for loop in f.loops for p in loop})
+        if rng.random() < 0.6:
+            at = rng.choice(coords)                                 # through a vertex
+        else:
+            k = rng.randrange(len(coords) - 1)
+            at = (coords[k] + coords[k + 1]) / 2                    # between two vertex levels
+        if at.denominator != 1 or not cx.domain["xyz"[a] + "min"] <= at <= cx.domain["xyz"[a] + "max"]:
+            continue
+        out.append((name, "xyz"[a], int(at)))
+    return out
+
+
+@pytest.mark.parametrize("name, axis, at_pm", _planes() + [(n, ax, at) for n in sorted(NINE)
+                                                            for ax, at in (("z", 2_000_000), ("x", 3_500_000),
+                                                                           ("y", 3_000_000))])
+def test_e6_every_section_segment_has_length_and_faces_follow_the_positive_length_rule(client, name, axis, at_pm):
+    doc = doc3d(NINE[name])
+    cx = display_complex3d(parse_geometry(doc), "c")
+    a = "xyz".index(axis)
+    view, length = _section(client, doc, axis, at_pm / 10 ** 6)
+    assert (length > 0).all(), (name, axis, at_pm, length.tolist())
+    want = [f.index for f in cx.faces if _shares_a_segment(f, a, Fraction(at_pm))]
+    assert view["faces"] == want, (name, axis, at_pm)
