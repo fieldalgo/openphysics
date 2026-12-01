@@ -88,7 +88,7 @@
  ],
  "generator": {
   "path": "studies/geometry3d_slice6_reference_values.py",
-  "sha256": "ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb",
+  "sha256": "c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812",
   "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases c9 --levels 0.12 0.06",
   "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
   "clean": true
@@ -194,6 +194,16 @@
    "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
    "review": "independent review of the slice 6 records, 2026-12-01",
    "approval": "approved by the maintainer's process on 2026-12-01; provenance only, values unchanged"
+  },
+  {
+   "date": "2026-12-01",
+   "mode": "restamp",
+   "reason": "provenance only: restamp checks the regeneration chain and takes its review and approval texts as arguments; the HS1 failed_or_discarded text states when the stop was re-registered (generator sha256 ef95369697140ca1deefabb772b573e8c107311853fce3dcf25977a4503764cb -> c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812)",
+   "previous_content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+   "content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "second independent review of the slice 6 records, 2026-12-01",
+   "approval": "approved on 2026-12-01 in the review of the slice 6 records; provenance only, values unchanged"
   }
  ],
  "inputs": {
