@@ -21,6 +21,7 @@ mod predicates;
 mod recovery;
 mod refine;
 mod size;
+mod trace;
 
 use predicates::{two_product, P3};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};

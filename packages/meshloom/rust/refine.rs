@@ -2318,6 +2318,27 @@ impl State<'_> {
                  in doubles); widen the angles at that vertex or join its segments in one facet")
     }
 
+    fn trace_body(&self) -> String {
+        let s = &self.stats;
+        format!("npts {} seg {} fac {} vol {} rejected {} minimal {} exempt {} exempt_faces {} sliver {} \
+                 q_seg {} q_sub {} q_tet {} q_dih {} tets_alive {}",
+                self.g.s.len(), s.segment_points, s.facet_points, s.volume_points, s.rejected, s.minimal, s.exempt,
+                s.exempt_faces, s.sliver_points, self.segq.len(), self.subq.len(), self.tetq.len(), self.dihq.len(),
+                self.cx.alive.iter().filter(|&&a| a).count()) + &{
+            let (mut mx, mut arg, mut ge1k, mut ge10k, mut sum) = (0usize, 0usize, 0usize, 0usize, 0usize);
+            for (v, st) in self.cx.star.iter().enumerate() {
+                let l = st.len();
+                sum += l;
+                if l > mx { mx = l; arg = v; }
+                if l >= 1000 { ge1k += 1; }
+                if l >= 10000 { ge10k += 1; }
+            }
+            let x = self.xyz.get(arg).copied().unwrap_or([0.0; 3]);
+            format!(" star_max {mx} star_sum {sum} star_ge1k {ge1k} star_ge10k {ge10k} star_arg {arg} star_arg_input {} \
+                     star_arg_x {:.6e},{:.6e},{:.6e} segq_len {}", (arg < self.g.input.len()) as u8, x[0], x[1], x[2], self.segq.len())
+        }
+    }
+
     fn new_point(&mut self, sp: SPoint) -> u32 {
         let id = self.g.push(sp);
         let m = self.g.view();
@@ -2847,6 +2868,12 @@ impl State<'_> {
             }
             self.queue_tet(id);
         }
+        if crate::trace::on() {
+            let kind = match self.g.s[p as usize - self.g.input.len()].kind() {
+                crate::mixed::Kind::Segment => 0u8, crate::mixed::Kind::Facet => 1, crate::mixed::Kind::Volume => 2 };
+            let (x, r) = (self.xyz[p as usize], self.rins[p as usize]);
+            crate::trace::with(|t| t.point(x, kind, r));
+        }
         if self.g.s.len() > self.opt.max_points {
             let s = &self.stats;
             return Err(format!("refinement inserted more than {} points (segment {}, facet {}, volume {}; rejected {}, \
@@ -3192,8 +3219,14 @@ impl State<'_> {
                 }
             }
         }
+        let tc = crate::trace::on().then(std::time::Instant::now);
         let cav = self.cavity(p, &[found], &[]);
         let (fs, es) = self.encroached_by(p, &cav);
+        if let Some(tc) = tc {
+            let (dt, n) = (tc.elapsed().as_secs_f64(), cav.len() as u64);
+            crate::trace::with(|t| { t.cav_n += 1; t.cav_sum += n; t.cav_max = t.cav_max.max(n); t.cav_time += dt;
+                if !fs.is_empty() || !es.is_empty() { t.cav_rej += 1; t.cav_rej_sum += n; } });
+        }
         if !fs.is_empty() || !es.is_empty() {
             // the circumcentre encroaches: split what it encroaches (subsegments first)
             self.drop_point(p);
@@ -3482,6 +3515,25 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             }
         }
     }
+    if std::env::var_os("MESHLOOM_TRACE").is_some() {
+        let vol: f64 = cx.tets.iter().enumerate().filter(|(t, _)| cx.alive[*t] && inside[*t]).map(|(_, v)| {
+            let q = v.map(|i| xyz[i as usize]);
+            let (a, b, c) = (sub3(&q[1], &q[0]), sub3(&q[2], &q[0]), sub3(&q[3], &q[0]));
+            (dot(&a, &cross(&b, &c)) / 6.0).abs()
+        }).sum();
+        let area: f64 = sub.keys().map(|k| {
+            let (a, b) = (sub3(&xyz[k[1] as usize], &xyz[k[0] as usize]), sub3(&xyz[k[2] as usize], &xyz[k[0] as usize]));
+            let c = cross(&a, &b);
+            dot(&c, &c).sqrt() / 2.0
+        }).sum();
+        let n0 = xyz.len() as f64;
+        let lmin = rins.iter().copied().filter(|r| r.is_finite() && *r > 0.0).fold(f64::INFINITY, f64::min);
+        crate::trace::start(&format!(
+            "cap {} h {} alpha {} ratio {} hmin {hmin} lmin {lmin} vol {vol} area {area} n0 {n0} inputs {} s0 {} \
+             term_vol {} term_area {} term_n0 {} term_lmin {}",
+            opt.max_points, opt.h, opt.alpha, opt.ratio, plc.points.len(), b.plc.rec.s.len(),
+            20.0 * vol / hmin.powi(3), 200.0 * area / hmin.powi(2), 100.0 * n0, 200.0 * area / (lmin * lmin)));
+    }
     thin_facets(&xyz, &fedges, &locked_facet, opt.max_points)?;
     thin_gaps(&mut g, &xyz, &plc.facets, &b.plc.subfacets, &frame, &fverts, &fedges, &locked_facet, opt.max_points)?;
     let mut chain_of: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
@@ -3529,7 +3581,21 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     }
     let mut sliver_budget: Option<u32> = None;
     let mut retries: HashMap<[u32; 4], u8> = HashMap::new();
+    let tracing = crate::trace::on();
+    let mut tr_prev = std::time::Instant::now();
     loop {
+        if tracing {
+            let now = std::time::Instant::now();
+            let dt = (now - tr_prev).as_secs_f64();
+            tr_prev = now;
+            let ph = if !st.segq.is_empty() { 0 } else if !st.subq.is_empty() { 1 } else if !st.tetq.is_empty() { 2 }
+                     else if !st.dihq.is_empty() { 3 } else { 4 };
+            let due = crate::trace::with(|t| { t.acc[t.phase] += dt; t.phase = ph; t.pops[ph] += 1; t.due() }).unwrap();
+            if due {
+                let body = st.trace_body();
+                crate::trace::with(|t| t.line("prog", &body));
+            }
+        }
         if let Some(e) = st.segq.pop_front() {
             if st.seg.contains_key(&e) {
                 let mut enc = st.segment_encroacher(e);
@@ -3584,6 +3650,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                         st.queue_tet(t);
                     } else {
                         st.stats.exempt += 1;
+                        crate::trace::with(|tr| tr.retries_out += 1);
                     }
                 }
             }
@@ -3632,6 +3699,12 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
         break;
     }
+    if tracing {
+        let dt = tr_prev.elapsed().as_secs_f64();
+        let body = st.trace_body();
+        crate::trace::with(|t| { t.acc[t.phase] += dt; t.phase = 4; t.line("loop_end", &body) });
+        tr_prev = std::time::Instant::now();
+    }
     if std::env::var("MESHLOOM_DIAG").is_ok() {
         let (mut faces, mut bad) = (0u64, 0u64);
         for t in 0..st.cx.tets.len() as u32 {
@@ -3662,6 +3735,12 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         .filter(|&t| st.cx.alive[t as usize] && st.inside[t as usize] && st.hsz[t as usize] > 0.0
             && st.min_dihedral(t) < DIHEDRAL_MIN)
         .count() as u32;
+    if tracing {
+        let dt = tr_prev.elapsed().as_secs_f64();
+        crate::trace::with(|t| t.acc[4] += dt);
+        let body = st.trace_body();
+        crate::trace::finish(&body);
+    }
     // write back
     b.tets = st.cx.live();
     let mut subs: Vec<Vec<[u32; 3]>> = vec![Vec::new(); plc.facets.len()];
