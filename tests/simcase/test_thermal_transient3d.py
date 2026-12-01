@@ -797,9 +797,10 @@ def test_rc8_the_key_of_a_correct_run_grows_with_the_step():
 
 
 def test_a_gross_heat_rate_that_is_not_finite_is_refused():
-    """Direct calls only: no document reaches rates near the float64 limit."""
+    """Direct calls only: no document reaches rates near the limits of a double."""
     from simcase.thermal_transient3d import largest_gross_heat_rate, relative_conservation_residual
     big = np.full((1, 4), 1e308)
     for fn in (largest_gross_heat_rate, relative_conservation_residual):
-        with pytest.raises(ValueError, match="the gross heat rate is not finite"):
+        with pytest.raises(ValueError) as err:
             fn(big, big, big, big, big)
+        assert str(err.value) == "the gross heat rate is not finite (inputs near the limits of a double)"

@@ -164,8 +164,8 @@ an interval is its duration times `heat_storage_rate`.
   because flows of opposite sign inside one face would cancel in a boundary's total.
 - The key is \|imbalance_k\| / D, where D = max_k D_k is the run's largest gross heat rate, reported
   as `largest_gross_heat_rate` (W). It is 0 on every interval when D is 0, because then every term,
-  and so the imbalance, is 0. A D that is not finite (rates near the float64 limit, which no document
-  reaches) is refused with a `ValueError`.
+  and so the imbalance, is 0. A D that is not finite (rates near the limits of a double, which no
+  document reaches) is refused with a `ValueError`.
 - On a correct solve the imbalance is the rounding of the conduction terms, about 1e-14 to 3e-14 W on
   card 1 whatever the steps. D depends on the study times: the settling run below has D = 7.73e-2 W
   with a 1 ms first step and 8.10e-5 W with 100 s steps.
