@@ -176,6 +176,9 @@ written.
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).
+- The heat stage above 10,000 free temperature unknowns is solved by an iteration with a direct
+  fallback, with the bounds and the reproducibility statement of
+  [3D steady heat](thermal_steady3d.md#limits); the electric stage keeps its direct solve.
 - σ is one constant per material; the temperature-dependent kind is not here yet. The coupling
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
