@@ -41,7 +41,7 @@ pub struct RefineOptions {
     pub max_points: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct RefineStats {
     pub segment_points: u32,
     pub facet_points: u32,
@@ -67,9 +67,171 @@ pub struct RefineStats {
     pub edge_removals: u32,
     /// Lawson flips restoring the Delaunay property after insertions.
     pub lawson_flips: u32,
+    /// M8 gap-zone prototype: zones made (parallel facets, segment near facet, narrow facet)
+    pub gap_zones: [u32; 3],
+    /// M8 gap-zone prototype: encroachments across a gap left unsplit (rule G1)
+    pub gap_exempt: u32,
+    /// M8 gap-zone prototype: quality splits not made because of a gap zone (rule G2)
+    pub gap_rejected: u32,
+    /// M8 gap-zone prototype: size splits of tetrahedra with a zone vertex (rule G3, by edge)
+    pub gap_edge_size: u32,
+    /// M8 gap-zone prototype: the zones, for the per-tetrahedron output
+    pub gap: GapZones,
+}
+
+/// M8 gap-zone prototype (not for landing): a zone holds the points within GAP_C d of both
+/// features of a thin part (the first piece's c_g).
+const GAP_C: f64 = 2.0;
+
+/// A thin part found before refinement: two parallel facets (i, j, d), an input segment
+/// (a, b) at d from facets it does not touch (with the facets within GAP_C d), or two input
+/// edges of one facet d apart.
+pub enum ThinPart {
+    Parallel(u32, u32, f64),
+    SegFacet((u32, u32), f64, Vec<u32>),
+    Narrow(u32, (u32, u32), (u32, u32), f64),
+}
+
+#[derive(Debug, Clone)]
+pub enum Feat {
+    Facets(Vec<u32>),
+    Seg(u32, u32),
+}
+
+#[derive(Debug, Clone)]
+pub struct GapZone {
+    kind: u8,
+    r: f64,
+    x: Feat,
+    y: Feat,
+    xg: (Vec<[P3; 3]>, Vec<[P3; 2]>),
+    yg: (Vec<[P3; 3]>, Vec<[P3; 2]>),
+    lo: P3,
+    hi: P3,
+    facet: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct GapZones {
+    zones: Vec<GapZone>,
+    cell: f64,
+    grid: HashMap<[i64; 3], Vec<u32>>,
+    big: Vec<u32>,
+}
+
+fn gcell(x: &P3, s: f64) -> [i64; 3] {
+    std::array::from_fn(|k| (x[k] / s).floor() as i64)
+}
+
+fn near_geom(p: &P3, g: &(Vec<[P3; 3]>, Vec<[P3; 2]>), r: f64) -> bool {
+    g.0.iter().any(|t| tri_dist(p, t) <= r) || g.1.iter().any(|e| seg_dist(p, &e[0], &e[1]) <= r)
+}
+
+fn geom_box(g: &(Vec<[P3; 3]>, Vec<[P3; 2]>)) -> (P3, P3) {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for q in g.0.iter().flatten().chain(g.1.iter().flatten()) {
+        for k in 0..3 {
+            lo[k] = lo[k].min(q[k]);
+            hi[k] = hi[k].max(q[k]);
+        }
+    }
+    (lo, hi)
+}
+
+impl GapZones {
+    fn build(xyz: &[P3], subfacets: &[Vec<[u32; 3]>], parts: Vec<ThinPart>) -> GapZones {
+        let tris = |fs: &[u32]| -> Vec<[P3; 3]> {
+            fs.iter().flat_map(|&f| subfacets[f as usize].iter().map(|t| t.map(|v| xyz[v as usize]))).collect()
+        };
+        let seg = |e: (u32, u32)| -> [P3; 2] { [xyz[e.0 as usize], xyz[e.1 as usize]] };
+        let mut zones = Vec::new();
+        for p in parts {
+            let (kind, d, x, y, xg, yg, facet) = match p {
+                ThinPart::Parallel(i, j, d) => (0u8, d, Feat::Facets(vec![i]), Feat::Facets(vec![j]),
+                                                 (tris(&[i]), vec![]), (tris(&[j]), vec![]), NONE),
+                ThinPart::SegFacet(e, d, mut fs) => {
+                    fs.sort_unstable();
+                    fs.dedup();
+                    let yg = (tris(&fs), vec![]);
+                    (1u8, d, Feat::Seg(e.0, e.1), Feat::Facets(fs), (vec![], vec![seg(e)]), yg, NONE)
+                }
+                ThinPart::Narrow(fi, s, o, d) => (2u8, d, Feat::Seg(s.0, s.1), Feat::Seg(o.0, o.1),
+                                                   (vec![], vec![seg(s)]), (vec![], vec![seg(o)]), fi),
+            };
+            let r = GAP_C * d;
+            if !(r > 0.0) {
+                continue;
+            }
+            let (bx, by) = (geom_box(&xg), geom_box(&yg));
+            let lo: P3 = std::array::from_fn(|k| (bx.0[k] - r).max(by.0[k] - r));
+            let hi: P3 = std::array::from_fn(|k| (bx.1[k] + r).min(by.1[k] + r));
+            if (0..3).any(|k| !(lo[k] <= hi[k])) {
+                continue;
+            }
+            zones.push(GapZone { kind, r, x, y, xg, yg, lo, hi, facet });
+        }
+        let mut ext: Vec<f64> = zones.iter().map(|z| (0..3).map(|k| z.hi[k] - z.lo[k]).fold(0.0, f64::max)).filter(|x| *x > 0.0).collect();
+        ext.sort_by(f64::total_cmp);
+        let cell = if ext.is_empty() { 1.0 } else { ext[ext.len() / 2] };
+        let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
+        let mut big = Vec::new();
+        for (i, z) in zones.iter().enumerate() {
+            let (a, b) = (gcell(&z.lo, cell), gcell(&z.hi, cell));
+            let n: i64 = (0..3).map(|k| b[k] - a[k] + 1).product();
+            if n <= 0 || n > 4096 {
+                big.push(i as u32);
+                continue;
+            }
+            for u in a[0]..=b[0] {
+                for v in a[1]..=b[1] {
+                    for w in a[2]..=b[2] {
+                        grid.entry([u, v, w]).or_default().push(i as u32);
+                    }
+                }
+            }
+        }
+        GapZones { zones, cell, grid, big }
+    }
+
+    /// The zones holding p (in doubles), in order.
+    fn zones_of(&self, p: &P3) -> Vec<u32> {
+        if self.zones.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<u32> = Vec::new();
+        let cand = self.grid.get(&gcell(p, self.cell)).into_iter().flatten().chain(self.big.iter());
+        for &i in cand {
+            let z = &self.zones[i as usize];
+            if (0..3).any(|k| p[k] < z.lo[k] || p[k] > z.hi[k]) {
+                continue;
+            }
+            if near_geom(p, &z.xg, z.r) && near_geom(p, &z.yg, z.r) {
+                out.push(i);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.zones.is_empty()
+    }
+
+    /// Per tetrahedron: 0 when no vertex lies in a zone, else 1 + the first zone holding one.
+    pub fn zone_of_tets(&self, nodes: &[P3], tets: &[[u32; 4]]) -> Vec<u32> {
+        if self.zones.is_empty() {
+            return vec![0; tets.len()];
+        }
+        let at: Vec<u32> = nodes.iter().map(|p| self.zones_of(p).first().map_or(0, |z| z + 1)).collect();
+        tets.iter().map(|t| t.iter().map(|&v| at[v as usize]).filter(|&i| i > 0).min().unwrap_or(0)).collect()
+    }
 }
 
 struct State<'a> {
+    /// M8 gap-zone prototype: the zones and, per vertex, the zones holding it (computed once)
+    gz: GapZones,
+    gzc: Vec<Option<Vec<u32>>>,
     g: MixedPoints,
     cx: Complex,
     xyz: Vec<P3>,
@@ -228,7 +390,10 @@ fn seg_dist(x: &P3, c: &P3, d: &P3) -> f64 {
 /// the cap point by point took hours on such inputs. It is an estimate, not a bound: points
 /// of the two edges that fall exactly opposite each other need fewer. Locked facets get no
 /// points and are skipped.
-fn thin_facets(xyz: &[P3], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool], cap: usize) -> Result<(), String> {
+/// M8 gap-zone prototype: a pair that would be refused is returned as a narrow part (a zone)
+/// instead of the error.
+fn thin_facets(xyz: &[P3], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool], cap: usize) -> Result<Vec<ThinPart>, String> {
+    let mut parts = Vec::new();
     for (fi, es) in fedges.iter().enumerate() {
         if es.len() < 4 || locked_facet[fi] {
             continue;
@@ -287,15 +452,12 @@ fn thin_facets(xyz: &[P3], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool], ca
                     best = best.max(part / (2.0 * r));
                 }
                 if best > cap as f64 {
-                    return Err(format!("facet {fi} is thin: its input edges {}-{} and {}-{} are {:.3e} apart, \
-                                        so refinement would need about {:.1e} points there, more than the cap of {} \
-                                        (max_points); merge or widen that part of the input",
-                                       s.0, s.1, o.0, o.1, dmin, best, cap));
+                    parts.push(ThinPart::Narrow(fi as u32, s, o, dmin));
                 }
             }
         }
     }
-    Ok(())
+    Ok(parts)
 }
 
 /// Thin gaps between facets, before refinement: two parts of the input a distance d apart
@@ -319,7 +481,7 @@ fn thin_facets(xyz: &[P3], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool], ca
 /// times as many points (lab study meshloom-thin-gap, 2026-11-29).
 fn thin_gaps(g: &mut MixedPoints, xyz: &[P3], facets: &[Vec<Vec<u32>>], subfacets: &[Vec<[u32; 3]>],
              frame: &[([u32; 3], usize)], fverts: &[Vec<u32>], fedges: &[Vec<(u32, u32)>], locked_facet: &[bool],
-             cap: usize) -> Result<(), String> {
+             cap: usize) -> Result<Vec<ThinPart>, String> {
     const C_P: f64 = 2.0 * 1.299 * 2.0;
     const C_E: f64 = 2.0 * std::f64::consts::PI + 0.5 + 2.0 / 2.598;
     let thr = (cap as f64 / 100.0).max(1000.0);
@@ -376,6 +538,8 @@ fn thin_gaps(g: &mut MixedPoints, xyz: &[P3], facets: &[Vec<Vec<u32>>], subfacet
     let apart = |a: &(P3, P3), b: &(P3, P3), r: f64| (0..3).any(|k| b.0[k] > a.1[k] + r || a.0[k] > b.1[k] + r);
     // (estimate, description) of each part above thr
     let mut parts: Vec<(f64, String)> = Vec::new();
+    // M8 gap-zone prototype: the same parts, as zones
+    let mut zparts: Vec<ThinPart> = Vec::new();
 
     // parallel facets
     let reach_p: Vec<f64> = area.iter().map(|a| (2.0 * a / (C_P * thr)).sqrt()).collect();
@@ -431,6 +595,7 @@ fn thin_gaps(g: &mut MixedPoints, xyz: &[P3], facets: &[Vec<Vec<u32>>], subfacet
             }
             let n = 2.0 * a / (C_P * d * d);
             if n >= thr {
+                zparts.push(ThinPart::Parallel(i as u32, j as u32, d));
                 parts.push((n, format!("facets {i} and {j} are parallel and {d:.3e} apart over an area of {a:.3e}, \
                                        with no facet joining them")));
             }
@@ -577,17 +742,19 @@ fn thin_gaps(g: &mut MixedPoints, xyz: &[P3], facets: &[Vec<Vec<u32>>], subfacet
             best = best.max(C_E * total * len / r);
         }
         if best >= thr {
+            let fs: Vec<u32> = near.iter().filter(|x| x.2 <= GAP_C * d).map(|x| x.3 as u32).collect();
+            zparts.push(ThinPart::SegFacet((*a, *b), d, fs));
             parts.push((best, format!("input edge {a}-{b} runs {d:.3e} from facet {fd}, which it does not touch, \
                                        with no facet joining them")));
         }
     }
     let sum: f64 = parts.iter().map(|p| p.0).sum();
     if sum > cap as f64 {
-        let (_, what) = parts.iter().max_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
-        return Err(format!("thin gap: {what}, so refinement would need about {sum:.1e} points there, more than \
-                            the cap of {cap} (max_points); merge or widen that part of the input"));
+        // M8 gap-zone prototype: every part gets a zone in place of the refusal
+        let _ = parts.iter().max_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
+        return Ok(zparts);
     }
-    Ok(())
+    Ok(Vec::new())
 }
 
 /// Twice the signed area of a 2D polygon.
@@ -2322,6 +2489,7 @@ impl State<'_> {
         let id = self.g.push(sp);
         let m = self.g.view();
         self.xyz.push(m.rounded(m.from_id(id)));
+        self.gzc.push(None);
         self.rins.push(f64::INFINITY);
         self.cx.star.push(Vec::new());
         id
@@ -2331,6 +2499,7 @@ impl State<'_> {
         debug_assert_eq!(id as usize, self.xyz.len() - 1);
         self.g.pop_s();
         self.xyz.pop();
+        self.gzc.pop();
         self.rins.pop();
         self.cx.star.pop();
     }
@@ -3054,7 +3223,20 @@ impl State<'_> {
         }
         let seeds: Vec<u32> = plane.iter().flat_map(|k| self.cx.face_tets(k).unwrap()).filter(|&t| t != NONE).collect();
         let cav = self.cavity(p, &seeds, &plane);
-        let (_, es) = self.encroached_by(p, &cav);
+        let (_, mut es) = self.encroached_by(p, &cav);
+        if !self.gz.zones.is_empty() && !es.is_empty() {
+            // G1: a facet point's encroachments across a gap are dropped
+            let wf = self.sub[&f].clone();
+            let mut keep = Vec::new();
+            for e in es {
+                if self.gap_exempt_seg(e, p, &wf, &[]) {
+                    self.stats.gap_exempt += 1;
+                } else {
+                    keep.push(e);
+                }
+            }
+            es = keep;
+        }
         if let Some(&e) = es.first() {
             self.drop_point(p);
             self.stats.rejected += 1;
@@ -3106,10 +3288,135 @@ impl State<'_> {
         Ok(())
     }
 
+    /// M8 gap-zone prototype: the zones holding vertex v (cached; zones are fixed).
+    fn vzones(&mut self, v: u32) -> Vec<u32> {
+        if self.gz.zones.is_empty() {
+            return Vec::new();
+        }
+        if let Some(z) = &self.gzc[v as usize] {
+            return z.clone();
+        }
+        let z = self.gz.zones_of(&self.xyz[v as usize]);
+        self.gzc[v as usize] = Some(z.clone());
+        z
+    }
+
+    fn in_gap(&mut self, v: u32) -> bool {
+        !self.gz.zones.is_empty() && !self.vzones(v).is_empty()
+    }
+
+    fn tet_in_gap(&mut self, t: u32) -> bool {
+        if self.gz.zones.is_empty() {
+            return false;
+        }
+        let v = self.cx.tets[t as usize];
+        v.iter().any(|&x| self.in_gap(x))
+    }
+
+    fn face_in_gap(&mut self, f: &[u32; 3]) -> bool {
+        !self.gz.zones.is_empty() && f.iter().any(|&x| self.in_gap(x))
+    }
+
+    fn edge_in_gap(&mut self, e: (u32, u32)) -> bool {
+        !self.gz.zones.is_empty() && (self.in_gap(e.0) || self.in_gap(e.1))
+    }
+
+    /// Whether a vertex on facets `wf` and segment chains `wc` lies on feature a.
+    fn on_feat(&self, a: &Feat, wf: &[u32], wc: &[u32]) -> bool {
+        match a {
+            Feat::Facets(fs) => wf.iter().any(|f| fs.binary_search(f).is_ok()),
+            Feat::Seg(p, q) => self.chain_of.get(&ekey(*p, *q)).is_some_and(|cs| cs.iter().any(|c| wc.contains(c))),
+        }
+    }
+
+    /// Rule G1 for a subsegment e encroached by w (on facets wf and chains wc): w lies in the
+    /// zone of a part, e lies on one feature of it and w does not.
+    fn gap_exempt_seg(&mut self, e: (u32, u32), w: u32, wf: &[u32], wc: &[u32]) -> bool {
+        let zs = self.vzones(w);
+        if zs.is_empty() {
+            return false;
+        }
+        let Some(&c) = self.seg.get(&e) else { return false };
+        let ch = &self.chains[c as usize];
+        let ends = ekey(ch[0], ch[ch.len() - 1]);
+        for z in zs {
+            let zone = &self.gz.zones[z as usize];
+            for a in [&zone.x, &zone.y] {
+                let on = match a {
+                    Feat::Seg(p, q) => ekey(*p, *q) == ends,
+                    Feat::Facets(fs) => fs.iter().any(|&f| self.fedges[f as usize].binary_search(&ends).is_ok()),
+                };
+                if on && !self.on_feat(a, wf, wc) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Rule G1 for a subfacet f encroached by w.
+    fn gap_exempt_face(&mut self, f: &[u32; 3], w: u32, wf: &[u32], wc: &[u32]) -> bool {
+        let zs = self.vzones(w);
+        if zs.is_empty() {
+            return false;
+        }
+        let Some(fl) = self.sub.get(f) else { return false };
+        for z in zs {
+            let zone = &self.gz.zones[z as usize];
+            if zone.kind == 2 && fl.contains(&zone.facet) && !f.contains(&w) {
+                return true;
+            }
+            for a in [&zone.x, &zone.y] {
+                if let Feat::Facets(fs) = a {
+                    if fl.iter().any(|x| fs.binary_search(x).is_ok()) && !self.on_feat(a, wf, wc) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// The facets and segment chains an existing vertex lies on.
+    fn on_of(&self, w: u32) -> (Vec<u32>, Vec<u32>) {
+        (self.facets_at(w), self.chains_at(w))
+    }
+
+    /// Whether t is bad by the size bound (its circumradius above alpha h at its centre).
+    fn size_bad(&self, t: u32) -> bool {
+        let hs = self.hsz[t as usize];
+        if !(hs > 0.0) {
+            return false;
+        }
+        let p = self.cx.tets[t as usize].map(|v| self.xyz[v as usize]);
+        let Some(c) = circumcentre(p) else { return false };
+        let r = dot(&sub3(&c, &p[0]), &sub3(&c, &p[0])).sqrt();
+        r > self.opt.alpha * self.size_at(hs, &c)
+    }
+
+    /// Rule G3: a tetrahedron with a zone vertex is too large when its longest edge exceeds
+    /// 2 alpha h at its centroid.
+    fn gap_size_bad(&self, t: u32) -> bool {
+        let hs = self.hsz[t as usize];
+        if !(hs > 0.0) {
+            return false;
+        }
+        let p = self.cx.tets[t as usize].map(|v| self.xyz[v as usize]);
+        let g: P3 = std::array::from_fn(|k| (p[0][k] + p[1][k] + p[2][k] + p[3][k]) / 4.0);
+        let longest = (0..4).flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+            .map(|(a, b)| dot(&sub3(&p[a], &p[b]), &sub3(&p[a], &p[b])).sqrt()).fold(0.0f64, f64::max);
+        longest > 2.0 * self.opt.alpha * self.size_at(hs, &g)
+    }
+
     /// Splits a bad tetrahedron at its circumcentre, unless the point is rejected.
-    fn split_tet(&mut self, t: u32) -> Result<(), String> {
+    /// `quality_only` (gap-zone prototype): the split is for quality, not size (rule G2).
+    fn split_tet(&mut self, t: u32, quality_only: bool) -> Result<(), String> {
         let v = self.cx.tets[t as usize];
         let Some(c) = circumcentre(v.map(|x| self.xyz[x as usize])) else { return Ok(()) };
+        if quality_only && !self.gz.zones.is_empty() && !self.gz.zones_of(&c).is_empty() {
+            self.stats.gap_rejected += 1; // G2 (ii)
+            return Ok(());
+        }
         let rt = dot(&sub3(&c, &self.xyz[v[0] as usize]), &sub3(&c, &self.xyz[v[0] as usize])).sqrt();
         let p = self.new_point(SPoint::vol(c));
         // walk from t to the tetrahedron holding p
@@ -3135,6 +3442,10 @@ impl State<'_> {
                         // beyond a subfacet: split it instead
                         self.drop_point(p);
                         self.stats.rejected += 1;
+                        if self.sub.contains_key(&k) && quality_only && self.face_in_gap(&k) {
+                            self.stats.gap_rejected += 1; // G2 (iii)
+                            return Ok(());
+                        }
                         if self.sub.contains_key(&k) {
                             // the circumcentre lies beyond a subfacet it need not encroach (a
                             // constrained triangulation): near a small angle a large circumradius
@@ -3188,16 +3499,48 @@ impl State<'_> {
                 if self.in_closed_face(k, fi, p) {
                     self.drop_point(p);
                     self.stats.rejected += 1;
+                    if quality_only && self.face_in_gap(&k) {
+                        self.stats.gap_rejected += 1; // G2 (iii)
+                        return Ok(());
+                    }
                     return self.split_subfacet(k);
                 }
             }
         }
         let cav = self.cavity(p, &[found], &[]);
-        let (fs, es) = self.encroached_by(p, &cav);
+        let (mut fs, mut es) = self.encroached_by(p, &cav);
+        if !self.gz.zones.is_empty() && (!fs.is_empty() || !es.is_empty()) {
+            // G1: encroachments across a gap by this point are dropped (not a subfacet with the
+            // cavity on both sides)
+            let set: std::collections::HashSet<u32> = cav.iter().copied().collect();
+            let mut keep_e = Vec::new();
+            for e in es {
+                if self.gap_exempt_seg(e, p, &[], &[]) {
+                    self.stats.gap_exempt += 1;
+                } else {
+                    keep_e.push(e);
+                }
+            }
+            es = keep_e;
+            let mut keep_f = Vec::new();
+            for f in fs {
+                let both = self.cx.face_tets(&f).is_some_and(|o| o.iter().all(|&u| u != NONE && set.contains(&u)));
+                if !both && self.gap_exempt_face(&f, p, &[], &[]) {
+                    self.stats.gap_exempt += 1;
+                } else {
+                    keep_f.push(f);
+                }
+            }
+            fs = keep_f;
+        }
         if !fs.is_empty() || !es.is_empty() {
             // the circumcentre encroaches: split what it encroaches (subsegments first)
             self.drop_point(p);
             self.stats.rejected += 1;
+            if quality_only && (es.iter().any(|&e| self.edge_in_gap(e)) || fs.iter().any(|f| self.face_in_gap(f))) {
+                self.stats.gap_rejected += 1; // G2 (iii)
+                return Ok(());
+            }
             if let Some(&e) = es.first() {
                 if self.segment_exempt_r(e, rt / 2.0) {
                     self.stats.exempt += 1;
@@ -3482,8 +3825,14 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             }
         }
     }
-    thin_facets(&xyz, &fedges, &locked_facet, opt.max_points)?;
-    thin_gaps(&mut g, &xyz, &plc.facets, &b.plc.subfacets, &frame, &fverts, &fedges, &locked_facet, opt.max_points)?;
+    let mut thin = thin_facets(&xyz, &fedges, &locked_facet, opt.max_points)?;
+    thin.extend(thin_gaps(&mut g, &xyz, &plc.facets, &b.plc.subfacets, &frame, &fverts, &fedges, &locked_facet, opt.max_points)?);
+    let mut gap_kinds = [0u32; 3];
+    let gz = GapZones::build(&xyz, &b.plc.subfacets, thin);
+    for z in &gz.zones {
+        gap_kinds[z.kind as usize] += 1;
+    }
+    let gzc = vec![None; xyz.len()];
     let mut chain_of: HashMap<(u32, u32), Vec<u32>> = HashMap::new();
     for (c, ch) in b.plc.rec.chains.iter().enumerate() {
         chain_of.entry(ekey(ch[0], ch[ch.len() - 1])).or_default().push(c as u32);
@@ -3499,7 +3848,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         (0..plc.points.len()).map(|v| all[v] > 0 && all[v] == tri[v]).collect()
     };
     let mut st = State {
-        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
+        gz, gzc, g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         _p: std::marker::PhantomData,
@@ -3514,6 +3863,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             st.cx.remove(t);
         }
     }
+    st.stats.gap_zones = gap_kinds;
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
     st.segq.extend(keys);
@@ -3548,6 +3898,16 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                         enc = None;
                     }
                 }
+                if let Some(w) = enc {
+                    // G1 (gap-zone prototype): an encroachment across a gap
+                    if !st.gz.zones.is_empty() {
+                        let (wf, wc) = st.on_of(w);
+                        if st.gap_exempt_seg(e, w, &wf, &wc) {
+                            st.stats.gap_exempt += 1;
+                            enc = None;
+                        }
+                    }
+                }
                 if enc.is_some() || st.segment_too_long(e) {
                     st.split_segment(e)?;
                 }
@@ -3556,13 +3916,30 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
         if let Some(f) = st.subq.pop_front() {
             if st.sub.contains_key(&f) {
-                if let Some(w) = st.encroacher(f) {
+                let mut enc = st.encroacher(f);
+                if let Some(w) = enc {
+                    // G1 (gap-zone prototype): an encroachment across a gap; the size and
+                    // skinny tests below still apply
+                    if !st.gz.zones.is_empty() {
+                        let (wf, wc) = st.on_of(w);
+                        if st.gap_exempt_face(&f, w, &wf, &wc) {
+                            st.stats.gap_exempt += 1;
+                            enc = None;
+                        }
+                    }
+                }
+                if let Some(w) = enc {
                     if st.small_angle(w, &f) || st.subfacet_exempt(f, w) || st.seg_facet_exempt(w, &f) {
                         st.stats.exempt_faces += 1;
                     } else {
                         st.split_subfacet(f)?;
                     }
-                } else if st.subfacet_too_large(f) || st.subfacet_skinny(f) {
+                } else if st.subfacet_too_large(f) || (st.subfacet_skinny(f) && !{
+                    // G2 (i): no skinny split of a subfacet with a zone vertex
+                    let z = st.face_in_gap(&f);
+                    if z { st.stats.gap_rejected += 1; }
+                    z
+                }) {
                     st.split_subfacet(f)?;
                 }
             }
@@ -3573,7 +3950,19 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             v.sort_unstable();
             if st.cx.alive[t as usize] && v == s && st.quality(t).is_some() {
                 let before = st.g.s.len();
-                st.split_tet(t)?;
+                // gap-zone prototype: a tetrahedron with a zone vertex gets no quality split (G2 (i))
+                // and is sized by its longest edge (G3)
+                let quality_only = if st.tet_in_gap(t) {
+                    if !st.gap_size_bad(t) {
+                        st.stats.gap_rejected += 1;
+                        continue;
+                    }
+                    st.stats.gap_edge_size += 1;
+                    false
+                } else {
+                    !st.gz.zones.is_empty() && !st.size_bad(t)
+                };
+                st.split_tet(t, quality_only)?;
                 if st.g.s.len() > before && st.cx.alive[t as usize] {
                     // a rejected circumcentre split a subsegment or subfacet that left t: retry t,
                     // a few times only (a circumcentre on a facet whose splits never reach t
@@ -3620,8 +4009,12 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             if r < SLIVER_FILTER * st.opt.alpha * hs && !fixed {
                 continue;
             }
+            if st.tet_in_gap(t) {
+                st.stats.gap_rejected += 1; // G2 (i)
+                continue;
+            }
             let before = (st.g.s.len(), st.stats.volume_points);
-            st.split_tet(t)?;
+            st.split_tet(t, true)?;
             if st.g.s.len() > before.0 {
                 st.stats.sliver_points += 1;
                 if st.stats.volume_points > before.1 {
@@ -3675,6 +4068,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     b.plc.subfacets = subs;
     b.plc.rec.s = st.g.s.clone();
     b.plc.rec.chains = st.chains;
+    st.stats.gap = st.gz;
     Ok(st.stats)
 }
 
@@ -3783,7 +4177,7 @@ mod tests {
         let rt = dot(&sub3(&c, &st.xyz[v[0] as usize]), &sub3(&c, &st.xyz[v[0] as usize])).sqrt();
         let n = st.xyz.len();
         let volume_points = st.stats.volume_points;
-        st.split_tet(t)?;
+        st.split_tet(t, false)?;
         let qx = st.xyz[q as usize];
         let near: Vec<u32> = (0..st.xyz.len() as u32).filter(|&x| x != q && {
             let d = sub3(&st.xyz[x as usize], &qx);
