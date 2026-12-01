@@ -326,6 +326,14 @@ level, not an accuracy guarantee.
   Haswell kernel about +6.0e16 K. A level error above 1e-6 of the largest temperature is refused (see
   [What an accepted result guarantees](#what-an-accepted-result-guarantees)); below it, up to about
   that fraction is lost unreported. With convection on `z1` the same intervals are correct to rounding.
+- **A part weakly tied to the fixed temperature or the heat sink can lose more than the check shows.**
+  The check sees a uniform shift of every free node only. Measured on Linux x86-64, Python 3.12.3,
+  2026-12-01: three layers in a 0.05 m square, 0.1 m (k = 400 W/(m K), C = 1e6 J/(m³ K)), 0.1 m
+  (k = 4e-6 W/(m K), C = 1e3 J/(m³ K)) and 0.1 m as the first, h = 0.025 m, `z0` held at 300 K,
+  1e3 W/m³ throughout, one interval of 1e12 s. It is accepted at e/T_max = 3.6e-15, while the solved
+  temperature differs from the exact solution of that backward-Euler step by 5.1e-7 of T_max
+  (4.4e-7 with OpenBLAS's Haswell kernel). With the middle layer at k = 4e-10 W/(m K) over 1 mm the
+  difference is 1.6e-5 of T_max (7.1e-6). No other measure is applied.
 - **One fixed-temperature value per document in v1.** galerkin requires the initial temperature
   to equal every fixed temperature at t = 0, and the initial temperature is uniform. So every
   `prescribed_temperature` in a document has the same value.
