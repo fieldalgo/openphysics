@@ -340,3 +340,12 @@ test('the lock is by name and reference: a form the page cannot edit is read-onl
  assert.deepEqual(pt(gone),{z0:'300 K'});
  assert.equal(sels(gone)?.fixed_temperature_2,undefined);
 });
+
+// ---- an edit that waited for the server is written only over the model it was built from ----
+test('the commit guard: an edit built from an earlier model is not written, and the words say what was not done',()=>{
+ const built=card1(),same=built,changed=structuredClone(built);
+ assert.equal(M.staleEdit(built,same,'nothing was written.'),null,'the same model: written');
+ assert.equal(M.staleEdit(built,changed,'nothing was written.'),'The model changed while the check ran; nothing was written.');
+ assert.equal(M.staleEdit(built,changed,M.SELECTION_NOT_MADE),'The model changed while the check ran; no selection was made. Use the face again.');
+ assert.equal(M.staleEdit(built,structuredClone(built),'x'),'The model changed while the check ran; x','an equal copy is another model: the page keeps one object per edit');
+});

@@ -50,6 +50,10 @@
 //      stack.sub.domain.x0]}; Delete removes the key and the selection; (2) = {boundary: {provenance:
 //      stack.top.domain.x1}}: locked; the feature shows "fixed_temperature_2 is written in a form this page does not edit;
 //      it is shown as the server resolves it." and face 13, no Add picked face; Delete removes both: 2/2.
+//  M3  Use for → New selection is not written over a model changed while its request ran: card 1, face 5, New selection
+//      with /api/model3d/selection delayed 3 s; Fixed temperature 1 set to 305 K meanwhile: Messages says "The model
+//      changed while the check ran; no selection was made. Use the face again.", z0 stays 305 K and no selection is
+//      added: 1/1.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -477,6 +481,27 @@ try {
       && JSON.stringify(del2.pt) === '{"z0":"300 K"}' && del2.sel === null;
     record('M2', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, lock1, page1, added, del1, lock2, page2, del2,
       pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('M3')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // Use for → New selection on face 5, its request delayed 3 s; Fixed temperature 1 set to 305 K meanwhile
+    await page.route('**/api/model3d/selection', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue(); });
+    await pickFace(page, 5); await page.selectOption('#m3-use', 'new'); await page.click('#m3-use-go');
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]');
+    const field = '[data-m3-heat="fixed"][data-m3-key="z0"]';
+    await page.waitForSelector(field); await page.fill(field, '305'); await page.press(field, 'Enter');
+    const words = 'The model changed while the check ran; no selection was made. Use the face again.';
+    const said = await page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), words, {timeout: 30000})
+      .then(() => true).catch(() => false);
+    await page.unroute('**/api/model3d/selection'); await checked(page).catch(() => {});
+    const after = await docNow(page);
+    const kept = after.physics.heat.prescribed_temperature.z0 === '305 K'
+      && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(CARD.geometry.components.stack3d.selections ?? {});
+    record('M3', said && kept && !seen.pageErrors.length, {passed: said && kept ? 1 : 0, of: 1, said, z0: after.physics.heat.prescribed_temperature.z0,
+      selections: after.geometry.components.stack3d.selections ?? null, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('F6C')) {

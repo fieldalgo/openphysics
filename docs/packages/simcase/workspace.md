@@ -590,9 +590,10 @@ already in Fixed temperature 2.*), and so is a key the document already has; the
 server's answer for the edited document. An inner face is checked first and refused in the kind's words (*Fixed temperature
 needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
 feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*). An edit that waits
-for the server's check (Use for → Fixed temperature, Add fixed temperature, Add picked face) is written only if the model has not
-changed meanwhile; otherwise nothing is written (*The model changed while the check ran; nothing was
-added. Add the face again.*, or *… nothing was written.*). An open Fixed temperature follows its feature
+for the server (Use for → Fixed temperature, Add fixed temperature, Add picked face, and Use for → New
+selection) is written only if the model has not changed meanwhile; otherwise nothing is written (*The
+model changed while the check ran; nothing was added. Add the face again.*, *… nothing was written.*, or
+*… no selection was made. Use the face again.*). An open Fixed temperature follows its feature
 when an edit, Undo or Redo changes its key (equal values grouping on the builder route, or back to one
 face), and Undo takes the undone edit's line out of Messages (Redo shows it again). For a named selection
 (including `fixed_temperature_N`) the faces lit, counted, listed and checked for duplicates are the
