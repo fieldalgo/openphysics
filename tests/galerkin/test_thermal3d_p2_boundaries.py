@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat with inward flux and convection faces (slice 3, private entry).
+"""Quadratic (P2) 3D steady heat with inward flux and convection faces (private entry).
 
 The natural data is the P1 solver's: ``inward_heat_flux`` {exterior face tag: W/m^2} and
 ``convection`` {exterior face tag: (h W/(m^2 K), ambient K)}, constant on a tag, validated by the
@@ -8,7 +8,7 @@ same function (``_thermal3d.natural_faces``), so a tag the P1 solver refuses is 
 words. On a 6-node face the flux load is A / 3 at each edge dof and 0 at the vertices, and the
 convection matrix is the exact P2 triangle mass matrix.
 
-Pre-registered (coordinator decisions 2026-11-29, before the implementation):
+Pre-registered (2026-11-29, before the implementation):
 
 - F1, face integrals: for quadratic polynomials p and q on a distorted mesh's z1 face, p^T M q
   equals the exact integral of p q over the face and the flux load dotted with p the exact integral
