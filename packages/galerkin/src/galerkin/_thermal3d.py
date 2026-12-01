@@ -143,6 +143,90 @@ _FACTORIZATIONS = 8
 _SEEN = 64
 
 
+def time_steps(time):
+    """The checked time samples (s) and their step sizes, as the transient 3D solvers take them."""
+    times = real_array(time, "time")
+    if times.ndim != 1 or times.size < 2:
+        raise ValueError("time must contain at least two sample times in seconds")
+    with np.errstate(over="ignore"):
+        steps = np.diff(times)
+    if not np.all(np.isfinite(steps) & (steps > 0)):
+        raise ValueError("time intervals must be finite and strictly positive")
+    return times, steps
+
+
+class StepFactorizations:
+    """Which step sizes one transient integration factors, and which it holds.
+
+    The integrator passes ``build`` (a step size -> its factorization) and keeps the values;
+    the factorization plan passes ``build=None`` and only counts. ``limits=False`` lifts the
+    fresh and total limits, so ``made`` is the number of step-size groups.
+
+    Exact keys, as before this cache was changed, with thermal contact (whose interval system
+    is built from dt itself) and wherever the grouping tolerance exceeds its cap: such a
+    factorization counts as reused, so only the limit of _FACTORIZATIONS applies, least
+    recently used first, and the step needs no refinement. Otherwise a held step size k is
+    reused within 1e-12 k + 8 eps max(|t_0|, |end_time|): float grids such as
+    linspace(0, 7, 201) give step sizes that differ in the last bits, and t + linspace(...)
+    segments far from t = 0 give one nominal step a spread of a few ulp(t). A factorization
+    is fresh until a later step uses it (a hit) unless its size matches one of the last
+    _SEEN built sizes; at most _FRESH fresh factorizations are held, so a grid that never
+    repeats a step (a geometric one) keeps at most four alive. Every eviction happens before
+    the new factorization is built.
+    """
+
+    def __init__(self, origin, contact, build=None, *, limits=True):
+        self.origin, self.contact, self.build, self.limits = abs(float(origin)), bool(contact), build, limits
+        self.held = OrderedDict()       # step size -> factorization, least recently used first
+        self.proven = {}                # held step size -> reused (True) or fresh (False)
+        self.built = OrderedDict()      # the last _SEEN step sizes factored (floats only)
+        self.made = self.held_at_most = 0
+
+    def tolerance(self, key, end_time):
+        """The grouping tolerance for a held step size, or None beyond the cap (exact keys).
+
+        The times' rounding is a few ulp of the larger of the origin and the step's end: a grid
+        written as t_0 + ... from a far negative t_0 keeps ulp(t_0) near t = 0."""
+        value = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * max(self.origin, abs(end_time))
+        return value if value <= _GROUPING_CAP * key else None
+
+    def match(self, keys, dt, end_time):
+        if dt in keys:
+            return dt
+        if not self.contact:
+            for key in keys:
+                value = self.tolerance(key, end_time)
+                if value is not None and abs(dt - key) <= value:
+                    return key
+        return None
+
+    def factor(self, dt, end_time):
+        """The factorization for a step of dt ending at end_time, and the step size it was built for."""
+        held, proven = self.held, self.proven
+        key = self.match(held, dt, end_time)
+        if key is not None:
+            held.move_to_end(key)
+            proven[key] = True          # used again: no longer fresh
+            return key, held[key]
+        reused = self.contact or self.tolerance(dt, end_time) is None or self.match(self.built, dt, end_time) is not None
+        if self.limits:
+            while len(held) >= _FACTORIZATIONS:
+                proven.pop(held.popitem(last=False)[0])
+            if not reused:
+                while sum(not value for value in proven.values()) >= _FRESH:
+                    oldest = next(size for size in held if not proven[size])
+                    del held[oldest], proven[oldest]
+        held[dt] = None if self.build is None else self.build(dt)
+        self.made += 1
+        self.held_at_most = max(self.held_at_most, len(held))
+        proven[dt] = reused
+        self.built[dt] = None
+        self.built.move_to_end(dt)
+        while len(self.built) > _SEEN:
+            self.built.popitem(last=False)
+        return dt, held[dt]
+
+
 def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capacity, time,
                            initial_temperature, prescribed_temperature, heat_source_density,
                            inward_heat_flux, convection, thermal_contact_conductance=None, coupled_step=None):
@@ -163,13 +247,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     if not np.all(np.isfinite(volumes) & (volumes > 0)):
         raise ValueError("mesh tetrahedra must have finite positive volumes")
 
-    times = real_array(time, "time")
-    if times.ndim != 1 or times.size < 2:
-        raise ValueError("time must contain at least two sample times in seconds")
-    with np.errstate(over="ignore"):
-        steps = np.diff(times)
-    if not np.all(np.isfinite(steps) & (steps > 0)):
-        raise ValueError("time intervals must be finite and strictly positive")
+    times, steps = time_steps(time)
     initial = real_array(initial_temperature, "initial_temperature")
     if initial.shape != (mesh.num_nodes,):
         raise ValueError("initial_temperature must have shape (N,)")
@@ -216,56 +294,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
-    held = OrderedDict()        # step size -> (LU, weak contact data), least recently used first
-    proven = {}                 # held step size -> reused (True) or fresh (False)
-    built = OrderedDict()       # the last _SEEN step sizes factored (floats only)
-    origin = abs(float(times[0]))
-
-    def tolerance(key, end_time):
-        """The grouping tolerance for a held step size, or None beyond the cap (exact keys).
-
-        The times' rounding is a few ulp of the larger of the origin and the step's end: a grid
-        written as t_0 + ... from a far negative t_0 keeps ulp(t_0) near t = 0."""
-        value = _STEP_GROUPING * key + _TIME_ROUNDING * np.finfo(float).eps * max(origin, abs(end_time))
-        return value if value <= _GROUPING_CAP * key else None
-
-    def match(keys, dt, end_time):
-        if dt in keys:
-            return dt
-        if contact is None:
-            for key in keys:
-                value = tolerance(key, end_time)
-                if value is not None and abs(dt - key) <= value:
-                    return key
-        return None
-
-    def factor(dt, end_time):
-        """The factorization for a step of dt ending at end_time, and the step size it was built for.
-
-        Exact keys, as before this cache was changed, with thermal contact (whose interval system
-        is built from dt itself) and wherever the grouping tolerance exceeds its cap: such a
-        factorization counts as reused, so only the limit of _FACTORIZATIONS applies, least
-        recently used first, and the step needs no refinement. Otherwise a held step size k is
-        reused within 1e-12 k + 8 eps max(|t_0|, |end_time|): float grids such as
-        linspace(0, 7, 201) give step sizes that differ in the last bits, and t + linspace(...)
-        segments far from t = 0 give one nominal step a spread of a few ulp(t). A factorization
-        is fresh until a later step uses it (a hit) unless its size matches one of the last
-        _SEEN built sizes; at most _FRESH fresh factorizations are held, so a grid that never
-        repeats a step (a geometric one) keeps at most four alive. Every eviction happens before
-        the new factorization is built.
-        """
-        key = match(held, dt, end_time)
-        if key is not None:
-            held.move_to_end(key)
-            proven[key] = True          # used again: no longer fresh
-            return key, held[key]
-        reused = contact is not None or tolerance(dt, end_time) is None or match(built, dt, end_time) is not None
-        while len(held) >= _FACTORIZATIONS:
-            proven.pop(held.popitem(last=False)[0])
-        if not reused:
-            while sum(not value for value in proven.values()) >= _FRESH:
-                oldest = next(size for size in held if not proven[size])
-                del held[oldest], proven[oldest]
+    def build(dt):
         matrix = (mass_free / dt + stiffness_free).tocsc()
         weak = None
         if contact is not None:
@@ -273,15 +302,11 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            held[dt] = (splu(matrix) if matrix.shape[0] else None), weak
+            return (splu(matrix) if matrix.shape[0] else None), weak
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
-        proven[dt] = reused
-        built[dt] = None
-        built.move_to_end(dt)
-        while len(built) > _SEEN:
-            built.popitem(last=False)
-        return dt, held[dt]
+
+    factor = StepFactorizations(times[0], contact is not None, build).factor
 
     mass_free, stiffness_free = mass[free][:, free], stiffness[free][:, free]
     absolute_mass, absolute_stiffness = abs(mass), abs(stiffness)

@@ -58,6 +58,11 @@ def _transient_heat_3d():
     return solve_transient_heat_3d, kwargs
 
 
+def _transient_heat_3d_plan():
+    from galerkin.transient_heat3d import transient_heat_3d_factorization_plan
+    return transient_heat_3d_factorization_plan, dict(time=[0.0, 0.5])
+
+
 def _transient_joule_heat_3d():
     from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
     _, kwargs = _transient_heat_3d()
@@ -420,6 +425,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
                 "galerkin.transient_heat3d:solve_transient_heat_3d": _transient_heat_3d,
+                "galerkin.transient_heat3d:transient_heat_3d_factorization_plan": _transient_heat_3d_plan,
                 "galerkin.transient_joule_heat3d:solve_transient_joule_heat_3d": _transient_joule_heat_3d,
                 "galerkin.transient_heat:TransientHeatStepError": _step_error,
                 # L2 commit 7 emptied electric, joule_heating and temperature_joule_heating
