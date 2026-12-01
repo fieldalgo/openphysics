@@ -329,7 +329,8 @@ as `stack.top` is not a region of the heat kind). Its physics is Heat transfer (
 heat source of 1e12 W/m³ in `Si (top)` (4 W in all), every other outer face insulated. The source is a test value (it heats the card to
 about 1127 K); the 2 mW hot-spot variant is a later card. Choosing the card adds the 3D model to the tab; the workspace and
 multiphysics models stay as they are, and the card of another model returns to it. The 3D model is
-meshed by **Mesh 1** and solved by **Run** (below).
+meshed by **Mesh 1** and solved by **Run** (below). A 3D model opened from a session file is headed by
+its card's title, else its document's `name`, else the file's name.
 
 The group's second card, **Copper via through a slab (3D heat)** (`via-slab-3d`), is a 3d component in
 m over a 2 × 2 m domain (z from 0 to 1 m), background `slab` (k = 1 W/(m K)), with one cylinder `via`
