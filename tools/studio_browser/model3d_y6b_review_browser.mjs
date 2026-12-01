@@ -34,12 +34,12 @@
 //      without its via), Fixed temperature 1 (z0) + Add picked face on an x0 face and a y1 face: the list names z0, left and
 //      top, and each item's faces equal the server's boundary_keys faces for that key (left: the x0 side, top: the y1 side),
 //      none empty: 1/1.
-//  F3  interim, the face's route is the server estimate's only: the lone layers document (card 1 without its via) with
-//      mesh size 0.5 um (the estimate refused): pick an x0 face; (1) Use for → Fixed temperature shows "The mesh size is
-//      refused, so this face's name on the mesh route is not known yet; fix the mesh size, then use the face." with no name,
-//      Apply off; (2) Fixed temperature 1 (z0) shows the same words where Add picked face was, and Heat transfer's Use picked
-//      face says them; the document is unchanged; (3) after the mesh size is 40 um, Use for → Fixed temperature fills "left",
-//      and Apply at 300 K writes the key left with no selection: 3/3.
+//  F3  the face's route is the current document's check answer: the lone layers document (card 1 without its via) with
+//      mesh size 0.5 um (the estimate refused, the route answered as extrude): (1) pick an x0 face, Use for → Fixed
+//      temperature fills "left", and Apply at 300 K writes the key left with no selection; (2) with the check delayed 3 s,
+//      mesh size 2 um: while it runs, Fixed temperature (z0) shows "Wait for the check to answer, then edit this fixed
+//      temperature.", the tree lists z0 and left as written, Use for → Fixed temperature on the x0 face says "Wait for the
+//      check to answer, then use the face." and the document is unchanged: 2/2.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -367,32 +367,36 @@ try {
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density; lone.mesh.element_size = '0.5 um';
     await openFile(page, 'lone-layers-fine.json', session(lone)); await checked(page);
-    const WORDS = 'The mesh size is refused, so this face\'s name on the mesh route is not known yet; fix the mesh size, then use the face.';
-    const ids = await faceIds(page, lone), x0 = ids['stack.sub.domain.x0'], before = JSON.stringify(await docNow(page));
+    // the route is the check answer's, answered while the mesh size is refused: Use for -> Fixed temperature names the side and writes it
+    const ids = await faceIds(page, lone), x0 = ids['stack.sub.domain.x0'];
+    const answered = (await serverCheck(page, await docNow(page)));
     await page.click(`#m3-faces li[data-face="${x0}"]`); await page.selectOption('#m3-use', 'fixed'); await page.waitForTimeout(150);
-    const use = await page.evaluate(() => ({route: document.getElementById('m3-use-route')?.hidden === false ? document.getElementById('m3-use-route').textContent : null,
-      name: document.getElementById('m3-use-name')?.value ?? null, nameShown: !document.getElementById('m3-use-name')?.hidden, go: document.getElementById('m3-use-go')?.disabled}));
-    const one = use.route === WORDS && use.name === '' && !use.nameShown && use.go === true;
-    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForTimeout(250);
-    const page2 = await page.evaluate(() => ({note: document.getElementById('m3-sel-add-route')?.textContent ?? null, add: !!document.getElementById('m3-sel-add')}));
-    await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('#m3-fixed-from-face');
-    if (await page.evaluate(() => document.getElementById('m3-fixed-from-face').disabled)) await page.click(`#m3-faces li[data-face="${x0}"]`);
-    await page.click('#m3-fixed-from-face'); await page.waitForTimeout(150);
-    const from = await page.evaluate(() => document.getElementById('m3-fixed-from-face-why')?.textContent ?? null);
-    const same = JSON.stringify(await docNow(page)) === before;
-    const two = page2.note === WORDS && !page2.add && from === WORDS && same;
-    await page.click('#tree [data-m3-node="mesh"]'); await setField(page, 'mesh.element_size', '40 um');
-    await page.click(`#m3-faces li[data-face="${x0}"]`).catch(() => {});
-    if (await page.evaluate(x => document.getElementById('m3-names')?.dataset.face !== String(x), x0)) await page.click(`#m3-faces li[data-face="${x0}"]`);
-    await page.selectOption('#m3-use', 'fixed'); await page.waitForTimeout(150);
     const fill = await page.evaluate(() => document.getElementById('m3-use-name')?.value ?? null);
     await page.fill('#m3-use-temp', '300'); await page.click('#m3-use-go');
     await page.waitForFunction(() => /left/.test(document.getElementById('mp-messages')?.textContent || ''), null, {timeout: 30000}).catch(() => {});
     await checked(page).catch(() => {});
     const after = await docNow(page), pt = after.physics.heat.prescribed_temperature;
-    const three = fill === 'left' && pt.left === '300 K' && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
-    record('F3', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, use, page2, from, same, fill, pt,
-      selections: after.geometry.components.stack3d.selections ?? null, pageErrors: seen.pageErrors});
+    const one = answered.route === 'extrude' && answered.mesh?.ok === false && fill === 'left' && pt.left === '300 K'
+      && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
+    // while the current document's check has not answered, the route is not known: the page says to wait and writes nothing
+    const WAIT = 'Wait for the check to answer, then use the face.', FIXED = 'Wait for the check to answer, then edit this fixed temperature.';
+    await page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue(); });
+    await page.click('#tree [data-m3-node="mesh"]');
+    await page.fill('[data-m3-field="mesh.element_size"]', '2 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
+    await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checking', null, {timeout: 2000}).catch(() => {});
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]');
+    const wait = await page.waitForFunction(() => document.getElementById('m3-fixed-wait')?.textContent ?? null, null, {timeout: 2000}).then(h => h.jsonValue()).catch(() => null);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('#tree [data-m3-node^="heat:fixed:"]')].map(n => n.dataset.m3Node));
+    await page.click(`#m3-faces li[data-face="${x0}"]`).catch(() => {}); await page.selectOption('#m3-use', 'fixed').catch(() => {});
+    const useWhy = await page.evaluate(() => { const e = document.getElementById('m3-use-route'); return e && !e.hidden ? e.textContent : null; });
+    const go = await page.evaluate(() => document.getElementById('m3-use-go')?.disabled ?? null);
+    await page.unroute('**/api/model3d/check'); await checked(page).catch(() => {});
+    const later = await docNow(page);      // the page saves no file while a check runs, so the document is read after it
+    const two = wait === FIXED && useWhy === WAIT && go === true && rows.includes('heat:fixed:left') && rows.includes('heat:fixed:z0')
+      && JSON.stringify(later.physics.heat.prescribed_temperature) === JSON.stringify(pt)
+      && JSON.stringify(later.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
+    record('F3', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, fill, pt, route: answered.route,
+      wait, useWhy, go, rows, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('F6C')) {

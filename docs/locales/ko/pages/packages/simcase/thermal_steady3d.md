@@ -59,6 +59,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
   판 `layers` 하나만 가진 구성 요소는 `meshine.extrude`의 `galerkin.Mesh3D`, 그 밖에는 `build_mesh3d`의
   `Mesh3DResult`입니다. 문서에 physics 블록이 없어도 됩니다. 압출 경로의 크기는 문서 읽기가 바꾸는 대로
   바꾼 `mesh.element_size`입니다.
+- `simcase.thermal3d_mesh_route(document, component=None)`는 메시하지 않고 `build_thermal3d_mesh`가 그 구성 요소에
+  쓰는 경로를 답합니다: `"extrude"`, `"builder"`(원기둥이나 구)나 `"meshloom"`. `3d`가 아닌 구성 요소는 거부합니다(`GeometryError`).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는

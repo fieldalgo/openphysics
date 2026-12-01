@@ -230,6 +230,8 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
     그리고 각각의 추정(`suggested_tetrahedra`, `suggested_seconds`, `minute_tetrahedra`, `minute_seconds`; 엔진의 추정이며
     잰 시간이 아님). 어느 쪽이든 형상은 만들어지므로 응답은 `"ok": true`로 남습니다.
     카드에서는 검사의 8 ms에 약 7 ms를 더합니다.
+  - `route`: 실행이 구성 요소에 쓰는 메시 경로(`simcase.thermal3d_mesh_route`: `extrude`, `builder`, `meshloom`). 형성된
+    구성 요소의 모든 응답에 있고, `mesh`가 크기를 거부할 때도 있습니다.
   - `domain`: 구성 요소의 길이 단위로 된 영역, 매개변수와 식을 계산한 수. 작업 공간의 Domain 행, 크기 범위, Add feature의
     기본값에 씁니다.
   - `run`: Run이 문서를 받을지 여부. `POST /api/model3d/run`이 무엇이든 시작하기 전에 읽는 대로

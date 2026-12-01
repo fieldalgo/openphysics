@@ -40,7 +40,7 @@ try {
     const got = await page.evaluate(async doc => {
       const M = await import('/workspace-assets/workspace-model3d.mjs');
       const check = async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({doc: d})})).json();
-      const first = await check(doc), view = first.display, route = M.routeOf(doc, first);
+      const first = await check(doc), view = first.display, route = first.route;
       const ids = Object.values(doc.geometry.components)[0].features.map(f => f.name);
       const rows = [];
       for (const face of view.faces) {
