@@ -73,6 +73,17 @@ def card1_fixed_form(selector):
     return make
 
 
+def with_selection(make, component=None):
+    """A document from `make` with a named selection lid = {boundary: domain.z1} on its 3d component."""
+    def made():
+        doc = make()
+        comps = doc["geometry"]["components"]
+        comp = comps[component] if component else next(c for c in comps.values() if c.get("dimension") == "3d")
+        comp["selections"] = {**comp.get("selections", {}), "lid": {"boundary": "domain.z1"}}
+        return doc
+    return made
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
@@ -84,6 +95,10 @@ CASES = {
     "card1-fixed-other": ("model3d-layer-stack-3d.json with Fixed temperature 2 on fixed_temperature_2 = "
                           "{boundary: {provenance: stack.top.domain.x1}}", "stack3d",
                           card1_fixed_form({"provenance": "stack.top.domain.x1"})),
+    "card2-selection": ("model3d-via-slab-3d.json with lid = {boundary: domain.z1}", None,
+                        with_selection(lambda: card("model3d-via-slab-3d.json"))),
+    "lone-layers-selection": ("the lone layers document with lid = {boundary: domain.z1}", "stack3d",
+                              with_selection(lone_layers, "stack3d")),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }
