@@ -72,14 +72,14 @@ a와 b는 자기 보정 집합에서 상대 잔차의 최소제곱으로 한 번
 
 검사는 `tests/simcase/test_mesh3d_estimate_transition.py`에 있으며, 위의 G-1과 G-2는 바뀌지 않았습니다.
 기본 한도에서 산화막과 비아를 1.7 µm로 제어한 카드 1은 이제 메시 전에 거부됩니다(추정 784,513).
-builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그대로 씁니다. 추정값은 사면체당 0.4–0.6 ms로 본 예상 메시 시간과 함께
+builder 모양은 6.3 Σ V_r / h_r³를, 압출 경로는 자기 개수를 그대로 씁니다. 추정값은 메시 시간 상한([메시 시간](#메시-시간))과 함께
 `result.diagnostics`에 `I-MESH-ESTIMATE`(정보)로 알립니다. 한도를 넘으면 추정값과 함께 문서를 거부합니다
 (`E-MESH-ESTIMATE`). 경계 선택에 거는 크기, 거리 등급(`near`, `far`, `refinement_distance`),
 `z_divisions`는 3D 구성 요소에서 이름을 밝혀 거부합니다.
 
 `simcase.estimate_mesh3d(document, component=None)`는 메시하지 않고 추정만 줍니다.
 `component`, `tetrahedra`(정수로 반올림한 T), `limit`(적용되는 `mesh.element_count_limit`),
-`seconds`(사면체당 0.6 ms, 엔진의 0.4–0.6 ms 가운데 느린 끝으로 본 T의 시간),
+`seconds`(시간 상한, 2 s에 추정 사면체당 0.26 ms를 더한 값, [메시 시간](#메시-시간)),
 `diagnostics`(`build_mesh3d`가 더하는 것과 같은 `I-MESH-ESTIMATE`)를 가진
 `Mesh3DEstimate`입니다. `build_mesh3d`가 meshloom 전에 돌리는 것을 그대로 돌리므로, 메시를
 막는 거부는 모두 같은 문구로 추정도 막습니다: 한도를 넘으면 `E-MESH-ESTIMATE`, 메셔 허용
@@ -104,6 +104,20 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 `3d` 구성 요소가 정확히 하나이면 `component`를 생략할 수 있습니다(옆의 2d 발자국은 괜찮음). 모르는 이름, `2d`나
 축대칭 구성 요소, `3d` 구성 요소가 없거나 여럿인데 이름을 생략한 경우는 이름을 밝혀 거부합니다
 (`geometry.components.<name>`에서 `E-CONTRACT`).
+
+
+### 메시 시간
+
+엔진과 Studio가 meshloom과 builder 경로에 밝히는 메시 시간은 메시 단계만의 상한 추정이며 실행 전체의 시간이
+아닙니다(실행은 풀이도 합니다): 2 s에 추정 사면체당 0.26 ms를 더합니다(`mesh3d_estimate.mesh_seconds`, `START_SECONDS`, `SECONDS_PER_TETRAHEDRON`). 2 s는 메시
+작업을 시작하고 결과를 읽는 시간입니다. 한 종류의 기계(Intel Xeon 2.30 GHz, 4 vCPU, 코어당 스레드 하나인 클라우드
+컨테이너)에서 잰 추정이며 보장이 아닙니다. 더 느리거나 부하가 걸린 기계에서는 더 걸릴 수 있습니다. 기록된
+연구(`studies/mesh3d_time_bound_study.py`, 결과는 `studies/mesh3d_time_bound_results.json`: Studio 카드 1과 2를
+추정 사면체 약 8,000개부터 580,000개까지, 위의 G-3과 G-4 문서, 모두 Studio의 메시 작업으로 세 번씩)에서 상한은
+모든 경우에 가장 느린 반복 이상이었고 그 1.34–2.66배(중앙값 2.34)였습니다(main ddaf0df9, 2026-11-29). 가장
+빠듯한 경우는 산화막과 비아를 3.4 µm로 둔 G-3으로 1.34배(36.9 s 대 27.5 s)였으므로 상한은 약속이 아닙니다. 3배 이하, 중앙값 2.5 이하라는 목표는
+잰 뒤 이 데이터에서 고른 것입니다. 이전의 추정 사면체당 0.6 ms는 잰 시간의 2.5–6.1배였습니다. Studio는 상한을
+올림해서 말합니다(*up to about 18 s*). 압출 경로는 대략적인 사면체당 0.4–0.6 ms를 그대로 둡니다(재지 않음).
 
 ## 만드는 것
 

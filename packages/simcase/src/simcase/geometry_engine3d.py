@@ -1594,7 +1594,7 @@ class Mesh3DResult:
     and interior. ``selections`` maps each named selection to ``("region", tetrahedron indices)``
     or ``("boundary", (F, 3) faces)``, and ``selection_nodes`` to its node indices. ``facet_faces``
     gives the mesh faces of every hand-off facet, ``face_of_facet`` its complex face. ``diagnostics``
-    holds ``I-MESH-ESTIMATE``: the estimated tetrahedra and meshing time (0.4-0.6 ms each)."""
+    holds ``I-MESH-ESTIMATE``: the estimated tetrahedra and the meshing time bound (``mesh3d_estimate.mesh_seconds``)."""
 
     mesh: object
     complex: Complex3D
@@ -1670,11 +1670,11 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
     _check_small_pieces(cx, comp)
     ho = _handoff(cx, comp, opts)
     from physmat.units import Diagnostic
-    low, high = ho.estimate * 4e-4, ho.estimate * 6e-4
+    from .mesh3d_estimate import mesh_seconds_text
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
                       f"about {ho.estimate:.0f} tetrahedra from the element sizes "
                       f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); meshing takes "
-                      f"about {low:.3g}-{high:.3g} s at 0.4-0.6 ms per tetrahedron")
+                      + mesh_seconds_text(ho.estimate))
     if ho.estimate > opts["element_count_limit"]:
         raise GeometryError(f"component {comp.name!r}: about {ho.estimate:.0f} tetrahedra from the element sizes "
                             "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "
