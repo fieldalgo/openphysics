@@ -349,3 +349,23 @@ test('the commit guard: an edit built from an earlier model is not written, and 
  assert.equal(M.staleEdit(built,changed,M.SELECTION_NOT_MADE),'The model changed while the check ran; no selection was made. Use the face again.');
  assert.equal(M.staleEdit(built,structuredClone(built),'x'),'The model changed while the check ran; x','an equal copy is another model: the page keeps one object per edit');
 });
+
+// ---- an open page follows its feature after an edit, Undo or Redo: a Fixed temperature, and a generated selection's page ----
+test('an open generated selection follows its feature when Undo removes it; a Fixed temperature follows its key; no route, no move',()=>{
+ const a=answer('card1'),d0=card1();      // z0 alone
+ const d1=card1(),c=d1.geometry.components.stack3d;      // Add picked face 6 on z0: fixed_temperature_1 = {any: [z0, stack.sub.domain.x0]}
+ c.selections={...(c.selections||{}),fixed_temperature_1:{boundary:{any:['z0','stack.sub.domain.x0']}}};
+ d1.physics.heat.prescribed_temperature={fixed_temperature_1:'300 K'};
+ const open=M.followedNode('selection:fixed_temperature_1',d1,'meshloom',a.display,a,[]);
+ assert.deepEqual(open,{selection:'selection:fixed_temperature_1',names:['z0','stack.sub.domain.x0']},'open: it remembers its feature\'s names');
+ assert.deepEqual(M.followedNode('selection:fixed_temperature_1',d0,'meshloom',a.display,a,open.names),{selection:'heat:fixed:z0',names:['z0']},
+  'Undo: the selection is gone; the page opens the feature that holds one of those names');
+ assert.deepEqual(M.followedNode('selection:lid',d0,'meshloom',a.display,a,[]),{selection:'form',names:[]},'a selection of the user\'s own that is gone: Form result');
+ // a Fixed temperature follows its key: Redo turns z0 into fixed_temperature_1
+ const f=M.followedNode('heat:fixed:z0',d0,'meshloom',a.display,a,[]);
+ assert.deepEqual(f,{selection:'heat:fixed:z0',names:['z0']});
+ assert.deepEqual(M.followedNode('heat:fixed:z0',d1,'meshloom',a.display,a,f.names),{selection:'heat:fixed:fixed_temperature_1',names:['z0','stack.sub.domain.x0']});
+ assert.deepEqual(M.followedNode('heat:fixed:gone',d0,'meshloom',a.display,a,['nowhere']),{selection:'heat',names:['nowhere']});
+ // while the current document has no check answer, the route is not known: the page stays where it is
+ assert.deepEqual(M.followedNode('selection:fixed_temperature_1',d0,null,a.display,a,open.names),{selection:'selection:fixed_temperature_1',names:open.names});
+});

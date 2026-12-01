@@ -476,8 +476,9 @@ picked face는 *Wait for the check to answer, then add the face.*라고 알립�
 행이 면을 셉니다(*Fixed temperature 1 · 3 faces · 300 K*). 서버를 기다리는 편집(Use for → Fixed temperature, Add fixed temperature, Add picked
 face, Use for → New selection)은 그 사이에 모델이 바뀌지 않았을 때만 씁니다. 바뀌었으면 아무것도 쓰지 않습니다(*The model changed while the check ran;
 nothing was added. Add the face again.*, *… nothing was written.*, 또는 *… no selection was made. Use the face again.*). 편집, Undo, Redo가 키를 바꾸면(builder 경로의 같은 값
-묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라가며, Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는
-다시 보입니다). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
+묶음, 또는 한 면으로 돌아가기) 열린 Fixed temperature는 그 특징을 따라갑니다. Undo나 Redo가 `fixed_temperature_N` 선택을 없애면 그 선택의 열린 페이지도
+그렇게 합니다(그 이름 중 하나를 가진 특징; 없어진 사용자 자신의 선택은 Form result를 엽니다). 둘 다 새 모델의 검사가 답하기를
+기다립니다. Undo는 되돌린 편집의 줄을 Messages에서 뺍니다(Redo는 다시 보입니다). 문서가 특징을 담는 방식은 메시 경로에 따릅니다:
 - **meshloom:** 선택은 `{"boundary": {"any": [...]}}`가 됩니다. 둘째 면의 고정 온도는 이름 있는 선택 `fixed_temperature_N`과 그 위의 키 하나를 키의 자리에 씁니다. 한 면으로 돌아가면 키는 다시 그 면의 이름이 되고 선택은 지워집니다.
   N은 그 이름을 쓰지 않으면 특징의 번호, 그렇지 않으면 쓰는 것 중 가장 큰 번호보다 하나 큰 수입니다(둘 다 특징을 만들 때). 특징을 지워도 다시 매기지 않으므로 트리의 특징 위치와 다를
   수 있습니다(그러면 결과는 둘 다 밝힙니다: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, 특징 페이지는 *Key:
