@@ -126,6 +126,31 @@ def with_limit(document, limit):
 # ----------------------------------------------------------------------------- W1, W4
 
 
+#: the estimates of the registered documents as numbers (2026-12-01), so that a change of the count
+#: that moves them is seen even when the engine and the full count move together: the quadrature's
+#: rule for cutting a cell, its bounds, the model's constants, the base estimate
+PINNED = {
+    "K1": 10490.334695369651,
+    "card via 2": 33785.77182649806,
+    "card via 1.5": 46775.90886041992,
+    "card via 1": 83118.7528984281,
+    "card SiO2 3/40/150": 173704.49262739572,
+    "D6": 31010.602254468842,
+    "SMALL": 14818.285695006414,
+    "GRADED": 2840.4070899312737,
+    "DETERMINISM": 7256.790477329096,
+    "coarse near": 41957.252037735394,
+}
+
+
+@pytest.mark.parametrize("name", list(REGISTERED))
+def test_p1_the_registered_estimates_are_these_numbers(name):
+    """Within 1e-9 relative (the sums may differ in their last bits between processors). A cell cut
+    by its smallest sample alone, without the slope term, moves card 1 graded from its via at 1 um
+    from 83118.75 to 83111.74, 8e-5 relative, and passed every other test."""
+    assert engine._prepare(REGISTERED[name])[2].estimate == pytest.approx(PINNED[name], rel=1e-9, abs=0)
+
+
 @pytest.mark.parametrize("name", list(REGISTERED))
 def test_w1_w4_a_document_under_its_limit_is_counted_in_full(name, monkeypatch):
     document = REGISTERED[name]
