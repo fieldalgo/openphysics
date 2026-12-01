@@ -1304,13 +1304,16 @@ export function reachedSelections(comp,name){
  while(todo.length){const n=todo.pop();if(seen.has(n)||sels[n]===undefined)continue;seen.add(n);for(const m of namesIn(sels[n]))todo.push(m);}
  return seen;
 }
-/** What names a selection: another selection of its component ("selection lid"), or a key of the map the page knows to
- * take boundary names, the heat kind's prescribed_temperature ("physics.heat.prescribed_temperature.lid"). A region-keyed
- * map (heat_source_density) and any other value equal to the name are not uses. */
+/** The heat entry's maps keyed by boundary names. */
+const BOUNDARY_MAPS=['prescribed_temperature','inward_heat_flux','convection'];
+/** What names a selection: another selection of its component ("selection lid"), or a key of a boundary-name map of the
+ * heat entry ("physics.heat.prescribed_temperature.lid"; also inward_heat_flux and convection, which thermal.steady3d
+ * refuses and thermal.transient3d, joule.steady3d and mechanics.thermoelastic3d take). A region-keyed map
+ * (heat_source_density) and any other value equal to the name are not uses. */
 export function selectionUsers(doc,sel){
- const comp=comp0(doc),out=[];
+ const comp=comp0(doc),out=[],h=heatOf(doc);
  for(const [n,s] of Object.entries(comp.selections||{}))if(n!==sel&&namesIn(s).has(sel))out.push(`selection ${n}`);
- if(Object.hasOwn(heatOf(doc)?.prescribed_temperature||{},sel))out.push(`physics.${heatKey(doc)}.prescribed_temperature.${sel}`);
+ for(const map of BOUNDARY_MAPS){const m=h?.[map];if(m&&typeof m==='object'&&Object.hasOwn(m,sel))out.push(`physics.${heatKey(doc)}.${map}.${sel}`);}
  return out;
 }
 const listed=a=>a.length<3?a.join(' and '):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
