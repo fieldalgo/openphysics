@@ -80,8 +80,9 @@ Refused, in words, with a code and a path:
 | a material without `electrical_conductivity` | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; an insulator needs a small positive value.` |
 | a group of connected tetrahedra with no fixed potential (at the run) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `The connected group of regions 'via' has no fixed potential.` |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | a Joule document is heated by its current only |
+| a heat flux or convection name on faces that a fixed temperature holds, under that name or another (checked on the mesh, at the run) | `E-CONTRACT`, `physics.<n>.<inward_heat_flux or convection>.<name>` | `<path>: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux cannot act on a fully prescribed-temperature face` |
 
-Also refused: two `inward_heat_flux` or `convection` names on one face, a temperature-dependent
+Also refused: two `inward_heat_flux` or `convection` names on one face (`E-CONTRACT`, the same words as [3D transient heat](thermal_transient3d.md#keys), from the same checks), a temperature-dependent
 conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
 component, any study other than `{"type": "single"}` and `results.plots`.

@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import thermal3d as t3
+from . import thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -244,51 +244,6 @@ def solve_joule3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _selection_faces(doc, mesh, built, key):
-    """(F, 3) mesh faces of a boundary key, by the selector rules of ``thermal.steady3d``."""
-    if built is None:                                        # extrude route: the mesh tags
-        return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3), dtype=int)), dtype=int).reshape(-1, 3)
-    if built.complex is None:                                # builder route: tags and part names
-        if key in mesh.tagged_faces:
-            return np.asarray(mesh.tagged_faces[key], dtype=int).reshape(-1, 3)
-        if key in built.provenance_faces:
-            return np.asarray(built.provenance_faces[key], dtype=int).reshape(-1, 3)
-        faces = [np.asarray(v, dtype=int).reshape(-1, 3) for p, v in built.provenance_faces.items()
-                 if p.split(".", 1)[0] == key]
-        return np.concatenate(faces) if faces else np.zeros((0, 3), dtype=int)
-    from .geometry_engine3d import _resolve_boundary
-    chosen = _resolve_boundary(built.complex, doc.component, key, key, ())
-    faces = [np.asarray(built.facet_faces[fi], dtype=int).reshape(-1, 3)
-             for fi, fidx in enumerate(built.face_of_facet) if fidx in chosen]
-    return np.concatenate(faces) if faces else np.zeros((0, 3), dtype=int)
-
-
-def _keys(faces):
-    return {tuple(f) for f in np.sort(faces, axis=1).tolist()}
-
-
-def _tagged(mesh, claims):
-    """``mesh`` itself when every claimed key is a tag of it; otherwise a copy (the same nodes,
-    tetrahedra and regions) whose exterior faces are retagged so that each claimed key is a tag:
-    a claimed face moves from its tag to the key, every other face keeps its tag."""
-    from galerkin.mesh3d import Mesh3D
-    if all(k in mesh.tagged_faces and _keys(f) == _keys(mesh.tagged_faces[k]) for k, f in claims.items()):
-        return mesh
-    owner = {}
-    for key, faces in claims.items():
-        for f in _keys(faces):
-            owner[f] = key
-    tagged = {t: [] for t in mesh.tagged_faces}
-    tagged.update({k: [] for k in claims})
-    for tag, faces in mesh.tagged_faces.items():
-        faces = np.asarray(faces, dtype=int).reshape(-1, 3)
-        for row, f in zip(faces.tolist(), np.sort(faces, axis=1).tolist()):
-            tagged[owner.get(tuple(f), tag)].append(row)
-    return Mesh3D(np.array(mesh.nodes, dtype=float), np.array(mesh.tets, dtype=int), regions=mesh.regions,
-                  region_names=mesh.region_names,
-                  tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in tagged.items()})
-
-
 def _region_groups(mesh):
     """(labels per node, count) of the node graph the tetrahedra join."""
     import scipy.sparse as sp
@@ -307,7 +262,7 @@ def electric_terminals(doc, mesh, built):
     where = f"physics.{name}.prescribed_electric_potential"
     out, owner = {}, {}
     for key in p["prescribed_electric_potential"]:
-        faces = _selection_faces(doc, mesh, built, key)
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
             _refuse(f"{where}.{key}: selects no mesh face", f"{where}.{key}", "E-SELECTION-UNKNOWN")
         for node in np.unique(faces).tolist():
@@ -337,25 +292,10 @@ def solver_inputs(doc, mesh, built):
     sigma = {r: float(materials[m]["electrical_conductivity"]) for r, m in table.items()}
     kappa = {r: float(materials[m]["thermal_conductivity"]) for r, m in table.items()}
     terminals = electric_terminals(doc, mesh, built)
-    emesh = _tagged(mesh, terminals)
+    emesh = thermal3d_natural.tagged(mesh, terminals)
     electric = {"electrical_conductivity": sigma,
                 "prescribed_electric_potential": {k: float(v) for k, v in p["prescribed_electric_potential"].items()}}
-    natural, owner = {}, {}
-    for group in ("inward_heat_flux", "convection"):
-        for key in p.get(group) or {}:
-            where = f"physics.{name}.{group}.{key}"
-            faces = _selection_faces(doc, mesh, built, key)
-            if not len(faces):
-                _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
-            if key in natural and _keys(natural[key]) != _keys(faces):
-                _refuse(f"{where}: {key!r} names other faces than before", where)
-            for f in _keys(faces):
-                other = owner.setdefault(f, key)
-                if other != key:
-                    _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
-                            where)
-            natural[key] = faces
-    hmesh = _tagged(mesh, natural)
+    hmesh, _faces = thermal3d_natural.natural(doc, mesh, built)
     fixed, by_key = t3.prescribed_nodes(doc, mesh, built)
     flux = {k: float(v) for k, v in (p.get("inward_heat_flux") or {}).items()} or None
     convection = {k: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
