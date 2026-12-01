@@ -101,6 +101,10 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `2d`나 축대칭 구성 요소, 구성 요소 둘 이상
 - `mesh.subdivision_count`, `minimum_angle`, `grading`
 - `{"type": "single"}`이 아닌 스터디와 `results.plots`
+- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin이 값이 계산하거나 수지를 맞출 수 있는 범위를
+  벗어났다고 하면 `E-DOMAIN`(`the thermal.steady3d solve cannot use these values (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers near the limits of a double.`),
+  그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's
+  sentence>).`)
 
 ## 결과
 

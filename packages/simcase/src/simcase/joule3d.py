@@ -381,7 +381,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         electric = solve_steady_electric_3d(emesh, **ekw)
         heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw)
     except ValueError as exc:
-        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+        raise t3.solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built)
@@ -511,7 +511,8 @@ class Joule3DRunResult:
         if len(potentials) == 2:
             (a, va), (_b, vb) = potentials.items()
             out["potential_difference"] = va - vb
-            out["resistance"] = (va - vb) / current[a]
+            if va != vb and current[a] != 0:            # equal potentials drive no current: no resistance
+                out["resistance"] = (va - vb) / current[a]
         generated = float(np.sum(h.generated_heat_rate))
         reaction = -float(np.sum(h.reaction_heat_rate))
         convective = 0.0 if h.outward_convective_heat_rate is None else float(np.sum(h.outward_convective_heat_rate))

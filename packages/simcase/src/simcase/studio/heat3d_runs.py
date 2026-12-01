@@ -219,15 +219,15 @@ class Heat3DRuns:
     def _solve_step(self, run: Run) -> None:
         kept = run.kept
         doc = copy.deepcopy(run.doc)
+        mesh = None
         try:
             mesh = mesh3d_from_arrays(kept.mesh_arrays, doc, run.component)
             result = solve_thermal3d(Document.from_dict(doc), mesh, verbose=False)
-        except (DocumentError, GeometryError) as exc:
-            self._finish(run, error={"message": str(exc), "code": getattr(exc, "code", None)})
-            return
-        except ValueError as exc:
-            words = _unanchored(getattr(mesh, "mesh", mesh), str(exc))
-            self._finish(run, error={"message": words or str(exc), "code": "E-CONTRACT" if words else None})
+        except ValueError as exc:                           # DocumentError and GeometryError included
+            # the solve's refusal of an unanchored group (E-CONTRACT at physics.<n>) is said in region names
+            words = None if mesh is None else _unanchored(getattr(mesh, "mesh", mesh), str(exc))
+            self._finish(run, error={"message": words or str(exc),
+                                     "code": "E-CONTRACT" if words else getattr(exc, "code", None)})
             return
         values = self._values(run, result, kept)
         self._finish(run, result=result, values=values)

@@ -5,8 +5,15 @@
 Part 1: run() of thermal.steady3d, thermal.transient3d and joule.steady3d applies mesh.element_count_limit
 on the extrude route before extruding, with the refusal build_thermal3d_mesh gives (E-MESH-ESTIMATE at
 mesh.element_count_limit). Before, run() extruded and solved whatever the count.
+
+Part 2: a ValueError from the galerkin solve becomes a DocumentError at physics.<name>: E-DOMAIN when the
+solver says the values left the range it can compute or balance in, E-CONTRACT otherwise. Each matched
+sentence class is reached through the real solver, so a reworded solver sentence fails here. Before, a
+plain ValueError "physics.<name> (<kind>): <solver sentence>" left run(). Two equal fixed potentials of
+joule.steady3d return a result without a resistance; before, balance() divided by a zero current.
 """
 import copy
+import json
 import time
 
 import pytest
@@ -65,3 +72,142 @@ def test_a_fine_mesh_with_a_small_limit_is_refused_at_once():
     assert time.perf_counter() - t0 < 1.0
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
     assert "2457600 tetrahedra on the extrude route" in str(err.value)
+
+
+# ----------------------------------------------------------------------------- part 2: solver refusals
+
+DOMAIN_HINT = "; check the material and boundary values for numbers near the limits of a double."
+
+
+def _steady_card(k_si):
+    data = json.loads(kt.CARD.read_text(encoding="utf-8"))
+    data["materials"]["Si"]["thermal_conductivity"] = k_si
+    return data
+
+
+def _transient_card(q):
+    data = kt.card(times=(0, 1e-4, 2e-3))
+    data["physics"]["heat"]["heat_source_density"] = {"Si (top)": q}
+    return data
+
+
+def _joule_card(**edit):
+    data = kj.card2()
+    if "v_z0" in edit:
+        data["physics"]["joule"]["prescribed_electric_potential"]["z0"] = edit["v_z0"]
+    if "sigma_slab" in edit:
+        data["materials"]["slab"]["electrical_conductivity"] = edit["sigma_slab"]
+    return data
+
+
+# (document, physics name, kind, the solver's sentence): one row per matched class, through the real solver
+DOMAIN = {
+    "steady k=1e-300, balance tolerance": (
+        lambda: _steady_card("1e-300 W/(m K)"), "heat", "thermal.steady3d",
+        "heat solve failed the normalized heat balance tolerance"),
+    "transient Q=1e-300, residual tolerance": (
+        lambda: _transient_card("1e-300 W/m^3"), "heat", "thermal.transient3d",
+        "transient heat solve failed the free residual tolerance on interval 0"),
+    "joule V=1e300, floating-point range": (
+        lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d",
+        "electric solution or Joule power exceeds floating-point range"),
+    "joule sigma=1e-7 in the middle layer, power balance": (
+        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-7 S/m",
+                                                    "thermal_conductivity": "1 W/(m K)"}}),
+        "joule", "joule.steady3d", "electric solve failed discrete power balance"),
+    "joule sigma=0, finite positive": (
+        lambda: _joule_card(sigma_slab="0 S/m"), "joule", "joule.steady3d",
+        "electrical_conductivity['background'] must be a finite positive number"),
+}
+
+
+@pytest.mark.parametrize("case", list(DOMAIN))
+def test_a_solve_out_of_range_is_refused_with_e_domain(case):
+    make, name, kind, solver = DOMAIN[case]
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(make()), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-DOMAIN", f"physics.{name}")
+    assert str(err.value) == f"the {kind} solve cannot use these values ({solver}){DOMAIN_HINT}"
+    assert type(err.value.__cause__) is ValueError and str(err.value.__cause__) == solver
+
+
+FLUX = "1e4 W/m^2"
+CONVECTION = {"heat_transfer_coefficient": "20 W/(m^2 K)", "ambient_temperature": "300 K"}
+
+
+def _transient_corner():
+    """Card 1 fixed on x0 and y0: one corner triangle of z1 has its three nodes on those faces."""
+    return kt.card(physics={"type": "thermal.transient3d", "initial_temperature": "300 K",
+                            "prescribed_temperature": {"x0": "300 K", "y0": "300 K"}, "inward_heat_flux": {"z1": FLUX}})
+
+
+def _joule_corner():
+    """Three layers fixed on left and bottom: a corner triangle of z1 has its three nodes on those faces."""
+    return kj.layered(physics={"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+                               "prescribed_temperature": {"left": "300 K", "bottom": "300 K"},
+                               "inward_heat_flux": {"z1": FLUX}})
+
+
+def _transient_one_cell_bar():
+    """A bar one cell long, fixed at both ends: every node of the side faces is fixed."""
+    data = kt._bar(0.25)
+    data["study"] = kt._times([0, 1])
+    physics = data["physics"]["heat"]
+    physics.pop("heat_source_window")
+    physics["inward_heat_flux"] = {"left": FLUX}
+    return data
+
+
+def _joule_one_cell_bar():
+    data = kj.bar(0.25)
+    physics = data["physics"]["joule"]
+    physics["prescribed_temperature"] = {"z0": "300 K", "z1": "300 K"}
+    physics["convection"] = {"left": copy.deepcopy(CONVECTION)}
+    return data
+
+
+# inputs no matched class covers: E-CONTRACT, the solver's sentence as it gives it
+CONTRACT = {
+    "transient corner triangle": (_transient_corner, "heat", "thermal.transient3d",
+                                  "inward_heat_flux on 'z1' overlaps a fully prescribed temperature face"),
+    "joule corner triangle": (_joule_corner, "joule", "joule.steady3d",
+                              "inward_heat_flux on 'z1' overlaps a fully prescribed temperature face"),
+    "transient one-cell bar": (_transient_one_cell_bar, "heat", "thermal.transient3d",
+                               "inward_heat_flux on 'left' overlaps a fully prescribed temperature face"),
+    "joule one-cell bar": (_joule_one_cell_bar, "joule", "joule.steady3d",
+                           "convection on 'left' overlaps a fully prescribed temperature face"),
+}
+
+
+@pytest.mark.parametrize("case", list(CONTRACT))
+def test_a_solver_refusal_no_class_matches_is_e_contract_at_the_physics(case):
+    make, name, kind, solver = CONTRACT[case]
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(make()), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", f"physics.{name}")
+    assert str(err.value) == f"physics.{name}: the {kind} solve cannot use these inputs ({solver})."
+    assert type(err.value.__cause__) is ValueError and str(err.value.__cause__) == solver
+
+
+@pytest.mark.parametrize("sentence, code", [
+    ("x exceeds floating-point range", "E-DOMAIN"),
+    ("x must be a finite positive number", "E-DOMAIN"),
+    ("x failed the y tolerance", "E-DOMAIN"),
+    ("x failed discrete power balance", "E-DOMAIN"),
+    ("anything else", "E-CONTRACT"),
+])
+def test_solver_refusal_codes_by_the_solver_sentence(sentence, code):
+    from simcase.thermal3d import solver_refusal
+    refusal = solver_refusal("p", "thermal.steady3d", ValueError(sentence))
+    assert isinstance(refusal, DocumentError) and (refusal.code, refusal.path) == (code, "physics.p")
+
+
+@pytest.mark.parametrize("potential", ["0 V", "1 V"])
+def test_two_equal_fixed_potentials_return_a_result_without_a_resistance(potential):
+    data = _joule_card()
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": potential, "z1": potential}
+    result = run(Document.from_dict(data), verbose=False)
+    balance = result.balance()
+    assert "resistance" not in balance and balance["potential_difference"] == 0.0
+    assert set(balance["inward_current"]) == {"z0", "z1"}
+    assert "resistance" not in json.dumps(result.summary(), default=str)

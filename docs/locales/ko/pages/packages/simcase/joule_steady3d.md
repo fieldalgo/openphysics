@@ -82,6 +82,13 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 `electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),
 `outward_heat_flux`, `2d` 구성 요소, `{"type": "single"}`이 아닌 study, `results.plots`.
 
+문서의 값을 쓸 수 없는 풀이는 `physics.<n>`에서 거부합니다. galerkin이 값이 계산하거나 수지를 맞출 수 있는 범위를
+벗어났다고 하면 `E-DOMAIN`(`the joule.steady3d solve cannot use these values (electric solution or Joule power
+exceeds floating-point range); check the material and boundary values for numbers near the limits of a
+double.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the joule.steady3d solve cannot use these inputs
+(<galerkin's sentence>).`)입니다. 이웃한 고정 면 때문에 세 노드가 모두 고정된 열유속·대류 면(모서리 삼각형,
+또는 한 칸 길이 막대의 옆면)도 이렇게 거부합니다(`E-CONTRACT`).
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.steady3d-result-v1`, `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
@@ -92,7 +99,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 |---|---|---|
 | `inward_current` | A | 고정 전위 이름마다, 모델 안쪽이 양 |
 | `current_imbalance` | A | `inward_current`의 합 |
-| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째) |
+| `potential_difference`, `resistance` | V, Ω | 고정 전위 이름이 정확히 둘일 때만: 문서 순서로 ΔV = V(첫째) − V(둘째), R = ΔV / `inward_current`(첫째). 두 전위가 같거나(전류가 흐르지 않음) 그 전류가 0이면 R은 없습니다 |
 | `inward_electric_power` | W | Σ V_k I_k, 단자가 공급하는 전력 |
 | `joule_power` | W | 사면체에 걸친 ∫ J·E dV |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
@@ -137,7 +144,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 S/m(전도도 비 1e2~1e6)로 두면 실행되고, 전류가 직렬 공식과 2e-15 안에서 맞으며 `relative_conservation_residual` ≤
 5.5e-16입니다. σ = 1e-7 S/m 이하에서는 비 1e20까지 galerkin의 전기 전력 수지 검사에서 멈춥니다(`electric solve
 failed discrete power balance`). 멈추는 곳은 메시에 따라 다릅니다: h = 0.5와 0.4 mm에서는 σ = 1e-5 S/m(비 1e5)부터
-같은 검사에서 멈춥니다. 모두 physics 항목을 밝히는 `ValueError`이며 결과를 쓰지 않습니다.
+같은 검사에서 멈춥니다. 모두 `physics.<n>`에서 `E-DOMAIN`으로 거부하며 결과를 쓰지 않습니다.
 
 ## 한계
 

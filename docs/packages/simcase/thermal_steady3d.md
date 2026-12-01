@@ -108,7 +108,12 @@ Refused by name:
 - a material without `thermal_conductivity` (`E-PROPERTY-MISSING`);
 - a `2d` or axisymmetric component, or more than one component;
 - `mesh.subdivision_count`, `minimum_angle` and `grading`;
-- any study other than `{"type": "single"}`, and `results.plots`.
+- any study other than `{"type": "single"}`, and `results.plots`;
+- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin says
+  they left the range it can compute or balance in (`the thermal.steady3d solve cannot use these values
+  (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers near the limits of a double.`), and `E-CONTRACT` for any other
+  refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's
+  sentence>).`).
 
 ## Results
 
