@@ -554,11 +554,16 @@ def preview_request(raw: bytes):
 
 
 def _cut_input(value):
-    """A refused input as the 422 repeats it: a string longer than 80 characters is cut, with its length (the
-    3D routes repeat 80 characters of a number too); any other input as pydantic gives it."""
-    if isinstance(value, str) and len(value) > 80:
-        return f"{value[:80]}… ({len(value):,} characters)"
-    return value
+    """A refused input as the 422 repeats it: as pydantic gives it when its text (a string, or the JSON of any
+    other input) is 80 characters or fewer, else that text's first 80 characters and its length (the 3D routes
+    repeat 80 characters of a number too)."""
+    text = value if isinstance(value, str) else json.dumps(jsonable_encoder(value), ensure_ascii=False)
+    return value if len(text) <= 80 else f"{text[:80]}… ({len(text):,} characters)"
+
+
+def _cut_name(name: str) -> str:
+    """A material name as the 404 repeats it: its repr, or past 80 characters the repr of its first 80 and the length."""
+    return repr(name) if len(name) <= 80 else f"{name[:80] + '…'!r} ({len(name):,} characters)"
 
 
 @app.post("/api/materials/preview")
@@ -578,11 +583,13 @@ def _material_preview(body: MaterialPreview):
         raise HTTPException(422, f"point_count is the number of wavelengths to sample, from 2 to "
                                  f"{PREVIEW_POINT_LIMIT}; {shown} was asked")
     if not body.name.startswith("physmat:"):
-        raise HTTPException(404, f'{body.name!r}: a library material is written "physmat:<Name>"')
+        raise HTTPException(404, f'{_cut_name(body.name)}: a library material is written "physmat:<Name>"')
     try:
         m = physmat.material(body.name.removeprefix("physmat:"))
     except KeyError as exc:
-        raise HTTPException(404, str(exc))
+        # physmat's words name the material in quotes; past 80 characters the route shows that name cut
+        bare = body.name.removeprefix("physmat:")
+        raise HTTPException(404, str(exc).replace(repr(bare), _cut_name(bare), 1))
     lo, hi = m.valid_vacuum_wavelength
     a, b = max(body.vacuum_wavelength_minimum, lo), min(body.vacuum_wavelength_maximum, hi)
     if not a < b:
