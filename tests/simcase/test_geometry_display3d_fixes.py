@@ -49,6 +49,9 @@ from simcase import display_shapes3d, parse_geometry  # noqa: E402
 
 PM_PER_MM = 10 ** 9
 SEEDS = list(range(0, 200, 8))
+#: the seeded searches (D-7's 200, N1's 300, N2(i)'s guard) run in full on main (geometry3d-full) and on a fixed
+#: subset on pull requests, each subset under a minute
+FULL = __import__("os").environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 GRID = [Fraction(g) for g in C.GRID]
 
 
@@ -499,10 +502,12 @@ def _check_nested(cases):
 
 
 def test_d7_seeded_nested_disks_near_the_wall_are_drawn(record_property):
-    drawn, refused, failures = _check_nested(nested_cases())
+    cases = nested_cases() if FULL else nested_cases()[::8]
+    drawn, refused, failures = _check_nested(cases)
     record_property("d7_drawn", drawn)
     record_property("d7_refused", refused)
     assert not failures, f"D-7: {len(failures)} failures, first {failures[:3]}"
+    assert (drawn, refused) == (len(cases), 0) and len(cases) == (200 if FULL else 25)
 
 
 @pytest.mark.parametrize("decade", [1, 2, 3, 4, 5, 6])
@@ -630,7 +635,8 @@ def test_d11_the_face_cache_does_not_mix_documents():
 #
 # Pre-registered (coordinator, 2026-11-29, option b): the display draws what can be drawn and refuses only what
 # it cannot draw, and never crashes; whatever it refuses, build_mesh3d refuses too, with the same code, path and
-# words. Build's mesh checks (geometry_curved3d.check, the ``mesh`` part of Studio's check) stay out of the
+# words. Build's mesh checks (the mesher tolerance, rule H1 on cylinder ends, pieces too small; the ``mesh`` part
+# of Studio's check) stay out of the
 # display, so Studio's contract holds: the shape forms and a below-tolerance or rounding refusal arrives in
 # ``mesh`` (W5). Rows: build refuses each document; the display draws the tolerance rows and the cylinder-end
 # rounding row, and refuses by name the prism rounding row (it crashed: "the facet's outer loop is collinear")
@@ -796,7 +802,8 @@ def test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words(mon
     from simcase.geometry_document import GeometryError
     budget = G.DISPLAY_TRIANGLES
     failures, drawn, refused, coarse = [], 0, 0, 0
-    for case in n1_cases():
+    cases = n1_cases() if FULL else n1_cases()[::5]
+    for case in cases:
         d = n1_doc(case)
         built = _premesh(d)
         monkeypatch.setattr(G, "DISPLAY_TRIANGLES", budget)
@@ -818,11 +825,30 @@ def test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words(mon
             continue
         drawn += 1
         coarse += D.coarsened is not None
-        bad, off = nested_violations_named(D, "big" if case[0] >= 150 else "big", "small")
+        bad, off = nested_violations_named(D, "big", "small")
         if bad or off:
             failures.append((case[0], f"{bad} inner vertices outside, {off} off their circle"))
+        margin, half = nested_margin(D, "big", "small")
+        if not (margin >= half - 1e-3 and half >= 80):  # the n-gon clears the inner circle by g/2 (to 1e-3 pm of
+            # float rounding of the exact values), and g/2 >= 80 pm for any pair build accepts
+            failures.append((case[0], f"margin {margin} pm under g/2 = {half} pm"))
     record_property("n1", f"drawn {drawn}, refused {refused}, coarsened {coarse}")
     assert not failures, f"N1: {len(failures)} failures, first {failures[:3]}"
+    assert drawn + refused == len(cases) == (300 if FULL else 60) and drawn and coarse
+
+
+def nested_margin(D, big, small):
+    """(r_o cos(pi/n) - (d + r_i), g / 2) in pm for the drawn pair: the outer n-gon's clearance of the inner circle
+    against half the exact gap (both floats of the exact pm values)."""
+    cuts = {}
+    for f in D.faces:
+        if f.shape == "cylinder":
+            for nm in f.names:
+                cuts.setdefault(nm.split(".")[0], f._cut)
+    _, ox, oy, ro, _, _, n = cuts[big]
+    _, ix, iy, ri, _, _, _ = cuts[small]
+    d = math.hypot(ix - ox, iy - oy)
+    return ro * math.cos(math.pi / n) - (d + ri), (ro - ri - d) / 2
 
 
 def drawn_count(D):
@@ -862,7 +888,7 @@ def _raised(D):
 def test_n2_documents_without_a_raised_circle_are_drawn_as_at_26626aa6():
     import json as _json
     recorded = _json.loads(REVIEW2.read_text(encoding="utf-8"))
-    docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases())}
+    docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases()) if FULL or k % 8 == 0}
     docs.update({f"vias-{k}": via_doc(k) for k in (4, 10, 20)})
     docs.update({f"g1c-{s}": C.g1c_doc(s)[0] for s in SEEDS})
     compared, differ = 0, []
@@ -873,7 +899,7 @@ def test_n2_documents_without_a_raised_circle_are_drawn_as_at_26626aa6():
         compared += 1
         if _arrays_digest(D) != recorded[key]:
             differ.append(key)
-    assert compared >= 28 and not differ, (compared, differ)
+    assert compared >= (28 if FULL else 20) and not differ, (compared, differ)
 
 
 def _pairs_doc(k, gap):
@@ -990,3 +1016,39 @@ def test_n3_the_face_cache_is_bounded_by_bytes(monkeypatch):
         G._polygon_face(2, 0, _square_loops(k), 1.0)
     held = sum(sum(a.nbytes for a in entry[:3]) for entry in G._FACE_CACHE.values())
     assert held <= G.FACE_CACHE_BYTES == 64 * 2 ** 20 and len(G._FACE_CACHE) <= 64
+
+
+
+# ----------------------------------------------------------------------------- review 2, commit D (7d, 7f)
+
+def test_7d_without_meshloom_the_general_display_is_refused_by_name(monkeypatch):
+    import builtins
+    from simcase.geometry_document import GeometryError
+    real = builtins.__import__
+
+    def no_meshloom(name, *a, **k):
+        if name == "meshloom" or name.startswith("meshloom."):
+            raise ModuleNotFoundError("No module named 'meshloom'")
+        return real(name, *a, **k)
+    d = nested_doc(1.0, 0.2, 0.1, 0.0, False)
+    monkeypatch.setattr(builtins, "__import__", no_meshloom)
+    with pytest.raises(GeometryError) as err:
+        shapes_of(d)
+    e = err.value
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    assert str(e) == ("component 'c': drawing its planar faces needs meshloom, which is not installed "
+                      "(pip install meshloom)")
+
+
+def test_7f_a_section_tangent_to_a_cylinder_gives_the_one_line_it_touches():
+    """A blind cylinder (z 0..1 of 2) at (2, 1.5), r 0.5: the plane x = 2.5 touches its side along one vertical
+    line, and the section gives exactly that one segment of zero width in y; it lists no region for the cylinder
+    (D5''s tangent rule)."""
+    d = C.s1.doc([_cyl("v", 2, 1.5, 0.5, 0, 1), _cyl("w", 3.5, 0.5, 0.2, 0, 2)], background="bg", **_MM)
+    D = shapes_of(d)
+    cut = D.section("x", int(2.5 * PM_PER_MM))
+    side = [seg for seg, fi in zip(cut["segments"], cut["faces"].tolist()) if "v.side" in D.faces[fi].names]
+    assert len(side) == 1
+    (p, q), = side
+    assert p[1] == q[1] == 1.5 * PM_PER_MM and {p[2], q[2]} == {0.0, 1.0 * PM_PER_MM}
+    assert "v" not in cut["regions"]
