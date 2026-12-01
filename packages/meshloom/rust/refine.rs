@@ -71,6 +71,8 @@ pub struct RefineStats {
     pub zones: u32,
     /// M8 prototype: quality splits not made because of a zone
     pub zone_rejected: u32,
+    /// M8 second piece, iteration 2 (diagnostic): zones whose radius the size cap set
+    pub zones_capped: u32,
     /// M8 second piece, iteration 1 (diagnostic): per site (R2 beyond a subfacet, R3 on a
     /// subfacet, R4 encroachment), the guarded splits of gated tetrahedra that inserted
     /// their point(s) ([0]) and those the guard still rejected ([1])
@@ -99,6 +101,11 @@ pub fn zone_of_tets(balls: &[[f64; 4]], nodes: &[P3], tets: &[[u32; 4]]) -> Vec<
 /// facet not through z). No zones without a ratio bound. Fixed from the input before
 /// refinement.
 const ZONE_C_A: f64 = 0.5;
+/// M8 second piece, iteration 2: a zone's radius is at most ZONE_C_H times the size h(z) at
+/// its apex (the smallest region size of the tetrahedra at z when refinement starts, and the
+/// graded size field at z), so that the first layer of points refinement places about h
+/// from z lies outside the zone. No cap where z has no positive size.
+const ZONE_C_H: f64 = 0.5;
 
 struct Zones {
     balls: Vec<(P3, f64)>,
@@ -146,9 +153,9 @@ impl Zones {
     /// `segs`: the input segments (end points); `tris`: the subfacets with their facet's
     /// input vertices.
     fn build(xyz: &[P3], ratio: f64, segs: &[(u32, u32)], tris: &[([u32; 3], u32)],
-             fverts: &[Vec<u32>]) -> Zones {
+             fverts: &[Vec<u32>], hz: &[f64]) -> (Zones, u32) {
         if !(ratio > 0.0) {
-            return Zones::none();
+            return (Zones::none(), 0);
         }
         // apexes below theta_B: two segments at v whose directions' cosine exceeds ratio_cos(B)
         let cosb = ratio_cos(ratio);
@@ -163,7 +170,7 @@ impl Zones {
         }))).map(|(&v, _)| v).collect();
         apex.sort_unstable();
         if apex.is_empty() {
-            return Zones::none();
+            return (Zones::none(), 0);
         }
         let len = |e: &(u32, u32)| { let d = sub3(&xyz[e.1 as usize], &xyz[e.0 as usize]); dot(&d, &d).sqrt() };
         let mut lz = vec![f64::INFINITY; xyz.len()];
@@ -201,6 +208,7 @@ impl Zones {
             }
         }
         let mut balls = Vec::new();
+        let mut capped = 0u32;
         for &z in &apex {
             let l = lz[z as usize];
             if !(l > 0.0 && l.is_finite()) {
@@ -232,12 +240,17 @@ impl Zones {
                 };
                 d = d.min(di);
             }
-            let r = ZONE_C_A * d;
+            let mut r = ZONE_C_A * d;
+            let h = hz[z as usize];
+            if h > 0.0 && ZONE_C_H * h < r {
+                r = ZONE_C_H * h;
+                capped += 1;
+            }
             if r > 0.0 {
                 balls.push((pz, r));
             }
         }
-        Zones::from_balls(balls)
+        (Zones::from_balls(balls), capped)
     }
 
     fn from_balls(balls: Vec<(P3, f64)>) -> Zones {
@@ -3797,8 +3810,23 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             .map(|ch| ekey(ch[0], ch[ch.len() - 1])).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         let tris: Vec<([u32; 3], u32)> = b.plc.subfacets.iter().enumerate()
             .flat_map(|(fi, ts)| ts.iter().map(move |t| (*t, fi as u32))).collect();
-        Zones::build(&xyz, opt.ratio, &segs, &tris, &fverts)
+        // h(z): the smallest positive region size of the tetrahedra at z inside the domain,
+        // and the graded size field at z; 0 (no cap) where z has none
+        let mut hs = vec![f64::INFINITY; xyz.len()];
+        for (t, v) in cx.tets.iter().enumerate() {
+            if inside[t] && hsz[t] > 0.0 {
+                for &x in v {
+                    if hsz[t] < hs[x as usize] {
+                        hs[x as usize] = hsz[t];
+                    }
+                }
+            }
+        }
+        let hz: Vec<f64> = hs.iter().enumerate()
+            .map(|(i, &h)| if h.is_finite() { size.map_or(h, |f| h.min(f.at(&xyz[i]))) } else { 0.0 }).collect();
+        Zones::build(&xyz, opt.ratio, &segs, &tris, &fverts, &hz)
     };
+    let (zones, zones_capped) = zones;
     if let Ok(path) = std::env::var("MESHLOOM_ZONES_OUT") {
         let body: String = zones.balls.iter().map(|(c, r)| format!("[{:e},{:e},{:e},{:e}]", c[0], c[1], c[2], r)).collect::<Vec<_>>().join(",\n");
         let _ = std::fs::write(path, format!("[{body}]\n"));
@@ -3821,6 +3849,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
     }
     st.stats.zones = zone_count;
+    st.stats.zones_capped = zones_capped;
     st.stats.zone_balls = st.zones.balls.iter().map(|(c, r)| [c[0], c[1], c[2], *r]).collect();
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
