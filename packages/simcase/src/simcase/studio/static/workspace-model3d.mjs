@@ -1093,18 +1093,21 @@ export const FIXED_WAIT='Wait for the check to answer, then edit this fixed temp
 export function faceRouteProblem(route){return route?null:ROUTE_WAIT;}
 /**
  * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
- * listed face), value, selection, faces}. On the meshloom route each key is a feature, and a key on a
- * fixed_temperature_N selection {"boundary": {"any": [...]}} lists the any-entries. The builder and extrude
- * routes take no selections: there a feature is one key per face, and keys with equal values are one
- * feature (the format has no feature id, so two features added separately with equal values show as one).
+ * listed face), value, selection, readOnly, faces}. On the meshloom route each key is a feature. A key that names a
+ * selection called fixed_temperature_N holds that selection, whatever its form (selection: the name): an any-list of
+ * names lists its entries, a plain name is a one-entry list, and any other form is readOnly (names: the key; its
+ * faces are the server's). The builder and extrude routes take no selections: there a feature is one key per face,
+ * and keys with equal values are one feature (the format has no feature id, so two features added separately with
+ * equal values show as one).
  */
 export function fixedFeatures(doc,route,view,check=null){
  const comp=comp0(doc),out=[];
  for(const [k,v] of Object.entries(heatOf(doc)?.prescribed_temperature||{})){
   const g=GROUPED(route)?out.find(f=>f.value===v):null;
   if(g){g.keys.push(k);g.names.push(k);continue;}
-  const any=!GROUPED(route)&&FIXED_SEL.test(k)?anyOf(comp.selections?.[k]):null;
-  out.push({n:out.length+1,key:k,keys:[k],names:any?[...any]:[k],value:v,selection:any?k:null});
+  const s=!GROUPED(route)&&FIXED_SEL.test(k)?comp.selections?.[k]:undefined;
+  const list=s===undefined?null:anyOf(s)||(typeof s?.boundary==='string'?[s.boundary]:null);
+  out.push({n:out.length+1,key:k,keys:[k],names:list?[...list]:[k],value:v,selection:s===undefined?null:k,readOnly:s!==undefined&&!list});
  }
  const facesOf=n=>resolvedFaces(view,doc,check,n,route);
  for(const f of out)f.faces=!view?null:f.selection&&(check?.selections||[]).some(s=>s.name===f.selection)?resolvedFaces(view,doc,check,f.selection)
@@ -1135,8 +1138,11 @@ function pickedName(doc,view,faceId,featureIds,route){
  * on the extrude route the key is the face's side (left, right, bottom, top, z0, z1), which holds all its faces.
  * A face already in a fixed temperature is refused ("Face 5 is already in Fixed temperature 1.").
  */
+/** The sentence of a generated selection in a form the page does not edit. */
+export function fixedReadOnlyText(sel){return `${sel} is written in a form this page does not edit; it is shown as the server resolves it.`;}
 export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
  const [f,all]=featureOf(doc,route,view,key,check);
+ if(f.readOnly)throw new Error(fixedReadOnlyText(f.selection));
  const owner=all.find(x=>x.faces?.includes(faceId));
  if(owner)throw new Error(`Face ${faceId} is already in Fixed temperature ${owner.n}.`);
  const name=pickedName(doc,view,faceId,featureIds,route),out=copy(doc),h=heatOf(out);
@@ -1146,7 +1152,8 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
   return {doc:out,key:f.key};
  }
  const comp=comp0(out);
- if(f.selection){comp.selections[f.selection].boundary.any.push(name);return {doc:out,key:f.key};}
+ // a generated selection: its list gains the name (a plain name becomes a list of two)
+ if(f.selection){const s=comp.selections[f.selection];s.boundary={any:[...f.names,name]};return {doc:out,key:f.key};}
  // the key's own entries: a boundary name, or a selection's boundary written out
  const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
  const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
@@ -1175,6 +1182,7 @@ export function fixedOwnerProblem(doc,name,answer){
 /** Y6b: Remove one listed face of Fixed temperature N: {doc, key}; back to one face, meshloom's key is that face's name again. */
 export function removeFaceFromFixed(doc,route,key,name){
  const [f]=featureOf(doc,route,null,key);
+ if(f.readOnly)throw new Error(fixedReadOnlyText(f.selection));
  if(!f.names.includes(name))throw new Error(`${name} is not in Fixed temperature ${f.n}.`);
  if(f.names.length<2)throw new Error(`Fixed temperature ${f.n} keeps at least one face; Delete removes it.`);
  const out=copy(doc),h=heatOf(out);
@@ -1198,10 +1206,10 @@ export function removeFixedFeature(doc,route,key){
  return out;
 }
 /**
- * Review F1: a generated selection (a fixed_temperature_N that a prescribed_temperature key uses) belongs
- * to its fixed temperature: its faces are added and removed there, through the server-checked edit, and it
- * is deleted with the feature. The sentence that refuses any other edit of it, or null for a selection
- * of the user's own.
+ * A generated selection (one named fixed_temperature_N that a prescribed_temperature key names, whatever its
+ * selector's form) belongs to its fixed temperature: its faces are added and removed there, through the
+ * server-checked edit, and it is deleted with the feature. The sentence that refuses any other edit of it, or
+ * null for a selection of the user's own.
  */
 export function selectionLock(doc,sel){
  const f=fixedFeatures(doc,'meshloom',null).find(x=>x.selection===sel);
