@@ -10,7 +10,7 @@ and the estimate counted the void's volume. ``recognise`` now stages a void feat
 the general route (``geometry_curved3d``) meshes the hole, as it already did for a void cylinder that does
 not span the domain.
 
-Gates (with the coordinator, 2026-11-29, before the fix):
+Gates (registered 2026-11-29, before the fix):
 - five documents (a lone void sphere, a lone void cylinder, a void sphere beside a filled one, a full-height
   void via, card 2 with its via void) agree through all five entries: Studio's check and view answer 200
   with ok; the estimate does not count the void (the regions it sums hold the domain less the void); the mesh
@@ -163,7 +163,7 @@ def test_a_builder_shape_with_materials_keeps_its_route(make, h):
 
 def test_joule_with_a_potential_on_the_hole_s_wall():
     """The hole's wall (via.side) is selectable: with a second terminal on the domain side x0 the kind runs
-    (the coordinator's addition, 2026-12-01); the potential lies between the terminals'."""
+    (added in review, 2026-12-01); the potential lies between the terminals'."""
     d = card2_void()
     d["materials"]["slab"]["electrical_conductivity"] = "1 S/m"
     d["physics"] = {"joule": {"type": "joule.steady3d",

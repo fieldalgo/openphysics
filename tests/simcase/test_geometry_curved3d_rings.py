@@ -12,15 +12,15 @@ estimate already counts that gap at; an inscribed ring of chord s_p has sagitta 
 below t for t < 5.5 R. prepare asserts on every hand-off that the sampled surfaces of nested pairs do not
 meet, and refuses by name if they ever do.
 
-Gate G-RX (pre-registered with the coordinator, 2026-11-29, before measuring): 5 kinds x 6 gaps (gap / R =
-1e-1 ... 1e-6, R = 1 mm, h 1 mm), with 3e-2, 2e-2 and 3e-3 added (coordinator, 2026-11-29) so that each kind
+Gate G-RX (pre-registered 2026-11-29, before measuring): 5 kinds x 6 gaps (gap / R =
+1e-1 ... 1e-6, R = 1 mm, h 1 mm), with 3e-2, 2e-2 and 3e-3 added (2026-11-29, before they were measured) so that each kind
 the bounding-box stem lets through has at least three hand-offs below the hand-off limit (a sphere in a
 cylinder has none until review finding 12: its box leaves the circle for any gap below 0.29 R):
 - on every hand-off (built with the element limit raised to 1e7, prepare only), no sampled point of an inner
   surface lies outside or on its outer surface's sampled solid (exact orientation tests per convex band, after
   accepting at once the points within the band's inradius less a 1e-9 relative margin); a hand-off above the
   limit is refused by E-MESH-ESTIMATE, an accepted outcome. The limit was 1e9 when registered and was changed
-  to 1e7 with the coordinator before the test had run at 1e9: at 1e9 the thinnest accepted gaps need hand-offs
+  to 1e7 in review before the test had run at 1e9: at 1e9 the thinnest accepted gaps need hand-offs
   of about 1e7 points per surface;
 - at the default limit each document meshes with G1c (a) 0 wrong-region tetrahedra and b1 <= 1, or is refused
   by name: by E-MESH-ESTIMATE, by the rule's words, or (a sphere in a cylinder, until review finding 12) by the

@@ -16,7 +16,7 @@ over every sampled surface (A its exact area; s its chord 2 pi r / m for a side 
 from the sampler's arithmetic without sampling) and every side where s < h_side, h_side the size the estimate
 gives the piece on that side; L the length of a side run's end rings. No constant is fitted here.
 
-Gates (pre-registered with the coordinator, 2026-11-29, before any new estimate was computed):
+Gates (pre-registered 2026-11-29, before any new estimate was computed):
 - calibration set C and hold-out set H (below): built / estimate in [0.5, 2.0] for every document that
   builds, the count within [0.67, 1.5] reported; a document meshloom refuses is listed with its refusal as
   it reaches the user (code, path, words) and leaves the band;
@@ -25,14 +25,14 @@ Gates (pre-registered with the coordinator, 2026-11-29, before any new estimate 
 - the two documents G-RX failed on (coaxial disks and concentric spheres at gap 0.01) end in E-MESH-ESTIMATE
   at the default limit with 0 meshing calls;
 - at the default limit the 7 x 7 array and the two G-RX documents are refused by E-MESH-ESTIMATE with 0 calls
-  to cylinder_side or sphere_patch, through estimate_mesh3d and build_mesh3d (changed with the coordinator
+  to cylinder_side or sphere_patch, through estimate_mesh3d and build_mesh3d (changed in review
   before measuring from "estimate_mesh3d samples nothing": estimate_mesh3d raises what build_mesh3d raises
   before meshing, refusals after sampling included, so it samples a document the estimate accepts).
 
 Results. Form A failed H's two off-centre rows (0.349, 0.198). Form A′, re-registered before it was written
 (an off-centre gap at its local thickness, equal to A at d = 0), passed C 8/8 and H 11/11 and failed the fresh
 off-centre set F 4/5: the off-centre 3 x 3 array at 147,346 / 320,554 = 0.460. Both failed forms over-count:
-every off-centre row lies at 0.50-0.62, none under. The coordinator's decision after the result (2026-11-29):
+every off-centre row lies at 0.50-0.62, none under. Closed after the result (2026-11-29):
 A′ stays, no third form; the band is not moved. Measured on a kernel built from main f3af49fd's meshloom
 (sha256 e5e240fe...), the same counts as on 1ba1ab0c's.
 
@@ -124,7 +124,7 @@ def off_centre_array():
                     mesh={"element_count_limit": LIMIT})
 
 
-#: A′'s evidence (the coordinator, 2026-11-29, fixed before A′ was written): H's two off-centre rows are seen
+#: A′'s evidence (fixed 2026-11-29, before A′ was written): H's two off-centre rows are seen
 #: values and only guard against a regression
 FRESH = {f"G-RX {k} {g}": (lambda k=k, g=g: rx(k, g))
          for k in ("off-centre disks", "off-centre spheres") for g in ("0.02", "0.05")}
