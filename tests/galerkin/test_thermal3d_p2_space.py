@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2, 10-node) tetrahedra for 3D heat: the space and the element matrices (slice 1).
+"""Quadratic (P2, 10-node) tetrahedra for 3D heat: the space and the element matrices.
 
 The space is ``galerkin.QuadraticMesh3D``, the one ten-node numbering in galerkin; heat uses its
 public surface only (``.tets``, ``.edges``, ``.nodes``, ``.lift_faces``, ``.linear_mesh``,
