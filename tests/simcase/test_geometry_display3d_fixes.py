@@ -926,3 +926,67 @@ def test_n2_one_pair_at_the_tolerance_through_12_layers_is_refused_by_the_triang
     assert "triangles with every circle at 12 sides or at the fewest its nesting needs (the most: 'big' at" in msg
     n = int(msg.split("'big' at ")[1].split(" ")[0])
     assert 9000 < n < 12_900 and "for 'small' " in msg and msg.endswith("display_shapes3d draws at most 200000")
+
+
+# ----------------------------------------------------------------------------- review 2, commit C (N3)
+#
+# Pre-registered (coordinator, 2026-11-29): one lock guards every read, write and eviction of the planar-face
+# cache (the drawing runs outside it), and the cache is bounded by bytes (FACE_CACHE_BYTES, 64 MB of arrays) as
+# well as by entries (64). N3: four threads on the real _polygon_face (only _draw_polygon_face stubbed), with the
+# cache's ``get`` made to yield between ``get`` and ``move_to_end`` (the reviewer's interleaving), rotate 80 keys
+# over the 64 entries: 0 exceptions; and after drawing more than 64 MB the cache holds at most 64 MB.
+
+
+class _YieldingCache(__import__("collections").OrderedDict):
+    def get(self, key, default=None):
+        import time
+        out = super().get(key, default)
+        time.sleep(0)
+        return out
+
+
+def _stub_draw(nbytes=8):
+    def draw(axis, coord, loops, ns):
+        v = np.zeros((max(nbytes // 24, 1), 3))
+        return v, np.zeros((1, 3), dtype=np.int64), np.zeros((1, 2, 3)), 0
+    return draw
+
+
+def _square_loops(k, points=300):
+    return [[(k * 10, 0, 0)] + [(k * 10 + j, 1, 0) for j in range(1, points)]]
+
+
+def test_n3_the_face_cache_is_safe_across_threads(monkeypatch):
+    import threading
+    from simcase import geometry_display3d as G
+    monkeypatch.setattr(G, "_FACE_CACHE", _YieldingCache())
+    monkeypatch.setattr(G, "_draw_polygon_face", _stub_draw())
+    errors = []
+
+    def worker(seed):
+        try:
+            for j in range(20_000):
+                G._polygon_face(2, 0, _square_loops((seed * 7 + j) % 80), 1.0)
+        except Exception as e:                        # noqa: BLE001 - what this test is for
+            errors.append(repr(e))
+    old = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        threads = [threading.Thread(target=worker, args=(s,)) for s in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    finally:
+        sys.setswitchinterval(old)
+    assert not errors, f"{len(errors)} errors, first {errors[:2]}"
+
+
+def test_n3_the_face_cache_is_bounded_by_bytes(monkeypatch):
+    from simcase import geometry_display3d as G
+    monkeypatch.setattr(G, "_FACE_CACHE", __import__("collections").OrderedDict())
+    monkeypatch.setattr(G, "_draw_polygon_face", _stub_draw(nbytes=4 * 2 ** 20))   # 4 MB a face
+    for k in range(40):                                # 160 MB drawn, 40 entries
+        G._polygon_face(2, 0, _square_loops(k), 1.0)
+    held = sum(sum(a.nbytes for a in entry[:3]) for entry in G._FACE_CACHE.values())
+    assert held <= G.FACE_CACHE_BYTES == 64 * 2 ** 20 and len(G._FACE_CACHE) <= 64
