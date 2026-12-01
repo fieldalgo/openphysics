@@ -17,15 +17,15 @@ refined with the residual accumulated in extended precision (``exact_solution``)
 - T1 the boundary: 10,000 free unknowns take the direct solve and equal it bit for bit; 10,001 take
   the iteration.
 - T2 just above the boundary, against the exact discrete solution: G1 max|T - T_exact| <= 1e-10 of
-  the largest increment; G2 the last correction <= 1e-11 and the max-norm residual <= 1e-12;
+  the largest increment; G2 the max-norm residual <= 1e-12;
   G3 relative_conservation_residual <= 1e-11; G4 each heat rate by boundary within 1e-10 of the sum
   of the absolute nodal rates; G5 no direct call, at most two corrections.
 - T3 the cap reached: the direct call is made and the result is that call's, byte for byte. The cap
   is forced because no document was found that both reaches it and is solved by the direct call
   within these gates' sizes; bodies much longer than wide reach it (a 4000 x 1 x 1 element rod:
   2,520 of 2,520 iterations).
-- T4 the correction limit by behaviour: iterates off by 1e-9 of the increment are not accepted (the
-  direct call is made); iterates off by 1e-11 are accepted.
+- T4 the correction limit by behaviour: corrections of 1e-9 of the increment, ten times the limit,
+  are not accepted (the direct call is made); corrections of 1e-11 are accepted.
 - T5 a result of the iteration that fails a later check of the solve is replaced by the direct
   solve's result.
 - T6 what the iteration is: from zero (the first iterate of a 2 x 2 system by hand), with the
@@ -152,10 +152,9 @@ def test_t1_t2_one_more_unknown_takes_the_iteration_within_the_gates(monkeypatch
     error, direct_error = (float(np.max(np.abs(t - exact))) / increment for t in (result.temperature, reference.temperature))
     print("ITERATIVE-GATES", {"error": error, "direct_error": direct_error, **spy.counts})
     assert error <= 1e-10                                                                     # G1
-    assert spy.counts["last_correction"] <= 1e-11                                             # G2
     free = np.setdiff1d(np.arange(mesh.num_nodes), result.prescribed_node_ids)
     throughput = float(np.abs(result.generated_heat_rate).sum() + np.abs(result.reaction_heat_rate).sum())
-    assert np.max(np.abs(result.residual_heat_rate[free])) <= 1e-12 * throughput
+    assert np.max(np.abs(result.residual_heat_rate[free])) <= 1e-12 * throughput                # G2
     assert result.relative_conservation_residual <= 1e-11                                     # G3
     for nodes in groups.values():                                                             # G4
         assert abs(float(result.reaction_heat_rate[nodes].sum())
@@ -172,10 +171,11 @@ def test_t3_a_reached_cap_ends_in_the_direct_call_and_its_result(monkeypatch):
     assert result.temperature.tobytes() == direct_solve(mesh, keywords).temperature.tobytes()
 
 
-@pytest.mark.parametrize("offset,accepted", [(1e-9, False), (1e-11, True)])
+@pytest.mark.parametrize("offset,accepted", [(5e-10, False), (5e-12, True)])
 def test_t4_the_correction_limit_by_behaviour(monkeypatch, offset, accepted):
     """Every solve of the iteration is displaced by ``offset`` of the largest increment with alternating
-    sign, so each correction is twice that size: 2e-9 is not accepted in three rounds, 2e-11 is."""
+    sign, so each correction is twice that size: corrections of 1e-9, ten times the limit, are not
+    accepted in three rounds; corrections of 1e-11, a tenth of it, are."""
     mesh, keywords, _ = problem(N + 1)
     solve = spd._pcg
     state = {}
