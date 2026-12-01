@@ -10,7 +10,7 @@ component of a version 1 geometry block ([geometry document](geometry_document.m
 [`thermal.steady3d`](thermal_steady3d.md) and resolves boundary names by the same selector
 rules. It then solves with `galerkin.transient_heat3d.solve_transient_heat_3d`
 ([transient heat in 3D](../galerkin/transient_heat3d.md)), which uses P1 tetrahedra, a consistent
-heat capacity and backward Euler. The kind is headless; Studio does not open it yet.
+heat capacity and backward Euler. The kind is headless; Studio's 3D view draws and meshes its geometry but does not run it.
 
 ```json
 {
@@ -123,9 +123,13 @@ The following are also refused:
 
 The size limit holds the histories in check. galerkin returns temperature (S, N) and six nodal
 rate histories (S − 1, N), all float64, whatever the document saves. So 2e7 temperature values
-bound about 7 × 8 B × 2e7 = 1.12 GB of histories. The measured slope is 61 B per value: peak RSS
-grew 106, 117, 161 and 247 MB at S = 2, 51, 101 and 201 on a bar of N = 14,739 nodes with exact
-1/16 s steps. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
+bound about 7 × 8 B × 2e7 = 1.12 GB of histories, 56 B per temperature value. Observed on Linux
+x86-64 (Python 3.12.3, 2026-12-01), one fresh process per run, the peak RSS after the run minus
+before it, on the heater bar at h = 0.004 m (N = 14,739 nodes, steps of 1/16 s, no source window):
+157.3, 166.4, 205.0 and 295.8 MiB at S = 2, 51, 101 and 200 times (a second series: 155.5, 166.9,
+205.4, 296.1 MiB). The least-squares slope over the four points is 52 B per temperature value
+(52.6 B in the second series); between S = 101 and 200 it is 65 B. This is an observation, not a
+bound. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
 mesh route, not the time limit.
 
 ## On an existing mesh
@@ -235,7 +239,8 @@ Measured on Linux (2026-11-29), `tests/simcase/test_thermal_transient3d.py` (pul
 `geometry3d-full`). That file also checks its reference on every run: the series with the source
 always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of its peak. Card 1 is the Studio card document "Via in a layer stack (3D heat)" at
 40 µm (1,551 nodes, 6,774 tetrahedra on the meshloom route). The test adds capacities of
-1.66e6 (Si), 1.75e6 (SiO2) and 3.45e6 (Cu) J/(m³ K).
+1.66e6 (Si), 1.75e6 (SiO2) and 3.45e6 (Cu) J/(m³ K). The measured column is an observation on Linux
+x86-64 with the pinned environment (2026-11-29); each check's gate is its threshold.
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
@@ -243,7 +248,7 @@ always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of i
 | TH2 | card 1, every face insulated, Q_r = 4 K/s × C_r on 0.25–1 s, times 0, 0.25, 0.75, 1, 1.5, 2 s, against the exact uniform rise | max \|T − T_exact\| ≤ 1e-10 K; stored-heat increments ≤ 1e-9 relative | 6.8e-12 K; 2.6e-12 |
 | TH3 (main) | the bar above, h = 0.05, 0.025, 0.0125 m, Δt = 1/16 s to 7 s, against the Fourier series of [the heater pulse](../galerkin/transient_heater_3d.md#independent-slab-solution) | full-history error ≤ 6 % of the peak at 0.0125 m (gated), and decreasing | 2.3955 %, 0.4508 %, 0.7437 %: the 6 % clause passes; the decreasing clause **failed** on the first measurement and stays recorded as failed |
 | TH3t (main) | the bar at h = 0.0125 m with the pulse on 0.5–2.5 s, on [0, 3.5] s at Δt = 1/8, 1/16, 1/32 s (29, 57, 113 times), against the same series | the full-history error decreases with Δt; observed order from 1/16 to 1/32 s ≥ 0.8 | 1.6599 %, 0.7437 %, 0.2778 % of the peak; order 1.42 |
-| TH4 | card 1, source always on, 200 geometric times to 10 s, against `thermal.steady3d` on the same document | max \|T(10 s) − T_steady\| ≤ 1e-6 K (reasoned, not measured) | 8.9e-12 K (T_steady up to 1127.33 K) |
+| TH4 | card 1, source always on, 200 geometric times to 10 s, against `thermal.steady3d` on the same document | max \|T(10 s) − T_steady\| ≤ 1e-6 K (reasoned, not measured) | 3.3e-12 K (T_steady up to 1127.33 K) |
 | TH5 | every interval of card 1 (fixed `z0`, a flux on `x0`, convection on `z1`, a window) and of the bar at 0.025 m | \|ΔH − Δt Σ(generated + reaction − outward)\| ≤ 1e-9 Δt Σ\|terms\| | 8.9e-13 and 5.5e-12; the bar's 16 intervals before the window have no flow and a zero defect |
 | NK1 | card 1, a flux of 1e6 W/m² or convection (1e4 W/(m² K), 400 K) on `domain.z1` and on a selection of it, against the same document on `z1` | the same SHA-256 of nodes, tetrahedra, temperature and stored heat; equal boundary rates | the same, in all four cases |
 | NK2 | no plain tag: `via.top` of card 2 (builder) and `tz.right` of a trapezoid extrude in a void background (meshloom), otherwise insulated, no source. A flux q against H(t) − H(0) = q A t, A the summed area of the exterior triangles found from the geometry. Convection from 300 K to 400 K at k = 1e4 W/(m K) against the lumped backward-Euler history | flux: 1e-9 relative. Convection: max \|T − T_lumped\| ≤ (h L / k)(T_a − T_0), L the domain diagonal | flux 4.3e-15 and 8.1e-14; convection 2.2e-3 K (bound 3.0e-2 K) and 1.1e-2 K (bound 1.4e-1 K) |
@@ -251,12 +256,11 @@ always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of i
 | TH8 | the six refusals above | the words, code and path | as stated; the size refusal is checked before solving on the bar at 2.1 mm (105,633 nodes) |
 | `I-STEP-SIZES` | times `linspace(0, 1, 11)` and times i/16 s | exactly one diagnostic with the distinct count, and none | as stated |
 
-TH3's "decreasing" clause failed on its first measurement, and it stays recorded as failed (HQ
-decision 2026-11-29-openphysics-thermal-transient3d-th3-after-result). The test prints the three
+TH3's "decreasing" clause failed on its first measurement, and it stays recorded as failed
+(2026-11-29; TH3t was fixed before measuring). The test prints the three
 values and gates only the 6 % clause, which holds at 0.74 %. At Δt = 1/16 s the backward-Euler lag
 leaves about 0.7 % at switch-off. At 0.025 m the opposite-signed spatial error partly cancels it.
-A fixed time step in a space-refinement check cannot separate the two. At Δt = 1/64 s the same sizes
-give 3.24 %, 0.72 % and 0.13 %, a measurement outside the check. Spatial convergence rests on TH1
+A fixed time step in a space-refinement check cannot separate the two. Spatial convergence rests on TH1
 (the kind equals galerkin bit for bit) and on galerkin's own
 [heater-pulse gate](../galerkin/transient_heater_3d.md#independent-slab-solution).
 
@@ -350,5 +354,5 @@ level, not an accuracy guarantee.
   card 1 with 200 geometric times (TH4: 1,551 nodes, 199 step sizes) the peak RSS was 143 MB, 39 MB
   above the process before the run.
 - Fixed temperatures, fluxes, convection and properties are constant in time; the source switches
-  once, on its window. No radiation or coupling. Studio does not open the kind, and
-  `simcase export` refuses its layout as unsupported.
+  once, on its window. No radiation or coupling. Studio's 3D view draws and meshes its geometry but does not run
+  it, and `simcase export` refuses its layout as unsupported.

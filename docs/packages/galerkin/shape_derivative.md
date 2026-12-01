@@ -562,8 +562,8 @@ strain, above 1e-6 (plane stress: 2.0e-8). As h grows the difference falls
 (h = 1e-2: 4.8e-9), and the derivative equals the equilibrium value
 d(ΣR_y)/dt = −f_y dA/dt to 1.2e-10 to 4.5e-10. The test therefore takes this sum's
 central difference at h = 1e-2, in both planes, and adds the equilibrium check.
-This is a deviation from the pre-registered step, recorded here and in the HQ
-record. An extra moment check, not pre-registered, is treated the same way (at
+This is a deviation from the pre-registered step, recorded here.
+An extra moment check, not pre-registered, is treated the same way (at
 h = 1e-4: 7.0e-6 in plane strain, 4.5e-7 in plane stress) and is also checked
 against its equilibrium value, f_y times the derivative of Σ area · x_centroid.
 
@@ -623,6 +623,6 @@ imaginary part of the lossy mode 0 its truncation error is 1.5e-6 (the second
 derivative is large); a sweep of h from 1e-2 to 1e-4 converges to the derivative,
 and its Richardson extrapolation from h and h/2 agrees to 6.1e-10. The test uses the
 extrapolated difference for every case (plain difference: 7.1e-9 to 1.5e-6); the
-criterion is unchanged. This deviation is recorded here and in the HQ record. W3's
+criterion is unchanged. This deviation is recorded here. W3's
 stored value was measured before the registration (it records that measurement;
 the independent check with a criterion fixed beforehand is W2).
