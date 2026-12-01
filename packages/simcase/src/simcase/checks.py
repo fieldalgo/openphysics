@@ -26,6 +26,7 @@ warning by an annotated value. Errors cannot be acknowledged.
 
 from __future__ import annotations
 
+import json
 import math
 from fractions import Fraction
 
@@ -173,24 +174,87 @@ def _mesh(result) -> dict:
     return mesh if isinstance(mesh, dict) else {}
 
 
+class _NoEstimate(Exception):
+    """The estimate's arithmetic failed in doubles; ``diagnostic`` is the refusal."""
+
+    def __init__(self, diagnostic: Diagnostic):
+        super().__init__(diagnostic.message)
+        self.diagnostic = diagnostic
+
+
+def _shown(written) -> str:
+    """An authored size for a refusal: at most ``SHOWN`` characters of it."""
+    from .geometry_document import SHOWN
+    text = written if isinstance(written, str) else json.dumps(written, default=str)
+    return f'"{text}"' if len(text) <= SHOWN else f'"{text[:SHOWN]}"… ({len(text)} characters)'
+
+
+def _sizes(result):
+    """``(path, metres)`` of every element size the estimate squares, in the order it squares them."""
+    mesh, geometry = _mesh(result), result.si.get("geometry") if isinstance(result.si, dict) else None
+    yield ["mesh", "element_size"], mesh.get("element_size")
+    if isinstance(geometry, dict):
+        background = geometry.get("background")
+        yield ["geometry", "background", "element_size"], (background or {}).get("element_size") \
+            if isinstance(background, dict) else None
+        for i, shape in enumerate(geometry.get("shapes") or []):
+            yield ["geometry", "shapes", i, "element_size"], shape.get("element_size") if isinstance(shape, dict) else None
+    for i, control in enumerate(mesh.get("controls") or []):
+        yield ["mesh", "controls", i, "element_size"], control.get("element_size") if isinstance(control, dict) else None
+
+
+def _too_large(result) -> _NoEstimate:
+    """The refusal of the first size whose square is no double. It is only asked after a square
+    overflowed, so it names a value that raised."""
+    from .reader import display_path
+    for path, size in _sizes(result):
+        if isinstance(size, float) and math.isinf(size * size):
+            written = result.tree
+            for key in path:
+                written = written[key]
+            written = written.get("value") if isinstance(written, dict) else written
+            return _NoEstimate(Diagnostic("E-DOMAIN", display_path(path),
+                                          f"{_shown(written)} is too large for the element count to be estimated"))
+    return _NoEstimate(Diagnostic("E-DOMAIN", "mesh", "an element size is too large for the element count to be estimated"))
+
+
+def _count(result, area: float, size: float) -> float:
+    """2 A / h^2 in doubles. A size whose square is 0.0 gives an infinite count, as a size whose
+    square is subnormal always did; a size whose square overflows is refused."""
+    try:
+        return 2 * area / size ** 2
+    except ZeroDivisionError:
+        return math.inf
+    except OverflowError:
+        raise _too_large(result) from None
+
+
 def estimate(result, comp: _Component) -> float | None:
-    """The estimated triangle count of a 2D component, or None without an element size."""
+    """The estimated triangle count of a 2D component, or None without an element size or where
+    the arithmetic fails in doubles (``cross_checks`` gives that refusal)."""
+    try:
+        return _estimate(result, comp)
+    except _NoEstimate:
+        return None
+
+
+def _estimate(result, comp: _Component) -> float | None:
     mesh = _mesh(result)
     h = mesh.get("element_size")
     if not isinstance(h, float) or comp.dimension == "3d" or len(comp.extents) < 2:
         return None
     if comp.background_size is not None:
         h = min(h, comp.background_size)
-    n = 2 * comp.area / h ** 2
+    n = _count(result, comp.area, h)
     for area, _side, size, _name in comp.shapes:
         if size is not None and area is not None:
-            n += 2 * area / size ** 2
+            n += _count(result, area, size)
     for control in mesh.get("controls") or []:
         size = control.get("element_size") if isinstance(control, dict) else None
         if isinstance(size, float):
             select = control.get("select")
             areas = [a for a, _s, _h, name in comp.shapes if name == select and a is not None]
-            n += 2 * (sum(areas) if areas else comp.area) / size ** 2
+            n += _count(result, sum(areas) if areas else comp.area, size)
     grading = mesh.get("grading")
     if isinstance(grading, dict) and all(isinstance(grading.get(k), float) for k in ("near", "far",
                                                                                       "refinement_distance")):
@@ -284,7 +348,11 @@ def cross_checks(result, doc) -> None:
     for comp in comps:
         if len(comp.extents) < 2:
             continue
-        n = estimate(result, comp)
+        try:
+            n = _estimate(result, comp)
+        except _NoEstimate as refused:
+            found.append(refused.diagnostic)
+            n = None
         if n is not None:
             result.estimates[comp.path] = n
             if n > limit:
