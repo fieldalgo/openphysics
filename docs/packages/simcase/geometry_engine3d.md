@@ -482,9 +482,10 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
 - The **linear solves** of HS1 stop on a normwise backward error of at most 1e-12, with the final
   true relative residual within 10 times its rounding level. That criterion replaced "true relative
   residual ≤ 1e-12", which float64 cannot certify for HS1-T at 0.05 m (rounding level 1.08e-11).
-- The main tier runs with `OPENPHYSICS_GEOMETRY3D_FULL=1` on Linux only. No CI job runs it yet, so a
-  1 % change of a stored reference passes CI until its step is added: pull requests check 5e-2 at
-  h = 0.2 m only.
+- The main tier runs with `OPENPHYSICS_GEOMETRY3D_FULL=1` on Linux only, in CI as a step of the
+  main-only job `geometry3d-full-curved-builders` on main pushes and manual dispatch. Pull requests
+  check 5e-2 at h = 0.2 m only, so a change the main tier catches (such as a 1 % move of a stored
+  reference) passes a pull request's run and fails the next main-only run.
 - The gates do not detect a lateral misplacement of the via by up to 0.2 m (a third of its width): Q,
   Tm and ΔT_max barely change. A vertical one is caught, by Q and by the counted z0 heat rate.
 - A record re-forged consistently (a level changed, its order, extrapolation, e_R and hashes recomputed)

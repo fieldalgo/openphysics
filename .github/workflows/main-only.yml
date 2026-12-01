@@ -250,6 +250,7 @@ jobs:
 
   geometry3d-full-curved-builders:
     # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): slice 3's volume convergence checks G8 (C4's cylinder) and G9 (C1's sphere) with the rest of tests/simcase/test_geometry_engine3d_curved.py, and slice 4b's P2 (E2, a via through a slab) and P3 (E3, spherical shells) at h 0.05 with the rest of tests/simcase/test_thermal_steady3d_builders.py.
+    # Slice 6's main tier: HS1's ladder at h 0.2, 0.1, 0.05 against its stored reference, with the rest of tests/simcase/test_reference_geometry3d_slice6.py (it reads the records only; no reference tool is installed or imported).
     # Pull requests run these files with fixed seed subsets in the source test parts and skip the
     # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
@@ -282,6 +283,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_thermal_steady3d_builders.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_reference_geometry3d_slice6.py tests/_support/reference_loader.py "$RUNNER_TEMP/g3d/"
+          mkdir -p "$RUNNER_TEMP/g3d/reference_values/skfem"
+          cp tests/simcase/reference_values/skfem/c9_block_cavity.json tests/simcase/reference_values/skfem/heat_spreader_box_via.json "$RUNNER_TEMP/g3d/reference_values/skfem/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
       - name: Run G8, G9, P2 and P3, and check that they ran
         env:
@@ -301,6 +305,21 @@ jobs:
               "test_the_kind_equals_the_direct_path_at_the_finest_size"))
           assert len(p23) == 3, p23
           print(suite.get("tests"), "tests; G8, G9, P2 and P3 ran")
+          PY
+      - name: Run slice 6's HS1 ladder against its stored reference, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_reference_geometry3d_slice6.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-slice6-references.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-slice6-references.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = {c.get("name") for c in suite.iter("testcase")}
+          assert "test_hs1_main_tier_ladder" in names, names
+          print(suite.get("tests"), "tests; slice 6's HS1 ladder ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
