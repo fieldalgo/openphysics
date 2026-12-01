@@ -833,6 +833,26 @@ def test_the_load_scale_is_3k_alpha_rise_times_the_volume_to_the_two_thirds():
     assert m3.load_scale(mesh, np.full(4, 310.0), mech) == pytest.approx(48456549.1421904, rel=1e-13)
 
 
+@pytest.mark.parametrize("material, k", [("silicon", "1e300"), ("silicon", "1e-300"), ("silicon_dioxide", "1e300"),
+                                         ("copper", "1e300")])
+def test_a_heat_solve_that_fails_reaches_run_coded_with_its_sentence(material, k):
+    data = card1()
+    data["materials"][material]["thermal_conductivity"] = f"{k} W/(m K)"
+    code, path, words = _refusal(lambda: run(Document.from_dict(data), verbose=False))
+    print(f"heat solve, {material} k {k}: {code} {path} {words}")
+    assert (code, path) == ("E-CONTRACT", "physics.stress")
+    assert words.startswith("physics.stress: the steady heat solve failed: ")
+
+
+def test_an_elastic_solve_that_fails_reaches_run_coded_with_its_sentence(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise ValueError("an injected refusal of the elastic solve")
+    monkeypatch.setattr(galerkin.thermoelasticity3d, "solve_thermoelasticity_3d", refuse)
+    assert _refusal(lambda: run(Document.from_dict(card1()), verbose=False)) == (
+        "E-CONTRACT", "physics.stress",
+        "physics.stress: the elastic solve failed: an injected refusal of the elastic solve")
+
+
 # ----------------------------------------------------------------------------- the size bound
 
 def test_the_size_bound_refuses_above_its_limit_on_every_route_before_any_solve(monkeypatch, no_solve):
