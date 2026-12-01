@@ -38,6 +38,7 @@ block (the component may be left out when there is one) and its `mesh` block:
 | `mesh.element_size` | the size of every region that gives none |
 | feature or background `element_size` | the size of that feature's or the background's regions |
 | `mesh.controls` `{"select": <region selection>, "element_size": h}` | the size of the selected regions; later entries win |
+| `mesh.controls` `{"select": <region selection>, "near": h0, "far": h1, "refinement_distance": d}` | a distance grading: the size is h0 on the selection and grows linearly with the distance from it to h1 at d and beyond ([below](#distance-grading)) |
 | `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and divided by 3 into meshloom's point cap (meshloom counts the points it inserts; meshes over 1,000 tetrahedra had 3.07 to 5.8 tetrahedra per point when measured on 2026-12-02, and a mesh of a few hundred tetrahedra can have fewer, so a limit within a few percent of such a small mesh's count can be met by the cap first), so a thin part whose points alone would exceed the limit is refused by meshloom's thin facet, thin gap or thin strips check before refinement, or when refinement passes the cap, and the message says where the cap comes from; checked again after meshing against the tetrahedra built, on the meshloom route (prisms and general cylinders and spheres) and the builder route: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
 
 A region takes the smallest size of its cells. The estimate is T = 6.3 ∫ dV / s³ over the
@@ -91,9 +92,84 @@ At the default limit, card 1 with its oxide and via at 1.7 µm is now refused be
 estimate is reported in
 `result.diagnostics` as `I-MESH-ESTIMATE` (info), with the estimated meshing time
 ([meshing time](#meshing-time)); above the limit, the document is refused with the estimate
-(`E-MESH-ESTIMATE`). A size on a boundary selection, the distance
-grading (`near`, `far`, `refinement_distance`) and `z_divisions` are refused by name for
+(`E-MESH-ESTIMATE`). A size on a boundary selection and `z_divisions` are refused by name for
 3D components.
+
+### Distance grading
+
+`near`, `far` and `refinement_distance` (three positive lengths, together) on a region selection
+give the size `near` on the selection, growing linearly with the distance from it to `far` at
+`refinement_distance` and beyond, as in [2D](geometry_engine.md). `select` takes a region
+expression: a region name or a named region selection (`"via"`), `{"feature": id}` or
+`{"material": m}`. The `{"region": ...}` wrapper belongs to the component's `selections` block,
+not here. The distance is the exact Euclidean distance to the selected cells, zero inside them.
+Several gradings combine by minimum. meshloom takes the result as its `h_field`, which caps each
+region's own size pointwise, so the size at a point is the smallest of its region's size and every
+grading there. A document without a grading makes the same meshloom call as before.
+
+```json
+"mesh": {"element_size": "40 um",
+         "controls": [{"select": {"feature": "via"}, "near": "1.5 um", "far": "40 um",
+                       "refinement_distance": "200 um"}]}
+```
+
+A selected cell must have axis-aligned sides (a box, a slab layer, a rect extrude, or what a
+later axis-aligned feature leaves of one): such a cell is a union of blocks, and the distance to
+a block is closed-form. Refused by name:
+
+| Case | Message (path `mesh.controls[i]` unless stated) |
+|---|---|
+| the three keys not together | `a distance grading needs near, far and refinement_distance together, got [...]` (`E-CONTRACT`, the 2D rule's words) |
+| a length that is not positive, or not a length | the quantity registry's message at `mesh.controls[i].<key>` (`E-DOMAIN`, `E-UNIT-DIMENSION`); `near` and `far` are read as `element_size`, the distance as `refinement_distance` |
+| a boundary selection | `a distance grading on a boundary selection is not taken yet for 3d components; select a region` |
+| a selected cell with a sloped side (a trapezoid or sloped polygon extrude, or a cell cut by one) | `a distance grading measures the distance to cells with axis-aligned sides; the selection holds '<provenance>', which has a sloped side` |
+| a component with a sampled surface (cylinders, spheres) | `a distance grading (near, far, refinement_distance) is not taken yet for a 3d component with a sampled surface` (`E-3D-COMBINATION`) |
+
+As in 2D, `near` larger than `far` is not refused.
+
+**A short refinement distance does not buy a coarser mesh.** The mesher coarsens at its own
+rate, about 0.33 of size per unit distance, so a `refinement_distance` shorter than about
+(`far` − `near`) / 0.33 gives the same mesh density as that distance would. Measured on a 20 µm
+box graded to 40 µm in a 200 µm cube, the mean edge length over the requested size, away from the
+box, is 1.18–1.29 at a requested slope of 0.2, 0.64–0.87 at 0.36–0.39 and 0.04–0.42 at 0.72–0.78
+(inside the box it is 1.28–1.40 at every slope). meshloom defines no gradation bound of its own;
+0.33 is fitted (next paragraph).
+
+**The estimate under a grading.** T = 6.3 ∫ dV / s³ with s = min(h_r, 1.2 lfs, c f_g): the
+estimate above plus 6.3 ∫ [1 / min(s₀, c f_g)³ − 1 / s₀³] dV, s₀ = min(h_r, 1.2 lfs). f_g is the
+grading with its slope capped at g, that is, with `refinement_distance` replaced by
+max(`refinement_distance`, |`far` − `near`| / g); c = 1.06 and g = 0.33. The integral is a fixed
+quadrature over the grid blocks, so the value is reproducible, and without a grading the term is
+absent and the estimate keeps its value bit for bit. The mesher is still handed the document's own
+grading.
+
+c and g were fitted once, jointly, by least squares on the relative residual, on their own
+calibration set, and frozen before the checks below were measured
+([study](../../../studies/mesh3d_estimate_grading_calibration.py), which records the history and
+which numbers were seen before which freeze). The set is a 20 µm box in a 200 µm cube at 40 µm
+graded with near 1, 2, 4 µm and distance 50, 100, 200 µm to far 40 and to far 20, and the same
+box through a 10 µm layer of a stack: 21 cases, built / estimate 0.786–1.226 after the fit. A
+first form with one constant and no cap **failed** its stop criterion, fixed beforehand (built /
+estimate in 0.67–1.5 on the calibration set): 0.848–2.052, the case near 4 µm, distance 50 µm at
+2.052. The capped form is the one re-registration.
+
+| Check | Case | Band | Built / estimate (Linux, 2026-11-29) |
+|---|---|---|---|
+| K1–K4 | a calibration-check set not measured before the freeze: a 20 µm box in a 400 µm cube at 60 µm, near 3, far 60, distance 60, 150, 400 µm; a 40 µm box in a 200 µm cube at 40 µm, near 2, far 30, distance 80 µm | 0.67–1.5 | 0.828 (8,681 / 10,490), 0.964 (10,112 / 10,490), 0.919 (42,567 / 46,328), 1.086 (78,484 / 72,283) |
+| D4(b), blind | Studio card 1 with one grading added: from `via`, near 1 µm, far 40, distance 200 µm (its built count was known beforehand, its estimate was not); from `SiO2`, near 3 µm, far 40, distance 150 µm (never built or estimated before). Main pushes only | 0.67–1.5 | 1.040 (86,406 / 83,119); 1.218 (211,654 / 173,704) |
+| D4(b), **not blind** | card 1 graded from `via` with near 2 and 1.5 µm (far 40, distance 200 µm). Their estimates at c = 1 without a cap were seen, by mistake, before the freeze | 0.67–1.5 | 1.029 (34,767 / 33,786); 1.008 (47,156 / 46,776) |
+| D4(a) | built size on card 1 at 1.5 / 40 / 200 µm: mean edge length of the tetrahedra within twice the target of a point, over the target min(h_r, f_g), at the via centre and 50 and 150 µm below it | 0.64–1.92 | 1.375, 1.224, 1.349 |
+| D6 | two gradings and a region size combine by minimum: a 400 µm cube at 40 µm with boxes graded 4 / 40 / 200 and 5 / 40 / 200 µm and a box of `element_size` 4 µm; at each point the smallest candidate is at most 1/3.5 of the next | 0.64–1.92 | 1.424, 1.219, 1.568 |
+| D4(c), D4(d) | a graded document over its limit; the same with the grading's term forced to zero | `E-MESH-ESTIMATE` before meshing; `E-MESH-COUNT` after | as stated |
+| D5 | no grading: the meshloom call and the estimate; a graded mesh in two fresh processes | the same call and the estimate bit for bit; the same SHA-256 | as stated |
+
+The band 0.64–1.92 is meshloom's own graded gate (1.281 × [0.5, 1.5],
+[meshloom](../meshloom/overview.md)), fixed before measuring. D4(a) and D6 use requested slopes of
+at most 0.2, so they do not depend on g. One more check, K5 (a grading beside a region of another
+size), needs the estimate's terms beside a finer region and is measured once those are on this
+branch's base; the two terms are added as they are, which may count high and never low. The
+checks are in `tests/simcase/test_mesh3d_distance_grading.py` and
+`tests/simcase/test_mesh3d_estimate_grading.py`.
 
 `simcase.mesh3d_route(document, component=None)` names the route that meshes the component, from the
 parsed geometry alone, with no estimate and no meshing, so it answers when the estimate is refused:
@@ -998,7 +1074,17 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
   on faces of 16,004 to 16,034 triangles (2026-12-01, with other runs on the machine), against seconds
   to draw them.
 
-- One size per region; no graded sizes or sizes on surfaces yet.
+- One size per region, plus [distance gradings](#distance-grading) from region selections with
+  axis-aligned sides; no sizes on surfaces yet, and no grading from a boundary selection, from a
+  cell with a sloped side or in a component with a sampled surface.
+- A `refinement_distance` shorter than about (`far` − `near`) / 0.33 does not make the mesh
+  coarser: the mesher coarsens at its own rate. The estimate counts such a grading with the capped
+  slope; on the calibration and check sets it is within 0.79–1.23 and 0.83–1.09 of the built count,
+  and 18 % low on card 1 graded from its oxide.
+- `I-THIN-LAYER` measures the built mesh by the median over a region's tetrahedra. A layer refined
+  only near a graded selection can lose its report while most of its area still has one element
+  through it: card 1 reports `SiO2` and `via`; graded from the via at 1.5 / 40 / 200 µm it
+  reports neither, although the oxide away from the via is meshed as before.
 - The estimate sees a thin feature's grading only along the grid lines through it: around a
   small isolated thin box it counts low, and where two axes are thin at once it counts high.
 - The estimate does not count slivers thinner than 1e-6 of the domain diagonal (it treats their

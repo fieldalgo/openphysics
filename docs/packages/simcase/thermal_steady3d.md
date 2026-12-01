@@ -268,6 +268,31 @@ of [thermal.transient3d](thermal_transient3d.md). The checks were fixed before m
 | R5 | an unknown key, an ambiguous key, two keys on one region, a fully covered feature, on steady and transient | code, path and exact words | as stated |
 | R6 | R1's document through thermal.transient3d to 10 s against this kind | TH4's max \|T(10 s) − T_steady\| ≤ 1e-6 K | 3.3e-12 K |
 
+**X3, a distance grading from the via (met).** The card with one control added in the test (the
+shipped card is not changed), `{"select": {"feature": "via"}, "near": n, "far": "40 um",
+"refinement_distance": "200 um"}` ([distance grading](geometry_engine3d.md#distance-grading)),
+against the same L2 reference. The gates: D1, e(1.5 µm) ≤ 1e-2; D2, e strictly decreasing over
+n = 2, 1.5, 1 µm for each of q1–q4, and e(1 µm) ≤ 0.6 e(2 µm); D3, G3, G4 and X1 on the graded
+meshes. D1's 1e-2 and D2's 0.6 were chosen **after** a prototype measurement of the same three
+settings, so they are regression guards on the implementation, not blind thresholds; the
+convergence evidence is D2's strict decrease. Measured on Linux (2026-11-29), each check run once:
+
+| n (near) | Tetrahedra (estimate) | Mesh + solve | e(q1) | e(q2) | e(q3) | e(q4) |
+|---|---|---|---|---|---|---|
+| 2 µm | 34,767 (33,786) | 7 s | 8.0e-3 | 8.5e-3 | 5.0e-3 | 8.2e-3 |
+| 1.5 µm | 47,156 (46,776) | 10 s | 6.7e-3 | 7.1e-3 | 4.7e-3 | 6.8e-3 |
+| 1 µm | 86,406 (83,119) | 19 s | 3.9e-3 | 4.3e-3 | 2.7e-3 | 4.1e-3 |
+
+| Check | Threshold | Measured |
+|---|---|---|
+| D1 | e(1.5 µm) ≤ 1e-2 for q1–q4 (guard, chosen after the prototype) | at most 7.1e-3 (7.8e-3 against L3) |
+| D2 | e strictly decreasing (the evidence); e(1 µm) / e(2 µm) ≤ 0.6 (guard, chosen after the prototype) | decreasing for q1–q4; 0.49, 0.50, 0.55, 0.50 |
+| D3 | outward heat rate through `z0` against 4 W ≤ 1e-9; q2 between the Voigt and Reuss bounds; X1 on the 2 µm mesh ≤ 1e-9 | 2.4e-14, 1.5e-13, 1.3e-13; holds; 1.4e-14 (nodal T), 1.1e-14 (`z0`) |
+| R0 | the reference one level finer, L3 (1,085,177 P2 dofs): (L3 − L2) / L3 ≤ 1e-3 | 6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4 |
+
+L2 is below L3, so every gap on this page, measured against L2, is smaller than against L3 by the
+R0 amount. X1 on the graded mesh runs on pull requests; D1, D2 and R0 on main pushes.
+
 ## Limits
 
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
@@ -283,9 +308,22 @@ of [thermal.transient3d](thermal_transient3d.md). The checks were fixed before m
 - The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
   under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
   2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).
-  To reach 1 % on card 1, P1 needs both the oxide and the Si near the via refined. Today's 3D
-  controls under the 600,000 limit cannot build that mesh: refining the oxide and via alone to
-  1.7 µm leaves 1.2 % (X2′ above).
+  To reach 1 % on card 1, P1 needs both the oxide and the Si near the via refined. Refining the
+  oxide and via alone to 1.7 µm leaves 1.2 % (X2′ above). Two ways reach it, both under the
+  600,000 limit:
+  - a [distance grading](geometry_engine3d.md#distance-grading) from the via, the recommended
+    control: `{"select": {"feature": "via"}, "near": "1.5 um", "far": "40 um",
+    "refinement_distance": "200 um"}` gives 47,156 tetrahedra in about 10 s and at most 0.71 %
+    (0.78 % against L3); `near` 1 µm gives 86,406 tetrahedra and 0.43 % (X3 above). The shipped
+    card keeps its 40 µm mesh.
+  - added box features that split the Si around the via, each with its own `element_size` (a
+    design-study measurement, not a gated check: two nested shells at 5 and 2 µm gave 54,485
+    tetrahedra and 0.83 %). A box is its own region, so `heat_source_density` must list each box
+    cut out of a sourced region; a box left out gets no source, and the heat rate through `z0`
+    falls short of the source total by exactly its share.
+- With a grading, `I-THIN-LAYER` can stop reporting a layer that is refined only near the graded
+  selection ([limits](geometry_engine3d.md#limits)): card 1 graded from its via no longer reports
+  `SiO2`, although the oxide away from the via still has one tetrahedron layer through it.
 
 - Steady conduction with prescribed temperatures and volumetric sources only: no flux,
   convection, transient or coupling yet. Studio's 3D view runs this kind; it does not yet run
