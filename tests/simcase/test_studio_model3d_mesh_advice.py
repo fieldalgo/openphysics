@@ -74,7 +74,7 @@ def estimate(size):
 
 def test_v3_the_refusal_also_answers_a_size_that_meshes_in_about_a_minute(client):
     """V3 (X4: 45 s): ``suggested_minute`` is the smallest grid size whose estimate (seconds, the engine's
-    0.6 ms per tetrahedron) is at most 45 s and within the limit, so it reads "under a minute"; at the grid
+    2 s plus 0.26 ms per estimated tetrahedron) is at most 45 s and within the limit, so it reads "under a minute"; at the grid
     value below it the estimate is over 45 s (or the limit). Both sizes come with their estimates. All numbers are the engine's at test
     time; the engine's own keys are unchanged."""
     mesh = client.post("/api/model3d/check", json={"doc": card("2 um")}).json()["mesh"]
