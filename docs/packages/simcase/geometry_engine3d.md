@@ -531,11 +531,12 @@ with a bad mesh option build names that and the display names its own reason. It
   hole) the inscribed n-gon with n = min(256, max(48, ⌈2πr/ℓ⌉)), ℓ = diagonal / 200, as for the
   builder shapes, with one exception: the outer circle of a nested pair (decided on the exact pm
   integers: (r_o − r_i)² > dx² + dy², z ranges sharing a plane) takes at least the smallest n whose
-  sagitta r_o (1 − cos(π/n)) is at most half the gap g = r_o − r_i − d (g from below), on every face
+  sagitta r_o (1 − cos(π/n)) is at most half the gap g = r_o − r_i − d (an exact lower bound of g,
+  (R² − D) / (R + ⌊√D⌋ + 1) with R = r_o − r_i and D = dx² + dy², positive for every nested pair), on every face
   and section of its column, so that its n-gon clears the inner circle by at least g/2. That minimum
   wins over the size budget below. `build_mesh3d` refuses gaps below 3e-8 of the diagonal, and that n
-  is about π √(r_o / g), so for any document it accepts it stays below about 12,900. A pair below that
-  tolerance cannot be drawn: for it alone the display runs `build_mesh3d`'s pre-mesh checks and refuses
+  is about π √(r_o / g), so for any document it accepts it stays below about 12,900. A pair whose exact
+  gap is below that tolerance (decided exactly) cannot be drawn: for it alone the display runs `build_mesh3d`'s pre-mesh checks and refuses
   with their first refusal, in their code, path and words. They are triangulated by meshloom's constrained Delaunay triangulation of a facet
   (`meshloom._core.triangulate_facet`, a private entry: the display of general cylinders and spheres
   needs meshloom's compiled kernel and is refused by name, `E-CONTRACT`, without it; the builder shapes'

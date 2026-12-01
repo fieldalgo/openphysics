@@ -31,8 +31,9 @@ from __future__ import annotations
 import math
 import threading
 from collections import OrderedDict
-from decimal import Decimal, localcontext
 from dataclasses import dataclass, field
+from decimal import ROUND_FLOOR, Decimal, localcontext
+from fractions import Fraction
 
 import numpy as np
 
@@ -553,23 +554,28 @@ def _one_minus_cos(x: Decimal) -> Decimal:
 
 def nested_minimum(o, i, tolerance) -> tuple:
     """(n_min, gap) of a nested pair decided on the exact pm integers, or None when i is not strictly inside o:
-    strict nesting is (r_o - r_i)^2 > dx^2 + dy^2; the gap g = r_o - r_i - d is taken from below (d rounded up
-    from its integer square root); n_min is the smallest n whose sagitta r_o (1 - cos(pi / n)) is at most g / 2,
-    so the outer circle's inscribed n-gon clears the inner circle by at least g / 2. With g at build_mesh3d's
-    mesher tolerance (3e-8 of the diagonal) n_min ~ pi sqrt(r_o / g) stays below about 12,900. ``n_min`` is None
-    when g is below ``tolerance`` (the pair cannot be drawn)."""
+    strict nesting is (r_o - r_i)^2 > dx^2 + dy^2. The pair cannot be drawn (``n_min`` None) exactly when its gap
+    g = r_o - r_i - sqrt(dx^2 + dy^2) is below ``tolerance`` (the float compared exactly). Otherwise ``gap`` is an
+    exact lower bound of g, (R^2 - D) / (R + isqrt(D) + 1) with R = r_o - r_i and D = dx^2 + dy^2 (the exact g
+    when D is a square), positive for every nested pair; n_min is the smallest n whose sagitta
+    r_o (1 - cos(pi / n)) is at most gap / 2, so the outer circle's inscribed n-gon clears the inner circle by at
+    least g / 2. With g at build_mesh3d's mesher tolerance (3e-8 of the diagonal) n_min ~ pi sqrt(r_o / g) stays
+    below about 12,900."""
     dx, dy = i.cx - o.cx, i.cy - o.cy
     D, R = dx * dx + dy * dy, o.r - i.r
     if R <= 0 or R * R <= D:
         return None
     root = math.isqrt(D)
-    gap = R - (root if root * root == D else root + 1)
-    if gap < tolerance or gap <= 0:
+    gap = Fraction(R - root) if root * root == D else Fraction(R * R - D, R + root + 1)
+    t = R - Fraction(tolerance)                        # g < tolerance  <=>  R - tolerance < sqrt(D)
+    if t <= 0 or t * t < D:
         return (None, gap)
     with localcontext() as ctx:
         ctx.prec = 60
-        half, r = Decimal(gap) / 2, Decimal(o.r)
-        n = max(3, int(math.pi * math.sqrt(o.r / gap)) - 2)
+        ctx.rounding = ROUND_FLOOR
+        half = Decimal(gap.numerator) / Decimal(gap.denominator) / 2      # rounded down: still a lower bound
+        r = Decimal(o.r)
+        n = max(3, int(math.pi * math.sqrt(o.r / float(gap))) - 2)
         while r * _one_minus_cos(_PI / n) > half:
             n += 1
         while n > 3 and r * _one_minus_cos(_PI / (n - 1)) <= half:
@@ -810,14 +816,10 @@ def _general_shapes(comp) -> Display3D:
     from .geometry_document import MESHER_RELATIVE_TOLERANCE
     why: dict = {}
     full, nested, undrawable = nested_segments(A.cyls, length, MESHER_RELATIVE_TOLERANCE * diag, why)
-    if undrawable:                                     # a nested pair too close to draw: build refuses it, so the
-        _build_refusal(A, comp)                        # display gives build's first refusal, in its words
-        full, nested, still = nested_segments(A.cyls, length, 1, why)    # none did: drawn at its tightest n
-        if still:                                      # (a gap under 1 pm that build takes: not met so far)
-            o, i, _g = still[0]
-            raise GeometryError(f"component {comp.name!r}: cylinder {i.f.name!r} lies within 1 pm of the wall of "
-                                f"{o.f.name!r}; the display cannot draw it", path=f"geometry.components.{comp.name}",
-                                code="E-CONTRACT")
+    if undrawable:                                     # a nested pair below the mesher tolerance: build refuses it,
+        _build_refusal(A, comp)                        # so the display gives build's first refusal, in its words;
+        full, nested, _ = nested_segments(A.cyls, length, 0, why)        # if none does, every nested pair has a
+        # positive gap lower bound and is drawn at its n (the face bound and the budget below still apply)
     rule = {k: ring_segments(k[2], length) for k in full}
     for f, (kind, data) in zip(cx.faces, plan):     # the work bound: sides that nesting raised, per face
         # (a nested minimum is never lowered, so this is decided before the budget)
@@ -896,7 +898,8 @@ def _length(pm, comp) -> str:
 def _build_refusal(A, comp) -> None:
     """build_mesh3d's pre-mesh checks in its order (geometry_curved3d.prepare): its first refusal, raised. Run only
     for a component the display cannot draw (a nested pair below the mesher tolerance), so the display then
-    refuses in build's code, path and words; if none refuses, the pair is drawn at its tightest n."""
+    refuses in build's code, path and words. Build measures the gaps in floats; if none of its checks refuses,
+    the pair is drawn at the n of its exact gap's lower bound."""
     from . import geometry_curved3d as curved
     from . import geometry_engine3d as engine
     engine._check_rounding(A.cx0, comp)
