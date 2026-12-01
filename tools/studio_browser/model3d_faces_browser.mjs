@@ -201,6 +201,11 @@ async function resolveAll(page, card, sels) {
 const checks = page => page.evaluate(() => Number(document.getElementById('mp-messages')?.dataset.m3Checks ?? 0));
 const answeredAfter = (page, n) => page.waitForFunction(n => { const box = document.getElementById('mp-messages');
   return box && box.dataset.m3State === 'checked' && Number(box.dataset.m3Checks) > n; }, n, {timeout: 30000});
+// open a file and wait until the page has answered that file's check: checked() alone can return on the
+// previous document's "checked" state before the opened file's check has started
+async function openChecked(page, name, text) {
+  const n = await checks(page); await openFile(page, name, text); await answeredAfter(page, n); await checked(page);
+}
 // a tree node's page is open once Settings shows its heading
 const opened = (page, heading) => page.waitForFunction(h => document.querySelector('#inspector h3')?.textContent === h, heading, {timeout: 10000});
 const note = (page, key) => page.evaluate(k => document.querySelector(`#tree [data-m3-node="${CSS.escape(k)}"]`)?.textContent ?? null, key);
@@ -430,7 +435,7 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density;
-    await openFile(page, 'lone-layers.json', session(lone)); await checked(page);
+    await openChecked(page, 'lone-layers.json', session(lone));
     const ids = await faceIds(page, lone);
     await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
     await pickFace(page, ids['stack.sub.domain.x0']); await addPicked(page, `Face ${ids['stack.sub.domain.x0']} added to Fixed temperature 1.`);
@@ -450,7 +455,7 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density; lone.mesh.element_size = '0.5 um';
-    await openFile(page, 'lone-layers-fine.json', session(lone)); await checked(page);
+    await openChecked(page, 'lone-layers-fine.json', session(lone));
     // the route is the check answer's, answered while the mesh size is refused: Use for -> Fixed temperature names the side and writes it
     const ids = await faceIds(page, lone), x0 = ids['stack.sub.domain.x0'];
     const answered = (await serverCheck(page, await docNow(page)));
@@ -490,7 +495,7 @@ try {
     const two = structuredClone(CARD), comp = two.geometry.components.stack3d;
     comp.selections = {...(comp.selections || {}), fixed_temperature_2: {boundary: {any: ['stack.sub.domain.x0', 'stack.top.domain.x1']}}};
     two.physics.heat.prescribed_temperature = {z0: '300 K', fixed_temperature_2: '310 K'};
-    await openFile(page, 'two-fixed.json', session(two)); await checked(page);
+    await openChecked(page, 'two-fixed.json', session(two));
     const said = text => page.waitForFunction(t => (document.getElementById('mp-messages')?.textContent || '').includes(t), text, {timeout: 30000})
       .then(() => true).catch(() => false);
     // (1) face 6 (stack.sub.domain.x0, in Fixed temperature 2): Use for → Fixed temperature 320
@@ -525,22 +530,22 @@ try {
     const lockOf = async () => { await page.click('#tree [data-m3-node="selection:fixed_temperature_2"]');
       return page.evaluate(() => ({locked: document.getElementById('m3-sel-locked')?.textContent ?? null})); };
     const deleteFeature = async () => { await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]');
-      await page.click('[data-m3-unfixed="fixed_temperature_2"]'); await checked(page);
+      const n = await checks(page); await page.click('[data-m3-unfixed="fixed_temperature_2"]'); await answeredAfter(page, n);
       const d = await docNow(page); return {pt: d.physics.heat.prescribed_temperature, sel: d.geometry.components.stack3d.selections?.fixed_temperature_2 ?? null}; };
     // (1) a plain name: locked, listed as one entry, Add picked face 6 makes a list of two, Delete removes key and selection
-    await openFile(page, 'plain.json', session(withFixed2('stack.top.domain.x1'))); await checked(page);
+    await openChecked(page, 'plain.json', session(withFixed2('stack.top.domain.x1')));
     const lock1 = await lockOf();
     await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); const page1 = await pageOf();
-    await pickFace(page, 6); await page.click('#m3-sel-add');
+    await pickFace(page, 6); const n = await checks(page); await page.click('#m3-sel-add');
     await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to Fixed temperature 2.'), null, {timeout: 30000}).catch(() => {});
-    await checked(page);
+    await answeredAfter(page, n);
     const added = (await docNow(page)).geometry.components.stack3d.selections.fixed_temperature_2;
     const del1 = await deleteFeature();
     const one = lock1.locked === LOCK && JSON.stringify(page1.items) === '["stack.top.domain.x1"]' && page1.add && page1.del
       && JSON.stringify(added) === JSON.stringify({boundary: {any: ['stack.top.domain.x1', 'stack.sub.domain.x0']}})
       && JSON.stringify(del1.pt) === '{"z0":"300 K"}' && del1.sel === null;
     // (2) a form the page does not edit: locked, read-only with the server's faces, no Add picked face; Delete removes both
-    await openFile(page, 'other.json', session(withFixed2({provenance: 'stack.top.domain.x1'}))); await checked(page);
+    await openChecked(page, 'other.json', session(withFixed2({provenance: 'stack.top.domain.x1'})));
     const lock2 = await lockOf();
     await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); const page2 = await pageOf();
     const del2 = await deleteFeature();
@@ -600,7 +605,7 @@ try {
     comp.selections = {lid: {boundary: 'domain.z1'}};
     const card2 = structuredClone(CARD2);
     Object.values(card2.geometry.components).find(c => c.dimension === '3d').selections = {lid: {boundary: 'domain.z1'}};
-    const seenOf = async (name, doc, route) => { await openFile(page, name, session(doc)); await checked(page);
+    const seenOf = async (name, doc, route) => { await openChecked(page, name, session(doc));
       // the opened file's tree once its own check has answered: a note that names this route, or a face count
       const note = await page.waitForFunction(r => { const t = document.querySelector('#tree [data-m3-node="selection:lid"] .m3-note')?.textContent || '';
         return t.includes(`the ${r} route`) || / faces?$/.test(t) ? t : null; }, route, {timeout: 30000}).then(h => h.jsonValue()).catch(() => null);
