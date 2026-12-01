@@ -1228,8 +1228,9 @@ export function removeFaceFromFixed(doc,route,key,name){
  if(GROUPED(route)){delete h.prescribed_temperature[name];return {doc:out,key:f.keys.find(k=>k!==name)};}
  const comp=comp0(out),left=f.names.filter(n=>n!==name);
  if(left.length>1){comp.selections[f.selection].boundary.any=left;return {doc:out,key:f.key};}
- delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;
  h.prescribed_temperature=renamed(h.prescribed_temperature,f.key,left[0]);
+ // the selection goes with the feature unless something else still names it
+ if(!selectionUsers(out,f.selection).length){delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
  return {doc:out,key:left[0]};
 }
 /** Y6b: the value of Fixed temperature N, on every key of the feature. */
@@ -1241,7 +1242,7 @@ export function setFixedFeatureValue(doc,route,key,raw){
 export function removeFixedFeature(doc,route,key){
  const [f]=featureOf(doc,route,null,key);
  let out=f.keys.reduce((d,k)=>removeFixedTemperature(d,k),doc);
- if(f.selection){out=copy(out);const comp=comp0(out);delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
+ if(f.selection&&!selectionUsers(out,f.selection).length){out=copy(out);const comp=comp0(out);delete comp.selections[f.selection];if(!Object.keys(comp.selections).length)delete comp.selections;}
  return out;
 }
 /**
@@ -1251,8 +1252,44 @@ export function removeFixedFeature(doc,route,key){
  * that refuses any other edit of it, or null for a selection no key names.
  */
 export function selectionLock(doc,sel){
- const f=fixedFeatures(doc,'meshloom',null).find(x=>x.selection===sel);
- return f?`${sel} belongs to Fixed temperature ${f.n}; add or remove its faces there.`:null;
+ const f=selectionOwner(doc,sel);
+ return f?`${sel} belongs to Fixed temperature ${f.n}${f.selection===sel?'':` (through ${f.selection})`}; add or remove its faces there.`:null;
+}
+/** The fixed-temperature feature a selection belongs to ({n, key, selection}: reached from its key's selection), or null. */
+export function selectionOwner(doc,sel){
+ const comp=comp0(doc);
+ return fixedFeatures(doc,'meshloom',null).find(f=>f.selection&&reachedSelections(comp,f.selection).has(sel))||null;
+}
+/** The names a value mentions: every string in it, at any depth. */
+function namesIn(x,out=new Set()){
+ if(typeof x==='string')out.add(x);else if(Array.isArray(x))x.forEach(e=>namesIn(e,out));
+ else if(x&&typeof x==='object')Object.values(x).forEach(v=>namesIn(v,out));
+ return out;
+}
+/** The selections of a component reachable from a name through selection names (the name itself when it is one); a cycle ends. */
+export function reachedSelections(comp,name){
+ const sels=comp?.selections||{},seen=new Set(),todo=[name];
+ while(todo.length){const n=todo.pop();if(seen.has(n)||sels[n]===undefined)continue;seen.add(n);for(const m of namesIn(sels[n]))todo.push(m);}
+ return seen;
+}
+/** What names a selection: another selection of its component ("selection lid") or a physics key or value at any depth
+ * ("physics.heat.prescribed_temperature.lid"), in document order. */
+export function selectionUsers(doc,sel){
+ const comp=comp0(doc),out=[];
+ for(const [n,s] of Object.entries(comp.selections||{}))if(n!==sel&&namesIn(s).has(sel))out.push(`selection ${n}`);
+ const walk=(v,path)=>{
+  if(typeof v==='string'){if(v===sel)out.push(path);return;}
+  if(Array.isArray(v)){v.forEach((e,i)=>walk(e,`${path}[${i}]`));return;}
+  if(v&&typeof v==='object')for(const [k,w] of Object.entries(v)){if(k===sel)out.push(`${path}.${k}`);walk(w,`${path}.${k}`);}
+ };
+ for(const [name,entry] of Object.entries(doc.physics||{}))walk(entry,`physics.${name}`);
+ return [...new Set(out)];
+}
+const listed=a=>a.length<3?a.join(' and '):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
+/** Why a selection's Delete is refused (something still names it), or null. */
+export function deleteSelectionProblem(doc,sel){
+ const u=selectionUsers(doc,sel);
+ return u.length?`${sel} is used by ${listed(u)}; remove ${u.length>1?'those uses':'that use'} first.`:null;
 }
 /** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
 export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
