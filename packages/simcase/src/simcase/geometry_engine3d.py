@@ -1143,40 +1143,76 @@ def _metres(k: int) -> float:
     return float(Fraction(k, PM_PER_M))
 
 
+def _exact_decimal(q) -> str:
+    """A rational as its exact decimal (no exponent, no trailing zeros), or as ``p/q`` when it has none."""
+    q = Fraction(q)
+    d, twos, fives = q.denominator, 0, 0
+    while d % 2 == 0:
+        d, twos = d // 2, twos + 1
+    while d % 5 == 0:
+        d, fives = d // 5, fives + 1
+    if d != 1:
+        return f"{q.numerator}/{q.denominator}"
+    places = max(twos, fives)
+    digits = abs(q.numerator) * 10 ** places // q.denominator
+    text = str(digits).rjust(places + 1, "0")
+    whole, frac = (text[:-places], text[-places:].rstrip("0")) if places else (text, "")
+    return ("-" if q < 0 else "") + whole + ("." + frac if frac else "")
+
+
+def _rounding_names(cx: Complex3D, comp: Component, a: int) -> dict:
+    """Axis ``a``'s defining values and the part that holds each: ``{value pm: (feature id, name, feature
+    index or -1)}``. Box and slab bounds by their part, the domain by its side; an extrude's x and y values by
+    its profile's 2D vertices, derived ones included (intersections of sloped edges). A vertex's coordinate is
+    named by a curve whose own value it is (a line of constant x for an x value, the smallest such name); only
+    where none passes (a corner of sloped edges, or a derived vertex) by the curves that meet there, leaving out
+    those of constant other coordinate (they do not hold this value), joined with "/"; the left-out curves then
+    say where the vertex is, after "at"."""
+    dom, axis = comp.domain, "xyz"[a]
+    lo, hi = dom[f"{axis}min"], dom[f"{axis}max"]
+    named: dict = {lo: ("domain", f"domain.{axis}0", -1), hi: ("domain", f"domain.{axis}1", -1)}
+    for p in cx.prisms:
+        if p.profiled and a < 2:
+            continue                    # an extrude's x and y values are its profile's vertices (below)
+        for j, part in ((2 * a, f"{axis}0"), (2 * a + 1, f"{axis}1")):
+            v = p.bounds[j]
+            if lo <= v <= hi and v not in named:
+                named[v] = (p.feature_id, p.part(part), p.feature_index)
+    if a < 2 and any(p.profiled for p in cx.prisms):
+        names: dict = {}
+        for v, by in zip(_plan_vertices(cx._plan), cx._vertex_names):
+            if by[a]:
+                n = min(by[a])
+            else:
+                held, left = by[None] - by[1 - a], by[None] & by[1 - a]
+                n = "/".join(sorted(held or by[None]))
+                if held and left:
+                    n += " at " + "/".join(sorted(left))
+            if n:
+                names[v[a]] = min(names[v[a]], n) if v[a] in names else n
+        for v in sorted(names):
+            if v not in named:
+                fid = names[v].split(".", 1)[0]
+                i, _f = _feature_by_id(comp, fid)
+                named[v] = (fid, names[v], -1 if i is None else i)
+    return named
+
+
 def _check_rounding(cx: Complex3D, comp: Component) -> None:
-    """Refuse two distinct defining values of one axis that round to one metre double (rule H1)."""
-    dom = comp.domain
+    """Refuse two distinct defining values of one axis that round to one metre double (rule H1). The words name
+    the two parts that hold the values (``_rounding_names``) and give the values as written, exactly, in the
+    component's unit."""
     for a, axis in enumerate("xyz"):
-        lo, hi = dom[f"{axis}min"], dom[f"{axis}max"]
-        named: dict = {lo: ("domain", f"domain.{axis}0", -1), hi: ("domain", f"domain.{axis}1", -1)}
-        for p in cx.prisms:
-            if p.profiled and a < 2:
-                continue                    # an extrude's x and y values are its profile's vertices (below)
-            for j, part in ((2 * a, f"{axis}0"), (2 * a + 1, f"{axis}1")):
-                v = p.bounds[j]
-                if lo <= v <= hi and v not in named:
-                    named[v] = (p.feature_id, p.part(part), p.feature_index)
-        if a < 2 and any(p.profiled for p in cx.prisms):
-            # every 2D vertex, derived ones included (intersections of sloped edges): named by a curve whose
-            # own value is that coordinate (a line of constant x for an x value), and only where none passes
-            # (a derived vertex) by the curves that meet there; the smallest such name
-            names: dict = {}
-            for v, by in zip(_plan_vertices(cx._plan), cx._vertex_names):
-                ns = by[a] or by[None]
-                if ns:
-                    names[v[a]] = min(names[v[a]], min(ns)) if v[a] in names else min(ns)
-            for v in sorted(names):
-                if v not in named:
-                    fid = names[v].split(".", 1)[0]
-                    i, _f = _feature_by_id(comp, fid)
-                    named[v] = (fid, names[v], -1 if i is None else i)
+        named = _rounding_names(cx, comp, a)
         values = sorted(named)
         for u, w in zip(values, values[1:]):
             if _metres(u) == _metres(w):
                 (_, na, ia), (_, nb, ib) = named[u], named[w]
                 later = max(ia, ib)
                 path = (_feature_path(comp, later) if later >= 0 else f"geometry.components.{comp.name}.domain")
-                _refuse(f"{na} and {nb} round to the same coordinate {_metres(u)!r} m", path)
+                _refuse(f"{na} and {nb} round to the same coordinate {_metres(u)!r} m ({axis} = "
+                        f"{_exact_decimal(Fraction(u) / comp.pm_per_unit)} {comp.length_unit} and "
+                        f"{_exact_decimal(Fraction(w) / comp.pm_per_unit)} {comp.length_unit})", path)
 
 
 def _check_small_pieces(cx: Complex3D, comp: Component) -> None:

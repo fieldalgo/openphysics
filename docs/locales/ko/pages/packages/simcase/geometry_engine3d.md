@@ -539,9 +539,13 @@ Studio는 검사의 덮임 말고는 바꾸지 않고 이런 구성 요소를 �
   선분이 있으면: `… has segment '<f>'; beside other features a footprint layer takes no segments yet`,
   `finalize: "imprint"`이면: `… uses finalize "imprint"; beside other features a footprint layer takes
   "later_wins" only`
-- 같은 double로 반올림되는 두 값: `<a>.<part> and <b>.<part> round to the same coordinate <x> m`. 각 값은 그 값을 자기
-  값으로 지니는 부분으로 이름 붙이며(x 값이면 x가 일정한 옆면, 기울어진 변이 만나는 꼭짓점이면 거기서 만나는 변), 나중
-  피처에서 거부합니다
+- 같은 double로 반올림되는 두 값: `<a> and <b> round to the same coordinate <x> m (<axis> = <u> <unit> and <w> <unit>)`,
+  나중 피처에서 거부합니다. `<u>`와 `<w>`는 적힌 두 값이며 구성 요소 단위의 정확한 십진수입니다(유한 십진수가 없는 값은
+  `p/q`). 각 값은 그 값을 자기 값으로 지니는 부분으로 이름 붙입니다. 상자나 판 층의 경계, 도메인 옆면, x 값이면 x가 일정한
+  옆면입니다. 그런 옆면이 지나지 않는 꼭짓점(기울어진 변의 모서리, 기울어진 변이 다른 변과 만나는 점)은 거기서 만나는 변을
+  `/`로 이어 이름 붙이며, 다른 좌표가 일정한 변은 그 목록에서 빼고, 뺀 변이 있으면 그 변이 꼭짓점의 자리를 말합니다:
+  `<변> at <변>`. 예: `B.e2/B.e3 and B.e3 at A.y1 round to the same coordinate 50000.0 m (x = 49999999999999997 pm and
+  49999999999999999 pm)`
 - `mesh.controls`의 `circle_segment_count`: `mesh.controls: circle_segments on '<select>' is not taken for
   3d surfaces yet; use size`(`mesh.controls[i]`에서)
 
