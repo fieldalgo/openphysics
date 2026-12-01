@@ -203,7 +203,7 @@ class RepeatedSolve:
     the iterations summed over the right-hand sides exceeding ``budget`` =
     ``iteration_cap(n) * n // ITERATIVE_ABOVE`` (checked before a solve starts); ``use_direct()``.
     From then on every right-hand side is solved by that factorization and the iteration is not used
-    again. ``factorizations`` (0 or 1), ``iterations`` and ``iterated`` (accepted iterative solves)
+    again; if building it raises, every later solve raises the same exception without another attempt. ``factorizations`` (0 or 1), ``iterations`` and ``iterated`` (accepted iterative solves)
     say what was done; ``last`` holds the counts of the latest iteration.
     """
 
@@ -213,19 +213,27 @@ class RepeatedSolve:
         self.budget = iteration_cap(self.unknowns) * self.unknowns // ITERATIVE_ABOVE
         self.correction_limit = correction_limit
         self._direct = direct
-        self._factor = None
+        self._factor = self._failure = None
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
 
     def use_direct(self):
-        """Build the direct factorization now, unless it exists; every later solve uses it."""
+        """Build the direct factorization now, unless it exists; every later solve uses it.
+
+        A factorization that raises is not attempted again: the same exception is raised each time."""
+        if self._failure is not None:
+            raise self._failure
         if self._factor is None:
-            self._factor = self._direct()
+            try:
+                self._factor = self._direct()
+            except Exception as failure:
+                self._failure = failure
+                raise
             self.factorizations = 1
         return self._factor
 
     def solve(self, b):
-        if self._factor is None and self.iterations <= self.budget:
+        if self._factor is None and self._failure is None and self.iterations <= self.budget:
             self.last = {}
             x = _iterate(self.matrix, b, self.correction_limit, self.last)
             self.iterations += self.last.get("iterations", 0)

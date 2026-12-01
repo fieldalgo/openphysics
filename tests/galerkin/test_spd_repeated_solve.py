@@ -120,3 +120,36 @@ def test_a_diagonal_below_the_floor_is_not_iterated(scale, entered):
     x = repeated.solve(np.array([1.0, 2.0, 4.0, 8.0]) * scale)
     assert np.array_equal(x, np.ones(4))
     assert (repeated.iterated, direct.built) == ((1, 0) if entered else (0, 1))
+
+
+def test_an_iterated_vector_between_the_residual_limit_and_a_hundred_times_it_is_not_accepted(monkeypatch):
+    repeated, direct = solver()
+    b = np.ones(60)
+    exact = spla.splu(repeated.matrix.tocsc()).solve(b)
+    everywhere = np.arange(60)
+    scale = float(np.max(abs(repeated.matrix) @ np.abs(exact) + np.abs(b)))
+    off = exact * (1.0 + 1e-11 * scale)                                # residual 1e-11 scale: a measure of about 1e-11
+    measure = spd.residual_measure(repeated.matrix, off, b, everywhere)
+    assert spd.RESIDUAL_LIMIT == 1e-12 and 2e-12 < measure < 5e-11
+    monkeypatch.setattr(spd, "_iterate", lambda *args: off.copy())     # a stand-in for an "accepted" iteration
+    x = repeated.solve(b)
+    assert (repeated.iterated, direct.built) == (0, 1) and x.tobytes() == exact.tobytes()
+
+
+def test_a_factorization_that_raises_is_attempted_once(monkeypatch):
+    attempts = []
+
+    def refuses():
+        attempts.append(1)
+        raise ValueError("singular")
+    repeated = spd.RepeatedSolve(chain(), refuses, correction_limit=1e-10)
+    repeated.budget = 10 ** 9
+    b = np.ones(60)
+    repeated.solve(b)                                                  # accepted: nothing is factored
+    monkeypatch.setattr(spd, "iteration_cap", lambda n: 3)
+    for _ in range(3):
+        with pytest.raises(ValueError, match="^singular$"):
+            repeated.solve(b)
+    with pytest.raises(ValueError, match="^singular$"):
+        repeated.use_direct()
+    assert attempts == [1] and repeated.factorizations == 0 and repeated.iterated == 1
