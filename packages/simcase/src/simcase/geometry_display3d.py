@@ -47,8 +47,9 @@ FREQUENCY = (8, 64)
 #: n is lowered under one cap, down to COARSE_FLOOR (D-11)
 DISPLAY_TRIANGLES = 200_000
 COARSE_FLOOR = 12
-#: the most sides that nesting raises above the rule, summed over the circles of one planar face (review 2,
-#: finding 3: the facet triangulation's cost grows faster than its points; one near-wall pair stays below it)
+#: the most sides that nesting raises above the rule, summed over the circles of one planar face; a face above it
+#: is refused. It counts sides and does not bound the drawing time (the facet triangulation's grows faster than
+#: its points)
 NESTED_SIDES = 16_000
 NOTE = "Shape drawn for display; the mesh follows it to within its size"
 _SIDES = (("x", 0), ("x", 1), ("y", 0), ("y", 1), ("z", 0), ("z", 1))
