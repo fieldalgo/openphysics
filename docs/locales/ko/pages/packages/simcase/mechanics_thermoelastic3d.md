@@ -196,7 +196,10 @@ sources and convection".
 ("physics.<name>: the steady temperature is not finite; check the heat flux, sources and convection"). 유한하지
 않은 열 변형률, 변위, 변형률, 응력, von Mises 응력, 반력은 탄성 풀이 전이나 뒤에 거절합니다("physics.<name>:
 the thermal strain or the elastic solve is not finite; check linear_expansion_coefficient, youngs_modulus and the
-temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다.
+temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다. 열 풀이나 탄성 풀이의 다른 거절은 모두
+`physics.<name>`에서 `E-CONTRACT`와 풀이기 자신의 문장으로 `run`에 닿습니다: "physics.stress: the steady heat
+solve failed: heat solve failed the normalized heat balance tolerance"(카드에서 열전도율 1e300 W/(m K)), 또는
+"… the elastic solve failed: …".
 
 ## 결과
 
