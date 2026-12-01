@@ -44,6 +44,8 @@ from .diagnostics import CodedError
 PM_PER_M = 10 ** 12
 #: Coordinates must satisfy |k| < GRID_LIMIT pm.
 GRID_LIMIT = 2 ** 63
+#: A refusal shows at most this many characters of an element size.
+SHOWN = 40
 #: The relative snapping tolerance of meshine (``meshine.geometry.SNAP_EPS``).
 #: A feature smaller than this fraction of its component's bounding-box diagonal is
 #: refused at the hand-off instead of disappearing inside the mesher.
@@ -526,6 +528,8 @@ class _Reader:
             self.diagnostics.append(d if d.code not in accept else
                                     Diagnostic(d.code, d.path, d.message, d.fix, d.suggestions, str(accept[d.code])))
         grid = qty.length_to_pm(raw, path=path)
+        if grid.error is not None:               # beyond the int64 grid: convert() takes any finite length
+            raise GeometryError(f"{path}: {_cut(raw, grid.error.message)}", path=path, code=grid.error.code)
         self.diagnostics.extend(grid.diagnostics)
         if abs(grid.picometres) >= GRID_LIMIT:
             raise GeometryError(f"{path}: {raw!r} is outside the grid range |k| < 2^63 pm", path=path,
@@ -537,6 +541,15 @@ class _Reader:
         if not isinstance(raw, list) or len(raw) != 2:
             raise GeometryError(f"{path}: expected [x, y]", path=path, code="E-VALUE-FORM")
         return self.length(raw[0], f"{path}[0]"), self.length(raw[1], f"{path}[1]")
+
+
+def _cut(raw, message: str) -> str:
+    """``message``, physmat's words that open with the quoted input, with an input of more than
+    ``SHOWN`` characters cut to its first ``SHOWN`` and its length."""
+    shown = f'"{raw}"'
+    if not isinstance(raw, str) or len(raw) <= SHOWN or not message.startswith(shown):
+        return message
+    return f'"{raw[:SHOWN]}"… ({len(raw)} characters)' + message[len(shown):]
 
 
 def _rounding(path: str, raw, unit, exact, k) -> Diagnostic:
