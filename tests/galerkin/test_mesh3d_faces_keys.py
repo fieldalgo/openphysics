@@ -86,6 +86,13 @@ def test_a_mesh_without_tetrahedra_has_empty_tables():
     _same(Mesh3D(np.zeros((3, 3)), np.zeros((0, 4), dtype=int)))
 
 
+def test_a_mesh_without_nodes_has_empty_tables():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _same(Mesh3D(np.zeros((0, 3)), np.zeros((0, 4), dtype=int)))
+
+
 def test_the_row_sort_runs_when_the_key_does_not_fit(monkeypatch):
     mesh = _shuffled(box_mesh(1.0, 1.0, 1.0, 4, 4, 4), 3)
     assert mesh3d._face_keys(np.sort(mesh.tets[:, :3], axis=1), mesh.num_nodes) is not None
