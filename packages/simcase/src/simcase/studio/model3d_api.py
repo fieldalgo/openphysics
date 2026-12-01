@@ -32,6 +32,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry
+from simcase.geometry_document import as_double
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
 
@@ -346,7 +347,8 @@ def _parameters(doc: dict, model, comp_name: str) -> list:
         token = re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w])")
         entry = raw.get(name) if isinstance(raw.get(name), dict) else {}
         out.append({"name": name, "kind": kind,
-                    "value": float(Fraction(value) / 10 ** 12) if kind == "length" else float(value),
+                    "value": as_double(Fraction(value) / 10 ** 12 if kind == "length" else value,
+                                       f"geometry.parameters.{name}.value"),
                     "unit": "m" if kind == "length" else "1", "written": entry.get("value"),
                     "used_by": sorted(p for p, text in fields if p != f"parameters.{name}" and token.search(text))})
     return out

@@ -777,7 +777,7 @@ class _Walker:
                                                                "such as \"40 mm\", or null for per metre of depth")
 
     def version_1(self) -> None:
-        from .geometry_document import GeometryError, _pick, parse, to_flat
+        from .geometry_document import GeometryError, _pick, as_double, parse, to_flat
         try:
             model = parse(self.tree)
         except GeometryError as exc:
@@ -803,11 +803,21 @@ class _Walker:
             value, kind = model.parameters[name]
             where = display_path(path)
             if path[-1] == "range":
-                bounds = [units.convert(v, "length").value if isinstance(v, str) and units.is_quantity_text(v)
-                          else float(v) if _number(v) else v for v in _lookup(self.tree, path)]
+                ends = _lookup(self.tree, path)
+                try:
+                    bounds = [units.convert(v, "length").value if isinstance(v, str) and units.is_quantity_text(v)
+                              else as_double(v, f"{where}[{i}]", "range end") if isinstance(v, int) and _number(v)
+                              else float(v) if _number(v) else v for i, v in enumerate(ends)]
+                except GeometryError as exc:
+                    self.error(exc.code, reader.split_path(exc.path), str(exc))
+                    continue
                 _assign(self.r.si, path, bounds)
                 continue
-            si = float(Fraction(value) / 10 ** 12) if kind == "length" else float(value)
+            try:                                 # the exact value is kept; its double is what is stored beside it
+                si = as_double(Fraction(value) / 10 ** 12 if kind == "length" else value, where)
+            except GeometryError as exc:
+                self.error(exc.code, path, str(exc))
+                continue
             self.r.exact[where] = Fraction(value) / 10 ** 12 if kind == "length" else Fraction(value)
             self.r.authored[where] = copy.deepcopy(_lookup(self.tree, path))
             self.r.inputs[where] = {"authored": self.r.authored[where], "value": si,
