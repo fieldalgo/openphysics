@@ -26,10 +26,16 @@ def _inputs():
                       prescribed_temperature={int(n): 300. for n in x0}, convection={"x1": (20., 290.)})
 
 
-@pytest.mark.parametrize("keep", [("prescribed_temperature",), ("convection",), ("prescribed_temperature", "convection")])
+@pytest.mark.parametrize("keep", [("prescribed_temperature",), ("convection",), ("prescribed_temperature", "convection"),
+                                  ("prescribed_temperature", "convection on y0")])
 def test_the_sums_are_those_of_the_matrices_the_solve_integrates(monkeypatch, keep):
-    """Per-region conductivity and capacity throughout; with a fixed face, with convection, and with both."""
+    """Per-region conductivity and capacity throughout; with a fixed face, with convection, and with both. In the
+    last case the convection face y0 shares the edge x = 0 with the fixed face x0, so a convection sum taken
+    over every node, not over the free nodes, differs."""
     mesh, inputs = _inputs()
+    if "convection on y0" in keep:
+        inputs["convection"] = {"y0": (20., 290.)}
+        keep = keep + ("convection",)
     for key in ("prescribed_temperature", "convection"):
         if key not in keep:
             inputs.pop(key)
@@ -48,6 +54,8 @@ def test_the_sums_are_those_of_the_matrices_the_solve_integrates(monkeypatch, ke
                 -float(conductance[free][:, fixed].sum()))
     got = uniform_shift_terms(mesh, **inputs)
     assert got == expected
+    if "convection on y0" in keep:
+        assert float(robin.sum()) != expected[1]           # the free-node restriction matters here
     assert got[0] > 0
     assert (got[1] > 0) == ("convection" in keep) and (got[2] > 0) == ("prescribed_temperature" in keep)
 
