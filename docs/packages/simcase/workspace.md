@@ -746,9 +746,12 @@ sign: positive into the model, negative out of it. B − A is run B minus run A,
 means more heat leaves through z0 in run B.* (the example only when both rates have one sign and
 differ). A heat-rate row is matched and named by its key in both runs (*Heat rate through
 fixed_temperature_2*), whatever the feature's position in each. When that key is a named selection
-whose entry differs between the two documents, the row keeps A, B and B − A and reads *fixed_temperature_2
+whose definition differs between the two documents, the row keeps A, B and B − A and reads *fixed_temperature_2
 is defined differently in run B (see Inputs that differ)*: a reused name and a deliberate edit of the
-selection look the same, so the page says what is true and hides nothing. A tag key such as `z0` gets no
+selection look the same, so the page says what is true and hides nothing. Definitions are compared
+normalised, each in its own run's document: a name that is a selection of that document stands for its
+definition, the order of `any` entries does not count, and a one-entry list is its entry; a selector such
+as `{"of": …}` is compared by its definition, normalised the same way. A tag key such as `z0` gets no
 such note. **Inputs that differ** lists the document's
 fields in the tree's words (*Fixed temperature z1: 301 K → 311 K*, *Parameter t_ox: 10 µm → 5 µm*,
 *Mesh element size: 0.1 m → 0.12 m*; *Same inputs.* when none). Two runs share a mesh when their
