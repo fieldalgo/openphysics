@@ -349,7 +349,7 @@ def solver_inputs(doc, mesh, built):
             if not len(faces):
                 _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
             if key in natural and _keys(natural[key]) != _keys(faces):
-                _refuse(f"{where}: {key!r} names other faces than before", where)
+                _refuse(f"{where}: {key} names other faces than before", where)
             for f in _keys(faces):
                 other = owner.setdefault(f, key)
                 if other != key:
