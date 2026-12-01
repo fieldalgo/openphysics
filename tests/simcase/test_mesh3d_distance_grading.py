@@ -307,29 +307,38 @@ DETERMINISM = doc([CORE, box("pin", 8, 9, 8, 9, 0, 10, element_size="1 mm")],
                   controls=[grading({"feature": "core"}, 0.4, 2, 4), grading("pin", 0.5, 3, 2)])
 
 
+_FRESH = """
+import sys
+sys.path[:0] = {paths!r}
+import simcase
+from test_mesh3d_distance_grading import DETERMINISM, digest
+print(simcase.__file__)
+print(digest(DETERMINISM))
+"""
+
+
 def test_d5_a_graded_mesh_is_the_same_in_fresh_processes():
+    """Two fresh processes build the mesh this process builds. The children get this process's
+    ``sys.path`` (as ``test_geometry_engine3d``'s G5 does) and report the ``simcase`` they imported:
+    without it a child run from another checkout imports the installed package, and the test would
+    compare the meshes of two code trees."""
+    import simcase
     here = Path(__file__).resolve()
-    cmd = [sys.executable, str(here), "digest"]
-    procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, cwd=here.parent) for _ in range(2)]
+    code = _FRESH.format(paths=[str(here.parent)] + [p for p in sys.path if p])
+    procs = [subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True,
+                              cwd=here.parent.parent.parent) for _ in range(2)]
     mine = digest(DETERMINISM)
-    fresh = []
     for p in procs:
         out, _ = p.communicate()
         assert p.returncode == 0
-        fresh.append(out.strip())
-    assert fresh == [mine, mine], (mine, fresh)
-
-
-if __name__ == "__main__":
-    if sys.argv[1:] == ["digest"]:
-        print(digest(DETERMINISM))
-    else:
-        print(json.dumps(sorted(NO_GRADING)))
+        imported, fresh = out.split()
+        assert Path(imported).resolve() == Path(simcase.__file__).resolve(), (imported, simcase.__file__)
+        assert fresh == mine, (mine, fresh)
 
 
 # ----------------------------------------------------------------------------- E1, L1 (after the review)
 #
-# Pre-registered (2026-11-29, after the independent review).
+# Pre-registered (decided 2026-11-29, after the independent review).
 # - E1: a grading whose selection selects nothing used to be taken silently and capped the whole
 #   component at ``far``. An expression, or a named selection that is not optional, that selects no
 #   cell is refused, E-CONTRACT at mesh.controls[i]: "select <expr> selects no region of component
@@ -383,7 +392,7 @@ def test_l1_near_equal_to_far_is_a_constant_cap():
 
 # ----------------------------------------------------------------------------- S1 (after the review)
 #
-# Pre-registered (2026-11-29, after the independent review): "sloped" is decided on
+# Pre-registered (decided 2026-11-29, after the independent review): "sloped" is decided on
 # the selected cells themselves, slab by slab, not on the plan-wide 2D cells. A sloped extrude at another
 # height cuts the plan under an axis-aligned box or slab layer; the union of the selection's cells in a
 # slab is still bounded by axis-aligned sides, and its distance is exact. S1: such selections are taken and
@@ -437,3 +446,7 @@ def test_s1_a_box_cut_by_a_wedge_at_the_same_height_is_still_refused():
     points = np.random.default_rng(13).random((2000, 3)) * 10
     want = oracle(points, (1, 1, 2), (9, 5, 4), 0.5, 2, 4)
     assert np.abs(field_of(whole)(points * MM) - want).max() <= 1e-12 * want.max()
+
+
+if __name__ == "__main__":
+    print(json.dumps(sorted(NO_GRADING)))
