@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Documents with many holes in one face, for the triangulation checks of the 3D complex.
 
-many_holes and plate are the generators of the independent review of slice E1 (2026-11-29),
-kept as written there so that its counts can be reproduced: before the fix, Studio's display refused
-3, 4, 5, 9, 17 and 16 of the 40 seeds 100-139 of many_holes(n, seed) for n = 2, 3, 4, 5, 8, 12, and
-face_triangles3d raised on 1, 6 and 10 of the 40 seeds 0-39 of plate(n, seed) for n = 3, 5, 8
-(25 of 40 for n = 16). orient and tri_overlap are the review's exact helpers.
+many_holes and plate place random holes; they are kept exactly as first written so that their counts
+can be reproduced: before faces with several holes were triangulated by ear clipping, Studio's
+display refused 3, 4, 5, 9, 17 and 16 of the 40 seeds 100-139 of many_holes(n, seed) for n = 2, 3, 4,
+5, 8, 12, and face_triangles3d raised on 1, 6 and 10 of the 40 seeds 0-39 of plate(n, seed) for
+n = 3, 5, 8 (25 of 40 for n = 16). orient and tri_overlap are exact helpers on integer or rational points.
 """
 import random
 from fractions import Fraction as F
@@ -76,8 +76,8 @@ def plate(n, seed):
 
 
 def two_triangles():
-    """The review's smallest refused document: two small triangle extrudes in the background, so the
-    domain's z0 face around them has two triangular holes."""
+    """The smallest document with a face of two holes: two small triangle extrudes in the background,
+    so the domain's z0 face around them has two triangular holes."""
     return doc([ex("a", {"type": "polygon", "points": [[8.75, 6.75], [9.25, 6.75], [9, 7.25]]}, material="m1"),
                 ex("b", {"type": "polygon", "points": [[6.75, 8.75], [7.25, 8.75], [7, 9.25]]}, material="m2")])
 
@@ -112,7 +112,7 @@ def pinch_case(seed):
     return doc(feats)
 
 
-# ---- a hole loop that passes through a vertex twice (the second review, 2026-11-29) ------------------
+# ---- a hole loop that passes through a vertex twice ---------------------------------------------------
 
 SLAB = {"name": "s", "type": "layers", "z0": 0, "layers": [{"name": "l", "thickness": 1, "material": "ms"}]}
 
@@ -122,7 +122,7 @@ def poly(name, points, z=(1, 2), material="m"):
 
 
 def pinched_hole_written() -> dict:
-    """The four documents of the second review, as written there. In each, two extrudes touch at one
+    """Four written documents. In each, two extrudes touch at one
     vertex, so the cell around them has one hole loop that passes through that vertex twice, beside
     another hole. All four were refused with "internal: a pinched face of the complex has no
     triangulation"."""
@@ -208,7 +208,7 @@ LATTICE_SHAPES = ([(0, 0), (1, 0), (0, 1)], [(0, 0), (1, 0), (1, 1)], [(0, 0), (
 
 
 def lattice_touch(seed):
-    """The family the second review describes (built here from its description, not from its code): a
+    """Polygons touching on a lattice: a
     slab 0..1; on it n in [4, 3 G] polygon extrudes (z 1..2), each one of LATTICE_SHAPES at a lattice
     offset in [1, G - 3]^2 of a lattice of G in {8, 10, 12, 16, 20} steps over the 10 mm domain, so
     they often touch at vertices and overlap; materials mostly distinct, some shared, some void."""

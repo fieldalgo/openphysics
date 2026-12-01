@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``covered_by`` beside cylinders and spheres in Studio's 3D check (review of slice E1, finding 3).
+"""``covered_by`` beside cylinders and spheres in Studio's 3D check.
 
 The check listed a later cylinder or sphere under ``covered_by`` whenever its bounding box overlapped
 the earlier feature's box, so a box or a rect extrude read "covered in part by" a cylinder that took
@@ -8,8 +8,8 @@ nothing from it. Rule now: a later feature is listed when it keeps volume and th
 positive volume inside the domain, decided exactly on the parsed model's pm values
 (``model3d_api._share_volume``), with no bounding box of a curved body.
 
-Pre-registered gates (fixed before the code):
-1. The review's document: a rect extrude a (x, y 5..7.2), a box b (5..6)^2 over it and a cylinder at
+The gates, fixed before the code:
+1. A written document: a rect extrude a (x, y 5..7.2), a box b (5..6)^2 over it and a cylinder at
    (8, 8) with r 1, whose axis is 1.13 from a's corner: a is covered by b only; the same with a box in
    a's place.
 2. A written table of pairs with their truth stated here: every row of the pair table, with among
@@ -77,7 +77,7 @@ def share(a, b, **kw) -> bool:
     return model3d_api._share_volume(comp, one, two)
 
 
-# ---- gate 1: the review's document -------------------------------------------------------------------
+# ---- gate 1: the written document --------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def client():
@@ -299,7 +299,7 @@ def test_seeded_pairs_agree_with_the_witness_grid(row):
     assert disagreements == []
 
 
-# ---- review 2, note 8: two prisms are decided by their boxes only when both are axis-aligned ---------
+# ---- two prisms are decided by their boxes only when both are axis-aligned ----------------------------
 
 TRIANGLE = polygon([(1, 1), (4, 1), (1, 4)])                # its box is 1..4 x 1..4
 CORNER = polygon([(4, 4), (3.5, 4), (4, 3.5)])              # inside that box, outside the triangle
@@ -313,7 +313,7 @@ TRAPEZOID = {"type": "trapezoid", "cx": 3.75, "y": 3.5, "w": 0.5, "w_top": 0.25,
     (extrude("tri", TRIANGLE), box("b", (3.5, 4), (3.5, 4))),
 ], ids=["polygon x rect", "trapezoid x polygon", "polygon x polygon", "polygon x box"])
 def test_a_sloped_prism_is_not_decided_by_its_bounding_box(one, two):
-    """The second review found _share_volume True for pairs like these, whose boxes overlap and whose
+    """_share_volume was True for pairs like these, whose boxes overlap and whose
     bodies do not. The route does not reach them today (the engine refuses a trapezoid or polygon
     extrude beside a cylinder or sphere); if it ever does, the check refuses by name instead of
     answering from a bounding box."""

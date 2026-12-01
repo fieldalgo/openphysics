@@ -180,7 +180,7 @@ def test_the_mesh_job_answers_every_face_of_an_extrude_on_its_plane(client):
 
 
 def test_the_mesh_job_answers_a_model_whose_faces_have_two_holes(client):
-    """The review's document: the job meshed it and then failed while drawing the result."""
+    """A model whose faces have two holes: the job meshed it and then failed while drawing the result."""
     import model3d_holes_fixtures as H
     doc = H.two_triangles()
     job = client.post("/api/model3d/mesh", json={"doc": doc, "component": "c"}).json()["job"]

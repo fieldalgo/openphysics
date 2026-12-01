@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """Faces with several holes: ``simcase.face_triangles3d`` and the engine's pinched cells.
 
-The independent review of slice E1 (2026-11-29) found valid documents refused with "internal: a
-pinched face of the complex has no triangulation": a face with two or more holes whose hole bridges
-met at one vertex. Pre-registered gates (fixed before the fix):
+Valid documents were refused with "internal: a pinched face of the complex has no triangulation":
+a face with two or more holes whose hole bridges met at one vertex. The gates, fixed before the
+change that answers them:
 
 - G2: the engine's own build. ``pinch()`` (a slab, two triangles sharing an apex, two more triangles)
   forms and meshes; of the seeded ``pinch_case`` sets (93 of seeds 0-399 were refused) 0 are refused,
   and each formed complex has the exact region volumes worked out from the document.
-- G3: the review's layouts, its generators unchanged: a slab with n = 2, 3, 4, 5, 8, 12 random small
+- G3: random holes, the generators kept as first written: a slab with n = 2, 3, 4, 5, 8, 12 random small
   sloped-sided extrudes (seeds 100-139) and a plate with n = 2, 3, 5, 8, 16 random void box holes
   (seeds 0-39): 0 raised, and every face exact by a check that does not use the engine's
   triangulation: every corner a loop vertex of the face on its exact plane; every triangle of
@@ -21,10 +21,9 @@ met at one vertex. Pre-registered gates (fixed before the fix):
   at most 60 x 512^2 at 512; plates with 4, 16 and 64 holes are reported. The ear clipping never
   falls back to the dynamic programme on any document here.
 
-The second review (2026-11-29) found the class not closed: 28 of its 4,120 documents were still
-refused, each with a hole loop that passes through a vertex twice (two extrudes touching at that
-vertex) beside another hole. Its four written documents, a family of my own that makes the shared
-vertex the nearest bridge end (apex_nearest: 155 of 300 seeds refused) and a family of polygons
+That did not close the class: documents with a hole loop that passes through a vertex twice (two
+extrudes touching at that vertex) beside another hole were still refused. Four written documents, a
+family that makes the shared vertex the nearest bridge end (apex_nearest: 155 of 300 seeds refused) and a family of polygons
 touching on a lattice (lattice_touch: 28 of 300 refused) are T1-T3 below, with an exact check of
 every triangulation the build makes that uses none of the engine's code. What is claimed is what
 these families measure, not that every pinched cell has a triangulation.
@@ -71,7 +70,7 @@ def strictly_inside(loops, p) -> bool:
 
 
 def face_problems(cx, face) -> list:
-    """The review's exact face check, with the corners and the centroids: [] when the triangles are a
+    """An exact face check, with the corners and the centroids: [] when the triangles are a
     triangulation of the face on its own vertices."""
     ua, va = chart(face)
     triangles = face_triangles3d(cx, face.index)
@@ -134,7 +133,7 @@ def no_fallback():
 
 # ---- G4: written documents -------------------------------------------------------------------------
 
-WRITTEN = {"2 holes (the review's two triangles)": (H.two_triangles, 2),
+WRITTEN = {"2 holes (two triangles)": (H.two_triangles, 2),
            "3 holes": (lambda: H.many_holes(3, 110), 3),
            "8 holes": (lambda: H.many_holes(8, 100), 8)}
 
@@ -152,7 +151,7 @@ def test_g4_a_face_that_is_not_rectilinear_with_several_holes_is_triangulated_ex
         assert len(face_triangles3d(cx, face.index)) == n + 2 * holes - 2
 
 
-# ---- G3: the review's layouts ----------------------------------------------------------------------
+# ---- G3: random holes -----------------------------------------------------------------------------
 
 SLOPED_SEEDS = H.SLOPED_SEEDS if FULL else H.SLOPED_SEEDS[:5]
 PLATE_SEEDS = H.PLATE_SEEDS if FULL else H.PLATE_SEEDS[:5]
@@ -265,7 +264,7 @@ def test_an_internal_refusal_beside_a_cylinder_names_the_component(monkeypatch):
      "boundary_tags 't': no feature 'zz'"),
 ])
 def test_a_selection_refusal_of_the_build_carries_the_selections_own_path(block, where, words):
-    """Review 2, finding 4: the component path is only for a refusal that has none. A selection or a
+    """The component path is only for a refusal that has none. A selection or a
     boundary tag that the build cannot resolve is refused at its own place in the document, with the
     words it had."""
     d = H.pinch()
@@ -342,7 +341,7 @@ def test_b2_the_work_of_a_plate_with_many_holes_is_reported():
     assert all(p <= 3.2 for p in powers)             # the stated worst case is cubic with many holes
 
 
-# ---- a hole loop that passes through a vertex twice (the second review, 2026-11-29) ------------------
+# ---- a hole loop that passes through a vertex twice ---------------------------------------------------
 #
 # Two extrudes that touch at one vertex make ONE hole loop of the cell around them, and that loop
 # passes through the shared vertex twice. Beside another hole, the bridge from such a loop could
@@ -501,7 +500,7 @@ def test_t2_apex_nearest_forms_with_its_exact_volumes(triangulations):
 
 
 def test_t3_lattice_touch_forms_and_every_pinched_cell_is_exact(triangulations):
-    """The second review's family (28 of its seeds 0-299 were refused before the fix): 0 refused,
+    """Polygons touching on a lattice (28 of seeds 0-299 were refused before): 0 refused,
     the region volumes sum to the domain's exactly, every triangulation exact."""
     cells = repeated = 0
     for seed in LATTICE_SEEDS:
@@ -533,7 +532,7 @@ def test_the_interior_angle_at_each_occurrence_of_a_repeated_hole_vertex():
     assert [engine._in_wedge(hole, i, wide) for i in (0, 3)] == [False, True]
 
 
-# ---- the second review's notes 6 and 7: work with many holes, and the branches no document reaches ----
+# ---- work with many holes, and the branches no document reaches ---------------------------------------
 
 def test_b2_work_with_many_hidden_holes_grows_at_most_cubically():
     """Reported, with a gate fixed before measuring: on H.walls (every hole's nearest vertices hidden

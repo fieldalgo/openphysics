@@ -765,9 +765,9 @@ def _cell_spans(cx, cell, a, at_pm) -> bool:
     """Whether the cell meets the plane (its bounding faces reach both sides or touch it).
 
     The rule sections had before ``_regions_met``; the two agree for an axis-aligned cell (its closed
-    extent holds the plane exactly when the plane meets it in positive area). Kept, unchanged, as the
-    prism route's reference of ``tests/simcase/test_geometry_display3d_fixes.py`` (D5-L); the section
-    itself does not use it."""
+    extent holds the plane exactly when the plane meets it in positive area). Kept, unchanged, as a
+    reference for the sections of components with cylinders and spheres, whose base cells are
+    axis-aligned; the section itself does not use it."""
     if cell.void:
         return False
     coords = [p[a] for f in cx.faces if cell.index in f.minus | f.plus for loop in f.loops for p in loop]
