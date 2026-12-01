@@ -209,6 +209,7 @@
   "E-3D-COMBINATION": {"severity": "error", "en": "Valid, but outside the stage 5 combinations of a 3d component.", "ko": "유효하지만 3d 구성 요소의 5단계 조합 밖에 있음."},
   "I-MESH-ESTIMATE": {"severity": "info", "en": "The estimated tetrahedron count and meshing time of a 3d component.", "ko": "3d 구성 요소의 추정 사면체 수와 메시 시간."},
   "I-THIN-LAYER": {"severity": "info", "en": "A meshed 3d region has fewer than two elements through its thickness.", "ko": "메시한 3d 영역의 두께 방향 요소가 둘보다 적음."},
+  "I-MESH-GRADING-CAPPED": {"severity": "info", "en": "A 3d distance grading asks the element size to change faster than the distance from the selection; it is meshed with the size changing as fast as the distance.", "ko": "3d 거리 등급이 요소 크기를 선택으로부터의 거리보다 빠르게 바꾸도록 요청함. 크기가 거리만큼 빠르게 바뀌도록 메시함."},
   "I-SURFACE-SAMPLED": {"severity": "info", "en": "A curved surface of a 3d component was sampled by a meshloom builder.", "ko": "3d 구성 요소의 곡면을 meshloom builder가 표본화함."},
   "E-SCALE-MISMATCH": {"severity": "error", "en": "A mesh file's extent disagrees with expected_extent.", "ko": "메시 파일 크기가 expected_extent와 맞지 않음."},
   "E-EXPRESSION-KIND": {"severity": "error", "en": "An expression of the wrong kind in a slot.", "ko": "자리와 맞지 않는 종류의 식."},

@@ -127,6 +127,16 @@ a block is closed-form. Refused by name:
 
 As in 2D, `near` larger than `far` is not refused.
 
+**A size that rises faster than the distance is meshed as rising with the distance.** When
+(`far` − `near`) is more than `refinement_distance`, the mesher is given the same grading with
+`refinement_distance` = `far` − `near`, so that it finds the selection wherever it sits (it samples
+the size on an octree and would otherwise miss a small selection with a steep ramp). The result
+says so once per such entry, from `build_mesh3d` and from `estimate_mesh3d`: `I-MESH-GRADING-CAPPED`
+(info) at `mesh.controls[i]`, "mesh.controls[0]: the grading asks the size to go from 1 um to 40 um
+over 4 um, 9.75 times faster than the distance; it is meshed as if refinement_distance were 39 um.
+A refinement_distance below 39 um gives the same mesh". The document written with that distance
+gives the bit-identical mesh and no note. A grading with `near` ≥ `far` is given as written.
+
 **A short refinement distance does not buy a coarser mesh.** The mesher coarsens at its own
 rate, about 0.33 of size per unit distance, so a `refinement_distance` shorter than about
 (`far` − `near`) / 0.33 gives the same mesh density as that distance would. Measured on a 20 µm
