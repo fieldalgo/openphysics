@@ -517,9 +517,11 @@ that it refuses exactly these, and raises nothing but `GeometryError`:
   triangles with every circle at 12 sides or at the fewest its nesting needs; more than 16,000 sides
   raised by nesting on one planar face;
 - its own, `E-CONTRACT` at the component: meshloom not installed; meshloom's compiled kernel not
-  available.
+  available; a planar face that meshloom's facet triangulation refuses both in absolute and in local
+  coordinates (“face <names> cannot be triangulated for display in absolute or in local coordinates
+  (<meshloom's words>)”; not met so far, see Planar faces).
 
-So apart from its two counted limits it draws every document `build_mesh3d` accepts. Its words equal
+So apart from its two counted limits and that last refusal it draws every document `build_mesh3d` accepts. Its words equal
 `build_mesh3d`'s when build has no earlier reason: build reads the mesh block first, so for a document
 with a bad mesh option build names that and the display names its own reason. It meshes nothing.
 
@@ -540,7 +542,11 @@ with a bad mesh option build names that and the display names its own reason. It
   with their first refusal, in their code, path and words. They are triangulated by meshloom's constrained Delaunay triangulation of a facet
   (`meshloom._core.triangulate_facet`, a private entry: the display of general cylinders and spheres
   needs meshloom's compiled kernel and is refused by name, `E-CONTRACT`, without it; the builder shapes'
-  display does not). Every vertex lies on the face's integer plane; circle vertices lie on their circle.
+  display does not). The triangulation takes the vertices' floats in m; where it refuses them because
+  they cross (far from the origin floats round to the coordinate's spacing, 512 pm at 4e18 pm), the
+  face is triangulated again from the same points taken relative to an exact integer origin, the middle
+  of the face's extent, before they become floats; the vertices stay the absolute floats. Every vertex
+  lies on the face's integer plane; circle vertices lie on their circle.
 - **Curved faces.** A cylinder side piece is two rings of the same n-gon over its z range; a sphere is
   the geodesic grid of f = min(64, max(8, ⌈1.05 r/ℓ⌉)).
 - **Size.** Before drawing, the display counts the triangles it will draw: a planar face V + 2H − 2
