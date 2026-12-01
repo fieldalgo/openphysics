@@ -1,0 +1,98 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The triangle estimate of a 2D component refuses a size where its arithmetic used to raise.
+
+``checks.estimate`` works in doubles: N = 2 A / h^2 for every size. A size whose square overflows
+raised ``OverflowError`` and one whose square is 0.0 raised ``ZeroDivisionError`` out of
+``Document.from_dict``; Studio's 2D routes answered 500 or "Studio failed unexpectedly". Only that
+arithmetic's own failure is caught, nothing is tested before it, so exactly the values that raised
+are refused:
+
+- a size too large: ``E-DOMAIN`` at the size's own path;
+- a size too small: the count is infinite, which is the ``E-MESH-ESTIMATE`` that ``"1e-161 m"``
+  already got.
+
+The neighbours that were read are pinned.
+"""
+import copy
+
+import pytest
+
+from simcase import Document, DocumentError, examples
+
+TOO_LARGE = "is too large for the element count to be estimated"
+
+
+def edited(name, keys, value) -> dict:
+    tree = copy.deepcopy(examples.EXAMPLES[name])
+    node = tree
+    for key in keys[:-1]:
+        node = node[key]
+    node[keys[-1]] = value
+    return tree
+
+
+def first_error(tree):
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(tree)
+    first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+    return first.code, first.path, first.message
+
+
+def with_control(value) -> dict:
+    tree = copy.deepcopy(examples.EXAMPLES["elastic_regions"])          # controls select in a version 1 block
+    tree["mesh"]["controls"] = [{"select": "outside", "element_size": value}]
+    return tree
+
+
+SIZES = {
+    "mesh.element_size flat": ("mesh.element_size", lambda v: edited("thermal_regions", ["mesh", "element_size"], v)),
+    "mesh.element_size version 1": ("mesh.element_size", lambda v: edited("elastic_regions", ["mesh", "element_size"], v)),
+    "shape": ("geometry.shapes[0].element_size",
+              lambda v: edited("soi_strip", ["geometry", "shapes", 0, "element_size"], v)),
+    "background": ("geometry.background.element_size",
+                   lambda v: edited("soi_strip", ["geometry", "background", "element_size"], v)),
+    "control": ("mesh.controls[0].element_size", with_control),
+}
+
+
+#: the background's size only replaces mesh.element_size when it is the smaller one, so a large one
+#: was never squared
+SQUARED_WHEN_LARGE = [position for position in SIZES if position != "background"]
+LARGE = ["1.35e154 m", "1e200 m", "1e308 m", "1e300 um"]
+
+
+@pytest.mark.parametrize("value", LARGE)
+@pytest.mark.parametrize("position", SQUARED_WHEN_LARGE)
+def test_a_size_whose_square_overflows_is_refused_at_its_path(position, value):
+    path, build = SIZES[position]
+    assert first_error(build(value)) == ("E-DOMAIN", path, f'"{value}" {TOO_LARGE}')
+
+
+@pytest.mark.parametrize("value", LARGE)
+def test_a_large_background_size_is_still_read(value):
+    assert Document.from_dict(SIZES["background"][1](value)).canonical_json()
+
+
+def test_a_long_size_is_not_echoed():
+    value = "1." + "0" * 5000 + "e300 um"
+    code, path, message = first_error(edited("thermal_regions", ["mesh", "element_size"], value))
+    assert (code, path) == ("E-DOMAIN", "mesh.element_size")
+    assert message == f'"{value[:40]}"… ({len(value)} characters) {TOO_LARGE}'
+
+
+@pytest.mark.parametrize("position", SIZES)
+def test_a_size_whose_square_is_zero_is_the_infinite_count(position):
+    """``"1e-161 m"`` was refused before (its square is subnormal and the count infinite);
+    ``"1e-162 m"`` and below, whose square is 0.0, are now the same refusal."""
+    _path, build = SIZES[position]
+    known = first_error(build("1e-161 m"))
+    assert known[0] == "E-MESH-ESTIMATE" and known[2].startswith("about inf triangles from the element sizes")
+    for value in ("1e-162 m", "1e-200 m", "1e-299 m", "1e-200 um"):
+        assert first_error(build(value)) == known
+
+
+@pytest.mark.parametrize("position", SIZES)
+def test_the_largest_size_whose_square_is_a_double_is_still_read(position):
+    _path, build = SIZES[position]
+    assert Document.from_dict(build("1.34e154 m")).canonical_json()
