@@ -196,13 +196,12 @@ def ranged(value, lo=0, hi=1):
     return d
 
 
-@pytest.mark.parametrize("value,shown", [("1e400", "1e+400"), (Decimal("1E+400"), "1e+400"),
-                                         ("1e1000", "1e+1000"), (Decimal("1E+1000"), "1e+1000"),
-                                         ("-1e1000", "-1e+1000")])
-def test_a_ratio_value_outside_its_range_is_refused_in_words_whatever_its_size(value, shown):
+@pytest.mark.parametrize("value", ["1e400", Decimal("1E+400"), "1e1000", Decimal("1E+1000"), "-1e1000"])
+def test_a_ratio_value_outside_its_range_is_refused_in_words_whatever_its_size(value):
+    # a value beyond a double has no double to print: refused as such, at the value's path
     e = refusal(ranged(value))
     assert e.code == "E-DOMAIN" and e.path == "geometry.parameters.r.value"
-    assert str(e) == f"geometry.parameters.r: value {shown} is outside its range [0.0, 1.0]"
+    assert str(e) == "geometry.parameters.r: value is far outside the range of a double; no value can be stored."
 
 
 def test_a_ratio_value_of_the_python_float_1e1000_is_not_finite():
@@ -253,3 +252,32 @@ def test_a_320_000_character_literal_far_outside_gets_a_short_reply():
     client = TestClient(server.app, raise_server_exceptions=False)
     reply = client.post("/api/model3d/check", json={"doc": doc_with(XMAX, "1" * 3 + "e" + "9" * 6 + " + 0" * 80000)})
     assert reply.status_code == 200 and len(reply.text) < 500, len(reply.text)
+
+
+# ---- a ratio built by an expression far beyond a double: refused before its range is printed -------------
+
+BEYOND = "is far outside the range of a double; no value can be stored."
+
+
+@pytest.mark.parametrize("k", [999, 1000])
+def test_a_ratio_product_beyond_a_double_is_refused_before_the_range_compare(k):
+    # "1e1000 * ... * 1e1000" (k factors) is 1e(1000 k): the range refusal printed it through Decimal, which
+    # cost seconds and, past 1e999999, ended in a bare decimal.Overflow
+    d = ranged(" * ".join(["1e1000"] * k))
+    e = refusal(d)
+    assert e.code == "E-DOMAIN" and e.path == "geometry.parameters.r.value"
+    assert str(e) == f"geometry.parameters.r: value {BEYOND}"
+
+
+def test_a_length_product_beyond_a_double_is_refused_the_same_way():
+    d = copy.deepcopy(CARD)
+    d["geometry"]["parameters"]["q"] = {"kind": "length", "value": "t_ox * " + " * ".join(["1e1000"] * 1000),
+                                       "range": ["0 um", "1 um"]}
+    e = refusal(d)
+    assert e.code == "E-DOMAIN" and str(e) == f"geometry.parameters.q: value {BEYOND}"
+
+
+def test_a_range_bound_beyond_a_double_is_named_at_its_own_path():
+    # the value 5 is outside [-1e1000, 1]: its lower bound has no double to print, and is named
+    e = refusal(ranged(5, lo="0 - 1e1000", hi=1))
+    assert e.path == "geometry.parameters.r.range[0]" and str(e) == f"geometry.parameters.r: range[0] {BEYOND}"
