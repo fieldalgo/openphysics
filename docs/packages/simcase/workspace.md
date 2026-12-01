@@ -634,13 +634,15 @@ a feature depends on the mesh route:
 *Limitation:* the format has no feature id, so on the builder and extrude routes the keys with equal
 values are one feature. Two fixed temperatures added separately with the same value show as one.
 
-*Limitation:* a picked face is named for the route the server's mesh estimate names, and the page has
-no other way to know the route yet. So a boundary condition cannot be placed by face while the mesh size
-is refused: Use for → Fixed temperature, Add picked face on a fixed temperature and Heat transfer's Use
-picked face read *The mesh size is refused, so this face's name on the mesh route is not known yet; fix
-the mesh size, then use the face.* and write nothing; before the first check has answered they read
-*Wait for the check to answer, then use the face.* A key typed by name is still taken. This goes away
-when the mesh route is public.
+The route is the check answer's `route` (`simcase.thermal3d_mesh_route`, the function the run meshes
+by), answered also while the mesh size is refused. The tree's grouping, the Fixed temperature page,
+its Delete, the face picked and the Selection list use only the route of the current document's
+answer. Until that answer arrives (a check running, or the document refused), the route is not known:
+Use for → Fixed temperature, Add picked face on a fixed temperature and Heat transfer's Use picked face
+read *Wait for the check to answer, then use the face.* and write nothing; the tree lists each
+prescribed-temperature key as its own Fixed temperature row, as written; and a Fixed temperature page
+shows its key and *Wait for the check to answer, then edit this fixed temperature.*, with no value,
+faces or Delete. A key typed by name is still taken.
 
 **Run.** **Run** in the graphics header meshes the component (Mesh 1's mesh is reused when the
 geometry and mesh block are unchanged) and solves the steady heat problem in a separate process

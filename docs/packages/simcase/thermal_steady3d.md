@@ -63,6 +63,9 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   component, otherwise `build_mesh3d`'s `Mesh3DResult`. The document needs no physics block;
   on the extrude route the size is `mesh.element_size` converted as the document reader
   converts it.
+- `simcase.thermal3d_mesh_route(document, component=None)` names the route `build_thermal3d_mesh`
+  takes for the component, without meshing: `"extrude"`, `"builder"` (cylinders or spheres) or
+  `"meshloom"`. A component that is not `3d` is refused (`GeometryError`).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
