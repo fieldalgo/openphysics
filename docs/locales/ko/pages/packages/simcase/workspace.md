@@ -458,7 +458,7 @@ temperature 1.*), 이미 선택에 든 면도 거부됩니다(*Face 5 is already
 temperature**와 **Add fixed temperature**는 같은 서버 검사 편집을 거치며, 이미 고정 온도에 든 면을 덮는 키를 같은 말로 거부합니다(Fixed
 temperature 2가 면 6을 가질 때 면 6의 키: *Face 6 is already in Fixed temperature 2.*). 문서에 이미 있는 키도 그렇습니다. 면은 편집한
 문서에 대한 서버의 응답입니다. 안쪽 면은 먼저 검사되어 종류의 말(*Fixed
-temperature needs an outer face; fixed_temperature_2 is inside*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
+temperature needs an outer face; fixed_temperature_2 is inside.*)로 거부되고, 문서는 바뀌지 않습니다. 이름 있는 선택(`fixed_temperature_N` 포함)에서 밝히고, 세고, 나열하고, 중복을 검사하는 면은 서버 검사의 것
 (`/api/model3d/check`의 `selections[].entries`)이며, 고정 온도의 면도 그렇습니다. 검사는 `boundary_keys`로
 `prescribed_temperature` 키마다, 문서 순서대로, 그 키가 문서 자신의 경로에서 풀리는 표시 면을 답합니다(meshloom: 실행이 메시하는
 복합체에서 엔진 자신의 선택자로; extrude: 그 경로의 태그, 옆면 `left`, `right`, `bottom`, `top`은 `x0`, `x1`, `y0`, `y1` 면,
