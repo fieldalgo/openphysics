@@ -336,5 +336,117 @@ def test_d5_a_graded_mesh_is_the_same_in_fresh_processes():
         assert fresh == mine, (mine, fresh)
 
 
+# ----------------------------------------------------------------------------- E1, L1 (after the review)
+#
+# Pre-registered (decided 2026-11-29, after the independent review).
+# - E1: a grading whose selection selects nothing used to be taken silently and capped the whole
+#   component at ``far``. An expression, or a named selection that is not optional, that selects no
+#   cell is refused, E-CONTRACT at mesh.controls[i]: "select <expr> selects no region of component
+#   '<name>'; a distance grading needs a region to measure the distance from". An OPTIONAL named
+#   selection that is empty makes the grading a no-op: the ungraded mesh and estimate, bit for bit.
+# - L1: near, far and refinement_distance are refused when they round to 0 pm, E-DOMAIN at
+#   mesh.controls[i].<key>: "<raw> is below the engine's length resolution (1 pm)", before meshing.
+#   near = far stays legal (a constant cap).
+
+
+@pytest.mark.parametrize("select", [{"material": "Cu "}, {"any": []}])
+def test_e1_an_expression_that_selects_nothing_is_refused(select, monkeypatch):
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
+    refused(doc([CORE], controls=[grading(select, 0.25, 0.6, 2)]),
+            f"mesh.controls[0]: select {select!r} selects no region of component 'c'; a distance grading needs a "
+            "region to measure the distance from", "mesh.controls[0]")
+
+
+def test_e1_an_empty_optional_named_selection_makes_the_grading_a_no_op():
+    plain = doc([CORE])
+    empty = doc([CORE], controls=[grading("maybe", 0.25, 0.6, 2)])
+    empty["geometry"]["components"]["c"]["selections"] = {"maybe": {"region": {"material": "Cu "}, "optional": True}}
+    assert engine._prepare(empty)[2].h_field is None
+    assert engine._prepare(empty)[2].estimate == engine._prepare(plain)[2].estimate           # bit for bit
+    assert digest(empty) == digest(plain)
+    # beside a live grading the empty one adds nothing either
+    both = doc([CORE], controls=[grading("maybe", 0.25, 0.6, 2), grading("core", 0.5, 2, 4)])
+    both["geometry"]["components"]["c"]["selections"] = empty["geometry"]["components"]["c"]["selections"]
+    points = np.array([(5, 5, 5), (7, 7, 7), (0, 0, 0)], dtype=float) * MM
+    assert np.array_equal(field_of(both)(points), field_of(GRADED)(points))
+
+
+@pytest.mark.parametrize("key", ["near", "far", "refinement_distance"])
+def test_l1_a_length_that_rounds_to_zero_picometres_is_refused_before_meshing(key, monkeypatch):
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
+    entry = grading({"feature": "core"}, 0.5, 2, 4)
+    entry[key] = "1e-10 mm"                                   # 0.1 pm
+    refused(doc([CORE], controls=[entry]),
+            f"mesh.controls[0].{key}: '1e-10 mm' is below the engine's length resolution (1 pm)",
+            f"mesh.controls[0].{key}", "E-DOMAIN")
+
+
+def test_l1_near_equal_to_far_is_a_constant_cap():
+    document = doc([CORE], controls=[grading({"feature": "core"}, 1, 1, 4)])
+    estimate = estimate_mesh3d(document).tetrahedra
+    assert np.isfinite(estimate) and estimate > estimate_mesh3d(doc([CORE])).tetrahedra
+    points = np.array([(5, 5, 5), (7, 7, 7), (0, 0, 0)], dtype=float) * MM
+    assert np.array_equal(field_of(document)(points), np.full(3, 1 * MM))
+    assert len(build_mesh3d(document).mesh.tets) > len(build_mesh3d(doc([CORE])).mesh.tets)
+
+
+# ----------------------------------------------------------------------------- S1 (after the review)
+#
+# Pre-registered (decided 2026-11-29, after the independent review): "sloped" is decided on
+# the selected cells themselves, slab by slab, not on the plan-wide 2D cells. A sloped extrude at another
+# height cuts the plan under an axis-aligned box or slab layer; the union of the selection's cells in a
+# slab is still bounded by axis-aligned sides, and its distance is exact. S1: such selections are taken and
+# the handed size equals a brute-force oracle (the distance to the box or slab computed directly) within
+# 1e-12 relative at 2,000 seeded points; a box cut by a wedge at the same height, and the wedge itself, are
+# still refused in the same words.
+
+WEDGE = {"name": "wedge", "type": "extrude", "zmin": 2, "zmax": 4, "material": "Cu",
+         "profile": {"type": "trapezoid", "cx": 5, "y": 3, "w": 4, "w_top": 2, "h": 3}}
+
+
+def oracle(points_mm, lo, hi, near, far, distance):
+    gap = np.maximum(np.maximum(np.array(lo) - points_mm, points_mm - np.array(hi)), 0.0)
+    d = np.sqrt((gap ** 2).sum(axis=1))
+    return (near + (far - near) * np.minimum(d / distance, 1.0)) * MM
+
+
+def test_s1_a_box_above_a_wedge_at_another_height_is_taken():
+    lid = box("lid", 3, 8, 2, 7, 6, 8)                         # over the wedge's footprint, at another z
+    document = doc([WEDGE, lid], controls=[grading("lid", 0.5, 2, 4)])
+    points = np.random.default_rng(11).random((2000, 3)) * 10
+    got = field_of(document)(points * MM)
+    want = oracle(points, (3, 2, 6), (8, 7, 8), 0.5, 2, 4)
+    assert np.abs(got - want).max() <= 1e-12 * want.max()
+    assert len(build_mesh3d(document).mesh.tets) > 0
+
+
+def test_s1_a_slab_layer_with_a_wedge_in_another_layer_is_taken():
+    layers = [{"name": n, "thickness": t, "material": m} for n, t, m in (("low", 4, "Si"), ("mid", 1, "SiO2"),
+                                                                         ("up", 5, "Si2"))]
+    wedge = dict(WEDGE, zmin=6, zmax=8)                        # inside the upper layer only
+    document = doc([{"name": "stack", "type": "layers", "z0": 0, "layers": layers}, wedge],
+                   controls=[grading("SiO2", 0.5, 2, 4)], background=None)
+    points = np.random.default_rng(12).random((2000, 3)) * 10
+    got = field_of(document)(points * MM)
+    want = oracle(points, (0, 0, 4), (10, 10, 5), 0.5, 2, 4)
+    assert np.abs(got - want).max() <= 1e-12 * want.max()
+
+
+def test_s1_a_box_cut_by_a_wedge_at_the_same_height_is_still_refused():
+    cut = box("cut", 1, 9, 1, 5, 2, 4, material="Al")          # the later wedge cuts into it between z 2 and 4
+    refused(doc([cut, WEDGE], controls=[grading("cut", 0.5, 2, 4)]),
+            "mesh.controls[0]: a distance grading measures the distance to cells with axis-aligned sides; the "
+            "selection holds 'cut', which has a sloped side", "mesh.controls[0]")
+    refused(doc([cut, WEDGE], controls=[grading({"feature": "wedge"}, 0.5, 2, 4)]),
+            "mesh.controls[0]: a distance grading measures the distance to cells with axis-aligned sides; the "
+            "selection holds 'wedge', which has a sloped side", "mesh.controls[0]")
+    # the box and the wedge together are axis-aligned again where the wedge lies inside the box
+    whole = doc([cut, dict(WEDGE, profile=dict(WEDGE["profile"], y=1.5, h=3))],
+                controls=[grading({"any": [{"feature": "cut"}, {"feature": "wedge"}]}, 0.5, 2, 4)])
+    points = np.random.default_rng(13).random((2000, 3)) * 10
+    want = oracle(points, (1, 1, 2), (9, 5, 4), 0.5, 2, 4)
+    assert np.abs(field_of(whole)(points * MM) - want).max() <= 1e-12 * want.max()
+
+
 if __name__ == "__main__":
     print(json.dumps(sorted(NO_GRADING)))
