@@ -175,6 +175,10 @@ names may change before the mesher's public API.
   intersect. Orientation inside the plane is exact after dropping a coordinate.
   Circle tests use the facet's own metric (`incircle_plane`, exact without projecting
   circles), with ties broken by the same index-ordered perturbation as in 3D.
+  The loop check tests only edge pairs that share a cell of a uniform grid and reports
+  the same first crossing pair as testing every pair; `incircle_plane` first evaluates
+  in floating point with an error bound and falls back to exact arithmetic inside it.
+  Neither changes a triangle or a refusal message.
   `check_plc(points, segments, facets)` checks a whole piecewise linear complex
   exactly: distinct points in the kernel's range, planar facets with simple loops, and
   every two cells (points, edges, facets) meeting in a union of cells. So a point may
