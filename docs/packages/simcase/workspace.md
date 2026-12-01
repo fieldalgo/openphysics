@@ -590,7 +590,7 @@ temperature** go through the same server-checked edit and refuse a key that cove
 fixed temperature in the same words (a key on face 6 when Fixed temperature 2 holds it: *Face 6 is
 already in Fixed temperature 2.*), and so is a key the document already has; the faces are the
 server's answer for the edited document. An inner face is checked first and refused in the kind's words (*Fixed temperature
-needs an outer face; fixed_temperature_2 is inside*), with the document unchanged. The tree row of a
+needs an outer face; fixed_temperature_2 is inside.*), with the document unchanged. The tree row of a
 feature of several faces counts them (*Fixed temperature 1 · 3 faces · 300 K*); a feature of one entry
 shows a selection name you gave as you gave it (*Fixed temperature 3 · lid · 310 K*), and a generated
 name's entry. A model that already holds a face in two fixed temperatures (saved before this rule, or
