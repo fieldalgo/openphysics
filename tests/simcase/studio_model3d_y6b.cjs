@@ -10,7 +10,7 @@ let M;
 test.before(async()=>{M=await import(STATIC+'workspace-model3d.mjs');});
 const card1=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-layer-stack-3d.json'),'utf8'));
 const card2=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-via-slab-3d.json'),'utf8'));
-// review F9: the views are the server's recorded check answers (studio_session_fixtures/model3d-check-*.json, written by
+// the views are the server's recorded check answers (studio_session_fixtures/model3d-check-*.json, written by
 // `python tests/simcase/model3d_check_answers.py`; test_studio_model3d_check_fixtures.py asserts they equal the server's
 // current answers), not hand-written faces
 const answer=name=>JSON.parse(fs.readFileSync(path.join(__dirname,'studio_session_fixtures',`model3d-check-${name}.json`),'utf8')).answer;
@@ -171,8 +171,8 @@ test('Y6b-4: a named selection lights, counts, lists and refuses by the server\'
  assert.equal(busy.find(x=>x.key==='heat:fixed:fixed_temperature_1').note,'300 K');
 });
 
-// ---- review F1: a fixed temperature's generated selection is edited only through its feature ----
-test('F1: a generated selection (a fixed_temperature_N a key uses) cannot be added to, removed from or deleted apart from its feature',()=>{
+// ---- a fixed temperature's generated selection is edited only through its feature ----
+test('a generated selection (a fixed_temperature_N a key uses) cannot be added to, removed from or deleted apart from its feature',()=>{
  let r=M.addFaceToFixed(card1(),'meshloom','z0',6,V1,ids1(card1()));      // Fixed temperature 1 on fixed_temperature_1
  const words='fixed_temperature_1 belongs to Fixed temperature 1; add or remove its faces there.';
  assert.equal(M.selectionLock(r.doc,'fixed_temperature_1'),words);
@@ -202,7 +202,7 @@ test('a new feature\'s generated name is fixed_temperature_N: N is the feature\'
  d=card1();pt(d).z1='300 K';
  assert.equal(M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d)).key,'fixed_temperature_2','Fixed temperature 2 is fixed_temperature_2');
 });
-test('F6: results name a generated key\'s feature in that run\'s document; a plain key is as before',()=>{
+test('results name a generated key\'s feature in that run\'s document; a plain key is as before',()=>{
  let d=card1();pt(d).z1='300 K';
  let r=M.addFaceToFixed(d,'meshloom','z1',13,V1,ids1(d));d=M.removeFixedFeature(r.doc,'meshloom','z0');
  const values={...JSON.parse(JSON.stringify(require(path.join(__dirname,'studio_session_fixtures','model3d-run-record.json')).values)),
@@ -215,8 +215,8 @@ test('F6: results name a generated key\'s feature in that run\'s document; a pla
  assert.ok(M.valuesRows(values,'um').map(x=>x[0]).includes('Heat rate through fixed_temperature_7'),'without the document: the key');
 });
 
-// ---- review F2: any selector the server takes; region selections; the 3D component by name ----
-test('F2: a selection of any selector form counts the server\'s faces; a region selection lights no face; the 3D component is the one named',()=>{
+// ---- any selector the server takes; region selections; the 3D component by name ----
+test('a selection of any selector form counts the server\'s faces; a region selection lights no face; the 3D component is the one named',()=>{
  const doc=card1();doc.geometry.components.stack3d.selections={around:{boundary:{of:'via'}},cu:{region:{material:'Cu'}},mixed:{boundary:{any:['z0',{of:'via'}]}}};
  const check={...answer('card1-selector-forms'),regions:[]};      // the server's recorded answer for this document
  const notes=Object.fromEntries(M.treeRows(doc,check,null,{estimateText:()=>'',meshBlocked:()=>null}).filter(r=>r.key.startsWith('selection:')).map(r=>[r.label,r.note]));
