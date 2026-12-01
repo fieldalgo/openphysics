@@ -364,8 +364,8 @@ def test_d5_a_graded_mesh_is_the_same_in_fresh_processes():
 def test_e1_an_expression_that_selects_nothing_is_refused(select, monkeypatch):
     monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
     refused(doc([CORE], controls=[grading(select, 0.25, 0.6, 2)]),
-            f"mesh.controls[0]: select {select!r} selects no region of component 'c'; a distance grading needs a "
-            "region to measure the distance from", "mesh.controls[0]")
+            f"mesh.controls[0]: select {json.dumps(select)} selects no region of component 'c'; a distance grading "
+            "needs a region to measure the distance from", "mesh.controls[0]")
 
 
 def test_e1_an_empty_optional_named_selection_makes_the_grading_a_no_op():
@@ -388,7 +388,7 @@ def test_l1_a_length_that_rounds_to_zero_picometres_is_refused_before_meshing(ke
     entry = grading({"feature": "core"}, 0.5, 2, 4)
     entry[key] = "1e-10 mm"                                   # 0.1 pm
     refused(doc([CORE], controls=[entry]),
-            f"mesh.controls[0].{key}: '1e-10 mm' is below the engine's length resolution (1 pm)",
+            f"mesh.controls[0].{key}: \"1e-10 mm\" is below the engine's length resolution (1 pm)",
             f"mesh.controls[0].{key}", "E-DOMAIN")
 
 
