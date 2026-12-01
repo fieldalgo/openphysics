@@ -1,5 +1,5 @@
 {
- "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat",
+ "source": "--slowest of Validate packages runs 45983151154 46117061520 46118370574 46124485880 46125043906 46127199800 46132908518 (source-tests-1..16) and 46124485880 46125043906 46127199800 46132908518 (installed-test-results-1..16), main 0fe5837a..d582b945, 2026-11-27/28; tests moved by the corner-field split mapped to their new files, less the cached solves they no longer repeat; tests/simcase/test_thermal_transient3d.py: a local estimate (83.2 s, one Linux x86-64 run, 2026-11-29), not a CI measurement",
  "seconds": {
   "tests/galerkin/test_api_units_scan_galerkin.py": 131.3,
   "tests/galerkin/test_arpack_rng.py": 0.6,
@@ -418,6 +418,7 @@
   "tests/simcase/test_thermal_steady3d.py": 6.5,
   "tests/simcase/test_thermal_steady3d_builders.py": 19.5,
   "tests/simcase/test_thermal_steady3d_on_mesh.py": 8.4,
+  "tests/simcase/test_thermal_transient3d.py": 83.2,
   "tests/simcase/test_tracking.py": 0.0,
   "tests/simcase/test_transient_boundary.py": 2.3,
   "tests/simcase/test_transient_headless_independent_validation.py": 2.1,
