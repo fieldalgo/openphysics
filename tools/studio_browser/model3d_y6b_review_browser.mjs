@@ -147,6 +147,12 @@ async function resolveAll(page, card, sels) {
   const doc = structuredClone(card); Object.values(doc.geometry.components)[0].selections = sels;
   return Object.fromEntries((await serverCheck(page, doc)).selections.map(s => [s.name, s.entries]));
 }
+// the page's own state: the number of checks it has answered (Messages' data-m3-checks), and an answer after n
+const checks = page => page.evaluate(() => Number(document.getElementById('mp-messages')?.dataset.m3Checks ?? 0));
+const answeredAfter = (page, n) => page.waitForFunction(n => { const box = document.getElementById('mp-messages');
+  return box && box.dataset.m3State === 'checked' && Number(box.dataset.m3Checks) > n; }, n, {timeout: 30000});
+// a tree node's page is open once Settings shows its heading
+const opened = (page, heading) => page.waitForFunction(h => document.querySelector('#inspector h3')?.textContent === h, heading, {timeout: 10000});
 const note = (page, key) => page.evaluate(k => document.querySelector(`#tree [data-m3-node="${CSS.escape(k)}"]`)?.textContent ?? null, key);
 const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
@@ -299,25 +305,31 @@ try {
       for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 209) <= 12 && Math.abs(d[i + 1] - 36) <= 12 && Math.abs(d[i + 2] - 47) <= 12) n++;
       return n; }, id);
     const lit = id => page.evaluate(i => document.getElementById(i)?.dataset.highlight ?? null, id);
-    // read only once the check has answered: while it runs no face is lit (Y6b-4), which would pass (1) and (2) for
-    // the wrong reason and fail (3) by timing
-    const settled = async () => { await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checked', null, {timeout: 30000});
-      await page.waitForTimeout(300); };
+    // read only once the check of the current model has answered: while it runs no face is lit (Y6b-4), which would
+    // pass (1) and (2) for the wrong reason; the pixels are read after two frames (red)
     await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
     await page.fill('[data-m3-add-fixed] input[name=name]', 'z1'); await page.fill('[data-m3-add-fixed] input[name=value]', '310');
     await page.click('[data-m3-add-fixed] button[type=submit]');
     await page.waitForSelector('#tree [data-m3-node="heat:fixed:z1"]', {timeout: 30000}); await checked(page);
     await page.click('#m3-mesh'); await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
-    await page.click('#m3-run'); await completed(page, 1); await page.waitForTimeout(300);
-    await page.click('#tree [data-m3-node="feature:1"]'); await page.click('[data-m3-act="delete"]'); await checked(page);
-    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await page.waitForTimeout(300);
-    await page.click('[data-m3-pane="mesh"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    await page.click('#m3-run'); await completed(page, 1);
+    await page.click('#tree [data-m3-node="feature:1"]');
+    const n = await checks(page); await page.click('[data-m3-act="delete"]'); await answeredAfter(page, n);
+    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await opened(page, 'Fixed temperature');
+    // the kept mesh and Run 1 are of the earlier geometry: read each once its stage shows the banner that says so
+    await page.click('[data-m3-pane="mesh"]'); await page.waitForSelector('#m3-mesh-canvas'); await page.waitForSelector('.m3-last');
+    await page.click('[data-m3-view="+z"]');
     const mesh = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), banner: await page.evaluate(() => document.querySelector('.m3-last')?.textContent ?? '')};
-    await page.click('[data-m3-pane="result"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    await page.click('[data-m3-pane="result"]'); await page.waitForSelector('#m3-result-canvas');
+    await page.waitForFunction(() => /^Run 1: inputs changed/.test(document.querySelector('.m3-last')?.textContent || ''), null, {timeout: 10000});
+    await page.click('[data-m3-view="+z"]');
     const result = {lit: await lit('m3-result-canvas'), red: await red('m3-result-canvas'), banner: await page.evaluate(() => document.querySelector('.m3-last')?.textContent ?? '')};
     await page.click('[data-m3-pane="geometry"]'); await page.click('#m3-mesh');
     await page.waitForFunction(() => /^Ready/.test(document.getElementById('m3-mesh-progress')?.textContent || ''), null, {timeout: 180000});
-    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await page.click('[data-m3-pane="mesh"]'); await page.click('[data-m3-view="+z"]'); await page.waitForTimeout(500); await settled();
+    await page.click('#tree [data-m3-node="heat:fixed:z1"]'); await opened(page, 'Fixed temperature');
+    // the new mesh is the one shown once the stage has no "earlier geometry" banner
+    await page.click('[data-m3-pane="mesh"]'); await page.waitForFunction(() => document.getElementById('m3-mesh-canvas') && !document.querySelector('.m3-last'), null, {timeout: 30000});
+    await page.click('[data-m3-view="+z"]');
     const z1 = (await serverCheck(page, await docNow(page))).display.faces.filter(f => f.tag === 'z1').map(f => f.id).join(',');
     const current = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), z1};
     const rows = [mesh.lit === '' && mesh.red === 0, result.lit === '' && result.red === 0, !!current.lit && current.lit === z1 && current.red > 0];
@@ -331,12 +343,12 @@ try {
     const doc = structuredClone(CARD), sel = doc.geometry.components.stack3d.selections = {around: {boundary: {of: 'via'}}, cu: {region: {material: 'Cu'}},
       mixed: {boundary: {any: ['z0', {of: 'via'}]}}, feat: {boundary: 'via'}, f2: {boundary: {feature: 'via'}}, prov: {boundary: {provenance: 'stack.top.top'}},
       a: {boundary: 'b'}, b: {boundary: 'c'}, c: {boundary: 'd'}, d: {boundary: 'z1'}};
-    await openFile(page, 'selections.json', session(doc)); await checked(page);
+    let n = await checks(page); await openFile(page, 'selections.json', session(doc)); await answeredAfter(page, n);
     const server = Object.fromEntries((await serverCheck(page, doc)).selections.map(s => [s.name, s]));
     const rows = [];let objects = 0;
     for (const name of Object.keys(sel)) {
       const rowNote = await note(page, `selection:${name}`);
-      await page.click(`#tree [data-m3-node="selection:${name}"]`); await page.waitForTimeout(250);
+      await page.click(`#tree [data-m3-node="selection:${name}"]`); await opened(page, `Selection ${name}`);
       const got = await page.evaluate(() => ({faces: document.getElementById('m3-sel-faces')?.textContent ?? '', lit: document.getElementById('m3-canvas')?.dataset.highlight ?? null,
         text: document.getElementById('inspector')?.textContent ?? ''}));
       objects += got.text.split('[object Object]').length - 1;
@@ -351,12 +363,12 @@ try {
     const twoDoc = structuredClone(CARD);
     twoDoc.geometry.components = {fp: {dimension: '2d', length_unit: 'um', depth: null, domain: {xmin: 0, xmax: 1, ymin: 0, ymax: 1}, background: {material: 'Si'}, features: []}, ...twoDoc.geometry.components};
     twoDoc.geometry.components.stack3d.selections = {lid: {boundary: 'stack.top.top'}};
-    await openFile(page, 'two-components.json', session(twoDoc)); await checked(page);
+    n = await checks(page); await openFile(page, 'two-components.json', session(twoDoc)); await answeredAfter(page, n);
     const lidNote = await note(page, 'selection:lid');
     await page.click('#tree [data-m3-node="selection:lid"]'); await page.waitForSelector('#m3-sel-add');
     await page.click('#m3-faces li[data-face="6"]'); await page.click('#m3-sel-add');
     const added = await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to lid.'), null, {timeout: 30000}).then(() => true, () => false);
-    await checked(page).catch(() => {});
+    await answeredAfter(page, n + 1).catch(() => {});
     const after = await docNow(page);
     const three = added && /1 face$/.test(lidNote || '') && JSON.stringify(after.geometry.components.stack3d.selections.lid) === JSON.stringify({boundary: {any: ['stack.top.top', 'stack.sub.domain.x0']}}) && !after.geometry.components.fp.selections;
     record('F2', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, rows, objects, lidNote, added, lid: after.geometry.components.stack3d.selections.lid, fp: after.geometry.components.fp.selections ?? null, pageErrors: seen.pageErrors});
