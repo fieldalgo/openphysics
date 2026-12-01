@@ -178,7 +178,11 @@ chosen separately. The grid is fixed and documents cannot change it.
    one whose power of ten is beyond ±1000 is refused, `E-DOMAIN` *<path>: <raw> is far outside the pm
    grid*, before any arithmetic. So is a literal text with more than 4300 digits before or after its
    point, `E-DOMAIN` *<path>: a number with N digits after its point; at most 4,300 are read on each
-   side*. A parameter's integer is read as it is; the resolver refuses one beyond a double.
+   side*. A parameter's bare number is a ratio, not a length, so there the words are *<raw> is far
+   outside the range of a double; no value can be stored.* A parameter's integer is read as it is; the
+   resolver refuses one beyond a double. A refusal shows the request's text in double quotes (a number
+   by its text, an oversized integer by its size). If the text is longer than 40 characters, it shows the
+   first 40, then an ellipsis and the length: `"0.1111…" (320,002 characters)`.
 3. **Scaling.** The result is multiplied by the exact ratio of the document
    length unit to 1 pm. For decimal units (nm, um, mm, m and the others in
    `packages/simcase/src/simcase/units.py:35-37`), an integer value in the
