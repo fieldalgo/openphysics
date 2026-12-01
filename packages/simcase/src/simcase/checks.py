@@ -200,15 +200,20 @@ def too_large(written) -> str:
 
 
 def _count(result, area: float, size: float, path) -> float:
-    """2 A / h^2 in doubles for the size written at ``path``. A size whose square is 0.0 gives an
-    infinite count, as a size whose square is subnormal always did; a size whose square overflows
-    is refused at its own path, so the size named is the one that was squared."""
+    """2 A / h^2 in doubles for the size written at ``path`` (the keys of a flat block's size, or
+    the display path of a version 1 component, whose sizes are on the grid and are not quoted). A
+    size whose square is 0.0 gives an infinite count, as a size whose square is subnormal always
+    did; a size whose square overflows is refused at its own path, so the size named is the one
+    that was squared."""
     try:
         return 2 * area / size ** 2
     except ZeroDivisionError:
         return math.inf
     except OverflowError:
         from .reader import display_path
+        if isinstance(path, str):                           # a component whose sizes are not at one written key
+            raise _NoEstimate(Diagnostic("E-DOMAIN", path, "an element size is too large for the element count to "
+                                         "be estimated")) from None
         written = result.tree
         try:
             for key in path:
@@ -236,11 +241,11 @@ def _estimate(result, comp: _Component) -> float | None:
     paths = getattr(comp, "size_paths", None) or {}             # a flat block's; a version 1 size is on the grid
     at = ["mesh", "element_size"]
     if comp.background_size is not None and comp.background_size < h:
-        h, at = comp.background_size, paths.get("background", ())   # the smaller of the two is the one squared
+        h, at = comp.background_size, paths.get("background", comp.path)    # the smaller of the two is squared
     n = _count(result, comp.area, h, at)
     for i, (area, _side, size, _name) in enumerate(comp.shapes):
         if size is not None and area is not None:
-            n += _count(result, area, size, paths["shapes"][i] if "shapes" in paths else ())
+            n += _count(result, area, size, paths["shapes"][i] if "shapes" in paths else comp.path)
     for i, control in enumerate(mesh.get("controls") or []):
         size = control.get("element_size") if isinstance(control, dict) else None
         if isinstance(size, float):
