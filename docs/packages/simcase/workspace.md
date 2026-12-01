@@ -489,16 +489,16 @@ round to the same coordinate 9000.000000000002 m*). Such a refusal is shown in M
 the tree marks the feature its path names, else **Mesh 1** (*refused*); the view is not greyed, since
 the shape is formed; and Mesh is disabled with the refusal's words. An estimate over the limit
 (`E-MESH-ESTIMATE`) is worded once, in Messages, in plain words: *Component 1 needs about 19,215,000
-tetrahedra; the limit is 600,000. Element size 12.9 µm: under a minute (estimated up to about 45 s). Finest
-allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 6 min).* The size named first is the smallest
-whose estimated time is at most 45 s (the engine's estimate, 0.6 ms per tetrahedron, so about 75,000
-tetrahedra; not a measured time); the *finest allowed* is the smallest on a three-significant-digit grid that
-the same estimate accepts (when one size is both, one sentence names it). Each size has a button, in the same
-order, **Use 12.9 µm** and **Use 6.36 µm**, that sets Mesh 1's
+tetrahedra; the limit is 600,000. Element size 9.8 µm: under a minute (estimated up to about 45 s). Finest
+allowed: 6.36 µm, about 597,583 tetrahedra (estimated up to about 3 min).* The size named first is the smallest
+whose estimated time is at most 45 s (the engine's time bound, 2 s plus 0.26 ms per estimated tetrahedron, so
+about 165,000 tetrahedra; not a measured time, [Meshing time](geometry_engine3d.md#meshing-time)); the *finest
+allowed* is the smallest on a three-significant-digit grid that the same estimate accepts (when one size is
+both, one sentence names it). Each size has a button, in the same order, **Use 9.8 µm** and **Use 6.36 µm**, that sets Mesh 1's
 **Element size** to it (one Undo step); the Mesh and Run buttons keep their place in the header while
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
-(expected up to about 45 s)*) is one formatter and reads as an upper bound, since the estimate runs about
-3–4× above the measured time; while the mesh is refused the header reads *Mesh is not available: see
+(expected up to about 45 s)*) is one formatter and reads as an upper bound: the time bound was 1.3–2.7× the measured time on the
+machine it was measured on ([Meshing time](geometry_engine3d.md#meshing-time)); while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
 `…_tetrahedra` and `…_seconds`, with `tetrahedra` and `limit`, beside the engine's `refused`), and the
 tree's Mesh 1 row reads *too fine*. **Details** starts *Mesh 1 of Component 1: its element size gives more
