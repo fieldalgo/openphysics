@@ -419,12 +419,13 @@ like a box and its sides no longer share names with the caps `bottom` and `top`.
 There is no 3D `extrude` consumer today, so no existing document changes.
 
 **Polygon edges named like a cap (2026-11-29).** For the same reason, a `polygon`
-edge may not be named `bottom` or `top` where the polygon is an extrude's profile
-or a feature of a footprint that a `layers` feature uses: it is refused at parse
-(`E-VALUE-FORM`, at the edge), for example "extrude 'p': profile edge 2 is named
-'top', which is this extrude's cap name; choose another name". An edge named `z0`
-or `z1` names its own side (`p.z0`). A 2D polygon outside an extrude or a footprint
-keeps any edge name. An edge name is the user's own label: it is not checked
+edge may not be named `bottom` or `top` where the polygon is an extrude's profile:
+it is refused at parse (`E-VALUE-FORM`, at the edge), for example "extrude 'p':
+profile edge 2 is named 'top', which is this extrude's cap name; choose another
+name". An edge named `z0` or `z1` names its own side (`p.z0`). A footprint polygon,
+like a 2D polygon, keeps any edge name: its sides are named one level deeper than
+the layer's caps (`stack.sub.pad.top` beside the cap `stack.sub.top`), so no name is
+shared. An edge name is the user's own label: it is not checked
 against directions, so an edge named `x0` on a side facing y is `p.x0`.
 
 Rules for `layers`:
