@@ -1052,3 +1052,46 @@ def test_7f_a_section_tangent_to_a_cylinder_gives_the_one_line_it_touches():
     (p, q), = side
     assert p[1] == q[1] == 1.5 * PM_PER_MM and {p[2], q[2]} == {0.0, 1.0 * PM_PER_MM}
     assert "v" not in cut["regions"]
+
+
+# ----------------------------------------------------------------------------- the exact gap of a nested pair
+#
+# A nested pair cannot be drawn exactly when its gap g = r_o - r_i - sqrt(dx^2 + dy^2) is below build_mesh3d's
+# mesher tolerance (the float 3e-8 of the diagonal, compared exactly); every other nested pair is drawn at the n of
+# an exact lower bound of g. A pair under 1 pm and above the tolerance, which build accepts, was refused ("lies
+# within 1 pm of the wall of ...") when g was taken as an integer below it.
+
+
+def _um_ring_and_core():
+    return C.s1.doc([_cyl("ring", 5, 4, 3, 0, 5), _cyl("core", 6.999999, 4.001095, 1, 0, 5, "Al")], background="bg",
+                    unit="um", domain=(0, 10, 0, 8, 0, 5), size="0.5 um")
+
+
+def test_a_nested_pair_under_1_pm_above_the_tolerance_is_drawn_at_micrometre_scale():
+    """ring (5, 4) um, r 3 um, holds core (6.999999, 4.001095) um, r 1 um: the exact gap is 0.70 pm and the
+    tolerance 0.41 pm. build_mesh3d's pre-mesh path accepts it, and the display draws it with the core's ring
+    strictly inside the ring's n-gon, which clears it by at least g / 2."""
+    d = _um_ring_and_core()
+    assert _premesh(d) is None
+    D = shapes_of(d)
+    assert nested_violations_named(D, "ring", "core") == (0, 0)
+    margin, half = nested_margin(D, "ring", "core")
+    assert 0.34 < half < 0.36 and margin >= half - 1e-3, (margin, half)
+
+
+def test_nested_minimum_decides_drawability_on_the_exact_gap():
+    """The same pair in pm: the exact gap (R - sqrt(D), R = 2,000,000, D = 1,999,999^2 + 1,095^2) lies between
+    0.69 and 0.71 pm, so it is drawable at a tolerance of 0.69 pm and not at 0.71 pm; the gap returned is a
+    positive lower bound of it, and n is the smallest n whose sagitta is at most half that bound."""
+    from types import SimpleNamespace as NS
+    from simcase.geometry_display3d import nested_minimum
+    o = NS(cx=5_000_000, cy=4_000_000, r=3_000_000)
+    i = NS(cx=6_999_999, cy=4_001_095, r=1_000_000)
+    R, D_ = 2_000_000, 1_999_999 ** 2 + 1_095 ** 2
+    assert (R - Fraction(69, 100)) ** 2 > D_ > (R - Fraction(71, 100)) ** 2      # 0.69 < g < 0.71 exactly
+    assert nested_minimum(o, i, 0.71)[0] is None
+    n, low = nested_minimum(o, i, 0.69)
+    assert n is not None and 0 < low and (R - low) ** 2 >= D_                    # 0 < low <= g
+    assert float(low) > 0.69
+    assert 3_000_000 * (1 - math.cos(math.pi / n)) <= float(low) / 2 * (1 + 1e-9)
+    assert 3_000_000 * (1 - math.cos(math.pi / (n - 1))) > float(low) / 2 * (1 - 1e-9)
