@@ -23,6 +23,7 @@ from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
 from ._heat_kernels import source_load_3d as _source_load_3d
+from . import _spd_solve
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
 from ._thermal_contact3d import contact_faces
 from ._tetra_materials import region_property
@@ -187,7 +188,12 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     contact_rate = None
     try:
         if contact is None:
-            increment = _solve_dirichlet(stiffness, rhs, fixed_values)
+            # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, then symmetric-mode
+            # SuperLU (the rule is in _spd_solve). At or below it: the direct solve of earlier releases.
+            if mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
+                increment = _spd_solve.solve_dirichlet_spd(stiffness, rhs, fixed_values)
+            else:
+                increment = _solve_dirichlet(stiffness, rhs, fixed_values)
             bulk_increment = increment
         else:
             increment, bulk_increment, contact_rate = contact.solve(stiffness, rhs, fixed_values, links,
