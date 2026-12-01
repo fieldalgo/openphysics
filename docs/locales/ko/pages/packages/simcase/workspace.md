@@ -351,7 +351,9 @@ deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **R
 선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
 색이 다른 면에 남지 않습니다. 다른 행은 고른 면을 유지합니다: Heat transfer의 **Use picked face**가 그것을 읽습니다. 이전 형상의
 Mesh 보기(*Mesh of an earlier geometry; mesh again to update it*)와 다른 형상의 실행의 Result 보기는 밝힌 면도 고른 면도 표시하지
-않으며, 거기서의 클릭은 아무 면도 고르지 않습니다: 그 면은 지금 모델의 면이 아닙니다.
+않으며, 거기서의 클릭은 아무 면도 고르지 않습니다: 그 면은 지금 모델의 면이 아닙니다. 보관한 메시는 현재 문서의 검사가 같은 키로
+메시할 때 현재의 것이고(`meshIsCurrent`), 실행은 그 형상이 모델의 것과 정규화해 같을 때 현재의 것이므로 열 편집은 그 면을 유지합니다
+(`runIsCurrent`, `workspace-model3d-session.mjs`).
 
 **칸.** 길이 칸마다 구성 요소 단위의 수, 물리량(`0.1 mm`), 매개변수 이름 또는 식(`100 - w / 2`)을 받습니다. 옆에는
 수나 물리량의 SI 값(*= 0.00009 m*), 또는 적힌 값과 함께 매개변수(*= t_ox (10 µm)*)를 보이고, 식은 서버가 계산합니다. 비어 있거나 단위 없는 수를 담은
