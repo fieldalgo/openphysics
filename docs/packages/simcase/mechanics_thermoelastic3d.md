@@ -157,8 +157,12 @@ that has one." Several such bodies are named in one message. The check is
 
 **After the solve** the largest out-of-balance force at a free component must be at most 1e-8 of
 the thermal load's nodal force scale (the largest 3Kα|T − T₀|V^(2/3) over the tetrahedra). The
-supports have passed the rigid-motion rule by then, so a larger residual means an ill-conditioned
-system, and the run is refused with `E-CONTRACT` at `physics.<name>`: "physics.s: the elastic system
+rigid-motion rule, exact and before the solve, is what refuses free motions; this backstop catches
+a solve that failed numerically. It does not detect a singular system on every BLAS core: with the
+rank rule switched off, the edge-contact document's singular stiffness is refused at a free
+residual of 0.47 of the load on OpenBLAS's default (SkylakeX) core, and solved to 3.5e-14 with a
+result returned on its Haswell and Zen cores (an AVX-512 Xeon, 2026-12-01). A larger residual is
+refused with `E-CONTRACT` at `physics.<name>`: "physics.s: the elastic system
 is too ill-conditioned to solve accurately (free residual 3.98e-07 of the load); the supports hold
 the body. A part much longer than it is thick, or very thin layers, cause this: make the part
 shorter or thicker, or its layers thicker." With no thermal load (T = T₀ everywhere, or α = 0 in

@@ -661,14 +661,66 @@ def test_supports_that_leave_a_separate_body_free_name_it(route, no_solve):
         assert (code, path, got) == ("E-CONTRACT", "physics.s.supports", words)
 
 
-def test_the_backstop_refuses_a_singular_system_the_check_would_miss(monkeypatch):
-    # with the rigid-motion check switched off, the edge document's singular system is caught after the solve
+def _solid_with(monkeypatch, change):
+    """Wrap galerkin's elastic solve so that the result it hands to the kind is changed by ``change``."""
+    import copy as _copy
+    real = galerkin.thermoelasticity3d.solve_thermoelasticity_3d
+
+    def wrapped(*args, **kwargs):
+        result = _copy.copy(real(*args, **kwargs))
+        change(result)
+        return result
+    monkeypatch.setattr(galerkin.thermoelasticity3d, "solve_thermoelasticity_3d", wrapped)
+
+
+def test_the_backstop_refuses_a_solve_whose_free_residual_is_out_of_balance(monkeypatch):
+    """The backstop's mechanics, deterministic on every BLAS core: the solve's own result is taken; the same
+    result with an out-of-balance force of 1e-6 of the thermal load's scale at a free component (what a
+    wrong displacement leaves) is refused with the code, path and words."""
+    import simcase.mechanics3d as m3
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"})
+    taken = run(Document.from_dict(copy.deepcopy(data)), verbose=False)
+    assert m3.free_residual_ratio(taken.solid, _held(taken), m3.load_scale(
+        taken.mesh, taken.temperature, m3.mechanics_inputs(taken.doc, taken.mesh, {}))) <= m3.RESIDUAL_TOLERANCE
+    free = int(np.setdiff1d(np.arange(taken.mesh.num_nodes), taken.arrays()["prescribed_node_ids"])[0])
+
+    def unbalance(result):
+        mech = m3.mechanics_inputs(taken.doc, taken.mesh, {})
+        residual = np.array(result.residual_force, dtype=float)
+        residual[free, 0] += 1e-6 * m3.load_scale(taken.mesh, taken.temperature, mech)
+        object.__setattr__(result, "residual_force", residual)
+    _solid_with(monkeypatch, unbalance)
+    code, path, words = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
+    assert (code, path) == ("E-CONTRACT", "physics.s")
+    assert ILL.fullmatch(words), words
+    assert "(free residual 1e-06 of the load)" in words
+
+
+def _held(result):
+    a = result.arrays()
+    return dict.fromkeys(zip(a["prescribed_node_ids"].tolist(), a["prescribed_components"].tolist()), 0.0)
+
+
+def test_a_singular_system_past_the_rank_rule_is_refused_or_solved_to_the_tolerance_report_only(monkeypatch):
+    """Report only: with the rank rule switched off, the edge-contact document's stiffness is singular. LU
+    with a tiny pivot may return one of its solutions with a small residual: on OpenBLAS's SkylakeX core
+    the backstop refuses it (free residual about 0.47 of the load), on Haswell and Zen a result comes back
+    with a residual near 1e-14. The rank rule is what refuses free motions; this test asserts only that
+    the outcome is a refusal or a result within the tolerance, never which, and prints it."""
+    import os
     import simcase.mechanics3d as m3
     monkeypatch.setattr(m3, "check_rigid_motions", lambda doc, mesh, fixed, route: None)
-    code, path, words = _refusal(lambda: run(Document.from_dict(_boxes(EDGE, {"x0": "fixed"})), verbose=False))
-    print(f"backstop: {code} {path} {words}")
-    assert (code, path) == ("E-CONTRACT", "physics.s")
-    assert words.startswith("physics.s: the elastic system is too ill-conditioned to solve accurately (free residual ")
+    core = os.environ.get("OPENBLAS_CORETYPE", "default")
+    try:
+        result = run(Document.from_dict(_boxes(EDGE, {"x0": "fixed"})), verbose=False)
+    except DocumentError as err:
+        print(f"singular past the rank rule, core {core}: refused {err.code} {err.path} {err}")
+        assert (err.code, err.path) == ("E-CONTRACT", "physics.s")
+        return
+    ratio = m3.free_residual_ratio(result.solid, _held(result), m3.load_scale(
+        result.mesh, result.temperature, m3.mechanics_inputs(result.doc, result.mesh, {})))
+    print(f"singular past the rank rule, core {core}: result, free residual {ratio:.3g} of the load")
+    assert ratio <= m3.RESIDUAL_TOLERANCE
 
 
 @pytest.mark.parametrize("case", ["no rise", "no expansion"])

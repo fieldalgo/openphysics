@@ -151,8 +151,11 @@ to a body that has one." 그런 몸체가 여럿이면 한 메시지에 함께 �
 `simcase.thermal3d.unanchored_bodies`이며, 지금은 이 종류만 부릅니다.
 
 **풀이 뒤에는** 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기(사면체들 가운데 가장 큰
-3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 그때는 지지가 이미 강체 운동 규칙을 통과했으므로, 잔차가 더 크면
-조건이 나쁜 계이며 `physics.<name>`에서 `E-CONTRACT`로 거절합니다: "physics.s: the elastic system is too
+3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의 정확한 강체 운동 규칙이며, 이
+안전장치는 수치적으로 실패한 풀이를 잡습니다. 모든 BLAS 코어에서 특이한 계를 알아내지는 못합니다. 계수 규칙을 끄면
+모서리로 닿은 문서의 특이한 강성은 OpenBLAS의 기본(SkylakeX) 코어에서 자유 잔차가 하중의 0.47로 거절되고,
+Haswell과 Zen 코어에서는 3.5e-14까지 풀려 결과가 돌아옵니다(AVX-512 Xeon, 2026-12-01). 잔차가 더 크면
+`physics.<name>`에서 `E-CONTRACT`로 거절합니다: "physics.s: the elastic system is too
 ill-conditioned to solve accurately (free residual 3.98e-07 of the load); the supports hold the body. A part
 much longer than it is thick, or very thin layers, cause this: make the part shorter or thicker, or its layers
 thicker." 열하중이 없으면(어디서나 T = T₀, 또는 모든 영역에서 α = 0) 크기는 0이고 u = 0을 돌려주며, 자유 잔차는
