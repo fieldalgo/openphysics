@@ -432,7 +432,8 @@ def face_triangles3d(complex3d: Complex3D, face: int) -> list[tuple]:
     holes, or a sloped side of an extrude. The result is the same for the same complex; the order of
     the triangles, their winding and their shape carry no meaning (it is a triangulation by ear
     clipping in the face's own plane, a sloped side in x and z; not the one of best shape). The work
-    is quadratic in the face's vertex count for a face without holes.
+    is quadratic in the face's vertex count for a face without holes; with many holes whose nearest
+    vertices are hidden from them it can approach the cube.
 
     ``complex3d`` is what ``display_complex3d`` or ``evaluate3d`` returns for a component of boxes,
     slab layers and extrudes; the complex of a component with cylinders or spheres is refused by name
@@ -1020,7 +1021,9 @@ def _ear_triangulation(outer: list, holes: list):
     holds the bridge (``_in_wedge``). An ear is a strictly convex vertex whose closed triangle holds
     no other vertex of the polygon; another occurrence of one of its corners blocks it when one of
     that occurrence's edges runs into the triangle. No promise about the triangles' shape. The work is
-    quadratic in the vertex count for a polygon without holes (ear status is kept per vertex)."""
+    quadratic in the vertex count for a polygon without holes (ear status is kept per vertex); the
+    search for a hole's bridge tests the candidates nearest first, each against every edge, so holes
+    whose near vertices are hidden add up to the cube of the vertex count."""
     if _signed_area2(outer) < 0:
         outer = outer[::-1]
     holes = [h[::-1] if _signed_area2(h) > 0 else list(h) for h in holes]
@@ -1082,7 +1085,8 @@ def _ear_triangulation(outer: list, holes: list):
     while alive > 3:
         while queue and (gone[queue[-1]] or not ear[queue[-1]]):
             queue.pop()
-        if not queue:                                # none known: look at every vertex once more
+        if not queue:                                # none known: look at every vertex once more (a safety
+            #                                          net: no input is known to reach this line)
             start = next(i for i in range(n) if not gone[i])
             i, fresh = start, []
             while True:
