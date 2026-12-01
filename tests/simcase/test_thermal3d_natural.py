@@ -265,3 +265,32 @@ def test_the_held_and_the_no_face_refusals_print_their_path_once():
     path = "physics.heat.inward_heat_flux.nosuch"
     (line,) = error_lines(none.value.diagnostics)
     assert none.value.code == "E-SELECTION-UNKNOWN" and line == f"{path}: selects no mesh face (E-SELECTION-UNKNOWN)"
+
+
+# ----------------------------------------------------------------------------- held is checked before share
+
+HELD_AND_SHARED = {
+    "R1": ({"prescribed_temperature": {"z0": "300 K", "z1": "300 K"}, "inward_heat_flux": {"domain.z1": "1e3 W/m^2"},
+            "convection": {"z1": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}},
+           "inward_heat_flux.domain.z1", "domain.z1 names faces that z1 holds", "heat flux"),
+    "R1b": ({"prescribed_temperature": {"z0": "300 K", "domain.z1": "300 K"}, "inward_heat_flux": {"z1": "1e3 W/m^2"},
+             "convection": {"domain.z1": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}},
+            "inward_heat_flux.z1", "z1 names faces that domain.z1 holds", "heat flux"),
+    "R1c": ({"prescribed_temperature": {"z0": "300 K", "z1": "300 K"},
+             "inward_heat_flux": {"via.top": "1e3 W/m^2", "domain.z1": "1e3 W/m^2"}},
+            "inward_heat_flux.via.top", "via.top names faces that z1 holds", "heat flux"),
+}
+
+
+@pytest.mark.parametrize("case", list(HELD_AND_SHARED))
+def test_a_name_both_held_and_shared_gets_the_held_refusal(case):
+    """Card 2: a name on faces a fixed temperature holds that also shares faces with another heat flux or
+    convection name is refused as held, at its own path, as thermal.transient3d refuses it. Before the
+    Joule kind took the module, the shared-faces refusal came first, at the second name's path."""
+    physics, tail, held, label = HELD_AND_SHARED[case]
+    path = f"physics.joule.{tail}"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(_joule(copy.deepcopy(physics))), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == (f"{path}: {held} at a fixed temperature; a {label} cannot act on a fully "
+                              "prescribed-temperature face")
