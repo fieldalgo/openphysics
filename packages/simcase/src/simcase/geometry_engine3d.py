@@ -1372,7 +1372,7 @@ def _mesh_options(document: dict, comp: Component) -> dict:
         if "element_size" not in entry:
             raise GeometryError(f"{where}: give element_size", path=where, code="E-KEY-MISSING")
         control = reader.element_size(entry["element_size"], f"{where}.element_size")
-        if control <= 0:                            # a size below half a picometre has the count 0
+        if control <= 0:                            # a size of at most half a picometre has the count 0
             raise GeometryError(f"{where}.element_size: must be positive", path=f"{where}.element_size", code="E-DOMAIN")
         controls.append({"select": entry["select"], "size": control, "path": where})
     return {"size": size, "element_count_limit": limit, "controls": controls}
