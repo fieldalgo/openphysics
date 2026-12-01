@@ -1095,3 +1095,57 @@ def test_nested_minimum_decides_drawability_on_the_exact_gap():
     assert float(low) > 0.69
     assert 3_000_000 * (1 - math.cos(math.pi / n)) <= float(low) / 2 * (1 + 1e-9)
     assert 3_000_000 * (1 - math.cos(math.pi / (n - 1))) > float(low) / 2 * (1 - 1e-9)
+
+
+# ----------------------------------------------------------------------------- nested pairs far from the origin
+#
+# The display draws in float pm. At an offset of 4e18 pm the floats' spacing is 512 pm, so a near-wall pair's
+# n-gons, taken absolutely, can cross; the facet triangulation then refused the loops with ValueError. A face that
+# the triangulation refuses so is triangulated again from its points taken relative to an exact integer origin
+# (the middle of its loops' extent); a face refused both ways is refused by name (E-CONTRACT). Up to the 9e18 pm
+# domain of the tests above, the display raises nothing but GeometryError.
+
+
+def _far_pair(x0, gap=162):
+    """pm: domain 4e9 x 3e9 x 2e9 from (x0, x0, 0); big r 1.4e9 at its centre holds small r 2e8, gap ``gap`` pm,
+    toward the chord midpoint of big's n-gon of the nesting minimum (9,244 sides for 162 pm)."""
+    w, h, z = 4 * 10 ** 9, 3 * 10 ** 9, 2 * 10 ** 9
+    cx, cy, r_o, r_i = x0 + w // 2, x0 + h // 2, 1_400_000_000, 200_000_000
+    d, theta = r_o - r_i - gap, math.pi / 9244
+    feats = [_cyl("big", cx, cy, r_o, 0, z),
+             _cyl("small", cx + round(d * math.cos(theta)), cy + round(d * math.sin(theta)), r_i, 0, z, "Al")]
+    return C.s1.doc(feats, background="bg", unit="pm", domain=(x0, x0 + w, x0, x0 + h, 0, z), size="0.5 mm")
+
+
+@pytest.mark.parametrize("x0", [0, 4 * 10 ** 18, 8 * 10 ** 18, 9 * 10 ** 18 - 4 * 10 ** 9])
+def test_a_near_wall_pair_far_from_the_origin_is_drawn_as_at_the_origin(x0):
+    d = _far_pair(x0)
+    assert _premesh(d) is None
+    D = shapes_of(d)
+    at0 = shapes_of(_far_pair(0))
+    assert [f.segments for f in D.faces] == [f.segments for f in at0.faces]
+    big = [f for f in D.faces if f.shape == "cylinder" and "big.side" in f.names][0]
+    assert big.segments == 9244
+    for f, g in zip(D.faces, at0.faces):               # each face: as many triangles as at the origin, each on
+        assert f.triangles.shape == g.triangles.shape  # three distinct vertices of the face
+        t = f.triangles
+        assert t.min() >= 0 and t.max() < len(f.vertices)
+        assert np.all((t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2]))
+
+
+def test_a_face_the_triangulation_refuses_both_ways_is_refused_by_name(monkeypatch):
+    import meshloom._core as core
+    from simcase import geometry_display3d as G
+    from simcase.geometry_document import GeometryError
+
+    def refuse(points, loops):
+        raise ValueError("loop edges 0-1 and 5-6 intersect")
+    monkeypatch.setattr(core, "triangulate_facet", refuse)
+    G._clear_face_cache()
+    with pytest.raises(GeometryError) as err:
+        shapes_of(nested_doc(1.0, 0.2, 0.1, 0.0, False))
+    e = err.value
+    assert (e.code, e.path) == ("E-CONTRACT", "geometry.components.c")
+    assert str(e).startswith("component 'c': face ")
+    assert str(e).endswith(" cannot be triangulated for display in absolute or in local coordinates (loop edges "
+                           "0-1 and 5-6 intersect)")
