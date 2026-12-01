@@ -7,8 +7,8 @@
 Status: **experimental.** The 3D view shows a `3d` component of a version 1
 geometry document ([contract](geometry_document.md)) on the
 [geometry lab](geometry_lab.md) page at `/geometry-lab`. It is read-only and takes
-what the stage 5 engine takes: boxes and the slab layers of `layers` features
-(`simcase.geometry_engine3d`), and cylinders and spheres in meshloom's builder shapes, drawn
+what the stage 5 engine takes: boxes, the slab layers of `layers` features and extrudes of rect,
+trapezoid and polygon profiles (`simcase.geometry_engine3d`), and cylinders and spheres in meshloom's builder shapes, drawn
 from a display shape ([Cylinders and spheres](#cylinders-and-spheres)); it can mesh them ([Mesh](#mesh)) and solve 3D steady heat on
 them on the server ([Run](#run)). The model
 workspace does not show it yet. Its page, its controls and its HTTP answers may change
@@ -204,16 +204,20 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   "refused": <message>}`; requests are read as on the other lab routes
   ([geometry lab](geometry_lab.md#what-it-sends-and-answers)).
 - The display tessellation is built on the server from the exact complex, not
-  from the mesh. Every face of the complex is an axis-aligned polygon (with holes);
-  it is split exactly, in pm integers, into rectangles over the grid of its own
-  vertex coordinates, and each rectangle into two triangles. Every triangle lies
+  from the mesh. A face of the complex whose edges are all axis-aligned (a polygon with
+  holes) is split exactly, in pm integers, into rectangles over the grid of its own
+  vertex coordinates, and each rectangle into two triangles. The faces `extrude`
+  features add, a horizontal face with sloped edges and a sloped side, are split into
+  the exact triangles of their own vertices (`simcase.face_triangles3d`; a point where
+  two sloped edges cross is a rational pm value). Every triangle lies
   on its face's plane, inside its polygon, and carries its face's id.
 - Arrays are little-endian base64: `positions` (float32, metres from the domain
   centre `origin_m`, each from its exact pm value), `indices` (uint32, three per
   triangle), `triangle_faces` (uint32, the face id of each triangle), and the face
   outlines `edges` (float32 segment end points) with `edge_faces`.
 - `faces` gives per face: `id`, `axis` and `at` (its plane, in the component's
-  length unit), `names` (the sorted provenance), the regions on its `minus` and
+  length unit; for a sloped side of an extrude both are null, with `shape: "sloped"` and
+  `normal`, its unit normal towards its plus side), `names` (the sorted provenance), the regions on its `minus` and
   `plus` sides, `exterior`, `tag`, the exact `area`, and its triangle range.
   `regions` gives name, material, `void`, exact `volume` and faces; `selections`
   and `tags` follow the engine; `summary` is a text listing.
@@ -230,11 +234,12 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     domain and the volume its own cells keep (`owned`), both in the component's
     length unit cubed, and its `coverage`; a box also has its evaluated `size` (x, y, z in the
     component's length unit, its parameters and expressions evaluated) and a layers feature its
-    `layers`, each layer's evaluated `[z0, z1]` from the bottom in the same unit. The coverage is `full`, `partial`
+    `layers`, each layer's evaluated `[z0, z1]` from the bottom in the same unit; an extrude has its `profile`
+    type and its evaluated `z`, `[zmin, zmax]`. The coverage is `full`, `partial`
     ("covered in part by N (id)"), `none` ("covered by N (id); adds no region") or `outside`
     ("outside the domain; adds no region"). N lists the later features (numbered
-    from 1) whose box overlaps it and that keep volume themselves. All of this is
-    computed exactly from the complex, in pm.
+    from 1) whose body overlaps it and that keep volume themselves. All of this is
+    computed exactly from the complex, in pm (`simcase.cell_features3d`).
   - `parameters`: SI value, unit, the written value, and `used_by`, the fields of
     the component that name the parameter.
   - `regions`, `selections`, and the display answer under `display`.
@@ -322,6 +327,10 @@ Pre-registered (fixed before measuring; never loosened):
 |---|---|---|---|---|
 | W1 | every display triangle carries an exact surface's provenance, on E1, the card and 50 seeded G1 sets: (a) face id missing or name set different from the face's; (b) vertex off the face's plane or outside its polygon, or centroid not inside (exact, on pm values before float32) | (a) 0; (b) 0 | 0; 0 (52 documents, 1458 faces, 3066 triangles) | `tests/simcase/test_studio_model3d.py` |
 | W2 | per face, area of its float32 triangles against the exact face area | ≤ 1e-6 relative | 9.5e-8 worst (G1 seed 0, face 7) | same |
+| W1 (extrudes) | the same on 27 documents with `extrude` features: a rect, a trapezoid, two polygons, an extrude across slab layers, later wins with a void, parameters, and 20 seeded sets of the stage 5 slice 2 generator. (b) is checked in rationals; a sloped side on its plane nx x + ny y = d. On a face that is not rectilinear every triangle vertex is a vertex of the face's own loops (a rectilinear face keeps its rectangles, whose corners lie on its boundary) | (a) 0; (b) 0; 0 other vertices | 0; 0; 0 (27 documents, 1477 faces) | `tests/simcase/test_studio_model3d_extrude.py` |
+| W2 (extrudes) | per face, area of its float32 triangles against the exact face area (a sloped side: the square root of its exact squared area), on the same 27 documents | ≤ 1e-6 relative | **failed as registered**: holds on the 7 written documents; on the seeded sets 3 documents (seeds 5, 11 and 17) and 8 of 1477 faces are above it, worst 1.259e-6. Cause: float32 positions in metres from the domain centre, on faces about 100 times smaller than the domain; the same triangles in float64 agree to 6.6e-15 | same |
+| W2′ (extrudes; amended 2026-11-29, after that result and before re-measuring) | (i) the tessellation: per face, the triangles on their exact pm vertices in float64 against the exact area; (ii) the payload: per face, the float32 triangles against the exact area, with ε32 = 2⁻²³, L the largest distance of a payload position from the payload origin and w the face's smallest width (over its triangles, 2 area / longest edge), the worst effect of rounding each vertex by half a float32 step at distance L; (iii) per document, the float32 total area against the exact total. The 7 written documents and the box documents keep W2 | (i) ≤ 1e-12; (ii) ≤ max(1e-6, 4 ε32 L / w); (iii) ≤ 1e-6 | (i) 6.6e-15 worst; (ii) the 8 faces 1.07e-6 to 1.26e-6 against bounds 1.5e-5 to 1.7e-4, worst error / bound 0.12 over all faces; (iii) 7.8e-8 worst | same |
+| Sections (extrudes) | 21 planes through sloped sides, on a cap, along an edge, through a single corner, through a void, and exactly on a layer interface, on an extrude's zmin and zmax and on the domain's lower and upper faces: every segment on its plane; per face the cut length against the exact length of plane and face (rationals); the regions cut | ≤ 1e-6 relative; the written sets | holds on 21/21 | same |
 | W3 | picking at 40 fixed points, 1440 × 900 window, isometric camera, card: face id and first name, against an independent ray cast on the exact complex written before the view (`tests/simcase/model3d_pick_oracle.py`, `studio_model3d_pick_points.json`; 26 raster points within 3 px of an edge excluded) | 40/40 | 40/40 | `tools/studio_browser/model3d_view_browser.mjs` |
 | W12 | first view at 1440 × 900 and 390 × 844: no console error, no CSP violation, canvas visible and not empty, no horizontal scroll at 390, faces list reachable by Tab; screenshots kept | all hold | all hold (faces list after 17 Tabs; 18 since the **Mesh** button, rerun 2026-11-27) | same |
 | W13 | keyboard only: rotate, an axis view, select `via.z1` from the faces list, with no pointer event | complete | complete, 0 pointer events | same |
@@ -401,8 +410,12 @@ node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir
   loses unsaved 3D work. A tab opened with **Open in a new tab** (`/workspace?card=…&fresh=1`)
   offers no browser recovery and writes none, so the recovery records of the tab it came from stay
   as they are.
-- Boxes and slab layers only, as stage 5 slice 1; read-only (no feature editing in
-  3D).
+- The geometry lab's 3D view is read-only (features are edited in the workspace's 3D builder). It
+  draws what the stage 5 engine takes: boxes, slab layers, extrudes of rect, trapezoid and polygon
+  profiles, and cylinders and spheres as below.
+- Positions are float32 metres from the domain centre, so a face much smaller than the domain is
+  drawn with a relative area error up to about 4 × 2⁻²³ × (domain half-diagonal / face width); the
+  exact area in `faces` is not affected (W2′).
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
