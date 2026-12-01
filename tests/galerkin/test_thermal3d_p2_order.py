@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) 3D steady heat: the observed order on a smooth field (slice 4, Q4).
+"""Quadratic (P2) 3D steady heat: the observed order on a smooth field (Q4).
 
 T = sin(pi x) sin(pi y) sinh(sqrt(2) pi z) / sinh(sqrt(2) pi) on the unit cube: harmonic, so there
 is no source, and k = 1. Every face is prescribed, node by node of the quadratic space: the vertices
@@ -152,7 +152,7 @@ def test_q4_order_on_the_pair_4_to_8():
     assert l2 >= 2.5, l2
     assert h1 >= 1.7, h1
     assert z0 >= 3.5, z0                    # guards chosen after the measurement (3.851; P1 1.927)
-    assert linear_z0 >= 1.8, linear_z0
+    assert linear_z0 >= 1.8, linear_z0      # the linear solver's row, chosen after the measurement too
 
 
 if MAIN:
@@ -162,4 +162,4 @@ if MAIN:
         assert l2 >= 2.8, l2
         assert h1 >= 1.9, h1
         assert z0 >= 3.8, z0                # guards chosen after the measurement (3.960; P1 1.986)
-        assert linear_z0 >= 1.9, linear_z0
+        assert linear_z0 >= 1.9, linear_z0  # the linear solver's row, chosen after the measurement too
