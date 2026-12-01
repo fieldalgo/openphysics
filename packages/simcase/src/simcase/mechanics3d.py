@@ -647,7 +647,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
     nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
                  "linear_expansion_coefficient, youngs_modulus and the temperatures")
-    with np.errstate(over="ignore", invalid="ignore"):
+    with np.errstate(over="ignore", invalid="ignore"):     # refused before galerkin overflows and warns
         strain = load_scale(mesh, heat.temperature, mech_kwargs)
     if not np.isfinite(strain):
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")

@@ -822,14 +822,15 @@ def test_the_residual_tolerance_by_a_refused_and_an_accepted_strip_each_10x_from
     assert np.isfinite(result.displacement).all() and result.maximum_displacement > 0
 
 
-def test_the_load_scale_is_3k_alpha_rise_times_the_volume_to_the_two_thirds():
+@pytest.mark.parametrize("alpha", [1e-5, -1e-5])
+def test_the_load_scale_is_3k_alpha_rise_times_the_volume_to_the_two_thirds(alpha):
     from galerkin.mesh3d import Mesh3D
     import simcase.mechanics3d as m3
     nodes = 2.0 * np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=float)     # V = 8/6
     mesh = Mesh3D(nodes, [[0, 1, 2, 3]], regions=np.zeros(1, dtype=int), region_names=["r"])
     mech = {"youngs_modulus": {"r": 200e9}, "poisson_ratio": {"r": 0.25},
-            "linear_expansion_coefficient": {"r": 1e-5}, "stress_free_temperature": 300.0}
-    # 200e9 / (1 - 2 x 0.25) x 1e-5 x 10 K x (8/6)^(2/3)
+            "linear_expansion_coefficient": {"r": alpha}, "stress_free_temperature": 300.0}
+    # 200e9 / (1 - 2 x 0.25) x |alpha| x 10 K x (8/6)^(2/3): a contracting material loads as much
     assert m3.load_scale(mesh, np.full(4, 310.0), mech) == pytest.approx(48456549.1421904, rel=1e-13)
 
 
@@ -851,6 +852,90 @@ def test_an_elastic_solve_that_fails_reaches_run_coded_with_its_sentence(monkeyp
     assert _refusal(lambda: run(Document.from_dict(card1()), verbose=False)) == (
         "E-CONTRACT", "physics.stress",
         "physics.stress: the elastic solve failed: an injected refusal of the elastic solve")
+
+
+def test_a_thermal_strain_out_of_range_is_refused_before_the_elastic_solve_without_a_warning(monkeypatch):
+    """The pre-check on the thermal load refuses alpha = 1e300 before galerkin sees it: no solver call and no
+    RuntimeWarning (without it, the elastic solve overflows, warns, and the result check refuses after)."""
+    import warnings
+    calls = []
+    monkeypatch.setattr(galerkin.thermoelasticity3d, "solve_thermoelasticity_3d",
+                        lambda *a, **k: calls.append(1))
+    data = card1()
+    data["materials"]["copper"]["linear_expansion_coefficient"] = "1e300 1/K"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert _refusal(lambda: run(Document.from_dict(data), verbose=False))[:2] == ("E-DOMAIN", "physics.stress")
+    assert calls == []
+
+
+@pytest.mark.parametrize("offset, taken", [(0.0, True), (1e-12, True), (1e-6, False)],
+                         ids=["plane", "within 1e-9 of the extent", "1e-6 of the extent off the plane"])
+def test_a_roller_face_is_one_plane_to_within_its_tolerance(offset, taken):
+    """PLANE_TOLERANCE = 1e-9 of the extent on both sides: two triangles normal to x, the second shifted
+    along x by ``offset`` of the extent, are one plane face or are refused. A tolerance of 1e-1 would take
+    the 1e-6 case."""
+    from types import SimpleNamespace
+    import simcase.mechanics3d as m3
+    nodes = np.array([[0, 0, 0], [0, 1, 0], [0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=float)
+    nodes[3, 0] = offset
+    mesh = SimpleNamespace(nodes=nodes)
+    faces = np.array([[0, 1, 2], [3, 2, 1]])
+    if taken:
+        assert m3._roller_axis(None, mesh, faces, "physics.s.supports.x0", "x0") == 0
+    else:
+        with pytest.raises(DocumentError, match="a roller needs one plane face normal to x, y or z; x0 is not one"):
+            m3._roller_axis(None, mesh, faces, "physics.s.supports.x0", "x0")
+
+
+def test_a_slightly_tilted_roller_face_is_refused():
+    """A face whose normal leans 1e-3 rad off x (1 - cos = 5e-7, above 1e-9) is not normal to x."""
+    from types import SimpleNamespace
+    import simcase.mechanics3d as m3
+    t = 1e-3
+    nodes = np.array([[0, 0, 0], [t, 1, 0], [0, 0, 1], [1, 0, 0]], dtype=float)
+    with pytest.raises(DocumentError, match="x0 is not one"):
+        m3._roller_axis(None, SimpleNamespace(nodes=nodes), np.array([[0, 1, 2]]), "physics.s.supports.x0", "x0")
+
+
+def test_a_2d_component_and_a_study_other_than_single_are_refused():
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"})
+    flat = copy.deepcopy(data)
+    flat["geometry"]["components"]["c"]["dimension"] = "2d"
+    assert _refusal(lambda: Document.from_dict(flat).validate())[:2] == (
+        "E-CONTRACT", "geometry.components.c.dimension")
+    assert "takes a 3d component; 2d regions take mechanics.thermoelastic2d" in _refusal(
+        lambda: Document.from_dict(flat).validate())[2]
+    sweep = copy.deepcopy(data)
+    sweep["study"] = {"type": "sweep"}
+    code, path, words = _refusal(lambda: Document.from_dict(sweep).validate())
+    assert (code, path) == ("E-CONTRACT", "study.type"), (code, path, words)
+
+
+def test_a_convection_with_no_coefficient_does_not_set_a_temperature():
+    """h = 0 anchors nothing: a document whose only thermal condition is such a convection is refused."""
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"})
+    p = data["physics"]["s"]
+    del p["prescribed_temperature"]
+    p["convection"] = {"z1": {"heat_transfer_coefficient": "0 W/(m^2 K)", "ambient_temperature": "350 K"}}
+    code, path, words = _refusal(lambda: Document.from_dict(data).validate())
+    assert (code, path) == ("E-KEY-MISSING", "physics.s.prescribed_temperature")
+    assert "steady heat needs a prescribed temperature on an outer face or a positive convection coefficient" in words
+
+
+def test_two_fixed_temperatures_sharing_nodes_count_each_node_once_in_the_heat_rates():
+    """z0 and x0 share their edge's nodes: each node's reaction counts under the first key that holds it,
+    so the per-key rates add up to the total reaction."""
+    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"}, {"z0": "350 K", "x0": "350 K"})
+    data["physics"]["s"]["heat_source_density"] = "1e6 W/m^3"       # a heat flow, so the reactions are not 0
+    result = run(Document.from_dict(data), verbose=False)
+    rates = result.heat_rates_by_boundary()
+    reaction = np.asarray(result.heat.reaction_heat_rate)
+    z0, x0 = (set(result.by_key[k].tolist()) for k in ("z0", "x0"))
+    assert z0 & x0                                              # the shared edge
+    assert rates["z0"] == pytest.approx(float(reaction[sorted(z0)].sum()), rel=1e-12)
+    assert rates["x0"] == pytest.approx(float(reaction[sorted(x0 - z0)].sum()), rel=1e-12)
+    assert sum(rates.values()) == pytest.approx(float(reaction[sorted(z0 | x0)].sum()), rel=1e-12)
 
 
 # ----------------------------------------------------------------------------- the size bound
