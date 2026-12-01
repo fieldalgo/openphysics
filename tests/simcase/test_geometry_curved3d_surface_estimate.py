@@ -32,7 +32,7 @@ Gates (pre-registered 2026-11-29, before any new estimate was computed):
 Results. Form A failed H's two off-centre rows (0.349, 0.198). Form A′, re-registered before it was written
 (an off-centre gap at its local thickness, equal to A at d = 0), passed C 8/8 and H 11/11 and failed the fresh
 off-centre set F 4/5: the off-centre 3 x 3 array at 147,346 / 320,554 = 0.460. Both failed forms over-count:
-every off-centre row lies at 0.50-0.62, none under. Closed after the result (2026-11-29):
+every off-centre row lies at 0.46-0.62 (the array 0.460, the other off-centre rows 0.50-0.62), none under. Closed after the result (2026-11-29):
 A′ stays, no third form; the band is not moved. Measured on a kernel built from main f3af49fd's meshloom
 (sha256 e5e240fe...), the same counts as on 1ba1ab0c's.
 

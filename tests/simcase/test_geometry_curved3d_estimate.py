@@ -14,8 +14,8 @@ name.
 
 The registered design also had a floor of 6 tetrahedra per hand-off point. It contradicted G-T3: P6 coax at
 h 0.2 went from 1855.5 to 3024 (built: 1992 tetrahedra, 504 hand-off points). G-T3 is recorded FAILED for
-that design; after the result the floor was dropped (2026-11-29), and the gates below are those of
-the thin terms alone, each run once.
+that design; the floor was dropped after that result (2026-11-29), and the gates below are those of the thin
+terms alone, each run once.
 
 Gates (pre-registered 2026-11-29, before measuring):
 
@@ -23,12 +23,13 @@ Gates (pre-registered 2026-11-29, before measuring):
   meshloom is not called (monkeypatched to raise).
 - G-T2: for the 0.1 and 0.01 mm tall disks, which mesh, estimate / tetrahedra lies in [0.25, 4]. A miss is
   recorded failed; nothing is retuned.
-- G-T3: the estimate is exactly unchanged where no curved piece is thinner than 1.2 h: G1c's 25 PR seeds,
-  the SCOPE cases and P6 at h 0.2 (``geometry3d_slice5_estimates.json``, recorded with
-  ``python tests/simcase/test_geometry_curved3d_estimate.py --record``). Recorded again after the sampled
-  surfaces' grading term (review of #487, finding 11; 2026-12-01; before: blob e2827c89), once all 35
-  documents meshed within built / new estimate in [0.5, 2.0] (0.762-1.311; before 1.006-1.475); since then it
-  pins the estimate with that term.
+- G-T3: the estimate equals its recorded value on G1c's 25 PR seeds, the SCOPE cases and P6 at h 0.2
+  (``geometry3d_slice5_estimates.json``, written by
+  ``python tests/simcase/test_geometry_curved3d_estimate.py --record``), exactly: a pin, so that any change
+  to the estimate on these documents is seen and recorded on purpose. When the thin terms came, it showed
+  them leaving these documents (no curved piece thinner than 1.2 h) unchanged. It was recorded again with
+  the sampled surfaces' grading term (2026-12-01; before: blob e2827c89), which moves 33 of the 35, once all
+  35 documents meshed within built / new estimate in [0.5, 2.0] (0.762-1.311; before 1.006-1.475).
 """
 
 import json
@@ -90,7 +91,7 @@ NAMES = list(D.documents())
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_g_t3_the_estimate_is_unchanged_without_thin_curved_pieces(name):
+def test_g_t3_the_estimate_matches_its_record(name):
     recorded = json.loads(ESTIMATES.read_text(encoding="utf-8"))
     assert _estimate(D.documents()[name]) == recorded[name], name
 
