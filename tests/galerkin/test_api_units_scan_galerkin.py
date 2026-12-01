@@ -58,6 +58,13 @@ def _transient_heat_3d():
     return solve_transient_heat_3d, kwargs
 
 
+def _uniform_shift_terms():
+    from galerkin.transient_heat3d import uniform_shift_terms
+    _, kwargs = _steady_heat_3d()
+    kwargs = {k: kwargs[k] for k in ("mesh", "thermal_conductivity", "prescribed_temperature")}
+    return uniform_shift_terms, dict(kwargs, volumetric_heat_capacity=3.0)
+
+
 def _transient_joule_heat_3d():
     from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
     _, kwargs = _transient_heat_3d()
@@ -420,6 +427,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
                 "galerkin.transient_heat3d:solve_transient_heat_3d": _transient_heat_3d,
+                "galerkin.transient_heat3d:uniform_shift_terms": _uniform_shift_terms,
                 "galerkin.transient_joule_heat3d:solve_transient_joule_heat_3d": _transient_joule_heat_3d,
                 "galerkin.transient_heat:TransientHeatStepError": _step_error,
                 # L2 commit 7 emptied electric, joule_heating and temperature_joule_heating

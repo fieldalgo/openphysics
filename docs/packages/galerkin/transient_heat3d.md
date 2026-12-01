@@ -37,6 +37,19 @@ case with a Robin boundary. A separate scikit-fem assembly cross-checks every
 nodal temperature for a partially heated, two-material body with convection
 and unequal time steps.
 
+## The heat rate of a uniform shift
+
+`galerkin.transient_heat3d.uniform_shift_terms(mesh, *, thermal_conductivity,
+volumetric_heat_capacity, prescribed_temperature=None, convection=None)` takes the solve's inputs
+of the same names and returns three sums of the system it integrates, with F the free nodes and
+D the prescribed ones: the free capacity `1ᵀ M_FF 1` (J/K), the convection conductance among
+free nodes `1ᵀ H_FF 1` (W/K) and the conduction from free to prescribed nodes `−1ᵀ K_FD 1` (W/K).
+Over an interval Δt, raising every free node by 1 K takes the heat rate
+`free capacity / Δt + convection + fixed coupling`. The matrices are assembled as the solve
+assembles them, and each value is a sum of their entries: no difference of nearly equal numbers,
+and exactly 0.0 with no convection or no prescribed node. A test compares the three values bit for
+bit with the matrices one solve receives.
+
 ## Finite thermal contact during a pulse
 
 Pass the same `thermal_contact_conductance` map as in [steady thermal contact](thermal3d.md#finite-thermal-contact-between-solids). Each value is a constant conductance per unit area in W/(m² K) on two matching, separately numbered faces. Initial temperatures may differ across the interface. The bodies may be externally insulated because their heat capacities determine the time evolution. A zero coefficient insulates the contact.

@@ -8,8 +8,9 @@ import numpy as np
 
 from ._public import ResultSurface
 from ._thermal3d import RATE_FIELDS, solve_transient_fields
+from ._thermal3d import uniform_shift_terms as _uniform_shift_terms
 
-__all__ = ["TransientHeat3DResult", "solve_transient_heat_3d"]
+__all__ = ["TransientHeat3DResult", "solve_transient_heat_3d", "uniform_shift_terms"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -65,3 +66,20 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
         thermal_contact_conductance=thermal_contact_conductance,
     )
     return TransientHeat3DResult(**fields)
+
+
+def uniform_shift_terms(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_temperature=None,
+                        convection=None):
+    """The three sums that make the heat rate needed to raise every free node by 1 K, for the inputs
+    ``solve_transient_heat_3d`` takes (same meaning and units):
+
+    - ``1^T M_FF 1`` (J/K): the free nodes' consistent capacity;
+    - ``1^T H_FF 1`` (W/K): the convection conductance among free nodes;
+    - ``-1^T K_FD 1`` (W/K): the conduction from free to prescribed nodes.
+
+    Over an interval dt that rate is ``free capacity / dt + convection + fixed coupling``. The matrices are
+    assembled as the solve assembles them; each value is a sum of their entries, exactly 0.0 with no
+    convection or no prescribed node."""
+    return _uniform_shift_terms(mesh, thermal_conductivity=thermal_conductivity,
+                                volumetric_heat_capacity=volumetric_heat_capacity,
+                                prescribed_temperature=prescribed_temperature, convection=convection)
