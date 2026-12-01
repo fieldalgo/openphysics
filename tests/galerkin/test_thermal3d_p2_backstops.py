@@ -22,6 +22,7 @@ import pytest
 
 from galerkin import Mesh3D, QuadraticMesh3D, box_mesh
 from galerkin import _thermal3d_p2 as p2
+from galerkin.thermal3d import solve_steady_heat_3d
 
 from test_thermal3d_p2_solve import K1, LENGTHS, Q1_SOURCE, TA, TB, slab
 
@@ -278,3 +279,38 @@ def test_the_reference_temperature_rule_is_the_linear_solvers():
         theirs = thermal3d._reference_temperatures(count, labels, prescribed, samples)
         assert all(np.array_equal(a, b) for a, b in zip(mine, theirs))
 
+
+
+# ----------------------------------------------------------------------------- Dirichlet-only rises
+
+
+@pytest.mark.parametrize("tags", [{"z0": 300.0}, {"z0": 300.0, "z1": 300.0}, {"z0": 300.0, "x0": 300.0}],
+                         ids=["one face", "two opposite faces", "two adjacent faces"])
+def test_a_body_at_one_temperature_is_solved_by_both_orders(tags):
+    """No source and one prescribed temperature: the body is at that temperature and no heat flows.
+    Both solvers solve for the rise above a reference, so K T at 300 K is never formed and its
+    rounding cannot fail the heat balance (the linear solver's rule on main; the quadratic solve
+    shifted only with flux or convection faces and refused these)."""
+    mesh = slab()
+    linear = solve_steady_heat_3d(mesh, thermal_conductivity=K1, prescribed_temperature={
+        int(v): value for tag, value in tags.items() for v in mesh.boundary[tag]})
+    quadratic = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=tags)
+    assert np.all(linear.temperature == 300.0) and np.all(quadratic.full_temperature == 300.0)
+    assert np.all(quadratic.heat_flux == 0.0) and quadratic.relative_conservation_residual == 0.0
+
+
+@pytest.mark.parametrize("rise", [1e-4, 1e-7])
+def test_a_small_dirichlet_rise_keeps_its_digits(rise):
+    """z0 at 290 K and z1 a little above it, no source: the heat rate through z0 is
+    -k A rise / L, to 1e-9 relative for both orders."""
+    mesh = slab()
+    tags = {"z0": 290.0, "z1": 290.0 + rise}
+    actual = tags["z1"] - tags["z0"]                               # the rise the doubles hold
+    want = -K1 * LENGTHS[0] * LENGTHS[1] * actual / LENGTHS[2]
+    linear = solve_steady_heat_3d(mesh, thermal_conductivity=K1, prescribed_temperature={
+        int(v): value for tag, value in tags.items() for v in mesh.boundary[tag]})
+    quadratic = p2.solve_steady_heat(mesh, thermal_conductivity=K1, prescribed_temperature=tags)
+    space = quadratic.space
+    assert abs(linear.reaction_heat_rate[mesh.boundary["z0"]].sum() - want) <= 1e-9 * abs(want)
+    assert abs(quadratic.full_reaction_heat_rate[np.unique(space.tagged_faces["z0"])].sum() - want) <= 1e-9 * abs(want)
+    assert np.abs(quadratic.heat_flux[:, 2] + K1 * actual / LENGTHS[2]).max() <= 1e-9 * K1 * actual / LENGTHS[2]

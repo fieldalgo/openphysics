@@ -43,10 +43,10 @@ Inward flux and convection are constant on a tag, as for P1, and exact on the 6-
 (``FACE_LOAD``, ``FACE_MASS``). A natural tag with a face whose six nodes are all prescribed is
 refused in the P1 solver's words (``natural_samples``); every face it yields is assembled. A face whose six
 dofs are all prescribed loads prescribed rows only: it enters the reactions and the heat-rate
-ledger and never a free equation. With natural data the system is solved for the rise above a
-reference temperature per connected component (its first prescribed value, or the ambient of a
-convecting face), as the P1 solver does, so that a rise far smaller than the temperature keeps
-its digits.
+ledger and never a free equation. The system is always solved for the rise above a reference
+temperature per connected component (its first prescribed value, or the ambient of a convecting
+face), as the P1 solver does, so that a rise far smaller than the temperature keeps its digits
+and a body at one temperature is solved, not refused by the rounding of K T.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -346,7 +346,6 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     count, labels = connected_components(graph, directed=False)
     dof_labels = np.concatenate([labels, labels[space_.edges[:, 0]]])
     offsets, anchored = _reference_temperatures(count, dof_labels, fixed_values, samples)
-    shifted = bool(samples)
     if not anchored.all():
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
@@ -364,14 +363,14 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         raise ValueError("assembled heat system exceeds floating-point range")
     values = np.array([fixed_values[d] for d in fixed.tolist()])
     try:
-        increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]
-                                                      if shifted else values})
+        # for the rise above each component's reference, with or without natural faces (the linear
+        # solver's rule): K annihilates constants, so the shift is exact, and K T at T ~ 300 K, whose
+        # rounding would enter the reactions and the heat balance, is never formed
+        increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]})
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    temperature = increment
-    if shifted:
-        temperature = increment + dof_offsets
-        temperature[fixed] = values
+    temperature = increment + dof_offsets
+    temperature[fixed] = values
     residual = stiffness @ increment - rhs
     if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
         raise ValueError("nonfinite heat solution or residual")
