@@ -36,7 +36,7 @@ export function createModel3dView(ctx){
  const {$}=ctx;
  let doc=null,title=CARD3D.title,history=null,shown=false,inProject=false;
  let card=null;                 // the Library card the model came from (its id), or null
- let check=null,refused=null,lastGood=null,lastDomain=null,request=0,checking=false;
+ let check=null,refused=null,lastGood=null,lastDomain=null,request=0,checking=false,answers=0;      // answers: checks answered for the then-current model
  let meshCurrent=false,resultCurrent=false;      // review F4: whether the mesh and the shown run are of the current geometry
  let selection='geometry',face=null,hidden=new Set();
  const drafts=new Map();          // field key → {raw, problem}
@@ -65,7 +65,7 @@ export function createModel3dView(ctx){
   try{reply=await ctx.request('/api/model3d/check',{doc,component:componentName(doc)});}
   catch(e){reply={ok:false,refused:'The Studio server could not check the model: '+e.message,code:null,path:null,feature_index:null};}
   if(id!==request)return;
-  checking=false;
+  checking=false;answers++;
   if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;
    // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
    if(reply.mesh?.ok&&reply.mesh.estimate){const now={settings:meshSettings(doc),tetrahedra:reply.mesh.estimate.tetrahedra};
@@ -870,7 +870,7 @@ export function createModel3dView(ctx){
  }
  function renderDock(){
   const box=$('mp-messages');if(!box)return;box.hidden=!shown;if(!shown)return;
-  box.dataset.m3State=checking?'checking':'checked';
+  box.dataset.m3State=checking?'checking':'checked';box.dataset.m3Checks=String(answers);      // the browser checks wait on these
   const parts=[];
   if(refused){const m=refusalMessage(refused);
    // V10: a cylinder across a domain side: the plain suggestion first, the engine's sentence and key under Details
