@@ -513,8 +513,9 @@ See [third-party software](../../third-party.md).
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
   them: a small curved feature needs a small h around it (its region's size, or
   `h_field`).
-  Meshing is slow: the unit cube at h = 0.03 (190,000 tetrahedra) takes about 2 minutes
-  on one core. Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
+  Meshing the unit cube at h = 0.03 (186,754 tetrahedra) took 19–21 s on one thread (two
+  repeats, 20.93 s and 19.21 s; `mesh_plc` with `RAYON_NUM_THREADS=1`, a cloud container with an
+  Intel Xeon at 2.30 GHz, kernel built 2026-11-29). Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
   input and recovery points (and the few points repair adds) only. A
   tetrahedron that rounding to doubles makes flat or inverted and that repair cannot fix
   raises `RoundingError`. Near-coplanar facets meeting at a segment are the hard case: in
