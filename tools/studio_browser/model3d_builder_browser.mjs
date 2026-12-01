@@ -13,7 +13,8 @@
 //  W5  one model3d session per stem the check raises: the E-3D-COMBINATION stems while forming and,
 //      before meshing, the rounding stem, a below-tolerance E-CONTRACT and E-MESH-ESTIMATE: Messages
 //      shows the engine's words as written and the code under Details, the tree marks features[i]
-//      (else Mesh 1 for a mesh refusal), and Mesh says why it is disabled: 100%;
+//      (else Mesh 1 for a mesh refusal), and Mesh says why it is disabled: 100%; and a rect extrude,
+//      which the complex takes (stage 5 slice 2), is checked: its coverage, no refusal, no mark;
 //  W5 curved (E2-UI) one document per stem the check raises for cylinders and spheres, each edited in
 //      the form from a good shape (circle_segments opened from a file): the engine's words as written
 //      with no words of Studio's, the code under Details, the tree mark on features[i] (else Mesh 1),
@@ -255,6 +256,23 @@ try {
         && JSON.stringify(shown.marked) === JSON.stringify([`feature:${index}`]) && shown.block === 'Fix 1 problem in Messages to mesh';
       rows.push({label, index, expected: expected.refused, shown, ok});
       await page.screenshot({path: join(out, `w5-${label.replace(/[^a-z0-9]+/gi, '-')}.png`)});
+    }
+    // a rect extrude is taken by the complex (stage 5 slice 2): the check answers it, nothing is refused
+    {
+      const doc = docOf([box('b0', [0, 0, 0], [1, 1, 1]), {name: 'e', type: 'extrude', zmin: 0, zmax: 1, material: 'm', profile: {type: 'rect', x: 0, y: 0, w: 1, h: 1}}]);
+      doc.mesh = {element_size: '1 um'};        // a mesh size, so nothing before meshing is refused either
+      const expected = await page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({doc: d, component: 'c'})})).json(), doc);
+      await openFile(page, 'stem.json', session(doc));
+      await checked(page);
+      const shown = await page.evaluate(() => ({refusal: !!document.querySelector('[data-m3-refusal]'),
+        features: [...document.querySelectorAll('#tree [data-m3-node^="feature:"]')].map(b => b.dataset.m3Node),
+        marked: [...document.querySelectorAll('[data-m3-node].has-problem')].map(b => b.dataset.m3Node),
+        block: document.getElementById('m3-block')?.textContent || ''}));
+      const ok = expected.ok === true && JSON.stringify(expected.features.map(f => [f.id, f.coverage])) === '[["b0","none"],["e","full"]]'
+        && !shown.refusal && JSON.stringify(shown.features) === '["feature:0","feature:1"]' && !shown.marked.length;
+      rows.push({label: 'S3 rect extrude (checked)', coverage: expected.features?.map(f => [f.id, f.coverage]), shown, ok});
+      await page.screenshot({path: join(out, 'w5-S3-rect-extrude-checked.png')});
     }
     const passed = rows.filter(r => r.ok).length;
     record('W5', passed === rows.length && !seen.pageErrors.length, {passed, of: rows.length, rows, pageErrors: seen.pageErrors,
