@@ -1,0 +1,331 @@
+{
+ "source": "the lone layers document with lid = {boundary: domain.z1}",
+ "component": "stack3d",
+ "answer": {
+  "ok": true,
+  "route": "extrude",
+  "mesh": {
+   "ok": true,
+   "estimate": {
+    "route": "extrude"
+   }
+  },
+  "display": {
+   "faces": [
+    {
+     "id": 0,
+     "axis": "z",
+     "at": 0.0,
+     "names": [
+      "domain.z0",
+      "stack.sub.bottom"
+     ],
+     "alone": [
+      "domain.z0",
+      "stack.sub.bottom"
+     ],
+     "minus": [],
+     "plus": [
+      "Si"
+     ],
+     "exterior": true,
+     "tag": "z0"
+    },
+    {
+     "id": 1,
+     "axis": "z",
+     "at": 500.0,
+     "names": [
+      "stack.oxide.bottom",
+      "stack.sub.top"
+     ],
+     "alone": [
+      "stack.oxide.bottom",
+      "stack.sub.top"
+     ],
+     "minus": [
+      "Si"
+     ],
+     "plus": [
+      "SiO2"
+     ],
+     "exterior": false,
+     "tag": null
+    },
+    {
+     "id": 2,
+     "axis": "z",
+     "at": 510.0,
+     "names": [
+      "stack.oxide.top",
+      "stack.top.bottom"
+     ],
+     "alone": [
+      "stack.oxide.top",
+      "stack.top.bottom"
+     ],
+     "minus": [
+      "SiO2"
+     ],
+     "plus": [
+      "Si (top)"
+     ],
+     "exterior": false,
+     "tag": null
+    },
+    {
+     "id": 3,
+     "axis": "z",
+     "at": 610.0,
+     "names": [
+      "domain.z1",
+      "stack.top.top"
+     ],
+     "alone": [
+      "domain.z1",
+      "stack.top.top"
+     ],
+     "minus": [
+      "Si (top)"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "z1"
+    },
+    {
+     "id": 4,
+     "axis": "x",
+     "at": 0.0,
+     "names": [
+      "domain.x0",
+      "stack.sub.domain.x0"
+     ],
+     "alone": [
+      "stack.sub.domain.x0"
+     ],
+     "minus": [],
+     "plus": [
+      "Si"
+     ],
+     "exterior": true,
+     "tag": "x0"
+    },
+    {
+     "id": 5,
+     "axis": "x",
+     "at": 0.0,
+     "names": [
+      "domain.x0",
+      "stack.oxide.domain.x0"
+     ],
+     "alone": [
+      "stack.oxide.domain.x0"
+     ],
+     "minus": [],
+     "plus": [
+      "SiO2"
+     ],
+     "exterior": true,
+     "tag": "x0"
+    },
+    {
+     "id": 6,
+     "axis": "x",
+     "at": 0.0,
+     "names": [
+      "domain.x0",
+      "stack.top.domain.x0"
+     ],
+     "alone": [
+      "stack.top.domain.x0"
+     ],
+     "minus": [],
+     "plus": [
+      "Si (top)"
+     ],
+     "exterior": true,
+     "tag": "x0"
+    },
+    {
+     "id": 7,
+     "axis": "x",
+     "at": 200.0,
+     "names": [
+      "domain.x1",
+      "stack.sub.domain.x1"
+     ],
+     "alone": [
+      "stack.sub.domain.x1"
+     ],
+     "minus": [
+      "Si"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "x1"
+    },
+    {
+     "id": 8,
+     "axis": "x",
+     "at": 200.0,
+     "names": [
+      "domain.x1",
+      "stack.oxide.domain.x1"
+     ],
+     "alone": [
+      "stack.oxide.domain.x1"
+     ],
+     "minus": [
+      "SiO2"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "x1"
+    },
+    {
+     "id": 9,
+     "axis": "x",
+     "at": 200.0,
+     "names": [
+      "domain.x1",
+      "stack.top.domain.x1"
+     ],
+     "alone": [
+      "stack.top.domain.x1"
+     ],
+     "minus": [
+      "Si (top)"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "x1"
+    },
+    {
+     "id": 10,
+     "axis": "y",
+     "at": 0.0,
+     "names": [
+      "domain.y0",
+      "stack.sub.domain.y0"
+     ],
+     "alone": [
+      "stack.sub.domain.y0"
+     ],
+     "minus": [],
+     "plus": [
+      "Si"
+     ],
+     "exterior": true,
+     "tag": "y0"
+    },
+    {
+     "id": 11,
+     "axis": "y",
+     "at": 0.0,
+     "names": [
+      "domain.y0",
+      "stack.oxide.domain.y0"
+     ],
+     "alone": [
+      "stack.oxide.domain.y0"
+     ],
+     "minus": [],
+     "plus": [
+      "SiO2"
+     ],
+     "exterior": true,
+     "tag": "y0"
+    },
+    {
+     "id": 12,
+     "axis": "y",
+     "at": 0.0,
+     "names": [
+      "domain.y0",
+      "stack.top.domain.y0"
+     ],
+     "alone": [
+      "stack.top.domain.y0"
+     ],
+     "minus": [],
+     "plus": [
+      "Si (top)"
+     ],
+     "exterior": true,
+     "tag": "y0"
+    },
+    {
+     "id": 13,
+     "axis": "y",
+     "at": 200.0,
+     "names": [
+      "domain.y1",
+      "stack.sub.domain.y1"
+     ],
+     "alone": [
+      "stack.sub.domain.y1"
+     ],
+     "minus": [
+      "Si"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "y1"
+    },
+    {
+     "id": 14,
+     "axis": "y",
+     "at": 200.0,
+     "names": [
+      "domain.y1",
+      "stack.oxide.domain.y1"
+     ],
+     "alone": [
+      "stack.oxide.domain.y1"
+     ],
+     "minus": [
+      "SiO2"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "y1"
+    },
+    {
+     "id": 15,
+     "axis": "y",
+     "at": 200.0,
+     "names": [
+      "domain.y1",
+      "stack.top.domain.y1"
+     ],
+     "alone": [
+      "stack.top.domain.y1"
+     ],
+     "minus": [
+      "Si (top)"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "y1"
+    }
+   ]
+  },
+  "boundary_keys": [
+   {
+    "key": "z0",
+    "faces": [
+     0
+    ],
+    "on": "display"
+   }
+  ],
+  "selections": [
+   {
+    "name": "lid",
+    "kind": "boundary",
+    "entries": null,
+    "refused": "the extrude route takes no selections"
+   }
+  ]
+ }
+}

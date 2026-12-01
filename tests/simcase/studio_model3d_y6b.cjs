@@ -369,3 +369,18 @@ test('an open generated selection follows its feature when Undo removes it; a Fi
  // while the current document has no check answer, the route is not known: the page stays where it is
  assert.deepEqual(M.followedNode('selection:fixed_temperature_1',d0,null,a.display,a,open.names),{selection:'selection:fixed_temperature_1',names:open.names});
 });
+
+// ---- on the builder and extrude routes a named selection shows the server's refusal words, not a count of 0 faces ----
+test('a named selection on a route that takes none: the tree note and the page say the server\'s words',()=>{
+ const W={estimateText:()=>'',meshBlocked:()=>null};
+ for(const [rec,make,words] of [['card2-selection',card2,'the builder route takes no selections'],
+  ['lone-layers-selection',loneDoc,'the extrude route takes no selections']]){
+  const a={...answer(rec),regions:[]},doc=make();
+  Object.values(doc.geometry.components).find(c=>c.dimension==='3d').selections={lid:{boundary:'domain.z1'}};
+  assert.equal(M.selectionRefusal(a,'lid'),words,rec);
+  assert.equal(M.treeRows(doc,a,null,W).find(r=>r.key==='selection:lid').note,words,rec);
+ }
+ const a1=answer('card1');
+ assert.equal(M.selectionRefusal(a1,'stack.top.top'),null,'no such selection: nothing to say');
+ assert.equal(M.selectionRefusal(null,'lid'),null);
+});
