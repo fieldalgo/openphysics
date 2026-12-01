@@ -648,7 +648,7 @@ thermal-steady3d-run-v1 record.* 기록의 `mesh.nodes`나 `mesh.tetrahedra`가 
 | W13(열) | 키보드만: 카드 열기, 회전, 보기 5, 면 목록에서 `via.z1` 고르기, Use for → Fixed temperature, Temperature 상자에 300 입력(V1)(Messages: *Fixed temperature needs an outer face; via.z1 is inside.*, 문서는 그대로), `stack.top.top` 고르기, Use for → Fixed temperature, 단면 z = 300 µm, Run을 끝까지 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 열 브라우저 검사 |
 | W14 | 카드에서 Run부터 그려진 결과까지의 시간, 단면 시간 | 기록만(여기서는 SwiftShader) | 약 0.9 s와 0.1 s | 열 브라우저 검사 |
 | F1 | Cylinder(축 *z (fixed)*, cx, cy, r, zmin, zmax)와 Sphere(cx, cy, cz, r) 양식; Studio의 검사는 r > 0과 zmin < zmax만 2D 말투로; 영역에 대한 중심이나 반지름은 서버에 맡김 | 나열한 경우 100% | 100% | `tests/simcase/studio_model3d_shapes.cjs` |
-| F2 | Add feature가 Box, Layers, Cylinder, Sphere를 내놓음(Extrude는 흐림); 카드 2에서 Add → Sphere는 엔진의 말(*sphere 'sphere' touches or crosses via.side …*)로 거부된 채 보이고, 구는 남아 표시되며 몰래 고쳐지지 않음 | 충족 | 충족(단위와 브라우저) | 같음, 그리고 열 브라우저 검사 |
+| F2 | Add feature가 Box, Layers, Cylinder, Sphere를 내놓음(Extrude는 흐림); 카드 2에서 Add → Sphere는 엔진의 말(*sphere 'sphere' touches or crosses via.side …*. 브라우저 검사는 그 글을 페이지가 보낸 문서에 대한 서버의 거부와 비교하므로 엔진의 문장을 따라감)로 거부된 채 보이고, 구는 남아 표시되며 몰래 고쳐지지 않음 | 충족 | 충족(단위와 브라우저) | 같음, 그리고 열 브라우저 검사 |
 | W6-UI | 카드 2: 작업 공간의 Run이 끝나고, Run 1의 값 표가 페이지의 행으로 `/api/model3d/runs/{id}/values`와 같음 | 1/1 | 1/1(z0 −31.7515 W, z1 31.7515 W; 1D 병렬 전도 추정은 31.99 W이며, 내접 n각형이 조금 작음) | 열 브라우저 검사 |
 | W11(카드 2) | 실행 하나를 가진 카드 2, 프로젝트(카드 `via-slab-3d`)와 세션의 Save와 Open: 문서, 값, 면 지도 digest; 3D 없는 버전 1 프로젝트는 그대로 | 같음; 바뀌지 않음 | 같음; 바뀌지 않음 | 열 브라우저 검사 |
 | W12(카드 2) | 카드 2가 있는 Library, 그 Model, Mesh view, Result, 1440 × 900과 390 × 844: 콘솔 오류·CSP 위반 없음, 캔버스 그려짐, 390에서 가로 스크롤 없음, Tab으로 면 목록, `via.side`의 이름에 표시 안내; 스크린샷 보관 | 모두 충족 | 모두 충족 | 열 브라우저 검사 |
