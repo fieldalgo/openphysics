@@ -232,14 +232,14 @@ not run it. It has five parts, run in parallel:
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04; not yet needed by `tests` | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`; Studio 3D faces browser check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
-| `geometry3d-full-*` (six jobs in `main-only.yml`: `g1-boxes`, `g1p-prisms`, `curved-builders`, `cavity`, `estimate`, `count-transient`) | Ubuntu 24.04, six jobs at the same time; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)) and slice 6's stored-reference ladder of `tests/simcase/test_reference_geometry3d_slice6.py` (in `curved-builders`; pull requests run its h = 0.2 m tier only), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
+| `geometry3d-full-*` (seven jobs in `main-only.yml`: `g1-boxes`, `g1p-prisms-1`, `g1p-prisms-2`, `curved-builders`, `cavity`, `estimate`, `count-transient`) | Ubuntu 24.04, seven jobs at the same time; main pushes and manual dispatch only | The stage 5 geometry checks G1 and G1-P in full: `tests/simcase/test_geometry_engine3d.py` and `tests/simcase/test_geometry_engine3d_extrude.py` with `OPENPHYSICS_GEOMETRY3D_FULL=1` (all 200 seeded box sets and all 200 seeded prism sets, the prism sets split by seed between `g1p-prisms-1` and `-2`; pull requests run 25 of each in the source parts), the cavity studies P4 and P5 of `tests/simcase/test_geometry_cavity3d.py` (pull requests skip them), the count refusal A1 of `tests/simcase/test_mesh3d_count_limit.py` (pull requests skip it) the transient 3D heat checks TH3 and TH3t of `tests/simcase/test_thermal_transient3d_main.py` ([transient heat on a 3D component](packages/simcase/thermal_transient3d.md#validation)) and slice 6's stored-reference ladder of `tests/simcase/test_reference_geometry3d_slice6.py` (in `curved-builders`; pull requests run its h = 0.2 m tier only), against the abi3 wheel of `meshloom-v26-wheel` ([3D boxes and slab layers](packages/simcase/geometry_engine3d.md#validation)) |
 | `studio-mesh3d-w8` | Ubuntu 24.04; main pushes and manual dispatch only | Check W8 of the Studio 3D mesh job: `tests/simcase/test_studio_mesh3d_job.py` with `OPENPHYSICS_STUDIO_W8=1` against a real Studio server (a job estimated at about 69 s cancelled 3 s after it starts; the child gone 2 s after Cancel, nothing kept, server RSS within 50 MB), against the abi3 wheel of `meshloom-v26-wheel` ([3D view, checks](packages/simcase/studio_3d.md#checks)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all five parts
 succeed (all sixteen jobs of each split part and all six installed-platform jobs among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
-`.github/workflows/main-only.yml` (the three meshloom V26 jobs, the six `geometry3d-full-*` jobs and
+`.github/workflows/main-only.yml` (the three meshloom V26 jobs, the seven `geometry3d-full-*` jobs and
 `studio-mesh3d-w8`), whose own gate job fails unless every one of them succeeded. On pull requests
 `main-only` does not run, and `tests` needs it skipped. Every change, including documentation, needs it.
 `pyodide-smoke` is not among the jobs `tests` needs: its result shows on the pull request and does
@@ -263,11 +263,18 @@ do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call
 calls it as the job `main-only`; their checks show as `main-only / <job>`. Until 2026-11-29 the
 geometry checks were one job, `geometry3d-full` (the name the package pages and test files still
 use), which outgrew its 30-minute limit (a manual dispatch, run 46246819995: the G1 and G1-P step alone took
-22 min 21 s, and the job was cancelled at 30 min). They are now six jobs, one per family of checks,
+22 min 21 s, and the job was cancelled at 30 min). They are now seven jobs, one per family of checks,
 run at the same time, each with `OPENPHYSICS_GEOMETRY3D_FULL=1`, the same pytest lines and its own
 share of the "check that it ran" JUnit assertions, and its own artifact `geometry3d-full-<family>`.
 GitHub does not document the result of a calling job when a called job is skipped, so the file's
 own `gate` job (`if: always()`) needs every other job and fails unless each one succeeded.
+G1-P is split by seed between `geometry3d-full-g1p-prisms-1` and `-2` (2026-12-01): as one job it
+reached 18:08 on a main push (run 46667367153; 10:40 to 18:08 over thirteen main runs, the runner's CPU
+deciding), close to the 20-minute rule. `OPENPHYSICS_GEOMETRY3D_G1P_PART=k/n` (read only with
+`OPENPHYSICS_GEOMETRY3D_FULL=1`) keeps the seeds with seed % n == k % n: part 1 runs the 100 odd seeds
+and the rest of `tests/simcase/test_geometry_engine3d_extrude.py` (563 s of that run's 1027.6 s of
+tests), part 2 only the 100 even seeds (`-k`, 464 s). Each part's JUnit check names its exact seeds,
+and the test checks that the two seed sets are disjoint and together every seed.
 `tools/tests/test_main_only_split.py` checks that the families together run exactly what
 `geometry3d-full` ran (each test file once, with the same flags; each assertion line in one family),
 that the gate needs every other job, that one skipped, cancelled or failed job fails the required
@@ -298,7 +305,8 @@ goes into a job of `main-only.yml`, never into `validate.yml`, as its own commit
    split by seed with an explicit k/n partition and a test that every seed runs exactly once.
 6. **The test.** In `tools/tests/test_main_only_split.py`, add each run file with its pytest flags to
    `BEFORE_FILES`, each new assertion line to `BEFORE_ASSERTIONS`, the copied-only files to the
-   family's `HELPERS`, and a new family to `FAMILIES`. These lists pin what the families run
+   family's `HELPERS`, a new family to `FAMILIES`, and a file split by seed between families (as
+   G1-P is) to `PARTITIONS`. These lists pin what the families run
    together; removing an entry needs its reason in the commit message. The test applies these rules
    to `geometry3d-full-*` jobs, so a commit that adds a job under another prefix extends the test to
    it.

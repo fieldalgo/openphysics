@@ -41,6 +41,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 from fractions import Fraction
@@ -61,6 +62,21 @@ from simcase.geometry_engine3d import Mesh3DError, build_mesh3d, evaluate3d  # n
 PM = 10 ** 12
 FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 G1P_SEEDS = list(range(200)) if FULL else list(range(0, 200, 8))
+
+
+def g1p_part(seeds, part):
+    """The seeds of part k of n, "k/n": those with seed % n == k % n, so part 1 of 2 holds the odd
+    seeds and part 2 of 2 the even ones. CI's main-only families geometry3d-full-g1p-prisms-1 and -2
+    set OPENPHYSICS_GEOMETRY3D_G1P_PART to 1/2 and 2/2: together they run each of the 200 seeds once."""
+    match = re.fullmatch(r"([1-9][0-9]*)/([1-9][0-9]*)", part)
+    if not match or int(match.group(1)) > int(match.group(2)):
+        raise ValueError(f"OPENPHYSICS_GEOMETRY3D_G1P_PART must be k/n with 1 <= k <= n, not {part!r}")
+    k, n = int(match.group(1)), int(match.group(2))
+    return [seed for seed in seeds if seed % n == k % n]
+
+
+if FULL and os.environ.get("OPENPHYSICS_GEOMETRY3D_G1P_PART"):
+    G1P_SEEDS = g1p_part(G1P_SEEDS, os.environ["OPENPHYSICS_GEOMETRY3D_G1P_PART"])
 FUZZ_SEEDS = list(range(60))
 FUZZ_FLOOR = 30
 DIGESTS = Path(__file__).with_name("geometry3d_slice1_digests.json")

@@ -40,7 +40,8 @@ from test_validate_gate import context, evaluate, needs as gate_needs, render, r
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 REQUIRED_CHECKS = {"tests"}
-FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms", "geometry3d-full-curved-builders",
+FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms-1", "geometry3d-full-g1p-prisms-2",
+            "geometry3d-full-curved-builders",
             "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-count-transient"]
 OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8"]
 # What geometry3d-full ran before the split: each test file and the pytest flags it ran with (the
@@ -62,20 +63,38 @@ BEFORE_FILES = {
 # step shared one directory, so they were there anyway).
 HELPERS = {
     "geometry3d-full-g1-boxes": set(),
-    "geometry3d-full-g1p-prisms": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
-                                   "geometry3d_slice1_digests.json"},
+    "geometry3d-full-g1p-prisms-1": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
+                                     "geometry3d_slice1_digests.json"},
+    "geometry3d-full-g1p-prisms-2": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
+                                     "geometry3d_slice1_digests.json"},
     "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
                                         "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json"},
     "geometry3d-full-cavity": set(),
     "geometry3d-full-estimate": {"test_geometry_engine3d.py", "mesh3d_estimate_g5_main.json"},
     "geometry3d-full-count-transient": set(),
 }
+# The one file the families split between them: each part runs it with its OPENPHYSICS_GEOMETRY3D_G1P_PART
+# value and the extra pytest flags given here, after the file's BEFORE_FILES flags. Part 1 runs the odd
+# G1-P seeds and the rest of the file; part 2 only the even seeds.
+G1P_TEST = "test_g1p_g2_g3_later_wins_prisms_against_the_oracle"
+PARTITIONS = {
+    "test_geometry_engine3d_extrude.py": {
+        "geometry3d-full-g1p-prisms-1": ("1/2", ""),
+        "geometry3d-full-g1p-prisms-2": ("2/2", f"-k {G1P_TEST}"),
+    },
+}
+PART_ENV = "OPENPHYSICS_GEOMETRY3D_G1P_PART"
 COUNTS_LINE = 'assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts'
 BEFORE_ASSERTIONS = [
     "assert len(g1) == 200, len(g1)",
     'assert sorted(g89) == ["test_g8_cylinder_volume_converges", "test_g9_sphere_volume_converges"], g89',
     "assert len(p23) == 3, p23",
-    "assert len(g1p) == 200, len(g1p)",
+    # G1-P's count line became the two parts' seed-set lines when G1-P was split (2026-12-01; see
+    # PARTITIONS): each part names its seeds, and part 1 also counts the file's 36 other tests.
+    "assert seeds == list(range(1, 200, 2)), seeds",
+    'assert int(suite.get("tests")) - len(g1p) == 36, (suite.get("tests"), len(g1p))',
+    "assert seeds == list(range(0, 200, 2)), seeds",
+    'assert int(suite.get("tests")) == len(g1p), (suite.get("tests"), len(g1p))',
     "assert check in names, (check, sorted(names))",
     "assert (len(g1), len(g2)) == (9, 10), (g1, g2)",
     'assert "test_g3_card1_oxide_and_via_at_1_7_um" in names, names',
@@ -135,7 +154,7 @@ def check(main_only, validate, dispatch):
             assert "continue-on-error" not in step, (job_id, step.get("name") or step.get("uses"))
     # the families run exactly what geometry3d-full ran
     assert [j for j in jobs if j.startswith("geometry3d-")] == FAMILIES
-    ran, asserted, artifacts = {}, [], []
+    ran, asserted, artifacts, parts_ran = {}, [], [], set()
     for family in FAMILIES:
         job = jobs[family]
         assert job["needs"] == "meshloom-v26-wheel" and job["timeout-minutes"] == 30, family
@@ -151,8 +170,17 @@ def check(main_only, validate, dispatch):
                 asserted += [line for line in lines if line != COUNTS_LINE]
             for files, flags in calls:
                 for name in files:
-                    assert name not in ran, ("run twice", name)
-                    ran[name] = flags
+                    if name in PARTITIONS:
+                        part, extra = PARTITIONS[name][family]
+                        assert step.get("env", {}).get(PART_ENV) == part, (family, name)
+                        assert flags == f"{BEFORE_FILES[name]} {extra}".strip(), (family, flags)
+                        assert (name, family) not in parts_ran, ("run twice", name, family)
+                        parts_ran.add((name, family))
+                        ran[name] = BEFORE_FILES[name]
+                    else:
+                        assert PART_ENV not in step.get("env", {}), (family, name)
+                        assert name not in ran, ("run twice", name)
+                        ran[name] = flags
                     family_ran.add(name)
         assert family_ran and family_ran <= family_copied, (family, family_ran - family_copied)
         assert family_copied - family_ran == HELPERS[family], (family, family_copied - family_ran)
@@ -160,6 +188,22 @@ def check(main_only, validate, dispatch):
         assert len(uploads) == 1 and uploads[0]["with"]["name"] == family, family
         artifacts.append(uploads[0]["with"]["name"])
     assert ran == BEFORE_FILES, ran
+    assert parts_ran == {(name, family) for name, parts in PARTITIONS.items() for family in parts}, parts_ran
+    # the parts' seed-set lines: disjoint, together every G1-P seed, and each part the seeds its
+    # PART_ENV value keeps (seed % n == k % n)
+    seed_sets = {}
+    for family in PARTITIONS["test_geometry_engine3d_extrude.py"]:
+        part, _ = PARTITIONS["test_geometry_engine3d_extrude.py"][family]
+        lines = [line for step in jobs[family]["steps"] for line in assertion_lines(step.get("run", ""))
+                 if line.startswith("assert seeds == list(range(")]
+        assert len(lines) == 1, (family, lines)
+        start, stop, stride = map(int, re.fullmatch(r"assert seeds == list\(range\((\d+), (\d+), (\d+)\)\), seeds",
+                                                    lines[0]).groups())
+        seed_sets[family] = set(range(start, stop, stride))
+        k, n = map(int, part.split("/"))
+        assert seed_sets[family] == {seed for seed in range(200) if seed % n == k % n}, (family, part)
+    one, two = seed_sets.values()
+    assert not one & two and one | two == set(range(200)), (sorted(one & two), sorted(set(range(200)) - one - two))
     assert sorted(asserted) == sorted(BEFORE_ASSERTIONS), asserted
     assert len(set(artifacts)) == len(artifacts)
     # the gate needs every other job and fails unless each succeeded
@@ -243,8 +287,8 @@ def file_dropped(m, v, d):
 
 
 def assertion_dropped(m, v, d):
-    step = next(s for s in m["jobs"]["geometry3d-full-g1p-prisms"]["steps"] if "g1p" in s.get("run", ""))
-    step["run"] = step["run"].replace("assert len(g1p) == 200, len(g1p)", "print(len(g1p))")
+    step = next(s for s in m["jobs"]["geometry3d-full-g1p-prisms-1"]["steps"] if "g1p" in s.get("run", ""))
+    step["run"] = step["run"].replace("assert seeds == list(range(1, 200, 2)), seeds", "print(seeds)")
 
 
 def env_removed(m, v, d):
@@ -278,7 +322,7 @@ def step_continues_on_error(m, v, d):
 
 
 def helper_collected(m, v, d):
-    step = next(s for s in m["jobs"]["geometry3d-full-g1p-prisms"]["steps"] if "pytest" in s.get("run", ""))
+    step = next(s for s in m["jobs"]["geometry3d-full-g1p-prisms-1"]["steps"] if "pytest" in s.get("run", ""))
     step["run"] = step["run"].replace("cacheprovider test_geometry_engine3d_extrude.py",
                                       "cacheprovider test_geometry_engine3d.py test_geometry_engine3d_extrude.py")
 
@@ -288,10 +332,40 @@ def directory_collected(m, v, d):
     step["run"] = step["run"].replace("test_geometry_cavity3d.py --junitxml", "test_geometry_cavity3d.py . --junitxml")
 
 
+def g1p_step(m, part):
+    return next(s for s in m["jobs"][f"geometry3d-full-g1p-prisms-{part}"]["steps"] if "pytest" in s.get("run", ""))
+
+
+def seeds_overlap(m, v, d):
+    step = g1p_step(m, 2)
+    step["run"] = step["run"].replace("list(range(0, 200, 2))", "list(range(1, 200, 2))")
+
+
+def seed_missing(m, v, d):
+    step = g1p_step(m, 1)
+    step["run"] = step["run"].replace("list(range(1, 200, 2))", "list(range(1, 199, 2))")
+
+
+def part_two_runs_the_whole_file(m, v, d):
+    step = g1p_step(m, 2)
+    step["run"] = step["run"].replace(f"-k {G1P_TEST} ", "")
+
+
+def part_env_removed(m, v, d):
+    del g1p_step(m, 1)["env"][PART_ENV]
+
+
+def part_env_on_another_family(m, v, d):
+    step = next(s for s in m["jobs"]["geometry3d-full-cavity"]["steps"] if "pytest" in s.get("run", ""))
+    step["env"][PART_ENV] = "1/2"
+
+
 @pytest.mark.parametrize("change", [family_removed, file_dropped, assertion_dropped, env_removed,
                                     job_added_without_gate, job_back_in_validate, callers_differ,
                                     gate_named_tests, helper_collected, directory_collected,
-                                    job_continues_on_error, step_continues_on_error])
+                                    job_continues_on_error, step_continues_on_error, seeds_overlap,
+                                    seed_missing, part_two_runs_the_whole_file, part_env_removed,
+                                    part_env_on_another_family])
 def test_mutations_fail(change):
     with pytest.raises(AssertionError):
         check(*mutated(change))
@@ -299,9 +373,9 @@ def test_mutations_fail(change):
 
 def test_an_inner_job_with_if_false_fails_the_required_gate():
     main_only, validate = load("main-only.yml"), load("validate.yml")
-    main_only["jobs"]["geometry3d-full-g1p-prisms"]["if"] = "false"
+    main_only["jobs"]["geometry3d-full-g1p-prisms-2"]["if"] = "false"
     results = inner_results(main_only, context("push", "refs/heads/main"))
-    assert results["geometry3d-full-g1p-prisms"] == "skipped"
+    assert results["geometry3d-full-g1p-prisms-2"] == "skipped"
     assert not outer_gate_passes(main_only, validate, results)
 
 
@@ -310,3 +384,26 @@ def test_the_outer_gate_needs_main_only():
     validate["jobs"]["tests"]["needs"].remove("main-only")
     with pytest.raises(AssertionError):
         check(load("main-only.yml"), validate, load("validate-main-only.yml"))
+
+
+def g1p_part():
+    """The extrude test file's g1p_part, taken from its source alone (the module imports simcase)."""
+    import ast
+    source = (ROOT / "tests" / "simcase" / "test_geometry_engine3d_extrude.py").read_text(encoding="utf-8")
+    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "g1p_part")
+    namespace = {"re": re}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "g1p_part", "exec"), namespace)
+    return namespace["g1p_part"]
+
+
+def test_the_g1p_parts_run_each_seed_once_and_refuse_a_malformed_part():
+    part = g1p_part()
+    seeds = list(range(200))
+    one, two = part(seeds, "1/2"), part(seeds, "2/2")
+    assert one == list(range(1, 200, 2)) and two == list(range(0, 200, 2))
+    assert sorted(one + two) == seeds
+    assert part(seeds, "1/1") == seeds
+    assert sorted(sum((part(seeds, f"{k}/3") for k in (1, 2, 3)), [])) == seeds
+    for bad in ("", "0/2", "3/2", "1/0", "1-2", "a/2", " 1/2"):
+        with pytest.raises(ValueError, match="OPENPHYSICS_GEOMETRY3D_G1P_PART must be k/n"):
+            part(seeds, bad)
