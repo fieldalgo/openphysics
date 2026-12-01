@@ -117,6 +117,8 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
 - `"roller"` holds the normal component at zero. It is taken only on one plane face normal to
   x, y or z, decided on the mesh; anything else is refused in words: "a roller needs one plane
   face normal to x, y or z; ball.surface is not one".
+- A support that selects no mesh face is refused with `E-SELECTION-UNKNOWN` at its path, printed
+  once: "physics.stress.supports.x0: selects no mesh face (E-SELECTION-UNKNOWN)".
 - An outer face with no support is traction free and is reported once as `I-DEFAULT-BOUNDARY`
   at `physics.<name>.supports.<tag>`. A tag counts as supported (or, for heat, as having a
   condition) when its faces lie within the faces the supports (or the heat conditions) select,

@@ -303,7 +303,7 @@ def support_inputs(doc, mesh, built):
         where = f"physics.{name}.supports.{key}"
         faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
         if not len(faces):
-            _refuse(f"{where}: selects no mesh face", where, "E-SELECTION-UNKNOWN")
+            _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
         nodes = np.unique(faces).tolist()
         comps = (0, 1, 2) if kind == "fixed" else (_roller_axis(doc, mesh, faces, where, key),)
         axes[key] = comps
