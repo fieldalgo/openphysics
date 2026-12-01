@@ -38,7 +38,7 @@ PLANE_TOLERANCE = 1e-9
 RIGID_RANK_TOLERANCE = 1e-9
 #: the elastic solve's limit on displacement unknowns (3 x nodes), set from a compact cube (the costliest
 #: shape for the factorization) by the rule in docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations)
-MAXIMUM_UNKNOWNS = 67_000
+MAXIMUM_UNKNOWNS = 100_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
 REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; each "
                  "prescribed (node, component) counts under the first support in document order that holds it")
