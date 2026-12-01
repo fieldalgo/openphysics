@@ -368,6 +368,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         raise thermal3d.solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
+    from .transient_checks import check_transient_result
+    check_transient_result(name, solution.time, solution.temperature, mesh.nodes)
     result = Transient3DRunResult(doc, mesh, solution, route, kwargs, by_key, faces_of,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
     T = solution.temperature

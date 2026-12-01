@@ -207,10 +207,11 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
+| `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,
-`W-EFFECTIVE-INDEX-RANGE`, `W-ANISOTROPY-MISSING`, `E-TEMPERATURE-NONPOSITIVE`,
+`W-EFFECTIVE-INDEX-RANGE`, `W-ANISOTROPY-MISSING`,
 `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`. 직사각형 문서에는 태그된 길이가 없으므로 잘못 밝힌
 직사각형은 extent 줄과 밀리미터를 미터로 쓴 유형으로만 드러납니다.
 
