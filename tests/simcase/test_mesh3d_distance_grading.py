@@ -379,3 +379,61 @@ def test_l1_near_equal_to_far_is_a_constant_cap():
     points = np.array([(5, 5, 5), (7, 7, 7), (0, 0, 0)], dtype=float) * MM
     assert np.array_equal(field_of(document)(points), np.full(3, 1 * MM))
     assert len(build_mesh3d(document).mesh.tets) > len(build_mesh3d(doc([CORE])).mesh.tets)
+
+
+# ----------------------------------------------------------------------------- S1 (after the review)
+#
+# Pre-registered (coordinator decision 2026-11-29, after the independent review): "sloped" is decided on
+# the selected cells themselves, slab by slab, not on the plan-wide 2D cells. A sloped extrude at another
+# height cuts the plan under an axis-aligned box or slab layer; the union of the selection's cells in a
+# slab is still bounded by axis-aligned sides, and its distance is exact. S1: such selections are taken and
+# the handed size equals a brute-force oracle (the distance to the box or slab computed directly) within
+# 1e-12 relative at 2,000 seeded points; a box cut by a wedge at the same height, and the wedge itself, are
+# still refused in the same words.
+
+WEDGE = {"name": "wedge", "type": "extrude", "zmin": 2, "zmax": 4, "material": "Cu",
+         "profile": {"type": "trapezoid", "cx": 5, "y": 3, "w": 4, "w_top": 2, "h": 3}}
+
+
+def oracle(points_mm, lo, hi, near, far, distance):
+    gap = np.maximum(np.maximum(np.array(lo) - points_mm, points_mm - np.array(hi)), 0.0)
+    d = np.sqrt((gap ** 2).sum(axis=1))
+    return (near + (far - near) * np.minimum(d / distance, 1.0)) * MM
+
+
+def test_s1_a_box_above_a_wedge_at_another_height_is_taken():
+    lid = box("lid", 3, 8, 2, 7, 6, 8)                         # over the wedge's footprint, at another z
+    document = doc([WEDGE, lid], controls=[grading("lid", 0.5, 2, 4)])
+    points = np.random.default_rng(11).random((2000, 3)) * 10
+    got = field_of(document)(points * MM)
+    want = oracle(points, (3, 2, 6), (8, 7, 8), 0.5, 2, 4)
+    assert np.abs(got - want).max() <= 1e-12 * want.max()
+    assert len(build_mesh3d(document).mesh.tets) > 0
+
+
+def test_s1_a_slab_layer_with_a_wedge_in_another_layer_is_taken():
+    layers = [{"name": n, "thickness": t, "material": m} for n, t, m in (("low", 4, "Si"), ("mid", 1, "SiO2"),
+                                                                         ("up", 5, "Si2"))]
+    wedge = dict(WEDGE, zmin=6, zmax=8)                        # inside the upper layer only
+    document = doc([{"name": "stack", "type": "layers", "z0": 0, "layers": layers}, wedge],
+                   controls=[grading("SiO2", 0.5, 2, 4)], background=None)
+    points = np.random.default_rng(12).random((2000, 3)) * 10
+    got = field_of(document)(points * MM)
+    want = oracle(points, (0, 0, 4), (10, 10, 5), 0.5, 2, 4)
+    assert np.abs(got - want).max() <= 1e-12 * want.max()
+
+
+def test_s1_a_box_cut_by_a_wedge_at_the_same_height_is_still_refused():
+    cut = box("cut", 1, 9, 1, 5, 2, 4, material="Al")          # the later wedge cuts into it between z 2 and 4
+    refused(doc([cut, WEDGE], controls=[grading("cut", 0.5, 2, 4)]),
+            "mesh.controls[0]: a distance grading measures the distance to cells with axis-aligned sides; the "
+            "selection holds 'cut', which has a sloped side", "mesh.controls[0]")
+    refused(doc([cut, WEDGE], controls=[grading({"feature": "wedge"}, 0.5, 2, 4)]),
+            "mesh.controls[0]: a distance grading measures the distance to cells with axis-aligned sides; the "
+            "selection holds 'wedge', which has a sloped side", "mesh.controls[0]")
+    # the box and the wedge together are axis-aligned again where the wedge lies inside the box
+    whole = doc([cut, dict(WEDGE, profile=dict(WEDGE["profile"], y=1.5, h=3))],
+                controls=[grading({"any": [{"feature": "cut"}, {"feature": "wedge"}]}, 0.5, 2, 4)])
+    points = np.random.default_rng(13).random((2000, 3)) * 10
+    want = oracle(points, (1, 1, 2), (9, 5, 4), 0.5, 2, 4)
+    assert np.abs(field_of(whole)(points * MM) - want).max() <= 1e-12 * want.max()
