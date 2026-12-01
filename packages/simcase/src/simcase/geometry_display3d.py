@@ -456,14 +456,21 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
     (C4 ``via_in_slab``, C5 ``sphere_in_box``, C1 ``sphere``, C11 ``nested_spheres``; experimental).
 
     ``model`` is what ``simcase.parse_geometry`` returns; ``component`` is picked as
-    ``display_complex3d`` picks it. What no builder takes is refused in
-    ``geometry_builders3d.recognise``'s own words (``E-3D-COMBINATION``, naming the feature); a
-    component with no cylinder or sphere is refused by name (``E-CONTRACT``): ``display_complex3d``
-    draws it. It runs the checks of ``analyse``, not the mesh checks of ``build_mesh3d``
-    (``geometry_curved3d.check``: the mesher tolerance, rule H1 on cylinder ends, pieces too small to mesh;
-    Studio's check reports them in its ``mesh`` part), so it can draw what ``build_mesh3d`` refuses. It refuses
-    only what it cannot draw, in ``build_mesh3d``'s words: a component with every cell void, and two prism
-    values that round to one double. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
+    ``display_complex3d`` picks it. A component with no cylinder or sphere is refused by name
+    (``E-CONTRACT``): ``display_complex3d`` draws it; one whose cylinders and spheres no builder takes is drawn by
+    the general route (``geometry_curved3d``). It runs the checks of ``geometry_curved3d.analyse`` (their refusals
+    are build_mesh3d's own), not build_mesh3d's mesh checks (the mesher tolerance, rule H1 on cylinder ends,
+    pieces too small to mesh; Studio's check reports those in its ``mesh`` part), so it can draw what
+    ``build_mesh3d`` refuses. Beyond ``analyse`` it refuses exactly these:
+
+    - in build_mesh3d's code, path and words: a component whose every cell is void; two prism values that round
+      to one double; a nested pair closer than the mesher tolerance (build's first pre-mesh refusal);
+    - its own, ``E-CONTRACT`` at the component: more than ``DISPLAY_TRIANGLES`` triangles with every circle at
+      ``COARSE_FLOOR`` sides or the fewest its nesting needs; more than ``NESTED_SIDES`` sides raised by nesting
+      on one planar face; meshloom not installed; meshloom's compiled kernel not available.
+
+    Its words equal build_mesh3d's when build has no earlier reason (build reads the mesh block first). It raises
+    nothing but ``GeometryError``. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
     from . import geometry_builders3d as builders
 
     comp = _pick(model, component)
@@ -757,13 +764,18 @@ def _general_shapes(comp) -> Display3D:
     A, cx = curved.analyse(comp, {"controls": [], "size": None, "element_count_limit": 0})
     # what cannot be drawn is refused in build_mesh3d's own words (it refuses both too): nothing to draw, and
     # two prism values that round to one double (their faces collapse); build's other mesh checks are not run
-    # here (geometry_curved3d.check, the ``mesh`` part of Studio's check), so the display draws what they refuse
+    # here (Studio's check reports them in its ``mesh`` part), so the display draws what they refuse
     if not cx._meshed:
         raise GeometryError(f"component {comp.name!r} has nothing to mesh: every cell is void (material null)",
                             path=f"geometry.components.{comp.name}")
     from . import geometry_engine3d as engine
     engine._check_rounding(A.cx0, comp)
-    import meshloom
+    try:
+        import meshloom
+    except ModuleNotFoundError:
+        raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom, which is not "
+                            "installed (pip install meshloom)", path=f"geometry.components.{comp.name}",
+                            code="E-CONTRACT") from None
     if not meshloom.kernel_available():                # planar faces need meshloom's facet triangulation
         raise GeometryError(f"component {comp.name!r}: drawing its planar faces needs meshloom's compiled kernel, "
                             "which is not available here (meshloom.kernel_available() is False)",
