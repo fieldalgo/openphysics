@@ -85,6 +85,15 @@ def test_a_long_size_is_not_echoed():
     assert message == f'"{value[:40]}"… ({len(value)} characters) {TOO_LARGE}'
 
 
+def test_a_size_of_forty_characters_is_shown_whole_and_one_of_forty_one_is_cut():
+    for length in (40, 41):
+        value = "1." + "0" * (length - len("1.e300 um")) + "e300 um"
+        assert len(value) == length
+        shown = f'"{value}"' if length == 40 else f'"{value[:40]}"… (41 characters)'
+        assert first_error(edited("thermal_regions", ["mesh", "element_size"], value)) == (
+            "E-DOMAIN", "mesh.element_size", f"{shown} {TOO_LARGE}")
+
+
 @pytest.mark.parametrize("position", SIZES)
 def test_a_size_whose_square_is_zero_is_the_infinite_count(position):
     """``"1e-161 m"`` was refused before (its square is subnormal and the count infinite);

@@ -106,8 +106,27 @@ def test_a_long_input_is_not_echoed():
         assert len(said) < 200 and "\\" not in said and "'" not in said
 
 
+def sized_text(length: int) -> str:
+    """A size beyond the grid whose text has exactly ``length`` characters."""
+    text = "1." + "0" * (length - len("1.e300 um")) + "e300 um"
+    assert len(text) == length
+    return text
+
+
+def test_an_input_of_forty_characters_is_shown_whole_and_one_of_forty_one_is_cut():
+    whole, cut = sized_text(40), sized_text(41)
+    with pytest.raises(GeometryError) as caught:
+        simcase.estimate_mesh3d(edited("mesh.element_size", whole))
+    assert str(caught.value) == f'mesh.element_size: "{whole}" is outside the int64 picometre grid (about +-9.2e6 m).'
+    with pytest.raises(GeometryError) as caught:
+        simcase.estimate_mesh3d(edited("mesh.element_size", cut))
+    assert str(caught.value) == (f'mesh.element_size: "{cut[:40]}"… (41 characters) is outside the int64 picometre grid '
+                                 "(about +-9.2e6 m).")
+
+
 def test_the_edge_of_the_grid():
-    """Unchanged: the largest count on the grid is an element size, the next one is not."""
+    """The largest count on the grid is an element size, as it was; the next one, which raised,
+    is refused."""
     reader = geometry_document._Reader(card())
     assert reader.element_size("9223372036854775807 pm", "mesh.element_size") == 2 ** 63 - 1
     with pytest.raises(GeometryError) as caught:
