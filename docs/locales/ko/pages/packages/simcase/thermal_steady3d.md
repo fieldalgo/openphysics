@@ -86,7 +86,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. meshloom 경로에서는 [선택자 규칙](geometry_document.md#선택자-규칙동결)으로 이름을 풉니다. 태그, 이름 있는 경계 선택, 출처 이름(`domain.z0`, `via.x1`, `stack.c.top`), 피처 id입니다. 압출 경로에서는 위의 태그 가운데 하나입니다. builder 경로에서는 태그, 외부 부분(`via.bottom`, `sa.surface`, `domain.z0`), 피처 id(그 부분 모두)입니다. 하나 이상 필요합니다. |
 | `physics.<name>.heat_source_density` | 값 하나, 또는 메시되는 영역에 대한 `{영역: 값}`. 없으면 열원 없음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율 |
-| `mesh.element_size` | 필수. meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.element_count_limit`과 `mesh.controls` `element_size`도 받음 |
+| `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls` `element_size`도 받음 |
 
 `prescribed_temperature`가 이름 짓지 않은 외부 면은 모두 단열입니다. 이름 없이 남은 기본 태그마다
 `I-DEFAULT-BOUNDARY`를 한 번 알립니다. 두 이름이 고정하는 노드는 온도가 하나여야 합니다.
