@@ -1445,16 +1445,18 @@ def _is_selection(expr) -> bool:
     """Whether ``expr`` has the form of a selection: a name, or an object with exactly one selector
     key (the members of ``any`` likewise). What it selects is the selector's to say.
 
-    It refuses nothing the selector read before this check: the selector walks ``any`` with a plain
-    loop, so a tuple is read as a list is, and a string character by character (a one-character name
-    selects, a longer one is refused in the selector's own words)."""
+    Under ``any`` the members of a list or a tuple are judged; anything else a loop walks (a string,
+    an object, a set, a one-pass iterable) is left to the selector, which read it before this check,
+    and is not walked here; what no loop walks (a number, null) has no form."""
     if isinstance(expr, str):
         return True
     if not isinstance(expr, dict) or len(expr) != 1:
         return False
     (key, value), = expr.items()
     if key == "any":
-        return isinstance(value, str) or (isinstance(value, (list, tuple)) and all(_is_selection(v) for v in value))
+        if isinstance(value, (list, tuple)):
+            return all(_is_selection(v) for v in value)
+        return hasattr(value, "__iter__")
     return isinstance(key, str)
 
 
