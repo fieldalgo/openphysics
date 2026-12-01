@@ -234,10 +234,13 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   only `application/json` (else 415) up to 1 MiB, and answers a larger body with 413 "Studio request
   bodies are limited to 1048576 bytes." before reading it; the two cancel routes read no body.
 - The display tessellation is built on the server from the exact complex, not
-  from the mesh. Every face of the complex is an axis-aligned polygon (with holes);
-  it is split exactly, in pm integers, into rectangles over the grid of its own
-  vertex coordinates, and each rectangle into two triangles. Every triangle lies
-  on its face's plane, inside its polygon, and carries its face's id.
+  from the mesh. A face whose edges all run along its two axes is split exactly, in
+  pm integers, into rectangles over the grid of its own vertex coordinates; a face
+  of a trapezoid or polygon extrude with sloped edges is cut exactly into trapezoids
+  (strips at its vertices' coordinates); a sloped side is a vertical quad. Each
+  rectangle, trapezoid or quad gives two triangles (one where a trapezoid ends in a
+  point). Every triangle lies on its face's plane, inside its polygon, and carries
+  its face's id.
 - Arrays are little-endian base64: `positions` (float32, metres from the domain
   centre `origin_m`, each from its exact pm value), `indices` (uint32, three per
   triangle), `triangle_faces` (uint32, the face id of each triangle), and the face
@@ -253,7 +256,9 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   float32, two end points each, same frame; `segment_faces`), the faces cut and
   the regions met. A face is cut when the plane shares a segment of positive length with it (an edge
   of the face lying in the plane counts; a single point does not), so every segment has positive
-  length; a face lying in the plane is not listed. A plane outside the domain is refused by name.
+  length; a face lying in the plane is not listed. A region is listed when a cell of it reaches the
+  plane, so a region a plane only touches along a line is still listed for a sloped cell (a limit).
+  A plane outside the domain is refused by name.
 - The answer is deterministic (W15): nothing unordered reaches it. Each face also
   lists under `alone` the names that select that face and no other.
 - `POST /api/model3d/check` is the 3D builder's check (same envelope). It answers
