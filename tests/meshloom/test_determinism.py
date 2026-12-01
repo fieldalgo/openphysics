@@ -39,6 +39,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+import child_kernel  # noqa: E402
 import quality_cases as Q  # noqa: E402
 import test_adversarial as A  # noqa: E402
 from test_builder import delta  # noqa: E402
@@ -66,13 +67,13 @@ def v26_digests(cases):
 def test_v26_c1_c9_are_deterministic():
     here = Path(__file__).resolve()
     cmd = [sys.executable, str(here), "v26", *V26_CI]
-    procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, cwd=here.parent) for _ in range(3)]
+    procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, cwd=here.parent, env=child_kernel.env())
+             for _ in range(3)]
     inproc = [v26_digests(V26_CI) for _ in range(2)]
     fresh = []
     for p in procs:
         out, _ = p.communicate()
-        assert p.returncode == 0
-        fresh.append(out.split())
+        fresh.append(child_kernel.check(out, p.returncode).split())
     assert all(len(d) == len(V26_CI) for d in fresh + inproc)
     assert all(d == inproc[0] for d in fresh + inproc), fresh + inproc
     if os.environ.get("MESHLOOM_V26_DIGESTS"):
@@ -154,4 +155,5 @@ def test_v28_units(case, h):
 
 if __name__ == "__main__":  # python test_determinism.py v26 CASE ...: the digests, one per case
     if sys.argv[1:2] == ["v26"]:
+        child_kernel.report()
         print(" ".join(v26_digests(sys.argv[2:])))

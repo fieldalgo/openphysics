@@ -33,6 +33,7 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+import child_kernel  # noqa: E402
 import thin_gap_cases as C  # noqa: E402
 
 # seconds: the refusals are immediate; without the check these inputs took 23 s to hours
@@ -51,15 +52,15 @@ def run_child(name, rel, kwargs):
 
 def outcome(name, rel, **kwargs):
     here = Path(__file__).resolve()
-    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import {here.stem} as t; "
-            f"t.run_child({name!r}, {rel!r}, {kwargs!r})")
+    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import child_kernel; child_kernel.report(); "
+            f"import {here.stem} as t; t.run_child({name!r}, {rel!r}, {kwargs!r})")
     try:
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8",
-                              timeout=LIMIT)
+                              timeout=LIMIT, env=child_kernel.env())
     except subprocess.TimeoutExpired:
         pytest.fail(f"case {name} at {rel} did not end within {LIMIT} s")
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    return json.loads(proc.stdout.strip().splitlines()[-1])
+    out = child_kernel.check(proc.stdout, proc.returncode, proc.stderr)
+    return json.loads(out.strip().splitlines()[-1])
 
 
 @pytest.mark.parametrize("rel", [1e-6, 1e-8, 1e-10])

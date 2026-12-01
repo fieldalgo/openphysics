@@ -29,6 +29,8 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+import child_kernel  # noqa: E402
+
 
 def box_facets(lo, hi, index, points):
     def p(q):
@@ -126,16 +128,25 @@ def test_c13_fuzz():
     offset = int(os.environ.get("MESHLOOM_FUZZ_OFFSET", "0"))
     seeds = list(range(offset, offset + count))
     here = Path(__file__).resolve()
-    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); "
+    code = (f"import sys; sys.path.insert(0, {str(here.parent)!r}); import child_kernel; child_kernel.report(); "
             f"import {here.stem} as f; f.run_child({seeds!r})")
     proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, encoding="utf-8")
+                            text=True, encoding="utf-8", env=child_kernel.env())
     # a reader thread and a queue: portable (selecting on pipes does not work on Windows)
     import queue
     import threading
     lines = queue.Queue()
     threading.Thread(target=lambda: [lines.put(x) for x in proc.stdout] and None or lines.put(None),
                      daemon=True).start()
+    try:  # the child's first line names its meshloom
+        head = lines.get(timeout=60)
+    except queue.Empty:
+        proc.kill()
+        pytest.fail("hang: the child printed nothing for 60 s")
+    if head is None:
+        proc.wait(timeout=60)
+        child_kernel.check("", proc.returncode, proc.stderr.read())
+    child_kernel.check(head)
     results = []
     while len(results) < len(seeds):
         try:
