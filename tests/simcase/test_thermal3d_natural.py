@@ -350,3 +350,44 @@ def test_the_share_refusal_names_the_first_earlier_name(kind, reverse):
     assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
     assert str(err.value) == (f"{parts[0]} and domain.x0 share faces; give each outer face one heat flux or "
                               "convection key.")
+
+
+# ----------------------------------------------------------------------------- held before share; some faces held
+
+HELD_FIRST = {
+    "thermal.transient3d": (lambda: kt.card(physics={
+        "type": "thermal.transient3d", "initial_temperature": "300 K",
+        "prescribed_temperature": {"z0": "300 K", "stack.top.domain.x0": "300 K"},
+        "inward_heat_flux": {"stack.sub.domain.x0": FLUX}, "convection": {"domain.x0": CONVECTION}}),
+        "heat", "stack.top.domain.x0"),
+    "joule.steady3d": (lambda: _via({"prescribed_temperature": {"z0": "300 K", "stack.upper.domain.x0": "300 K"},
+                                     "inward_heat_flux": {"stack.lower.domain.x0": FLUX},
+                                     "convection": {"domain.x0": CONVECTION}}),
+                       "joule", "stack.upper.domain.x0"),
+}
+
+
+@pytest.mark.parametrize("kind", list(HELD_FIRST))
+def test_a_name_both_held_and_sharing_with_an_earlier_name_is_refused_as_held(kind):
+    """A fixed part of x0, a flux on another part, a convection on all of x0: the convection both shares faces
+    with the flux and lies partly on held faces. The held check comes first, so it is refused as held."""
+    make, name, held = HELD_FIRST[kind]
+    path = f"physics.{name}.convection.domain.x0"
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(make()), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == (f"{path}: domain.x0 names faces that {held} holds at a fixed temperature; a convection "
+                              "cannot act on a fully prescribed-temperature face")
+
+
+def test_a_name_on_faces_some_of_which_are_held_is_refused_as_held():
+    """The via document with the upper layer's part of x0 fixed and a flux on all of x0: some of its faces are
+    held, and that is enough."""
+    path = "physics.joule.inward_heat_flux.domain.x0"
+    data = _via({"prescribed_temperature": {"z0": "300 K", "stack.upper.domain.x0": "300 K"},
+                 "inward_heat_flux": {"domain.x0": FLUX}})
+    with pytest.raises(DocumentError) as err:
+        simcase.run(Document.from_dict(data), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
+    assert str(err.value) == (f"{path}: domain.x0 names faces that stack.upper.domain.x0 holds at a fixed temperature; "
+                              "a heat flux cannot act on a fully prescribed-temperature face")
