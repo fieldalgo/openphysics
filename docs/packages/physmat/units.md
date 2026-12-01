@@ -507,7 +507,10 @@ another type raises `TypeError`. A float is read through its shortest repr, as i
 before or after its point raises `LiteralTooLong`, a `ValueError` whose `digits`, `side` and `limit`
 give the counts (its message shows the counts, not the text). The digits are counted on the text,
 before any conversion. 4300 is Python's own limit for converting digit text to an integer, which
-`Fraction(text)` met before `exact_number` existed, so no literal it read is refused.
+`Fraction(text)` met before `exact_number` existed, so no literal it read is refused. The digit
+bound applies to text only. A Python `Decimal` is bounded on its power of ten alone, as `Fraction`
+read one with no digit limit, so a `Decimal` of many digits is read in full. A JSON request never
+passes one, because the JSON reader bounds a number's length first.
 
 `import physmat.units` needs only the standard library: `physmat` now loads its
 other submodules and names on first use, so numpy and scipy are imported only by
