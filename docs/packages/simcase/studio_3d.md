@@ -409,7 +409,9 @@ helpers (`tests/simcase/studio_model3d.cjs`: camera contract, controls, picking,
 visibility).
 
 The browser checks are local (Playwright with a Chromium it can launch, not in
-CI); run them against a running Studio:
+CI), except `model3d_faces_browser.mjs`, which CI runs in the job
+`studio-3d-faces-browser` ([what CI runs](../../development.md#what-ci-runs)); run them against
+a running Studio:
 
 ```sh
 python -m simcase.studio --no-browser --port 8765 &
