@@ -16,7 +16,7 @@ import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList} from '/mod
 import {decode,faceLines,regionColor} from '/model3d-assets/model3d-model.mjs';
 import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restoreTreeFocus} from './workspace-tree.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
-import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
+import {CARD3D,CARDS3D,MODEL3D_NOTE,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
  model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,editRoute,takesSelections,NO_SELECTIONS,facesInTwo,fixedPageWithoutRoute,rememberedRoute,routeBasis,selectionOwner,deleteSelectionProblem,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
@@ -998,7 +998,7 @@ export function createModel3dView(ctx){
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display=page==='Model'?'flex':'none';
   $('breadcrumb').textContent='Model / '+(rows().find(r=>r.key===selection)?.label||'Geometry 1');
-  document.querySelector('.workspace > .note').textContent='A 3D model of boxes, slab layers, cylinders and spheres: Mesh 1 meshes it, Run solves steady heat.';
+  document.querySelector('.workspace > .note').textContent=MODEL3D_NOTE;
   $('solver-log').hidden=true;$('workflow').hidden=true;
   for(const id of ['run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
   // V11: the ribbon's Compute has Run for the 3D model (it runs, or Messages gives the header's reason)
