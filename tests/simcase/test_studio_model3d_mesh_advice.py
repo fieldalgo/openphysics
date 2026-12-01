@@ -127,3 +127,52 @@ def test_the_minute_size_is_the_smallest_on_long_domains_too(client, doc, unit, 
     assert at.seconds <= 45 and at.tetrahedra <= mesh["limit"]
     below = raised(doc, round(m - 10 ** (math.floor(math.log10(m)) - 2), 12), unit)
     assert below.seconds > 45 or below.tetrahedra > mesh["limit"], "one grid step down is not accepted"
+
+
+def thin_layer(size):
+    """A 40 x 40 x 10 um block with a 0.33 um oxide layer and a via through it: the thin layer keeps the
+    count high at every element size."""
+    doc = card(size)
+    doc["geometry"]["parameters"] = {}
+    comp = doc["geometry"]["components"]["stack3d"]
+    comp["domain"] = {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 40, "zmin": 0, "zmax": 10}
+    comp["features"] = [
+        {"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": "sub", "thickness": 5, "material": "Si"}, {"name": "oxide", "thickness": 0.33, "material": "SiO2"},
+            {"name": "top", "thickness": 4.67, "material": "Si (top)"}]},
+        {"name": "via", "type": "box", "xmin": 15, "xmax": 25, "ymin": 15, "ymax": 25, "zmin": 5, "zmax": 5.33,
+         "material": "Cu"}]
+    return doc
+
+
+def test_no_minute_size_is_offered_when_no_size_meshes_in_under_a_minute(client):
+    """X4's edge: when no size within the limit is estimated at 45 s or less, ``suggested_minute`` and its
+    estimate are None, while ``suggested_size`` is still answered. Every size up to the largest the search
+    takes (a quarter of the domain diagonal) is estimated over 45 s here."""
+    doc = thin_layer("0.3 um")
+    mesh = client.post("/api/model3d/check", json={"doc": doc}).json()["mesh"]
+    assert mesh["code"] == "E-MESH-ESTIMATE"
+    assert (mesh["suggested_minute"], mesh["minute_tetrahedra"], mesh["minute_seconds"]) == (None, None, None)
+    n = mesh["suggested_size"]
+    assert n is not None and mesh["suggested_tetrahedra"] <= mesh["limit"]
+    assert raised(doc, n, "um").seconds > 45
+    largest = math.sqrt(40 ** 2 + 40 ** 2 + 10 ** 2) / 4
+    assert raised(doc, largest, "um").seconds > 45, "no size the search takes meshes in under a minute"
+
+
+def test_the_minute_size_is_the_limit_size_when_the_limit_binds_first(client):
+    """X4's other edge: with a low ``element_count_limit`` every accepted size is estimated under 45 s,
+    so the minute size is the limit size itself, with the same estimate; it is never a size the limit
+    refuses. The search starts from the limit size there: started from the count the minute admits,
+    far below it, its walk up would stop short."""
+    doc = card("0.1 um")
+    doc["mesh"]["element_count_limit"] = 30000
+    mesh = client.post("/api/model3d/check", json={"doc": doc}).json()["mesh"]
+    assert mesh["code"] == "E-MESH-ESTIMATE" and mesh["limit"] == 30000
+    assert mesh["suggested_size"] is not None
+    assert mesh["suggested_minute"] == mesh["suggested_size"]
+    assert (mesh["minute_tetrahedra"], mesh["minute_seconds"]) == (mesh["suggested_tetrahedra"], mesh["suggested_seconds"])
+    assert mesh["minute_tetrahedra"] <= 30000 and mesh["minute_seconds"] <= 45
+    m = mesh["suggested_minute"]
+    below = raised(doc, round(m - 10 ** (math.floor(math.log10(m)) - 2), 12), "um")
+    assert below.tetrahedra > 30000, "one grid step down is refused by the limit"
