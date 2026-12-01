@@ -1,66 +1,81 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Studio 3D: the independent review's findings on Y6b, reproduced in a real browser, against a local Studio:
-//   node tools/studio_browser/model3d_y6b_review_browser.mjs http://127.0.0.1:8765 out-dir [F7,...]
-// Pre-registered checks (accepted in review):
-//  F7  the Undo button of a Messages notice: on "Selection lid made from face 5." and on "Face 6 added to lid."
+// Studio 3D: the faces of fixed temperatures and named selections, in a real browser, against a local Studio:
+//   node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir [notice-undo,...]
+// Pre-registered checks:
+//  notice-undo
+//      the Undo button of a Messages notice: on "Selection lid made from face 5." and on "Face 6 added to lid."
 //      a click raises no page error and brings the document back (its digest equals the one before the edit): 2/2.
-//  F1  card 1: face 5 → Use for → Fixed temperature 310, Add picked face 11 (Fixed temperature 2 on the generated
+//  generated-selection-lock
+//      card 1: face 5 → Use for → Fixed temperature 310, Add picked face 11 (Fixed temperature 2 on the generated
 //      selection fixed_temperature_2); its selection page shows "fixed_temperature_2 belongs to Fixed temperature 2; add or
 //      remove its faces there." with no Add picked face, Remove or Delete, and its Open button opens Fixed temperature 2;
 //      the document is unchanged by visiting it, and the run line reads as before: 3/3.
-//  F8  the check of an edit delayed 3 s, and another edit made meanwhile (Fixed temperature 1 at 305 K): Add picked face
+//  changed-while-checking
+//      the check of an edit delayed 3 s, and another edit made meanwhile (Fixed temperature 1 at 305 K): Add picked face
 //      (face 6 on Fixed temperature 1) and Use for → Fixed temperature (face 5, 310 K) write nothing, keep the 305 K and say
 //      "The model changed while the check ran; nothing was added. Add the face again." / "…; nothing was written.": 2/2.
-//  F5  an open Fixed temperature follows its feature: (a) card 2, Fixed temperature 2 set to 300 K (grouped with 1 on the
+//  follow-feature
+//      an open Fixed temperature follows its feature: (a) card 2, Fixed temperature 2 set to 300 K (grouped with 1 on the
 //      builder route); (b) card 1, Add picked face 6 on Fixed temperature 1, then Edit › Undo: Settings shows the feature (not
 //      blank), the tree's selected row is that feature, and after Undo Messages has no line of the undone edit: 2/2.
-//  F6  a generated name is never renumbered: card 1, Add fixed temperature z1 300 K, Add picked face 13 on it (its name its
+//  generated-names
+//      a generated name is never renumbered: card 1, Add fixed temperature z1 300 K, Add picked face 13 on it (its name its
 //      position, fixed_temperature_2), Run 1, Delete Fixed temperature 1 (z0), Run 2: (1) the key fixed_temperature_2 and its
 //      entry are unchanged by the delete; (2) the tree and Run 2 name the same feature ("Fixed temperature 1 · 2 faces · 300 K",
 //      "Heat rate through Fixed temperature 1 (fixed_temperature_2)", the page "Key: fixed_temperature_2"); (3) a new
 //      two-face feature at position 2 gets fixed_temperature_3 (2 is taken); (4) Run 1 and Run 2 show the boundary under one
 //      key: 4/4.
-//  F4  lit faces and the pick only on a view of the current geometry: card 1, Add fixed temperature z1 310 K, Mesh, Run 1,
+//  current-geometry-highlight
+//      lit faces and the pick only on a view of the current geometry: card 1, Add fixed temperature z1 310 K, Mesh, Run 1,
 //      delete the via, open Fixed temperature (z1): (1) the Mesh view of the earlier geometry marks nothing (data-highlight "",
 //      0 pick-colour pixels); (2) the Result view of Run 1 marks nothing; (3) after Mesh again, the current mesh marks z1
 //      (data-highlight = the node's faces, more than 0 pick-colour pixels from the top view): 3/3.
-//  F2  any selector the server takes, on the review's documents: card 1 with around {of via}, cu {region}, mixed {any [z0,
+//  selector-forms
+//      any selector the server takes: card 1 with around {of via}, cu {region}, mixed {any [z0,
 //      {of via}]}, feat (a feature id), f2 {feature}, prov {provenance} and a chain a → b → c → d → z1: each tree note and page
 //      count equals the server's entries (a region selection reads "region" and lights nothing), each page's lit faces are the
 //      entries, and "[object Object]" appears 0 times; and with a 2D component first, Add picked face on lid writes into the 3D
 //      component: 3/3.
-//  F9L the Selection list of a fixed temperature on the extrude route (review finding 9): a lone layers document (card 1
+//  extrude-selection-list
+//      the Selection list of a fixed temperature on the extrude route: a lone layers document (card 1
 //      without its via), Fixed temperature 1 (z0) + Add picked face on an x0 face and a y1 face: the list names z0, left and
 //      top, and each item's faces equal the server's boundary_keys faces for that key (left: the x0 side, top: the y1 side),
 //      none empty: 1/1.
-//  F3  the face's route is the current document's check answer: the lone layers document (card 1 without its via) with
+//  route-from-check
+//      the face's route is the current document's check answer: the lone layers document (card 1 without its via) with
 //      mesh size 0.5 um (the estimate refused, the route answered as extrude): (1) pick an x0 face, Use for → Fixed
 //      temperature fills "left", and Apply at 300 K writes the key left with no selection; (2) with the check delayed 3 s,
 //      mesh size 2 um: while it runs, Fixed temperature (z0) shows "Wait for the check to answer, then edit this fixed
 //      temperature.", the tree lists z0 and left as written, Use for → Fixed temperature on the x0 face says "Wait for the
 //      check to answer, then use the face." and the document is unchanged: 2/2.
-//  M1  one fixed temperature per face: card 1 with z0 300 K and fixed_temperature_2 (stack.sub.domain.x0 and
+//  one-fixed-per-face
+//      one fixed temperature per face: card 1 with z0 300 K and fixed_temperature_2 (stack.sub.domain.x0 and
 //      stack.top.domain.x1) 310 K: (1) face 6, Use for → Fixed temperature fills stack.sub.domain.x0, Apply at 320 says
 //      "Face 6 is already in Fixed temperature 2."; (2) Heat transfer → Add fixed temperature on stack.top.domain.x1 at 330
 //      says "Face 13 is already in Fixed temperature 2."; the keys and selections are unchanged: 2/2.
-//  M2  a selection named fixed_temperature_2 that a key names is locked whatever its form: card 1 with z0 300 K and
+//  fixed-selection-forms
+//      a selection named fixed_temperature_2 that a key names is locked whatever its form: card 1 with z0 300 K and
 //      Fixed temperature 2 (310 K) on (1) fixed_temperature_2 = {boundary: stack.top.domain.x1}: its page says it belongs to
 //      Fixed temperature 2; the feature lists the one entry; Add picked face 6 writes {any: [stack.top.domain.x1,
 //      stack.sub.domain.x0]}; Delete removes the key and the selection; (2) = {boundary: {provenance:
 //      stack.top.domain.x1}}: locked; the feature shows "fixed_temperature_2 is written in a form this page does not edit;
 //      it is shown as the server resolves it." and face 13, no Add picked face; Delete removes both: 2/2.
-//  M3  Use for → New selection is not written over a model changed while its request ran: card 1, face 5, New selection
+//  new-selection-guard
+//      Use for → New selection is not written over a model changed while its request ran: card 1, face 5, New selection
 //      with /api/model3d/selection delayed 3 s; Fixed temperature 1 set to 305 K meanwhile: Messages says "The model
 //      changed while the check ran; no selection was made. Use the face again.", z0 stays 305 K and no selection is
 //      added: 1/1.
-//  S2  the open page of a generated selection follows its feature on Undo: card 1, Fixed temperature 1 (z0), Add picked
+//  selection-page-follows
+//      the open page of a generated selection follows its feature on Undo: card 1, Fixed temperature 1 (z0), Add picked
 //      face 6 (the key becomes fixed_temperature_1), open Selection fixed_temperature_1 (locked to Fixed temperature 1),
 //      Undo: the page is Fixed temperature 1 on z0 with its Temperature field: 1/1.
-//  S3  a named selection on a route that takes none says the server's words: lid = {boundary: domain.z1} on the lone
+//  route-selection-words
+//      a named selection on a route that takes none says the server's words: lid = {boundary: domain.z1} on the lone
 //      layers document (extrude) and on card 2 (builder): the tree note and the selection page read "the extrude route
 //      takes no selections" and "the builder route takes no selections": 1/1.
-//  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
+//  compare-keys
+//      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
 //      "Heat rate through fixed_temperature_2" has the note "fixed_temperature_2 is defined differently in run B (see Inputs
@@ -158,7 +173,7 @@ const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
 const browser = await chromium.launch();
 try {
-  if (want('F7')) {
+  if (want('notice-undo')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -180,10 +195,10 @@ try {
     await page.click('[data-m3-undo]'); await page.waitForTimeout(400); await checked(page);
     const two = {error: seen.pageErrors.length > errors1, back: JSON.stringify(await docNow(page)) === made};
     const rows = [!one.error && one.back, !two.error && two.back];
-    record('F7', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, one, two, before: before.length, pageErrors: seen.pageErrors});
+    record('notice-undo', rows.every(Boolean), {passed: rows.filter(Boolean).length, of: 2, one, two, before: before.length, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F1')) {
+  if (want('generated-selection-lock')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -202,10 +217,10 @@ try {
     const after = JSON.stringify(await docNow(page)), line1 = await runLine();
     const rows = [pageState.locked === 'fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.' && !pageState.add && pageState.remove === 0 && pageState.del === 0,
       opened === 'heat:fixed:fixed_temperature_2', after === before && line1 === line0];
-    record('F1', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, pageState, opened, line0, line1, same: after === before, pageErrors: seen.pageErrors});
+    record('generated-selection-lock', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, pageState, opened, line0, line1, same: after === before, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F8')) {
+  if (want('changed-while-checking')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -232,10 +247,10 @@ try {
     const ptA = a.physics.heat.prescribed_temperature, ptB = b.physics.heat.prescribed_temperature, comp = d => d.geometry.components.stack3d;
     const rows = [saidA && JSON.stringify(ptA) === JSON.stringify({z0: '305 K'}) && !comp(a).selections,
       saidB && JSON.stringify(ptB) === JSON.stringify({z0: '300 K'})];
-    record('F8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, saidA, ptA, selectionsA: comp(a).selections ?? null, saidB, ptB, pageErrors: seen.pageErrors});
+    record('changed-while-checking', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2, saidA, ptA, selectionsA: comp(a).selections ?? null, saidB, ptB, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F5')) {
+  if (want('follow-feature')) {
     const {page, seen, ctx} = await open(browser);
     const state = () => page.evaluate(() => ({settings: (document.getElementById('inspector')?.textContent || '').trim().slice(0, 120),
       selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node ?? null, messages: document.getElementById('mp-messages')?.textContent || ''}));
@@ -257,11 +272,11 @@ try {
       selected: document.querySelector('#tree [aria-selected="true"]')?.dataset.m3Node ?? null, messages: document.getElementById('mp-messages')?.textContent || ''}));
     const rows = [a.selected === 'heat:fixed:z0' && /^Fixed temperature/.test(a.settings),
       b.selected === 'heat:fixed:z0' && /^Fixed temperature/.test(b.settings) && !b.messages.includes('Face 6 added to Fixed temperature 1.')];
-    record('F5', rows.every(Boolean) && !seen.pageErrors.length && !s2.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2,
+    record('follow-feature', rows.every(Boolean) && !seen.pageErrors.length && !s2.pageErrors.length, {passed: rows.filter(Boolean).length, of: 2,
       a: {...a, messages: a.messages.slice(0, 160)}, b: {...b, messages: b.messages.slice(0, 160)}, pageErrors: [...seen.pageErrors, ...s2.pageErrors]});
     await ctx.close();
   }
-  if (want('F6')) {
+  if (want('generated-names')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -292,10 +307,10 @@ try {
     await page.click('#tree [data-m3-node="run:1"]'); await page.waitForTimeout(300); const run1 = await labels();
     const four = run1.some(l => l.endsWith(`(${key})`)) && run2.some(l => l.endsWith(`(${key})`));
     const rows = [one, two, three, four];
-    record('F6', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, key, row, keyLine, run1, run2, keys, pageErrors: seen.pageErrors});
+    record('generated-names', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 4, key, row, keyLine, run1, run2, keys, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F4')) {
+  if (want('current-geometry-highlight')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -333,10 +348,10 @@ try {
     const z1 = (await serverCheck(page, await docNow(page))).display.faces.filter(f => f.tag === 'z1').map(f => f.id).join(',');
     const current = {lit: await lit('m3-mesh-canvas'), red: await red('m3-mesh-canvas'), z1};
     const rows = [mesh.lit === '' && mesh.red === 0, result.lit === '' && result.red === 0, !!current.lit && current.lit === z1 && current.red > 0];
-    record('F4', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, mesh, result, current, pageErrors: seen.pageErrors});
+    record('current-geometry-highlight', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: 3, mesh, result, current, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F2')) {
+  if (want('selector-forms')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -371,10 +386,10 @@ try {
     await answeredAfter(page, n + 1).catch(() => {});
     const after = await docNow(page);
     const three = added && /1 face$/.test(lidNote || '') && JSON.stringify(after.geometry.components.stack3d.selections.lid) === JSON.stringify({boundary: {any: ['stack.top.top', 'stack.sub.domain.x0']}}) && !after.geometry.components.fp.selections;
-    record('F2', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, rows, objects, lidNote, added, lid: after.geometry.components.stack3d.selections.lid, fp: after.geometry.components.fp.selections ?? null, pageErrors: seen.pageErrors});
+    record('selector-forms', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, rows, objects, lidNote, added, lid: after.geometry.components.stack3d.selections.lid, fp: after.geometry.components.fp.selections ?? null, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F9L')) {
+  if (want('extrude-selection-list')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -391,10 +406,10 @@ try {
     const items = await page.evaluate(() => [...document.querySelectorAll('#m3-sel-list [data-m3-sel-item]')].map(li => [li.dataset.m3SelItem, li.querySelector('small')?.textContent ?? '']));
     const ok = a.mesh?.estimate?.route === 'extrude' && JSON.stringify(items.map(x => x[0])) === JSON.stringify(['z0', 'left', 'top'])
       && items.every(([k, s]) => s !== '' && s === server[k]);
-    record('F9L', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, items, server, pageErrors: seen.pageErrors});
+    record('extrude-selection-list', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, items, server, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F3')) {
+  if (want('route-from-check')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -429,11 +444,11 @@ try {
     const two = wait === FIXED && useWhy === WAIT && go === true && rows.includes('heat:fixed:left') && rows.includes('heat:fixed:z0')
       && JSON.stringify(later.physics.heat.prescribed_temperature) === JSON.stringify(pt)
       && JSON.stringify(later.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
-    record('F3', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, fill, pt, route: answered.route,
+    record('route-from-check', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, fill, pt, route: answered.route,
       wait, useWhy, go, rows, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('M1')) {
+  if (want('one-fixed-per-face')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -457,11 +472,11 @@ try {
     const after = await docNow(page), pt = after.physics.heat.prescribed_temperature;
     const same = JSON.stringify(pt) === JSON.stringify(two.physics.heat.prescribed_temperature)
       && JSON.stringify(after.geometry.components.stack3d.selections) === JSON.stringify(comp.selections);
-    record('M1', one && second && same && !seen.pageErrors.length, {passed: [one, second && same].filter(Boolean).length, of: 2, fill, pt,
+    record('one-fixed-per-face', one && second && same && !seen.pageErrors.length, {passed: [one, second && same].filter(Boolean).length, of: 2, fill, pt,
       pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('M2')) {
+  if (want('fixed-selection-forms')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -497,11 +512,11 @@ try {
     const two = lock2.locked === LOCK && page2.readOnly === 'fixed_temperature_2 is written in a form this page does not edit; it is shown as the server resolves it.'
       && page2.faces === 'face 13' && !page2.add && page2.items.length === 0 && page2.del
       && JSON.stringify(del2.pt) === '{"z0":"300 K"}' && del2.sel === null;
-    record('M2', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, lock1, page1, added, del1, lock2, page2, del2,
+    record('fixed-selection-forms', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, lock1, page1, added, del1, lock2, page2, del2,
       pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('M3')) {
+  if (want('new-selection-guard')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -518,11 +533,11 @@ try {
     const after = await docNow(page);
     const kept = after.physics.heat.prescribed_temperature.z0 === '305 K'
       && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(CARD.geometry.components.stack3d.selections ?? {});
-    record('M3', said && kept && !seen.pageErrors.length, {passed: said && kept ? 1 : 0, of: 1, said, z0: after.physics.heat.prescribed_temperature.z0,
+    record('new-selection-guard', said && kept && !seen.pageErrors.length, {passed: said && kept ? 1 : 0, of: 1, said, z0: after.physics.heat.prescribed_temperature.z0,
       selections: after.geometry.components.stack3d.selections ?? null, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('S2')) {
+  if (want('selection-page-follows')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -537,10 +552,10 @@ try {
     const after = await page.evaluate(() => ({open: document.querySelector('#tree [aria-current], #tree .selected, #tree [aria-selected="true"]')?.dataset.m3Node ?? null,
       heading: document.querySelector('#inspector h3')?.textContent ?? null, field: !!document.querySelector('[data-m3-heat="fixed"][data-m3-key="z0"]')}));
     const ok = before === 'fixed_temperature_1 belongs to Fixed temperature 1; add or remove its faces there.' && after.heading === 'Fixed temperature' && after.field;
-    record('S2', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, before, after, pageErrors: seen.pageErrors});
+    record('selection-page-follows', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, before, after, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('S3')) {
+  if (want('route-selection-words')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -559,10 +574,10 @@ try {
     const extrude = await seenOf('lone.json', lone, 'extrude'), builder = await seenOf('card2.json', card2, 'builder');
     const ok = extrude.note === 'the extrude route takes no selections' && extrude.page === 'the extrude route takes no selections'
       && builder.note === 'the builder route takes no selections' && builder.page === 'the builder route takes no selections';
-    record('S3', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, extrude, builder, pageErrors: seen.pageErrors});
+    record('route-selection-words', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, extrude, builder, pageErrors: seen.pageErrors});
     await ctx.close();
   }
-  if (want('F6C')) {
+  if (want('compare-keys')) {
     const {page, seen, ctx} = await open(browser);
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
@@ -573,7 +588,7 @@ try {
     const addFace = async (node, id) => { await page.click(`#tree [data-m3-node="${node}"]`); await page.waitForSelector('#m3-sel-add');
       await page.click(`#m3-faces li[data-face="${id}"]`); await page.click('#m3-sel-add');
       await page.waitForFunction(id => (document.getElementById('mp-messages')?.textContent || '').includes(`Face ${id} added to`), id, {timeout: 30000}); await checked(page); };
-    const run = async n => { await page.click('#m3-run'); await completed(page, n).catch(async e => { console.error('F6C messages', await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-700))); throw e; }); await page.waitForTimeout(300); };
+    const run = async n => { await page.click('#m3-run'); await completed(page, n).catch(async e => { console.error('compare-keys messages', await page.evaluate(() => document.getElementById('mp-messages')?.textContent?.slice(-700))); throw e; }); await page.waitForTimeout(300); };
     await addFixed('z1', '300'); await addFace('heat:fixed:z1', 13); const k1 = Object.keys((await docNow(page)).physics.heat.prescribed_temperature); await run(1);
     await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); await page.click('[data-m3-unfixed="fixed_temperature_2"]'); await checked(page);
     await addFixed('z1', '300'); await addFace('heat:fixed:z1', 6); const k2 = Object.keys((await docNow(page)).physics.heat.prescribed_temperature); await run(2);
@@ -591,7 +606,7 @@ try {
     const one = t12[ft]?.note === 'fixed_temperature_2 is defined differently in run B (see Inputs that differ)' && t12[ft].cells.every(c => c && c !== '—');
     const two = t12['Heat rate through z0'] && t12['Heat rate through z0'].note === null;
     const three = t23[ft] && Object.values(t23).every(r => r.note === null) && JSON.stringify(exportKeys) === '["z0","fixed_temperature_2"]' && !exportLabel;
-    record('F6C', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, k1, k2, exportKeys, exportLabel, t12, t23, pageErrors: seen.pageErrors});
+    record('compare-keys', one && two && three && !seen.pageErrors.length, {passed: [one, two, three].filter(Boolean).length, of: 3, k1, k2, exportKeys, exportLabel, t12, t23, pageErrors: seen.pageErrors});
     await ctx.close();
   }
 } finally {

@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The recorded check answers the Y6b helper tests read equal the server's current answers
-(review finding 9: the tests' views were hand-written and could differ from the server's)."""
+(hand-written views could differ from the server's)."""
 import json
 
 import pytest

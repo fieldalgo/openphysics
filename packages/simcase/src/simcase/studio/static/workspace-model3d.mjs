@@ -831,7 +831,7 @@ export function valuesRows(values,unit,{expected=null,sources=[],document=null}=
  // X7: where the heat comes from: "4 W in Si (top)" (the run's total source, the regions of its document)
  if(sources.length)rows.push(['Heat source',`${sig(values.total_source.value)} ${values.total_source.unit} in ${sources.join(', ')}`]);
  for(const [name,q] of Object.entries(values.heat_rate_by_selection||{})){
-  // review F6: a generated key names its feature in that run's document: "Fixed temperature 2 (fixed_temperature_7)"
+  // a generated key names its feature in that run's document: "Fixed temperature 2 (fixed_temperature_7)"
   const f=document?fixedFeatures(document,'meshloom',null).find(x=>x.selection===name):null;
   rows.push([`Heat rate through ${f?`Fixed temperature ${f.n} (${name})`:name}`,`${sig(q.value)} ${q.unit}`]);
   if(name==='z0'&&expected)rows.push(['Expected heat rate',`${expected.shown} (parallel formula)`]);
@@ -1026,7 +1026,7 @@ export function boundaryFaces(view,doc,name,depth=0){
 export function selectionRefusal(check,name){const s=(check?.selections||[]).find(x=>x.name===name);return typeof s?.refused==='string'?s.refused:null;}
 export function resolvedFaces(view,doc,check,name,route=null){
  const s=(check?.selections||[]).find(x=>x.name===name);
- if(s&&s.kind!=='boundary')return [];      // review F2: a region selection names no face
+ if(s&&s.kind!=='boundary')return [];      // a region selection names no face
  if(s)return Array.isArray(s.entries)?[...s.entries].sort((a,b)=>a-b):[];      // a route that takes no selections: none
  // the server's faces for a prescribed key (check.boundary_keys), resolved on the document's own route
  const k=(check?.boundary_keys||[]).find(x=>x.key===name);
@@ -1074,7 +1074,7 @@ export function boundaryNameFor(face,featureIds){
 }
 
 // ---- Y6b: selection lists from picked faces (§4.1) ----
-// review F2: the 3D component the check names (componentName), not the first component of the document
+// the 3D component the check names (componentName), not the first component of the document
 const comp0=d=>d?.geometry?.components?.[componentName(d)]||{};
 const GROUPED=route=>route==='builder'||route==='extrude';
 const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
@@ -1257,7 +1257,7 @@ export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){
  comp0(out).selections[sel]={...s,boundary:{any:[...list,name]}};
  return out;
 }
-/** Review F2: the names a selection lists one by one ({"boundary": name} or {"boundary": {"any": [names]}}), or null for any
+/** The names a selection lists one by one ({"boundary": name} or {"boundary": {"any": [names]}}), or null for any
  * other selector ({"of": …}, {"feature": …}, nested any, a region selection): its page shows the entry and the server's faces. */
 export function listedNames(sel){const b=sel?.boundary;return typeof b==='string'?[b]:Array.isArray(b?.any)&&b.any.every(x=>typeof x==='string')?[...b.any]:null;}
 /** Y6b: Remove one entry of a boundary selection; back to one entry, the plain {"boundary": name}. */
