@@ -290,3 +290,84 @@ def test_a_memory_error_in_the_footprint_mesh_is_not_caught(monkeypatch):
     monkeypatch.setattr(meshine, "generate", fail)
     with pytest.raises(MemoryError):
         run(Document.from_dict(ks.e1()), verbose=False)
+
+
+# ----------------------------------------------------------------------------- joule.steady3d follows the same words
+
+def _jl(**over):
+    import test_joule_steady3d as kj
+    d = kj.layered(via=over.pop("via", False))
+    d["physics"]["joule"].update(over)
+    return d
+
+
+def _jl_without(material, key, via=False):
+    import test_joule_steady3d as kj
+    d = kj.layered(via=via)
+    d["materials"][material].pop(key)
+    return d
+
+
+JOULE_LINES = {
+    "1 thermal conductivity": (lambda: _jl_without("lower", "thermal_conductivity"),
+                               "materials.lower.thermal_conductivity: Thermal conductivity is missing for lower; "
+                               "joule.steady3d needs it. (E-PROPERTY-MISSING)"),
+    "1 region differs": (lambda: _jl_without("cu", "thermal_conductivity", via=True),
+                         "materials.cu.thermal_conductivity: Thermal conductivity is missing for cu (region via); "
+                         "joule.steady3d needs it. (E-PROPERTY-MISSING)"),
+    "2 electrical conductivity": (lambda: _jl_without("lower", "electrical_conductivity"),
+                                  "materials.lower.electrical_conductivity: Electrical conductivity is missing for "
+                                  "lower; joule.steady3d needs it (an insulator takes a small positive value). "
+                                  "(E-PROPERTY-MISSING)"),
+    "4 extrude tag": (lambda: _jl(prescribed_electric_potential={"lid": "1 V", "z1": "0 V"}),
+                      "physics.joule.prescribed_electric_potential.lid: no tag of that name on the extrude route; "
+                      "expected one of left, right, bottom, top, z0, z1 (E-SELECTION-UNKNOWN)"),
+    "5 element size": (lambda: {**_jl(), "mesh": {}},
+                       'mesh.element_size: required by joule.steady3d (for example "0.5 mm") (E-KEY-MISSING)'),
+    "A3 no heat condition": (lambda: _jl(prescribed_temperature={}),
+                             "physics.joule.prescribed_temperature: a steady Joule document needs a prescribed "
+                             "temperature or a positive convection coefficient on an outer face; a fully insulated "
+                             "body has no steady state (E-KEY-MISSING)"),
+}
+
+
+@pytest.mark.parametrize("case", list(JOULE_LINES))
+def test_joule_refusals_follow_the_same_words(case):
+    build, line = JOULE_LINES[case]
+    _, got = _line(build())
+    assert got == line
+
+
+def test_joule_insulated_boundaries_and_summary_are_plain():
+    doc = Document.from_dict(_jl())
+    doc.validate()
+    messages = {d.path: d.message for d in doc.diagnostics if d.code == "I-DEFAULT-BOUNDARY"}
+    assert messages["physics.joule.prescribed_electric_potential.bottom"] == \
+        "boundary bottom has no fixed potential: it is electrically insulating"
+    assert messages["physics.joule.prescribed_temperature.bottom"] == \
+        "boundary bottom has no heat condition: it is thermally insulated"
+    lines = doc.summary().splitlines()
+    assert "  prescribed_electric_potential z0 1 V, z1 0 V" in lines
+    assert "  prescribed_temperature z0 300 K" in lines
+    conv = Document.from_dict(_jl(convection={"z1": {"heat_transfer_coefficient": "10 W/(m^2 K)",
+                                                     "ambient_temperature": "300 K"}}))
+    conv.validate()
+    assert "  convection on z1" in conv.summary().splitlines()
+
+
+def test_joule_run_lines_have_six_significant_digits():
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run(Document.from_dict(_jl()), verbose=True)
+    lines = buf.getvalue().splitlines()
+    assert "temperature: 300 K to 300.024 K" in lines
+    assert "inward_current z0 0.00188679 A, z1 -0.00188679 A" in lines
+    assert "joule_power 0.00188679 W; inward_electric_power 0.00188679 W" in lines
+
+
+def test_joule_terminals_sharing_nodes_name_their_path():
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(_jl(prescribed_electric_potential={"z0": "1 V", "left": "0 V"})), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "physics.joule.prescribed_electric_potential.left")
+    assert str(err.value) == ("physics.joule.prescribed_electric_potential.left: z0 and left share nodes; choose faces "
+                              "that do not touch.")
