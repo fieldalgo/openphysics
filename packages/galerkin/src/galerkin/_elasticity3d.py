@@ -24,6 +24,21 @@ from ._tetra_materials import region_property
 
 _CORRECTION_LIMIT = 1e-10
 _REACH_LIMIT = 3.5
+# One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
+_KEY_LIMIT = 2 ** 63
+
+
+def _face_keys(sorted_faces, num_nodes):
+    """(F,) int64 keys of (F, 3) faces whose rows are sorted, or None when the row sort must run:
+    ``num_nodes**3`` does not fit an int64, or a node index lies outside ``[0, num_nodes)``. The same
+    expressions as mesh3d's face-table keys, which that module keeps for itself."""
+    n = int(num_nodes)
+    if n ** 3 >= _KEY_LIMIT:
+        return None
+    if len(sorted_faces) and (sorted_faces[:, 0].min() < 0 or sorted_faces[:, 2].max() >= n):
+        return None
+    f = sorted_faces.astype(np.int64, copy=False)
+    return (f[:, 0] * n + f[:, 1]) * n + f[:, 2]
 
 
 def support_reach(nodes, prescribed_dofs):
@@ -76,6 +91,12 @@ def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
     return fixed
 
 
+def _supported_components(mesh, prescribed, bonds):
+    """``constrained_dofs`` and the number of connected components whose supports it checked."""
+    fixed = constrained_dofs(mesh, prescribed, bonds, allow_rigid_modes=True)
+    return fixed, _check_constraints(mesh, fixed, bonds)
+
+
 def solid_components(mesh, bonds=None):
     tets = mesh.tets
     graph = sparse.csr_matrix((np.ones(tets.size, dtype=bool),
@@ -84,6 +105,78 @@ def solid_components(mesh, bonds=None):
     if bonds is not None:
         graph = graph + bonds
     return connected_components(graph, directed=False)
+
+
+def _not_collinear(points):
+    """Whether three of the (n, 3) points are not on one line: differences and cross products only,
+    no library factorization, so that the answer does not depend on the processor's kernels."""
+    if len(points) < 3:
+        return False
+    offsets = points - points[0]
+    squared = offsets[:, 0] * offsets[:, 0] + offsets[:, 1] * offsets[:, 1] + offsets[:, 2] * offsets[:, 2]
+    far = int(np.argmax(squared))
+    if not squared[far] > 0.0:
+        return False
+    a = offsets[far]
+    cross = np.column_stack((a[1] * offsets[:, 2] - a[2] * offsets[:, 1], a[2] * offsets[:, 0] - a[0] * offsets[:, 2],
+                             a[0] * offsets[:, 1] - a[1] * offsets[:, 0]))
+    area = cross[:, 0] * cross[:, 0] + cross[:, 1] * cross[:, 1] + cross[:, 2] * cross[:, 2]
+    # |a x b| > 1e-8 |a|^2: a triangle at least 1e-8 as high as the set is long
+    return bool(np.max(area) > 1e-16 * squared[far] * squared[far])
+
+
+def rigid_bodies(mesh, merged=None):
+    """Number of parts of the mesh that a displacement without strain energy moves as one rigid body each.
+
+    Elements are joined through common faces (three corner nodes): two such neighbours agree on three
+    nodes that are not collinear, and a rigid motion is fixed by three such points. Two groups of
+    elements are then joined when the nodes they have in common, tied nodes counted as one
+    (``merged``: the tied group of each node; a bonded interface identifies the nodes of coincident
+    triangles and enters the operator by that identification alone), contain three that are not
+    collinear. A part that hangs on the rest through one node or along one line stays a part of its own.
+
+    When this number equals the number of connected components that ``_check_constraints`` tested,
+    each of which has supports of rank 6, the only displacement without strain energy that vanishes
+    on the prescribed components is zero: the supported operator is positive definite. That holds for
+    linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
+    exactly, with positive volumes and moduli.
+    """
+    tets = np.asarray(mesh.tets)
+    corners = tets[:, :4]
+    count = len(corners)
+    faces = np.sort(np.concatenate([corners[:, [1, 2, 3]], corners[:, [0, 2, 3]],
+                                    corners[:, [0, 1, 3]], corners[:, [0, 1, 2]]]), axis=1)
+    keys = _face_keys(faces, mesh.num_nodes)
+    if keys is None:
+        keys = np.unique(faces, axis=0, return_inverse=True)[1].ravel()
+    order = np.argsort(keys, kind="stable")
+    same = keys[order][1:] == keys[order][:-1]
+    owner = np.tile(np.arange(count), 4)[order]
+    joined = sparse.coo_matrix((np.ones(int(same.sum()), dtype=bool), (owner[:-1][same], owner[1:][same])),
+                               shape=(count, count))
+    parts, part = connected_components(joined, directed=False)
+    if parts == 1:
+        return 1
+    identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
+    pairs = np.unique(np.column_stack((np.repeat(part, tets.shape[1]), identity[tets].ravel())), axis=0)
+    pairs = pairs[np.argsort(pairs[:, 1], kind="stable")]
+    node, first, members = np.unique(pairs[:, 1], return_index=True, return_counts=True)
+    common = {}
+    for start, size in zip(first[members > 1], members[members > 1]):
+        here = pairs[start:start + size, 0]
+        for i in range(size):
+            for j in range(i + 1, size):
+                common.setdefault((int(here[i]), int(here[j])), []).append(int(pairs[start, 1]))
+    representative = np.empty(int(identity.max()) + 1, dtype=int)
+    representative[identity] = np.arange(mesh.num_nodes)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    rows, columns = [], []
+    for (a, b), shared in common.items():
+        if _not_collinear(nodes[representative[shared]]):
+            rows.append(a)
+            columns.append(b)
+    tied = sparse.coo_matrix((np.ones(len(rows), dtype=bool), (rows, columns)), shape=(parts, parts))
+    return connected_components(tied, directed=False)[0]
 
 
 def _check_constraints(mesh, fixed, bonds):
@@ -105,6 +198,7 @@ def _check_constraints(mesh, fixed, bonds):
                 if np.linalg.matrix_rank(np.column_stack((translation, rotation))) == 6:
                     continue
         raise ValueError(f"component {label} has unconstrained rigid-body modes")
+    return count
 
 
 def _reference_translations(mesh, fixed, bonds, springs):
@@ -277,7 +371,7 @@ class ElasticEquilibrium:
         connections = bonds
         if springs is not None:
             connections = springs if bonds is None else bonds + springs
-        fixed = constrained_dofs(mesh, prescribed_displacement, connections)
+        fixed, components = _supported_components(mesh, prescribed_displacement, connections)
         self.supports = np.array(sorted(fixed), dtype=int)
         reduced = self.stiffness
         self.dofs = np.arange(reduced.shape[0])
@@ -327,13 +421,16 @@ class ElasticEquilibrium:
         operator = reduced[self.free][:, self.free].tocsc()
         if self.spring is not None and np.any(self.spring.unknown):
             operator = self.spring.matrix(operator)
-        # Above the threshold a symmetric free block (no spring interface) of a body that does not
-        # reach far from its supports is solved per right-hand side by the iteration of _spd_solve,
+        # Above the threshold a symmetric free block (no spring interface) that is positive definite by
+        # what was checked (every supported component is one rigid body: no part hangs on a node or a
+        # line; a factorization reports such an operator, an iteration from zero does not), of a body that
+        # does not reach far from its supports, is solved per right-hand side by the iteration of _spd_solve,
         # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
-                and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT):
+                and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT
+                and rigid_bodies(mesh, None if bonds is None else groups) == components):
             self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
                                                    correction_limit=_CORRECTION_LIMIT)
         else:
