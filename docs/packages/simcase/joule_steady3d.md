@@ -112,7 +112,7 @@ the materials, the boundary values as given, and `balance`, in value objects:
 |---|---|---|
 | `inward_current` | A | per fixed-potential name, positive into the model |
 | `current_imbalance` | A | the sum of `inward_current` |
-| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first), left out when the two potentials are equal (no current flows) or that current is zero |
+| `potential_difference`, `resistance` | V, Ω | with exactly two fixed-potential names only: ΔV = V(first) − V(second) in document order, R = ΔV / `inward_current`(first), left out when the two potentials are equal (no current flows) or that current is zero (an open circuit: the two names on bodies that do not touch) |
 | `inward_electric_power` | W | Σ V_k I_k, the power the terminals supply |
 | `joule_power` | W | ∫ J·E dV over the tetrahedra |
 | `electric_power_imbalance` | W | `inward_electric_power` − `joule_power` |
