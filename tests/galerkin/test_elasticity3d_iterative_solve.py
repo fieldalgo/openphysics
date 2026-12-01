@@ -4,7 +4,9 @@
 
 At or below 10,000 free unknowns ``ElasticEquilibrium`` (and ``QuadraticEquilibrium``) factor the
 supported operator at construction, as in earlier releases. Above it, when the operator is the
-symmetric free block (no spring interface), nothing is factored at construction: each right-hand side
+symmetric free block (no spring interface) and the body does not reach further from its supports than
+3.5 times its thickness (``support_reach``: the largest distance from a node to the nearest held node
+over the smallest extent of the bounding box), nothing is factored at construction: each right-hand side
 goes to ``galerkin._spd_solve.RepeatedSolve``, whose iteration is accepted when a correction on the
 recomputed residual changed no unknown by more than 1e-10 of the largest. The factorization of
 earlier releases is built once per operator, at the first right-hand side that is not accepted, when
@@ -28,12 +30,14 @@ With ``OPENPHYSICS_ELASTIC3D_SOLVER_GATES=1`` the same gates run on five larger 
 79,380 unknowns, each with one reference factorization; main tier).
 
 Tests: T1 the boundary; T2 the gates on a cube, on two bonded bodies (two solves a call) and on
-ten-node tetrahedra; T3 a thin plate reaches the cap, and one factorization serves every later load;
+ten-node tetrahedra; T3 a nearly incompressible cube reaches the cap, and one factorization serves
+every later load;
 T4 the summed iterations; T5 a check failing on an iterated result, and a refusal that does not come
 from one; T6 a spring interface keeps the factorization at construction; T7 bodies with a rigid
 motion left free are refused before any operator exists; T8 a factorization that raises at the first
 solve is the same refusal as at construction; T9 a modulus whose diagonal is below 2^-960 is not
-iterated.
+iterated; T10 the reach: cantilevers at 3.4 and 3.6, at exactly 3.5, a thin plate held on an edge and on
+its large face, a second support that shortens the reach, and the measure on exact inputs.
 """
 import os
 
@@ -220,25 +224,19 @@ def test_t2_ten_node_tetrahedra_meet_the_gates():
     gates("T2 ten-node cube", system, fields, exact, record, face)
 
 
-def plate():
-    mesh = box_mesh(0.01, 0.01, 1e-4, 60, 60, 2)
-    support, _ = held(mesh.nodes, axis=0)
-    return mesh, lambda: e3.ElasticEquilibrium(mesh, prescribed_displacement=support, body_force_density=(0.0, 0.0, -7.8e4), **STEEL)
-
-
-def test_t3_a_thin_plate_reaches_the_cap_and_one_factorization_serves_every_later_load():
-    mesh, build = plate()
+def test_t3_a_nearly_incompressible_cube_reaches_the_cap_and_one_factorization_serves_every_later_load():
+    mesh, face, build = cube(16, poisson_ratio=0.499)
     system = build()
     solver = system.factor
-    assert system.free.size == 32_940 and isinstance(solver, spd.RepeatedSolve)
-    first = system.fields()
-    cap = spd.iteration_cap(32_940)
-    assert cap == 3_206 and (solver.iterations, solver.iterated, solver.factorizations) == (cap, 0, 1)
-    second = system.fields(strain_of(mesh))
+    assert system.free.size == 13_872 and isinstance(solver, spd.RepeatedSolve)
+    first = system.fields(strain_of(mesh))
+    cap = spd.iteration_cap(13_872)
+    assert cap == 2_403 and (solver.iterations, solver.iterated, solver.factorizations) == (cap, 0, 1)
+    second = system.fields(strain_of(mesh, 3e-3))
     assert (solver.iterations, solver.iterated, solver.factorizations) == (cap, 0, 1)
     old = earlier(build)
-    same_bytes(first, old.fields())                                                       # E6
-    same_bytes(second, old.fields(strain_of(mesh)))
+    same_bytes(first, old.fields(strain_of(mesh)))                                        # E6
+    same_bytes(second, old.fields(strain_of(mesh, 3e-3)))
 
 
 def test_t4_the_summed_iterations_switch_to_the_factorization():
@@ -331,6 +329,83 @@ def test_t9_a_modulus_whose_diagonal_is_below_the_floor_is_not_iterated():
     result = system.fields(strain_of(mesh))
     assert (solver.iterated, solver.iterations, solver.factorizations) == (0, 0, 1)
     same_bytes(result, earlier(build).fields(strain_of(mesh)))
+
+
+def cantilever(length, elements, **options):
+    """A 10 mm square bar of ``length`` held on x = 0: its reach is ``length`` over 10 mm."""
+    mesh = box_mesh(length, 0.01, 0.01, elements, 10, 10)
+    support, _ = held(mesh.nodes, axis=0)
+    support.update(options.pop("more", lambda mesh: {})(mesh))
+    return mesh, support, lambda: e3.ElasticEquilibrium(mesh, prescribed_displacement=support,
+                                                        body_force_density=(0.0, 0.0, -7.8e4), **STEEL)
+
+
+def factored_at_construction(build, monkeypatch):
+    built = []
+    factor = e3._factor
+    with monkeypatch.context() as patch:
+        patch.setattr(e3, "_factor", lambda operator: built.append(operator.shape[0]) or factor(operator))
+        system = build()
+    return system, built
+
+
+def test_t10_a_cantilever_is_entered_at_a_reach_of_3_4_and_factored_at_3_6(monkeypatch):
+    assert e3._REACH_LIMIT == 3.5
+    mesh, support, build = cantilever(0.034, 34)
+    system, built = factored_at_construction(build, monkeypatch)
+    reach = e3.support_reach(mesh.nodes, np.unique([node for node, _ in support]))
+    assert abs(reach - 3.4) < 1e-12 and system.free.size == 12_342 > N
+    assert built == [] and isinstance(system.factor, spd.RepeatedSolve)
+    mesh, support, build = cantilever(0.036, 36)
+    system, built = factored_at_construction(build, monkeypatch)
+    reach = e3.support_reach(mesh.nodes, np.unique([node for node, _ in support]))
+    assert abs(reach - 3.6) < 1e-12 and system.free.size == 13_068 > N
+    assert built == [13_068] and not isinstance(system.factor, spd.RepeatedSolve)
+    same_bytes(system.fields(), earlier(build).fields())
+
+
+def test_t10_a_reach_of_exactly_3_5_is_entered(monkeypatch):
+    mesh = box_mesh(3.5, 1.0, 1.0, 35, 10, 10)                         # metres: every coordinate involved is exact
+    support, _ = held(mesh.nodes, axis=0)
+    assert e3.support_reach(mesh.nodes, np.unique([node for node, _ in support])) == 3.5
+    system = e3.ElasticEquilibrium(mesh, prescribed_displacement=support, **STEEL)
+    assert system.free.size > N and isinstance(system.factor, spd.RepeatedSolve)
+
+
+def test_t10_a_thin_plate_is_factored_when_held_on_an_edge_and_entered_when_held_on_its_face(monkeypatch):
+    mesh = box_mesh(0.01, 0.01, 1e-4, 60, 60, 2)
+    edge, _ = held(mesh.nodes, axis=0)
+
+    def build():
+        return e3.ElasticEquilibrium(mesh, prescribed_displacement=edge, body_force_density=(0.0, 0.0, -7.8e4), **STEEL)
+    system, built = factored_at_construction(build, monkeypatch)
+    assert system.free.size == 32_940 and built == [32_940] and not isinstance(system.factor, spd.RepeatedSolve)
+    same_bytes(system.fields(), earlier(build).fields())
+    face, base = held(mesh.nodes)
+    on_face = e3.ElasticEquilibrium(mesh, prescribed_displacement=face, **STEEL)
+    assert abs(e3.support_reach(mesh.nodes, base) - 1.0) < 1e-12 and isinstance(on_face.factor, spd.RepeatedSolve)
+    fields, exact, record = observed(on_face, strain_of(mesh))
+    gates("T10 plate 100:1 held on its face", on_face, fields, exact, record, base)
+
+
+def test_t10_a_node_with_any_prescribed_component_is_a_held_node(monkeypatch):
+    def rollers(mesh):                                                 # u_z alone on the far end: still held nodes
+        return {(int(i), 2): 0.0 for i in np.flatnonzero(mesh.nodes[:, 0] >= 0.06 - 1e-12)}
+    mesh, support, build = cantilever(0.06, 60, more=rollers)
+    reach = e3.support_reach(mesh.nodes, np.unique([node for node, _ in support]))
+    assert abs(reach - 3.0) < 1e-12                                    # 6 with the clamped end alone
+    system, built = factored_at_construction(build, monkeypatch)
+    assert built == [] and isinstance(system.factor, spd.RepeatedSolve)
+
+
+def test_t10_the_reach_on_exact_inputs():
+    nodes = np.array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 1.0], [4.0, 2.0, 1.0], [1.0, 0.0, 0.0]])
+    assert e3.support_reach(nodes, np.array([0])) == np.sqrt(21.0)             # the far corner, over the extent 1
+    assert e3.support_reach(nodes, np.array([0, 4])) == np.sqrt(5.0)           # (4, 0, 0), from the held (4, 2, 1)
+    assert e3.support_reach(2.0 * nodes, np.array([0])) == np.sqrt(21.0)       # a ratio: the unit does not matter
+    assert e3.support_reach(nodes[:, [2, 0, 1]], np.array([0])) == np.sqrt(21.0)
+    assert e3.support_reach(nodes, np.array([], dtype=int)) == np.inf
+    assert e3.support_reach(nodes * [1.0, 1.0, 0.0], np.array([0])) == np.inf  # no thickness
 
 
 def _large_cube(n):
