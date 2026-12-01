@@ -279,7 +279,11 @@ def handoff_03(doc):
     def sized(item, path, keep):
         out = {k: _plain(v) for k, v in item.items() if k in keep}
         if 'element_size' in item:
-            out['mesh_size'] = float(Fraction(doc.exact(f'{path}.element_size')) / per_unit)
+            try:
+                out['mesh_size'] = float(Fraction(doc.exact(f'{path}.element_size')) / per_unit)
+            except OverflowError:               # a size in metres whose count of length units is no double
+                from .checks import too_large
+                _refuse(too_large(item['element_size']), f'{path}.element_size', 'E-DOMAIN')
         return out
 
     def on_grid(value, path):

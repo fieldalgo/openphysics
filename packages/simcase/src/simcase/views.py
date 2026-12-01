@@ -204,7 +204,13 @@ def micrometre_frame(doc, view, cls=MicrometreFrame) -> MicrometreFrame:
     def sized(item, path, keep):
         out = {k: _plain(v) for k, v in item.items() if k in keep}
         if "element_size" in item:
-            out["mesh_size"] = _um_of_exact(_exact(doc, f"{path}.element_size"))
+            try:
+                out["mesh_size"] = _um_of_exact(_exact(doc, f"{path}.element_size"))
+            except OverflowError:               # a size whose micrometre count is no double
+                from .checks import too_large
+                from .diagnostics import DocumentError
+                raise DocumentError(f"{path}.element_size: {too_large(item['element_size'])}",
+                                    path=f"{path}.element_size", code="E-DOMAIN") from None
         return out
 
     def on_grid(value, path):
