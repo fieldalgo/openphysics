@@ -509,6 +509,20 @@ See [third-party software](../../third-party.md).
   a flat wedge) are left to the small-angle rule and meshed at every gap measured, down
   to 1e-10. Locked facets are not checked, nor gaps within one plane (two facets in the
   same plane, or an edge lying in a facet's plane, decided exactly).
+- **Thin strips across facets.** A strip of facets that share points between two input
+  edges a distance D apart (the thin columns of a triangulated terrain, the side of a
+  cylinder of many thin rectangles) is checked from the input alone, before boundary
+  recovery: an input edge of length L with a partner edge two steps away in the edge
+  graph, no common end point and no common facet (two edges of one facet are the thin
+  parts above), running along all of it (both ends and the middle within D) needs about
+  L / (2D) - 1 points, as for thin parts of one facet. The sum counts
+  points on input edges only (none on facets or inside), skips vertices of more than 64
+  edges and locked facets, and so is a lower estimate. When it exceeds the cap (the given
+  `max_points`, or 5,000,000, the largest derived cap), meshing ends at once with
+  `RefineError` ("thin strips: …") naming the edge with the largest term, its partner,
+  their distance and the estimate; before, refinement ran for hours on such inputs. A
+  strip within the cap is meshed as before (slowly where it is thin: a terrain with
+  1 unit wide with columns down to 3e-6 wide is not refused and does not finish in 20 minutes).
 - Curved surfaces are limited
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
   them: a small curved feature needs a small h around it (its region's size, or
