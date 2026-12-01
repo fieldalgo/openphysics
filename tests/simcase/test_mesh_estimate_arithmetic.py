@@ -171,6 +171,42 @@ def test_a_background_size_the_mesher_cannot_take_in_micrometres_is_refused_when
     assert doc.canonical_json()
 
 
+def in_nanometres() -> dict:
+    tree = sized("soi_strip", "background", "1e300 m")
+    assert tree["geometry"]["length_unit"] == "um"
+    tree["geometry"]["length_unit"] = "nm"
+    return tree
+
+
+@pytest.mark.parametrize("tree, value", [(sized("soi_strip", "background", "1e303 m"), "1e303 m"),
+                                         (sized("soi_strip", "background", "1.7e305 m"), "1.7e305 m"),
+                                         (in_nanometres(), "1e300 m")], ids=["um", "um larger", "nm"])
+def test_the_mode_kind_meshing_a_size_its_hand_off_cannot_write_says_where(tree, value):
+    """An em.modes2d document makes its region hand-off when it is meshed, not when it is read:
+    the hand-off's own conversion to the length unit fails first, outside the reader, so the
+    refusal's text is all the caller has. It names the path and the code."""
+    from simcase import build_mesh
+    doc = Document.from_dict(tree)                                                        # still read
+    with pytest.raises(DocumentError) as caught:
+        build_mesh(doc)
+    where, words = PATH["background"], f'"{value}" {TOO_LARGE}'
+    assert (caught.value.code, caught.value.path) == ("E-DOMAIN", where)
+    assert str(caught.value) == f"{where}: {words} (E-DOMAIN)"
+    assert [(d.code, d.path, d.message) for d in caught.value.diagnostics] == [("E-DOMAIN", where, words)]
+
+
+def test_the_mesh_route_answers_the_hand_off_refusal_with_its_path_and_code():
+    pytest.importorskip("fastapi", reason="the studio extra is not installed")
+    from fastapi.testclient import TestClient
+    from simcase.studio import app
+    client = TestClient(app, raise_server_exceptions=False)
+    reply = client.post("/api/mesh", json={"doc": sized("soi_strip", "background", "1e303 m")})
+    assert reply.status_code == 400
+    assert reply.json() == {"detail": f'{PATH["background"]}: "1e303 m" {TOO_LARGE} (E-DOMAIN)'}
+    known = client.post("/api/mesh", json={"doc": edited("soi_strip", ["mesh", "element_size"], "1e303 m")})
+    assert known.json() == {"detail": f'mesh.element_size: "1e303 m" {TOO_LARGE} (E-DOMAIN)'}      # as the reader's
+
+
 # ---------------------------------------------------------------------------- which size is named
 
 def several(name, **sizes) -> dict:

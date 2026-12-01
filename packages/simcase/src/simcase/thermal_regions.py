@@ -282,8 +282,12 @@ def handoff_03(doc):
             try:
                 out['mesh_size'] = float(Fraction(doc.exact(f'{path}.element_size')) / per_unit)
             except OverflowError:               # a size in metres whose count of length units is no double
+                from physmat.units import Diagnostic
                 from .checks import too_large
-                _refuse(too_large(item['element_size']), f'{path}.element_size', 'E-DOMAIN')
+                # as a diagnostic, so the text of the refusal names the path and the code where no
+                # reader stands between it and the caller (em.modes2d makes this view when it meshes)
+                raise DocumentError(diagnostics=[Diagnostic(
+                    'E-DOMAIN', f'{path}.element_size', too_large(item['element_size']))]) from None
         return out
 
     def on_grid(value, path):
