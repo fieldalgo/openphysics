@@ -84,7 +84,8 @@ export function createModel3dView(ctx){
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
-  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';      // a remembered route is this model's onlyface=null;hidden=new Set();drafts.clear();lastNotice=null;
+  // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
+  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
  }
  // ---- the tree ----
