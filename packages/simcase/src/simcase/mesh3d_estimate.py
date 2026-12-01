@@ -23,7 +23,7 @@ from . import geometry_engine3d as _engine
 __all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TETRAHEDRON", "mesh_seconds",
            "mesh_seconds_text"]
 
-#: The meshing time bound of the meshloom and builder routes, an upper estimate: START_SECONDS (the
+#: The estimated meshing time of the meshloom and builder routes (an estimate, not a bound): START_SECONDS (the
 #: mesh job's start and its result read) plus SECONDS_PER_TETRAHEDRON per estimated tetrahedron.
 #: Measured on one machine class, not guaranteed (docs/packages/simcase/geometry_engine3d.md,
 #: "Meshing time"; studies/mesh3d_time_bound_study.py).
@@ -50,7 +50,7 @@ def mesh_seconds_text(tetrahedra: float) -> str:
 @dataclass(frozen=True)
 class Mesh3DEstimate:
     """``estimate_mesh3d``'s result: the component, the estimated tetrahedra T (rounded to an
-    integer), the limit in effect (``mesh.element_count_limit``), the meshing time bound in seconds
+    integer), the limit in effect (``mesh.element_count_limit``), the estimated meshing time in seconds
     (``mesh_seconds``; the extrude route's rough 0.6 ms per tetrahedron), and ``diagnostics``: the ``I-MESH-ESTIMATE`` diagnostic ``build_mesh3d`` adds.
     ``route`` is ``"meshloom"``, ``"builder"`` or ``"extrude"``; ``count`` says what ``tetrahedra``
     is: ``"estimate"`` (T = 6.3 integral(dV/s^3) on the meshloom route, 6.3 sum(V/h^3) on the builder

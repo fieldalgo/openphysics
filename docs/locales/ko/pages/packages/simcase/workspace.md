@@ -312,8 +312,8 @@ z from the features*), 순서대로 번호 붙은 특징(나중 것이 이김: *
 각 층의 z 범위는 쓴 그대로, `t_ox` 같은 매개변수면 검사가 평가한 값;
 *2 Box via* · *20 × 20 × 10 µm*)과 **Form result**(*4 regions · 22 faces*, 서버 검사에서), **Materials**(*Si · Si (top) · SiO2 ·
 Cu*), **Heat transfer (3D)**와 그 아래 **Thermal conductivity**(*from Materials*), **Fixed temperature N**마다(*z0 · 300 K*),
-**Heat source N**마다(*Si (top) · 1e12 W/m³*), **Insulated**(*every other outer face*), **Mesh 1**(*size 40 µm · Estimate 2,400
-tetrahedra · up to about 1 s*, 서버의 추정), **Study 1 · Steady**, 보관한 실행을 담은 **Results**가 있습니다. 덮임 말은 정확한 complex에서 옵니다: *covered in part by 2 (via)*, 또는 나중 특징이 전부 차지하면
+**Heat source N**마다(*Si (top) · 1e12 W/m³*), **Insulated**(*every other outer face*), **Mesh 1**(*size 40 µm · Estimate 7,900
+tetrahedra · about 5 s*, 서버의 추정), **Study 1 · Steady**, 보관한 실행을 담은 **Results**가 있습니다. 덮임 말은 정확한 complex에서 옵니다: *covered in part by 2 (via)*, 또는 나중 특징이 전부 차지하면
 *covered by 2 (b), 3 (c); adds no region*. Geometry 1의
 **Add feature**는 **Box**, **Layers**, **Cylinder**, **Sphere**를 내놓고, **Extrude**는 이유와 함께 흐리게 보입니다
 (*Extrude comes with a later geometry step*). 새 원기둥은 x–y 중심에서 영역 높이 전체를 지나며 r은 x–y 범위 중 작은 것의
@@ -367,10 +367,10 @@ yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrud
 same coordinate 9000.000000000002 m*). 이런 거부도 Messages에 같은 방식으로 보이고, 트리는 경로가 가리키는 특징을, 없으면
 **Mesh 1**(*refused*)을 표시합니다. 형상은 만들어졌으므로 보기는 흐려지지 않으며, Mesh는 거부의 말을 이유로 꺼집니다.
 한도를 넘는 추정(`E-MESH-ESTIMATE`)은 Messages에 한 번, 쉬운 말로 보입니다: *Component 1 needs about 19,215,000 tetrahedra;
-the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated up to about 3 min). 9.8 µm: under a minute (estimated
-up to about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값이고, 둘째는 추정 시간이 45 s 이하인 가장 작은
-값입니다(엔진의 시간 상한, 2 s에 추정 사면체당 0.26 ms를 더한 값이므로 약 165,000개; 잰 시간이 아님, [메시 시간](geometry_engine3d.md#메시-시간)). 크기마다 버튼(**Use 6.36 µm**, **Use 9.8 µm**)이
-있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected up to about 45 s)*)은 한 형식이며 올림한 상한으로 읽힙니다: 1분 미만은 초 단위(44.4 s는 *up to about 45 s*), 60 s부터는 분 단위(60.1 s는 *up to about 2 min*)입니다. 시간 상한은 잰 기계에서 잰 시간의 1.3–2.7배였습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
+the limit is 600,000. Element size 6.36 µm: about 597,583 tetrahedra (estimated about 3 min). 9.8 µm: under a minute (estimated
+about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격자의 가장 작은 값이고, 둘째는 추정 시간이 45 s 이하인 가장 작은
+값입니다(엔진의 추정, 2 s에 추정 사면체당 0.26 ms를 더한 값이므로 약 165,000개; 잰 시간이 아님, [메시 시간](geometry_engine3d.md#메시-시간)). 크기마다 버튼(**Use 6.36 µm**, **Use 9.8 µm**)이
+있어 Mesh 1의 **Element size**를 그 값으로 둡니다(Undo 한 단계). 메시지가 바뀌어도 머리글의 Mesh와 Run 버튼은 제자리에 있습니다. Studio 3D의 모든 메시 추정 시간(Messages, Mesh 1, 머리글의 *Meshing (expected about 45 s)*)과 형상 실험 페이지의 시간은 한 형식이며, 올림하므로 추정보다 작게 보이지 않습니다: 1분 미만은 초 단위(44.4 s는 *about 45 s*), 60 s부터는 분 단위(60.1 s는 *about 2 min*이므로 1분부터는 말이 추정의 두 배까지 될 수 있음)입니다. 추정은 잰 문서의 어떤 실행에서도 넘지 않았고 잰 시간의 1.3–2.7배였지만 상한은 아닙니다: 개수가 낮게 잡힌 문서, 더 느린 기계, 개수가 보지 못할 만큼 얇은 특징은 더 걸릴 수 있습니다([메시 시간](geometry_engine3d.md#메시-시간)). 메시가 거부된 동안 머리글은 이전 *Ready*나 *Meshing* 줄이 아니라 *Mesh is not available: see Messages.*로 읽힙니다. 둘 다 검사가 찾으며(엔진의 `refused` 옆에
 `suggested_size`와 `suggested_minute`, 각각의 `…_tetrahedra`, `…_seconds`, 그리고 `tetrahedra`, `limit`), 트리의 Mesh 1 행은
 *too fine*으로 읽힙니다. 엔진의 문장과 그 키는 **Details** 아래에
 있습니다. Mesh와 Run은 *Fix 1 problem in Messages to mesh*(*… to run*), Mesh 1 페이지는 *Mesh is not available: see Messages.*라고
@@ -379,7 +379,7 @@ up to about 45 s).* 첫 크기는 같은 추정이 받는 세 유효 숫자 격�
 **Mesh 1.** 그 페이지는 추정과 문서 mesh 블록의 `element_size`(물리량; 수만 쓰면 구성 요소 단위; 특징처럼 대각선/400 ~
 대각선/4)를 보입니다. 리본 Compute의 **Run**은 머리말의 **Run**처럼 실행하거나 Messages가 그 이유를 말합니다. 리본의 **Mesh**는 메시할 수 있으면 머리말의 **Mesh**처럼 Mesh 1을 열고 메시하며, 아니면
 Messages가 머리말의 이유를 말합니다(2D 모델의 리본 Mesh는 그대로). 그래픽 머리말의 **Mesh**는 Studio의 메시 작업([3D 보기의 메시 경로](studio_3d.md#보내는-것과-응답))을
-별도 프로세스로 실행합니다: 단계(*Forming geometry → Meshing (expected up to about 1 s) → Checking the mesh → Ready*), 경과 시간,
+별도 프로세스로 실행합니다: 단계(*Forming geometry → Meshing (expected about 5 s) → Checking the mesh → Ready*), 경과 시간,
 추정의 두 배를 넘으면 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel meshing**이며, 취소는 프로세스를 끝내고
 아무것도 남기지 않습니다(Messages에 *Meshing cancelled; nothing kept.*). 끝나면 Messages가 *Meshed Component 1 in 2.8 s: 2,176
 nodes, 9,238 tetrahedra, 4 regions.*(보관한 메시면 *Meshed Component 1 (the kept mesh of this geometry and mesh block): …*)라고
