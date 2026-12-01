@@ -15,11 +15,10 @@ exceeds its cap, the keys are exact and the cache behaves as before.
 PREVIOUS holds the factorization counts of the previous cache, measured once with a splu spy
 on commit 2b101aa (integers: the counts depend only on the time grid, built here from
 np.linspace and np.cumsum, whose basic operations are correctly rounded on every platform).
-The new rule can factor more often than the previous one: each time a set of five to eight step
-sizes that were not factored before comes into use, up to (sizes - 4) of them can be factored
-once more, so at most four extra per such set (the exact cycles and PATTERNS below). The
-largest ratio to the previous rule found is 1.5 (8 -> 12 for a newly seen set of eight sizes
-used twice), in 40,000 random patterns and a structured scan; it is not a proven bound.
+The new rule can factor more often than the previous one: new step sizes that each return after
+four newer ones are factored on every step (PATTERNS: 20 sizes in 33 steps, 20 factorizations
+under the previous rule and 33 now; the family tends to 9/5). With exact step sizes the count is
+at most twice the previous rule's (the property test below, with the argument).
 
 Peak memory and wall time are not asserted here; studies/transient_heat3d_factorizations.py
 reports them.
@@ -187,7 +186,20 @@ PATTERNS = {
     # the oldest fresh factorization is dropped first (9 when the newest is)
     "oldest fresh dropped first": ([3, 8, 8, 2, 4, 5, 6, 6, 1, 4, 1, 8, 2, 4, 8, 5, 6, 4, 7, 5, 6, 4, 4, 5, 5, 7, 5, 4, 7],
                                    8, 8),
+    # new sizes each returning after four newer ones (every fifth return left out): a factorization on every step
+    "new sizes return after four newer": ([1, 2, 3, 4, 5, 1, 6, 2, 7, 3, 8, 4, 9, 10, 6, 11, 7, 12, 8, 13, 9, 14, 15, 11, 16,
+                                           12, 17, 13, 18, 14, 19, 20, 16], 20, 33),
 }
+
+
+def returning_after_four(n):
+    """Sizes 1..n; after each new size k >= 5 the size k - 4 returns, except every fifth time."""
+    sizes = [1, 2, 3, 4]
+    for k in range(5, n + 1):
+        sizes.append(k)
+        if (k - 4) % 5:
+            sizes.append(k - 4)
+    return sizes
 
 
 @pytest.mark.parametrize("name", PATTERNS)
@@ -195,6 +207,36 @@ def test_a_step_pattern_factors_as_counted(name, counted):
     sizes, _, now = PATTERNS[name]      # the previous count is documentation, not asserted
     solve(quantized(sizes))
     assert counted["made"] == now, (name, counted["made"])
+
+
+def test_with_exact_step_sizes_the_count_is_at_most_twice_the_previous_rule(counted):
+    """With exact keys a factorization the previous lru_cache(8) would not make can only follow the
+    drop of a fresh factorization: one dropped by the limit of eight had eight more recently used
+    sizes after it and was dropped by the previous cache too. Every fresh build is also a
+    factorization under the previous rule (its size is not held and is not among the last 64
+    built, so eight or more other sizes were used since its last use), and each fresh build causes
+    at most one such extra, since the size is rebuilt as reused. So the count is at most twice the
+    previous one; the families below (fixed seed) and the 9/5 family check it on the solver."""
+    assert PATTERNS["new sizes return after four newer"][0] == returning_after_four(20)
+    rng = np.random.default_rng(20261201)
+    patterns = [returning_after_four(n) for n in (20, 40, 60)]
+    for _ in range(12):                                      # uniform over a few sizes
+        patterns.append(list(rng.integers(1, rng.integers(5, 13) + 1, size=60)))
+    for _ in range(12):                                      # a stream of new sizes and returns
+        sizes, new = [], 1
+        for _ in range(60):
+            if not sizes or rng.random() < 0.5:
+                sizes.append(new)
+                new += 1
+            else:
+                sizes.append(sizes[-int(rng.integers(1, min(10, len(sizes)) + 1))])
+        patterns.append(sizes)
+    for sizes in patterns:
+        before = counted["made"]
+        times = quantized(sizes)
+        solve(times)
+        made, previous = counted["made"] - before, len(previous_cache(np.diff(times)))
+        assert made <= 2 * previous, (sizes, made, previous)
 
 
 def test_the_tolerance_follows_the_step_end_time(counted):
