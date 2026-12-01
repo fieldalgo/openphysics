@@ -236,15 +236,18 @@ class StepFactorizations:
 
         With nothing dropped a step builds exactly when no size built before matches it, so the
         count does not depend on which matching size the cache's order would return. A match
-        needs |dt - k| <= tolerance(k) <= _GROUPING_CAP k, so k lies in
-        [dt / (1 + cap), dt / (1 - cap)]; the built sizes are bucketed by log2 in buckets of
-        width log2(1 + 2 cap), the window's buckets (one more on each side) are searched, and
-        each candidate is tested with tolerance() itself. About constant work per step, where
+        needs |dt - k| <= tolerance(k) <= _GROUPING_CAP k, so log2(k) lies in
+        [log2(dt) - log2(1 + cap), log2(dt) - log2(1 - cap)] (taken in logarithms, so that no
+        step near the largest or the smallest double overflows); the built sizes are bucketed by
+        log2 in buckets of width log2(1 + 2 cap), the window's buckets (one more on each side)
+        are searched, and each candidate is tested with tolerance() itself. About constant work per step, where
         lifting the limits of factor() compares every miss with every built size.
         """
         built, buckets, count = set(), {}, 0
         cap = _GROUPING_CAP
-        width = math.log2(1 + 2 * cap) if 0 < cap < 0.5 else None
+        width = math.log1p(2 * cap) / math.log(2) if 0 < cap < 0.5 else None
+        if width is not None:
+            below, above = math.log1p(cap) / math.log(2), -math.log1p(-cap) / math.log(2)
         for i, step in enumerate(steps):
             dt, end_time = float(step), float(times[i + 1])
             if dt in built:
@@ -254,8 +257,9 @@ class StepFactorizations:
                 if width is None:
                     candidates = built
                 else:
-                    low = math.floor(math.log2(dt / (1 + cap)) / width) - 1
-                    high = math.floor(math.log2(dt / (1 - cap)) / width) + 1
+                    centre = math.log2(dt)
+                    low = math.floor((centre - below) / width) - 1
+                    high = math.floor((centre + above) / width) + 1
                     candidates = (key for bucket in range(low, high + 1) for key in buckets.get(bucket, ()))
                 for key in candidates:
                     value = self.tolerance(key, end_time)
