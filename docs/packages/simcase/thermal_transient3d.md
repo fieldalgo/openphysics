@@ -104,6 +104,15 @@ The following are also refused:
   `materials`;
 - an initial temperature that is an object (only a uniform value is taken);
 - a `2d` or axisymmetric component, or more than one component;
+- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin says
+  they left the range it can compute or balance in (`the thermal.transient3d solve cannot use these values
+  (transient heat solve failed the free residual tolerance on
+  interval 0); check the material and boundary values for numbers near the limits of a double.`), and `E-CONTRACT` for any other
+  refusal of the solve (`physics.<n>: the thermal.transient3d solve cannot use these inputs (<galerkin's
+  sentence>).`).
+  A flux or convection face whose three nodes are all fixed through neighbouring fixed faces (a
+  corner triangle, or a side face of a bar one cell long) is refused by the solve this way
+  (`E-CONTRACT`).
 - `results.plots`.
 
 The size limit holds the histories in check. galerkin returns temperature (S, N) and six nodal
