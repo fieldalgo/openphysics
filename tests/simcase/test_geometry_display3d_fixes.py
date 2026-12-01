@@ -698,9 +698,9 @@ def test_d14_the_display_draws_what_it_can_and_refuses_in_build_s_words(case):
     assert (str(s), s.code, s.path) == (str(b), b.code, b.path)
 
 
-# ----------------------------------------------------------------------------- review 2, commit A (N1)
+# ----------------------------------------------------------------------------- nested pairs decided exactly (N1)
 #
-# Pre-registered (coordinator, 2026-11-29): nesting and n_min are decided on the exact pm integers (strict
+# Stated before the code (2026-11-29): nesting and n_min are decided on the exact pm integers (strict
 # nesting (r_o - r_i)^2 > dx^2 + dy^2; the gap g from integer square roots, a lower bound); a nested pair's
 # outer circle takes the smallest n whose sagitta r_o (1 - cos(pi/n)) is at most g / 2, so its inscribed n-gon
 # clears the inner circle by at least g / 2, and that n always wins over the D-11 cap. A pair whose gap is below
@@ -721,8 +721,8 @@ def _via_array_with_pair(k, big, small, layers=4, size="1 mm"):
     return C.s1.doc(feats, domain=(0, k, 0, k, 0, layers), background="bg", size=size)
 
 
-def test_n1_the_reviewer_s_coarsened_nested_pair_is_drawn():
-    """Finding 1: the 400-via document with a nested pair (n_min 42 under the rule's 48) crashed when coarsened."""
+def test_n1_a_coarsened_via_array_keeps_its_nested_pair_s_minimum():
+    """The 400-via document with a nested pair (n_min 42 under the rule's 48) crashed when coarsened."""
     d_ = 0.997 * 0.4 - 0.05
     big = _cyl("big", 1, 1, 0.4, 0, 4, "Al")
     small = _cyl("small", round(1 + d_ * math.cos(math.pi / 32), 9), round(1 + d_ * math.sin(math.pi / 32), 9), 0.05,
@@ -733,7 +733,7 @@ def test_n1_the_reviewer_s_coarsened_nested_pair_is_drawn():
 
 
 def test_n1_a_pair_whose_nesting_rounds_away_in_floats_is_refused_in_build_s_words():
-    """Finding 5: q rounds to 1.0 in floats; the exact decision sees a sub-pm gap, which build refuses."""
+    """q rounds to 1.0 in floats; the exact decision sees a sub-pm gap, which build refuses."""
     from simcase.geometry_document import GeometryError
     from simcase.geometry_engine3d import _prepare
     d = C.s1.doc([_cyl("big", 2, 1.5, 1.000000001, 0, 2), _cyl("small", 2.8, 1.50004, 0.2, 0, 2, "Al")],
@@ -857,15 +857,15 @@ def drawn_count(D):
 
 
 
-# ----------------------------------------------------------------------------- review 2, commit B (N2)
+# ----------------------------------------------------------------------------- the floor words and the face bound (N2)
 #
-# Pre-registered (coordinator, 2026-11-29): the floor refusal says what was tried; the sides that nesting raises
-# above the rule, summed per planar face, are at most NESTED_SIDES (16,000), a count of sides that does not bound the
-# drawing time; a document with no raised circle is never touched by it. N2: (i) every document of the D-7 and D-11 sets and the G1c PR
-# seeds with no raised circle is drawn with arrays identical to 26626aa6's (geometry3d_display_review2_digests.json,
-# recorded there); (ii) the reviewer's 8- and 16-pair rows are refused by the face bound in its words, with numbers
-# that match the n map; (iii) one pair at the tolerance through 12 layers is refused by the triangle budget in the
-# floor words (stated before running), numbers checked. Seconds are reported, never gated.
+# Stated before the code (2026-11-29): the floor refusal says what was tried; the sides that nesting raises above the
+# rule, summed per planar face, are at most NESTED_SIDES (16,000), a count of sides that does not bound the drawing
+# time; a document with no raised circle is never touched by it. N2: (i) every document of the D-7 and D-11 sets and
+# the G1c PR seeds with no raised circle is drawn with arrays identical to those recorded before the face bound
+# (geometry3d_display_review2_digests.json); (ii) 8 and 16 near-wall pairs on one face are refused by the face bound
+# in its words, with numbers that match the n map; (iii) one pair at the tolerance through 12 layers is refused by the
+# triangle budget in the floor words (stated before running), numbers checked. Seconds are reported, never gated.
 
 REVIEW2 = Path(__file__).parent / "geometry3d_display_review2_digests.json"
 
@@ -886,7 +886,7 @@ def _raised(D):
     return any(f.shape == "cylinder" and f.segments > G.ring_segments(f._cut[3], D.length) for f in D.faces)
 
 
-def test_n2_documents_without_a_raised_circle_are_drawn_as_at_26626aa6():
+def test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays():
     import json as _json
     recorded = _json.loads(REVIEW2.read_text(encoding="utf-8"))
     docs = {f"d7-{k}": nested_doc(*c) for k, c in enumerate(nested_cases()) if FULL or k % 8 == 0}
@@ -955,12 +955,12 @@ def test_n2_one_pair_at_the_tolerance_through_12_layers_is_refused_by_the_triang
     assert 9000 < n < 12_900 and "for 'small' " in msg and msg.endswith("display_shapes3d draws at most 200000")
 
 
-# ----------------------------------------------------------------------------- review 2, commit C (N3)
+# ----------------------------------------------------------------------------- the face cache across threads (N3)
 #
-# Pre-registered (coordinator, 2026-11-29): one lock guards every read, write and eviction of the planar-face
+# Stated before the code (2026-11-29): one lock guards every read, write and eviction of the planar-face
 # cache (the drawing runs outside it), and the cache is bounded by bytes (FACE_CACHE_BYTES, 64 MB of arrays) as
 # well as by entries (64). N3: four threads on the real _polygon_face (only _draw_polygon_face stubbed), with the
-# cache's ``get`` made to yield between ``get`` and ``move_to_end`` (the reviewer's interleaving), rotate 80 keys
+# cache's ``get`` made to yield between ``get`` and ``move_to_end`` (the race made deterministic), rotate 80 keys
 # over the 64 entries: 0 exceptions; and after drawing more than 64 MB the cache holds at most 64 MB.
 
 
@@ -1020,7 +1020,7 @@ def test_n3_the_face_cache_is_bounded_by_bytes(monkeypatch):
 
 
 
-# ----------------------------------------------------------------------------- review 2, commit D (7d, 7f)
+# ----------------------------------------------------------------------------- meshloom missing; a tangent section (7d, 7f)
 
 def test_7d_without_meshloom_the_general_display_is_refused_by_name(monkeypatch):
     import builtins

@@ -648,7 +648,7 @@ def test_a_footprint_polygon_edge_named_like_a_cap_keeps_its_name(cap, i):
     """A footprint side is named one level deeper than the layer's cap (<id>.<layer>.<feature>.<part> against
     <id>.<layer>.<cap>), so an edge named top or bottom clashes with nothing: the side stack.sub.pad.<cap> is on
     the faces facing y only, the cap stack.sub.<cap> on z faces only, and a selection on each takes its own
-    (coordinator, 2026-11-29: the footprint-polygon refusal of 26626aa6 is dropped)."""
+    (the footprint-polygon refusal is dropped, 2026-11-29)."""
     edges = ["a", "b", "c"]
     edges[i] = cap
     pad = {"name": "pad", "type": "polygon", "points": [[1, 1], [3, 1], [1, 2]], "edges": edges, "material": "Cu"}
