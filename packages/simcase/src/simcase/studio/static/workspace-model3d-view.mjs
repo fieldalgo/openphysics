@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,followedNode,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,FIXED_WAIT,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,canonicalDigest,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -180,7 +180,9 @@ export function createModel3dView(ctx){
      // review F1: a fixed temperature's own selection is edited and deleted only through its feature
      (selectionLock(doc,n)?`<p id="m3-sel-locked">${esc(selectionLock(doc,n))}</p><button type="button" id="m3-sel-owner" data-m3-open-node="heat:fixed:${esc(n)}">Open ${esc(selectionLock(doc,n).split(' belongs to ')[1].split(';')[0])}</button>`:
      (listedNames(comp2.selections[n])?selectionList(listedNames(comp2.selections[n]),n):'')+
-     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`);}}
+     `<button type="button" data-m3-unselect="${esc(n)}">Delete</button>`);}
+   // gone after an Undo or Redo, until the check names the route its feature is followed on (followedNode)
+   if(m)return `<h3>Selection ${esc(m[1])}</h3><p id="m3-sel-faces" class="muted">Checking the faces…</p>`;}
   if(selection==='form'){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
@@ -855,16 +857,9 @@ export function createModel3dView(ctx){
  let undoneNotice=null;
  function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
  function redoEdit(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
- // Review F5: an open Fixed temperature follows its feature after an edit, Undo or Redo that changes its key: the
- // feature that now holds the key, else the one with a face name the open feature had, else Heat transfer (3D)
+ // an open Fixed temperature, or a generated selection's page, follows its feature after an edit, Undo or Redo
  let openFeatureNames=[];
- function followNode(){
-  const m=/^heat:fixed:(.+)$/.exec(selection);if(!m||!doc)return;
-  const all=fixedFeatures(doc,routeNow(),lastGood,check);
-  if(all.some(f=>f.key===m[1])){openFeatureNames=all.find(f=>f.key===m[1]).names;return;}
-  const to=all.find(f=>f.keys.includes(m[1]))||all.find(f=>f.names.some(n=>n===m[1]||openFeatureNames.includes(n)));
-  selection=to?`heat:fixed:${to.key}`:'heat';if(to)openFeatureNames=to.names;
- }
+ function followNode(){const r=followedNode(selection,doc,routeNow(),lastGood,check,openFeatureNames);selection=r.selection;openFeatureNames=r.names;}
 
  // ---- Messages ----
  // Q10: a refusal's Details: first its lead in the page's words, then under "For support" the engine's code, path

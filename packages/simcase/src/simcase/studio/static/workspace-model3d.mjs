@@ -1146,6 +1146,28 @@ function pickedName(doc,view,faceId,featureIds,route){
  * on the extrude route the key is the face's side (left, right, bottom, top, z0, z1), which holds all its faces.
  * A face already in a fixed temperature is refused ("Face 5 is already in Fixed temperature 1.").
  */
+/**
+ * The node an open page follows to after an edit, Undo or Redo: {selection, names}, where names are the face names
+ * of the feature the page last showed. A Fixed temperature follows its key: the feature that now holds the key,
+ * else the one with a name the open feature had, else Heat transfer (3D). A generated selection's page follows its
+ * feature the same way once the selection is gone; a gone selection of the user's own opens Form result. Without
+ * a route (no answer for the current document yet) the page stays.
+ */
+export function followedNode(selection,doc,route,view,check,openNames=[]){
+ const fixed=/^heat:fixed:(.+)$/.exec(selection),sel=/^selection:(.+)$/.exec(selection);
+ if((!fixed&&!sel)||!doc||!route)return {selection,names:openNames};
+ const all=fixedFeatures(doc,route,view,check);
+ const holding=key=>all.find(f=>f.keys.includes(key))||all.find(f=>f.names.some(n=>n===key||openNames.includes(n)));
+ if(sel){
+  if(comp0(doc).selections?.[sel[1]]!==undefined)return {selection,names:all.find(f=>f.selection===sel[1])?.names??[]};
+  const to=openNames.length?all.find(f=>f.names.some(n=>openNames.includes(n))):null;
+  return to?{selection:`heat:fixed:${to.key}`,names:to.names}:{selection:'form',names:[]};
+ }
+ const own=all.find(f=>f.key===fixed[1]);
+ if(own)return {selection,names:own.names};
+ const to=holding(fixed[1]);
+ return to?{selection:`heat:fixed:${to.key}`,names:to.names}:{selection:'heat',names:openNames};
+}
 /** The sentence of a generated selection in a form the page does not edit. */
 export function fixedReadOnlyText(sel){return `${sel} is written in a form this page does not edit; it is shown as the server resolves it.`;}
 export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
