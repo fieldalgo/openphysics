@@ -32,3 +32,6 @@ packages/meshloom/src/meshloom/_kernel.*
 # Browser-runtime smoke check (tools/pyodide_smoke): npm packages and fetched wheels
 tools/pyodide_smoke/node_modules/
 tools/pyodide_smoke/.cache/
+
+# Studio browser checks (tools/studio_browser): the pinned Playwright
+tools/studio_browser/node_modules/
