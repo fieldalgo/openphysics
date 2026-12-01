@@ -27,8 +27,9 @@ with the residual accumulated in extended precision), carried through the same f
 - E6 where the factorization decides, the fields are those of earlier releases, byte for byte, with
   exactly one factorization.
 
-With ``OPENPHYSICS_ELASTIC3D_SOLVER_GATES=1`` the same gates run on five larger systems (26,460 to
-79,380 unknowns, each with one reference factorization; main tier).
+With ``OPENPHYSICS_ELASTIC3D_SOLVER_GATES=1`` (main tier) the same gates run on five larger systems
+(26,460 to 79,380 unknowns, each with one reference factorization), and the hinge cases of T11 run
+under their two further loads.
 
 Tests: T1 the boundary; T2 the gates on a cube, on two bonded bodies (two solves a call) and on
 ten-node tetrahedra; T3 a nearly incompressible cube reaches the cap, and one factorization serves
@@ -529,9 +530,22 @@ def outcome(build, load):
     return tuple(fields[key].tobytes() for key in FIELDS)
 
 
+HINGE_LOADS = ["thermal strain, none in the part", "thermal strain in the part too", "body force"]
+
+
 @pytest.mark.parametrize("part", PARTS)
-@pytest.mark.parametrize("load", ["thermal strain, none in the part", "thermal strain in the part too", "body force"])
-def test_t11_a_part_on_a_hinge_is_factored_at_construction_as_before(monkeypatch, part, load):
+def test_t11_a_part_on_a_hinge_is_factored_at_construction_as_before(monkeypatch, part):
+    hinge_case(monkeypatch, part, HINGE_LOADS[0])
+
+
+if FULL:                                                                 # the other two loads: main tier
+    @pytest.mark.parametrize("part", PARTS)
+    @pytest.mark.parametrize("load", HINGE_LOADS[1:])
+    def test_t11_a_part_on_a_hinge_under_the_other_loads(monkeypatch, part, load):
+        hinge_case(monkeypatch, part, load)
+
+
+def hinge_case(monkeypatch, part, load):
     mesh, support, _ = with_parts(16, PARTS[part])
     extra = len(PARTS[part])
     strain = np.r_[np.full(mesh.num_tets - extra, 1e-3), np.full(extra, 1e-3 if "too" in load else 0.0)]
@@ -639,6 +653,7 @@ LARGE = {"cube-26460": (lambda: _large_cube(20), 26_460), "cube-70644": (lambda:
 def test_the_registered_large_cases_are_the_ones_listed():
     """Runs in every tier: the cases the main-tier job must report."""
     assert list(LARGE) == ["cube-26460", "cube-70644", "column-79380", "ten-node-cube-26460", "bonded-45000"]
+    assert list(PARTS) == ["one node", "one edge", "a ring of edge hinges"] and len(HINGE_LOADS) == 3
 
 
 if FULL:
