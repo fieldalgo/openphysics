@@ -132,14 +132,18 @@ coefficient". 라이브러리 재료(`physmat:...`)에는 역학 상수가 없�
 부분들은 그 절점의 변위를 함께 쓰지만 그 모서리나 점을 축으로 돌 수 있으므로, 운동을 함께 셉니다. 부분마다
 여섯, 공유 절점마다 묶고, 계수가 부분 수의 여섯 배일 때 잡힙니다. 운동을 하나라도 풀어 두는 지지는
 `physics.<name>.supports`에서 `E-CONTRACT`로 거절합니다.
-- "Supports leave stack3d free to move or turn; fix one face, or add rollers on three faces, normal to x, y and
-  z."
-- 부분들이 모서리나 한 점에서만 만날 때: "Supports leave c free to move or turn: parts of it meet only along an
-  edge or at a point; join them by a face, or support each part."
+- "Supports leave stack3d free to move or turn in 3 independent ways; fix one face, or add rollers on three
+  faces, normal to x, y and z."
+- 부분들이 모서리나 한 점에서만 만날 때: "Supports leave c free to move or turn in 1 independent way: parts of it
+  meet only along an edge or at a point; join them by a face, or support each part."
+
+수는 풀린 독립 운동의 개수입니다. 면으로 이어진 부분마다 여섯에서 규칙이 계산한 계수를 뺀 값입니다(z0의 roller
+하나는 3, z0와 x0의 roller는 1, 모서리에서 만나는 두 정육면체는 1, 모서리와 한 점에서 만나는 셋은 4).
 
 이름은 구성 요소의 이름입니다. 메시에 따로 떨어진 몸체가 여럿이면(공유 절점이 잇지 않으면), 풀린 몸체를 그
 영역 이름으로, extrude 경로에서는 층 이름으로 부릅니다: "Supports leave membrane, a separate body of c, free to
-move or turn; fix one of its faces, or add rollers on three of its faces, normal to x, y and z." 고정면 하나,
+move or turn in 6 independent ways; fix one of its faces, or add rollers on three of its faces, normal to x, y
+and z." 고정면 하나,
 또는 x, y, z에 수직인 세 면의 roller가 상자를 잡습니다. 검사는 10 µm의 Studio 카드 1, 사면체 129,462개에서
 0.19초 걸렸습니다(AVX-512 Xeon, Python 3.12, BLAS 스레드 하나, 2026-12-01).
 
