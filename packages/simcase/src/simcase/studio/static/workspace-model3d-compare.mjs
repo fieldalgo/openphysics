@@ -56,17 +56,44 @@ export function compareRows(a,b,unit){
 }
 
 /**
- * review F6: a heat-rate row is matched and named by its key in both runs. When that key is a named selection
- * whose entry differs between A's and B's documents, the row keeps A, B and B − A and gets a note: the page
- * cannot tell a reused name from a deliberate edit, so it says what is true. A tag key (z1) gets none; a
- * geometry change is in the inputs list already. {label: note}.
+ * A selection's definition in a canonical form, for comparing two documents: a name that is a selection of the
+ * same component stands for that selection's definition (expanded, a loop left as the name), the entries of an
+ * any-list are sorted and de-duplicated, nested lists are flattened, a one-entry list is its entry, and object
+ * keys are in order. Any other selector ({of: …}, {between: …}, …) is compared by its definition so normalised.
+ */
+export function canonicalSelection(selections,value,seen=new Set()){
+ const own=name=>typeof name==='string'&&selections?.[name]!==undefined&&!seen.has(name);
+ const walk=x=>{
+  if(typeof x==='string'){if(!own(x))return x;const s=selections[x];
+   return canonicalSelection(selections,s.boundary??s.region??s,new Set([...seen,x]));}
+  if(Array.isArray(x))return x.map(walk);
+  if(x&&typeof x==='object'){
+   if(Array.isArray(x.any)&&Object.keys(x).length===1){
+    const flat=x.any.map(walk).flatMap(e=>e&&typeof e==='object'&&Array.isArray(e.any)&&Object.keys(e).length===1?e.any:[e]);
+    const uniq=[...new Map(flat.map(e=>[JSON.stringify(e),e])).entries()].sort(([p],[q])=>p<q?-1:p>q?1:0).map(([,e])=>e);
+    return uniq.length===1?uniq[0]:{any:uniq};
+   }
+   return Object.fromEntries(Object.keys(x).sort().map(k=>[k,walk(x[k])]));
+  }
+  return x;
+ };
+ return walk(value);
+}
+/**
+ * A heat-rate row is matched and named by its key in both runs. When that key is a named selection whose
+ * definition differs between A's and B's documents (canonicalSelection, each in its own document), the row keeps
+ * A, B and B − A and gets a note: the page cannot tell a reused name from a deliberate edit, so it says what is
+ * true. A tag key (z1) gets none; a geometry change is in the inputs list already. {label: note}.
  */
 export function keyNotes(a,b){
- const entry=(d,k)=>{for(const c of Object.values(d?.geometry?.components||{}))if(c.selections?.[k]!==undefined)return c.selections[k];return undefined;};
+ const entry=(d,k)=>{for(const c of Object.values(d?.geometry?.components||{}))if(c.selections?.[k]!==undefined){
+  const s=c.selections[k],kind=s&&typeof s==='object'&&'region' in s&&!('boundary' in s)?'region':'boundary';
+  return JSON.stringify([kind,canonicalSelection(c.selections,s?.[kind]??s,new Set([k]))]);}
+  return undefined;};
  const qa=a.values?.heat_rate_by_selection||{},qb=b.values?.heat_rate_by_selection||{},out={};
  for(const k of Object.keys(qa))if(k in qb){
   const ea=entry(a.document,k),eb=entry(b.document,k);
-  if((ea!==undefined||eb!==undefined)&&JSON.stringify(ea)!==JSON.stringify(eb))out[`Heat rate through ${k}`]=`${k} is defined differently in run B (see Inputs that differ)`;
+  if((ea!==undefined||eb!==undefined)&&ea!==eb)out[`Heat rate through ${k}`]=`${k} is defined differently in run B (see Inputs that differ)`;
  }
  return out;
 }

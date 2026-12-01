@@ -142,3 +142,26 @@ test('F6 Compare: a selection key whose entry differs between A and B gets the n
  const g=card1();g.geometry.parameters.t_ox.value=5;
  assert.deepEqual(C.keyNotes(rec(card1(),values()),rec(g,values({run:'h3d-b'}))),{});
 });
+
+// ---- the "defined differently" note compares definitions: a name that is a selection of the record's own document
+// stands for its definition, entry order does not count, and a one-entry list is its entry ----
+test('Compare\'s key note compares normalised definitions',()=>{
+ const v=values({heat_rate_by_selection:{fixed_temperature_2:{value:1.0,unit:'W'}}});
+ const run=(sels,id='h3d-a')=>{const d=card1(),c=d.geometry.components.stack3d;c.selections={...(c.selections||{}),...sels};
+  d.physics.heat.prescribed_temperature={fixed_temperature_2:'300 K'};return rec(d,{...v,run:id});};
+ const note={'Heat rate through fixed_temperature_2':'fixed_temperature_2 is defined differently in run B (see Inputs that differ)'};
+ const ft=b=>({fixed_temperature_2:{boundary:b}});
+ // entry order
+ assert.deepEqual(C.keyNotes(run(ft({any:['z1','stack.top.domain.x1']})),run(ft({any:['stack.top.domain.x1','z1']}),'h3d-b')),{});
+ // a name that is a selection of the record's own document is expanded
+ assert.deepEqual(C.keyNotes(run({...ft({any:['lid','z1']}),lid:{boundary:'stack.top.domain.x1'}}),run(ft({any:['z1','stack.top.domain.x1']}),'h3d-b')),{});
+ // a plain name is the one-entry list
+ assert.deepEqual(C.keyNotes(run(ft('stack.top.domain.x1')),run(ft({any:['stack.top.domain.x1']}),'h3d-b')),{});
+ // another selector is compared by its definition (names in it expanded the same way)
+ assert.deepEqual(C.keyNotes(run({...ft({of:'top'}),top:{region:{material:'Cu'}}}),run(ft({of:{material:'Cu'}}),'h3d-b')),{});
+ assert.deepEqual(C.keyNotes(run(ft({of:{material:'Cu'}})),run(ft({of:{material:'Si'}}),'h3d-b')),note);
+ // a real difference still gets the note; a name that is not a selection stays a name
+ assert.deepEqual(C.keyNotes(run(ft({any:['z1','stack.top.domain.x1']})),run(ft({any:['z1','stack.sub.domain.x0']}),'h3d-b')),note);
+ assert.deepEqual(C.keyNotes(run({...ft({any:['lid']}),lid:{boundary:'z1'}}),run({...ft({any:['lid']}),lid:{boundary:'z0'}},'h3d-b')),note,
+  'the same name standing for other faces');
+});
