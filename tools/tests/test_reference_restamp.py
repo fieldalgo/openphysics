@@ -70,7 +70,7 @@ def test_restamp_refuses_a_value_change_with_the_hashes_left(record):
                                **ARGS)
 
 
-@pytest.mark.parametrize("missing", ["reason", "review", "approval"])
+@pytest.mark.parametrize("missing", ["reason", "review", "approval", "tool_version", "date"])
 def test_restamp_needs_reason_review_and_approval(record, missing):
     data = stored(record)
     with pytest.raises(SystemExit, match=missing):
@@ -104,3 +104,16 @@ def test_restamp_appends_one_entry_that_joins_and_keeps_both_hashes(record):
     rehashed = json.loads(json.dumps(after))
     rehash(rehashed)
     assert (rehashed["values_sha256"], rehashed["content_sha256"]) == (data["values_sha256"], data["content_sha256"])
+
+
+@pytest.mark.parametrize("nothing_to_change", [False, True])
+def test_restamp_refuses_a_broken_regeneration_chain(record, nothing_to_change):
+    data = stored(record)
+    data["regeneration"][0]["previous_content_sha256"] = "0" * 64
+    record.write_text(json.dumps(data), encoding="utf-8")
+    before = record.read_bytes()
+    generator = data["generator"]["sha256"] if nothing_to_change else "1" * 64
+    with pytest.raises(SystemExit, match=r"regeneration\[0\]"):
+        restamp.restamp_record(record, generator_sha256=generator, failed_or_discarded=data["failed_or_discarded"],
+                               **ARGS)
+    assert record.read_bytes() == before
