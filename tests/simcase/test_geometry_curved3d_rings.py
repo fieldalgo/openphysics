@@ -31,8 +31,14 @@ cylinder has none for now: its box leaves the circle for any gap below 0.29 R):
   of the independent check is the one that finds it; with the assertion on, prepare refuses it in its words;
 - the reproduction documents (nested cylinders, gaps 0.05, 0.02, 0.01 mm, the inner one blind, limit 1e7) mesh,
   with no crossing in their hand-offs.
+
+Tiers: pull requests run G-RX at gaps 0.1, 0.01 and thinner (the thin hand-offs of 0.01 are checked for
+crossings there, so the gap sampling's absence still fails) and the reproduction document at 0.05; main pushes
+(OPENPHYSICS_GEOMETRY3D_FULL=1) add the gaps 0.03 and 0.02, which mesh at the default limit, and the
+reproduction documents at 0.02 and 0.01. Pull-request tier: 39 tests in 54 s on one core (2026-12-01).
 """
 
+import os
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -86,6 +92,11 @@ def kind(name, gap):
 
 
 KINDS = ["coaxial disks", "off-centre disks", "concentric spheres", "off-centre spheres", "a sphere in a cylinder"]
+FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
+#: the rows that mesh hundreds of thousands of tetrahedra at the default limit: main pushes only
+MAIN_ONLY_GAPS = {"0.03", "0.02"}
+ROWS = [(name, gap) for name in KINDS for gap in GAPS if FULL or gap not in MAIN_ONLY_GAPS]
+REPRODUCTION_GAPS = ["0.05", "0.02", "0.01"] if FULL else ["0.05"]
 BBOX = "a sphere lies strictly inside one region"
 
 
@@ -204,8 +215,7 @@ def crossings(ho) -> int:
 
 # ----------------------------------------------------------------------------- G-RX
 
-@pytest.mark.parametrize("gap", GAPS)
-@pytest.mark.parametrize("name", KINDS)
+@pytest.mark.parametrize("name, gap", ROWS, ids=[f"{n}-{g}" for n, g in ROWS])
 def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, monkeypatch):
     feats = kind(name, gap)
     try:
@@ -231,7 +241,7 @@ def test_g_rx_nested_sampled_surfaces_do_not_meet(name, gap, record_property, mo
     assert met["wrong"] == 0 and met["b1_ratio"] <= 1, met
 
 
-@pytest.mark.parametrize("gap", ["0.05", "0.02", "0.01"])
+@pytest.mark.parametrize("gap", REPRODUCTION_GAPS)
 def test_the_reproduction_documents_no_longer_cross(gap):
     feats = [T._cyl("ring", 3, 3, _mm(1 + Fraction(gap)), 0, 2, "m1"), T._cyl("core", 3, 3, 1, 0, 1, "cu")]
     result = build_mesh3d(_doc(feats, limit=10 ** 7))
