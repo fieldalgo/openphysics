@@ -155,16 +155,25 @@ def test_the_size_limit_is_exact(nodes, refused):
                               "Use fewer study times or a larger mesh.element_size.")
 
 
-@pytest.mark.parametrize("solve, slab, via", [
-    (solve_thermal3d, lambda: ks.e1(0.8), lambda: ks.e1(0.8, via=True)),
-    (solve_transient_thermal3d, lambda: kt.e1(), lambda: kt.card()),
+def _joule_docs():
+    import test_joule_steady3d as kj
+    return kj.layered(), kj.layered(via=True)
+
+
+@pytest.mark.parametrize("solve, builder, docs", [
+    ("solve_thermal3d", "build_thermal3d_mesh", lambda: (ks.e1(0.8), ks.e1(0.8, via=True))),
+    ("solve_transient_thermal3d", "build_thermal3d_mesh", lambda: (kt.e1(), kt.card())),
+    ("solve_joule3d", "build_joule3d_mesh", _joule_docs),
 ])
-def test_a_mesh_of_the_other_route_names_a_builder_the_kind_exports(solve, slab, via):
-    for doc, mesh in ((slab(), via()), (via(), slab())):
+def test_a_mesh_of_the_other_route_names_the_builder_of_the_kind(solve, builder, docs):
+    """S4: each kind names its own exported mesh builder, for both directions of the route mismatch."""
+    slab, via = docs()
+    for doc, mesh in ((slab, via), (via, slab)):
         with pytest.raises(DocumentError) as err:
-            solve(Document.from_dict(doc), build_thermal3d_mesh(copy.deepcopy(mesh)), verbose=False)
+            getattr(simcase, solve)(Document.from_dict(copy.deepcopy(doc)),
+                                    getattr(simcase, builder)(copy.deepcopy(mesh)), verbose=False)
         name = str(err.value).split("(", 1)[1].split(")", 1)[0]
-        assert name in simcase.__all__ and callable(getattr(simcase, name)), name
+        assert name == builder and name in simcase.__all__, name
 
 
 def test_accept_takes_the_builder_name_from_its_caller():
