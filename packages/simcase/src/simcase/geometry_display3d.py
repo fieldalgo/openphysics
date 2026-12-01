@@ -471,8 +471,10 @@ def display_shapes3d(model: GeometryModel, component: str | None = None) -> Disp
       ``COARSE_FLOOR`` sides or the fewest its nesting needs; more than ``NESTED_SIDES`` sides raised by nesting
       on one planar face; meshloom not installed; meshloom's compiled kernel not available; a planar face
       that meshloom's facet triangulation refuses both in absolute and in local coordinates;
-    - its own, ``E-CONTRACT`` at the cylinder whose circle has the most sides on the face: a planar face that,
-      drawn in doubles, has a triangle folded over (the geometry lies too far from the origin for its details).
+    - its own, ``E-CONTRACT`` at the cylinder whose circle has the most sides on the face (at the component for
+      a face without a circle, which no document reaches today): a planar face that, drawn in doubles, has a
+      triangle turned over (the geometry lies too far from the origin for its details). A triangle the floats'
+      spacing collapses to zero area is drawn.
 
     Its words equal build_mesh3d's when build has no earlier reason (build reads the mesh block first). It raises
     nothing but ``GeometryError``. It meshes nothing and changes nothing ``build_mesh3d`` does or refuses."""
@@ -937,6 +939,12 @@ def _general_shapes(comp) -> Display3D:
                                     path=f"geometry.components.{comp.name}", code="E-CONTRACT") from None
             except _Folded:
                 circles = [lp[1:] for lp in loops if lp[0] == "circle"]
+                if not circles:                        # a face of straight edges only: beside a general cylinder
+                    # only boxes, slab layers and rect extrudes are taken, so no document reaches this today
+                    raise GeometryError(f"component {comp.name!r}: face {', '.join(sorted(f.provenance))} lies too "
+                                        "far from the origin for its details in doubles and would be drawn folded. "
+                                        "Move the geometry toward the origin or use a smaller length unit.",
+                                        path=f"geometry.components.{comp.name}", code="E-CONTRACT") from None
                 key = max(circles, key=lambda k: (nseg.get(k) or ring_segments(k[2], length), k[2]))
                 c = next(c for c in A.cyls if (c.cx, c.cy, c.r) == key)
                 raise GeometryError(f"component {comp.name!r}: cylinder {c.f.name!r} lies too far from the origin for "
