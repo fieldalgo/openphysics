@@ -1,15 +1,20 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""A ``mesh.controls`` distance grading is honoured or refused by name on every route and entry point.
+"""A ``mesh.controls`` distance grading is honoured or refused by name on every route, at four entry points.
 
 A ``3d`` component is meshed by one of four routes: ``meshine.extrude`` (a lone ``layers`` feature),
 meshloom (boxes, slab layers and extrudes), meshloom's builder shapes (a cylinder or sphere a
 builder takes) and the general curved route. Only the meshloom route takes a distance grading.
 
+The entry points run here are the library's: ``estimate_mesh3d``, ``build_mesh3d``,
+``build_thermal3d_mesh`` and ``simcase.run``. Studio's routes (its estimate, its mesh check and its
+mesh job) are not run here; ``tests/simcase/test_studio_model3d_grading.py`` runs a graded document
+through them.
+
 Pre-registered (decided 2026-11-29; the extrude route ignored a grading, which had been refused
 before the grading was implemented):
 
-- R1: for each route and each entry point (``estimate_mesh3d``, ``build_mesh3d``,
+- R1: for each route and each of these entry points (``estimate_mesh3d``, ``build_mesh3d``,
   ``build_thermal3d_mesh``, ``simcase.run``) a grading is either honoured (the mesh, or the
   estimate, differs from the ungraded document's) or refused with the route's exact words, code and
   path; it is never ignored. The extrude route's words: "mesh.controls[i]: a distance grading
