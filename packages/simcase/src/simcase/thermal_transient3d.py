@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-from . import thermal3d
+from . import thermal3d, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -35,7 +35,7 @@ ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature
 #: the most study times a document takes, and the most temperature values (times x nodes) a run holds
 MAXIMUM_TIMES = 200
 MAXIMUM_VALUES = 20_000_000
-NATURAL = {"inward_heat_flux": "Heat flux", "convection": "Convection"}
+NATURAL = thermal3d_natural.NATURAL
 REACTION_SIGN = ("reaction_heat_rate: heat the prescribed-temperature constraint injects into the body; "
                  "outward_reaction_heat_rate = -sum(reaction_heat_rate)")
 OUTWARD_SIGN = ("outward_*_heat_rate and outward_heat_rate_by_boundary: positive leaves the body; "
@@ -228,66 +228,6 @@ def validate_transient3d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solving
 
-def _selection_faces(doc, mesh, built, key):
-    """The (F, 3) exterior faces a boundary name selects, on the route the mesh was made by."""
-    if built is None:                                        # extrude route: its tags
-        return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
-    if built.complex is None:                                # builder route: tags and part names
-        if key in mesh.tagged_faces:
-            return np.asarray(mesh.tagged_faces[key], dtype=int).reshape(-1, 3)
-        if key in built.provenance_faces:
-            return np.asarray(built.provenance_faces[key], dtype=int).reshape(-1, 3)
-        faces = [np.asarray(v).reshape(-1, 3) for part, v in built.provenance_faces.items()
-                 if part.split(".", 1)[0] == key]
-        return np.concatenate(faces).astype(int) if faces else np.zeros((0, 3), dtype=int)
-    from .geometry_engine3d import _resolve_boundary
-    chosen = _resolve_boundary(built.complex, doc.component, key, key, ())
-    faces = [np.asarray(built.facet_faces[fi]).reshape(-1, 3) for fi, fidx in enumerate(built.face_of_facet)
-             if fidx in chosen]
-    return np.concatenate(faces).astype(int) if faces else np.zeros((0, 3), dtype=int)
-
-
-def _natural(doc, mesh, built):
-    """``(mesh with a face tag per natural-condition name, inward_heat_flux, convection, {name: faces})``.
-    A name's faces are found by ``thermal.steady3d``'s selector rules. When every name is a face tag of
-    exactly its faces the mesh is returned as it is; otherwise a copy is retagged so that each name is a
-    tag (``joule.steady3d``'s rule: a claimed face moves from its tag to the name). A name on faces that
-    another name or a fixed temperature holds is refused, coded, at its path; one name in both maps acts
-    on its faces twice, as a tag does."""
-    from .joule3d import _keys, _tagged
-    name, p = next(iter(doc.si["physics"].items()))
-    fixed = {}
-    for key in p.get("prescribed_temperature") or {}:
-        for f in _keys(_selection_faces(doc, mesh, built, key)):
-            fixed.setdefault(f, key)
-    flux, conv, claims, owner, where_of = {}, {}, {}, {}, {}
-    for kind, label in NATURAL.items():
-        for key, value in (p.get(kind) or {}).items():
-            where = f"physics.{name}.{kind}.{key}"
-            faces = _selection_faces(doc, mesh, built, key)
-            if not len(faces):
-                _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
-            keys = _keys(faces)
-            held = next((fixed[f] for f in keys if f in fixed), None)
-            if held is not None:
-                _refuse(f"{where}: {key} names faces that {held} holds at a fixed temperature; a {label.lower()} "
-                        "cannot act on a fully prescribed-temperature face", where)
-            for f in keys:
-                other = owner.setdefault(f, key)
-                if other != key:
-                    _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.",
-                            where)
-            claims[key] = faces
-            if kind == "inward_heat_flux":
-                flux[key] = float(value)
-            else:
-                conv[key] = (float(value["heat_transfer_coefficient"]), float(value["ambient_temperature"]))
-            where_of[(kind, key)] = key
-    solver_mesh = _tagged(mesh, claims)
-    faces_of = {k: np.asarray(solver_mesh.tagged_faces[key], dtype=int).reshape(-1, 3) for k, key in where_of.items()}
-    return solver_mesh, flux, conv, faces_of
-
-
 def solver_inputs(doc, mesh, built):
     """``(solver mesh, keyword arguments of solve_transient_heat_3d, fixed nodes by key, natural faces)``."""
     name, p = next(iter(doc.si["physics"].items()))
@@ -309,7 +249,10 @@ def solver_inputs(doc, mesh, built):
         def source(midpoint):                               # every window end is a study time
             return on_value if on < midpoint < off else zero
     fixed, by_key = thermal3d.prescribed_nodes(doc, mesh, built)
-    solver_mesh, flux, conv, faces_of = _natural(doc, mesh, built)
+    solver_mesh, faces_of = thermal3d_natural.natural(doc, mesh, built)
+    flux = {k: float(v) for k, v in (p.get("inward_heat_flux") or {}).items()}
+    conv = {k: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
+            for k, c in (p.get("convection") or {}).items()}
     times = np.array(doc.si["study"]["time"], dtype=float)
     kwargs = {"thermal_conductivity": kappa, "volumetric_heat_capacity": capacity, "time": times,
               "initial_temperature": np.full(mesh.num_nodes, float(p["initial_temperature"])),
