@@ -216,9 +216,9 @@ def test_the_walk_guard_sees_a_copied_walk_and_states_what_it_does_not_see(varia
 def test_one_walk_of_a_selection_by_what_it_does():
     """A guard against a copied walk of a selection, not a finder of every second walk. A function
     anywhere in packages/simcase/src that reads a mesh's ``provenance_faces`` and ``face_of_facet`` and
-    calls ``_resolve_boundary`` (see ``_walks``) is a walk, whatever its name. The face walk is
-    thermal3d_natural.selection_faces; thermal3d._selection_nodes is the node-level walk of the fixed
-    temperatures.
+    calls ``_resolve_boundary`` (see ``_walks``) is a walk, whatever its name. The one walk is
+    thermal3d_natural.selection_faces; thermal3d._selection_nodes, the nodes of the fixed temperatures,
+    calls it.
 
     It does not see: a walk split over two or more functions; an attribute read through getattr with a
     name that is not a constant, or through a variable holding the mesh's dictionaries; the resolver
@@ -227,7 +227,7 @@ def test_one_walk_of_a_selection_by_what_it_does():
     src = Path(simcase.__file__).parent
     found = [f"{path.relative_to(src).as_posix()}:{name}"
              for path in sorted(src.rglob("*.py")) for name in _walks(path.read_text(encoding="utf-8"))]
-    assert found == ["thermal3d.py:_selection_nodes", "thermal3d_natural.py:selection_faces"], found
+    assert found == ["thermal3d_natural.py:selection_faces"], found
 
 
 # ----------------------------------------------------------------------------- a name that selects no face
@@ -538,3 +538,56 @@ def test_a_name_on_faces_some_of_which_are_held_is_refused_as_held():
     assert (err.value.code, err.value.path) == ("E-CONTRACT", path)
     assert str(err.value) == (f"{path}: domain.x0 names faces that stack.upper.domain.x0 holds at a fixed temperature; "
                               "a heat flux cannot act on a fully prescribed-temperature face")
+
+
+# ----------------------------------------------------------------------------- the node walk is the face walk
+
+def _node_walk_before(doc, built, key):
+    """thermal3d._selection_nodes as it was before it called selection_faces, kept here as the reference."""
+    from simcase.geometry_engine3d import _resolve_boundary
+    if built.complex is None:
+        mesh = built.mesh
+        if key in mesh.tagged_faces:
+            return np.asarray(mesh.tagged_faces[key]).ravel()
+        if key in built.provenance_faces:
+            return np.asarray(built.provenance_faces[key]).ravel()
+        faces = [v for p, v in built.provenance_faces.items() if p.split(".", 1)[0] == key]
+        return np.concatenate(faces).ravel() if faces else np.zeros(0, dtype=int)
+    chosen = _resolve_boundary(built.complex, doc.component, key, f"prescribed_temperature.{key}", ())
+    faces = [built.facet_faces[fi] for fi, fidx in enumerate(built.face_of_facet) if fidx in chosen]
+    return np.concatenate(faces).ravel() if faces else np.zeros(0, dtype=int)
+
+
+NODE_WALK_DOCUMENTS = {
+    "card 1 (transient)": lambda: kt.card(),
+    "card 2 (builder)": lambda: kj.card2(),
+    "three layers with the via (meshloom)": lambda: kj.layered(via=True),
+    "the via document at 0.8": lambda: kj.layered(0.8, via=True, materials=CU2),
+    "card 1 (thermoelastic)": lambda: km.card1(),
+}
+
+
+@pytest.mark.parametrize("name", list(NODE_WALK_DOCUMENTS))
+def test_the_node_walk_of_a_fixed_temperature_is_the_face_walk_in_sequence(name):
+    """thermal3d._selection_nodes gives the nodes of selection_faces' faces, in the same sequence and
+    dtype as the node walk it replaced, for every boundary name of the documents the natural tests use:
+    the mesh's tags, ``domain.<tag>``, the component's selections and the builder's part names."""
+    import simcase.thermal3d as t3
+    data = NODE_WALK_DOCUMENTS[name]()
+    doc = Document.from_dict(copy.deepcopy(data))
+    built = build_thermal3d_mesh(copy.deepcopy(data))
+    names = set(built.mesh.tagged_faces) | {f"domain.{t}" for t in built.mesh.tagged_faces}
+    (comp,) = data["geometry"]["components"].values()
+    names |= set(comp.get("selections") or {})
+    if built.complex is None:
+        names |= set(built.provenance_faces) | {p.split(".", 1)[0] for p in built.provenance_faces}
+    compared = 0
+    for key in sorted(names):
+        try:
+            before = _node_walk_before(doc, built, key)
+        except (DocumentError, ValueError, KeyError):
+            continue
+        now = t3._selection_nodes(doc, built, key)
+        assert now.tolist() == before.tolist() and now.dtype == before.dtype, key
+        compared += 1
+    assert compared >= 4, (name, compared)
