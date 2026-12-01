@@ -666,6 +666,8 @@ def test_rc2_a_broken_interval_still_reads_large_with_or_without_flow():
     generated = nodal[1].sum(axis=1)
     broken = {}
     for k in (1, 3):                              # interval 1 has the source on; interval 3 (1-1.5 s) has no flow
+        no_flow = not any(np.any(rate[k]) for rate in nodal[1:])  # generated, reaction, prescribed, convective
+        assert no_flow == (k == 3)
         changed = [a.copy() for a in nodal]
         changed[0][k, 0] += 0.01 * float(np.max(generated))      # 1 % of the run's largest generated rate
         broken[k] = float(relative_conservation_residual(*changed)[k])
