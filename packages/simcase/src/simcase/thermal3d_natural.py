@@ -30,9 +30,10 @@ def _refuse(message, path, code="E-CONTRACT"):
     raise DocumentError(message, path=path, code=code)
 
 
-def selection_faces(doc, mesh, built, key) -> np.ndarray:
+def selection_faces(doc, mesh, built, key, where=None) -> np.ndarray:
     """The (F, 3) exterior faces a boundary name selects, on the route the mesh was made by: ``built``
-    is None on the extrude route, a ``Mesh3DResult`` otherwise (builder route when it has no complex)."""
+    is None on the extrude route, a ``Mesh3DResult`` otherwise (builder route when it has no complex).
+    ``where`` labels a meshloom-route name that resolves to nothing (default: the name itself)."""
     if built is None:                                        # extrude route: its tags
         return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
     if built.complex is None:                                # builder route: tags and part names
@@ -44,7 +45,7 @@ def selection_faces(doc, mesh, built, key) -> np.ndarray:
                  if part.split(".", 1)[0] == key]
         return np.concatenate(faces).astype(int) if faces else np.zeros((0, 3), dtype=int)
     from .geometry_engine3d import _resolve_boundary
-    chosen = _resolve_boundary(built.complex, doc.component, key, key, ())
+    chosen = _resolve_boundary(built.complex, doc.component, key, key if where is None else where, ())
     faces = [np.asarray(built.facet_faces[fi]).reshape(-1, 3) for fi, fidx in enumerate(built.face_of_facet)
              if fidx in chosen]
     return np.concatenate(faces).astype(int) if faces else np.zeros((0, 3), dtype=int)
@@ -87,7 +88,7 @@ def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> d
     name, p = next(iter(doc.si["physics"].items()))
     held_by = {}
     for key in p.get(fixed) or {}:
-        for f in face_keys(selection_faces(doc, mesh, built, key)):
+        for f in face_keys(selection_faces(doc, mesh, built, key, f"{fixed}.{key}")):
             held_by.setdefault(f, key)
     claims, owner = {}, {}
     for group, label in groups.items():

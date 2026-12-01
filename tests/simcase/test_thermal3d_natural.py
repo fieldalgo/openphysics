@@ -262,3 +262,31 @@ def test_a_name_that_selects_no_face_is_refused_with_its_path_once_in_each_kind(
     path = "physics.s.convection.z0"
     assert (err.value.code, err.value.path, str(err.value)) == ("E-SELECTION-UNKNOWN", path, "selects no mesh face")
     assert error_lines(err.value.diagnostics) == [f"{path}: selects no mesh face (E-SELECTION-UNKNOWN)"]
+
+
+# ----------------------------------------------------------------------------- a fixed name that resolves to nothing
+
+@pytest.mark.parametrize("kind", ["thermal.transient3d", "joule.steady3d", "mechanics.thermoelastic3d"])
+def test_a_fixed_name_that_resolves_to_nothing_is_labelled_prescribed_temperature(kind):
+    """On the meshloom route the fixed names are walked by the module before prescribed_nodes in the Joule
+    kind; the walk labels a name that resolves to nothing as prescribed_nodes does (``prescribed_temperature.<key>``),
+    not by the bare key. Reached through solver_inputs, past the reader, which refuses an unknown name first."""
+    import simcase.joule3d as j3
+    import simcase.mechanics3d as m3
+    from simcase import GeometryError
+    from simcase.thermal3d import build
+    if kind == "thermal.transient3d":
+        data, inputs = kt.e1(physics=None), tt.solver_inputs
+        data["geometry"]["components"]["pkg"]["features"].append(dict(kj.VIA, material="core"))
+    elif kind == "joule.steady3d":
+        data, inputs = kj.layered(via=True), j3.solver_inputs
+    else:
+        data, inputs = km._one_material("meshloom"), m3.heat_inputs
+    doc = Document.from_dict(data)
+    mesh, route, built = build(doc)
+    assert route == "meshloom"
+    (physics,) = doc.si["physics"].values()
+    physics["prescribed_temperature"]["nosuch"] = 300.0
+    with pytest.raises(GeometryError) as err:
+        inputs(doc, mesh, built)
+    assert str(err.value).startswith("prescribed_temperature.nosuch: "), str(err.value)
