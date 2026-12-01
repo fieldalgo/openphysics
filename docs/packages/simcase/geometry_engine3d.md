@@ -650,9 +650,15 @@ Code `E-3D-COMBINATION` at the feature's `features[i]`, with the contract's mess
   takes rect, trapezoid and polygon features only`; with a segment: `… has segment '<f>';
   beside other features a footprint layer takes no segments yet`; with `finalize: "imprint"`:
   `… uses finalize "imprint"; beside other features a footprint layer takes "later_wins" only`;
-- two values that round to one double: `<a>.<part> and <b>.<part> round to the same
-  coordinate <x> m`, each value named by a part whose own value it is (a side of constant x for an
-  x value; a vertex where sloped edges cross, by the edges that meet there), at the later feature;
+- two values that round to one double: `<a> and <b> round to the same coordinate <x> m (<axis> =
+  <u> <unit> and <w> <unit>)`, at the later feature. `<u>` and `<w>` are the two values as written,
+  exact decimals in the component's unit (`p/q` for a value with no finite decimal). Each value is
+  named by a part whose own value it is: a box or slab bound, a domain side, or a side of constant x
+  for an x value. A vertex that no such side passes (a corner of sloped edges, or a point where a
+  sloped edge crosses another) is named by the edges that meet there, joined with `/`; edges of
+  constant other coordinate are left out of that list, and when one was left out it says where the
+  vertex is: `<edges> at <edges>`, for example `B.e2/B.e3 and B.e3 at A.y1 round to the same
+  coordinate 50000.0 m (x = 49999999999999997 pm and 49999999999999999 pm)`;
 - `circle_segment_count` in `mesh.controls`: `mesh.controls: circle_segments on '<select>'
   is not taken for 3d surfaces yet; use size` (at `mesh.controls[i]`).
 

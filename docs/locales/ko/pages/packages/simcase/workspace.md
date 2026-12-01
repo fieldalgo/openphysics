@@ -392,7 +392,7 @@ yet in a 3d component; boxes, slab layers and rect, trapezoid and polygon extrud
 
 검사는 메시 추정(`simcase.estimate_mesh3d`)도 답하며, 형상은 만들어지지만 메시를 막는 거부도 답합니다: 한도를 넘는 요소 수
 (`E-MESH-ESTIMATE`), 메셔 허용 오차 아래의 조각(`E-CONTRACT`), 한 좌표로 반올림되는 두 값(*west.x1 and east.x0 round to the
-same coordinate 9000.000000000002 m*). 이런 거부도 Messages에 같은 방식으로 보이고, 트리는 경로가 가리키는 특징을, 없으면
+same coordinate 9000.000000000002 m (x = 9000000000000001 pm and 9000000000000002 pm)*). 이런 거부도 Messages에 같은 방식으로 보이고, 트리는 경로가 가리키는 특징을, 없으면
 **Mesh 1**(*refused*)을 표시합니다. 형상은 만들어졌으므로 보기는 흐려지지 않으며, Mesh는 거부의 말을 이유로 꺼집니다.
 한도를 넘는 추정(`E-MESH-ESTIMATE`)은 Messages에 한 번, 쉬운 말로 보입니다: *Component 1 needs about 19,215,000 tetrahedra;
 the limit is 600,000. Element size 9.8 µm: under a minute (estimated about 45 s). Finest allowed: 6.36 µm, about 597,583
