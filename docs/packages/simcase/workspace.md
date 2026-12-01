@@ -499,8 +499,9 @@ both, one sentence names it). Each size has a button, in the same order, **Use 9
 the message changes. Every estimated mesh time in Studio 3D (Messages, Mesh 1, the header's *Meshing
 (expected about 45 s)*) and on the geometry lab page is one formatter, rounded up, never shown below the
 estimate: whole seconds under a minute (44.4 s reads *about 45 s*), whole minutes from 60 s (60.1 s reads
-*about 2 min*, so from a minute on the words can be up to twice the estimate). The estimate was not
-exceeded by any run of the measured documents, at 1.3–2.7× their measured time, but it is not a bound: an
+*about 2 min*, so from a minute on the words can be up to twice the estimate). On the machine of the
+recorded study (2026-11-29) no run of the measured documents exceeded the estimate, which was 1.3–2.7×
+their measured time there; that varies with the machine. It is not a bound: an
 under-counted document, a slower machine, or a feature too thin for the count to see can take longer
 ([Meshing time](geometry_engine3d.md#meshing-time)); while the mesh is refused the header reads *Mesh is not available: see
 Messages.*, not an earlier *Ready* or *Meshing* line. The check finds both (`suggested_size` and `suggested_minute`, each with its
@@ -519,8 +520,9 @@ otherwise Messages gives the header's reason (a 2D model's ribbon Mesh is unchan
 in a separate process: the steps (*Forming geometry → Meshing (expected about 5 s) → Checking the
 mesh → Ready*), the elapsed time and *taking longer than the estimate* past twice the estimate. While
 it runs, the button is **Cancel meshing**; a cancel ends the process and keeps nothing (*Meshing
-cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.8 s: 2,176
-nodes, 9,238 tetrahedra, 4 regions.* (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
+cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.2 s: 1,551
+nodes, 6,774 tetrahedra, 4 regions.* for card 1 as shipped (the time is the job's own; 2.2–2.4 s on a
+cloud container on 2026-12-01) (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
 mesh block): …*), the last run's status line is cleared, the page lists the mesh's statistics (headed
 *Kept mesh (before the last change)* once the document's mesh no longer matches them, a refusal
 included), and the view switches to **Mesh view**
