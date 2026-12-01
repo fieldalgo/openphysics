@@ -669,7 +669,7 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
             p[along], q[along] = s0, s1
             segments.append([to_m(p), to_m(q)])
             owner.append(face.index)
-    cut = sorted({c.region for c in cx.cells if _cell_spans(cx, c, a, at_pm)})
+    cut = sorted(_regions_met(cx, a, at_pm))
     return {"ok": True, "component": cx.component, "unit": unit, "axis": axis, "at": at,
             "faces": sorted(set(owner)), "regions": cut,
             "segments": _b64(np.array(segments, dtype=np.float32).reshape(-1, 2, 3), "f4"),
@@ -708,12 +708,26 @@ def _union(spans):
     return out
 
 
-def _cell_spans(cx, cell, a, at_pm) -> bool:
-    """Whether the cell meets the plane (its bounding faces reach both sides or touch it)."""
-    if cell.void:
-        return False
-    coords = [p[a] for f in cx.faces if cell.index in f.minus | f.plus for loop in f.loops for p in loop]
-    return bool(coords) and min(coords) <= at_pm <= max(coords)
+def _regions_met(cx, a: int, at_pm) -> set:
+    """The regions the plane coordinate[a] == at_pm meets: a region is met when the closed plane meets
+    it in a set of positive area. A plane on a face of a region meets it (the face has area), so a
+    plane on a layer interface or on a box's side lists both sides; a plane that only touches a
+    region along a line or at a point (the corner edge of a sloped extrude) does not. Void cells are
+    not regions. Exact: a cell is a 2D cell times a slab. A z plane meets it when the slab's closed
+    range holds it. An x or y plane meets it when its line meets the closed 2D cell in positive
+    length, read from the horizontal faces over the cells (every column of a region ends in one):
+    an edge of the face lies on the line, or an edge crosses it."""
+    if a == 2:
+        return {c.region for c in cx.cells
+                if not c.void and cx.levels[c.slab] <= at_pm <= cx.levels[c.slab + 1]}
+    met = set()
+    for face in cx.faces:
+        if face.axis != 2:
+            continue
+        edges = [(p[a] - at_pm, q[a] - at_pm, p, q) for loop in face.loops for p, q in zip(loop, loop[1:] + loop[:1])]
+        if any((dp < 0 < dq) or (dq < 0 < dp) or (dp == 0 == dq and p != q) for dp, dq, p, q in edges):
+            met |= {cx.cells[c].region for c in face.minus | face.plus if not cx.cells[c].void}
+    return met
 
 
 # ----------------------------------------------------------------------------- builder shapes
