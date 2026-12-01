@@ -449,3 +449,47 @@ test('the Fixed temperature page\'s words without a route: a running check, or a
  assert.deepEqual(pt(M.setFixedFeatureValue(d,'extrude','z0','305')),{z0:'305 K',left:'305 K',z1:'310 K'});
  assert.deepEqual(pt(M.setFixedFeatureValue(d,null,'z0','305')),{z0:'305 K',left:'300 K',z1:'310 K'},'no route ever answered: the open key only');
 });
+
+// ---- every selection reachable from a fixed-temperature key through selection names is that feature's; a selection
+// that anything still names is not deleted ----
+const withSels=(selections,prescribed,more={})=>{const d=card1(),c=d.geometry.components.stack3d;c.selections=selections;
+ d.physics.heat={...d.physics.heat,prescribed_temperature:prescribed,...more};return d;};
+test('the lock follows selection names from a key, through chains and cycles',()=>{
+ const pt3={z0:'300 K','stack.sub.domain.x0':'305 K',lid:'310 K'};
+ const chain=withSels({lid:{boundary:'inner'},inner:{boundary:'stack.top.domain.x1'}},pt3);
+ assert.equal(M.selectionLock(chain,'lid'),'lid belongs to Fixed temperature 3; add or remove its faces there.');
+ assert.equal(M.selectionLock(chain,'inner'),'inner belongs to Fixed temperature 3 (through lid); add or remove its faces there.');
+ assert.throws(()=>M.addFaceToSelection(chain,'inner',6,V1,ids1(chain)),{message:'inner belongs to Fixed temperature 3 (through lid); add or remove its faces there.'});
+ // a chain of three, nested in other forms
+ const three=withSels({lid:{boundary:{any:['a','z1']}},a:{boundary:{any:[{of:'b'}]}},b:{region:{material:'Cu'}},free:{boundary:'z1'}},pt3);
+ assert.match(M.selectionLock(three,'b'),/^b belongs to Fixed temperature 3 \(through lid\)/);
+ assert.equal(M.selectionLock(three,'free'),null,'a selection no key reaches is the user\'s own');
+ // a cycle ends
+ const cycle=withSels({lid:{boundary:{any:['loop','z1']}},loop:{boundary:{any:['lid']}}},pt3);
+ assert.match(M.selectionLock(cycle,'loop'),/^loop belongs to Fixed temperature 3 \(through lid\)/);
+ assert.equal(M.selectionLock(cycle,'lid'),'lid belongs to Fixed temperature 3; add or remove its faces there.');
+});
+test('a selection that anything still names is not deleted; the words name what uses it',()=>{
+ const doc=withSels({lid:{boundary:'inner'},inner:{boundary:'stack.top.domain.x1'},free:{boundary:'z1'}},{z0:'300 K',lid:'310 K'});
+ assert.equal(M.deleteSelectionProblem(doc,'inner'),'inner is used by selection lid; remove that use first.');
+ assert.equal(M.deleteSelectionProblem(doc,'lid'),'lid is used by physics.heat.prescribed_temperature.lid; remove that use first.');
+ assert.equal(M.deleteSelectionProblem(doc,'free'),null);
+ // a convection and a heat-flux key name selections too (the 3D kind takes neither, but no Delete leaves them naming nothing)
+ const other=withSels({side:{boundary:'stack.top.domain.x1'},top:{boundary:'z1'}},{z0:'300 K'},{convection:{side:{h:'10 W/(m^2 K)',T_inf:'300 K'}},heat_flux:{top:'5 W/m^2'}});
+ assert.equal(M.deleteSelectionProblem(other,'side'),'side is used by physics.heat.convection.side; remove that use first.');
+ assert.equal(M.deleteSelectionProblem(other,'top'),'top is used by physics.heat.heat_flux.top; remove that use first.');
+ const two=withSels({x:{boundary:'z1'},y:{boundary:'x'}},{x:'300 K'},{heat_flux:{x:'1 W/m^2'}});
+ assert.equal(M.deleteSelectionProblem(two,'x'),'x is used by selection y, physics.heat.prescribed_temperature.x and physics.heat.heat_flux.x; remove those uses first.');
+ // the Fixed temperature page's own Delete keeps a selection another selection still names
+ const kept=M.removeFixedFeature(withSels({lid:{boundary:'stack.top.domain.x1'},outer:{boundary:'lid'}},{z0:'300 K',lid:'310 K'}),'meshloom','lid');
+ assert.deepEqual([pt(kept),Object.keys(sels(kept))],[{z0:'300 K'},['lid','outer']]);
+});
+test('the owner of a selection reached through another is the feature of the key, and back to one face keeps a selection still named',()=>{
+ const chain=withSels({lid:{boundary:'inner'},inner:{boundary:'stack.top.domain.x1'}},{z0:'300 K',lid:'310 K'});
+ const o=M.selectionOwner(chain,'inner');
+ assert.deepEqual([o.n,o.key,o.selection],[2,'lid','lid'],'Open Fixed temperature 2 opens the key lid');
+ assert.equal(M.selectionOwner(chain,'z0'),null);
+ const two=withSels({fixed_temperature_1:{boundary:{any:['z0','stack.sub.domain.x0']}},outer:{boundary:'fixed_temperature_1'}},{fixed_temperature_1:'300 K'});
+ const r=M.removeFaceFromFixed(two,'meshloom','fixed_temperature_1','stack.sub.domain.x0');
+ assert.deepEqual([r.key,pt(r.doc),Object.keys(sels(r.doc))],['z0',{z0:'300 K'},['fixed_temperature_1','outer']],'outer still names it: it stays');
+});

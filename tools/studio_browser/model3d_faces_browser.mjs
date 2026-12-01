@@ -88,6 +88,12 @@
 //      Enter writes z0 305 K; (2) card 1 with its check delayed 3 s: after 310 Enter the page keeps its heading and
 //      Temperature with "The check is running: adding or removing faces and Delete wait for its answer.", and after the
 //      answer has its Temperature and Delete and no such words: 2/2.
+//  selection-chain-lock
+//      every selection reached from a fixed-temperature key through selection names is that feature's: card 1 with lid =
+//      {boundary: inner}, inner = {boundary: stack.top.domain.x1}: (1) keys z0, stack.sub.domain.x0 and lid: inner's
+//      page says "inner belongs to Fixed temperature 3 (through lid); …" with no Add picked face or Delete, and its Open
+//      button opens Fixed temperature 3 (lid); (2) keys z0 and lid: inner is locked to Fixed temperature 2, and Form
+//      result's Delete of inner is refused in those words with the selections unchanged: 2/2.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -662,6 +668,37 @@ try {
       && answered.field && answered.del && answered.words === null;
     record('fixed-page-without-route', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, refusedPage, refusedValue,
       pending, answered, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('selection-chain-lock')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const docOf = prescribed => { const d = structuredClone(CARD);
+      d.geometry.components.stack3d.selections = {lid: {boundary: 'inner'}, inner: {boundary: 'stack.top.domain.x1'}};
+      d.physics.heat.prescribed_temperature = prescribed; return d; };
+    const innerPage = async () => { await page.click('#tree [data-m3-node="selection:inner"]'); await opened(page, 'Selection inner');
+      return page.evaluate(() => ({locked: document.getElementById('m3-sel-locked')?.textContent ?? null, add: !!document.getElementById('m3-sel-add'),
+        del: !!document.querySelector('#inspector [data-m3-unselect]'), owner: document.getElementById('m3-sel-owner')?.dataset.m3OpenNode ?? null})); };
+    // (1) lid → inner, keys z0, stack.sub.domain.x0 (face 6) and lid: inner is locked to Fixed temperature 3 through lid; its Open opens lid
+    let n = await checks(page);
+    await openFile(page, 'chain.json', session(docOf({z0: '300 K', 'stack.sub.domain.x0': '305 K', lid: '310 K'}))); await answeredAfter(page, n);
+    const one = await innerPage();
+    await page.click('#m3-sel-owner'); await opened(page, 'Fixed temperature');
+    const ownerOpened = await page.evaluate(() => !!document.querySelector('[data-m3-heat="fixed"][data-m3-key="lid"]'));
+    // (2) keys z0 and lid: inner is still locked; Form result's Delete of inner and of lid is refused in words naming the use
+    n = await checks(page); await openFile(page, 'chain2.json', session(docOf({z0: '300 K', lid: '310 K'}))); await answeredAfter(page, n);
+    const two = await innerPage();
+    await page.click('#tree [data-m3-node="form"]'); await opened(page, 'Form result');
+    await page.click('[data-m3-unselect="inner"]');
+    const saidInner = await page.evaluate(() => document.getElementById('mp-messages')?.textContent || '');
+    const after = await docNow(page);
+    const LOCK = m => `inner belongs to Fixed temperature ${m} (through lid); add or remove its faces there.`;
+    const ok1 = one.locked === LOCK(3) && !one.add && !one.del && one.owner === 'heat:fixed:lid' && ownerOpened;
+    const ok2 = two.locked === LOCK(2) && !two.add && !two.del && /inner belongs to Fixed temperature 2 \(through lid\)/.test(saidInner)
+      && JSON.stringify(after.geometry.components.stack3d.selections) === JSON.stringify({lid: {boundary: 'inner'}, inner: {boundary: 'stack.top.domain.x1'}});
+    record('selection-chain-lock', ok1 && ok2 && !seen.pageErrors.length, {passed: [ok1, ok2].filter(Boolean).length, of: 2, one, ownerOpened, two,
+      saidInner: saidInner.slice(0, 300), selections: after.geometry.components.stack3d.selections, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {
