@@ -219,7 +219,7 @@ def validate_transient3d(doc) -> None:
             doc.diagnostics.append(found)
     for tag in sorted(plan.tags - named):
         where = f"{path}.prescribed_temperature.{tag}"
-        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag!r} has no condition: it is insulated")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     if doc.si["results"].get("plots"):

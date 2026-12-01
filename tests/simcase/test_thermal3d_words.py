@@ -55,7 +55,7 @@ PATH_ONCE = {
                            "no tag of that name on the extrude route; expected one of left, right, bottom, top, z0, z1"),
     "steady selector": (lambda: _steady({"prescribed_temperature": {"nowhere": "300 K"}}),
                         "physics.heat.prescribed_temperature.nowhere", "E-SELECTION-UNKNOWN",
-                        "'nowhere' is not a selection, a tag, a provenance name or a feature id"),
+                        "nowhere is not a selection, a tag, a provenance name or a feature id"),
     "steady source region": (lambda: _steady({"prescribed_temperature": {"z0": "300 K"},
                                               "heat_source_density": {"nope": "1 W/m^3"}}),
                              "physics.heat.heat_source_density.nope", "E-SELECTION-UNKNOWN",
@@ -224,3 +224,26 @@ def test_the_extrude_count_refusal_names_its_path_once_with_separated_numbers():
     assert str(err.value).startswith("component pkg: at least ")
     assert str(err.value).endswith(" tetrahedra on the extrude route (3 x footprint triangles x sub-layers); the limit "
                                    "is 600,000. Use a larger mesh.element_size or raise mesh.element_count_limit.")
+
+
+@pytest.mark.parametrize("data, path", [
+    (lambda: ks.e1(), "physics.heat.prescribed_temperature.top"),
+    (lambda: kt.e1(), "physics.heat.prescribed_temperature.top"),
+])
+def test_an_insulated_boundary_is_named_without_quotes(data, path):
+    """S2(b): I-DEFAULT-BOUNDARY names the tag plainly in both heat kinds."""
+    doc = Document.from_dict(data())
+    doc.validate()
+    (d,) = [x for x in doc.diagnostics if x.code == "I-DEFAULT-BOUNDARY" and x.path == path]
+    assert d.message == "boundary top has no condition: it is insulated"
+
+
+def test_a_mesh_of_another_component_is_named_without_quotes():
+    """S2(c): the mesh-of-another-component refusal names the component plainly (E-CONTRACT, its path first)."""
+    a = ks.e1(0.8, via=True)
+    b = copy.deepcopy(a)
+    b["geometry"]["components"] = {"other": b["geometry"]["components"]["pkg"]}
+    with pytest.raises(DocumentError) as err:
+        solve_thermal3d(Document.from_dict(a), build_thermal3d_mesh(b), verbose=False)
+    assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.pkg")
+    assert str(err.value) == "geometry.components.pkg: the mesh is of component other"
