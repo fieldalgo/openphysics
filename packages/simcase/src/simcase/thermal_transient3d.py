@@ -368,8 +368,18 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         raise thermal3d.solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
+    from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
-    check_transient_result(name, solution.time, solution.temperature, mesh.nodes)
+    capacity, convective, coupling = uniform_shift_terms(
+        solver_mesh, **{k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity",
+                                               "prescribed_temperature", "convection")})
+    rates = [np.asarray(getattr(solution, k)).sum(axis=1) for k in
+             ("heat_storage_rate", "generated_heat_rate", "reaction_heat_rate", "outward_prescribed_heat_rate",
+              "outward_convective_heat_rate")]
+    storage, generated, reaction, prescribed, convected = rates
+    check_transient_result(name, solution.time, solution.temperature, mesh.nodes,
+                           imbalance=storage - generated - reaction + prescribed + convected,
+                           level_rate=capacity / np.diff(np.asarray(solution.time, dtype=float)) + convective + coupling)
     result = Transient3DRunResult(doc, mesh, solution, route, kwargs, by_key, faces_of,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
     T = solution.temperature
