@@ -31,6 +31,7 @@ and 1 W/(m K) over a 10 x 10 mm domain; T = 0 on z0, T = 1 on z1, sides insulate
 import copy
 import hashlib
 import json
+import math
 import os
 import random
 import subprocess
@@ -524,7 +525,8 @@ def test_the_estimate_is_reported_as_an_info_diagnostic():
     assert d.code == "I-MESH-ESTIMATE" and d.severity == "info" and d.path == "geometry.components.c"
     T = 6.3 * 18 / 0.8 ** 3
     assert f"about {T:.0f} tetrahedra" in d.message
-    assert f"about {T * 4e-4:.3g}-{T * 6e-4:.3g} s at 0.4-0.6 ms per tetrahedron" in d.message
+    assert d.message.endswith(f"; meshing takes up to about {math.ceil(2 + T * 2.6e-4)} s (an upper estimate: 2 s plus 0.26 ms "
+                              "per estimated tetrahedron; docs/packages/simcase/geometry_engine3d.md, \"Meshing time\")")
 
 
 # ----------------------------------------------------------------------------- selections

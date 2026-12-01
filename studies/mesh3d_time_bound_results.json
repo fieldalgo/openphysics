@@ -1,0 +1,727 @@
+{
+ "study": "studies/mesh3d_time_bound_study.py",
+ "date": "2026-11-29",
+ "main": "ddaf0df9b294a737193a2ce0c1eff9bf06213fae",
+ "kernel": "meshloom built from that tree (maturin editable build, Rust 1.97)",
+ "machine": "cloud container, Intel(R) Xeon(R) Processor @ 2.30GHz, 4 vCPU, 1 thread per core, Linux 6.18",
+ "python": "3.12",
+ "threads": "no OMP/RAYON/MKL/OPENBLAS variables set; one mesh job at a time",
+ "bound": "2 s + 0.26 ms x estimated tetrahedra (meshloom and builder routes)",
+ "T1_violations": [],
+ "bound_over_wall": {
+  "min": 1.34,
+  "max": 2.66,
+  "median": 2.34
+ },
+ "T2_targets": "bound / wall <= 3.0 in every case, median <= 2.5; chosen from this data after measuring, not evidence",
+ "summary": [
+  {
+   "case": "card1 t_ox 10 ~8k",
+   "estimated_tetrahedra": 7892,
+   "tetrahedra": 6774,
+   "wall_s_max": 1.886,
+   "bound_s": 4.05,
+   "words_s": 5,
+   "bound_over_wall": 2.15,
+   "old_bound_s": 4.74,
+   "old_bound_over_wall": 2.51
+  },
+  {
+   "case": "card1 t_ox 10 ~20k",
+   "estimated_tetrahedra": 19556,
+   "tetrahedra": 15851,
+   "wall_s_max": 3.887,
+   "bound_s": 7.08,
+   "words_s": 8,
+   "bound_over_wall": 1.82,
+   "old_bound_s": 11.73,
+   "old_bound_over_wall": 3.02
+  },
+  {
+   "case": "card1 t_ox 10 ~60k",
+   "estimated_tetrahedra": 59208,
+   "tetrahedra": 49919,
+   "wall_s_max": 8.093,
+   "bound_s": 17.39,
+   "words_s": 18,
+   "bound_over_wall": 2.15,
+   "old_bound_s": 35.52,
+   "old_bound_over_wall": 4.39
+  },
+  {
+   "case": "card1 t_ox 10 ~150k",
+   "estimated_tetrahedra": 149564,
+   "tetrahedra": 124483,
+   "wall_s_max": 17.189,
+   "bound_s": 40.89,
+   "words_s": 41,
+   "bound_over_wall": 2.38,
+   "old_bound_s": 89.74,
+   "old_bound_over_wall": 5.22
+  },
+  {
+   "case": "card1 t_ox 10 ~300k",
+   "estimated_tetrahedra": 292043,
+   "tetrahedra": 239531,
+   "wall_s_max": 33.482,
+   "bound_s": 77.93,
+   "words_s": 120,
+   "bound_over_wall": 2.33,
+   "old_bound_s": 175.23,
+   "old_bound_over_wall": 5.23
+  },
+  {
+   "case": "card1 t_ox 10 ~580k",
+   "estimated_tetrahedra": 574011,
+   "tetrahedra": 457537,
+   "wall_s_max": 63.089,
+   "bound_s": 151.24,
+   "words_s": 180,
+   "bound_over_wall": 2.4,
+   "old_bound_s": 344.41,
+   "old_bound_over_wall": 5.46
+  },
+  {
+   "case": "card1 t_ox 5 ~60k",
+   "estimated_tetrahedra": 58336,
+   "tetrahedra": 46979,
+   "wall_s_max": 7.438,
+   "bound_s": 17.17,
+   "words_s": 18,
+   "bound_over_wall": 2.31,
+   "old_bound_s": 35.0,
+   "old_bound_over_wall": 4.71
+  },
+  {
+   "case": "card1 t_ox 5 ~150k",
+   "estimated_tetrahedra": 146439,
+   "tetrahedra": 112840,
+   "wall_s_max": 16.004,
+   "bound_s": 40.07,
+   "words_s": 41,
+   "bound_over_wall": 2.5,
+   "old_bound_s": 87.86,
+   "old_bound_over_wall": 5.49
+  },
+  {
+   "case": "card1 t_ox 5 ~300k",
+   "estimated_tetrahedra": 299142,
+   "tetrahedra": 234465,
+   "wall_s_max": 33.771,
+   "bound_s": 79.78,
+   "words_s": 120,
+   "bound_over_wall": 2.36,
+   "old_bound_s": 179.49,
+   "old_bound_over_wall": 5.31
+  },
+  {
+   "case": "card1 t_ox 5 ~580k",
+   "estimated_tetrahedra": 573788,
+   "tetrahedra": 449236,
+   "wall_s_max": 58.33,
+   "bound_s": 151.18,
+   "words_s": 180,
+   "bound_over_wall": 2.59,
+   "old_bound_s": 344.27,
+   "old_bound_over_wall": 5.9
+  },
+  {
+   "case": "card2 ~60k",
+   "estimated_tetrahedra": 59997,
+   "tetrahedra": 52465,
+   "wall_s_max": 6.9,
+   "bound_s": 17.6,
+   "words_s": 18,
+   "bound_over_wall": 2.55,
+   "old_bound_s": 36.0,
+   "old_bound_over_wall": 5.22
+  },
+  {
+   "case": "card2 ~150k",
+   "estimated_tetrahedra": 149988,
+   "tetrahedra": 124582,
+   "wall_s_max": 16.141,
+   "bound_s": 41.0,
+   "words_s": 41,
+   "bound_over_wall": 2.54,
+   "old_bound_s": 89.99,
+   "old_bound_over_wall": 5.58
+  },
+  {
+   "case": "card2 ~300k",
+   "estimated_tetrahedra": 299901,
+   "tetrahedra": 242982,
+   "wall_s_max": 31.397,
+   "bound_s": 79.97,
+   "words_s": 120,
+   "bound_over_wall": 2.55,
+   "old_bound_s": 179.94,
+   "old_bound_over_wall": 5.73
+  },
+  {
+   "case": "card2 ~580k",
+   "estimated_tetrahedra": 579768,
+   "tetrahedra": 454551,
+   "wall_s_max": 57.341,
+   "bound_s": 152.74,
+   "words_s": 180,
+   "bound_over_wall": 2.66,
+   "old_bound_s": 347.86,
+   "old_bound_over_wall": 6.07
+  },
+  {
+   "case": "G-3 SiO2+via 3.4 um",
+   "estimated_tetrahedra": 134278,
+   "tetrahedra": 142246,
+   "wall_s_max": 27.526,
+   "bound_s": 36.91,
+   "words_s": 37,
+   "bound_over_wall": 1.34,
+   "old_bound_s": 80.57,
+   "old_bound_over_wall": 2.93
+  },
+  {
+   "case": "G-4 Cu box 2 um",
+   "estimated_tetrahedra": 17709,
+   "tetrahedra": 17155,
+   "wall_s_max": 2.989,
+   "bound_s": 6.6,
+   "words_s": 7,
+   "bound_over_wall": 2.21,
+   "old_bound_s": 10.63,
+   "old_bound_over_wall": 3.55
+  },
+  {
+   "case": "G-4 via 2 um",
+   "estimated_tetrahedra": 18869,
+   "tetrahedra": 19057,
+   "wall_s_max": 3.778,
+   "bound_s": 6.91,
+   "words_s": 7,
+   "bound_over_wall": 1.83,
+   "old_bound_s": 11.32,
+   "old_bound_over_wall": 3.0
+  },
+  {
+   "case": "G-3 SiO2+via 2.4 um",
+   "estimated_tetrahedra": 320062,
+   "tetrahedra": 312493,
+   "wall_s_max": 57.962,
+   "bound_s": 85.22,
+   "words_s": 120,
+   "bound_over_wall": 1.47,
+   "old_bound_s": 192.04,
+   "old_bound_over_wall": 3.31
+  }
+ ],
+ "skipped": [
+  {
+   "case": "card1 t_ox 5 ~8k",
+   "reason": "the estimate's floor at the largest size is above the target",
+   "floor_estimated_tetrahedra": 25347
+  },
+  {
+   "case": "card1 t_ox 5 ~20k",
+   "reason": "the estimate's floor at the largest size is above the target",
+   "floor_estimated_tetrahedra": 25347
+  },
+  {
+   "case": "card2 ~8k",
+   "reason": "the estimate's floor at the largest size is above the target",
+   "floor_estimated_tetrahedra": 25200
+  },
+  {
+   "case": "card2 ~20k",
+   "reason": "the estimate's floor at the largest size is above the target",
+   "floor_estimated_tetrahedra": 25200
+  }
+ ],
+ "runs": [
+  {
+   "case": "card1 t_ox 10 ~8k",
+   "size": "40 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 7892,
+   "tetrahedra": 6774,
+   "wall_s": 1.783
+  },
+  {
+   "case": "card1 t_ox 10 ~8k",
+   "size": "40 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 7892,
+   "tetrahedra": 6774,
+   "wall_s": 1.886
+  },
+  {
+   "case": "card1 t_ox 10 ~8k",
+   "size": "40 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 7892,
+   "tetrahedra": 6774,
+   "wall_s": 1.806
+  },
+  {
+   "case": "card1 t_ox 10 ~20k",
+   "size": "21.82 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 19556,
+   "tetrahedra": 15851,
+   "wall_s": 3.36
+  },
+  {
+   "case": "card1 t_ox 10 ~20k",
+   "size": "21.82 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 19556,
+   "tetrahedra": 15851,
+   "wall_s": 3.227
+  },
+  {
+   "case": "card1 t_ox 10 ~20k",
+   "size": "21.82 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 19556,
+   "tetrahedra": 15851,
+   "wall_s": 3.887
+  },
+  {
+   "case": "card1 t_ox 10 ~60k",
+   "size": "14.03 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 59208,
+   "tetrahedra": 49919,
+   "wall_s": 8.093
+  },
+  {
+   "case": "card1 t_ox 10 ~60k",
+   "size": "14.03 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 59208,
+   "tetrahedra": 49919,
+   "wall_s": 7.841
+  },
+  {
+   "case": "card1 t_ox 10 ~60k",
+   "size": "14.03 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 59208,
+   "tetrahedra": 49919,
+   "wall_s": 7.805
+  },
+  {
+   "case": "card1 t_ox 10 ~150k",
+   "size": "10.14 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 149564,
+   "tetrahedra": 124483,
+   "wall_s": 16.703
+  },
+  {
+   "case": "card1 t_ox 10 ~150k",
+   "size": "10.14 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 149564,
+   "tetrahedra": 124483,
+   "wall_s": 17.189
+  },
+  {
+   "case": "card1 t_ox 10 ~150k",
+   "size": "10.14 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 149564,
+   "tetrahedra": 124483,
+   "wall_s": 16.903
+  },
+  {
+   "case": "card1 t_ox 10 ~300k",
+   "size": "8.083 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 292043,
+   "tetrahedra": 239531,
+   "wall_s": 30.731
+  },
+  {
+   "case": "card1 t_ox 10 ~300k",
+   "size": "8.083 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 292043,
+   "tetrahedra": 239531,
+   "wall_s": 31.579
+  },
+  {
+   "case": "card1 t_ox 10 ~300k",
+   "size": "8.083 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 292043,
+   "tetrahedra": 239531,
+   "wall_s": 33.482
+  },
+  {
+   "case": "card1 t_ox 10 ~580k",
+   "size": "6.446 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 574011,
+   "tetrahedra": 457537,
+   "wall_s": 60.969
+  },
+  {
+   "case": "card1 t_ox 10 ~580k",
+   "size": "6.446 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 574011,
+   "tetrahedra": 457537,
+   "wall_s": 63.089
+  },
+  {
+   "case": "card1 t_ox 10 ~580k",
+   "size": "6.446 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 574011,
+   "tetrahedra": 457537,
+   "wall_s": 60.186
+  },
+  {
+   "case": "card1 t_ox 5 ~60k",
+   "size": "16.01 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 58336,
+   "tetrahedra": 46979,
+   "wall_s": 7.438
+  },
+  {
+   "case": "card1 t_ox 5 ~60k",
+   "size": "16.01 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 58336,
+   "tetrahedra": 46979,
+   "wall_s": 7.287
+  },
+  {
+   "case": "card1 t_ox 5 ~60k",
+   "size": "16.01 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 58336,
+   "tetrahedra": 46979,
+   "wall_s": 7.42
+  },
+  {
+   "case": "card1 t_ox 5 ~150k",
+   "size": "10.61 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 146439,
+   "tetrahedra": 112840,
+   "wall_s": 15.668
+  },
+  {
+   "case": "card1 t_ox 5 ~150k",
+   "size": "10.61 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 146439,
+   "tetrahedra": 112840,
+   "wall_s": 15.218
+  },
+  {
+   "case": "card1 t_ox 5 ~150k",
+   "size": "10.61 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 146439,
+   "tetrahedra": 112840,
+   "wall_s": 16.004
+  },
+  {
+   "case": "card1 t_ox 5 ~300k",
+   "size": "8.137 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 299142,
+   "tetrahedra": 234465,
+   "wall_s": 33.771
+  },
+  {
+   "case": "card1 t_ox 5 ~300k",
+   "size": "8.137 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 299142,
+   "tetrahedra": 234465,
+   "wall_s": 30.931
+  },
+  {
+   "case": "card1 t_ox 5 ~300k",
+   "size": "8.137 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 299142,
+   "tetrahedra": 234465,
+   "wall_s": 32.228
+  },
+  {
+   "case": "card1 t_ox 5 ~580k",
+   "size": "6.478 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 573788,
+   "tetrahedra": 449236,
+   "wall_s": 58.33
+  },
+  {
+   "case": "card1 t_ox 5 ~580k",
+   "size": "6.478 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 573788,
+   "tetrahedra": 449236,
+   "wall_s": 58.215
+  },
+  {
+   "case": "card1 t_ox 5 ~580k",
+   "size": "6.478 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 573788,
+   "tetrahedra": 449236,
+   "wall_s": 57.672
+  },
+  {
+   "case": "card2 ~60k",
+   "size": "0.07489 m",
+   "repeat": 1,
+   "route": "builder",
+   "estimated_tetrahedra": 59997,
+   "tetrahedra": 52465,
+   "wall_s": 6.9
+  },
+  {
+   "case": "card2 ~60k",
+   "size": "0.07489 m",
+   "repeat": 2,
+   "route": "builder",
+   "estimated_tetrahedra": 59997,
+   "tetrahedra": 52465,
+   "wall_s": 6.749
+  },
+  {
+   "case": "card2 ~60k",
+   "size": "0.07489 m",
+   "repeat": 3,
+   "route": "builder",
+   "estimated_tetrahedra": 59997,
+   "tetrahedra": 52465,
+   "wall_s": 6.534
+  },
+  {
+   "case": "card2 ~150k",
+   "size": "0.05518 m",
+   "repeat": 1,
+   "route": "builder",
+   "estimated_tetrahedra": 149988,
+   "tetrahedra": 124582,
+   "wall_s": 15.86
+  },
+  {
+   "case": "card2 ~150k",
+   "size": "0.05518 m",
+   "repeat": 2,
+   "route": "builder",
+   "estimated_tetrahedra": 149988,
+   "tetrahedra": 124582,
+   "wall_s": 16.141
+  },
+  {
+   "case": "card2 ~150k",
+   "size": "0.05518 m",
+   "repeat": 3,
+   "route": "builder",
+   "estimated_tetrahedra": 149988,
+   "tetrahedra": 124582,
+   "wall_s": 16.125
+  },
+  {
+   "case": "card2 ~300k",
+   "size": "0.0438 m",
+   "repeat": 1,
+   "route": "builder",
+   "estimated_tetrahedra": 299901,
+   "tetrahedra": 242982,
+   "wall_s": 31.397
+  },
+  {
+   "case": "card2 ~300k",
+   "size": "0.0438 m",
+   "repeat": 2,
+   "route": "builder",
+   "estimated_tetrahedra": 299901,
+   "tetrahedra": 242982,
+   "wall_s": 27.718
+  },
+  {
+   "case": "card2 ~300k",
+   "size": "0.0438 m",
+   "repeat": 3,
+   "route": "builder",
+   "estimated_tetrahedra": 299901,
+   "tetrahedra": 242982,
+   "wall_s": 30.118
+  },
+  {
+   "case": "card2 ~580k",
+   "size": "0.03516 m",
+   "repeat": 1,
+   "route": "builder",
+   "estimated_tetrahedra": 579768,
+   "tetrahedra": 454551,
+   "wall_s": 55.899
+  },
+  {
+   "case": "card2 ~580k",
+   "size": "0.03516 m",
+   "repeat": 2,
+   "route": "builder",
+   "estimated_tetrahedra": 579768,
+   "tetrahedra": 454551,
+   "wall_s": 55.415
+  },
+  {
+   "case": "card2 ~580k",
+   "size": "0.03516 m",
+   "repeat": 3,
+   "route": "builder",
+   "estimated_tetrahedra": 579768,
+   "tetrahedra": 454551,
+   "wall_s": 57.341
+  },
+  {
+   "case": "G-3 SiO2+via 3.4 um",
+   "size": "40 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 134278,
+   "tetrahedra": 142246,
+   "wall_s": 27.526
+  },
+  {
+   "case": "G-3 SiO2+via 3.4 um",
+   "size": "40 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 134278,
+   "tetrahedra": 142246,
+   "wall_s": 26.48
+  },
+  {
+   "case": "G-3 SiO2+via 3.4 um",
+   "size": "40 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 134278,
+   "tetrahedra": 142246,
+   "wall_s": 24.524
+  },
+  {
+   "case": "G-4 Cu box 2 um",
+   "size": "40 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 17709,
+   "tetrahedra": 17155,
+   "wall_s": 2.989
+  },
+  {
+   "case": "G-4 Cu box 2 um",
+   "size": "40 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 17709,
+   "tetrahedra": 17155,
+   "wall_s": 2.987
+  },
+  {
+   "case": "G-4 Cu box 2 um",
+   "size": "40 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 17709,
+   "tetrahedra": 17155,
+   "wall_s": 2.91
+  },
+  {
+   "case": "G-4 via 2 um",
+   "size": "40 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 18869,
+   "tetrahedra": 19057,
+   "wall_s": 3.53
+  },
+  {
+   "case": "G-4 via 2 um",
+   "size": "40 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 18869,
+   "tetrahedra": 19057,
+   "wall_s": 3.74
+  },
+  {
+   "case": "G-4 via 2 um",
+   "size": "40 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 18869,
+   "tetrahedra": 19057,
+   "wall_s": 3.778
+  },
+  {
+   "case": "G-3 SiO2+via 2.4 um",
+   "size": "40 um",
+   "repeat": 1,
+   "route": "meshloom",
+   "estimated_tetrahedra": 320062,
+   "tetrahedra": 312493,
+   "wall_s": 56.251
+  },
+  {
+   "case": "G-3 SiO2+via 2.4 um",
+   "size": "40 um",
+   "repeat": 2,
+   "route": "meshloom",
+   "estimated_tetrahedra": 320062,
+   "tetrahedra": 312493,
+   "wall_s": 57.962
+  },
+  {
+   "case": "G-3 SiO2+via 2.4 um",
+   "size": "40 um",
+   "repeat": 3,
+   "route": "meshloom",
+   "estimated_tetrahedra": 320062,
+   "tetrahedra": 312493,
+   "wall_s": 55.183
+  }
+ ]
+}
