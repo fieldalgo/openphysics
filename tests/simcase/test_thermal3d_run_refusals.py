@@ -71,7 +71,7 @@ def test_a_fine_mesh_with_a_small_limit_is_refused_at_once():
         run(Document.from_dict(data), verbose=False)
     assert time.perf_counter() - t0 < 1.0
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
-    assert "2457600 tetrahedra on the extrude route" in str(err.value)
+    assert "2,457,600 tetrahedra on the extrude route" in str(err.value)
 
 
 # ----------------------------------------------------------------------------- part 2: solver refusals
