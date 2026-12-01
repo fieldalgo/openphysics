@@ -11,7 +11,8 @@ and σ does not depend on the temperature. The geometry, the mesh routes and the
 are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are those of
 [`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
-`galerkin.solve_steady_heat_3d` on the same mesh. Studio does not open the kind yet.
+`galerkin.solve_steady_heat_3d` on the same mesh. Studio's 3D view draws and meshes its geometry but does
+not run it.
 
 ```json
 {
@@ -127,13 +128,14 @@ the materials, the boundary values as given, and `balance`, in value objects:
 ## Validation
 
 Pre-registered checks JH1 to JH6 (`tests/simcase/test_joule_steady3d.py`), measured on Linux
-(2026-11-29) at the first measurement:
+x86-64 with the pinned environment (2026-11-29). The measured column is an observation; each
+check's gate is its threshold:
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | JH1 bit identity | the document above (card 2 as a Joule document, builder route, 23,427 tetrahedra) through `simcase.run`, against `solve_steady_electric_3d` + `solve_steady_heat_3d` called directly; and `solve_joule3d` on the `mesh3d_from_arrays` read-back | the same SHA-256 of V, J·E, T, the terminal currents and the reaction heat rate | the same, on both |
 | JH2 three layers in series | σ = 1, 0.01, 0.5 S/m, 1, 0.5, 1 mm thick, 1 V across `z0`–`z1`, extrude route, h = 0.8 and 0.4 mm | max nodal \|V_h − V\| ≤ 1e-10 V against the piecewise-linear potential; I against ΔV / Σ d_i/(σ_i A) ≤ 1e-9 relative | passed at both sizes |
-| JH3a one shared assembly | card 2, σ_via = 100, σ_slab = 1 S/m, 1 V, against `thermal.steady3d` with k = σ and ΔT = 1 K on the same mesh | ≤ 1e-10 relative | V against T − 300 K: 1.2e-12; I against the heat rate: 1.9e-12 |
+| JH3a one shared assembly | card 2, σ_via = 100, σ_slab = 1 S/m, 1 V, against `thermal.steady3d` with k = σ and ΔT = 1 K on the same mesh | ≤ 1e-10 relative | V against T − 300 K: 2.8e-14 (relative to 1 V); I against the heat rate: 0 (31.7514735245815 A and W) |
 | JH3b parallel formula | the same current against ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A | e_I ≤ 1e-2 at h = 0.1 m | 7.5e-3 (31.75 A; the faceted via) |
 | JH4 powered bar | 0.05 × 0.05 × 0.2 m along z, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0` at 300 K, `z1` convecting at h = 20 W/(m² K) to 300 K ([reference](../galerkin/electrothermomechanical_3d.md#independent-reference)); h = 0.02, 0.01, 0.005 m | I = 0.25 A and P = 0.5 W ≤ 1e-9 relative; max nodal temperature error over the largest rise ≤ 2 % at the finest size, decreasing | I and P passed at all three sizes; 2.0e-3, 5.9e-4, 1.8e-4 |
 | JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar) |
@@ -157,5 +159,5 @@ written.
 - A very poor conductor next to a good one stops at galerkin's electric power balance check: in
   the measured stack from a conductivity ratio of 1e5 or 1e7 up, depending on the mesh (see the
   measurement above).
-- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not
-  open the kind, and `simcase export` refuses the layout.
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
+  draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.

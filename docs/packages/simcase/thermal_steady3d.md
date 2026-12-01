@@ -8,8 +8,8 @@
 a version 1 geometry block ([geometry document](geometry_document.md)), in format 0.3
 documents. It is a thin kind: it takes the keys of
 [`thermal.steady2d` on regions](thermal_regions2d.md) that apply in 3D, meshes the component
-on one of the stage 5 routes and solves with `galerkin.solve_steady_heat_3d`. Studio does not
-open it yet.
+on one of the stage 5 routes and solves with `galerkin.solve_steady_heat_3d`. Studio's
+[3D view](studio_3d.md#run) runs it.
 
 ```json
 {
@@ -161,7 +161,7 @@ gated on `build_mesh3d` + `solve_steady_heat_3d` called directly, and the kind m
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py` compares the two Studio 3D heat cards
 with scikit-fem 12.0.2 (BSD-3-Clause, the live test-only tool of the
 [reference comparisons](../../reference-comparisons.md)). The checks and thresholds were fixed
-before measuring (coordinator decision 2026-11-29).
+before measuring, on 2026-11-29.
 
 Card 1 ("Via in a layer stack") is used in its default state: 300 K on `z0` only, 1e12 W/m³ in
 `Si (top)`, every other face insulated. It has no analytical solution. The reference is
@@ -195,7 +195,8 @@ gaps for q1, q2, q3 and q4 at each size are:
 | 10 µm | 129,462 | 3.9e-2 | 4.0e-2 | 1.7e-2 | 3.9e-2 |
 
 The cause is the P1 resolution of the 10 µm oxide, which carries about 470 K of the rise. Our
-meshes put one tetrahedron layer through it at 40 and 20 µm and two at 10 µm. X1 rules out the
+meshes put about one tetrahedron layer through it at 40, 20 and 10 µm (`I-THIN-LAYER` names the
+oxide and the via at all three). X1 rules out the
 solver. Our Tmax rise approaches the reference from below as the mesh is refined: 827, 818, 862,
 then 874 K at 7 µm, against 897 K. A P1 solve on scikit-fem's own grid does the same, 879 and
 891 K. This was a diagnosis run, not a gated check.
@@ -205,13 +206,15 @@ It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` a
 `via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2
 reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1,
 q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards
-(coordinator decision 2026-11-29). Measured on Linux, one core:
+(2026-11-29). Measured on Linux, one core. The estimate column gives the
+estimate when the meshes were built and the estimate of the current estimator, which counts the
+graded layer beside the refined oxide (the 3.4 µm document's 134,278 below):
 
-| h_ox | Tetrahedra (estimate) | Run | e(q1) | e(q2) | e(q3) | e(q4) |
+| h_ox | Tetrahedra (estimate then; now) | Run | e(q1) | e(q2) | e(q3) | e(q4) |
 |---|---|---|---|---|---|---|
-| 3.4 µm | 142,246 (67,621) | 27 s | 1.9e-2 | 2.0e-2 | 1.3e-2 | 1.9e-2 |
-| 2.4 µm | 312,493 (185,797) | 70 s | 1.4e-2 | 1.5e-2 | 8.3e-3 | 1.4e-2 |
-| 1.7 µm | 734,088 (516,431) | 223 s | 1.2e-2 | 1.3e-2 | 6.1e-3 | 1.2e-2 |
+| 3.4 µm | 142,246 (67,621; 134,278) | 27 s | 1.9e-2 | 2.0e-2 | 1.3e-2 | 1.9e-2 |
+| 2.4 µm | 312,493 (185,797; 320,062) | 70 s | 1.4e-2 | 1.5e-2 | 8.3e-3 | 1.4e-2 |
+| 1.7 µm | 734,088 (516,431; 784,513, refused before meshing) | 223 s | 1.2e-2 | 1.3e-2 | 6.1e-3 | 1.2e-2 |
 
 The oxide error is largely gone: the Tmax gains shrink from +4.9 K to +1.6 K and level off near
 887–888 K, about 1 % below the reference. The rest is in the Si next to the via, which the
@@ -234,7 +237,8 @@ after-meshing refusal is shown by the 3.4 µm document at a limit of 138,000 (A1
   1.7 µm leaves 1.2 % (X2′ above).
 
 - Steady conduction with prescribed temperatures and volumetric sources only: no flux,
-  convection, transient or coupling yet. Studio does not open the kind.
+  convection, transient or coupling yet. Studio's 3D view runs this kind; it does not yet run
+  `thermal.transient3d` or `joule.steady3d`.
 - The meshloom route is experimental until meshloom's acceptance, and takes boxes, slab
   layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and
   extrudes](geometry_engine3d.md)); the extrude route takes a lone stack of slab layers. The
