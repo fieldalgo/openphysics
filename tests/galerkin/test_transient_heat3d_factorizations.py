@@ -448,3 +448,46 @@ def test_the_factorization_plan_checks_time_as_the_solver_does(time):
 def test_the_factorization_plan_takes_thermal_contact_as_a_switch():
     with pytest.raises(TypeError, match="thermal_contact must be True or False"):
         transient_heat_3d_factorization_plan(time=[0.0, 1.0], thermal_contact={("a", "b"): 1.0})
+
+
+def _groups_by_lifted_limits(times, contact):
+    """The reference: the cache's own factor() with its limits lifted, counting builds."""
+    reference = thermal.StepFactorizations(times[0], contact, limits=False)
+    steps = np.diff(times)
+    for i, dt in enumerate(steps):
+        reference.factor(float(dt), float(times[i + 1]))
+    return reference.made
+
+
+def _generated_grids(seed=20261201, count=240):
+    rng = np.random.default_rng(seed)
+    grids = [(times, contact) for times, contact in _plan_grids()]
+    for k in range(count):
+        n = int(rng.integers(5, 200))
+        origin = float(rng.choice([0.0, 1.0, -10.0, 1e3, -1e3, 5.6e3, 1e5]))
+        base = 10 ** rng.uniform(-4, 0)
+        kind = k % 4
+        if kind == 0:      # a few nominal sizes, each spread by a relative 1e-16 ... 1e-7 (around the tolerance and the cap)
+            nominal = base * rng.uniform(0.5, 2, size=int(rng.integers(1, 9)))
+            sizes = rng.choice(nominal, size=n) * (1 + rng.choice([0, 1e-16, 1e-14, 1e-12, 3e-12, 1e-10, 1e-9, 1e-8, 1e-7], size=n)
+                                                   * rng.choice([-1, 1], size=n))
+            times = origin + np.concatenate([[0.0], np.cumsum(sizes)])
+        elif kind == 1:    # segments t_start + linspace(...), as pulse trains are written
+            durations = tuple(base * rng.uniform(1, 50, size=int(rng.integers(1, 5))))
+            times = train(durations, int(rng.integers(1, 6)), int(rng.integers(1, 12)), origin)
+        elif kind == 2:    # a geometric grid
+            times = origin + np.concatenate([[0.0], np.geomspace(base, base * 1e3, n)])
+        else:              # sizes clustered within a relative 1e-8 of one size, many in one window
+            sizes = base * (1 + rng.uniform(-1e-8, 1e-8, size=n))
+            times = origin + np.concatenate([[0.0], np.cumsum(sizes)])
+        if np.all(np.diff(times) > 0):
+            grids.append((times, bool(rng.random() < 0.1)))
+    return grids
+
+
+def test_the_step_size_groups_equal_the_cache_with_its_limits_lifted():
+    grids = _generated_grids()
+    assert len(grids) > 250
+    for times, contact in grids:
+        plan = transient_heat_3d_factorization_plan(time=times, thermal_contact=contact)
+        assert plan.step_size_groups == _groups_by_lifted_limits(times, contact), (times[:3], contact)
