@@ -501,10 +501,13 @@ nothing was added. Add the face again.*, *… nothing was written.*, 또는 *…
 
 경로는 검사 응답의 `route`입니다(`simcase.thermal3d_mesh_route`, 실행이 메시할 때 쓰는 함수). 메시 크기가 거부된 동안에도
 답합니다. 트리의 묶음, Fixed temperature 페이지와 그 Delete, 고른 면, Selection 목록은 현재 문서의 응답이 준 경로만 씁니다.
-그 응답이 오기 전(검사 중이거나 문서가 거부됨)에는 경로를 모릅니다. Use for → Fixed temperature, 고정 온도의 Add picked face,
-Heat transfer의 Use picked face는 *Wait for the check to answer, then use the face.*로 읽히고 아무것도 쓰지 않습니다. 트리는
-고정 온도 키마다 쓰인 그대로 자기 Fixed temperature 행을 하나씩 보이고, Fixed temperature 페이지는 키와 *Wait for the check to
-answer, then edit this fixed temperature.*를 보이며 값, 면, Delete는 보이지 않습니다. 이름으로 친 키는 그대로 받습니다.
+그 응답이 없으면 경로를 모르며, 페이지는 그 까닭을 말합니다. 검사가 도는 동안 Use for → Fixed temperature, 고정 온도의 Add
+picked face, Heat transfer의 Use picked face는 *Wait for the check to answer, then use the face.*로 읽히고, 응답이 형상의 거부이면
+*The geometry is refused (see Messages): fix it, then use the face.*로 읽히며, 어느 쪽이든 아무것도 쓰지 않습니다. 트리는 고정 온도
+키마다 쓰인 그대로 자기 Fixed temperature 행을 하나씩 보입니다. Fixed temperature 페이지는 제목, 이름, **Temperature**를 유지하며
+(Temperature는 페이지가 보이는 키를 정하고, 마지막으로 답한 경로가 묶은 대로 묶으며, 응답이 한 번도 없었으면 열린 키만), 면과
+Delete를 막는 까닭을 말합니다: *The check is running: adding or removing faces and Delete wait for its answer.* 또는 *The geometry is
+refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.* 이름으로 친 키는 그대로 받습니다.
 
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
