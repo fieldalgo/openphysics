@@ -223,3 +223,18 @@ def lattice_touch(seed):
         mat = None if r < 0.1 else ("shared" if r < 0.25 else f"m{i}")
         feats.append(poly(f"p{i}", [[(x + ox) * step, (y + oy) * step] for x, y in sh], material=mat))
     return doc(feats, domain=(0, 10, 0, 10, 0, 2.5))
+
+
+def walls(h):
+    """A polygon with 2 h holes for the work count (integers): an outer rectangle, h long thin walls,
+    and in the corridor under each wall one small triangle at mid length. For a triangle, the nearest
+    vertices are the triangles of the other corridors, all hidden behind the walls, so the search
+    for its bridge looks at them all before it finds one it can see. Returns (outer, holes)."""
+    length, pitch = 1000 * h, 10
+    outer = [(0, 0), (length, 0), (length, pitch * (h + 1)), (0, pitch * (h + 1))]
+    holes = []
+    for k in range(h):
+        y = pitch * (k + 1)
+        holes.append([(10, y), (length - 10, y), (length - 10, y + 1), (10, y + 1)])
+        holes.append([(length // 2, y - 5), (length // 2 + 2, y - 5), (length // 2 + 1, y - 3)])
+    return outer, holes
