@@ -635,8 +635,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     try:
         heat = solve_steady_heat_3d(heat_mesh, **heat_kwargs)
-    except ValueError as exc:
-        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+    except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
+        raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
     if not np.isfinite(heat.temperature).all():
         _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
                 f"physics.{name}", "E-DOMAIN")
@@ -655,7 +656,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     except ValueError as exc:
         if "nonfinite" in str(exc) or "floating-point range" in str(exc):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-        raise ValueError(f"physics.{name} ({PHYSICS}): {exc}") from exc
+        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
     with np.errstate(over="ignore", invalid="ignore"):
         finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
                   and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
