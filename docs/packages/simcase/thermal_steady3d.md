@@ -316,11 +316,13 @@ R0 amount. X1 on the graded mesh runs on pull requests; D1, D2 and R0 on main pu
     "refinement_distance": "200 um"}` gives 47,156 tetrahedra in about 10 s and at most 0.71 %
     (0.78 % against L3); `near` 1 µm gives 86,406 tetrahedra and 0.43 % (X3 above). The shipped
     card keeps its 40 µm mesh.
-  - added box features that split the Si around the via, each with its own `element_size` (a
-    design-study measurement, not a gated check: two nested shells at 5 and 2 µm gave 54,485
-    tetrahedra and 0.83 %). A box is its own region, so `heat_source_density` must list each box
-    cut out of a sourced region; a box left out gets no source, and the heat rate through `z0`
-    falls short of the source total by exactly its share.
+  - added box features that split the Si around the via, each with its own `element_size`. This
+    is a study, not a gated check
+    ([`studies/thermal_steady3d_card1_box_shells.py`](../../../studies/thermal_steady3d_card1_box_shells.py)):
+    two nested shells at 5 and 2 µm give 54,485 tetrahedra and 0.83 % in about 13 s. A box is its
+    own region, so `heat_source_density` must list each box cut out of a sourced region; a box left
+    out gets no source, and the heat rate through `z0` falls short of the source total by exactly
+    its share (3.984 W instead of 4 W for one 40 µm × 40 µm × 10 µm box; the script's `--forget`).
 - With a grading, `I-THIN-LAYER` can stop reporting a layer that is refined only near the graded
   selection ([limits](geometry_engine3d.md#limits)): card 1 graded from its via no longer reports
   `SiO2`, although the oxide away from the via still has one tetrahedron layer through it.
