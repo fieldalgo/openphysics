@@ -188,20 +188,30 @@ def format_refusal(tree: dict) -> Diagnostic | None:
 
 
 def _unknown_type(tree) -> Diagnostic | None:
-    """``E-VALUE-FORM`` at ``physics.<name>.type`` for a type no kind claims, naming the types this
-    release reads; without it the slot walk would report every key of the entry as unknown."""
+    """The refusal of a ``physics`` object no kind can claim, before a kind is chosen (the
+    registry would hand it to its fallback kind): ``E-KEY-MISSING`` at ``physics`` for an object
+    without an entry, ``E-KEY-MISSING`` at ``physics.<name>.type`` for an entry without a type and
+    ``E-VALUE-FORM`` there for a type no kind claims, both naming the types this release reads.
+    Without it the slot walk would report every key of the entry as unknown."""
     from .registry import physics_types
     physics = tree.get("physics")
     if not isinstance(physics, dict):
         return None
+    if not physics:
+        # as an absent physics is refused; the one-physics rule spoke of "more than one" here
+        return Diagnostic("E-KEY-MISSING", "physics", "the document needs physics")
     types = sorted(physics_types())
+    read = ", ".join(f'"{t}"' for t in types) + "."
     for name, entry in physics.items():
-        if isinstance(entry, dict) and "type" in entry and entry["type"] not in types:
+        if isinstance(entry, dict) and "type" not in entry:
+            where = display_path(["physics", name])
+            return Diagnostic("E-KEY-MISSING", display_path(["physics", name, "type"]),
+                              f"{where} needs type, one of the physics types this release reads: {read}")
+        if isinstance(entry, dict) and entry["type"] not in types:
             value = entry["type"]
             shown = json.dumps(value) if isinstance(value, str) else str(value)
             return Diagnostic("E-VALUE-FORM", display_path(["physics", name, "type"]),
-                              f"{shown} is not one of the physics types this release reads: "
-                              + ", ".join(f'"{t}"' for t in types) + ".")
+                              f"{shown} is not one of the physics types this release reads: {read}")
     return None
 
 
