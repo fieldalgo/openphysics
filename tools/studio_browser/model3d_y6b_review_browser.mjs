@@ -54,6 +54,9 @@
 //      with /api/model3d/selection delayed 3 s; Fixed temperature 1 set to 305 K meanwhile: Messages says "The model
 //      changed while the check ran; no selection was made. Use the face again.", z0 stays 305 K and no selection is
 //      added: 1/1.
+//  S2  the open page of a generated selection follows its feature on Undo: card 1, Fixed temperature 1 (z0), Add picked
+//      face 6 (the key becomes fixed_temperature_1), open Selection fixed_temperature_1 (locked to Fixed temperature 1),
+//      Undo: the page is Fixed temperature 1 on z0 with its Temperature field: 1/1.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -502,6 +505,24 @@ try {
       && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(CARD.geometry.components.stack3d.selections ?? {});
     record('M3', said && kept && !seen.pageErrors.length, {passed: said && kept ? 1 : 0, of: 1, said, z0: after.physics.heat.prescribed_temperature.z0,
       selections: after.geometry.components.stack3d.selections ?? null, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('S2')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // Fixed temperature 1 (z0), Add picked face 6: the key becomes fixed_temperature_1; open that selection's page, then Undo
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
+    await pickFace(page, 6); await page.click('#m3-sel-add');
+    await page.waitForSelector('#tree [data-m3-node="selection:fixed_temperature_1"]', {timeout: 30000}); await checked(page);
+    await page.click('#tree [data-m3-node="selection:fixed_temperature_1"]');
+    const before = await page.evaluate(() => document.getElementById('m3-sel-locked')?.textContent ?? null);
+    await page.click('[data-m3-undo]'); await checked(page);
+    await page.waitForSelector('[data-m3-heat="fixed"][data-m3-key="z0"]', {timeout: 30000}).catch(() => {});
+    const after = await page.evaluate(() => ({open: document.querySelector('#tree [aria-current], #tree .selected, #tree [aria-selected="true"]')?.dataset.m3Node ?? null,
+      heading: document.querySelector('#inspector h3')?.textContent ?? null, field: !!document.querySelector('[data-m3-heat="fixed"][data-m3-key="z0"]')}));
+    const ok = before === 'fixed_temperature_1 belongs to Fixed temperature 1; add or remove its faces there.' && after.heading === 'Fixed temperature' && after.field;
+    record('S2', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, before, after, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('F6C')) {
