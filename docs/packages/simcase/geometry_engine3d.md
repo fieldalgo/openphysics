@@ -245,8 +245,8 @@ renamed to the document's provenance names afterwards.
 
 | Document | Builder | Provenance |
 |---|---|---|
-| one `cylinder` with `zmin`, `zmax` the domain's, strictly inside it in x–y; background with a material (the slab) | `via_in_slab` (C4) | `<id>.side`, `<id>.bottom` and `<id>.top` (with `domain.z0` and `domain.z1`), `domain.x0` … `domain.z1` |
-| one `sphere` strictly inside the domain; background with a material | `sphere_in_box` (C5) | `<id>.surface`, `domain.x0` … `domain.z1` |
+| one `cylinder` with a material, `zmin`, `zmax` the domain's, strictly inside it in x–y; background with a material (the slab) | `via_in_slab` (C4) | `<id>.side`, `<id>.bottom` and `<id>.top` (with `domain.z0` and `domain.z1`), `domain.x0` … `domain.z1` |
+| one `sphere` with a material strictly inside the domain; background with a material | `sphere_in_box` (C5) | `<id>.surface`, `domain.x0` … `domain.z1` |
 | one `sphere`; background `material: null` (the domain only bounds it) | `sphere` (C1) | `<id>.surface` |
 | concentric spheres listed outermost first (later wins gives the shells); background `material: null`; the innermost may be `material: null` (a hole) | `nested_spheres` (C11) | `<id>.surface` of each |
 
