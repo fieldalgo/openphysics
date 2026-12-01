@@ -41,8 +41,13 @@ What the tests assert, set after the result and therefore regression guards, not
   low by more than 2x, so a mesh never runs late);
 - every row but the off-centre 3 x 3 array: >= 0.5, the unchanged lower edge;
 - the off-centre 3 x 3 array: >= 0.40, chosen after the measurement (0.460); it fails the band.
+
+Tiers: pull requests run four band rows (C's 2 x 2 array, F's off-centre disks and spheres at 0.05 and the
+off-centre array) and every other test; main pushes (OPENPHYSICS_GEOMETRY3D_FULL=1) run all 22 band rows.
+Pull-request tier: 52 tests in 76 s on one core (2026-12-01).
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -77,6 +82,10 @@ BAND = (0.5, 2.0)
 AFTER_RESULT_LOWER = {"F: off-centre 3 x 3 array, shifted 0.3 of the clearance": 0.40}
 NARROW = (0.67, 1.5)
 LIMIT = 10 ** 7                                     # to build the documents above the default limit
+FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
+#: the band rows pull requests run; the rest mesh up to 1.5 million tetrahedra: main pushes only
+PR_BAND_ROWS = {"C: array 2 x 2, stack", "F: G-RX off-centre disks 0.05", "F: G-RX off-centre spheres 0.05",
+                "F: off-centre 3 x 3 array, shifted 0.3 of the clearance"}
 
 
 def via_array(n, host="stack", blind=False):
@@ -133,7 +142,7 @@ SETS = {**{f"C: {k}": v for k, v in CALIBRATION.items()}, **{f"H: {k}": v for k,
         **{f"F: {k}": v for k, v in FRESH.items()}}
 
 
-@pytest.mark.parametrize("name", list(SETS))
+@pytest.mark.parametrize("name", [n for n in SETS if FULL or n in PR_BAND_ROWS])
 def test_built_over_estimate_in_the_band(name, record_property):
     d = SETS[name]()
     estimate = simcase.estimate_mesh3d(d).tetrahedra
