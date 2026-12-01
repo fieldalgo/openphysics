@@ -1245,6 +1245,7 @@ class _Handoff:
     estimate: float                 # tetrahedra
     h_field: object = None          # the distance gradings as meshloom's h_field (metres), or None
     notes: tuple = ()               # I-MESH-GRADING-CAPPED diagnostics of the gradings
+    estimate_is_lower_bound: bool = False       # the count stopped as certainly over the limit
 
 
 def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
@@ -1290,12 +1291,21 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
     h, estimate = _sizes(cx, comp, mesh_opts)
     from . import mesh3d_grading
     gradings = mesh3d_grading.resolve(cx, comp, mesh_opts.get("gradings") or [])
+    lower_bound = False
     if gradings:                        # no grading: no term, the estimate is unchanged
         sizes = h if isinstance(h, dict) else dict.fromkeys((c.region for c in cx.cells if not c.void), h)
-        estimate += TETRAHEDRA_PER_VOLUME * mesh3d_grading.excess(cx, sizes, gradings)
+        base, limit = estimate, mesh_opts["element_count_limit"]
+        # the work of the count is bounded by the document's own limit: a cell limit, and a stop as
+        # soon as a lower bound of the estimate is over the limit (mesh3d_grading.excess)
+        added = mesh3d_grading.excess(
+            cx, sizes, gradings, max_cells=int(mesh3d_grading.QUADRATURE_CELLS_PER_LIMIT * limit),
+            certainly_over=(lambda value: base + TETRAHEDRA_PER_VOLUME * value > limit)
+            if mesh3d_grading.EARLY_STOP else None)
+        estimate = base + TETRAHEDRA_PER_VOLUME * added
+        lower_bound = bool(getattr(added, "lower_bound", False))
     field = mesh3d_grading.size_function(gradings)
     return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field,
-                    tuple(mesh3d_grading.notes(comp, gradings)))
+                    tuple(mesh3d_grading.notes(comp, gradings)), lower_bound)
 
 
 def _meshed(cx: Complex3D, f: Face3D) -> bool:
@@ -1790,10 +1800,16 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
                       f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); meshing takes "
                       f"about {low:.3g}-{high:.3g} s at 0.4-0.6 ms per tetrahedron")
     if ho.estimate > opts["element_count_limit"]:
-        raise GeometryError(f"component {comp.name!r}: about {ho.estimate:.0f} tetrahedra from the element sizes "
-                            "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "
-                            f"the limit is {opts['element_count_limit']} "
-                            "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+        # a count that stopped as certainly over the limit holds a lower bound: "at least", never "about"
+        about, stopped = (("at least", "; the count stopped once it was certainly over the limit")
+                          if ho.estimate_is_lower_bound else ("about", ""))
+        error = GeometryError(f"component {comp.name!r}: {about} {ho.estimate:.0f} tetrahedra from the element sizes "
+                              f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps{stopped}); "
+                              f"the limit is {opts['element_count_limit']} "
+                              "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+        # for callers that show their own words: the number of the message, and whether it is a lower bound
+        error.tetrahedra, error.lower_bound = int(f"{ho.estimate:.0f}"), ho.estimate_is_lower_bound
+        raise error
     return cx, comp, ho, info
 
 
