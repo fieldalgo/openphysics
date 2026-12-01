@@ -348,7 +348,8 @@ def cross_checks(result, doc) -> None:
         try:
             n = _estimate(result, comp)
         except _NoEstimate as refused:
-            found.append(refused.diagnostic)
+            if refused.diagnostic not in tuple(result.diagnostics):     # the kind may have refused the same size
+                found.append(refused.diagnostic)
             n = None
         if n is not None:
             result.estimates[comp.path] = n

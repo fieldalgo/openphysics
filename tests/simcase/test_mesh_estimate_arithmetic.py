@@ -207,6 +207,16 @@ def test_the_mesh_route_answers_the_hand_off_refusal_with_its_path_and_code():
     assert known.json() == {"detail": f'mesh.element_size: "1e303 m" {TOO_LARGE} (E-DOMAIN)'}      # as the reader's
 
 
+def test_a_thermal_shape_too_large_for_the_hand_off_and_for_the_estimate_is_refused_once():
+    """Above about 1.8e305 m (length_unit mm) the hand-off cannot write a shape's size and the
+    estimate cannot square it: the same refusal at the same path, given once."""
+    for value in ("1e305 m", "1.7e305 m", "1.8e305 m", "1e308 m"):
+        with pytest.raises(DocumentError) as caught:
+            Document.from_dict(sized("thermal_regions", "shape", value))
+        assert [(d.code, d.path, d.message) for d in caught.value.diagnostics if d.severity == "error"] == [
+            ("E-DOMAIN", PATH["shape"], f'"{value}" {TOO_LARGE}')]
+
+
 # ---------------------------------------------------------------------------- which size is named
 
 def several(name, **sizes) -> dict:
