@@ -101,7 +101,9 @@ The following are also refused:
   temperature holds under another name (`<path>: domain.z1 names faces that z1 holds at a fixed
   temperature; a heat flux cannot act on a fully prescribed-temperature face`), and two flux or
   convection names on shared faces (`domain.z1 and z1 share faces; give each outer face one heat flux
-  or convection key.`, at the later name);
+  or convection key.`, at the later name).
+  The held refusal names the first fixed-temperature name, in document order, that holds one of the
+  faces.
 - a name that selects no face (`E-SELECTION-UNKNOWN`), and a source on a region that is not meshed;
 - `thermal_conductivity` or `volumetric_heat_capacity` on the physics entry, since both come from
   `materials`;
