@@ -118,7 +118,8 @@ Cost of `solve_steady_heat_3d` and of the factorization alone, one thread (4-cor
 test). "Before" is the direct solve of earlier releases on the same assembled system. The whole run
 also meshes: 25 to 97 s on the meshloom and builder routes at these sizes, 1 to 3 s on the extrude
 route. The fill and memory columns were measured on 2026-11-29 on the same systems, for six of the nine
-cases; the other three rows say "not measured".
+cases. Card 2 at 0.045 m and the layer stack at 12 and 9.5 um were not among the sizes of that
+measurement, so their two cells read "not measured".
 
 | Case | Tetrahedra | Free unknowns | Whole solve before / now (s) | Iterations (cap) | Factor fill before, nnz(L+U)/nnz(K) | Peak memory of the solve before (MB) |
 | --- | ---: | ---: | --- | --- | ---: | ---: |
