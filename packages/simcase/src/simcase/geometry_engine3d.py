@@ -508,7 +508,13 @@ def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool =
                 "layers feature takes the meshine.extrude route (simcase.geometry_document.layer_stack)", path,
                 "E-CONTRACT")
     prisms = _prisms(comp, lone_layers=lone and not lone_footprint)
-    return _Builder(comp, prisms).run()
+    try:
+        return _Builder(comp, prisms).run()
+    except GeometryError as exc:
+        if getattr(exc, "path", None):
+            raise
+        # an internal refusal of the build (a cell without a triangulation): the same words, at the component
+        raise GeometryError(str(exc), path=f"geometry.components.{comp.name}", code=exc.code) from exc
 
 
 class _Builder:
