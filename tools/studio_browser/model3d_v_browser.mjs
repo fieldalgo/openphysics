@@ -312,7 +312,7 @@ try {
     const at = structuredClone(CARD); at.mesh.element_size = `${mesh.suggested_minute} um`;
     const there = (await serverCheck(page, at)).mesh;
     const rows = [
-      shown.text === plain && shown.text.includes(`${mesh.suggested_size} µm`) && shown.text.includes(`${mesh.suggested_minute} µm`) && /estimated up to about \d+ min\)/.test(shown.text),
+      shown.text === plain && shown.text.includes(`${mesh.suggested_size} µm`) && shown.text.includes(`${mesh.suggested_minute} µm`) && /estimated about \d+ min\)/.test(shown.text),
       there.ok === true && there.estimate.tetrahedra === mesh.minute_tetrahedra && there.estimate.seconds <= 60 && mesh.suggested_minute > mesh.suggested_size,
       shown.note === 'too fine',
     ];
