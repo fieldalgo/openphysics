@@ -5,6 +5,8 @@
 ``restamp_record`` changes only the generator's hash and the record's failed_or_discarded texts. It
 refuses, writing nothing, when:
 - the stored values_sha256 or content_sha256 does not follow from the record's own inputs and values;
+- a regeneration entry breaks the loader's field rules (mode restamp or rebaseline with a reason; hex
+  hashes of 64 digits; non-empty date, tool_version, review and approval);
 - the regeneration chain is broken by the loader's rules (a restamp entry whose hashes differ, an entry
   that does not join the one before it, or a last entry that does not end at the current content hash,
   as after a value change with the hashes rehashed);
@@ -16,6 +18,7 @@ Standard library and NumPy only: no reference tool is imported here.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -37,10 +40,24 @@ def _values_sha256(values):
     return digest.hexdigest()
 
 
+def _check_entry(name, index, entry):
+    """The loader's field rules for one regeneration entry."""
+    where = f"{name}: regeneration[{index}]"
+    if entry.get("mode") not in {"restamp", "rebaseline"} or not str(entry.get("reason", "")).strip():
+        raise SystemExit(f"{where} needs a mode (restamp or rebaseline) and a reason; nothing restamped")
+    for key in ("previous_content_sha256", "content_sha256"):
+        if not isinstance(entry.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", entry[key]):
+            raise SystemExit(f"{where}: {key} is not a 64-digit hex hash; nothing restamped")
+    for key in ("date", "tool_version", "review", "approval"):
+        if not isinstance(entry.get(key), str) or not entry[key].strip():
+            raise SystemExit(f"{where}: an empty {key}; nothing restamped")
+
+
 def _check_chain(name, entries, content_sha256):
     """The loader's chain rules: a restamp keeps its hash, entries join, and the last ends at the content."""
     previous = None
     for index, entry in enumerate(entries):
+        _check_entry(name, index, entry)
         if entry["mode"] == "restamp" and entry["previous_content_sha256"] != entry["content_sha256"]:
             raise SystemExit(f"{name}: regeneration[{index}] is a restamp whose previous_content_sha256 differs from "
                              "its content_sha256; the chain is broken; nothing restamped")
