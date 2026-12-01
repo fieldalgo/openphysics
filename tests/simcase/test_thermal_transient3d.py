@@ -279,7 +279,7 @@ def test_th8_a_material_without_volumetric_heat_capacity_is_refused():
     del data["materials"]["core"]["volumetric_heat_capacity"]
     err = _refused(data)
     assert (err.code, err.path) == ("E-PROPERTY-MISSING", "materials.core.volumetric_heat_capacity")
-    assert "materials.core.volumetric_heat_capacity: required by thermal.transient3d" in str(err)
+    assert "Volumetric heat capacity is missing for core; thermal.transient3d needs it." in str(err)
 
 
 def test_th8_a_time_list_that_does_not_increase_is_refused():
@@ -309,7 +309,8 @@ def test_th8_more_than_2e7_temperature_values_are_refused_before_solving(monkeyp
     assert 200 * n > 2e7
     assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "study.time")
     assert n == 105_633
-    assert "study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7" in str(err.value)
+    assert str(err.value) == ("200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. "
+                              "Use fewer study times or a larger mesh.element_size.")
 
 
 # ----------------------------------------------------------------------------- reading, saving, listing

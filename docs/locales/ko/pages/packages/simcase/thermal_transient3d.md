@@ -79,14 +79,14 @@ result.save("out/")                                   # summary.json, fields.npz
 |---|---|---|
 | 초기 온도와 다른 고정 온도 | `E-CONTRACT`, `physics.<n>.prescribed_temperature.<name>` | `Initial temperature 300 K differs from Fixed temperature 301 K on z1; at t = 0 they must agree.` |
 | study 시각이 아닌 창 끝 | `E-CONTRACT`, `physics.<n>.heat_source_window[i]` | `Source window end 0.3 s is not a study time; add it to study.time.` |
-| `volumetric_heat_capacity`(또는 `thermal_conductivity`)가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.volumetric_heat_capacity` | `materials.<m>.volumetric_heat_capacity: required by thermal.transient3d (...)` |
+| `volumetric_heat_capacity`(또는 `thermal_conductivity`)가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.volumetric_heat_capacity` | `Volumetric heat capacity is missing for <m>; thermal.transient3d needs it.`(영역 이름이 재료 이름과 다르면 재료 뒤에 영역: `for Cu (region via)`) |
 | 증가하지 않는 시각 | `E-CONTRACT`, `study.time.values[i]` | `study.time step[i]: expected increasing times` |
 | 시각 200개 초과 | `E-CONTRACT`, `study.time` | `study.time: 201 times; thermal.transient3d takes at most 200` |
-| 온도 값(시각 수 × 절점 수) 2e7개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `study.time: 200 times × 105,633 nodes = 2.11e7 temperature values; the limit is 2e7` |
+| 온도 값(시각 수 × 절점 수) 20,000,000개 초과. 메시한 뒤, 풀기 전에 검사합니다 | `E-MESH-ESTIMATE`, `study.time` | `200 times × 105,633 nodes = 21,126,600 temperature values; the limit is 20,000,000. Use fewer study times or a larger mesh.element_size.` |
 
 다음도 거부합니다.
 
-- 안쪽 면의 고정 온도, 열유속, 대류(`Fixed temperature needs an outer face; <name> is inside`, 나머지 둘은
+- 안쪽 면의 고정 온도, 열유속, 대류(`Fixed temperature needs an outer face; <name> is inside.`, 나머지 둘은
   `Heat flux` 또는 `Convection`).
 - 고정 온도도 있는 이름의 열유속 또는 대류.
 - 메시를 만든 뒤 그 이름의 경로에서 `E-CONTRACT`로 거부: 다른 이름의 고정 온도가 가진 면의 열유속이나

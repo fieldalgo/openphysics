@@ -18,7 +18,7 @@
 //      "4 W in Si (top)" from the record; screenshots stored;
 //  W13 keyboard only: open the card, rotate, view 5, select via.z1 from the faces list, Use for →
 //      Fixed temperature, and Messages shows "Fixed temperature needs an outer face; via.z1 is
-//      inside" (the document unchanged); select stack.top.top from the list, Use for → Fixed
+//      inside." (the document unchanged); select stack.top.top from the list, Use for → Fixed
 //      temperature; set a section; Run to completion (the table's rows, with X7's "Heat source" after
 //      Tmin reading "4 W in Si (top)" from the record); no pointer event;
 //  W14 recorded only (SwiftShader here): the time from Run to the drawn result, and of a cut.
@@ -27,7 +27,7 @@
 // values table equals /api/model3d/runs/{id}/values through the page's rows), W11 (Save and Open with
 // the run, the project naming card via-slab-3d), F2 (Add feature → Sphere shown refused in the engine's
 // words, not silently fixed), W13 (keyboard only: via.side → Use for → Fixed temperature gives "Fixed
-// temperature needs an outer face; via.side is inside" with the document unchanged, then Run) and W14.
+// temperature needs an outer face; via.side is inside." with the document unchanged, then Run) and W14.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -43,7 +43,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 await mkdir(out, {recursive: true});
 const V1 = await readFile(join(ROOT, 'tests/simcase/studio_session_fixtures/project-v1.json'), 'utf8');
 const CARD2 = JSON.parse(await readFile(join(ROOT, 'packages/simcase/src/simcase/studio/static/model3d-via-slab-3d.json'), 'utf8'));
-const INSIDE = 'Fixed temperature needs an outer face; via.z1 is inside';
+const INSIDE = 'Fixed temperature needs an outer face; via.z1 is inside.';
 const origin = new URL(base).origin;
 const report = {base, checks: {}};
 let failed = false;
@@ -397,7 +397,7 @@ try {
     steps.pointerEvents = await page.evaluate(() => window.__pointer);
     await page.screenshot({path: join(out, 'w13-card2-keyboard.png')});
     const ok = steps.cardFocused && steps.canvasFocused && steps.rotated && steps.view5 && steps.sideFocused && steps.onUse && steps.fixed
-      && steps.name === 'via.side' && steps.onApply && steps.refusal === 'Fixed temperature needs an outer face; via.side is inside'
+      && steps.name === 'via.side' && steps.onApply && steps.refusal === 'Fixed temperature needs an outer face; via.side is inside.'
       && JSON.stringify(steps.unchanged) === '["heat:fixed:z0","heat:fixed:z1"]' && steps.runFocused && steps.values === 7
       && steps.pointerEvents === 0 && !seen.console.length && !seen.pageErrors.length;
     record('W13 card 2', ok, {steps, console: seen.console, pageErrors: seen.pageErrors});

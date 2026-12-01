@@ -92,7 +92,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 `I-DEFAULT-BOUNDARY`를 한 번 알립니다. 두 이름이 고정하는 노드는 온도가 하나여야 합니다.
 
 이름을 밝혀 거부하는 것:
-- 내부 면에 거는 고정 온도(`E-CONTRACT`): `Fixed temperature needs an outer face; <name> is inside`. galerkin은
+- 내부 면에 거는 고정 온도(`E-CONTRACT`): `Fixed temperature needs an outer face; <name> is inside.`. galerkin은
   외부 노드만 고정합니다.
 - 아무 면도 고르지 않는 이름, 메시되지 않는 영역의 열원(`E-SELECTION-UNKNOWN`)
 - `inward_heat_flux`, `convection`과 2D 종류의 그 밖의 키(`E-KEY-UNKNOWN`), 물리 항목의 `thermal_conductivity`
@@ -144,13 +144,13 @@ builder 경로(5단계 슬라이스 4b, `tests/simcase/test_thermal_steady3d_bui
 | P3(main) | E3: r = 0.5 구멍, (0.5, 0.75)에서 k = 1, (0.75, 1)에서 k = 4인 C11, 안쪽 T = 301 K, 바깥 300 K; Q = 16π/3 W; h 0.2, 0.1, 0.05 | e_Q(0.05) ≤ 5e-3; h에 대한 기울기 ≥ 1.6 | e_Q 3.25e-2, 1.05e-2, 2.07e-3; 기울기 1.99 |
 | P3(a) | E3: 같은 메시에서 Q_h와 V24의 C_h = uᵀKu(Σ k_T \|∇u_T\|² V_T, u = T − 300 K) | 상대 1e-9 이하(PR은 0.2, 0.1, main은 셋 모두) | 3.8e-14, 5.0e-15 |
 | 이 종류 | `thermal.steady3d`를 거친 E2, E3를 직접 경로와 비교 | Q_h와 노드 T가 상대 1e-12 안 | 같음(0) |
-| 거부 | `via.side`(E2)나 `sb.surface`(E3)에 거는 고정 온도 | `Fixed temperature needs an outer face; <name> is inside`(`E-CONTRACT`) | 그대로 |
+| 거부 | `via.side`(E2)나 `sb.surface`(E3)에 거는 고정 온도 | `Fixed temperature needs an outer face; <name> is inside.`(`E-CONTRACT`) | 그대로 |
 
 ### 독립 참조: Studio 3D 카드의 scikit-fem 비교
 
 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py`는 Studio 3D 열 카드 둘을 scikit-fem
 12.0.2([참조 도구 비교](../../reference-comparisons.md)의 실시간 시험 전용 도구, BSD-3-Clause)와
-비교합니다. 검사와 기준은 측정 전에 정했습니다(코디네이터 결정 2026-11-29).
+비교합니다. 검사와 기준은 측정 전에 정했습니다.
 
 카드 1("Via in a layer stack")은 기본 상태로 씁니다. `z0`에만 300 K, `Si (top)`에 1e12 W/m³,
 나머지 면은 모두 단열입니다. 이 카드에는 해석해가 없습니다. 참조는 대칭인 4분의 1 영역을 덮는
@@ -193,7 +193,7 @@ q3, q4의 차이는 다음과 같습니다.
 `via`에 `mesh.controls` `element_size` h_ox를 두고 배경 40 µm인 카드를 세 크기에서 풀어
 (1.25 µm는 추정 한도를 넘음) 같은 L2 참조와 비교합니다. 기준은 e(1.7 µm) ≤ 1e-2와
 e(1.7 µm) ≤ 0.5 e(3.4 µm)였습니다. q1, q2, q4에서 둘 다 실패했고, q3는 둘 다 통과했습니다.
-X1, G3, G4는 세 메시 모두에서 성립했습니다. 시험은 그 뒤 뺐습니다(코디네이터 결정 2026-11-29).
+X1, G3, G4는 세 메시 모두에서 성립했습니다. 시험은 그 뒤 뺐습니다.
 Linux 코어 하나에서 잰 값입니다.
 
 | h_ox | 사면체(추정) | 실행 | e(q1) | e(q2) | e(q3) | e(q4) |

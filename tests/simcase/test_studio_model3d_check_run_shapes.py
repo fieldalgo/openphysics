@@ -52,7 +52,7 @@ def test_a_builder_shape_refusal_is_the_run_route_s_refusal(client):
     assert direct.status_code == 400, direct.text
     assert answer["ok"] is True, "the shape forms"
     assert answer["run"] == {"ok": False, "refused": direct.json()["detail"], "code": direct.json().get("code")}
-    assert answer["run"]["refused"] == "Fixed temperature needs an outer face; via.side is inside"
+    assert answer["run"]["refused"] == "Fixed temperature needs an outer face; via.side is inside."
     assert answer["run"]["code"] == "E-CONTRACT"
 
 

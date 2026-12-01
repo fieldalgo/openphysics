@@ -31,7 +31,7 @@ test('Heat transfer (3D): the tree rows after Materials, then Mesh 1, Study 1 an
  assert.equal(none.some(r=>r.key.startsWith('heat:fixed')),false);
  // the check's run refusal marks Heat transfer (3D)
  const check={features:[],regions:[],display:{faces:[]},mesh:{ok:true,estimate:{tetrahedra:2402,seconds:1.44}},
-  run:{ok:false,refused:'Fixed temperature needs an outer face; via.z1 is inside',code:'E-CONTRACT'}};
+  run:{ok:false,refused:'Fixed temperature needs an outer face; via.z1 is inside.',code:'E-CONTRACT'}};
  assert.deepEqual(M.treeRows(doc,check,null,W,{runs:[]}).filter(r=>r.problem).map(r=>r.key),['heat']);
  // without a heat block the reader's refusal (no thermal.steady3d entry) marks nothing: the note says it
  const noPhysics={...check,run:{ok:false,refused:"Run takes a thermal.steady3d document (one physics entry of type 'thermal.steady3d')",code:null}};
@@ -65,7 +65,7 @@ test("Run's reasons, in order: a draft, the shape, the mesh, the reader, a run g
  assert.equal(r({drafts:1}),'Correct the highlighted field or restore its last valid value first.');
  assert.equal(r({refused:{refused:'x'}}),'Fix 1 problem in Messages to run');
  assert.equal(r({check:{...ok,mesh:{ok:false,refused:'about 2402 tetrahedra; over the limit'}}}),'about 2402 tetrahedra; over the limit');
- assert.equal(r({check:{...ok,run:{ok:false,refused:'Fixed temperature needs an outer face; via.z1 is inside'}}}),'Fixed temperature needs an outer face; via.z1 is inside');
+ assert.equal(r({check:{...ok,run:{ok:false,refused:'Fixed temperature needs an outer face; via.z1 is inside.'}}}),'Fixed temperature needs an outer face; via.z1 is inside.');
  assert.equal(r({running:true}),'Studio is already running one 3D heat model; wait for it or cancel it.');
  const unanchored="Fixed temperature is missing on the connected group of regions 'via': each connected group of regions needs one (galerkin: each connected component of the mesh needs a Dirichlet node)";
  const doc=card();
