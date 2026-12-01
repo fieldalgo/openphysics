@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from . import geometry_engine3d as _engine
 
 __all__ = ["Mesh3DEstimate", "estimate_mesh3d", "START_SECONDS", "SECONDS_PER_TETRAHEDRON", "mesh_seconds",
-           "mesh_seconds_text"]
+           "mesh_seconds_text", "mesh_time_text"]
 
 #: The estimated meshing time of the meshloom and builder routes (an estimate, not a bound): START_SECONDS (the
 #: mesh job's start and its result read) plus SECONDS_PER_TETRAHEDRON per estimated tetrahedron.
@@ -38,12 +38,36 @@ def mesh_seconds(tetrahedra: float) -> float:
     return START_SECONDS + SECONDS_PER_TETRAHEDRON * tetrahedra
 
 
+def _time_words(seconds) -> str | None:
+    """An estimated time without "about": "45 s", "2 min"; None for a value that is not a finite,
+    non-negative number of seconds."""
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not math.isfinite(seconds) or seconds < 0:
+        return None
+    return f"{max(1, math.ceil(seconds))} s" if seconds < 60 else f"{max(1, math.ceil(seconds / 60))} min"
+
+
+def mesh_time_text(seconds) -> str:
+    """An estimated mesh time in words, as Studio and the geometry lab page write it (``meshTimeText``
+    in workspace-mesh-time.mjs; both follow tests/simcase/mesh_time_text_cases.json): rounded up,
+    whole seconds under 60 s, whole minutes from 60 s ("about 45 s" for 44.4 s, "about 2 min" for
+    60.1 s), and "time not estimated" for a value that is not a finite, non-negative number."""
+    words = _time_words(seconds)
+    return "time not estimated" if words is None else f"about {words}"
+
+
+def extrude_seconds_text(seconds: float) -> str:
+    """The extrude route's rough range, from two thirds of ``seconds`` to ``seconds``, in the same
+    rounding: "roughly 12 s to 18 s", or "roughly 2 min" when both ends read alike."""
+    low, high = _time_words(seconds * 2 / 3), _time_words(seconds)
+    return f"roughly {high}" if low == high else f"roughly {low} to {high}"
+
+
 def mesh_seconds_text(tetrahedra: float) -> str:
     """The end of the engine's and the builder route's ``I-MESH-ESTIMATE`` (one definition for both
-    routes): the estimate, rounded up, and what it rests on. It names no constant and no path, so
+    routes): the estimate in ``mesh_time_text``'s words, and what it rests on. It names no constant and no path, so
     the words stay true when the constants move; the constants, the measured documents and where
     the estimate does not hold are in docs/packages/simcase/geometry_engine3d.md, "Meshing time"."""
-    return (f"about {math.ceil(mesh_seconds(tetrahedra))} s (estimated from the element count; a document whose "
+    return (f"{mesh_time_text(mesh_seconds(tetrahedra))} (estimated from the element count; a document whose "
             "count is under-estimated, or a slower machine, can take longer)")
 
 
@@ -106,7 +130,7 @@ def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
             f"{found['sub_layers']} sub-layers)" if exact else
             f"at least {n} tetrahedra (extrude route; the exact count is known after the footprint mesh)")
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
-                      f"{what}; meshing takes roughly {seconds * 2 / 3:.3g}-{seconds:.3g} s (rough: the extrude route "
+                      f"{what}; meshing takes {extrude_seconds_text(seconds)} (rough: the extrude route "
                       "was not measured)")
     return Mesh3DEstimate(comp.name, n, int(limit), seconds, (info,), "extrude",
                           "exact" if exact else "lower bound")

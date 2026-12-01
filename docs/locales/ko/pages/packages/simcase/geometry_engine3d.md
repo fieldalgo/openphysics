@@ -93,7 +93,9 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 `"lower bound"`; 0.468 h²는 meshine 세분이 남기는 가장 큰 삼각형, 외접원 반지름 ≤ 0.6 h). 어느 쪽이든 한도는
 메시 전에 거부합니다. 하한만 알고 그것이 한도 아래이면 `build_thermal3d_mesh`가 발자국 메시 뒤, 압출 전에 정확한
 개수를 확인하고 같은 문구의 `E-MESH-ESTIMATE`로 거부하므로, 한도를 넘는 메시는 만들어지지 않습니다. 이 경로의
-초는 대략입니다(이 경로는 사면체당 시간을 따로 둡니다: `EXTRUDE_SECONDS_PER_TETRAHEDRON`, 재지 않음). 그 밖에는 `route`가 `"meshloom"`이나 `"builder"`, `count`가
+초는 대략입니다(이 경로는 사면체당 시간을 따로 둡니다: `EXTRUDE_SECONDS_PER_TETRAHEDRON`, 재지 않음). 그 메시지는 아래와
+같은 반올림으로 초의 3분의 2부터 초까지의 범위를 줍니다(*meshing takes roughly 12 s to 18 s*, 두 끝이 같게 읽히면
+*roughly 2 min*). 그 밖에는 `route`가 `"meshloom"`이나 `"builder"`, `count`가
 `"estimate"`입니다.
 
 `simcase.geometry_engine3d.evaluate3d(model, component=None)`은 `simcase.geometry_document.parse`로 읽은
@@ -112,9 +114,11 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 시간도 아닙니다(실행은 풀이도 합니다): 2 s에 추정 사면체당 0.26 ms를 더합니다(`mesh3d_estimate.mesh_seconds`,
 `START_SECONDS`, `SECONDS_PER_TETRAHEDRON`). 2 s는 메시 작업을 시작하고 결과를 읽는 시간입니다. 메시지에는 상수가
 없습니다: *meshing takes about N s (estimated from the element count; a document whose count is under-estimated,
-or a slower machine, can take longer)*. Studio와 형상 실험 페이지는 한 형식으로 말하며, 올림하므로 추정보다 작게
-보이지 않습니다: 60 s 미만은 초 단위, 60 s부터는 분 단위이므로 1분부터는 말이 추정의 두 배까지 될 수 있습니다(60.1 s는
-*about 2 min*).
+or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 메시지, Studio, 형상 실험 페이지는 한 규칙으로
+시간을 씁니다(`mesh3d_estimate.mesh_time_text`와 페이지의 `meshTimeText`, 둘 다 사례 표 하나
+`tests/simcase/mesh_time_text_cases.json`을 따름). 올림하므로 추정보다 작게 보이지 않습니다: 60 s 미만은 초 단위,
+60 s부터는 분 단위이므로 1분부터는 말이 추정의 두 배까지 될 수 있습니다(60.1 s는 *about 2 min*; 6.36 µm의 카드 1인
+157.4 s는 *about 3 min*).
 
 **한 기계에서 잰 결과.** 아래는 목표가 아니라 한 기계에서 날짜와 함께 본 결과이며, 시간은 기계와 그 부하에 따라
 달라집니다. Intel Xeon 2.30 GHz, 4 vCPU, 코어당 스레드 하나인 클라우드 컨테이너에서 기록된
