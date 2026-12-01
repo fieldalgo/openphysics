@@ -74,6 +74,13 @@
 //      a named selection on a route that takes none says the server's words: lid = {boundary: domain.z1} on the lone
 //      layers document (extrude) and on card 2 (builder): the tree note and the selection page read "the extrude route
 //      takes no selections" and "the builder route takes no selections": 1/1.
+//  named-selection-lock
+//      a selection the user named is its fixed temperature's when a key names it: (a) card 1, Add fixed temperature
+//      stack.sub.domain.x0 305, face 13 → New selection lid, Add fixed temperature lid 310: lid's page says "lid belongs to
+//      Fixed temperature 3; add or remove its faces there." with no Add picked face, Remove or Delete; on Fixed
+//      temperature 3, Add picked face 6 says "Face 6 is already in Fixed temperature 2." and nothing changes; (b) card 1
+//      with lid = {any: [stack.top.domain.x1, stack.oxide.domain.x1]} at 310 K: lid's page is locked to Fixed temperature
+//      2, and its Delete removes the key and the selection: 2/2.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -575,6 +582,48 @@ try {
     const ok = extrude.note === 'the extrude route takes no selections' && extrude.page === 'the extrude route takes no selections'
       && builder.note === 'the builder route takes no selections' && builder.page === 'the builder route takes no selections';
     record('route-selection-words', ok && !seen.pageErrors.length, {passed: ok ? 1 : 0, of: 1, extrude, builder, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('named-selection-lock')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const LOCK = n => `lid belongs to Fixed temperature ${n}; add or remove its faces there.`;
+    const addFixed = async (name, value) => { await page.click('#tree [data-m3-node="heat"]'); await page.waitForSelector('[data-m3-add-fixed]');
+      await page.fill('[data-m3-add-fixed] input[name=name]', name); await page.fill('[data-m3-add-fixed] input[name=value]', value);
+      await page.press('[data-m3-add-fixed] input[name=value]', 'Enter');
+      await page.waitForSelector(`#tree [data-m3-node="heat:fixed:${name}"]`, {timeout: 30000}); await checked(page); };
+    const lidPage = async () => { await page.click('#tree [data-m3-node="selection:lid"]'); await opened(page, 'Selection lid');
+      return page.evaluate(() => ({locked: document.getElementById('m3-sel-locked')?.textContent ?? null, add: !!document.getElementById('m3-sel-add'),
+        remove: document.querySelectorAll('[data-m3-sel-remove]').length, del: !!document.querySelector('#inspector [data-m3-unselect]')})); };
+    // (a) Add fixed temperature stack.sub.domain.x0 305; face 13 → New selection lid; Add fixed temperature lid 310; face 6 on lid
+    await addFixed('stack.sub.domain.x0', '305');
+    await pickFace(page, 13); await page.selectOption('#m3-use', 'new'); await page.fill('#m3-use-name', 'lid'); await page.click('#m3-use-go');
+    await page.waitForSelector('#tree [data-m3-node="selection:lid"]', {timeout: 30000}); await checked(page);
+    await addFixed('lid', '310');
+    const pageA = await lidPage();
+    await page.click('#tree [data-m3-node="heat:fixed:lid"]'); await opened(page, 'Fixed temperature');
+    await pickFace(page, 6); await page.click('#m3-sel-add');
+    const said = await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 is already in Fixed temperature 2.'),
+      null, {timeout: 30000}).then(() => true, () => false);
+    const docA = await docNow(page);
+    const one = pageA.locked === LOCK(3) && !pageA.add && pageA.remove === 0 && !pageA.del && said
+      && JSON.stringify(docA.physics.heat.prescribed_temperature) === JSON.stringify({z0: '300 K', 'stack.sub.domain.x0': '305 K', lid: '310 K'})
+      && JSON.stringify(docA.geometry.components.stack3d.selections) === JSON.stringify({lid: {boundary: 'stack.top.domain.x1'}});
+    // (b) lid = {any: [stack.top.domain.x1, stack.oxide.domain.x1]} at 310 K: locked; Fixed temperature 2's Delete removes key and selection
+    const doc = structuredClone(CARD), comp = doc.geometry.components.stack3d;
+    comp.selections = {lid: {boundary: {any: ['stack.top.domain.x1', 'stack.oxide.domain.x1']}}};
+    doc.physics.heat.prescribed_temperature = {z0: '300 K', lid: '310 K'};
+    let n = await checks(page); await openFile(page, 'lid.json', session(doc)); await answeredAfter(page, n);
+    const pageB = await lidPage();
+    await page.click('#tree [data-m3-node="heat:fixed:lid"]'); await opened(page, 'Fixed temperature');
+    n = await checks(page); await page.click('[data-m3-unfixed="lid"]'); await answeredAfter(page, n);
+    const docB = await docNow(page);
+    const two = pageB.locked === LOCK(2) && !pageB.add && pageB.remove === 0 && !pageB.del
+      && JSON.stringify(docB.physics.heat.prescribed_temperature) === '{"z0":"300 K"}' && !docB.geometry.components.stack3d.selections?.lid;
+    record('named-selection-lock', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, pageA, said,
+      a: {pt: docA.physics.heat.prescribed_temperature, sel: docA.geometry.components.stack3d.selections}, pageB,
+      b: {pt: docB.physics.heat.prescribed_temperature, sel: docB.geometry.components.stack3d.selections ?? null}, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {

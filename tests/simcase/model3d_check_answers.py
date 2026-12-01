@@ -121,6 +121,14 @@ CASES = {
                              "Cu}} and mixed = {boundary: {any: [z0, {of: via}]}}", "stack3d",
                              card1_with({"around": {"boundary": {"of": "via"}}, "cu": {"region": {"material": "Cu"}},
                                          "mixed": {"boundary": {"any": ["z0", {"of": "via"}]}}})),
+    "card1-lid-fixed": ("model3d-layer-stack-3d.json with stack.sub.domain.x0 at 305 K and lid = {boundary: "
+                        "stack.top.domain.x1} at 310 K", "stack3d",
+                        card1_with({"lid": {"boundary": "stack.top.domain.x1"}},
+                                   {"z0": "300 K", "stack.sub.domain.x0": "305 K", "lid": "310 K"})),
+    "card1-lid-list": ("model3d-layer-stack-3d.json with lid = {boundary: {any: [stack.top.domain.x1, "
+                       "stack.oxide.domain.x1]}} at 310 K", "stack3d",
+                       card1_with({"lid": {"boundary": {"any": ["stack.top.domain.x1", "stack.oxide.domain.x1"]}}},
+                                  {"z0": "300 K", "lid": "310 K"})),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }

@@ -1077,7 +1077,6 @@ export function boundaryNameFor(face,featureIds){
 // the 3D component the check names (componentName), not the first component of the document
 const comp0=d=>d?.geometry?.components?.[componentName(d)]||{};
 const GROUPED=route=>route==='builder'||route==='extrude';
-const FIXED_SEL=/^fixed_temperature_\d+(?:_\d+)?$/;
 // the extrude route's faces carry its tags only: z0, z1 and the footprint's sides (thermal_steady3d.md)
 const EXTRUDE_NAME={x0:'left',x1:'right',y0:'bottom',y1:'top',z0:'z0',z1:'z1'};
 const EXTRUDE_TAG={left:'x0',right:'x1',bottom:'y0',top:'y1'};
@@ -1104,7 +1103,7 @@ export function faceRouteProblem(route){return route?null:ROUTE_WAIT;}
 /**
  * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
  * listed face), value, selection, readOnly, faces}. On the meshloom route each key is a feature. A key that names a
- * selection called fixed_temperature_N holds that selection, whatever its form (selection: the name): an any-list of
+ * selection holds that selection, whatever its name and form (selection: the name): an any-list of
  * names lists its entries, a plain name is a one-entry list, and any other form is readOnly (names: the key; its
  * faces are the server's). The builder and extrude routes take no selections: there a feature is one key per face,
  * and keys with equal values are one feature (the format has no feature id, so two features added separately with
@@ -1115,7 +1114,7 @@ export function fixedFeatures(doc,route,view,check=null){
  for(const [k,v] of Object.entries(heatOf(doc)?.prescribed_temperature||{})){
   const g=GROUPED(route)?out.find(f=>f.value===v):null;
   if(g){g.keys.push(k);g.names.push(k);continue;}
-  const s=!GROUPED(route)&&FIXED_SEL.test(k)?comp.selections?.[k]:undefined;
+  const s=!GROUPED(route)?comp.selections?.[k]:undefined;      // a key that names a selection holds it, whatever its name
   const list=s===undefined?null:anyOf(s)||(typeof s?.boundary==='string'?[s.boundary]:null);
   out.push({n:out.length+1,key:k,keys:[k],names:list?[...list]:[k],value:v,selection:s===undefined?null:k,readOnly:s!==undefined&&!list});
  }
@@ -1184,10 +1183,10 @@ export function addFaceToFixed(doc,route,key,faceId,view,featureIds,check=null){
   return {doc:out,key:f.key};
  }
  const comp=comp0(out);
- // a generated selection: its list gains the name (a plain name becomes a list of two)
+ // the feature's own selection (generated or named by the user): its list gains the name (a plain name becomes a list of two)
  if(f.selection){const s=comp.selections[f.selection];s.boundary={any:[...f.names,name]};return {doc:out,key:f.key};}
- // the key's own entries: a boundary name, or a selection's boundary written out
- const own=comp.selections?.[f.key],first=typeof own?.boundary==='string'?[own.boundary]:anyOf(own)||[f.key];
+ // a key that names no selection: the key is the first entry
+ const first=[f.key];
  const taken=new Set([...Object.keys(comp.selections||{}),...Object.keys(h.prescribed_temperature),...(featureIds||[])]);
  // a generated name is an identity, never renumbered. A new one is fixed_temperature_N: N is the feature's number
  // when that name is unused, otherwise one more than the largest number in use
@@ -1238,10 +1237,10 @@ export function removeFixedFeature(doc,route,key){
  return out;
 }
 /**
- * A generated selection (one named fixed_temperature_N that a prescribed_temperature key names, whatever its
- * selector's form) belongs to its fixed temperature: its faces are added and removed there, through the
- * server-checked edit, and it is deleted with the feature. The sentence that refuses any other edit of it, or
- * null for a selection of the user's own.
+ * A selection that a prescribed_temperature key names (generated as fixed_temperature_N or named by the user,
+ * whatever its selector's form) belongs to its fixed temperature: its faces are added and removed there, through
+ * the server-checked edit under one fixed temperature per face, and it is deleted with the feature. The sentence
+ * that refuses any other edit of it, or null for a selection no key names.
  */
 export function selectionLock(doc,sel){
  const f=fixedFeatures(doc,'meshloom',null).find(x=>x.selection===sel);
