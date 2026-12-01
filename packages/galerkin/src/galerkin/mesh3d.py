@@ -59,7 +59,7 @@ def _face_keys(sorted_faces, num_nodes):
 
 def _faces_of_keys(keys, num_nodes, dtype):
     """The (F, 3) sorted faces of ``_face_keys``' keys."""
-    n = max(int(num_nodes), 1)
+    n = int(num_nodes)                    # keys exist only for indices in [0, n), so n >= 1 unless keys is empty
     rest, c = np.divmod(keys, n)
     a, b = np.divmod(rest, n)
     return np.stack((a, b, c), axis=1).astype(dtype, copy=False)
