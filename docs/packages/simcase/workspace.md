@@ -644,8 +644,9 @@ a feature depends on the mesh route:
   This holds for any selection that a fixed-temperature key names, whatever its name (generated or your
   own, such as `lid`) and its selector's form, and for every selection reached from it through selection
   names, at any depth (*inner belongs to Fixed temperature 3 (through lid); add or remove its faces
-  there.*); its faces are added there under one fixed temperature per face. A selection that anything
-  still names (another selection, or any physics key or value) is not deleted: its page shows, and its
+  there.*); its faces are added there under one fixed temperature per face. A selection that is still
+  used (named by another selection, or a fixed-temperature key, the boundary-name map the page edits; a
+  region-keyed map such as the heat source's is not a use) is not deleted: its page shows, and its
   Delete in Form result says, *inner is used by selection lid; remove that use first.* The Fixed
   temperature page's Delete removes its key and its selection, but keeps a selection something else
   still names. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
