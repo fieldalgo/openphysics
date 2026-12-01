@@ -435,7 +435,8 @@ Studio 검사는 모양을 이루면서 이를 `mesh` 부분에서 알림)가 �
 - 표시 자신의 것, 구성 요소에서 `E-CONTRACT`: meshloom이 설치되지 않음; meshloom의 컴파일된 커널이 없음;
   meshloom의 facet 삼각분할이 절대 좌표와 국소 좌표에서 모두 거부하는 평면(“face <names> cannot be triangulated
   for display in absolute or in local coordinates (<meshloom의 문구>)”, 평면 참고);
-- 표시 자신의 것, 그 면에서 변이 가장 많은 원의 원통(`geometry.components.<c>.features[<i>]`)에서 `E-CONTRACT`:
+- 표시 자신의 것, 그 면에서 변이 가장 많은 원의 원통(`geometry.components.<c>.features[<i>]`; 원이 없는 면이면
+  구성 요소, 오늘은 그런 문서가 없음)에서 `E-CONTRACT`:
   double로 그리면 뒤집힌 삼각형이 생기는 평면(“cylinder '<name>' lies too far from the origin for its details in
   doubles: face <names> would be drawn folded. Move the geometry toward the origin or use a smaller length unit.”).
 
@@ -462,7 +463,9 @@ Studio 검사는 모양을 이루면서 이를 `mesh` 부분에서 알림)가 �
   절대 부동소수점 그대로입니다. 그다음 평면마다 그린 대로 검사합니다. 그린 부동소수점 꼭짓점에서 모든 삼각형의 방향을
   정확히 판정하며(오차 한계와 함께 부동소수점 행렬식, 아니면 정확한 유리수), 뒤집힌 삼각형이 있는 면은 이름을 밝혀
   거부합니다(위 참고). 부동소수점 간격이 쌍의 틈보다 거칠면 그린 n각형이 엇갈리며, 그것을 바르게 그릴 방법은 없습니다.
-  모든 꼭짓점은 면의 정수 평면 위에, 원의 꼭짓점은 그 원 위에 놓입니다.
+  거부하는 것은 뒤집힌 삼각형뿐이며, 부동소수점 간격 때문에 넓이가 0으로 무너진 삼각형은 그립니다. 모든 꼭짓점은 면의
+  정수 평면 위에, 원의 꼭짓점은 그 원 위에 놓이며, 그 좌표에서의 부동소수점 간격 안에서 그렇습니다(원점에서 멀면 그린
+  꼭짓점이 그 간격으로 반올림됨).
 - **곡면.** 원통 옆면 조각은 그 z 범위에서 같은 n각형 고리 둘이고, 구는 f = min(64, max(8, ⌈1.05 r/ℓ⌉))의 측지
   격자입니다.
 - **크기.** 그리기 전에 그릴 삼각형 수를 셉니다. 평면은 V + 2H − 2(V 고리 꼭짓점, H 구멍; 삼각분할이 점을 더하지
