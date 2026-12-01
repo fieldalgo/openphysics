@@ -58,7 +58,7 @@ function checkDocument(document){
 const HEX64=/^[0-9a-f]{64}$/;
 /** A thermal-steady3d-run-v1 record as the run route's /record answers it, with its surface map
  * when maps are kept, its counts otherwise. */
-// security review S3: the mesh counts are written into the run page, so a record holds them as numbers only
+// the mesh counts are written into the run page, so a record holds them as numbers only
 const isCount=n=>Number.isSafeInteger(n)&&n>=0;
 function isRecord(r){
  if(!isObject(r)||r.result!==RUN_RECORD||typeof r.run!=='string'||!HEX64.test(r.document_sha256??''))return false;

@@ -1,13 +1,13 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Security review S3: no field of a 3D run record opened from a file becomes markup in the page.
+// No field of a 3D run record opened from a file becomes markup in the page.
 //   node tools/studio_browser/model3d_record_markup_browser.mjs http://127.0.0.1:8765 out-dir
 // The reader refuses a run record whose mesh counts are not finite non-negative integers
 // (tests/simcase/studio_model3d_record_counts.cjs). These checks bypass the reader, so they test
 // the view's own escaping: the page's workspace-model3d-session.mjs is served with isRecord answering
 // true, and the session is written as the page writes it (writeModel3dSession on the
 // model3d-run-record.json fixture) and then edited.
-//  S3b the three strings of the review (an <img> to /api/quantities, a <style>, a <meta> refresh), each in
+//  S3b three strings of markup (an <img> to /api/quantities, a <style>, a <meta> refresh), each in
 //      mesh.nodes and then in mesh.tetrahedra: with Run 1 shown, no such element exists, the page has not
 //      navigated, and the run page's Mesh line reads the count as a number ("NaN nodes" / "NaN tetrahedra": Number of
 //      the string, escaped): 6/6.

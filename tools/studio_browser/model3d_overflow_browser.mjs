@@ -1,13 +1,12 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// File › Save of a 3D model over 16 MiB and Replace's Save and replace (S16 review findings 12 and
-// 14) in a real browser, against a local Studio on this branch:
+// File › Save of a 3D model over 16 MiB and Replace's Save and replace (S16) in a real browser, against a local Studio on this branch:
 //   node tools/studio_browser/model3d_overflow_browser.mjs http://127.0.0.1:8765 out-dir [B1a,B1b,...]
 // Setup of every row (a fresh tab each): card 1 at 40 µm opened from a session file with nine runs,
 // each a copy of the committed 40 µm record (tests/simcase/studio_session_fixtures/
 // model3d-run-record.json) with its surface padded by an extra key to about 1.86 MB, the session
 // about 16.7 MB (under 16 MiB); then Run, so Run 10 (a real run, shown) brings it over 16 MiB.
-// Pre-registered checks (fixed before the fix, accepted in review):
+// Pre-registered checks (fixed before the fix):
 //  B1a File › Save: the 16 MiB question reads "<model>: Session is <n> MB; the limit is 16 MiB. Keep the
 //      maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and
 //      mesh counts; Recompute brings a map back."; Cancel: "Project not saved: nothing was written.": 2/2.

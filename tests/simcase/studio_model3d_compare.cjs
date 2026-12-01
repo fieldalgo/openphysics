@@ -118,11 +118,11 @@ test('Symmetric ΔT: the colour range is [−m, +m] with m the largest |ΔT|, so
  for(const d of [{min:-1,max:5},{min:10,max:10},{min:0,max:0}])assert.deepEqual(M.deltaColor(0,...C.deltaRange(d)),MIDDLE,JSON.stringify(d));
 });
 
-// ---- review F6: rows are matched and named by the key; a selection key defined differently in B says so ----
+// ---- rows are matched and named by the key; a selection key defined differently in B says so ----
 const withFixed=(order,entry)=>{const d=card1();const c=d.geometry.components.stack3d;
  c.selections={...(c.selections||{}),fixed_temperature_2:{boundary:{any:entry}}};
  d.physics.heat.prescribed_temperature=Object.fromEntries(order.map(k=>[k,'300 K']));return d;};
-test('F6 Compare: the same key at another position in run B is one row, named by the key',()=>{
+test('Compare: the same key at another position in run B is one row, named by the key',()=>{
  const v=values({heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},fixed_temperature_2:{value:1.0,unit:'W'}}});
  const a=rec(withFixed(['z0','fixed_temperature_2'],['z1','stack.top.domain.x1']),v);
  const b=rec(withFixed(['fixed_temperature_2'],['z1','stack.top.domain.x1']),values({run:'h3d-b',heat_rate_by_selection:{fixed_temperature_2:{value:1.5,unit:'W'},z0:{value:-1.5,unit:'W'}}}));
@@ -131,7 +131,7 @@ test('F6 Compare: the same key at another position in run B is one row, named by
  assert.deepEqual(rows[1].slice(1),['1 W','1.5 W','+0.5 W']);
  assert.deepEqual(C.keyNotes(a,b),{},'the same entry in both runs: no note');
 });
-test('F6 Compare: a selection key whose entry differs between A and B gets the note; a tag key never does',()=>{
+test('Compare: a selection key whose entry differs between A and B gets the note; a tag key never does',()=>{
  const v=values({heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},fixed_temperature_2:{value:1.0,unit:'W'}}});
  const a=rec(withFixed(['z0','fixed_temperature_2'],['z1','stack.top.domain.x1']),v);
  const b=rec(withFixed(['z0','fixed_temperature_2'],['z0','stack.sub.domain.x0']),{...v,run:'h3d-b'});
