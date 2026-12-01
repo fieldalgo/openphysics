@@ -86,8 +86,9 @@ factorization cache over the steps, so the counts are the solver's, and it check
 solver does. The counts depend only on the time grid and on whether the study has a thermal
 contact; a study in which every node has a prescribed temperature builds no factorization, which
 the plan, not knowing the mesh, cannot tell. On `numpy.linspace(0, 7, 201)` it gives (1, 1, 1), on
-a geometric grid of 40 steps (40, 40, 4), and on a rotation of nine exact step sizes (9, 270, 8).
-`solve_transient_joule_heat_3d` integrates the heat the same way.
+a geometric grid of 40 steps (40, 40, 4), and on 30 rotations (270 steps) of nine exact step sizes
+(9, 270, 8). `solve_transient_joule_heat_3d` asks for an interval's factorization once per coupling
+iteration, so its counts depend on its iterations per interval and are not given by the plan.
 
 The result stores `time` (S,) and `temperature` (S, N), including the initial
 state. Each nodal rate is (S−1, N) in W. For each interval, the sum of

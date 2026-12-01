@@ -104,7 +104,7 @@ class TransientHeat3DFactorizationPlan:
 
 
 def transient_heat_3d_factorization_plan(*, time, thermal_contact=False) -> TransientHeat3DFactorizationPlan:
-    """The factorizations solve_transient_heat_3d (and solve_transient_joule_heat_3d) builds on a time grid.
+    """The factorizations solve_transient_heat_3d builds on a time grid.
 
     time is the solver's time argument in seconds, checked as the solver checks it (the same
     errors; text is refused with TypeError). thermal_contact says whether the study has a thermal contact, which keeps exact
@@ -112,7 +112,9 @@ def transient_heat_3d_factorization_plan(*, time, thermal_contact=False) -> Tran
     so they are the solver's counts exactly. They depend only on the time grid and on the
     contact, not on the mesh: a study in which every node has a prescribed temperature builds
     no factorization, and the plan, which does not know the mesh, still reports the grid's
-    counts. On a single step all three counts are 1.
+    counts. On a single step all three counts are 1. solve_transient_joule_heat_3d asks for an
+    interval's factorization once per coupling iteration, so its counts depend on its iterations
+    per interval and are not given by this plan.
     """
     refuse_text("time", time)
     if not isinstance(thermal_contact, (bool, np.bool_)):
