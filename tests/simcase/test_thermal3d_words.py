@@ -260,3 +260,34 @@ def test_a_mesh_of_another_component_is_named_without_quotes():
         solve_thermal3d(Document.from_dict(a), build_thermal3d_mesh(b), verbose=False)
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "geometry.components.pkg")
     assert str(err.value) == "geometry.components.pkg: the mesh is of component other"
+
+
+@pytest.mark.parametrize("raised, code, path, words", [
+    ("MeshingError('refinement did not converge in 80 rounds')", "E-CONTRACT", "mesh.element_size",
+     "mesh.element_size: the footprint mesh of component pkg could not be built at this element size "
+     "(refinement did not converge in 80 rounds); try another mesh.element_size."),
+    ("MeshInputError('a region is not closed')", "E-CONTRACT", "geometry.components.pkg",
+     "geometry.components.pkg: the footprint of component pkg is not a valid mesh input (a region is not "
+     "closed)."),
+])
+def test_the_footprint_mesher_s_other_errors_are_refused_with_a_code(monkeypatch, raised, code, path, words):
+    """S8: meshine's own errors inside the footprint mesh (injected; no document is known to reach them)."""
+    import meshine
+
+    def fail(*args, **kwargs):
+        raise eval(raised, vars(meshine))
+    monkeypatch.setattr(meshine, "generate", fail)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(ks.e1()), verbose=False)
+    assert (err.value.code, err.value.path) == (code, path)
+    assert str(err.value) == words
+
+
+def test_a_memory_error_in_the_footprint_mesh_is_not_caught(monkeypatch):
+    import meshine
+
+    def fail(*args, **kwargs):
+        raise MemoryError()
+    monkeypatch.setattr(meshine, "generate", fail)
+    with pytest.raises(MemoryError):
+        run(Document.from_dict(ks.e1()), verbose=False)
