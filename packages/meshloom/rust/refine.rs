@@ -3408,7 +3408,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
                 est += 200.0 * area / (lmin * lmin);
             }
         }
-        opt.max_points = (est.min(5.0e6) as usize).max(1000);
+        opt.max_points = (est.min(crate::demand::DERIVED_CAP_MAX as f64) as usize).max(1000);
     }
     // input vertices where two segments meet at less than 60 degrees: the apexes of the
     // concentric shells of split_segment

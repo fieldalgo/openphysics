@@ -8,6 +8,7 @@
 
 mod bigint;
 mod delaunay;
+mod demand;
 #[cfg(test)]
 mod exact_ref;
 mod facet;
@@ -470,8 +471,13 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
                 _ => ("Internal", e.to_string(), vec![]),
             })?;
         }
-        let mut b = facetrec::recover_boundary_checked(&plc, checked, max_depth).map_err(|e| ("RecoveryFail", e, vec![]))?;
         let locked = locked.unwrap_or_default();
+        // thin strips across facets, from the input alone: before recovery, so an input that
+        // would need more points than the cap ends in seconds (refinement took hours there)
+        if ratio > 0.0 {
+            demand::check(&plc.points, &plc.segments, &plc.facets, &locked, max_points).map_err(|e| ("RefineFail", e, vec![]))?;
+        }
+        let mut b = facetrec::recover_boundary_checked(&plc, checked, max_depth).map_err(|e| ("RecoveryFail", e, vec![]))?;
         // a locked facet keeps its triangles: no point on it or on its edges. Recovery may
         // put S points there; they move into the domain (design option (B), locked.rs)
         if let Some(&fi) = locked.iter().find(|&&fi| fi as usize >= b.plc.subfacets.len()) {
