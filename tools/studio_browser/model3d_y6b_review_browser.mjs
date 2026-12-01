@@ -44,6 +44,12 @@
 //      stack.top.domain.x1) 310 K: (1) face 6, Use for → Fixed temperature fills stack.sub.domain.x0, Apply at 320 says
 //      "Face 6 is already in Fixed temperature 2."; (2) Heat transfer → Add fixed temperature on stack.top.domain.x1 at 330
 //      says "Face 13 is already in Fixed temperature 2."; the keys and selections are unchanged: 2/2.
+//  M2  a selection named fixed_temperature_2 that a key names is locked whatever its form: card 1 with z0 300 K and
+//      Fixed temperature 2 (310 K) on (1) fixed_temperature_2 = {boundary: stack.top.domain.x1}: its page says it belongs to
+//      Fixed temperature 2; the feature lists the one entry; Add picked face 6 writes {any: [stack.top.domain.x1,
+//      stack.sub.domain.x0]}; Delete removes the key and the selection; (2) = {boundary: {provenance:
+//      stack.top.domain.x1}}: locked; the feature shows "fixed_temperature_2 is written in a form this page does not edit;
+//      it is shown as the server resolves it." and face 13, no Add picked face; Delete removes both: 2/2.
 //  F6C Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
 //      face 6 (fixed_temperature_2 again, other faces), Run 2; mesh size 35 um, Run 3. (1) Compare Run 1 / Run 2: the row
@@ -430,6 +436,46 @@ try {
     const same = JSON.stringify(pt) === JSON.stringify(two.physics.heat.prescribed_temperature)
       && JSON.stringify(after.geometry.components.stack3d.selections) === JSON.stringify(comp.selections);
     record('M1', one && second && same && !seen.pageErrors.length, {passed: [one, second && same].filter(Boolean).length, of: 2, fill, pt,
+      pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('M2')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const withFixed2 = selector => { const d = structuredClone(CARD), c = d.geometry.components.stack3d;
+      c.selections = {...(c.selections || {}), fixed_temperature_2: {boundary: selector}};
+      d.physics.heat.prescribed_temperature = {z0: '300 K', fixed_temperature_2: '310 K'}; return d; };
+    const LOCK = 'fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.';
+    const pageOf = () => page.evaluate(() => ({items: [...document.querySelectorAll('#m3-sel-list [data-m3-sel-item]')].map(li => li.dataset.m3SelItem),
+      add: !!document.getElementById('m3-sel-add'), readOnly: document.getElementById('m3-fixed-readonly')?.textContent ?? null,
+      faces: document.getElementById('m3-fixed-faces')?.textContent ?? null, del: !!document.querySelector('[data-m3-unfixed="fixed_temperature_2"]')}));
+    const lockOf = async () => { await page.click('#tree [data-m3-node="selection:fixed_temperature_2"]');
+      return page.evaluate(() => ({locked: document.getElementById('m3-sel-locked')?.textContent ?? null})); };
+    const deleteFeature = async () => { await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]');
+      await page.click('[data-m3-unfixed="fixed_temperature_2"]'); await checked(page);
+      const d = await docNow(page); return {pt: d.physics.heat.prescribed_temperature, sel: d.geometry.components.stack3d.selections?.fixed_temperature_2 ?? null}; };
+    // (1) a plain name: locked, listed as one entry, Add picked face 6 makes a list of two, Delete removes key and selection
+    await openFile(page, 'plain.json', session(withFixed2('stack.top.domain.x1'))); await checked(page);
+    const lock1 = await lockOf();
+    await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); const page1 = await pageOf();
+    await pickFace(page, 6); await page.click('#m3-sel-add');
+    await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Face 6 added to Fixed temperature 2.'), null, {timeout: 30000}).catch(() => {});
+    await checked(page);
+    const added = (await docNow(page)).geometry.components.stack3d.selections.fixed_temperature_2;
+    const del1 = await deleteFeature();
+    const one = lock1.locked === LOCK && JSON.stringify(page1.items) === '["stack.top.domain.x1"]' && page1.add && page1.del
+      && JSON.stringify(added) === JSON.stringify({boundary: {any: ['stack.top.domain.x1', 'stack.sub.domain.x0']}})
+      && JSON.stringify(del1.pt) === '{"z0":"300 K"}' && del1.sel === null;
+    // (2) a form the page does not edit: locked, read-only with the server's faces, no Add picked face; Delete removes both
+    await openFile(page, 'other.json', session(withFixed2({provenance: 'stack.top.domain.x1'}))); await checked(page);
+    const lock2 = await lockOf();
+    await page.click('#tree [data-m3-node="heat:fixed:fixed_temperature_2"]'); const page2 = await pageOf();
+    const del2 = await deleteFeature();
+    const two = lock2.locked === LOCK && page2.readOnly === 'fixed_temperature_2 is written in a form this page does not edit; it is shown as the server resolves it.'
+      && page2.faces === 'face 13' && !page2.add && page2.items.length === 0 && page2.del
+      && JSON.stringify(del2.pt) === '{"z0":"300 K"}' && del2.sel === null;
+    record('M2', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, lock1, page1, added, del1, lock2, page2, del2,
       pageErrors: seen.pageErrors});
     await ctx.close();
   }
