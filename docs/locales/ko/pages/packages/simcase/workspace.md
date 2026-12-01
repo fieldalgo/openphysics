@@ -483,7 +483,11 @@ nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편
   수 있습니다(그러면 결과는 둘 다 밝힙니다: *Heat rate through Fixed temperature 1 (fixed_temperature_2)*, 특징 페이지는 *Key:
   fixed_temperature_2*). 그 선택은 그 고정 온도의 것입니다. 그 자신의 페이지는 항목과 면을 *fixed_temperature_2 belongs to Fixed temperature 2; add or
   remove its faces there.* 및 **Open Fixed temperature 2**와 함께 보이고, Add picked face, Remove, Delete는 없습니다. 특징을
-  지우면 함께 지워집니다.
+  지우면 함께 지워집니다. 고정 온도 키가 가리키는 `fixed_temperature_N`이라는 이름의 선택은 선택자의 꼴과 상관없이 모두 그렇습니다.
+  특징 페이지에서 그냥 이름(`{"boundary": "stack.top.domain.x1"}`)은 항목 하나인 목록으로 보이고, Add picked face는 그것을 항목
+  둘인 목록으로 만듭니다. 그 밖의 꼴(`{"boundary": {"provenance": ...}}` 같은)은 서버가 푸는 면과 *fixed_temperature_2 is written
+  in a form this page does not edit; it is shown as the server resolves it.*와 함께 읽기 전용으로 보입니다. Delete는 여전히 키와
+  선택을 함께 지웁니다.
 - **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
   값과 **Delete**는 그 모두에 적용됩니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
   불리며, 그 옆면의 모든 면을 담습니다.

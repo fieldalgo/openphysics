@@ -300,3 +300,43 @@ test('one fixed temperature per face: a new key on a face already in a fixed tem
  assert.equal(M.fixedOwnerProblem(held,'left',{...r,boundary_keys:r.boundary_keys}),null,'left is free before it is added');
  assert.equal(M.fixedOwnerProblem(lone,'z1',r),'Face 3 is already in Fixed temperature 2.');
 });
+
+// ---- a selection named fixed_temperature_K that a prescribed-temperature key names belongs to that fixed temperature,
+// whatever its selector's form: locked on its own page, deleted with the feature; a plain name is edited as a one-entry
+// list; a form the page cannot edit is shown read-only, as the server resolves it ----
+const withFixed2=selector=>{const d=card1(),c=d.geometry.components.stack3d;
+ c.selections={...(c.selections||{}),fixed_temperature_2:{boundary:selector}};
+ d.physics.heat.prescribed_temperature={z0:'300 K',fixed_temperature_2:'310 K'};return d;};
+const LOCK2='fixed_temperature_2 belongs to Fixed temperature 2; add or remove its faces there.';
+test('the lock is by name and reference: a plain name is a one-entry list, edited and deleted with its feature',()=>{
+ const doc=withFixed2('stack.top.domain.x1'),a=answer('card1-fixed-plain');
+ assert.equal(M.selectionLock(doc,'fixed_temperature_2'),LOCK2);
+ const f=M.fixedFeatures(doc,'meshloom',a.display,a).find(x=>x.key==='fixed_temperature_2');
+ assert.deepEqual([f.n,f.names,f.selection,f.faces,f.readOnly],[2,['stack.top.domain.x1'],'fixed_temperature_2',[13],false]);
+ const r=M.addFaceToFixed(doc,'meshloom','fixed_temperature_2',6,a.display,ids1(doc),a);
+ assert.equal(r.key,'fixed_temperature_2');
+ assert.deepEqual(sels(r.doc).fixed_temperature_2,{boundary:{any:['stack.top.domain.x1','stack.sub.domain.x0']}});
+ assert.deepEqual(pt(r.doc),{z0:'300 K',fixed_temperature_2:'310 K'});
+ assert.throws(()=>M.removeFaceFromFixed(doc,'meshloom','fixed_temperature_2','stack.top.domain.x1'),
+  {message:'Fixed temperature 2 keeps at least one face; Delete removes it.'});
+ const gone=M.removeFixedFeature(doc,'meshloom','fixed_temperature_2');
+ assert.deepEqual(pt(gone),{z0:'300 K'});
+ assert.equal(sels(gone)?.fixed_temperature_2,undefined,'Delete removes the key and its selection');
+ // a selection of that name that no key names is the user's own
+ const free=withFixed2('stack.top.domain.x1');delete free.physics.heat.prescribed_temperature.fixed_temperature_2;
+ assert.equal(M.selectionLock(free,'fixed_temperature_2'),null);
+});
+test('the lock is by name and reference: a form the page cannot edit is read-only, its faces the server\'s, and deleted with its feature',()=>{
+ const doc=withFixed2({provenance:'stack.top.domain.x1'}),a=answer('card1-fixed-other');
+ assert.equal(M.selectionLock(doc,'fixed_temperature_2'),LOCK2);
+ const f=M.fixedFeatures(doc,'meshloom',a.display,a).find(x=>x.key==='fixed_temperature_2');
+ assert.deepEqual([f.n,f.selection,f.faces,f.readOnly],[2,'fixed_temperature_2',[13],true]);
+ const words='fixed_temperature_2 is written in a form this page does not edit; it is shown as the server resolves it.';
+ assert.equal(M.fixedReadOnlyText('fixed_temperature_2'),words);
+ assert.throws(()=>M.addFaceToFixed(doc,'meshloom','fixed_temperature_2',6,a.display,ids1(doc),a),{message:words});
+ assert.throws(()=>M.removeFaceFromFixed(doc,'meshloom','fixed_temperature_2','fixed_temperature_2'),{message:words});
+ assert.throws(()=>M.addFaceToSelection(doc,'fixed_temperature_2',6,a.display,ids1(doc),a),{message:LOCK2});
+ const gone=M.removeFixedFeature(doc,'meshloom','fixed_temperature_2');
+ assert.deepEqual(pt(gone),{z0:'300 K'});
+ assert.equal(sels(gone)?.fixed_temperature_2,undefined);
+});
