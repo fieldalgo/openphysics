@@ -148,7 +148,9 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
    넘는 리터럴은 그 double 값으로 읽힙니다.
 2. **계산.** 식은 정확한 유리수 산술로 계산합니다. 맨 숫자와 식의 리터럴은 먼저 물리량 읽기의 범위인
    `physmat.units.exact_number`로 읽으며, 10의 거듭제곱이 ±1000 밖이면 계산 전에 `E-DOMAIN` *<path>: <raw> is far
-   outside the pm grid*로 거부합니다. 매개변수의 정수는 그대로 읽으며, double 밖의 정수는 해석기가 거부합니다.
+   outside the pm grid*로 거부합니다. 소수점 앞이나 뒤의 숫자가 4300개를 넘는 리터럴 글도 계산 전에 `E-DOMAIN`
+   *<path>: a number with N digits after its point; at most 4,300 are read on each side*로 거부합니다.
+   매개변수의 정수는 그대로 읽으며, double 밖의 정수는 해석기가 거부합니다.
 3. **배율.** 결과에 문서 길이 단위와 1 pm의 정확한 비를 곱합니다. 십진 단위(nm, um, mm, m 등
    `packages/simcase/src/simcase/units.py:35-37`)에서는 문서 단위의 정수 값이 정수 pm가 됩니다.
 4. **한 번만 반올림.** 정수가 아닌 결과는 읽을 때 한 번만 가장 가까운 pm로 반올림합니다(동률이면

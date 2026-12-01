@@ -63,7 +63,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 __all__ = ["q", "q_array", "convert", "convert_array", "convert_complex", "is_quantity_text", "quantity", "menu",
-           "display_groups", "normalize", "length_to_pm", "pm_to_m", "exact_number", "generate_tables", "Quantity", "Conversion",
+           "display_groups", "normalize", "length_to_pm", "pm_to_m", "exact_number", "LiteralTooLong", "MAX_LITERAL_DIGITS", "generate_tables", "Quantity", "Conversion",
            "ArrayConversion", "ComplexConversion", "Diagnostic", "Fix", "Suggestion", "GridLength", "UnitError",
            "UnitWarning", "LENGTH_UNITS", "DIAGNOSTIC_CODES"]
 
@@ -384,6 +384,9 @@ _SUPER_RUN = re.compile("[" + re.escape("".join(_SUPERSCRIPTS)) + "]+")
 _SPACE_RUN = re.compile(" {2,}")
 _MAX_EXPONENT = 1000        # a decimal exponent beyond this is outside a double for every unit factor
 _MAX_BITS = 1100            # an integer or a fraction's size in bits beyond this is outside a double, too
+#: digits read on each side of a literal's point: Python's int() string limit, which Fraction(text) met
+#: before exact_number existed, so no literal it read is refused
+MAX_LITERAL_DIGITS = 4300
 _TINY = Fraction(1, 10 ** 300)
 _INT64_MIN, _INT64_MAX = -2 ** 63, 2 ** 63 - 1
 
@@ -467,6 +470,30 @@ def _bare_number(value: Any) -> tuple[Fraction | None, str]:
     return _decimal_fraction(text), text
 
 
+class LiteralTooLong(ValueError):
+    """A decimal literal text with more than ``MAX_LITERAL_DIGITS`` digits on one side of its point.
+
+    ``digits`` is that side's count, ``side`` is ``"before"`` or ``"after"`` and ``limit`` the bound;
+    the message names the counts only, never the text."""
+
+    def __init__(self, digits: int, side: str, limit: int = MAX_LITERAL_DIGITS):
+        self.digits, self.side, self.limit = digits, side, limit
+        super().__init__(f"a number with {digits:,} digits {side} its point; at most {limit:,} are read on each side")
+
+
+def _literal_digits(text: str) -> None:
+    """Raise LiteralTooLong for a digit run over the bound, counted on the text before any conversion."""
+    if len(text) <= MAX_LITERAL_DIGITS:
+        return
+    m = _LITERAL.fullmatch(text)
+    if m is None:
+        return                              # not a literal: _decimal_fraction refuses it
+    _, whole, frac, _, _ = m.groups()
+    for run, side in ((whole or "", "before"), (frac or "", "after")):
+        if len(run) > MAX_LITERAL_DIGITS:
+            raise LiteralTooLong(len(run), side)
+
+
 def exact_number(value: Any) -> Fraction | None:
     """The exact value of a decimal literal text or a bare JSON or Python number, as the quantity reader
     reads it: the text's power of ten (or an integer's size) is checked before any arithmetic, so no
@@ -475,8 +502,12 @@ def exact_number(value: Any) -> Fraction | None:
     Returns None when the value is far outside a double: a power of ten beyond +-1000, an integer over
     1100 bits, or a non-finite float or Decimal. Raises ValueError for text that is not an ASCII decimal
     literal (``"1e"``, ``"0x10"``, ``" 1 "``, ``"1_000"``, ``"NaN"``, non-ASCII digits) and TypeError for a
-    bool or another type. A float is read through its shortest repr, as its JSON text is."""
+    bool or another type. A float is read through its shortest repr, as its JSON text is.
+
+    A text with more than ``MAX_LITERAL_DIGITS`` digits before or after its point raises LiteralTooLong
+    (a ValueError) before any conversion: what ``Fraction(text)`` read before, and no more."""
     if isinstance(value, str):
+        _literal_digits(value)
         return _decimal_fraction(value)
     return _bare_number(value)[0]
 

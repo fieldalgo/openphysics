@@ -503,7 +503,11 @@ expression literals with it). The power of ten is read on the text before any ar
 a non-finite float or `Decimal`, it returns `None`. Text that is not an ASCII decimal literal (`"1e"`,
 `"0x10"`, `" 1 "`, `"1_000"`, `"NaN"`, non-ASCII digits, `""`) raises `ValueError`; a `bool` or
 another type raises `TypeError`. A float is read through its shortest repr, as its JSON text is:
-`exact_number(0.1) == Fraction(1, 10)`.
+`exact_number(0.1) == Fraction(1, 10)`. A text with more than `MAX_LITERAL_DIGITS` (4300) digits
+before or after its point raises `LiteralTooLong`, a `ValueError` whose `digits`, `side` and `limit`
+give the counts (its message shows the counts, not the text). The digits are counted on the text,
+before any conversion. 4300 is Python's own limit for converting digit text to an integer, which
+`Fraction(text)` met before `exact_number` existed, so no literal it read is refused.
 
 `import physmat.units` needs only the standard library: `physmat` now loads its
 other submodules and names on first use, so numpy and scipy are imported only by
