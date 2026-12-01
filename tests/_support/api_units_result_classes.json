@@ -30,6 +30,8 @@
     {"module": "galerkin.structural_harmonic3d", "class": "StructuralHarmonic3DResult", "reason": "returned by solve_structural_harmonic_3d"},
     {"module": "galerkin.structural_transient3d", "class": "StructuralTransient3DResult", "reason": "returned by solve_structural_transient_3d"},
     {"module": "galerkin.structural_modes3d", "class": "StructuralModes3DResult", "reason": "returned by solve_structural_modes_3d"},
+    {"module": "galerkin.section_convergence3d", "class": "SectionMeshConvergence3D", "reason": "returned by check_section_mesh_convergence_3d"},
+    {"module": "galerkin.section_convergence3d", "class": "SectionLoadTrend3D", "reason": "one signed component of a section mesh study"},
     {"module": "galerkin.elasticity3d", "class": "SectionResultant3D", "reason": "returned by the static and transient solid section_resultant methods"},
     {"module": "galerkin.elasticity3d", "class": "BondResultant3D", "reason": "returned by Elasticity3DResult.bond_resultant"},
     {"module": "galerkin.elasticity3d", "class": "Elasticity3DResult", "reason": "returned by solve_elasticity_3d"},
