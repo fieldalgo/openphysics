@@ -858,9 +858,9 @@ def drawn_count(D):
 
 # ----------------------------------------------------------------------------- review 2, commit B (N2)
 #
-# Pre-registered (coordinator, 2026-11-29): the floor refusal says what was tried; the work is bounded by its cause,
-# the sides that nesting raises above the rule, summed per planar face, at most NESTED_SIDES (16,000): a document
-# with no raised circle is never touched by it. N2: (i) every document of the D-7 and D-11 sets and the G1c PR
+# Pre-registered (coordinator, 2026-11-29): the floor refusal says what was tried; the sides that nesting raises
+# above the rule, summed per planar face, are at most NESTED_SIDES (16,000), a count of sides that does not bound the
+# drawing time; a document with no raised circle is never touched by it. N2: (i) every document of the D-7 and D-11 sets and the G1c PR
 # seeds with no raised circle is drawn with arrays identical to 26626aa6's (geometry3d_display_review2_digests.json,
 # recorded there); (ii) the reviewer's 8- and 16-pair rows are refused by the face bound in its words, with numbers
 # that match the n map; (iii) one pair at the tolerance through 12 layers is refused by the triangle budget in the

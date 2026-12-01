@@ -439,11 +439,13 @@ with a bad mesh option build names that and the display names its own reason. It
   circle at 12 sides or at the fewest its nesting needs is refused (`E-CONTRACT`, at the component),
   naming the circle with the most sides and the pair that needs them. Such a component can be neither
   viewed nor meshed from Studio's form, although `build_mesh3d` meshes it (400 spheres of r 0.2 mm in
-  10 × 10 × 1 mm: 512,012 triangles at the floor). The work is bounded by its cause as well: on one
-  planar face the circles that nesting raises above the rule may have at most 16,000 sides in all
-  (`geometry_display3d.NESTED_SIDES`; the facet triangulation's time grows faster than its points), so
-  one near-wall pair is always drawn and several on one face are refused, naming the face, the total and
-  the largest. A document with no raised circle is never touched by it. Measured on 4 layers with vias of r 0.2 mm at
+  10 × 10 × 1 mm: 512,012 triangles at the floor). The second counted limit: on one planar face the
+  circles that nesting raises above the rule may have at most 16,000 sides in all
+  (`geometry_display3d.NESTED_SIDES`); a face above it is refused, naming the face, the total and the
+  largest. It counts sides and does not bound the drawing time, which grows faster than the points: a
+  document whose near-wall pairs stay under it can take one to two minutes to draw, and one near-wall pair
+  through several layers can be refused by the triangle budget (see [Limits](#limits)). A document with
+  no raised circle is never touched by it. Measured on 4 layers with vias of r 0.2 mm at
   a 1 mm pitch: 100 vias are drawn at the full rule (72,642 triangles); 400 vias are drawn with
   N = 32 (194,442 triangles, 12.5 s instead of 24.2 s). The triangulation of a planar face of at least
   256 loop vertices is kept, by plane, exact loops and n, in a cache of at most 64 faces and 64 MB,
@@ -773,6 +775,23 @@ through recorded decisions; the first registrations are listed failed.
 - Both are drawn for display: the drawn rings and spheres are the display rule's n-gons and grids,
   not the mesh's sampling. A planar face whose circles lie closer together than the display n-gons'
   sagitta could not be triangulated; none occurred in the checks below.
+- The display's face bound (`NESTED_SIDES`, 16,000 raised sides per planar face) counts sides; it
+  does not bound the drawing time. A document whose near-wall nested pairs stay under it can take one
+  to two minutes to draw, and one near-wall pair through several layers can be refused by the triangle
+  budget, since each layer's faces repeat its raised circle (one pair at 1.01 times the tolerance
+  through 12 layers is refused so). Measured on 2026-12-01, one process on a 2.1 GHz Xeon:
+
+  | Case | 4,000 raised sides | 8,000 | 16,000 |
+  | --- | --- | --- | --- |
+  | one face: a rectangle with one raised hole | 0.31 s | 1.09 s | 3.18 s |
+  | the same with two raised holes | 2.86 s | 11.07 s | 44.22 s |
+  | the same with sixteen raised holes | 0.93 s | 3.25 s | 13.22 s |
+
+  | Document (2 × 1 × 1 mm, two pairs of r 0.45 and 0.1 mm at a 75 pm gap, n 7,696 each, 15,392 raised sides on a face) | Triangles | Time |
+  | --- | --- | --- |
+  | no layers | 92,988 | 85.8 s |
+  | two layers | 139,178 | 121.6 s |
+
 - One size per region; no graded sizes or sizes on surfaces yet.
 - The estimate sees a thin feature's grading only along the grid lines through it: around a
   small isolated thin box it counts low, and where two axes are thin at once it counts high.
