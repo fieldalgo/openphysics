@@ -488,11 +488,12 @@ nothing was added. Add the face again.*, 또는 *… nothing was written.*). 편
 *한계:* 형식에 특징 id가 없으므로 builder와 extrude 경로에서는 값이 같은 키들이 한 특징입니다. 따로 더한 같은 값의 고정 온도
 둘은 하나로 보입니다.
 
-*한계:* 고른 면은 서버의 메시 추정이 가리키는 경로에 맞춰 이름이 붙고, 페이지는 아직 경로를 알 다른 방법이 없습니다. 그래서 메시
-크기가 거부된 동안에는 경계 조건을 면으로 놓을 수 없습니다. Use for → Fixed temperature, 고정 온도의 Add picked face, Heat
-transfer의 Use picked face는 *The mesh size is refused, so this face's name on the mesh route is not known yet; fix the mesh size,
-then use the face.*로 읽히고 아무것도 쓰지 않습니다. 첫 검사가 답하기 전에는 *Wait for the check to answer, then use the face.*로
-읽힙니다. 이름으로 친 키는 그대로 받습니다. 메시 경로가 공개되면 이 한계는 없어집니다.
+경로는 검사 응답의 `route`입니다(`simcase.thermal3d_mesh_route`, 실행이 메시할 때 쓰는 함수). 메시 크기가 거부된 동안에도
+답합니다. 트리의 묶음, Fixed temperature 페이지와 그 Delete, 고른 면, Selection 목록은 현재 문서의 응답이 준 경로만 씁니다.
+그 응답이 오기 전(검사 중이거나 문서가 거부됨)에는 경로를 모릅니다. Use for → Fixed temperature, 고정 온도의 Add picked face,
+Heat transfer의 Use picked face는 *Wait for the check to answer, then use the face.*로 읽히고 아무것도 쓰지 않습니다. 트리는
+고정 온도 키마다 쓰인 그대로 자기 Fixed temperature 행을 하나씩 보이고, Fixed temperature 페이지는 키와 *Wait for the check to
+answer, then edit this fixed temperature.*를 보이며 값, 면, Delete는 보이지 않습니다. 이름으로 친 키는 그대로 받습니다.
 
 **Run.** 그래픽 머리말의 **Run**은 구성 요소를 메시하고(형상과 mesh 블록이 같으면 Mesh 1의 메시를 재사용) 정상 열 문제를 별도
 프로세스로 풉니다(`POST /api/model3d/run`, [실행 경로](studio_3d.md#보내는-것과-응답)): *Meshing → Solving → Done*, 경과 시간,
