@@ -273,10 +273,13 @@ convergence evidence is D2's strict decrease. Measured on Linux (2026-11-29), ea
 | D1 | e(1.5 µm) ≤ 1e-2 for q1–q4 (guard, chosen after the prototype) | at most 7.1e-3 (7.8e-3 against L3) |
 | D2 | e strictly decreasing (the evidence); e(1 µm) / e(2 µm) ≤ 0.6 (guard, chosen after the prototype) | decreasing for q1–q4; 0.49, 0.50, 0.55, 0.50 |
 | D3 | outward heat rate through `z0` against 4 W ≤ 1e-9; q2 between the Voigt and Reuss bounds; X1 on the 2 µm mesh ≤ 1e-9 | 2.4e-14, 1.5e-13, 1.3e-13; holds; 1.4e-14 (nodal T), 1.1e-14 (`z0`) |
-| R0 | the reference one level finer, L3 (1,085,177 P2 dofs): (L3 − L2) / L3 ≤ 1e-3 | 6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4 |
+| R0 (a study, not a test) | the reference one level finer, L3 (1,085,177 P2 dofs): (L3 − L2) / L3 ≤ 1e-3 | 6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4 ([study](../../../studies/thermal_steady3d_card1_reference_l3.py), run once: several GiB and minutes) |
 
 L2 is below L3, so every gap on this page, measured against L2, is smaller than against L3 by the
-R0 amount. X1 on the graded mesh runs on pull requests; D1, D2 and R0 on main pushes.
+R0 amount. X1 on the graded mesh runs on pull requests. D1 and D2 are defined only with
+`OPENPHYSICS_GEOMETRY3D_FULL=1`; no CI job runs them yet, and the figures above are from local runs
+with that switch. There each mesh is also held to at least three times the ungraded card's
+tetrahedra, with a test that drops the gradings and must fail on that.
 
 ## Limits
 

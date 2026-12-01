@@ -51,7 +51,7 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   table is in docs/packages/simcase/thermal_steady3d.md. The remaining gap is in the Si next to
   the via, which the controls left at 40 um.
 
-- X3, the distance grading (coordinator decisions 2026-11-29; the shipped card is not changed, the
+- X3, the distance grading (decided 2026-11-29; the shipped card is not changed, the
   test adds one control): card 1 with ``mesh.controls`` ``{"select": {"feature": "via"}, "near": n,
   "far": "40 um", "refinement_distance": "200 um"}`` at n = 2, 1.5 and 1 um, same L2 reference.
   D1: e(1.5 um) <= 1e-2 for q1-q4. D2: e strictly decreasing over n = 2, 1.5, 1 um for each of q1-q4,
@@ -62,13 +62,11 @@ ratios, without a threshold. X2' (below) is the separate, oxide-refined check.
   Guard: each of the three meshes has at least 3 x the tetrahedra of the ungraded card (a multiple
   chosen knowing the counts), and M1 keeps the mutation in the suite: with the gradings lost at the
   hand-off X3 fails on that guard (without it, such a run would fail only D1 and D2).
-- R0: the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs),
-  |L3 - L2| / L3 <= 1e-3 for q1-q4, recorded. L2 is below L3, so gaps measured against L2 (all of
-  the above) are smaller than against L3 by that amount.
-  X1 on the graded mesh runs on pull requests; D1, D2 and R0 are the main tier (``slow``, defined
-  with OPENPHYSICS_GEOMETRY3D_FULL=1; R0 takes about 5 minutes).
-
-The measured values are printed (``-s``) for the report; the X1 cases emit crosscheck records.
+- R0, the reference one level finer (L3, every interval of L2 halved; 1,085,177 P2 dofs):
+  |L3 - L2| / L3 <= 1e-3 for q1-q4. It needs several GiB and minutes, so it is a study, not a test:
+  ``studies/thermal_steady3d_card1_reference_l3.py`` (6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4; its docstring
+  names the run). L2 is below L3, so gaps measured against L2 (all of the above) are smaller than
+  against L3 by that amount.
 """
 import copy
 import json
@@ -397,6 +395,14 @@ if FULL:
             assert gaps[1.5][n] <= 1e-2, (n, gaps[1.5][n])                           # D1
             assert gaps[2][n] > gaps[1.5][n] > gaps[1][n], (n, [gaps[k][n] for k in (2, 1.5, 1)])   # D2, the evidence
             assert gaps[1][n] <= 0.6 * gaps[2][n], (n, gaps[1][n] / gaps[2][n])     # D2, the guard
+
+    @pytest.mark.slow
+    def test_m1_x3_fails_with_the_gradings_dropped(reference, monkeypatch):
+        """M1: with every grading lost at the hand-off, X3 fails on its guard."""
+        from simcase import mesh3d_grading
+        monkeypatch.setattr(mesh3d_grading, "resolve", lambda cx, comp, entries: [])
+        with pytest.raises(AssertionError, match="not refined: built"):
+            test_x3_card1_graded_from_its_via_against_skfem_p2(reference)
 
     @pytest.mark.slow
     def test_m1_x3_fails_with_the_gradings_dropped(reference, monkeypatch):
