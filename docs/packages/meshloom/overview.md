@@ -521,8 +521,8 @@ See [third-party software](../../third-party.md).
   `max_points`, or 5,000,000, the largest derived cap), meshing ends at once with
   `RefineError` ("thin strips: …") naming the edge with the largest term, its partner,
   their distance and the estimate; before, refinement ran for hours on such inputs. A
-  strip within the cap is meshed as before (slowly where it is thin: a terrain with
-  1 unit wide with columns down to 3e-6 wide is not refused and does not finish in 20 minutes).
+  strip within the cap is meshed as before (slowly where it is thin: a terrain 1 unit wide
+  with columns down to 3e-6 wide is not refused and does not finish in 20 minutes).
 - Curved surfaces are limited
   to the builder's primitives, sampled once, uniformly, at h, with no refinement on
   them: a small curved feature needs a small h around it (its region's size, or
