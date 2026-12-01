@@ -1,8 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Studio 3D fixes Q1–Q12 (agent round 3D-5) in a real browser, against a local Studio on this branch:
+// Studio 3D fixes Q1–Q12 (review round 3D-5) in a real browser, against a local Studio on this branch:
 //   node tools/studio_browser/model3d_q_browser.mjs http://127.0.0.1:8765 out-dir [Q1,Q2,...]
-// Pre-registered checks (accepted by the coordinator before implementation); each check's own comment
+// Pre-registered checks (fixed before implementation); each check's own comment
 // below states what it requires. It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';

@@ -7,7 +7,7 @@
 // each a copy of the committed 40 µm record (tests/simcase/studio_session_fixtures/
 // model3d-run-record.json) with its surface padded by an extra key to about 1.86 MB, the session
 // about 16.7 MB (under 16 MiB); then Run, so Run 10 (a real run, shown) brings it over 16 MiB.
-// Pre-registered checks (fixed before the fix, accepted by the coordinator):
+// Pre-registered checks (fixed before the fix, accepted in review):
 //  B1a File › Save: the 16 MiB question reads "<model>: Session is <n> MB; the limit is 16 MiB. Keep the
 //      maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and
 //      mesh counts; Recompute brings a map back."; Cancel: "Project not saved: nothing was written.": 2/2.
