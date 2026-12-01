@@ -5,8 +5,10 @@
 ``restamp_record`` changes only the generator's hash and the record's failed_or_discarded texts. It
 refuses, writing nothing, when:
 - the stored values_sha256 or content_sha256 does not follow from the record's own inputs and values;
-- the content_sha256 does not join the last regeneration entry (a value changed and rehashed);
-- the reason, review or approval text is empty.
+- the regeneration chain is broken by the loader's rules (a restamp entry whose hashes differ, an entry
+  that does not join the one before it, or a last entry that does not end at the current content hash,
+  as after a value change with the hashes rehashed);
+- the reason, review, approval, tool_version or date text is empty.
 When nothing changes it writes nothing and adds no entry. Otherwise it appends one restamp entry whose
 previous and resulting content hashes are both the record's current, unchanged content hash.
 
@@ -35,6 +37,22 @@ def _values_sha256(values):
     return digest.hexdigest()
 
 
+def _check_chain(name, entries, content_sha256):
+    """The loader's chain rules: a restamp keeps its hash, entries join, and the last ends at the content."""
+    previous = None
+    for index, entry in enumerate(entries):
+        if entry["mode"] == "restamp" and entry["previous_content_sha256"] != entry["content_sha256"]:
+            raise SystemExit(f"{name}: regeneration[{index}] is a restamp whose previous_content_sha256 differs from "
+                             "its content_sha256; the chain is broken; nothing restamped")
+        if previous is not None and entry["previous_content_sha256"] != previous:
+            raise SystemExit(f"{name}: regeneration[{index}] does not join regeneration[{index - 1}]; the chain is "
+                             "broken; nothing restamped")
+        previous = entry["content_sha256"]
+    if previous is not None and previous != content_sha256:
+        raise SystemExit(f"{name}: content_sha256 {content_sha256} does not join the last regeneration entry "
+                         f"({previous}); a restamp may not follow a value change; nothing restamped")
+
+
 def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, review, approval, tool_version, date):
     """Restamp the record at ``path``; returns "restamped" or "nothing to restamp"."""
     path = Path(path)
@@ -49,10 +67,7 @@ def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, revie
     if (values_sha256, content_sha256) != (record["values_sha256"], record["content_sha256"]):
         raise SystemExit(f"{path.name}: the stored hashes do not follow from its inputs and values; "
                          "nothing restamped")
-    if record["regeneration"] and record["regeneration"][-1]["content_sha256"] != content_sha256:
-        raise SystemExit(f"{path.name}: content_sha256 {content_sha256} does not join the last regeneration entry "
-                         f"({record['regeneration'][-1]['content_sha256']}); a restamp may not follow a value "
-                         "change; nothing restamped")
+    _check_chain(path.name, record["regeneration"], content_sha256)
     if (record["generator"]["sha256"] == generator_sha256
             and record["failed_or_discarded"] == list(failed_or_discarded)):
         print(f"{path.name}: nothing to restamp (generator hash and texts already current); no entry added")
