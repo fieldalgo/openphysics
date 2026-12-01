@@ -46,8 +46,8 @@
 //      the face's route is the current document's check answer: the lone layers document (card 1 without its via) with
 //      mesh size 0.5 um (the estimate refused, the route answered as extrude): (1) pick an x0 face, Use for → Fixed
 //      temperature fills "left", and Apply at 300 K writes the key left with no selection; (2) with the check delayed 3 s,
-//      mesh size 2 um: while it runs, Fixed temperature (z0) shows "Wait for the check to answer, then edit this fixed
-//      temperature.", the tree lists z0 and left as written, Use for → Fixed temperature on the x0 face says "Wait for the
+//      mesh size 2 um: while it runs, Fixed temperature (z0) shows "The check is running: adding or removing faces and
+//      Delete wait for its answer.", the tree lists z0 and left as written, Use for → Fixed temperature on the x0 face says "Wait for the
 //      check to answer, then use the face." and the document is unchanged: 2/2.
 //  one-fixed-per-face
 //      one fixed temperature per face: card 1 with z0 300 K and fixed_temperature_2 (stack.sub.domain.x0 and
@@ -81,6 +81,13 @@
 //      temperature 3, Add picked face 6 says "Face 6 is already in Fixed temperature 2." and nothing changes; (b) card 1
 //      with lid = {any: [stack.top.domain.x1, stack.oxide.domain.x1]} at 310 K: lid's page is locked to Fixed temperature
 //      2, and its Delete removes the key and the selection: 2/2.
+//  fixed-page-without-route
+//      the Fixed temperature page without a route says what holds it back and keeps the key's Temperature: (1) card 1
+//      with an unknown key on the via (refused): Fixed temperature 1 reads "The geometry is refused (see Messages): fix
+//      it, then add or remove faces or delete this fixed temperature.", has its Temperature and no Delete, and 305
+//      Enter writes z0 305 K; (2) card 1 with its check delayed 3 s: after 310 Enter the page keeps its heading and
+//      Temperature with "The check is running: adding or removing faces and Delete wait for its answer.", and after the
+//      answer has its Temperature and Delete and no such words: 2/2.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -435,7 +442,7 @@ try {
     const one = answered.route === 'extrude' && answered.mesh?.ok === false && fill === 'left' && pt.left === '300 K'
       && JSON.stringify(after.geometry.components.stack3d.selections ?? {}) === JSON.stringify(comp.selections ?? {});
     // while the current document's check has not answered, the route is not known: the page says to wait and writes nothing
-    const WAIT = 'Wait for the check to answer, then use the face.', FIXED = 'Wait for the check to answer, then edit this fixed temperature.';
+    const WAIT = 'Wait for the check to answer, then use the face.', FIXED = 'The check is running: adding or removing faces and Delete wait for its answer.';
     await page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue().catch(() => {}); });
     await page.click('#tree [data-m3-node="mesh"]');
     await page.fill('[data-m3-field="mesh.element_size"]', '2 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
@@ -624,6 +631,37 @@ try {
     record('named-selection-lock', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, pageA, said,
       a: {pt: docA.physics.heat.prescribed_temperature, sel: docA.geometry.components.stack3d.selections}, pageB,
       b: {pt: docB.physics.heat.prescribed_temperature, sel: docB.geometry.components.stack3d.selections ?? null}, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('fixed-page-without-route')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    const field = '[data-m3-heat="fixed"][data-m3-key="z0"]';
+    const pageOf = () => page.evaluate(f => ({heading: document.querySelector('#inspector h3')?.textContent ?? null, field: !!document.querySelector(f),
+      words: document.getElementById('m3-fixed-wait')?.textContent ?? null, del: !!document.querySelector('[data-m3-unfixed]')}), field);
+    // (1) a refused geometry (an unknown key on the via): Fixed temperature 1 says what blocks it and keeps its Temperature
+    const bad = structuredClone(CARD); bad.geometry.components.stack3d.features[1].x = -1e6;
+    let n = await checks(page); await openFile(page, 'refused.json', session(bad)); await answeredAfter(page, n);
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await opened(page, 'Fixed temperature');
+    const refusedPage = await pageOf();
+    n = await checks(page); await page.fill(field, '305'); await page.press(field, 'Enter'); await answeredAfter(page, n);
+    const refusedValue = (await docNow(page)).physics.heat.prescribed_temperature.z0;
+    const one = refusedPage.field && !refusedPage.del && refusedPage.words === 'The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.'
+      && refusedValue === '305 K';
+    // (2) card 1, its check delayed 3 s: after Enter on the Temperature the page keeps the field while the check runs, then is whole
+    n = await checks(page); await openFile(page, 'card.json', session(structuredClone(CARD))); await answeredAfter(page, n);
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await opened(page, 'Fixed temperature');
+    await page.route('**/api/model3d/check', async r => { await new Promise(res => setTimeout(res, 3000)); await r.continue().catch(() => {}); });
+    n = await checks(page); await page.fill(field, '310'); await page.press(field, 'Enter');
+    await page.waitForFunction(() => document.getElementById('mp-messages')?.dataset.m3State === 'checking', null, {timeout: 2000}).catch(() => {});
+    const pending = await pageOf();
+    await answeredAfter(page, n); await page.unroute('**/api/model3d/check');
+    const answered = await pageOf();
+    const two = pending.heading === 'Fixed temperature' && pending.field && pending.words === 'The check is running: adding or removing faces and Delete wait for its answer.'
+      && answered.field && answered.del && answered.words === null;
+    record('fixed-page-without-route', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2, refusedPage, refusedValue,
+      pending, answered, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {

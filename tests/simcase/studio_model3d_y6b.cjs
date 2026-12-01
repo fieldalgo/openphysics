@@ -264,7 +264,10 @@ test('the route: the current document\'s check answer names it, also when the es
  assert.equal(M.answeredRoute(refused,false,{ok:false,refused:'cannot be formed'}),null,'the current document is refused');
  assert.equal(M.answeredRoute(null),null);
  assert.equal(M.faceRouteProblem(null),'Wait for the check to answer, then use the face.');
- assert.equal(M.FIXED_WAIT,'Wait for the check to answer, then edit this fixed temperature.');
+ assert.equal(M.faceRouteProblem(null,{checking:true,refused:null}),'Wait for the check to answer, then use the face.');
+ assert.equal(M.faceRouteProblem(null,{checking:false,refused:{ok:false}}),'The geometry is refused (see Messages): fix it, then use the face.',
+  'the answer has come: the words say what blocks the face, not to wait');
+ assert.equal(M.faceRouteProblem(null,{checking:true,refused:{ok:false}}),'Wait for the check to answer, then use the face.','a new check runs');
 });
 test('the extrude route groups by the answered route: z0, left and top are one feature, and Delete removes all three',()=>{
  const rec=JSON.parse(fs.readFileSync(path.join(__dirname,'studio_session_fixtures','model3d-check-lone-layers-refused.json'),'utf8'));
@@ -431,4 +434,18 @@ test('a selection the user named is its fixed temperature\'s when a key names it
  assert.deepEqual([pt(gone),sels(gone)?.lid],[{z0:'300 K'},undefined]);
  // a selection no key names stays the user's own
  assert.equal(M.selectionLock(withLid('stack.top.domain.x1',{z0:'300 K'}),'lid'),null);
+});
+
+// ---- the Fixed temperature page without a route: it keeps the key's Temperature and says what holds the rest back ----
+test('the Fixed temperature page\'s words without a route: a running check, or a refused geometry; none once answered',()=>{
+ assert.equal(M.fixedWaitText({checking:false,refused:null}),null,'answered: the page is whole');
+ assert.equal(M.fixedWaitText({checking:true,refused:null}),'The check is running: adding or removing faces and Delete wait for its answer.');
+ assert.equal(M.fixedWaitText({checking:false,refused:{ok:false,refused:'unknown key'}}),
+  'The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.');
+ assert.equal(M.fixedWaitText({checking:true,refused:{ok:false,refused:'unknown key'}}),
+  'The check is running: adding or removing faces and Delete wait for its answer.','a new check of a refused model is running');
+ // the Temperature edits the keys the page shows, grouped as the last answered route grouped them
+ const d=loneDoc();d.physics.heat.prescribed_temperature={z0:'300 K',left:'300 K',z1:'310 K'};
+ assert.deepEqual(pt(M.setFixedFeatureValue(d,'extrude','z0','305')),{z0:'305 K',left:'305 K',z1:'310 K'});
+ assert.deepEqual(pt(M.setFixedFeatureValue(d,null,'z0','305')),{z0:'305 K',left:'300 K',z1:'310 K'},'no route ever answered: the open key only');
 });

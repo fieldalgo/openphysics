@@ -1089,7 +1089,13 @@ const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x
 export function answeredRoute(check,checking=false,refused=null){return !checking&&!refused&&check?.ok?check.route??null:null;}
 /** What the page says where it needs the route and has none yet. */
 export const ROUTE_WAIT='Wait for the check to answer, then use the face.';
-export const FIXED_WAIT='Wait for the check to answer, then edit this fixed temperature.';
+/**
+ * What the Fixed temperature page says while the current document has no route: a check is running, or the
+ * geometry is refused (null once the check has answered). The page keeps the key's Temperature meanwhile.
+ */
+export const FIXED_WAIT='The check is running: adding or removing faces and Delete wait for its answer.';
+export const FIXED_REFUSED='The geometry is refused (see Messages): fix it, then add or remove faces or delete this fixed temperature.';
+export function fixedWaitText({checking=false,refused=null}={}){return checking?FIXED_WAIT:refused?FIXED_REFUSED:null;}
 /**
  * The commit guard of an edit that waited for the server (Add picked face, Use for → Fixed temperature, Add fixed
  * temperature, Use for → New selection): null when the model is still the object the edit was built from, else
@@ -1098,8 +1104,10 @@ export const FIXED_WAIT='Wait for the check to answer, then edit this fixed temp
 export const CHANGED_WHILE_CHECKING='The model changed while the check ran;';
 export const SELECTION_NOT_MADE='no selection was made. Use the face again.';
 export function staleEdit(built,now,what){return built===now?null:`${CHANGED_WHILE_CHECKING} ${what}`;}
-/** Why a picked face cannot be placed in a fixed temperature now (ROUTE_WAIT), or null. */
-export function faceRouteProblem(route){return route?null:ROUTE_WAIT;}
+export const ROUTE_REFUSED='The geometry is refused (see Messages): fix it, then use the face.';
+/** Why a picked face cannot be placed in a fixed temperature now: no route yet (ROUTE_WAIT), or the current document
+ * refused while no check runs (ROUTE_REFUSED); null with a route. */
+export function faceRouteProblem(route,{checking=false,refused=null}={}){return route?null:!checking&&refused?ROUTE_REFUSED:ROUTE_WAIT;}
 /**
  * Y6b: the fixed-temperature features of a document, in order: {n, key (its tree node), keys, names (one per
  * listed face), value, selection, readOnly, faces}. On the meshloom route each key is a feature. A key that names a
