@@ -65,9 +65,10 @@ def test_a_lower_bound_over_the_limit_is_refused_before_any_mesh():
         estimate_mesh3d(data)
     assert time.perf_counter() - t0 < 0.2
     assert err.value.code == "E-MESH-ESTIMATE" and err.value.path == "mesh.element_count_limit"
-    assert str(err.value).startswith("component 'pkg': at least ")
+    assert str(err.value).startswith("component pkg: at least ")
     assert str(err.value).endswith(" tetrahedra on the extrude route (3 x footprint triangles x sub-layers); "
-                                   "the limit is 600000 (mesh.element_count_limit)")
+                                   "the limit is 600,000. Use a larger mesh.element_size or raise "
+                                   "mesh.element_count_limit.")
 
 
 def test_an_exact_count_over_the_limit_is_refused_before_extruding():
@@ -80,5 +81,6 @@ def test_an_exact_count_over_the_limit_is_refused_before_extruding():
     with pytest.raises(simcase.GeometryError) as err:
         build_thermal3d_mesh(copy.deepcopy(data))
     assert err.value.code == "E-MESH-ESTIMATE"
-    assert str(err.value) == ("component 'pkg': 983040 tetrahedra on the extrude route (3 x footprint triangles x "
-                              "sub-layers); the limit is 700000 (mesh.element_count_limit)")
+    assert str(err.value) == ("component pkg: 983,040 tetrahedra on the extrude route (3 x footprint triangles x "
+                              "sub-layers); the limit is 700,000. Use a larger mesh.element_size or raise "
+                              "mesh.element_count_limit.")

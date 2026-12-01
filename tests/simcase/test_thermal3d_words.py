@@ -205,3 +205,23 @@ def test_an_element_size_too_small_for_the_footprint_mesh_is_refused_at_its_path
     assert (err.value.code, err.value.path) == ("E-CONTRACT", "mesh.element_size")
     assert str(err.value) == ("mesh.element_size: at this element size the footprint mesh of component pkg needs more "
                               "than 300,000 points, the mesher's limit; use a larger mesh.element_size.")
+
+
+def test_the_extrude_count_refusal_names_its_path_once_with_separated_numbers():
+    """S1: the extrude route's count refusal (exact count after the footprint mesh, and the lower bound
+    before it) is rendered with its path once, without a repr and with the numbers separated."""
+    from simcase import GeometryError, estimate_mesh3d
+    data = ks.e1(0.14)
+    data["mesh"]["element_count_limit"] = 700000
+    with pytest.raises(GeometryError) as err:
+        build_thermal3d_mesh(copy.deepcopy(data))
+    assert (err.value.code, err.value.path) == ("E-MESH-ESTIMATE", "mesh.element_count_limit")
+    (line,) = error_lines(err.value.diagnostics)
+    assert line == ("mesh.element_count_limit: component pkg: 983,040 tetrahedra on the extrude route (3 x footprint "
+                    "triangles x sub-layers); the limit is 700,000. Use a larger mesh.element_size or raise "
+                    "mesh.element_count_limit. (E-MESH-ESTIMATE)")
+    with pytest.raises(GeometryError) as err:
+        estimate_mesh3d(ks.e1(0.01))
+    assert str(err.value).startswith("component pkg: at least ")
+    assert str(err.value).endswith(" tetrahedra on the extrude route (3 x footprint triangles x sub-layers); the limit "
+                                   "is 600,000. Use a larger mesh.element_size or raise mesh.element_count_limit.")

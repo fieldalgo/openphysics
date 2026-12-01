@@ -115,8 +115,8 @@ def test_an_extrude_mesh_over_the_limit_is_refused_in_the_child_before_extruding
         status = meshes.status(job.id)
         assert status["status"] == "error"
         assert status["error"] == {"code": "E-MESH-ESTIMATE", "message": (
-            "component 'pkg': 983040 tetrahedra on the extrude route (3 x footprint triangles x sub-layers); "
-            "the limit is 700000 (mesh.element_count_limit)")}
+            "component pkg: 983,040 tetrahedra on the extrude route (3 x footprint triangles x sub-layers); "
+            "the limit is 700,000. Use a larger mesh.element_size or raise mesh.element_count_limit.")}
         assert meshes.kept == {} and not Path(job.tmpdir).exists() and not job.process.is_alive()
     finally:
         meshes.shutdown()
