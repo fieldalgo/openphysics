@@ -111,11 +111,8 @@ def estimate_mesh3d(document, component: str | None = None) -> Mesh3DEstimate:
         return _extrude_estimate(data, model, comp)
     _, comp, handoff, info = _engine._prepare(document, component)
     estimate = float(handoff.estimate)
-    from . import geometry_builders3d as builders
     return Mesh3DEstimate(comp.name, round(estimate), int(handoff.max_points),
-                          mesh_seconds(estimate), (info,),
-                          "builder" if builders.has_curved(comp) and builders.builder_shape(comp) is not None
-                          else "meshloom", "estimate")
+                          mesh_seconds(estimate), (info,), thermal3d._mesh_route(comp), "estimate")
 
 
 def _extrude_estimate(data, model, comp) -> Mesh3DEstimate:
