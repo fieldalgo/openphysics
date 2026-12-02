@@ -33,7 +33,7 @@ result.complex                                 # 3D 영역 구성(셀, 면, 출�
 | `mesh.element_size` | 크기를 주지 않은 모든 영역의 크기 |
 | 피처나 배경의 `element_size` | 그 피처나 배경 영역의 크기 |
 | `mesh.controls` `{"select": <영역 선택>, "element_size": h}` | 선택한 영역의 크기. 나중 항목이 이김 |
-| `mesh.element_count_limit` | 기본값 600000. 메시하기 전에 추정 T = 6.3 ∫ dV / s³(아래, `E-MESH-ESTIMATE`)와 비교하고, meshloom에는 점 상한(사면체가 아닌 점의 상한)으로 넘김. meshloom과 builder 경로에서는 메시한 뒤 만든 사면체 수와 다시 비교: 더 많으면 `build_mesh3d` 안에서 거부하므로(`E-MESH-COUNT`, 사면체 수·한도·추정값을 알림) 아무것도 돌려주거나 풀지 않으며, 한도와 같은 수는 받음 |
+| `mesh.element_count_limit` | 기본값 600000. 메시하기 전에 추정 T = 6.3 ∫ dV / s³(아래, `E-MESH-ESTIMATE`)와 비교하고, 3으로 나누어 meshloom의 점 상한으로 넘김(meshloom은 삽입한 점을 셈. 2026-12-02 측정에서 사면체 1,000개가 넘는 메시는 점 하나에 사면체 3.07–5.8개였고, 사면체 몇백 개짜리 메시는 그보다 적을 수 있어서, 그런 작은 메시의 수에서 몇 % 안쪽인 한도는 상한에 먼저 걸릴 수 있음). 그래서 점만으로 한도를 넘을 얇은 부분은 정제 전에 meshloom의 thin facet·thin gap·thin strips 검사나 정제가 상한을 넘을 때 거부되고, 오류 문구가 상한의 출처를 말함. meshloom과 builder 경로에서는 메시한 뒤 만든 사면체 수와 다시 비교: 더 많으면 `build_mesh3d` 안에서 거부하므로(`E-MESH-COUNT`, 사면체 수·한도·추정값을 알림) 아무것도 돌려주거나 풀지 않으며, 한도와 같은 수는 받음 |
 
 영역은 셀들의 가장 작은 크기를 씁니다. 추정은 메시하는 부피에 걸친 T = 6.3 ∫ dV / s³이며,
 s = min(h_r, 1.2 lfs)는 얇은 층과 틈에서 더 작아지는 요소 크기입니다. meshloom은 영역마다 크기 하나를
@@ -214,7 +214,7 @@ or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 �
 ## builder 모양의 원통과 구(슬라이스 3)
 
 피처가 pm 값에서 `meshloom.builder`의 공개 구성 하나와 정확히 맞는 `3d` 구성 요소는 그 builder가
-`mesh.element_size`로 메시합니다. builder의 입력을 그대로(`max_points` = `mesh.element_count_limit`)
+`mesh.element_size`로 메시합니다. builder의 입력을 그대로(`max_points` = `mesh.element_count_limit` / 3, 올림)
 `meshloom.generate3d`에 넘기므로 메시는 비트까지 builder의 메시이며, 태그는 그 뒤에 문서의 출처 이름으로
 바꿉니다.
 
