@@ -687,8 +687,9 @@ Use for → Fixed temperature의 커밋 보호(`changed-while-checking`), 현재
 
 어느 CI 작업이 어느 검사를 돌리는지: node 테스트(`node --test tests/simcase/*.cjs`)는 `.github/workflows/validate.yml`의
 `linux-py312` 작업(단계 *Check all Studio JavaScript contracts*)에서, Python 테스트는 그 `linux-py312 tests (n/16)`과
-`installed-tests (n/16)` 작업에서 돕니다. 3D 브라우저 스크립트(`tools/studio_browser/model3d_*_browser.mjs`, 고정 온도와 선택의 면을
-보는 `model3d_faces_browser.mjs` 포함)는 어느 CI 작업도 돌리지 않습니다: 위처럼 로컬 Studio에 대고 손으로 돌리며, 쉼표로 나눈 행 목록을
+`installed-tests (n/16)` 작업에서 돕니다. 3D 브라우저 스크립트 중 CI가 돌리는 것은 고정 온도와 선택의 면을 보는
+`model3d_faces_browser.mjs` 하나로, 필수 `tests` 검사가 요구하는 `.github/workflows/validate.yml`의 `studio-3d-faces-browser` 작업에서 돕니다.
+다른 3D 브라우저 스크립트(`tools/studio_browser/model3d_*_browser.mjs`)는 위처럼 로컬 Studio에 대고 손으로 돌리며, 쉼표로 나눈 행 목록을
 줄 수 있습니다. CI가 돌리는 브라우저 스크립트는 `studio_workspace_browser.mjs`, `studio_multiphysics_browser.mjs`,
 `studio_multiphysics_session_browser.mjs`, `studio_project_browser.mjs`(`.github/workflows/platform-install.yml`의 `platform-install`
 작업, shard `workspace`)와 `studio_thermal_browser.mjs`(`linux-py312`의 단계 *Build sdists and validate installed wheels*에서

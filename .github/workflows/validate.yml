@@ -400,9 +400,8 @@ jobs:
     # rows, docs/packages/simcase/studio_3d.md). It is the only guard of six call sites of that page:
     # six mutations there pass every other check and fail only in this script. Playwright and its
     # Chromium are pinned by tools/studio_browser/package-lock.json (playwright 1.63.0, Apache-2.0).
-    # Not yet among the jobs the tests gate needs: it joins them in its own commit after the pull
-    # request that adds it and the next five main pushes are all green (docs/development.md, "Studio
-    # 3D faces browser check"). Not required does not mean not needed: read its result before merging.
+    # Among the jobs the tests gate needs since its pull request and the next five main pushes were all
+    # green (docs/development.md, "Studio 3D faces browser check").
     # Measured in a cloud container (4 cores) on 2026-12-01: the script 89-94 s for its 21 rows (two
     # runs), the Studio server's peak RSS 189 MiB; the limit only stops a hung run.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
@@ -478,7 +477,7 @@ jobs:
 
   tests:
     name: tests
-    needs: [linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms, main-only]
+    needs: [linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
     # The required check runs on every event, drafts included, and never concludes skipped: a
     # skipped job counts as passing for a required check. On a pull_request event whose payload is
     # a draft every other job is skipped, so this gate fails with words instead; marking the pull
@@ -499,6 +498,7 @@ jobs:
           INSTALLED_RESULT: ${{ needs.installed-tests.result }}
           KERNEL_RESULT: ${{ needs.blas-kernels.result }}
           PLATFORM_RESULT: ${{ needs.installed-platforms.result }}
+          FACES_RESULT: ${{ needs.studio-3d-faces-browser.result }}
           MAIN_ONLY_RESULT: ${{ needs.main-only.result }}
           # the main-only jobs (main-only.yml: meshloom's full V26, the geometry checks in full and the
           # Studio 3D mesh job's W8) run on main pushes and manual dispatch, not on pull requests; its own
@@ -510,6 +510,7 @@ jobs:
           test "$INSTALLED_RESULT" = success
           test "$KERNEL_RESULT" = success
           test "$PLATFORM_RESULT" = success
+          test "$FACES_RESULT" = success
           test "$MAIN_ONLY_RESULT" = "$MAIN_ONLY_EXPECTED"
 
   panel-studies:
