@@ -108,12 +108,24 @@ def counted(monkeypatch):
         record["calls"].append((matrix.copy(), args, kwargs))
         factor = _Factor(inner(matrix, *args, **kwargs), record)
         _Factor.live.add(factor)
-        gc.collect()                    # counted with the new one built: what is alive at the peak
-        record["alive"] = max(record["alive"], len(_Factor.live))
+        # Counted with the new one built: what is alive at the peak. Without a collection the
+        # count can only be higher (unreachable cycles not yet freed), so a collection is needed
+        # only when that count would raise the peak; a full collection costs time in proportion
+        # to every object the test process holds.
+        if len(_Factor.live) > record["alive"]:
+            gc.collect()
+            record["alive"] = max(record["alive"], len(_Factor.live))
         return factor
 
     monkeypatch.setattr(thermal, "splu", splu)
-    return record
+    # What the process held before the test is left out of the collections, so their cost does
+    # not grow with the rest of the suite. Garbage is collected first, so that no factorization
+    # an earlier test left in a cycle is frozen and counted. A factorization kept by a cycle
+    # through an object older than the test would stay counted, which can only raise the count.
+    gc.collect()
+    gc.freeze()
+    yield record
+    gc.unfreeze()
 
 
 def exact_keys(monkeypatch):
