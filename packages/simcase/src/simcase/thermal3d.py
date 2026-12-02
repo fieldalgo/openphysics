@@ -132,11 +132,10 @@ def is_extrude_route(comp) -> bool:
 def _mesh_route(comp) -> str:
     """``build_thermal3d_mesh``'s route for a parsed ``3d`` component: ``extrude`` (``meshine.extrude``,
     a lone slab ``layers`` feature), ``builder`` (cylinders and spheres in meshloom's builder shapes) or
-    ``meshloom``."""
-    if is_extrude_route(comp):
-        return "extrude"
-    from .geometry_builders3d import has_curved
-    return "builder" if has_curved(comp) else "meshloom"
+    ``meshloom`` (also general cylinders and spheres, outside the builder shapes). The one route decision:
+    the check, the mesh estimate and the run ask it."""
+    from .mesh3d_estimate import route_of
+    return route_of(comp)
 
 
 def thermal3d_mesh_route(document, component: str | None = None) -> str:

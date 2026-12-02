@@ -275,8 +275,11 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     the engine's estimate, not a measured time). The shape is formed either way, so the
     answer stays `"ok": true`; on the card it adds about 7 ms to the check's 8 ms.
   - `route`: the mesh route the run takes for the component (`simcase.thermal3d_mesh_route`:
-    `extrude`, `builder` or `meshloom`), on every answer of a formed component, also when `mesh`
-    refuses the size.
+    `extrude`, `builder` or `meshloom`; the same as the mesh estimate's `route`), on every answer of a
+    formed component, also when `mesh` refuses the size. Cylinders and spheres in a builder shape are
+    `builder`; general ones are `meshloom`, and there `boundary_keys` resolves each key on the display
+    faces by tags and part names, as the run does, and named selections answer *a component with
+    cylinders or spheres takes no selections yet*.
   - `domain`: the component's domain in its length unit, with parameters and expressions evaluated
     (numbers), for the workspace's Domain row, size guards and Add feature's defaults.
   - `run`: whether Run would take the document, read as `POST /api/model3d/run` reads it before it
