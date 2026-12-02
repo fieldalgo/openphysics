@@ -308,8 +308,13 @@ def check_commands(python, tests, output, work):
             "--junitxml=" + str(output / "installed-tests.xml"),
             # The cavity consumer's Studio rejection check stays in check_distributions.py
             # (Linux); this script's Studio coverage is the workspace browser check below.
-            # A keyword, not a node id: node ids depend on pytest's rootdir choice.
-            "-k", "not test_installed_studio_explicitly_rejects_3d",
+            # The mesh process file's docs check reads docs/packages/simcase/geometry_engine3d.md
+            # (EN and KO) beside the checkout's tests/, which this flat copy does not have: it is
+            # a check of the checkout's pages, not of the installed packages, and the source suite
+            # and the installed-tests parts (run_installed_tests.py copies docs/) run it.
+            # Keywords, not node ids: node ids depend on pytest's rootdir choice.
+            "-k", "not test_installed_studio_explicitly_rejects_3d and "
+                  "not test_the_meshing_time_docs_state_what_the_slow_patch_test_holds",
             tests / "test_thermal_simcase_wheel.py",
             tests / "test_electric_joule_wheel.py",
             tests / "test_mechanics_wheel.py",
