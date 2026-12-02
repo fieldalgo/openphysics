@@ -83,7 +83,26 @@ region): its first prescribed temperature, or the ambient of a positive convecti
 exact. The residual and the reactions then carry rounding of the increment instead of the
 absolute temperature, so a small load near 300 K balances. Before this change a solve with only
 prescribed temperatures used absolute temperature. A 10 x 10 x 1 mm plate with 1 W/m^3 (1e-7 W)
-then gave a balance of 1.15e-8 and was refused; it now gives 6.6e-17. JAX or PyTorch values raise
+then gave a balance of 1.15e-8 and was refused; it now gives 6.6e-17.
+
+Without thermal contact, a component of several conductivities is divided further into regions of
+equal conductivity (a node on an interface belongs to the more conductive side), and each region
+with a prescribed node takes its own first prescribed temperature as reference; the other regions
+keep the component's. Inside a region the shift drops out as above; between regions it enters the
+right-hand side as `sum_j K_ij (T_ref,j - T_ref,i)` over the edges that cross, which lie only in the
+less conductive material. When all prescribed temperatures of a component are equal, nothing
+changes, bit for bit (cards 1 and 2 of the tables below were checked: the same digests). If a solve
+then fails the residual or the balance gate and a region of a component with prescribed
+temperatures has none of its own, the solve is repeated once with that region's reference at its
+mean temperature in the refused solve; that result or refusal is final. With one reference per
+component a highly conductive region was stored as a large increment over a small variation (40 K
+over 1e-7 K at a conductivity ratio of 1e8), and the reaction `K u - f` lost that variation: a 1 m
+cube with k = 1 and k = r on its two halves, 300 K and 340 K on the ends, was refused at the balance
+gate for r = 1e6 and 1e8 with 4 and 8 elements per edge (balance up to 1.5e-7 when not gated), and
+r = 1e4 with 8 elements was accepted with a hot-face reaction 1.6e-10 from the series value. The
+temperature was right to 5e-13 K throughout; the free residual gate, scaled by `|K| |u|`, did not
+see the loss. Each face reaction is now within 7e-15 of the series resistance's heat rate
+(`test_thermal3d_high_contrast.py`). JAX or PyTorch values raise
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
@@ -114,7 +133,8 @@ The iteration, on the free block of the system for the increment from the refere
    the same iteration and added, and the result is accepted when that correction changed no nodal
    value by more than `1e-10` of the largest increment. The largest increment is the largest
    `|T - T_ref|` over the nodes, where `T_ref` is the reference temperature of the node's connected
-   component (its first prescribed temperature, or the ambient of its convection). Up to three
+   component (its first prescribed temperature, or the ambient of its convection), or of its region
+   of equal conductivity when that has its own (above). Up to three
    corrections.
 4. All solves of one call together take at most `ceil(100 n^(1/3))` iterations (n the number of free
    unknowns: 3,028 at 27,763, 4,472 at 89,417).
@@ -238,6 +258,7 @@ box (no Gmsh), with the pre-registered gates of the 3D opening:
 | Three-layer slab 0.2 / 0.1 / 0.3 m with k = 1, 0.01, 0.5, 320 K to 300 K, size 0.15 m | temperature error <= 1e-10 of the 20 K drop; flux <= 1e-9; hot-face reaction = flux x area | passes (roundoff) |
 | Every solve | `relative_conservation_residual <= 1e-10` | enforced by the solver |
 | Small loads with only prescribed temperatures (`test_thermal3d_reference_shift.py`, `tests/simcase/test_thermal_steady3d_small_load.py`): 1 W/m^3 and 1e-3 W/m^3 at 300 K; the heat stage of a Joule plate with a conductivity ratio of 1e4 and 1e6 | balance <= 1e-14, reaction = generated heat to 1e-12, equal to the 0 K solve + 300 K to 1e-12 of 300 K; a hidden sink of 1e-6 of the diagonal is still refused | passes |
+| Two solids, k = 1 and r on the halves of a 1 m cube, 300 K and 340 K on the ends (`test_thermal3d_high_contrast.py`): r = 1, 1e4, 1e6, 1e8 with 4 and 8 elements per edge, mirrored (k = r at 340 K on x0), 320 K on both ends; a k = r middle layer touching no fixed face; convection on the stiff face and across the interface; 22 elements per edge (the iteration); a hidden sink of 1e-6 of the diagonal | nodal temperature <= 1e-10 of 40 K; each face reaction within 1e-10 Q of the series value Q = 40 / (0.5 + 0.5/r) W with the hot face positive, their sum within 1e-10 of 2Q; element flux within 1e-8 Q; equal temperatures give zero to 1e-12; one prescribed value gives the single-reference bits; the sink is refused | passes. Two solids and mirrored: at most 2.8e-13 K, reactions 3.1e-14 Q, flux 3.4e-14 Q (the largest at r = 1, unchanged; r >= 1e4: 1.1e-13 K, 6.4e-15 Q, 1.3e-14 Q). Middle layer: the largest at n = 8, r = 1e4, 9.2e-10 K, 4.6e-11 Q, 6.9e-11 Q, where the first solve passes the gates and is not repeated; r = 1e8 is repeated once, 8.2e-14 K, 3.2e-15 Q. 22 elements: 3.3e-12 K, 1.6e-13 Q, 6.3e-13 Q |
 | The reproducer plate against the 1D slab `T = 300 + q (2 L z - z^2) / (2 k)`, element size 1, 0.5, 0.25 mm | max nodal error / peak rise <= 0.15, 0.05, 0.015, decreasing, order >= 1.5 (set after measuring: a regression guard on the discretization, not new evidence) | 0.102, 0.0319, 0.00942 |
 
 `tests/refsol/test_thermal3d_reference.py` checks the references themselves:
@@ -259,3 +280,16 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
   tetrahedron of edge 5.7e-103 m) is refused by name, on both the direct and the iterative path,
   before anything is assembled ([smallest element volume](mesh3d_format.md#smallest-element-volume)).
+- Regional reference temperatures apply without thermal contact only. With contact, each strongly
+  linked region keeps one reference, so a highly conductive solid at a large offset from it can still
+  fail the balance gate (not measured).
+- A region without its own prescribed temperature gets a reference from the solution only after a
+  refused solve. A first solve that passes the gates is returned as is, with the component's
+  reference there: a k = 1e4 middle layer between two k = 1 layers (8 elements per edge) is accepted
+  with reactions 4.6e-11 of Q from the series value, against 3.2e-15 at k = 1e8, where the refusal
+  leads to the repeated solve.
+- The shape-derivative path (`motion=`) recomputes its reactions and flux from the returned
+  temperature with one reference per component, and does not gate them: at a conductivity ratio of
+  1e8 (4 elements per edge) the hot-face reaction and the flux are 1.4e-8 from the series value
+  (1e4: 5.9e-12), while the ordinary solve's are within 1e-14. Before regional references that
+  case was refused by the ordinary solve it starts from. The derivative itself was not measured there.

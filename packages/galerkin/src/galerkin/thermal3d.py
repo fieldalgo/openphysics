@@ -91,6 +91,49 @@ def _reference_temperatures(count, labels, prescribed, samples):
     return offsets, anchored
 
 
+def _conductivity_regions(num_nodes, tets, pairs, k, count):
+    """``(regions, labels)`` of equal-conductivity node regions, or None when no component has two.
+
+    A node takes the largest conductivity of its tetrahedra, and an edge joins two nodes of the same
+    value: a node on an interface belongs to the stiffer side, and an edge between two regions lies
+    only in tetrahedra of the lower conductivity. Each region lies in one thermal component."""
+    level = np.zeros(num_nodes)
+    np.maximum.at(level, tets.ravel(), np.repeat(k, tets.shape[1]))
+    same = pairs[level[pairs[:, 0]] == level[pairs[:, 1]]]
+    graph = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(num_nodes,) * 2)
+    regions, labels = connected_components(graph, directed=False)
+    return None if regions == count else (regions, labels)
+
+
+def _cross_region_rates(stiffness, node_reference):
+    """``K T0`` from the off-diagonal entries, ``sum_j K_ij (T0_j - T0_i)``, and its absolute scale.
+
+    Exact for a conductance matrix whose rows sum to zero; the terms are nonzero only on edges
+    between regions, so no product of a large entry and a large temperature is formed."""
+    coo = stiffness.tocoo()
+    jump = node_reference[coo.col] - node_reference[coo.row]
+    crossing = jump != 0
+    rows, terms = coo.row[crossing], coo.data[crossing] * jump[crossing]
+    n = len(node_reference)
+    return np.bincount(rows, weights=terms, minlength=n), np.bincount(rows, weights=np.abs(terms), minlength=n)
+
+
+def _convection_straddle(samples, node_reference):
+    """``H T0`` minus what ``boundary_system`` already shifted, on convective triangles whose nodes
+    have different references: ``h A / 12 (1 + I) (T0_f - T0_f[0])`` per triangle."""
+    rates = np.zeros(len(node_reference))
+    for kind, faces, area, value in samples:
+        if kind != "convection" or value[0] == 0:
+            continue
+        jump = node_reference[faces] - node_reference[faces[:, :1]]
+        mixed = np.any(jump != 0, axis=1)
+        if mixed.any():
+            jump = jump[mixed]
+            np.add.at(rates, faces[mixed],
+                      (value[0] * area[mixed] / 12)[:, None] * (jump + jump.sum(axis=1, keepdims=True)))
+    return rates
+
+
 def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_temperature,
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None) -> SteadyHeat3DResult:
@@ -181,6 +224,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
 
     stiffness = _assemble_stiffness_3d(mesh, k).tocsr()
+    regional = estimated = None
     if contact is not None:
         # Keep independent reference temperatures across weak interfaces. Their
         # small heat flow can coexist with nearly isothermal solids at different
@@ -191,72 +235,124 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
         _, first = np.unique(local, return_index=True)
         reference[~anchored] = offsets[labels[first[~anchored]]]
         labels, offsets = local, reference
+    else:
+        # One reference per component stores a stiff region's temperature as a large increment
+        # (40 K over a 1e-7 K variation at a conductivity ratio of 1e8), and K u then cancels about
+        # eps |K| |u| per row in the reaction and the balance. Each region of equal conductivity
+        # with a prescribed node takes its first prescribed value instead; the others keep the
+        # component's. The terms between regions enter by _cross_region_rates. When every
+        # prescribed value of a component is the same, nothing changes.
+        split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k, count)
+        if split is not None:
+            regions, local = split
+            reference, regional = _reference_temperatures(regions, local, prescribed, ())
+            _, first = np.unique(local, return_index=True)
+            component = labels[first]
+            reference[~regional] = offsets[component[~regional]]
+            # Regions without a prescribed node in a component that has one: if the solve fails
+            # a gate, it is repeated once with their references at their mean temperature.
+            held = np.zeros(count, dtype=bool)
+            held[component[regional]] = True
+            estimated = ~regional & held[component]
+            labels, offsets = local, reference
     load = _source_load_3d(mesh, source)
-    robin, outward, ambient = boundary_system(samples, labels, offsets)
-    node_offsets = offsets[labels]
-    rhs = load
-    if samples:
-        rhs = load - outward + ambient
-        stiffness = stiffness + robin
-    if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
-        raise ValueError("assembled heat system exceeds floating-point range")
-    fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
-    def finish(increment, bulk_increment, contact_rate):
-        temperature = increment + node_offsets
-        temperature[fixed] = [prescribed[node] for node in fixed]
-        residual = stiffness @ bulk_increment - rhs
-        if contact_rate is not None:
-            residual += contact_rate
-        if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
-            raise ValueError("nonfinite heat solution or residual")
-        free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
-        nodal_scale = abs(stiffness) @ np.abs(bulk_increment) + np.abs(rhs)
-        if contact_rate is not None:
-            nodal_scale += np.abs(contact_rate)
-        scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
-        if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
-            raise ValueError("heat solve failed the normalized free residual tolerance")
-        reaction = np.zeros(mesh.num_nodes)
-        reaction[fixed] = residual[fixed]
-        convective = robin @ bulk_increment - ambient
-        rates = (load, reaction, -outward, -convective)
-        balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
-        balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-        if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
-            raise ValueError("heat solve failed the normalized heat balance tolerance")
-        if contact_rate is not None:
-            # Check each original solid before the links joined its thermal graph.
-            # Internal contact rates cancel in the global balance above.
-            local = (*rates, -contact_rate)
-            imbalance = sum(np.bincount(body, weights=rate) for rate in local)
-            throughput = sum(np.bincount(body, weights=np.abs(rate)) for rate in local)
-            roundoff = 32 * np.finfo(float).eps * np.bincount(body, weights=nodal_scale)
-            if (not np.all(np.isfinite(imbalance) & np.isfinite(throughput) & np.isfinite(roundoff))
-                    or np.any(np.abs(imbalance) > _BALANCE_TOLERANCE * throughput + roundoff)):
-                raise ValueError("thermal contact failed the heat balance on a connected solid")
-        gradients, _ = _tet_gradients(mesh)
-        flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, bulk_increment[mesh.tets])
-        return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
-                                  balance_error, fixed, outward, convective, contact_rate)
+    conduction = stiffness
+    fixed_temperatures = [prescribed[node] for node in fixed]
+    free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
+    solved = {}
 
-    if contact is None and iterate and mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
-        # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, accepted by a correction on
-        # the recomputed residual (the rule is in _spd_solve). When the iteration is not accepted, or a
-        # check below fails on its result, the direct solve of smaller systems follows and decides.
-        accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values, correction_limit=_CORRECTION_LIMIT)
-        if accepted is not None:
-            try:
-                return finish(accepted, accepted, None)
-            except ValueError:
-                pass
-    contact_rate = None
+    def attempt(offsets):
+        robin, outward, ambient = boundary_system(samples, labels, offsets)
+        node_offsets = offsets[labels]
+        rhs, stiffness = load, conduction
+        if samples:
+            rhs = load - outward + ambient
+            stiffness = conduction + robin
+        straddle = cross_scale = None
+        if regional is not None:
+            cross, cross_scale = _cross_region_rates(conduction, node_offsets)
+            straddle = _convection_straddle(samples, node_offsets)
+            rhs = rhs - cross - straddle
+        if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
+            raise ValueError("assembled heat system exceeds floating-point range")
+        fixed_values = {node: value - node_offsets[node] for node, value in prescribed.items()}
+
+        def finish(increment, bulk_increment, contact_rate):
+            temperature = increment + node_offsets
+            temperature[fixed] = fixed_temperatures
+            residual = stiffness @ bulk_increment - rhs
+            if contact_rate is not None:
+                residual += contact_rate
+            if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
+                raise ValueError("nonfinite heat solution or residual")
+            solved["temperature"] = temperature
+            nodal_scale = abs(stiffness) @ np.abs(bulk_increment) + np.abs(rhs)
+            if cross_scale is not None:
+                nodal_scale += cross_scale
+            if contact_rate is not None:
+                nodal_scale += np.abs(contact_rate)
+            scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
+            if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
+                raise ValueError("heat solve failed the normalized free residual tolerance")
+            reaction = np.zeros(mesh.num_nodes)
+            reaction[fixed] = residual[fixed]
+            convective = robin @ bulk_increment - ambient
+            if straddle is not None:
+                convective += straddle
+            rates = (load, reaction, -outward, -convective)
+            balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
+            balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
+            if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
+                raise ValueError("heat solve failed the normalized heat balance tolerance")
+            if contact_rate is not None:
+                # Check each original solid before the links joined its thermal graph.
+                # Internal contact rates cancel in the global balance above.
+                local = (*rates, -contact_rate)
+                imbalance = sum(np.bincount(body, weights=rate) for rate in local)
+                throughput = sum(np.bincount(body, weights=np.abs(rate)) for rate in local)
+                roundoff = 32 * np.finfo(float).eps * np.bincount(body, weights=nodal_scale)
+                if (not np.all(np.isfinite(imbalance) & np.isfinite(throughput) & np.isfinite(roundoff))
+                        or np.any(np.abs(imbalance) > _BALANCE_TOLERANCE * throughput + roundoff)):
+                    raise ValueError("thermal contact failed the heat balance on a connected solid")
+            gradients, _ = _tet_gradients(mesh)
+            # The reference differences inside a tetrahedron are exact, and zero inside a region.
+            local = bulk_increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
+            flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, local)
+            return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
+                                      balance_error, fixed, outward, convective, contact_rate)
+
+        if contact is None and iterate and mesh.num_nodes - len(fixed_values) > _spd_solve.ITERATIVE_ABOVE:
+            # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, accepted by a correction on
+            # the recomputed residual (the rule is in _spd_solve). When the iteration is not accepted, or a
+            # check below fails on its result, the direct solve of smaller systems follows and decides.
+            accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values,
+                                                    correction_limit=_CORRECTION_LIMIT)
+            if accepted is not None:
+                try:
+                    return finish(accepted, accepted, None)
+                except ValueError:
+                    pass
+        solved.clear()
+        contact_rate = None
+        try:
+            if contact is None:
+                increment = _solve_dirichlet(stiffness, rhs, fixed_values)
+                bulk_increment = increment
+            else:
+                increment, bulk_increment, contact_rate = contact.solve(stiffness, rhs, fixed_values, links,
+                                                                       node_offsets, labels, anchored)
+        except (RuntimeError, ValueError) as exc:
+            raise ValueError("singular or ill-conditioned constrained heat system") from exc
+        return finish(increment, bulk_increment, contact_rate)
+
     try:
-        if contact is None:
-            increment = _solve_dirichlet(stiffness, rhs, fixed_values)
-            bulk_increment = increment
-        else:
-            increment, bulk_increment, contact_rate = contact.solve(stiffness, rhs, fixed_values, links,
-                                                                   node_offsets, labels, anchored)
-    except (RuntimeError, ValueError) as exc:
-        raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    return finish(increment, bulk_increment, contact_rate)
+        return attempt(offsets)
+    except ValueError:
+        # Only a residual or balance refusal of a finite solution leaves its temperature here.
+        if estimated is None or not estimated.any() or "temperature" not in solved:
+            raise
+    mean = np.bincount(labels, weights=solved["temperature"], minlength=len(offsets)) / np.bincount(
+        labels, minlength=len(offsets))
+    offsets = offsets.copy()
+    offsets[estimated] = mean[estimated]
+    return attempt(offsets)

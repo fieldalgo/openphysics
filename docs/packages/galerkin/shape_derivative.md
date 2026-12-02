@@ -371,7 +371,9 @@ their nodes (the 3D solver has no flux or convection).
   gradients are the cofactor rows (e₂ × e₃, e₃ × e₁, e₁ × e₂)/det and the volume is
   det/6. The stiffness is kV GGᵀ and the source load QV/4.
 - As in 2D, the correction is solved on the increment over each component's first
-  Dirichlet value.
+  Dirichlet value. The ordinary solve uses one reference per region of equal conductivity,
+  this one does not: at a conductivity ratio of 1e8 its reactions and flux are 1.4e-8 from the
+  series value ([limits](thermal3d.md#limits)).
 - `admissible_interval` and `extend_velocity` take a `Mesh3D`.
   - A tetrahedron's volume is a cubic in t. Its real roots, polished by Newton steps,
     bound the interval (vectorized over the tetrahedra). A cluster of roots, as in a
