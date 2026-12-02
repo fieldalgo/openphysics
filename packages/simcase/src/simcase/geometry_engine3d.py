@@ -65,6 +65,16 @@ TRANSITION_EDGE = 6.7
 LFS_FLOOR = 1e-6
 #: ``mesh.element_count_limit`` when the document gives none (the 2D estimate's default)
 DEFAULT_ELEMENT_COUNT_LIMIT = 600000
+#: tetrahedra per point, at least, in the meshes meshloom builds here: the limit counts tetrahedra and
+#: meshloom's ``max_points`` counts the points it inserts, so meshloom gets ``point_cap(limit)``. A
+#: thin part whose points alone would give more tetrahedra than the limit is then refused by
+#: meshloom's checks before refinement (thin facet, thin gap, thin strips), or when refinement passes
+#: the cap, instead of meshing for minutes and being refused for its count. Measured 2026-12-02 on
+#: the W1 documents and the count-limit cards (3.30 to 5.60 per inserted point, 1,483 to 142,246
+#: tetrahedra) and on 120 captured simcase meshes over 1,000 tetrahedra (3.07 or more per node);
+#: larger meshes have more per point (5.6 to 5.8 above 140,000), a mesh of a few hundred fewer (2.78 at
+#: 345), so a limit within a few percent of such a small mesh's count can be met by the cap first.
+TETRAHEDRA_PER_POINT_FLOOR = 3
 CODE = "E-3D-COMBINATION"
 #: ``Face3D.axis`` of a vertical face that is not axis-aligned (a sloped extrude side)
 SLOPED = 3
@@ -1685,7 +1695,8 @@ def build_mesh3d(document, component: str | None = None) -> Mesh3DResult:
     geometry block and an optional ``mesh`` block: ``element_size`` (the size of regions that give
     none), ``element_count_limit`` (default 600000; checked against the estimate
     T = 6.3 integral(dV / s^3), s = min(h_r, 1.2 lfs), before meshing (``_thin_excess``: thin layers
-    and gaps mesh finer than h), and passed to meshloom as its point cap) and
+    and gaps mesh finer than h), and divided by 3 into meshloom's point cap (``point_cap``), as
+    meshloom counts points) and
     ``controls`` (``element_size`` on a region selection)."""
     return _build(document, component, through_meshloom=False)
 
@@ -1708,12 +1719,27 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     return result
 
 
+def point_cap(limit: int) -> int:
+    """meshloom's ``max_points`` for ``mesh.element_count_limit`` = ``limit`` tetrahedra:
+    ceil(limit / ``TETRAHEDRA_PER_POINT_FLOOR``)."""
+    return -(-int(limit) // TETRAHEDRA_PER_POINT_FLOOR)
+
+
+def point_cap_note(text: str, limit: int) -> str:
+    """The sentence a meshloom message about its point cap gets: where the cap comes from."""
+    if "(max_points)" not in text:
+        return ""
+    return (f"; the cap is mesh.element_count_limit ({limit} tetrahedra) / {TETRAHEDRA_PER_POINT_FLOOR} = "
+            f"{point_cap(limit)} points, as a mesh of more than 1,000 tetrahedra has "
+            f"{TETRAHEDRA_PER_POINT_FLOOR} or more tetrahedra per point")
+
+
 def check_element_count(comp: Component, count: int, ho) -> None:
     """``E-MESH-COUNT`` when meshloom built more tetrahedra than ``mesh.element_count_limit``.
 
-    The limit is checked against the estimate before meshing and passed to meshloom as its point cap,
-    which counts points; an estimate that under-counts would otherwise let a larger mesh through.
-    ``ho.max_points`` is the limit on both routes. A count equal to the limit is taken."""
+    The limit is checked against the estimate before meshing, and meshloom's point cap is derived from
+    it (``point_cap``); an estimate that under-counts would otherwise let a larger mesh through.
+    ``ho.max_points`` is the limit, in tetrahedra, on every route. A count equal to the limit is taken."""
     if count > ho.max_points:
         raise GeometryError(f"component {comp.name!r}: the mesh has {count} tetrahedra, over the limit of "
                             f"{ho.max_points} (mesh.element_count_limit); the estimate was about {ho.estimate:.0f}. "
@@ -1770,7 +1796,7 @@ def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
     tags = [f"f{i}" for i in range(len(ho.facets))]
     try:
         raw = meshloom.generate3d(points, ho.facets, h=ho.h, region_points=ho.region_points, facet_tags=tags,
-                                  max_points=ho.max_points)
+                                  max_points=point_cap(ho.max_points))
     except (meshloom.KernelUnavailable,) as exc:
         raise Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:
@@ -1988,5 +2014,5 @@ def _meshloom_error(cx: Complex3D, comp: Component, ho: _Handoff, points, exc) -
     where = f"; the facets involved carry {', '.join(prov)} (features {', '.join(features)})" if prov else ""
     named = [i for i, f in enumerate(comp.features) if f.id in features]
     path = _feature_path(comp, max(named)) if named else f"geometry.components.{comp.name}"
-    return Mesh3DError(f"component {comp.name!r}: meshloom {type(exc).__name__}: {text}{where}", cause=exc,
-                       facets=facets, provenance=prov, path=path)
+    return Mesh3DError(f"component {comp.name!r}: meshloom {type(exc).__name__}: {text}{where}"
+                       f"{point_cap_note(text, ho.max_points)}", cause=exc, facets=facets, provenance=prov, path=path)

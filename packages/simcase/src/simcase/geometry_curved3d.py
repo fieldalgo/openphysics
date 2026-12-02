@@ -1981,7 +1981,7 @@ def mesh(cx, comp, ho, info):
     tags = [f"f{fi}" for fi in ho.face_of_facet]
     try:
         raw = meshloom.generate3d(points, ho.facets, h=ho.h, region_points=ho.region_points, facet_tags=tags,
-                                  max_points=ho.max_points, locked_facets=ho.locked)
+                                  max_points=E.point_cap(ho.max_points), locked_facets=ho.locked)
     except meshloom.KernelUnavailable as exc:
         raise E.Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:

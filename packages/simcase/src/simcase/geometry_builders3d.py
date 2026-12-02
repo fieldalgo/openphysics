@@ -308,16 +308,17 @@ def mesh(comp: Component, ho: Handoff, info):
     import meshloom
     from galerkin.mesh3d import Mesh3D
 
-    from .geometry_engine3d import Mesh3DError, Mesh3DResult, check_element_count
+    from .geometry_engine3d import Mesh3DError, Mesh3DResult, check_element_count, point_cap, point_cap_note
 
     shape, curved, kwargs, h, surfaces = ho.shape, ho.curved, ho.kwargs, ho.h, ho.surfaces
     exterior, interior, estimate = ho.exterior, ho.interior, ho.estimate
     try:
-        raw = meshloom.generate3d(h=h, max_points=ho.max_points, **kwargs)
+        raw = meshloom.generate3d(h=h, max_points=point_cap(ho.max_points), **kwargs)
     except (meshloom.KernelUnavailable, ValueError) as exc:
         prov = sorted({p for _, p, _ in surfaces.values()})
         raise Mesh3DError(f"component {comp.name!r}: meshloom {type(exc).__name__}: {exc}; the sampled surfaces are "
-                          f"{', '.join(prov)} (builder.{shape})", cause=exc, provenance=prov) from exc
+                          f"{', '.join(prov)} (builder.{shape}){point_cap_note(str(exc), ho.max_points)}",
+                          cause=exc, provenance=prov) from exc
 
     names = list(raw["region_names"])
     nodes = np.asarray(raw["nodes"], dtype=np.float64)

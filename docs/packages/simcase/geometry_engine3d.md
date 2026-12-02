@@ -38,7 +38,7 @@ block (the component may be left out when there is one) and its `mesh` block:
 | `mesh.element_size` | the size of every region that gives none |
 | feature or background `element_size` | the size of that feature's or the background's regions |
 | `mesh.controls` `{"select": <region selection>, "element_size": h}` | the size of the selected regions; later entries win |
-| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and passed to meshloom as its point cap (a cap on points, not tetrahedra); checked again after meshing against the tetrahedra built, on the meshloom route (prisms and general cylinders and spheres) and the builder route: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
+| `mesh.element_count_limit` | default 600000; checked before meshing against the estimate T = 6.3 ∫ dV / s³ (below, `E-MESH-ESTIMATE`) and divided by 3 into meshloom's point cap (meshloom counts the points it inserts; meshes over 1,000 tetrahedra had 3.07 to 5.8 tetrahedra per point when measured on 2026-12-02, and a mesh of a few hundred tetrahedra can have fewer, so a limit within a few percent of such a small mesh's count can be met by the cap first), so a thin part whose points alone would exceed the limit is refused by meshloom's thin facet, thin gap or thin strips check before refinement, or when refinement passes the cap, and the message says where the cap comes from; checked again after meshing against the tetrahedra built, on the meshloom route (prisms and general cylinders and spheres) and the builder route: a mesh with more is refused inside `build_mesh3d` (`E-MESH-COUNT`, with the count, the limit and the estimate), so nothing is returned or solved, and a count equal to the limit is taken |
 
 A region takes the smallest size of its cells. The estimate is T = 6.3 ∫ dV / s³ over the
 meshed volume, where s = min(h_r, 1.2 lfs) is the element size, smaller in thin layers and gaps.
@@ -295,7 +295,7 @@ route's cells.
 A `3d` component whose features exactly match one of `meshloom.builder`'s public
 configurations, on its pm values, is meshed by that builder at `mesh.element_size`. The
 builder's input goes to `meshloom.generate3d` unchanged (with `max_points` =
-`mesh.element_count_limit`), so the mesh is the builder's mesh, bit for bit; its tags are
+`mesh.element_count_limit` / 3, rounded up), so the mesh is the builder's mesh, bit for bit; its tags are
 renamed to the document's provenance names afterwards.
 
 | Document | Builder | Provenance |
