@@ -75,6 +75,63 @@ pub struct RefineStats {
     pub cap_layers: u32,
 }
 
+/// Fewer faces than this in a 2-3 pass are tried without the prescan (flip_passes).
+const PRESCAN_MIN: usize = 4096;
+
+/// A 2-3 flip try's shape verdict computed beforehand (flip_passes' prescan): the two
+/// tetrahedra's vertex arrays it was computed on, and whether the try passes the shape
+/// test (worth a flip, and accept).
+#[derive(Clone, Copy)]
+struct Pre23 {
+    v: [[u32; 4]; 2],
+    pass: bool,
+}
+
+/// (smallest dihedral angle in degrees, q) of four vertices in the given order (doubles).
+fn shape_of_xyz(xyz: &[P3], v: [u32; 4]) -> (f64, f64) {
+    let x = v.map(|i| xyz[i as usize]);
+    let mut c = f64::NEG_INFINITY;
+    for (i, j, k, l) in DIHEDRAL_PAIRS {
+        let e = sub3(&x[j], &x[i]);
+        let (n1, n2) = (cross(&e, &sub3(&x[k], &x[i])), cross(&e, &sub3(&x[l], &x[i])));
+        let d = (dot(&n1, &n1) * dot(&n2, &n2)).sqrt();
+        if !(d > 0.0) {
+            return (0.0, 0.0);
+        }
+        c = c.max((dot(&n1, &n2) / d).clamp(-1.0, 1.0));
+    }
+    (smallest_angle(c), shape_q(&x))
+}
+
+/// shape_of_xyz on the vertices in sorted order (State::shape).
+fn shape_sorted(xyz: &[P3], mut v: [u32; 4]) -> (f64, f64) {
+    v.sort_unstable();
+    shape_of_xyz(xyz, v)
+}
+
+/// State::accept's rule on shapes already computed: the new set raises the worst
+/// (dihedral, q), or keeps the worst at least the floors and lowers the total badness.
+fn accept_shapes(old: &[(f64, f64)], ns: &[(f64, f64)]) -> bool {
+    let (wn, wo) = (State::worst_of(ns), State::worst_of(old));
+    if State::better(wn, wo) {
+        return true;
+    }
+    wn.0 >= wo.0.min(DIHEDRAL_MIN) && wn.1 >= wo.1.min(SMOOTH_FLOOR) && State::badness_of(ns) < State::badness_of(old) - 1e-9
+}
+
+/// The shape test of a 2-3 flip try (try_23): the two tetrahedra v1, v2 are worth a flip
+/// (worst dihedral below DIHEDRAL_MIN or worst q at most 0.9) and the three new ones `cand`
+/// are accepted.
+fn shape_test_23(xyz: &[P3], v1: [u32; 4], v2: [u32; 4], cand: &[[u32; 4]; 3]) -> bool {
+    let os = [shape_sorted(xyz, v1), shape_sorted(xyz, v2)];
+    let old = State::worst_of(&os);
+    if old.0 >= DIHEDRAL_MIN && old.1 > 0.9 {
+        return false; // not worth a flip
+    }
+    let ns: Vec<(f64, f64)> = cand.iter().map(|&c| shape_sorted(xyz, c)).collect();
+    accept_shapes(&os, &ns)
+}
+
 struct State<'a> {
     g: MixedPoints,
     cx: Complex,
@@ -1333,18 +1390,7 @@ impl State<'_> {
     }
 
     fn shape_of(&self, v: [u32; 4]) -> (f64, f64) {
-        let x = v.map(|i| self.xyz[i as usize]);
-        let mut c = f64::NEG_INFINITY;
-        for (i, j, k, l) in DIHEDRAL_PAIRS {
-            let e = sub3(&x[j], &x[i]);
-            let (n1, n2) = (cross(&e, &sub3(&x[k], &x[i])), cross(&e, &sub3(&x[l], &x[i])));
-            let d = (dot(&n1, &n1) * dot(&n2, &n2)).sqrt();
-            if !(d > 0.0) {
-                return (0.0, 0.0);
-            }
-            c = c.max((dot(&n1, &n2) / d).clamp(-1.0, 1.0));
-        }
-        (smallest_angle(c), shape_q(&x))
+        shape_of_xyz(&self.xyz, v)
     }
 
     /// q_of(tets[t]), shape(tets[t]).0 and min_dihedral(t) of live tetrahedron t, kept in
@@ -1406,12 +1452,7 @@ impl State<'_> {
     /// tetrahedra's shapes; each shape is computed once (shape is a function of the
     /// vertex set, so this decides as computing them again would).
     fn accept(&self, old: &[(f64, f64)], new: &[[u32; 4]]) -> bool {
-        let ns = self.shapes(new);
-        let (wn, wo) = (Self::worst_of(&ns), Self::worst_of(old));
-        if Self::better(wn, wo) {
-            return true;
-        }
-        wn.0 >= wo.0.min(DIHEDRAL_MIN) && wn.1 >= wo.1.min(SMOOTH_FLOOR) && Self::badness_of(&ns) < Self::badness_of(old) - 1e-9
+        accept_shapes(old, &self.shapes(new))
     }
 
     fn better(new: (f64, f64), old: (f64, f64)) -> bool {
@@ -1467,6 +1508,38 @@ impl State<'_> {
     /// (dihedral, q) of the tetrahedra they replace, never across a subfacet or removing a
     /// subsegment; exact orient3d for every new tetrahedron. Faces and edges are visited in
     /// sorted order (deterministic); up to four passes.
+    /// The shape test of every 2-3 flip try of a pass, computed beforehand on all threads
+    /// (rayon) for the faces not already known to be rejected: for face i, the two
+    /// tetrahedra's vertex arrays and the test's verdict. try_23 uses a verdict only when
+    /// the face's tetrahedra still have those vertices, and computes it otherwise, so the
+    /// flips taken are those of the sequential pass, in the same order, for any number of
+    /// threads. Below PRESCAN_MIN faces nothing is computed beforehand.
+    fn prescan_23(&self, faces: &[([u32; 3], u32)]) -> Vec<Option<Pre23>> {
+        if faces.len() < PRESCAN_MIN {
+            return vec![None; faces.len()];
+        }
+        use rayon::prelude::*;
+        let (cx, sub, inside, hsz, xyz, clean) = (&self.cx, &self.sub, &self.inside, &self.hsz, &self.xyz, &self.clean_faces);
+        faces.par_iter().with_min_len(256).map(|&(k, t)| {
+            if clean.contains(&k) {
+                return None;
+            }
+            let o = cx.face_tets_from(t, &k)?;
+            if o[0] == NONE || o[1] == NONE || sub.contains_key(&k) {
+                return None;
+            }
+            let (t1, t2) = (o[0] as usize, o[1] as usize);
+            if !inside[t1] || !inside[t2] || hsz[t1] != hsz[t2] {
+                return None;
+            }
+            let (v1, v2) = (cx.tets[t1], cx.tets[t2]);
+            let d = *v1.iter().find(|x| !k.contains(x)).unwrap();
+            let e = *v2.iter().find(|x| !k.contains(x)).unwrap();
+            let cand: [[u32; 4]; 3] = std::array::from_fn(|j| [k[j], k[(j + 1) % 3], d, e]);
+            Some(Pre23 { v: [v1, v2], pass: shape_test_23(xyz, v1, v2, &cand) })
+        }).collect()
+    }
+
     fn flip_improve(&mut self) {
         self.track_clean = true;
         self.flip_passes();
@@ -1484,11 +1557,12 @@ impl State<'_> {
             let mut faces: Vec<([u32; 3], u32)> = self.cx.interior_faces().into_iter()
                 .filter(|(k, _)| !self.sub.contains_key(k)).collect();
             faces.sort_unstable();
-            for (k, t) in faces {
+            let pre = self.prescan_23(&faces);
+            for (i, (k, t)) in faces.into_iter().enumerate() {
                 if self.clean_faces.contains(&k) {
                     continue; // rejected before, and no tetrahedron on it changed since
                 }
-                if self.try_23(k, t) {
+                if self.try_23(k, t, pre[i].as_ref()) {
                     done += 1;
                 } else {
                     self.clean_faces.insert(k);
@@ -1519,7 +1593,7 @@ impl State<'_> {
     /// flipped. A refusal depends only on the two tetrahedra on k, so flip_passes skips k
     /// until a tetrahedron on it is replaced.
     /// `t`: a tetrahedron that had face k when the pass listed it (read from if still live).
-    fn try_23(&mut self, k: [u32; 3], t: u32) -> bool {
+    fn try_23(&mut self, k: [u32; 3], t: u32, pre: Option<&Pre23>) -> bool {
         let Some(o) = self.cx.face_tets_from(t, &k) else { return false };
         if o[0] == NONE || o[1] == NONE || self.sub.contains_key(&k) {
             return false;
@@ -1531,15 +1605,17 @@ impl State<'_> {
         let (v1, v2) = (self.cx.tets[t1 as usize], self.cx.tets[t2 as usize]);
         let d = *v1.iter().find(|x| !k.contains(x)).unwrap();
         let e = *v2.iter().find(|x| !k.contains(x)).unwrap();
-        let os = self.shapes(&[v1, v2]);
-        let old = Self::worst_of(&os);
-        if old.0 >= DIHEDRAL_MIN && old.1 > 0.9 {
-            return false; // not worth a flip
-        }
         // the cheap test first: shape (and so accept) does not depend on vertex order;
-        // then each exact orientation once (convex_23 asks the same three)
+        // then each exact orientation once (convex_23 asks the same three). The shape
+        // test is a function of the two tetrahedra's vertices alone (the points do not
+        // move during the flip passes), so a verdict computed beforehand for the same two
+        // vertex arrays (flip_passes' prescan) is the one computing it here would give.
         let cand: [[u32; 4]; 3] = std::array::from_fn(|j| [k[j], k[(j + 1) % 3], d, e]);
-        if !self.accept(&os, &cand) {
+        let pass = match pre {
+            Some(p) if p.v == [v1, v2] => p.pass,
+            _ => shape_test_23(&self.xyz, v1, v2, &cand),
+        };
+        if !pass {
             return false;
         }
         let o: [i8; 3] = std::array::from_fn(|j| self.orient(cand[j]));
