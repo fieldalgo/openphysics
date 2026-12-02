@@ -237,7 +237,7 @@ and these values:
 
 | Summary key | Meaning |
 |---|---|
-| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | as in `thermal.steady3d` |
+| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | as in `thermal.steady3d` (a name that shares an edge with another: [how to read it](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) |
 | `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | W out of the body through the flux and convection faces |
 | `heat_rate_imbalance`, `relative_conservation_residual` | the heat balance with flux and convection included |
 | `thermal_prescribed_nodes`, `prescribed_dofs` | the number of nodes held at a fixed temperature (`thermal_prescribed_node_ids`), and of (node, component) pairs held for the solid (`prescribed_node_ids`, `prescribed_components`) |
