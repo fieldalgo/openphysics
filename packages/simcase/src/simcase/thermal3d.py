@@ -153,6 +153,16 @@ def thermal3d_mesh_route(document, component: str | None = None) -> str:
     return _mesh_route(comp)
 
 
+def thermal3d_takes_selections(document, component: str | None = None) -> bool:
+    """Whether the run takes named selections and boundary tags on a document's ``3d`` component: not when it
+    holds a cylinder or a sphere (a sampled surface), in a builder shape or not, where the run refuses them
+    (``geometry_builders3d.takes_selections``, the rule of that refusal). ``document`` and ``component`` as in
+    ``thermal3d_mesh_route``; it reads the geometry only."""
+    from .geometry_builders3d import takes_selections
+    from .geometry_document import _pick, parse
+    return takes_selections(_pick(parse(getattr(document, "data", document)), component))
+
+
 def _entry(doc):
     doc.sole_physics()
     name, p = next(iter(doc.si["physics"].items()))

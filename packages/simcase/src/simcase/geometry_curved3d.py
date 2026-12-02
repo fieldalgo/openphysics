@@ -198,7 +198,8 @@ class _Analysis:
             where = opts["controls"][0]["path"]
             _refuse(f"{where}: a 3d component with a sampled surface takes element sizes on features and the "
                     "background only, until a later slice", where)
-        if comp.selections or comp.boundary_tags:
+        from .geometry_builders3d import takes_selections
+        if not takes_selections(comp) and (comp.selections or comp.boundary_tags):
             what = "selections" if comp.selections else "boundary_tags"
             where = f"geometry.components.{comp.name}.{what}"
             _refuse(f"{where}: {what} are not taken yet with a sampled surface", where)

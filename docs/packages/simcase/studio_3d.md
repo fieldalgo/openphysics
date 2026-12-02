@@ -280,6 +280,9 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     `builder`; general ones are `meshloom`, and there `boundary_keys` resolves each key on the display
     faces by tags and part names, as the run does, and named selections answer *a component with
     cylinders or spheres takes no selections yet*.
+  - `selections_taken`: whether the component takes named selections (and boundary tags): `false` for
+    a component with a cylinder or a sphere, in a builder shape or not, as the run refuses them there
+    (`simcase.thermal3d_takes_selections`). A field of this answer only, not of the saved document.
   - `domain`: the component's domain in its length unit, with parameters and expressions evaluated
     (numbers), for the workspace's Domain row, size guards and Add feature's defaults.
   - `run`: whether Run would take the document, read as `POST /api/model3d/run` reads it before it
