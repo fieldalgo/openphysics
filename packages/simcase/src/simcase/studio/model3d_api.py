@@ -432,7 +432,7 @@ def check_view(doc: dict, component: str | None = None) -> dict:
         mesh = {"ok": True, "estimate": mesh3d_jobs.estimate(doc, cx.component), "key": mesh3d_jobs.reuse_key(doc)}
     except GeometryError as exc:
         mesh = _refusal(exc)
-        if exc.code == "E-MESH-ESTIMATE":
+        if exc.code == "E-MESH-ESTIMATE" and not getattr(exc, "covered_strips", 0):    # strips: no size helps
             mesh.update(_estimate_advice(doc, comp))
     return {"ok": True, "component": cx.component, "unit": str(comp.length_unit),
             "features": _coverage(comp, cx), "regions": display["regions"],
@@ -907,7 +907,7 @@ def check_view_shapes(doc: dict, component: str | None = None) -> dict:
         mesh = {"ok": True, "estimate": mesh3d_jobs.estimate(doc, shapes.component), "key": mesh3d_jobs.reuse_key(doc)}
     except GeometryError as exc:
         mesh = _refusal(exc)
-        if exc.code == "E-MESH-ESTIMATE":
+        if exc.code == "E-MESH-ESTIMATE" and not getattr(exc, "covered_strips", 0):    # strips: no size helps
             mesh.update(_estimate_advice(doc, comp))
     return {"ok": True, "component": shapes.component, "unit": str(comp.length_unit),
             "features": _coverage_shapes(comp, shapes), "regions": display["regions"],

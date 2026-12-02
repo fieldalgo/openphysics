@@ -815,6 +815,23 @@ curves), the height of a slab that a meshed vertical face spans, and the width (
 perimeter) of a meshed horizontal face; the later feature whose part bounds the piece is named.
 The check runs after the rounding check.
 
+A covered face strip is refused before the hand-off too, when the strips alone would take more
+tetrahedra than `mesh.element_count_limit`. Where a feature's face ends inside a coplanar face of a
+later feature (two boxes that overlap by a small offset, say), the provenance contract lists the
+earlier feature on the covered part, so that part stays a separate face: a strip as wide as the
+offset, which meshloom has to mesh at that width. A strip is a meshed axis-aligned face with a
+coplanar neighbour sharing boundary with it, the same regions on each side, the same exterior flag
+and tag and another provenance, and the narrower of the two (width 2 area / perimeter). Each costs
+about 60 tetrahedra per length / width (area / width²): 60.6 to 77.9 measured on 13 face-overlap
+documents on 2026-12-02, so 60 does not count more than the mesh has. Over the limit, `build_mesh3d`
+and the estimate refuse with `E-MESH-ESTIMATE` at the later feature's `features[i]`: `component
+'<c>': <n> face strips about <w> <unit> wide, <L> <unit> long in all, where feature '<a>' ends inside a
+face of feature '<b>' (<faces>); meshing them takes about <T> tetrahedra (60 per length / width), over
+the limit of <limit> (mesh.element_count_limit). Let the faces meet without a strip: align them, or
+overlap by more`. Two boxes sharing a face with a 1e-3 mm overlap meshed for 254 s and were then
+refused with `E-MESH-COUNT`; they are refused at once. Strips under the limit are meshed as before. Studio's builder check shows these words and suggests no element size, as no size makes the strips cheaper.
+Sloped faces and the general cylinder and sphere route are not checked.
+
 A component that holds only one `layers` feature keeps the `meshine.extrude` route
 (`simcase.geometry_document.layer_stack`, unchanged) and is refused by `build_mesh3d`
 (`E-CONTRACT`), and `em.cavity3d` documents keep their own route and results.
