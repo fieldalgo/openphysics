@@ -4,6 +4,7 @@
  "answer": {
   "ok": true,
   "route": "extrude",
+  "selections_taken": true,
   "mesh": {
    "ok": false,
    "estimate": {

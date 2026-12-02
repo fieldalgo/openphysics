@@ -4,6 +4,7 @@
  "answer": {
   "ok": true,
   "route": "meshloom",
+  "selections_taken": true,
   "mesh": {
    "ok": true,
    "estimate": {

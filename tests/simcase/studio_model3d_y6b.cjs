@@ -561,3 +561,23 @@ test('a face in two fixed temperatures is named with both; the tree shows a sele
  const gen={...answer('card1-fixed-plain'),regions:[]},g=withSels({fixed_temperature_2:{boundary:'stack.top.domain.x1'}},{z0:'300 K',fixed_temperature_2:'310 K'});
  assert.equal(M.treeRows(g,gen,null,W).find(r=>r.key==='heat:fixed:fixed_temperature_2').note,'stack.top.domain.x1 · 310 K','a generated name keeps its entry');
 });
+
+// ---- a component that takes no selections (any cylinder or sphere): one key per face, as on the builder route ----
+test('a general cylinder takes no selections: a second fixed-temperature face writes a key, not a selection',()=>{
+ const a={...answer('general-cylinder'),regions:[]};
+ const doc=card2();doc.geometry.components.c.features[0].zmax=0.6;doc.physics.heat.prescribed_temperature={z0:'300 K'};
+ assert.deepEqual([a.route,a.selections_taken],['meshloom',false],'the recorded check answer');
+ assert.equal(M.takesSelections(a),false);
+ const route=M.editRoute(M.answeredRoute(a),a);
+ assert.equal(route,'builder','edited by the builder rule: one key per face');
+ const r=M.addFaceToFixed(doc,route,'z0',2,a.display,ids2(doc),a);      // face 2: the domain's x0 side, on Fixed temperature 1
+ assert.deepEqual(pt(r.doc),{z0:'300 K',x0:'300 K'});
+ assert.equal(sels(r.doc),undefined,'no selection written');
+ assert.deepEqual(M.fixedFeatures(r.doc,route,a.display,a).map(f=>f.keys),[['z0','x0']]);
+ // a component that takes selections keeps its route and rule
+ assert.equal(M.takesSelections(answer('card1')),true);
+ assert.equal(M.editRoute('meshloom',answer('card1')),'meshloom');
+ assert.equal(M.editRoute('extrude',answer('lone-layers')),'extrude');
+ assert.equal(M.editRoute(null,null),null);
+ assert.equal(M.NO_SELECTIONS,'A component with cylinders or spheres takes no selections yet.');
+});
