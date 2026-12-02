@@ -386,10 +386,13 @@ solves run about 2.3 times slower, so the test jobs' limit is 60 minutes; it onl
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
-runner). Since 2026-12-02 the table keeps each file's slowest time over three complete main runs
-of 2026-12-01 (`--slowest`, below; each run's sixteen source parts and sixteen installed parts, with
-the tests moved by the split below mapped to their new file from the same JUnit times): 573 test
-files, 332.1 minutes, 20.8 minutes per part by the table. In the same runs the earlier table (eleven
+runner). Since 2026-12-02 the table keeps each file's slowest time over four complete main runs
+of 2026-12-01/02 and, for the files the last of them first contains, one pull request run
+(`--slowest`, below; each run's sixteen source parts and sixteen installed parts, with the tests
+moved by the split below mapped to their new file from the same JUnit times): 586 test files, 357.4
+minutes, 22.4 minutes per part by the table. Before it, 13 files of the 3D solver series were missing
+and counted as the median, and a source part took 30.7 minutes on main
+(`tests/galerkin/test_transient_heat3d_factorizations.py` alone 485.6 s). In the first three runs the earlier table (eleven
 sets of 2026-11-27/28, about 398 minutes) missed 100 of the collected files, and its longest part
 took 25.4 to 26.1 minutes. The corner-harmonic files ran about five times faster in those runs than
 in the earlier table with their test files unchanged
