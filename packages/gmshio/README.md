@@ -69,6 +69,17 @@ Ready-made geometries in `gmshio.geo`:
 | `circular_fiber(a, R, lc_core)` | step-index fiber: circular core in circular cladding, exact arcs | `core`, `clad` / `outer` |
 | `box_cavity(a, b, d, lc)` | rectangular resonator | `cavity` / `pec` |
 
+`box_cavity(a, b, d, lc, volume_name="cavity", boundary_name="pec")` is the box
+[0, a] × [0, b] × [0, d] with mesh size `lc` at its corners, in the script's unit.
+Each of `a`, `b`, `d` and `lc` must be a finite, strictly positive real number
+(`0 < value < inf`) given as a Python `int` or `float` or a NumPy integer or
+floating scalar, as in `galerkin.solve_cavity_box`. The call raises before it
+writes any text: `TypeError` for text such as `"1"`, `ValueError` for zero, a
+negative number, NaN, an infinity, a boolean, a complex number, an array or
+`None`. The message names the argument and its range. A valid call writes the
+same script as before this check, byte for byte. The other ready-made geometries
+do not check their numbers this way.
+
 ## Self-checks
 
 ```bash
