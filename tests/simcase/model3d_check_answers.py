@@ -96,6 +96,14 @@ def card1_with(selections, prescribed=None):
     return make
 
 
+def general_cylinder():
+    """Card 2 with its via short of the slab's top (zmax 0.6 m): a cylinder in no builder shape, meshed on the
+    meshloom route, which takes no selections."""
+    doc = card("model3d-via-slab-3d.json")
+    doc["geometry"]["components"]["c"]["features"][0]["zmax"] = 0.6
+    return doc
+
+
 CASES = {
     "card1": ("model3d-layer-stack-3d.json", "stack3d", lambda: card("model3d-layer-stack-3d.json")),
     "card2": ("model3d-via-slab-3d.json", None, lambda: card("model3d-via-slab-3d.json")),
@@ -133,6 +141,7 @@ CASES = {
                          "stack.top.domain.x1]}} at 310 K and stack.sub.domain.x0 at 320 K: face 6 in two", "stack3d",
                          card1_with({"lid": {"boundary": {"any": ["stack.sub.domain.x0", "stack.top.domain.x1"]}}},
                                     {"z0": "300 K", "lid": "310 K", "stack.sub.domain.x0": "320 K"})),
+    "general-cylinder": ("model3d-via-slab-3d.json with the via's zmax 0.6 m", None, general_cylinder),
     "lone-layers-refused": ("the lone layers document, z0, left and top at 300 K and z1 at 310 K, element size 0.5 um",
                             "stack3d", lone_layers_refused),
 }
@@ -144,6 +153,7 @@ def cut(answer):
     return {
         "ok": answer.get("ok"),
         "route": answer.get("route"),
+        "selections_taken": answer.get("selections_taken"),
         "mesh": {"ok": (answer.get("mesh") or {}).get("ok"), "estimate": {"route": estimate.get("route")}},
         "display": {"faces": [{k: f.get(k) for k in FACE_KEYS} for f in answer["display"]["faces"]]},
         "boundary_keys": answer.get("boundary_keys"),

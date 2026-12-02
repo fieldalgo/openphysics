@@ -66,7 +66,10 @@ The mesh and the solve can run apart, for example the mesh in another process (S
 - `simcase.thermal3d_mesh_route(document, component=None)` names the route `build_thermal3d_mesh`
   takes for the component, without meshing: `"extrude"`, `"builder"` (cylinders or spheres in a
   builder shape) or `"meshloom"` (also general cylinders and spheres). `simcase.estimate_mesh3d` and the
-  run answer the same route. A component that is not `3d` is refused (`GeometryError`).
+  run answer the same route.
+- `simcase.thermal3d_takes_selections(document, component=None)` says whether the run takes named
+  selections and boundary tags on that component: `False` when it holds a cylinder or a sphere (in a
+  builder shape or not), where the run refuses them. A component that is not `3d` is refused (`GeometryError`).
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
