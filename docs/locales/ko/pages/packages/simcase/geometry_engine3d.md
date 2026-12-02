@@ -518,6 +518,19 @@ across, <ratio> of the component's diagonal, below the mesher tolerance 3e-08; i
 메시되는 수직면이 걸친 판 구간의 높이, 메시되는 수평면의 폭(2 넓이 / 둘레)입니다. 조각을 이루는 부분의
 나중 피처 이름을 밝힙니다. 이 검사는 반올림 검사 뒤에 돕니다.
 
+덮인 면 띠도 넘기기 전에 거부합니다. 띠만으로 드는 사면체가 `mesh.element_count_limit`를 넘을 때입니다. 피처의
+면이 같은 평면에 놓인 나중 피처의 면 안에서 끝나면(작은 차이로 겹친 두 상자 등), 출처 계약이 덮인 부분에 앞
+피처도 적으므로 그 부분은 따로 남는 면, 곧 그 차이만큼 좁은 띠가 되고, meshloom은 그 폭으로 메시해야 합니다. 띠는
+메시되는 축 정렬 면으로, 같은 평면에서 경계를 공유하는 이웃이 있고, 양쪽 영역·exterior·태그가 같고 출처만 다르며,
+둘 중 좁은 면(폭 2 넓이 / 둘레)입니다. 띠마다 길이 / 폭(넓이 / 폭²)당 사면체 약 60개가 듭니다. 2026-12-02 면 겹침
+문서 13개에서 60.6–77.9를 쟀으므로, 60은 메시보다 많이 세지 않습니다. 한도를 넘으면 `build_mesh3d`와 추정이 나중
+피처의 `features[i]`에서 `E-MESH-ESTIMATE`로 거부합니다: `component '<c>': <n> face strips about <w> <unit> wide,
+<L> <unit> long in all, where feature '<a>' ends inside a face of feature '<b>' (<faces>); meshing them takes
+about <T> tetrahedra (60 per length / width), over the limit of <limit> (mesh.element_count_limit). Let the faces
+meet without a strip: align them, or overlap by more`. 1e-3 mm 겹쳐 면을 공유하는 두 상자는 254 s 동안 메시된 뒤
+`E-MESH-COUNT`로 거부되었는데, 이제 바로 거부됩니다. 한도 아래의 띠는 전처럼 메시합니다. 경사 면과 일반 원통·구
+경로는 검사하지 않습니다.
+
 `layers` 피처 하나만 가진 구성 요소는 `meshine.extrude` 경로(`simcase.geometry_document.layer_stack`,
 그대로)를 유지하며 `build_mesh3d`는 이를 거부합니다(`E-CONTRACT`). `em.cavity3d` 문서는 자기 경로와 결과를
 유지합니다.

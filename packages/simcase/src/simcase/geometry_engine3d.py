@@ -75,6 +75,13 @@ DEFAULT_ELEMENT_COUNT_LIMIT = 600000
 #: larger meshes have more per point (5.6 to 5.8 above 140,000), a mesh of a few hundred fewer (2.78 at
 #: 345), so a limit within a few percent of such a small mesh's count can be met by the cap first.
 TETRAHEDRA_PER_POINT_FLOOR = 3
+#: tetrahedra a covered face strip costs, per (area / width^2), i.e. per (length / width) of the strip:
+#: where a feature's face ends inside a coplanar face of a later feature, the provenance contract keeps
+#: the covered part a separate face, a strip as wide as the offset, and meshloom meshes it at that width.
+#: Measured 2026-12-02 on 13 face-overlap documents (two boxes, overlap 0.002-0.02 mm, lengths 1.5-6
+#: mm, three orientations and heights): (tetrahedra - the same document without the overlap) /
+#: sum(A / w^2) = 60.6 to 77.9. 60 is under every one, so the check counts no more than the mesh has.
+COVERED_STRIP_TETRAHEDRA = 60
 CODE = "E-3D-COMBINATION"
 #: ``Face3D.axis`` of a vertical face that is not axis-aligned (a sloped extrude side)
 SLOPED = 3
@@ -1747,6 +1754,88 @@ def check_element_count(comp: Component, count: int, ho) -> None:
                             path="mesh.element_count_limit", code="E-MESH-COUNT")
 
 
+def _strip_edges(f: Face3D):
+    for lp in f.loops:
+        q = [tuple(p[a] for a in range(3) if a != f.axis) for p in lp]
+        for i in range(len(q)):
+            yield q[i], q[(i + 1) % len(q)]
+
+
+def _share_segment(f: Face3D, g: Face3D) -> bool:
+    """Two coplanar faces share a piece of boundary of positive length (exact)."""
+    for a, b in _strip_edges(f):
+        ux, uy = b[0] - a[0], b[1] - a[1]
+        L2 = ux * ux + uy * uy
+        for c, d in _strip_edges(g):
+            if ux * (c[1] - a[1]) - uy * (c[0] - a[0]) or ux * (d[1] - a[1]) - uy * (d[0] - a[0]):
+                continue
+            t0 = Fraction((c[0] - a[0]) * ux + (c[1] - a[1]) * uy, L2)
+            t1 = Fraction((d[0] - a[0]) * ux + (d[1] - a[1]) * uy, L2)
+            if min(max(t0, t1), 1) - max(min(t0, t1), 0) > 0:
+                return True
+    return False
+
+
+def _covered_strips(cx: Complex3D) -> list:
+    """The covered face strips of a complex: ``(strip, width, neighbours)``. A strip is a meshed
+    axis-aligned face with a coplanar meshed neighbour sharing boundary with it that has the same
+    regions on each side, the same exterior flag and tag and another provenance, the strip being the
+    narrower of the two (width 2 area / perimeter, as ``_check_small_pieces``): without the
+    provenance the two would be one face."""
+    def sides(f):
+        reg = lambda cells: frozenset((cx.cells[c].region, cx.cells[c].void) for c in cells)
+        return reg(f.minus), reg(f.plus), f.exterior, f.tag
+
+    def width(f):
+        return 2 * float(f.area) / sum(math.dist(a, b) for a, b in _strip_edges(f))
+
+    planes: dict = {}
+    for f in cx.faces:
+        if f.axis in (0, 1, 2) and _meshed(cx, f):
+            planes.setdefault((f.axis, f.coord), []).append(f)
+    out: dict = {}
+    for fs in planes.values():
+        for i, f in enumerate(fs):
+            for g in fs[i + 1:]:
+                if f.provenance == g.provenance or sides(f) != sides(g) or not _share_segment(f, g):
+                    continue
+                wf, wg = width(f), width(g)
+                strip, other, w = (f, g, wf) if wf < wg else (g, f, wg)
+                out.setdefault(strip.index, (strip, w, []))[2].append(other)
+    return list(out.values())
+
+
+def _check_covered_strips(cx: Complex3D, comp: Component, limit: int) -> None:
+    """``E-MESH-ESTIMATE`` before meshloom when the covered face strips alone cost more tetrahedra
+    than ``limit``: ``COVERED_STRIP_TETRAHEDRA`` per (area / width^2) of each strip."""
+    found = _covered_strips(cx)
+    cost = COVERED_STRIP_TETRAHEDRA * sum(float(s.area) / w ** 2 for s, w, _ in found)
+    if not found or cost <= limit:
+        return
+    fid = lambda n: n.split(".", 1)[0]
+    covered, owners, names = set(), set(), set()
+    for s, _, others in found:
+        names |= s.provenance
+        for o in others:
+            covered |= {fid(n) for n in s.provenance - o.provenance}
+            owners |= {fid(n) for n in o.provenance}
+    index = {f.id: i for i, f in enumerate(comp.features)}
+    owners = sorted((owners - covered) & set(index), key=index.get) or sorted(owners & set(index), key=index.get)
+    covered = sorted(covered & set(index), key=index.get)
+    unit = comp.length_unit
+    w = min(w for _, w, _ in found)
+    length = sum(float(s.area) / w_ for s, w_, _ in found)
+    quote = lambda ids: ", ".join(repr(i) for i in ids)
+    raise GeometryError(
+        f"component {comp.name!r}: {len(found)} face strips about {comp.to_unit(w):.2g} {unit} wide, "
+        f"{comp.to_unit(length):.4g} {unit} long in all, where feature {quote(covered)} ends inside a face of "
+        f"feature {quote(owners)} ({', '.join(sorted(n for n in names if fid(n) != 'domain'))}); meshing them "
+        f"takes about {cost:.0f} tetrahedra ({COVERED_STRIP_TETRAHEDRA} per length / width), over the limit of "
+        f"{limit} (mesh.element_count_limit). Let the faces meet without a strip: align them, or overlap by more",
+        path=_feature_path(comp, index[owners[-1]]) if owners else f"geometry.components.{comp.name}",
+        code="E-MESH-ESTIMATE")
+
+
 def _prepare(document, component=None, *, through_meshloom: bool = False):
     """Everything ``build_mesh3d`` does before meshloom: the complex, its checks and the hand-off.
     Returns ``(complex, component, hand-off, I-MESH-ESTIMATE diagnostic)``. For cylinders and spheres
@@ -1784,6 +1873,7 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
                             "(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps); "
                             f"the limit is {opts['element_count_limit']} "
                             "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+    _check_covered_strips(cx, comp, opts["element_count_limit"])
     return cx, comp, ho, info
 
 
