@@ -383,10 +383,16 @@ solves run about 2.3 times slower, so the test jobs' limit is 60 minutes; it onl
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
-runner). Since 2026-11-28 the table keeps each file's slowest time over eleven complete
-sets of parts (`--slowest`, below): about 398 minutes, or about 25 minutes per part on the
-slowest runner seen, against 12 to 38 minutes per job in the same runs by a one-run
-table. Since files are assigned whole, the largest file is a part's floor
+runner). Since 2026-12-02 the table keeps each file's slowest time over three complete main runs
+of 2026-12-01 (`--slowest`, below; each run's sixteen source parts and sixteen installed parts, with
+the tests moved by the split below mapped to their new file from the same JUnit times): 573 test
+files, 332.1 minutes, 20.8 minutes per part by the table. In the same runs the earlier table (eleven
+sets of 2026-11-27/28, about 398 minutes) missed 100 of the collected files, and its longest part
+took 25.4 to 26.1 minutes. The corner-harmonic files ran about five times faster in those runs than
+in the earlier table with their test files unchanged
+(`tests/galerkin/test_laplace_corner_harmonic_guard_field.py`: 1280.0 s then, 167.9 to 236.6 s now);
+whether the runner or the library made the difference is not determined, and with the earlier
+times a part could take about 52 minutes, inside the 60-minute limit. Since files are assigned whole, the largest file is a part's floor
 (`tests/galerkin/test_laplace_corner_linear_field.py` was 23.4 minutes on the slowest runner
 seen, and 23.3 minutes, more than a sixteenth of the suite, in the three main runs of 2026-12-01, so
 its geometry-1 tests, 18.3 of those minutes, moved to
