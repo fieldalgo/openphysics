@@ -998,6 +998,26 @@ def test_g6_a_gap_below_the_mesher_tolerance_is_refused_naming_the_later_feature
     assert "feature 'via' is" in str(e) and "below the mesher tolerance 3e-08" in str(e)
 
 
+def test_a_cylinder_end_and_a_box_value_that_round_to_one_double_are_refused_with_both_values():
+    """A cylinder end and a box's z that are distinct in pm but round to one metre double are refused,
+    naming both parts and giving both values as written, in the component's length unit."""
+    d = {"openphysics": "0.3", "geometry": {"version": 1, "components": {"c": {
+        "dimension": "3d", "length_unit": "pm",
+        "domain": {"xmin": 0, "xmax": 1e15, "ymin": 0, "ymax": 1e15, "zmin": 0, "zmax": 9007000000000000},
+        "background": {"material": "air"},
+        "features": [
+            {"name": "slab", "type": "box", "xmin": 0, "xmax": 1e15, "ymin": 0, "ymax": 1e15,
+             "zmin": 0, "zmax": 9000000000000002, "material": "Si"},
+            {"name": "via", "type": "cylinder", "cx": 5e14, "cy": 5e14, "r": 2e14,
+             "zmin": 0, "zmax": 9000000000000001, "material": "Cu"}]}}},
+        "mesh": {"element_size": "1 km"}}
+    with pytest.raises(GeometryError) as err:
+        build_mesh3d(d, "c")
+    assert (err.value.code, err.value.path) == ("E-3D-COMBINATION", "geometry.components.c.features[1]")
+    assert str(err.value) == ("via.top and slab.z1 round to the same coordinate 9000.000000000002 m "
+                              "(z = 9000000000000001 pm and 9000000000000002 pm)")
+
+
 def test_evaluate_and_display_return_the_curved_complex():
     # refused with the staging words until slice 5-display
     from simcase import display_complex3d, parse_geometry
