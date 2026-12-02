@@ -315,6 +315,69 @@ jobs:
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
+  geometry3d-full-footprint:
+    # Stage 5's footprint layers in full (docs/packages/simcase/geometry_engine3d.md): G1-L on all 200 sets
+    # of tests/simcase/test_geometry_engine3d_footprint.py (25 on pull requests) with the rest of that
+    # file; it imports the box, curved and prism test modules (copied, not run). 898.0 s locally
+    # (2026-12-02, four files at once): if a run passes 15 min, G1-L is split by seed as G1-P is.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run G1-L on all 200 sets, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_engine3d_footprint.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_geometry_engine3d_footprint.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-footprint.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-footprint.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          g1l = [n for n in names if n.startswith("test_g1l_g2_g3_footprint_layers_beside_prisms_against_the_oracle[")]
+          assert len(g1l) == 200, len(g1l)
+          assert len(names) == 240, len(names)
+          print(suite.get("tests"), "tests; 200 G1-L sets ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-footprint
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
   geometry3d-full-curved-builders:
     # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): slice 3's volume convergence checks G8 (C4's cylinder) and G9 (C1's sphere) with the rest of tests/simcase/test_geometry_engine3d_curved.py, and slice 4b's P2 (E2, a via through a slab) and P3 (E3, spherical shells) at h 0.05 with the rest of tests/simcase/test_thermal_steady3d_builders.py.
     # Slice 6's main tier: HS1's ladder at h 0.2, 0.1, 0.05 against its stored reference, with the rest of tests/simcase/test_reference_geometry3d_slice6.py (it reads the records only; no reference tool is installed or imported).
@@ -351,6 +414,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_thermal_steady3d_builders.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_reference_geometry3d_slice6.py tests/_support/reference_loader.py "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_studio_model3d_check.py tests/simcase/test_studio_model3d_check_curved_w5.py "$RUNNER_TEMP/g3d/"
           mkdir -p "$RUNNER_TEMP/g3d/reference_values/skfem"
           cp tests/simcase/reference_values/skfem/c9_block_cavity.json tests/simcase/reference_values/skfem/heat_spreader_box_via.json "$RUNNER_TEMP/g3d/reference_values/skfem/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
@@ -388,10 +452,393 @@ jobs:
           assert "test_hs1_main_tier_ladder" in names, names
           print(suite.get("tests"), "tests; slice 6's HS1 ladder ran")
           PY
+      # D1' (geometry_engine3d.md): Studio's check, mesh job and Run agree with the engine on the seven
+      # curved documents of tests/simcase/test_studio_model3d_curved_agreement.py, which pull requests run
+      # on G1c seed 0 only (21.0 s locally, 2026-12-02); it imports the curved and Studio check test
+      # modules (copied, not run).
+      - name: Run D1' on the seven curved documents, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_studio_model3d_curved_agreement.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_studio_model3d_curved_agreement.py --junitxml="$RUNNER_TEMP/g3d-out/studio-curved-agreement.xml"
+          python - "$RUNNER_TEMP/g3d-out/studio-curved-agreement.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          d1 = [n for n in names if n.startswith("test_d1_prime_studio_s_answers_agree[")]
+          assert len(d1) == 7 and len(names) == 7, names
+          print(suite.get("tests"), "tests; D1' ran on the seven documents")
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: geometry3d-full-curved-builders
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-g1c-curved:
+    # Stage 5's curved features in full (docs/packages/simcase/geometry_engine3d.md): G1c on all 200 sets of
+    # tests/simcase/test_geometry_curved3d.py with P6 and X1, which pull requests skip (25 sets there),
+    # with the rest of that file; it imports the box and curved test modules (copied, not run). 599.8 s
+    # locally (4 cores, one BLAS thread each, four files at once, 2026-12-02).
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run G1c on all 200 sets with P6 and X1, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_geometry_curved3d.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-g1c.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-g1c.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          g1c = [n for n in names if n.startswith("test_g1c_g2_g3_g10_later_wins_with_cylinders_against_the_oracle[")]
+          assert len(g1c) == 200, len(g1c)
+          assert "test_p6_coax_heat_rate_converges" in names and "test_x1_a_via_through_two_layers_extrude_route_against_the_meshloom_route" in names, sorted(names)
+          assert len(names) == 246, len(names)
+          print(suite.get("tests"), "tests; 200 G1c sets, P6 and X1 ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-g1c-curved
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-rings-gaps:
+    # Nested sampled surfaces in full (docs/packages/simcase/geometry_engine3d.md): the 45 G-RX rows of
+    # tests/simcase/test_geometry_curved3d_rings.py, with the gaps 0.03 and 0.02 that pull requests skip
+    # (737.8 s locally, 2026-12-02); the file's other tests run in geometry3d-full-rings-reproduction.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the G-RX rows, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d_rings.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "test_g_rx_nested_sampled_surfaces_do_not_meet" test_geometry_curved3d_rings.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-rings-gaps.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-rings-gaps.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 45 and all(n.startswith("test_g_rx_nested_sampled_surfaces_do_not_meet[") for n in names), names
+          print(suite.get("tests"), "tests; the 45 G-RX rows ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-rings-gaps
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-rings-reproduction:
+    # The rest of tests/simcase/test_geometry_curved3d_rings.py in full: the reproduction documents at the
+    # gaps 0.05, 0.02 and 0.01 (pull requests run 0.05 only) and the hand-off checks (398 s locally,
+    # 2026-12-02); its G-RX rows run in geometry3d-full-rings-gaps.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the reproduction documents and the hand-off checks, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d_rings.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "not test_g_rx_nested_sampled_surfaces_do_not_meet" test_geometry_curved3d_rings.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-rings-reproduction.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-rings-reproduction.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 6 and sum(n.startswith("test_the_reproduction_documents_no_longer_cross[") for n in names) == 3, names
+          print(suite.get("tests"), "tests; the reproduction documents and the hand-off checks ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-rings-reproduction
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-surface-spheres:
+    # The surface estimate's band in full (docs/packages/simcase/geometry_engine3d.md): its one longest row,
+    # H: G-RX concentric spheres 0.01 of tests/simcase/test_geometry_curved3d_surface_estimate.py, alone (909.8 s locally,
+    # 2026-12-02, four files at once; one test cannot be split). The file's other rows run in
+    # geometry3d-full-surface-hold-out and geometry3d-full-surface-rest.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_geometry_curved3d_digests.py tests/simcase/geometry3d_slice5_digests.json tests/simcase/test_geometry_curved3d_region_points.py tests/simcase/test_geometry_curved3d_rings.py tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the band row of the concentric spheres at 0.01, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d_surface_estimate.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "test_built_over_estimate_in_the_band and concentric and spheres and 0.01" test_geometry_curved3d_surface_estimate.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-surface-spheres.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-surface-spheres.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert names == ["test_built_over_estimate_in_the_band[H: G-RX concentric spheres 0.01]"], names
+          print(suite.get("tests"), "tests; the concentric spheres at 0.01 ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-surface-spheres
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-surface-hold-out:
+    # The other eight hold-out (H) rows of the surface estimate's band in full (837 s locally, 2026-12-02).
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_geometry_curved3d_digests.py tests/simcase/geometry3d_slice5_digests.json tests/simcase/test_geometry_curved3d_region_points.py tests/simcase/test_geometry_curved3d_rings.py tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the other hold-out rows of the band, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d_surface_estimate.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "test_built_over_estimate_in_the_band and H: and not (concentric and spheres and 0.01)" test_geometry_curved3d_surface_estimate.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-surface-hold-out.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-surface-hold-out.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 8 and all(n.startswith("test_built_over_estimate_in_the_band[H: ") for n in names), names
+          print(suite.get("tests"), "tests; the other eight hold-out rows ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-surface-hold-out
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  geometry3d-full-surface-rest:
+    # The surface estimate's calibration (C) and off-centre (F) rows in full and the file's other tests
+    # (about 620 s locally, 2026-12-02); its H rows run in the two jobs above.
+    # Pull requests run these files with fixed seed subsets in the source test parts and skip the
+    # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_geometry_curved3d_digests.py tests/simcase/geometry3d_slice5_digests.json tests/simcase/test_geometry_curved3d_region_points.py tests/simcase/test_geometry_curved3d_rings.py tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the calibration and off-centre rows and the other tests, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_curved3d_surface_estimate.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "not (test_built_over_estimate_in_the_band and H:)" test_geometry_curved3d_surface_estimate.py --junitxml="$RUNNER_TEMP/g3d-out/geometry3d-surface-rest.xml"
+          python - "$RUNNER_TEMP/g3d-out/geometry3d-surface-rest.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 61 and sum(n.startswith("test_built_over_estimate_in_the_band[") for n in names) == 13, names
+          print(suite.get("tests"), "tests; the calibration and off-centre rows and the other tests ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-surface-rest
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
@@ -875,7 +1322,7 @@ jobs:
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-curved-builders, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -889,7 +1336,14 @@ jobs:
             ${{ needs.geometry3d-full-g1-boxes.result }}
             ${{ needs.geometry3d-full-g1p-prisms-1.result }}
             ${{ needs.geometry3d-full-g1p-prisms-2.result }}
+            ${{ needs.geometry3d-full-footprint.result }}
             ${{ needs.geometry3d-full-curved-builders.result }}
+            ${{ needs.geometry3d-full-g1c-curved.result }}
+            ${{ needs.geometry3d-full-rings-gaps.result }}
+            ${{ needs.geometry3d-full-rings-reproduction.result }}
+            ${{ needs.geometry3d-full-surface-spheres.result }}
+            ${{ needs.geometry3d-full-surface-hold-out.result }}
+            ${{ needs.geometry3d-full-surface-rest.result }}
             ${{ needs.geometry3d-full-cavity.result }}
             ${{ needs.geometry3d-full-estimate.result }}
             ${{ needs.geometry3d-full-count-transient.result }}
@@ -900,4 +1354,4 @@ jobs:
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 14
+          test "$(echo $RESULTS | wc -w)" -eq 21
