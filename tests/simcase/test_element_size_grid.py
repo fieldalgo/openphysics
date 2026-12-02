@@ -95,15 +95,31 @@ def test_the_document_reader_refuses_it_on_a_feature_and_on_the_background(path,
 
 
 def test_a_long_input_is_not_echoed():
-    value = "1." + "0" * 5000 + "e300 um"
-    assert len(value) == 5009 and units.convert(value, "element_size").error is None
+    value = "1." + "0" * 4000 + "e300 um"
+    assert len(value) == 4009 and units.convert(value, "element_size").error is None
     for path in POSITIONS:
         with pytest.raises(GeometryError) as caught:
             simcase.estimate_mesh3d(edited(path, value))
         said = str(caught.value)
         assert caught.value.code == "E-DOMAIN" and caught.value.path == path
-        assert said == f'{path}: "{value[:40]}"… (5009 characters) is outside the int64 picometre grid (about +-9.2e6 m).'
+        assert said == f'{path}: "{value[:40]}"… (4009 characters) is outside the int64 picometre grid (about +-9.2e6 m).'
         assert len(said) < 200 and "\\" not in said and "'" not in said
+
+
+OVER_THE_DIGIT_BOUND = ["1." + "0" * 5000 + "e300 um", "1." + "0" * 5000 + "e-170 m"]
+
+
+@pytest.mark.parametrize("value", OVER_THE_DIGIT_BOUND, ids=["beyond the grid", "below the grid"])
+def test_a_size_with_more_digits_than_a_number_text_takes_is_refused_for_its_digits(value):
+    """A text of more than 4,300 digits on one side of its point is not converted: the refusal is
+    the digit bound's, whatever the value would have been."""
+    assert units.convert(value, "element_size").error.code == "E-DOMAIN"
+    for path in POSITIONS:
+        with pytest.raises(GeometryError) as caught:
+            simcase.estimate_mesh3d(edited(path, value))
+        assert (caught.value.code, caught.value.path) == ("E-DOMAIN", path)
+        assert str(caught.value) == (f"{path}: a number with 5,000 digits after its point; at most 4,300 are read on "
+                                     "each side")
 
 
 def sized_text(length: int) -> str:
@@ -227,7 +243,7 @@ def test_the_neighbour_refusal_is_what_the_routes_are_compared_with(client):
 
 # ---------------------------------------------------------------------------- a control size below the grid
 
-BELOW = ["0.4 pm", "0.5 pm", "1e-13 m", "1e-7 nm", "1e-290 m", "1." + "0" * 5000 + "e-170 m"]
+BELOW = ["0.4 pm", "0.5 pm", "1e-13 m", "1e-7 nm", "1e-290 m", "1." + "0" * 4000 + "e-170 m"]
 
 
 @pytest.mark.parametrize("value", BELOW, ids=[value[:12] for value in BELOW])

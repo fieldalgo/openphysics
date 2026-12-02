@@ -510,7 +510,10 @@ before any conversion. 4300 is Python's own limit for converting digit text to a
 `Fraction(text)` met before `exact_number` existed, so no literal it read is refused. The digit
 bound applies to text only. A Python `Decimal` is bounded on its power of ten alone, as `Fraction`
 read one with no digit limit, so a `Decimal` of many digits is read in full. A JSON request never
-passes one, because the JSON reader bounds a number's length first.
+passes one, because the JSON reader bounds a number's length first. The number part of a quantity text
+is held to the same bound, before the number is converted and before its unit is looked up:
+`convert("0.<4301 digits> um", "length")` gives `E-DOMAIN` with the counts ("a number with 4,301
+digits after its point; at most 4,300 are read on each side") and never repeats the text.
 
 `import physmat.units` needs only the standard library: `physmat` now loads its
 other submodules and names on first use, so numpy and scipy are imported only by

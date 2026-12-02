@@ -79,10 +79,16 @@ def test_a_large_background_size_is_still_read(value):
 
 
 def test_a_long_size_is_not_echoed():
-    value = "1." + "0" * 5000 + "e300 um"
+    value = "1." + "0" * 4000 + "e300 um"
     code, path, message = first_error(edited("thermal_regions", ["mesh", "element_size"], value))
     assert (code, path) == ("E-DOMAIN", "mesh.element_size")
-    assert message == f'"{value[:40]}"… ({len(value)} characters) {TOO_LARGE}'
+    assert len(value) == 4009 and message == f'"{value[:40]}"… ({len(value)} characters) {TOO_LARGE}'
+
+
+def test_a_size_with_more_digits_than_a_number_text_takes_is_refused_for_its_digits():
+    value = "1." + "0" * 5000 + "e300 um"
+    assert first_error(edited("thermal_regions", ["mesh", "element_size"], value)) == (
+        "E-DOMAIN", "mesh.element_size", "a number with 5,000 digits after its point; at most 4,300 are read on each side")
 
 
 def test_a_size_of_forty_characters_is_shown_whole_and_one_of_forty_one_is_cut():
