@@ -273,6 +273,11 @@ thresholds.
     operand's kind, and in `×` and `÷` it is a ratio. So `-w/2` and `t + 100` are
     lengths when `w` and `t` are.
 - **Errors.** A cycle or a division by zero is an error that names the parameter.
+- **Nesting.** One expression holds at most 64 levels open at once, an open parenthesis or a
+  prefix sign being a level: `((…))` 65 deep or 65 signs in a row is `E-DOMAIN` *<path>: the
+  expression nests more than 64 levels of parentheses and signs*. Its length is not bounded, and
+  neither is a chain of parameters that name one another: a parameter is read before the one
+  that names it, in whatever order the keys are written.
 - **Range.** The optional `range` bounds the parameter. Sweeps and derivatives use
   it, and so does a consumer that needs a static bounding box.
 
