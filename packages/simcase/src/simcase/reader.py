@@ -14,7 +14,8 @@ Reading keeps every number exact: a JSON number with a fraction or an exponent b
 key at any depth, an undecodable byte and a UTF-16 or UTF-32 text are refused with
 ``E-JSON`` or ``E-KEY-DUPLICATE``; a leading UTF-8 byte order mark is accepted and dropped. A
 number literal longer than ``MAX_NUMBER_CHARS`` characters is ``E-DOMAIN`` at its path
-before any arithmetic, so a huge literal costs nothing. A Python float is read through its
+before any arithmetic, so a huge literal costs nothing; ``read`` refuses a Python integer whose
+text would be that long in the same words. A Python float is read through its
 shortest ``repr``, so ``0.1`` means the decimal 0.1 as the JSON text ``0.1`` does.
 
 ``dumps`` writes what ``json.dumps`` writes, with the same arguments and defaults, and writes
@@ -239,6 +240,23 @@ def load(path):
     return loads(Path(path).read_bytes())
 
 
+#: the smallest integer whose digits alone are longer than a number literal may be
+_LONGEST = 10 ** MAX_NUMBER_CHARS
+_LOG10_2 = math.log10(2)
+
+
+def _characters(n: int) -> int:
+    """The length of an integer's JSON text (its digits and its sign), by arithmetic: Python does
+    not write an integer of more than 4300 digits."""
+    a = abs(n)
+    digits = max(1, int(a.bit_length() * _LOG10_2))
+    while a >= 10 ** digits:
+        digits += 1
+    while digits > 1 and a < 10 ** (digits - 1):
+        digits -= 1
+    return digits + (n < 0)
+
+
 def read(obj) -> Any:
     """A Python object as the authored tree its JSON text would give; raises ``DocumentError``."""
     found: list[Diagnostic] = []
@@ -262,7 +280,12 @@ def _read(node, segments, found, active):
     if node is None or isinstance(node, (bool, str)):
         return node
     if isinstance(node, numbers.Integral):
-        return int(node)
+        node = int(node)
+        if node >= _LONGEST or node <= -(_LONGEST // 10):                   # its JSON text is over the bound
+            found.append(Diagnostic("E-DOMAIN", where, f"a number of {_characters(node)} characters is longer than "
+                                    f"the {MAX_NUMBER_CHARS} this reader takes"))
+            return None
+        return node
     if isinstance(node, Decimal):
         if not node.is_finite():
             found.append(Diagnostic("E-JSON", where, f"{node} is not JSON; a document holds finite numbers only"))

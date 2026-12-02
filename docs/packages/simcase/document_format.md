@@ -45,7 +45,7 @@ Units, menus, codes and the exact conversion are those of
 | a UTF-16 or UTF-32 text | `E-JSON` ("save it as UTF-8") |
 | a leading UTF-8 byte order mark | accepted and dropped |
 | a duplicate key at any depth | `E-KEY-DUPLICATE` at the object's path |
-| a number literal longer than 1000 characters | `E-DOMAIN` at its path, before any arithmetic |
+| a number literal longer than 1000 characters, or a Python integer whose text would be (`Document.from_dict`, `reader.read`) | `E-DOMAIN` at its path, before any arithmetic |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
 `Document.from_dict` reads a Python object the same way: a float through its shortest
