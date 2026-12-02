@@ -235,3 +235,58 @@ def test_in_plane_predicates_match_fractions():
         # given them in input order, so its sign carries their orientation
         want = ((d2 < r2) - (d2 > r2)) * so
         assert s == want, (c.tolist(), s, want)
+
+
+# The public entry: meshloom.triangulate_facet returns the private call's arrays as a named
+# tuple and types its refusals (InvalidPLC with a witness for the import validity rule,
+# ValueError for malformed input).
+
+def test_public_entry_matches_the_private_call():
+    pts = embed(*CONFORMAL, [(0, 0), (6, 0), (6, 6), (0, 6), (2, 2), (2, 4), (4, 4), (4, 2)])
+    loops = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    res = meshloom.triangulate_facet(pts, loops)
+    tris, axis = triangulate_facet(pts, loops)
+    assert isinstance(res, meshloom.FacetTriangulation)
+    assert res.triangles.dtype == np.int64 and res.triangles.shape == (8, 3)
+    assert res.triangles.tobytes() == tris.tobytes() and res.axis == axis
+    again_tris, again_axis = meshloom.triangulate_facet(pts, loops)  # unpacks like the private tuple
+    assert again_tris.tobytes() == tris.tobytes() and again_axis == axis
+    assert "triangulate_facet" in meshloom.__all__ and "FacetTriangulation" in meshloom.__all__
+
+
+@pytest.mark.parametrize("uv, loops, wtype, message", [
+    ([(0, 0), (2, 0), (2, 2), (0, 2)], [[0, 2, 1, 3]], 3, "intersect"),
+    ([(0, 0), (4, 0), (4, 4), (0, 4), (0, 2), (1, 1), (1, 3)], [[0, 1, 2, 3], [4, 5, 6]], 3, "intersect"),
+    ([(0, 0), (1, 0), (2, 0)], [[0, 1, 2]], 3, "collinear"),
+    ([(0, 0), (1, 0), (1, 1)], [[0, 1]], 3, "fewer than 3"),
+    ([(0, 0), (1, 0), (1, 1)], [[0, 1, 2, 0]], 2, "twice"),
+])
+def test_public_refusals_are_typed_with_a_facet_witness(uv, loops, wtype, message):
+    pts = embed(*CONFORMAL, uv)
+    with pytest.raises(meshloom.InvalidPLC, match=message) as info:
+        meshloom.triangulate_facet(pts, loops)
+    assert info.value.witness_type == wtype
+    assert info.value.witness == {"type": wtype, "facet": 0}
+    with pytest.raises(ValueError) as private:
+        triangulate_facet(pts, loops)
+    assert str(private.value) == str(info.value)
+
+
+def test_public_refusal_off_the_plane_and_out_of_range():
+    pts = embed(*CONFORMAL, [(0, 0), (4, 0), (4, 4), (0, 4)])
+    pts[2, 2] = np.nextafter(pts[2, 2], np.inf)
+    with pytest.raises(meshloom.InvalidPLC, match="plane") as info:
+        meshloom.triangulate_facet(pts, [[0, 1, 2, 3]])
+    assert info.value.witness == {"type": 3, "facet": 0}
+    far = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 2.0 ** 121, 0.0]])
+    with pytest.raises(meshloom.InvalidPLC) as info:
+        meshloom.triangulate_facet(far, [[0, 1, 2, 3]])
+    assert info.value.witness_type == 1 and info.value.witness == {"type": 1, "vertex": 3}
+
+
+@pytest.mark.parametrize("loops, message", [([[0, 1, 5]], "does not exist"), ([], "at least one loop")])
+def test_public_malformed_input_is_a_plain_value_error(loops, message):
+    pts = embed(*CONFORMAL, [(0, 0), (1, 0), (1, 1)])
+    with pytest.raises(ValueError, match=message) as info:
+        meshloom.triangulate_facet(pts, loops)
+    assert not isinstance(info.value, meshloom.InvalidPLC)

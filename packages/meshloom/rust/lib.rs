@@ -623,13 +623,21 @@ fn verify_delaunay<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, tets: &Bo
 /// Constrained Delaunay triangulation of one planar facet: `coords` n x 3 doubles,
 /// `loops` a list of int64 index arrays (outer loop first, holes after, even-odd).
 /// Returns (triangles as T x 3 int64 bytes wound like the outer loop, dropped axis).
+/// A refusal is raised as `invalid_plc` raises it: (message, witness type or None, detail
+/// kind, detail indices); a facet-level refusal (type 2 or 3) names facet 0, the only one.
 #[pyfunction]
 fn triangulate_facet<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, loops: Vec<Bound<'py, PyBytes>>)
                           -> PyResult<(Bound<'py, PyBytes>, usize)> {
     check_environment()?;
     let pts = points(coords.as_bytes())?;
     let loops: Vec<Vec<u32>> = loops.iter().map(|b| u32s(b.as_bytes(), "loop index")).collect::<PyResult<_>>()?;
-    let f = py.detach(move || facet::triangulate(&pts, &loops)).map_err(|e| PyValueError::new_err(e.msg))?;
+    let f = py.detach(move || facet::triangulate(&pts, &loops)).map_err(|e| {
+        let e = match (e.witness, &e.detail) {
+            (Some(2 | 3), facet::Detail::None) => e.with(facet::Detail::Facet(0)),
+            _ => e,
+        };
+        invalid_plc(e)
+    })?;
     let tris = PyBytes::new_with(py, 24 * f.triangles.len(), |buf| {
         for (chunk, x) in buf.chunks_exact_mut(8).zip(f.triangles.iter().flatten()) {
             chunk.copy_from_slice(&(*x as i64).to_le_bytes());

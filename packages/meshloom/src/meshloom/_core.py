@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 
 import math
+from typing import NamedTuple
 
 import numpy as np
 
@@ -470,20 +471,45 @@ def verify_delaunay(points, tetrahedra) -> dict:
     return kernel.verify_delaunay(p.tobytes(), t.tobytes())
 
 
-def triangulate_facet(points, loops) -> tuple[np.ndarray, int]:
+class FacetTriangulation(NamedTuple):
+    """The result of ``triangulate_facet``: ``triangles`` (T, 3) int64 indices into the
+    points, wound like the outer loop, and ``axis``, the coordinate dropped for the
+    in-plane predicates."""
+
+    triangles: np.ndarray
+    axis: int
+
+
+def triangulate_facet(points, loops) -> FacetTriangulation:
     """Constrained Delaunay triangulation of one planar facet.
 
     ``loops`` lists index arrays into ``points``: the outer loop first, then holes,
     combined by the even-odd rule. The points must be exactly coplanar; loops must be
-    simple and must not touch. Returns triangles (T, 3) wound like the outer loop, and
-    the coordinate axis dropped for the in-plane predicates. Ties of cocircular points
-    are broken by the same index-ordered perturbation as ``delaunay``.
+    simple and must not touch. Returns ``FacetTriangulation(triangles, axis)``: triangles
+    (T, 3) wound like the outer loop, and the coordinate axis dropped for the in-plane
+    predicates. Ties of cocircular points are broken by the same index-ordered
+    perturbation as ``delaunay``.
+
+    Raises ``InvalidPLC`` for an input the import validity rule refuses, with
+    ``witness`` ``{"type": 1, "vertex": i}`` (a coordinate outside the kernel's range),
+    ``{"type": 2, "facet": 0}`` (a point repeated in the loops) or ``{"type": 3,
+    "facet": 0}`` (a loop with fewer than 3 points, points off the plane, a collinear or
+    zero-area facet, loops that cross or touch), and ``ValueError`` for malformed input
+    (no loops, an index that does not exist).
     """
     kernel = _require()
     p = _points(points)
     lp = [np.ascontiguousarray(x, dtype="<i8").tobytes() for x in loops]
-    tris, axis = kernel.triangulate_facet(p.tobytes(), lp)
-    return np.frombuffer(tris, dtype="<i8").reshape(-1, 3).astype(np.int64), axis
+    try:
+        tris, axis = kernel.triangulate_facet(p.tobytes(), lp)
+    except ValueError as e:
+        if len(e.args) == 4:
+            msg, wtype, kind, ids = e.args
+            if wtype is None:
+                raise ValueError(msg) from None
+            raise InvalidPLC(msg, wtype, _witness(wtype, kind, list(ids), p)) from None
+        raise
+    return FacetTriangulation(np.frombuffer(tris, dtype="<i8").reshape(-1, 3).astype(np.int64), axis)
 
 
 class InvalidPLC(ValueError):

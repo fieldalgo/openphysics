@@ -144,6 +144,50 @@ compiled kernel. The criteria meshloom is accepted by are fixed in advance in th
 [`meshine.extrude`](../meshine/overview.md#layered-tetrahedral-meshes) (layered
 geometry) and Gmsh through [`gmshio`](../gmshio/overview.md) stay the tested routes.
 
+## Facet triangulation
+
+`meshloom.triangulate_facet(points, loops)` triangulates one planar facet with holes, the
+same way `generate3d` triangulates every facet:
+
+```python
+import numpy as np
+import meshloom
+
+points = np.array([[0, 0, 0], [3, 0, 0], [3, 3, 0], [0, 3, 0],      # outer square
+                   [1, 1, 0], [1, 2, 0], [2, 2, 0], [2, 1, 0]], float)  # square hole
+tris, axis = meshloom.triangulate_facet(points, [[0, 1, 2, 3], [4, 5, 6, 7]])
+# tris: (8, 3) int64 indices into points, wound like the outer loop; axis: 2
+```
+
+- **Input.** `points` is (N, 3) finite floats, each coordinate 0 or of magnitude in
+  [2^-120, 2^120] (the kernel's range, as for `generate3d`); points no loop names are
+  ignored. `loops` lists index sequences: the outer loop first, then holes, combined by
+  the even-odd rule. Each loop has at least 3 indices, no index appears twice, the points
+  are exactly coplanar, and the loops are simple and do not touch or overlap.
+- **Result.** A named tuple `FacetTriangulation(triangles, axis)`: `triangles` (T, 3)
+  int64, wound like the outer loop, and `axis`, the coordinate dropped for the in-plane
+  predicates. It unpacks as `tris, axis = ...`.
+- **Guarantees.** The triangles are the constrained Delaunay triangulation of the loop
+  points with the loop edges as constraints, restricted to the inside. Predicates are
+  exact, and cocircular ties are broken by the same index-ordered perturbation as in
+  `generate3d`, so the triangle set does not depend on rounding, and for a facet with no
+  other points or edges on it it is the one `generate3d` uses for that facet. The output
+  is byte-identical for the same input and meshloom version; the order of the triangles
+  is not otherwise part of the contract. When no loop point is collinear with its two
+  neighbours, n loop points and h holes give n + 2h - 2 triangles.
+- **Errors.**
+
+  | Input | Raised |
+  |---|---|
+  | No loops, an index that does not exist | `ValueError` |
+  | A point repeated in the loops | `InvalidPLC`, witness `{"type": 2, "facet": 0}` |
+  | A loop with fewer than 3 points, points off the plane, a collinear or zero-area facet, loops that cross or touch | `InvalidPLC`, witness `{"type": 3, "facet": 0}` |
+  | A coordinate outside the kernel's range | `InvalidPLC`, witness `{"type": 1, "vertex": i}` |
+  | No compiled kernel | `KernelUnavailable` |
+
+  `InvalidPLC` is a `ValueError`, and its witness types are those `generate3d` raises.
+  The message names the first violation, for example `loop edges 0-2 and 1-3 intersect`.
+
 ## Kernel building blocks
 
 `meshloom._core` wraps the first kernel stages for tests and benchmarks. Its
@@ -169,8 +213,8 @@ names may change before the mesher's public API.
   locally Delaunay under the perturbation, the hull is locally convex, the Euler
   characteristic is 1 and every distinct point is a vertex.
 
-- **Planar facets and PLC checks.** `triangulate_facet(points, loops)` triangulates
-  one planar facet (outer loop, then holes, combined by the even-odd rule) by
+- **Planar facets and PLC checks.** `triangulate_facet(points, loops)` (public as
+  `meshloom.triangulate_facet`, [above](#facet-triangulation)) triangulates one planar facet (outer loop, then holes, combined by the even-odd rule) by
   constrained Delaunay triangulation. It refuses points off the plane and loops that
   intersect. Orientation inside the plane is exact after dropping a coordinate.
   Circle tests use the facet's own metric (`incircle_plane`, exact without projecting
