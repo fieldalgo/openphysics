@@ -375,12 +375,14 @@ class Complex3D:
     def exterior_faces(self) -> list[int]:
         return [f.index for f in self.faces if f.exterior]
 
-    def select(self, expr) -> tuple[str, frozenset]:
-        """``("region", cells)`` or ``("boundary", faces)`` of a ``mesh.controls`` target."""
+    def select(self, expr, where: str | None = None) -> tuple[str, frozenset]:
+        """``("region", cells)`` or ``("boundary", faces)`` of a ``mesh.controls`` target. A refusal's
+        words start with ``where``: by default ``mesh.controls: select <expr>``; a caller that names the
+        entry (a distance grading's ``mesh.controls[i]``) passes its own."""
         if isinstance(expr, str) and expr in self.selections:
             return self.selections[expr]
         comp = self._component
-        where = f"mesh.controls: select {expr!r}"
+        where = f"mesh.controls: select {expr!r}" if where is None else where
         try:
             return "region", frozenset(_resolve_region(self, comp, expr, where, ()))
         except GeometryError as region_error:
