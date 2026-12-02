@@ -129,7 +129,8 @@ Refused by name:
 `thermal3d-p1-node-tet-regions-v1`, with the shared envelope of format 0.3 results
 (diagnostics, defaults, resolved inputs, extent, timing), `mesh_route`, the regions (material,
 tetrahedra, volume), the materials, the prescribed temperatures, `reaction_heat_rate_by_boundary`
-(W per `prescribed_temperature` name; a node fixed by two names counts under the first),
+(W per `prescribed_temperature` name; a node fixed by two names counts under the first:
+[how to read it](#heat-rate-per-fixed-temperature-name)),
 `generated_heat_rate`, `outward_reaction_heat_rate`, `heat_rate_imbalance`,
 `relative_conservation_residual`, the temperature and conductivity extremes, and the mesh
 counts and tags. Rates are totals in W, under the plain names (there is no depth).
@@ -147,6 +148,90 @@ counts and tags. Rates are totals in W, under the plain names (there is no depth
 | `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | prescribed nodes |
 
 `simcase export` does not take this layout yet; read `fields.npz`.
+
+## Heat rate per fixed-temperature name
+
+`reaction_heat_rate_by_boundary` in `summary.json`, `result.heat_rates_by_boundary()` and Studio's
+*Heat rate through* rows are the same numbers, one per `prescribed_temperature` name: the sum
+of the nodal `reaction_heat_rate` over the nodes the name fixes. A negative value is heat leaving
+the body. The run reads the names in the document's key order (the order of the JSON object as
+written; Studio writes a fixed temperature's key when it is added) and counts a node that two names
+fix once, under the first. `summary()`, the saved `summary.json` and Studio's values and rows keep
+that order.
+
+- **The total is exact in either order.** The sum over the names is the outward heat rate,
+  `outward_reaction_heat_rate`, which balances the heat source to rounding.
+- **A name that shares no node with another name** gets the heat through its own faces as the
+  discrete solution carries it. For a linear temperature that is exact: a slab with k A ΔT / L =
+  180 W reads 180 W to 5e-16 (C1 below).
+- **A name that shares an edge or a corner with another name is not exact.** The reaction of the
+  shared nodes is heat crossing both faces near the edge, and the nodal reactions do not say how it
+  divides between them. The name read first takes all of it and the name read second none, and swapping the
+  two keys moves exactly that amount from one to the other. When the shared nodes' heat flows the
+  same way as both faces' heat, as in every case below, the first overstates its heat and the
+  second understates it. Two names may share nodes only at one temperature (the run refuses two
+  temperatures on one node), so this is the edge where two faces at one temperature meet.
+
+### How large
+
+`studies/thermal3d_shared_edge_heat_rates.py` reruns every case (Linux, one core, 2026-12-02;
+about a minute). The errors are relative. "Total" is the sum over the names against the heat source
+(or, for C1, against 180 W). "Read first" and "read second" are one name's error when its key comes
+first or second in the document; "shared" is the shared nodes' reaction over the total.
+
+| Case | Mesh | Total | Read first | Read second | Shared |
+|---|---|---|---|---|---|
+| S: unit cube, k = 1 W/(m K), Q = 1 W/m³, `x0` and `z0` at 300 K, the rest insulated; each face −0.5 W by symmetry | `galerkin.box_mesh` n = 4 | 4.1e-15 | 2.1e-2 (0.51042 W) | 2.1e-2 (0.48958 W) | 2.1e-2 |
+| | n = 8 | 1.2e-14 | 5.2e-3 | 5.2e-3 | 5.2e-3 |
+| | n = 16 | 6.8e-14 | 1.3e-3 (0.50065 W) | 1.3e-3 (0.49935 W) | 1.3e-3 |
+| A: S on a 1 × 1 × 0.5 m box (thin in z); not symmetric: `x0` −0.1352077035 W, `z0` −0.3647922965 W (sine series, inner sum in closed form) | n = 4 (`x0`; `z0`) | 7.8e-16 | 7.3e-2; 3.0e-2 | 8.1e-2; 2.7e-2 | 4.2e-2 |
+| | n = 16 | 2.7e-14 | 4.6e-3; 1.9e-3 | 5.1e-3; 1.7e-3 | 2.6e-3 |
+| | n = 32 | 1.9e-13 | 1.1e-3; 4.7e-4 | 1.3e-3; 4.2e-4 | 6.5e-4 |
+| K: S as a `thermal.steady3d` document (meshloom route; the meshes are not symmetric) | h = 0.25 m, 506 tetrahedra (`x0`; `z0`) | 3.3e-16 | 1.0e-2; 1.3e-2 | 1.3e-2; 1.0e-2 | 1.2e-2 |
+| | h = 0.125 m, 3,349 | 2.2e-16 | 4.4e-4; 5.2e-4 | 5.2e-4; 4.4e-4 | 4.8e-4 |
+| | h = 0.0625 m, 22,642 | 6.7e-16 | 3.8e-4; 1.0e-4 | 1.0e-4; 3.8e-4 | 2.4e-4 |
+| KA: A as a document | h = 0.25 m, 279 (`x0`; `z0`) | 0 | 1.4e-2; 1.3e-2 | 3.4e-2; 5.3e-3 | 1.3e-2 |
+| | h = 0.0625 m, 12,088 | 0 | 1.9e-3; 2.2e-4 | 5.9e-4; 7.2e-4 | 6.9e-4 |
+| L: a re-entrant edge (the body's angle 270°): [0, 2]³ m less the void box [1, 2] × [0, 2] × [1, 2], `cut.x0` and `cut.z0` at 300 K, Q = 1 W/m³ (6 W); each face −3 W by symmetry | h = 0.5 m, 411 | 5.9e-16 | 4.0e-1 | 4.0e-1 | 4.0e-1 |
+| | h = 0.25 m, 2,710 | 5.9e-16 | 2.3e-1 to 2.5e-1 | 2.3e-1 to 2.5e-1 | 2.4e-1 |
+| | h = 0.125 m, 17,974 | 1.0e-15 | 1.5e-1 | 1.5e-1 | 1.5e-1 |
+| | h = 0.0625 m, 126,313 | 3.0e-16 | 9.7e-2 to 9.8e-2 | 9.7e-2 to 9.8e-2 | 9.7e-2 |
+| C1: no shared node: a slab 0.5 m thick, 2 m × 1.5 m, k = 3 W/(m K), 310 K on `x0`, 300 K on `x1`: k A ΔT / L = 180 W | h = 0.25 and 0.125 m, both orders | 4.7e-16 | ≤ 4.7e-16 | ≤ 4.7e-16 | none |
+| C2: no source, `x0` and `z0` at 300 K: no heat | h = 0.25 m, both orders | 0 W | 0 W | 0 W | 0 W |
+| C3: Q = 1 W/m³, `z0` alone: −1 W | h = 0.25 and 0.125 m | ≤ 2.2e-16 | ≤ 2.2e-16 | — | none |
+
+The sum over the names is exact in every case. In watts, the two errors of one name (read
+first, read second) add up to the shared nodes' reaction (in S they are exactly half each). That
+reaction depends on the edge, not on the element:
+
+- At the edges of S and A (90° inside the body) the shared reaction fell as h² (observed order 2.00
+  between each pair of `box_mesh` sizes): 0.13 % of a face at n = 16 in S.
+- At the re-entrant edge of L the flux is singular and the shared reaction fell only as about
+  h^0.65 (0.73, 0.65, 0.65 between the sizes): each face still read 9.7 % off at h = 0.0625 m.
+- A different rule gives a different error. `tests/galerkin/test_thermal3d_p2_order.py` sums the
+  reaction over *every* node of `z1`, its rim included, with all six faces prescribed to a harmonic
+  field node by node (a field the kind cannot state: its faces' temperatures vary): at n = 16 that
+  sum is 13.6 % off with P1 and 4.65 % with P2 (order about 1), because beside `z1` the side faces'
+  flux does not vanish. It is not the rule of this kind.
+
+These are the measured cases; the order at other edges, materials and meshes is not known from them.
+
+### Reading one name's value
+
+- Use the total, or give faces that touch one name: the sum is exact.
+- To read one face, keep it away from other fixed faces, or run the document twice with the two
+  keys swapped. In every case above the true value lay between the two runs' values for that name,
+  and their difference is the shared nodes' reaction. That holds when the heat through the shared
+  nodes has the sign of both faces' heat; it is not guaranteed otherwise.
+- Refining at the edge reduces the error; at a re-entrant edge slowly.
+- In Studio the *Heat rate through* rows come in the document's order; the row of
+  the fixed temperature added first carries the shared edge, and the row does not say so.
+
+`tests/simcase/test_thermal3d_shared_edge_heat_rates.py` holds the current rule (S exactly as
+above, the order kept from the JSON to the saved summary and Studio's values, the shared reaction
+moving when the keys swap, C1–C3) and `tests/simcase/studio_model3d_heat_rate_order.cjs` the order
+of Studio's rows. The study also reports two order-free splits for comparison; neither is what the
+run reports.
 
 ## Validation
 
@@ -298,6 +383,9 @@ tetrahedra, with a test that drops the gradings and must fail on that.
 
 ## Limits
 
+- The heat rate of a fixed-temperature name that shares an edge or a corner with another name
+  carries the shared nodes' reaction when its key comes first in the document and none of it when
+  it comes second; only the total over the names is exact ([how large](#how-large)).
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).
