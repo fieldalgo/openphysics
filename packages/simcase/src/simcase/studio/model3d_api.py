@@ -400,18 +400,19 @@ EXTRUDE_SIDES = {"left": "x0", "right": "x1", "bottom": "y0", "top": "y1", "z0":
 def _boundary_answer(doc: dict, comp, display: dict, cx) -> dict:
     """``boundary_keys``: for each ``physics.heat.prescribed_temperature`` key, in document order,
     ``{key, faces}`` with the display faces the key resolves to on the document's own route, or
-    ``{key, faces: [], refused}``. meshloom: ``Complex3D.select`` on the display complex, the complex
-    the run builds (test_studio_model3d_boundary_keys.py says why). extrude: the route's tags only,
-    through ``EXTRUDE_SIDES``; builder: the display faces whose names include the key (a bare id names
-    its parts); both ``"on": "display"``. On the builder and extrude routes, which take no selections,
-    each named selection answers ``entries: None`` with the refusal."""
+    ``{key, faces: [], refused}``. meshloom with prisms: ``Complex3D.select`` on the display complex, the
+    complex the run builds (test_studio_model3d_boundary_keys.py says why). extrude: the route's tags
+    only, through ``EXTRUDE_SIDES``; builder, and meshloom with general cylinders or spheres (``cx`` None:
+    no exact prism complex): the display faces whose names include the key (a bare id names its parts),
+    as the run resolves a key there by tags and part names; both ``"on": "display"``. Where a route takes
+    no selections, each named selection answers ``entries: None`` with the refusal."""
     heat = (doc.get("physics") or {}).get("heat") if isinstance(doc.get("physics"), dict) else None
     keys = list((heat or {}).get("prescribed_temperature") or {}) if isinstance(heat, dict) else []
     faces = display["faces"]
     route = thermal3d_mesh_route(doc, comp.name)          # the run's own route choice
     out = []
     for key in keys:
-        if route == "meshloom":
+        if route == "meshloom" and cx is not None:
             try:
                 kind, chosen = cx.select(key)
             except GeometryError as exc:
@@ -436,10 +437,12 @@ def _boundary_answer(doc: dict, comp, display: dict, cx) -> dict:
             entry["refused"] = f"{key} names no face"
         out.append(entry)
     answer = {"boundary_keys": out}
-    if route != "meshloom":
+    if route != "meshloom" or cx is None:
+        # the run refuses selections there: the builder and extrude routes, and general cylinders and spheres
+        why = (f"the {route} route takes no selections" if route != "meshloom"
+               else "a component with cylinders or spheres takes no selections yet")
         named = (doc["geometry"]["components"].get(comp.name) or {}).get("selections") or {}
-        answer["selections"] = [{"name": n, "kind": "boundary", "entries": None,
-                                 "refused": f"the {route} route takes no selections"} for n in sorted(named)]
+        answer["selections"] = [{"name": n, "kind": "boundary", "entries": None, "refused": why} for n in sorted(named)]
     return answer
 
 
