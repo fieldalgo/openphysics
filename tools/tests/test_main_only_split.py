@@ -42,7 +42,9 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 REQUIRED_CHECKS = {"tests"}
 FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms-1", "geometry3d-full-g1p-prisms-2",
-            "geometry3d-full-curved-builders",
+            "geometry3d-full-footprint", "geometry3d-full-curved-builders", "geometry3d-full-g1c-curved",
+            "geometry3d-full-rings-gaps", "geometry3d-full-rings-reproduction", "geometry3d-full-surface-spheres",
+            "geometry3d-full-surface-hold-out", "geometry3d-full-surface-rest",
             "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-count-transient",
             "heat3d-solver-gates", "heat3d-solver-hard", "elastic3d-solver-gates"]
 # The switch that defines each family's main-tier tests, by job-id prefix: every pytest step of a
@@ -75,6 +77,13 @@ BEFORE_FILES = {
     "test_thermal3d_p2_order.py": "-q -ra -s -p no:cacheprovider -k test_q4_order_on_the_pair_8_to_16",
     "test_thermal_steady3d_solver_gates.py": "-q -ra -s -p no:cacheprovider",
     "test_elasticity3d_iterative_solve.py": "-q -ra -s -p no:cacheprovider -k large or other_loads",
+    # added with engine part 2 (2026-12-02): G1c with P6 and X1, D1' (in geometry3d-full-curved-builders),
+    # G1-L, and the rings and surface-estimate files (each split between jobs, see PARTITIONS)
+    "test_geometry_curved3d.py": "-q -ra -p no:cacheprovider",
+    "test_studio_model3d_curved_agreement.py": "-q -ra -p no:cacheprovider",
+    "test_geometry_engine3d_footprint.py": "-q -ra -p no:cacheprovider",
+    "test_geometry_curved3d_rings.py": "-q -ra -p no:cacheprovider",
+    "test_geometry_curved3d_surface_estimate.py": "-q -ra -p no:cacheprovider",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -85,7 +94,22 @@ HELPERS = {
     "geometry3d-full-g1p-prisms-2": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
                                      "geometry3d_slice1_digests.json"},
     "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
-                                        "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json"},
+                                        "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json",
+                                        "test_geometry_curved3d.py", "test_studio_model3d_check.py",
+                                        "test_studio_model3d_check_curved_w5.py"},
+    "geometry3d-full-footprint": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
+                                  "test_geometry_engine3d_extrude.py", "geometry3d_slice1_digests.json",
+                                  "geometry3d_slice2_digests.json"},
+    "geometry3d-full-g1c-curved": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
+                                   "geometry3d_slice1_digests.json"},
+    **{family: {"test_geometry_curved3d.py", "test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
+                "geometry3d_slice1_digests.json"}
+       for family in ("geometry3d-full-rings-gaps", "geometry3d-full-rings-reproduction")},
+    **{family: {"test_geometry_curved3d.py", "test_geometry_curved3d_digests.py", "geometry3d_slice5_digests.json",
+                "test_geometry_curved3d_region_points.py", "test_geometry_curved3d_rings.py",
+                "test_geometry_engine3d.py", "test_geometry_engine3d_curved.py", "geometry3d_slice1_digests.json"}
+       for family in ("geometry3d-full-surface-spheres", "geometry3d-full-surface-hold-out",
+                      "geometry3d-full-surface-rest")},
     "geometry3d-full-cavity": set(),
     "geometry3d-full-estimate": {"test_geometry_engine3d.py", "mesh3d_estimate_g5_main.json"},
     "geometry3d-full-count-transient": set(),
@@ -108,6 +132,19 @@ PARTITIONS = {
         "heat3d-solver-gates": (None, "-k test_the_nine_cases_meet_g1_to_g5"),
         "heat3d-solver-hard": (None, "-k test_a_document_the_direct_solve_accepts_is_accepted or "
                                      "test_the_registered_cases_are_the_ones_listed"),
+    },
+    # the rings file: its 45 G-RX rows, and the other 6 tests (45 + 6 = 51)
+    "test_geometry_curved3d_rings.py": {
+        "geometry3d-full-rings-gaps": (None, "-k test_g_rx_nested_sampled_surfaces_do_not_meet"),
+        "geometry3d-full-rings-reproduction": (None, "-k not test_g_rx_nested_sampled_surfaces_do_not_meet"),
+    },
+    # the surface-estimate file: its longest band row alone, the other 8 hold-out rows, and the rest
+    # (1 + 8 + 61 = 70)
+    "test_geometry_curved3d_surface_estimate.py": {
+        "geometry3d-full-surface-spheres": (None, "-k test_built_over_estimate_in_the_band and concentric and spheres and 0.01"),
+        "geometry3d-full-surface-hold-out": (None, "-k test_built_over_estimate_in_the_band and H: and not "
+                                                   "(concentric and spheres and 0.01)"),
+        "geometry3d-full-surface-rest": (None, "-k not (test_built_over_estimate_in_the_band and H:)"),
     },
 }
 PART_ENV = "OPENPHYSICS_GEOMETRY3D_G1P_PART"
@@ -135,6 +172,18 @@ BEFORE_ASSERTIONS = [
     "assert len(nine) == 9 and len(names) == 9, names",
     'assert len(hard) == 10 and "test_the_registered_cases_are_the_ones_listed" in names and len(names) == 11, names',
     "assert (len(large), len(loads), len(names)) == (5, 6, 12), names",
+    # added with engine part 2 (2026-12-02)
+    'assert len(g1l) == 200, len(g1l)',
+    'assert len(names) == 240, len(names)',
+    'assert len(d1) == 7 and len(names) == 7, names',
+    'assert len(g1c) == 200, len(g1c)',
+    'assert "test_p6_coax_heat_rate_converges" in names and "test_x1_a_via_through_two_layers_extrude_route_against_the_meshloom_route" in names, sorted(names)',
+    'assert len(names) == 246, len(names)',
+    'assert len(names) == 45 and all(n.startswith("test_g_rx_nested_sampled_surfaces_do_not_meet[") for n in names), names',
+    'assert len(names) == 6 and sum(n.startswith("test_the_reproduction_documents_no_longer_cross[") for n in names) == 3, names',
+    'assert names == ["test_built_over_estimate_in_the_band[H: G-RX concentric spheres 0.01]"], names',
+    'assert len(names) == 8 and all(n.startswith("test_built_over_estimate_in_the_band[H: ") for n in names), names',
+    'assert len(names) == 61 and sum(n.startswith("test_built_over_estimate_in_the_band[") for n in names) == 13, names',
 ]
 
 
@@ -402,12 +451,18 @@ def heat_part_without_k(m, v, d):
     step["run"] = step["run"].replace("-k test_the_nine_cases_meet_g1_to_g5 ", "")
 
 
+def surface_part_without_k(m, v, d):
+    step = next(s for s in m["jobs"]["geometry3d-full-surface-rest"]["steps"] if "pytest" in s.get("run", ""))
+    step["run"] = step["run"].replace(' -k "not (test_built_over_estimate_in_the_band and H:)"', "")
+
+
 @pytest.mark.parametrize("change", [family_removed, file_dropped, assertion_dropped, env_removed,
                                     job_added_without_gate, job_back_in_validate, callers_differ,
                                     gate_named_tests, helper_collected, directory_collected,
                                     job_continues_on_error, step_continues_on_error, seeds_overlap,
                                     seed_missing, part_two_runs_the_whole_file, part_env_removed,
-                                    part_env_on_another_family, heat_switch_removed, heat_part_without_k])
+                                    part_env_on_another_family, heat_switch_removed, heat_part_without_k,
+                                    surface_part_without_k])
 def test_mutations_fail(change):
     with pytest.raises(AssertionError):
         check(*mutated(change))
