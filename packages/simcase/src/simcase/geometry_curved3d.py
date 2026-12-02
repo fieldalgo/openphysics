@@ -1836,7 +1836,8 @@ def _atom_point(A, key, seg, spheres):
 
 def _check_rounding(A) -> None:
     """Rule H1 on the cylinder ends: two distinct z values (domain, prisms, cylinder ends) that round to
-    one metre double are refused, naming both (the prisms' own values: ``geometry_engine3d``)."""
+    one metre double are refused, naming both and giving both as written, in the component's length unit,
+    in the engine's words (the prisms' own values: ``geometry_engine3d``)."""
     comp = A.comp
     comp_dom = comp.domain
     named = {comp_dom["zmin"]: ("domain.z0", -1), comp_dom["zmax"]: ("domain.z1", -1)}
@@ -1852,7 +1853,9 @@ def _check_rounding(A) -> None:
             (na, ia), (nb, ib) = named[u], named[w]
             later = max(ia, ib)
             path = _path(comp, later) if later >= 0 else f"geometry.components.{comp.name}.domain"
-            _refuse(f"{na} and {nb} round to the same coordinate {_m(u)!r} m", path)
+            _refuse(f"{na} and {nb} round to the same coordinate {_m(u)!r} m "
+                    f"(z = {E._exact_decimal(Fraction(u) / comp.pm_per_unit)} {comp.length_unit} and "
+                    f"{E._exact_decimal(Fraction(w) / comp.pm_per_unit)} {comp.length_unit})", path)
 
 
 def _check_clearance(A) -> None:
