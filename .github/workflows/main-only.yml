@@ -229,6 +229,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_geometry_engine3d_footprint.py tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
       - name: Run G1-P on the odd seeds with the rest of the file, and check that it ran
         env:
@@ -289,6 +290,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_geometry_engine3d_footprint.py tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
       - name: Run G1-P on the even seeds, and check that it ran
         env:
