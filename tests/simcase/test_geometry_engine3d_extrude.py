@@ -31,7 +31,9 @@ Pre-registered checks (fixed before measuring; never loosened):
   with a 120 s wall-clock limit. A set passes when it meshes with G1(a) = 0, G1(b) <= 1e-12 and
   V1/V2, or raises ``Mesh3DError`` whose cause is meshloom's ``RoundingError`` and that names
   provenance, or ends in the contract's below-tolerance refusal before the hand-off; any other
-  exception or a timeout fails it. At least 30 of the 60 sets pass.
+  exception or a timeout fails it. At least 30 of the 60 sets pass, and no set meshes with a
+  tetrahedron in another region, a volume error above 1e-12 or a V1/V2 failure: such a mesh is
+  invalid output and fails the test on its own.
 - S1: the 25 pull-request seeds of slice 1's G1 and E1 give the complex and meshloom hand-off SHA-256
   recorded in ``geometry3d_slice1_digests.json`` (main's record, the same digest functions as
   ``test_geometry_engine3d_curved``): slice 1's output is unchanged.
@@ -640,7 +642,8 @@ BELOW_TOLERANCE = "below the mesher tolerance"
 
 
 def fuzz_outcome(seed) -> dict:
-    """One fuzz set, in this process: ``{"kind": "meshed" | "rounding" | "below_tolerance" | "fail", ...}``."""
+    """One fuzz set, in this process: ``{"kind": "meshed" | "rounding" | "below_tolerance" | "invalid" | "fail",
+    ...}``. ``invalid`` is a mesh that breaks G1(a), G1(b), V1 or V2; ``fail`` is any other exception."""
     d = fuzz_case(seed)
     comp = _comp(d)
     prisms = prisms_of(comp)
@@ -664,7 +667,7 @@ def fuzz_outcome(seed) -> dict:
     except AssertionError:
         v2 = False
     text = f"wrong {wrong}, volume {worst:.3e}, V1 {v1}, V2 {v2}"
-    return {"kind": "meshed" if not (wrong or worst > 1e-12 or v1 or not v2) else "fail", "text": text}
+    return {"kind": "meshed" if not (wrong or worst > 1e-12 or v1 or not v2) else "invalid", "text": text}
 
 
 def _fuzz_in_subprocess(seed) -> dict:
@@ -685,14 +688,17 @@ def test_fuzz_t_junction_prisms_mesh_or_end_in_a_named_refusal():
     """Pre-registered: each set in a subprocess with a 120 s wall-clock limit; it passes when it meshes
     and keeps G1(a), G1(b), V1 and V2, or ends in a named RoundingError, or in the contract's
     below-tolerance refusal before the hand-off. Any other exception or a timeout fails the set. Floor:
-    at least 30 of the 60 sets pass."""
+    at least 30 of the 60 sets pass. A set that meshes but breaks G1(a), G1(b), V1 or V2 is invalid
+    output, not a refusal: one such set fails the test whatever the floor."""
     outcomes = {seed: _fuzz_in_subprocess(seed) for seed in FUZZ_SEEDS}
     counts = {k: sum(o["kind"] == k for o in outcomes.values()) for k in ("meshed", "rounding", "below_tolerance",
-                                                                             "fail")}
+                                                                             "invalid", "fail")}
     for seed, o in outcomes.items():
         print(f"fuzz seed {seed}: {o['kind']}: {o['text'][:300]}")
     print(f"T-junction fuzz: {counts} of {len(FUZZ_SEEDS)}")
-    passed = len(FUZZ_SEEDS) - counts["fail"]
+    invalid = {s: o for s, o in outcomes.items() if o["kind"] == "invalid"}
+    assert not invalid, (counts, invalid)
+    passed = counts["meshed"] + counts["rounding"] + counts["below_tolerance"]
     assert passed >= FUZZ_FLOOR, (counts, {s: o for s, o in outcomes.items() if o["kind"] == "fail"})
 
 
