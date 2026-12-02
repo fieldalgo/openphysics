@@ -235,7 +235,9 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
     카드에서는 검사의 8 ms에 약 7 ms를 더합니다.
   - `route`: 실행이 구성 요소에 쓰는 메시 경로(`simcase.thermal3d_mesh_route`: `extrude`, `builder`, `meshloom`; 메시 추정의
     `route`와 같음). builder 모양의 원기둥과 구는 `builder`, 일반 원기둥과 구는 `meshloom`이며, 그때 `boundary_keys`는 실행처럼 키마다
-    태그와 부분 이름으로 표시 면에서 풀고, 이름 있는 선택은 *a component with cylinders or spheres takes no selections yet*로 답합니다. 형성된
+    태그와 부분 이름으로 표시 면에서 풀고, 이름 있는 선택은 *a component with cylinders or spheres takes no selections yet*로 답합니다.
+  - `selections_taken`: 구성 요소가 이름 있는 선택(과 경계 태그)을 받는지: 원기둥이나 구가 있으면 builder 모양이든 아니든 `false`이며,
+    실행이 그곳에서 그것들을 거부하는 것과 같습니다(`simcase.thermal3d_takes_selections`). 이 응답의 칸일 뿐 저장되는 문서의 키가 아닙니다. 형성된
     구성 요소의 모든 응답에 있고, `mesh`가 크기를 거부할 때도 있습니다.
   - `domain`: 구성 요소의 길이 단위로 된 영역, 매개변수와 식을 계산한 수. 작업 공간의 Domain 행, 크기 범위, Add feature의
     기본값에 씁니다.

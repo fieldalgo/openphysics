@@ -396,7 +396,7 @@ jobs:
 
   studio-3d-faces-browser:
     # The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium
-    # against a real Studio server: tools/studio_browser/model3d_faces_browser.mjs (21 pre-registered
+    # against a real Studio server: tools/studio_browser/model3d_faces_browser.mjs (22 pre-registered
     # rows, docs/packages/simcase/studio_3d.md). It is the only guard of six call sites of that page:
     # six mutations there pass every other check and fail only in this script. Playwright and its
     # Chromium are pinned by tools/studio_browser/package-lock.json (playwright 1.63.0, Apache-2.0).

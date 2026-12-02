@@ -33,7 +33,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
-from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route
+from simcase import GeometryError, display_complex3d, display_shapes3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs
 
@@ -438,7 +438,7 @@ def check_view(doc: dict, component: str | None = None) -> dict:
             "features": _coverage(comp, cx), "regions": display["regions"],
             "parameters": _parameters(doc, model, cx.component),
             "selections": display["selections"], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp), "route": thermal3d_mesh_route(doc, cx.component),
+            "domain": _domain(comp), "selections_taken": thermal3d_takes_selections(doc, cx.component), "route": thermal3d_mesh_route(doc, cx.component),
             **_boundary_answer(doc, comp, display, cx)}
 
 
@@ -890,7 +890,7 @@ def check_view_shapes(doc: dict, component: str | None = None) -> dict:
             "features": _coverage_shapes(comp, shapes), "regions": display["regions"],
             "parameters": _parameters(doc, model, shapes.component),
             "selections": [], "display": display, "mesh": mesh, "run": _run_part(doc),
-            "domain": _domain(comp), "route": thermal3d_mesh_route(doc, shapes.component),
+            "domain": _domain(comp), "selections_taken": thermal3d_takes_selections(doc, shapes.component), "route": thermal3d_mesh_route(doc, shapes.component),
             **_boundary_answer(doc, comp, display, None)}
 
 

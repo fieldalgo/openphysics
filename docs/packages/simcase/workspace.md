@@ -664,7 +664,10 @@ a feature depends on the mesh route:
   it.*; Delete still removes the key and the selection.
 - **builder and extrude:** these routes take no selections
   ([the kind](thermal_steady3d.md)), so a feature is one key per face, each with the same value, and the
-  value and **Delete** apply to all of them. On the extrude route a face is named by its side (`left`,
+  value and **Delete** apply to all of them. A component with general cylinders or spheres is on the
+  meshloom route but takes no selections either (the check's `selections_taken` is false): the page
+  edits it the same way, one key per face, and Use for → New selection and a selection's Add picked
+  face say *A component with cylinders or spheres takes no selections yet.* On the extrude route a face is named by its side (`left`,
   `right`, `bottom`, `top`, `z0`, `z1`), which holds all of that side's faces.
 
 *Limitation:* the format has no feature id, so on the builder and extrude routes the keys with equal

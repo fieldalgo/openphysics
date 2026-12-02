@@ -109,6 +109,11 @@
 //      Open leaves nothing of the previous model: (1) card 1 with lid = {boundary: stack.top.domain.x1} at 310 K, Fixed
 //      temperature (lid) Delete, then another session opened: Messages has no line of the delete and no Undo; (2) face 6
 //      picked on card 1, then card 2 opened: no face is picked: 2/2.
+//  general-curved-keys
+//      a component that takes no selections (card 2 with its via short of the slab's top: a cylinder in no builder
+//      shape, the meshloom route): (1) Fixed temperature 1 (z0), Add picked face 2 (x0) writes the key x0 at 300 K and
+//      no selection; (2) Use for → New selection says "A component with cylinders or spheres takes no selections
+//      yet." with no name and Apply off: 2/2.
 //  compare-keys
 //      Compare keys rows by the key and marks a selection key defined differently: card 1, Add fixed temperature z1 300 K,
 //      Add picked face 13 (fixed_temperature_2), Run 1; Delete Fixed temperature 2, Add fixed temperature z1 300 K, Add picked
@@ -796,6 +801,30 @@ try {
     const ok2 = names.face === null || names.face === '' || names.face === undefined;
     record('open-resets', ok1 && ok2 && !seen.pageErrors.length, {passed: [ok1, ok2].filter(Boolean).length, of: 2, deleted,
       messages: {...messages, text: messages.text.slice(0, 200)}, names, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('general-curved-keys')) {
+    const {page, seen, ctx} = await open(browser);
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    // card 2 with its via short of the slab's top: a cylinder in no builder shape, meshed on the meshloom route
+    const doc = structuredClone(CARD2); doc.geometry.components.c.features[0].zmax = 0.6;
+    doc.physics.heat.prescribed_temperature = {z0: '300 K'};
+    let n = await checks(page); await openFile(page, 'general.json', session(doc)); await answeredAfter(page, n);
+    // (1) Fixed temperature 1 (z0), Add picked face 2 (the x0 side): one key per face, no selection
+    await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await opened(page, 'Fixed temperature');
+    await pickFace(page, 2);
+    n = await checks(page); await page.click('#m3-sel-add'); await answeredAfter(page, n);
+    const after = await docNow(page);
+    const one = JSON.stringify(after.physics.heat.prescribed_temperature) === JSON.stringify({z0: '300 K', x0: '300 K'})
+      && !after.geometry.components.c.selections;
+    // (2) Use for → New selection on face 3 says the component takes no selections, and offers no name
+    await pickFace(page, 3); await page.selectOption('#m3-use', 'new'); await page.waitForTimeout(100);
+    const use = await page.evaluate(() => ({why: document.getElementById('m3-use-route')?.hidden === false ? document.getElementById('m3-use-route').textContent : null,
+      name: !document.getElementById('m3-use-name')?.hidden, go: document.getElementById('m3-use-go')?.disabled}));
+    const two = use.why === 'A component with cylinders or spheres takes no selections yet.' && !use.name && use.go === true;
+    record('general-curved-keys', one && two && !seen.pageErrors.length, {passed: [one, two].filter(Boolean).length, of: 2,
+      pt: after.physics.heat.prescribed_temperature, selections: after.geometry.components.c.selections ?? null, use, pageErrors: seen.pageErrors});
     await ctx.close();
   }
   if (want('compare-keys')) {

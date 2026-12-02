@@ -499,7 +499,9 @@ nothing was added. Add the face again.*, *… nothing was written.*, 또는 *…
   in a form this page does not edit; it is shown as the server resolves it.*와 함께 읽기 전용으로 보입니다. Delete는 여전히 키와
   선택을 함께 지웁니다.
 - **builder와 extrude:** 이 경로들은 선택을 받지 않으므로([그 종류](thermal_steady3d.md)) 특징은 면마다 같은 값의 키 하나이고,
-  값과 **Delete**는 그 모두에 적용됩니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
+  값과 **Delete**는 그 모두에 적용됩니다. 일반 원기둥이나 구가 있는 구성 요소는 meshloom 경로이지만 역시 선택을 받지 않으므로(검사의
+  `selections_taken`이 false) 페이지는 같은 방식으로 면마다 키 하나로 편집하고, Use for → New selection과 선택의 Add picked face는 *A
+  component with cylinders or spheres takes no selections yet.*라고 말합니다. extrude 경로에서 면은 그 옆면(`left`, `right`, `bottom`, `top`, `z0`, `z1`)으로
   불리며, 그 옆면의 모든 면을 담습니다.
 
 *한계:* 형식에 특징 id가 없으므로 builder와 extrude 경로에서는 값이 같은 키들이 한 특징입니다. 따로 더한 같은 값의 고정 온도
