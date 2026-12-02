@@ -125,14 +125,45 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
     return m
 
 
-def __getattr__(name):  # the typed errors, without importing _core at package import
-    if name in _ERRORS:
+def triangulate_facet(points, loops):
+    """Constrained Delaunay triangulation of one planar facet.
+
+    ``points`` is (N, 3) finite floats, each coordinate 0 or of magnitude in
+    [2**-120, 2**120] (the kernel's range, as for ``generate3d``); points no loop names
+    are ignored. ``loops`` lists index sequences into ``points``: the outer loop first,
+    then holes, combined by the even-odd rule. Each loop has at least 3 indices, no index
+    appears twice, the points are exactly coplanar, and the loops are simple and do not
+    touch or overlap.
+
+    Returns ``FacetTriangulation(triangles, axis)``, a named tuple: ``triangles`` (T, 3)
+    int64 indices into ``points``, wound like the outer loop, and ``axis``, the coordinate
+    dropped for the in-plane predicates. The triangles are the constrained Delaunay
+    triangulation of the loop points with the loop edges as constraints, restricted to the
+    inside; predicates are exact and cocircular ties are broken by the same index-ordered
+    perturbation as ``generate3d``, so for a facet with no other points or edges on it
+    the triangles are those ``generate3d`` uses for that facet. The output is
+    deterministic for a given input and meshloom version.
+
+    Errors: ``InvalidPLC`` (a ``ValueError``) when the import validity rule refuses the
+    input, with ``witness`` ``{"type": 1, "vertex": i}``, ``{"type": 2, "facet": 0}`` or
+    ``{"type": 3, "facet": 0}``; ``ValueError`` for malformed input (no loops, an index
+    that does not exist); ``KernelUnavailable`` without the compiled kernel.
+    """
+    if _kernel is None:
+        raise KernelUnavailable(f"meshloom's compiled kernel is not available here: {_IMPORT_ERROR}")
+    from ._core import triangulate_facet as _triangulate_facet
+    return _triangulate_facet(points, loops)
+
+
+def __getattr__(name):  # the typed errors and the result type, without importing _core at package import
+    if name in _LAZY:
         from . import _core
         return getattr(_core, name)
     raise AttributeError(f"module 'meshloom' has no attribute {name!r}")
 
 
 _ERRORS = ("InvalidPLC", "MeshError", "NotClosed", "RecoveryError", "RefineError", "RegionError", "RoundingError")
+_LAZY = (*_ERRORS, "FacetTriangulation")
 
-__all__ = ["ALPHA", "GUARANTEED_RATIO", "KernelUnavailable", "PRACTICAL_RATIO", "generate3d", "kernel_available", "kernel_version",
-           "__version__", *_ERRORS]
+__all__ = ["ALPHA", "FacetTriangulation", "GUARANTEED_RATIO", "KernelUnavailable", "PRACTICAL_RATIO", "generate3d",
+           "kernel_available", "kernel_version", "triangulate_facet", "__version__", *_ERRORS]

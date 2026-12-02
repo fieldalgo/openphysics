@@ -120,6 +120,45 @@ mesh["region_names"]           # ['via', 'slab']
 미리 정해 두었습니다. 그 기준을 통과하기 전까지는 [`meshine.extrude`](../meshine/overview.md#적층-사면체-메시)(적층 형상)와
 [`gmshio`](../gmshio/overview.md)를 통한 Gmsh가 시험된 경로입니다.
 
+## 면 삼각 분할
+
+`meshloom.triangulate_facet(points, loops)`는 구멍이 있는 평면 면 하나를 삼각 분할합니다. `generate3d`가 각
+면을 삼각 분할하는 방식과 같습니다.
+
+```python
+import numpy as np
+import meshloom
+
+points = np.array([[0, 0, 0], [3, 0, 0], [3, 3, 0], [0, 3, 0],      # outer square
+                   [1, 1, 0], [1, 2, 0], [2, 2, 0], [2, 1, 0]], float)  # square hole
+tris, axis = meshloom.triangulate_facet(points, [[0, 1, 2, 3], [4, 5, 6, 7]])
+# tris: (8, 3) int64 indices into points, wound like the outer loop; axis: 2
+```
+
+- **입력.** `points`는 (N, 3) 유한 실수이고, 각 좌표는 0이거나 크기가 [2^-120, 2^120] 안에 있어야 합니다
+  (`generate3d`와 같은 커널 범위). 어느 고리도 부르지 않는 점은 무시합니다. `loops`는 번호 열의 목록으로,
+  바깥 고리가 먼저, 그다음 구멍이며 짝홀 규칙으로 합칩니다. 고리마다 번호가 3개 이상이고, 같은 번호가 두 번
+  나오지 않으며, 점은 정확히 한 평면에 있고, 고리는 단순하며 서로 닿거나 겹치지 않아야 합니다.
+- **결과.** named tuple `FacetTriangulation(triangles, axis)`입니다. `triangles`는 (T, 3) int64로 바깥 고리와
+  같은 방향으로 감기고, `axis`는 평면 안 판정에서 뺀 좌표축입니다. `tris, axis = ...`로 풀 수 있습니다.
+- **보장.** 삼각형은 고리 변을 구속으로 둔 고리 점들의 제약 Delaunay 삼각 분할을 안쪽으로 제한한 것입니다.
+  판정은 정확하고, 한 원 위의 동률은 `generate3d`와 같은 점 번호 순서의 섭동으로 끊습니다. 그래서 삼각형
+  집합은 반올림에 따라 달라지지 않고, 다른 점이나 변이 없는 면이면 `generate3d`가 그 면에 쓰는 것과 같습니다.
+  같은 입력과 같은 meshloom 버전이면 출력은 바이트까지 같습니다. 그 밖에 삼각형의 순서는 계약이 아닙니다.
+  어떤 고리 점도 양옆 점과 한 직선에 있지 않으면, 고리 점 n개와 구멍 h개에서 삼각형은 n + 2h - 2개입니다.
+- **오류.**
+
+  | 입력 | 오류 |
+  |---|---|
+  | 고리가 없음, 없는 점 번호 | `ValueError` |
+  | 고리들 안에서 반복된 점 | `InvalidPLC`, 증인 `{"type": 2, "facet": 0}` |
+  | 점이 3개 미만인 고리, 평면 밖의 점, 한 직선 위이거나 넓이가 0인 면, 서로 교차하거나 닿는 고리 | `InvalidPLC`, 증인 `{"type": 3, "facet": 0}` |
+  | 커널 범위 밖의 좌표 | `InvalidPLC`, 증인 `{"type": 1, "vertex": i}` |
+  | 컴파일 커널 없음 | `KernelUnavailable` |
+
+  `InvalidPLC`는 `ValueError`이고, 증인 종류는 `generate3d`가 던지는 것과 같습니다. 메시지는 첫 위반을
+  알립니다(예: `loop edges 0-2 and 1-3 intersect`).
+
 ## 커널 구성 요소
 
 `meshloom._core`는 시험과 벤치마크를 위해 커널의 첫 단계를 감쌉니다. 메셔의 공개 API가 나오기 전에
@@ -139,7 +178,8 @@ mesh["region_names"]           # ['via', 'slab']
   양의 방향인지, 모든 내부 면이 섭동 아래 국소 Delaunay인지, 껍질이 국소 볼록인지, 오일러 지표가 1인지,
   서로 다른 모든 점이 꼭짓점인지 봅니다.
 
-- **평면 면과 PLC 검사.** `triangulate_facet(points, loops)`는 평면 면 하나(바깥 고리, 이어서 구멍,
+- **평면 면과 PLC 검사.** `triangulate_facet(points, loops)`(공개 이름 `meshloom.triangulate_facet`,
+  [위](#면-삼각-분할))는 평면 면 하나(바깥 고리, 이어서 구멍,
   짝홀 규칙으로 합침)를 제약 Delaunay 삼각 분할합니다. 평면 밖의 점과 서로 교차하는 고리는
   거절합니다. 평면 안의 방향은 좌표 하나를 빼고 정확히 계산합니다. 원 판정은 면 자체의 거리로
   하고(`incircle_plane`, 원을 투영하지 않고 정확), 동률은 3D와 같은 점 번호 순서의 섭동으로
