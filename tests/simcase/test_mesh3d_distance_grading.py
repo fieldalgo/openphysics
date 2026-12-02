@@ -392,6 +392,27 @@ def test_l1_a_length_that_rounds_to_zero_picometres_is_refused_before_meshing(ke
             f"mesh.controls[0].{key}", "E-DOMAIN")
 
 
+@pytest.mark.parametrize("key", ["near", "far", "refinement_distance"])
+def test_l1_a_length_beyond_the_picometre_grid_is_refused_by_name(key, monkeypatch):
+    """A length too long for the engine's int64 picometre grid is refused at its own key, before meshing,
+    by the estimate, the mesh and the run alike ("1e30 m" is refused the same way)."""
+    from simcase import Document, run
+    from simcase.diagnostics import DocumentError
+    monkeypatch.setattr(meshloom, "generate3d", lambda *a, **k: pytest.fail("meshed"))
+    entry = grading({"feature": "core"}, 0.5, 2, 4)
+    entry[key] = "1e300 um"
+    graded = doc([CORE], controls=[entry])
+    path = f"mesh.controls[0].{key}"
+    words = f'{path}: "1e300 um" is outside the int64 picometre grid (about +-9.2e6 m).'
+    refused(graded, words, path, "E-DOMAIN")
+    graded["materials"] = {"Cu": {"thermal_conductivity": "400 W/(m*K)"},
+                           "air": {"thermal_conductivity": "0.025 W/(m*K)"}}
+    graded["physics"] = {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}}
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(graded), verbose=False)
+    assert (err.value.code, err.value.path, str(err.value)) == ("E-DOMAIN", path, words)
+
+
 def test_l1_near_equal_to_far_is_a_constant_cap():
     document = doc([CORE], controls=[grading({"feature": "core"}, 1, 1, 4)])
     estimate = estimate_mesh3d(document).tetrahedra
