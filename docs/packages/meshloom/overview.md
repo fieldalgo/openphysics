@@ -588,7 +588,8 @@ See [third-party software](../../third-party.md).
   L / (2D) - 1 points, as for thin parts of one facet. The sum counts
   points on input edges only (none on facets or inside), skips vertices of more than 64
   edges and locked facets, and so is a lower estimate. When it exceeds the cap (the given
-  `max_points`, or 5,000,000, the largest derived cap), meshing ends at once with
+  `max_points`; with a size, the cap above computed from the input alone, with V the volume
+  of the points' bounding box and n₀ the input points; else 5,000,000), meshing ends at once with
   `RefineError` ("thin strips: …") naming the edge with the largest term, its partner,
   their distance and the estimate; before, refinement ran for hours on such inputs. A
   strip within the cap is meshed as before (slowly where it is thin: a terrain 1 unit wide

@@ -198,16 +198,56 @@ pub fn thin_strips(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>
     d
 }
 
-/// Refuses a PLC whose thin-strip estimate exceeds the point cap: `max_points`, or when it
-/// is 0 the largest cap refinement derives (the derived cap never exceeds it, so this
-/// refuses nothing that the derived cap would allow).
-pub fn check(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>], locked: &[u32], max_points: usize)
-    -> Result<Demand, String> {
+/// The point cap refinement derives with a size, from the input alone: 20 x (volume / h^3)
+/// + 200 x (facet area / h^2) + 100 x (input points), between 1000 and `DERIVED_CAP_MAX`.
+/// `h` is the smallest size given (refinement's is no smaller), the volume that of the
+/// points' bounding box (the volume refinement counts lies inside it) and the facet area
+/// the facets' own (outer loop less holes, the area of the subfacets refinement counts);
+/// only the points boundary recovery adds are not counted (100 each in refinement's cap).
+pub fn input_cap(points: &[P3], facets: &[Vec<Vec<u32>>], h: f64) -> usize {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in points {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let vol = if points.is_empty() { 0.0 } else { (0..3).map(|k| hi[k] - lo[k]).product::<f64>() };
+    // a loop's area by Newell's normal (any planar polygon, either winding)
+    let loop_area = |lp: &[u32]| -> f64 {
+        let mut n = [0.0f64; 3];
+        for i in 0..lp.len() {
+            let (p, q) = (points[lp[i] as usize], points[lp[(i + 1) % lp.len()] as usize]);
+            n[0] += (p[1] - q[1]) * (p[2] + q[2]);
+            n[1] += (p[2] - q[2]) * (p[0] + q[0]);
+            n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+        }
+        (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0
+    };
+    let area: f64 = facets.iter().filter(|f| !f.is_empty()).map(|f| {
+        (loop_area(&f[0]) - f[1..].iter().map(|lp| loop_area(lp)).sum::<f64>()).max(0.0)
+    }).sum();
+    let est = 20.0 * vol / h.powi(3) + 200.0 * area / h.powi(2) + 100.0 * points.len() as f64;
+    (est.min(DERIVED_CAP_MAX as f64) as usize).max(1000)
+}
+
+/// Refuses a PLC whose thin-strip estimate exceeds the point cap: `max_points`; when it is
+/// 0, with a size (`h` > 0, the smallest size given) the cap derived from the input alone
+/// (`input_cap`), else the largest cap refinement derives.
+pub fn check(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>], locked: &[u32], max_points: usize,
+             h: f64) -> Result<Demand, String> {
     let d = thin_strips(points, segments, facets, locked);
-    let cap = if max_points > 0 { max_points } else { DERIVED_CAP_MAX };
+    let sized = max_points == 0 && h.is_finite() && h > 0.0;
+    let cap = if max_points > 0 { max_points } else if sized { input_cap(points, facets, h) } else { DERIVED_CAP_MAX };
     if d.estimate > cap as f64 {
         let ((a, b), (c, e), dist, len, _) = d.top.unwrap();
-        let which = if max_points > 0 { "max_points" } else { "max_points, the largest derived cap" };
+        let which = if max_points > 0 {
+            "max_points"
+        } else if sized {
+            "max_points, derived from the size"
+        } else {
+            "max_points, the largest derived cap"
+        };
         return Err(format!("thin strips: input edges {a}-{b} and {c}-{e} run {dist:.3e} apart along {len:.3e}; \
                             refinement would need at least about {:.1e} points along such strips, more than the \
                             cap of {cap} ({which}); merge or widen those parts of the input", d.estimate));
@@ -218,6 +258,20 @@ pub fn check(points: &[P3], segments: &[[u32; 2]], facets: &[Vec<Vec<u32>>], loc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_cap_of_a_cube() {
+        // the unit cube, one square facet per side and one with a square hole of side 1/2:
+        // 20 x 1 / h^3 + 200 x (6 - 1/4) / h^2 + 100 x 12
+        let mut p: Vec<P3> = (0..8).map(|i| [(i & 1) as f64, ((i >> 1) & 1) as f64, (i >> 2) as f64]).collect();
+        p.extend([[0.25, 0.25, 0.0], [0.75, 0.25, 0.0], [0.75, 0.75, 0.0], [0.25, 0.75, 0.0]]);
+        let f = vec![vec![vec![0, 1, 3, 2], vec![8, 9, 10, 11]], vec![vec![4, 5, 7, 6]], vec![vec![0, 1, 5, 4]],
+                     vec![vec![2, 3, 7, 6]], vec![vec![0, 2, 6, 4]], vec![vec![1, 3, 7, 5]]];
+        assert_eq!(input_cap(&p, &f, 0.5), 160 + 4600 + 1200);
+        assert_eq!(input_cap(&p, &f, 1.0), 2370);
+        assert_eq!(input_cap(&p, &f, 1e-3), DERIVED_CAP_MAX);
+        assert_eq!(input_cap(&p[..8], &f[1..2], 10.0), 1000);
+    }
 
     /// A strip of n thin rectangles, each of two triangles: width w, height 1.
     fn strip(n: usize, w: f64) -> (Vec<P3>, Vec<Vec<Vec<u32>>>) {
@@ -242,9 +296,9 @@ mod tests {
         // 11 long edges of length 1, each 1e-3 from a neighbour: 1 / 2e-3 - 1 each, and the
         // 10 diagonals, each about 1e-3 from the next one (the last 2e-3 from a long edge)
         assert!(d.estimate > 11.0 * 499.0 && d.estimate < 22.0 * 500.0, "{d:?}");
-        assert!(check(&p, &[], &f, &[], 1000).is_err());
-        assert!(check(&p, &[], &f, &[], 0).is_ok());
-        let msg = check(&p, &[], &f, &[], 1000).unwrap_err();
+        assert!(check(&p, &[], &f, &[], 1000, 0.0).is_err());
+        assert!(check(&p, &[], &f, &[], 0, 0.0).is_ok());
+        let msg = check(&p, &[], &f, &[], 1000, 0.0).unwrap_err();
         assert!(msg.starts_with("thin strips: input edges"), "{msg}");
     }
 

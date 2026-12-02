@@ -460,6 +460,10 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
     let (plc, checked) = py.detach(move || { let c = plc::check(&plc); (plc, c) });
     let checked = checked.map_err(invalid_plc)?;
     // errors: ("RecoveryFail" | "NotClosed" | "RoundingFail" | "RegionSeed" | "RefineFail" | "Internal", message, ids)
+    // the smallest size given (h, a region's, the field's least): the thin-strip check's
+    // derived cap; refinement's own smallest size is no smaller
+    let h_in = std::iter::once(h).chain(label_h.iter().flatten().copied()).chain(size.as_ref().map(|f| f.min))
+        .filter(|x| x.is_finite() && *x > 0.0).fold(f64::INFINITY, f64::min);
     let (m, b, rs, ls) = py.detach(move || -> Result<_, (&'static str, String, Vec<u32>)> {
         // parity mode: an open surface is refused (witness 6) before recovery, which can fail
         // on it first (an open surface of coplanar points has no tetrahedra)
@@ -475,7 +479,7 @@ fn mesh_plc<'py>(py: Python<'py>, coords: &Bound<'py, PyBytes>, segments: &Bound
         // thin strips across facets, from the input alone: before recovery, so an input that
         // would need more points than the cap ends in seconds (refinement took hours there)
         if ratio > 0.0 {
-            demand::check(&plc.points, &plc.segments, &plc.facets, &locked, max_points).map_err(|e| ("RefineFail", e, vec![]))?;
+            demand::check(&plc.points, &plc.segments, &plc.facets, &locked, max_points, h_in).map_err(|e| ("RefineFail", e, vec![]))?;
         }
         let mut b = facetrec::recover_boundary_checked(&plc, checked, max_depth).map_err(|e| ("RecoveryFail", e, vec![]))?;
         // a locked facet keeps its triangles: no point on it or on its edges. Recovery may
