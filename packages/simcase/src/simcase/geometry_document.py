@@ -260,6 +260,43 @@ _TOKEN = re.compile(r"\s*(?:(?P<num>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|(?P<na
 _LITERAL = "literal"
 
 
+#: levels of parentheses and prefix signs one expression may hold open at once
+MAX_NESTING = 64
+
+
+class _Unread(Exception):
+    """A parameter that has to be read before the one that names it can be."""
+
+    def __init__(self, name: str):
+        super().__init__(name)
+        self.name = name
+
+
+def _nesting(toks, path: str) -> None:
+    """Refuse an expression that holds more than ``MAX_NESTING`` levels open at once.
+
+    The parser descends once per open parenthesis and once per prefix sign, so this is its depth,
+    counted on the tokens before it starts: an open parenthesis is a level until it is closed, and
+    a sign that stands where a value is expected is one until that value ends."""
+    held, signs, opened, value_before = 0, 0, [], False
+    for kind, tok in toks:
+        if tok == "(" and kind == "op":
+            opened.append(signs + 1)
+            held, signs, value_before = held + signs + 1, 0, False
+        elif tok == ")" and kind == "op":
+            held, signs, value_before = held - (opened.pop() if opened else 0), 0, True
+        elif kind == "op" and tok in "+-" and not value_before:
+            signs += 1
+        elif kind == "op":                              # a binary operator: the signs before its left side are done
+            signs, value_before = 0, False
+        else:
+            signs, value_before = 0, True               # a number or a name ends its own run of signs
+            continue
+        if held + signs > MAX_NESTING:
+            raise GeometryError(f"{path}: the expression nests more than {MAX_NESTING} levels of parentheses and "
+                                "signs", path=path, code="E-DOMAIN")
+
+
 def _tokens(text: str, path: str):
     pos, out = 0, []
     text = text.rstrip()
@@ -290,6 +327,12 @@ class _Evaluator:
         self.diagnostics: list = []
 
     def parameter(self, name: str, path: str) -> tuple[Fraction, str]:
+        """The value and kind of parameter ``name``, read if it has not been.
+
+        A parameter another one names is not read by descending into its expression: the reading
+        under way is left (``_Unread``) and a loop reads the named one first, then starts the
+        waiting one again. So the depth of the parser is that of one expression, whatever the
+        length of a chain of parameters and whatever the order of their keys."""
         if name in self.values:
             return self.values[name]
         if name not in self.raw:
@@ -299,7 +342,24 @@ class _Evaluator:
         if name in self.active:
             cycle = " -> ".join(self.active[self.active.index(name):] + [name])
             raise GeometryError(f"geometry.parameters.{name}: cycle {cycle}", path=f"geometry.parameters.{name}")
+        if self.active:
+            raise _Unread(name)                         # named by the parameter being read: its loop reads it
         self.active.append(name)
+        try:
+            while self.active:
+                noted = len(self.diagnostics)
+                try:
+                    self._read(self.active[-1])
+                except _Unread as wanted:
+                    del self.diagnostics[noted:]        # the waiting parameter is read again from its start
+                    self.active.append(wanted.name)
+                else:
+                    self.active.pop()
+        finally:
+            self.active.clear()
+        return self.values[name]
+
+    def _read(self, name: str) -> None:
         spec = self.raw[name]
         kind = spec.get("kind", "length")
         saved, self.ppu = self.ppu, None                 # parameters are read outside every component
@@ -321,9 +381,7 @@ class _Evaluator:
                                         path=f"geometry.parameters.{name}.value", code="E-DOMAIN")
         finally:
             self.ppu = saved
-        self.active.pop()
         self.values[name] = (value, kind)
-        return self.values[name]
 
     def parameter_value(self, raw, path: str, kind: str):
         """A parameter's value or range bound: a length takes a quantity string."""
@@ -358,6 +416,7 @@ class _Evaluator:
         for kind, tok in toks:
             if kind == "name" and tok not in self.raw and is_unit_symbol(tok):
                 raise _unit_in_expression(path, tok)
+        _nesting(toks, path)
         self._toks, self._i, self._path, self._text = toks, 0, path, text
         result = self._sum()
         if self._i != len(toks):
