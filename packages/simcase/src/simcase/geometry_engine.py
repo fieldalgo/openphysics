@@ -35,7 +35,7 @@ from fractions import Fraction
 from functools import cmp_to_key
 from math import isqrt
 
-from .geometry_document import _MISSING, Component, Feature, GeometryError, GeometryModel, _pick
+from .geometry_document import _MISSING, Component, Feature, GeometryError, GeometryModel, _pick, any_members
 
 ZERO = Fraction(0)
 
@@ -1497,7 +1497,7 @@ def _resolve_region(rc: RegionComplex, comp: Component, expr, where: str, stack:
         return {c.index for c in rc.cells if c.material == v}
     if k == "any":
         out: set[int] = set()
-        for e in v:
+        for e in any_members(v, where):
             out |= _resolve_region(rc, comp, e, where, stack)
         return out
     raise GeometryError(f"{where}: {k!r} selects boundaries, not regions")
@@ -1539,7 +1539,7 @@ def _resolve_boundary(rc: RegionComplex, comp: Component, expr, where: str, stac
         return out
     if k == "any":
         out: set[int] = set()
-        for e in v:
+        for e in any_members(v, where):
             out |= _resolve_boundary(rc, comp, e, where, stack)
         return out
     raise GeometryError(f"{where}: unknown selector key {k!r}")

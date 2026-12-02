@@ -699,7 +699,7 @@ reserved list. They may not equal a region name or a mesh tag.
 | `{"material": "Cu"}` | the regions with that material; for `boundary`, their outer boundary |
 | `{"between": [A, B]}` | boundary only: entities with a cell of A on one side and a cell of B, or `"exterior"`, on the other |
 | `{"of": A}` | boundary only: the boundary of the region set A |
-| `{"any": [...]}` | the union of the listed selectors |
+| `{"any": [...]}` | the union of the listed selectors; `any` takes a list, and a string, an object or a number under it is refused (`E-VALUE-FORM`) |
 
 The keys `inside`, `kind`, `all`, `except` and `covered_by` are reserved.
 

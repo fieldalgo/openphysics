@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from .geometry_document import (_MISSING, MESHER_RELATIVE_TOLERANCE, PM_PER_M, Component, Feature, GeometryError,
-                                GeometryModel, _keys, _pick, _Reader, parse, small_feature_error)
+                                GeometryModel, _keys, _pick, _Reader, any_members, parse, small_feature_error)
 
 __all__ = ["Complex3D", "Cell3D", "Face3D", "Mesh3DResult", "Mesh3DError", "evaluate3d", "display_complex3d",
            "build_mesh3d",
@@ -1087,7 +1087,7 @@ def _resolve_region(cx: Complex3D, comp: Component, expr, where: str, stack: tup
         return {c.index for c in cx.cells if c.material == v}
     if k == "any":
         out: set = set()
-        for e in v:
+        for e in any_members(v, where):
             out |= _resolve_region(cx, comp, e, where, stack)
         return out
     raise GeometryError(f"{where}: {k!r} selects boundaries, not regions")
@@ -1130,7 +1130,7 @@ def _resolve_boundary(cx: Complex3D, comp: Component, expr, where: str, stack: t
                 if (_side_in(f.minus, sa) and _side_in(f.plus, sb)) or (_side_in(f.minus, sb) and _side_in(f.plus, sa))}
     if k == "any":
         out: set = set()
-        for e in v:
+        for e in any_members(v, where):
             out |= _resolve_boundary(cx, comp, e, where, stack)
         return out
     raise GeometryError(f"{where}: unknown selector key {k!r}")
@@ -1504,18 +1504,15 @@ def _is_selection(expr) -> bool:
     """Whether ``expr`` has the form of a selection: a name, or an object with exactly one selector
     key (the members of ``any`` likewise). What it selects is the selector's to say.
 
-    Under ``any`` the members of a list or a tuple are judged; anything else a loop walks (a string,
-    an object, a set, a one-pass iterable) is left to the selector, which read it before this check,
-    and is not walked here; what no loop walks (a number, null) has no form."""
+    Under ``any`` the members of a list or a tuple are judged; anything else (a string, an object,
+    a set, a one-pass iterable, a number, null) has no form: ``any`` takes a list."""
     if isinstance(expr, str):
         return True
     if not isinstance(expr, dict) or len(expr) != 1:
         return False
     (key, value), = expr.items()
     if key == "any":
-        if isinstance(value, (list, tuple)):
-            return all(_is_selection(v) for v in value)
-        return hasattr(value, "__iter__")
+        return isinstance(value, (list, tuple)) and all(_is_selection(v) for v in value)
     return isinstance(key, str)
 
 
