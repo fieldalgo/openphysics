@@ -96,10 +96,11 @@ BEFORE_FILES = {
 # step shared one directory, so they were there anyway).
 HELPERS = {
     "geometry3d-full-g1-boxes": set(),
-    "geometry3d-full-g1p-prisms-1": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
-                                     "geometry3d_slice1_digests.json"},
-    "geometry3d-full-g1p-prisms-2": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
-                                     "geometry3d_slice1_digests.json"},
+    # the extrude file's test_the_rounding_words_name_parts_that_hold_their_values imports the footprint
+    # module inside its body, and that module reads geometry3d_slice2_digests.json
+    **{family: {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py", "geometry3d_slice1_digests.json",
+                "test_geometry_engine3d_footprint.py", "geometry3d_slice2_digests.json"}
+       for family in ("geometry3d-full-g1p-prisms-1", "geometry3d-full-g1p-prisms-2")},
     "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
                                         "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json",
                                         "test_geometry_curved3d.py", "test_studio_model3d_check.py",
@@ -237,6 +238,43 @@ def copied(script):
     return names
 
 
+def copied_sources(script):
+    """The checkout paths a run script copies (cp's sources), continuation lines joined."""
+    joined = re.sub(r"\\\n\s*", " ", script)
+    return {w for line in joined.splitlines() if line.strip().startswith("cp ")
+            for w in shlex.split(line.strip())[1:-1]}
+
+
+TEST_MODULES = {}
+for _module in (ROOT / "tests").rglob("*.py"):
+    TEST_MODULES.setdefault(_module.name, []).append(_module)
+LOCAL_IMPORT = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)", re.M)
+LOCAL_DATA = re.compile(r'with_name\(\s*"([^"/]+)"\s*\)|parent\s*/\s*"([^"/]+\.json)"')
+
+
+def needs_beside(source):
+    """The files a copied module needs beside it: the test-tree modules it imports anywhere in its body
+    (indented imports included, the lazy ones a collection does not reach) and the data files it names
+    beside itself. Imports resolve to a module of the same directory, else to the one test-tree module
+    of that name."""
+    path = ROOT / source
+    if path.suffix != ".py":
+        return set()
+    text = path.read_text(encoding="utf-8")
+    found = set()
+    for name in set(LOCAL_IMPORT.findall(text)):
+        beside = path.with_name(name + ".py")
+        anywhere = TEST_MODULES.get(name + ".py", [])
+        if beside.is_file():
+            found.add(beside.name)
+        elif len(anywhere) == 1:
+            found.add(anywhere[0].name)
+    for a, b in LOCAL_DATA.findall(text):
+        if path.with_name(a or b).is_file():
+            found.add(a or b)
+    return found - {path.name}
+
+
 def assertion_lines(script):
     return [line.strip() for line in script.splitlines() if line.strip().startswith("assert ")]
 
@@ -282,6 +320,11 @@ def check(main_only, validate, dispatch):
                     family_ran.add(name)
         assert family_ran and family_ran <= family_copied, (family, family_ran - family_copied)
         assert family_copied - family_ran == HELPERS[family], (family, family_copied - family_ran)
+        # every module and data file a copied module needs is copied too (a lazy import inside a test
+        # is reached only when that test runs, so a collection cannot show the miss)
+        for source in {s for step in steps for s in copied_sources(step["run"])}:
+            missing = needs_beside(source) - family_copied
+            assert not missing, (family, source, sorted(missing))
         uploads = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
         assert len(uploads) == 1 and uploads[0]["with"]["name"] == family, family
         artifacts.append(uploads[0]["with"]["name"])
@@ -521,3 +564,21 @@ def test_the_g1p_parts_run_each_seed_once_and_refuse_a_malformed_part():
     for bad in ("", "0/2", "3/2", "1/0", "1-2", "a/2", " 1/2"):
         with pytest.raises(ValueError, match="OPENPHYSICS_GEOMETRY3D_G1P_PART must be k/n"):
             part(seeds, bad)
+
+
+def test_a_lazily_imported_helper_left_out_of_a_family_fails(monkeypatch):
+    """The extrude file imports the footprint module inside a test; a family that runs the extrude file
+    without copying it (and without listing it in HELPERS) fails the check."""
+    assert "test_geometry_engine3d_footprint.py" in needs_beside("tests/simcase/test_geometry_engine3d_extrude.py")
+    main_only = load("main-only.yml")
+    line = 'cp tests/simcase/test_geometry_engine3d_footprint.py tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"\n'
+    for part in (1, 2):
+        job = main_only["jobs"][f"geometry3d-full-g1p-prisms-{part}"]
+        step = next(s for s in job["steps"] if s.get("name") == "Prepare the copy outside the checkout")
+        assert line in step["run"]
+        step["run"] = step["run"].replace(line, "")
+        monkeypatch.setitem(HELPERS, f"geometry3d-full-g1p-prisms-{part}",
+                            HELPERS[f"geometry3d-full-g1p-prisms-{part}"] - {"test_geometry_engine3d_footprint.py",
+                                                                              "geometry3d_slice2_digests.json"})
+    with pytest.raises(AssertionError, match="test_geometry_engine3d_footprint.py"):
+        check(main_only, load("validate.yml"), load("validate-main-only.yml"))
