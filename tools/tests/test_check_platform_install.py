@@ -28,7 +28,8 @@ EXPECTED = [
     [
         "/V/python", "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", "/W/tests",
         "--basetemp", "/O/consumer-files", "--junitxml=/O/installed-tests.xml", "-k",
-        "not test_installed_studio_explicitly_rejects_3d", "/W/tests/test_thermal_simcase_wheel.py",
+        "not test_installed_studio_explicitly_rejects_3d and "
+        "not test_the_meshing_time_docs_state_what_the_slow_patch_test_holds", "/W/tests/test_thermal_simcase_wheel.py",
         "/W/tests/test_electric_joule_wheel.py", "/W/tests/test_mechanics_wheel.py",
         "/W/tests/test_transient_thermomechanical_wheel.py", "/W/tests/test_cavity_wheel.py",
         "/W/tests/test_sipi_wheel.py", "/W/tests/test_vector_modes_wheel.py",
