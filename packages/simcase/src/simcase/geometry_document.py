@@ -996,6 +996,20 @@ def _check_simple(points: list, path: str) -> None:
                 raise GeometryError(f"{path}: edges {i + 1} and {j + 1} intersect; a polygon must be simple")
 
 
+def any_members(value, where: str):
+    """The selections under ``any``: a list (a tuple is how Python writes one). Anything else is
+    refused in words that start with ``where``; a string or an object would otherwise be walked
+    character by character or key by key and read as selections by accident."""
+    if isinstance(value, (list, tuple)):
+        return value
+    import json
+    try:
+        shown = json.dumps(value, ensure_ascii=False, default=repr)
+    except Exception:                       # a value with no JSON text, or whose repr fails
+        shown = f"<{type(value).__name__}>"
+    raise GeometryError(f'{where}: under "any" expected a list of selections, got {shown}', code="E-VALUE-FORM")
+
+
 def _expr_keys(expr, path: str):
     """Validate a selector expression's syntax and return the string names it mentions."""
     if isinstance(expr, str):

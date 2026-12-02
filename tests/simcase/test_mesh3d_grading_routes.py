@@ -231,38 +231,59 @@ def _one_box(name, select):
             "mesh": {"element_size": "2 mm", "controls": [{"select": select, "element_size": "0.5 mm"}]}}
 
 
-@pytest.mark.parametrize("make", [lambda: {"any": "s"}, lambda: {"any": ({"feature": "s"},)},
-                                  lambda: {"any": {"s": 1}}, lambda: {"any": {"s"}},
-                                  lambda: {"any": (name for name in ["s"])}],
-                         ids=["a one-character string under any", "a tuple under any", "an object under any",
-                              "a set under any", "a one-pass iterable under any"])
-def test_f1_what_any_took_before_the_form_check_is_still_read(make):
-    """The form check of ``select`` narrows nothing that was read before it: the members of ``any``
-    are walked as they were, a tuple like a list, a string character by character, an object by its
-    keys, a set by its members, and a one-pass iterable once (the check does not use it up). Each
-    selects the box named "s" here, as ``{"feature": "s"}`` does."""
+NO_SELECTION = ('mesh.controls[0].select: expected a region selection, a name or an object with one selector key '
+                'such as {"feature": id}, got ')
+
+
+def test_f1_a_tuple_under_any_is_read_as_a_list():
+    """A tuple is how Python writes a list: its members are walked as a list's are. It selects the
+    box named "s" here, as ``{"feature": "s"}`` does."""
     want = _one_box("s", {"feature": "s"})
+    make = lambda: {"any": ({"feature": "s"},)}                                     # noqa: E731
     assert estimate_mesh3d(_one_box("s", make())).tetrahedra == estimate_mesh3d(want).tetrahedra
     got = _one_box("s", make())
     assert tetrahedra(build_mesh3d(got)) == tetrahedra(build_mesh3d(want))
 
 
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
-def test_f1_a_longer_string_under_any_keeps_the_selectors_sentence(entry):
-    """``{"any": "core"}`` is walked character by character, as before the form check, and the
-    selector refuses the first character in its own words."""
-    words, code, _path = refusal(ENTRIES[entry], _one_box("core", {"any": "core"}))
-    assert code == "E-CONTRACT" and words == ("mesh.controls: select {'any': 'core'}: 'c' is not a selection, a "
-                                              "region or a feature id"), words
+@pytest.mark.parametrize("make", [lambda: {"any": "s"}, lambda: {"any": {"s": 1}}, lambda: {"any": {"s"}},
+                                  lambda: {"any": (name for name in ["s"])}, lambda: {"any": ""},
+                                  lambda: {"any": {}}],
+                         ids=["a one-character string under any", "an object under any", "a set under any",
+                              "a one-pass iterable under any", "an empty string under any",
+                              "an empty object under any"])
+def test_f1_what_is_no_list_under_any_is_refused_at_its_path(entry, make):
+    """``any`` takes a list of selections. A string was walked character by character, an object by
+    its keys, a set by its members and a one-pass iterable once, so ``{"any": "s"}`` selected the
+    box named "s" by accident and an empty string selected nothing; each is refused with a code at
+    the control's ``select``."""
+    words, code, path = refusal(ENTRIES[entry], _one_box("s", make()))
+    assert (code, path) == ("E-VALUE-FORM", "mesh.controls[0].select"), (words, code, path)
+    assert words.startswith(NO_SELECTION), words
 
 
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
-def test_f1_an_object_under_any_keeps_the_selectors_sentence(entry):
-    """``{"any": {"feature": "s"}}`` is walked by its keys, as before the form check, and the selector
-    refuses the key in its own words."""
-    words, code, _path = refusal(ENTRIES[entry], _one_box("s", {"any": {"feature": "s"}}))
-    assert code == "E-CONTRACT" and words == ("mesh.controls: select {'any': {'feature': 's'}}: 'feature' is not a "
-                                              "selection, a region or a feature id"), words
+def test_f1_a_longer_string_under_any_is_refused_at_its_path(entry):
+    """``{"any": "core"}`` was walked character by character and the selector refused the first
+    character; the value under ``any`` is refused as a whole."""
+    words, code, path = refusal(ENTRIES[entry], _one_box("core", {"any": "core"}))
+    assert (code, path) == ("E-VALUE-FORM", "mesh.controls[0].select")
+    assert words == NO_SELECTION + '{"any": "core"}', words
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
+def test_f1_an_object_under_any_is_refused_at_its_path(entry):
+    """``{"any": {"feature": "s"}}`` was walked by its keys and the selector refused the key; the
+    value under ``any`` is refused as a whole."""
+    words, code, path = refusal(ENTRIES[entry], _one_box("s", {"any": {"feature": "s"}}))
+    assert (code, path) == ("E-VALUE-FORM", "mesh.controls[0].select")
+    assert words == NO_SELECTION + '{"any": {"feature": "s"}}', words
+
+
+@pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
+def test_f1_a_member_of_a_list_under_any_keeps_the_selectors_sentence(entry):
+    words, code, _path = refusal(ENTRIES[entry], _one_box("core", {"any": ["c"]}))
+    assert code == "E-CONTRACT" and "'c' is not a selection, a region or a feature id" in words, words
 
 
 @pytest.mark.parametrize("entry", ["estimate_mesh3d", "build_mesh3d"])
