@@ -74,3 +74,59 @@ def test_the_route_is_the_one_build_thermal3d_mesh_takes():
     from simcase.geometry_engine3d import Mesh3DResult
     doc = lone_layers("0.25 mm")
     assert thermal3d_mesh_route(doc) == "extrude" and not isinstance(simcase.build_thermal3d_mesh(doc), Mesh3DResult)
+
+
+# ---- general cylinders and spheres (not in a builder shape) are meshed on the meshloom route ----
+
+def card2(**via):
+    """Card 2 (a copper via through a 1 m slab, the builder shape via_in_slab) with its via changed."""
+    doc = card("model3d-via-slab-3d.json")
+    doc["geometry"]["components"]["c"]["features"][0].update(via)
+    return doc
+
+
+def sphere_beside_a_box():
+    """A sphere and a box in card 2's slab: no builder shape holds a sphere beside a box."""
+    doc = card("model3d-via-slab-3d.json")
+    doc["geometry"]["components"]["c"]["features"] = [
+        {"name": "blk", "type": "box", "xmin": -0.9, "xmax": -0.5, "ymin": -0.9, "ymax": -0.5, "zmin": 0, "zmax": 1,
+         "material": "copper"},
+        {"name": "ball", "type": "sphere", "cx": 0.3, "cy": 0.2, "cz": 0.5, "r": 0.25, "material": "copper"}]
+    return doc
+
+
+ROUTES = {      # (document, the route the run meshes it on)
+    "a cylinder short of the slab's top": (lambda: card2(zmax=0.6), "meshloom"),
+    "a sphere beside a box": (sphere_beside_a_box, "meshloom"),
+    "the via wholly outside the domain": (lambda: card2(cx=1.5, cy=0), "meshloom"),
+    "card 2 (a builder shape)": (lambda: card("model3d-via-slab-3d.json"), "builder"),
+    "card 1 (prisms)": (lambda: card("model3d-layer-stack-3d.json"), "meshloom"),
+    "lone layers": (lambda: lone_layers_z(), "extrude"),
+}
+
+
+def lone_layers_z():
+    """The lone layers document with fixed temperatures on z0 and z1 only (faces that do not touch)."""
+    doc = lone_layers()
+    doc["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "z1": "310 K"}
+    return doc
+
+
+@pytest.mark.parametrize("case", list(ROUTES))
+def test_the_route_is_the_estimates_and_the_runs(client, case):
+    """One route for a document: the function the check asks, the mesh estimate and the run agree, for
+    general cylinders and spheres (the meshloom route) as for builder shapes, prisms and lone layers."""
+    make, route = ROUTES[case]
+    doc = make()
+    assert thermal3d_mesh_route(doc) == route
+    assert simcase.estimate_mesh3d(doc).route == route
+    assert simcase.run(simcase.Document.from_dict(make()), verbose=False).route == route
+    answer = client.post("/api/model3d/check", json={"doc": make()}).json()
+    if answer["ok"]:
+        assert answer["route"] == route
+        # every fixed-temperature key is resolved to faces, as the run resolves it
+        keys = answer["boundary_keys"]
+        assert [k["key"] for k in keys] == list(doc["physics"]["heat"]["prescribed_temperature"])
+        assert all(k["faces"] and "refused" not in k for k in keys), keys
+    else:      # a shape the 3D view does not draw yet is refused by name, not answered with another route
+        assert answer["code"] == "E-3D-COMBINATION" and route == "meshloom", answer
