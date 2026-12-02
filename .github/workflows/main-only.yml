@@ -523,7 +523,7 @@ jobs:
           if-no-files-found: warn
 
   geometry3d-full-count-transient:
-    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): the count refusal A1 of tests/simcase/test_mesh3d_count_limit.py and the transient 3D heat checks TH3 and TH3t of tests/simcase/test_thermal_transient3d_main.py.
+    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): the count refusal A1 of tests/simcase/test_mesh3d_count_limit.py and the transient 3D heat checks TH3 and TH3t of tests/simcase/test_thermal_transient3d_main.py, and Q4 of the quadratic 3D heat solve on the pair 8 to 16 (tests/galerkin/test_thermal3d_p2_order.py).
     # Pull requests run these files with fixed seed subsets in the source test parts and skip the
     # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
@@ -597,10 +597,217 @@ jobs:
                            "test_th3t_the_pulse_error_decreases_with_the_time_step"], names
           print(suite.get("tests"), "tests; TH3 and TH3t ran")
           PY
+      # Q4's second pair of the quadratic (P2) 3D heat solve (docs/packages/galerkin/thermal3d.md): the
+      # orders on n = 8 -> 16 of tests/galerkin/test_thermal3d_p2_order.py, defined only with
+      # OPENPHYSICS_GEOMETRY3D_FULL=1 (18.9 s locally, 2026-12-02, peak RSS 2.0 GiB); pull requests run
+      # the rest of the file.
+      - name: Run Q4 of the quadratic 3D heat solve on the pair 8 to 16, and check that it ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/galerkin/test_thermal3d_p2_order.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -k test_q4_order_on_the_pair_8_to_16 test_thermal3d_p2_order.py --junitxml="$RUNNER_TEMP/g3d-out/thermal3d-p2-order.xml"
+          python - "$RUNNER_TEMP/g3d-out/thermal3d-p2-order.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert names == ["test_q4_order_on_the_pair_8_to_16"], names
+          print(suite.get("tests"), "tests; Q4 on the pair 8 to 16 ran")
+          PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: geometry3d-full-count-transient
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  heat3d-solver-gates:
+    # The iterative solve of thermal.steady3d above 10,000 free unknowns (docs/packages/galerkin/thermal3d.md):
+    # G1-G5 on the nine cases of tests/simcase/test_thermal_steady3d_solver_gates.py (cards 1 and 2 and the
+    # layer stack, three sizes each, up to 485,376 tetrahedra), defined only with
+    # OPENPHYSICS_HEAT3D_SOLVER_GATES=1. The file's hard cases run in heat3d-solver-hard: the whole file
+    # took 970.5 s in one process locally (4 cores, one BLAS thread, 2026-12-02; peak RSS 2.7 GiB), the
+    # nine cases 658 s of it, too close to the 20-minute rule for one job on a slow runner.
+    # Pull requests run the file's fast checks in the source test parts and skip these. It installs
+    # the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run G1-G5 on the nine cases, and check that they ran
+        env:
+          OPENPHYSICS_HEAT3D_SOLVER_GATES: "1"
+        run: |
+          cp tests/simcase/test_thermal_steady3d_solver_gates.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -k test_the_nine_cases_meet_g1_to_g5 test_thermal_steady3d_solver_gates.py --junitxml="$RUNNER_TEMP/g3d-out/heat3d-solver-gates.xml"
+          python - "$RUNNER_TEMP/g3d-out/heat3d-solver-gates.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          nine = [n for n in names if n.startswith("test_the_nine_cases_meet_g1_to_g5[")]
+          assert len(nine) == 9 and len(names) == 9, names
+          print(suite.get("tests"), "tests; the nine G1-G5 cases ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: heat3d-solver-gates
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  heat3d-solver-hard:
+    # The hard cases of tests/simcase/test_thermal_steady3d_solver_gates.py (docs/packages/galerkin/thermal3d.md):
+    # H1-H5, a document the direct solve accepts is accepted by either path, and the list of registered
+    # cases, with OPENPHYSICS_HEAT3D_SOLVER_GATES=1; the nine G1-G5 cases run in heat3d-solver-gates
+    # (312 s of the file's 970.5 s locally, 2026-12-02).
+    # Pull requests run the file's fast checks in the source test parts and skip these. It installs
+    # the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the hard cases H1-H5, and check that they ran
+        env:
+          OPENPHYSICS_HEAT3D_SOLVER_GATES: "1"
+        run: |
+          cp tests/simcase/test_thermal_steady3d_solver_gates.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -k "test_a_document_the_direct_solve_accepts_is_accepted or test_the_registered_cases_are_the_ones_listed" test_thermal_steady3d_solver_gates.py --junitxml="$RUNNER_TEMP/g3d-out/heat3d-solver-hard.xml"
+          python - "$RUNNER_TEMP/g3d-out/heat3d-solver-hard.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          hard = [n for n in names if n.startswith("test_a_document_the_direct_solve_accepts_is_accepted[")]
+          assert len(hard) == 10 and "test_the_registered_cases_are_the_ones_listed" in names and len(names) == 11, names
+          print(suite.get("tests"), "tests; the hard cases H1-H5 ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: heat3d-solver-hard
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
+  elastic3d-solver-gates:
+    # The iterative solve of 3D elasticity on larger systems (docs/packages/galerkin/elasticity3d.md):
+    # the five large cases of tests/galerkin/test_elasticity3d_iterative_solve.py (26,460 to 79,380
+    # unknowns) and T11's other two loads, defined only with OPENPHYSICS_ELASTIC3D_SOLVER_GATES=1
+    # (250.5 s locally, 2026-12-02, peak RSS 3.0 GiB of the runner's 16 GiB). Pull requests run the
+    # file's other tests in the source test parts.
+    # Pull requests run the file's fast checks in the source test parts and skip these. It installs
+    # the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the large cases and T11's other loads, and check that they ran
+        env:
+          OPENPHYSICS_ELASTIC3D_SOLVER_GATES: "1"
+        run: |
+          cp tests/galerkin/test_elasticity3d_iterative_solve.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -k "large or other_loads" test_elasticity3d_iterative_solve.py --junitxml="$RUNNER_TEMP/g3d-out/elastic3d-solver-gates.xml"
+          python - "$RUNNER_TEMP/g3d-out/elastic3d-solver-gates.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          large = [n for n in names if n.startswith("test_the_large_cases_meet_the_gates[")]
+          loads = [n for n in names if n.startswith("test_t11_a_part_on_a_hinge_under_the_other_loads[")]
+          assert (len(large), len(loads), len(names)) == (5, 6, 12), names
+          print(suite.get("tests"), "tests; the five large cases and T11's other loads ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: elastic3d-solver-gates
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
@@ -668,7 +875,7 @@ jobs:
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-curved-builders, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, studio-mesh3d-w8]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-curved-builders, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -686,8 +893,11 @@ jobs:
             ${{ needs.geometry3d-full-cavity.result }}
             ${{ needs.geometry3d-full-estimate.result }}
             ${{ needs.geometry3d-full-count-transient.result }}
+            ${{ needs.heat3d-solver-gates.result }}
+            ${{ needs.heat3d-solver-hard.result }}
+            ${{ needs.elastic3d-solver-gates.result }}
             ${{ needs.studio-mesh3d-w8.result }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 11
+          test "$(echo $RESULTS | wc -w)" -eq 14
