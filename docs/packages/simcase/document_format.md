@@ -46,6 +46,7 @@ Units, menus, codes and the exact conversion are those of
 | a leading UTF-8 byte order mark | accepted and dropped |
 | a duplicate key at any depth | `E-KEY-DUPLICATE` at the object's path |
 | a number literal longer than 1000 characters, or a Python integer whose text would be (`Document.from_dict`, `reader.read`) | `E-DOMAIN` at its path, before any arithmetic |
+| a quantity string whose number has more than 4,300 digits before or after its point | `E-DOMAIN` at its path, named by its counts, before any conversion |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
 `Document.from_dict` reads a Python object the same way: a float through its shortest

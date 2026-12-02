@@ -540,6 +540,11 @@ def _parse(raw: str, qo: Quantity, path: str, shown: str | None = None) -> _Read
     """Rules 4-9: grammar, lookup, ambiguity, dimension, degC kind, refused spellings, menu."""
     text = normalize(raw)
     shown = shown or f'"{raw}"'
+    try:                                    # the digit bound of a bare number text, before any conversion
+        m = _QTY.fullmatch(text)
+        _literal_digits(m.group(1) if m else text)
+    except LiteralTooLong as exc:
+        return Diagnostic("E-DOMAIN", path, str(exc))
     if _BARE.fullmatch(text):
         if not qo.bare:                                  # a number without its unit: rule 3 in _finish
             return _Read(_decimal_fraction(text), text, None, text, None, bool(_INTEGER.fullmatch(text)))

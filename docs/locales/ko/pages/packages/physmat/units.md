@@ -441,7 +441,10 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 변환 전에 글에서 셉니다. 4300은 숫자 글을 정수로 바꿀 때 Python이 두는 한도로, `exact_number`가 생기기 전에
 `Fraction(text)`가 따르던 한도이므로 그때 읽던 리터럴은 하나도 거부하지 않습니다. 숫자 한도는 글에만
 적용됩니다. Python `Decimal`은 `Fraction`이 숫자 한도 없이 읽던 대로 10의 거듭제곱만 제한하므로, 숫자가 많은
-`Decimal`은 끝까지 읽습니다. JSON 요청은 JSON 읽기가 먼저 수의 길이를 제한하므로 이런 값을 넘기지 않습니다.
+`Decimal`은 끝까지 읽습니다. JSON 요청은 JSON 읽기가 먼저 수의 길이를 제한하므로 이런 값을 넘기지 않습니다. 수량 글의 숫자 부분에도
+같은 한도가 적용되며, 숫자를 변환하고 단위를 찾기 전에 셉니다: `convert("0.<숫자 4301개> um", "length")`는
+개수만 담은 `E-DOMAIN`("a number with 4,301 digits after its point; at most 4,300 are read on each
+side")을 주고 글을 되풀이하지 않습니다.
 
 `import physmat.units`는 표준 라이브러리만 있으면 됩니다. 이제 `physmat`은 다른 하위 모듈과
 이름을 처음 쓸 때 읽으므로 numpy와 scipy는 재료 모듈만 가져옵니다.

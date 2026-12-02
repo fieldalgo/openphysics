@@ -1406,7 +1406,11 @@ def test_long_numbers_are_converted_quickly():
     import time
     start = time.perf_counter()
     err = convert("1." + "3" * 100000 + " mPa", "youngs_modulus").error
-    assert err.code == "E-UNIT-NOT-ACCEPTED" and time.perf_counter() - start < 10    # 14 s before the fix
+    assert err.code == "E-DOMAIN" and time.perf_counter() - start < 10    # 14 s before the fix
+    assert err.message == "a number with 100,000 digits after its point; at most 4,300 are read on each side"
+    start = time.perf_counter()                 # at the digit bound the number is read and the unit is what is refused
+    err = convert("1." + "3" * 4300 + " mPa", "youngs_modulus").error
+    assert err.code == "E-UNIT-NOT-ACCEPTED" and time.perf_counter() - start < 10
 
 
 def test_quantity_objects_are_read_only():
