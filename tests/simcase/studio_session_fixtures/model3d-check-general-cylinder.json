@@ -1,0 +1,193 @@
+{
+ "source": "model3d-via-slab-3d.json with the via's zmax 0.6 m",
+ "component": null,
+ "answer": {
+  "ok": true,
+  "route": "meshloom",
+  "selections_taken": false,
+  "mesh": {
+   "ok": true,
+   "estimate": {
+    "route": "meshloom"
+   }
+  },
+  "display": {
+   "faces": [
+    {
+     "id": 0,
+     "axis": "z",
+     "at": 0.0,
+     "names": [
+      "domain.z0"
+     ],
+     "alone": [],
+     "minus": [],
+     "plus": [
+      "background"
+     ],
+     "exterior": true,
+     "tag": "z0"
+    },
+    {
+     "id": 1,
+     "axis": "z",
+     "at": 1.0,
+     "names": [
+      "domain.z1"
+     ],
+     "alone": [
+      "domain.z1"
+     ],
+     "minus": [
+      "background"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "z1"
+    },
+    {
+     "id": 2,
+     "axis": "x",
+     "at": -1.0,
+     "names": [
+      "domain.x0"
+     ],
+     "alone": [
+      "domain.x0"
+     ],
+     "minus": [],
+     "plus": [
+      "background"
+     ],
+     "exterior": true,
+     "tag": "x0"
+    },
+    {
+     "id": 3,
+     "axis": "x",
+     "at": 1.0,
+     "names": [
+      "domain.x1"
+     ],
+     "alone": [
+      "domain.x1"
+     ],
+     "minus": [
+      "background"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "x1"
+    },
+    {
+     "id": 4,
+     "axis": "y",
+     "at": -1.0,
+     "names": [
+      "domain.y0"
+     ],
+     "alone": [
+      "domain.y0"
+     ],
+     "minus": [],
+     "plus": [
+      "background"
+     ],
+     "exterior": true,
+     "tag": "y0"
+    },
+    {
+     "id": 5,
+     "axis": "y",
+     "at": 1.0,
+     "names": [
+      "domain.y1"
+     ],
+     "alone": [
+      "domain.y1"
+     ],
+     "minus": [
+      "background"
+     ],
+     "plus": [],
+     "exterior": true,
+     "tag": "y1"
+    },
+    {
+     "id": 6,
+     "axis": null,
+     "at": null,
+     "names": [
+      "via.side"
+     ],
+     "alone": [
+      "via.side"
+     ],
+     "minus": [
+      "background"
+     ],
+     "plus": [
+      "via"
+     ],
+     "exterior": false,
+     "tag": null
+    },
+    {
+     "id": 7,
+     "axis": "z",
+     "at": 0.0,
+     "names": [
+      "domain.z0",
+      "via.bottom"
+     ],
+     "alone": [
+      "via.bottom"
+     ],
+     "minus": [],
+     "plus": [
+      "via"
+     ],
+     "exterior": true,
+     "tag": "z0"
+    },
+    {
+     "id": 8,
+     "axis": "z",
+     "at": 0.6,
+     "names": [
+      "via.top"
+     ],
+     "alone": [
+      "via.top"
+     ],
+     "minus": [
+      "via"
+     ],
+     "plus": [
+      "background"
+     ],
+     "exterior": false,
+     "tag": null
+    }
+   ]
+  },
+  "boundary_keys": [
+   {
+    "key": "z0",
+    "faces": [
+     0,
+     7
+    ],
+    "on": "display"
+   },
+   {
+    "key": "z1",
+    "faces": [
+     1
+    ],
+    "on": "display"
+   }
+  ],
+  "selections": []
+ }
+}

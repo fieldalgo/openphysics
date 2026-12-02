@@ -42,6 +42,12 @@ def has_curved(comp: Component) -> bool:
     return any(f.type in CURVED for f in comp.features)
 
 
+def takes_selections(comp: Component) -> bool:
+    """Whether a ``3d`` component takes named selections and boundary tags: not with a sampled surface (any
+    cylinder or sphere, in a builder shape or not). The rule both refusals below and Studio's check use."""
+    return not has_curved(comp)
+
+
 def _path(comp: Component, i: int) -> str:
     return f"geometry.components.{comp.name}.features[{i}]"
 
@@ -190,7 +196,7 @@ def _sizes_refused(comp: Component, opts: dict) -> None:
     if where is not None:
         _refuse(f"{where}: a 3d component with a sampled surface takes one mesh.element_size until a later slice",
                 where)
-    if comp.selections or comp.boundary_tags:
+    if not takes_selections(comp) and (comp.selections or comp.boundary_tags):
         what = "selections" if comp.selections else "boundary_tags"
         where = f"geometry.components.{comp.name}.{what}"
         _refuse(f"{where}: {what} are not taken yet with a sampled surface", where)

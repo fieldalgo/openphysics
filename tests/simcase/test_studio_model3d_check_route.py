@@ -130,3 +130,49 @@ def test_the_route_is_the_estimates_and_the_runs(client, case):
         assert all(k["faces"] and "refused" not in k for k in keys), keys
     else:      # a shape the 3D view does not draw yet is refused by name, not answered with another route
         assert answer["code"] == "E-3D-COMBINATION" and route == "meshloom", answer
+
+
+@pytest.mark.parametrize("case", list(ROUTES))
+def test_the_check_answers_whether_the_component_takes_selections(client, case):
+    """``selections_taken``: false exactly where the run refuses a selection (a component with a cylinder or a
+    sphere, a builder shape or not), from the rule the run's refusal uses (geometry_builders3d.takes_selections)."""
+    from simcase.geometry_builders3d import takes_selections
+    make, _route = ROUTES[case]
+    doc = make()
+    comp = next(c for c in simcase.parse_geometry(doc).components.values() if c.dimension == "3d")
+    answer = client.post("/api/model3d/check", json={"doc": doc}).json()
+    if not answer["ok"]:
+        pytest.skip("the 3D view does not draw this shape on this tree")
+    assert answer["selections_taken"] is takes_selections(comp) is simcase.thermal3d_takes_selections(doc)
+    assert answer["selections_taken"] is (case in ("card 1 (prisms)", "lone layers"))
+    if not answer["selections_taken"]:          # the run refuses a selection there, in its own words
+        named = make()
+        next(c for c in named["geometry"]["components"].values() if c.get("dimension") == "3d")["selections"] = {
+            "lid": {"boundary": "z1"}}
+        with pytest.raises(simcase.DocumentError, match="not taken yet with a sampled surface"):
+            simcase.run(simcase.Document.from_dict(named), verbose=False)
+
+
+def test_the_document_the_page_writes_for_a_general_cylinder_runs(client):
+    """Fixed temperature 1 (z0) given a second face, the domain's x0 side, on a general cylinder: the page writes
+    one key per face (tests/simcase/studio_model3d_y6b.cjs: {z0, x0}, no selection), which the run takes on the
+    meshloom route and solves as the same document written by hand with its keys in another order; the selection
+    the meshloom rule would have written (fixed_temperature_1 = {any: [z0, x0]}) is refused by the run."""
+    import numpy as np
+    written = card2(zmax=0.6)
+    written["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "x0": "300 K"}
+    written["physics"]["heat"]["heat_source_density"] = {"via": "1e4 W/m^3"}      # a field worth comparing
+    assert client.post("/api/model3d/check", json={"doc": written}).json()["run"] == {"ok": True}
+    got = simcase.run(simcase.Document.from_dict(written), verbose=False)
+    assert got.route == "meshloom"
+    by_hand = card2(zmax=0.6)
+    by_hand["physics"]["heat"]["prescribed_temperature"] = {"x0": "300 K", "z0": "300 K"}
+    by_hand["physics"]["heat"]["heat_source_density"] = {"via": "1e4 W/m^3"}
+    again = simcase.run(simcase.Document.from_dict(by_hand), verbose=False)
+    assert np.array_equal(np.asarray(got.temperature), np.asarray(again.temperature))
+    assert np.array_equal(np.asarray(got.mesh.nodes), np.asarray(again.mesh.nodes))
+    selection = card2(zmax=0.6)
+    selection["geometry"]["components"]["c"]["selections"] = {"fixed_temperature_1": {"boundary": {"any": ["z0", "x0"]}}}
+    selection["physics"]["heat"]["prescribed_temperature"] = {"fixed_temperature_1": "300 K"}
+    with pytest.raises(simcase.DocumentError, match="not taken yet with a sampled surface"):
+        simcase.run(simcase.Document.from_dict(selection), verbose=False)

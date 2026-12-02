@@ -19,7 +19,7 @@ import {markPageTabs} from './workspace-tabs.mjs';
 import {CARD3D,CARDS3D,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
- model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,facesInTwo,fixedPageWithoutRoute,rememberedRoute,routeBasis,selectionOwner,deleteSelectionProblem,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
+ model3dSequenceHeading,valuesRows,runProgress,boundaryNameFor,styledBoundaryName,answeredRoute,editRoute,takesSelections,NO_SELECTIONS,facesInTwo,fixedPageWithoutRoute,rememberedRoute,routeBasis,selectionOwner,deleteSelectionProblem,followedNode,selectionRefusal,staleEdit,SELECTION_NOT_MADE,fixedFeatures,fixedOwnerProblem,fixedReadOnlyText,addFaceToFixed,removeFaceFromFixed,setFixedFeatureValue,removeFixedFeature,addFaceToSelection,removeFromSelection,selectionLock,listedNames,nodeBoundary,boundaryFaces,resolvedFaces,writtenFacesProblem,faceRouteProblem,sideText,extrudeTagOf,temperatureColor,expectedHeatRate,keptRunText,HEAT_RATE_SIGN,colourBarTitle,surfaceSpanText,SURFACE_END,cutSpanText,CUT_STEPS_SUMMARY,CUT_STEPS_HELP,deltaColor,heatSourceRegions,cutLegend,cutFileName,runCutName,SECTION_CUT_NAME,plural,refusalLead,FOR_SUPPORT,layerMiddles,layerSelectHtml,sectionAnswer,hasLayers,estimateChangeText,estimateChange,meshSettings,meshRelation,lengthFieldHtml,regionsKeyAction,regionsPressAction,otherMeshText,rateMeshText,studyConditionsText,regionToggles,namesPanel,OWN_NAMES_HEAD,SHARED_NAMES_HEAD,NO_OWN_NAME,shownText,runCompleteText,meshDoneText,keptMeshLabel,nameScopes,interiorHint,useTemperatureProblem,fixedNoticeText,crossingAdvice,adviceText,adviceOffers,cutColor,RUN_GONE,runGoneText,afterRunAnswer} from './workspace-model3d.mjs';
 import {writeModel3dSession,documentDigest,meshIsCurrent,runIsCurrent,MAX_RUNS} from './workspace-model3d-session.mjs';
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {runLengthUnit,NO_MAP_TEXT} from './workspace-model3d-recovery.mjs';
@@ -66,7 +66,7 @@ export function createModel3dView(ctx){
   catch(e){reply={ok:false,refused:'The Studio server could not check the model: '+e.message,code:null,path:null,feature_index:null};}
   if(id!==request)return;
   checking=false;answers++;
-  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;if(reply.route)routeMemo={route:reply.route,basis:routeBasis(asked)};
+  if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;if(reply.route)routeMemo={route:editRoute(reply.route,reply),basis:routeBasis(asked)};
    // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
    if(reply.mesh?.ok&&reply.mesh.estimate){const now={settings:meshSettings(doc),tetrahedra:reply.mesh.estimate.tetrahedra};
     const c=estimateChange(lastEstimate,now);if(c)estimateNote=c;else if(lastEstimate?.settings!==now.settings)estimateNote=null;lastEstimate=now;}}
@@ -91,7 +91,8 @@ export function createModel3dView(ctx){
  // ---- the tree ----
  function rows(){return treeRows(doc,check,refused,WORDS,{runs:heat.records,checking});}
  /** The mesh route of the current document, from its own check answer only (null until it arrives). */
- function routeNow(){return answeredRoute(check,checking,refused);}
+ // the rule fixed temperatures are edited by (editRoute: one key per face where the component takes no selections)
+ function routeNow(){return editRoute(answeredRoute(check,checking,refused),check);}
  function drawTree(){
   const host=$('tree'),had=treeFocus(host,treeView);host.innerHTML=tree();
   host.querySelectorAll('[data-m3-node]').forEach(b=>{
@@ -211,6 +212,7 @@ export function createModel3dView(ctx){
     return `<li data-m3-sel-item="${esc(n)}"><code>${esc(n)}</code> <small>${esc(ids.map(i=>`face ${i}`).join(', '))}</small>`+
      (names.length>1?` <button type="button" data-m3-sel-remove="${esc(n)}" aria-label="Remove ${esc(n)}">Remove</button>`:'')+`</li>`;}).join('')+
    `</ul>`+(fixed&&faceRouteProblem(routeNow(),{checking,refused})?`<p id="m3-sel-add-route" role="note">${esc(faceRouteProblem(routeNow(),{checking,refused}))}</p>`:
+   !fixed&&!takesSelections(check)?`<p id="m3-sel-add-route" role="note">${esc(NO_SELECTIONS)}</p>`:
    `<button type="button" id="m3-sel-add"${f?'':' disabled'} aria-describedby="m3-sel-add-why">Add picked face</button>`+
    `<small id="m3-sel-add-why">${f?'':'Pick a face in the view first.'}</small>`)+`</section>`;
  }
@@ -757,7 +759,8 @@ export function createModel3dView(ctx){
   // V1: Fixed temperature takes its value here; Apply waits for a valid one and says why
   const tempBox=box.querySelector('#m3-use-temp-box'),temp=box.querySelector('#m3-use-temp'),tempWhy=box.querySelector('#m3-use-temp-why');
   const routeWhy=box.querySelector('#m3-use-route');
-  const gate=()=>{const fixed=use.value==='fixed',route=fixed?faceRouteProblem(routeNow(),{checking,refused}):null,why=route||(fixed?useTemperatureProblem(temp.value):null);
+  // a component that takes no selections: New selection says so in place of the name, as a route problem does
+  const gate=()=>{const fixed=use.value==='fixed',route=fixed?faceRouteProblem(routeNow(),{checking,refused}):takesSelections(check)?null:NO_SELECTIONS,why=route||(fixed?useTemperatureProblem(temp.value):null);
    routeWhy.hidden=!route;routeWhy.textContent=route||'';nameInput.hidden=!!route;box.querySelector('#m3-use-name-label').hidden=!!route;
    tempBox.hidden=!fixed||!!route;tempWhy.hidden=!why||!!route;tempWhy.textContent=route?'':why||'';
    go.disabled=!can||!!why;if(why)go.setAttribute('aria-describedby',route?'m3-use-route':'m3-use-temp-why');else go.removeAttribute('aria-describedby');};
@@ -771,6 +774,7 @@ export function createModel3dView(ctx){
    if(use.value==='fixed'){if(!faceRouteProblem(routeNow(),{checking,refused})&&!useTemperatureProblem(temp.value))fixedOn(nameInput.value.trim(),temp.value,f);return;}
    newSelection(f.id,nameInput.value.trim());
   };
+  gate();      // the first state: New selection where the component takes none says so
  }
  // Y6b-1: the faces the open node names; for a fixed temperature, every face of its feature
  function litFaces(){

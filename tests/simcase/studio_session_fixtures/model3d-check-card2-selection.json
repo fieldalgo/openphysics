@@ -4,6 +4,7 @@
  "answer": {
   "ok": true,
   "route": "builder",
+  "selections_taken": false,
   "mesh": {
    "ok": false,
    "estimate": {

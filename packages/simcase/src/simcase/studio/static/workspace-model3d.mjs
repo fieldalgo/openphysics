@@ -587,7 +587,7 @@ function heatRows(doc,check,refused,checking=false){
  rows.push({key:'heat:k',label:'Thermal conductivity',level:3,note:'from Materials',problem:false});
  // Y6b: one row per fixed-temperature feature; a feature of several faces counts them (Fixed temperature 1 · 3 faces · 300 K)
  // Y6b-4: the count is the server's for a named selection; while a check runs no count is shown (the value only)
- for(const f of fixedFeatures(doc,answeredRoute(check,checking,refused),check?.display||null,check))
+ for(const f of fixedFeatures(doc,editRoute(answeredRoute(check,checking,refused),check),check?.display||null,check))
   rows.push({key:`heat:fixed:${f.key}`,label:`Fixed temperature ${f.n}`,level:3,
    // one entry: a selection name the user gave is shown as given; a generated one shows its entry
    note:f.names.length===1?`${f.selection&&!GENERATED.test(f.selection)?f.selection:f.names[0]} · ${shownQuantity(f.value)}`:checking?shownQuantity(f.value):`${plural(f.faces?f.faces.length:f.names.length,'face')} · ${shownQuantity(f.value)}`,problem:false});
@@ -1090,6 +1090,18 @@ const anyOf=s=>Array.isArray(s?.boundary?.any)&&s.boundary.any.every(x=>typeof x
  * only from an answer for the current document; null while a check runs or after a refusal.
  */
 export function answeredRoute(check,checking=false,refused=null){return !checking&&!refused&&check?.ok?check.route??null:null;}
+/**
+ * Whether the current component takes named selections, from the check's selections_taken (the rule the run's
+ * refusal uses: not with a cylinder or a sphere); true when the answer does not say.
+ */
+export function takesSelections(check){return check?.selections_taken!==false;}
+export const NO_SELECTIONS='A component with cylinders or spheres takes no selections yet.';
+/**
+ * The rule the page edits fixed temperatures by: the route, except that a meshloom-route component that takes no
+ * selections (general cylinders and spheres) is edited as on the builder route, one key per face, so a document
+ * the page writes is one the run takes.
+ */
+export function editRoute(route,check){return route==='meshloom'&&!takesSelections(check)?'builder':route;}
 /** What the page says where it needs the route and has none yet. */
 export const ROUTE_WAIT='Wait for the check to answer, then use the face.';
 /**
