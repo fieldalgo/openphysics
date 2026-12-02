@@ -11,8 +11,9 @@ outgrew its 30-minute limit; they are now six family jobs that run at the same t
 - pin what the single geometry3d-full job ran (its pytest invocations per test file, their flags and
   every "check that it ran" assertion line, as written on 2026-11-29), plus the steps added after the
   split (marked where they are pinned), and require the families to run exactly that: each test file once with the same flags, each assertion line in exactly one family,
-  the skipped/failures/errors line in every family, OPENPHYSICS_GEOMETRY3D_FULL=1 on every step that
-  runs pytest, and every file a family runs copied in that family; the modules a family copies but
+  the skipped/failures/errors line in every family, the family's switch (FAMILY_SWITCH: 
+  OPENPHYSICS_GEOMETRY3D_FULL, OPENPHYSICS_HEAT3D_SOLVER_GATES or OPENPHYSICS_ELASTIC3D_SOLVER_GATES)
+  set to 1 on every step that runs pytest, and every file a family runs copied in that family; the modules a family copies but
   does not run are pinned (HELPERS), and pytest gets explicit files only, so a helper is never
   collected and no file runs twice; no job or step sets continue-on-error, which would turn a
   failure into a pass;
@@ -42,7 +43,17 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 REQUIRED_CHECKS = {"tests"}
 FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms-1", "geometry3d-full-g1p-prisms-2",
             "geometry3d-full-curved-builders",
-            "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-count-transient"]
+            "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-count-transient",
+            "heat3d-solver-gates", "heat3d-solver-hard", "elastic3d-solver-gates"]
+# The switch that defines each family's main-tier tests, by job-id prefix: every pytest step of a
+# family sets it to "1". Jobs under these prefixes are families and follow the rules below.
+FAMILY_SWITCH = {"geometry3d-full-": "OPENPHYSICS_GEOMETRY3D_FULL",
+                 "heat3d-solver-": "OPENPHYSICS_HEAT3D_SOLVER_GATES",
+                 "elastic3d-solver-": "OPENPHYSICS_ELASTIC3D_SOLVER_GATES"}
+
+
+def switch_of(family):
+    return next(value for prefix, value in FAMILY_SWITCH.items() if family.startswith(prefix))
 OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8"]
 # What geometry3d-full ran before the split: each test file and the pytest flags it ran with (the
 # --junitxml path aside), and the "check that it ran" assertion lines of its JUnit checks.
@@ -58,6 +69,12 @@ BEFORE_FILES = {
     "test_thermal_transient3d_main.py": "-q -ra -s -p no:cacheprovider",
     # added after the split: slice 6's stored-reference ladder, in geometry3d-full-curved-builders
     "test_reference_geometry3d_slice6.py": "-q -ra -p no:cacheprovider",
+    # added with engine batch part 1 (2026-12-02): Q4 of the quadratic 3D heat solve on the pair 8 to 16,
+    # in geometry3d-full-count-transient; the heat solver gates (split between heat3d-solver-gates and
+    # heat3d-solver-hard, see PARTITIONS); the elastic solver gates' larger cases
+    "test_thermal3d_p2_order.py": "-q -ra -s -p no:cacheprovider -k test_q4_order_on_the_pair_8_to_16",
+    "test_thermal_steady3d_solver_gates.py": "-q -ra -s -p no:cacheprovider",
+    "test_elasticity3d_iterative_solve.py": "-q -ra -s -p no:cacheprovider -k large or other_loads",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -72,15 +89,25 @@ HELPERS = {
     "geometry3d-full-cavity": set(),
     "geometry3d-full-estimate": {"test_geometry_engine3d.py", "mesh3d_estimate_g5_main.json"},
     "geometry3d-full-count-transient": set(),
+    "heat3d-solver-gates": set(),
+    "heat3d-solver-hard": set(),
+    "elastic3d-solver-gates": set(),
 }
-# The one file the families split between them: each part runs it with its OPENPHYSICS_GEOMETRY3D_G1P_PART
-# value and the extra pytest flags given here, after the file's BEFORE_FILES flags. Part 1 runs the odd
-# G1-P seeds and the rest of the file; part 2 only the even seeds.
+# The files the families split between them: each part runs the file with its OPENPHYSICS_GEOMETRY3D_G1P_PART
+# value (None: the variable is not set) and the extra pytest flags given here, after the file's
+# BEFORE_FILES flags. G1-P: part 1 runs the odd seeds and the rest of the file, part 2 only the even
+# seeds. The heat solver gates: the nine G1-G5 cases, and the hard cases with the list of cases; each
+# part's JUnit check counts its tests (9, and 10 + 1), together the file's 20.
 G1P_TEST = "test_g1p_g2_g3_later_wins_prisms_against_the_oracle"
 PARTITIONS = {
     "test_geometry_engine3d_extrude.py": {
         "geometry3d-full-g1p-prisms-1": ("1/2", ""),
         "geometry3d-full-g1p-prisms-2": ("2/2", f"-k {G1P_TEST}"),
+    },
+    "test_thermal_steady3d_solver_gates.py": {
+        "heat3d-solver-gates": (None, "-k test_the_nine_cases_meet_g1_to_g5"),
+        "heat3d-solver-hard": (None, "-k test_a_document_the_direct_solve_accepts_is_accepted or "
+                                     "test_the_registered_cases_are_the_ones_listed"),
     },
 }
 PART_ENV = "OPENPHYSICS_GEOMETRY3D_G1P_PART"
@@ -103,6 +130,11 @@ BEFORE_ASSERTIONS = [
     'assert names == ["test_the_series_tends_to_the_exact_steady_profile",',
     # added after the split, with slice 6's step
     'assert "test_hs1_main_tier_ladder" in names, names',
+    # added with engine batch part 1 (2026-12-02)
+    'assert names == ["test_q4_order_on_the_pair_8_to_16"], names',
+    "assert len(nine) == 9 and len(names) == 9, names",
+    'assert len(hard) == 10 and "test_the_registered_cases_are_the_ones_listed" in names and len(names) == 11, names',
+    "assert (len(large), len(loads), len(names)) == (5, 6, 12), names",
 ]
 
 
@@ -153,7 +185,7 @@ def check(main_only, validate, dispatch):
         for step in job.get("steps", []):
             assert "continue-on-error" not in step, (job_id, step.get("name") or step.get("uses"))
     # the families run exactly what geometry3d-full ran
-    assert [j for j in jobs if j.startswith("geometry3d-")] == FAMILIES
+    assert [j for j in jobs if j.startswith(tuple(FAMILY_SWITCH))] == FAMILIES
     ran, asserted, artifacts, parts_ran = {}, [], [], set()
     for family in FAMILIES:
         job = jobs[family]
@@ -164,7 +196,7 @@ def check(main_only, validate, dispatch):
             family_copied |= copied(step["run"])
             calls = pytest_calls(step["run"])
             if calls:
-                assert step.get("env", {}).get("OPENPHYSICS_GEOMETRY3D_FULL") == "1", (family, step["name"])
+                assert step.get("env", {}).get(switch_of(family)) == "1", (family, step["name"])
                 lines = assertion_lines(step["run"])
                 assert COUNTS_LINE in lines, (family, step["name"])
                 asserted += [line for line in lines if line != COUNTS_LINE]
@@ -172,7 +204,7 @@ def check(main_only, validate, dispatch):
                 for name in files:
                     if name in PARTITIONS:
                         part, extra = PARTITIONS[name][family]
-                        assert step.get("env", {}).get(PART_ENV) == part, (family, name)
+                        assert step.get("env", {}).get(PART_ENV) == part, (family, name)   # None: not set
                         assert flags == f"{BEFORE_FILES[name]} {extra}".strip(), (family, flags)
                         assert (name, family) not in parts_ran, ("run twice", name, family)
                         parts_ran.add((name, family))
@@ -360,12 +392,22 @@ def part_env_on_another_family(m, v, d):
     step["env"][PART_ENV] = "1/2"
 
 
+def heat_switch_removed(m, v, d):
+    step = next(s for s in m["jobs"]["heat3d-solver-hard"]["steps"] if "pytest" in s.get("run", ""))
+    del step["env"]["OPENPHYSICS_HEAT3D_SOLVER_GATES"]
+
+
+def heat_part_without_k(m, v, d):
+    step = next(s for s in m["jobs"]["heat3d-solver-gates"]["steps"] if "pytest" in s.get("run", ""))
+    step["run"] = step["run"].replace("-k test_the_nine_cases_meet_g1_to_g5 ", "")
+
+
 @pytest.mark.parametrize("change", [family_removed, file_dropped, assertion_dropped, env_removed,
                                     job_added_without_gate, job_back_in_validate, callers_differ,
                                     gate_named_tests, helper_collected, directory_collected,
                                     job_continues_on_error, step_continues_on_error, seeds_overlap,
                                     seed_missing, part_two_runs_the_whole_file, part_env_removed,
-                                    part_env_on_another_family])
+                                    part_env_on_another_family, heat_switch_removed, heat_part_without_k])
 def test_mutations_fail(change):
     with pytest.raises(AssertionError):
         check(*mutated(change))
