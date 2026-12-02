@@ -208,7 +208,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `blas-kernels` | Ubuntu 24.04, job 두 개 | 수치에 민감한 추적·고유공간·재료 공진기(복소 조밀·희소 고유값 풀이)·광섬유 기준·길이 단위 독립성 시험을 OpenBLAS 커널 두 개로 강제해 실행 |
 | `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, 각 작업 두 개 | 패키지 여덟 개를 sdist에서 wheel로 빌드해 checkout 밖 새 환경에서 시험; OS마다 한 작업은 Studio 작업 공간 브라우저 점검을, 다른 작업은 나머지 검사를 같은 빌드와 설치 뒤에 실행 |
 | `pyodide-smoke` | Ubuntu 24.04; `tests`가 요구하지 않음 | 작은 meshine·galerkin 사례 하나를 Node의 Pyodide(wasm32용 CPython, NumPy 색인 형식이 32비트)에서 돌리고, 같은 사례를 job의 Python으로 돌린 결과와 비교(아래 브라우저 런타임 스모크 검사) |
-| `studio-3d-faces-browser` | Ubuntu 24.04; `tests`가 아직 요구하지 않음 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`; 아래 Studio 3D 면 브라우저 검사) |
+| `studio-3d-faces-browser` | Ubuntu 24.04 | Studio 3D 페이지의 고정 온도 면과 이름 붙은 선택을, 고정된 Playwright로 Chromium에서 로컬 Studio에 대고 확인(`tools/studio_browser/model3d_faces_browser.mjs`; 아래 Studio 3D 면 브라우저 검사) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, job 네 개; main push와 수동 dispatch에서만 | meshloom V26 전체: C3를 포함한 C1–C9를 h = 0.1로, abi3 wheel 하나를 Python 3.12와 3.15에서 돌리고 두 Python의 다이제스트를 비교 |
 | `geometry3d-full-*`(`main-only.yml`의 job 열다섯 개: `g1-boxes`, `g1p-prisms-1`, `g1p-prisms-2`, `footprint`, `curved-builders`, `g1c-curved`, `rings-gaps`, `rings-reproduction`, `surface-spheres`, `surface-hold-out`, `surface-rest`, `cavity`, `estimate`, `grading`, `count-transient`) | Ubuntu 24.04, job 열다섯 개를 동시에; main push와 수동 dispatch에서만 | 5단계 형상 검사 G1과 G1-P 전체: `OPENPHYSICS_GEOMETRY3D_FULL=1`로 `tests/simcase/test_geometry_engine3d.py`와 `tests/simcase/test_geometry_engine3d_extrude.py`를 실행(시드 고정 상자 집합 200개와 프리즘 집합 200개 모두, 프리즘 집합은 시드별로 `g1p-prisms-1`과 `-2`에 나뉨, pull request에서는 소스 부분이 각각 25개 실행), `tests/simcase/test_geometry_cavity3d.py`의 공동 연구 P4와 P5, `tests/simcase/test_mesh3d_count_limit.py`의 사면체 수 거부 A1도 실행(pull request에서는 건너뜀), `tests/simcase/test_thermal_transient3d_main.py`의 3D 과도 열 검사 TH3와 TH3t도 실행([3D 구성 요소의 과도 열](packages/simcase/thermal_transient3d.md#검증)), `tests/galerkin/test_thermal3d_p2_order.py`의 이차 3D 열 풀이 Q4의 쌍 8→16도 실행(`count-transient`에서; pull request는 파일의 나머지), `tests/simcase/test_geometry_curved3d.py`의 곡면 특징 G1c 200개 전체와 P6, X1(`g1c-curved`), `tests/simcase/test_studio_model3d_curved_agreement.py`의 D1′ 문서 일곱 개(`curved-builders`에서), `tests/simcase/test_geometry_engine3d_footprint.py`의 footprint 층 G1-L 200개 전체(`footprint`; pull request는 각각 25개), `tests/simcase/test_geometry_curved3d_rings.py`의 중첩 표본 표면을 job 두 개에서, `tests/simcase/test_geometry_curved3d_surface_estimate.py`의 표면 추정 band를 job 세 개에서(가장 긴 행은 따로), `tests/simcase/test_geometry_display3d_fixes.py`의 표시 수정 N1, N2, 먼 문서 전체(`curved-builders`에서), 거리 등급의 `tests/simcase/test_mesh3d_estimate_grading.py`, `test_mesh3d_estimate_work.py`, `test_mesh3d_grading_visibility.py`와 `tests/simcase/test_crosscheck_skfem_thermal_steady3d.py`의 scikit-fem 대조 X3(`grading`), `tests/simcase/test_reference_geometry3d_slice6.py`의 슬라이스 6 저장 참조 사다리도 실행(`curved-builders`에서; pull request는 h = 0.2 m 등급만), `meshloom-v26-wheel`의 abi3 wheel로([3D 상자와 판 층](packages/simcase/geometry_engine3d.md#검증)) |
 | `heat3d-solver-gates`, `heat3d-solver-hard` | Ubuntu 24.04, job 두 개를 동시에; main push와 수동 dispatch에서만 | 자유 미지수 10,000개를 넘는 `thermal.steady3d`의 반복 풀이: `OPENPHYSICS_HEAT3D_SOLVER_GATES=1`로 `tests/simcase/test_thermal_steady3d_solver_gates.py`를 실행, `heat3d-solver-gates`에서 아홉 사례를 G1–G5에 대고, `heat3d-solver-hard`에서 어려운 사례 H1–H5를(로컬 한 프로세스에서 970.5초, 2026-12-02, 그래서 둘로 나눔), `meshloom-v26-wheel`의 abi3 wheel로([3D 열](packages/galerkin/thermal3d.md)) |
@@ -216,7 +216,7 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 | `studio-mesh3d-w8` | Ubuntu 24.04; main push와 수동 dispatch에서만 | Studio 3D 메시 작업의 검사 W8: `OPENPHYSICS_STUDIO_W8=1`로 `tests/simcase/test_studio_mesh3d_job.py`를 실제 Studio 서버에 대고 실행(추정 약 73초, 사면체 272,109개인 작업을 시작 3초 뒤 취소, 취소 2초 뒤 자식이 없고 남긴 것이 없으며 서버 RSS가 50 MB 안), `meshloom-v26-wheel`의 abi3 wheel로([3D 보기, 검사](packages/simcase/studio_3d.md#검사)) |
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; 수동 실행에서만 | 브랜치에 대해 `main-only.yml`의 job을 `validate.yml`의 나머지 없이 돌리고 gate `main-only-gate`; 같은 head SHA의 green pull request 실행과 함께일 때에만 증거(아래 참조) |
 
-필수 검사는 **`tests`** 하나입니다. 다섯 부분이(나뉜 부분의 job 열여섯 개씩과 설치 플랫폼 job 여섯 개 모두 포함) 모두 성공해야 통과하며, 하나라도
+필수 검사는 **`tests`** 하나입니다. 여섯 부분이(나뉜 부분의 job 열여섯 개씩, 설치 플랫폼 job 여섯 개, Studio 3D 면 브라우저 검사 모두 포함) 모두 성공해야 통과하며, 하나라도
 실패·취소·건너뜀이면 실패합니다. main push와 수동 dispatch에서는 job `main-only`도 성공해야 합니다. 이 job은
 `.github/workflows/main-only.yml`(meshloom V26 job 세 개, `geometry3d-full-*` job 열다섯 개, 풀이 관문 job 세 개 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates`, `studio-mesh3d-w8`)을 부르며,
 그 파일의 gate job은 그중 하나라도 성공하지 않으면 실패합니다. pull request에서는 `main-only`가 돌지 않으므로
@@ -228,10 +228,8 @@ requirements 파일 이름은 예전 이름이며 Windows 전용이라는 뜻이
 Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입니다. 그곳의 변이 여섯 개는 다른 검사를 모두
 통과하고 이 스크립트에서만 실패합니다. Playwright는 `tools/studio_browser/package-lock.json`에 고정되어
 있으며(1.63.0, Apache-2.0; CI 도구이며 배포판에 들어가지 않음), job은 그 버전이 쓰는 Chromium을
-내려받습니다. 이 job을 더하는 pull request와 그 뒤 main push 다섯 번이 모두 green일 때까지 `tests`는
-이 job을 요구하지 않습니다. 그 뒤 자기 커밋에서 `tests`가 요구하는 job에 들어가며, 그 기간의 실패는
-job에 다른 무엇을 하기 전에 원인을 밝힙니다. 필수가 아니라고 필요 없는 것이 아닙니다. 병합 전에 결과를
-읽으십시오. 로컬에서 돌리려면 저장소 루트에서
+내려받습니다. 이 job을 더한 pull request와 그 뒤 main push 다섯 번이 모두 green이어서 2026-12-02부터
+`tests`가 이 job을 요구합니다. 그 기간에는 gate 밖에 있었습니다. 로컬에서 돌리려면 저장소 루트에서
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)` 다음
 `python -m simcase.studio --no-browser --port 8765 &`와
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir`를 실행합니다.
