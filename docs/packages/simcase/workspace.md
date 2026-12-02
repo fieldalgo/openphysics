@@ -919,10 +919,11 @@ functions they call (`fixedOwnerProblem`, `staleEdit`, `answeredRoute`, `followe
 
 Which CI job runs which check: the node tests (`node --test tests/simcase/*.cjs`) run in the
 `linux-py312` job of `.github/workflows/validate.yml` (step *Check all Studio JavaScript contracts*), and
-the Python tests in its `linux-py312 tests (n/16)` and `installed-tests (n/16)` jobs. No CI job runs a 3D
-browser script (`tools/studio_browser/model3d_*_browser.mjs`, among them `model3d_faces_browser.mjs`
-for the fixed-temperature and selection faces): they are run by hand against a local Studio, as above,
-with an optional comma-separated list of rows. The browser scripts CI runs are
+the Python tests in its `linux-py312 tests (n/16)` and `installed-tests (n/16)` jobs. One 3D browser script
+runs in CI: `model3d_faces_browser.mjs` (the fixed-temperature and selection faces), in the
+`studio-3d-faces-browser` job of `.github/workflows/validate.yml`, which the required `tests` check
+needs. The other 3D browser scripts (`tools/studio_browser/model3d_*_browser.mjs`) are run by hand
+against a local Studio, as above, with an optional comma-separated list of rows. The browser scripts CI runs are
 `studio_workspace_browser.mjs`, `studio_multiphysics_browser.mjs`, `studio_multiphysics_session_browser.mjs`
 and `studio_project_browser.mjs` (the `platform-install` job of `.github/workflows/platform-install.yml`,
 shard `workspace`) and `studio_thermal_browser.mjs` (`tools/check_distributions.py`, in `linux-py312`'s

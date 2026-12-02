@@ -10,8 +10,8 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
 (b) the job skips draft-payload runs like every other job, installs the pinned Playwright with
     npm ci and its Chromium, starts Studio, runs the script and keeps its output whatever happens;
 (c) every action is pinned by commit and no step may turn a failure into a pass;
-(d) the job is not yet among the jobs the tests gate needs (it joins them in its own commit once
-    the pull request that adds it and the next five main pushes are green).
+(d) the tests gate needs the job and fails unless it succeeded (since its pull request and the next
+    five main pushes were all green).
 """
 
 import json
@@ -72,6 +72,9 @@ def test_every_action_is_pinned_and_no_step_turns_a_failure_into_a_pass():
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
 
 
-def test_the_job_is_outside_the_tests_gate_during_its_burn_in():
+def test_the_tests_gate_needs_the_job():
     workflow, _ = load_job()
-    assert JOB not in workflow["jobs"]["tests"]["needs"]
+    assert JOB in workflow["jobs"]["tests"]["needs"]
+    step = workflow["jobs"]["tests"]["steps"][-1]
+    assert step["env"]["FACES_RESULT"] == "${{ needs.studio-3d-faces-browser.result }}"
+    assert 'test "$FACES_RESULT" = success' in step["run"]
