@@ -205,8 +205,8 @@ near 4 µm, 거리 50 µm인 경우가 2.052였습니다. 제한을 둔 형태�
 
 
 등급의 main 단계 검사(블라인드 D4(b) 사례, 가시성 시험의 배치 20개 전부, 작업 한도의 문서 64개와 전체 값,
-[thermal.steady3d](thermal_steady3d.md)의 X3)는 `OPENPHYSICS_GEOMETRY3D_FULL=1`일 때만 정의됩니다. 아직
-이를 실행하는 CI 작업은 없습니다. 이 쪽의 그 수들은 그 스위치로 로컬에서 실행한 값입니다. 나머지는 풀
+[thermal.steady3d](thermal_steady3d.md)의 X3)는 `OPENPHYSICS_GEOMETRY3D_FULL=1`일 때만 정의됩니다. main push와
+수동 dispatch가 CI 작업 `geometry3d-full-grading`에서 실행합니다. 이 쪽의 그 수들은 그 스위치로 로컬에서 실행한 값입니다. 나머지는 풀
 리퀘스트에서 실행합니다.
 
 `simcase.mesh3d_route(document, component=None)`는 구성 요소를 메시할 경로를, 추정도 메시도 없이 해석한 형상만으로

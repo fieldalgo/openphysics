@@ -232,8 +232,9 @@ checks are in `tests/simcase/test_mesh3d_distance_grading.py` and
 
 The main-tier checks of the grading (the blind D4(b) cases, all 20 placements of the visibility
 test, the work bound's 64 documents and full counts, and X3 of
-[thermal.steady3d](thermal_steady3d.md)) are defined only with `OPENPHYSICS_GEOMETRY3D_FULL=1`. No
-CI job runs them yet: their numbers on this page are from local runs with that switch. Pull
+[thermal.steady3d](thermal_steady3d.md)) are defined only with `OPENPHYSICS_GEOMETRY3D_FULL=1`. Main
+pushes and manual dispatch run them in the CI job `geometry3d-full-grading`; their numbers on this page
+are from local runs with that switch. Pull
 requests run the rest.
 
 `simcase.mesh3d_route(document, component=None)` names the route that meshes the component, from the

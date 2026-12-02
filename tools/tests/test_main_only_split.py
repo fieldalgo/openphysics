@@ -45,7 +45,7 @@ FAMILIES = ["geometry3d-full-g1-boxes", "geometry3d-full-g1p-prisms-1", "geometr
             "geometry3d-full-footprint", "geometry3d-full-curved-builders", "geometry3d-full-g1c-curved",
             "geometry3d-full-rings-gaps", "geometry3d-full-rings-reproduction", "geometry3d-full-surface-spheres",
             "geometry3d-full-surface-hold-out", "geometry3d-full-surface-rest",
-            "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-count-transient",
+            "geometry3d-full-cavity", "geometry3d-full-estimate", "geometry3d-full-grading", "geometry3d-full-count-transient",
             "heat3d-solver-gates", "heat3d-solver-hard", "elastic3d-solver-gates"]
 # The switch that defines each family's main-tier tests, by job-id prefix: every pytest step of a
 # family sets it to "1". Jobs under these prefixes are families and follow the rules below.
@@ -84,6 +84,13 @@ BEFORE_FILES = {
     "test_geometry_engine3d_footprint.py": "-q -ra -p no:cacheprovider",
     "test_geometry_curved3d_rings.py": "-q -ra -p no:cacheprovider",
     "test_geometry_curved3d_surface_estimate.py": "-q -ra -p no:cacheprovider",
+    # added with engine part 3 (2026-12-02): the display fixes N1, N2 and far documents (in
+    # geometry3d-full-curved-builders), and the distance grading's files and X3 (geometry3d-full-grading)
+    "test_geometry_display3d_fixes.py": "-q -ra -p no:cacheprovider -k n1_seeded or n2_documents or far_documents",
+    "test_mesh3d_estimate_grading.py": "-q -ra -p no:cacheprovider",
+    "test_mesh3d_estimate_work.py": "-q -ra -p no:cacheprovider",
+    "test_mesh3d_grading_visibility.py": "-q -ra -p no:cacheprovider",
+    "test_crosscheck_skfem_thermal_steady3d.py": "-q -ra -p no:cacheprovider -k x3",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -96,7 +103,10 @@ HELPERS = {
     "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
                                         "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json",
                                         "test_geometry_curved3d.py", "test_studio_model3d_check.py",
-                                        "test_studio_model3d_check_curved_w5.py"},
+                                        "test_studio_model3d_check_curved_w5.py", "test_geometry_display3d_curved.py",
+                                        "test_geometry_display3d.py", "geometry3d_display_digests.json",
+                                        "geometry3d_display_array_digests.json"},
+    "geometry3d-full-grading": {"test_mesh3d_distance_grading.py", "crosscheck.py"},
     "geometry3d-full-footprint": {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py",
                                   "test_geometry_engine3d_extrude.py", "geometry3d_slice1_digests.json",
                                   "geometry3d_slice2_digests.json"},
@@ -154,9 +164,10 @@ BEFORE_ASSERTIONS = [
     'assert sorted(g89) == ["test_g8_cylinder_volume_converges", "test_g9_sphere_volume_converges"], g89',
     "assert len(p23) == 3, p23",
     # G1-P's count line became the two parts' seed-set lines when G1-P was split (2026-12-01; see
-    # PARTITIONS): each part names its seeds, and part 1 also counts the file's 36 other tests.
+    # PARTITIONS): each part names its seeds, and part 1 also counts the file's other tests (36, 46 since
+    # engine part 3 added ten).
     "assert seeds == list(range(1, 200, 2)), seeds",
-    'assert int(suite.get("tests")) - len(g1p) == 36, (suite.get("tests"), len(g1p))',
+    'assert int(suite.get("tests")) - len(g1p) == 46, (suite.get("tests"), len(g1p))',
     "assert seeds == list(range(0, 200, 2)), seeds",
     'assert int(suite.get("tests")) == len(g1p), (suite.get("tests"), len(g1p))',
     "assert check in names, (check, sorted(names))",
@@ -172,13 +183,19 @@ BEFORE_ASSERTIONS = [
     "assert len(nine) == 9 and len(names) == 9, names",
     'assert len(hard) == 10 and "test_the_registered_cases_are_the_ones_listed" in names and len(names) == 11, names',
     "assert (len(large), len(loads), len(names)) == (5, 6, 12), names",
+    # added with engine part 3 (2026-12-02)
+    'assert sorted(names) == ["test_far_documents_are_drawn_unfolded_or_refused_by_name", "test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words", "test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays"], names',
+    'assert len(names) == 16, len(names)',
+    'assert len(names) == 95, len(names)',
+    'assert len(names) == 34, len(names)',
+    'assert names == ["test_x3_card1_graded_from_its_via_against_skfem_p2", "test_m1_x3_fails_with_the_gradings_dropped"], names',
     # added with engine part 2 (2026-12-02)
     'assert len(g1l) == 200, len(g1l)',
-    'assert len(names) == 240, len(names)',
+    'assert len(names) == 243, len(names)',
     'assert len(d1) == 7 and len(names) == 7, names',
     'assert len(g1c) == 200, len(g1c)',
     'assert "test_p6_coax_heat_rate_converges" in names and "test_x1_a_via_through_two_layers_extrude_route_against_the_meshloom_route" in names, sorted(names)',
-    'assert len(names) == 246, len(names)',
+    'assert len(names) == 247, len(names)',
     'assert len(names) == 45 and all(n.startswith("test_g_rx_nested_sampled_surfaces_do_not_meet[") for n in names), names',
     'assert len(names) == 6 and sum(n.startswith("test_the_reproduction_documents_no_longer_cross[") for n in names) == 3, names',
     'assert names == ["test_built_over_estimate_in_the_band[H: G-RX concentric spheres 0.01]"], names',
