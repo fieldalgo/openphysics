@@ -292,8 +292,8 @@ convergence evidence is D2's strict decrease. Measured on Linux (2026-11-29), ea
 
 L2 is below L3, so every gap on this page, measured against L2, is smaller than against L3 by the
 R0 amount. X1 on the graded mesh runs on pull requests. D1 and D2 are defined only with
-`OPENPHYSICS_GEOMETRY3D_FULL=1`; no CI job runs them yet, and the figures above are from local runs
-with that switch. There each mesh is also held to at least three times the ungraded card's
+`OPENPHYSICS_GEOMETRY3D_FULL=1`; main pushes and manual dispatch run them, with X3, in the CI job
+`geometry3d-full-grading`, and the figures above are from local runs with that switch. There each mesh is also held to at least three times the ungraded card's
 tetrahedra, with a test that drops the gradings and must fail on that.
 
 ## Limits

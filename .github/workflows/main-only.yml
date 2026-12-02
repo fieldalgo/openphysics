@@ -245,7 +245,7 @@ jobs:
           g1p = [c for c in suite.iter("testcase") if c.get("name", "").startswith("test_g1p_g2_g3_later_wins_prisms")]
           seeds = sorted(int(c.get("name").split("[")[1].rstrip("]")) for c in g1p)
           assert seeds == list(range(1, 200, 2)), seeds
-          assert int(suite.get("tests")) - len(g1p) == 36, (suite.get("tests"), len(g1p))
+          assert int(suite.get("tests")) - len(g1p) == 46, (suite.get("tests"), len(g1p))
           print(suite.get("tests"), "tests,", len(g1p), "G1-P sets (the odd seeds)")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -368,7 +368,7 @@ jobs:
           names = [c.get("name", "") for c in suite.iter("testcase")]
           g1l = [n for n in names if n.startswith("test_g1l_g2_g3_footprint_layers_beside_prisms_against_the_oracle[")]
           assert len(g1l) == 200, len(g1l)
-          assert len(names) == 240, len(names)
+          assert len(names) == 243, len(names)
           print(suite.get("tests"), "tests; 200 G1-L sets ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -415,6 +415,7 @@ jobs:
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_thermal_steady3d_builders.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_reference_geometry3d_slice6.py tests/_support/reference_loader.py "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_geometry_curved3d.py tests/simcase/test_studio_model3d_check.py tests/simcase/test_studio_model3d_check_curved_w5.py "$RUNNER_TEMP/g3d/"
+          cp tests/simcase/test_geometry_display3d_curved.py tests/simcase/test_geometry_display3d.py tests/simcase/geometry3d_display_digests.json tests/simcase/geometry3d_display_array_digests.json "$RUNNER_TEMP/g3d/"
           mkdir -p "$RUNNER_TEMP/g3d/reference_values/skfem"
           cp tests/simcase/reference_values/skfem/c9_block_cavity.json tests/simcase/reference_values/skfem/heat_spreader_box_via.json "$RUNNER_TEMP/g3d/reference_values/skfem/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
@@ -472,6 +473,26 @@ jobs:
           d1 = [n for n in names if n.startswith("test_d1_prime_studio_s_answers_agree[")]
           assert len(d1) == 7 and len(names) == 7, names
           print(suite.get("tests"), "tests; D1' ran on the seven documents")
+          PY
+      # The display fixes in full (docs/packages/simcase/geometry_engine3d.md): N1 on all 300 seeded nested
+      # pairs, N2's documents and the far documents on all 100 of tests/simcase/test_geometry_display3d_fixes.py
+      # (pull requests run every 5th, every 8th and every 10th; 128.0 s locally, 2026-12-02); it imports the
+      # curved and display test modules (copied, not run).
+      - name: Run the display fixes N1, N2 and the far documents in full, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_display3d_fixes.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "n1_seeded or n2_documents or far_documents" test_geometry_display3d_fixes.py --junitxml="$RUNNER_TEMP/g3d-out/display3d-fixes.xml"
+          python - "$RUNNER_TEMP/g3d-out/display3d-fixes.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert sorted(names) == ["test_far_documents_are_drawn_unfolded_or_refused_by_name", "test_n1_seeded_nested_pairs_never_raise_and_refuse_only_in_build_s_words", "test_n2_documents_without_a_raised_circle_draw_their_recorded_arrays"], names
+          print(suite.get("tests"), "tests; N1, N2 and the far documents ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
@@ -534,7 +555,7 @@ jobs:
           g1c = [n for n in names if n.startswith("test_g1c_g2_g3_g10_later_wins_with_cylinders_against_the_oracle[")]
           assert len(g1c) == 200, len(g1c)
           assert "test_p6_coax_heat_rate_converges" in names and "test_x1_a_via_through_two_layers_extrude_route_against_the_meshloom_route" in names, sorted(names)
-          assert len(names) == 246, len(names)
+          assert len(names) == 247, len(names)
           print(suite.get("tests"), "tests; 200 G1c sets, P6 and X1 ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -969,6 +990,117 @@ jobs:
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
+  geometry3d-full-grading:
+    # The distance grading in full (docs/packages/simcase/geometry_engine3d.md, docs/packages/simcase/thermal_steady3d.md):
+    # tests/simcase/test_mesh3d_estimate_grading.py, test_mesh3d_estimate_work.py and
+    # test_mesh3d_grading_visibility.py with OPENPHYSICS_GEOMETRY3D_FULL=1 (16, 95 and 34 tests; pull requests
+    # run 13, 37 and 18), and X3 with its M1 of tests/simcase/test_crosscheck_skfem_thermal_steady3d.py against
+    # scikit-fem, which must run, not skip (OPENPHYSICS_REQUIRE_CROSSCHECK=1). 155.6, 70.8, 107.8 and 46.1 s
+    # locally (4 cores, one BLAS thread, 2026-12-02; peak RSS 1.3 GiB, in the work file).
+    # It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          cp tests/simcase/test_mesh3d_distance_grading.py tests/galerkin/crosscheck.py "$RUNNER_TEMP/g3d/"
+          python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+      - name: Run the estimate's grading checks, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_estimate_grading.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_mesh3d_estimate_grading.py --junitxml="$RUNNER_TEMP/g3d-out/mesh3d-estimate-grading.xml"
+          python - "$RUNNER_TEMP/g3d-out/mesh3d-estimate-grading.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 16, len(names)
+          print(suite.get("tests"), "tests; the estimate's grading checks ran")
+          PY
+      - name: Run the estimate's work checks, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_estimate_work.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_mesh3d_estimate_work.py --junitxml="$RUNNER_TEMP/g3d-out/mesh3d-estimate-work.xml"
+          python - "$RUNNER_TEMP/g3d-out/mesh3d-estimate-work.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 95, len(names)
+          print(suite.get("tests"), "tests; the estimate's work checks ran")
+          PY
+      - name: Run the grading visibility checks, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_mesh3d_grading_visibility.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider test_mesh3d_grading_visibility.py --junitxml="$RUNNER_TEMP/g3d-out/mesh3d-grading-visibility.xml"
+          python - "$RUNNER_TEMP/g3d-out/mesh3d-grading-visibility.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert len(names) == 34, len(names)
+          print(suite.get("tests"), "tests; the grading visibility checks ran")
+          PY
+      - name: Run X3 and its M1 against scikit-fem, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+        run: |
+          cp tests/simcase/test_crosscheck_skfem_thermal_steady3d.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -k "x3" test_crosscheck_skfem_thermal_steady3d.py --junitxml="$RUNNER_TEMP/g3d-out/crosscheck-x3.xml"
+          python - "$RUNNER_TEMP/g3d-out/crosscheck-x3.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = [c.get("name", "") for c in suite.iter("testcase")]
+          assert names == ["test_x3_card1_graded_from_its_via_against_skfem_p2", "test_m1_x3_fails_with_the_gradings_dropped"], names
+          print(suite.get("tests"), "tests; X3 and its M1 ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: geometry3d-full-grading
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
   geometry3d-full-count-transient:
     # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): the count refusal A1 of tests/simcase/test_mesh3d_count_limit.py and the transient 3D heat checks TH3 and TH3t of tests/simcase/test_thermal_transient3d_main.py, and Q4 of the quadratic 3D heat solve on the pair 8 to 16 (tests/galerkin/test_thermal3d_p2_order.py).
     # Pull requests run these files with fixed seed subsets in the source test parts and skip the
@@ -1322,7 +1454,7 @@ jobs:
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-grading, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1346,6 +1478,7 @@ jobs:
             ${{ needs.geometry3d-full-surface-rest.result }}
             ${{ needs.geometry3d-full-cavity.result }}
             ${{ needs.geometry3d-full-estimate.result }}
+            ${{ needs.geometry3d-full-grading.result }}
             ${{ needs.geometry3d-full-count-transient.result }}
             ${{ needs.heat3d-solver-gates.result }}
             ${{ needs.heat3d-solver-hard.result }}
@@ -1354,4 +1487,4 @@ jobs:
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 21
+          test "$(echo $RESULTS | wc -w)" -eq 22
