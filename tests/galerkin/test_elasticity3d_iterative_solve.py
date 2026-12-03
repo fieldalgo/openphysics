@@ -574,7 +574,7 @@ def hinge_case(monkeypatch, part, load):
         assert now[0] != "construction"
 
 
-def test_t11_a_ten_node_part_on_one_node_is_factored_at_construction_as_before(monkeypatch):
+def test_t11_a_ten_node_part_on_one_node_is_refused_at_construction(monkeypatch):
     linear, support, _ = with_parts(8, [[(L, L, L), (L + 2 * H, L, L), (L, L + 2 * H, L), (L, L, L + 2 * H)]])
     mesh = QuadraticMesh3D.from_mesh(linear)
     support, _ = held(mesh.nodes)
