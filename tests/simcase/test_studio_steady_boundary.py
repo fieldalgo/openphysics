@@ -63,8 +63,11 @@ def test_real_boundary_document_is_refused_without_job_creation(monkeypatch, kin
     with TestClient(server.app) as client:
         response = client.post("/api/validate", json={"doc": data})
         assert response.status_code == 200
-        assert set(response.json()) == {"ok", "error"}
+        assert set(response.json()) == {"ok", "error", "diagnostics"}
         assert response.json()["ok"] is False
+        (entry_name,) = data["physics"]
+        assert [(d["code"], d["severity"], d["path"], d["message"]) for d in response.json()["diagnostics"]] == [
+            ("E-CONTRACT", "error", f"physics.{entry_name}.type", response.json()["error"])]
         assert "thermal.steady2d" in response.json()["error"]
         assert "headless" in response.json()["error"]
         for route in ("/api/mesh", "/api/run"):
