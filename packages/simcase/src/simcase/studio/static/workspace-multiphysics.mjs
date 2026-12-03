@@ -467,7 +467,7 @@ export function originRows(rows,origin){
 // read current while the run as a whole (runFreshness) is out of date.
 export function stepInputs(doc,group){
  const shared=Object.fromEntries(Object.entries(isObject(doc)?doc:{}).filter(([k])=>!['openphysics','physics','couplings'].includes(k)));
- const seen=new Set(),physics={},into={};
+ const seen=new Set(),physics=Object.create(null),into=Object.create(null);   // keyed by the model's names, "__proto__" too
  const visit=name=>{
   if(seen.has(name))return;seen.add(name);physics[name]=doc?.physics?.[name]??null;
   for(const c of couplingNames(doc)){const link=doc.couplings[c];if(splitSpec(link?.to)[0]!==name)continue;into[c]=link;visit(splitSpec(link?.from)[0]);}

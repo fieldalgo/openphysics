@@ -53,6 +53,11 @@ server. The server refuses them before any route runs:
   below. Its log record is one line with the method, the route's path pattern
   and the exception's type (not its text), followed by the innermost 20 frames
   of its traceback.
+- **Files.** The workspace reads session, project and 3D model files in the
+  browser. Where a reader copies a file's keys into a new object, that object has
+  no prototype, so a key named `__proto__` stays an ordinary key: it is checked
+  like any other key and written back when the file is saved again, and a file
+  cannot set the prototype of an object the reader builds from it.
 - **Pages.** Every response from the server's routes and refusals carries a
   Content-Security-Policy: scripts only from
   the server itself plus the one hashed inline script of the classic editor,

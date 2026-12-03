@@ -48,6 +48,9 @@ export const VIEW_PAGES=Object.freeze(['Model','Connections','Results']);
 export const INDEX_MAPS=Object.freeze(['index','change']);
 export const MAPS_NOT_KEPT='Maps not kept in this file: n_eff, the coupling check and the iteration history are.';
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+// A map whose keys come from a file or a result: an object without a prototype, so that copying a key named
+// "__proto__" into it with out[key]=value makes an own key, never the object's prototype.
+const bare=()=>Object.create(null);
 // an own entry of a record: "__proto__" or "toString" name nothing in a document
 const own=(o,k)=>isObject(o)&&Object.hasOwn(o,k)&&isObject(o[k]);
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
@@ -117,7 +120,7 @@ export function multiphysicsRunName(run){return `Run ${run.number}${run.label?' 
 
 // The reply of a run without its arrays: what a run keeps when its maps are not kept.
 export function valuesOnly(result){
- const {mesh,...rest}=result,physics={};
+ const {mesh,...rest}=result,physics=bare();
  for(const [name,p] of Object.entries(result.physics||{})){
   if(p.type==='thermal.steady2d'){const {temperature,...kept}=p;physics[name]={...kept,temperature:{unit:temperature?.unit,location:temperature?.location}};}
   else if(p.type==='em.modes2d'&&p.coupled){const c=p.coupled;physics[name]={...p,coupled:{temperature:{unit:c.temperature?.unit,location:c.temperature?.location},refractive_index:{location:c.refractive_index?.location}}};}
@@ -152,7 +155,7 @@ function runPiece(run,keep){
  return piece;
 }
 function sessionBaselines(state){
- const documents=[state.document,...state.runs.map(r=>r.doc)],baselines={};
+ const documents=[state.document,...state.runs.map(r=>r.doc)],baselines=bare();
  for(const [name,b] of Object.entries(state.baselines||{}))if(b&&b.document&&b.job&&baselineTied(name,b,documents))baselines[name]=sessionBaseline(b);
  return baselines;
 }
@@ -365,10 +368,10 @@ export function recomputeMapsMismatch(run,fresh){
  * maximum of those temperatures) and the coupled input maps, in the layout of the server's reply; its
  * job, number, name, pin, time, document and events stay. Returns true. */
 export function attachMaps(run,fresh){
- const stored=run.result,result={};
+ const stored=run.result,result=bare();
  for(const k of Object.keys(fresh)){
   if(k==='mesh')result.mesh=fresh.mesh;
-  else if(k==='physics'){result.physics={};for(const [name,q] of Object.entries(fresh.physics)){const p=stored.physics[name],out={};
+  else if(k==='physics'){result.physics=bare();for(const [name,q] of Object.entries(fresh.physics)){const p=stored.physics[name],out=bare();
    for(const key of Object.keys(q))out[key]=(p.type==='thermal.steady2d'&&(key==='temperature'||key==='range'))||(p.type==='em.modes2d'&&key==='coupled')?q[key]:p[key];
    for(const key of Object.keys(p))if(!(key in out))out[key]=p[key];
    result.physics[name]=out;}}
@@ -497,7 +500,7 @@ export function readMultiphysicsSession(doc,{recovered=false}={}){
   runs.push({job:raw.job,number:raw.number,label,pinned:raw.pinned,completedAt:new Date(raw.completedAt).toISOString(),serverVersion:raw.serverVersion,doc:raw.document,events:raw.events,
    order:raw.result.solve_order,result,maps:raw.maps,...(raw.maps==='not kept'?{counts:{nodes:raw.counts.nodes,triangles:raw.counts.triangles}}:{}),origin:recovered?'recovered':'imported'});
  });
- const baselines={};
+ const baselines=bare();
  if(!isObject(doc.baselines))fail('The without-heater results are not well formed.');
  const tied=[doc.document,...runs.map(r=>r.doc)];
  for(const [name,raw] of Object.entries(doc.baselines)){
