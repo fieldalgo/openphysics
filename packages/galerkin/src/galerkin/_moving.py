@@ -248,15 +248,36 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     for node, value in prescribed_temperature.items():
         if not anchored[labels[int(node)]]:
             offsets[labels[int(node)]], anchored[labels[int(node)]] = float(value), True
-    u0 = lift(xp, np.asarray(base.temperature, dtype=float) - offsets[labels])
+    # ... and over each equal-conductivity region's own reference, as the ordinary solve: a region
+    # with a prescribed node takes its first prescribed value, the others the component's, or their
+    # mean temperature in the base solve where the ordinary solve may have estimated it. The
+    # correction below then recovers what the stored temperature rounded away in a stiff region.
+    base_temperature = np.asarray(base.temperature, dtype=float)
+    refined = thermal3d._regional_references(
+        thermal3d._conductivity_regions(n, tets, pairs, np.asarray(base.thermal_conductivity, dtype=float)),
+        labels, offsets, {int(node): float(value) for node, value in prescribed_temperature.items()})
+    rhs = load
+    if refined is not None:
+        labels, offsets, _, estimated = refined
+        if estimated.any():
+            mean = np.bincount(labels, weights=base_temperature) / np.bincount(labels)
+            offsets = offsets.copy()
+            offsets[estimated] = mean[estimated]
+        node_reference = offsets[labels]
+        jump = node_reference[K.cols] - node_reference[K.rows]
+        crossing = np.flatnonzero(jump != 0)
+        rhs = load - scatter_add(xp, n, K.rows[crossing], K.values[crossing] * lift(xp, jump[crossing]))
+    node_reference = offsets[labels]
+    u0 = lift(xp, base_temperature - node_reference)
     fixed = {(int(node),): 0.0 for node in prescribed_temperature}
-    delta = core_solve.solve_dirichlet([K], load - K.matvec(u0), fixed)
+    delta = core_solve.solve_dirichlet([K], rhs - K.matvec(u0), fixed)
     increment = u0 + delta
-    temperature = increment + lift(xp, offsets[labels])
-    residual = K.matvec(increment) - load
+    temperature = increment + lift(xp, node_reference)
+    residual = K.matvec(increment) - rhs
     fixed_nodes = np.asarray(base.prescribed_node_ids, dtype=int)
     reaction = scatter_add(xp, n, fixed_nodes, residual[fixed_nodes])
-    flux = -k[:, None] * xp.sum(grads * increment[tets][:, :, None], axis=1)
+    local = increment[tets] + lift(xp, node_reference[tets] - node_reference[tets[:, :1]])
+    flux = -k[:, None] * xp.sum(grads * local[:, :, None], axis=1)
     return thermal3d.SteadyHeat3DResult(temperature, flux, load, reaction, residual, base.thermal_conductivity,
                                         Q if sampled_source else base.heat_source_density,
                                         base.relative_conservation_residual,
