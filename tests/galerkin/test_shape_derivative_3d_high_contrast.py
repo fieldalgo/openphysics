@@ -14,7 +14,8 @@ derivative 5.5e-7 (8). It now uses the ordinary solve's regional references, and
 restores what the stored temperature rounded away.
 
 Checks: each face reaction within 1e-10 Q, element flux within 1e-8 Q, the derivative of the
-hot-face reaction within 1e-10 Q of -Q (JAX, 64-bit).
+hot-face reaction within 1e-10 Q of -Q (JAX with 64-bit enabled, and PyTorch in float64; before the
+change only JAX was measured, the PyTorch t follows the same code).
 """
 
 import numpy as np
@@ -25,14 +26,27 @@ from galerkin.kernels import dirichlet_from_faces
 from galerkin.shape import MeshMotion
 from galerkin.thermal3d import solve_steady_heat_3d
 
-jax = pytest.importorskip("jax")
-jax.config.update("jax_enable_x64", True)
-jnp = jax.numpy
 
 
+def derivative_at_zero(backend, function):
+    """``(function(0), d function / dt at 0)`` with a design parameter t of ``backend``."""
+    if backend == "jax":
+        jax = pytest.importorskip("jax")
+        jax.config.update("jax_enable_x64", True)
+        t = jax.numpy.asarray(0.0)
+        derivative = float(jax.grad(function)(t))
+        return float(function(t)), derivative         # the value last, so the kept result is not traced
+    torch = pytest.importorskip("torch")
+    t = torch.tensor(0.0, dtype=torch.float64, requires_grad=True)
+    value = function(t)
+    value.backward()
+    return float(value.detach()), float(t.grad)
+
+
+@pytest.mark.parametrize("backend", ["jax", "torch"])
 @pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
 @pytest.mark.parametrize("n", [4, 8])
-def test_the_moving_solve_and_its_derivative_match_the_series_resistance(n, ratio):
+def test_the_moving_solve_and_its_derivative_match_the_series_resistance(n, ratio, backend):
     mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
     mesh.region_names = ["left", "right"]
     mesh.regions = (mesh.nodes[mesh.tets, 0].mean(axis=1) > 0.5).astype(int)
@@ -46,10 +60,18 @@ def test_the_moving_solve_and_its_derivative_match_the_series_resistance(n, rati
                                     prescribed_temperature=fixed, motion=MeshMotion(design_velocity=velocity, t=t))
 
     Q = 40.0 / (0.5 + 0.5 / ratio)
-    heat = solve(jnp.asarray(0.0))
-    reaction = np.asarray(heat.reaction_heat_rate)
-    hot, cold = reaction[hot_nodes].sum(), reaction[cold_nodes].sum()
+    seen = {}
+
+    def hot_face(t):
+        heat = solve(t)
+        seen["heat"] = heat
+        return heat.reaction_heat_rate[hot_nodes].sum()
+
+    hot, derivative = derivative_at_zero(backend, hot_face)
+    heat = seen["heat"]
+    reaction, flux = (np.asarray(a.detach() if hasattr(a, "detach") else a)
+                      for a in (heat.reaction_heat_rate, heat.heat_flux))
+    cold = reaction[cold_nodes].sum()
     assert abs(hot - Q) <= 1e-10 * Q and abs(cold + Q) <= 1e-10 * Q
-    assert np.max(np.abs(np.asarray(heat.heat_flux)[:, 0] + Q)) <= 1e-8 * Q
-    derivative = jax.grad(lambda t: solve(t).reaction_heat_rate[hot_nodes].sum())(0.0)
-    assert abs(float(derivative) + Q) <= 1e-10 * Q
+    assert np.max(np.abs(flux[:, 0] + Q)) <= 1e-8 * Q
+    assert abs(derivative + Q) <= 1e-10 * Q
