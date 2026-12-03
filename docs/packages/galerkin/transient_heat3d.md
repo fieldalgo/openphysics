@@ -103,14 +103,21 @@ The solve works on the rise above a reference temperature. With one reference (t
 initial value), a highly conductive region held its small variation inside a large rise, and the
 reactions, formed from `K u`, lost it: two solids of k = 1 and 1e8 on the halves of a 1 m cube,
 300 K and 340 K on the ends, gave a hot-face reaction 4.9e-7 of the series heat rate off when
-started from the steady solution, with no gate to refuse it. Without thermal contact, a body of
-several conductivities now gives each region of equal conductivity its own reference, as the steady
+started from the steady solution, with no gate to refuse it. A body of several conductivities, or
+of several solids in thermal contact, now gives each region of equal conductivity its own reference
+inside its solid, as the steady
 solver does ([steady 3D heat](thermal3d.md#api-and-si-units)): its first prescribed temperature,
 else the ambient of its convection when the body has no prescribed temperature, else the mean of
 its initial temperature; the terms between regions enter the load. Each face reaction is then within
 8.2e-15 of the series value at every step, and from a start at 300 K inside within 7e-15 at the end
-([tests](../../../tests/galerkin/test_transient_heat3d_high_contrast.py)). A body of one
-conductivity, or with thermal contact, keeps the solve of before. A step that changes a highly
+([tests](../../../tests/galerkin/test_transient_heat3d_high_contrast.py)). With a contact
+conductance h between the two halves, started at 300 K inside, the last hot-face reaction was 3.1e-7
+of the series heat rate off at k = 1e8 (the per-solid contact balance allows `eps |K| |u|` and
+accepted it); the reactions and the contact rate are now within 8.3e-15 at every step for h = 1e2
+and 1e8 ([tests](../../../tests/galerkin/test_transient_thermal_contact3d_high_contrast.py)). The
+contact exchange follows absolute temperature jumps, so the references do not enter it, and a
+hidden heat sink is still refused by the contact balance. One solid of one conductivity keeps the
+solve of before. A step that changes a highly
 conductive region by a large amount still balances only to its own rounding, about
 `eps |K| |dT|` (the first 1e6 s step from 300 K inside: 1.6e-7 of the throughput at k = 1e8, as
 before), and a region without a prescribed temperature keeps the reference of its initial mean as
