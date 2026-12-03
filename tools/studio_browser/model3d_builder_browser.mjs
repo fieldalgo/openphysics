@@ -224,16 +224,21 @@ try {
     const docOf = (features, footprint) => {
       const comps = {c: {dimension: '3d', length_unit: 'um', domain: {xmin: 0, xmax: 10, ymin: 0, ymax: 10, zmin: 0, zmax: 5}, background: {material: 'air'}, features}};
       if (footprint) comps.fp = {dimension: '2d', length_unit: 'um', depth: null, domain: {xmin: 0, xmax: 10, ymin: 0, ymax: 10}, background: {material: 'air'},
-        features: [{name: 'pad', type: 'rect', x: 2, y: 2, w: 2, h: 2, material: 'm'}]};
+        features: [footprint === 'circle' ? {name: 'via', type: 'circle', cx: 3, cy: 3, r: 1, material: 'm'}
+          : {name: 'pad', type: 'rect', x: 2, y: 2, w: 2, h: 2, material: 'm'}]};
       return {openphysics: '0.3', materials: {m: {}, air: {}}, geometry: {version: 1, components: comps}};
     };
     const FOOT = {name: 'f', type: 'layers', z0: 0, layers: [{name: 'a', thickness: 1, footprint: 'fp'}]};
     const cases = {
       'S1 footprint layers alone': [docOf([FOOT], true), 0],
-      'S2 footprint layers beside other features': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), FOOT], true), 1],
-      'S3 extrude': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), {name: 'e', type: 'extrude', zmin: 0, zmax: 1, material: 'm', profile: {type: 'rect', x: 0, y: 0, w: 1, h: 1}}]), 1],
-      'S3 cylinder': [docOf([{name: 'pin', type: 'cylinder', axis: 'z', cx: 5, cy: 5, r: 1, zmin: 0, zmax: 1, material: 'm'}]), 0],
-      'S3 sphere': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), box('b1', [1, 1, 1], [2, 2, 2]), {name: 'ball', type: 'sphere', cx: 5, cy: 5, cz: 2, r: 1, material: 'm'}]), 2],
+      // the documents of the server's W5 (tests/simcase/test_studio_model3d_check.py): the engine takes a rect
+      // footprint beside other features, a rect extrude, a cylinder at (5, 5) and a sphere at z 2 now. A single
+      // cylinder across a domain side reads Studio's crossing advice (V10), so two crossing cylinders give the
+      // engine's plain words here
+      'S2 curved footprint beside other features': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), FOOT], 'circle'), 1],
+      'S3 extruded circle': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), {name: 'e', type: 'extrude', zmin: 0, zmax: 1, material: 'm', profile: {type: 'circle', cx: 0.5, cy: 0.5, r: 0.5}}]), 1],
+      'S3 two cylinders cross': [docOf([{name: 'a', type: 'cylinder', axis: 'z', cx: 5, cy: 5, r: 1, zmin: 0, zmax: 1, material: 'm'}, {name: 'b', type: 'cylinder', axis: 'z', cx: 6, cy: 5, r: 1, zmin: 0, zmax: 1, material: 'm'}]), 1],
+      'S3 sphere crosses a face': [docOf([box('b0', [0, 0, 0], [1, 1, 1]), box('b1', [1, 1, 1], [2, 2, 2]), {name: 'ball', type: 'sphere', cx: 5, cy: 5, cz: 4.5, r: 1, material: 'm'}]), 2],
     };
     const {page, seen} = await open(browser, {width: 1440, height: 900});
     const rows = [];
@@ -313,7 +318,7 @@ try {
     const cases = {
       'cylinder touches a side': [C, [[0, 'cx', '0.7']], edited(C, 0, 'cx', 0.7), true, 'feature:0'],
       'cylinder crosses a side': [C, [[0, 'cx', '0.9']], edited(C, 0, 'cx', 0.9), true, 'feature:0'],
-      'cylinder not through the slab': [C, [[0, 'zmax', '0.5']], edited(C, 0, 'zmax', 0.5), true, 'feature:0'],
+      'cylinder not through the slab': [C, [[0, 'zmax', '0.5'], [0, 'cx', '0.9']], edited(edited(C, 0, 'zmax', 0.5), 0, 'cx', 0.9), true, 'feature:0'],
       'sphere touches a side': [inBox, [[0, 'cz', '0.8']], edited(inBox, 0, 'cz', 0.8), true, 'feature:0'],
       'spheres touch or cross': [nested, [[1, 'cx', '0.2']], edited(nested, 1, 'cx', 0.2), true, 'feature:1'],
       'sphere beside a box': [inBox, 'add box', null, true, null],
