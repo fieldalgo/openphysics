@@ -49,7 +49,7 @@ export function createMultiphysicsView(ctx){
  const treeView=treeState();
  let selection='model',undoStack=[],redoStack=[],announcedMultiphysics=false;
  // runs: up to 20 completed runs (names, pins); lastRun: the one shown under Results
- let job=null,runs=[],lastRun=null,runFailure=null,uncoupled={},resultPage=null,indexView='n',resize=null;
+ let job=null,runs=[],lastRun=null,runFailure=null,uncoupled=Object.create(null),resultPage=null,indexView='n',resize=null;
  // What a session file and the save indicator know (the optical words, persistenceTitle):
  // sessionFile {name, savedAt, stamp, jobs}: the last session file sent or opened; loaded {kind,
  // name, stamp}: the file or recovery opened, until the next change; openedSignature: the model
@@ -66,7 +66,7 @@ export function createMultiphysicsView(ctx){
  let card=null;
  // the heater-off comparison solved after each coupled run (on for a model with a coupled
  // temperature when it opens), the physics still to solve alone, and the last coupling removed
- let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors={},lastRemoval=null,starting=false,stopAsked=false;
+ let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors=Object.create(null),lastRemoval=null,starting=false,stopAsked=false;
  const signature=()=>JSON.stringify(doc);
  // ---- model lifecycle ----
  async function loadCapabilities(){try{caps=await ctx.request('GET','/api/multiphysics/capabilities');catalog=kindCatalog(caps);capsError=null;}catch(e){capsError=e.message;}}
@@ -74,8 +74,8 @@ export function createMultiphysicsView(ctx){
  // on the line, more behind More
  async function open(tree,label,{fromFile=false,note=null}={}){
   if(!caps)await loadCapabilities();
-  active=true;ctx.onOpen?.();doc=clone(tree);undoStack=[];redoStack=[];selection='model';runs=[];lastRun=null;runFailure=null;uncoupled={};resultPage=null;announcedMultiphysics=isMultiphysics(doc);
-  baselineOption=baselinePhysics(doc).length>0;baselineQueue=[];baselineErrors={};lastRemoval=null;indexView='n';
+  active=true;ctx.onOpen?.();doc=clone(tree);undoStack=[];redoStack=[];selection='model';runs=[];lastRun=null;runFailure=null;uncoupled=Object.create(null);resultPage=null;announcedMultiphysics=isMultiphysics(doc);
+  baselineOption=baselinePhysics(doc).length>0;baselineQueue=[];baselineErrors=Object.create(null);lastRemoval=null;indexView='n';
   ctx.ui.page='Model';openedSignature=signature();cleanSignature=fromFile?signature():null;sessionFile=null;sourceFile=fromFile?label:null;loaded=fromFile?{kind:'opened',name:label,stamp:stamp()}:null;freshSignature=fromFile?null:signature();openedStamp=null;
   card=fromFile?null:'heated-waveguide';
   ctx.onHistory();validate(true);ctx.render();notice((fromFile==='session'?`Opened model file ${label}: it holds the model but no runs.`:`${label||doc.name||'Model'} ready. Edit settings and couplings, then press Run.`)+(note?.text?' '+note.text:''),note?.more||'');
@@ -87,9 +87,9 @@ export function createMultiphysicsView(ctx){
  // openedCurrent: whether the recovered record still matched openedFile (null when it does not say).
  async function openSession(session,{label,source='file',savedFile=null,openedFile=null,openedCurrent=null,card:from=null}){
   if(!caps)await loadCapabilities();
-  active=true;ctx.onOpen?.();doc=structuredClone(session.document);undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors={};stopAsked=false;
+  active=true;ctx.onOpen?.();doc=structuredClone(session.document);undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors=Object.create(null);stopAsked=false;
   card=from;runs=session.runs.map(r=>({...r}));lastRun=runs.find(r=>r.job===session.selected)||null;announcedMultiphysics=isMultiphysics(doc);
-  uncoupled={};for(const [name,b] of Object.entries(session.baselines))uncoupled[name]={rows:effectiveIndexRows(b.result),key:canonicalJson(b.document),completedAt:b.completedAt,job:b.job,document:b.document,result:b.result};
+  uncoupled=Object.create(null);for(const [name,b] of Object.entries(session.baselines))uncoupled[name]={rows:effectiveIndexRows(b.result),key:canonicalJson(b.document),completedAt:b.completedAt,job:b.job,document:b.document,result:b.result};
   const v=session.view;selection=v.selection;indexView=v.index_map==='change'?'dn':'n';baselineOption=v.baseline_option;resultPage=selection.startsWith('results:')?selection:null;
   // a record that still matched the file it was opened from reads as that file, as an optical one does
   const openedMatch=source!=='file'&&!savedFile&&!!openedFile&&openedCurrent===true;
@@ -127,8 +127,8 @@ export function createMultiphysicsView(ctx){
  }
  // The model leaves the project (a file replaced the project): nothing of it stays in the tab.
  function discard(){
-  active=false;stopPolling();doc=null;runs=[];lastRun=null;runFailure=null;uncoupled={};undoStack=[];redoStack=[];resultPage=null;lastPage='Model';
-  sessionFile=null;loaded=null;openedSignature=null;cleanSignature=null;sourceFile=null;freshSignature=null;openedStamp=null;card=null;baselineQueue=[];baselineErrors={};lastRemoval=null;
+  active=false;stopPolling();doc=null;runs=[];lastRun=null;runFailure=null;uncoupled=Object.create(null);undoStack=[];redoStack=[];resultPage=null;lastPage='Model';
+  sessionFile=null;loaded=null;openedSignature=null;cleanSignature=null;sourceFile=null;freshSignature=null;openedStamp=null;card=null;baselineQueue=[];baselineErrors=Object.create(null);lastRemoval=null;
  }
  function commit(next,message,select){
   undoStack.push(doc);if(undoStack.length>100)undoStack.shift();redoStack=[];

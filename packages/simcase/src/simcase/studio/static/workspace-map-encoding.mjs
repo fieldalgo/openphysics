@@ -28,6 +28,9 @@ export const MAX_COMPACT_REGIONS=256;
 const FLOAT32_MIN_NORMAL=2**-126;
 const MESH_KEYS=Object.freeze(['counts','encoding','field_units','node_coordinates','region_names','regions','triangles']);
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+// A map whose keys come from a file or a result: an object without a prototype, so that copying a key named
+// "__proto__" into it with out[key]=value makes an own key, never the object's prototype.
+const bare=()=>Object.create(null);
 const b64Length=bytes=>4*Math.ceil(bytes/3);
 
 // The compact record of a decoded result, kept on that result (not enumerated): a run read from a file
@@ -90,14 +93,14 @@ export function encodeMaps(result,document){
  if(!isObject(mesh)||!Array.isArray(mesh.node_coordinates)||!Array.isArray(mesh.triangles)||!Array.isArray(mesh.regions)||!Array.isArray(mesh.region_names))return null;
  if(mesh.region_names.length>MAX_COMPACT_REGIONS)return null;
  const N=mesh.node_coordinates.length,M=mesh.triangles.length,R=mesh.regions,count=mesh.region_names.length;
- const outMesh={encoding:MAP_ENCODING,counts:{nodes:N,triangles:M}};
+ const outMesh=Object.assign(bare(),{encoding:MAP_ENCODING,counts:{nodes:N,triangles:M}});
  for(const [k,v] of Object.entries(mesh)){
   if(k==='node_coordinates')outMesh[k]=f64(v.flat());
   else if(k==='triangles')outMesh[k]=u32(v.flat());
   else if(k==='regions')outMesh[k]=u8(v);
   else outMesh[k]=v;
  }
- const physics={};
+ const physics=bare();
  for(const [name,p] of Object.entries(result.physics||{})){
   if(p.type==='thermal.steady2d'&&Array.isArray(p.temperature?.values)){
    const base=p.range?.min;if(!Number.isFinite(base))return null;
@@ -105,12 +108,12 @@ export function encodeMaps(result,document){
    physics[name]={...p,temperature:{...p.temperature,values}};
   }else if(p.type==='em.modes2d'&&p.coupled){
    if(!sourceOf(document,name,result.physics))return null;
-   const c=p.coupled,coupled={};
+   const c=p.coupled,coupled=bare();
    const map=values=>{const base=regionBases(values,R,count),text=offsets(values,i=>base[R[i]]);return text===null?null:{text,base};};
    for(const [k,v] of Object.entries(c)){
     if(k==='temperature'){const {values,...rest}=v;coupled[k]=rest;}
     else if(k==='refractive_index'){
-     const out={};
+     const out=bare();
      for(const [q,a] of Object.entries(v)){
       if((q==='n'||q==='k')&&Array.isArray(a)){const m=map(a);if(!m)return null;out[q]=m.text;out[q+'_base']=m.base;}
       else out[q]=a;
@@ -122,7 +125,7 @@ export function encodeMaps(result,document){
    physics[name]={...p,coupled};
   }else physics[name]=p;
  }
- const record={};
+ const record=bare();
  for(const [k,v] of Object.entries(result))record[k]=k==='mesh'?outMesh:k==='physics'?physics:v;
  return record;
 }
@@ -146,13 +149,13 @@ export function decodeMaps(record,document,which='This run'){
  const P=new Array(N);for(let i=0;i<N;i++)P[i]=[X.getFloat64(16*i,true),X.getFloat64(16*i+8,true)];
  const tri=new Array(M);for(let i=0;i<M;i++)tri[i]=[T.getUint32(12*i,true),T.getUint32(12*i+4,true),T.getUint32(12*i+8,true)];
  const regions=new Array(M);for(let i=0;i<M;i++)regions[i]=G.getUint8(i);
- const outMesh={};
+ const outMesh=bare();
  for(const [k,v] of Object.entries(mesh)){if(k==='encoding'||k==='counts')continue;outMesh[k]=k==='node_coordinates'?P:k==='triangles'?tri:k==='regions'?regions:v;}
  const samples=(text,what,n,base)=>{const v=bytes(text,what,4*n),out=new Array(n);
   for(let i=0;i<n;i++){const y=v.getFloat32(4*i,true);if(!Number.isFinite(y))bad(`${what} holds a value that is not a finite number`);out[i]=base(i)+y;}
   return out;};
  const bases=(b,what)=>{if(!Array.isArray(b)||b.length!==names.length||!b.every(x=>typeof x==='number'&&Number.isFinite(x)))bad(`${what} must hold ${names.length} finite numbers, one per region`);return b;};
- const physics={},heat={};
+ const physics=bare(),heat=bare();
  for(const [name,p] of Object.entries(record.physics||{})){
   if(p.type==='thermal.steady2d'&&p.temperature&&'values' in p.temperature){
    if(typeof p.temperature.values!=='string')bad(`the node temperature of ${name} is not a compact map`);
@@ -166,13 +169,13 @@ export function decodeMaps(record,document,which='This run'){
   const k=p.coupled,from=sourceOf(document,name,record.physics),nodal=from?heat[from]:null;
   if(!nodal)bad(`the coupled maps of ${name} have no node temperatures to take the triangle means from`);
   if(!isObject(k.temperature)||'values' in k.temperature)bad(`a compact coupled temperature holds no values (it is the mean of the node temperatures)`);
-  const coupled={};
+  const coupled=bare();
   const tmap=(text,base,what)=>{const b=bases(base,`${what}_base`);return samples(text,what,M,i=>{const r=regions[i];if(r>=names.length)bad(`regions must hold ${M} integers in 0–${names.length-1}`);return b[r];});};
   for(const [key,v] of Object.entries(k)){
    if(key==='temperature')coupled[key]={...v,values:tri.map(t=>{for(const n of t)if(n>=N)bad(`triangle names node ${n}, outside 0–${N-1}`);return (nodal[t[0]]+nodal[t[1]]+nodal[t[2]])/3;})};
    else if(key==='refractive_index'){
     if(!isObject(v))bad('refractive_index is not well formed');
-    const out={};
+    const out=bare();
     for(const [q,a] of Object.entries(v)){
      if(q==='n_base'||q==='k_base')continue;
      if(q==='n'||(q==='k'&&a!==null)){if(typeof a!=='string')bad(`refractive_index.${q} is not a compact map`);out[q]=tmap(a,v[q+'_base'],`refractive_index.${q}`);}
@@ -187,7 +190,7 @@ export function decodeMaps(record,document,which='This run'){
   if(k.index_change==null&&'index_change_base' in k)bad('index_change_base belongs to no map');
   physics[name]={...p,coupled};
  }
- const result={};
+ const result=bare();
  for(const [k,v] of Object.entries(record))result[k]=k==='mesh'?outMesh:k==='physics'?physics:v;
  return markCompact(result,record);
 }
