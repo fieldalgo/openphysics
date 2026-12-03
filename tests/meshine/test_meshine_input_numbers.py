@@ -252,6 +252,15 @@ def test_a_loop_without_three_points_is_still_refused_by_build():
         generate(d)
 
 
+def test_region_holes_given_as_a_generator_are_kept():
+    """The check walks the loops once with the ones it stores, so one-pass holes still count."""
+    d = Domain(size=0.3)
+    d.add_region("a", rectangle(0, 0, 1, 1), holes=(h for h in [rectangle(0.4, 0.4, 0.6, 0.6)]))
+    assert len(d._pending[0][1]) == 2
+    m = generate(d)
+    assert abs(float(m.areas.sum()) - 0.96) < 1e-12
+
+
 def test_region_takes_python_and_numpy_numbers_and_circles():
     d = Domain(size=0.3)
     d.add_region("a", np.array(_SQUARE, dtype=np.float32), size=np.float32(0.2))
