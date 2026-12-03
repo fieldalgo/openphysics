@@ -122,7 +122,7 @@ class Document:
         if declares_v03(raw):
             from .resolve import resolve_text
             return cls._accepted(resolve_text(raw))
-        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+        return cls.from_dict(_plain_json(Path(path).read_text(encoding="utf-8")))
 
     @classmethod
     def loads(cls, text: str | bytes) -> "Document":
@@ -130,7 +130,7 @@ class Document:
         if declares_v03(text):
             from .resolve import resolve_text
             return cls._accepted(resolve_text(text))
-        return cls.from_dict(json.loads(text))
+        return cls.from_dict(_plain_json(text))
 
     @classmethod
     def _accepted(cls, result) -> "Document":
@@ -471,6 +471,16 @@ def _is_v03(value) -> bool:
 def _v03_text():
     from .multiphysics import ENVELOPE
     return re.compile(r'"openphysics"\s*:\s*"(?:0\.3|' + re.escape(ENVELOPE) + ')"')
+
+
+def _plain_json(text):
+    """A text that is not format 0.3, parsed as plain JSON to be refused by name (``not_read``); nesting
+    too deep for ``json.loads`` is refused as the 0.3 reader refuses it (``E-JSON``), not a RecursionError."""
+    from .reader import too_deep
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise too_deep() from None
 
 
 def declares_v03(raw) -> bool:

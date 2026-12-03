@@ -47,7 +47,7 @@ Units, menus, codes and the exact conversion are those of
 | a duplicate key at any depth | `E-KEY-DUPLICATE` at the object's path |
 | a number literal longer than 1000 characters, or a Python integer whose text would be (`Document.from_dict`, `reader.read`) | `E-DOMAIN` at its path, before any arithmetic |
 | a quantity string whose number has more than 4,300 digits before or after its point | `E-DOMAIN` at its path, named by its counts, before any conversion |
-| objects and arrays nested more than 64 deep in a JSON text (the outermost is level 1) | `E-JSON` ("the JSON nesting is too deep") |
+| objects and arrays nested more than 64 deep (the outermost is level 1), in a JSON text or a Python object (`Document.from_dict`, `reader.read`); a text without the format 0.3 key that is too deep for `json.loads` (`Document.load`, `Document.loads`, the CLI) | `E-JSON` ("the JSON nesting is too deep") |
 | `-0`, `-0.0` | +0.0 in the resolved tree |
 
 `Document.from_dict` reads a Python object the same way: a float through its shortest
