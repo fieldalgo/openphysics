@@ -9,7 +9,8 @@ geometry document ([contract](geometry_document.md)) on the
 [geometry lab](geometry_lab.md) page at `/geometry-lab`. It is read-only and takes
 what the stage 5 engine takes: boxes and the slab layers of `layers` features
 (`simcase.geometry_engine3d`), and cylinders and spheres in meshloom's builder shapes, drawn
-from a display shape ([Cylinders and spheres](#cylinders-and-spheres)); it can mesh them ([Mesh](#mesh)) and solve 3D steady heat on
+from a display shape ([Cylinders and spheres](#cylinders-and-spheres)), and rect, trapezoid and polygon
+extrudes, which its check, display and section take ([What it sends and answers](#what-it-sends-and-answers)); it can mesh them ([Mesh](#mesh)) and solve 3D steady heat on
 them on the server ([Run](#run)). The model
 workspace does not show it yet. Its page, its controls and its HTTP answers may change
 in any release.
