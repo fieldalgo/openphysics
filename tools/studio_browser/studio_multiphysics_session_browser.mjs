@@ -12,7 +12,7 @@
 //
 //   node tools/studio_browser/studio_multiphysics_session_browser.mjs --python <python> --output <dir> [--chrome <path>]
 import assert from 'node:assert/strict';
-import {readdir, readFile, rename} from 'node:fs/promises';
+import {readdir, rename} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -21,6 +21,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {readSettled} from './download_wait.mjs';
 import {assertLibraryRestore, libraryRestore} from './library_restore_checks.mjs';
 import {fileURLToPath} from 'node:url';
 
@@ -238,8 +239,8 @@ try {
       const fresh = [...await listed()].filter(f => !before.has(f) && f.endsWith('.json'));
       if (fresh.length) {
         const path = join(downloads, fresh[0]);
-        let text = '', last = -1;
-        for (let i = 0; i < 40; i++) { text = await readFile(path, 'utf8'); if (text.length === last && text.length) break; last = text.length; await sleep(150); }
+        // read once the browser has written all of it (download_wait.mjs), within the same 60 s
+        const text = await readSettled(path, {kind: 'json', deadline: end});
         // kept under a name of its own: the next file of the same minute has the same name
         const kept = join(out, 'saved', String(++savedCount).padStart(2, '0') + '-' + fresh[0]);
         await rename(path, kept);

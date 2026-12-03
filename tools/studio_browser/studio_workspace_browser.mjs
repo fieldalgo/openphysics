@@ -22,6 +22,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {readSettled} from './download_wait.mjs';
 import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assertNotNow, libraryRestore} from './library_restore_checks.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
@@ -614,7 +615,8 @@ try {
   let sessionFile;
   for (let i = 0; i < 100 && !sessionFile; i++) { sessionFile = (await readdir(downloads)).find(f => f.endsWith('.json')); if (!sessionFile) await sleep(100); }
   assert.ok(sessionFile, 'Save session downloaded a file');
-  const session = JSON.parse(await readFile(join(downloads, sessionFile), 'utf8'));
+  // read once the browser has written all of it (download_wait.mjs), within 30 s
+  const session = JSON.parse(await readSettled(join(downloads, sessionFile), {kind: 'json', deadline: Date.now() + 30000}));
   const savedHeader = await page.eval("document.getElementById('autosave-status').textContent"), savedMessage = await page.eval("document.getElementById('file-status').textContent");
   stage('session saved', {file: sessionFile, runs: session.runs?.length, header: savedHeader, message: savedMessage});
   assert.equal(session.runs?.length, 2);
@@ -1270,7 +1272,7 @@ try {
   // V17: the session of these runs is version 9; opened again it reads the same runs
   // the downloads as {name: modification time}: a save in the same minute may reuse a file name
   const listDownloads = async () => Object.fromEntries(await Promise.all((await readdir(downloads)).filter(n => n.endsWith('.json')).map(async n => [n, (await stat(join(downloads, n))).mtimeMs])));
-  const newDownload = async before => { for (let i = 0; i < 300; i++) { const now = await listDownloads(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await sleep(500); return f; } await sleep(100); } throw new Error('no new download: ' + await text('#file-status')); };
+  const newDownload = async before => { const end = Date.now() + 30000; for (let i = 0; i < 300; i++) { const now = await listDownloads(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await readSettled(join(downloads, f), {kind: 'json', deadline: end}); return f; } await sleep(100); } throw new Error('no new download: ' + await text('#file-status')); };
   // (P3: the session file is File › Export › Model with runs; File › Save writes the project file)
   let listed = await listDownloads(); await page.click('#menu-export-session'); await confirmName('V17 save');
   const v9File = await newDownload(listed), v9Text = await readFile(join(downloads, v9File), 'utf8'), v9 = JSON.parse(v9Text);
@@ -2107,15 +2109,15 @@ try {
     // (a download under a name already there may replace it: a new file or a new modification time)
     const obStamps = async () => Object.fromEntries(await Promise.all((await obFiles()).map(async n => [n, (await stat(join(obDownloads, n))).mtimeMs])));
     const obSave = async label => {
-      const before = await obStamps(); await ob.click('#save-session'); let saved = null;
+      const before = await obStamps(), end = Date.now() + 60000; await ob.click('#save-session'); let saved = null;
       for (let i = 0; i < 600 && !saved; i++) {
         if (await ob.eval("!!document.getElementById('save-name-dialog')?.open")) await ob.click('#save-name-download');
         // round 25 (A2): a later Save of the downloaded file asks first
         if (await ob.eval("!!document.getElementById('download-again')?.open")) await ob.click('#download-again-confirm');
         const now = await obStamps(); saved = Object.keys(now).find(n => before[n] !== now[n]) ?? null; if (!saved) await sleep(100);
       }
-      assert.ok(saved, label + ': downloaded; ' + await obText('#file-status') + ' · ' + JSON.stringify(await obFiles())); await sleep(500);
-      return {name: saved, text: await readFile(join(obDownloads, saved), 'utf8')};
+      assert.ok(saved, label + ': downloaded; ' + await obText('#file-status') + ' · ' + JSON.stringify(await obFiles()));
+      return {name: saved, text: await readSettled(join(obDownloads, saved), {kind: 'json', deadline: end})};
     };
     const workspaceSession = text => JSON.parse(text).models.find(m => m.kind === 'workspace').session;
     const saved = (await obSave('OB first save')).name;
@@ -3020,7 +3022,7 @@ try {
     const cwFiles = async () => (await readdir(cwDownloads)).filter(n => n.endsWith('.json'));
     const cwSave = async label => {
       const before = Object.fromEntries(await Promise.all((await cwFiles()).map(async n => [n, (await stat(join(cwDownloads, n))).mtimeMs])));
-      await r.click('#save-session'); let saved = null;
+      const end = Date.now() + 60000; await r.click('#save-session'); let saved = null;
       for (let i = 0; i < 600 && !saved; i++) {
         if (await r.eval("!!document.getElementById('save-name-dialog')?.open")) await r.click('#save-name-download');
         // round 25 (A2): a later Save of the downloaded file asks first
@@ -3028,8 +3030,8 @@ try {
         const now = Object.fromEntries(await Promise.all((await cwFiles()).map(async n => [n, (await stat(join(cwDownloads, n))).mtimeMs])));
         saved = Object.keys(now).find(n => before[n] !== now[n]) ?? null; if (!saved) await sleep(100);
       }
-      assert.ok(saved, label + ': downloaded'); await sleep(500);
-      return JSON.parse(await readFile(join(cwDownloads, saved), 'utf8')).models.find(m => m.kind === 'workspace').session;
+      assert.ok(saved, label + ': downloaded');
+      return JSON.parse(await readSettled(join(cwDownloads, saved), {kind: 'json', deadline: end})).models.find(m => m.kind === 'workspace').session;
     };
     await r.call('Page.navigate', {url: base + '/workspace'});
     await r.until("/^Connected/.test(document.getElementById('connection-status').textContent)&&!!document.querySelector('[data-template=optical]')", 'CW start page');
@@ -4179,11 +4181,11 @@ try {
     const record = () => r.eval(`new Promise((resolve,reject)=>{const o=indexedDB.open('openphysics-studio-notebook',1);o.onerror=()=>reject(o.error);o.onsuccess=()=>{const g=o.result.transaction('snapshots','readonly').objectStore('snapshots').get('latest');g.onerror=()=>reject(g.error);g.onsuccess=()=>resolve(g.result?.session??null);};})`);
     const listFiles = async () => Object.fromEntries(await Promise.all((await readdir(rtDownloads)).filter(n => n.endsWith('.json')).map(async n => [n, (await stat(join(rtDownloads, n))).mtimeMs])));
     const exported = async label => {
-      const before = await listFiles(); await r.click('#menu-export-session');
+      const before = await listFiles(), end = Date.now() + 60000; await r.click('#menu-export-session');
       await r.until("document.getElementById('save-name-dialog')?.open||document.getElementById('session-overflow')?.open", label + ' save');
       assert.equal(await r.eval("document.getElementById('session-overflow').open"), false, label + ': no 16 MiB question');
       await r.click('#save-name-download');
-      for (let i = 0; i < 600; i++) { const now = await listFiles(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) { await sleep(700); return readFile(join(rtDownloads, f), 'utf8'); } await sleep(100); }
+      for (let i = 0; i < 600; i++) { const now = await listFiles(), f = Object.keys(now).find(n => before[n] !== now[n]); if (f) return readSettled(join(rtDownloads, f), {kind: 'json', deadline: end}); await sleep(100); }
       throw new Error(label + ': no download');
     };
     // after a result: the record settles on the tab's session (it is written after a short delay)
@@ -4207,8 +4209,8 @@ try {
     // level and at most 0.1 % of the pixels differ. F12: the browser's encode and decode time of a
     // field of T19's size (3 modes, 12,253 triangles, 6,263 nodes), and the conversion of the tab's
     // own session read back (the record before the conversion), single-threaded.
-    const fePng = async () => { const before = new Set((await readdir(rtDownloads)).filter(n => n.endsWith('.png'))); await r.click('#export-field');
-      for (let i = 0; i < 200; i++) { const f = (await readdir(rtDownloads)).find(n => n.endsWith('.png') && !before.has(n)); if (f) { await sleep(500); const png = (await readFile(join(rtDownloads, f))).toString('base64'); await rm(join(rtDownloads, f)); return png; } await sleep(100); }
+    const fePng = async () => { const before = new Set((await readdir(rtDownloads)).filter(n => n.endsWith('.png'))), end = Date.now() + 20000; await r.click('#export-field');
+      for (let i = 0; i < 200; i++) { const f = (await readdir(rtDownloads)).find(n => n.endsWith('.png') && !before.has(n)); if (f) { const png = (await readSettled(join(rtDownloads, f), {kind: 'png', deadline: end})).toString('base64'); await rm(join(rtDownloads, f)); return png; } await sleep(100); }
       throw new Error('F7: no field PNG'); };
     // (the values reach the page as arguments of fixed functions: no page code is built from them)
     const feView = (mode, component) => r.onElement('function(a){const m=this.getElementById("field-mode");m.value=String(a.mode);m.onchange();const c=this.getElementById("field-component");c.value=a.component;c.onchange();return 1}', {mode, component});
