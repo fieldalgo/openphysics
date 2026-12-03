@@ -57,8 +57,10 @@ from scipy.sparse.csgraph import connected_components
 
 from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
-from ._thermal3d import _conductivity_regions, _cross_region_rates, _regional_references, element_source
-from ._thermal3d import natural_faces
+from ._thermal3d import conductivity_regions as _conductivity_regions
+from ._thermal3d import cross_region_rates as _cross_region_rates
+from ._thermal3d import element_source, natural_faces
+from ._thermal3d import regional_references as _regional_references
 from .core.checks import finite_scalar
 from .core.tets import refuse_subnormal_volumes, tet_gradients
 from .mesh3d import Mesh3D, MeshCheckError
@@ -180,7 +182,7 @@ def boundary_system(quad, samples, dof_labels, offsets):
 def convection_straddle(quad, samples, dof_reference):
     """``H T0`` minus what ``boundary_system`` already shifted (one reference per face, its first
     dof's), on convective faces whose dofs have different references: the P2 counterpart of
-    ``thermal3d._convection_straddle``."""
+    ``_thermal3d.convection_straddle``."""
     rates = np.zeros(quad.num_nodes)
     for kind, faces, area, value in samples:
         if kind != "convection" or value[0] == 0:
@@ -372,7 +374,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     load = np.zeros(size)
     np.add.at(load, space_.tets, source[:, None] * unit_load(linear))
     # Regions of equal conductivity take their own references, as in the linear solver
-    # (thermal3d._regional_references): a dof takes the largest conductivity of its tetrahedra, and
+    # (_thermal3d.regional_references): a dof takes the largest conductivity of its tetrahedra, and
     # the terms between regions enter by _cross_region_rates and convection_straddle.
     local_pairs = np.array([(a, b) for a in range(10) for b in range(a + 1, 10)])
     refined = _regional_references(

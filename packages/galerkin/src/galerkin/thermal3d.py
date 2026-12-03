@@ -26,8 +26,11 @@ from .solver import solve_dirichlet as _solve_dirichlet
 from ._heat_kernels import source_load_3d as _source_load_3d
 from . import _spd_solve
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
-from ._thermal3d import (_conductivity_regions, _convection_straddle, _cross_region_rates,  # noqa: F401
-                        _reference_temperatures, _regional_references)
+from ._thermal3d import conductivity_regions as _conductivity_regions
+from ._thermal3d import convection_straddle as _convection_straddle
+from ._thermal3d import cross_region_rates as _cross_region_rates
+from ._thermal3d import reference_temperatures as _reference_temperatures
+from ._thermal3d import regional_references as _regional_references
 from ._thermal_contact3d import contact_faces
 from ._tetra_materials import region_property
 from ._public import ResultSurface, refuse_text

@@ -194,6 +194,7 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     gradients are the cofactor rows (e2 x e3, e3 x e1, e1 x e2) / det, the volume det / 6. ``direct_solve``
     is thermal3d's steady solve with the direct solve at every size, which thermal3d hands over."""
     from . import thermal3d
+    from ._thermal3d import conductivity_regions, regional_references
 
     xp, t = _live_t(motion.t)
     W = _velocity(mesh, motion.design_velocity)
@@ -253,8 +254,8 @@ def solve_steady_heat_3d_moving(mesh, motion: MeshMotion, *, thermal_conductivit
     # mean temperature in the base solve where the ordinary solve may have estimated it. The
     # correction below then recovers what the stored temperature rounded away in a stiff region.
     base_temperature = np.asarray(base.temperature, dtype=float)
-    refined = thermal3d._regional_references(
-        thermal3d._conductivity_regions(n, tets, pairs, np.asarray(base.thermal_conductivity, dtype=float)),
+    refined = regional_references(
+        conductivity_regions(n, tets, pairs, np.asarray(base.thermal_conductivity, dtype=float)),
         labels, offsets, {int(node): float(value) for node, value in prescribed_temperature.items()})
     rhs = load
     if refined is not None:
