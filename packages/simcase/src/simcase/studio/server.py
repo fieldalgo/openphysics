@@ -39,6 +39,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 import physmat
+from physmat.units import Diagnostic
 from simcase import __version__, Document, DocumentError, SubspaceSweepResult, build_mesh, examples, run
 from simcase import providers, quantities, reader
 from .bodies import (RequestRefused, UNEXPECTED, USER_FACING, diagnostics as _diagnostics, exact_json,
@@ -640,7 +641,11 @@ def validation_payload(doc_tree, found=()) -> dict:
     # format 0.3 document is not validated here, and its reply carries only the refusal; a document
     # of another format gets the reader's E-FORMAT refusal (units batch C11a)
     if doc_tree.get("openphysics") == "0.3" and (physics_type := _headless_thermal_type(doc_tree)):
-        return {"ok": False, "error": f"Studio unsupported: {physics_type} is headless Python/CLI only"}
+        error = f"Studio unsupported: {physics_type} is headless Python/CLI only"
+        # the refusal coded at the entry's type, as every other refused reply carries its diagnostics
+        name = next(n for n, p in doc_tree["physics"].items() if isinstance(p, dict) and p.get("type") == physics_type)
+        where = reader.display_path(["physics", name, "type"])
+        return {"ok": False, "error": error, "diagnostics": _diagnostics([Diagnostic("E-CONTRACT", where, error)])}
     if found:
         doc, diagnostics = None, list(found)
     else:

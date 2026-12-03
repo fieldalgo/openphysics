@@ -365,7 +365,7 @@ Studio는 `http://127.0.0.1:<port>`나 `http://localhost:<port>`로 여세요. �
 | GET | `/api/providers` | 설치된 물리 공급자(`simcase.providers.providers()`): 이름·버전·배포판·프로토콜·상태·오류·종류 이름 |
 | GET | `/api/materials` | 정확한 `physmat:` 이름의 physmat 내장 재료: 유효 진공 파장(m), 출처 |
 | POST | `/api/materials/preview` | 미터 단위 진공 파장 구간에서 `physmat:` 재료의 n, k, `point_count`개 파장에서(2–10,000, 기본 100, 그 밖은 422). 수는 본문 글에서 읽습니다: NaN이나 Infinity는 422 *not readable JSON*, 64자보다 길거나 10의 거듭제곱이 -300–300 밖인 수는 3D 경로처럼 422 *out of range*입니다. 유한하지 않은 글로 쓴 파장(`"inf"`, `"NaN"`, `"1e400"`)은 422 *Input should be a finite number*입니다 |
-| POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` 또는 `{ok: false, error, diagnostics}`; `doc`는 보낸 그대로의 문서이며 모든 숫자가 쓴 자릿수를 유지 |
+| POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` 또는 `{ok: false, error, diagnostics}`(헤드리스 종류의 거부도 `physics.<name>.type`의 `E-CONTRACT` 하나를 담음); `doc`는 보낸 그대로의 문서이며 모든 숫자가 쓴 자릿수를 유지 |
 | POST | `/api/mesh` | `{doc}` -> `field_units`와 함께 `node_coordinates`(m), `display`, 삼각형·영역·경계 변·통계, `diagnostics` |
 | POST | `/api/run` | `{doc}` -> `{job}`; 백그라운드 스레드에서 실행 |
 | GET | `/api/jobs/{id}` | 상태, 로그 줄, `step`: 광학 작업이 도는 동안 `run(doc, on_event=...)`의 최신 진행 이벤트(`search_started`, [Python에서 사용](#python에서-사용) 참조). 첫 이벤트 전과 작업이 끝나거나 실패한 뒤에는 `null` |

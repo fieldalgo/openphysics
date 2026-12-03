@@ -703,7 +703,7 @@ Used by the page, usable by anything else.
 | GET | `/api/providers` | the installed physics providers (`simcase.providers.providers()`): name, version, distribution, protocol, status, error and kind names |
 | GET | `/api/materials` | physmat built-ins under their exact `physmat:` names: valid vacuum wavelengths (m), source |
 | POST | `/api/materials/preview` | n, k of a `physmat:` material over a vacuum wavelength interval in m, at `point_count` wavelengths (2 to 10,000; default 100; others 422). Its numbers are read from the body's text: NaN or Infinity is 422 *not readable JSON*, and a number longer than 64 characters or with a power of ten outside -300 to 300 is 422 *out of range*, as on the 3D routes. A wavelength written as a string that is not finite (`"inf"`, `"NaN"`, `"1e400"`) is 422 *Input should be a finite number* |
-| POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` or `{ok: false, error, diagnostics}`; `doc` is the document as sent, every number with its written digits |
+| POST | `/api/validate` | `{doc}` -> `{ok: true, summary, doc, diagnostics}` or `{ok: false, error, diagnostics}` (a headless kind's refusal too: one `E-CONTRACT` at `physics.<name>.type`); `doc` is the document as sent, every number with its written digits |
 | POST | `/api/mesh` | `{doc}` -> `node_coordinates` (m) with `field_units`, `display`, triangles, regions, boundary edges, stats, `diagnostics` |
 | POST | `/api/run` | `{doc}` -> `{job}`; runs in a background thread |
 | GET | `/api/jobs/{id}` | status, log lines and `step`: the latest progress event of `run(doc, on_event=...)` while an optical job runs (`search_started`, see [From Python](#from-python)), `null` before the first event and once the job is done or failed |

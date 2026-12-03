@@ -115,7 +115,10 @@ def test_real_headless_documents_rejected_without_schema_stub(monkeypatch, examp
     response = client.post("/api/validate", json={"doc": data})
     assert response.status_code == 200
     assert response.json()["ok"] is False
-    assert set(response.json()) == {"ok", "error"}
+    assert set(response.json()) == {"ok", "error", "diagnostics"}
+    entry_name = next(n for n, p in data["physics"].items() if p.get("type") == physics_type)
+    assert [(d["code"], d["severity"], d["path"], d["message"]) for d in response.json()["diagnostics"]] == [
+        ("E-CONTRACT", "error", f"physics.{entry_name}.type", response.json()["error"])]
     assert physics_type in response.json()["error"]
     assert "headless" in response.json()["error"]
     for route in ("/api/mesh", "/api/run"):
