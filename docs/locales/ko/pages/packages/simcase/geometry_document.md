@@ -517,7 +517,7 @@ part       := [A-Za-z0-9_-]+
 
 | 소비자 | 기본 외부 태그 |
 |---|---|
-| meshine을 거치는 2D | `box_sides`의 `left, right, bottom, top`; 그 밖의 변은 `outer`(`packages/meshine/src/meshine/geometry.py:297-318`) |
+| meshine을 거치는 2D | `box_sides`의 `left, right, bottom, top`; 그 밖의 변은 `outer`(`packages/meshine/src/meshine/geometry.py:303-372`) |
 | 축대칭 | 같음. `xmin == 0`이면 `left` 대신 `axis` |
 | `meshine.extrude`를 거치는 2.5D | `z0`, `z1`, 발자국 자체의 변 태그, `void`(`packages/meshine/src/meshine/extrude.py:33-60`) |
 | `em.cavity3d` | `x0`–`z1`, 별칭 `xmin`–`zmax`(`packages/simcase/src/simcase/cavity.py:46`) |
