@@ -858,7 +858,38 @@ async def start_run(request: Request):
                                                          or workspace_closed_target_refusal(tree, request.query_params)
                                                          or workspace_open_boundary_refusal(tree)):
         raise HTTPException(400, refusal)
-    return await run_in_threadpool(_start_job, tree, found)
+    try:
+        return await run_in_threadpool(_start_job, tree, found)
+    except _RunRefused as exc:
+        return JSONResponse(exc.body, status_code=400, headers={"Cache-Control": "no-store"})
+
+
+class _RunRefused(Exception):
+    """A document whose kind's run gives no result the optical run route shows: 400 ``{detail, code, path}``."""
+
+    def __init__(self, detail: str, path: str):
+        super().__init__(detail)
+        self.body = {"detail": detail, "code": "E-CONTRACT", "path": path}
+
+
+def _require_run_result(doc: Document):
+    """Refuse, before a job exists, a document whose kind's run gives no result this route shows.
+
+    The job reads the optical runner's ``RunResult`` (its mesh and modes); ``simcase.result_types`` says what
+    a document's kind returns, so a kind added later is refused here without being named. A kind the Studio
+    3D run takes (``run_kinds.RUN_KINDS``) is sent to the 3D model page; any other to Python and the CLI. The
+    refusal is coded ``E-CONTRACT`` at the entry's ``physics.<name>.type``."""
+    from simcase import RunResult, result_types
+    from . import run_kinds
+    if RunResult in result_types(doc):
+        return
+    name, entry = next(((n, p) for n, p in doc["physics"].items() if isinstance(p, dict)), (None, {}))
+    kind = entry.get("type")
+    path = reader.display_path(["physics", name, "type"]) if name is not None else "physics"
+    if kind in run_kinds.RUN_KINDS:
+        raise _RunRefused(f"{kind} runs as a 3D model in Studio (Model library, 3D models) or through Python and "
+                          "the CLI; a run here shows Optical waveguide results only", path)
+    raise _RunRefused(f"{kind} runs through Python and the CLI; Studio does not show its results", path)
 
 
 def _start_job(tree: dict, found: list) -> dict:
@@ -867,6 +898,7 @@ def _start_job(tree: dict, found: list) -> dict:
     except DocumentError as exc:
         raise HTTPException(400, str(exc))
     _require_studio_physics(doc)
+    _require_run_result(doc)
     job_id = uuid.uuid4().hex[:8]
     with _jobs_lock:
         if sum(job["status"] == "running" for job in _jobs.values()) >= _MAX_RUNNING_JOBS:
