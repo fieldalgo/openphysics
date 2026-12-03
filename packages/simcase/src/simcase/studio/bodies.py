@@ -92,7 +92,7 @@ def read_envelope(raw: bytes, *, optional=()) -> tuple[dict, list]:
         raise RequestRefused(f"the request body is a JSON object with the keys {allowed} (doc required)")
     if not isinstance(tree["doc"], dict):
         raise RequestRefused("doc: a document is a JSON object")
-    if (bound := limits.feature_count_refusal(tree["doc"])) is not None:
+    if (bound := limits.feature_count_refusal(tree["doc"]) or limits.shape_count_refusal(tree["doc"])) is not None:
         raise RequestRefused(bound[1], [Diagnostic("E-DOMAIN", *bound)])
     return tree, [d for d in inside if d is not None]
 
