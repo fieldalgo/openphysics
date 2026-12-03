@@ -331,6 +331,20 @@ is conforming without any search. `size` sets the fewest equal sub-layers per la
 that are at most that thick, or `divisions` gives the counts. Layer boundaries are
 kept exactly, and node heights are affine in the layer thicknesses.
 
+`extrude` checks each argument where it is given, and every refusal names it
+(`extrude: size must be ...; got ...`). `z` is a 1-D sequence or array of at least
+two finite, strictly increasing Python or NumPy integers or floats; `size` is one
+finite positive such number; `divisions` is one Python or NumPy integer of at least
+1, or one per layer. Text raises `TypeError`; booleans, complex numbers, a wrong
+shape (a list for `size`, a scalar for `z`), NaN, infinities and values out of
+range raise `ValueError`. So `size=True` is no longer read as 1.0, `z=[0, "1"]` and
+`z=[False, True]` are no longer read as numbers, and `size=inf`, which gave one
+sub-layer per layer like no `size`, is refused. `footprint` must be a `TriMesh`,
+`bottom`, `top` and `void` text, `materials` a mapping, a function or `None`, and
+each material name text or `None`; anything else raises `TypeError` (a material
+name such as `1` was written as `"1"` before). Every accepted input gives the mesh
+it gave before.
+
 Faces are classified per column rather than by a global face sort; on the package
 footprint of the [3D plan](validation3d.md) (C15) the extrusion took 0.66 s per
 million tetrahedra (median of 3 fresh processes, 9.0M tetrahedra, Linux;
