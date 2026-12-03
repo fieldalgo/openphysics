@@ -385,13 +385,14 @@ solves run about 2.3 times slower, so the test jobs' limit is 60 minutes; it onl
 median, a few seconds, however long it runs: rebuild the table from a complete run's
 `source-tests-*.xml` when files are added (part 5 of main's run 45415835896 reached the
 limit after the 3-minute `test_studio_closed_target.py` was added, unlisted, on a slow
-runner). Since 2026-12-02 the table keeps each file's slowest time over seven complete main runs
-of 2026-12-01/02 and, for the files the last four of them first contain or change, one pull request run each
-(`--slowest`, below; each run's sixteen source parts and sixteen installed parts, with the tests
-moved by the split below mapped to their new file from the same JUnit times): 611 test files, 391.2
-minutes, 24.5 minutes per part by the table.
-`tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the two runs after its
-fixture stopped collecting garbage after every factorization (29.1 s; 1464.8 s in the two runs
+runner). Since 2026-12-03 the table keeps each file's slowest time over eight complete main runs
+of 2026-12-01 to 03 and, for the files the last five of them first contain or change, one pull request run each
+(`--slowest`, below; each run's source parts and installed parts, sixteen of each before 2026-12-03
+and eighteen after, with the tests
+moved by the split below mapped to their new file from the same JUnit times): 616 test files, 393.8
+minutes, 21.9 minutes per part of eighteen by the table.
+`tests/galerkin/test_transient_heat3d_factorizations.py` is taken only from the four runs after its
+fixture stopped collecting garbage after every factorization (30.8 s; 1464.8 s in the two runs
 before, when the collections grew with the objects of the tests before it in its part). Before it, the files of two series were missing and
 counted as the median, and a source part took 30.7 minutes on main
 (`tests/galerkin/test_transient_heat3d_factorizations.py` alone 485.6 s), then 26.6 minutes
