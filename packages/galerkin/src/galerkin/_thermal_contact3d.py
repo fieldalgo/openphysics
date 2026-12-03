@@ -153,8 +153,14 @@ class ContactFaces:
         size = len(rhs)
         count, group = connected_components(links, directed=False)
         nodes = np.arange(size)
+        # The stiffest node of each set carries the common temperature: the other traces are
+        # differences from it, so a highly conductive solid's small variation is not formed as the
+        # sum of a softer neighbour's increment and a jump (ties: the lowest index, as before).
+        diagonal = stiffness.diagonal()
+        order = np.lexsort((nodes, -diagonal, group))
+        starts = np.flatnonzero(np.r_[True, group[order][1:] != group[order][:-1]])
         roots = np.full(count, size)
-        np.minimum.at(roots, group, nodes)
+        roots[group[order[starts]]] = order[starts]
         for node in prescribed:
             roots[group[node]] = node
         root = roots[group]

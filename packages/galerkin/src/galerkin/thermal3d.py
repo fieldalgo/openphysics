@@ -91,18 +91,46 @@ def _reference_temperatures(count, labels, prescribed, samples):
     return offsets, anchored
 
 
-def _conductivity_regions(num_nodes, tets, pairs, k, count):
-    """``(regions, labels)`` of equal-conductivity node regions, or None when no component has two.
+def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
+    """``(regions, labels)`` of the equal-conductivity node regions.
 
     A node takes the largest conductivity of its tetrahedra, and an edge joins two nodes of the same
     value: a node on an interface belongs to the stiffer side, and an edge between two regions lies
-    only in tetrahedra of the lower conductivity. Each region lies in one thermal component."""
+    only in tetrahedra of the lower conductivity. ``links`` (strong thermal contacts) join coincident
+    traces the same way: linked nodes take the largest value among them and stay in one region, so a
+    strong contact never carries a reference difference. Each region lies in one thermal component
+    and one strongly linked contact region."""
     level = np.zeros(num_nodes)
     np.maximum.at(level, tets.ravel(), np.repeat(k, tets.shape[1]))
+    if links is not None and links.nnz:
+        groups, member = connected_components(links, directed=False)
+        top = np.zeros(groups)
+        np.maximum.at(top, member, level)
+        level = top[member]
+        joined = links.tocoo()
+        pairs = np.vstack([pairs, np.column_stack([joined.row, joined.col])])
     same = pairs[level[pairs[:, 0]] == level[pairs[:, 1]]]
     graph = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(num_nodes,) * 2)
-    regions, labels = connected_components(graph, directed=False)
-    return None if regions == count else (regions, labels)
+    return connected_components(graph, directed=False)
+
+
+def _regional_references(split, labels, offsets, prescribed):
+    """Each region's first prescribed value, else its parent's reference; None when that changes nothing.
+
+    ``labels`` and ``offsets`` are the parent partition (components, or contact regions) and its
+    references. Also returns which regions have their own prescribed value and which are to be
+    estimated after a refused solve (no own value, in a parent that has one)."""
+    regions, local = split
+    reference, own = _reference_temperatures(regions, local, prescribed, ())
+    _, first = np.unique(local, return_index=True)
+    parent = labels[first]
+    reference[~own] = offsets[parent[~own]]
+    held = np.zeros(len(offsets), dtype=bool)
+    held[parent[own]] = True
+    estimated = ~own & held[parent]
+    if np.array_equal(reference[local], offsets[labels]) and not estimated.any():
+        return None
+    return local, reference, own, estimated
 
 
 def _cross_region_rates(stiffness, node_reference):
@@ -225,6 +253,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
 
     stiffness = _assemble_stiffness_3d(mesh, k).tocsr()
     regional = estimated = None
+    contact_labels = contact_anchored = None
     if contact is not None:
         # Keep independent reference temperatures across weak interfaces. Their
         # small heat flow can coexist with nearly isothermal solids at different
@@ -235,26 +264,18 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
         _, first = np.unique(local, return_index=True)
         reference[~anchored] = offsets[labels[first[~anchored]]]
         labels, offsets = local, reference
-    else:
-        # One reference per component stores a stiff region's temperature as a large increment
-        # (40 K over a 1e-7 K variation at a conductivity ratio of 1e8), and K u then cancels about
-        # eps |K| |u| per row in the reaction and the balance. Each region of equal conductivity
-        # with a prescribed node takes its first prescribed value instead; the others keep the
-        # component's. The terms between regions enter by _cross_region_rates. When every
-        # prescribed value of a component is the same, nothing changes.
-        split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k, count)
-        if split is not None:
-            regions, local = split
-            reference, regional = _reference_temperatures(regions, local, prescribed, ())
-            _, first = np.unique(local, return_index=True)
-            component = labels[first]
-            reference[~regional] = offsets[component[~regional]]
-            # Regions without a prescribed node in a component that has one: if the solve fails
-            # a gate, it is repeated once with their references at their mean temperature.
-            held = np.zeros(count, dtype=bool)
-            held[component[regional]] = True
-            estimated = ~regional & held[component]
-            labels, offsets = local, reference
+        contact_labels, contact_anchored = labels, anchored
+    # One reference per component (or contact region) stores a stiff region's temperature as a large
+    # increment (40 K over a 1e-7 K variation at a conductivity ratio of 1e8), and K u then cancels
+    # about eps |K| |u| per row in the reaction and the balance. Each region of equal conductivity
+    # with a prescribed node takes its first prescribed value instead; the others keep their parent's.
+    # The terms between regions enter by _cross_region_rates; the contact solve keeps its own regions
+    # and takes the nodal references. When nothing changes the solve is the one of before, bit for bit.
+    refined = _regional_references(_conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k,
+                                                         None if contact is None else links),
+                                   labels, offsets, prescribed)
+    if refined is not None:
+        labels, offsets, regional, estimated = refined
     load = _source_load_3d(mesh, source)
     conduction = stiffness
     fixed_temperatures = [prescribed[node] for node in fixed]
@@ -340,7 +361,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                 bulk_increment = increment
             else:
                 increment, bulk_increment, contact_rate = contact.solve(stiffness, rhs, fixed_values, links,
-                                                                       node_offsets, labels, anchored)
+                                                                       node_offsets, contact_labels,
+                                                                       contact_anchored)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned constrained heat system") from exc
         return finish(increment, bulk_increment, contact_rate)

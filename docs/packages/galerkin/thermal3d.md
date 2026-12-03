@@ -85,10 +85,12 @@ absolute temperature, so a small load near 300 K balances. Before this change a 
 prescribed temperatures used absolute temperature. A 10 x 10 x 1 mm plate with 1 W/m^3 (1e-7 W)
 then gave a balance of 1.15e-8 and was refused; it now gives 6.6e-17.
 
-Without thermal contact, a component of several conductivities is divided further into regions of
-equal conductivity (a node on an interface belongs to the more conductive side), and each region
-with a prescribed node takes its own first prescribed temperature as reference; the other regions
-keep the component's. Inside a region the shift drops out as above; between regions it enters the
+A component (with thermal contact, a strongly linked region) of several conductivities is divided
+further into regions of equal conductivity (a node on an interface belongs to the more conductive
+side, and traces joined by a strong contact take the larger conductivity of the two and stay in one
+region, so a strong contact never carries a reference difference), and each region with a
+prescribed node takes its own first prescribed temperature as reference; the other regions keep the
+component's. Inside a region the shift drops out as above; between regions it enters the
 right-hand side as `sum_j K_ij (T_ref,j - T_ref,i)` over the edges that cross, which lie only in the
 less conductive material. When all prescribed temperatures of a component are equal, nothing
 changes, bit for bit (cards 1 and 2 of the tables below were checked: the same digests). If a solve
@@ -223,6 +225,17 @@ Give the two sides separate node IDs so that their temperatures can differ. Tag 
 
 For tags named `heater_contact` and `substrate_contact`, pass `thermal_contact_conductance={("heater_contact", "substrate_contact"): 2000.0}` to the steady solver. Heat flux leaving the heater is the conductance times the local heater-to-substrate temperature difference. This example coefficient gives an area-specific thermal resistance of 0.0005 m² K/W. To obtain total power leaving the heater through this contact, sum `result.contact_heat_rate` over the heater-side nodes. The substrate receives the same power. Where several contact patches meet at a node, the reported nodal rate includes all of them. For a uniform interface flux the temperature jump equals the flux divided by the conductance.
 
+Each set of coincident nodes joined by strong contacts is solved for one common temperature, carried
+by the node with the largest stiffness diagonal (the lowest index on a tie), and the differences of
+the other traces from it. With the lower-numbered node always carrying it, as before, a highly
+conductive solid's small variation was the sum of a softer neighbour's increment and a jump: two
+bodies of k = 1 and 1e8 (1 m cube halves, h = 100 W/(m² K), 300 K and 340 K on the ends) were refused at
+the heat balance with 4 and 8 elements per edge, with 8.4e-7 K of temperature error when not gated.
+With regional references and this choice each face and contact heat rate is within 7e-15 of the series
+resistance's for h = 1e2 and 1e8 and k ratios 1e4 and 1e8 (k ratio 1: 2.8e-14, as before)
+([tests](../../../tests/galerkin/test_thermal_contact3d_high_contrast.py)); bodies of equal
+conductivity give rounding-level changes only.
+
 Positive conductance thermally connects the bodies. Each connected assembly needs a prescribed temperature or positive external convection. Zero conductance leaves the bodies separately anchored. Apply external flux or convection to faces outside the chosen contact. The [heater and substrate example](../../../examples/galerkin/thermal_contact_3d.py) builds the two sets of nodes and compares their interface temperatures with a series thermal resistance calculation.
 
 The example applies 2 W over 80 mm² and holds the substrate base at 300 K. At contact conductances of 500, 5,000 and 50,000 W/(m² K), the computed area-mean interface jumps are 50, 5 and 0.5 K. Each agrees with the series resistance result. Both sides carry 2 W in opposite directions. The [analytical tests](../../../tests/galerkin/test_thermal_contact3d.py) also check a slab with a volume source and an external convective sink. An [independent scikit-fem comparison](../../../tests/galerkin/test_crosscheck_skfem_thermal_contact3d.py) uses an oblique interface where the heat flow changes direction across the surface.
@@ -259,6 +272,7 @@ box (no Gmsh), with the pre-registered gates of the 3D opening:
 | Every solve | `relative_conservation_residual <= 1e-10` | enforced by the solver |
 | Small loads with only prescribed temperatures (`test_thermal3d_reference_shift.py`, `tests/simcase/test_thermal_steady3d_small_load.py`): 1 W/m^3 and 1e-3 W/m^3 at 300 K; the heat stage of a Joule plate with a conductivity ratio of 1e4 and 1e6 | balance <= 1e-14, reaction = generated heat to 1e-12, equal to the 0 K solve + 300 K to 1e-12 of 300 K; a hidden sink of 1e-6 of the diagonal is still refused | passes |
 | Two solids, k = 1 and r on the halves of a 1 m cube, 300 K and 340 K on the ends (`test_thermal3d_high_contrast.py`): r = 1, 1e4, 1e6, 1e8 with 4 and 8 elements per edge, mirrored (k = r at 340 K on x0), 320 K on both ends; a k = r middle layer touching no fixed face; convection on the stiff face and across the interface; 22 elements per edge (the iteration); a hidden sink of 1e-6 of the diagonal | nodal temperature <= 1e-10 of 40 K; each face reaction within 1e-10 Q of the series value Q = 40 / (0.5 + 0.5/r) W with the hot face positive, their sum within 1e-10 of 2Q; element flux within 1e-8 Q; equal temperatures give zero to 1e-12; one prescribed value gives the single-reference bits; the sink is refused | passes. Two solids and mirrored: at most 2.8e-13 K, reactions 3.1e-14 Q, flux 3.4e-14 Q (the largest at r = 1, unchanged; r >= 1e4: 1.1e-13 K, 6.4e-15 Q, 1.3e-14 Q). Middle layer: the largest at n = 8, r = 1e4, 9.2e-10 K, 4.6e-11 Q, 6.9e-11 Q, where the first solve passes the gates and is not repeated; r = 1e8 is repeated once, 8.2e-14 K, 3.2e-15 Q. 22 elements: 3.3e-12 K, 1.6e-13 Q, 6.3e-13 Q |
+| Two bodies in thermal contact, k = 1 and r, h = 1e2 and 1e8 W/(m² K), 4 and 8 elements per edge, r = 1, 1e4, 1e8 (`test_thermal_contact3d_high_contrast.py`) | as the row above, the contact heat rate within 1e-10 Q; a hidden sink still refused | passes. At most 2.3e-13 K, 2.8e-14 Q at r = 1 (as before); r >= 1e4: 1.1e-13 K, 6.2e-15 Q |
 | The reproducer plate against the 1D slab `T = 300 + q (2 L z - z^2) / (2 k)`, element size 1, 0.5, 0.25 mm | max nodal error / peak rise <= 0.15, 0.05, 0.015, decreasing, order >= 1.5 (set after measuring: a regression guard on the discretization, not new evidence) | 0.102, 0.0319, 0.00942 |
 
 `tests/refsol/test_thermal3d_reference.py` checks the references themselves:
@@ -280,9 +294,6 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
   tetrahedron of edge 5.7e-103 m) is refused by name, on both the direct and the iterative path,
   before anything is assembled ([smallest element volume](mesh3d_format.md#smallest-element-volume)).
-- Regional reference temperatures apply without thermal contact only. With contact, each strongly
-  linked region keeps one reference, so a highly conductive solid at a large offset from it can still
-  fail the balance gate (not measured).
 - A region without its own prescribed temperature gets a reference from the solution only after a
   refused solve. A first solve that passes the gates is returned as is, with the component's
   reference there: a k = 1e4 middle layer between two k = 1 layers (8 elements per edge) is accepted
