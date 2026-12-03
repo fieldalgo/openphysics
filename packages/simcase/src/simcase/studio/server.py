@@ -27,6 +27,7 @@ import logging
 import math
 import sys
 import threading
+import traceback
 import uuid
 from pathlib import Path
 
@@ -36,6 +37,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
+from starlette.routing import Match
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 import physmat
@@ -69,6 +71,48 @@ _log = logging.getLogger("simcase.studio")
 # Hosts a browser may address besides loopback; ``main`` adds an explicit --host.
 _extra_hosts: set[str] = set()
 _csp = security.content_security_policy(security.inline_script_hashes(STATIC / "index.html"))
+TRACEBACK_FRAMES = 20  # innermost frames logged for an exception no route handles
+
+
+class _UnexpectedErrors:
+    """Inside the guard: an exception no route handled answers Studio's JSON 500, not Starlette's text.
+
+    The reply is ``{"detail": UNEXPECTED, "code": "unexpected"}`` with no-store, and the guard adds its
+    headers. The log is one ERROR record: the method, the route's path pattern, the exception's type name
+    (its message can carry a path or document text) and its innermost ``TRACEBACK_FRAMES`` frames. If the
+    response has started, nothing can be sent, and the exception is raised on.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracked(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+        try:
+            await self.app(scope, receive, tracked)
+        except Exception as exc:
+            if started:
+                raise
+            where = next((r.path for r in app.router.routes
+                          if hasattr(r, "path") and r.matches(scope)[0] == Match.FULL), "(no route)")
+            frames = traceback.extract_tb(exc.__traceback__)
+            shown = "".join(traceback.format_list(frames[-TRACEBACK_FRAMES:]))
+            _log.error("unexpected %s in %s %s (innermost %d of %d frames):\n%s", type(exc).__name__,
+                       scope.get("method", "GET"), where, min(len(frames), TRACEBACK_FRAMES), len(frames), shown)
+            await JSONResponse({"detail": UNEXPECTED, "code": "unexpected"}, status_code=500,
+                               headers={"Cache-Control": "no-store"})(scope, receive, send)
+
+
+app.add_middleware(_UnexpectedErrors)  # added first, so it runs inside the guard
 app.add_middleware(security.StudioGuard, csp=_csp, extra_hosts=_extra_hosts)
 _thermal_jobs = thermal.ThermalJobs()
 _region_limits = regions.RegionLimits()
