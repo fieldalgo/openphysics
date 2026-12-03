@@ -2,8 +2,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 //
-// A local check, not wired into CI: it needs Playwright with a Chromium it can launch
-// (not a repository dependency). From the repository root, with a Studio server running:
+// Run in CI by the validate.yml job studio-3d-faces-browser (since 2026-12-03), with the Playwright
+// pinned in tools/studio_browser/package-lock.json. From the repository root, with a Studio server running:
 //   python -m simcase.studio --no-browser --port 8765 &
 //   node tools/studio_browser/model3d_builder_browser.mjs http://127.0.0.1:8765 out-dir
 // Pre-registered checks (thresholds fixed before measuring):

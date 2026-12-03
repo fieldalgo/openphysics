@@ -11,7 +11,11 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
     npm ci and its Chromium, starts Studio, runs the script and keeps its output whatever happens;
 (c) every action is pinned by commit and no step may turn a failure into a pass;
 (d) the tests gate needs the job and fails unless it succeeded (since its pull request and the next
-    five main pushes were all green).
+    five main pushes were all green);
+(e) since 2026-12-03 the job also runs model3d_builder_browser.mjs and model3d_heat_browser.mjs,
+    each after the faces check whatever its result, and every one of the three steps starts its own
+    Studio server on its own port, fails if that port already answers, and stops its server when it
+    ends; the job keeps the three output folders.
 """
 
 import json
@@ -78,3 +82,35 @@ def test_the_tests_gate_needs_the_job():
     step = workflow["jobs"]["tests"]["steps"][-1]
     assert step["env"]["FACES_RESULT"] == "${{ needs.studio-3d-faces-browser.result }}"
     assert 'test "$FACES_RESULT" = success' in step["run"]
+
+
+BROWSER_STEPS = {
+    "tools/studio_browser/model3d_faces_browser.mjs": (8765, "faces-browser"),
+    "tools/studio_browser/model3d_builder_browser.mjs": (8766, "model3d-builder-browser"),
+    "tools/studio_browser/model3d_heat_browser.mjs": (8767, "model3d-heat-browser"),
+}
+
+
+def test_each_browser_script_has_its_own_step_server_port_and_folder():
+    _, job = load_job()
+    steps = [s for s in job["steps"] if "run" in s and "tools/studio_browser/model3d_" in s["run"]]
+    names = [s["name"] for s in steps]
+    assert len(steps) == len(BROWSER_STEPS) and len(set(names)) == len(names), names
+    for step, (script, (port, folder)) in zip(steps, BROWSER_STEPS.items()):
+        run = step["run"]
+        lines = [line.strip() for line in run.splitlines()]
+        assert """trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT""" in lines, step["name"]
+        assert f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then" in lines, step["name"]
+        assert run.count("tools/studio_browser/model3d_") == 1 and script in run, step["name"]
+        assert f'out="$RUNNER_TEMP/{folder}"' in run, step["name"]
+        guard = run.index(f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then")
+        start = run.index(f"python -m simcase.studio --no-browser --port {port} ")
+        assert guard < start and "exit 1" in run[guard:start], step["name"]
+        trap = run.index("""trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT""")
+        assert start < trap < run.index(f"node {script} http://127.0.0.1:{port} \"$out\""), step["name"]
+        assert 'kill -0 "$server" ||' in run, step["name"]
+    assert "if" not in steps[0]
+    assert all(step["if"] == "success() || failure()" for step in steps[1:])
+    upload = [s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")][0]
+    paths = upload["with"]["path"].splitlines()
+    assert paths == [f"${{{{ runner.temp }}}}/{folder}/" for _, folder in BROWSER_STEPS.values()], paths
