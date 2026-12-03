@@ -410,6 +410,8 @@ class Transient3DRunResult:
     solution (``galerkin.transient_heat3d.TransientHeat3DResult``) and the route it was meshed on."""
 
     result_format = RESULT_FORMAT
+    #: how ``outward_heat_rate_by_boundary`` reads a fixed name that shares an edge (``thermal3d.heat_rates_by_name``)
+    heat_rate_rule = thermal3d.HEAT_RATE_RULE
     field_layout = FIELD_LAYOUT
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, faces_of, timings, built=None):

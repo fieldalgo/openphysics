@@ -646,6 +646,8 @@ class Mechanics3DRunResult:
     solution (``SteadyHeat3DResult``), the elastic solution (``Elasticity3DResult``) and the route."""
 
     result_format = RESULT_FORMAT_03
+    #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
+    heat_rate_rule = t3.HEAT_RATE_RULE
     field_layout = FIELD_LAYOUT_03
 
     def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None):

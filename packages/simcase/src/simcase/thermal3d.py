@@ -645,7 +645,8 @@ def _selection_nodes(doc, built, key):
     return selection_faces(doc, built.mesh, built, key, f"prescribed_temperature.{key}").ravel()
 
 
-#: how ``heat_rates_by_boundary`` reads a name's heat; Studio's run values name it (runs saved before have none)
+#: how ``heat_rates_by_boundary`` reads a name's heat: each 3D heat result's ``heat_rate_rule``, which
+#: Studio's run values name (runs saved before have none)
 HEAT_RATE_RULE = "boundary-flux"
 
 
@@ -967,6 +968,8 @@ class Thermal3DRunResult:
 
     result_format = RESULT_FORMAT_03
     field_layout = FIELD_LAYOUT_03
+    #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
+    heat_rate_rule = HEAT_RATE_RULE
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, timings, built=None):
         self.doc = doc
