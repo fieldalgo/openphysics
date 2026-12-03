@@ -51,9 +51,13 @@ jobs:
         with:
           node-version: "24.19.0"
       - name: Install Gmsh system libraries
+        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
+        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
+        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
@@ -197,9 +201,13 @@ jobs:
         with:
           node-version: "24.19.0"
       - name: Install Gmsh system libraries
+        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
+        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
+        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
@@ -271,9 +279,13 @@ jobs:
         with:
           python-version: "3.12.14"
       - name: Install Gmsh system libraries
+        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
+        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
+        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
@@ -421,9 +433,13 @@ jobs:
           cache: npm
           cache-dependency-path: tools/studio_browser/package-lock.json
       - name: Install Gmsh system libraries
+        # Bounded: on 2026-12-03 an apt-get update hung without output until the 60-minute job
+        # limit cancelled the job. The step took 7 to 25 s in 76 green jobs of 2026-12-03 and
+        # 8 to 16 s in latest-deps; a retry or a 30-second HTTP timeout ends a stalled fetch.
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
