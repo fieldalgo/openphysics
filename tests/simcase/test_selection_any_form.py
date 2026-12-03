@@ -51,8 +51,8 @@ def test_the_2d_selector_refuses_what_is_no_list_under_any(_label, under, shown)
     with pytest.raises(GeometryError) as caught:
         planar_complex().select(select)
     assert caught.value.code == "E-VALUE-FORM"
-    assert str(caught.value) == (f"mesh.controls: select {select!r}: under \"any\" expected a list of selections, "
-                                 f"got {shown}")
+    assert str(caught.value) == (f"mesh.controls: select {json.dumps(select)}: under \"any\" expected a list of "
+                                 f"selections, got {shown}")
 
 
 @pytest.mark.parametrize("_label, under, shown", NOT_A_LIST, ids=IDS)
@@ -102,4 +102,4 @@ def test_a_member_that_is_no_selection_keeps_the_selectors_sentence():
     with pytest.raises(GeometryError) as caught:
         planar_complex().select({"any": ["nope"]})
     assert caught.value.code == "E-CONTRACT"
-    assert str(caught.value) == "mesh.controls: select {'any': ['nope']}: 'nope' is not a selection, a region or a feature id"
+    assert str(caught.value) == 'mesh.controls: select {"any": ["nope"]}: \'nope\' is not a selection, a region or a feature id'

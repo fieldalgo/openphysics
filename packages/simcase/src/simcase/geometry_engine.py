@@ -35,7 +35,7 @@ from fractions import Fraction
 from functools import cmp_to_key
 from math import isqrt
 
-from .geometry_document import _MISSING, Component, Feature, GeometryError, GeometryModel, _pick, any_members
+from .geometry_document import _MISSING, Component, Feature, GeometryError, GeometryModel, _pick, any_members, written
 
 ZERO = Fraction(0)
 
@@ -759,7 +759,7 @@ class RegionComplex:
         if isinstance(expr, str) and expr in self.selections:
             return self.selections[expr]
         comp = self._component
-        where = f"mesh.controls: select {expr!r}"
+        where = f"mesh.controls: select {written(expr)}"          # the select as the document writes it
         try:
             return "region", frozenset(_resolve_region(self, comp, expr, where, ()))
         except GeometryError as region_error:
@@ -1470,6 +1470,13 @@ def _named(comp: Component, expr: str, kind: str, where: str, stack: tuple):
     return sel[kind]
 
 
+def _one_key(expr, where: str):
+    """The (key, value) of an object selector; GeometryError in the selections reader's words for any other shape."""
+    if not isinstance(expr, dict) or len(expr) != 1:
+        raise GeometryError(f"{where}: a selector expression is a string or an object with one key")
+    return next(iter(expr.items()))
+
+
 def _resolve_region(rc: RegionComplex, comp: Component, expr, where: str, stack: tuple) -> set[int]:
     if isinstance(expr, str):
         hits = []
@@ -1487,7 +1494,7 @@ def _resolve_region(rc: RegionComplex, comp: Component, expr, where: str, stack:
         if not hits:
             raise GeometryError(f"{where}: {expr!r} is not a selection, a region or a feature id")
         return hits[0][1]
-    (k, v), = expr.items()
+    k, v = _one_key(expr, where)
     if k == "feature":
         i, f = _feature_by_id(comp, v)
         if f is None:
@@ -1516,7 +1523,7 @@ def _resolve_boundary(rc: RegionComplex, comp: Component, expr, where: str, stac
         if f is None:
             raise GeometryError(f"{where}: {expr!r} is not a selection, a tag, a provenance name or a feature id")
         return _curves_of_feature(rc, f.id)
-    (k, v), = expr.items()
+    k, v = _one_key(expr, where)
     if k == "feature":
         _i, f = _feature_by_id(comp, v)
         if f is None:
@@ -1529,6 +1536,8 @@ def _resolve_boundary(rc: RegionComplex, comp: Component, expr, where: str, stac
     if k == "of":
         return _boundary_of(rc, _resolve_region(rc, comp, v, where, stack))
     if k == "between":
+        if not isinstance(v, (list, tuple)) or len(v) != 2:
+            raise GeometryError(f'{where}: "between" takes two selectors')
         a, b = v
         sa = None if a == "exterior" else _resolve_region(rc, comp, a, where, stack)
         sb = None if b == "exterior" else _resolve_region(rc, comp, b, where, stack)
