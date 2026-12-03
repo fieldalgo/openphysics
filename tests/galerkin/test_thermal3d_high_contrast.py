@@ -145,7 +145,7 @@ def test_one_prescribed_value_and_a_passing_first_solve_change_nothing(monkeypat
     inputs = dict(thermal_conductivity=k, convection={"x1": (10.0, 350.0)}, heat_source_density=1.0,
                   prescribed_temperature=dirichlet_from_faces(mesh, {"x0": 300.0}))
     regional = solve_steady_heat_3d(mesh, **inputs)
-    monkeypatch.setattr(thermal3d, "_conductivity_regions", lambda *args: None)
+    monkeypatch.setattr(thermal3d, "_regional_references", lambda *args: None)
     single = solve_steady_heat_3d(mesh, **inputs)
     for name in ("temperature", "reaction_heat_rate", "heat_flux", "outward_convective_heat_rate",
                  "relative_conservation_residual"):
@@ -174,7 +174,7 @@ def test_convection_across_the_interface_matches_one_reference(monkeypatch):
     inputs = dict(thermal_conductivity=k, convection={"y0": (25.0, 290.0)}, heat_source_density=1e3,
                   prescribed_temperature=dirichlet_from_faces(mesh, {"x0": 300.0, "x1": 340.0}))
     regional = solve_steady_heat_3d(mesh, **inputs)
-    monkeypatch.setattr(thermal3d, "_conductivity_regions", lambda *args: None)
+    monkeypatch.setattr(thermal3d, "_regional_references", lambda *args: None)
     single = solve_steady_heat_3d(mesh, **inputs)
     np.testing.assert_allclose(regional.temperature, single.temperature, rtol=0, atol=1e-12 * 340.0)
     for name in ("reaction_heat_rate", "outward_convective_heat_rate", "heat_flux"):
