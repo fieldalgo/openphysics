@@ -124,7 +124,27 @@ AVX2만 있을 때, 둘 다 없을 때 서로 다릅니다. 노드 7천 개쯤�
 - `meshine.MeshingError`(`RuntimeError`): 메시 생성을 끝낼 수 없습니다. `max_rounds` 반복 안에 끝나지 않은 세분화, 삼각분할이 구분하지 못하는 경계 점, 점 상한인 `MeshSizeLimitError`.
 - `meshine.MeshInputError`(`ValueError`): `Domain.build`나 `generate`가 영역의 형상을 거절합니다. 꼭짓점이 3개보다 적은 루프, region이 하나도 없거나 extent가 0인 입력, 길이 0인 변, 세 개 이상의 region이 공유하는 선분, 빈 메시(퇴화한 삼각형, 또는 넓이를 감싸지 않는 region).
 
-인자 검사는 계속 일반 `ValueError`입니다: `Circle`의 반지름이나 꼭짓점 수, 알 수 없는 `candidate_order`, 33보다 큰 `min_angle`.
+인자 검사는 계속 일반 `ValueError`(문자열은 `TypeError`)이며, 인자를 받는 자리에서 합니다. 숫자는 Python이나 NumPy의 정수 또는 실수입니다. 불리언·복소수·배열·`None`·NaN·무한대·범위 밖 값은 함수 이름, 인자 이름과 범위를 밝힌 `ValueError`입니다.
+
+| 위치 | 인자 | 받는 값 |
+| --- | --- | --- |
+| `Circle` | `center` | 유한한 실수 좌표 두 개 |
+| `Circle` | `radius` | 유한, `> 0` |
+| `Circle` | `n` | 정수 `>= 8` |
+| `rectangle` | `xmin`, `ymin`, `xmax`, `ymax` | 유한, `xmin != xmax`, `ymin != ymax` |
+| `Domain` | `size` | 유한, `> 0` |
+| `Domain` | `merge_eps`, `snap_eps` | 유한, `>= 0` |
+| `Domain` | `param_eps` | `0 <= param_eps < 0.5` |
+| `Domain.add_region` | 꼭짓점 좌표 | 유한한 실수 |
+| `Domain.add_region` | `size` | `None`, 또는 유한하고 `> 0` |
+| `generate` | `min_angle` | `0 <= min_angle < 34` |
+| `generate` | `size_factor` | 유한, `> 0` |
+| `generate` | `max_rounds`, `max_points` | 정수 `>= 1` |
+| `generate` | `smooth` | 정수 `>= 0` |
+
+34 이상인 `min_angle`과 알 수 없는 `candidate_order`는 원래 메시지를 그대로 냅니다. 꼭짓점이 3개보다 적거나 좌표가 2개가 아닌 루프는 여전히 영역의 형상이므로 `Domain.build`가 `MeshInputError`로 거절합니다.
+
+이 검사가 없을 때는 NaN이나 무한대인 `Circle` 반지름·중심, NaN인 `rectangle` 경계나 꼭짓점, `None` 꼭짓점이 모두 extent가 있는 영역에 대해 "the input has no extent"로 끝났습니다. `Circle`은 `n=8.7`을 8로 잘랐고, `"1"` 같은 문자열 꼭짓점은 숫자로 읽혀 메시되었습니다. NaN이나 무한대인 `size`(영역 전체나 region의 것)나 `size_factor`는 입력 꼭짓점만으로 메시를 만들었고, 0이나 음수는 점 상한까지 갔습니다. NaN이나 무한대인 `max_points`는 상한을 없앴습니다. 0.5 이상이거나 NaN인 `param_eps`, NaN이나 음수인 `merge_eps`는 T자 접합을 나누지 않아 `generate`가 삼각분할이 구분하지 못하는 경계 점에서 실패했습니다. 음수 `param_eps`는 선분 끝 너머의 일직선 점을 선분에 넣었습니다. `rectangle`은 뒤바뀐 경계를 그대로 받습니다. 시계 방향으로 도는 같은 직사각형이고 meshine은 이를 똑같이 메시합니다. 올바른 입력은 모두 전과 같이 메시됩니다. meshine이 메시하는 simcase 예제와 대표 영역(rib, fiber, T자 접합, 예각 모서리, 구멍, float32 입력)의 메시가 절점 하나까지 같습니다.
 
 `box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)`는 `xmin < xmax`, `ymin < ymax`인 유한한 실수 경계와
 유한한 폭·높이·대각선, 그리고 유한하고 0 이상이며 `eps`×대각선이 짧은 변의 절반보다 작은 `eps`를

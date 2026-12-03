@@ -252,8 +252,44 @@ the builtin base it always had, so code that catches `RuntimeError` or
   more than two regions, and an empty mesh (degenerate triangles, or regions
   that enclose no area).
 
-Argument checks stay plain `ValueError`: a `Circle` radius or vertex count, an
-unknown `candidate_order`, `min_angle` above 33.
+Argument checks stay plain `ValueError`, or `TypeError` for text, and are made
+where the argument is given. A number is a Python or NumPy integer or float;
+booleans, complex numbers, arrays, `None`, NaN, infinities and values out of range
+raise `ValueError` naming the function, the argument and its range:
+
+| Where | Argument | Accepted |
+| --- | --- | --- |
+| `Circle` | `center` | two finite real coordinates |
+| `Circle` | `radius` | finite, `> 0` |
+| `Circle` | `n` | an integer `>= 8` |
+| `rectangle` | `xmin`, `ymin`, `xmax`, `ymax` | finite, `xmin != xmax`, `ymin != ymax` |
+| `Domain` | `size` | finite, `> 0` |
+| `Domain` | `merge_eps`, `snap_eps` | finite, `>= 0` |
+| `Domain` | `param_eps` | `0 <= param_eps < 0.5` |
+| `Domain.add_region` | vertex coordinates | finite real numbers |
+| `Domain.add_region` | `size` | `None`, or finite and `> 0` |
+| `generate` | `min_angle` | `0 <= min_angle < 34` |
+| `generate` | `size_factor` | finite, `> 0` |
+| `generate` | `max_rounds`, `max_points` | an integer `>= 1` |
+| `generate` | `smooth` | an integer `>= 0` |
+
+`min_angle` of 34 or more keeps its message, and an unknown `candidate_order` its
+own. A loop with fewer than 3 vertices or not of 2 coordinates is still the
+domain's geometry, refused by `Domain.build` with `MeshInputError`.
+
+Before these checks, a NaN or infinite `Circle` radius or centre, a NaN `rectangle`
+bound or vertex, and a `None` vertex all ended in "the input has no extent", about
+a domain that has one; `Circle` truncated `n=8.7` to 8; text vertices such as `"1"`
+were read as numbers and meshed. A NaN or infinite `size` (of the domain or a
+region) or `size_factor` meshed the input vertices alone, and zero or a negative one
+ran to the point cap; a NaN or infinite `max_points` lifted the cap. A `param_eps`
+of 0.5 or more or NaN, or a NaN or negative `merge_eps`, left a T-junction unsplit
+and `generate` failed on a boundary point the triangulation cannot resolve; a
+negative `param_eps` put collinear points beyond a segment's ends into it.
+`rectangle` keeps swapped bounds: they are the same rectangle traversed clockwise,
+and meshine meshes it the same way. Every valid input meshes as before: the meshes
+of the simcase examples that meshine meshes and of representative domains (rib,
+fiber, T-junction, acute corner, holes, float32 input) are the same node for node.
 
 `box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)` takes finite real bounds with
 `xmin < xmax` and `ymin < ymax` and a finite width, height and diagonal, and an

@@ -86,7 +86,16 @@ from typing import NamedTuple
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree
 
-from .geometry import Domain, MeshInputError, Region, Segment, points_in_loops
+from .geometry import (
+    Domain,
+    MeshInputError,
+    Region,
+    Segment,
+    _count,
+    _length,
+    _real,
+    points_in_loops,
+)
 from .mesh import TriMesh
 
 #: A triangle is degenerate when twice its signed area is below ``AREA_EPS`` times its
@@ -155,9 +164,21 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     smooth : Laplacian smoothing sweeps of interior nodes after refinement
     candidate_order : "legacy" preserves the existing NumPy quicksort selection;
                       "stable" retains input order for equal circumradii
+
+    The numbers are Python or NumPy numbers, checked before the domain is built:
+    ``0 <= min_angle < 34``, a finite ``size_factor > 0``, and integers
+    ``max_rounds >= 1``, ``max_points >= 1`` and ``smooth >= 0``. Text raises ``TypeError``;
+    booleans, complex numbers, a non-integer count, NaN and every other value out of range
+    raise ``ValueError`` naming the option.
     """
     if not isinstance(candidate_order, str) or candidate_order not in ("legacy", "stable"):
         raise ValueError('candidate_order must be "legacy" or "stable"')
+    _real("generate", "min_angle", min_angle, "a real number of degrees", " (0 <= min_angle < 34)",
+          lambda x: x >= 0.0)               # false for NaN; 34 and above keep the message below
+    _length("generate", "size_factor", size_factor)
+    _count("generate", "max_rounds", max_rounds, 1)
+    _count("generate", "max_points", max_points, 1)
+    _count("generate", "smooth", smooth, 0)
     if min_angle >= 34:
         raise ValueError("min_angle above ~33 degrees cannot be guaranteed; use <= 33")
     pts, seg_list, regions = domain.build(boundary_names)
