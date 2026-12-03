@@ -40,12 +40,13 @@ FLUX = 1e-8                         # relative to Q
 LIMIT = {(8, 1e8, 1e2): 2e-8}       # flux, first solve accepted (measured 1.2e-8)
 
 
-@pytest.mark.parametrize("h", [1e2, 1e8])
-@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
-@pytest.mark.parametrize("n", [4, 8])
+# One material through h = 1e8 is left out: the convection term's own cancellation (docstring).
+CASES = [(n, ratio, h) for n in (4, 8) for ratio in (1.0, 1e4, 1e8) for h in (1e2, 1e8)
+         if not (ratio == 1.0 and h == 1e8)]
+
+
+@pytest.mark.parametrize("n,ratio,h", CASES)
 def test_two_solids_between_two_convections(n, ratio, h):
-    if ratio == 1.0 and h == 1e8:
-        pytest.skip("one material through h = 1e8: the convection term's own cancellation (docstring)")
     mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
     mesh.region_names = ["left", "right"]
     mesh.regions = (mesh.nodes[mesh.tets, 0].mean(axis=1) > 0.5).astype(int)
