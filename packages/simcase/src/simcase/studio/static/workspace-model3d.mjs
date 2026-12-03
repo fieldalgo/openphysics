@@ -327,7 +327,7 @@ export function treeRows(doc,check=null,refused=null,words=null,{runs=[],checkin
  const size=doc.mesh?.element_size,sizeText=size===undefined?'':`size ${shownText(size)}`;
  const est=!refused&&check?.mesh?.ok&&words?words.estimateText(check.mesh.estimate):'';
  rows.push(...heatRows(doc,check,refused,checking));
- rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
+ rows.push({key:'mesh',label:'Mesh 1',level:2,note:meshOff?(meshOff.code==='E-MESH-ESTIMATE'&&!meshOff.covered_strips?'too fine':'refused'):[sizeText,est].filter(Boolean).join(' · '),
   problem:!!meshOff&&(meshOff.feature_index===null||meshOff.feature_index===undefined)});
  rows.push({key:'study',label:'Study 1 · Steady',level:2,note:'',problem:false});
  rows.push({key:'results',label:'Results',level:2,note:runs.length?`${runs.length} ${runs.length===1?'run':'runs'}`:'no run yet',problem:false});
