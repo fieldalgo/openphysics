@@ -149,7 +149,7 @@ another component is refused (`E-CONTRACT`), as for [`solve_thermal3d`](thermal_
 
 ## Results
 
-`summary.json` has `result_format` `thermal.transient3d-result-v1` and `field_layout`
+`summary.json` has `result_format` `thermal.transient3d-result-v2` (v1 before shared edges were split) and `field_layout`
 `thermal3d-transient-p1-node-tet-regions-v1`. It carries the shared envelope of format 0.3
 results, `mesh_route`, the regions (material, tetrahedra, volume), the materials, the mesh counts
 and tags, and the echoed inputs. Its own keys:
@@ -163,7 +163,7 @@ and tags, and the echoed inputs. Its own keys:
 | `generated_heat_rate` | interval | W, from the source, positive into the body |
 | `heat_storage_rate` | interval | W |
 | `outward_heat_rate` | interval | W through the boundary: `outward_prescribed_heat_rate + outward_convective_heat_rate − Σ reaction` |
-| `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (a node fixed by two names counts under the first), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
+| `outward_heat_rate_by_boundary` | interval | `{name: W}` for each name of the three condition maps: minus the reaction on a fixed name's nodes (names that share an edge split it as in [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), −q A on a flux name, h(∫T dA − T_a A) on a convection name |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | interval | W, the totals |
 | `heat_rate_imbalance` | interval | W, the ledger residual: storage − generated − reaction + prescribed + convective |
 | `relative_conservation_residual` | interval | \|imbalance\| over the run's largest gross heat rate D (below) |

@@ -91,9 +91,15 @@ export function keyNotes(a,b){
   return JSON.stringify([kind,canonicalSelection(c.selections,s?.[kind]??s,new Set([k]))]);}
   return undefined;};
  const qa=a.values?.heat_rate_by_selection||{},qb=b.values?.heat_rate_by_selection||{},out={};
+ // one run saved before heat rates split shared edges (no heat_rate_rule), the other after: a name that shares
+ // an edge with another may differ for that reason alone
+ const ra=a.values?.heat_rate_rule??null,rb=b.values?.heat_rate_rule??null;
+ const old=ra===rb||Object.keys(qa).length<2&&Object.keys(qb).length<2?null:ra===null?'A':rb===null?'B':null;
  for(const k of Object.keys(qa))if(k in qb){
-  const ea=entry(a.document,k),eb=entry(b.document,k);
-  if((ea!==undefined||eb!==undefined)&&ea!==eb)out[`Heat rate through ${k}`]=`${k} is defined differently in run B (see Inputs that differ)`;
+  const ea=entry(a.document,k),eb=entry(b.document,k),notes=[];
+  if((ea!==undefined||eb!==undefined)&&ea!==eb)notes.push(`${k} is defined differently in run B (see Inputs that differ)`);
+  if(old)notes.push(`run ${old} was saved before heat rates split shared edges; run it again to compare ${k}`);
+  if(notes.length)out[`Heat rate through ${k}`]=notes.join('; ');
  }
  return out;
 }

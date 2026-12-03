@@ -344,7 +344,7 @@ def test_the_result_saves_like_thermal_steady3d(tmp_path):
     out = result.save(tmp_path / "out")
     assert sorted(p.name for p in out.iterdir()) == ["fields.npz", "log.txt", "model.json", "summary.json"]
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    assert (summary["result_format"], summary["field_layout"]) == ("joule.steady3d-result-v1",
+    assert (summary["result_format"], summary["field_layout"]) == ("joule.steady3d-result-v2",
                                                                    "joule3d-p1-node-tet-regions-v1")
     assert summary["physics_type"] == "joule.steady3d" and summary["mesh_route"] == "extrude"
     b = summary["balance"]

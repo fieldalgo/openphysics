@@ -824,6 +824,10 @@ export function studyConditionsText(doc,check){
  parts.push('every other outer face insulated');
  return `Conditions: ${parts.join('; ')}.`;
 }
+/** The note of a run saved before heat rates split shared edges (its values have no heat_rate_rule): there a
+ * fixed temperature that shares an edge with another took all of the edge's heat, so its row may differ from a
+ * new run's ([3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)). */
+export const EARLIER_HEAT_RATES='saved before heat rates split shared edges: a fixed temperature that shares an edge with another took all of it. Run again for the current values.';
 export function valuesRows(values,unit,{expected=null,sources=[],document=null}={}){
  const per=UNITS[unit]||1,u=shownUnit(unit);
  // a node on an interface (the live run's values name the regions around it): "at the A / B interface"
@@ -839,6 +843,7 @@ export function valuesRows(values,unit,{expected=null,sources=[],document=null}=
   rows.push([`Heat rate through ${f?`Fixed temperature ${f.n} (${name})`:name}`,`${sig(q.value)} ${q.unit}`]);
   if(name==='z0'&&expected)rows.push(['Expected heat rate',`${expected.shown} (parallel formula)`]);
  }
+ if(Object.keys(values.heat_rate_by_selection||{}).length>1&&!values.heat_rate_rule)rows.push(['Heat rates',EARLIER_HEAT_RATES]);
  rows.push(['Total heat source',`${sig(values.total_source.value)} ${values.total_source.unit}`]);
  rows.push(['Energy balance residual',`${sci(values.balance_residual.value)} ${values.balance_residual.unit} (${sci(values.relative_balance_residual.value)} of the summed heat rates)`]);
  return rows;

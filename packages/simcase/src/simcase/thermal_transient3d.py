@@ -11,7 +11,7 @@ The geometry, the mesh routes (``meshine.extrude`` for a lone slab ``layers`` co
 ``heat_source_density`` with an optional ``heat_source_window`` [t_on, t_off] whose ends are study
 times, ``inward_heat_flux`` and ``convection``; every other exterior face is insulated. The study is
 ``{"type": "transient", "time": {"unit": "s", "values": [...]}}``. The solve is
-``galerkin.transient_heat3d.solve_transient_heat_3d``; the result (``thermal.transient3d-result-v1``)
+``galerkin.transient_heat3d.solve_transient_heat_3d``; the result (``thermal.transient3d-result-v2``)
 is saved as ``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``.
 See docs/packages/simcase/thermal_transient3d.md.
 """
@@ -28,7 +28,7 @@ from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.transient3d"
-RESULT_FORMAT = "thermal.transient3d-result-v1"
+RESULT_FORMAT = "thermal.transient3d-result-v2"     # v2: outward_heat_rate_by_boundary splits shared nodes
 FIELD_LAYOUT = "thermal3d-transient-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "heat_source_density",
                           "heat_source_window", "inward_heat_flux", "convection"})
@@ -465,17 +465,14 @@ class Transient3DRunResult:
 
     def outward_heat_rate_by_boundary(self) -> dict:
         """W per interval, positive out of the body: minus the reaction on the nodes of each
-        ``prescribed_temperature`` key (a node fixed by two keys counts under the first), -q A on
+        ``prescribed_temperature`` key (keys that share nodes split them: ``thermal3d.heat_rates_by_name``), -q A on
         each ``inward_heat_flux`` name and h (integral of T dA - T_a A) at the interval end on each
         ``convection`` name."""
         _name, p = next(iter(self.doc.si["physics"].items()))
         reaction = np.asarray(self.solution.reaction_heat_rate)
         T = np.asarray(self.solution.temperature)[1:]
-        out, seen = {}, set()
-        for key, nodes in self.by_key.items():
-            mine = [n for n in nodes.tolist() if n not in seen]
-            seen.update(mine)
-            out[key] = -reaction[:, mine].sum(axis=1)
+        out = {key: -rate for key, rate in
+               thermal3d.fixed_heat_rates(self.doc, self.mesh, self.built, self.by_key, reaction).items()}
         nodes = np.asarray(self.mesh.nodes)
         for (kind, key), faces in self.faces_of.items():
             pts = nodes[faces]

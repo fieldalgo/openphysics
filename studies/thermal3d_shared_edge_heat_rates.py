@@ -1,42 +1,45 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""3D steady heat: how the per-name heat rate depends on the order of two fixed faces that share an edge.
+"""3D steady heat: the heat rate per fixed-temperature name when two fixed faces share an edge.
 
-``Thermal3DRunResult.heat_rates_by_boundary`` sums the nodal reaction heat rate over the nodes of each
-``prescribed_temperature`` name, in document order, and gives a node that two names fix to the first
-of them. The sum over the names is the outward heat rate, whatever the order. One name's value is not:
-it carries the whole reaction of the nodes it shares with a later name. This script measures that on
+``reaction_heat_rate_by_boundary`` (``heat_rates_by_boundary()``, Studio's *Heat rate through* rows) is
+read by ``simcase.thermal3d.heat_rates_by_name`` since result format v2: a name that shares no node with
+another gets the nodal reaction summed over its nodes, and names that share nodes are split by the
+consistent boundary heat flux. Before v2 a node that two names fix counted under the first name in
+document order, so one name's value depended on the key order. This script measures, on each case,
+
+- "now": the product's value, in both key orders (it must not depend on them);
+- "first-name": the rule before v2, with the name read first and read second;
+- "split": the shared nodes' reaction halved between the two names (a simple order-free rule,
+  for comparison only).
+
+Cases:
 
 - S: a unit cube, k = 1 W/(m K), Q = 1 W/m^3, ``x0`` and ``z0`` at 300 K, the other faces insulated.
-  By symmetry each face takes 0.5 W out (reaction -0.5 W). ``galerkin.box_mesh`` n = 4, 8, 16, the
-  result's post-processing called with the two orders.
-- K: the same cube as a public ``thermal.steady3d`` document (the meshloom route), in both JSON key
-  orders, at element sizes 0.25, 0.125 and 0.0625 m: the document's key order, the order the run
-  walks, ``summary()``, the saved ``summary.json`` read back, and (``--studio``) the values of
-  Studio's 3D heat run and the rows its values table shows.
-- A: the box 1 x 1 x 0.5 m (thin in z), otherwise as S: not symmetric, so an equal split of the shared
-  nodes is not exact. The reference is the double sine series of the x-z problem with its inner sum in
-  closed form (``box_series``): x0 -0.1352077035 W and z0 -0.3647922965 W. ``box_mesh`` n = 4 to 32,
-  and as a ``thermal.steady3d`` document at the sizes of K (KA).
-- L: an L-shaped body whose two fixed faces meet at a re-entrant edge (the solid's angle 270 deg):
-  [0, 2]^3 m with the void box [1, 2] x [0, 2] x [1, 2], ``cut.x0`` and ``cut.z0`` at 300 K,
+  By symmetry each face takes 0.5 W out (reaction -0.5 W). ``galerkin.box_mesh`` n = 4, 8, 16.
+- A: the box 1 x 1 x 0.5 m (thin in z), otherwise as S. Not symmetric, so the split is not exact. The
+  reference is the double sine series of the x-z problem with its inner sum in closed form
+  (``box_series``): x0 -0.1352077035 W and z0 -0.3647922965 W. ``box_mesh`` n = 4 to 32.
+- K and KA: S and A as public ``thermal.steady3d`` documents (the meshloom route), in both JSON key
+  orders, at element sizes 0.25, 0.125 and 0.0625 m: the document's key order, the order the run walks,
+  ``summary()`` and the saved ``summary.json`` read back.
+- L: an L-shaped body whose two fixed faces meet at a re-entrant edge (the body's angle 270 deg):
+  [0, 2]^3 m less the void box [1, 2] x [0, 2] x [1, 2], ``cut.x0`` and ``cut.z0`` at 300 K,
   Q = 1 W/m^3 (6 W). Symmetric in x <-> z, so each face takes 3 W.
-- C1-C3, faces that share no node or a single fixed name: a 1D slab k A dT / L, a uniform temperature
-  (zero heat rate) and one face taking the whole source.
+- C1-C3, faces that share no node or one fixed name: a 1D slab k A dT / L, a uniform temperature
+  (no heat) and one face taking the whole source.
+- ``--studio``: the cube in both orders through Studio's ``POST /api/model3d/run``: its values, the
+  rule they name, and the rows its values table shows (Node).
 
-Each table separates the total error (the sum over the names against the source) from the error of
-each name. "Edge" is the sum of the reaction over the nodes both names fix; swapping the order moves
-exactly that amount from one name to the other. "Split" is the order-independent diagnostic that
-gives each name half of the shared nodes' reaction; "consistent" integrates the consistent boundary flux
-over each name's own triangles (``consistent_rates``). Neither is what the product reports.
+Each table separates the total error (the sum over the names against the source) from each name's
+error. "Edge" is the reaction summed over the nodes both names fix.
 
 Run from the repository root in the pinned environment of docs/development.md:
 ``python studies/thermal3d_shared_edge_heat_rates.py`` (about a minute on one core; ``--quick`` runs
-the coarser sizes only; ``--studio`` adds Studio's run route and needs the studio extra, meshloom's
-kernel and Node; ``--json PATH`` writes the rows). It asserts nothing; ``tests/simcase/test_thermal3d_shared_edge_heat_rates.py`` holds the gates.
+the coarser sizes only; ``--json PATH`` writes the rows). It asserts nothing;
+``tests/simcase/test_thermal3d_shared_edge_heat_rates.py`` holds the gates.
 """
 import argparse
-import copy
 import json
 import math
 import os
@@ -44,14 +47,13 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# ----------------------------------------------------------------------------- documents
+# ----------------------------------------------------------------------------- documents and references
 
 def cube_document(order, h, *, temperatures=None, source=1.0, size=(1.0, 1.0, 1.0), k=1.0):
     """A box domain of one material on the meshloom route; ``order`` is the JSON order of the fixed names."""
@@ -81,55 +83,6 @@ def ell_document(order, h):
     return data
 
 
-# ----------------------------------------------------------------------------- measurements
-
-def shared_reaction(reaction, by_key, a, b):
-    shared = np.intersect1d(np.asarray(by_key[a]), np.asarray(by_key[b]))
-    return float(np.asarray(reaction)[shared].sum()), int(len(shared))
-
-
-def consistent_rates(nodes, faces_by_key, reaction):
-    """A candidate, not the product: the consistent boundary flux q_h (P1 on the fixed faces, the boundary
-    mass matrix M q = r of the nodal reactions, solved once on all fixed faces together), integrated over
-    each name's own triangles. Order-free; the names sum to the summed reaction because sum_i phi_i = 1."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import spsolve
-    faces = np.concatenate([np.asarray(f, dtype=int).reshape(-1, 3) for f in faces_by_key.values()])
-    ids, local = np.unique(faces, return_inverse=True)
-    local = local.reshape(-1, 3)
-    p = np.asarray(nodes)[faces]
-    area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
-    block = (np.ones((3, 3)) + np.eye(3)) / 12.0
-    rows = np.repeat(local, 3, axis=1).ravel()
-    cols = np.tile(local, (1, 3)).ravel()
-    vals = (area[:, None, None] * block[None]).ravel()
-    mass = coo_matrix((vals, (rows, cols)), shape=(len(ids), len(ids))).tocsc()
-    q = spsolve(mass, np.asarray(reaction)[ids])
-    out, start = {}, 0
-    for key, f in faces_by_key.items():
-        count = len(np.asarray(f).reshape(-1, 3))
-        out[key] = float((area[start:start + count] / 3.0 * q[local[start:start + count]].sum(axis=1)).sum())
-        start += count
-    return out
-
-
-def rows_for(label, size, order, rates, edge, n_shared, exact_each, exact_total, consistent=None):
-    """One row per order: the names in walk order, their values, their errors, the total error."""
-    total = sum(rates.values())
-    a, b = order
-    own = {name: rates[name] - (edge if name == a else 0.0) for name in order}
-    split = {name: own[name] + 0.5 * edge for name in order}
-    return {"case": label, "size": size, "order": list(order), "rates": rates, "total": total,
-            "total_error": total - exact_total,
-            "relative_total_error": abs(total - exact_total) / max(abs(exact_total), *map(abs, exact_each.values())),
-            "face_error": {n: rates[n] - exact_each[n] for n in order},
-            "relative_face_error": {n: abs(rates[n] - exact_each[n]) / abs(exact_each[n]) for n in order},
-            "edge": edge, "shared_nodes": n_shared,
-            "split": split, "split_error": {n: split[n] - exact_each[n] for n in order},
-            "consistent": consistent,
-            "consistent_error": None if consistent is None else {n: consistent[n] - exact_each[n] for n in order}}
-
-
 def box_series(a, b, q=1.0, ly=1.0, terms=2_000_000):
     """W out of x0 and z0 of the box [0, a] x [0, ly] x [0, b], k = 1, Q = q, x0 and z0 held at one temperature,
     the other faces insulated: T depends on x and z only, T = sum c_mn sin(alpha_m x) sin(beta_n z) with
@@ -142,34 +95,71 @@ def box_series(a, b, q=1.0, ly=1.0, terms=2_000_000):
             float(ly * np.sum(2 * q * np.tanh(b * alpha) / (a * alpha ** 3))))
 
 
-def structured(ns=(4, 8, 16), lz=1.0, label="S box_mesh"):
-    """S: the post-processing of the run result itself, called with the two orders on one solution."""
-    from galerkin import box_mesh
-    from galerkin.kernels import dirichlet_from_faces
-    from galerkin.thermal3d import solve_steady_heat_3d
-    from simcase.thermal3d import Thermal3DRunResult
-    out = []
-    qx, qz = box_series(1.0, lz)
-    for n in ns:
-        mesh = box_mesh(1.0, 1.0, lz, n, n, max(1, round(n * lz)))
-        fixed = dirichlet_from_faces(mesh, {"x0": 300.0, "z0": 300.0})
-        heat = solve_steady_heat_3d(mesh, thermal_conductivity=1.0, heat_source_density=1.0,
-                                    prescribed_temperature=fixed)
-        for order in (("x0", "z0"), ("z0", "x0")):
-            by_key = {k: np.unique(mesh.boundary[k]) for k in order}
-            rates = Thermal3DRunResult.heat_rates_by_boundary(SimpleNamespace(solution=heat, by_key=by_key))
-            edge, n_shared = shared_reaction(heat.reaction_heat_rate, by_key, *order)
-            consistent = consistent_rates(mesh.nodes, {k: mesh.tagged_faces[k] for k in order}, heat.reaction_heat_rate)
-            out.append(rows_for(label, n, order, rates, edge, n_shared, {"x0": -qx, "z0": -qz}, -lz, consistent))
+# ----------------------------------------------------------------------------- the rules
+
+def first_name(reaction, nodes_by_key):
+    """The rule before result format v2: a node two names fix counts under the first."""
+    out, seen = {}, set()
+    for key, nodes in nodes_by_key.items():
+        mine = [n for n in np.unique(nodes).tolist() if n not in seen]
+        seen.update(mine)
+        out[key] = float(np.asarray(reaction)[mine].sum())
     return out
 
 
-def through_the_kind(make, sizes, orders, exact_each, exact_total, label, tmp):
-    """K and L: ``simcase.run`` on the JSON text of the document, its summary and the saved summary.json."""
+def edge_of(reaction, nodes_by_key, a, b):
+    shared = np.intersect1d(np.asarray(nodes_by_key[a]), np.asarray(nodes_by_key[b]))
+    return float(np.asarray(reaction)[shared].sum()), int(len(shared))
+
+
+def row(label, size, names, now, swapped, reaction, nodes_by_key, exact, exact_total):
+    """One case at one size: the product in both orders, the first-name rule both ways, the split."""
+    a, b = names
+    edge, n_shared = edge_of(reaction, nodes_by_key, a, b)
+    first = {**first_name(reaction, nodes_by_key),
+             **{b: first_name(reaction, {b: nodes_by_key[b], a: nodes_by_key[a]})[b]}}       # each read first
+    second = {a: first[a] - edge, b: first[b] - edge}                                       # each read second
+    split = {n: second[n] + 0.5 * edge for n in names}
+    rel = lambda v: {n: abs(v[n] - exact[n]) / abs(exact[n]) for n in names}                # noqa: E731
+    scale = max(abs(exact_total), *map(abs, exact.values()))
+    return {"case": label, "size": size, "names": list(names), "now": now, "order_free": now == swapped,
+            "total_error": abs(sum(now.values()) - exact_total) / scale,
+            "error_now": rel(now), "error_first": rel(first), "error_second": rel(second),
+            "error_split": rel(split), "edge": edge, "shared_nodes": n_shared,
+            "first_name_total_error": abs(sum(first_name(reaction, nodes_by_key).values()) - exact_total) / scale}
+
+
+# ----------------------------------------------------------------------------- measurements
+
+def structured(ns, lz, label):
+    """S and A: ``galerkin.box_mesh`` and ``heat_rates_by_name`` on the solution."""
+    from galerkin import box_mesh
+    from galerkin.kernels import dirichlet_from_faces
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from simcase.thermal3d import heat_rates_by_name
+    qx, qz = box_series(1.0, lz)
+    out = []
+    for n in ns:
+        mesh = box_mesh(1.0, 1.0, lz, n, n, max(1, round(n * lz)))
+        heat = solve_steady_heat_3d(mesh, thermal_conductivity=1.0, heat_source_density=1.0,
+                                    prescribed_temperature=dirichlet_from_faces(mesh, {"x0": 300.0, "z0": 300.0}))
+        rates = {order: heat_rates_by_name(mesh.nodes, {k: mesh.tagged_faces[k] for k in order},
+                                           {k: mesh.boundary[k] for k in order}, heat.reaction_heat_rate)
+                 for order in (("x0", "z0"), ("z0", "x0"))}
+        nodes = {k: np.unique(mesh.boundary[k]) for k in ("x0", "z0")}
+        out.append(row(label, n, ("x0", "z0"), rates[("x0", "z0")], {**rates[("z0", "x0")]},
+                       heat.reaction_heat_rate, nodes, {"x0": -qx, "z0": -qz}, -lz))
+    return out
+
+
+def through_the_kind(make, sizes, names, exact, exact_total, label, tmp):
+    """K, KA and L: ``simcase.run`` on the JSON text of the document in both key orders, its summary and the
+    saved summary.json."""
     from simcase import Document, run
     out = []
     for h in sizes:
-        for order in orders:
+        got = {}
+        for order in (names, names[::-1]):
             text = json.dumps(make(order, h))
             path = Path(tmp) / "doc.json"
             path.write_text(text, encoding="utf-8")
@@ -179,25 +169,22 @@ def through_the_kind(make, sizes, orders, exact_each, exact_total, label, tmp):
             summary = result.summary()
             outdir = Path(tempfile.mkdtemp(dir=tmp)) / "out"
             saved = json.loads((result.save(outdir) / "summary.json").read_text(encoding="utf-8"))
-            rates = result.heat_rates_by_boundary()
-            edge, n_shared = shared_reaction(result.reaction_heat_rate, result.by_key, *order)
-            from simcase.thermal3d_natural import selection_faces
-            faces = {k: selection_faces(result.doc, result.mesh, result.built, k) for k in order}
-            consistent = consistent_rates(result.mesh.nodes, faces, result.reaction_heat_rate)
-            row = rows_for(label, h, order, rates, edge, n_shared, exact_each, exact_total, consistent)
-            row.update({
-                "route": result.route, "tetrahedra": int(result.mesh.num_tets), "seconds": round(seconds, 2),
+            got[order] = (result, {
                 "json_order": list(json.loads(text)["physics"]["heat"]["prescribed_temperature"]),
                 "walk_order": list(result.by_key),
                 "summary_order": list(summary["reaction_heat_rate_by_boundary"]),
                 "saved_order": list(saved["reaction_heat_rate_by_boundary"]),
+                "result_format": saved["result_format"],
                 "saved_equals_summary": saved["reaction_heat_rate_by_boundary"]
                 == summary["reaction_heat_rate_by_boundary"],
-                "summary_equals_rates": all(summary["reaction_heat_rate_by_boundary"][k]["value"] == v
-                                            for k, v in rates.items()),
-                "outward_reaction_heat_rate": summary["outward_reaction_heat_rate"]["value"],
-                "generated_heat_rate": summary["generated_heat_rate"]["value"]})
-            out.append(row)
+                "outward": summary["outward_reaction_heat_rate"]["value"],
+                "tetrahedra": int(result.mesh.num_tets), "seconds": round(seconds, 2)})
+        result, info = got[names]
+        r = row(label, h, names, result.heat_rates_by_boundary(), got[names[::-1]][0].heat_rates_by_boundary(),
+                result.reaction_heat_rate, {k: np.unique(v) for k, v in result.by_key.items()}, exact, exact_total)
+        r.update(info)
+        r["swapped"] = got[names[::-1]][1]
+        out.append(r)
     return out
 
 
@@ -206,42 +193,32 @@ def controls(tmp):
     from simcase import Document, run
     out = []
 
-    def measure(label, data):
+    def measure(data):
         path = Path(tmp) / "control.json"
         path.write_text(json.dumps(data), encoding="utf-8")
-        result = run(Document.load(path), verbose=False)
-        return result, result.summary()
+        return run(Document.load(path), verbose=False)
 
-    # C1: a slab 0.5 m thick (x), 2 m x 1.5 m, k = 3 W/(m K), 310 K on x0 and 300 K on x1: 180 W
-    exact = 3.0 * (2.0 * 1.5) * 10.0 / 0.5
+    exact = 3.0 * (2.0 * 1.5) * 10.0 / 0.5       # C1: k A dT / L = 180 W into x0, out of x1
     for order in (("x0", "x1"), ("x1", "x0")):
         for h in (0.25, 0.125):
-            data = cube_document(order, h, temperatures={"x0": 310.0, "x1": 300.0}, source=None,
-                                 size=(0.5, 2.0, 1.5), k=3.0)
-            result, summary = measure("C1", data)
+            result = measure(cube_document(order, h, temperatures={"x0": 310.0, "x1": 300.0}, source=None,
+                                           size=(0.5, 2.0, 1.5), k=3.0))
             rates = result.heat_rates_by_boundary()
-            edge, n_shared = shared_reaction(result.reaction_heat_rate, result.by_key, *order)
-            out.append(rows_for("C1 slab k A dT/L", h, order, rates, edge, n_shared,
-                                {"x0": exact, "x1": -exact}, 0.0))
-    # C2: no source, x0 and z0 (sharing an edge) at 300 K: the temperature is 300 K and every rate is 0
+            out.append({"case": "C1 slab k A dT/L", "size": h, "order": list(order), "rates": rates,
+                        "error": {"x0": abs(rates["x0"] - exact) / exact, "x1": abs(rates["x1"] + exact) / exact},
+                        "total": sum(rates.values()), "equals_nodal_sum": rates == first_name(
+                            result.reaction_heat_rate, result.by_key)})
     for order in (("x0", "z0"), ("z0", "x0")):
-        result, summary = measure("C2", cube_document(order, 0.25, source=None))
+        result = measure(cube_document(order, 0.25, source=None))
         rates = result.heat_rates_by_boundary()
         out.append({"case": "C2 uniform temperature", "size": 0.25, "order": list(order), "rates": rates,
-                    "total": sum(rates.values()),
                     "max_abs_reaction": float(np.max(np.abs(result.reaction_heat_rate))),
                     "max_abs_temperature_change": float(np.max(np.abs(result.temperature - 300.0)))})
-    # C3: Q = 1 W/m^3 and z0 alone at 300 K: z0 takes the whole 1 W
     for h in (0.25, 0.125):
-        result, summary = measure("C3", cube_document(("z0",), h))
-        rates = result.heat_rates_by_boundary()
-        out.append({"case": "C3 one face takes all", "size": h, "order": ["z0"], "rates": rates,
-                    "total": rates["z0"], "total_error": rates["z0"] + 1.0,
-                    "relative_total_error": abs(rates["z0"] + 1.0)})
+        rates = measure(cube_document(("z0",), h)).heat_rates_by_boundary()
+        out.append({"case": "C3 one face takes all", "size": h, "rates": rates, "error": abs(rates["z0"] + 1.0)})
     return out
 
-
-# ----------------------------------------------------------------------------- Studio
 
 def studio(h=0.25):
     """The cube in both orders through ``POST /api/model3d/run``: the values and the rows Studio shows."""
@@ -263,7 +240,7 @@ def studio(h=0.25):
                 raise RuntimeError(status)
             values = client.get(f"/api/model3d/runs/{run_id}/values").json()
             result = model3d_api.runs.get(run_id).result
-            out.append({"order": list(order), "route": status["route"],
+            out.append({"order": list(order), "route": status["route"], "rule": values.get("heat_rate_rule"),
                         "values_order": list(values["heat_rate_by_selection"]),
                         "values": {k: v["value"] for k, v in values["heat_rate_by_selection"].items()},
                         "values_equal_kind": {k: v["value"] for k, v in values["heat_rate_by_selection"].items()}
@@ -292,64 +269,58 @@ def orders(values):
     return [math.log2(abs(a) / abs(b)) for a, b in zip(values[:-1], values[1:])]
 
 
-def worst(r, kind):
-    """The larger relative error of the two names under an order-free split (``split`` or ``consistent``)."""
-    return max(abs(r[f"{kind}_error"][n] / (r[kind][n] - r[f"{kind}_error"][n])) for n in r["order"])
-
-
 def print_table(rows, title):
+    a, b = rows[0]["names"]
     print(f"\n{title}")
-    print("| size | order | |first| | |second| | e(first) | e(second) | total error | edge | split e | consistent e |")
+    print(f"| size | now {a} | now {b} | order-free | e now ({a}; {b}) | e first-name read first | "
+          "e first-name read second | e split | total error | edge |")
     print("|---|---|---|---|---|---|---|---|---|---|")
     for r in rows:
-        a, b = r["order"]
-        print(f"| {r['size']} | {a}, {b} | {abs(r['rates'][a]):.5f} | {abs(r['rates'][b]):.5f} | "
-              f"{r['relative_face_error'][a]:.2e} | {r['relative_face_error'][b]:.2e} | "
-              f"{r['relative_total_error']:.1e} | {abs(r['edge']):.3e} ({r['shared_nodes']} nodes) | "
-              f"{worst(r, 'split'):.2e} | {worst(r, 'consistent'):.2e} |")
-    first = [r for r in rows if r["order"] == rows[0]["order"]]
-    swapped = [r for r in rows if r["order"] != rows[0]["order"]]
-    print("edge order between sizes:", ", ".join(f"{p:.2f}" for p in orders([r["edge"] for r in first])))
-    between = all(r1["face_error"][n] * r2["face_error"][n] <= 0
-                  for r1, r2 in zip(first, swapped) for n in r1["order"])
-    print("each name's true value between its two orders' values, at every size:", between)
+        e = lambda key: f"{r[key][a]:.1e}; {r[key][b]:.1e}"                                 # noqa: E731
+        print(f"| {r['size']} | {r['now'][a]:.6f} | {r['now'][b]:.6f} | {r['order_free']} | {e('error_now')} | "
+              f"{e('error_first')} | {e('error_second')} | {e('error_split')} | {r['total_error']:.1e} | "
+              f"{abs(r['edge']):.3e} ({r['shared_nodes']} nodes) |")
+    if len(rows) > 1:
+        for n in (a, b):
+            print(f"order of e now ({n}):", ", ".join(f"{p:.2f}" for p in orders([r["error_now"][n] for r in rows])))
+        print("order of the edge:", ", ".join(f"{p:.2f}" for p in orders([r["edge"] for r in rows])))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--studio", action="store_true", help="also run Studio's 3D heat run route (needs Node)")
     parser.add_argument("--json", type=Path, help="write every row to this file")
-    parser.add_argument("--quick", action="store_true", help="the two coarser sizes only")
+    parser.add_argument("--quick", action="store_true", help="the coarser sizes only")
     args = parser.parse_args(argv)
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     report = {}
+    qx, qz = box_series(1.0, 0.5)
+    sizes = (0.25, 0.125) if args.quick else (0.25, 0.125, 0.0625)
     with tempfile.TemporaryDirectory() as tmp:
-        report["S"] = structured((4, 8) if args.quick else (4, 8, 16))
-        print_table(report["S"], "S: galerkin.box_mesh, x0 and z0 at 300 K, Q = 1 W/m^3 (each face -0.5 W)")
-        report["A"] = structured((4, 8) if args.quick else (4, 8, 16, 32), lz=0.5, label="A box_mesh 1 x 1 x 0.5")
-        qx, qz = box_series(1.0, 0.5)
-        print_table(report["A"], f"A: box 1 x 1 x 0.5 m (z), x0 and z0 at 300 K, Q = 1 W/m^3: series "
-                                 f"x0 -{qx:.10f} W, z0 -{qz:.10f} W")
-        sizes = (0.25, 0.125) if args.quick else (0.25, 0.125, 0.0625)
-        report["K"] = through_the_kind(cube_document, sizes, (("x0", "z0"), ("z0", "x0")),
-                                       {"x0": -0.5, "z0": -0.5}, -1.0, "K thermal.steady3d", tmp)
-        print_table(report["K"], "K: the same cube as a thermal.steady3d document (meshloom route)")
+        report["S"] = structured((4, 8) if args.quick else (4, 8, 16), 1.0, "S")
+        print_table(report["S"], "S: unit cube, box_mesh, x0 and z0 at 300 K, Q = 1 W/m^3 (each face -0.5 W)")
+        report["A"] = structured((4, 8) if args.quick else (4, 8, 16, 32), 0.5, "A")
+        print_table(report["A"], f"A: box 1 x 1 x 0.5 m, box_mesh (series x0 -{qx:.10f} W, z0 -{qz:.10f} W)")
+        report["K"] = through_the_kind(cube_document, sizes, ("x0", "z0"), {"x0": -0.5, "z0": -0.5}, -1.0,
+                                       "K", tmp)
+        print_table(report["K"], "K: S as a thermal.steady3d document (meshloom route)")
         report["KA"] = through_the_kind(lambda order, h: cube_document(order, h, size=(1.0, 1.0, 0.5)), sizes,
-                                        (("x0", "z0"), ("z0", "x0")), {"x0": -qx, "z0": -qz}, -0.5,
-                                        "KA thermal.steady3d 1 x 1 x 0.5", tmp)
-        print_table(report["KA"], "KA: box A as a thermal.steady3d document (meshloom route)")
+                                        ("x0", "z0"), {"x0": -qx, "z0": -qz}, -0.5, "KA", tmp)
+        print_table(report["KA"], "KA: A as a thermal.steady3d document (meshloom route)")
         for r in report["K"] + report["KA"]:
-            print(f"  h {r['size']} json {r['json_order']} walk {r['walk_order']} summary {r['summary_order']} "
-                  f"saved {r['saved_order']} saved==summary {r['saved_equals_summary']} "
-                  f"outward {r['outward_reaction_heat_rate']:.15g} W ({r['tetrahedra']} tetrahedra, {r['seconds']} s)")
+            for order, info in (("as written", r), ("swapped", r["swapped"])):
+                print(f"  {r['case']} h {r['size']} {order}: json {info['json_order']} walk {info['walk_order']} "
+                      f"summary {info['summary_order']} saved {info['saved_order']} ({info['result_format']}) "
+                      f"saved==summary {info['saved_equals_summary']} outward {info['outward']:.15g} W "
+                      f"({info['tetrahedra']} tetrahedra, {info['seconds']} s)")
         l_sizes = (0.5, 0.25) if args.quick else (0.5, 0.25, 0.125, 0.0625)
-        report["L"] = through_the_kind(ell_document, l_sizes, (("cut.x0", "cut.z0"), ("cut.z0", "cut.x0")),
-                                       {"cut.x0": -3.0, "cut.z0": -3.0}, -6.0, "L re-entrant edge", tmp)
+        report["L"] = through_the_kind(ell_document, l_sizes, ("cut.x0", "cut.z0"),
+                                       {"cut.x0": -3.0, "cut.z0": -3.0}, -6.0, "L", tmp)
         print_table(report["L"], "L: re-entrant edge, cut.x0 and cut.z0 at 300 K, 6 W (each face -3 W)")
         report["C"] = controls(tmp)
         print("\nC: controls")
         for r in report["C"]:
-            print(" ", json.dumps(r, default=float))
+            print(" ", json.dumps(r))
     if args.studio:
         report["Studio"] = studio()
         print("\nStudio: POST /api/model3d/run at h = 0.25 m")

@@ -110,7 +110,7 @@ faces (a corner triangle, or a side face of a bar one cell long) is refused this
 
 ## Results
 
-`summary.json` has `result_format` `joule.steady3d-result-v1` and `field_layout`
+`summary.json` has `result_format` `joule.steady3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) and `field_layout`
 `joule3d-p1-node-tet-regions-v1`, with the shared envelope of format 0.3 results, `mesh_route`,
 the regions (material, tetrahedra, volume, `electrical_conductivity`, `thermal_conductivity`),
 the materials, the boundary values as given, and `balance`, in value objects:
@@ -126,7 +126,7 @@ the materials, the boundary values as given, and `balance`, in value objects:
 | `generated_heat_rate` | W | the nodal Joule load the heat solve received |
 | `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | out through fixed temperatures, out by convection, in by `inward_heat_flux` |
 | `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | reaction + convective − applied; minus `generated_heat_rate`; galerkin's normalized balance |
-| `reaction_heat_rate_by_boundary` | W | per `prescribed_temperature` name, as in `thermal.steady3d`: exact as a total, and for a name that shares an edge with another, [how to read it](thermal_steady3d.md#heat-rate-per-fixed-temperature-name) (same rule, measured there) |
+| `reaction_heat_rate_by_boundary` | W | per `prescribed_temperature` name, as in [`thermal.steady3d`](thermal_steady3d.md#heat-rate-per-fixed-temperature-name) (the same rule; measured there) |
 | `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | extremes over the nodes |
 
 `fields.npz` holds:

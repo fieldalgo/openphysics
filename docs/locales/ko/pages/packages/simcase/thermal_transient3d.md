@@ -135,7 +135,7 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 
 ## 결과
 
-`summary.json`의 `result_format`은 `thermal.transient3d-result-v1`, `field_layout`은
+`summary.json`의 `result_format`은 `thermal.transient3d-result-v2`(공유 모서리를 나누기 전은 v1), `field_layout`은
 `thermal3d-transient-p1-node-tet-regions-v1`입니다. 형식 0.3 결과의 공통 봉투, `mesh_route`, 영역(재료,
 사면체, 부피), 재료, 메시 개수와 태그, 되풀이한 입력이 들어 있습니다. 이 종류의 키는 다음과 같습니다.
 
@@ -148,7 +148,7 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 | `generated_heat_rate` | 구간 | W, 열원에서, 물체로 들어가면 양수 |
 | `heat_storage_rate` | 구간 | W |
 | `outward_heat_rate` | 구간 | 경계를 지나는 W: `outward_prescribed_heat_rate + outward_convective_heat_rate − Σ reaction` |
-| `outward_heat_rate_by_boundary` | 구간 | 세 조건 맵의 이름마다 `{이름: W}`. 고정 이름은 그 절점의 반력에 음수를 붙인 값(두 이름이 고정한 절점은 앞 이름에 셉니다), 열유속 이름은 −q A, 대류 이름은 h(∫T dA − T_a A) |
+| `outward_heat_rate_by_boundary` | 구간 | 세 조건 맵의 이름마다 `{이름: W}`. 고정 이름은 그 절점의 반력에 음수를 붙인 값(모서리를 공유하는 이름들은 [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)과 같이 나눔), 열유속 이름은 −q A, 대류 이름은 h(∫T dA − T_a A) |
 | `outward_reaction_heat_rate`, `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 구간 | W, 합계 |
 | `heat_rate_imbalance` | 구간 | W, 장부 잔차: 저장 − 생성 − 반력 + 지정 + 대류 |
 | `relative_conservation_residual` | 구간 | \|imbalance\|를 실행의 가장 큰 총 열률 D로 나눈 값(아래) |

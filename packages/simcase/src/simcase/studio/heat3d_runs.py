@@ -44,6 +44,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from simcase import Document, DocumentError, GeometryError, mesh3d_from_arrays, parse_geometry, reader
+from simcase.thermal3d import HEAT_RATE_RULE
 from . import heat3d_slice, mesh3d_jobs, run_kinds
 from .bodies import RequestRefused, exact_json, read_envelope
 
@@ -305,6 +306,7 @@ class Heat3DRuns:
         stats = dict(kept.stats or {})
         return {"run": run.id, "component": run.component, "document_sha256": document_sha256(run.doc),
                 "heat_rate_by_selection": {k: {"value": v, "unit": "W"} for k, v in result.heat_rates_by_boundary().items()},
+                "heat_rate_rule": HEAT_RATE_RULE,
                 "total_source": {"value": float(np.sum(result.solution.generated_heat_rate)), "unit": "W"},
                 "balance_residual": summary["heat_rate_imbalance"],
                 "relative_balance_residual": summary["relative_conservation_residual"],
