@@ -43,9 +43,21 @@ supported component of the mesh is one rigid body: elements are joined through c
 two groups of elements are joined when the nodes they share (the nodes of a bonded interface, which
 identifies the nodes of coincident triangles, count as shared) include three that are not on one
 line. A part that hangs on the rest by one node or along one edge leaves the operator singular
-although every component is supported; a factorization may report that ("singular supported elastic
-system"), an iteration from zero does not, so such a model is not iterated and answers as in earlier
-releases. Otherwise, linear and ten-node tetrahedra alike,
+although every component is supported, unless something else holds it. On both paths, before any
+operator is factored or iterated, a component of several such parts is therefore checked exactly: the
+displacements without strain energy are one rigid motion per part, equal at the nodes parts share
+(tied nodes, and the nodes of a spring interface, whose two stiffnesses are positive, counted as one)
+and zero on the prescribed components, and the component is accepted only when these have rank
+6 × (parts) (tolerance 1e-9 on coordinates over the component's extent, each part about its own
+centre: the system and tolerance of simcase's `mechanics.thermoelastic3d` supports check). Otherwise
+it is refused with a `ValueError`, "component c has unconstrained rigid-body modes: k free motion(s)
+of parts that meet the rest only along a line or at a point". Earlier releases factored such a model
+and returned what the factorization gave: "singular supported elastic system" for a part on one
+node, but displacements of 1e10 m without an error for a tetrahedron on one edge of a cube. A part
+held by its own supports, by a face, or by two hinges that fix its turns (the ring of two parts on
+parallel edges apart) is solved as before, byte for byte. Whether the iteration is entered still
+depends on the count on perfect ties alone, as before: a model whose parts are several but held is
+factored at construction. Otherwise, linear and ten-node tetrahedra alike,
 nothing is factored at construction. Each right-hand side (a load, or the refinement that
 bonded and ten-node solves make against the element stresses) is solved by an iteration:
 
@@ -128,13 +140,12 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
   cantilever 1.6e-10, the 10:1 cantilever 1.7e-11, the 2400:1 strip 2.1e-4 (3.3e-4 for the same shape
   given in micrometres). These are the results of earlier releases and are not changed.
 - "singular supported elastic system" is raised at construction, as in earlier releases, for every
-  model whose operator is factored there, a part hanging on one node included; a sequence of
+  model whose operator is factored there and found singular. A part hanging on one node or along one
+  edge is refused before that by the rigid-part check above, at construction; a sequence of
   temperature snapshots of such a model raises before its first snapshot. An operator that enters
   the iteration is positive definite by the rigid-body check, so its factorization, if it is built
   later, is not expected to report a singular matrix; if it did, the error would come from the first
-  solve that needs it. No such model is known. The factorization itself does not report every
-  singular operator: a tetrahedron hanging on one edge of a cube returns displacements of 1e10 m
-  without an error, in earlier releases and now.
+  solve that needs it. No such model is known.
 - Ten-node tetrahedra have no memory guard: the factorization needed 4.4 GB at 70,644 unknowns
   (measured 2026-11-29), and it is built whenever the iteration is not accepted.
 - A Young's modulus so small that the operator's diagonal is below 2^-960 is not iterated. There the

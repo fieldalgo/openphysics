@@ -24,6 +24,7 @@ from ._tetra_materials import region_property
 
 _CORRECTION_LIMIT = 1e-10
 _REACH_LIMIT = 3.5
+_PART_RANK_TOLERANCE = 1e-9
 # One int64 key per sorted face, (a N + b) N + c, while N**3 fits (the key of mesh3d's face tables).
 _KEY_LIMIT = 2 ** 63
 
@@ -141,6 +142,11 @@ def rigid_bodies(mesh, merged=None):
     linear tetrahedra and for straight-sided ten-node tetrahedra, whose stiffness is integrated
     exactly, with positive volumes and moduli.
     """
+    return _rigid_parts(mesh, merged)[0]
+
+
+def _rigid_parts(mesh, merged=None):
+    """``rigid_bodies`` and the part of each element, numbered from 0."""
     tets = np.asarray(mesh.tets)
     corners = tets[:, :4]
     count = len(corners)
@@ -156,7 +162,7 @@ def rigid_bodies(mesh, merged=None):
                                shape=(count, count))
     parts, part = connected_components(joined, directed=False)
     if parts == 1:
-        return 1
+        return 1, np.zeros(count, dtype=int)
     identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
     # One integer per (node, part) pair, node first, sorted: the parts of a node are then adjacent.
     pairs = np.unique(identity[tets].astype(np.int64).ravel() * parts + np.repeat(part, tets.shape[1]))
@@ -177,7 +183,86 @@ def rigid_bodies(mesh, merged=None):
             rows.append(a)
             columns.append(b)
     tied = sparse.coo_matrix((np.ones(len(rows), dtype=bool), (rows, columns)), shape=(parts, parts))
-    return connected_components(tied, directed=False)[0]
+    bodies, body = connected_components(tied, directed=False)
+    return bodies, body[part]
+
+
+def _modes(points, axes):
+    """(n, 6) values of the three translations and the three rotations ``e_a x r`` at ``points`` (n, 3), each
+    in the Cartesian component ``axes`` (n,)."""
+    modes = np.zeros((len(points), 6))
+    modes[np.arange(len(points)), axes] = 1.0
+    for a in range(3):
+        modes[:, 3 + a] = np.cross(np.eye(3)[a], points)[np.arange(len(points)), axes]
+    return modes
+
+
+def _check_parts_held(mesh, fixed, merged, labels, body_of):
+    """Refuse a supported component of several rigid parts (``_rigid_parts``) whose parts can still move.
+
+    The only displacements without strain energy are one rigid motion per part, equal where parts share a
+    node (tied nodes counted as one, ``merged``) and zero on the prescribed components: six unknowns per
+    part, three equations per shared node and part beyond its first, one per prescribed component. The
+    operator is positive definite iff these have rank 6 x (parts) on each component (``labels``: the
+    component of each node). A part held on its own supports, or by a face, passes; a part that meets the
+    rest only along a line or at a point, and has no supports of its own that hold it, does not. Each part
+    turns about its own centre, coordinates over the component's largest extent; the rank tolerance is
+    1e-9, as for the supports check of simcase's mechanics.thermoelastic3d."""
+    tets = np.asarray(mesh.tets)
+    identity = np.arange(mesh.num_nodes) if merged is None else np.asarray(merged)
+    component_of = labels[tets[:, 0]]
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    dofs = np.fromiter(fixed, dtype=int)
+    held_nodes, held_axes = np.divmod(dofs, 3)
+    for component in np.unique(component_of):
+        inside = component_of == component
+        own = np.unique(body_of[inside])
+        if len(own) == 1:
+            continue
+        local = np.searchsorted(own, body_of[inside])
+        count = len(own)
+        members = np.unique(tets[inside])
+        scale = max(float(np.ptp(nodes[members], axis=0).max()), np.finfo(float).tiny)
+        # (identity, part, node) of every element node, unique: the parts at each identity are adjacent
+        corner = tets[inside].ravel()
+        triples = np.unique(np.column_stack((identity[corner], np.repeat(local, tets.shape[1]), corner)), axis=0)
+        centres = np.zeros((count, 3))
+        np.add.at(centres, triples[:, 1], nodes[triples[:, 2]])
+        centres /= np.bincount(triples[:, 1], minlength=count)[:, None]
+        blocks = []
+        mine = labels[held_nodes] == component
+        if np.any(mine):
+            # a prescribed component holds every part at its node; one part per node suffices with the ties
+            first_part = {}
+            for node_id, part_id, node in triples:
+                first_part.setdefault(int(node_id), (int(part_id), int(node)))
+            where = np.array([first_part[int(identity[n])] for n in held_nodes[mine]])
+            for part_id in np.unique(where[:, 0]):
+                chosen = where[:, 0] == part_id
+                rows = _modes((nodes[held_nodes[mine][chosen]] - centres[part_id]) / scale, held_axes[mine][chosen])
+                block = np.zeros((min(len(rows), 6), 6 * count))
+                block[:, 6 * part_id:6 * part_id + 6] = np.linalg.qr(rows, mode="r")[:6]
+                blocks.append(block)
+        pairs = np.unique(triples[:, :2], axis=0)
+        ident, first, size = np.unique(pairs[:, 0], return_index=True, return_counts=True)
+        representative = np.empty(int(identity.max()) + 1, dtype=int)
+        representative[identity] = np.arange(mesh.num_nodes)
+        for node_id, start, k in zip(ident[size > 1], first[size > 1], size[size > 1]):
+            point = nodes[representative[node_id]]
+            p0 = pairs[start, 1]
+            base = _modes(np.repeat(((point - centres[p0]) / scale)[None], 3, axis=0), np.arange(3))
+            for q in pairs[start + 1:start + k, 1]:
+                row = np.zeros((3, 6 * count))
+                row[:, 6 * p0:6 * p0 + 6] = base
+                row[:, 6 * q:6 * q + 6] -= _modes(np.repeat(((point - centres[q]) / scale)[None], 3, axis=0),
+                                                   np.arange(3))
+                blocks.append(row)
+        rank = np.linalg.matrix_rank(np.vstack(blocks), tol=_PART_RANK_TOLERANCE) if blocks else 0
+        if rank < 6 * count:
+            free = 6 * count - rank
+            raise ValueError(f"component {component} has unconstrained rigid-body modes: {free} free "
+                             f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line "
+                             "or at a point")
 
 
 def _check_constraints(mesh, fixed, bonds):
@@ -374,6 +459,14 @@ class ElasticEquilibrium:
         if springs is not None:
             connections = springs if bonds is None else bonds + springs
         fixed, components = _supported_components(mesh, prescribed_displacement, connections)
+        # Every supported component has supports of rank 6; a component of several rigid parts (one
+        # hanging on the rest by a node or along a line) is held only if the parts' motions are. Nodes
+        # of a spring interface count as tied here: both its stiffnesses are positive, so a displacement
+        # without energy is continuous across it.
+        merged = None if connections is None else connected_components(connections, directed=False)[1]
+        parts, part_of = _rigid_parts(mesh, merged)
+        if parts != components:
+            _check_parts_held(mesh, fixed, merged, solid_components(mesh, connections)[1], part_of)
         self.supports = np.array(sorted(fixed), dtype=int)
         reduced = self.stiffness
         self.dofs = np.arange(reduced.shape[0])
@@ -425,14 +518,15 @@ class ElasticEquilibrium:
             operator = self.spring.matrix(operator)
         # Above the threshold a symmetric free block (no spring interface) that is positive definite by
         # what was checked (every supported component is one rigid body: no part hangs on a node or a
-        # line; a factorization reports such an operator, an iteration from zero does not), of a body that
+        # line; such an operator is refused above unless its parts are held), of a body that
         # does not reach far from its supports, is solved per right-hand side by the iteration of _spd_solve,
         # accepted by a correction of at most _CORRECTION_LIMIT of the largest unknown; this
         # factorization is then built only when that is not accepted. A body that reaches further
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
                 and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT
-                and rigid_bodies(mesh, None if bonds is None else groups) == components):
+                and (parts if springs is None    # the count on perfect ties alone, as before springs counted
+                     else rigid_bodies(mesh, None if bonds is None else groups)) == components):
             self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
                                                    correction_limit=_CORRECTION_LIMIT)
         else:
