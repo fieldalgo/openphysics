@@ -272,9 +272,9 @@ def _characters(n: int) -> int:
 
 
 def read(obj) -> Any:
-    """A Python object as the authored tree its JSON text would give; raises ``DocumentError``."""
-    found: list[Diagnostic] = []
-    tree = _read(obj, [], found, set())
+    """A Python object as the authored tree its JSON text would give; raises ``DocumentError``.
+    Containers nested deeper than ``MAX_DEPTH`` are refused as a JSON text's are (``E-JSON``)."""
+    tree, found = read_with_diagnostics(obj)
     if found:
         raise DocumentError("the document is not a JSON value", diagnostics=found)
     return tree
@@ -282,11 +282,22 @@ def read(obj) -> Any:
 
 def read_with_diagnostics(obj) -> tuple[Any, list[Diagnostic]]:
     found: list[Diagnostic] = []
-    tree = _read(obj, [], found, set())
+    try:
+        tree = _read(obj, [], found, set())
+    except _TooDeep:
+        return None, [Diagnostic("E-JSON", "", _TOO_DEEP)]
     return (None if found else tree), found
 
 
+def too_deep() -> DocumentError:
+    """The refusal of a JSON text or object nested too deep to read: ``E-JSON`` "the JSON nesting is too
+    deep", as ``parse`` and ``read`` give it (for a reader that parses plain JSON itself and overflows)."""
+    return DocumentError("the document is not readable JSON", diagnostics=[Diagnostic("E-JSON", "", _TOO_DEEP)])
+
+
 def _read(node, segments, found, active):
+    if isinstance(node, (dict, list, tuple)) and len(segments) >= MAX_DEPTH:
+        raise _TooDeep                  # the recursion never goes deeper than the limit
     where = display_path(segments)
     if isinstance(node, str) and not _is_text(node):
         found.append(Diagnostic("E-JSON", where, f"the string {_SURROGATE}"))

@@ -252,6 +252,10 @@ def _geometry(path: str, component: str | None) -> int:
             data = loads(raw)
         else:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except RecursionError:
+        from .reader import too_deep
+        print(f"error: {too_deep()}", file=sys.stderr)
+        return 2
     except (OSError, json.JSONDecodeError, DocumentError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
