@@ -55,7 +55,9 @@ from . import model3d_api
 from . import multiphysics_api
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="simcase studio", version=__version__)
+# No OpenAPI schema and no interactive API pages: nothing reads the schema, and /docs and /redoc load
+# Swagger UI from a CDN, which the policy forbids.
+app = FastAPI(title="simcase studio", version=__version__, openapi_url=None, docs_url=None, redoc_url=None)
 
 _workspace_instance = uuid.uuid4().hex
 _jobs: dict[str, dict] = {}
@@ -68,9 +70,6 @@ _log = logging.getLogger("simcase.studio")
 _extra_hosts: set[str] = set()
 _csp = security.content_security_policy(security.inline_script_hashes(STATIC / "index.html"))
 app.add_middleware(security.StudioGuard, csp=_csp, extra_hosts=_extra_hosts)
-# The interactive API docs load Swagger UI from a CDN, which the policy forbids.
-app.router.routes[:] = [r for r in app.router.routes
-                        if getattr(r, "path", None) not in ("/docs", "/docs/oauth2-redirect", "/redoc")]
 _thermal_jobs = thermal.ThermalJobs()
 _region_limits = regions.RegionLimits()
 _multiphysics_jobs = multiphysics_api.Jobs()
