@@ -31,7 +31,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
            "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
-           "providers", "multiphysics"]
+           "providers", "multiphysics", "result_types"]
 
 
 _loading = False
@@ -82,6 +82,7 @@ def _import_runner() -> None:
     from .mechanics3d import check_thermoelastic3d_supports, solve_thermoelastic3d, thermoelastic3d_supports
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import multiphysics, providers, quantities, reader
+    from .registry import result_types
     names = dict(locals())
     globals().update({k: names[k] for k in __all__ if k != "__version__"})
 
