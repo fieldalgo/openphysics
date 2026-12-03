@@ -73,7 +73,8 @@ test('the digest is SHA-256 of the sorted-key record without it; values-only run
  assert.deepEqual(reduced.result.physics.modes1.effective_index,state.runs[0].result.physics.modes1.effective_index);
  const back=N.parseSession(M.sessionJson({...out,runs:[reduced]}));assert.equal(back.runs[0].maps,'not kept');assert.deepEqual(back.runs[0].counts,{nodes:4,triangles:2});
  // a values-only run is written again as it was
- assert.deepEqual(M.sessionRun(back.runs[0]),reduced);
+ assert.equal(Object.getPrototypeOf(reduced.result.physics),null);   // valuesOnly's map by physics name
+ assert.deepEqual(M.sessionRun(back.runs[0]),structuredClone(reduced));
  // the Coupling check sentence from the counts and the heat range
  const rows=MP.couplingCheckRows(back.runs[0].result,back.runs[0].doc,back.runs[0].counts);
  assert.match(rows[0].sent,/^4 node temperatures, -?0\.0–302\.3 K$/);
