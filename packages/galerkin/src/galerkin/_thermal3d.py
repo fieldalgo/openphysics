@@ -446,23 +446,26 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
         offsets = initial[first]
     conduction = _assemble_stiffness_3d(mesh, k)
     shift = None
-    if contact is None:
-        # One reference stores a highly conductive region's temperature as a large increment, and
-        # K u then cancels about eps |K| |u| per row in the reactions (4.9e-7 of the heat rate at a
-        # conductivity ratio of 1e8). With several regions of equal conductivity, each takes its first
-        # prescribed value (as the steady solve does), the ambient of its convection when nothing is
-        # prescribed, else the mean of its initial temperature; the terms between regions enter by
-        # cross_region_rates and convection_straddle. One region keeps the solve of before.
-        pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-        split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
-        refined = None if split[0] == 1 else regional_references(split, body, offsets, prescribed, samples)
-        if refined is not None:
-            local, reference, _, estimated = refined
-            mean = np.bincount(local, weights=initial) / np.bincount(local)
-            reference[estimated] = mean[estimated]
-            body, offsets = local, reference
-            cross, cross_scale = cross_region_rates(conduction, offsets[body])
-            shift = cross, cross_scale, convection_straddle(samples, offsets[body])
+    solid = body
+    # One reference stores a highly conductive region's temperature as a large increment, and K u
+    # then cancels about eps |K| |u| per row in the reactions (4.9e-7 of the heat rate at a
+    # conductivity ratio of 1e8, 3.1e-7 with a thermal contact). With several regions of equal
+    # conductivity, each takes its first prescribed value (as the steady solve does), the ambient of
+    # its convection when nothing is prescribed, else the mean of its initial temperature; the terms
+    # between regions enter by cross_region_rates and convection_straddle. One region keeps the solve
+    # of before. The regions lie inside one solid (the conductance has no term between solids); the
+    # contact exchange follows absolute jumps and does not see the references, and the contact heat
+    # balance stays per solid.
+    pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
+    refined = None if split[0] == 1 else regional_references(split, body, offsets, prescribed, samples)
+    if refined is not None:
+        local, reference, _, estimated = refined
+        mean = np.bincount(local, weights=initial) / np.bincount(local)
+        reference[estimated] = mean[estimated]
+        body, offsets = local, reference
+        cross, cross_scale = cross_region_rates(conduction, offsets[body])
+        shift = cross, cross_scale, convection_straddle(samples, offsets[body])
     robin, outward, ambient = boundary_system(samples, body, offsets)
     stiffness = conduction + robin
     mass = _assemble_mass_3d(mesh, capacity)
@@ -474,7 +477,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
         ambient = ambient - shift[2]
     return _integrate(mesh, times, steps, initial, offsets[body], free, fixed, mass, stiffness,
                       robin, outward, ambient, 0.0 if heat_source_density is None else heat_source_density,
-                      coupled_step, contact, body, shift)
+                      coupled_step, contact, solid, shift)
 
 
 def _source_load(mesh, value):
