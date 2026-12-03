@@ -108,6 +108,12 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 돌려준다. 쓸 수 없는 공급자는 entry point 이름으로 표시된다. 공급자가 `version`과 `protocol`을
 돌려준 적이 없으면 둘은 None이다.
 
+`simcase.result_types(document)`는 문서에 대해 `simcase.run`이 무엇을 돌려줄지 답한다. 그 종류가
+선언한 `result_types`, 곧 클래스의 튜플이다(예: `em.modes2d`는 `(simcase.RunResult,)`). `Document`나
+원시 문서 트리를 받는다. 트리는 먼저 `Document.from_dict`로 읽으므로, 어떤 종류도 맡지 않거나
+읽기가 거부하는 문서는 읽기 자신의 `DocumentError`를 낸다. Studio는 이것으로 화면이 보여 줄 수
+없는 결과의 실행을 풀기 전에 거부한다.
+
 ## 내장 종류와 포트
 
 내장 종류는 모두 프로세스 안에서 돌고 `galerkin`이 푼다. 포트는 그 종류의 모든 문서가 필드를

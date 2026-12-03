@@ -1,0 +1,85 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""simcase.result_types(document): the result types the document's physics kind declares.
+
+A public query, so a consumer (Studio's run route) can ask what ``run`` would return for a document
+without reaching into the registry. It reads a raw tree with ``Document.from_dict``, so a document no
+kind claims ends in the reader's own refusal.
+"""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+import simcase
+from simcase import Document, DocumentError, examples
+
+CARD = Path(simcase.__file__).parent / "studio" / "static" / "model3d-layer-stack-3d.json"
+
+
+def card():
+    return json.loads(CARD.read_text(encoding="utf-8"))
+
+
+def transient_card():
+    # the card made a transient document, as tests/simcase/test_thermal_transient3d.py does
+    d = card()
+    for m, c in {"Si": "1.66e6 J/(m^3 K)", "Si (top)": "1.66e6 J/(m^3 K)", "SiO2": "1.75e6 J/(m^3 K)",
+                 "Cu": "3.45e6 J/(m^3 K)"}.items():
+        d["materials"][m]["volumetric_heat_capacity"] = c
+    d["physics"] = {"heat": {"type": "thermal.transient3d", "initial_temperature": "300 K",
+                             "prescribed_temperature": {"z0": "300 K"}, "heat_source_density": {"Si (top)": "1e12 W/m^3"}}}
+    d["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1e-4, 2e-4]}}
+    return d
+
+
+def joule_card():
+    # the via card made a Joule document, as tests/simcase/test_joule_steady3d.py does
+    d = json.loads((CARD.parent / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+    d["materials"]["slab"]["electrical_conductivity"] = "1 S/m"
+    d["materials"]["copper"]["electrical_conductivity"] = "100 S/m"
+    d["physics"] = {"joule": {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+                              "prescribed_temperature": {"z0": "300 K"}}}
+    return d
+
+
+#: one document of every registered kind; a kind added later must add its document here
+DOCUMENTS = {
+    "electric_joule": lambda: examples.EXAMPLES["joule_rectangle"],
+    "mechanics": lambda: examples.EXAMPLES["elastic_plate"],
+    "thermal.transient2d": lambda: examples.EXAMPLES["transient_thermal_uniform"],
+    "thermal.steady2d": lambda: examples.EXAMPLES["thermal_slab"],
+    "thermal.steady3d": card,
+    "thermal.transient3d": transient_card,
+    "joule3d": joule_card,
+    "mechanics.thermoelastic3d": lambda: __import__("test_mechanics_thermoelastic3d").card1(),
+    "em.cavity3d": lambda: examples.EXAMPLES["cavity_box"],
+    "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
+}
+
+
+def test_every_registered_kind_answers_its_declared_result_types():
+    from simcase import registry       # the test reads the registry; the query is what consumers use
+    kinds = registry.kinds()
+    assert {k.name for k in kinds} == set(DOCUMENTS), "a registered kind has no document in this test"
+    for kind in kinds:
+        tree = copy.deepcopy(DOCUMENTS[kind.name]())
+        assert simcase.result_types(tree) == kind.result_types, kind.name
+        assert simcase.result_types(Document.from_dict(copy.deepcopy(tree))) == kind.result_types, kind.name
+    assert simcase.result_types(examples.EXAMPLES["soi_strip"]) == (simcase.RunResult,)
+
+
+def test_a_document_no_kind_claims_ends_in_the_readers_refusal():
+    tree = copy.deepcopy(examples.EXAMPLES["soi_strip"])
+    for p in tree["physics"].values():
+        p["type"] = "no.such2d"
+    with pytest.raises(DocumentError) as reader_says:
+        Document.from_dict(copy.deepcopy(tree))
+    with pytest.raises(DocumentError) as query_says:
+        simcase.result_types(tree)
+    assert str(query_says.value) == str(reader_says.value)
+
+
+def test_it_is_public():
+    assert "result_types" in simcase.__all__
