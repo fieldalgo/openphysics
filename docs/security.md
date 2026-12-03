@@ -38,6 +38,27 @@ server. The server refuses them before any route runs:
   `/api/run`, `/api/materials/preview`) accept only `Content-Type:
   application/json` (else 415, without echoing the body) of at most 1 MiB
   (else 413). The thermal routes keep their own limits.
+- **Geometry size.** Evaluating a version 1 component costs about the square
+  of its feature count, and more when features overlap. Studio therefore takes
+  at most 64 features in a 2D or axisymmetric component on every route that
+  reads its body as a `{"doc": ...}` envelope. The count is the raw length of
+  `features`, before any parameter is evaluated or any feature dropped. A larger
+  component is refused before any geometry is evaluated, with *component 'xs':
+  65 features; Studio takes at most 64 per component.* at
+  `geometry.components.xs.features`: the document, mesh, run, multiphysics,
+  geometry lab and 3D model routes answer 400 with an `E-DOMAIN` diagnostic.
+  - The heat, transient heat and Joule routes keep their own region limit of 64
+    shapes (`geometry_limit_exceeded`, 413), which they check first.
+  - The number comes from a rule fixed before measuring: 256, unless a
+    synchronous check of a component at that size took over 60 s; then 128,
+    then 64. Measured on 2026-12-03 (Intel Xeon 2.10 GHz, 4 vCPU, one process
+    per request): overlapping circles on `/api/multiphysics/validate` took 524 s
+    at 256 and 123 s at 128; at 64 the slowest check was 28 s (overlapping
+    circles; crossing bars 2.7 s, disjoint squares 0.3 s), and the mesh preview of
+    64 overlapping circles 46 s.
+  - Below the limit a component of many overlapping curved features can still
+    take tens of seconds to check.
+  - This is Studio's limit: Python and the command line take more.
 - **Optical jobs.** At most 4 optical jobs run at once (more get 429); the
   server keeps the newest 16 finished optical jobs and frees older ones (an
   older job then answers 404, also to the workspace's Resume button). A
