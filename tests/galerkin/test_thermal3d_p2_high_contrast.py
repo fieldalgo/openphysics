@@ -20,6 +20,14 @@ the centroid flux within 1e-8 Q; 320 K on both faces gives zero; a hidden sink o
 stiffness diagonal is still refused; convection on y0 across the interface (faces with two
 references, the straddle term) agrees with the single-reference solve to 1e-11 at r = 10, where that
 one is accurate.
+
+The straddle term at high contrast: T = 300 + 40 y on both halves (k = 1 | r), fixed on x0 and x1
+dof by dof (the left half's in ascending y, the right half's in descending y, so the two regions'
+references are 300 K and 340 K), with convection h = k on y0 (260 K) and y1 (380 K) of each half:
+the heat flows along y only, 20 (1 + r) W, and the field is in the P2 space. Every dof within
+1e-10 x 40 K, each of y0 and y1 within 1e-10 Q, the reactions on x0 and x1 (zero) within 1e-10 Q,
+for r = 10, 1e4 and 1e8 with 2 and 4 elements per edge. Without the straddle term the solve still
+passes its heat-balance gate (1.3e-14) with temperatures 0.45 to 1.1 K off.
 """
 
 import numpy as np
@@ -28,6 +36,7 @@ import scipy.sparse as sp
 
 from galerkin import _thermal3d_p2 as p2
 from galerkin import box_mesh
+from galerkin.mesh3d import Mesh3D
 
 TEMPERATURE = 1e-10 * 40.0          # K
 RATE = 1e-10                        # relative to Q
@@ -107,3 +116,37 @@ def test_convection_across_the_interface_agrees_with_one_reference(monkeypatch):
     assert np.max(np.abs(regional.full_outward_convective_heat_rate - single.full_outward_convective_heat_rate)) <= 1e-11 * rate
     assert np.max(np.abs(regional.full_reaction_heat_rate - single.full_reaction_heat_rate)) <= 1e-11 * rate
     assert regional.relative_conservation_residual <= 1e-12
+
+
+def straddling(n, ratio, low=300.0, rise=40.0):
+    """The y-flow case of the docstring: mesh, quadratic space and solver inputs."""
+    mesh, k = layered(n, [1.0, ratio], [0.0, 0.5, 1.0])
+    faces = dict(mesh.tagged_faces)
+    for tag in ("y0", "y1"):
+        tris = faces.pop(tag)
+        right = mesh.nodes[tris, 0].mean(axis=1) > 0.5
+        faces[tag + "_left"], faces[tag + "_right"] = tris[~right], tris[right]
+    mesh = Mesh3D(mesh.nodes, mesh.tets, regions=mesh.regions, region_names=mesh.region_names, tagged_faces=faces)
+    quad = p2.QuadraticMesh3D(mesh)
+    x, y = quad.nodes[:, 0], quad.nodes[:, 1]
+    left, right = np.flatnonzero(np.abs(x) < 1e-12), np.flatnonzero(np.abs(x - 1.0) < 1e-12)
+    fixed = {int(i): low + rise * y[i] for i in left[np.argsort(y[left], kind="stable")]}
+    fixed.update({int(i): low + rise * y[i] for i in right[np.argsort(-y[right], kind="stable")]})
+    convection = {"y0_left": (1.0, low - rise), "y0_right": (ratio, low - rise),
+                  "y1_left": (1.0, low + 2 * rise), "y1_right": (ratio, low + 2 * rise)}
+    return mesh, quad, dict(thermal_conductivity=k, prescribed_temperature=fixed, convection=convection)
+
+
+@pytest.mark.parametrize("ratio", [10.0, 1e4, 1e8])
+@pytest.mark.parametrize("n", [2, 4])
+def test_convection_across_the_interface_matches_a_flow_along_it(n, ratio):
+    mesh, quad, inputs = straddling(n, ratio)
+    heat = p2.solve_steady_heat(mesh, **inputs)
+    Q = 20.0 * (1.0 + ratio)
+    assert np.max(np.abs(heat.full_temperature - (300.0 + 40.0 * quad.nodes[:, 1]))) <= TEMPERATURE
+    convective = heat.full_outward_convective_heat_rate
+    for face, exact in (("y0", Q), ("y1", -Q)):
+        tris = np.vstack([mesh.tagged_faces[face + "_left"], mesh.tagged_faces[face + "_right"]])
+        assert abs(convective[np.unique(quad.lift_faces(tris))].sum() - exact) <= RATE * Q
+    assert np.abs(heat.full_reaction_heat_rate).sum() <= RATE * Q
+    assert heat.relative_conservation_residual <= 1e-12
