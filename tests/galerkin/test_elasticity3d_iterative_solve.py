@@ -41,12 +41,14 @@ solve is the same refusal as at construction; T9 a modulus whose diagonal is bel
 iterated; T10 the reach: cantilevers at 3.4 and 3.6, at exactly 3.5, a thin plate held on an edge and on
 its large face, a support of one component alone (a far-end roller, plane strain) that does not shorten
 the reach of the others, and the measure on exact inputs; T11 the iteration is entered only when every
-supported component is one rigid body: a part hanging on one node, along one edge, or in a ring of edge
-hinges is factored at construction with the outcome of earlier releases (the same exception, sentence
-and moment, or the same bytes), a part meeting the rest in three separate nodes is entered, and the
-count of rigid parts and the collinearity test on exact inputs.
+supported component is one rigid body: a part hanging on one node or along one edge is refused at
+construction (unconstrained rigid-body modes, 3 and 1 free motions), a ring of edge hinges, which holds
+its parts, is factored at construction with the outcome of earlier releases (the same bytes), a part
+meeting the rest in three separate nodes is entered, and the count of rigid parts and the collinearity
+test on exact inputs.
 """
 import os
+import re
 
 import numpy as np
 import pytest
@@ -533,8 +535,14 @@ def outcome(build, load):
 HINGE_LOADS = ["thermal strain, none in the part", "thermal strain in the part too", "body force"]
 
 
+def free_parts(free):
+    """The refusal of a supported component whose parts can still move by ``free`` rigid motions."""
+    return ("construction", "ValueError", f"component 0 has unconstrained rigid-body modes: {free} free "
+            f"motion{'' if free == 1 else 's'} of parts that meet the rest only along a line or at a point")
+
+
 @pytest.mark.parametrize("part", PARTS)
-def test_t11_a_part_on_a_hinge_is_factored_at_construction_as_before(monkeypatch, part):
+def test_t11_a_part_on_a_hinge_is_refused_at_construction_unless_held(monkeypatch, part):
     hinge_case(monkeypatch, part, HINGE_LOADS[0])
 
 
@@ -558,8 +566,12 @@ def hinge_case(monkeypatch, part, load):
     now = outcome(build, () if load == "body force" else (strain,))
     assert set_up == []
     assert now == earlier(lambda: outcome(build, () if load == "body force" else (strain,)))
-    if part == "one node":                                               # three rotations free: the factorization reports it
-        assert now == ("construction", "ValueError", "singular supported elastic system")
+    if part == "one node":                                               # three rotations free
+        assert now == free_parts(3)
+    elif part == "one edge":                                             # the turn about the edge is free
+        assert now == free_parts(1)
+    else:                                                                # two parallel hinges apart hold both parts
+        assert now[0] != "construction"
 
 
 def test_t11_a_ten_node_part_on_one_node_is_factored_at_construction_as_before(monkeypatch):
@@ -574,6 +586,7 @@ def test_t11_a_ten_node_part_on_one_node_is_factored_at_construction_as_before(m
     now = outcome(build, ())
     assert set_up == []
     assert now == earlier(lambda: outcome(build, ()))
+    assert now == free_parts(3)
 
 
 def test_t11_a_part_meeting_the_rest_in_three_separate_nodes_is_entered_and_meets_the_gates():
@@ -593,7 +606,7 @@ def test_t11_snapshots_of_a_part_on_one_node_raise_before_the_first_snapshot():
                                             linear_expansion_coefficient=1.2e-5, prescribed_displacement=support, **STEEL)
         return next(snapshots)
     for call in (first, lambda: earlier(first)):
-        with pytest.raises(ValueError, match="^singular supported elastic system$"):
+        with pytest.raises(ValueError, match=f"^{re.escape(free_parts(3)[2])}$"):
             call()
 
 

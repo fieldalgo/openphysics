@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`'s 3D elastic and thermoelastic solves (`solve_elasticity_3d`, `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`; linear and ten-node tetrahedra) refuse, before any operator is factored or iterated, a part that meets the rest of its component only along a line or at a point and that nothing else holds, with a `ValueError` "component c has unconstrained rigid-body modes: k free motion(s) of parts that meet the rest only along a line or at a point". Earlier releases factored such a model and returned what the factorization gave: "singular supported elastic system" for a part on one node, but displacements of about 1e10 m without an error for a part on one edge. The test is exact: one rigid motion per part, equal at shared nodes and zero on the supports, accepted at rank 6 × (parts), the rule of simcase's `mechanics.thermoelastic3d` supports check. A part held by its own supports, by a face, by a bonded or spring interface, or by two hinges is solved as before, byte for byte, and which solver path is taken does not change. [Linear solve](docs/packages/galerkin/elasticity3d.md#linear-solve).
+
+## 한국어
+
+- `galerkin`의 3D 탄성·열탄성 풀이(`solve_elasticity_3d`, `solve_thermoelasticity_3d`, `solve_thermoelasticity_history_3d`, 선형 및 10절점 사면체)가 연결 성분의 나머지와 한 직선이나 한 점에서만 만나고 다른 무엇도 잡지 않는 부분을, 어떤 연산자든 분해하거나 반복하기 전에 `ValueError` "component c has unconstrained rigid-body modes: k free motion(s) of parts that meet the rest only along a line or at a point"로 거부합니다. 이전 릴리스는 그런 모델을 분해해 분해가 준 것을 돌려주었습니다. 절점 하나에 매달린 부분은 "singular supported elastic system"이었지만 모서리 하나에 매달린 부분은 오류 없이 약 1e10 m의 변위였습니다. 검사는 정확합니다. 부분마다 강체 운동 하나, 공유 절점에서 같고 지지점에서 0이며, 계수가 6 × (부분 수)이면 받아들입니다. simcase `mechanics.thermoelastic3d` 지지 검사의 규칙입니다. 자기 지지점, 면, 접합 또는 스프링 접합면, 두 힌지로 잡힌 부분은 이전과 같이 바이트 단위로 같게 풀며, 어느 풀이 경로를 쓰는지도 바뀌지 않습니다. [선형 풀이](packages/galerkin/elasticity3d.md#선형-풀이).
