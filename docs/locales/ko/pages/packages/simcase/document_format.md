@@ -45,6 +45,7 @@
 | 어느 깊이에서든 중복 키 | 그 객체 경로의 `E-KEY-DUPLICATE` |
 | 1000자를 넘는 숫자 리터럴, 또는 텍스트로 쓰면 그만큼 되는 Python 정수(`Document.from_dict`, `reader.read`) | 어떤 계산보다 먼저 그 경로의 `E-DOMAIN` |
 | 숫자의 소수점 앞이나 뒤가 4,300자리를 넘는 수량 문자열 | 어떤 변환보다 먼저, 자릿수만 밝힌 그 경로의 `E-DOMAIN` |
+| JSON 텍스트에서 64단계를 넘게 겹친 객체와 배열(가장 바깥이 1단계) | `E-JSON`("the JSON nesting is too deep") |
 | `-0`, `-0.0` | 해석한 트리에서 +0.0 |
 
 `Document.from_dict`는 Python 객체를 같은 방식으로 읽습니다. float은 가장 짧은 `repr`로 읽고

@@ -46,6 +46,10 @@ __all__ = ["loads", "load", "read", "dumps", "parse", "check", "display_path", "
 #: the longest number literal read; a double needs 17 significant digits, and an exact
 #: decimal expansion of any double fits in this length
 MAX_NUMBER_CHARS = 1000
+#: the deepest JSON nesting the reader takes (the outermost object or array is level 1); the deepest shipped
+#: document or session is 12, and the interpreter's recursion limit is 1000
+MAX_DEPTH = 64
+_TOO_DEEP = "the JSON nesting is too deep"
 
 _BOMS = ((b"\x00\x00\xfe\xff", "UTF-32"), (b"\xff\xfe\x00\x00", "UTF-32"), (b"\xfe\xff", "UTF-16"),
          (b"\xff\xfe", "UTF-16"))
@@ -166,9 +170,12 @@ def parse(raw) -> tuple[Any, list[Diagnostic]]:
     except json.JSONDecodeError as exc:
         return None, [Diagnostic("E-JSON", "", f"not valid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}")]
     except RecursionError:
-        return None, [Diagnostic("E-JSON", "", "the JSON nesting is too deep")]
+        return None, [Diagnostic("E-JSON", "", _TOO_DEEP)]
     found: list[Diagnostic] = []
-    tree = _clean(tree, [], found)
+    try:
+        tree = _clean(tree, [], found)
+    except _TooDeep:
+        return None, [Diagnostic("E-JSON", "", _TOO_DEEP)]
     broken = _unpaired_surrogates(tree)
     if broken:
         return None, broken
@@ -208,8 +215,15 @@ def _unpaired_surrogates(tree) -> list[Diagnostic]:
     return sorted(found, key=lambda d: d.path)
 
 
+class _TooDeep(Exception):
+    """A tree nested deeper than ``MAX_DEPTH`` (raised by ``_clean`` before it recurses further)."""
+
+
 def _clean(node, segments, found):
-    """Replace the parse markers by values and report them at their paths."""
+    """Replace the parse markers by values and report them at their paths. A container at a depth beyond
+    ``MAX_DEPTH`` raises ``_TooDeep``, so the recursion never goes deeper than the limit."""
+    if isinstance(node, (dict, list)) and len(segments) >= MAX_DEPTH:
+        raise _TooDeep
     if isinstance(node, dict):
         if isinstance(node, _Duplicated):
             where = display_path(segments) or "<document>"
