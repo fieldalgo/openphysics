@@ -1028,8 +1028,11 @@ def _check_workspace_instance(request: Request):
         raise HTTPException(409, "The Studio server restarted or changed; reconnect before submitting new work. Previous jobs cannot be resumed on this server.")
 
 
+_NO_STORE = {"Cache-Control": "no-store"}  # an optical job's status and result belong to one run, as the other job routes'
+
+
 @app.get("/api/jobs/{job_id}")
-async def job_status(job_id: str, request: Request):
+async def job_status(job_id: str, request: Request, response: Response):
     if job_id.startswith("thermal-"):
         try:
             if request.query_params:
@@ -1042,12 +1045,13 @@ async def job_status(job_id: str, request: Request):
     with _jobs_lock:
         job = _jobs.get(job_id)
         if job is None:
-            raise HTTPException(404, "no such job")
+            raise HTTPException(404, "no such job", headers=_NO_STORE)
+        response.headers.update(_NO_STORE)
         return {k: v for k, v in job.items() if k != "result"} | {"has_result": job["result"] is not None}
 
 
 @app.get("/api/jobs/{job_id}/result")
-async def job_result(job_id: str, request: Request):
+async def job_result(job_id: str, request: Request, response: Response):
     if job_id.startswith("thermal-"):
         try:
             if request.query_params:
@@ -1060,9 +1064,10 @@ async def job_result(job_id: str, request: Request):
     with _jobs_lock:
         job = _jobs.get(job_id)
     if job is None:
-        raise HTTPException(404, "no such job")
+        raise HTTPException(404, "no such job", headers=_NO_STORE)
     if job["status"] != "done":
-        raise HTTPException(409, f"job is {job['status']}")
+        raise HTTPException(409, f"job is {job['status']}", headers=_NO_STORE)
+    response.headers.update(_NO_STORE)
     return job["result"]
 
 
