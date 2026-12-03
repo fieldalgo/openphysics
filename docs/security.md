@@ -58,6 +58,14 @@ server. The server refuses them before any route runs:
     64 overlapping circles 46 s.
   - Below the limit a component of many overlapping curved features can still
     take tens of seconds to check.
+  - A flat geometry block (no `version`) takes at most 256 shapes, counted the
+    same way: *257 shapes in a flat geometry block; Studio takes at most 256.* at
+    `geometry.shapes`, 400 with `E-DOMAIN`. Resolving a flat block subtracts
+    every later shape from each, so its cost grows with the square of the count;
+    by a rule fixed before measuring (the largest power of two from 64 at which
+    the document and mesh routes each answered in 10 s or less), small disjoint
+    squares meshed in 3.2 s at 256, 12.2 s at 512, 35 s at 1024, 148 s at 2048
+    and over 600 s at 4096.
   - This is Studio's limit: Python and the command line take more.
 - **Optical jobs.** At most 4 optical jobs run at once (more get 429); the
   server keeps the newest 16 finished optical jobs and frees older ones (an

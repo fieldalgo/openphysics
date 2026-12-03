@@ -9,6 +9,11 @@ such a component with more than ``MAX_FEATURES_PER_COMPONENT`` features, counted
 before a document is read or any geometry evaluated (``feature_count_refusal``). The heat and Joule routes
 read their bodies themselves and keep their own region bound of 64 shapes, which comes first there.
 
+A flat geometry block (no ``version``) lists ``geometry.shapes``; resolving them subtracts every later
+shape from each one, so its cost grows with the square of their count (1024 small disjoint squares took
+35 s to mesh). The same body reader refuses a flat block of more than ``MAX_SHAPES`` shapes
+(``shape_count_refusal``), counted as the raw list's length.
+
 A ``3d`` component is evaluated as prisms: each box, each slab layer of a ``layers`` feature, and
 the triangles of each extrude's profile (an n-point polygon is cut into n - 2 triangles; a rect or
 trapezoid is kept whole). Checking, drawing and cutting it pairs those prisms up, so the time grows
@@ -38,6 +43,9 @@ MAX_PIECES_PER_COMPONENT = 256
 MAX_FEATURES_PER_COMPONENT = 64
 #: the component dimensions whose feature count is bounded
 BOUNDED_DIMENSIONS = frozenset({"2d", "axisymmetric"})
+#: shapes in a flat geometry block that Studio resolves: the rule fixed before measuring (the largest power
+#: of two from 64 at which /api/validate and /api/mesh each answered in 10 s or less) gave 256
+MAX_SHAPES = 256
 
 
 _PLAIN = re.compile(r"[A-Za-z0-9_-]+")
@@ -122,3 +130,15 @@ def feature_count_refusal(doc) -> tuple[str, str] | None:
                     f"component {quoted_name(name)}: {len(features)} features; Studio takes at most "
                     f"{MAX_FEATURES_PER_COMPONENT} per component.")
     return None
+
+
+def shape_count_refusal(doc) -> tuple[str, str] | None:
+    """``(path, message)`` for a flat geometry block (no ``version``) of a raw document tree with more shapes
+    than ``MAX_SHAPES``, or None (also for a tree of any other shape)."""
+    geometry = doc.get("geometry") if isinstance(doc, dict) else None
+    if not isinstance(geometry, dict) or "version" in geometry:
+        return None
+    shapes = geometry.get("shapes")
+    if not isinstance(shapes, list) or len(shapes) <= MAX_SHAPES:
+        return None
+    return ("geometry.shapes", f"{len(shapes)} shapes in a flat geometry block; Studio takes at most {MAX_SHAPES}.")
