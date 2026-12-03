@@ -114,20 +114,28 @@ def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
     return connected_components(graph, directed=False)
 
 
-def _regional_references(split, labels, offsets, prescribed):
-    """Each region's first prescribed value, else its parent's reference; None when that changes nothing.
+def _regional_references(split, labels, offsets, prescribed, samples=()):
+    """Each region's reference temperature; None when that changes nothing.
 
     ``labels`` and ``offsets`` are the parent partition (components, or contact regions) and its
-    references. Also returns which regions have their own prescribed value and which are to be
-    estimated after a refused solve (no own value, in a parent that has one)."""
+    references. A region takes its first prescribed value; in a parent without one (anchored by
+    convection), the ambient of the first positive convection on the region; else the parent's
+    reference. Also returns which regions have their own prescribed value and which are to be
+    estimated after a refused solve: those without one, in a parent that has one or that holds
+    several regions."""
     regions, local = split
     reference, own = _reference_temperatures(regions, local, prescribed, ())
     _, first = np.unique(local, return_index=True)
     parent = labels[first]
-    reference[~own] = offsets[parent[~own]]
     held = np.zeros(len(offsets), dtype=bool)
     held[parent[own]] = True
-    estimated = ~own & held[parent]
+    ambient, cooled = _reference_temperatures(regions, local, {}, samples)
+    cooled &= ~held[parent]
+    reference[cooled] = ambient[cooled]
+    rest = ~own & ~cooled
+    reference[rest] = offsets[parent[rest]]
+    several = np.bincount(parent, minlength=len(offsets)) > 1
+    estimated = ~own & (held[parent] | several[parent])
     if np.array_equal(reference[local], offsets[labels]) and not estimated.any():
         return None
     return local, reference, own, estimated
@@ -268,12 +276,13 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     # One reference per component (or contact region) stores a stiff region's temperature as a large
     # increment (40 K over a 1e-7 K variation at a conductivity ratio of 1e8), and K u then cancels
     # about eps |K| |u| per row in the reaction and the balance. Each region of equal conductivity
-    # with a prescribed node takes its first prescribed value instead; the others keep their parent's.
+    # with a prescribed node takes its first prescribed value instead, a region of a parent held only by
+    # convection the ambient of its first convection; the others keep their parent's.
     # The terms between regions enter by _cross_region_rates; the contact solve keeps its own regions
     # and takes the nodal references. When nothing changes the solve is the one of before, bit for bit.
     refined = _regional_references(_conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k,
                                                          None if contact is None else links),
-                                   labels, offsets, prescribed)
+                                   labels, offsets, prescribed, samples)
     if refined is not None:
         labels, offsets, regional, estimated = refined
     load = _source_load_3d(mesh, source)

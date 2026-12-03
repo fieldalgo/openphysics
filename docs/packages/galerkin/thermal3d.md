@@ -89,14 +89,15 @@ A component (with thermal contact, a strongly linked region) of several conducti
 further into regions of equal conductivity (a node on an interface belongs to the more conductive
 side, and traces joined by a strong contact take the larger conductivity of the two and stay in one
 region, so a strong contact never carries a reference difference), and each region with a
-prescribed node takes its own first prescribed temperature as reference; the other regions keep the
+prescribed node takes its own first prescribed temperature as reference. In a component held only by
+convection, a region takes the ambient of its first positive convection; the other regions keep the
 component's. Inside a region the shift drops out as above; between regions it enters the
 right-hand side as `sum_j K_ij (T_ref,j - T_ref,i)` over the edges that cross, which lie only in the
 less conductive material. When all prescribed temperatures of a component are equal, nothing
 changes, bit for bit (cards 1 and 2 of the tables below were checked: the same digests). If a solve
-then fails the residual or the balance gate and a region of a component with prescribed
-temperatures has none of its own, the solve is repeated once with that region's reference at its
-mean temperature in the refused solve; that result or refusal is final. With one reference per
+then fails the residual or the balance gate and a region has no prescribed temperature of its own,
+in a component that has one or that holds several regions, the solve is repeated once with that
+region's reference at its mean temperature in the refused solve; that result or refusal is final. With one reference per
 component a highly conductive region was stored as a large increment over a small variation (40 K
 over 1e-7 K at a conductivity ratio of 1e8), and the reaction `K u - f` lost that variation: a 1 m
 cube with k = 1 and k = r on its two halves, 300 K and 340 K on the ends, was refused at the balance
@@ -204,10 +205,10 @@ Other cases, recorded on the same machine and date (direct solve's outcome, then
 | Layer stack at 7.8 um, oxide 0.001 W/(m K), 485,376 tetrahedra | 1,212 (4,415) | 1.3e-13 | direct solve refused at the heat-balance gate (1.26e-10 against `1e-10`); the iteration is accepted with a balance of 1.4e-11 and an error of 2.9e-13 |
 | An 11,638-node box with a conductivity of 1e-200 and 1e+200 W/(m K) | 413 (2,155) | 2.5e-13 | solved by both; the iteration is accepted with an error of 5.7e-15 (without the power-of-two scaling its recurrence fails on both) |
 | A unit box of 24^3 elements with 300 K and 340 K on two opposite faces (14,375 free unknowns; smallest free diagonal 0.056 times the conductivity) at 1e-288 W/(m K) and smaller (1e-287 is entered, in all three settings) | not entered | none | the diagonal is below 2^-960: the direct solve decides, as in earlier releases. It solves down to 1e-306 (2.4e-12 from the answer at an ordinary conductivity there) and refuses 1e-307 and smaller ("nonfinite heat solution or residual") |
-| A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted; the direct solve refuses it at the heat-balance gate, as before. No solver reaches 1e-10 of the increment here (direct: 6.1e-9) |
+| A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted. The direct solve refused it at the heat-balance gate until regional references (2026-12-03): it is now repeated once with each layer at its mean temperature and accepted, balance 2.2e-16 and 8.7e-16, error 7.2e-11 and 1.9e-9 of the increment with the k = 1 and the k = 1000 layer on z0. No solver reaches 1e-10 of the increment in both orders here (the direct solve before: 6.1e-9) |
 
-So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack);
-none that it solved is refused. An accepted iteration is
+So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack;
+the alternating layers by the repeated solve); none that it solved is refused. An accepted iteration is
 within the correction test of the exact solution, which is not always closer to it than the direct
 solve is. Where a body is held only by a weak convection its temperature level, not its shape,
 is poorly determined, for every solver: relative to `T_max - T_min` the error of any solve there is
@@ -273,6 +274,7 @@ box (no Gmsh), with the pre-registered gates of the 3D opening:
 | Small loads with only prescribed temperatures (`test_thermal3d_reference_shift.py`, `tests/simcase/test_thermal_steady3d_small_load.py`): 1 W/m^3 and 1e-3 W/m^3 at 300 K; the heat stage of a Joule plate with a conductivity ratio of 1e4 and 1e6 | balance <= 1e-14, reaction = generated heat to 1e-12, equal to the 0 K solve + 300 K to 1e-12 of 300 K; a hidden sink of 1e-6 of the diagonal is still refused | passes |
 | Two solids, k = 1 and r on the halves of a 1 m cube, 300 K and 340 K on the ends (`test_thermal3d_high_contrast.py`): r = 1, 1e4, 1e6, 1e8 with 4 and 8 elements per edge, mirrored (k = r at 340 K on x0), 320 K on both ends; a k = r middle layer touching no fixed face; convection on the stiff face and across the interface; 22 elements per edge (the iteration); a hidden sink of 1e-6 of the diagonal | nodal temperature <= 1e-10 of 40 K; each face reaction within 1e-10 Q of the series value Q = 40 / (0.5 + 0.5/r) W with the hot face positive, their sum within 1e-10 of 2Q; element flux within 1e-8 Q; equal temperatures give zero to 1e-12; one prescribed value gives the single-reference bits; the sink is refused | passes. Two solids and mirrored: at most 2.8e-13 K, reactions 3.1e-14 Q, flux 3.4e-14 Q (the largest at r = 1, unchanged; r >= 1e4: 1.1e-13 K, 6.4e-15 Q, 1.3e-14 Q). Middle layer: the largest at n = 8, r = 1e4, 9.2e-10 K, 4.6e-11 Q, 6.9e-11 Q, where the first solve passes the gates and is not repeated; r = 1e8 is repeated once, 8.2e-14 K, 3.2e-15 Q. 22 elements: 3.3e-12 K, 1.6e-13 Q, 6.3e-13 Q |
 | Two bodies in thermal contact, k = 1 and r, h = 1e2 and 1e8 W/(m² K), 4 and 8 elements per edge, r = 1, 1e4, 1e8 (`test_thermal_contact3d_high_contrast.py`); the `motion=` path on the two solids with W = (x, 0, 0), whose hot-face reaction has the exact derivative -Q (`test_shape_derivative_3d_high_contrast.py`) | as the row above, the contact heat rate within 1e-10 Q; the derivative within 1e-10 Q; a hidden sink still refused | passes. Contact: at most 2.3e-13 K, 2.8e-14 Q at r = 1 (as before); r >= 1e4: 1.1e-13 K, 6.2e-15 Q. `motion=`: reactions and flux at most 1.4e-15 Q, derivative 2.0e-15 Q (before: 1.4e-8, 4.9e-8 and 5.5e-7 at r = 1e8) |
+| Two solids held only by convection, (h, 300 K) on x0 and (h, 340 K) on x1, k = 1 and r, h = 1e2 and 1e8 W/(m² K), 4 and 8 elements per edge, r = 1, 1e4, 1e8 (`test_thermal3d_high_contrast_convection.py`), Q = 40 / (2/h + 0.5 + 0.5/r) | as above, with the convective heat rates in place of the reactions | passes, but for one flux. At most 3.0e-12 K and 3.8e-12 Q (8 elements, r = 1e4, h = 1e2); r = 1e8, h = 1e2, 8 elements: flux 1.2e-8 Q, above 1e-8 (limits); before: r = 1e8 refused at the balance or accepted with flux 4.7e-7 Q, r = 1e4 at 1.9e-10 Q or refused |
 | The reproducer plate against the 1D slab `T = 300 + q (2 L z - z^2) / (2 k)`, element size 1, 0.5, 0.25 mm | max nodal error / peak rise <= 0.15, 0.05, 0.015, decreasing, order >= 1.5 (set after measuring: a regression guard on the discretization, not new evidence) | 0.102, 0.0319, 0.00942 |
 
 `tests/refsol/test_thermal3d_reference.py` checks the references themselves:
@@ -299,5 +301,15 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
   reference there: a k = 1e4 middle layer between two k = 1 layers (8 elements per edge) is accepted
   with reactions 4.6e-11 of Q from the series value, against 3.2e-15 at k = 1e8, where the refusal
   leads to the repeated solve.
+- A body held only by convection keeps a region at its ambient's reference when the first solve
+  passes the gates: two solids of k = 1 and 1e8 between (100 W/(m² K), 300 K) and (100 W/(m² K),
+  340 K), 8 elements per edge, are returned with the element flux 1.2e-8 of Q from the series value
+  (faces within 1.2e-12), above the 1e-8 the other cases meet. Re-estimating every region from a
+  first solve would fix this case and refuse others (at h = 1e8 the mean moves the soft side's
+  reference off its ambient), so it is not done.
+- A very large convection between very different ambients is refused even on one material:
+  h = 1e8 W/(m² K) with 300 K and 340 K on the opposite faces of a k = 1 cube fails the balance gate,
+  since `h A (T - T_amb)` is formed from one reference over the body. This is not a conductivity
+  contrast and is not changed.
 - The shape-derivative path (`motion=`) has no refused first solve to repeat: a region without its
   own prescribed temperature takes its mean temperature in the base solve as reference there.
