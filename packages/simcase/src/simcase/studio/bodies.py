@@ -27,7 +27,10 @@ import re
 from fastapi.responses import Response
 
 from meshine import MeshInputError, MeshingError
+from physmat.units import Diagnostic
 from simcase import DocumentError, GeometryError, MeshLimitError, ModeSelectionError, ModeTrackingError, reader
+
+from . import limits
 
 #: a reader message that names its object: ``"x" appears more than once in doc.geometry; ...``
 _IN_OBJECT = re.compile(r'^("(?:[^"\\]|\\.)*" appears more than once in )(.*?)(; .*)$', re.S)
@@ -89,6 +92,8 @@ def read_envelope(raw: bytes, *, optional=()) -> tuple[dict, list]:
         raise RequestRefused(f"the request body is a JSON object with the keys {allowed} (doc required)")
     if not isinstance(tree["doc"], dict):
         raise RequestRefused("doc: a document is a JSON object")
+    if (bound := limits.feature_count_refusal(tree["doc"])) is not None:
+        raise RequestRefused(bound[1], [Diagnostic("E-DOMAIN", *bound)])
     return tree, [d for d in inside if d is not None]
 
 
