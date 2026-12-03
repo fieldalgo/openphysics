@@ -132,6 +132,19 @@ def _envelope() -> str:
     return importlib.import_module(f"{__package__}.multiphysics").ENVELOPE
 
 
+def result_types(document) -> tuple[type, ...]:
+    """The result types ``simcase.run`` returns for ``document``: those its physics kind declares.
+
+    ``document`` is a ``Document`` or a raw document tree; a tree is read with
+    ``Document.from_dict`` first, so a document no kind claims, or one the reader refuses,
+    raises the reader's own ``DocumentError``. Public as ``simcase.result_types``: a consumer
+    asks what a run would return without reaching into the registry.
+    """
+    from .schema import Document
+    doc = document if isinstance(document, Document) else Document.from_dict(document)
+    return kind_of(doc.data).result_types
+
+
 def kind_of(data) -> PhysicsKind:
     """The kind a raw or validated document's data belongs to; a multiphysics document's is
     ``simcase.multiphysics.KIND`` (each of its physics entries is its own kind's)."""

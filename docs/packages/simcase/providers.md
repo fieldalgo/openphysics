@@ -118,6 +118,13 @@ kinds). `as_dict()` returns `name`, `version`, `distribution`, `protocol`, `stat
 provider). An unavailable provider is listed under its entry point's name; its
 `version` and `protocol` are None when it never returned them.
 
+`simcase.result_types(document)` answers what `simcase.run` would return for a
+document: the `result_types` its kind declares, a tuple of classes (for example
+`(simcase.RunResult,)` for `em.modes2d`). It takes a `Document` or a raw document
+tree. It reads a tree with `Document.from_dict` first, so a document that no kind
+claims, or that the reader refuses, raises the reader's own `DocumentError`. Studio
+uses it to refuse, before any solve, a run whose result its page cannot show.
+
 ## The built-in kinds and their ports
 
 Every built-in kind runs in process and is solved by `galerkin`. Its ports are the
