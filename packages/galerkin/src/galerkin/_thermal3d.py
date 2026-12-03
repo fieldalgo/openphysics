@@ -110,7 +110,7 @@ def natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection
             yield kind, faces, area, value
 
 
-def _reference_temperatures(count, labels, prescribed, samples):
+def reference_temperatures(count, labels, prescribed, samples):
     anchored = np.zeros(count, dtype=bool)
     offsets = np.zeros(count)
     for node, value in prescribed.items():
@@ -127,7 +127,7 @@ def _reference_temperatures(count, labels, prescribed, samples):
     return offsets, anchored
 
 
-def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
+def conductivity_regions(num_nodes, tets, pairs, k, links=None):
     """``(regions, labels)`` of the equal-conductivity node regions.
 
     A node takes the largest conductivity of its tetrahedra, and an edge joins two nodes of the same
@@ -150,7 +150,7 @@ def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
     return connected_components(graph, directed=False)
 
 
-def _regional_references(split, labels, offsets, prescribed, samples=()):
+def regional_references(split, labels, offsets, prescribed, samples=()):
     """Each region's reference temperature; None when that changes nothing.
 
     ``labels`` and ``offsets`` are the parent partition (components, or contact regions) and its
@@ -160,12 +160,12 @@ def _regional_references(split, labels, offsets, prescribed, samples=()):
     estimated after a refused solve: those without one, in a parent that has one or that holds
     several regions."""
     regions, local = split
-    reference, own = _reference_temperatures(regions, local, prescribed, ())
+    reference, own = reference_temperatures(regions, local, prescribed, ())
     _, first = np.unique(local, return_index=True)
     parent = labels[first]
     held = np.zeros(len(offsets), dtype=bool)
     held[parent[own]] = True
-    ambient, cooled = _reference_temperatures(regions, local, {}, samples)
+    ambient, cooled = reference_temperatures(regions, local, {}, samples)
     cooled &= ~held[parent]
     reference[cooled] = ambient[cooled]
     rest = ~own & ~cooled
@@ -177,7 +177,7 @@ def _regional_references(split, labels, offsets, prescribed, samples=()):
     return local, reference, own, estimated
 
 
-def _cross_region_rates(stiffness, node_reference):
+def cross_region_rates(stiffness, node_reference):
     """``K T0`` from the off-diagonal entries, ``sum_j K_ij (T0_j - T0_i)``, and its absolute scale.
 
     Exact for a conductance matrix whose rows sum to zero; the terms are nonzero only on edges
@@ -190,7 +190,7 @@ def _cross_region_rates(stiffness, node_reference):
     return np.bincount(rows, weights=terms, minlength=n), np.bincount(rows, weights=np.abs(terms), minlength=n)
 
 
-def _convection_straddle(samples, node_reference):
+def convection_straddle(samples, node_reference):
     """``H T0`` minus what ``boundary_system`` already shifted, on convective triangles whose nodes
     have different references: ``h A / 12 (1 + I) (T0_f - T0_f[0])`` per triangle."""
     rates = np.zeros(len(node_reference))
@@ -452,17 +452,17 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
         # conductivity ratio of 1e8). With several regions of equal conductivity, each takes its first
         # prescribed value (as the steady solve does), the ambient of its convection when nothing is
         # prescribed, else the mean of its initial temperature; the terms between regions enter by
-        # _cross_region_rates and _convection_straddle. One region keeps the solve of before.
+        # cross_region_rates and convection_straddle. One region keeps the solve of before.
         pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-        split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
-        refined = None if split[0] == 1 else _regional_references(split, body, offsets, prescribed, samples)
+        split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
+        refined = None if split[0] == 1 else regional_references(split, body, offsets, prescribed, samples)
         if refined is not None:
             local, reference, _, estimated = refined
             mean = np.bincount(local, weights=initial) / np.bincount(local)
             reference[estimated] = mean[estimated]
             body, offsets = local, reference
-            cross, cross_scale = _cross_region_rates(conduction, offsets[body])
-            shift = cross, cross_scale, _convection_straddle(samples, offsets[body])
+            cross, cross_scale = cross_region_rates(conduction, offsets[body])
+            shift = cross, cross_scale, convection_straddle(samples, offsets[body])
     robin, outward, ambient = boundary_system(samples, body, offsets)
     stiffness = conduction + robin
     mass = _assemble_mass_3d(mesh, capacity)
