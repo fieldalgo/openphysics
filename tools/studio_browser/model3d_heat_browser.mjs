@@ -360,7 +360,7 @@ try {
       rows: [...document.querySelectorAll('#tree [data-m3-node^="feature:"]')].map(b => b.textContent),
       marked: [...document.querySelectorAll('[data-m3-node].has-problem')].map(b => b.dataset.m3Node)}));
     const ok = JSON.stringify(offered) === JSON.stringify(['Box', 'Layers', 'Cylinder', 'Sphere'])
-      && shown.text === "sphere 'sphere' is not taken yet in a 3d component; boxes and slab layers are, and cylinders and spheres in meshloom's builder shapes only (one cylinder through the whole slab, one sphere, concentric spheres)"
+      && shown.text === "sphere 'sphere' touches or crosses via.side; a sphere lies strictly inside one region"
       && shown.rows.length === 2 && /2 Sphere sphere/.test(shown.rows[1]) && JSON.stringify(shown.marked) === '["feature:1"]' && !seen.pageErrors.length;
     record('F2 card 2', ok, {offered, ...shown});
     await page.close();
