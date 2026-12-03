@@ -99,6 +99,24 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 복소수·배열·`None`(`lc_clad` 제외)은 `ValueError`이며, 메시지에 인자 이름과 허용 범위가
 나옵니다. 올바른 호출은 이 검사들이 생기기 전과 바이트 단위로 같은 스크립트를 씁니다.
 
+영역 이름과 경계 이름은 큰따옴표 안에 `Physical Surface("core")`처럼 씁니다. 대상은
+`Geo.add_region`의 `name`, `Geo.render`의 `boundary_names`(문자열 또는 그 함수가 돌려주는 각
+이름), `box_cavity`의 `volume_name`·`boundary_name`, `circular_fiber`의 `core_name`·`clad_name`·
+`boundary_name`입니다. 이 이름은 Gmsh와 `.msh`의 `$PhysicalNames` 구역, `read_msh`를 거쳐 그대로
+돌아와야 합니다. Gmsh 4.15.2로 측정한 결과, 이름은 큰따옴표(이름이 일찍 끝남), NUL(Gmsh가 거기서
+이름을 끝냄), 줄바꿈(`str.splitlines`가 줄을 나누는 모든 문자: `\n`, `\r`, `\x0b`, `\x0c`,
+`\x1c`–`\x1e`, `\x85`, U+2028, U+2029. `$PhysicalNames` 줄을 나눔), 짝 없는 서로게이트가 없고
+UTF-8로 `MAX_NAME_BYTES` = 128바이트 이하인 `str`이어야 합니다(Gmsh는 앞 128바이트만 남기고 글자를
+반으로 자를 수 있음). 빈 이름, 앞뒤 공백, 역슬래시, 탭과 그 밖의 제어문자, 비ASCII 문자는 그대로
+돌아왔으므로 받습니다. `generate`는 스크립트를, `read_msh`는 `.msh`를 로케일 인코딩으로 쓰고 읽으므로
+그 인코딩이 이런 이름을 표현할 수 있어야 합니다. `str`이 아닌 이름은 `TypeError`, 규칙에 어긋난
+이름은 스크립트를 쓰기 전에 `ValueError`입니다. 두 메시지 모두 인자 이름과 받은 값의 `repr`을
+알려 주고, `boundary_names` 함수가 돌려준 이름이면 그 변의 중점도 알려 줍니다. `render`는 `str`도
+호출 가능한 객체도 아닌 `boundary_names`를 `TypeError`로 거부합니다. `circular_fiber`는 같은
+`core_name`과 `clad_name`을 거부합니다. Gmsh 4.15.2는 물리 면이 이미 있다고 알리고도 0으로 끝나며
+클래딩에 그룹을 주지 않습니다. 영역과 경계는 같은 이름을 써도 됩니다. Gmsh가 차원으로 구분합니다.
+기본 이름과 그 밖의 올바른 이름은 이 검사들이 생기기 전과 바이트 단위로 같은 스크립트를 씁니다.
+
 ## 자체 검증
 
 ```bash

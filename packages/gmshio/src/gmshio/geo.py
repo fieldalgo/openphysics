@@ -16,6 +16,18 @@ Two levels are offered:
 Ready-made geometries
     ``rib_waveguide`` (Hadley 2002 benchmark), ``circular_fiber`` (step-index
     fiber cross-section) and ``box_cavity`` (3D rectangular resonator).
+
+Names
+    Every region and boundary name is written between double quotes
+    (``Physical Surface("core")``) and must come back unchanged from Gmsh 4.15.2
+    through the .msh ``$PhysicalNames`` section and ``read_msh``. So a name is a
+    ``str`` without a double quote, NUL, a line break (any character ``str.splitlines``
+    breaks at) or a lone surrogate, and at most ``MAX_NAME_BYTES`` (128) bytes in
+    UTF-8. The empty name, spaces at either end, backslashes, tabs and the other
+    control characters, and non-ASCII text all come back unchanged and are accepted.
+    Anything other than a ``str`` raises ``TypeError``, a ``str`` that breaks the
+    rule ``ValueError``; the message names the argument and gives the value's
+    ``repr``. A name is checked before any text is written.
 """
 
 from __future__ import annotations
@@ -37,6 +49,15 @@ MERGE_EPS = 1e-9
 #: a segment is dimensionless while a merge distance is a length, and one constant
 #: cannot be right for both under a change of unit.
 PARAM_EPS = 1e-9
+
+#: The longest physical name, in UTF-8 bytes, that comes back from Gmsh unchanged.
+#: Measured with Gmsh 4.15.2: the .msh keeps the first 128 bytes of a longer name and
+#: cuts a multi-byte character in two at that edge.
+MAX_NAME_BYTES = 128
+
+#: The characters ``str.splitlines`` breaks a line at. In a name they split the
+#: ``$PhysicalNames`` line of the .msh, and ``read_msh`` reads two lines.
+_LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 
 
 class Geo:
@@ -61,11 +82,15 @@ class Geo:
     def add_region(self, name: str, vertices: Sequence[Point2], lc: float | None = None) -> "Geo":
         """Add a simple polygon (vertices in order, no repetition of the first) as a material region.
 
+        ``name`` is the region's physical surface name, a ``str`` that comes back from
+        Gmsh unchanged (see *Names* in the module docstring); regions with the same
+        name form one group.
         ``vertices`` is an (n>=3, 2) array of finite Python or NumPy real coordinates;
         ``lc``, the mesh size at its vertices, is ``None`` (use ``default_lc``) or a
         finite positive real number. Text raises ``TypeError``; booleans, complex
         numbers, NaN, infinities and every other non-number raise ``ValueError``.
         """
+        _check_name("Geo.add_region", "name", name)
         v = _vertices("Geo.add_region", vertices)
         if lc is not None:
             _length("Geo.add_region", "lc", lc)
@@ -83,8 +108,17 @@ class Geo:
         """Return the .geo script.
 
         ``boundary_names`` is either one name for the whole outer boundary or a
-        function mapping an outer edge midpoint to a name (see ``box_sides``).
+        function mapping an outer edge midpoint to a name (see ``box_sides``). The name,
+        or each name the function returns, is checked as in *Names* in the module
+        docstring; an error from the function's name gives the midpoint of the edge it
+        was returned for. Anything other than a ``str`` or a callable raises
+        ``TypeError``.
         """
+        if isinstance(boundary_names, str):
+            _check_name("Geo.render", "boundary_names", boundary_names)
+        elif not callable(boundary_names):
+            raise TypeError(f"Geo.render: boundary_names must be a str or a callable that "
+                            f"maps an outer edge midpoint to a str; got {boundary_names!r}")
         if not self._regions:
             raise ValueError("no regions added")
         if any(lc is None for _name, _v, lc in self._regions):
@@ -133,7 +167,13 @@ class Geo:
         for (s, t), lid in seg_ids.items():
             if seg_use[lid] == 1:
                 mid = tuple(0.5 * (pts[s] + pts[t]))
-                bname = boundary_names if isinstance(boundary_names, str) else boundary_names(mid)
+                if isinstance(boundary_names, str):
+                    bname = boundary_names
+                else:
+                    bname = boundary_names(mid)
+                    _check_name("Geo.render", "boundary_names", bname,
+                                f" (returned for the outer edge with midpoint "
+                                f"({float(mid[0])!r}, {float(mid[1])!r}))")
                 boundary.setdefault(bname, []).append(lid)
         for name, lids in boundary.items():
             out.append(f'Physical Curve("{name}") = {{{", ".join(map(str, lids))}}};')
@@ -201,6 +241,50 @@ class Geo:
                 inside.append((s, i))
         chain = [a] + [i for _, i in sorted(inside)] + [b]
         return list(zip(chain[:-1], chain[1:]))
+
+
+def _check_name(function: str, argument: str, value, where: str = "") -> str:
+    """``value`` when it can be written as a Gmsh physical name, else raise.
+
+    A name is written between double quotes (``Physical Surface("name")``). It must come
+    back from Gmsh 4.15.2 through the .msh ``$PhysicalNames`` section and ``read_msh``
+    unchanged, so it is a ``str`` without a double quote, NUL, a line break (any
+    character ``str.splitlines`` breaks at) or a lone surrogate, and at most
+    ``MAX_NAME_BYTES`` bytes in UTF-8. The empty name, spaces at either end,
+    backslashes, tabs and other control characters and non-ASCII text all come back
+    unchanged and are accepted. ``generate`` writes the script, and ``read_msh`` reads
+    the .msh, in the locale's encoding, which must be able to encode a non-ASCII name.
+
+    Anything other than a ``str`` raises ``TypeError``, a ``str`` that breaks a rule
+    ``ValueError``. Both messages name ``function`` and ``argument`` (followed by
+    ``where``) and give the value's ``repr``.
+    """
+    if not isinstance(value, str):
+        raise TypeError(f"{function}: {argument}{where} must be a str, not "
+                        f"{type(value).__name__}; got {value!r}")
+    problem = None
+    for index, ch in enumerate(value):
+        if ch == '"':
+            problem = f'contains a double quote (") at index {index}, which ends the name early'
+        elif ch == "\x00":
+            problem = f"contains NUL at index {index}, at which Gmsh ends the name"
+        elif ch in _LINE_BREAKS:
+            problem = (f"contains the line break {ch!r} at index {index}, which splits the "
+                       f"$PhysicalNames line of the .msh")
+        elif "\ud800" <= ch <= "\udfff":
+            problem = (f"contains the lone surrogate {ch!r} at index {index}, which UTF-8 "
+                       f"cannot encode")
+        if problem:
+            break
+    else:
+        size = len(value.encode("utf-8"))
+        if size > MAX_NAME_BYTES:
+            problem = (f"is {size} bytes in UTF-8; Gmsh keeps only the first "
+                       f"{MAX_NAME_BYTES}")
+    if problem:
+        raise ValueError(f"{function}: {argument}{where} must be a name that comes back from "
+                         f"Gmsh unchanged, but it {problem}; got {value!r}")
+    return value
 
 
 def _num(x) -> str:
@@ -437,6 +521,11 @@ def circular_fiber(core_radius: float, domain_radius: float, lc_core: float,
     raises before any text is written: ``TypeError`` for text, ``ValueError`` for
     anything else out of range, a boolean, a complex number, an array or ``None``
     (other than ``lc_clad``); the message names the argument.
+
+    ``core_name``, ``clad_name`` and ``boundary_name`` are checked as in *Names* in the
+    module docstring, and ``core_name`` must differ from ``clad_name``: Gmsh 4.15.2 refuses a second
+    physical surface of the same name and leaves the cladding without one. The
+    boundary may share a name with either region.
     """
     f = "circular_fiber"
     a = _length(f, "core_radius", core_radius)
@@ -453,6 +542,12 @@ def circular_fiber(core_radius: float, domain_radius: float, lc_core: float,
         if not np.isfinite(float(lc_clad)):
             raise ValueError(f"{f}: lc_clad defaults to 4 * lc_core, which is not finite "
                              f"for lc_core={lc_core!r}; give lc_clad")
+    for name, value in (("core_name", core_name), ("clad_name", clad_name),
+                        ("boundary_name", boundary_name)):
+        _check_name(f, name, value)
+    if core_name == clad_name:
+        raise ValueError(f"{f}: core_name and clad_name must differ, or Gmsh gives the "
+                         f"cladding no physical surface; got {core_name!r} for both")
     a, R = core_radius, domain_radius
     lines = ["// generated by gmshio.geo.circular_fiber",
              f"Point(1) = {{0, 0, 0, {_num(lc_core)}}};"]
@@ -481,10 +576,13 @@ def box_cavity(a: float, b: float, d: float, lc: float, volume_name: str = "cavi
     written: ``TypeError`` for text (``"1"``), ``ValueError`` for zero, a negative
     number, NaN, an infinity, a boolean, a complex number, an array or ``None``. Either
     message names the argument. The volume is tagged ``volume_name`` and the six faces
-    ``boundary_name``; those names are written as given.
+    ``boundary_name``, each checked as in *Names* in the module docstring; the two may
+    be the same name.
     """
     for name, value in (("a", a), ("b", b), ("d", d), ("lc", lc)):
         _length("box_cavity", name, value)
+    _check_name("box_cavity", "volume_name", volume_name)
+    _check_name("box_cavity", "boundary_name", boundary_name)
     return "\n".join([
         "// generated by gmshio.geo.box_cavity",
         'SetFactory("OpenCASCADE");',

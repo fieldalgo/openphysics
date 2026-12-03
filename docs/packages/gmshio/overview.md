@@ -119,6 +119,31 @@ value out of range, NaN, an infinity, a boolean, a complex number, an array or
 `None` (other than `lc_clad`). The message names the argument and its range. A
 valid call writes the same script as before these checks, byte for byte.
 
+Region and boundary names — the `name` of `Geo.add_region`, the `boundary_names` of
+`Geo.render` (the string, or each name its function returns), `volume_name` and
+`boundary_name` of `box_cavity`, and `core_name`, `clad_name` and `boundary_name`
+of `circular_fiber` — are written between double quotes, as in
+`Physical Surface("core")`, and must come back unchanged from Gmsh through the
+`.msh` `$PhysicalNames` section and `read_msh`. Measured with Gmsh 4.15.2, a name
+is therefore a `str` without a double quote (it ends the name early), NUL (Gmsh
+ends the name there), a line break (any character `str.splitlines` breaks at:
+`\n`, `\r`, `\x0b`, `\x0c`, `\x1c`–`\x1e`, `\x85`, U+2028, U+2029, which split the
+`$PhysicalNames` line) or a lone surrogate, and at most `MAX_NAME_BYTES` = 128
+bytes in UTF-8 (Gmsh keeps the first 128 and can cut a character in two). The
+empty name, spaces at either end, backslashes, tabs and other control characters
+and non-ASCII text came back unchanged and are accepted; `generate` writes the
+script and `read_msh` reads the `.msh` in the locale's encoding, which must be able
+to encode such a name. A name that is not a `str` raises `TypeError`; one that
+breaks the rule raises `ValueError` before any text is written. Both messages name
+the argument and give the value's `repr`, and for a name returned by the
+`boundary_names` function, the midpoint of its edge. `render` also refuses a
+`boundary_names` that is neither a `str` nor callable with `TypeError`.
+`circular_fiber` refuses the same `core_name` and `clad_name`: Gmsh 4.15.2 reports
+that the physical surface already exists, still exits 0, and leaves the cladding
+without a group. A region and a boundary may share a name, which Gmsh keeps apart
+by dimension. The default and other valid names write the same script as before
+these checks, byte for byte.
+
 ## Self-checks
 
 ```bash
