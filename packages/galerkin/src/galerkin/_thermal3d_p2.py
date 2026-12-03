@@ -57,7 +57,8 @@ from scipy.sparse.csgraph import connected_components
 
 from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
-from ._thermal3d import element_source, natural_faces
+from ._thermal3d import _conductivity_regions, _cross_region_rates, _regional_references, element_source
+from ._thermal3d import natural_faces
 from .core.checks import finite_scalar
 from .core.tets import refuse_subnormal_volumes, tet_gradients
 from .mesh3d import Mesh3D, MeshCheckError
@@ -174,6 +175,22 @@ def boundary_system(quad, samples, dof_labels, offsets):
         robin += sp.coo_matrix((entries.ravel(), (np.repeat(lifted, 6, axis=1).ravel(),
                                                    np.tile(lifted, (1, 6)).ravel())), shape=(n, n))
     return robin, outward, ambient
+
+
+def convection_straddle(quad, samples, dof_reference):
+    """``H T0`` minus what ``boundary_system`` already shifted (one reference per face, its first
+    dof's), on convective faces whose dofs have different references: the P2 counterpart of
+    ``thermal3d._convection_straddle``."""
+    rates = np.zeros(quad.num_nodes)
+    for kind, faces, area, value in samples:
+        if kind != "convection" or value[0] == 0:
+            continue
+        lifted = quad.lift_faces(faces)
+        jump = dof_reference[lifted] - dof_reference[lifted[:, :1]]
+        mixed = np.any(jump != 0, axis=1)
+        if mixed.any():
+            np.add.at(rates, lifted[mixed], (value[0] * area[mixed])[:, None] * (jump[mixed] @ FACE_MASS))
+    return rates
 
 
 def _reference_temperatures(count, labels, prescribed, samples):
@@ -351,46 +368,85 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         raise ValueError("each connected component of the mesh needs a Dirichlet node or positive convection; "
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
     fixed = np.array(sorted(fixed_values), dtype=int)
-    stiffness = assemble(space_, k[:, None, None] * unit_stiffness(linear))
+    conduction = assemble(space_, k[:, None, None] * unit_stiffness(linear))
     load = np.zeros(size)
     np.add.at(load, space_.tets, source[:, None] * unit_load(linear))
-    robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
-    dof_offsets = offsets[dof_labels]
-    rhs = load
-    if samples:
-        rhs = load - outward + ambient
-        stiffness = stiffness + robin
-    if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
-        raise ValueError("assembled heat system exceeds floating-point range")
+    # Regions of equal conductivity take their own references, as in the linear solver
+    # (thermal3d._regional_references): a dof takes the largest conductivity of its tetrahedra, and
+    # the terms between regions enter by _cross_region_rates and convection_straddle.
+    local_pairs = np.array([(a, b) for a in range(10) for b in range(a + 1, 10)])
+    refined = _regional_references(
+        _conductivity_regions(size, space_.tets, space_.tets[:, local_pairs].reshape(-1, 2), k),
+        dof_labels, offsets, fixed_values, samples)
+    regional = estimated = None
+    if refined is not None:
+        dof_labels, offsets, regional, estimated = refined
     values = np.array([fixed_values[d] for d in fixed.tolist()])
-    try:
-        # for the rise above each component's reference, with or without natural faces (the linear
-        # solver's rule): K annihilates constants, so the shift is exact, and K T at T ~ 300 K, whose
-        # rounding would enter the reactions and the heat balance, is never formed
-        increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]})
-    except (RuntimeError, ValueError) as exc:
-        raise ValueError("singular or ill-conditioned constrained heat system") from exc
-    temperature = increment + dof_offsets
-    temperature[fixed] = values
-    residual = stiffness @ increment - rhs
-    if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
-        raise ValueError("nonfinite heat solution or residual")
     free = np.setdiff1d(np.arange(size), fixed)
-    nodal_scale = abs(stiffness) @ np.abs(increment) + np.abs(rhs)
-    scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
-    if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
-        raise ValueError("heat solve failed the normalized free residual tolerance")
-    reaction = np.zeros(size)
-    reaction[fixed] = residual[fixed]
-    convective = robin @ increment - ambient
-    rates = (load, reaction, -outward, -convective)
-    balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
-    balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-    if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
-        raise ValueError("heat solve failed the normalized heat balance tolerance")
     centroid = basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
-    # of the solved rise: a tetrahedron lies in one component, whose reference temperature has no gradient
-    flux = -k[:, None] * np.einsum("tid,ti->td", centroid, increment[space_.tets])
-    return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
-                     outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
-                     lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed, len(free))
+    solved = {}
+
+    def attempt(offsets):
+        robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
+        dof_offsets = offsets[dof_labels]
+        rhs, stiffness = load, conduction
+        if samples:
+            rhs = load - outward + ambient
+            stiffness = conduction + robin
+        straddle = cross_scale = None
+        if regional is not None:
+            cross, cross_scale = _cross_region_rates(conduction, dof_offsets)
+            straddle = convection_straddle(space_, samples, dof_offsets)
+            rhs = rhs - cross - straddle
+        if not (np.all(np.isfinite(stiffness.data)) and np.all(np.isfinite(rhs))):
+            raise ValueError("assembled heat system exceeds floating-point range")
+        try:
+            # for the rise above each region's reference, with or without natural faces (the linear
+            # solver's rule): K annihilates constants, so the shift is exact, and K T at T ~ 300 K, whose
+            # rounding would enter the reactions and the heat balance, is never formed
+            increment = _solve_dirichlet(stiffness, rhs, {tuple(fixed.tolist()): values - dof_offsets[fixed]})
+        except (RuntimeError, ValueError) as exc:
+            raise ValueError("singular or ill-conditioned constrained heat system") from exc
+        temperature = increment + dof_offsets
+        temperature[fixed] = values
+        residual = stiffness @ increment - rhs
+        if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
+            raise ValueError("nonfinite heat solution or residual")
+        solved["temperature"] = temperature
+        nodal_scale = abs(stiffness) @ np.abs(increment) + np.abs(rhs)
+        if cross_scale is not None:
+            nodal_scale += cross_scale
+        scale = max(float(np.linalg.norm(nodal_scale, np.inf)), np.finfo(float).tiny)
+        if len(free) and np.linalg.norm(residual[free], np.inf) > _RESIDUAL_TOLERANCE * scale:
+            raise ValueError("heat solve failed the normalized free residual tolerance")
+        reaction = np.zeros(size)
+        reaction[fixed] = residual[fixed]
+        convective = robin @ increment - ambient
+        if straddle is not None:
+            convective += straddle
+        rates = (load, reaction, -outward, -convective)
+        balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
+        balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
+        if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
+            raise ValueError("heat solve failed the normalized heat balance tolerance")
+        # of the solved rise plus the reference differences inside a tetrahedron (exact, and zero inside
+        # a region)
+        rise = increment[space_.tets] + (dof_offsets[space_.tets] - dof_offsets[space_.tets[:, :1]])
+        flux = -k[:, None] * np.einsum("tid,ti->td", centroid, rise)
+        return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
+                         outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
+                         lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed,
+                         len(free))
+
+    try:
+        return attempt(offsets)
+    except ValueError:
+        # Only a residual or balance refusal of a finite solution leaves its temperature here; then a
+        # region without its own prescribed value takes its mean temperature, once.
+        if estimated is None or not estimated.any() or "temperature" not in solved:
+            raise
+    mean = np.bincount(dof_labels, weights=solved["temperature"], minlength=len(offsets)) / np.bincount(
+        dof_labels, minlength=len(offsets))
+    offsets = offsets.copy()
+    offsets[estimated] = mean[estimated]
+    return attempt(offsets)
