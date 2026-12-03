@@ -28,6 +28,7 @@ Only the standard library is imported here, apart from ``physmat.units``.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -733,7 +734,7 @@ def _component(r: _Reader, cname: str, c: dict) -> Component:
                                                       "boundary_tags", "depth", "accept"}, path,
           reserved={"periodic"})
     dim = c["dimension"]
-    if dim not in _DOMAIN_KEYS:
+    if not isinstance(dim, str) or dim not in _DOMAIN_KEYS:
         raise GeometryError(f"{path}.dimension: expected '2d', 'axisymmetric' or '3d'", path=f"{path}.dimension",
                             code="E-VALUE-FORM")
     depth = depth_written = None
@@ -817,15 +818,31 @@ def _positive(k: int, path: str) -> int:
     return k
 
 
+def written(value) -> str:
+    """A document value as the document writes it (its JSON text), for a refusal's words.
+
+    Never raises: a value only the Python API can hold and that has no JSON text (a key that is not a
+    string, a value that holds itself, one nested too deep) is shown as Python prints it."""
+    try:
+        return json.dumps(value, ensure_ascii=False, default=repr)
+    except Exception:                   # no JSON text, or a member whose own repr fails
+        try:
+            return repr(value)
+        except Exception:               # a repr that itself fails must not replace the refusal
+            return f"<{type(value).__name__}>"
+
+
+
 def _feature(r: _Reader, dim: str, f: dict, path: str, index: int) -> Feature:
     if not isinstance(f, dict):
         raise GeometryError(f"{path}: expected an object")
     t = f.get("type")
-    if t in _RESERVED_TYPES:
+    if isinstance(t, str) and t in _RESERVED_TYPES:
         raise GeometryError(f"{path}.type: {t!r} is reserved for a later version")
     table = _FIELDS_3D if dim == "3d" else _FIELDS_2D
-    if t not in table:
-        raise GeometryError(f"{path}.type: {t!r} is not a {dim} feature; expected one of {sorted(table)}")
+    if not isinstance(t, str) or t not in table:
+        shown = written(t) if t is not None and not isinstance(t, str) else repr(t)    # a list or object as written
+        raise GeometryError(f"{path}.type: {shown} is not a {dim} feature; expected one of {sorted(table)}")
     required, optional = table[t]
     common = _COMMON - ({"material"} if t in ("segment", "layers") else set())
     _keys(f, required | {"name", "type"}, optional | common, path, reserved=_RESERVED_FEATURE_KEYS)

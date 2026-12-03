@@ -34,12 +34,12 @@ mesh arrays after meshing.
 from __future__ import annotations
 
 import bisect
-import json
 import math
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
 
+from .geometry_document import written  # noqa: F401  (E.written: the refusals' value text)
 from .geometry_document import (_MISSING, MESHER_RELATIVE_TOLERANCE, PM_PER_M, Component, Feature, GeometryError,
                                 GeometryModel, _keys, _pick, _Reader, any_members, parse, small_feature_error)
 
@@ -1491,20 +1491,6 @@ def _cell_rectangles(cx: Complex3D) -> list:
 def _grid_lines(cx: Complex3D):
     V = _plan_vertices(cx._plan)
     return sorted({v[0] for v in V}), sorted({v[1] for v in V})
-
-
-def written(value) -> str:
-    """A document value as the document writes it (its JSON text), for a refusal's words.
-
-    Never raises: a value only the Python API can hold and that has no JSON text (a key that is not a
-    string, a value that holds itself, one nested too deep) is shown as Python prints it."""
-    try:
-        return json.dumps(value, ensure_ascii=False, default=repr)
-    except Exception:                   # no JSON text, or a member whose own repr fails
-        try:
-            return repr(value)
-        except Exception:               # a repr that itself fails must not replace the refusal
-            return f"<{type(value).__name__}>"
 
 
 def _is_selection(expr) -> bool:
