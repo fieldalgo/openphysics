@@ -250,12 +250,13 @@ class Domain:
         value out of range raise ``ValueError``. A loop with fewer than 3 vertices or not
         of 2 coordinates is the domain's geometry: ``build`` refuses it (``MeshInputError``).
         """
+        loops = [outer, *holes]                 # once: ``holes`` may be a one-pass iterator
         if size is not None:
             _length("Domain.add_region", "size", size)
-        for lp in (outer, *holes):
+        for lp in loops:
             if not isinstance(lp, Circle):
                 _check_loop("Domain.add_region", name, lp)
-        self._pending.append((name, [outer, *holes], size))
+        self._pending.append((name, loops, size))
         return self
 
     @staticmethod
