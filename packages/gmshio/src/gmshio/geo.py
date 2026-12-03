@@ -43,8 +43,14 @@ class Geo:
     """Planar polygon tiling -> .geo text (built-in Gmsh kernel)."""
 
     def __init__(self, *, merge_eps: float = MERGE_EPS, param_eps: float = PARAM_EPS):
-        self.merge_eps = float(merge_eps)
-        self.param_eps = float(param_eps)
+        """``merge_eps`` (a fraction of the bounding-box diagonal) must be finite and
+        non-negative, ``param_eps`` (a fraction of a segment) finite and in [0, 0.5):
+        at 0.5 or above no T-junction is ever split, and the tiling meshes with a crack
+        along each shared edge. Zero means exact matching."""
+        self.merge_eps = _length("Geo", "merge_eps", merge_eps, zero=True)
+        self.param_eps = _number("Geo", "param_eps", param_eps,
+                                 "a finite real number in [0, 0.5)", "",
+                                 lambda x: 0.0 <= x < 0.5)
         self.point_tol = 0.0                # a length; ``render`` derives it from the input
         self._regions: list[tuple[str, np.ndarray, float | None]] = []
         self._raw: list[str] = []
@@ -53,10 +59,16 @@ class Geo:
     # -- input -------------------------------------------------------------
 
     def add_region(self, name: str, vertices: Sequence[Point2], lc: float | None = None) -> "Geo":
-        """Add a simple polygon (vertices in order, no repetition of the first) as a material region."""
-        v = np.asarray(vertices, dtype=float)
-        if v.ndim != 2 or v.shape[1] != 2 or len(v) < 3:
-            raise ValueError("vertices must be an (n>=3, 2) array")
+        """Add a simple polygon (vertices in order, no repetition of the first) as a material region.
+
+        ``vertices`` is an (n>=3, 2) array of finite Python or NumPy real coordinates;
+        ``lc``, the mesh size at its vertices, is ``None`` (use ``default_lc``) or a
+        finite positive real number. Text raises ``TypeError``; booleans, complex
+        numbers, NaN, infinities and every other non-number raise ``ValueError``.
+        """
+        v = _vertices("Geo.add_region", vertices)
+        if lc is not None:
+            _length("Geo.add_region", "lc", lc)
         self._regions.append((name, v, lc))
         return self
 
@@ -75,6 +87,9 @@ class Geo:
         """
         if not self._regions:
             raise ValueError("no regions added")
+        if any(lc is None for _name, _v, lc in self._regions):
+            # an attribute, so it is checked where it is used: a finite positive number
+            _length("Geo.render", "default_lc", self.default_lc)
         diag = self.extent()
         if not np.isfinite(diag) or diag <= 0.0:
             raise ValueError(
@@ -193,6 +208,71 @@ def _num(x) -> str:
     return repr(float(x))
 
 
+def _is_real(value) -> bool:
+    """A Python or NumPy integer or float, not a boolean."""
+    return (not isinstance(value, (bool, np.bool_))
+            and isinstance(value, (int, float, np.integer, np.floating)))
+
+
+def _number(function: str, name: str, value, wanted: str, bounds: str, ok) -> float:
+    """``value`` as a float when it is a Python or NumPy real number and ``ok(float)``.
+
+    The rule of galerkin's public numbers (``galerkin.solve_cavity_box``): text raises
+    ``TypeError``; booleans, complex numbers, arrays, ``None`` and every number that
+    fails ``ok`` raise ``ValueError``. Both messages say ``function: name must be
+    wanted``; the ``ValueError`` adds ``bounds``. Callers still write the value they
+    were given, through ``_num``.
+    """
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{function}: {name} must be {wanted}, not text; got {value!r}")
+    message = (f"{function}: {name} must be {wanted}{bounds} given as a Python or NumPy "
+               f"integer or float; got {value!r}")
+    if not _is_real(value):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except OverflowError:                       # a Python int beyond the float range
+        raise ValueError(message) from None
+    if not ok(number):                          # every ``ok`` is false for NaN
+        raise ValueError(message)
+    return number
+
+
+def _length(function: str, name: str, value, *, zero: bool = False) -> float:
+    """A finite length or mesh size above zero (at or above zero with ``zero=True``)."""
+    if zero:
+        return _number(function, name, value, "a finite non-negative real number",
+                       f" (0 <= {name} < inf)", lambda x: 0.0 <= x < float("inf"))
+    return _number(function, name, value, "a finite positive real number",
+                   f" (0 < {name} < inf)", lambda x: 0.0 < x < float("inf"))
+
+
+def _vertices(function: str, vertices) -> np.ndarray:
+    """An (n>=3, 2) float array of finite Python or NumPy real coordinates."""
+    try:
+        cells = np.asarray(vertices, dtype=object)
+    except ValueError:                          # a ragged sequence numpy will not hold
+        cells = np.empty(0, dtype=object)
+    if cells.ndim != 2 or cells.shape[1] != 2 or len(cells) < 3:
+        raise ValueError(f"{function}: vertices must be an (n>=3, 2) array")
+    v = np.empty(cells.shape)
+    for index, x in np.ndenumerate(cells):
+        if isinstance(x, (str, bytes)):
+            raise TypeError(f"{function}: vertices must be finite real coordinates, not "
+                            f"text; got {x!r}")
+        if not _is_real(x):
+            raise ValueError(f"{function}: vertices must be finite real coordinates given "
+                             f"as Python or NumPy integers or floats; got {x!r}")
+        try:
+            v[index] = float(x)
+        except OverflowError:                   # a Python int beyond the float range
+            v[index] = np.inf
+        if not np.isfinite(v[index]):
+            raise ValueError(f"{function}: vertices must be finite real coordinates; "
+                             f"got {x!r}")
+    return v
+
+
 def box_sides(xmin: float, xmax: float, ymin: float, ymax: float, eps: float = MERGE_EPS
               ) -> Callable[[Point2], str]:
     """Boundary namer for a rectangular domain: left / right / bottom / top.
@@ -223,34 +303,6 @@ def box_sides(xmin: float, xmax: float, ymin: float, ymax: float, eps: float = M
 # ---------------------------------------------------------------------------
 # ready-made geometries
 # ---------------------------------------------------------------------------
-
-def _length(function: str, name: str, value, *, zero: bool = False) -> float:
-    """Refuse ``value`` unless it is a finite Python or NumPy real number above zero
-    (at or above zero with ``zero=True``), and return it as a float for range checks.
-
-    The rule of galerkin's public numbers (``galerkin.solve_cavity_box``): text raises
-    ``TypeError``; booleans, complex numbers, arrays, ``None`` and every number out of
-    range, NaN or infinite raise ``ValueError``. Both name the argument and its range.
-    The builders still write the value they were given, through ``_num``.
-    """
-    kind = "non-negative" if zero else "positive"
-    if isinstance(value, (str, bytes)):
-        raise TypeError(f"{function}: {name} must be a finite {kind} real number, not text; "
-                        f"got {value!r}")
-    message = (f"{function}: {name} must be a finite {kind} real number "
-               f"(0 {'<=' if zero else '<'} {name} < inf) given as a Python or NumPy integer "
-               f"or float; got {value!r}")
-    if (isinstance(value, (bool, np.bool_))
-            or not isinstance(value, (int, float, np.integer, np.floating))):
-        raise ValueError(message)
-    try:
-        number = float(value)
-    except OverflowError:                       # a Python int beyond the float range
-        raise ValueError(message) from None
-    if not ((0.0 <= number if zero else 0.0 < number) and number < float("inf")):
-        raise ValueError(message)               # NaN fails both comparisons
-    return number
-
 
 def rib_waveguide(core_width: float = 3.0, core_thickness: float = 1.0,
                   slab_thickness: float = 0.0, domain_width: float = 18.0,
