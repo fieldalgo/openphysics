@@ -61,6 +61,16 @@ dimensionless fraction of the geometry's own bounding-box diagonal, and `to_fem2
 judges planarity against the mesh's own in-plane extent, so the same geometry
 resolves to the same topology whether it is written in micrometres or kilometres.
 
+`Geo(merge_eps=…, param_eps=…)` takes `merge_eps` finite and non-negative and
+`param_eps` finite and in [0, 0.5): at 0.5 or above no T-junction is split, and a
+tiling meshes with a crack along each shared edge that is tagged as outer boundary.
+Zero means exact matching. `add_region` takes an (n ≥ 3, 2) array of finite real
+coordinates and an `lc` that is `None` or a finite positive number. `render` checks
+`default_lc` the same way when a region without its own `lc` uses it. Numbers are
+Python or NumPy integers or floats: text raises `TypeError`; booleans, complex
+numbers, NaN and infinities raise `ValueError`, naming the argument. Valid input
+renders the same script as before these checks, byte for byte.
+
 Ready-made geometries in `gmshio.geo`:
 
 | function | what | regions / boundaries |
