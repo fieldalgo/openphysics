@@ -49,14 +49,26 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
     and ``void`` against a left-out cell. A footprint side named like one of those
     three is refused rather than merged with it. ``interfaces`` holds the faces
     between two materials.
+
+    Each argument is checked where it is given, and every refusal starts
+    ``extrude: <argument>``. ``z`` is a 1-D sequence or array of Python or NumPy
+    integers or floats, ``size`` one such finite positive number, and ``divisions``
+    Python or NumPy integers of at least 1. Text raises ``TypeError``; booleans,
+    complex numbers, a wrong shape, NaN, infinities and values out of range raise
+    ``ValueError``. ``footprint`` must be a ``TriMesh``, ``bottom``, ``top`` and
+    ``void`` text, and each material name text or ``None``, or ``TypeError``.
     """
-    z = np.asarray(z, dtype=float)
-    if z.ndim != 1 or len(z) < 2 or not np.isfinite(z).all() or not (np.diff(z) > 0).all():
-        raise ValueError("z must hold at least two finite, strictly increasing levels")
+    if not isinstance(footprint, TriMesh):
+        raise TypeError(f"extrude: footprint must be a meshine.TriMesh (from meshine.generate); "
+                        f"got {type(footprint).__name__}")
+    z = _levels(z)
+    for key, value in (("bottom", bottom), ("top", top), ("void", void)):
+        if not isinstance(value, str):
+            raise TypeError(f"extrude: {key} must be a boundary name (str); got {value!r}")
     clash = {bottom, top, void} & set(footprint.boundary_edges)
     if len({bottom, top, void}) != 3 or clash:
-        raise ValueError(f"bottom, top and void must differ from each other and from the footprint's side names; "
-                         f"clash: {sorted(clash) or [bottom, top, void]}")
+        raise ValueError(f"extrude: bottom, top and void must differ from each other and from the footprint's "
+                         f"side names; clash: {sorted(clash) or [bottom, top, void]}")
     n_layers = len(z) - 1
     counts = _divisions(np.diff(z), divisions, size)
     sub_z = np.concatenate([z[k] + (z[k + 1] - z[k]) * np.arange(counts[k]) / counts[k]
@@ -78,11 +90,15 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
             name = lookup(zone, k)
             if name is None:
                 continue
+            if not isinstance(name, str):
+                where = (f"materials({zone!r}, {k}) must return" if callable(materials)
+                         else f"materials[{zone!r}][{k}] must be")
+                raise TypeError(f"extrude: {where} a material name (str) or None; got {name!r}")
             if name not in names:
                 names.append(str(name))
             zone_layer[r, k] = names.index(str(name))
     if not names:
-        raise ValueError("every cell is void: materials leave nothing to mesh")
+        raise ValueError("extrude: every cell is void: materials leave nothing to mesh")
     cell = zone_layer[np.asarray(footprint.regions)][:, layer_of]   # (T2, n_sub)
 
     # tetrahedra: three per solid prism, from the triangle's vertices in index order
@@ -155,7 +171,7 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
             side_name[(p, q)] = tag
     outer_tags = np.array([side_name.get((p, q), "") for p, q in zip(u.tolist(), v.tolist())], dtype=object)
     if (outer_tags[~has_two] == "").any():
-        raise ValueError("a footprint boundary edge has no name in footprint.boundary_edges")
+        raise ValueError("extrude: a footprint boundary edge has no name in footprint.boundary_edges")
 
     for s in range(n_sub):
         c1 = cell[t1, s]
@@ -200,20 +216,117 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
     return TetMesh(xyz[used], remap[tets], regions, names, boundary, interfaces=interfaces)
 
 
+def _is_real(value) -> bool:
+    """A Python or NumPy integer or float, not a boolean (gmshio's rule, kept here: meshine does not import it)."""
+    return (not isinstance(value, (bool, np.bool_))
+            and isinstance(value, (int, float, np.integer, np.floating)))
+
+
+def _is_integer(value) -> bool:
+    """A Python or NumPy integer, not a boolean."""
+    return not isinstance(value, (bool, np.bool_)) and isinstance(value, (int, np.integer))
+
+
+def _cells(value) -> np.ndarray:
+    """``value`` as an object array of its entries; a ragged nesting fails the callers' shape check."""
+    try:
+        return np.asarray(value, dtype=object)
+    except ValueError:                          # a ragged sequence numpy will not hold
+        return np.empty((0, 0), dtype=object)
+
+
+def _shown(value) -> str:
+    """repr of a value in an error message, shortened (numpy arrays shorten themselves)."""
+    import reprlib
+    if isinstance(value, np.ndarray):
+        return repr(value)
+    short = reprlib.Repr(maxlevel=3, maxtuple=8, maxlist=8, maxstring=60, maxother=60)
+    return short.repr(value)
+
+
+_LEVELS = "at least two finite, strictly increasing levels"
+
+
+def _levels(z) -> np.ndarray:
+    """``z`` as a float array: a 1-D sequence or array of finite Python or NumPy real numbers, increasing."""
+    if isinstance(z, (str, bytes)):
+        raise TypeError(f"extrude: z must hold {_LEVELS}, not text; got {_shown(z)}")
+    if isinstance(z, np.ndarray) and z.dtype.kind in "iuf":
+        levels = np.asarray(z, dtype=float)
+    else:
+        cells = _cells(z)
+        if cells.ndim != 1:
+            raise ValueError(f"extrude: z must hold {_LEVELS} (a 1-D sequence or array); got {_shown(z)}")
+        levels = np.empty(len(cells))
+        for i, x in enumerate(cells):
+            if isinstance(x, (str, bytes, np.str_, np.bytes_)):
+                raise TypeError(f"extrude: z must hold real levels, not text; got z[{i}] = {x!r}")
+            message = (f"extrude: z must hold finite real levels given as Python or NumPy integers or floats; "
+                       f"got z[{i}] = {_shown(x)}")
+            if not _is_real(x):
+                raise ValueError(message)
+            try:
+                levels[i] = float(x)
+            except OverflowError:               # a Python int beyond the float range
+                raise ValueError(message) from None
+    if levels.ndim != 1 or len(levels) < 2 or not np.isfinite(levels).all() or not (np.diff(levels) > 0).all():
+        raise ValueError(f"extrude: z must hold {_LEVELS} (a 1-D sequence or array); got {_shown(z)}")
+    return levels
+
+
+def _size(size) -> float:
+    """A finite positive Python or NumPy real number, as a float."""
+    if isinstance(size, (str, bytes)):
+        raise TypeError(f"extrude: size must be a finite positive real number, not text; got {size!r}")
+    message = (f"extrude: size must be positive and finite (0 < size < inf) given as a Python or NumPy "
+               f"integer or float; got {_shown(size)}")
+    if not _is_real(size):
+        raise ValueError(message)
+    try:
+        h = float(size)
+    except OverflowError:                       # a Python int beyond the float range
+        raise ValueError(message) from None
+    if not 0.0 < h < float("inf"):              # false for NaN
+        raise ValueError(message)
+    return h
+
+
+_DIVISIONS = "positive integers, one or one per layer"
+
+
+def _division_counts(divisions, n_layers: int) -> np.ndarray:
+    """One positive Python or NumPy integer, or a sequence or array of them, one (or one per layer)."""
+    if isinstance(divisions, (str, bytes)):
+        raise TypeError(f"extrude: divisions must be {_DIVISIONS}, not text; got {divisions!r}")
+    cells = _cells(divisions)
+    layers = f"{n_layers} layer" + ("s" if n_layers != 1 else "")
+    if cells.ndim > 1 or (cells.ndim == 1 and len(cells) not in (1, n_layers)):
+        raise ValueError(f"extrude: divisions must be {_DIVISIONS} ({layers}); got {_shown(divisions)}")
+    limit = np.iinfo(np.intp).max
+    for x in cells.ravel():
+        if isinstance(x, (str, bytes, np.str_, np.bytes_)):
+            raise TypeError(f"extrude: divisions must be {_DIVISIONS}, not text; got {_shown(divisions)}")
+        if not _is_integer(x) or not 1 <= x <= limit:
+            raise ValueError(f"extrude: divisions must be {_DIVISIONS}; got {_shown(divisions)}")
+    return np.broadcast_to(np.array(cells.tolist(), dtype=np.int64), (n_layers,)).copy()
+
+
 def _divisions(thickness: np.ndarray, divisions, size) -> np.ndarray:
     if divisions is not None and size is not None:
-        raise ValueError("give divisions or size, not both")
+        raise ValueError("extrude: give divisions or size, not both")
     if size is not None:
-        if not size > 0:
-            raise ValueError("size must be positive")
-        q = thickness / float(size)
-        return np.maximum(1, np.ceil(q * (1 - 1e-12))).astype(np.int64)   # 1e-12: ratios that are integers up to rounding
+        h = _size(size)
+        q = thickness / h
+        counts = np.maximum(1, np.ceil(q * (1 - 1e-12)))                 # 1e-12: ratios that are integers up to rounding
+        too_many = np.flatnonzero(~(counts <= np.iinfo(np.intp).max))   # inf when thickness / size overflows
+        if len(too_many):
+            k = int(too_many[0])
+            raise ValueError(f"extrude: size = {size!r} splits layer {k} (thickness {float(thickness[k])!r}) into "
+                             f"more sub-layers than can be counted; give a larger size")
+        return counts.astype(np.int64)
     if divisions is None:
         return np.ones(len(thickness), dtype=np.int64)
-    d = np.broadcast_to(np.asarray(divisions), thickness.shape)
-    if not np.issubdtype(d.dtype, np.integer) or (d < 1).any():
-        raise ValueError("divisions must be positive integers, one or one per layer")
-    return d.astype(np.int64)
+    return _division_counts(divisions, len(thickness))
 
 
 def _material_lookup(materials: Materials, zones: list[str], n_layers: int):
@@ -221,12 +334,24 @@ def _material_lookup(materials: Materials, zones: list[str], n_layers: int):
         return lambda zone, k: zone
     if callable(materials):
         return materials
+    if not isinstance(materials, Mapping):
+        raise TypeError(f"extrude: materials must be a mapping {{region: [name or None per layer]}}, a function "
+                        f"(region, layer_index) -> name or None, or None; got {_shown(materials)}")
     missing = [z for z in zones if z not in materials]
     if missing:
-        raise ValueError(f"materials has no entry for footprint regions {missing}")
+        raise ValueError(f"extrude: materials has no entry for footprint regions {missing}")
+    layers = f"{n_layers} layer" + ("s" if n_layers != 1 else "")
     for zone, row in materials.items():
-        if len(row) != n_layers:
-            raise ValueError(f"materials[{zone!r}] has {len(row)} entries for {n_layers} layers")
+        if isinstance(row, (str, bytes)):
+            raise TypeError(f"extrude: materials[{zone!r}] must hold one material name or None per layer, "
+                            f"not text; got {_shown(row)}")
+        try:
+            length = len(row)
+        except TypeError:
+            raise ValueError(f"extrude: materials[{zone!r}] must hold one material name or None per layer "
+                             f"({layers}); got {_shown(row)}") from None
+        if length != n_layers:
+            raise ValueError(f"extrude: materials[{zone!r}] has {length} entries for {n_layers} layers")
     return lambda zone, k: materials[zone][k]
 
 

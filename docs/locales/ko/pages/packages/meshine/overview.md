@@ -160,6 +160,15 @@ mesh.interfaces         # {("die", "mold"): 면, ...}, 첫 이름에서 둘째 �
 두께 이하가 되는 가장 적은 수의 같은 하위 층으로 나누고, `divisions`는 개수를 직접 줍니다. 층 경계는 정확히 유지되며
 노드 높이는 층 두께에 대해 아핀입니다.
 
+`extrude`는 인자를 받는 자리에서 하나씩 검사하고, 거부할 때는 인자 이름을 알려 줍니다(`extrude: size must be ...; got ...`).
+`z`는 유한하고 엄격히 증가하는 Python 또는 NumPy 정수·실수 두 개 이상의 1차원 시퀀스나 배열이고, `size`는 그런 유한한
+양수 하나, `divisions`는 1 이상인 Python 또는 NumPy 정수 하나 또는 층마다 하나입니다. 문자열은 `TypeError`이고,
+불리언·복소수·잘못된 모양(`size`에 리스트, `z`에 스칼라)·NaN·무한대·범위 밖 값은 `ValueError`입니다. 그래서
+`size=True`를 더 이상 1.0으로 읽지 않고, `z=[0, "1"]`과 `z=[False, True]`를 숫자로 읽지 않으며, `size`가 없을 때처럼
+층마다 하위 층 하나를 주던 `size=inf`도 거부합니다. `footprint`는 `TriMesh`, `bottom`·`top`·`void`는 문자열,
+`materials`는 매핑·함수·`None`, 각 재료 이름은 문자열이나 `None`이어야 하며 그렇지 않으면 `TypeError`입니다(전에는
+`1` 같은 재료 이름을 `"1"`로 썼습니다). 받아들이는 입력은 모두 전과 같은 메시를 줍니다.
+
 면은 전역 면 정렬 없이 열(column)별로 분류합니다. [3D 계획](validation3d.md)의 패키지 바닥(C15)에서 적층은 100만
 사면체당 0.66 s 걸렸습니다(새 프로세스 3회 중앙값, 사면체 900만 개, Linux; `benchmarks/benchmark_extrude.py`).
 `examples/meshine/extrude_chip.py`는 위의 칩 적층을 만들고 galerkin으로 정상 열전도를 풉니다.
