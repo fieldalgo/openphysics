@@ -129,6 +129,8 @@ Requests contain exactly doc/client_revision/request_seq and use UTF-8
 application/json. The request bytes are read with `simcase.reader`, as on every
 Studio route that takes a document: duplicate keys, nonfinite JSON (also a number
 beyond a double), malformed envelopes and unsupported physics are refused, a
+body nested more than 64 deep is refused first (`invalid_json`, "the JSON nesting is
+too deep", 400, before the envelope or the document is read), a
 leading UTF-8 byte order mark is accepted, and the validation reply returns the
 document with every number as written. No field/time selector is accepted on thermal
 status/result routes. Arrays, summary and identity use this single contract.
