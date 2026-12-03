@@ -80,6 +80,7 @@ def test_studio_gives_the_engine_words_and_no_size_advice():
     assert (mesh["ok"], mesh["code"], mesh["feature_index"]) == (False, "E-MESH-ESTIMATE", 1)
     assert mesh["refused"].startswith("component 'c': 4 face strips about 0.001 mm wide")
     assert "suggested_size" not in mesh and "tetrahedra" not in mesh
+    assert mesh["covered_strips"] == 4          # the tree's Mesh 1 note reads "refused", not "too fine"
 
 
 def test_strips_under_the_limit_are_meshed():

@@ -632,11 +632,16 @@ def _run_part(doc: dict) -> dict:
 
 
 def _refusal(exc: GeometryError) -> dict:
-    """A refusal with the engine's words, its code and path, and the feature it names (or None)."""
+    """A refusal with the engine's words, its code and path, and the feature it names (or None);
+    ``covered_strips`` (their number) when it is the covered face strips' ``E-MESH-ESTIMATE``, which no
+    element size changes."""
     path = getattr(exc, "path", None)
     found = _FEATURE.search(path or "") or _FEATURE.search(str(exc))
-    return {"ok": False, "refused": str(exc), "code": getattr(exc, "code", None), "path": path,
-            "feature_index": int(found.group(1)) if found else None}
+    out = {"ok": False, "refused": str(exc), "code": getattr(exc, "code", None), "path": path,
+           "feature_index": int(found.group(1)) if found else None}
+    if getattr(exc, "covered_strips", 0):
+        out["covered_strips"] = exc.covered_strips
+    return out
 
 
 def new_selection(doc: dict, component: str | None, face: int, name: str) -> dict:

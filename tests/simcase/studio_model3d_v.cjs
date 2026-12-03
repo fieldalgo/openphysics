@@ -92,6 +92,14 @@ test('V3: the estimate refusal gives a size that meshes in about a minute, then 
  const card=card1();
  const rows=M.treeRows(card,{features:[{text:''},{text:''}],regions:[1],display:{faces:[]},mesh:OFF},null,null);
  assert.equal(rows.find(r=>r.key==='mesh').note,'too fine');
+ // covered face strips over the limit: E-MESH-ESTIMATE too, but no element size helps, so it reads
+ // as a refusal, in the engine's words, with no size offered
+ const STRIPS={ok:false,code:'E-MESH-ESTIMATE',path:'geometry.components.c.features[1]',feature_index:1,covered_strips:4,
+  refused:"component 'c': 4 face strips about 0.001 mm wide, 15 mm long in all, where feature 'a' ends inside a face of feature 'b' (…)"};
+ const stripRows=M.treeRows(card,{features:[{text:''},{text:''}],regions:[1],display:{faces:[]},mesh:STRIPS},null,null);
+ assert.equal(stripRows.find(r=>r.key==='mesh').note,'refused');
+ assert.equal(M.meshRefusalText(STRIPS,'mm'),STRIPS.refused);
+ assert.deepEqual(M.meshSizeOffers(STRIPS,'mm'),[]);
 });
 
 test('V8: the cut has a saturated map with the surface\'s ends; colours are converted from sRGB for the renderer',()=>{
