@@ -60,19 +60,116 @@ SNAP_EPS = 3e-8
 class MeshInputError(ValueError):
     """``Domain.build`` or ``generate`` refuses the domain's geometry; the message says where and
     why. A ``ValueError``, so a caller that catches ``ValueError`` still catches it. Argument
-    checks (``Circle`` radius and vertex count, ``generate``'s options) stay plain ``ValueError``."""
+    checks (the numbers given to ``Circle``, ``rectangle``, ``Domain``, ``Domain.add_region`` and
+    ``generate``) stay plain ``ValueError``, or ``TypeError`` for text."""
+
+
+# -- argument checks ---------------------------------------------------------
+#
+# The rule of the public numbers across openphysics (``gmshio.geo``, galerkin): a number is a
+# Python or NumPy integer or float. Text raises ``TypeError``; booleans, complex numbers,
+# arrays, ``None``, NaN, infinities and values out of range raise ``ValueError`` naming the
+# function, the argument and its range. meshine must not import gmshio (Gmsh is GPL and stays
+# isolated), so these are meshine's own copies of ``gmshio.geo._number`` and its helpers.
+
+def _is_real(value) -> bool:
+    """A Python or NumPy integer or float, not a boolean."""
+    return (not isinstance(value, (bool, np.bool_))
+            and isinstance(value, (int, float, np.integer, np.floating)))
+
+
+def _real(function: str, name: str, value, wanted: str, bounds: str, ok) -> float:
+    """``value`` as a float when it is a Python or NumPy real number and ``ok(float)`` holds;
+    every ``ok`` here is false for NaN."""
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{function}: {name} must be {wanted}, not text; got {value!r}")
+    message = (f"{function}: {name} must be {wanted}{bounds} given as a Python or NumPy "
+               f"integer or float; got {value!r}")
+    if not _is_real(value):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except OverflowError:                       # a Python int beyond the float range
+        raise ValueError(message) from None
+    if not ok(number):
+        raise ValueError(message)
+    return number
+
+
+def _length(function: str, name: str, value, *, zero: bool = False) -> float:
+    """A finite length, size or fraction above zero (at or above zero with ``zero=True``)."""
+    if zero:
+        return _real(function, name, value, "a finite non-negative real number",
+                     f" (0 <= {name} < inf)", lambda x: 0.0 <= x < float("inf"))
+    return _real(function, name, value, "a finite positive real number",
+                 f" (0 < {name} < inf)", lambda x: 0.0 < x < float("inf"))
+
+
+def _count(function: str, name: str, value, low: int) -> int:
+    """A Python or NumPy integer, not a boolean, at or above ``low``."""
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{function}: {name} must be an integer, not text; got {value!r}")
+    if (isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
+            or value < low):
+        raise ValueError(f"{function}: {name} must be an integer ({name} >= {low}) given as a "
+                         f"Python or NumPy integer; got {value!r}")
+    return int(value)
+
+
+def _coordinate(function: str, what: str, x) -> float:
+    """One coordinate of ``what``: a finite Python or NumPy real number."""
+    if isinstance(x, (str, bytes)):
+        raise TypeError(f"{function}: {what} must be finite real numbers, not text; got {x!r}")
+    message = (f"{function}: {what} must be finite real numbers given as Python or NumPy "
+               f"integers or floats; got {x!r}")
+    if not _is_real(x):
+        raise ValueError(message)
+    try:
+        number = float(x)
+    except OverflowError:                       # a Python int beyond the float range
+        raise ValueError(message) from None
+    if not np.isfinite(number):
+        raise ValueError(message)
+    return number
+
+
+def _check_loop(function: str, region: str, loop) -> None:
+    """Refuse a polygon loop whose coordinates are not finite real numbers.
+
+    Only the numbers are checked here; a loop that is not an (n >= 3, 2) array is the
+    domain's geometry and ``Domain.build`` refuses it with ``MeshInputError``, as before.
+    """
+    what = f"the coordinates of region {region!r}"
+    if isinstance(loop, (str, bytes)):
+        raise TypeError(f"{function}: {what} must be finite real numbers, not text; got {loop!r}")
+    if isinstance(loop, np.ndarray) and loop.dtype.kind in "iuf":
+        if loop.dtype.kind == "f" and not np.isfinite(loop).all():
+            _coordinate(function, what, loop[~np.isfinite(loop)][0])
+        return
+    try:
+        cells = np.asarray(loop, dtype=object)
+    except (TypeError, ValueError):             # not a sequence, or a ragged one: build refuses it
+        return
+    if cells.ndim != 2 or cells.shape[1] != 2:
+        return
+    for x in cells.flat:
+        _coordinate(function, what, x)
 
 
 class Circle:
     """Circular loop. Starts as an ``n``-gon; every vertex the mesher later inserts
-    on one of its segments is projected back onto the true circle."""
+    on one of its segments is projected back onto the true circle.
+
+    ``center`` is two finite real coordinates, ``radius`` a finite real number above zero and
+    ``n`` an integer of at least 8, all Python or NumPy numbers. Text raises ``TypeError``;
+    booleans, complex numbers, a non-integer ``n``, NaN, infinities and every other value
+    outside these ranges raise ``ValueError`` naming the argument.
+    """
 
     def __init__(self, center: Point2, radius: float, n: int = 32):
-        if radius <= 0 or n < 8:
-            raise ValueError("radius must be > 0 and n >= 8")
-        self.center = np.asarray(center, dtype=float)
-        self.radius = float(radius)
-        self.n = int(n)
+        self.radius = _length("Circle", "radius", radius)
+        self.n = _count("Circle", "n", n, 8)
+        self.center = _point("Circle", "center", center)
 
     def vertices(self) -> np.ndarray:
         th = np.linspace(0, 2 * np.pi, self.n, endpoint=False)
@@ -84,6 +181,20 @@ class Circle:
         if r == 0:
             return self.center + np.array([self.radius, 0.0])
         return self.center + d * (self.radius / r)
+
+
+def _point(function: str, name: str, value) -> np.ndarray:
+    """Two finite real coordinates as a float array of shape (2,)."""
+    wanted = "two finite real coordinates"
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{function}: {name} must be {wanted}, not text; got {value!r}")
+    try:
+        cells = np.asarray(value, dtype=object)
+    except (TypeError, ValueError):
+        cells = np.empty(0, dtype=object)
+    if cells.shape != (2,):
+        raise ValueError(f"{function}: {name} must be {wanted} (x, y); got {value!r}")
+    return np.array([_coordinate(function, name, x) for x in cells])
 
 
 @dataclass
@@ -110,10 +221,19 @@ class Segment:
 class Domain:
     def __init__(self, size: float = 0.1, *, merge_eps: float = MERGE_EPS,
                  param_eps: float = PARAM_EPS, snap_eps: float = SNAP_EPS):
-        self.default_size = float(size)
-        self.merge_eps = float(merge_eps)
-        self.param_eps = float(param_eps)
-        self.snap_eps = float(snap_eps)
+        """``size``, the mesh size of a region without its own, is a finite real number
+        above zero. ``merge_eps`` and ``snap_eps`` (fractions of the bounding-box diagonal)
+        are finite and at or above zero, ``param_eps`` (a fraction of a segment) is finite
+        and in [0, 0.5): at 0.5 or above, or NaN, no T-junction is split and ``generate``
+        fails on the unsplit vertex; below zero, collinear points beyond a segment's ends
+        are put into it. Zero means exact matching. Text raises ``TypeError``; booleans,
+        complex numbers, NaN, infinities and every other value out of range raise
+        ``ValueError`` naming the argument."""
+        self.default_size = _length("Domain", "size", size)
+        self.merge_eps = _length("Domain", "merge_eps", merge_eps, zero=True)
+        self.param_eps = _real("Domain", "param_eps", param_eps, "a finite real number in [0, 0.5)",
+                               " (0 <= param_eps < 0.5)", lambda x: 0.0 <= x < 0.5)
+        self.snap_eps = _length("Domain", "snap_eps", snap_eps, zero=True)
         self.point_tol = 0.0                # a length; ``build`` derives it from the input
         self.points: list[np.ndarray] = []
         self.regions: list[Region] = []
@@ -122,7 +242,19 @@ class Domain:
     # -- building ------------------------------------------------------------
 
     def add_region(self, name: str, outer, holes: Sequence = (), size: float | None = None) -> "Domain":
-        """Add a material region. ``outer`` and each hole are a vertex sequence or a ``Circle``."""
+        """Add a material region. ``outer`` and each hole are a vertex sequence or a ``Circle``.
+
+        Vertex coordinates are finite Python or NumPy real numbers; ``size`` is ``None`` (the
+        domain's ``size``) or a finite real number above zero. Text raises ``TypeError``;
+        booleans, complex numbers, ``None`` coordinates, NaN, infinities and every other
+        value out of range raise ``ValueError``. A loop with fewer than 3 vertices or not
+        of 2 coordinates is the domain's geometry: ``build`` refuses it (``MeshInputError``).
+        """
+        if size is not None:
+            _length("Domain.add_region", "size", size)
+        for lp in (outer, *holes):
+            if not isinstance(lp, Circle):
+                _check_loop("Domain.add_region", name, lp)
         self._pending.append((name, [outer, *holes], size))
         return self
 
@@ -373,6 +505,21 @@ def box_sides(xmin: float, xmax: float, ymin: float, ymax: float, eps: float = M
 
 
 def rectangle(xmin: float, ymin: float, xmax: float, ymax: float) -> list[Point2]:
+    """The four corners of an axis-aligned rectangle, counter-clockwise from (xmin, ymin).
+
+    Every bound is a finite Python or NumPy real number, with ``xmin != xmax`` and
+    ``ymin != ymax`` so the rectangle has an area. Text raises ``TypeError``; booleans,
+    complex numbers, NaN, infinities and ``None`` raise ``ValueError`` naming the bound.
+    Swapped bounds are kept: they give the same rectangle traversed clockwise, which
+    ``Domain`` meshes the same way. The corners are the values given.
+    """
+    given = {"xmin": xmin, "ymin": ymin, "xmax": xmax, "ymax": ymax}
+    x0, y0, x1, y1 = (_real("rectangle", name, value, "a finite real number", "",
+                            lambda x: abs(x) < float("inf")) for name, value in given.items())
+    for lo, hi, a, b in (("xmin", "xmax", x0, x1), ("ymin", "ymax", y0, y1)):
+        if a == b:
+            raise ValueError(f"rectangle: need {lo} != {hi} for a rectangle with an area; got "
+                             f"{lo}={given[lo]!r}, {hi}={given[hi]!r}")
     return [(xmin, ymin), (xmax, ymin), (xmax, ymax), (xmin, ymax)]
 
 
