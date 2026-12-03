@@ -224,6 +224,34 @@ def box_sides(xmin: float, xmax: float, ymin: float, ymax: float, eps: float = M
 # ready-made geometries
 # ---------------------------------------------------------------------------
 
+def _length(function: str, name: str, value, *, zero: bool = False) -> float:
+    """Refuse ``value`` unless it is a finite Python or NumPy real number above zero
+    (at or above zero with ``zero=True``), and return it as a float for range checks.
+
+    The rule of galerkin's public numbers (``galerkin.solve_cavity_box``): text raises
+    ``TypeError``; booleans, complex numbers, arrays, ``None`` and every number out of
+    range, NaN or infinite raise ``ValueError``. Both name the argument and its range.
+    The builders still write the value they were given, through ``_num``.
+    """
+    kind = "non-negative" if zero else "positive"
+    if isinstance(value, (str, bytes)):
+        raise TypeError(f"{function}: {name} must be a finite {kind} real number, not text; "
+                        f"got {value!r}")
+    message = (f"{function}: {name} must be a finite {kind} real number "
+               f"(0 {'<=' if zero else '<'} {name} < inf) given as a Python or NumPy integer "
+               f"or float; got {value!r}")
+    if (isinstance(value, (bool, np.bool_))
+            or not isinstance(value, (int, float, np.integer, np.floating))):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except OverflowError:                       # a Python int beyond the float range
+        raise ValueError(message) from None
+    if not ((0.0 <= number if zero else 0.0 < number) and number < float("inf")):
+        raise ValueError(message)               # NaN fails both comparisons
+    return number
+
+
 def rib_waveguide(core_width: float = 3.0, core_thickness: float = 1.0,
                   slab_thickness: float = 0.0, domain_width: float = 18.0,
                   substrate_thickness: float = 10.0, cladding_thickness: float = 3.0,
@@ -234,11 +262,46 @@ def rib_waveguide(core_width: float = 3.0, core_thickness: float = 1.0,
     ``box`` (substrate below y=0) and ``clad`` (above). Boundary curves are
     named left/right/bottom/top. Lengths in micrometres in the benchmark
     (width 3, thickness 1, slab 0..0.7, wavelength 1.15).
+
+    The rib is ``core_width`` wide and ``core_thickness`` tall, centred at x=0 on
+    y=0; the domain spans ``domain_width`` in x, from y=-``substrate_thickness``
+    up to y=``cladding_thickness``. ``cladding_thickness`` is therefore the height
+    of the top boundary above y=0, not the cladding above the rib. ``lc_core`` is
+    the mesh size in the core, growing to ``lc_far`` within three core thicknesses.
+
+    Every length and both mesh sizes must be a finite, strictly positive real
+    number (``0 < value < inf``), except ``slab_thickness``, which may be zero.
+    Each is a Python ``int`` or ``float`` or a NumPy integer or floating scalar.
+    The parts must fit: ``slab_thickness < core_thickness``, ``core_width <
+    domain_width`` and ``core_thickness < cladding_thickness``. The call raises
+    before any text is written: ``TypeError`` for text, ``ValueError`` for
+    anything else out of range, a boolean, a complex number, an array or ``None``;
+    the message names the argument. A tiling finer than ``MERGE_EPS`` of the
+    domain is still refused later, by ``Geo.render``.
     """
+    f = "rib_waveguide"
+    width = _length(f, "core_width", core_width)
+    h = _length(f, "core_thickness", core_thickness)
+    t = _length(f, "slab_thickness", slab_thickness, zero=True)
+    for name, value in (("domain_width", domain_width),
+                        ("substrate_thickness", substrate_thickness),
+                        ("cladding_thickness", cladding_thickness),
+                        ("lc_core", lc_core), ("lc_far", lc_far)):
+        _length(f, name, value)
+    if not t < h:
+        raise ValueError(f"{f}: slab_thickness must be in [0, core_thickness), here "
+                         f"[0, {h!r}); got {slab_thickness!r}")
+    if not width < float(domain_width):
+        raise ValueError(f"{f}: need core_width < domain_width, so that the rib fits "
+                         f"inside the domain; got core_width={core_width!r}, "
+                         f"domain_width={domain_width!r}")
+    if not h < float(cladding_thickness):
+        raise ValueError(f"{f}: need core_thickness < cladding_thickness: "
+                         f"cladding_thickness is the height of the top boundary above y=0 "
+                         f"and must clear the rib; got core_thickness={core_thickness!r}, "
+                         f"cladding_thickness={cladding_thickness!r}")
     w, h, t = core_width / 2, core_thickness, slab_thickness
     W, B, C = domain_width / 2, substrate_thickness, cladding_thickness
-    if not 0 <= t < h:
-        raise ValueError("slab_thickness must be in [0, core_thickness)")
     g = Geo()
     g.default_lc = lc_far
     if t == 0:
@@ -268,10 +331,31 @@ def circular_fiber(core_radius: float, domain_radius: float, lc_core: float,
     Regions ``core`` and ``clad``; the outer circle is the physical curve
     ``outer``. Built from exact circle arcs, so mesh nodes lie on the true
     circle (the discretisation error is the usual O(h^2) polygonal one).
+
+    ``core_radius``, ``domain_radius``, ``lc_core`` and ``lc_clad`` (the mesh
+    sizes on the core and outer circles) must each be a finite, strictly positive
+    real number (``0 < value < inf``) given as a Python ``int`` or ``float`` or a
+    NumPy integer or floating scalar, with ``core_radius < domain_radius``.
+    ``lc_clad=None`` means ``4 * lc_core``, which must itself be finite. The call
+    raises before any text is written: ``TypeError`` for text, ``ValueError`` for
+    anything else out of range, a boolean, a complex number, an array or ``None``
+    (other than ``lc_clad``); the message names the argument.
     """
-    if not 0 < core_radius < domain_radius:
-        raise ValueError("need 0 < core_radius < domain_radius")
-    lc_clad = lc_core * 4 if lc_clad is None else lc_clad
+    f = "circular_fiber"
+    a = _length(f, "core_radius", core_radius)
+    R = _length(f, "domain_radius", domain_radius)
+    _length(f, "lc_core", lc_core)
+    if lc_clad is not None:
+        _length(f, "lc_clad", lc_clad)
+    if not a < R:
+        raise ValueError(f"{f}: need 0 < core_radius < domain_radius; got "
+                         f"core_radius={core_radius!r}, domain_radius={domain_radius!r}")
+    if lc_clad is None:
+        with np.errstate(over="ignore"):        # a NumPy scalar would warn, then give inf
+            lc_clad = lc_core * 4
+        if not np.isfinite(float(lc_clad)):
+            raise ValueError(f"{f}: lc_clad defaults to 4 * lc_core, which is not finite "
+                             f"for lc_core={lc_core!r}; give lc_clad")
     a, R = core_radius, domain_radius
     lines = ["// generated by gmshio.geo.circular_fiber",
              f"Point(1) = {{0, 0, 0, {_num(lc_core)}}};"]
@@ -289,30 +373,6 @@ def circular_fiber(core_radius: float, domain_radius: float, lc_core: float,
     return "\n".join(lines) + "\n"
 
 
-def _positive_length(function: str, name: str, value) -> None:
-    """Refuse ``value`` unless it is a finite, strictly positive Python or NumPy real number.
-
-    The rule of galerkin's public numbers (``galerkin.solve_cavity_box``): text raises
-    ``TypeError``; booleans, complex numbers, arrays, ``None`` and every number that is
-    zero, negative, NaN or infinite raise ``ValueError``. Both name the argument and its
-    range. Nothing is converted here: the caller writes the value it was given.
-    """
-    if isinstance(value, (str, bytes)):
-        raise TypeError(f"{function}: {name} must be a finite positive real number, not text; "
-                        f"got {value!r}")
-    message = (f"{function}: {name} must be a finite positive real number (0 < {name} < inf) "
-               f"given as a Python or NumPy integer or float; got {value!r}")
-    if (isinstance(value, (bool, np.bool_))
-            or not isinstance(value, (int, float, np.integer, np.floating))):
-        raise ValueError(message)
-    try:
-        number = float(value)
-    except OverflowError:                       # a Python int beyond the float range
-        raise ValueError(message) from None
-    if not (0.0 < number < float("inf")):       # also false for NaN
-        raise ValueError(message)
-
-
 def box_cavity(a: float, b: float, d: float, lc: float, volume_name: str = "cavity",
                boundary_name: str = "pec") -> str:
     """Rectangular box [0,a]x[0,b]x[0,d] (OpenCASCADE kernel), all six faces tagged ``pec``.
@@ -327,7 +387,7 @@ def box_cavity(a: float, b: float, d: float, lc: float, volume_name: str = "cavi
     ``boundary_name``; those names are written as given.
     """
     for name, value in (("a", a), ("b", b), ("d", d), ("lc", lc)):
-        _positive_length("box_cavity", name, value)
+        _length("box_cavity", name, value)
     return "\n".join([
         "// generated by gmshio.geo.box_cavity",
         'SetFactory("OpenCASCADE");',

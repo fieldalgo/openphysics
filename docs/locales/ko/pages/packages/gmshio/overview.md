@@ -65,13 +65,20 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 | `box_cavity(a, b, d, lc)` | 직육면체 공진기 | `cavity` / `pec` |
 
 `box_cavity(a, b, d, lc, volume_name="cavity", boundary_name="pec")`는 스크립트 단위로
-[0, a] × [0, b] × [0, d] 상자를 만들고 꼭짓점의 메시 크기를 `lc`로 둡니다. `a`, `b`, `d`,
-`lc`는 각각 유한하고 0보다 큰 실수(`0 < 값 < inf`)여야 하며, Python `int`·`float` 또는
-NumPy 정수·실수 스칼라로 줍니다. `galerkin.solve_cavity_box`와 같은 규칙입니다. 호출은
-스크립트를 쓰기 전에 오류를 냅니다. `"1"` 같은 문자열은 `TypeError`, 0·음수·NaN·무한대·
-불리언·복소수·배열·`None`은 `ValueError`이며, 메시지에 인자 이름과 허용 범위가 나옵니다.
-올바른 호출은 이 검사가 생기기 전과 바이트 단위로 같은 스크립트를 씁니다. 다른 기본 형상은
-아직 숫자를 이렇게 검사하지 않습니다.
+[0, a] × [0, b] × [0, d] 상자를 만들고 꼭짓점의 메시 크기를 `lc`로 둡니다.
+`rib_waveguide`의 리브는 y = 0 위에 놓인 `core_width` × `core_thickness`이고, 영역은 x 방향으로
+`domain_width`, y 방향으로 −`substrate_thickness`부터 `cladding_thickness`까지입니다. 즉
+`cladding_thickness`는 리브 위 클래딩 두께가 아니라 y = 0에서 위 경계까지의 높이입니다.
+`circular_fiber`에서 `lc_clad=None`은 `4 * lc_core`를 뜻합니다.
+
+세 함수의 길이와 메시 크기는 모두 유한하고 0보다 큰 실수(`0 < 값 < inf`)여야 하며,
+`slab_thickness`만 0일 수 있습니다. 각 값은 Python `int`·`float` 또는 NumPy 정수·실수
+스칼라로 줍니다. `galerkin.solve_cavity_box`와 같은 규칙입니다. 부분끼리도 맞아야 합니다:
+`slab_thickness < core_thickness`, `core_width < domain_width`,
+`core_thickness < cladding_thickness`, `core_radius < domain_radius`. 호출은 스크립트를 쓰기
+전에 오류를 냅니다. `"1"` 같은 문자열은 `TypeError`, 그 밖의 범위 밖 값·NaN·무한대·불리언·
+복소수·배열·`None`(`lc_clad` 제외)은 `ValueError`이며, 메시지에 인자 이름과 허용 범위가
+나옵니다. 올바른 호출은 이 검사들이 생기기 전과 바이트 단위로 같은 스크립트를 씁니다.
 
 ## 자체 검증
 
