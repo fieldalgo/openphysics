@@ -170,13 +170,17 @@ def check_document_lists(doc, limit, name):
 
 def _parse(data: bytes):
     """The request tree from its raw bytes, read with ``simcase.reader`` (numbers as written, a
-    leading UTF-8 byte order mark accepted); its refusals are ``invalid_json`` with their path."""
+    leading UTF-8 byte order mark accepted); its refusals are ``invalid_json`` with their path. Nesting
+    deeper than ``reader.MAX_DEPTH`` is refused here, in the reader's words, first of all checks."""
     raw, found = reader.parse(data)
     for d in found:
         if d.code == "E-KEY-DUPLICATE":
             raise ThermalAPIError("invalid_json", "duplicate JSON key", path=d.path or None)
         if d.code == "E-DOMAIN":
             raise ThermalAPIError("invalid_json", "a JSON number literal is too long", path=d.path or None)
+        if d.message == reader.too_deep().diagnostics[0].message:
+            # refused by the reader before any recursion past MAX_DEPTH, so before json_value or a document
+            raise ThermalAPIError("invalid_json", d.message)
         message = "JSON numbers must be finite" if "finite numbers" in d.message else "malformed finite UTF-8 JSON"
         raise ThermalAPIError("invalid_json", message)
     return raw
