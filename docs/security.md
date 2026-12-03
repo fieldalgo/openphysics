@@ -48,6 +48,11 @@ server. The server refuses them before any route runs:
   view keeps its status and code and replies with the fixed message "Studio
   failed unexpectedly; the details are in the server log": its exception type,
   text and traceback go to the server log only (logger `simcase.studio`).
+  An exception that no route handles, on any route, gets a 500 with the same
+  message, the code `unexpected`, `Cache-Control: no-store` and the headers
+  below. Its log record is one line with the method, the route's path pattern
+  and the exception's type (not its text), followed by the innermost 20 frames
+  of its traceback.
 - **Pages.** Every response from the server's routes and refusals carries a
   Content-Security-Policy: scripts only from
   the server itself plus the one hashed inline script of the classic editor,
