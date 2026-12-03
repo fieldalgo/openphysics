@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Studio's bounds on the geometry a request may ask it to evaluate.
 
+A ``2d`` or ``axisymmetric`` version 1 component costs about the square of its feature count to evaluate
+for disjoint features, and more when every feature overlaps the others (256 overlapping circles took 524 s
+to validate, 128 took 123 s, 64 took 28 s). Studio's document body reader (``bodies.read_envelope``) refuses
+such a component with more than ``MAX_FEATURES_PER_COMPONENT`` features, counted as the raw list's length,
+before a document is read or any geometry evaluated (``feature_count_refusal``). The heat and Joule routes
+read their bodies themselves and keep their own region bound of 64 shapes, which comes first there.
+
 A ``3d`` component is evaluated as prisms: each box, each slab layer of a ``layers`` feature, and
 the triangles of each extrude's profile (an n-point polygon is cut into n - 2 triangles; a rect or
 trapezoid is kept whole). Checking, drawing and cutting it pairs those prisms up, so the time grows
@@ -26,6 +33,11 @@ from simcase import reader
 
 #: pieces per ``3d`` component that Studio's 3D routes evaluate
 MAX_PIECES_PER_COMPONENT = 256
+#: features per ``2d`` or ``axisymmetric`` component that Studio evaluates: the rule fixed before measuring
+#: (any synchronous check over 60 s at 256, then 128, then 64) gave 64
+MAX_FEATURES_PER_COMPONENT = 64
+#: the component dimensions whose feature count is bounded
+BOUNDED_DIMENSIONS = frozenset({"2d", "axisymmetric"})
 
 
 _PLAIN = re.compile(r"[A-Za-z0-9_-]+")
@@ -86,4 +98,27 @@ def piece_count_refusal(doc) -> tuple[str, str] | None:
                     f"component {quoted_name(name)}: {count} pieces (boxes, slab layers, and extrude profile "
                     f"points minus 2 each); Studio's 3D view takes at most {MAX_PIECES_PER_COMPONENT} per "
                     "component.")
+    return None
+
+
+def feature_count_refusal(doc) -> tuple[str, str] | None:
+    """``(path, message)`` for the first ``2d`` or ``axisymmetric`` component of a raw document tree with more
+    features than ``MAX_FEATURES_PER_COMPONENT``, or None (also for a tree of any other shape)."""
+    geometry = doc.get("geometry") if isinstance(doc, dict) else None
+    # the reader's own test (geometry_document._Reader: version != 1 refuses), so 1.0 and true count as 1
+    if not isinstance(geometry, dict) or geometry.get("version") != 1:
+        return None
+    components = geometry.get("components")
+    if not isinstance(components, dict):
+        return None
+    for name, comp in components.items():
+        if not isinstance(comp, dict) or not isinstance(comp.get("dimension"), str):
+            continue
+        features = comp.get("features")
+        if comp["dimension"] in BOUNDED_DIMENSIONS and isinstance(features, list) \
+                and len(features) > MAX_FEATURES_PER_COMPONENT:
+            # the form of the engine's own component refusals ("component 'xs': ..."), the name quoted
+            return (reader.display_path(["geometry", "components", name, "features"]),
+                    f"component {quoted_name(name)}: {len(features)} features; Studio takes at most "
+                    f"{MAX_FEATURES_PER_COMPONENT} per component.")
     return None
