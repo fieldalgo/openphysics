@@ -137,8 +137,9 @@ def _types(tree: dict) -> list:
 
 
 def studio_refusal(tree: dict) -> str | None:
-    """Why Studio does not run this document (None when it does)."""
-    others = sorted({t for t in _types(tree) if t not in STUDIO_TYPES}, key=str)
+    """Why Studio does not run this document (None when it does). A type that is not a name is the
+    reader's to refuse (its diagnostics name it at its path), so it is left out here."""
+    others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in STUDIO_TYPES})
     if others:
         return ("Studio runs heat transfer and optical modes in a multiphysics model; this model also has "
                 + ", ".join(str(t) for t in others) + ". Run it with simcase run.")
