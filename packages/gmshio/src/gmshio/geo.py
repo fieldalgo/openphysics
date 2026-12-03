@@ -281,20 +281,65 @@ def box_sides(xmin: float, xmax: float, ymin: float, ymax: float, eps: float = M
     6 x 4 written in micrometres and 6e-6 x 4e-6 written in metres; a fixed distance
     names every edge of the second one "outer" and the solver loses its boundaries.
 
+    Every bound is a finite real number with ``xmin < xmax`` and ``ymin < ymax``, and the
+    box's width, height and diagonal are finite. ``eps`` is a finite real number at or
+    above zero, and ``eps`` times the diagonal is less than half the shorter side, so no
+    point is within the tolerance of two opposite sides. Text raises ``TypeError``;
+    booleans, complex numbers, arrays, ``None`` and every other value outside these
+    ranges raise ``ValueError`` naming the argument. Bounds are compared as Python
+    floats, like the vertices they name, so NumPy float32 bounds are not subtracted in
+    float32.
+
     Deliberately a twin of ``meshine.box_sides``: gmshio must not import meshine
     (Gmsh is GPL and stays isolated), so the two are kept identical by hand.
     """
-    tol = eps * float(np.hypot(xmax - xmin, ymax - ymin))
+    def real(name, value, non_negative=False):
+        wanted = "a finite non-negative real number" if non_negative else "a finite real number"
+        bounds = f" (0 <= {name} < inf)" if non_negative else ""
+        if isinstance(value, (str, bytes)):
+            raise TypeError(f"box_sides: {name} must be {wanted}, not text; got {value!r}")
+        message = (f"box_sides: {name} must be {wanted}{bounds} given as a Python or NumPy "
+                   f"integer or float; got {value!r}")
+        if (isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, float, np.integer, np.floating))):
+            raise ValueError(message)
+        try:
+            number = float(value)
+        except OverflowError:                   # a Python int beyond the float range
+            raise ValueError(message) from None
+        if not np.isfinite(number) or (non_negative and number < 0):
+            raise ValueError(message)
+        return number
+
+    given = {"xmin": xmin, "xmax": xmax, "ymin": ymin, "ymax": ymax}
+    x0, x1, y0, y1 = (real(name, value) for name, value in given.items())
+    for lo, hi, a, b in (("xmin", "xmax", x0, x1), ("ymin", "ymax", y0, y1)):
+        if not a < b:
+            raise ValueError(f"box_sides: need {lo} < {hi}; got {lo}={given[lo]!r}, "
+                             f"{hi}={given[hi]!r}")
+    with np.errstate(over="ignore"):
+        width, height = x1 - x0, y1 - y0
+        diagonal = float(np.hypot(width, height))
+    if not np.isfinite([width, height, diagonal]).all():
+        raise ValueError(f"box_sides: the box is too large: its width, height and diagonal "
+                         f"must be finite; got xmin={xmin!r}, xmax={xmax!r}, ymin={ymin!r}, "
+                         f"ymax={ymax!r}")
+    tol = real("eps", eps, non_negative=True) * diagonal
+    half = min(width, height) / 2
+    if not tol < half:
+        raise ValueError(f"box_sides: eps is too large for this box: eps times the diagonal, "
+                         f"{tol!r}, must be less than half the shorter side, {half!r}, or a "
+                         f"point is within it of two opposite sides; got eps={eps!r}")
 
     def namer(mid: Point2) -> str:
         x, y = mid
-        if abs(x - xmin) <= tol:
+        if abs(x - x0) <= tol:
             return "left"
-        if abs(x - xmax) <= tol:
+        if abs(x - x1) <= tol:
             return "right"
-        if abs(y - ymin) <= tol:
+        if abs(y - y0) <= tol:
             return "bottom"
-        if abs(y - ymax) <= tol:
+        if abs(y - y1) <= tol:
             return "top"
         return "outer"
     return namer

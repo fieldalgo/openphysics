@@ -622,7 +622,7 @@ changes.
 
 | Consumer | Default exterior tags |
 |---|---|
-| 2D through meshine | `left, right, bottom, top` from `box_sides`; `outer` for any other edge (`packages/meshine/src/meshine/geometry.py:297-318`) |
+| 2D through meshine | `left, right, bottom, top` from `box_sides`; `outer` for any other edge (`packages/meshine/src/meshine/geometry.py:303-372`) |
 | axisymmetric | the same, with `axis` replacing `left` when `xmin == 0` |
 | 2.5D through `meshine.extrude` | `z0`, `z1`, the footprint's own side tags, and `void` (`packages/meshine/src/meshine/extrude.py:33-60`) |
 | `em.cavity3d` | `x0`–`z1`, with `xmin`–`zmax` as aliases (`packages/simcase/src/simcase/cavity.py:46`) |

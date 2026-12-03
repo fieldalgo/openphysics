@@ -71,6 +71,20 @@ Python or NumPy integers or floats: text raises `TypeError`; booleans, complex
 numbers, NaN and infinities raise `ValueError`, naming the argument. Valid input
 renders the same script as before these checks, byte for byte.
 
+`box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)` names an outer edge by its
+midpoint: `left`, `right`, `bottom` or `top` when the midpoint is within `eps`
+times the box's diagonal of that side, `outer` elsewhere. The bounds are finite
+real numbers with `xmin < xmax` and `ymin < ymax`, and the box's width, height and
+diagonal must be finite. `eps` is finite and non-negative (zero means exact
+matching), and `eps` times the diagonal must be less than half the shorter side,
+so that no point is within the tolerance of two opposite sides. Text raises
+`TypeError`; booleans, complex numbers, NaN, infinities, `None` and values out of
+range raise `ValueError`, naming the argument. Without these checks swapped bounds
+swapped `left` and `right`, and a NaN bound or a negative `eps` named every side
+`outer`. Bounds are compared as Python floats, like the vertices they name, so
+NumPy float32 bounds no longer round the comparison to float32; every other valid
+box names its edges as before. `meshine.box_sides` is a twin with the same checks.
+
 Ready-made geometries in `gmshio.geo`:
 
 | function | what | regions / boundaries |

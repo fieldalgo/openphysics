@@ -126,6 +126,15 @@ AVX2만 있을 때, 둘 다 없을 때 서로 다릅니다. 노드 7천 개쯤�
 
 인자 검사는 계속 일반 `ValueError`입니다: `Circle`의 반지름이나 꼭짓점 수, 알 수 없는 `candidate_order`, 33보다 큰 `min_angle`.
 
+`box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)`는 `xmin < xmax`, `ymin < ymax`인 유한한 실수 경계와
+유한한 폭·높이·대각선, 그리고 유한하고 0 이상이며 `eps`×대각선이 짧은 변의 절반보다 작은 `eps`를
+받습니다. 그래야 어떤 점도 마주 보는 두 변의 허용 오차 안에 함께 들지 않습니다. 문자열은 `TypeError`,
+불리언·복소수·NaN·무한대·`None`·범위 밖 값은 인자 이름을 밝힌 `ValueError`입니다. 이 검사가 없을 때는
+경계를 뒤바꾸면 `left`와 `right`가 뒤바뀌었고, NaN 경계나 음수 `eps`는 모든 변을 `outer`로 만들었습니다.
+경계값은 이름 붙일 꼭짓점과 같이 Python float로 비교하므로, NumPy float32 경계도 더 이상 비교를 float32로
+반올림하지 않습니다. 그 밖의 올바른 상자는 전과 같은 이름을 붙입니다. `gmshio.geo.box_sides`는 같은
+검사를 하는 쌍둥이입니다.
+
 ## 적층 사면체 메시
 
 `extrude`는 meshine 바닥 메시를 층 적층의 사면체 메시로 바꿉니다. Gmsh가 필요 없습니다. 바닥의 각 영역은 층마다

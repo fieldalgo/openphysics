@@ -64,6 +64,17 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 정수 또는 실수이며, 문자열은 `TypeError`, 불리언·복소수·NaN·무한대는 인자 이름을 밝힌
 `ValueError`입니다. 올바른 입력은 이 검사가 생기기 전과 바이트 단위로 같은 스크립트를 씁니다.
 
+`box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)`는 바깥 변을 중점으로 이름 붙입니다. 중점이 어느 변에서
+상자 대각선의 `eps`배 안에 있으면 `left`·`right`·`bottom`·`top`, 그 밖에는 `outer`입니다. 경계값은
+유한한 실수이고 `xmin < xmax`, `ymin < ymax`여야 하며, 상자의 폭·높이·대각선도 유한해야 합니다.
+`eps`는 유한하고 0 이상이며(0은 정확히 같은 값만 맞춤), `eps`×대각선이 짧은 변의 절반보다 작아야
+합니다. 그래야 어떤 점도 마주 보는 두 변의 허용 오차 안에 함께 들지 않습니다. 문자열은 `TypeError`,
+불리언·복소수·NaN·무한대·`None`·범위 밖 값은 인자 이름을 밝힌 `ValueError`입니다. 이 검사가 없을 때는
+경계를 뒤바꾸면 `left`와 `right`가 뒤바뀌었고, NaN 경계나 음수 `eps`는 모든 변을 `outer`로 만들었습니다.
+경계값은 이름 붙일 꼭짓점과 같이 Python float로 비교하므로, NumPy float32 경계도 더 이상 비교를 float32로
+반올림하지 않습니다. 그 밖의 올바른 상자는 전과 같은 이름을 붙입니다. `meshine.box_sides`는 같은 검사를
+하는 쌍둥이입니다.
+
 `gmshio.geo`의 기본 형상:
 
 | 함수 | 형상 | 영역 / 경계 |

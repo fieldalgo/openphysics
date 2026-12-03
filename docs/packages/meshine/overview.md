@@ -255,6 +255,18 @@ the builtin base it always had, so code that catches `RuntimeError` or
 Argument checks stay plain `ValueError`: a `Circle` radius or vertex count, an
 unknown `candidate_order`, `min_angle` above 33.
 
+`box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)` takes finite real bounds with
+`xmin < xmax` and `ymin < ymax` and a finite width, height and diagonal, and an
+`eps` that is finite, non-negative and small enough that `eps` times the diagonal
+is less than half the shorter side, so that no point is within the tolerance of
+two opposite sides. Text raises `TypeError`; booleans, complex numbers, NaN,
+infinities, `None` and values out of range raise `ValueError`, naming the
+argument. Without these checks swapped bounds swapped `left` and `right`, and a
+NaN bound or a negative `eps` named every side `outer`. Bounds are compared as
+Python floats, like the vertices they name, so NumPy float32 bounds no longer
+round the comparison to float32; every other valid box names its edges as before.
+`gmshio.geo.box_sides` is a twin with the same checks.
+
 ## Layered tetrahedral meshes
 
 `extrude` turns a meshine footprint into a tetrahedral mesh of a layer stack,
