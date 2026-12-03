@@ -53,6 +53,40 @@ faces. The rules are those of meshine's `TetMesh` contract
 Edges on a wall are derived from the faces, never from node membership: an edge
 joining two wall nodes can cross the interior.
 
+## Smallest element volume
+
+The solvers that assemble on these tetrahedra refuse, before they assemble, a mesh with a
+tetrahedron whose volume is positive but below the smallest normal floating-point number,
+`np.finfo(float).tiny` = 2.2250738585072014e-308 m³, with a `ValueError`:
+
+> n of T tetrahedron volumes are below the smallest normal floating-point number,
+> 2.2250738585072014e-308 m^3 (the smallest is v m^3), and have lost precision; the mesh is too
+> small to solve in metres
+
+They are `thermal3d.solve_steady_heat_3d` (on its direct and its iterative path),
+`solve_transient_heat_3d`, `solve_steady_electric_3d`, `solve_transient_joule_heat_3d`,
+`solve_elasticity_3d` and `solve_thermoelasticity_3d` on linear and ten-node tetrahedra,
+`solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`
+and `solve_structural_transient_3d`. Below that number a volume keeps fewer significant digits, and
+every entry of one element is scaled by the same rounded volume, so no residual or balance check
+sees the error. Before this refusal, a box of 756 tetrahedra (1 × 0.8 × 0.6 with element size 0.2,
+from `meshine.extrude`, all scaled by L) was solved 4.2e-10 K from the same model at L = 1 m at
+L = 1e-104 m, 6.1e-7 K at 1e-105 m and 5.3e-4 K at 1e-106 m (amplitude 1 K), on both paths, and
+accepted; its elastic displacement was 7.4e-8 of the largest from L = 1 m at 1e-105 m.
+
+The volume, a cube of lengths, is the first quantity of a tetrahedron to lose precision: areas,
+gradients and coordinates stay normal down to lengths of about 1e-154 m. The limit is the same for
+linear and ten-node tetrahedra, whose volume is that of their straight corner tetrahedron: a
+regular tetrahedron is refused below an edge of 5.7e-103 m, the box above below L = 4.2e-102 m.
+Just above it, at L = 5.2e-102 m (smallest volume 4.3e-308 m³), the box's temperature is 5.7e-14 K
+from L = 1 m on both paths and its displacement 1.8e-15 (linear) and 1.4e-15 (ten-node) of the
+largest. A volume rounded to zero, or a negative one, keeps each solver's own refusal.
+
+Not checked: the product of a normal volume with a small material value (k V, ρc V/20, Q V) can
+still be subnormal; that is data, not geometry. The 2D solvers are not covered; their areas lose
+precision only below lengths of about 1e-154 m. No simcase document reaches the limit, since its
+geometry lies on a 1 pm grid. Tests: `tests/galerkin/test_subnormal_volumes.py`.
+
 ## Producers
 
 | Producer | Regions | Face tags |

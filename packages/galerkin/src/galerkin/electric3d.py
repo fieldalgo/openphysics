@@ -14,6 +14,7 @@ from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import readonly_copy, real_scalar
 from ._tetra_materials import element_conductivity
 from .core.solve import scipy_solve_dirichlet
+from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 
@@ -93,6 +94,7 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         raise ValueError("electric mesh has a singular tetrahedron") from exc
     if np.any(volumes <= 0) or not np.all(np.isfinite(volumes)):
         raise ValueError("electric mesh must have positive finite tetrahedron volumes")
+    _refuse_subnormal_volumes(volumes)
     stiffness = _assemble_stiffness_3d(mesh, sigma)
     if not np.all(np.isfinite(stiffness.data)):
         raise ValueError("assembled electric stiffness exceeds floating-point range")

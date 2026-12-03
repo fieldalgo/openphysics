@@ -59,7 +59,7 @@ from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d import element_source, natural_faces
 from .core.checks import finite_scalar
-from .core.tets import tet_gradients
+from .core.tets import refuse_subnormal_volumes, tet_gradients
 from .mesh3d import Mesh3D, MeshCheckError
 from .quadratic_mesh3d import QuadraticMesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
@@ -334,6 +334,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     # have been edited in place since it was built (a mirrored coordinate, a re-listed
     # tetrahedron), and then its vertex order is not the order of ``space_.tets``.
     linear = space_.linear_mesh
+    refuse_subnormal_volumes(linear.volumes())
     size, vertices = space_.num_nodes, linear.num_nodes
     k = region_property(linear, thermal_conductivity, "thermal_conductivity", positive=True)
     source = element_source(linear, 0.0 if heat_source_density is None else heat_source_density)
