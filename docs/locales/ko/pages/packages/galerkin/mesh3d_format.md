@@ -51,6 +51,39 @@
 벽 위의 변은 절점 소속이 아니라 면에서 유도합니다. 벽 절점 두 개를 잇는 변이 내부를
 지날 수 있기 때문입니다.
 
+## 가장 작은 요소 부피
+
+이 사면체 위에서 조립하는 솔버는, 부피가 양수이지만 가장 작은 정규 부동소수점 수
+`np.finfo(float).tiny` = 2.2250738585072014e-308 m³보다 작은 사면체가 있는 메시를 조립하기 전에
+`ValueError`로 거부합니다.
+
+> n of T tetrahedron volumes are below the smallest normal floating-point number,
+> 2.2250738585072014e-308 m^3 (the smallest is v m^3), and have lost precision; the mesh is too
+> small to solve in metres
+
+대상은 `thermal3d.solve_steady_heat_3d`(직접 풀이와 반복 풀이 경로 모두),
+`solve_transient_heat_3d`, `solve_steady_electric_3d`, `solve_transient_joule_heat_3d`, 선형 및
+10절점 사면체의 `solve_elasticity_3d`와 `solve_thermoelasticity_3d`,
+`solve_thermoelasticity_history_3d`, `solve_structural_modes_3d`, `solve_structural_harmonic_3d`,
+`solve_structural_transient_3d`입니다. 이 수보다 작은 부피는 유효 자릿수가 줄어들고, 한 요소의 모든
+항이 같은 반올림된 부피로 곱해지므로 잔차나 수지 검사가 그 오차를 보지 못합니다. 이 거부 전에는
+사면체 756개의 상자(`meshine.extrude`로 만든 요소 크기 0.2의 1 × 0.8 × 0.6 상자를 L배 한 것)가
+L = 1 m인 같은 모델에서 L = 1e-104 m에서 4.2e-10 K, 1e-105 m에서 6.1e-7 K, 1e-106 m에서 5.3e-4 K
+벗어난 채(진폭 1 K) 두 경로 모두에서 받아들여졌고, 탄성 변위는 1e-105 m에서 최대값의 7.4e-8만큼
+벗어났습니다.
+
+부피는 길이의 세제곱이므로 사면체에서 가장 먼저 정밀도를 잃는 양입니다. 면적, 기울기, 좌표는 길이
+약 1e-154 m까지 정규 수로 남습니다. 한계는 선형과 10절점 사면체에서 같습니다. 10절점 사면체의
+부피는 곧은 꼭짓점 사면체의 부피이기 때문입니다. 정사면체는 변이 5.7e-103 m보다 짧으면, 위의 상자는
+L = 4.2e-102 m보다 작으면 거부됩니다. 한계 바로 위인 L = 5.2e-102 m(가장 작은 부피 4.3e-308 m³)에서
+상자의 온도는 두 경로 모두 L = 1 m와 5.7e-14 K 차이이고, 변위는 최대값의 1.8e-15(선형),
+1.4e-15(10절점) 차이입니다. 0으로 반올림된 부피나 음수 부피는 각 솔버의 기존 거부를 그대로 받습니다.
+
+검사하지 않는 것: 정규 부피에 작은 재료 값을 곱한 값(k V, ρc V/20, Q V)은 여전히 비정규 수일 수
+있습니다. 이는 기하가 아니라 데이터의 문제입니다. 2D 솔버는 대상이 아닙니다. 그 면적은 길이 약
+1e-154 m 아래에서야 정밀도를 잃습니다. simcase 문서는 기하가 1 pm 격자 위에 있으므로 이 한계에
+닿지 않습니다. 테스트: `tests/galerkin/test_subnormal_volumes.py`.
+
 ## 생산자
 
 | 생산자 | 영역 | 면 태그 |

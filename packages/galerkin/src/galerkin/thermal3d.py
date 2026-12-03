@@ -19,6 +19,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
+from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .solver import solve_dirichlet as _solve_dirichlet
@@ -154,6 +155,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                            heat_source_density=heat_source_density,
                                            direct_solve=lambda moved, **inputs: _solve_steady_heat_3d(
                                                moved, iterate=False, **inputs))
+    _refuse_subnormal_volumes(mesh.volumes())
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     source = element_source(mesh, 0.0 if heat_source_density is None else heat_source_density)
     exterior_faces = mesh.boundary_faces()

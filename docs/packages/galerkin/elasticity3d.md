@@ -120,6 +120,9 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
 
 ## Limits
 
+- A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
+  tetrahedron of edge 5.7e-103 m) is refused by name before anything is assembled, for linear and
+  ten-node tetrahedra alike ([smallest element volume](mesh3d_format.md#smallest-element-volume)).
 - The factorization's own answer is not exact on thin bodies. Against the exact solution of the
   assembled system, measured as above: the 100:1 plate 3.4e-9 of the largest displacement, the 30:1
   cantilever 1.6e-10, the 10:1 cantilever 1.7e-11, the 2400:1 strip 2.1e-4 (3.3e-4 for the same shape

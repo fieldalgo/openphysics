@@ -16,6 +16,7 @@ from ._thermal_contact3d import TransientContact, contact_faces
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import finite_scalar, real_array
+from .core.tets import refuse_subnormal_volumes
 from .mesh3d import Mesh3D
 
 
@@ -319,6 +320,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     volumes = mesh.volumes()
     if not np.all(np.isfinite(volumes) & (volumes > 0)):
         raise ValueError("mesh tetrahedra must have finite positive volumes")
+    refuse_subnormal_volumes(volumes)
 
     times, steps = time_steps(time)
     initial = real_array(initial_temperature, "initial_temperature")

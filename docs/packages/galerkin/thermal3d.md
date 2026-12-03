@@ -256,3 +256,6 @@ python -m pytest -q tests/galerkin/test_thermal3d.py tests/refsol/test_thermal3d
 - A callable source is sampled once per tetrahedron (its centroid), which keeps
   the P1 orders above but is not an exact integral of a varying source.
 - Dirichlet nodes must lie on the exterior boundary; interior nodes are refused.
+- A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular
+  tetrahedron of edge 5.7e-103 m) is refused by name, on both the direct and the iterative path,
+  before anything is assembled ([smallest element volume](mesh3d_format.md#smallest-element-volume)).

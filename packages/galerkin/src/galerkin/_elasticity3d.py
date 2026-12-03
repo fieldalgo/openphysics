@@ -17,7 +17,7 @@ from ._solid_section_field3d import SectionField, SectionSpace
 from ._public import refuse_text
 from .assembly3d import assemble_mass_3d
 from .core.checks import finite_scalar, real_array, refuse_live
-from .core.tets import tet_gradients as _tet_gradients
+from .core.tets import refuse_subnormal_volumes, tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from ._tetra_materials import region_property
 
@@ -309,6 +309,7 @@ def element_geometry(mesh):
         raise ValueError("elasticity needs nondegenerate tetrahedra") from exc
     if not np.all(np.isfinite(gradients)) or not np.all(np.isfinite(volumes) & (volumes > 0)):
         raise ValueError("elasticity needs finite tetrahedra with positive volumes")
+    refuse_subnormal_volumes(volumes)
     return gradients, volumes
 
 
