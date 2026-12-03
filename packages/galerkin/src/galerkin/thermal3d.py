@@ -26,6 +26,8 @@ from .solver import solve_dirichlet as _solve_dirichlet
 from ._heat_kernels import source_load_3d as _source_load_3d
 from . import _spd_solve
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
+from ._thermal3d import (_conductivity_regions, _convection_straddle, _cross_region_rates,  # noqa: F401
+                        _reference_temperatures, _regional_references)
 from ._thermal_contact3d import contact_faces
 from ._tetra_materials import region_property
 from ._public import ResultSurface, refuse_text
@@ -72,102 +74,6 @@ class SteadyHeat3DResult(ResultSurface):
                               "thermal_conductivity": "W/(m K)", "heat_source_density": "W/m^3",
                               "relative_conservation_residual": "1", "outward_prescribed_heat_rate": "W",
                               "outward_convective_heat_rate": "W", "contact_heat_rate": "W"})
-
-
-def _reference_temperatures(count, labels, prescribed, samples):
-    anchored = np.zeros(count, dtype=bool)
-    offsets = np.zeros(count)
-    for node, value in prescribed.items():
-        component = labels[node]
-        if not anchored[component]:
-            offsets[component] = value
-            anchored[component] = True
-    for kind, faces, _, value in samples:
-        if kind == "convection" and value[0] > 0:
-            components = np.unique(labels[faces[:, 0]])
-            unanchored = components[~anchored[components]]
-            offsets[unanchored] = value[1]
-            anchored[unanchored] = True
-    return offsets, anchored
-
-
-def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
-    """``(regions, labels)`` of the equal-conductivity node regions.
-
-    A node takes the largest conductivity of its tetrahedra, and an edge joins two nodes of the same
-    value: a node on an interface belongs to the stiffer side, and an edge between two regions lies
-    only in tetrahedra of the lower conductivity. ``links`` (strong thermal contacts) join coincident
-    traces the same way: linked nodes take the largest value among them and stay in one region, so a
-    strong contact never carries a reference difference. Each region lies in one thermal component
-    and one strongly linked contact region."""
-    level = np.zeros(num_nodes)
-    np.maximum.at(level, tets.ravel(), np.repeat(k, tets.shape[1]))
-    if links is not None and links.nnz:
-        groups, member = connected_components(links, directed=False)
-        top = np.zeros(groups)
-        np.maximum.at(top, member, level)
-        level = top[member]
-        joined = links.tocoo()
-        pairs = np.vstack([pairs, np.column_stack([joined.row, joined.col])])
-    same = pairs[level[pairs[:, 0]] == level[pairs[:, 1]]]
-    graph = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(num_nodes,) * 2)
-    return connected_components(graph, directed=False)
-
-
-def _regional_references(split, labels, offsets, prescribed, samples=()):
-    """Each region's reference temperature; None when that changes nothing.
-
-    ``labels`` and ``offsets`` are the parent partition (components, or contact regions) and its
-    references. A region takes its first prescribed value; in a parent without one (anchored by
-    convection), the ambient of the first positive convection on the region; else the parent's
-    reference. Also returns which regions have their own prescribed value and which are to be
-    estimated after a refused solve: those without one, in a parent that has one or that holds
-    several regions."""
-    regions, local = split
-    reference, own = _reference_temperatures(regions, local, prescribed, ())
-    _, first = np.unique(local, return_index=True)
-    parent = labels[first]
-    held = np.zeros(len(offsets), dtype=bool)
-    held[parent[own]] = True
-    ambient, cooled = _reference_temperatures(regions, local, {}, samples)
-    cooled &= ~held[parent]
-    reference[cooled] = ambient[cooled]
-    rest = ~own & ~cooled
-    reference[rest] = offsets[parent[rest]]
-    several = np.bincount(parent, minlength=len(offsets)) > 1
-    estimated = ~own & (held[parent] | several[parent])
-    if np.array_equal(reference[local], offsets[labels]) and not estimated.any():
-        return None
-    return local, reference, own, estimated
-
-
-def _cross_region_rates(stiffness, node_reference):
-    """``K T0`` from the off-diagonal entries, ``sum_j K_ij (T0_j - T0_i)``, and its absolute scale.
-
-    Exact for a conductance matrix whose rows sum to zero; the terms are nonzero only on edges
-    between regions, so no product of a large entry and a large temperature is formed."""
-    coo = stiffness.tocoo()
-    jump = node_reference[coo.col] - node_reference[coo.row]
-    crossing = jump != 0
-    rows, terms = coo.row[crossing], coo.data[crossing] * jump[crossing]
-    n = len(node_reference)
-    return np.bincount(rows, weights=terms, minlength=n), np.bincount(rows, weights=np.abs(terms), minlength=n)
-
-
-def _convection_straddle(samples, node_reference):
-    """``H T0`` minus what ``boundary_system`` already shifted, on convective triangles whose nodes
-    have different references: ``h A / 12 (1 + I) (T0_f - T0_f[0])`` per triangle."""
-    rates = np.zeros(len(node_reference))
-    for kind, faces, area, value in samples:
-        if kind != "convection" or value[0] == 0:
-            continue
-        jump = node_reference[faces] - node_reference[faces[:, :1]]
-        mixed = np.any(jump != 0, axis=1)
-        if mixed.any():
-            jump = jump[mixed]
-            np.add.at(rates, faces[mixed],
-                      (value[0] * area[mixed] / 12)[:, None] * (jump + jump.sum(axis=1, keepdims=True)))
-    return rates
 
 
 def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_temperature,

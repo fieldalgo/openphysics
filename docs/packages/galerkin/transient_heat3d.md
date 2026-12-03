@@ -99,6 +99,23 @@ interval duration gives the change in `stored_heat` (J). Reaction is positive
 into the body and vanishes at free nodes. `residual_heat_rate` is storage plus
 conduction and outward rates minus generation before subtracting the reaction.
 
+The solve works on the rise above a reference temperature. With one reference (the first node's
+initial value), a highly conductive region held its small variation inside a large rise, and the
+reactions, formed from `K u`, lost it: two solids of k = 1 and 1e8 on the halves of a 1 m cube,
+300 K and 340 K on the ends, gave a hot-face reaction 4.9e-7 of the series heat rate off when
+started from the steady solution, with no gate to refuse it. Without thermal contact, a body of
+several conductivities now gives each region of equal conductivity its own reference, as the steady
+solver does ([steady 3D heat](thermal3d.md#api-and-si-units)): its first prescribed temperature,
+else the ambient of its convection when the body has no prescribed temperature, else the mean of
+its initial temperature; the terms between regions enter the load. Each face reaction is then within
+8.2e-15 of the series value at every step, and from a start at 300 K inside within 7e-15 at the end
+([tests](../../../tests/galerkin/test_transient_heat3d_high_contrast.py)). A body of one
+conductivity, or with thermal contact, keeps the solve of before. A step that changes a highly
+conductive region by a large amount still balances only to its own rounding, about
+`eps |K| |dT|` (the first 1e6 s step from 300 K inside: 1.6e-7 of the throughput at k = 1e8, as
+before), and a region without a prescribed temperature keeps the reference of its initial mean as
+it heats.
+
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with
 first-order time convergence, a linear mixed-boundary equilibrium and a cooling
