@@ -215,7 +215,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 
 ## 결과
 
-결과 형식은 `mechanics.thermoelastic3d-result-v1`, layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.
+결과 형식은 `mechanics.thermoelastic3d-result-v2`(공유 모서리를 나누기 전은 v1, [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.
 `summary.json`에는 다음이 들어 있습니다.
 - `thermal.steady3d`의 공통 머리, 필드 지도, 경로, 영역, 재료, 메시
 - 되돌려 적은 입력: `stress_free_temperature`, `prescribed_temperature`, `inward_heat_flux`, `convection`,
@@ -224,7 +224,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 
 | 요약 키 | 뜻 |
 |---|---|
-| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | `thermal.steady3d`와 같음(다른 이름과 모서리를 공유하는 이름: [읽는 법](thermal_steady3d.md#고정-온도-이름별-열률)) |
+| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | `thermal.steady3d`와 같음([다른 이름과 모서리를 공유하는 이름](thermal_steady3d.md#고정-온도-이름별-열률)) |
 | `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | 열유속 면과 대류 면으로 물체 밖으로 나가는 W |
 | `heat_rate_imbalance`, `relative_conservation_residual` | 열유속과 대류를 넣은 열 수지 |
 | `thermal_prescribed_nodes`, `prescribed_dofs` | 고정 온도로 잡은 절점 수(`thermal_prescribed_node_ids`), 고체에 잡은 (절점, 성분) 쌍의 수(`prescribed_node_ids`, `prescribed_components`) |

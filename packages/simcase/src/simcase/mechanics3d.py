@@ -28,7 +28,7 @@ from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 PHYSICS = "mechanics.thermoelastic3d"
-RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v1"
+RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
 FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
@@ -710,13 +710,11 @@ class Mechanics3DRunResult:
         return out
 
     def heat_rates_by_boundary(self) -> dict:
-        reaction = np.asarray(self.heat.reaction_heat_rate)
-        out, seen = {}, set()
-        for key, nodes in self.by_key.items():
-            mine = [n for n in nodes.tolist() if n not in seen]
-            seen.update(mine)
-            out[key] = float(reaction[mine].sum())
-        return out
+        """W per ``prescribed_temperature`` key, as ``thermal.steady3d``'s (``thermal3d.heat_rates_by_name``)."""
+        if getattr(self, "_heat_rates", None) is None:
+            self._heat_rates = t3.fixed_heat_rates(self.doc, self.mesh, self.built, self.by_key,
+                                                   self.heat.reaction_heat_rate)
+        return dict(self._heat_rates)
 
     def _optional(self, name):
         a = getattr(self.heat, name)

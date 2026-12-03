@@ -11,7 +11,7 @@ test.before(async()=>{C=await import(STATIC+'workspace-model3d-compare.mjs');});
 const card1=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-layer-stack-3d.json'),'utf8'));
 const card2=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-via-slab-3d.json'),'utf8'));
 const values=(o={})=>({run:'h3d-a',component:'stack3d',document_sha256:'x',
- heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},z1:{value:1.0,unit:'W'}},
+ heat_rate_by_selection:{z0:{value:-1.25,unit:'W'},z1:{value:1.0,unit:'W'}},heat_rate_rule:'boundary-flux',
  total_source:{value:0.25,unit:'W'},balance_residual:{value:1e-12,unit:'W'},relative_balance_residual:{value:4e-13,unit:''},
  temperature_min:{value:300,unit:'K',node:3,position_m:[0,0,0],region:'Si'},
  temperature_max:{value:336.05,unit:'K',node:7,position_m:[3.85e-5,1.63e-4,5.1e-4],region:'SiO2'},

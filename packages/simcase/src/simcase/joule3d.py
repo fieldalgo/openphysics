@@ -32,7 +32,7 @@ from .registry import PhysicsKind, register
 
 PHYSICS = "joule.steady3d"
 TYPES = (PHYSICS,)
-RESULT_FORMAT_03 = "joule.steady3d-result-v1"
+RESULT_FORMAT_03 = "joule.steady3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
 FIELD_LAYOUT_03 = "joule3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_electric_potential", "prescribed_temperature", "inward_heat_flux",
                           "convection"})
@@ -433,15 +433,11 @@ class Joule3DRunResult:
                 "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)}
 
     def heat_rates_by_boundary(self) -> dict:
-        """W: the reaction heat rate of each ``prescribed_temperature`` key (a node fixed by two keys counts
-        under the first)."""
-        reaction = np.asarray(self.heat.reaction_heat_rate)
-        out, seen = {}, set()
-        for key, nodes in self.by_key.items():
-            mine = [n for n in nodes.tolist() if n not in seen]
-            seen.update(mine)
-            out[key] = float(reaction[mine].sum())
-        return out
+        """W per ``prescribed_temperature`` key, as ``thermal.steady3d``'s (``thermal3d.heat_rates_by_name``)."""
+        if getattr(self, "_heat_rates", None) is None:
+            self._heat_rates = t3.fixed_heat_rates(self.doc, self.mesh, self.built, self.by_key,
+                                                   self.heat.reaction_heat_rate)
+        return dict(self._heat_rates)
 
     def balance(self) -> dict:
         """The integrated values in SI (W, A, V, ohm), plain floats."""

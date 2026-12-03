@@ -103,7 +103,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 
 ## 결과
 
-`summary.json`의 `result_format`은 `joule.steady3d-result-v1`, `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
+`summary.json`의 `result_format`은 `joule.steady3d-result-v2`(공유 모서리를 나누기 전은 v1, [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
 형식 0.3 결과가 공유하는 봉투, `mesh_route`, 영역(재료, 사면체, 부피, `electrical_conductivity`,
 `thermal_conductivity`), 재료, 주어진 경계 값, 그리고 값 객체로 된 `balance`를 담습니다.
 
@@ -118,7 +118,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | `generated_heat_rate` | W | 열 풀이가 받은 노드 Joule 하중 |
 | `outward_reaction_heat_rate`, `outward_convective_heat_rate`, `applied_heat_rate` | W | 고정 온도로 나감, 대류로 나감, `inward_heat_flux`로 들어옴 |
 | `outward_heat_rate`, `heat_rate_imbalance`, `relative_conservation_residual` | W, W, 1 | 반력 + 대류 − 인가; 그것에서 `generated_heat_rate`를 뺀 값; galerkin의 정규화한 수지 |
-| `reaction_heat_rate_by_boundary` | W | `prescribed_temperature` 이름마다, `thermal.steady3d`와 같음: 합은 정확하며, 다른 이름과 모서리를 공유하는 이름은 [읽는 법](thermal_steady3d.md#고정-온도-이름별-열률)(같은 규칙, 그곳에서 잼) |
+| `reaction_heat_rate_by_boundary` | W | `prescribed_temperature` 이름마다, [`thermal.steady3d`](thermal_steady3d.md#고정-온도-이름별-열률)와 같음(같은 규칙, 그곳에서 잼) |
 | `minimum_temperature`, `maximum_temperature`, `minimum_electric_potential`, `maximum_electric_potential` | K, V | 노드에 걸친 극값 |
 
 `fields.npz`에는 다음이 있습니다.

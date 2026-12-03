@@ -1,46 +1,47 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``thermal.steady3d``: the heat rate per ``prescribed_temperature`` name when two fixed names share nodes.
+"""3D heat: the heat rate per ``prescribed_temperature`` name when two fixed names share an edge.
 
-The run gives each fixed node's reaction heat rate to the first name in document order that fixes
-it (``Thermal3DRunResult.heat_rates_by_boundary``). The sum over the names is the outward heat rate
-in either order; one name's value carries the whole reaction of the nodes it shares with a later
-name. ``studies/thermal3d_shared_edge_heat_rates.py`` measures it; the docs are
+``reaction_heat_rate_by_boundary`` (``heat_rates_by_boundary()``, Studio's *Heat rate through* rows) gives a
+name that shares no node with another the sum of the nodal reaction over its nodes, and splits the names
+that share nodes by the consistent boundary heat flux (``simcase.thermal3d.heat_rates_by_name``). Before
+result format v2 a shared node counted under the first name in document order, so one name's value
+depended on the key order (0.51042 and 0.48958 W instead of 0.5 W on the cube below at n = 4).
+``studies/thermal3d_shared_edge_heat_rates.py`` measures both rules; the docs are
 ``docs/packages/simcase/thermal_steady3d.md#heat-rate-per-fixed-temperature-name``.
 
-Checks, fixed on 2026-12-02 after that study's exploratory run (a regression record of the current
-attribution, not a pre-registered accuracy gate):
+Criteria (a)-(g) were written on 2026-12-02, before the rule was put in the product and after the
+study had measured it as a candidate (so they are not blind):
 
-- SE1, the unit cube, k = 1 W/(m K), Q = 1 W/m^3, ``x0`` and ``z0`` at 300 K (each face -0.5 W by
-  symmetry), ``galerkin.box_mesh`` n = 4, 8, 16, the post-processing called in both orders:
-  (a) the sum over the names is -1 W within 1e-12; (b) swapping the order moves exactly the reaction of
-  the shared nodes (the edge) from one name to the other, within 1e-12 W; (c) the first name reads
-  -(0.5 + 1/(6 n^2)) W and the second -(0.5 - 1/(6 n^2)) W within 1e-12 W (measured: 0.51042 and
-  0.48958 W at n = 4); (d) each name's own nodes plus half the edge give -0.5 W within 1e-12 W, so
-  on this symmetric mesh the whole per-name error is the attribution.
-- SE2, the same cube as a public ``thermal.steady3d`` JSON document (meshloom route) in both key
-  orders, h = 0.25 and 0.125 m: the JSON key order, the order the run walks, ``summary()`` and the
-  saved ``summary.json`` are the same order; the saved values equal ``summary()``'s; the outward
-  heat rate is 1 W within 1e-12 relative; swapping the order moves exactly the edge's reaction.
-- SE3, Studio's ``POST /api/model3d/run`` on SE2's documents at h = 0.25 m: ``heat_rate_by_selection``
-  has the document's key order and equals the run's ``heat_rates_by_boundary`` bit for bit.
-  (The values table keeps that order: ``tests/simcase/studio_model3d_heat_rate_order.cjs``.)
-- SE4, a re-entrant edge: [0, 2]^3 m less the void box [1, 2] x [0, 2] x [1, 2], ``cut.x0`` and
-  ``cut.z0`` at 300 K, Q = 1 W/m^3 (6 W), h = 0.5 m: (a) and (b) of SE2.
-- Controls with no shared node or one name, through the kind, h = 0.25 m: C1 a slab 0.5 m thick,
-  2 m x 1.5 m, k = 3 W/(m K), 310 K on ``x0`` and 300 K on ``x1``: +180 W and -180 W (k A dT / L)
-  within 1e-12 relative, in both orders; C2 no source, ``x0`` and ``z0`` at 300 K: every nodal
-  reaction and temperature change within 1e-12 of 0, in both orders; C3 Q = 1 W/m^3 and ``z0`` alone:
-  -1 W within 1e-12.
+- (a) the sum over the names equals ``outward_reaction_heat_rate`` within 1e-12 relative;
+- (b) swapping the keys gives the same values within 1e-14 relative (measured: bit for bit);
+- (c) a name that shares no node with another equals the nodal sum within 1e-12 relative (it is that sum);
+- (d) S, the unit cube, k = 1 W/(m K), Q = 1 W/m^3, ``x0`` and ``z0`` at 300 K, the other faces
+  insulated, ``galerkin.box_mesh`` n = 4, 8, 16: each face -0.5 W within 1e-12 W;
+- (e) A, the same on a 1 x 1 x 0.5 m box (thin in z), against the closed-form sine series
+  (x0 -0.1352077035 W, z0 -0.3647922965 W), n = 8, 16, 32: each face's error at most 0.2 times the
+  first-name rule's, and the observed order at least 1.8 between consecutive n;
+- (f) L, a re-entrant edge: [0, 2]^3 m less the void box [1, 2] x [0, 2] x [1, 2], ``cut.x0`` and
+  ``cut.z0`` at 300 K, Q = 1 W/m^3 (6 W), h = 0.125 m: each face within 1 % of 3 W (the first-name
+  rule: 1.5e-1);
+- (g) controls through the kind, h = 0.25 m: C1 a slab 0.5 m thick, 2 m x 1.5 m, k = 3 W/(m K), 310 K
+  on ``x0`` and 300 K on ``x1``: +-180 W (k A dT / L) within 1e-12 relative in both orders; C2 no
+  source, ``x0`` and ``z0`` at 300 K: every reaction and rate within 1e-12 of 0; C3 Q = 1 W/m^3 and
+  ``z0`` alone: -1 W within 1e-12.
+
+Also: the public JSON document keeps its key order through ``summary()``, the saved ``summary.json``
+(result format v2) and Studio's values, which equal the run's and name the rule; on the extrude route
+two shared tags split the same way.
 """
 import json
+import math
 import time
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 TOL = 1e-12
+SERIES_A = (0.13520770349945083, 0.36479229650053935)     # W out of x0 and z0 of box A (box_series below)
 
 
 def _meshloom():
@@ -70,12 +71,6 @@ CUT = {"name": "cut", "type": "box", "xmin": 1, "xmax": 2, "ymin": 0, "ymax": 2,
        "material": None}
 
 
-def edge_reaction(reaction, by_key, a, b):
-    shared = np.intersect1d(np.asarray(by_key[a]), np.asarray(by_key[b]))
-    assert len(shared), "the two names share no node"
-    return float(np.asarray(reaction)[shared].sum())
-
-
 def run_text(data, tmp_path):
     """``simcase.run`` on the document as JSON text, as a user's file is read."""
     from simcase import Document, run
@@ -84,38 +79,86 @@ def run_text(data, tmp_path):
     return run(Document.load(path), verbose=False)
 
 
-# ----------------------------------------------------------------------------- SE1
+def first_name(reaction, nodes_by_key):
+    """The rule before result format v2: a node two names fix counts under the first."""
+    out, seen = {}, set()
+    for key, nodes in nodes_by_key.items():
+        mine = [n for n in np.unique(nodes).tolist() if n not in seen]
+        seen.update(mine)
+        out[key] = float(np.asarray(reaction)[mine].sum())
+    return out
 
-@pytest.mark.parametrize("n", [4, 8, 16])
-def test_se1_the_shared_edge_goes_to_the_first_name_and_the_total_is_kept(n):
+
+def box(n, lz):
+    """``box_mesh`` of [0, 1] x [0, 1] x [0, lz], Q = 1, x0 and z0 at 300 K: (mesh, solution)."""
     from galerkin import box_mesh
     from galerkin.kernels import dirichlet_from_faces
     from galerkin.thermal3d import solve_steady_heat_3d
-    from simcase.thermal3d import Thermal3DRunResult
-    mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+    mesh = box_mesh(1.0, 1.0, lz, n, n, max(1, round(n * lz)))
     heat = solve_steady_heat_3d(mesh, thermal_conductivity=1.0, heat_source_density=1.0,
                                 prescribed_temperature=dirichlet_from_faces(mesh, {"x0": 300.0, "z0": 300.0}))
-    rates = {}
-    for order in (("x0", "z0"), ("z0", "x0")):
-        by_key = {key: np.unique(mesh.boundary[key]) for key in order}
-        rates[order] = Thermal3DRunResult.heat_rates_by_boundary(SimpleNamespace(solution=heat, by_key=by_key))
-        assert list(rates[order]) == list(order)
-    by_key = {key: np.unique(mesh.boundary[key]) for key in ("x0", "z0")}
-    edge = edge_reaction(heat.reaction_heat_rate, by_key, "x0", "z0")
-    a, b = rates[("x0", "z0")], rates[("z0", "x0")]
-    excess = 1.0 / (6 * n * n)
-    print("SE1", json.dumps({"n": n, "x0_first": a, "z0_first": b, "edge": edge}))
-    for r in (a, b):
-        assert abs(sum(r.values()) + 1.0) <= TOL                                       # (a)
-    assert abs((a["x0"] - b["x0"]) - edge) <= TOL and abs((a["z0"] - b["z0"]) + edge) <= TOL   # (b)
-    assert abs(a["x0"] + 0.5 + excess) <= TOL and abs(a["z0"] + 0.5 - excess) <= TOL   # (c)
-    assert abs(b["z0"] + 0.5 + excess) <= TOL and abs(b["x0"] + 0.5 - excess) <= TOL
-    own = {"x0": b["x0"], "z0": a["z0"]}                     # (d) a name read second holds its own nodes only
+    return mesh, heat
+
+
+def rates_of(mesh, heat, order):
+    from simcase.thermal3d import heat_rates_by_name
+    return heat_rates_by_name(mesh.nodes, {k: mesh.tagged_faces[k] for k in order},
+                              {k: mesh.boundary[k] for k in order}, heat.reaction_heat_rate)
+
+
+def box_series(a, b, terms=2_000_000):
+    """W out of x0 and z0 of [0, a] x [0, 1] x [0, b], k = 1, Q = 1: the sine series with the inner sum in closed form."""
+    n = np.arange(terms)
+    beta, alpha = (2 * n + 1) * np.pi / (2 * b), (2 * n + 1) * np.pi / (2 * a)
+    return (float(np.sum(2 * np.tanh(a * beta) / (b * beta ** 3))),
+            float(np.sum(2 * np.tanh(b * alpha) / (a * alpha ** 3))))
+
+
+# ----------------------------------------------------------------------------- (b), (d)
+
+@pytest.mark.parametrize("n", [4, 8, 16])
+def test_d_the_symmetric_cube_gives_each_face_half_in_either_order(n):
+    mesh, heat = box(n, 1.0)
+    a, b = rates_of(mesh, heat, ("x0", "z0")), rates_of(mesh, heat, ("z0", "x0"))
+    before = first_name(heat.reaction_heat_rate, {k: mesh.boundary[k] for k in ("x0", "z0")})
+    print("S", json.dumps({"n": n, "rates": a, "first_name_rule": before}))
+    assert list(a) == ["x0", "z0"] and list(b) == ["z0", "x0"]
+    assert a == b                                                               # (b), bit for bit
     for name in ("x0", "z0"):
-        assert abs(own[name] + 0.5 * edge + 0.5) <= TOL, (name, own[name], edge)
+        assert abs(a[name] + 0.5) <= TOL, (name, a[name])                       # (d)
+    assert abs(sum(a.values()) + 1.0) <= TOL                                    # (a)
+    assert abs(before["x0"] + 0.5 + 1.0 / (6 * n * n)) <= TOL                   # the rule it replaces, as measured
 
 
-# ----------------------------------------------------------------------------- SE2, SE4
+# ----------------------------------------------------------------------------- (e)
+
+def test_e_the_thin_box_against_its_series():
+    series = box_series(1.0, 0.5)
+    assert max(abs(s - r) for s, r in zip(series, SERIES_A)) <= 1e-15 and abs(sum(series) - 0.5) <= 1e-13
+    assert abs(sum(box_series(1.0, 1.0)) - 1.0) <= 1e-13 and abs(box_series(1.0, 1.0)[0] - 0.5) <= 1e-13
+    exact = {"x0": -series[0], "z0": -series[1]}
+    errors = {}
+    for n in (8, 16, 32):
+        mesh, heat = box(n, 0.5)
+        now = rates_of(mesh, heat, ("x0", "z0"))
+        assert now == rates_of(mesh, heat, ("z0", "x0"))
+        assert abs(sum(now.values()) + 0.5) <= TOL * 0.5
+        nodes = {k: mesh.boundary[k] for k in ("x0", "z0")}
+        old = {**first_name(heat.reaction_heat_rate, nodes),
+               **{k: v for k, v in first_name(heat.reaction_heat_rate, dict(reversed(nodes.items()))).items()
+                  if k == "z0"}}                                                # each face read first
+        errors[n] = {k: abs(now[k] - exact[k]) / abs(exact[k]) for k in exact}
+        old_errors = {k: abs(old[k] - exact[k]) / abs(exact[k]) for k in exact}
+        print("A", json.dumps({"n": n, "rates": now, "error": errors[n], "first_name_error": old_errors}))
+        for k in exact:
+            assert errors[n][k] <= 0.2 * old_errors[k], (n, k, errors[n][k], old_errors[k])
+    for k in exact:
+        orders = [math.log2(errors[8][k] / errors[16][k]), math.log2(errors[16][k] / errors[32][k])]
+        print("A order", k, orders)
+        assert min(orders) >= 1.8, (k, orders)
+
+
+# ----------------------------------------------------------------------------- public document, (a)-(c)
 
 def _both_orders(make, names, h, tmp_path, exact_total):
     out = {}
@@ -125,7 +168,7 @@ def _both_orders(make, names, h, tmp_path, exact_total):
         summary = result.summary()
         saved = json.loads((result.save(tmp_path / f"out-{'-'.join(order)}-{h}") / "summary.json")
                            .read_text(encoding="utf-8"))
-        assert list(data["physics"]["heat"]["prescribed_temperature"]) == list(order)
+        assert saved["result_format"] == "thermal.steady3d-result-v2"
         assert list(result.by_key) == list(order)
         assert list(summary["reaction_heat_rate_by_boundary"]) == list(order)
         assert list(saved["reaction_heat_rate_by_boundary"]) == list(order)
@@ -134,38 +177,99 @@ def _both_orders(make, names, h, tmp_path, exact_total):
         assert {k: v["value"] for k, v in summary["reaction_heat_rate_by_boundary"].items()} == rates
         outward = summary["outward_reaction_heat_rate"]["value"]
         assert abs(outward - exact_total) <= TOL * exact_total
-        assert abs(-sum(rates.values()) - exact_total) <= TOL * exact_total
-        out[order] = (result, rates)
-    (ra, a), (rb, b) = out[names], out[names[::-1]]
-    np.testing.assert_array_equal(ra.reaction_heat_rate, rb.reaction_heat_rate)   # one mesh, one solve
-    first, second = names
-    edge = edge_reaction(ra.reaction_heat_rate, ra.by_key, first, second)
-    print("SE2/SE4", json.dumps({"h": h, "first": a, "swapped": b, "edge": edge}))
-    assert abs((a[first] - b[first]) - edge) <= TOL * exact_total
-    assert abs((a[second] - b[second]) + edge) <= TOL * exact_total
-    return a, b, edge
+        assert abs(-sum(rates.values()) - outward) <= TOL * exact_total                  # (a)
+        out[order] = rates
+    a, b = out[names], out[names[::-1]]
+    assert a == b                                                                       # (b)
+    return a
 
 
 @pytest.mark.parametrize("h", [0.25, 0.125])
-def test_se2_the_public_document_keeps_its_key_order_through_summary_and_saved_file(h, tmp_path):
+def test_the_public_document_keeps_its_order_and_its_values_do_not_depend_on_it(h, tmp_path):
     _meshloom()
-    _both_orders(cube, ("x0", "z0"), h, tmp_path, 1.0)
+    rates = _both_orders(cube, ("x0", "z0"), h, tmp_path, 1.0)
+    print("K", json.dumps({"h": h, "rates": rates}))
 
 
-def test_se4_a_re_entrant_edge_moves_its_reaction_the_same_way(tmp_path):
+def test_f_a_re_entrant_edge_splits_within_one_percent(tmp_path):
     _meshloom()
-    _both_orders(lambda order, h: cube(order, h, size=(2.0, 2.0, 2.0), features=[CUT]),
-                 ("cut.x0", "cut.z0"), 0.5, tmp_path, 6.0)
+    rates = _both_orders(lambda order, h: cube(order, h, size=(2.0, 2.0, 2.0), features=[CUT]),
+                         ("cut.x0", "cut.z0"), 0.125, tmp_path, 6.0)
+    print("L", json.dumps(rates))
+    for name, value in rates.items():
+        assert abs(value + 3.0) <= 1e-2 * 3.0, (name, value)
 
 
-# ----------------------------------------------------------------------------- SE3
+def test_the_extrude_route_splits_two_shared_tags_the_same_way(tmp_path):
+    from simcase import Document, run
+    data = {"openphysics": "0.3", "name": "one layer",
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "m",
+                "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1},
+                "background": {"material": None},
+                "features": [{"name": "stack", "type": "layers", "z0": 0,
+                              "layers": [{"name": "a", "thickness": 1, "material": "solid"}]}]}}},
+            "materials": {"solid": {"thermal_conductivity": "1 W/(m K)"}},
+            "mesh": {"element_size": "0.25 m"}}
+    out = {}
+    for order in (("left", "z0"), ("z0", "left")):
+        data["physics"] = {"heat": {"type": "thermal.steady3d", "heat_source_density": "1 W/m^3",
+                                    "prescribed_temperature": {k: "300 K" for k in order}}}
+        result = run(Document.from_dict(json.loads(json.dumps(data))), verbose=False)
+        assert result.route == "extrude"
+        assert len(np.intersect1d(result.by_key["left"], result.by_key["z0"]))
+        out[order] = result.heat_rates_by_boundary()
+        assert abs(sum(out[order].values()) + 1.0) <= TOL
+    assert out[("left", "z0")] == out[("z0", "left")]
+    print("extrude", json.dumps(out[("left", "z0")]))
+    for value in out[("left", "z0")].values():
+        assert abs(value + 0.5) <= 1e-2                    # by symmetry, on a mesh that is not symmetric
 
-def test_se3_studio_values_keep_the_document_order_and_the_kind_values():
+
+# ----------------------------------------------------------------------------- thermal.transient3d
+
+def test_the_transient_kind_splits_the_edge_the_same_way_and_ends_at_the_steady_values():
+    """thermal.transient3d's ``outward_heat_rate_by_boundary`` reads its fixed names by the same rule
+    (result format v2): equal in both key orders, summing to the outward reaction at every time, and
+    at 20 s (about 100 of the slowest decay times) equal to the steady run's rates, negated."""
+    _meshloom()
+    from simcase import Document, run
+    times = [0.0] + np.geomspace(1e-3, 20.0, 40).tolist()
+    times[-1] = 20.0
+    rates, last = {}, None
+    for order in (("x0", "z0"), ("z0", "x0")):
+        data = cube(order, 0.25)
+        data["materials"]["solid"]["volumetric_heat_capacity"] = "1 J/(m^3 K)"
+        heat = data["physics"]["heat"]
+        heat.update(type="thermal.transient3d", initial_temperature="300 K")
+        data["study"] = {"type": "transient", "time": {"unit": "s", "values": times}}
+        result = run(Document.from_dict(data), verbose=False)
+        assert result.summary()["result_format"] == "thermal.transient3d-result-v2"
+        out = result.outward_heat_rate_by_boundary()
+        assert list(out) == list(order)
+        reaction = np.asarray(result.solution.reaction_heat_rate)
+        union = np.unique(np.concatenate([result.by_key[k] for k in order]))
+        assert np.allclose(sum(out.values()), -reaction[:, union].sum(axis=1), rtol=TOL, atol=TOL)
+        rates[order] = out
+        last = result
+    for k in ("x0", "z0"):
+        assert np.array_equal(rates[("x0", "z0")][k], rates[("z0", "x0")][k]), k
+    steady_doc = cube(("x0", "z0"), 0.25)
+    steady = run(Document.from_dict(steady_doc), verbose=False)
+    assert np.array_equal(steady.mesh.nodes, last.mesh.nodes)
+    for k, v in steady.heat_rates_by_boundary().items():
+        assert rates[("x0", "z0")][k][-1] == pytest.approx(-v, rel=1e-6), k
+
+
+# ----------------------------------------------------------------------------- Studio
+
+def test_studio_values_keep_the_document_order_and_name_the_rule():
     _meshloom()
     pytest.importorskip("fastapi", reason="the studio extra is not installed")
     from fastapi.testclient import TestClient
     from simcase.studio import app, model3d_api
     client = TestClient(app)
+    seen = {}
     try:
         for order in (("x0", "z0"), ("z0", "x0")):
             reply = client.post("/api/model3d/run", json={"doc": cube(order, 0.25)})
@@ -176,22 +280,25 @@ def test_se3_studio_values_keep_the_document_order_and_the_kind_values():
                 assert time.monotonic() - t0 < 300, status
                 time.sleep(0.05)
             assert status["status"] == "done", status
-            values = client.get(f"/api/model3d/runs/{run_id}/values").json()["heat_rate_by_selection"]
-            assert list(values) == list(order)
-            assert {k: v["value"] for k, v in values.items()} == \
+            values = client.get(f"/api/model3d/runs/{run_id}/values").json()
+            rates = values["heat_rate_by_selection"]
+            assert values["heat_rate_rule"] == "boundary-flux"
+            assert list(rates) == list(order)
+            assert {k: v["value"] for k, v in rates.items()} == \
                 model3d_api.runs.get(run_id).result.heat_rates_by_boundary()
-            assert all(v["unit"] == "W" for v in values.values())
+            seen[order] = {k: v["value"] for k, v in rates.items()}
     finally:
         model3d_api.runs.shutdown()
         model3d_api.jobs.shutdown()
         model3d_api.jobs.kept.clear()
         model3d_api.runs.runs.clear()
+    assert seen[("x0", "z0")] == seen[("z0", "x0")]
 
 
-# ----------------------------------------------------------------------------- controls
+# ----------------------------------------------------------------------------- (c), (g)
 
 @pytest.mark.parametrize("order", [("x0", "x1"), ("x1", "x0")])
-def test_c1_a_slab_whose_fixed_faces_share_no_node_gives_k_a_dt_over_l(order, tmp_path):
+def test_g_c1_a_slab_whose_fixed_faces_share_no_node_gives_k_a_dt_over_l(order, tmp_path):
     _meshloom()
     data = cube(order, 0.25, temperatures={"x0": 310.0, "x1": 300.0}, source=None, size=(0.5, 2.0, 1.5), k=3.0)
     result = run_text(data, tmp_path)
@@ -199,11 +306,12 @@ def test_c1_a_slab_whose_fixed_faces_share_no_node_gives_k_a_dt_over_l(order, tm
     exact = 3.0 * (2.0 * 1.5) * 10.0 / 0.5                       # 180 W into x0, out of x1
     rates = result.heat_rates_by_boundary()
     assert list(rates) == list(order)
+    assert rates == first_name(result.reaction_heat_rate, result.by_key)       # (c): the nodal sum itself
     assert abs(rates["x0"] - exact) <= TOL * exact and abs(rates["x1"] + exact) <= TOL * exact, rates
 
 
 @pytest.mark.parametrize("order", [("x0", "z0"), ("z0", "x0")])
-def test_c2_a_uniform_temperature_has_no_heat_rate_in_either_order(order, tmp_path):
+def test_g_c2_a_uniform_temperature_has_no_heat_rate_in_either_order(order, tmp_path):
     _meshloom()
     result = run_text(cube(order, 0.25, source=None), tmp_path)
     assert float(np.max(np.abs(result.reaction_heat_rate))) <= TOL
@@ -211,7 +319,7 @@ def test_c2_a_uniform_temperature_has_no_heat_rate_in_either_order(order, tmp_pa
     assert all(abs(v) <= TOL for v in result.heat_rates_by_boundary().values())
 
 
-def test_c3_one_fixed_face_takes_the_whole_source(tmp_path):
+def test_g_c3_one_fixed_face_takes_the_whole_source(tmp_path):
     _meshloom()
     rates = run_text(cube(("z0",), 0.25), tmp_path).heat_rates_by_boundary()
     assert list(rates) == ["z0"] and abs(rates["z0"] + 1.0) <= TOL, rates

@@ -352,7 +352,7 @@ def test_the_result_saves_its_keys_and_arrays(tmp_path):
     out = result.save(tmp_path / "out")
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     assert (summary["result_format"], summary["field_layout"]) == (
-        "thermal.transient3d-result-v1", "thermal3d-transient-p1-node-tet-regions-v1")
+        "thermal.transient3d-result-v2", "thermal3d-transient-p1-node-tet-regions-v1")
     assert summary["time"] == {"unit": "s", "values": [0.0, 0.5, 1.0, 2.0, 4.0]}
     for key in ("minimum_temperature", "maximum_temperature", "stored_heat"):
         assert len(summary[key]["values"]) == 5
@@ -369,7 +369,7 @@ def test_the_result_saves_its_keys_and_arrays(tmp_path):
     with np.load(out / "fields.npz", allow_pickle=False) as f:
         assert f["temperature"].shape == (5, result.mesh.num_nodes)
         assert f["heat_storage_rate"].shape == (4, result.mesh.num_nodes)
-        assert str(f["result_format"]) == "thermal.transient3d-result-v1"
+        assert str(f["result_format"]) == "thermal.transient3d-result-v2"
     assert (out / "model.json").exists() and (out / "log.txt").exists()
 
 

@@ -229,7 +229,7 @@ tolerance" (a thermal conductivity of 1e300 W/(m K) on the card), or "… the el
 
 ## Results
 
-The result format is `mechanics.thermoelastic3d-result-v1`, layout
+The result format is `mechanics.thermoelastic3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), layout
 `thermoelastic3d-p1-node-tet-regions-v1`. `summary.json` has the envelope, field maps, route,
 regions, materials and mesh of `thermal.steady3d`, the echoed inputs (`stress_free_temperature`,
 `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`, `supports`)
@@ -237,7 +237,7 @@ and these values:
 
 | Summary key | Meaning |
 |---|---|
-| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | as in `thermal.steady3d` (a name that shares an edge with another: [how to read it](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) |
+| `minimum_temperature`, `maximum_temperature`, `minimum_thermal_conductivity`, `maximum_thermal_conductivity`, `generated_heat_rate`, `outward_reaction_heat_rate`, `reaction_heat_rate_by_boundary` | as in `thermal.steady3d` ([a name that shares an edge with another](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) |
 | `outward_prescribed_heat_rate`, `outward_convective_heat_rate` | W out of the body through the flux and convection faces |
 | `heat_rate_imbalance`, `relative_conservation_residual` | the heat balance with flux and convection included |
 | `thermal_prescribed_nodes`, `prescribed_dofs` | the number of nodes held at a fixed temperature (`thermal_prescribed_node_ids`), and of (node, component) pairs held for the solid (`prescribed_node_ids`, `prescribed_components`) |

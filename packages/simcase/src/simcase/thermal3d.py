@@ -36,7 +36,7 @@ from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.steady3d"
-RESULT_FORMAT_03 = "thermal.steady3d-result-v1"
+RESULT_FORMAT_03 = "thermal.steady3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "heat_source_density"})
 EXTRUDE_TAGS = ("left", "right", "bottom", "top", "z0", "z1")
@@ -670,6 +670,82 @@ def _selection_nodes(doc, built, key):
     return selection_faces(doc, built.mesh, built, key, f"prescribed_temperature.{key}").ravel()
 
 
+#: how ``heat_rates_by_boundary`` reads a name's heat; Studio's run values name it (runs saved before have none)
+HEAT_RATE_RULE = "boundary-flux"
+
+
+def prescribed_faces(doc, mesh, built) -> dict:
+    """``{key: (F, 3) faces}`` of the ``prescribed_temperature`` keys in document order, numbered as the
+    nodes ``prescribed_nodes`` returns (the mesh's own on the extrude route, ``built.mesh``'s otherwise)."""
+    from .thermal3d_natural import selection_faces
+    _name, p = next(iter(doc.si["physics"].items()))
+    if built is None:
+        return {key: selection_faces(doc, mesh, None, key) for key in (p.get("prescribed_temperature") or {})}
+    return {key: selection_faces(doc, built.mesh, built, key, f"prescribed_temperature.{key}")
+            for key in (p.get("prescribed_temperature") or {})}
+
+
+def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
+    """W per fixed-temperature name, in the order of ``nodes_by_key``, from the nodal reaction heat rate.
+
+    A name that shares no node with another name gets the sum of the reaction over its nodes (the
+    heat through its faces as the discrete solution carries it; unchanged from before, bit for bit).
+    The names that share nodes (an edge or a corner where two fixed faces meet) are read through the
+    consistent boundary heat flux: the P1 field q on their faces whose boundary mass matrix gives the
+    nodal reaction, M q = r, and each name gets the integral of q over its own faces. The result does
+    not depend on the order of the names, and the names of one group sum to the group's reaction
+    (sum of the hat functions = 1), so the total is kept. A face that two names select is in both.
+
+    ``reaction`` is (N,), giving a float per name, or (S, N) (one row per time), giving an (S,) array.
+    """
+    reaction = np.asarray(reaction, dtype=float)
+    series = reaction.ndim == 2
+    rows = reaction if series else reaction[None]                # (S, N)
+    points = np.asarray(points, dtype=float)
+    nodes = {k: np.unique(np.asarray(v, dtype=int)) for k, v in nodes_by_key.items()}
+    faces = {k: np.unique(np.sort(np.asarray(faces_by_key[k], dtype=int).reshape(-1, 3), axis=1), axis=0)
+             for k in nodes}
+    for key in nodes:
+        if not np.array_equal(np.unique(faces[key]), nodes[key]):
+            raise RuntimeError(f"prescribed_temperature.{key}: its faces and its nodes differ")
+    count = np.zeros(rows.shape[1], dtype=int)
+    for v in nodes.values():
+        count[v] += 1
+    out = {}
+    shared = [k for k, v in nodes.items() if np.any(count[v] > 1)]
+    for key, v in nodes.items():
+        if key not in shared:
+            out[key] = rows[:, v].sum(axis=1)
+    if shared:
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.linalg import spsolve
+        tri = np.unique(np.concatenate([faces[k] for k in shared]), axis=0)
+        ids, local = np.unique(tri, return_inverse=True)
+        local = local.reshape(-1, 3)
+        p = points[tri]
+        area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        block = (np.ones((3, 3)) + np.eye(3)) / 12.0
+        mass = coo_matrix(((area[:, None, None] * block[None]).ravel(),
+                           (np.repeat(local, 3, axis=1).ravel(), np.tile(local, (1, 3)).ravel())),
+                          shape=(len(ids), len(ids))).tocsc()
+        q = np.zeros(rows.shape)
+        if series:
+            q[:, ids] = np.asarray(spsolve(mass, rows[:, ids].T)).reshape(len(ids), -1).T
+        else:
+            q[0, ids] = spsolve(mass, rows[0, ids])
+        for key in shared:
+            f = faces[key]
+            p = points[f]
+            a = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+            out[key] = (q[:, f].sum(axis=2) * (a / 3.0)).sum(axis=1)
+    return {key: (out[key] if series else float(out[key][0])) for key in nodes}
+
+
+def fixed_heat_rates(doc, mesh, built, by_key, reaction) -> dict:
+    """``heat_rates_by_name`` of a 3D run: its ``prescribed_temperature`` names' faces on its mesh."""
+    return heat_rates_by_name(mesh.nodes, prescribed_faces(doc, mesh, built), by_key, reaction)
+
+
 def solver_inputs(doc, mesh, built):
     """The keyword arguments of ``galerkin.solve_steady_heat_3d`` for this document."""
     name, p = next(iter(doc.si["physics"].items()))
@@ -962,15 +1038,13 @@ class Thermal3DRunResult:
                 "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)}
 
     def heat_rates_by_boundary(self) -> dict:
-        """W: the reaction heat rate of each ``prescribed_temperature`` key (a node fixed by two keys counts
-        under the first), and the boundary heat rate of each exterior tag."""
-        reaction = np.asarray(self.solution.reaction_heat_rate)
-        out, seen = {}, set()
-        for key, nodes in self.by_key.items():
-            mine = [n for n in nodes.tolist() if n not in seen]
-            seen.update(mine)
-            out[key] = float(reaction[mine].sum())
-        return out
+        """W per ``prescribed_temperature`` key, in document order, positive into the body: the heat
+        through the key's faces (``heat_rates_by_name``: names that share an edge are split by the
+        consistent boundary heat flux, so the order of the keys does not matter)."""
+        if getattr(self, "_heat_rates", None) is None:
+            self._heat_rates = fixed_heat_rates(self.doc, self.mesh, self.built, self.by_key,
+                                                self.solution.reaction_heat_rate)
+        return dict(self._heat_rates)
 
     def summary(self) -> dict:
         from . import results_common

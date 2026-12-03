@@ -203,7 +203,7 @@ def test_the_result_saves_like_the_2d_kind(tmp_path):
     out = result.save(tmp_path / "out")
     assert sorted(p.name for p in out.iterdir()) == ["fields.npz", "log.txt", "model.json", "summary.json"]
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
-    assert (summary["result_format"], summary["field_layout"]) == ("thermal.steady3d-result-v1",
+    assert (summary["result_format"], summary["field_layout"]) == ("thermal.steady3d-result-v2",
                                                                    "thermal3d-p1-node-tet-regions-v1")
     assert summary["physics_type"] == "thermal.steady3d" and summary["mesh_route"] == "meshloom"
     assert [d["code"] for d in summary["diagnostics"]].count("I-MESH-ESTIMATE") == 1

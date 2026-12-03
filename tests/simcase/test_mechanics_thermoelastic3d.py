@@ -133,7 +133,7 @@ def test_ts1_summary_values_and_the_per_support_reactions():
     result = run(Document.from_dict(card1()), verbose=False)
     s = result.summary()
     assert s["physics_type"] == KIND
-    assert s["result_format"] == "mechanics.thermoelastic3d-result-v1"
+    assert s["result_format"] == "mechanics.thermoelastic3d-result-v2"
     assert s["field_layout"] == "thermoelastic3d-p1-node-tet-regions-v1"
     u = np.linalg.norm(result.displacement, axis=1)
     i = int(np.argmax(u))
@@ -178,7 +178,7 @@ def test_ts1_saves_the_fields_and_the_summary(tmp_path):
         assert f["von_mises_stress"].shape == (t,)
         assert f["reaction_force"].shape == (n, 3)
         assert _sha(f["displacement"], f["stress"], f["reaction_force"]) == _solid_sha(result)
-        assert str(f["result_format"]) == "mechanics.thermoelastic3d-result-v1"
+        assert str(f["result_format"]) == "mechanics.thermoelastic3d-result-v2"
     assert {p.name for p in out.iterdir()} == {"summary.json", "fields.npz", "model.json", "log.txt"}
 
 
@@ -938,19 +938,24 @@ def test_a_convection_with_no_coefficient_does_not_set_a_temperature():
     assert "steady heat needs a prescribed temperature on an outer face or a positive convection coefficient" in words
 
 
-def test_two_fixed_temperatures_sharing_nodes_count_each_node_once_in_the_heat_rates():
-    """z0 and x0 share their edge's nodes: each node's reaction counts under the first key that holds it,
-    so the per-key rates add up to the total reaction."""
-    data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"}, {"z0": "350 K", "x0": "350 K"})
-    data["physics"]["s"]["heat_source_density"] = "1e6 W/m^3"       # a heat flow, so the reactions are not 0
-    result = run(Document.from_dict(data), verbose=False)
-    rates = result.heat_rates_by_boundary()
+def test_two_fixed_temperatures_sharing_nodes_split_their_edge_in_either_order():
+    """z0 and x0 share their edge's nodes: the heat rates split the edge (result format v2,
+    docs/packages/simcase/thermal_steady3d.md), so they add up to the total reaction and do not depend
+    on the key order."""
+    def rates_of(prescribed):
+        data = _boxes({"a": (0, 1, 0, 1, 0, 1)}, {"z0": "fixed"}, prescribed)
+        data["physics"]["s"]["heat_source_density"] = "1e6 W/m^3"   # a heat flow, so the reactions are not 0
+        result = run(Document.from_dict(data), verbose=False)
+        return result, result.heat_rates_by_boundary()
+    result, rates = rates_of({"z0": "350 K", "x0": "350 K"})
+    _, swapped = rates_of({"x0": "350 K", "z0": "350 K"})
     reaction = np.asarray(result.heat.reaction_heat_rate)
     z0, x0 = (set(result.by_key[k].tolist()) for k in ("z0", "x0"))
     assert z0 & x0                                              # the shared edge
-    assert rates["z0"] == pytest.approx(float(reaction[sorted(z0)].sum()), rel=1e-12)
-    assert rates["x0"] == pytest.approx(float(reaction[sorted(x0 - z0)].sum()), rel=1e-12)
+    assert list(rates) == ["z0", "x0"] and list(swapped) == ["x0", "z0"]
+    assert swapped == rates                                     # the same values, to the last bit
     assert sum(rates.values()) == pytest.approx(float(reaction[sorted(z0 | x0)].sum()), rel=1e-12)
+    assert result.summary()["result_format"] == "mechanics.thermoelastic3d-result-v2"
 
 
 # ----------------------------------------------------------------------------- the size bound

@@ -14,7 +14,7 @@ const card2=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-via-sla
 const card1=()=>JSON.parse(fs.readFileSync(path.join(STATIC_DIR,'model3d-layer-stack-3d.json'),'utf8'));
 const heat=d=>d.physics.heat;
 // a run's values as the run route answers them on card 2 (W6-UI)
-const VALUES={heat_rate_by_selection:{z0:{value:-31.751473524515216,unit:'W'},z1:{value:31.75147352461867,unit:'W'}},
+const VALUES={heat_rate_by_selection:{z0:{value:-31.751473524515216,unit:'W'},z1:{value:31.75147352461867,unit:'W'}},heat_rate_rule:'boundary-flux',
  total_source:{value:0,unit:'W'},balance_residual:{value:-1.03e-10,unit:'W'},relative_balance_residual:{value:1.63e-12,unit:'1'},
  temperature_min:{value:300,unit:'K',position_m:[-1,-1,0],region:'background'},temperature_max:{value:301,unit:'K',position_m:[-1,-1,1],region:'background'}};
 const line=rows=>rows.find(r=>r[0]==='Expected heat rate');
