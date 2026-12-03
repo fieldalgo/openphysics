@@ -7,6 +7,7 @@ import math
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from ._heat_kernels import source_load_3d as _source_load_3d
@@ -107,6 +108,102 @@ def natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection
             if not np.all(np.isfinite(area) & (area > 0)):
                 raise ValueError(f"{label} requires finite, positive face areas")
             yield kind, faces, area, value
+
+
+def _reference_temperatures(count, labels, prescribed, samples):
+    anchored = np.zeros(count, dtype=bool)
+    offsets = np.zeros(count)
+    for node, value in prescribed.items():
+        component = labels[node]
+        if not anchored[component]:
+            offsets[component] = value
+            anchored[component] = True
+    for kind, faces, _, value in samples:
+        if kind == "convection" and value[0] > 0:
+            components = np.unique(labels[faces[:, 0]])
+            unanchored = components[~anchored[components]]
+            offsets[unanchored] = value[1]
+            anchored[unanchored] = True
+    return offsets, anchored
+
+
+def _conductivity_regions(num_nodes, tets, pairs, k, links=None):
+    """``(regions, labels)`` of the equal-conductivity node regions.
+
+    A node takes the largest conductivity of its tetrahedra, and an edge joins two nodes of the same
+    value: a node on an interface belongs to the stiffer side, and an edge between two regions lies
+    only in tetrahedra of the lower conductivity. ``links`` (strong thermal contacts) join coincident
+    traces the same way: linked nodes take the largest value among them and stay in one region, so a
+    strong contact never carries a reference difference. Each region lies in one thermal component
+    and one strongly linked contact region."""
+    level = np.zeros(num_nodes)
+    np.maximum.at(level, tets.ravel(), np.repeat(k, tets.shape[1]))
+    if links is not None and links.nnz:
+        groups, member = connected_components(links, directed=False)
+        top = np.zeros(groups)
+        np.maximum.at(top, member, level)
+        level = top[member]
+        joined = links.tocoo()
+        pairs = np.vstack([pairs, np.column_stack([joined.row, joined.col])])
+    same = pairs[level[pairs[:, 0]] == level[pairs[:, 1]]]
+    graph = sp.coo_matrix((np.ones(len(same)), (same[:, 0], same[:, 1])), shape=(num_nodes,) * 2)
+    return connected_components(graph, directed=False)
+
+
+def _regional_references(split, labels, offsets, prescribed, samples=()):
+    """Each region's reference temperature; None when that changes nothing.
+
+    ``labels`` and ``offsets`` are the parent partition (components, or contact regions) and its
+    references. A region takes its first prescribed value; in a parent without one (anchored by
+    convection), the ambient of the first positive convection on the region; else the parent's
+    reference. Also returns which regions have their own prescribed value and which are to be
+    estimated after a refused solve: those without one, in a parent that has one or that holds
+    several regions."""
+    regions, local = split
+    reference, own = _reference_temperatures(regions, local, prescribed, ())
+    _, first = np.unique(local, return_index=True)
+    parent = labels[first]
+    held = np.zeros(len(offsets), dtype=bool)
+    held[parent[own]] = True
+    ambient, cooled = _reference_temperatures(regions, local, {}, samples)
+    cooled &= ~held[parent]
+    reference[cooled] = ambient[cooled]
+    rest = ~own & ~cooled
+    reference[rest] = offsets[parent[rest]]
+    several = np.bincount(parent, minlength=len(offsets)) > 1
+    estimated = ~own & (held[parent] | several[parent])
+    if np.array_equal(reference[local], offsets[labels]) and not estimated.any():
+        return None
+    return local, reference, own, estimated
+
+
+def _cross_region_rates(stiffness, node_reference):
+    """``K T0`` from the off-diagonal entries, ``sum_j K_ij (T0_j - T0_i)``, and its absolute scale.
+
+    Exact for a conductance matrix whose rows sum to zero; the terms are nonzero only on edges
+    between regions, so no product of a large entry and a large temperature is formed."""
+    coo = stiffness.tocoo()
+    jump = node_reference[coo.col] - node_reference[coo.row]
+    crossing = jump != 0
+    rows, terms = coo.row[crossing], coo.data[crossing] * jump[crossing]
+    n = len(node_reference)
+    return np.bincount(rows, weights=terms, minlength=n), np.bincount(rows, weights=np.abs(terms), minlength=n)
+
+
+def _convection_straddle(samples, node_reference):
+    """``H T0`` minus what ``boundary_system`` already shifted, on convective triangles whose nodes
+    have different references: ``h A / 12 (1 + I) (T0_f - T0_f[0])`` per triangle."""
+    rates = np.zeros(len(node_reference))
+    for kind, faces, area, value in samples:
+        if kind != "convection" or value[0] == 0:
+            continue
+        jump = node_reference[faces] - node_reference[faces[:, :1]]
+        mixed = np.any(jump != 0, axis=1)
+        if mixed.any():
+            jump = jump[mixed]
+            np.add.at(rates, faces[mixed],
+                      (value[0] * area[mixed] / 12)[:, None] * (jump + jump.sum(axis=1, keepdims=True)))
+    return rates
 
 
 def boundary_system(samples, labels, offsets):
@@ -347,14 +444,37 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
         _, body = sp.csgraph.connected_components(graph, directed=False)
         _, first = np.unique(body, return_index=True)
         offsets = initial[first]
+    conduction = _assemble_stiffness_3d(mesh, k)
+    shift = None
+    if contact is None:
+        # One reference stores a highly conductive region's temperature as a large increment, and
+        # K u then cancels about eps |K| |u| per row in the reactions (4.9e-7 of the heat rate at a
+        # conductivity ratio of 1e8). With several regions of equal conductivity, each takes its first
+        # prescribed value (as the steady solve does), the ambient of its convection when nothing is
+        # prescribed, else the mean of its initial temperature; the terms between regions enter by
+        # _cross_region_rates and _convection_straddle. One region keeps the solve of before.
+        pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+        split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
+        refined = None if split[0] == 1 else _regional_references(split, body, offsets, prescribed, samples)
+        if refined is not None:
+            local, reference, _, estimated = refined
+            mean = np.bincount(local, weights=initial) / np.bincount(local)
+            reference[estimated] = mean[estimated]
+            body, offsets = local, reference
+            cross, cross_scale = _cross_region_rates(conduction, offsets[body])
+            shift = cross, cross_scale, _convection_straddle(samples, offsets[body])
     robin, outward, ambient = boundary_system(samples, body, offsets)
-    stiffness = _assemble_stiffness_3d(mesh, k) + robin
+    stiffness = conduction + robin
     mass = _assemble_mass_3d(mesh, capacity)
     if not all(np.all(np.isfinite(a)) for a in (stiffness.data, mass.data, outward, ambient)):
         raise ValueError("assembled heat system exceeds floating-point range")
+    if shift is not None:
+        # H T0 on triangles whose nodes have different references, which boundary_system's one
+        # reference per triangle leaves out; outward-convective as the ambient term is.
+        ambient = ambient - shift[2]
     return _integrate(mesh, times, steps, initial, offsets[body], free, fixed, mass, stiffness,
                       robin, outward, ambient, 0.0 if heat_source_density is None else heat_source_density,
-                      coupled_step, contact, body)
+                      coupled_step, contact, body, shift)
 
 
 def _source_load(mesh, value):
@@ -365,7 +485,7 @@ def _source_load(mesh, value):
 
 
 def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffness,
-               robin, outward, ambient, source, coupled_step, contact, body):
+               robin, outward, ambient, source, coupled_step, contact, body, shift=None):
     if contact is not None:
         contact = TransientContact(contact, mass, initial, free, fixed, np.max(steps))
 
@@ -400,6 +520,9 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     for i, dt in enumerate(steps):
         midpoint = float(times[i] + dt / 2)
         conducted = stiffness @ shifted
+        if shift is not None:
+            # The rows of K T0 that K (T - T0) leaves out, sum_j K_ij (T0_j - T0_i): constant in time.
+            conducted = conducted + shift[0]
 
         def solve_increment(load):
             rhs = load - outward + ambient - conducted
@@ -449,6 +572,8 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         nodal_scale = absolute_mass @ np.abs(delta) / dt + absolute_stiffness @ np.abs(delta) + np.abs(rhs)
         if contact is not None:
             nodal_scale += np.abs(contact_rate)
+        if shift is not None:
+            nodal_scale += shift[1]
         scale = np.max(nodal_scale)
         if not np.isfinite(scale) or np.max(np.abs(residual[free]), initial=0.) > 1e-10 * scale:
             raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
