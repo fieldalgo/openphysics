@@ -13,6 +13,7 @@ Inward flux and convection sides reuse the steady boundary contract's readers
 that carries either key saves the boundary result/layout pair ``V2_03``.
 """
 import math
+import numbers
 import sys
 from collections.abc import Mapping
 
@@ -212,6 +213,12 @@ def study_times_03(doc):
     if "time" not in study:
         raise DocumentError("study.time: a transient study needs its times", path="study.time", code="E-KEY-MISSING")
     times = study["time"]
+    for i, t in enumerate(times):
+        # a tagged array may nest; a list of requested times is flat, one number per time
+        if isinstance(t, bool) or not isinstance(t, numbers.Real):
+            raise DocumentError(f"study.time.values[{i}]: a requested time is a single number, not "
+                                f"{'a list' if isinstance(t, (list, tuple)) else type(t).__name__}",
+                                path=f"study.time.values[{i}]", code="E-VALUE-FORM")
     if len(times) < 2:
         raise DocumentError("study.time: need at least two nonnegative increasing times")
     for i, (a, b) in enumerate(zip(times, times[1:]), 1):
