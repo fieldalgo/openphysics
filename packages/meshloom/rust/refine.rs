@@ -108,6 +108,9 @@ struct State<'a> {
     /// input vertex of a triangle surface, which the polygon path would have as a Steiner
     /// point on its facet)
     tri_vertex: Vec<bool>,
+    /// Private research switch (environment variable MESHLOOM_TRI_APEX_EXEMPT=1, off by default):
+    /// on_tri_surface leaves out the apexes of small input angles (small_apex)
+    tri_apex_exempt: bool,
     /// While flip_improve runs: faces and edges whose flip was refused, until a tetrahedron
     /// on them is replaced (a refusal depends only on those tetrahedra)
     clean_faces: std::collections::HashSet<[u32; 3], FastKey>,
@@ -2402,13 +2405,19 @@ impl State<'_> {
     fn on_tri_surface(&self, q: u32) -> bool {
         let n = self.g.input.len();
         if (q as usize) < n {
-            return self.tri_vertex[q as usize];
+            return self.tri_surface_vertex(q);
         }
         let sp = &self.g.s[q as usize - n];
         if sp.b == NONE {
             return false; // a volume point
         }
-        [sp.a, sp.b, sp.c].iter().filter(|&&x| x != NONE).all(|&x| (x as usize) < n && self.tri_vertex[x as usize])
+        [sp.a, sp.b, sp.c].iter().filter(|&&x| x != NONE).all(|&x| (x as usize) < n && self.tri_surface_vertex(x))
+    }
+
+    /// Whether input vertex x counts as a triangle-surface vertex in the sliver rule: tri_vertex,
+    /// except, with the private switch on, at the apex of a small input angle.
+    fn tri_surface_vertex(&self, x: u32) -> bool {
+        self.tri_vertex[x as usize] && !(self.tri_apex_exempt && self.small_apex[x as usize])
     }
 
     /// Whether u and v lie on two different input segments that meet at an input vertex
@@ -3787,7 +3796,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         (0..plc.points.len()).map(|v| all[v] > 0 && all[v] == tri[v]).collect()
     };
     let mut st = State {
-        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
+        g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, tri_apex_exempt: std::env::var_os("MESHLOOM_TRI_APEX_EXEMPT").is_some_and(|v| v == "1"), clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
         _p: std::marker::PhantomData,
