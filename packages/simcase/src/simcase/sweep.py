@@ -26,6 +26,7 @@ import copy
 import math
 import numbers
 import re
+import sys
 from decimal import Context, Decimal
 from fractions import Fraction
 
@@ -223,15 +224,55 @@ def _finite(number) -> bool:
     return math.isfinite(number)
 
 
+def _digits(n: int) -> int:
+    """The number of decimal digits of ``|n|``, found from its bit length: Python writes no integer
+    of more than 4300 digits, and none is written here."""
+    n = abs(n)
+    digits = max(1, n.bit_length() * 30103 // 100000)
+    while n >= 10 ** digits:
+        digits += 1
+    while digits > 1 and n < 10 ** (digits - 1):
+        digits -= 1
+    return digits
+
+
+#: bits of an integer beyond which every decimal exponent passes the reader's bound
+_BEYOND_BITS = (MAX_EXPONENT + 2) * 3322 // 1000 + 1
+
+
 def _beyond(number) -> bool:
     """True for a finite number beyond the reader's bound on a decimal exponent, which it applies
-    before any exact arithmetic (``MAX_EXPONENT``, physmat's bound); decided the same way here."""
+    before any exact arithmetic (``MAX_EXPONENT``, physmat's bound); decided the same way here, on the
+    lengths of the integers, before any of them is converted."""
     if isinstance(number, Decimal):
         return bool(number) and abs(number.adjusted()) > MAX_EXPONENT
     if isinstance(number, numbers.Integral):
         return abs(int(number)) >= 10 ** (MAX_EXPONENT + 1)
     if isinstance(number, numbers.Rational):
-        return number != 0 and abs(_floor_log10(Fraction(number.numerator, number.denominator))) > MAX_EXPONENT
+        if number == 0:
+            return False
+        p, q = abs(int(number.numerator)), int(number.denominator)
+        if abs(p.bit_length() - q.bit_length()) > _BEYOND_BITS:
+            return True
+        return abs(_floor_log10(Fraction(p, q))) > MAX_EXPONENT
+    return False
+
+
+#: said of a number the reader reads through its double where it has none
+_NO_DOUBLE = (f"is beyond the largest double (about {f'{sys.float_info.max:.1e}'.replace('e+', 'e')}); a number that "
+              "is not an integer or a decimal is read through its double")
+
+
+def _no_double(number) -> bool:
+    """True for a finite number within the bound that the reader reads through ``float`` (neither an
+    integer nor a ``Decimal``) and that has no double. Called after ``_beyond``, so the conversion
+    is of a number of at most a few thousand bits."""
+    if isinstance(number, (numbers.Integral, Decimal)):
+        return False
+    try:
+        float(number)
+    except OverflowError:
+        return True
     return False
 
 
@@ -286,6 +327,8 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
     holder, key = _leaf(point, parameter)
     if _is_number(value) and _finite(value) and _beyond(value):
         _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
+    if _is_number(value) and _finite(value) and _no_double(value):
+        _refuse("E-VALUE-FORM", "value", f"the sweep value {_NO_DOUBLE}")
     holder[key] = value
     if check:
         Document.from_dict(point)                     # the reader builds its own tree; the point is not kept
@@ -303,6 +346,13 @@ def _decimal(entry, where: str, path: str) -> Decimal:
     if isinstance(entry, str):
         if _LITERAL.fullmatch(entry):
             try:
+                units.exact_number(entry)               # the reader's bounds on a number text, before converting
+            except units.LiteralTooLong as exc:
+                _refuse("E-VALUE-FORM", path, f"{where} is a number with {exc.digits:,} digits {exc.side} its point; "
+                                              f"at most {exc.limit:,} are read on each side")
+            except ValueError:
+                pass
+            try:
                 d = Decimal(entry)
             except ArithmeticError:                   # an exponent beyond what Decimal itself holds
                 d, beyond = Decimal(0), True
@@ -313,6 +363,13 @@ def _decimal(entry, where: str, path: str) -> Decimal:
             d, beyond = Decimal(0), True              # before a decimal of thousands of digits is built
         else:
             d = Decimal(int(entry))
+    elif isinstance(entry, numbers.Rational) and not isinstance(entry, bool):
+        if _beyond(entry):                            # before a double of it is asked for
+            d, beyond = Decimal(0), True
+        elif _no_double(entry):
+            _refuse("E-VALUE-FORM", path, f"{where} {_NO_DOUBLE}")
+        else:
+            d = Decimal(float.__repr__(float(entry)))
     elif _is_number(entry):                           # a float, of Python or of another library: its shortest repr
         try:
             x = float(entry)
@@ -325,13 +382,20 @@ def _decimal(entry, where: str, path: str) -> Decimal:
         _refuse("E-VALUE-FORM", path, f"{where} {_BEYOND}")
     if not d.is_finite():
         _refuse("E-VALUE-FORM", path, f"{where} is not a finite number")
+    sign, digits, exponent = d.as_tuple()                # the digits written, as a number text counts them
+    before = max(0, min(len(digits), len(digits) + exponent)) if d else 0
+    after = max(0, min(len(digits), -exponent)) if d else 0
+    for count, side in ((before, "before"), (after, "after")):
+        if count > units.MAX_LITERAL_DIGITS:
+            _refuse("E-VALUE-FORM", path, f"{where} is a number with {count:,} digits {side} its point; at most "
+                                          f"{units.MAX_LITERAL_DIGITS:,} are read on each side")
     return d
 
 
 def _floor_log10(value: Fraction) -> int:
     """floor(log10 |value|) of a nonzero rational, exactly."""
     size = abs(value)
-    exponent = len(str(size.numerator)) - len(str(size.denominator))
+    exponent = _digits(size.numerator) - _digits(size.denominator)
     if size < Fraction(10) ** exponent:
         exponent -= 1
     return exponent
@@ -348,9 +412,12 @@ def _terminating(value: Fraction) -> Decimal | None:
         return None
     places = max(twos, fives)
     scaled = value.numerator * 10 ** places // value.denominator
-    if len(str(abs(scaled)).rstrip("0")) > EXACT_DIGITS:
+    zeros = 0
+    while scaled and scaled % 10 == 0:
+        scaled, zeros = scaled // 10, zeros + 1
+    if _digits(scaled) > EXACT_DIGITS:
         return None
-    return Decimal(scaled).scaleb(-places, Context(prec=len(str(abs(scaled))) + 2))
+    return Decimal(scaled).scaleb(zeros - places, Context(prec=EXACT_DIGITS + 2))
 
 
 def _interior(point: Fraction, step: Fraction) -> Decimal:
@@ -362,7 +429,7 @@ def _interior(point: Fraction, step: Fraction) -> Decimal:
         return exact
     place = _floor_log10(step) - (STEP_DIGITS - 1)
     count = round(point / Fraction(10) ** place)
-    return Decimal(count).scaleb(place, Context(prec=len(str(abs(count))) + 2))
+    return Decimal(count).scaleb(place, Context(prec=_digits(count) + 2))
 
 
 _KEYS = ("unit", "values", "from", "to", "count")
