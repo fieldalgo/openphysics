@@ -112,21 +112,40 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
     offset = voltage[anchors[first]][labels]
     bc = {tuple(nodes): voltage[nodes] - offset[nodes] for nodes, _ in terminals.values()}
     increment = voltage - offset
+    # A terminal held away from the datum stores potentials near its own value: once a poor
+    # conductor in series carries a tiny current, the drop I R across the good conductor next to it
+    # is below their resolution, and its reaction from K @ increment keeps an absolute rounding floor
+    # of about eps sum |K| |increment|. Each such terminal's current therefore comes from a solve with
+    # the datum at that terminal (the same fixed nodes, one factorization); the potential, the fields
+    # and the currents of terminals at the datum are those of the increment solve.
+    away = [tag for tag, (nodes, _) in terminals.items() if np.any(increment[nodes] != 0)]
+    sets = [bc] + [{tuple(nodes): voltage[nodes] - terminals[tag][1] for nodes, _ in terminals.values()}
+                   for tag in away]
     if not fixed.all():
         try:
-            increment = scipy_solve_dirichlet(stiffness, np.zeros(mesh.num_nodes), bc, factor=True)
+            cache = {}          # one factor of the free block for every set (the same fixed nodes)
+            solutions = [scipy_solve_dirichlet(stiffness, np.zeros(mesh.num_nodes), d, factor=True, cache=cache)
+                         for d in sets]
         except ValueError as exc:
             raise ValueError("singular electric system") from exc
+        increment = solutions[0]
+    else:
+        solutions = [increment] + [voltage - terminals[tag][1] for tag in away]
 
-    potential = np.where(fixed, voltage, increment + offset)
-    residual = stiffness @ increment
-    current = {tag: float(residual[nodes].sum()) for tag, (nodes, _) in terminals.items()}
-    local = increment[mesh.tets]
-    electric = -np.einsum("ti,tij->tj", local[:, 1:] - local[:, :1], gradients[:, 1:])
-    density = sigma[:, None] * electric
-    heat = np.einsum("ti,ti->t", density, electric)
-    dissipated = float(volumes @ heat)
-    supplied = float(increment[fixed] @ residual[fixed])
+    # an overflow here is named by the finite check below, so numpy does not warn about it first
+    with np.errstate(over="ignore", invalid="ignore"):
+        potential = np.where(fixed, voltage, increment + offset)
+        residual = stiffness @ increment
+        reaction = {tag: residual for tag in terminals}
+        reaction.update({tag: stiffness @ own for tag, own in zip(away, solutions[1:])})
+        current = {tag: float(reaction[tag][nodes].sum()) for tag, (nodes, _) in terminals.items()}
+        local = increment[mesh.tets]
+        electric = -np.einsum("ti,tij->tj", local[:, 1:] - local[:, :1], gradients[:, 1:])
+        density = sigma[:, None] * electric
+        heat = np.einsum("ti,ti->t", density, electric)
+        dissipated = float(volumes @ heat)
+        # sum of V_k I_k, V_k measured from the datum: terminals at the datum add nothing
+        supplied = float(sum(increment[nodes] @ reaction[tag][nodes] for tag, (nodes, _) in terminals.items()))
     for value in (potential, residual, list(current.values()), electric, density, heat, dissipated, supplied):
         if not np.all(np.isfinite(value)):
             raise ValueError("electric solution or Joule power exceeds floating-point range")
