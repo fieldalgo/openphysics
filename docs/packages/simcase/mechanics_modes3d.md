@@ -120,6 +120,33 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
 [3D structural modes](../../reference-comparisons.md#3d-structural-modes). The engine's own check is
 `tests/galerkin/test_crosscheck_skfem_structural_modes3d.py`.
 
+**Studies, recorded only (no gate).** `tests/simcase/test_mechanics_modes3d_study.py`:
+
+- FE2's second mode on both routes, the signed error against Euler–Bernoulli and the change of the
+  mode-2 frequency itself from /6 to /9 (the cantilever on the meshloom route is a box feature with x0
+  fixed):
+
+  | Route | /3 | /6 | /9 | change /6 → /9 |
+  |---|---|---|---|---|
+  | extrude | +1.17 % | −0.72 % | −1.13 % | −0.41 % |
+  | meshloom | +3.24 % | −0.09 % | −0.81 % | −0.72 % |
+
+  Mode 1 on meshloom: +10.0, +2.49 and +0.83 %.
+- The square cantilever's bending pair at 2 mm: 690.94 and 709.54 Hz on the extrude route (2.6 %
+  apart), 701.37 and 702.00 Hz on meshloom (9.0e-4).
+- FE11, time and memory at the size bound: a 1 m steel cube held on z0, meshed at 31.5 mm to 94,683
+  displacement unknowns, each count run in a fresh process (Linux, a four-core Intel Xeon at 2.30 GHz
+  with 15 GB, 2026-12-04):
+
+  | Modes | Run | Solve | Peak resident memory |
+  |---|---|---|---|
+  | 12 | 347 s | 327 s | 3.81 GB |
+  | 100 | 319 s | 300 s | 3.82 GB |
+
+  The peak is the factorization's, not the mode count's. Scaled linearly to the 100,000-unknown bound
+  it is about 4.0 GB. The registered stop at 4 GB was not reached, but the margin is thin: a compact
+  body near the bound needs a machine with more than 4 GB free.
+
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, so bending frequencies come out high: FE2's first mode is
@@ -134,6 +161,8 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   two bending modes are equal in the exact problem. At 2 mm they are 2.6 % apart on the extrude route
   and 9.0e-4 on meshloom, so `close_pairs` flags only exact or near-exact repeats (within 1e-4). A
   shape inside a listed pair is one basis of its plane.
+- **Memory near the size bound.** FE11 measured 3.81 GB peak at 94,683 unknowns on a cube (about
+  4.0 GB scaled to the bound), whatever the mode count.
 - Supported bodies only, no free-free modes. Only the lowest modes. No damping, prestress, modal
   mass or participation factors. Bonded at every interface, small strain, constant isotropic materials.
 - The size bound of 100,000 displacement unknowns is that of the other 3D mechanics types; the eigen
