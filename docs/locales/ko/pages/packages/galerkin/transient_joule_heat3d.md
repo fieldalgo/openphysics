@@ -26,6 +26,9 @@ DC 해를 구하고 해당 요소별 줄 발열 밀도(W/m³)를 열원으로 �
 상대 변화는 두 양의 전도도 중 큰 값으로 차이의 절댓값을 나눕니다.
 `relaxation_factor`는 (0, 1]입니다. 모델의 유효 범위를 벗어나거나
 `iteration_limit` 내에 수렴하지 않으면 해당 구간의 오류를 반환합니다.
+전도도가 하나도 `ConductivityModel`이 아니면 전도도가 온도에 의존하지 않으므로,
+구간마다 첫 DC 해와 열 단계를 그대로 씁니다. `relaxation_factor`와 상관없이 한 번
+(`iteration_count` 1)입니다.
 
 결과는 `heat`, `electric`, `iteration_count`를 제공합니다. 온도
 이력에는 초기 시점이 포함되고 전기 해와 반복 횟수는 구간별입니다.

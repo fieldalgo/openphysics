@@ -47,7 +47,9 @@ def solve_transient_joule_heat_3d(
 
     Convergence requires the maximum undamped temperature update to meet
     temperature_tolerance in K and the maximum symmetric relative change in
-    conductivity to meet relative_tolerance. An invalid state or exhausted
+    conductivity to meet relative_tolerance. When no conductivity is a
+    ConductivityModel, conductivity does not depend on temperature and each
+    interval takes its first electric solve and heat step (one pass). An invalid state or exhausted
     iteration limit raises ValueError with its interval index.
     """
     for name, value in (
@@ -66,6 +68,11 @@ def solve_transient_joule_heat_3d(
 
     electric = []
     counts = []
+    # With no ConductivityModel anywhere, conductivity does not depend on temperature: the first electric
+    # solve of an interval is already its converged one, and a second Picard pass would repeat it exactly.
+    from .temperature_joule_heating import ConductivityModel
+    laws = electrical_conductivity.values() if isinstance(electrical_conductivity, Mapping) else (electrical_conductivity,)
+    temperature_independent = not any(isinstance(law, ConductivityModel) for law in laws)
 
     def conductivity(temperature):
         return conductivity_at_temperature(mesh, electrical_conductivity, temperature)
@@ -83,6 +90,10 @@ def solve_transient_joule_heat_3d(
                 solution = solve_steady_electric_3d(mesh, electrical_conductivity=sigma,
                                                    prescribed_electric_potential=voltages)
                 candidate, heat_step = trial(solution.joule_power_density)
+                if temperature_independent:
+                    electric.append(solution)
+                    counts.append(count)
+                    return heat_step
                 sigma_end = conductivity(candidate)
                 temp_change = np.max(np.abs(candidate - guess))
                 sigma_change = np.max(np.abs(sigma_end - sigma) / np.maximum(sigma_end, sigma))
