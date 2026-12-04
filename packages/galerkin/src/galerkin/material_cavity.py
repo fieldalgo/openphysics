@@ -442,14 +442,17 @@ def _nearest_eigenpairs(stiffness, mass, projector, sigma, count, dense, interio
     if not np.isfinite(values).all() or not np.isfinite(vectors).all():
         raise RuntimeError("cavity eigensolver returned non-finite eigenpairs")
     physical = np.flatnonzero(np.abs(values) > kernel_cutoff)
-    if np.any(values[physical].imag < -_LOSSLESS_IMAG_LIMIT * np.abs(values[physical])):
+    order = physical[np.argsort(np.abs(values[physical] - sigma), kind="stable")]
+    # Callers keep the `count` nearest (values[:count], new_values[:len(group)]); the
+    # checks guard those, not the extra candidates computed beyond them.
+    kept = values[order[:count]]
+    if np.any(kept.imag < -_LOSSLESS_IMAG_LIMIT * np.abs(kept)):
         raise RuntimeError("cavity eigensolver returned a growing (active) resonance")
-    if np.any(values[physical].real <= 0):
+    if np.any(kept.real <= 0):
         raise RuntimeError("cavity eigensolver returned a non-positive real eigenvalue")
     if len(physical) < count:
         raise RuntimeError(f"requested {count} modes but found only {len(physical)} physical "
                            "candidates near the target; change target or refine subdivisions")
-    order = physical[np.argsort(np.abs(values[physical] - sigma), kind="stable")]
     return values[order], vectors[:, order].astype(complex)
 
 

@@ -139,7 +139,9 @@ fundamental divided by `max|eps_r mu_r|`. The requested number nearest the targe
 - smallest eigenvalue of the `M0` Gram matrix `>= 1e-6` (no duplicate vectors);
 - for resonances separated by more than `1e-6` relative,
   `|q_i^T M q_j| <= 1e-7 * sqrt((|q_i|^T |M| |q_i|)(|q_j|^T |M| |q_j|))`;
-- no physical candidate with `Im k0^2 < -1e-9 |k0^2|` (gain) or `Re k0^2 <= 0`.
+- no returned candidate with `Im k0^2 < -1e-9 |k0^2|` (gain) or `Re k0^2 <= 0`. The search
+  computes more candidates than it returns; this check applies to the returned ones, the
+  requested number nearest the target (and, in a degenerate-group refinement, the group's size).
 
 Failures raise `RuntimeError` with no partial result; invalid arguments raise `ValueError`,
 and JAX or PyTorch values raise `TypeError` (the solver computes with NumPy).
