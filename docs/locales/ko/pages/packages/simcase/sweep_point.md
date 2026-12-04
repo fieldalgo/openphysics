@@ -105,18 +105,18 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 | `mesh`, `materials` 또는 다른 블록 아래의 경로 | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
 | 단일 물리량이 아닌 물리 잎 | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | 문서의 study가 스윕하는 잎 | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
-| 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
-| double이 없는, 정수도 십진수도 아닌 수(`Fraction`): 리더는 그런 수를 double로 읽고 double이 없으면 예외를 내므로, 쓰기 전에 거부함 | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
+| double에 담기에 너무 큰, 정수도 십진수도 아닌 수(`Fraction`): 리더는 그런 수를 double로 읽고 double이 없으면 예외를 내므로, 쓰기 전에 거부함. 지수 한도를 넘는 수는 아래 행의 문구 | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 
-**`check=True`이면 리더가 먼저 말합니다.** 값을 쓰고 점을 읽습니다. 리더가 거부하면 값이
-무엇이든 그 거부가 답입니다. 모르는 단위(`E-UNIT-UNKNOWN`, 그 물리량이 받는 단위와 함께), 없는
-단위, 다른 차원의 단위, `null`, 목록이 그렇습니다. `sweep_point` 자신의 거부는 리더가 받지만
-스윕은 받지 않는 것에만 남습니다.
+**`check=True`이면 리더가 먼저 말합니다.** 위 표의 행을 빼면, 값을 쓰고 점을 읽습니다. 리더가
+거부하면 그 거부가 답입니다. 모르는 단위(`E-UNIT-UNKNOWN`, 그 물리량이 받는 단위와 함께), 없는
+단위, 다른 차원의 단위, `null`, 목록, 리더의 한도를 넘는 수가 그렇습니다. `sweep_point` 자신의
+거부는 리더가 받지만 스윕은 받지 않는 것에만 남습니다.
 
 | 리더가 받은 값 | 코드 | 경로 | 메시지 |
 |---|---|---|---|
 | 식 또는 매개변수 이름 | `E-VALUE-FORM` | `value` | `'2 * via_w' is an expression; a sweep value is one quantity such as "5 um" (or a number for a ratio)` |
 | 비율에 문자열로 쓴 수 | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+| 십진 지수가 1000을 넘지만 리더가 다른 수로 읽는 수(10^-5000의 `Fraction`은 0으로 읽음) | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
 **`check=False`이면 아무것도 읽지 않으므로** `sweep_point`가 혼자 값을 판단합니다.
 
@@ -126,6 +126,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 | 문자열로 쓴 수 | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
 | 문자열도 수도 아님(`None`, 목록, `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
 | NaN 또는 무한대 | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
+| 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
 ### 리더가 정하는 것
 
