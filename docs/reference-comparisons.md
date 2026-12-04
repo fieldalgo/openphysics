@@ -162,6 +162,23 @@ difference of large capacity terms M/dt · T, so a pure ratio gate can fall belo
 floor. That happened for a joule.transient3d case. Here the floor changes nothing: both use
 about 5e-6 of the allowance.
 
+### 3D solid mechanics with loads
+
+`tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py` compares `mechanics.elasticity3d`,
+run through `simcase.run`, with scikit-fem `ElementVector(ElementTetP1)` on the same mesh: the 3D view
+card "Via in a layer stack" at 40 µm, `z0` fixed. Its thresholds were fixed before measuring.
+scikit-fem assembles its own stiffness and loads. Each tetrahedron's E and ν come from its centroid
+against the card's layers and via box. The loaded facets and the held nodes are found by
+coordinate, and the pressure is written by hand as −p n. These are code-to-code checks of the kind
+layer, not convergence evidence. The analytical checks and the convergence ladder are in
+`test_mechanics_elasticity3d.py`.
+
+| Case | Comparison | Gate | Result |
+|---|---|---|---|
+| traction | (1, 0.3, −0.2) MPa on x1: nodal u, the stress of every tetrahedron, the nodal reaction and the z0 reaction | 1e-9 | passed (≤ 5.8e-15) |
+| pressure | 2 MPa gauge pressure on x1: the same quantities | 1e-9 | passed (≤ 7.1e-15) |
+| body force | (0, 0, −1e9) N/m³: the same quantities | 1e-9 | passed (≤ 4.5e-15) |
+
 ## Element definitions
 
 [symfem](https://github.com/mscroggs/symfem) builds finite elements from their
