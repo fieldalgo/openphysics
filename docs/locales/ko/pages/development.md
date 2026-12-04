@@ -257,7 +257,9 @@ G1-P는 시드별로 `geometry3d-full-g1p-prisms-1`과 `-2`에 나뉩니다(2026
 `OPENPHYSICS_GEOMETRY3D_G1P_PART=k/n`(`OPENPHYSICS_GEOMETRY3D_FULL=1`일 때에만 읽음)은 seed % n == k % n인
 시드만 남깁니다. 부분 1은 홀수 시드 100개와 `tests/simcase/test_geometry_engine3d_extrude.py`의 나머지(그 실행의
 시험 1027.6초 중 563초), 부분 2는 짝수 시드 100개만(`-k`, 464초) 돌립니다. 각 부분의 JUnit 검사는 자기 시드를
-정확히 적으며, 시험은 두 시드 집합이 겹치지 않고 합쳐 모든 시드인지 확인합니다.
+정확히 적으며, 시험은 두 시드 집합이 겹치지 않고 합쳐 모든 시드인지 확인합니다. 두 번째 작업은
+꼭짓점에서 닿는 셀도 검사합니다. 슬래브 400개, 공유 꼭짓점이 가장 가까운 집합 300개, 격자 집합
+300개를 실행하며, JUnit 보고서에 세 시험이 각각 사용한 시드 수를 기록합니다.
 `tools/tests/test_main_only_split.py`가 확인하는 것: 여섯 묶음이 합쳐 `geometry3d-full`이 돌리던 것을 정확히
 돌리는지(시험 파일마다 한 번, 같은 플래그, 단언 줄마다 한 묶음), gate가 다른 job을 모두 기다리는지, 하나가 건너뜀·취소·실패면
 필수 `tests`가 실패하는지(gate를 bash로 실행), `validate.yml`이 이 job을 직접 정의하지 않는지.

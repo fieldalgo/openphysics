@@ -62,6 +62,7 @@ OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare",
 # --junitxml path aside), and the "check that it ran" assertion lines of its JUnit checks.
 BEFORE_FILES = {
     "test_geometry_engine3d.py": "-q -ra -p no:cacheprovider",
+    "test_geometry_engine3d_pinched_cells.py": "-q -ra -p no:cacheprovider -o junit_logging=system-out -o junit_log_passing_tests=true",
     "test_geometry_engine3d_curved.py": "-q -ra -p no:cacheprovider",
     "test_geometry_engine3d_extrude.py": "-q -ra -p no:cacheprovider",
     "test_thermal_steady3d_builders.py": "-q -ra -p no:cacheprovider",
@@ -105,6 +106,7 @@ HELPERS = {
     # module inside its body, and that module reads geometry3d_slice2_digests.json
     **{family: {"test_geometry_engine3d.py", "test_geometry_engine3d_curved.py", "geometry3d_slice1_digests.json",
                 "test_geometry_engine3d_footprint.py", "geometry3d_slice2_digests.json"}
+       | ({"model3d_fixtures.py", "model3d_holes_fixtures.py"} if family.endswith("-2") else set())
        for family in ("geometry3d-full-g1p-prisms-1", "geometry3d-full-g1p-prisms-2")},
     "geometry3d-full-curved-builders": {"test_geometry_engine3d.py", "geometry3d_slice1_digests.json",
                                         "reference_loader.py", "c9_block_cavity.json", "heat_spreader_box_via.json",
@@ -167,6 +169,7 @@ PARTITIONS = {
 PART_ENV = "OPENPHYSICS_GEOMETRY3D_G1P_PART"
 COUNTS_LINE = 'assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts'
 BEFORE_ASSERTIONS = [
+    "assert any(corpus in out for out in outputs), corpus",
     "assert len(g1) == 200, len(g1)",
     'assert sorted(g89) == ["test_g8_cylinder_volume_converges", "test_g9_sphere_volume_converges"], g89',
     "assert len(p23) == 3, p23",

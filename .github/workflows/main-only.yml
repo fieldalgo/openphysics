@@ -292,6 +292,7 @@ jobs:
           cp tests/simcase/test_geometry_engine3d.py tests/simcase/test_geometry_engine3d_curved.py tests/simcase/test_geometry_engine3d_extrude.py tests/simcase/geometry3d_slice1_digests.json "$RUNNER_TEMP/g3d/"
           cp tests/simcase/test_geometry_engine3d_footprint.py tests/simcase/geometry3d_slice2_digests.json "$RUNNER_TEMP/g3d/"
           python -c "import meshloom, simcase, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, simcase.__file__)"
+          cp tests/simcase/model3d_fixtures.py tests/simcase/model3d_holes_fixtures.py "$RUNNER_TEMP/g3d/"
       - name: Run G1-P on the even seeds, and check that it ran
         env:
           OPENPHYSICS_GEOMETRY3D_FULL: "1"
@@ -310,6 +311,24 @@ jobs:
           assert int(suite.get("tests")) == len(g1p), (suite.get("tests"), len(g1p))
           print(suite.get("tests"), "tests,", len(g1p), "G1-P sets (the even seeds)")
           PY
+      - name: Check the full pinched-cell corpus
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_geometry_engine3d_pinched_cells.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -p no:cacheprovider -o junit_logging=system-out -o junit_log_passing_tests=true \
+            test_geometry_engine3d_pinched_cells.py --junitxml="$RUNNER_TEMP/g3d-out/pinched-cells.xml"
+          python - "$RUNNER_TEMP/g3d-out/pinched-cells.xml" <<'PYXML'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          outputs = [out.text or "" for out in suite.iter("system-out")]
+          for corpus in ("G2 pinch sets: 400 seeds", "T2 apex_nearest: 300 seeds", "T3 lattice_touch: 300 seeds"):
+              assert any(corpus in out for out in outputs), corpus
+          print(suite.get("tests"), "pinched-cell tests, including 400 pinch, 300 apex and 300 lattice seeds")
+          PYXML
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
