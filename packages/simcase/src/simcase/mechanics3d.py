@@ -230,7 +230,7 @@ def validate_mechanics3d(doc) -> None:
 #: the words a missing material property is named by
 _PROPERTY_WORDS = {"linear_expansion_coefficient": "thermal expansion coefficient",
                    "thermal_conductivity": "thermal conductivity", "youngs_modulus": "Young's modulus",
-                   "poisson_ratio": "Poisson ratio"}
+                   "poisson_ratio": "Poisson ratio", "mass_density": "mass density"}
 
 
 def check_materials(doc, plan, keys, kind):
@@ -1027,16 +1027,21 @@ def _slots_elastic():
 
 
 def _refuse_03_elastic(tree):
-    """A mechanics.elasticity3d document has a version 1 block with one ``3d`` component."""
+    """A mechanics.elasticity3d or mechanics.modes3d document has a version 1 block with one ``3d``
+    component."""
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    entry = next(iter(physics.values()), None) if isinstance(physics, dict) and physics else None
+    kind = "mechanics.modes3d" if isinstance(entry, dict) and entry.get("type") == "mechanics.modes3d" else ELASTIC
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
-        return ("geometry", f"{ELASTIC} takes a version 1 geometry block with exactly one component, of "
+        return ("geometry", f"{kind} takes a version 1 geometry block with exactly one component, of "
                 "dimension 3d")
     (cname, comp), = comps.items()
     if not isinstance(comp, dict) or comp.get("dimension") != "3d":
         return (f"geometry.components.{cname}.dimension",
-                f"{ELASTIC} takes a 3d component; 2d regions take mechanics.elasticity2d")
+                f"{kind} takes a 3d component; 2d regions take mechanics.elasticity2d" if kind == ELASTIC
+                else f"{kind} takes a 3d component")
     return None
 
 
@@ -1401,12 +1406,324 @@ def summary_elasticity3d(doc) -> str:
     return "\n".join(out)
 
 
-#: the static-stress kind; E-F adds its modes type to this kind
+# ============================================================================= mechanics.modes3d
+
+MODES = "mechanics.modes3d"
+RESULT_FORMAT_MODES = "mechanics.modes3d-result-v1"
+FIELD_LAYOUT_MODES = "modes3d-p1-node-regions-v1"
+MODES_KEYS = ("youngs_modulus", "poisson_ratio", "mass_density")
+#: the largest mode_count: ARPACK's (2k + 1) n workspace and the k n shapes stay near 0.25 GB at the size bound
+MAXIMUM_MODES = 100
+#: two consecutive frequencies within this fraction of the higher are reported as a close pair
+CLOSE_PAIR = 1e-4
+NO_LOADS = f"{MODES} takes no loads; an eigenfrequency study does not use them and does not model prestress"
+MODES_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None),
+    "tetrahedron_regions": (None, "tetrahedra", None),
+    "frequency": ("frequency", "modes", None),
+    "mass_normalized_displacement": ("mass_normalized_displacement", "modes_nodes", ["x", "y", "z"]),
+    "relative_residual": ("relative_residual", "modes", None),
+    "prescribed_node_ids": (None, "prescribed_dofs", None),
+    "prescribed_components": (None, "prescribed_dofs", None),
+}
+
+
+def _slots_modes():
+    p = "physics.*{" + MODES + "}"
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_heat = f"{MODES} has no heat; use mechanics.thermoelastic3d"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [MODES], "required": True},
+           {"pattern": f"{p}.supports", "kind": "structural", "forms": ["OBJECT"], "required": True},
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           {"pattern": f"{p}.mode_count", "kind": "quantity", "quantity": "mode_count", "forms": ["BC"],
+            "required": True},
+           refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
+                   "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
+           refused("plane", f"{MODES} solves the 3d body; plane is a 2D key")]
+    out += [refused(key, NO_LOADS) for key in ("traction", "gauge_pressure", "body_force_density", "force",
+                                                "gravitational_acceleration", "prescribed_displacement")]
+    out += [refused(key, f"{MODES} takes it from materials.<m>") for key in MODES_KEYS]
+    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
+                                               "inward_heat_flux", "convection", "heat_source_density",
+                                               "linear_expansion_coefficient")]
+    return out
+
+
+def _slots_mechanics3d():
+    """The rows of both types of the kind: each type's physics rows, and one set of overrides whose
+    ``materials.*`` row reads each type's material keys."""
+    elastic = list(_slots_elastic())
+    overrides = [row for row in elastic if row["kind"] == "override"]
+    for row in overrides:
+        if row["pattern"] == "materials.*":
+            row["reads"] = {**row["reads"], MODES: list(MODES_KEYS)}
+    return tuple([row for row in elastic if row["kind"] != "override"] + _slots_modes() + overrides)
+
+
+def _type(doc):
+    return next(iter(doc.si["physics"].values())).get("type") if doc.si is not None else None
+
+
+def validate_modes3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{MODES} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {MODES} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {MODES} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    check_materials(doc, plan, MODES_KEYS, MODES)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for boundary in p["supports"]:
+        _check_name(plan, comp, boundary, f"{path}.supports.{boundary}", "A support")
+    count = p["mode_count"]
+    if count < 1:            # as em.cavity3d refuses a mode count the search cannot give
+        _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
+    if count > MAXIMUM_MODES:
+        _refuse(f"{path}.mode_count: at most {MAXIMUM_MODES} modes", f"{path}.mode_count", "E-DOMAIN")
+    support_notes(doc, plan, comp, list(p["supports"]), path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {MODES} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {MODES} is headless; plots=true is not supported", "results.plots")
+
+
+def _check_mode_count(doc, mesh, fixed):
+    name, p = next(iter(doc.si["physics"].items()))
+    free = 3 * int(mesh.num_nodes) - len(fixed)
+    count = int(p["mode_count"])
+    if count > free:
+        where = f"physics.{name}.mode_count"
+        _refuse(f"{where}: {count:,} modes asked; the mesh has {free:,} free displacement components", where,
+                "E-DOMAIN")
+
+
+def modes_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.solve_structural_modes_3d``."""
+    _name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+
+    def by_region(key):
+        return {r: float(materials[m][key]) for r, m in table.items()}
+
+    return {"youngs_modulus": by_region("youngs_modulus"), "poisson_ratio": by_region("poisson_ratio"),
+            "mass_density": by_region("mass_density"), "prescribed_displacement": fixed,
+            "mode_count": int(p["mode_count"])}
+
+
+def run_modes3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve_modes(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_modes3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.modes3d`` document on an existing mesh (``build_thermal3d_mesh``'s result, or its
+    ``mesh3d_from_arrays`` read-back): ``simcase.run``'s result, bit for bit, with no mesh time."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_modes3d", MODES)
+    return _solve_modes(doc, mesh, route, built, 0.0, verbose)
+
+
+def modes3d_supports(document, mesh) -> dict:
+    """The displacement components each support of a ``mechanics.modes3d`` document holds on a mesh, as
+    ``elasticity3d_supports`` gives them."""
+    doc, mesh, _route, built = _accepted(document, mesh, "modes3d_supports", MODES)
+    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_modes3d(document, mesh) -> None:
+    """Refuse a ``mechanics.modes3d`` document on a mesh as ``run`` refuses it before the solve: the size
+    bound, the supports, a free motion, and a mode count above the free displacement components."""
+    doc, mesh, route, built = _accepted(document, mesh, "check_modes3d", MODES)
+    check_size(mesh)
+    fixed, _by_key, _axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    _check_mode_count(doc, mesh, fixed)
+
+
+def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.structural_modes3d import solve_structural_modes_3d
+    name, _p = doc.sole_physics()
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(mesh)
+    fixed, supports, axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    _check_mode_count(doc, mesh, fixed)
+    kwargs = modes_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = (f"physics.{name}: the eigen solve is not finite; check youngs_modulus and mass_density")
+    try:
+        modes = solve_structural_modes_3d(mesh, **kwargs)
+    except ValueError as exc:
+        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+        raise DocumentError(f"physics.{name}: the eigen solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
+    if not (np.isfinite(modes.frequency).all() and np.isfinite(modes.mass_normalized_displacement).all()):
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    result = Modes3DRunResult(doc, mesh, modes, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    printed = [doc.summary(), "frequencies " + ", ".join(f"{f:.12g}" for f in modes.frequency) + " Hz"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Modes3DRunResult:
+    """The result of a ``mechanics.modes3d`` run: the mesh, the modes (``StructuralModes3DResult``) and the
+    route."""
+
+    result_format = RESULT_FORMAT_MODES
+    field_layout = FIELD_LAYOUT_MODES
+    save = _SolidResult.save
+
+    def __init__(self, doc, mesh, modes, route, supports, timings, built=None, axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.modes = modes
+        self.route = route
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.log = []
+
+    @property
+    def frequency(self):
+        return self.modes.frequency
+
+    @property
+    def mass_normalized_displacement(self):
+        return self.modes.mass_normalized_displacement
+
+    @property
+    def relative_residual(self):
+        return self.modes.relative_residual
+
+    @property
+    def mass_total(self) -> float:
+        """kg: the sum over tetrahedra of rho V."""
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        rho = modes_inputs(self.doc, self.mesh, {})["mass_density"]
+        density = np.array([rho[r] for r in self.mesh.region_names], dtype=float)[np.asarray(self.mesh.regions)]
+        return float(np.dot(density, np.asarray(self.mesh.volumes(), dtype=float)))
+
+    def close_pairs(self) -> list:
+        """1-based indices of consecutive modes whose frequencies agree within ``CLOSE_PAIR`` of the higher."""
+        f = np.asarray(self.modes.frequency, dtype=float)
+        return [[i + 1, i + 2] for i in range(len(f) - 1) if f[i + 1] - f[i] <= CLOSE_PAIR * f[i + 1]]
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "frequency": np.asarray(self.modes.frequency, dtype=float),
+                "mass_normalized_displacement": np.asarray(self.modes.mass_normalized_displacement, dtype=float),
+                "relative_residual": np.asarray(self.modes.relative_residual, dtype=float),
+                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo = results_common.value_object
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": MODES_FIELDS[k][0], "location": MODES_FIELDS[k][1], "shape": list(a.shape),
+                      "components": MODES_FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": MODES,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        result["supports"] = dict(p["supports"])
+        result["mode_count"] = int(p["mode_count"])
+        result["modes"] = [{"index": i + 1, "frequency": vo(float(f), "frequency"),
+                            "relative_residual": float(r)}
+                           for i, (f, r) in enumerate(zip(self.modes.frequency, self.modes.relative_residual))]
+        result["maximum_relative_residual"] = float(np.max(self.modes.relative_residual))
+        result["mass_total"] = {"value": self.mass_total, "unit": "kg"}
+        result["close_pairs"] = self.close_pairs()
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_modes3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    return "\n".join([
+        f'{doc.si["name"]} (openphysics 0.3)',
+        f"  physics {name}: the lowest {p['mode_count']} natural frequencies of a supported 3d component",
+        f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+        f"{_authored(doc, 'mesh.element_size')}",
+        f"  supports {dict(p.get('supports') or {})}; other exterior faces free",
+        f"  result: {RESULT_FORMAT_MODES}; layout: {FIELD_LAYOUT_MODES}"])
+
+
+# ============================================================================= the kind mechanics3d
+
+def _by_type(elastic, modes):
+    def pick(doc, *args, **kwargs):
+        return (modes if _type(doc) == MODES else elastic)(doc, *args, **kwargs)
+    return pick
+
+
+#: the static-stress and eigenfrequency kind of 3D solid mechanics
 KIND3D = register(PhysicsKind(
-    name=ELASTIC_KIND, types=frozenset({ELASTIC}), precedence=39,
-    validate=validate_elasticity3d, run=run_elasticity3d, summary=summary_elasticity3d,
-    result_types=(Elasticity3DRunResult,), fresh_output=True,
+    name=ELASTIC_KIND, types=frozenset({ELASTIC, MODES}), precedence=39,
+    validate=_by_type(validate_elasticity3d, validate_modes3d), run=_by_type(run_elasticity3d, run_modes3d),
+    summary=_by_type(summary_elasticity3d, summary_modes3d),
+    result_types=(Elasticity3DRunResult, Modes3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
-    slots=_slots_elastic(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
+    slots=_slots_mechanics3d(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
 #: both kinds of this module, for the built-in provider
 KINDS = (KIND, KIND3D)

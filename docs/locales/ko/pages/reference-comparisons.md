@@ -167,6 +167,22 @@ joule.transient3d 경우에서 그런 일이 있었습니다. 여기서는 하�
 | 압력 | x1에 게이지 압력 2 MPa: 같은 양 | 1e-9 | 통과(7.1e-15 이하) |
 | 체적력 | (0, 0, −1e9) N/m³: 같은 양 | 1e-9 | 통과(4.5e-15 이하) |
 
+### 3D 구조 모드
+
+`tests/simcase/test_crosscheck_skfem_mechanics_modes3d.py`는 `simcase.run`으로 실행한 `mechanics.modes3d`를
+같은 메시 위 scikit-fem `ElementVector(ElementTetP1)`과 그 일관 질량으로 비교합니다. 대상은 40 µm의 3D 보기 카드
+"Via in a layer stack", `z0` 고정, 여섯 모드입니다. 기준은 측정 전에 정했습니다. 사면체마다 E, ν, ρ는 중심점을
+카드의 층과 비아 상자에 대어 정하고, 고정 노드는 좌표로 찾습니다. 형상의 부호와 반복 진동수 안의 기저는 임의이므로
+형상은 같은 진동수 군집(상대 간격 1e-6 미만)마다 비교합니다. 코드 대 코드 검사이며, 수렴 근거는
+`test_mechanics_modes3d.py`에 있습니다.
+
+| 검사 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| 진동수 | 가장 낮은 여섯, scikit-fem 행렬의 scipy dense `eigh`와 | 1e-9 | 통과(5.8e-14) |
+| 정규 직교 | scikit-fem 질량 행렬 아래 우리 형상: 최대 \|ΦᵀMΦ − I\| | 1e-10 | 통과(1.3e-15) |
+| 부분 공간 | 군집마다 1 − Φ_refᵀ M Φ의 최소 특이값 | 1e-8 | 통과(5.6e-16) |
+| 평형 | 모드마다 scikit-fem의 K, M으로 \|Kφ − λMφ\| / \|λMφ\| | 1e-8 | 통과(6.2e-12) |
+
 ## 요소 정의
 
 [symfem](https://github.com/mscroggs/symfem)은 유한요소를 정의 그대로 만들고 정확한 유리수
