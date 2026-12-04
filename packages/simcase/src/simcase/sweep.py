@@ -25,12 +25,17 @@ import copy
 import math
 import numbers
 import re
-from decimal import ROUND_HALF_EVEN, Context, Decimal
+from decimal import Context, Decimal
 from fractions import Fraction
 
 from physmat import units
 
 from .diagnostics import DocumentError
+
+#: The reader's bound on a decimal literal: a number whose decimal exponent is beyond it is refused
+#: before any exact conversion (physmat.units.exact_number, whose private _MAX_EXPONENT this equals;
+#: tests/simcase/test_sweep_point.py holds the two equal).
+MAX_EXPONENT = 1000
 
 __all__ = ["sweep_point", "sweep_values"]
 
@@ -141,8 +146,31 @@ def _is_quantity_slot(tree: dict, keys: list) -> bool:
     from .slots import table_for
     if len(keys) == 3 and keys[-1] == "type":
         return False
+    physics = tree.get("physics")
+    if not all(isinstance(entry.get("type"), str) for entry in physics.values() if isinstance(entry, dict)):
+        return True                                   # no kind can be asked: the reader refuses the document
     found = table_for(kind_of(tree)).match(keys, tree)
     return not found or (len(found) == 1 and found[0]["kind"] in ("quantity", "material_property"))
+
+
+#: said of a finite number whose decimal exponent is beyond the reader's bound
+_BEYOND = f"has a decimal exponent beyond {MAX_EXPONENT}, which no document number has"
+
+
+def _finite(number) -> bool:
+    if isinstance(number, Decimal):
+        return number.is_finite()
+    return isinstance(number, int) or math.isfinite(number)
+
+
+def _beyond(number) -> bool:
+    """True for a finite number beyond the reader's bound on a decimal exponent, which it applies
+    before any exact arithmetic (``MAX_EXPONENT``, physmat's bound); decided the same way here."""
+    if isinstance(number, Decimal):
+        return bool(number) and abs(number.adjusted()) > MAX_EXPONENT
+    if isinstance(number, int):
+        return abs(number) >= 10 ** (MAX_EXPONENT + 1)
+    return False
 
 
 def _check_value(value) -> None:
@@ -151,10 +179,10 @@ def _check_value(value) -> None:
             _refuse("E-VALUE-FORM", "value", 'a sweep value is a quantity such as "5 um" (or a number for a ratio), '
                                              "not an expression")
         return
-    finite = (not isinstance(value, bool) and isinstance(value, (int, float, Decimal))
-              and (value.is_finite() if isinstance(value, Decimal) else math.isfinite(value)))
-    if not finite:
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)) or not _finite(value):
         _refuse("E-VALUE-FORM", "value", "a sweep value is a quantity string or a number")
+    if _beyond(value):
+        _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
 
 
 def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
@@ -190,21 +218,26 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
 
 def _decimal(entry, where: str, path: str) -> Decimal:
     """An entry as the decimal it is written as, or its refusal."""
-    d = None
+    d, beyond = None, False
     if isinstance(entry, str):
         if _LITERAL.fullmatch(entry):
             try:
                 d = Decimal(entry)
-            except ArithmeticError:                   # an exponent beyond what Decimal holds
-                d = Decimal("Infinity")
+            except ArithmeticError:                   # an exponent beyond what Decimal itself holds
+                d, beyond = Decimal(0), True
     elif isinstance(entry, Decimal):
         d = entry
     elif isinstance(entry, float):
         d = Decimal(float.__repr__(entry)) if math.isfinite(entry) else Decimal("Infinity")
     elif isinstance(entry, numbers.Integral) and not isinstance(entry, bool):
-        d = Decimal(int(entry))
+        if _beyond(int(entry)):
+            d, beyond = Decimal(0), True              # before a decimal of thousands of digits is built
+        else:
+            d = Decimal(int(entry))
     if d is None:
         _refuse("E-VALUE-FORM", path, f'{where}: a number such as 2.5; the unit is written once, in "unit"')
+    if beyond or (d.is_finite() and _beyond(d)):
+        _refuse("E-VALUE-FORM", path, f"{where} {_BEYOND}")
     if not d.is_finite():
         _refuse("E-VALUE-FORM", path, f"{where} is not a finite number")
     return d
@@ -224,10 +257,6 @@ def _round(value: Fraction) -> Decimal:
 
 
 _RANGE = "a range needs from ≠ to and a count of at least 2"
-#: a range end beyond this decimal exponent is not expanded (the reader takes no such number either)
-_MAX_RANGE_EXPONENT = 1000
-
-
 def _range(spec: dict) -> list[Decimal]:
     ends = []
     for name in ("from", "to"):
@@ -237,9 +266,6 @@ def _range(spec: dict) -> list[Decimal]:
     count = spec.get("count")
     if isinstance(count, bool) or not isinstance(count, int) or count < 2 or ends[0] == ends[1]:
         _refuse("E-VALUE-FORM", "values", _RANGE)
-    for name, end in zip(("from", "to"), ends):
-        if end and (abs(end.adjusted()) > _MAX_RANGE_EXPONENT or len(end.as_tuple().digits) > _MAX_RANGE_EXPONENT):
-            _refuse("E-VALUE-FORM", "values", f"{name} is not a finite number")
     lo, hi = (Fraction(e) for e in ends)
     inner = [_round(lo + (hi - lo) * Fraction(i, count - 1)) for i in range(1, count - 1)]
     return [ends[0], *inner, ends[1]]
