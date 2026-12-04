@@ -1,0 +1,130 @@
+# 지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)
+
+[English](../../../../../packages/simcase/mechanics_modes3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.modes3d`는 버전 1 형상 블록의 지지된 `3d` 구성 요소 하나에서 가장 낮은 비감쇠 고유진동수와 질량 정규화
+모드 형상을 구합니다: 선형 사면체 위의 소변형률 등방 탄성과 일관 질량 행렬로 K φ = (2πf)² M φ를 풉니다. 종류
+`mechanics3d`의 두 번째 형식이며 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)와 나란히 있습니다. 형상, 메시
+경로, 경계 이름, 지지는 같습니다. 풀이는 `galerkin.structural_modes3d.solve_structural_modes_3d`(0에서의
+shift-invert Lanczos)입니다. Studio는 아직 이 형식을 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Via in a layer stack, modes",
+  "geometry": {"version": 1, "components": {"stack3d": {
+    "dimension": "3d", "length_unit": "um",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "substrate", "thickness": 2, "material": "silicon"},
+        {"name": "oxide", "thickness": 1, "material": "silicon_dioxide"},
+        {"name": "top", "thickness": 1, "material": "silicon"}]},
+      {"name": "via", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3,
+       "material": "copper"}]}}},
+  "materials": {
+    "silicon": {"youngs_modulus": "170 GPa", "poisson_ratio": 0.28, "mass_density": "2330 kg/m^3"},
+    "silicon_dioxide": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.17, "mass_density": "2200 kg/m^3"},
+    "copper": {"youngs_modulus": "120 GPa", "poisson_ratio": 0.34, "mass_density": "8960 kg/m^3"}},
+  "physics": {"modes": {"type": "mechanics.modes3d", "supports": {"z0": "fixed"}, "mode_count": 6}},
+  "mesh": {"element_size": "40 um"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via_modes.json"))
+result.frequency                        # (6,) Hz, 오름차순
+result.mass_normalized_displacement     # (6, N, 3), 1/kg^(1/2)
+result.summary()["modes"]               # [{"index": 1, "frequency": {"value": ..., "unit": "Hz"}, ...}, ...]
+```
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio` | `mechanics.elasticity3d`와 같음 |
+| `materials.<m>.mass_density` | ρ > 0, 예: `"7850 kg/m^3"` |
+| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.mode_count` | 필수: 가장 낮은 모드 몇 개, 1–100의 정수 |
+| `mesh.element_size` | 필수 |
+
+밀도가 없는 재료는 거부합니다: "copper gives no mass density; mechanics.modes3d needs mass_density for every
+material"(`E-PROPERTY-MISSING`). 1보다 작거나 100보다 큰 `mode_count`는 그 경로에서 `E-DOMAIN`입니다. 메시의 자유
+변위 성분보다 많은 모드도 풀이 전에 `E-DOMAIN`입니다: "physics.s.mode_count: 100 modes asked; the mesh has 24 free
+displacement components". 하중 `traction`, `gauge_pressure`, `body_force_density`, `force`,
+`gravitational_acceleration`, `prescribed_displacement`는 이름으로 거부합니다: "mechanics.modes3d takes no loads;
+an eigenfrequency study does not use them and does not model prestress". physics 항목의 E, ν, ρ와 모든 열 키는
+`mechanics.elasticity3d`처럼 거부합니다.
+
+## 지지와 실행
+
+지지, 그 거부, 강체 운동 규칙은 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#지지)와 같습니다. 물체는 여섯
+강체 운동 모두에 대해 붙잡혀야 하며, 자유-자유 모드는 없습니다. 지지가 없는 바깥 면은 자유이며
+`I-DEFAULT-BOUNDARY`로 한 번 알립니다.
+
+풀이 전에 실행기는 크기 한도(변위 미지수 100,000, `E-MESH-COUNT`), 지지, 강체 운동 규칙, 모드 수를 적용합니다.
+그다음 영역별 E, ν, ρ와 `prescribed_displacement = {(node, component): 0.0}`로 엔진을 부릅니다. 실행과 이 직접
+호출은 바이트 단위로 같은 배열을 냅니다. `simcase.solve_modes3d(doc, mesh)`는 이미 있는 메시나 그 재읽기에서 풀고,
+`simcase.modes3d_supports`와 `simcase.check_modes3d`는 탄성 도우미와 같은 일을 합니다. 엔진은 상대 잔차가 1e-6을
+넘는 고유쌍을 거부하며, 이 거부는 `physics.<name>`의 `E-CONTRACT`로 자기 문장과 함께 `run`에 닿습니다("… the eigen
+solve failed: …").
+
+## 결과
+
+결과 형식은 `mechanics.modes3d-result-v1`, 배치는 `modes3d-p1-node-regions-v1`입니다. `fields.npz`에는 메시,
+`frequency`(modes,), `mass_normalized_displacement`(modes, nodes, 3), `relative_residual`(modes,), 붙잡힌 성분이
+있습니다. 형상은 일반화 질량이 1(φᵀMφ = 1)이고 부호에는 뜻이 없습니다. `summary.json`에는 3D 역학 종류의 봉투, 필드
+맵, 경로, 영역, 재료, 메시, 되돌려 적은 지지와 다음 값이 있습니다:
+
+| 요약 키 | 뜻 |
+|---|---|
+| `mode_count` | 요청한 수 |
+| `modes` | `[{"index": 1, "frequency": {"value": …, "unit": "Hz"}, "relative_residual": …}, …]`, 오름차순 |
+| `maximum_relative_residual` | 가장 큰 고유 잔차 |
+| `mass_total` | `{"value": …, "unit": "kg"}`, ρV의 합 |
+| `close_pairs` | 진동수가 높은 쪽의 1e-4 안에서 같은 이웃 모드의 1부터 센 번호 쌍 |
+
+다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부하므로 `fields.npz`를 읽습니다.
+
+## 검증
+
+`tests/simcase/test_mechanics_modes3d.py`에 구현 전에 정한 검사가 있습니다(2026-12-04). Linux에서 2026-12-04에
+측정했습니다:
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| FE1 | 위 문서를 `simcase.run`으로 실행해 직접 호출한 `solve_structural_modes_3d`와 비교, `mesh3d_from_arrays` 재읽기도 | 진동수, 형상, 잔차의 SHA-256 동일 | 동일 |
+| FE2 모드 1 | 외팔보 0.12 × 0.018 × 0.012 m(E 70 GPa, ρ 2700 kg/m³, ν 0), 왼쪽 끝 고정, 두께/3, /6, /9(extrude 경로), Euler–Bernoulli f = β²/(2πL²) √(EI/(ρA)), β = 1.8751과 비교 | 감소, 가장 고운 크기에서 < 2.5 %, 잔차 < 1e-7, z 방향 굽힘 | 15.5, 3.66, 1.17 %, 잔차 ≤ 1.1e-9 |
+| FE3 | z 방향 막대 0.1 × 0.1 × 0.4 m(E 200 GPa, ρ 7850 kg/m³, ν 0), z0 고정, 네 옆면 롤러, 50, 25, 12.5 mm, 이 3D 문제의 정확해 f_n = (2n − 1)/(4L) √(E/ρ)와 첫 두 축 모드(형상으로 고름) 비교 | 반감마다 차수 ≥ 1.8, 모든 크기에서 f_h > f, 사면체 ≥ 4배와 z 수준 ≥ 2배 | 차수 1.96, 1.99와 1.95, 1.98, 오차 1.5e-3 → 9.97e-5와 1.4e-2 → 9.0e-4, 모든 크기에서 f보다 위 |
+| FE4 | 25 mm 막대에서 E × 4, ρ × 4, mm로 쓴 같은 막대 | f × 2, f / 2, f를 1e-12, 1e-12, 1e-10 안으로 | 정확(0) |
+| FE5 | 상자와 카드의 `mass_total` | ρV와 1e-12 안 | 통과 |
+| FE6 | 만든 진동수에서 `close_pairs`: 1e-4 안은 나열, 2e-4는 아님, 셋 묶음은 연속 쌍 | 정확 | 통과 |
+| FE7–FE10 | 풀이 전 문장 거부, 크기 한도, 도우미, 저장 파일 | 정확 | 모두 |
+
+판정되는 수렴 근거는 FE3입니다. 참조가 같은 3D 문제의 정확해이고, 적합한 일관 질량 이산화는 모든 진동수를 위에서
+막으므로 오차가 0이 되지 않습니다.
+
+**독립 참조.** 같은 메시에서 scikit-fem 자신의 강성과 일관 질량이 같은 여섯 진동수를 5.8e-14 안으로(기준 1e-9),
+같은 모드 부분 공간을 냅니다: [3D 구조 모드](../../reference-comparisons.md#3d-구조-모드). 엔진 자체의 검사는
+`tests/galerkin/test_crosscheck_skfem_structural_modes3d.py`입니다.
+
+## 한계
+
+- **선형 사면체는 굽힘에 뻣뻣해서** 굽힘 진동수가 높게 나옵니다. FE2의 첫 모드는 두께를 셋, 여섯, 아홉 요소로 나눌 때
+  Euler–Bernoulli보다 15.5, 3.66, 1.17 % 높습니다. 굽힘 진동수를 믿기 전에 두께 방향으로 세분합니다.
+- **FE2의 둘째 모드는 판정하지 않고 기록합니다**(측정 뒤 사후 변경). 두께/9에서 감소하고 1 % 미만이라고 등록했습니다.
+  extrude 경로에서 보와 비교한 오차는 +1.17, −0.72, −1.13 %로 0을 가로지릅니다. 고체는 보보다 낮고(L/w = 6.7에서
+  전단과 회전 관성), 그 차이가 /6의 이산화 오차만 하므로 보로는 거기서 수렴을 보일 수 없습니다. 진동수는 /6에서
+  /9로 여전히 0.41 % 내려갑니다.
+- **반복 진동수는 메시가 가릅니다**(측정 뒤 사후 변경). 정사각 외팔보의 두 굽힘 모드는 정확한 문제에서 같습니다.
+  2 mm에서 extrude 경로는 2.6 %, meshloom은 9.0e-4만큼 떨어지므로 `close_pairs`는 정확하거나 거의 정확한
+  반복(1e-4 안)만 표시합니다. 나열된 쌍 안의 형상은 그 평면의 한 기저입니다.
+- 지지된 물체만, 자유-자유 모드 없음. 가장 낮은 모드만. 감쇠, 예응력, 모달 질량, 참여 계수 없음. 모든 경계면은 붙어
+  있고, 소변형률이며, 재료는 상수이고 등방입니다.
+- 변위 미지수 100,000개의 크기 한도는 다른 3D 역학 형식과 같습니다. 고유값 풀이는 한도가 가정하는 대로 강성을 한 번
+  분해합니다.
+- 헤드리스 전용: Studio는 이 형식을 열지 않고, 결과를 다른 형식으로 내보내지 않습니다.
