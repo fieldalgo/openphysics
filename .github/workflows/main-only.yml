@@ -866,7 +866,8 @@ jobs:
           if-no-files-found: warn
 
   geometry3d-full-cavity:
-    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): the cavity studies P4 and P5 of tests/simcase/test_geometry_cavity3d.py.
+    # Part of the stage 5 checks in full (docs/packages/simcase/geometry_engine3d.md): the cavity studies P4 and P5 of tests/simcase/test_geometry_cavity3d.py,
+    # and QE3, QE4 and QE-M of tests/simcase/test_cavity3d_mesh_route_main.py (em.cavity3d on the mesh route, docs/packages/simcase/cavity3d.md).
     # Pull requests run these files with fixed seed subsets in the source test parts and skip the
     # main-only checks. It installs the abi3 wheel meshloom-v26-wheel builds.
     needs: meshloom-v26-wheel
@@ -918,6 +919,24 @@ jobs:
                         "test_p5_slab_loaded_cavity_first_four_modes_converge"):
               assert check in names, (check, sorted(names))
           print(suite.get("tests"), "tests; P4 and P5 ran")
+          PY
+      # QE3, QE4 and QE-M: em.cavity3d meshed by mesh.element_size against the analytic modes, from a copy
+      # outside the checkout for the same reason (the file is self-contained); printed rows, gated orders.
+      - name: Run the mesh-route cavity studies QE3, QE4 and QE-M, and check that they ran
+        env:
+          OPENPHYSICS_GEOMETRY3D_FULL: "1"
+        run: |
+          cp tests/simcase/test_cavity3d_mesh_route_main.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy test_cavity3d_mesh_route_main.py --junitxml="$RUNNER_TEMP/g3d-out/cavity3d-mesh-route.xml"
+          python - "$RUNNER_TEMP/g3d-out/cavity3d-mesh-route.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(c.get("name") for c in suite.iter("testcase"))
+          assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]"], names
+          print(suite.get("tests"), "tests; QE3, QE4 and QE-M ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()

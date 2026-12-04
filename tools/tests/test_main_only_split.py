@@ -91,6 +91,8 @@ BEFORE_FILES = {
     "test_mesh3d_estimate_work.py": "-q -ra -p no:cacheprovider",
     "test_mesh3d_grading_visibility.py": "-q -ra -p no:cacheprovider",
     "test_crosscheck_skfem_thermal_steady3d.py": "-q -ra -p no:cacheprovider -k x3",
+    # added with the cavity mesh route (2026-12-04): QE3, QE4 and QE-M, in geometry3d-full-cavity
+    "test_cavity3d_mesh_route_main.py": "-q -ra -s -p no:cacheprovider -o junit_family=legacy",
 }
 # Modules each family copies but does not run (the files it runs import them; before the split every
 # step shared one directory, so they were there anyway).
@@ -202,6 +204,8 @@ BEFORE_ASSERTIONS = [
     'assert names == ["test_built_over_estimate_in_the_band[H: G-RX concentric spheres 0.01]"], names',
     'assert len(names) == 8 and all(n.startswith("test_built_over_estimate_in_the_band[H: ") for n in names), names',
     'assert len(names) == 61 and sum(n.startswith("test_built_over_estimate_in_the_band[") for n in names) == 13, names',
+    # added with the cavity mesh route (2026-12-04)
+    'assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]"], names',
 ]
 
 
