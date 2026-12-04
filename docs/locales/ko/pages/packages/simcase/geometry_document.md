@@ -272,7 +272,8 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 - 지금 역할을 그대로 가집니다. 재료 표, 물리 키, 결과 키가 이 이름을 씁니다
   (`packages/simcase/src/simcase/thermal_regions.py:189-199,405-414`).
 - 지금 허용되는 문자열은 `background`를 빼고 모두 그대로 유효합니다.
-- MSH 쓰기는 따옴표나 줄바꿈이 든 이름을 거부합니다(`packages/meshine/src/meshine/mesh3d.py:329-333`).
+- MSH 쓰기는 Gmsh와 gmshio를 거쳐 그대로 돌아오지 않을 이름을 거부합니다. 빈 이름, 따옴표·NUL·줄바꿈·짝 없는
+  서로게이트가 든 이름, UTF-8로 128바이트를 넘는 이름입니다(`packages/meshine/src/meshine/mesh3d.py:377-426`).
   이는 쓰기의 한계이지 문서 규칙이 아닙니다.
 
 **`id`**는 출처 이름과 선택자에 쓰는 식별자입니다.
