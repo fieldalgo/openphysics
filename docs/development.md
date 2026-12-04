@@ -291,7 +291,9 @@ deciding), close to the 20-minute rule. `OPENPHYSICS_GEOMETRY3D_G1P_PART=k/n` (r
 `OPENPHYSICS_GEOMETRY3D_FULL=1`) keeps the seeds with seed % n == k % n: part 1 runs the 100 odd seeds
 and the rest of `tests/simcase/test_geometry_engine3d_extrude.py` (563 s of that run's 1027.6 s of
 tests), part 2 only the 100 even seeds (`-k`, 464 s). Each part's JUnit check names its exact seeds,
-and the test checks that the two seed sets are disjoint and together every seed.
+and the test checks that the two seed sets are disjoint and together every seed. Part 2 also
+runs the pinched-cell regression on 400 slab sets, 300 nearest-apex sets and 300 lattice sets.
+The JUnit report records how many seeds each of those three tests exercised.
 `tools/tests/test_main_only_split.py` checks that the families together run exactly what
 `geometry3d-full` ran (each test file once, with the same flags; each assertion line in one family),
 that the gate needs every other job, that one skipped, cancelled or failed job fails the required
