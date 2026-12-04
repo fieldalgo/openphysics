@@ -193,7 +193,9 @@ mesh.interfaces         # {("die", "mold"): 면, ...}, 첫 이름에서 둘째 �
 `size=True`를 더 이상 1.0으로 읽지 않고, `z=[0, "1"]`과 `z=[False, True]`를 숫자로 읽지 않으며, `size`가 없을 때처럼
 층마다 하위 층 하나를 주던 `size=inf`도 거부합니다. `footprint`는 `TriMesh`, `bottom`·`top`·`void`는 문자열,
 `materials`는 매핑·함수·`None`, 각 재료 이름은 문자열이나 `None`이어야 하며 그렇지 않으면 `TypeError`입니다(전에는
-`1` 같은 재료 이름을 `"1"`로 썼습니다). 받아들이는 입력은 모두 전과 같은 메시를 줍니다.
+`1` 같은 재료 이름을 `"1"`로 썼습니다). 받아들이는 입력은 모두 전과 같은 메시를 줍니다. 이름 자체는 여기서 검사하지
+않습니다. 어떤 문자열 이름이든 메모리 안의 메시로는 올바르고, `.msh` 파일이 담을 수 없는 이름은 `write_msh`가 출처를
+밝혀 거부합니다(아래 [계약](#사면체-메시-계약) 참고).
 
 면은 전역 면 정렬 없이 열(column)별로 분류합니다. [3D 계획](validation3d.md)의 패키지 바닥(C15)에서 적층은 100만
 사면체당 0.66 s 걸렸습니다(새 프로세스 3회 중앙값, 사면체 900만 개, Linux; `benchmarks/benchmark_extrude.py`).
@@ -212,7 +214,7 @@ from meshine import TetMesh, check, write_msh
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # 위반 사항을 모두 나열한 MeshCheckError 발생
-write_msh(mesh, "part.msh")    # Gmsh MSH 4.1 ASCII, gmshio.read_msh로 다시 읽음
+write_msh(mesh, "part.msh")    # UTF-8 Gmsh MSH 4.1 ASCII, gmshio.read_msh로 다시 읽음
 mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("die")
 ```
 
@@ -222,6 +224,21 @@ mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("
 비어 있지 않은지, `interfaces`가 두 영역 사이의 면을 정확히 담고 첫 이름에서 둘째 이름 방향으로 감겼는지
 확인합니다. 필드는 `galerkin.from_mesher`가 읽는 것입니다. 메셔가 만족해야 할 기준은
 [사전 등록 3D 검증 계획](validation3d.md)에 고정되어 있습니다.
+
+`write_msh`는 영역 이름, 경계 이름, 그리고 `interfaces=True`이면 인터페이스 이름 `"a|b"`를 `$PhysicalNames` 줄에
+큰따옴표로 감싸 쓰며, 무엇이든 쓰기 전에 모두 검사합니다. 이름은 `gmshio.read_msh`와, Gmsh 4.15.2가 파일을 읽어 다시
+저장하는 과정을 거쳐 그대로 돌아와야 합니다. 그래서 큰따옴표, NUL, 줄바꿈(`\r`, `\x0c`, U+2028처럼
+`str.splitlines`가 줄을 나누는 모든 문자), 짝 없는 서로게이트가 없는 비어 있지 않은 `str`이고, UTF-8로 128바이트
+이하여야 합니다. Gmsh는 빈 이름을 버리고, NUL에서 이름을 끝내며, 앞 128바이트만 남깁니다. 줄바꿈은 읽는 쪽이 읽는 줄을
+나눕니다. gmshio가 쓰는 이름의 규칙에 빈 이름을 더한 것입니다. 그 밖의 이름은 받아들이며, 양 끝 공백, 탭, 비ASCII
+글자도 됩니다. 비ASCII는 UTF-8로 씁니다(전에는 까닭을 밝히지 않는 `UnicodeEncodeError`로 실패했습니다. ASCII 파일은
+바이트 단위로 전과 같습니다). `str`이 아닌 이름은 `TypeError`(전에는 `1`을 `"1"`로 썼습니다), 규칙을 어긴 이름은
+`ValueError`이며, 메시지는 이름이 어디서 왔는지(`mesh.region_names[i]`, `mesh.boundary_faces`의 키,
+`mesh.interfaces[(a, b)]`), 무엇이 잘못됐는지와 이름의 `repr`을 밝힙니다. `extrude`가 만든 메시는 영역 이름을 재료
+이름에서, 경계 이름을 `bottom`·`top`·`void`와 바닥 메시의 변에서 받습니다. 메모리 안에서는 올바른 메시이므로
+`extrude`는 그런 이름을 그대로 두고, `write_msh`가 거부합니다. 한계: `gmshio.read_msh`는 로캘 인코딩으로 파일을
+읽으므로, 로캘이 UTF-8이 아닌 시스템(UTF-8 모드가 아닌 Windows)에서는 비ASCII 이름을 잘못 읽습니다. 예를 들어
+cp1252에서는 `é`를 `Ã©`로 읽습니다. `galerkin.read_msh`와 Gmsh는 UTF-8로 읽습니다.
 
 ## 자체 검증
 

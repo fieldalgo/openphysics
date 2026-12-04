@@ -350,7 +350,9 @@ sub-layer per layer like no `size`, is refused. `footprint` must be a `TriMesh`,
 `bottom`, `top` and `void` text, `materials` a mapping, a function or `None`, and
 each material name text or `None`; anything else raises `TypeError` (a material
 name such as `1` was written as `"1"` before). Every accepted input gives the mesh
-it gave before.
+it gave before. The names themselves are not checked here: a mesh with any text
+name is valid in memory, and `write_msh` refuses, naming the source, a name a
+`.msh` file cannot hold (see the [contract](#tetrahedral-mesh-contract) below).
 
 Faces are classified per column rather than by a global face sort; on the package
 footprint of the [3D plan](validation3d.md) (C15) the extrusion took 0.66 s per
@@ -374,7 +376,7 @@ from meshine import TetMesh, check, write_msh
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # raises MeshCheckError listing every violation
-write_msh(mesh, "part.msh")    # Gmsh MSH 4.1 ASCII, read back by gmshio.read_msh
+write_msh(mesh, "part.msh")    # Gmsh MSH 4.1 ASCII in UTF-8, read back by gmshio.read_msh
 mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("die")
 ```
 
@@ -387,6 +389,28 @@ that `interfaces` hold exactly the faces between two regions, wound from the fir
 name to the second. The fields are those `galerkin.from_mesher` reads. The criteria
 the meshers must meet are fixed in the
 [pre-registered 3D validation plan](validation3d.md).
+
+`write_msh` writes every region name, boundary name and, with `interfaces=True`,
+interface name `"a|b"` between double quotes on a `$PhysicalNames` line, and checks
+each before it writes anything. A name must come back unchanged through
+`gmshio.read_msh` and through Gmsh 4.15.2 reading and saving the file, so it is a
+non-empty `str` without a double quote, NUL, a line break (any character
+`str.splitlines` breaks at, such as `\r`, `\x0c` or U+2028) or a lone surrogate, and
+at most 128 bytes in UTF-8. Gmsh drops an empty name, ends a name at NUL and keeps
+only the first 128 bytes; a line break splits the line the readers read. These are
+gmshio's rules for the names it writes, plus the empty name. Anything else is
+accepted, including spaces at either end, tabs and non-ASCII text, which is written
+as UTF-8 (it used to fail with an unexplained `UnicodeEncodeError`; ASCII files are
+byte for byte as before). A name that is not a `str` raises `TypeError` (`1` was
+written as `"1"` before), a name that breaks a rule `ValueError`; the message says
+where the name came from (`mesh.region_names[i]`, a key of `mesh.boundary_faces` or
+`mesh.interfaces[(a, b)]`), what is wrong and the name's `repr`. A mesh from
+`extrude` gets its region names from the material names and its boundary names from
+`bottom`, `top`, `void` and the footprint's sides; `extrude` itself keeps such a
+name, because the mesh is valid in memory, and `write_msh` refuses it. Limitation:
+`gmshio.read_msh` reads the file in the locale's encoding, so on a system whose
+locale is not UTF-8 (Windows without UTF-8 mode) it misreads a non-ASCII name, for
+example `é` as `Ã©` under cp1252; `galerkin.read_msh` and Gmsh read UTF-8.
 
 ## Self-checks
 

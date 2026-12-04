@@ -331,8 +331,10 @@ features.
 - It has today's role. Material tables, physics keys and result keys use it
   (`packages/simcase/src/simcase/thermal_regions.py:189-199,405-414`).
 - Any string allowed today stays valid, except `background`.
-- Writing MSH refuses names that contain a quote or a newline
-  (`packages/meshine/src/meshine/mesh3d.py:329-333`). That is a limit of the
+- Writing MSH refuses names that would not come back unchanged through Gmsh and
+  gmshio: empty names, names with a quote, NUL, a line break or a lone surrogate,
+  and names over 128 bytes in UTF-8
+  (`packages/meshine/src/meshine/mesh3d.py:377-426`). That is a limit of the
   writer, not a document rule.
 
 **`id`** is the identifier used in provenance names and selectors.

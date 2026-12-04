@@ -322,15 +322,25 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
     groups named ``"a|b"`` only when ``interfaces`` is true, because readers that
     treat every surface group as boundary (``gmshio.to_fem3d``) would otherwise add
     interior faces to the boundary. Coordinates are written with ``repr``, which
-    round-trips every float64 exactly.
+    round-trips every float64 exactly. The file is UTF-8.
+
+    Every name written must come back unchanged through ``gmshio.read_msh`` and
+    through Gmsh reading and saving the file (``_check_msh_name``); the error names
+    where the name came from. Nothing is written when a name is refused.
     """
-    surfaces = [(str(tag), np.asarray(f, dtype=np.int64).reshape(-1, 3)) for tag, f in mesh.boundary_faces.items()]
+    names = [_check_msh_name(f"mesh.region_names[{i}] {_REGION}", n)
+             for i, n in enumerate(mesh.region_names)]
+    surfaces = [(_check_msh_name(f"a key of mesh.boundary_faces {_BOUNDARY}", tag),
+                 np.asarray(f, dtype=np.int64).reshape(-1, 3)) for tag, f in mesh.boundary_faces.items()]
     if interfaces:
-        surfaces += [(f"{a}|{b}", np.asarray(f, dtype=np.int64).reshape(-1, 3)) for (a, b), f in mesh.interfaces.items()]
-    names = [str(n) for n in mesh.region_names]
-    for n in names + [s for s, _ in surfaces]:
-        if '"' in n or "\n" in n:
-            raise ValueError(f"name {n!r} cannot be written to MSH: it contains a quote or a newline")
+        for key, f in mesh.interfaces.items():
+            where = f"mesh.interfaces[{key!r}], written as a surface name because interfaces=True,"
+            for part in key:
+                if not isinstance(part, str):
+                    raise TypeError(f"write_msh: {where} must be keyed by two region names (str), not "
+                                    f"{type(part).__name__}; got {part!r}")
+            a, b = key
+            surfaces.append((_check_msh_name(where, f"{a}|{b}"), np.asarray(f, dtype=np.int64).reshape(-1, 3)))
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tetrahedra, dtype=np.int64)
     regions = np.asarray(mesh.regions, dtype=np.int64)
@@ -360,5 +370,57 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
             tag += 1
     out.append("$EndElements")
     path = Path(path)
-    path.write_text("\n".join(out) + "\n", encoding="ascii")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
     return path
+
+
+#: the largest name, in UTF-8 bytes, that Gmsh 4.15.2 keeps whole
+MAX_NAME_BYTES = 128
+# every character str.splitlines breaks a line at
+_LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+_REGION = "(a volume name; from extrude, a material name)"
+_BOUNDARY = "(a surface name; from extrude, bottom, top, void or a footprint side name)"
+
+
+def _check_msh_name(where: str, value) -> str:
+    """``value`` when ``write_msh`` can write it as a physical name, else raise.
+
+    The name is written between double quotes on a ``$PhysicalNames`` line, in UTF-8.
+    It must come back from ``gmshio.read_msh`` and from Gmsh 4.15.2 reading and saving
+    the file unchanged, so it is a non-empty ``str`` without a double quote, NUL, a
+    line break (any character ``str.splitlines`` breaks at) or a lone surrogate, and at
+    most ``MAX_NAME_BYTES`` bytes in UTF-8: Gmsh drops an empty name, ends a name at
+    NUL and keeps only the first 128 bytes. Spaces at either end, backslashes, tabs and
+    other control characters and non-ASCII text all come back unchanged. These are
+    gmshio's rules for the names it writes, plus the empty name; meshine does not
+    import gmshio.
+
+    Anything other than a ``str`` raises ``TypeError``, a ``str`` that breaks a rule
+    ``ValueError``. Both messages start ``write_msh: <where>`` and end with the value's
+    ``repr``.
+    """
+    if not isinstance(value, str):
+        raise TypeError(f"write_msh: {where} must be a str, not {type(value).__name__}; got {value!r}")
+    problem = None
+    if not value:
+        problem = "is empty, and Gmsh drops an empty name"
+    for index, ch in enumerate(value):
+        if ch == '"':
+            problem = f'contains a double quote (") at index {index}, which ends the name early'
+        elif ch == "\x00":
+            problem = f"contains NUL at index {index}, at which Gmsh ends the name"
+        elif ch in _LINE_BREAKS:
+            problem = (f"contains the line break {ch!r} at index {index}, which splits the "
+                       f"$PhysicalNames line of the .msh")
+        elif "\ud800" <= ch <= "\udfff":
+            problem = f"contains the lone surrogate {ch!r} at index {index}, which UTF-8 cannot encode"
+        if problem:
+            break
+    else:
+        size = len(value.encode("utf-8"))
+        if size > MAX_NAME_BYTES:
+            problem = f"is {size} bytes in UTF-8; Gmsh keeps only the first {MAX_NAME_BYTES}"
+    if problem:
+        raise ValueError(f"write_msh: {where} must be a name that comes back from Gmsh unchanged, "
+                         f"but it {problem}; got {value!r}")
+    return value
