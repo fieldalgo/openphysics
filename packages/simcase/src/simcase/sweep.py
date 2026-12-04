@@ -40,17 +40,6 @@ from .diagnostics import DocumentError
 #: tests/simcase/test_sweep_point.py holds the two equal).
 MAX_EXPONENT = 1000
 
-
-def shown_number(raw) -> str:
-    """A document number as a message shows it: a text quoted, a number as written, and a number
-    of more than 64 characters by its length (an integer of more than 4300 digits has no text)."""
-    if isinstance(raw, str):
-        return repr(raw) if len(raw) <= 64 else f"a text of {len(raw)} characters"
-    if isinstance(raw, int) and not isinstance(raw, bool) and abs(raw) >= 10 ** 64:
-        return f"an integer of {raw.bit_length()} bits"
-    text = str(raw)
-    return text if len(text) <= 64 else f"a number of {len(text)} characters"
-
 __all__ = ["sweep_point", "sweep_values"]
 
 #: an interior point of a range that is a decimal of at most this many significant digits is
@@ -90,6 +79,33 @@ def number_text(d: Decimal) -> str:
     return ("-" if sign else "") + body
 
 
+#: characters of a text a refusal repeats whole; a longer one is named by its length
+SHOWN_TEXT = 64
+
+
+def shown_number(raw: str) -> str:
+    """A text as a refusal shows it: in single quotes as written, or by its length when it is longer
+    than ``SHOWN_TEXT`` characters. Only texts reach a refusal here; a number is the reader's."""
+    return f"'{raw}'" if len(raw) <= SHOWN_TEXT else f"a text of {len(raw):,} characters"
+
+
+def _what(value) -> str:
+    """What a value is, in the words of a JSON document, for a refusal of its kind."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return "a text"
+    if isinstance(value, (numbers.Number, Decimal)):
+        return "a number"
+    if isinstance(value, dict):
+        return "an object"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    return "a value that is not one of a document's"
+
+
 def _refuse(code: str, path: str, message: str):
     raise DocumentError(message, path=path, code=code)
 
@@ -104,8 +120,10 @@ def _shown(parameter) -> str:
 
 
 def _names_nothing(parameter):
-    _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} names no value of this document; a sweep names "
-                                       "geometry.parameters.<name>.value or one quantity of a physics entry")
+    named = (f"{_shown(parameter)} names no value of this document" if isinstance(parameter, str)
+             else f"a parameter is a path written as a text, not {_what(parameter)}")
+    _refuse("E-CONTRACT", "parameter", f"{named}; a sweep names geometry.parameters.<name>.value or one quantity of "
+                                       "a physics entry")
 
 
 def _not_single(parameter):
@@ -243,7 +261,7 @@ _BEYOND_BITS = (MAX_EXPONENT + 2) * 3322 // 1000 + 1
 
 def _beyond(number) -> bool:
     """True for a finite number beyond the reader's bound on a decimal exponent, which it applies
-    before any exact arithmetic (``MAX_EXPONENT``, physmat's bound); decided the same way here, on the
+    before any exact arithmetic (``MAX_EXPONENT``); decided the same way here, on the
     lengths of the integers, before any of them is converted."""
     if isinstance(number, Decimal):
         return bool(number) and abs(number.adjusted()) > MAX_EXPONENT
@@ -303,7 +321,7 @@ def _own_refusal(value, read: bool) -> str | None:
                     "(or a number for a ratio)")
         return f"{shown_number(value)} is not a quantity string (a number, one space and a unit, such as \"5 um\")"
     if not _is_number(value):
-        return f"a sweep value is a quantity string such as \"5 um\" or a number, not {type(value).__name__}"
+        return f"a sweep value is a quantity string such as \"5 um\" or a number, not {_what(value)}"
     if not _finite(value):
         return "the sweep value is not a finite number"
     return None
@@ -547,8 +565,10 @@ def sweep_values(values, base=None) -> list:
     if isinstance(values, dict):
         unknown = [key for key in values if key not in _KEYS]
         if unknown:
-            _refuse("E-KEY-UNKNOWN", "values", f'{unknown[0]!r} is not a key of sweep values; they take "unit" '
-                                               'with "values", or "unit" with "from", "to" and "count"')
+            named = (f"'{unknown[0]}' is not a key of sweep values" if isinstance(unknown[0], str)
+                     else f"a key of sweep values is a text, not {_what(unknown[0])}")
+            _refuse("E-KEY-UNKNOWN", "values", f'{named}; they take "unit" with "values", or "unit" with "from", '
+                                               '"to" and "count"')
         ranged = any(key in values for key in ("from", "to", "count"))
         if "values" in values and ranged:
             _refuse("E-VALUE-FORM", "values", "give a list of values or a range, not both")
@@ -557,7 +577,7 @@ def sweep_values(values, base=None) -> list:
         if values.get("unit") is not None:
             given = values["unit"]
             if not isinstance(given, str) or not units.normalize(given):
-                what = "an empty text" if isinstance(given, str) else type(given).__name__
+                what = "an empty text" if isinstance(given, str) else _what(given)
                 _refuse("E-VALUE-FORM", "values", f'the "unit" of sweep values is a unit text such as "um", not {what}')
             unit = units.normalize(given)
         if ranged:
@@ -565,11 +585,11 @@ def sweep_values(values, base=None) -> list:
         else:
             entries = values["values"]
             if not isinstance(entries, (list, tuple)):
-                _refuse("E-VALUE-FORM", "values", f'the "values" of sweep values are a list, not {type(entries).__name__}')
+                _refuse("E-VALUE-FORM", "values", f'the "values" of sweep values are a list, not {_what(entries)}')
     elif isinstance(values, (list, tuple)):
         entries = values
     else:
-        _refuse("E-VALUE-FORM", "values", f"{shape}, not {type(values).__name__}")
+        _refuse("E-VALUE-FORM", "values", f"{shape}, not {_what(values)}")
     if not entries:
         _refuse("E-VALUE-FORM", "values", "sweep values need at least one value")
     if len(entries) > MAX_POINTS:

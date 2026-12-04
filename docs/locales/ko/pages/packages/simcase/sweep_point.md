@@ -126,7 +126,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 |---|---|---|---|
 | 물리량 문자열이 아닌 문자열 | `E-VALUE-FORM` | `value` | `'350 furlong' is not a quantity string (a number, one space and a unit, such as "5 um")` |
 | 문자열로 쓴 수 | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
-| 문자열도 수도 아님(`None`, 목록, `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
+| 문자열도 수도 아님(`None`, 목록, `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not null` |
 | NaN 또는 무한대 | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
 | 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
@@ -163,7 +163,8 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 각 항목은 십진수로 읽습니다. 문자열은 그 리터럴로(물리량 문자열의 수 문법
 `[+-]?digits[.digits][e[+-]digits]`), `Decimal`은 그대로, 정수는 정확히, `float`와 그 밖의 수
 (`Fraction`)는 그 double의 가장 짧은 `repr`로 읽으므로 `0.1`은 십진수 0.1을, `Fraction(1, 3)`은
-십진수 0.3333333333333333을 뜻합니다. 수 글과 `Decimal`은 리더가 수 글을 읽는 대로 소수점 양쪽에
+십진수 0.3333333333333333을 뜻합니다. numpy `float32`의 0.1은 리더가 읽는 대로 그 double의
+십진수 0.10000000149011612입니다. 수 글과 `Decimal`은 리더가 수 글을 읽는 대로 소수점 양쪽에
 각각 최대 4,300자리를 가집니다. 크기는 수를 글로 써 보지 않고 그 길이로 판단합니다. 그 십진수를 하나의 정규 표기로 쓰므로 `5`,
 `5.0`, `"5.00"`은 같은 점 문서를 줍니다.
 
@@ -240,7 +241,7 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 | `values`와 `from`/`to`/`count`를 함께 줌 | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |
 | `unit`, `values`, `from`, `to`, `count`가 아닌 키 | `E-KEY-UNKNOWN` | `values` | `'units' is not a key of sweep values; they take "unit" with "values", or "unit" with "from", "to" and "count"` |
 | `values`도 범위도 없거나, 범위의 키 하나가 없음 | `E-KEY-MISSING` | `values` | `a range needs "to" beside "from" and "count"` |
-| 목록도 객체도 아님; 목록이 아닌 `values`; 단위 표기가 아닌 `unit` | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not int` |
+| 목록도 객체도 아님; 목록이 아닌 `values`; 단위 표기가 아닌 `unit` | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not a number` |
 
 범위의 끝은 `values`에서 항목의 문구로 거부하며, 색인 자리에 `from`이나 `to`가 들어갑니다. 지수의
 한도는 리더의 것입니다. 리더는 손으로 고친 문서에서도 그런 수를 거부합니다.

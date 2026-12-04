@@ -141,7 +141,7 @@ does not take:
 |---|---|---|---|
 | a string that is not a quantity string | `E-VALUE-FORM` | `value` | `'350 furlong' is not a quantity string (a number, one space and a unit, such as "5 um")` |
 | a number written as text | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
-| neither a string nor a number (`None`, a list, a `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
+| neither a string nor a number (`None`, a list, a `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not null` |
 | NaN or infinity | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
 | a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
@@ -179,7 +179,8 @@ Each entry is read as a decimal: a string as its literal (the number grammar of 
 quantity string, `[+-]?digits[.digits][e[+-]digits]`), a `Decimal` as it is, an
 integer exactly and a `float` or another number (a `Fraction`) through the shortest
 `repr` of its double, so `0.1` means the decimal 0.1 and `Fraction(1, 3)` the
-decimal 0.3333333333333333. A number text and a `Decimal` hold at most 4,300 digits
+decimal 0.3333333333333333; a numpy `float32` 0.1 is the decimal of its double,
+0.10000000149011612, as the reader reads it. A number text and a `Decimal` hold at most 4,300 digits
 on each side of the point, as the reader reads a number text; a size is judged on
 the lengths of the numbers, never by writing them out. The decimal is then written in one canonical text, so `5`, `5.0` and
 `"5.00"` give the same point document.
@@ -265,7 +266,7 @@ byte, so a result or a mesh the base document already has is found again.
 | both `values` and `from`/`to`/`count` | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |
 | a key other than `unit`, `values`, `from`, `to`, `count` | `E-KEY-UNKNOWN` | `values` | `'units' is not a key of sweep values; they take "unit" with "values", or "unit" with "from", "to" and "count"` |
 | neither `values` nor a range, or a range without one of its keys | `E-KEY-MISSING` | `values` | `a range needs "to" beside "from" and "count"` |
-| not a list or an object; `values` that is not a list; a `unit` that is not a unit text | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not int` |
+| not a list or an object; `values` that is not a list; a `unit` that is not a unit text | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not a number` |
 
 An end of a range is refused at `values` in the entry's words, with `from` or `to`
 in place of the index. The bound on the exponent is the reader's own: it refuses
