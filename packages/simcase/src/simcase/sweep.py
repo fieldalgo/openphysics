@@ -39,8 +39,11 @@ MAX_EXPONENT = 1000
 
 __all__ = ["sweep_point", "sweep_values"]
 
-#: the significant digits an interior point of a range keeps (the two ends keep theirs)
-RANGE_DIGITS = 12
+#: an interior point of a range that is a decimal of at most this many significant digits is
+#: written exactly (the length of a decimal128)
+EXACT_DIGITS = 34
+#: any other interior point is rounded at this many significant digits of the range's step
+STEP_DIGITS = 12
 #: positional notation while the decimal exponent of the leading digit is in this closed interval
 POSITIONAL = (-7, 15)
 
@@ -243,17 +246,41 @@ def _decimal(entry, where: str, path: str) -> Decimal:
     return d
 
 
-def _round(value: Fraction) -> Decimal:
-    """An exact rational as a decimal of at most ``RANGE_DIGITS`` significant digits, half to even;
-    a value that has no more digits than that is unchanged."""
-    if not value:
-        return Decimal(0)
+def _floor_log10(value: Fraction) -> int:
+    """floor(log10 |value|) of a nonzero rational, exactly."""
     size = abs(value)
-    adjusted = len(str(size.numerator)) - len(str(size.denominator))
-    if size < Fraction(10) ** adjusted:
-        adjusted -= 1
-    shift = adjusted - (RANGE_DIGITS - 1)
-    return Decimal(round(value / Fraction(10) ** shift)).scaleb(shift, Context(prec=RANGE_DIGITS + 2))
+    exponent = len(str(size.numerator)) - len(str(size.denominator))
+    if size < Fraction(10) ** exponent:
+        exponent -= 1
+    return exponent
+
+
+def _terminating(value: Fraction) -> Decimal | None:
+    """The exact decimal of a rational, when it has one of at most ``EXACT_DIGITS`` significant digits."""
+    denominator, twos, fives = value.denominator, 0, 0
+    while denominator % 2 == 0:
+        denominator, twos = denominator // 2, twos + 1
+    while denominator % 5 == 0:
+        denominator, fives = denominator // 5, fives + 1
+    if denominator != 1:
+        return None
+    places = max(twos, fives)
+    scaled = value.numerator * 10 ** places // value.denominator
+    if len(str(abs(scaled)).rstrip("0")) > EXACT_DIGITS:
+        return None
+    return Decimal(scaled).scaleb(-places, Context(prec=len(str(abs(scaled))) + 2))
+
+
+def _interior(point: Fraction, step: Fraction) -> Decimal:
+    """An interior point of a range as it is written: exactly when it is a decimal of at most
+    ``EXACT_DIGITS`` digits, otherwise half to even at ``STEP_DIGITS`` significant digits of the
+    step, so the error is at most 5e-12 of a step and the points keep their order."""
+    exact = _terminating(point)
+    if exact is not None:
+        return exact
+    place = _floor_log10(step) - (STEP_DIGITS - 1)
+    count = round(point / Fraction(10) ** place)
+    return Decimal(count).scaleb(place, Context(prec=len(str(abs(count))) + 2))
 
 
 _RANGE = "a range needs from ≠ to and a count of at least 2"
@@ -267,8 +294,8 @@ def _range(spec: dict) -> list[Decimal]:
     if isinstance(count, bool) or not isinstance(count, int) or count < 2 or ends[0] == ends[1]:
         _refuse("E-VALUE-FORM", "values", _RANGE)
     lo, hi = (Fraction(e) for e in ends)
-    inner = [_round(lo + (hi - lo) * Fraction(i, count - 1)) for i in range(1, count - 1)]
-    return [ends[0], *inner, ends[1]]
+    step = (hi - lo) / (count - 1)
+    return [ends[0], *(_interior(lo + i * step, step) for i in range(1, count - 1)), ends[1]]
 
 
 def _base(base, unit: str | None):
@@ -301,8 +328,10 @@ def sweep_values(values, base=None) -> list:
     Each entry is read as a decimal (a string as its literal, an ``int`` exactly, a ``float`` through
     its shortest ``repr``) and written as its one canonical text (``number_text``); the unit is
     written as given after ``physmat.units.normalize`` and never converted. A range's points are
-    ``from + (to - from) * i / (count - 1)`` in exact rational arithmetic; the ends are as given and
-    an interior point of more than 12 significant digits is rounded to 12, half to even.
+    ``from + (to - from) * i / (count - 1)`` in exact rational arithmetic; the ends are as given. An
+    interior point that is a decimal of at most 34 significant digits is written exactly; any other
+    is rounded, half to even, at 12 significant digits of the step, so every point is within 5e-12
+    of a step of its exact value and the points are strictly ordered between the ends.
 
     ``base`` is the swept leaf's authored value. The entry that equals it as a number, with the same
     unit after normalisation, is written as the base's authored text, so the point at the base value
