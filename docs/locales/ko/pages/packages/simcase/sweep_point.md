@@ -232,6 +232,7 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 | 같은 수인 두 항목 | `E-VALUE-FORM` | `values[j]`, 뒤의 것 | `values[1] and values[3] are the same value (5 um)` |
 | NaN 또는 무한대 | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
 | 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| 두 끝은 한도 안이지만 그 한도를 넘는 범위의 안쪽 점(`-1e-1000`에서 `1e-1000`까지 4점) | `E-VALUE-FORM` | `values` | `point 1 of the range has a decimal exponent beyond 1000, which no document number has; choose ends or a count that keep every point within it` |
 | 소수점 한쪽의 자릿수가 4,300을 넘는 수 | `E-VALUE-FORM` | `values[i]`, 범위의 끝이면 `values` | `values[0] is a number with 4,301 digits after its point; at most 4,300 are read on each side` |
 | double이 없는, 정수도 십진수도 아닌 수(`Fraction`) | `E-VALUE-FORM` | `values[i]` | `values[0] is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 | `count`가 2 미만이거나 정수가 아니거나 `from`이 `to`와 같은 범위 | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |

@@ -257,6 +257,7 @@ byte, so a result or a mesh the base document already has is found again.
 | two entries that are the same number | `E-VALUE-FORM` | `values[j]`, the later one | `values[1] and values[3] are the same value (5 um)` |
 | NaN or infinity | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
 | a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| an interior point of a range beyond that bound, though both ends are inside it (`-1e-1000` to `1e-1000` in 4 points) | `E-VALUE-FORM` | `values` | `point 1 of the range has a decimal exponent beyond 1000, which no document number has; choose ends or a count that keep every point within it` |
 | a number with more than 4,300 digits on one side of its point | `E-VALUE-FORM` | `values[i]`, or `values` for an end of a range | `values[0] is a number with 4,301 digits after its point; at most 4,300 are read on each side` |
 | a number that is not an integer or a decimal (a `Fraction`) with no double | `E-VALUE-FORM` | `values[i]` | `values[0] is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 | a range with `count` below 2, a `count` that is not an integer, or `from` equal to `to` | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |
