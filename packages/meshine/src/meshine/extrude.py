@@ -56,7 +56,9 @@ def extrude(footprint: TriMesh, z: Sequence[float], materials: Materials = None,
     Python or NumPy integers of at least 1. Text raises ``TypeError``; booleans,
     complex numbers, a wrong shape, NaN, infinities and values out of range raise
     ``ValueError``. ``footprint`` must be a ``TriMesh``, ``bottom``, ``top`` and
-    ``void`` text, and each material name text or ``None``, or ``TypeError``.
+    ``void`` text, and each material name text or ``None``, or ``TypeError``. A
+    ``materials`` mapping needs exactly one row per footprint region: a missing row or
+    a row for a region the footprint does not have raises ``ValueError``.
     """
     if not isinstance(footprint, TriMesh):
         raise TypeError(f"extrude: footprint must be a meshine.TriMesh (from meshine.generate); "
@@ -340,6 +342,11 @@ def _material_lookup(materials: Materials, zones: list[str], n_layers: int):
     missing = [z for z in zones if z not in materials]
     if missing:
         raise ValueError(f"extrude: materials has no entry for footprint regions {missing}")
+    extra = [z for z in materials if z not in zones]
+    if extra:
+        # a row for a region left out of the footprint would otherwise vanish with its material
+        raise ValueError(f"extrude: materials has entries for regions the footprint does not have: {extra}; "
+                         f"the footprint's regions are {list(zones)}")
     layers = f"{n_layers} layer" + ("s" if n_layers != 1 else "")
     for zone, row in materials.items():
         if isinstance(row, (str, bytes)):
