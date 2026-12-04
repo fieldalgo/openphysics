@@ -122,7 +122,8 @@ export function model3dRecordExtra({file,current,project}){
  const opened=read?file.name:null;
  return {savedFile:saved,openedFile:opened,openedCurrent:opened?!!current:null,project:project??null};
 }
-const RECOVERY_WORDS=Object.freeze({kept:'kept for recovery in this browser',updating:'updating browser recovery',unavailable:'browser recovery unavailable'});
+const RECOVERY_WORDS=Object.freeze({kept:'kept for recovery in this browser',updating:'updating browser recovery',unavailable:'browser recovery unavailable',
+ conflict:'browser recovery changed in another tab'});
 /** R2 (4.7): the footer while the 3D model is shown: saved in the project file as before; unsaved, with
  * what browser recovery holds (recovery: 'kept', 'updating', 'unavailable' or null, or the words). */
 export function model3dFooter({saved,recovery}){
@@ -133,3 +134,13 @@ export function model3dFooter({saved,recovery}){
 const runsWords=n=>n?`${n} ${n===1?'run':'runs'}`:'no runs';
 /** R2 (4.6): Messages after a restore. */
 export const restoredModel3dText=(title,runs)=>`Restored ${title} (${runsWords(runs)}) from this browser, not recomputed.`;
+
+// ---- R2b: several tabs (4.4) ----
+/** R2b: the review before this tab's 3D model replaces the stored one: the 2D replace-review dialog's
+ * words, with "3D model" for "notebook". prior: the stored record's line (runs and time), or null. */
+export function model3dReviewWords({prior,runs,title}){
+ return {title:'Replace browser recovery?',
+  description:'This replaces the shared 3D recovery snapshot for this browser and server address. Save either 3D model to a session file first if you need both. Current inputs, results and Undo stay in this tab.',
+  rows:[['Stored recovery',prior??'No stored 3D model'],['Replace with',`${runsWords(runs)} · ${title}`],['Current inputs and Undo','Kept'],['Other tabs','Their next automatic save will detect this replacement']],
+  keep:'Keep stored recovery',replace:'Replace browser recovery',cancelled:'Browser recovery replacement cancelled. Both 3D models kept.'};
+}

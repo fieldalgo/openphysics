@@ -46,7 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
-import {model3dRecoveryStore,loadModel3dRecovery,model3dRecoveryText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText} from './workspace-model3d-recovery.mjs';
+import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
@@ -1244,20 +1244,58 @@ const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
  if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
  if(state.phase==='saved'){m3Own=true;m3Offer=null;$('recover-model3d').disabled=true;
   $('model3d-recovery-detail').textContent='3D model kept for recovery in this browser at '+new Date(state.record.savedAt).toLocaleTimeString()+'. Use File › Save for a file you can keep.';}
- if(state.phase==='error'){m3Recovery='unavailable';$('model3d-recovery-detail').textContent=state.message;}
+ if(state.phase==='saved'||state.phase==='current'){$('retry-model3d').disabled=true;$('replace-model3d').disabled=true;}
+ // R2b (4.4): another tab wrote the record since this tab read it: nothing is written; review or retry
+ if(state.phase==='error'){m3Recovery=state.code==='recovery-conflict'?'conflict':'unavailable';$('retry-model3d').disabled=false;$('replace-model3d').disabled=state.code!=='recovery-conflict';
+  $('model3d-recovery-detail').textContent=state.message+(state.code==='recovery-conflict'?' Use this tab\'s 3D model for recovery to review an explicit replacement.':'');}
  refreshPersistence();
 }});
-// 4.2: written while the project holds a 3D model with a run or a committed edit since it was opened, 0.7 s
-// after the change (coalesced and serialized); never in a fresh tab. A draft that does not parse is not committed.
-function model3dRecoveryNow(){
- if(FRESH_CARD||!m3View.inProject()){m3Recovery=null;return;}
+// R2b: what the tab would write now ({stamp, make, extra}), or null when it keeps no 3D record
+function model3dCapture(){
+ if(FRESH_CARD||!m3View.inProject())return null;
  const content=m3View.contentStamp(),records=m3View.records();
- if(!model3dRecoveryWanted({inProject:true,runs:records.length,committedSinceOpen:content!==m3Baseline,fresh:false})){m3Recovery=null;return;}
+ if(!model3dRecoveryWanted({inProject:true,runs:records.length,committedSinceOpen:content!==m3Baseline,fresh:false}))return null;
  const current=!!project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();
  const extra=model3dRecordExtra({file:project.file&&project.file.scope===project.scope?project.file:null,current,project:recordProjectNow()});
  const doc=m3View.document(),shownRun=m3View.shownRun();
  const make=()=>{const out=model3dRecoveryText(doc,records,{shown:shownRun});if(!out.ok)throw Object.assign(new Error(out.message),{code:out.code});return out.text;};
- m3Autosave.schedule(model3dStamp(content,extra),make,extra);
+ return {stamp:model3dStamp(content,extra),make,extra,runs:records.length};
+}
+// 4.2: written while the project holds a 3D model with a run or a committed edit since it was opened, 0.7 s
+// after the change (coalesced and serialized); never in a fresh tab. A draft that does not parse is not committed.
+function model3dRecoveryNow(){
+ const c=model3dCapture();
+ if(!c){m3Recovery=null;return;}
+ m3Autosave.schedule(c.stamp,c.make,c.extra);
+}
+// R2b (4.4): Use this tab's 3D model for recovery: the stored record and this tab's model side by side,
+// then, once confirmed, this tab's replaces it (NotebookAutosave.replaceReviewed); 2D's record is not touched
+const m3ReviewDialog=document.createElement('dialog');m3ReviewDialog.id='model3d-replace-confirm';
+m3ReviewDialog.setAttribute('aria-labelledby','model3d-replace-title');m3ReviewDialog.setAttribute('aria-describedby','model3d-replace-description');
+document.body.append(m3ReviewDialog);
+let m3PendingReplacement=null;
+async function reviewModel3dRecovery(){
+ try{
+  const c=model3dCapture();
+  if(!c)throw new Error('Complete a run or edit the 3D model before replacing browser recovery.');
+  if(m3Autosave.writing)throw new Error('Wait for recovery storage to finish, then review again.');
+  const record=await m3Store.load(),read=readModel3dRecovery(record);
+  const prior=read.offer?`${read.offer.session.runs.length?`${read.offer.session.runs.length} ${read.offer.session.runs.length===1?'run':'runs'}`:'no runs'} · ${new Date(read.offer.savedAt).toLocaleString()}`:read.review?'Unreadable stored 3D model':null;
+  const w=model3dReviewWords({prior,runs:c.runs,title:m3View.projectTitle()});
+  m3ReviewDialog.replaceChildren();
+  const h=document.createElement('h2');h.id='model3d-replace-title';h.textContent=w.title;
+  const p=document.createElement('p');p.id='model3d-replace-description';p.textContent=w.description;
+  const dl=document.createElement('dl');dl.className='load-summary';dl.id='model3d-replace-summary';
+  for(const [name,value] of w.rows){const term=document.createElement('dt'),detail=document.createElement('dd');term.textContent=name;detail.textContent=value;dl.append(term,detail);}
+  const keep=document.createElement('button');keep.id='cancel-model3d-replace';keep.textContent=w.keep;
+  const go=document.createElement('button');go.id='confirm-model3d-replace';go.textContent=w.replace;
+  keep.onclick=()=>{m3PendingReplacement=null;m3ReviewDialog.close();$('replace-model3d').focus();notice(w.cancelled);};
+  go.onclick=async()=>{const pending=m3PendingReplacement;m3PendingReplacement=null;m3ReviewDialog.close();if(!pending)return;
+   try{await m3Autosave.replaceReviewed(pending.record,pending.stamp,pending.make,pending.extra);}catch(error){notice('Browser recovery not replaced: '+error.message);}};
+  m3ReviewDialog.append(h,p,dl,keep,document.createTextNode(' '),go);
+  m3PendingReplacement={record,stamp:c.stamp,make:c.make,extra:c.extra};
+  m3ReviewDialog.showModal();keep.focus();
+ }catch(error){notice('Cannot replace browser recovery: '+error.message);}
 }
 // The stored 3D record, read once at load (and adopted, so this tab's first write keeps it as an earlier copy)
 async function loadModel3dOffer(){
@@ -1440,6 +1478,8 @@ async function recoverEarlier(index,opener,{then=null,failed=null,projectMatched
 $('retry-notebook').onclick=()=>(multiView.active()?multiView.recovery():runs.length)?notebookAutosave.retry():loadNotebookRecovery();
 $('recover-notebook').onclick=()=>recoverLatest($('recover-notebook'));
 $('recover-model3d').onclick=()=>recoverModel3d();
+$('replace-model3d').onclick=()=>reviewModel3dRecovery();
+$('retry-model3d').onclick=()=>m3Autosave.retry();
 async function recoverLatest(opener,{then=null,failed=null,projectMatched=false}={}){
  if(solverBusy){notice('Wait for the calculation or stop waiting before recovering a session.');return;}
  $('recover-notebook').disabled=true;

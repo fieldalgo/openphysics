@@ -282,3 +282,30 @@ test('R2a: keepPrevious before Replace or File › Open: the next 3D write keeps
  assert.equal(db.data.get('model3d-earlier')[0].session,session3d(doc,[runRecord(1)]),'the earlier copy is the record before Replace');
  assert.equal(db.data.get('latest'),undefined,'2D keys untouched');
 });
+// ---- R2b: several tabs (4.4) ----
+test('R2b: the footer after another tab\'s write; the review words are the 2D replace-review dialog\'s, with "3D model" for "notebook"',()=>{
+ assert.equal(R.model3dFooter({saved:false,recovery:'conflict'}),'3D model · not saved to a file · browser recovery changed in another tab');
+ assert.equal(R.model3dFooter({saved:true,recovery:'conflict'}),'3D model saved in the project file','saved: as before');
+ const w=R.model3dReviewWords({prior:'2 runs · 11/29/2026, 10:00:00 AM',runs:1,title:'Via in a layer stack (3D heat)'});
+ assert.equal(w.title,'Replace browser recovery?');
+ assert.equal(w.description,'This replaces the shared 3D recovery snapshot for this browser and server address. Save either 3D model to a session file first if you need both. Current inputs, results and Undo stay in this tab.');
+ assert.deepEqual(w.rows,[['Stored recovery','2 runs · 11/29/2026, 10:00:00 AM'],['Replace with','1 run · Via in a layer stack (3D heat)'],['Current inputs and Undo','Kept'],['Other tabs','Their next automatic save will detect this replacement']]);
+ assert.deepEqual([w.keep,w.replace,w.cancelled],['Keep stored recovery','Replace browser recovery','Browser recovery replacement cancelled. Both 3D models kept.']);
+ assert.equal(R.model3dReviewWords({prior:null,runs:0,title:'T'}).rows[0][1],'No stored 3D model');
+ assert.equal(R.model3dReviewWords({prior:null,runs:0,title:'T'}).rows[1][1],'no runs · T');
+});
+test('R2b: a write after another tab\'s is refused (recovery-conflict), writes nothing, and a reviewed replacement wins',async()=>{
+ const db=database(),doc=cardDoc('model3d-layer-stack-3d.json');
+ const A=R.model3dRecoveryStore(db),B=R.model3dRecoveryStore(db);
+ A.adopt(await A.load());await A.save(rec3d(session3d(doc,[runRecord(1)]),'2026-11-29T01:00:00Z'));
+ const aText=db.data.get('model3d').session;
+ B.adopt(await B.load());await B.save(rec3d(session3d(doc,[runRecord(2)]),'2026-11-29T01:01:00Z'));
+ assert.equal(db.data.get('model3d-earlier')[0].session,aText,'B\'s first write keeps A\'s last session');
+ const before=snapshot(db,['model3d','model3d-earlier','latest','earlier']);
+ await assert.rejects(()=>A.save(rec3d(session3d(doc,[runRecord(3)]),'2026-11-29T01:02:00Z')),e=>e.code==='recovery-conflict');
+ assert.equal(snapshot(db,['model3d','model3d-earlier','latest','earlier']),before,'nothing written');
+ const auto=new NR.NotebookAutosave(A,{setTimer:()=>1,clearTimer:()=>{}});      // the timer never fires: replaceReviewed's flush writes
+ await auto.replaceReviewed(await A.load(),'s',()=>session3d(doc,[runRecord(3)]));
+ assert.equal(db.data.get('model3d').session,session3d(doc,[runRecord(3)]));
+ assert.equal(db.data.get('latest'),undefined,'2D keys untouched');
+});
