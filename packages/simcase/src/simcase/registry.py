@@ -80,8 +80,9 @@ class PhysicsKind:
     #: internal to simcase in this release. None for a kind a multiphysics document refuses
     coupling: Any = None
     #: the kind meshes ``3d`` geometry components itself (``simcase.geometry_engine3d``): the reader
-    #: does not compile its 3d component to the flat box form ``em.cavity3d`` reads
-    geometry_3d: bool = False
+    #: does not compile its 3d component to the flat box form ``em.cavity3d`` reads. A callable is
+    #: asked per document: it gets the document tree being read and answers True or False.
+    geometry_3d: Any = False
 
 
 _KINDS: dict[str, PhysicsKind] = {}
