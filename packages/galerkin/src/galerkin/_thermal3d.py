@@ -79,15 +79,23 @@ def natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"{label} needs a nonempty exterior face tag")
             faces = mesh.tagged_faces[tag]
+            # A triangle whose three nodes are all prescribed (a corner triangle where two
+            # fixed faces meet) loads prescribed rows only: it changes the reactions and the
+            # rates, never a free temperature, so it is assembled and counted. A tag made only
+            # of such triangles (a condition on a fixed face, or on a face one element across
+            # between two fixed faces) would change nothing: refused.
+            effective = False
             for face in np.sort(faces, axis=1):
                 key = tuple(face)
                 if key not in exterior:
                     raise ValueError(f"{label} includes a non-exterior face")
                 if key in used:
                     raise ValueError(f"{label} includes a duplicate face")
-                if all(node in prescribed for node in key):
-                    raise ValueError(f"{label} overlaps a fully prescribed temperature face")
+                effective = effective or not all(node in prescribed for node in key)
                 used.add(key)
+            if not effective:
+                raise ValueError(f"{label} lies entirely on prescribed-temperature nodes (every face fully "
+                                 "prescribed), so it changes no temperature; it needs a face with at least one node that is not fixed")
             refuse_live_3d(value, label)
             if kind == "inward_heat_flux":
                 value = finite_scalar(value, label)

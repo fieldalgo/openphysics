@@ -49,8 +49,19 @@ result = solve_steady_heat_3d(
 | thermal_contact_conductance | Map each pair of matching face tags to its finite contact conductance per area in W/(m² K). Zero insulates the pair. |
 
 Values are constant on each selected tag. Flux and convection on the same triangle
-are additive. Unknown, empty, or non-exterior selections, duplicate faces within
-one condition type, and natural data on fully fixed triangles raise `ValueError`.
+are additive. Unknown, empty, or non-exterior selections and duplicate faces within
+one condition type raise `ValueError`. A triangle whose three nodes are all prescribed
+(the corner triangle of a face where two fixed faces meet) is accepted and counted. Its
+flux or convection load reaches only prescribed nodes, so it changes the reactions and
+the natural heat rates (`outward_prescribed_heat_rate` holds −q times the tag's whole
+area), never a free temperature. A tag that covers a fixed face and more is accepted:
+the heat given on its fixed part enters and leaves through the reactions. A tag whose
+every triangle is fully prescribed would change no temperature and raises `ValueError`:
+a flux on a fixed face, or on a face that is not fixed but one element across between two
+fixed faces (every node of it lies on one of them). The words are *inward_heat_flux on
+'z0' lies entirely on prescribed-temperature nodes (every face fully prescribed), so it
+changes no temperature; it needs a face with at least one node that is not fixed*. The same rule holds in
+`solve_transient_heat_3d`.
 Natural boundary data are supported on static meshes. For elementwise Joule
 heating, pass the one-dimensional J·E array from the same mesh as
 `heat_source_density`. Its total power is `density @ mesh.volumes()` in W.
