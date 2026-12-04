@@ -333,8 +333,23 @@ Cu*), **Heat transfer (3D)**와 그 아래 **Thermal conductivity**(*from Materi
 **Heat source N**마다(*Si (top) · 1e12 W/m³*), **Insulated**(*every other outer face*), **Mesh 1**(*size 40 µm · Estimate 7,900
 tetrahedra · about 5 s*, 서버의 추정), **Study 1 · Steady**, 보관한 실행을 담은 **Results**가 있습니다. 덮임 말은 정확한 complex에서 옵니다: *covered in part by 2 (via)*, 또는 나중 특징이 전부 차지하면
 *covered by 2 (b), 3 (c); adds no region*. Geometry 1의
-**Add feature**는 **Box**, **Layers**, **Cylinder**, **Sphere**를 내놓고, **Extrude**는 이유와 함께 흐리게 보입니다
-(*Extrude comes with a later geometry step*). 새 원기둥은 x–y 중심에서 영역 높이 전체를 지나며 r은 x–y 범위 중 작은 것의
+**Add feature**는 **Box**, **Layers**, **Extrude**, **Cylinder**, **Sphere**를 내놓습니다. 새 압출은 영역 x와 y의
+가운데 절반을 덮는 사각형이고, z는 영역의 4분의 1과 4분의 3 높이 사이입니다. 양식에는 **profile** 선택(*Rectangle*,
+*Trapezoid*, *Polygon*), 단면 자신의 필드, **zmin**과 **zmax**, 재료, 선택 사항인 요소 크기가 있습니다. 사각형은
+*profile x*, *y*, *w*, *h*(왼쪽 아래 모서리와 크기), 사다리꼴은 *profile cx*, *y*, *w*, *w_top*, *h*(계약의 필드. *w_top*을
+비우면 문서에서 빠지고 *w*를 뜻함), 다각형은 꼭짓점 표 *vertex N x*와 *vertex N y*를 가지며 **Add vertex**와
+**Remove vertex N**이 있습니다(꼭짓점 3–12개). 치수와 좌표에는 숫자, 단위가 있는 값, 매개변수, 식을 입력할 수 있습니다.
+단면 종류를 바꾸면 숫자로 쓴 단면의 모서리 상자가 유지됩니다. Studio의 범위 확인은 크기와 무관합니다: *w*, *h*,
+*w_top*은 0보다 크고(*Pad profile w must be greater than 0 mm.*), zmin < zmax이며, 숫자로 쓴 다각형은 두 변이 교차하거나
+닿지 않아야 합니다(*Polygon edges 1 and 3 cross or touch.*). 창도 최소 크기도 없고, 압출이 영역을 벗어나는지는 엔진이
+정합니다. 엔진이 압출을 영역으로 자르며, 밖에 있는 부분은 *outside the domain; adds no region*으로 읽힙니다. 행은
+*2 Extrude pad* · *trapezoid 4 / 2 × 3 · z 0.5–2 mm*(아래 너비 / 위 너비 × 높이), *rectangle 3 × 2 · z 0–1 mm*,
+*polygon, 5 vertices · z 0–1 mm*처럼 읽힙니다. 파일에서 연 다각형의 `edges` 이름은 읽기 전용으로 보이고 꼭짓점 수를
+고정합니다. 파일에서 연 원 단면은 *circle (not taken)*으로 읽기 전용이며 Messages에 엔진의 거부가 나오고, 단면을
+고르면 바뀝니다. 압출의 면은 그 부분 이름을 가집니다: `pad.bottom`과 `pad.top`, 사각형과 사다리꼴의 옆면 `pad.y0`,
+`pad.right`, `pad.y1`, `pad.left`, 다각형의 `pad.e1` … 또는 변 이름. 기운 옆면은 이름 패널에서 *Face 17 · sloped side*로
+읽힙니다. 일반 경로의 원기둥이나 구 옆에 있는 사다리꼴·다각형 압출은 엔진의 말로, 그 압출에서 거부됩니다
+([압출](geometry_engine3d.md#압출슬라이스-2)). 새 원기둥은 x–y 중심에서 영역 높이 전체를 지나며 r은 x–y 범위 중 작은 것의
 4분의 1이고, 새 구는 중심에 있으며 r은 가장 작은 범위의 4분의 1입니다. 원기둥과 구는 meshloom의 builder 형상(슬래브를 지나는
 원기둥 하나, 구 하나, 동심 구)에서, 그리고 상자와 층 사이에서는 일반 경로로 받으며, 모델을 받는지는 엔진의 말로 된 검사의 답입니다
 ([builder 형상](geometry_engine3d.md#builder-모양의-원통과-구슬라이스-3), [일반 원통과 구](geometry_engine3d.md#일반-원통과-구슬라이스-5)). 원기둥 행은 *r 0.3 m · z 0–1 m*, 구 행은
@@ -653,12 +668,19 @@ thermal-steady3d-run-v1 record.* 기록의 `mesh.nodes`나 `mesh.tetrahedra`가 
 | W13(열) | 키보드만: 카드 열기, 회전, 보기 5, 면 목록에서 `via.z1` 고르기, Use for → Fixed temperature, Temperature 상자에 300 입력(V1)(Messages: *Fixed temperature needs an outer face; via.z1 is inside.*, 문서는 그대로), `stack.top.top` 고르기, Use for → Fixed temperature, 단면 z = 300 µm, Run을 끝까지 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 열 브라우저 검사 |
 | W14 | 카드에서 Run부터 그려진 결과까지의 시간, 단면 시간 | 기록만(여기서는 SwiftShader) | 약 0.9 s와 0.1 s | 열 브라우저 검사 |
 | F1 | Cylinder(축 *z (fixed)*, cx, cy, r, zmin, zmax)와 Sphere(cx, cy, cz, r) 양식; Studio의 검사는 r > 0과 zmin < zmax만 2D 말투로; 영역에 대한 중심이나 반지름은 서버에 맡김 | 나열한 경우 100% | 100% | `tests/simcase/studio_model3d_shapes.cjs` |
-| F2 | Add feature가 Box, Layers, Cylinder, Sphere를 내놓음(Extrude는 흐림); 카드 2에서 Add → Sphere는 엔진의 말(*sphere 'sphere' touches or crosses via.side …*. 브라우저 검사는 그 글을 페이지가 보낸 문서에 대한 서버의 거부와 비교하므로 엔진의 문장을 따라감)로 거부된 채 보이고, 구는 남아 표시되며 몰래 고쳐지지 않음 | 충족 | 충족(단위와 브라우저) | 같음, 그리고 열 브라우저 검사 |
+| F2 | Add feature가 Box, Layers, Extrude, Cylinder, Sphere를 내놓음; 카드 2에서 Add → Sphere는 엔진의 말(*sphere 'sphere' touches or crosses via.side …*. 브라우저 검사는 그 글을 페이지가 보낸 문서에 대한 서버의 거부와 비교하므로 엔진의 문장을 따라감)로 거부된 채 보이고, 구는 남아 표시되며 몰래 고쳐지지 않음 | 충족 | 충족(단위와 브라우저) | 같음, 그리고 열 브라우저 검사 |
 | W6-UI | 카드 2: 작업 공간의 Run이 끝나고, Run 1의 값 표가 페이지의 행으로 `/api/model3d/runs/{id}/values`와 같음 | 1/1 | 1/1(z0 −31.7515 W, z1 31.7515 W; 1D 병렬 전도 추정은 31.99 W이며, 내접 n각형이 조금 작음) | 열 브라우저 검사 |
 | W11(카드 2) | 실행 하나를 가진 카드 2, 프로젝트(카드 `via-slab-3d`)와 세션의 Save와 Open: 문서, 값, 면 지도 digest; 3D 없는 버전 1 프로젝트는 그대로 | 같음; 바뀌지 않음 | 같음; 바뀌지 않음 | 열 브라우저 검사 |
 | W12(카드 2) | 카드 2가 있는 Library, 그 Model, Mesh view, Result, 1440 × 900과 390 × 844: 콘솔 오류·CSP 위반 없음, 캔버스 그려짐, 390에서 가로 스크롤 없음, Tab으로 면 목록, `via.side`의 이름에 표시 안내; 스크린샷 보관 | 모두 충족 | 모두 충족 | 열 브라우저 검사 |
 | W13(카드 2) | 키보드만: 카드 2, 회전, 보기 5, 면 목록에서 `via.side`, Use for → Fixed temperature, Temperature 상자에 300 입력(V1)(*Fixed temperature needs an outer face; via.side is inside.*, 고정 온도는 여전히 `z0`과 `z1`), Run을 끝까지. Use for는 곡면에도 나오며, 곡면으로 선택을 만드는 것은 전처럼 거부됨 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 열 브라우저 검사 |
 | W14(카드 2) | Run부터 그려진 결과까지, 단면 x = 0 | 기록만(여기서는 SwiftShader) | 약 0.8 s(Mesh 1이 이미 메시됨)와 0.1 s | 열 브라우저 검사 |
+| E1 양식 | 압출 양식: Add feature → Extrude, 단면 선택, 길이로 된 각 단면의 필드, 크기와 무관한 범위 확인, 꼭짓점 추가와 제거(3–12개), 트리 행, Undo, 단면 필드가 쓰는 매개변수 | 나열한 경우의 100% | 100%(양식 테스트 13개) | `tests/simcase/studio_model3d_extrude.cjs`, `studio_model3d_extrude_view.cjs` |
+| W4(압출) | 사다리꼴, 삼각형, 변 이름이 있는 오목 다각형 압출: 이름 하나가 혼자 고르는 면마다 고르고 Use for → New selection. 쓰인 선택과 손으로 친 그 이름이 고른 면으로 풀림 | N개 중 N개 | 11/11, 10/10, 12/12(서버와 브라우저. 각 문서의 나머지 한 면은 자기만의 이름이 없음). 배경 재료가 없을 때 6/6, 기운 옆면을 보기에서 직접 고름 | `tools/studio_browser/model3d_extrude_browser.mjs` |
+| W5(압출) | 압출이 관여하는 줄기마다 문서 하나: 압출한 원, 압출 옆의 footprint layers, 원기둥 옆의 다각형 압출, 구 옆의 사다리꼴 압출, 압출 옆면의 `circle_segments`, 한 double로 반올림되는 압출의 두 값, 메셔 허용 오차보다 작은 조각. 엔진의 말 그대로(테스트 시점에 엔진과 비교), Details 아래 코드와 경로, `features[i]`의 트리 표시(넷은 압출, 하나는 layers 피처), 아니면 Mesh 1 | 100% | 7/7(서버와 브라우저) | 압출 브라우저 검사 |
+| W11(압출) | 슬래브 층 둘과 사다리꼴 압출을 양식에서 고친 모델: 프로젝트와 세션의 Save와 Open 뒤 문서 다이제스트, 실행이 없을 때와 하나 있을 때 | 같음 | 같음 | `tests/simcase/studio_model3d_extrude.cjs`, 압출 브라우저 검사 |
+| W12(압출) | 그 모델을 1440 × 900과 390 × 844에서: 콘솔 오류와 CSP 위반 없음, 캔버스가 그려짐, 390에서 가로 스크롤 없음(다각형의 꼭짓점 행이 있을 때도), Tab으로 면 목록에 닿음. 스크린샷 보관 | 모두 충족 | 모두 충족(Tab 36번과 35번 뒤 면 목록) | 압출 브라우저 검사 |
+| W13(압출) | 키보드만: Add feature → Extrude, 단면을 Trapezoid로, 필드 입력, 단면을 Polygon으로, Add vertex와 꼭짓점 입력, Undo와 Redo, 면 목록에서 `extrude.top`, Use for → New selection, Mesh 1 → Mesh로 메시 보기까지 | 완료, 포인터 이벤트 없음 | 완료, 포인터 이벤트 0 | 압출 브라우저 검사 |
+| Mesh와 Run(압출) | 사다리꼴 압출 하나, 그리고 슬래브 층 둘에 걸친 것: 메시의 모든 겉면·경계면 삼각형에 표시 면이 있고 그 이름이 삼각형을 담는 부분 표면(문서의 숫자에서 계산)과 같음. 300 K와 301 K의 실행은 균형이 맞고, 전도도가 하나면 정확한 선형 장 | 불일치 0, 상대 잔차 1e-10 이하, 1e-10 K 이하와 1e-9 이하 | 삼각형 1592개와 2135개 중 0, 충족, 5.7e-14 K와 1.7e-16 | `tests/simcase/test_studio_model3d_extrude_mesh.py` |
 | C3-1 | Compare, 카드 2의 Run 1과 2: 값 표의 모든 칸이 두 실행의 `/values` 응답과 문서에 대한 짝 도우미(A, B, B − A)와 같음 | 100% | 40/40칸 | 비교 브라우저 검사 |
 | C3-2 | 다른 입력, 세 짝: 경계(Run 1 → 2), 메시 크기(2 → 3), 없음(1 → 1) | 목록이 정확히 같음 | 3/3 | 비교 브라우저 검사; node |
 | C3-3 | 메시가 다르다는 알림: 공유 메시면 없고 ΔT 지도; 다른 메시면 알림과 지도 없음 | 2/2 | 2/2 | 비교 브라우저 검사; node |

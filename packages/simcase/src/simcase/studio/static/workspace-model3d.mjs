@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The 3D model in the workspace (slice B of the Studio 3D view; docs/packages/simcase/workspace.md,
 // "3D models"): pure helpers, no DOM and no network, so Node tests them. The model is a format 0.3
-// document with one 3d component of boxes and slab layers; every edit returns a new document, which
+// document with one 3d component of boxes, slab layers, extrudes, cylinders and spheres; every edit returns a new document, which
 // the page sends to /api/model3d/check, so the server's exact complex decides coverage and refusals.
 // The ranges here are Studio's own guards against unusable sizes (design 5.2), not contract rules: a
 // document opened from a file with other values is read as written.
@@ -13,6 +13,7 @@ import {meshTimeText} from './workspace-mesh-time.mjs';
 import {JOULE,jouleRows,isJoule} from './workspace-model3d-joule.mjs';   // J1
 import {STRESS,STRESS_RECORD,stressRows,isStress} from './workspace-model3d-stress.mjs';   // S1
 import {TRANSIENT,transientRows,studyRow,windowNote,isTransient} from './workspace-model3d-transient.mjs';   // T1 (H1)
+import {extrudeFields,extrudeSummary,newExtrude,profileProblem,profileWords} from './workspace-model3d-extrude.mjs';
 // Slice C's mesh words (estimateText, meshBlocked) live in /model3d-assets/model3d-mesh-model.mjs;
 // the page passes them in (words), so this module keeps to the workspace assets and Node tests it.
 
@@ -68,11 +69,11 @@ export const MODEL3D_CAPABILITY='Boxes, slab layers, extrudes, cylinders and sph
 /** The heading of a 3D model opened from a session file: its card's title, its own name, else the file's name. */
 export const fileHeading=(doc,fileName)=>card3dOf(doc)?.title??(typeof doc?.name==='string'&&doc.name?doc.name:fileName);
 
-/** Add feature: Box, Layers, Cylinder and Sphere are taken; Extrude is greyed with its reason. */
+/** Add feature: Box, Layers, Extrude, Cylinder and Sphere are taken. */
 export const FEATURE_TYPES=Object.freeze([
  {type:'box',label:'Box',available:true},
  {type:'layers',label:'Layers',available:true},
- {type:'extrude',label:'Extrude',available:false,reason:'Extrude comes with a later geometry step'},
+ {type:'extrude',label:'Extrude',available:true},
  {type:'cylinder',label:'Cylinder',available:true},
  {type:'sphere',label:'Sphere',available:true},
 ]);
@@ -186,6 +187,7 @@ export function fieldsOf(doc,node){
   ...(f.type==='cylinder'?[{key:`${base}.axis`,label:'axis',kind:'fixed',value:'z (fixed)'}]:[]),
   ...(f.type==='cylinder'?['cx','cy','r','zmin','zmax']:['cx','cy','cz','r']).map(k=>({key:`${base}.${k}`,label:k,kind:'length'})),
   {key:`${base}.material`,label:'material',kind:'material'}];
+ if(f.type==='extrude')return extrudeFields(f,base);
  return [{key:`${base}.name`,label:'name',kind:'name'}];
 }
 
@@ -221,13 +223,14 @@ function rangeProblem(doc,key,v,evaluated=null){
   return between(`Domain ${m[1]} ${m[2]}`,m[2]==='max'?{v:other,eq:false}:null,m[2]==='min'?{v:other,eq:false}:null);}
  m=/^features\[(\d+)\]\.([xyz])(min|max)$/.exec(key);
  if(m){const f=comp.features[+m[1]],axis=m[2];
-  // a cylinder's zmin < zmax only: its extent against the domain is the server's (a combination)
-  const other=inUnit(f[axis+(m[3]==='min'?'max':'min')],unit),dmin=f.type==='cylinder'?null:at(axis+'min'),dmax=f.type==='cylinder'?null:at(axis+'max');
+  // a cylinder's or an extrude's zmin < zmax only: its extent against the domain is the server's
+  const free=f.type==='cylinder'||f.type==='extrude',other=inUnit(f[axis+(m[3]==='min'?'max':'min')],unit),dmin=free?null:at(axis+'min'),dmax=free?null:at(axis+'max');
   const lo=m[3]==='min'?(dmin===null?null:{v:dmin,eq:true}):(other===null?null:{v:other,eq:false});
   const hi=m[3]==='min'?(other===null?null:{v:other,eq:false}):(dmax===null?null:{v:dmax,eq:true});
   return between(`${cap(f.name)} ${axis} ${m[3]}`,lo,hi);}
  // a cylinder's or sphere's radius: above 0. Its centre and radius against the domain are a
  // combination, which the server checks (the engine's stems, such as "crosses the side ...")
+ m=/^features\[(\d+)\]\.profile\./.exec(key);if(m)return profileProblem(comp.features[+m[1]],key,v,u);     // an extrude's profile (candidate set by editField)
  m=/^features\[(\d+)\]\.r$/.exec(key);
  if(m)return between(`${cap(comp.features[+m[1]].name)} r`,{v:0,eq:false},null);
  m=/^(?:features\[(\d+)\]|mesh)\.element_size$/.exec(key);
@@ -253,7 +256,7 @@ export function editField(doc,field,raw,{domain=null}={}){
   if(p.problem==='positive')return {problem:`${thicknessLabel(doc,field.key)} must be greater than 0 ${shownUnit(unit)}.`};
   if(field.rule?.meshSize&&(p.problem||p.si===null))return {problem:'A mesh size is a number or a quantity such as 20 um.'};
   if(p.problem)return {problem:p.problem};
-  if(p.si!==null){const problem=rangeProblem(doc,field.key,p.si/UNITS[unit],domain);if(problem)return {problem};}
+  if(p.si!==null){const problem=rangeProblem(/\.profile\./.test(field.key)?setField(doc,field.key,p.value):doc,field.key,p.si/UNITS[unit],domain);if(problem)return {problem};}
   // the document mesh block takes quantities: a bare number is in the component's unit
   const stored=field.rule?.meshSize&&typeof p.value==='number'?`${p.value} ${unit}`:p.value;
   return {doc:setField(doc,field.key,stored),si:p.si};
@@ -296,6 +299,7 @@ function featureSummary(comp,f,checked=null){
   if(r===null)return '';
   if(f.type==='sphere')return `r ${r} ${u}`;
   const z0=v('zmin'),z1=v('zmax');return z0===null||z1===null?`r ${r} ${u}`:`r ${r} ${u} · z ${z0}–${z1} ${u}`;}
+ if(f.type==='extrude')return extrudeSummary(f,shownUnit(comp.length_unit),x=>inUnit(x,comp.length_unit),checked);
  return '';
 }
 /** Q6: "1 feature", "2 features": a count with its noun in the singular for one. */
@@ -400,6 +404,7 @@ export function addFeature(doc,type,{domain=null}={}){
  const material=Object.keys(out.materials||{})[0]??null;
  if(type==='box'){const [x0,x1]=mid('xmin','xmax'),[y0,y1]=mid('ymin','ymax'),[z0,z1]=mid('zmin','zmax');
   comp.features.push({name:uniqueName(comp,'box'),type:'box',xmin:x0,xmax:x1,ymin:y0,ymax:y1,zmin:z0,zmax:z1,material});}
+ else if(type==='extrude')comp.features.push(newExtrude(uniqueName(comp,'extrude'),mid('xmin','xmax'),mid('ymin','ymax'),mid('zmin','zmax'),material));
  else if(type==='cylinder'||type==='sphere'){
   const axes=type==='cylinder'?['x','y']:AXES,known=AXES.every(a=>num(d[a+'min'])!==null&&num(d[a+'max'])!==null);
   const c=a=>known?(d[a+'min']+d[a+'max'])/2:0,r=known?Math.min(...axes.map(a=>d[a+'max']-d[a+'min']))/4:0.25;
@@ -433,6 +438,7 @@ export function fieldWords(doc,key){
  const comp=component(doc);
  let m=/^features\[(\d+)\]\.layers\[(\d+)\]\.(\w+)$/.exec(key);
  if(m){const f=comp.features[+m[1]],l=f?.layers?.[+m[2]];return f&&l?`${f.name}.${l.name} ${m[3]}`:key;}
+ m=/^features\[(\d+)\]\.profile\./.exec(key);if(m&&comp.features[+m[1]])return profileWords(comp.features[+m[1]],key)??key;
  m=/^features\[(\d+)\]\.(\w+)$/.exec(key);
  if(m){const f=comp.features[+m[1]];return f?`${f.name} ${m[2]}`:key;}
  const p=/^parameters\.(\w+)$/.exec(key);if(p)return `parameter ${p[1]}`;

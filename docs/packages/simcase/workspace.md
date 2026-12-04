@@ -406,8 +406,27 @@ Si (top) · SiO2 · Cu*), **Heat transfer (3D)** with **Thermal conductivity** (
 (*every other outer face*), **Mesh 1** (*size 40 µm · Estimate 7,900 tetrahedra · about 5 s*, the server's
 estimate), **Study 1 · Steady** and **Results** with the kept runs. The coverage words come from the exact complex: *covered in part by 2 (via)*, or
 *covered by 2 (b), 3 (c); adds no region* when later features take all of it. Geometry 1 offers **Add feature** with **Box**,
-**Layers**, **Cylinder** and **Sphere**; **Extrude** is greyed with its reason (*Extrude comes with a
-later geometry step*). A new cylinder runs through the whole domain height at the x–y centre, with r
+**Layers**, **Extrude**, **Cylinder** and **Sphere**. A new extrude is a rectangle over the middle
+half of the domain's x and y, between its quarter z levels. Its form has the **profile** chooser
+(*Rectangle*, *Trapezoid*, *Polygon*), the profile's own fields, **zmin** and **zmax**, the material
+and an optional element size. A rectangle has *profile x*, *y*, *w* and *h* (its lower-left corner and
+size); a trapezoid *profile cx*, *y*, *w*, *w_top* and *h* (the contract's fields; an empty *w_top*
+is left out and means *w*); a polygon a vertex table, *vertex N x* and *vertex N y*, with **Add
+vertex** and **Remove vertex N** (3 to 12 vertices). The dimensions and coordinates accept numbers, quantities, parameters and expressions. Changing the profile keeps the corner box of a
+profile written in numbers. Studio's guards are scale-free: *w*, *h* and *w_top* above 0 (*Pad
+profile w must be greater than 0 mm.*), zmin < zmax and, for a polygon written in numbers, no two
+edges that cross or touch (*Polygon edges 1 and 3 cross or touch.*). There is no window and no
+minimum size, and an extrude's extent against the domain is the engine's: it clips the extrude, and a
+part outside reads *outside the domain; adds no region*. The row reads *2 Extrude pad* · *trapezoid
+4 / 2 × 3 · z 0.5–2 mm* (bottom width / top width × height), *rectangle 3 × 2 · z 0–1 mm* or
+*polygon, 5 vertices · z 0–1 mm*. A polygon's `edges` names opened from a file are shown read-only
+and fix its vertex count; a circle profile opened from a file is shown read-only as *circle (not
+taken)* with the engine's refusal in Messages, and choosing a profile replaces it. An extrude's
+faces carry its part names: `pad.bottom` and `pad.top`, a rectangle's or trapezoid's sides `pad.y0`,
+`pad.right`, `pad.y1` and `pad.left`, a polygon's `pad.e1` … or its edge names; a sloped side reads
+*Face 17 · sloped side* in the names panel. A trapezoid or polygon extrude beside a cylinder or sphere on
+the general route is refused in the engine's words, at the extrude
+([extrudes](geometry_engine3d.md#extrudes-slice-2)). A new cylinder runs through the whole domain height at the x–y centre, with r
 a quarter of the smaller x–y extent; a new sphere sits at the centre, with r a quarter of the
 smallest extent. Cylinders and spheres are taken in meshloom's builder shapes (one cylinder through
 the slab, one sphere, concentric spheres) and, among boxes and layers, on the general route; whether
@@ -887,12 +906,19 @@ numbers, escaped, reach the page. Browser recovery keeps the 3D model's last cop
 | W13 (heat) | keyboard only: open the card, rotate, view 5, select `via.z1` in the faces list, Use for → Fixed temperature, 300 typed in its Temperature box (V1) (Messages: *Fixed temperature needs an outer face; via.z1 is inside.*, the document unchanged), select `stack.top.top`, Use for → Fixed temperature, a section z = 300 µm, Run to completion | no pointer event | 0 pointer events | the heat browser check |
 | W14 | the time from Run to the drawn result, and of a cut, on the card | recorded only (SwiftShader here) | about 0.9 s and 0.1 s | the heat browser check |
 | F1 | the Cylinder (axis *z (fixed)*, cx, cy, r, zmin, zmax) and Sphere (cx, cy, cz, r) forms; Studio's guards r > 0 and zmin < zmax only, in the 2D form of words; a centre or radius against the domain left to the server | 100% of the listed cases | 100% | `tests/simcase/studio_model3d_shapes.cjs` |
-| F2 | Add feature offers Box, Layers, Cylinder and Sphere (Extrude greyed); on card 2, Add → Sphere is shown refused in the engine's words (*sphere 'sphere' touches or crosses via.side …*; the browser check compares the text with the server's refusal of the document the page sent, so it follows the engine's sentence), the sphere kept and marked, not silently fixed | holds | holds (unit and browser) | same, and the heat browser check |
+| F2 | Add feature offers Box, Layers, Extrude, Cylinder and Sphere; on card 2, Add → Sphere is shown refused in the engine's words (*sphere 'sphere' touches or crosses via.side …*; the browser check compares the text with the server's refusal of the document the page sent, so it follows the engine's sentence), the sphere kept and marked, not silently fixed | holds | holds (unit and browser) | same, and the heat browser check |
 | W6-UI | card 2: Run in the workspace completes and Run 1's values table equals `/api/model3d/runs/{id}/values` through the page's rows | 1/1 | 1/1 (z0 −31.7515 W, z1 31.7515 W; a 1D parallel-conduction estimate gives 31.99 W, the inscribed n-gon being slightly smaller) | the heat browser check |
 | W11 (card 2) | card 2 with one run, Save and Open of the project (card `via-slab-3d`) and the session: the document, values and surface-map digests; a version 1 project without 3D unchanged | equal; unchanged | equal; unchanged | the heat browser check |
 | W12 (card 2) | the Library with card 2, its Model, Mesh view and Result at 1440 × 900 and 390 × 844: no console error or CSP violation, the canvases drawn, no horizontal scroll at 390, the faces list by Tab, the display note on `via.side`'s names; screenshots kept | all hold | all hold | the heat browser check |
 | W13 (card 2) | keyboard only: card 2, rotate, view 5, `via.side` in the faces list, Use for → Fixed temperature, 300 typed in its Temperature box (V1) (*Fixed temperature needs an outer face; via.side is inside.*, the fixed temperatures still `z0` and `z1`), Run to completion. Use for is offered on curved faces; a selection from one is refused, as before | no pointer event | 0 pointer events | the heat browser check |
 | W14 (card 2) | Run to the drawn result, and a cut x = 0 | recorded only (SwiftShader here) | about 0.8 s (Mesh 1 already meshed) and 0.1 s | the heat browser check |
+| E1 forms | the extrude form: Add feature → Extrude, the profile chooser, each profile's fields as lengths, the scale-free guards, Add and Remove vertex (3 to 12), the tree row, Undo, parameters in use by profile fields | 100% of the listed cases | 100% (13 form tests) | `tests/simcase/studio_model3d_extrude.cjs`, `studio_model3d_extrude_view.cjs` |
+| W4 (extrude) | a trapezoid, a triangle and a concave polygon extrude with named edges: each face that a name selects alone picked, Use for → New selection; the written selection and each such name typed by hand resolve to the picked face | N of N | 11/11, 10/10 and 12/12 (server and browser; the one other face of each has no name of its own); with no background material 6/6, a sloped side picked in the view itself | `tools/studio_browser/model3d_extrude_browser.mjs` |
+| W5 (extrude) | one document per stem an extrude is party to: an extruded circle, footprint layers beside an extrude, a polygon extrude beside a cylinder, a trapezoid extrude beside a sphere, `circle_segments` on an extrude's side, two extrude values that round to one double, a piece below the mesher tolerance: the engine's words as written (compared with the engine at test time), the code and path under Details, the tree mark on `features[i]` (the extrude in four of them, the layers feature in one), else Mesh 1 | 100% | 7/7 (server and browser) | the extrude browser check |
+| W11 (extrude) | two slab layers and a trapezoid extrude, edited in the form: the document digest after Save and Open, project and session, without a run and with one | equal | equal | `tests/simcase/studio_model3d_extrude.cjs`, the extrude browser check |
+| W12 (extrude) | that model at 1440 × 900 and 390 × 844: no console error or CSP violation, canvas drawn, no horizontal scroll at 390 (also with a polygon's vertex rows), faces list reached by Tab; screenshots kept | all hold | all hold (faces list after 36 and 35 Tabs) | the extrude browser check |
+| W13 (extrude) | keyboard only: Add feature → Extrude, the profile to Trapezoid, its fields typed, the profile to Polygon, Add vertex and the vertex typed, Undo and Redo, `extrude.top` from the faces list, Use for → New selection, Mesh 1 → Mesh to the mesh view | complete, no pointer event | complete, 0 pointer events | the extrude browser check |
+| Mesh and Run (extrude) | a trapezoid extrude, and one across two slab layers: every exterior or interface mesh triangle has a display face whose names are the part surfaces that hold it (from the document's numbers); a run with 300 K and 301 K balances, and with one conductivity is the exact linear field | 0 mismatches; relative residual ≤ 1e-10; ≤ 1e-10 K and ≤ 1e-9 | 0 of 1592 and 2135 triangles; holds; 5.7e-14 K and 1.7e-16 | `tests/simcase/test_studio_model3d_extrude_mesh.py` |
 | C3-1 | Compare, card 2 Runs 1 and 2: every cell of the values table equals the pair helper on the two runs' `/values` answers and documents (A, B, B − A) | 100% | 40/40 cells | the compare browser check |
 | C3-2 | the inputs that differ, three pairs: boundary (Runs 1 → 2), mesh size (2 → 3), none (1 → 1) | exact lists | 3/3 | the compare browser check; node |
 | C3-3 | the mesh-differs notice: none and a ΔT map on a shared mesh; the notice and no map on another mesh | 2/2 | 2/2 | the compare browser check; node |
