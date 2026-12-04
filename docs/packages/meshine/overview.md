@@ -120,6 +120,13 @@ identical meshes across all Qhull versions, floating-point platforms or
 geometrically equivalent input orderings. Choosing stable ordering can change
 meshes with tied candidates. Other values are rejected with `ValueError`.
 
+With `candidate_order="canonical"`, refinement puts each Qhull triangulation
+in a fixed triangle order. It tests uncertain interior diagonals using exact
+integer arithmetic on the input binary64 coordinates. For four exactly
+cocircular vertices it chooses the diagonal with the smaller pair of node
+indices. This costs additional time and can change the final mesh. Compare
+results using the same option and input vertex order on both platforms.
+
 ## Small input angles
 
 Ruppert's termination argument needs every angle between two input segments to

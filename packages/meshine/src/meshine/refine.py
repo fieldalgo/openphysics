@@ -86,6 +86,8 @@ from typing import NamedTuple
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree
 
+from ._canonical_delaunay import canonical_topology
+
 from .geometry import Domain, MeshInputError, Region, Segment, points_in_loops
 from .mesh import TriMesh
 
@@ -154,10 +156,11 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                  has more points, or before an insertion would pass it
     smooth : Laplacian smoothing sweeps of interior nodes after refinement
     candidate_order : "legacy" preserves the existing NumPy quicksort selection;
-                      "stable" retains input order for equal circumradii
+                      "stable" retains input order for equal circumradii;
+                      "canonical" also normalizes the Delaunay topology and triangle order
     """
-    if not isinstance(candidate_order, str) or candidate_order not in ("legacy", "stable"):
-        raise ValueError('candidate_order must be "legacy" or "stable"')
+    if not isinstance(candidate_order, str) or candidate_order not in ("legacy", "stable", "canonical"):
+        raise ValueError('candidate_order must be "legacy", "stable" or "canonical"')
     if min_angle >= 34:
         raise ValueError("min_angle above ~33 degrees cannot be guaranteed; use <= 33")
     pts, seg_list, regions = domain.build(boundary_names)
@@ -243,6 +246,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         tri = Delaunay(P)
         if len(tri.coplanar) and on_segment[tri.coplanar[:, 0]].any():
             _refuse_unresolved_points(P, tri.coplanar[on_segment[tri.coplanar[:, 0]]], domain)
+        if candidate_order == "canonical":
+            tri = canonical_topology(P, tri.simplices)
         simp = tri.simplices.astype(np.int64)
 
         # -- 2. segments: present and unencroached -------------------------------
@@ -311,7 +316,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                 keep |= points_in_loops(cand, [P[np.array(lp)] for lp in r.loops])
             cand, cand_R = cand[keep], cand_R[keep]
         if len(cand):
-            accepted = _separate(cand, cand_R, stable=candidate_order == "stable")
+            accepted = _separate(cand, cand_R, stable=candidate_order != "legacy")
             add_points(cand[accepted], False)
         if verbose:
             print(f"round {rnd}: {bad.sum()} bad, inserted {int(len(cand) and accepted.sum())}, "
