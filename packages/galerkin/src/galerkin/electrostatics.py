@@ -41,12 +41,15 @@ from .postprocess import element_gradient
 from .core import forms, kernels
 from .core import solve as core_solve
 from .core.backend import (Backend, backend_of, is_live, lift, live_namespace, namespace,
-                           require_float64, scatter_add, to_numpy)
+                           scatter_add, to_numpy)
 from .core.checks import readonly_copy, real_value
 from .core.measure import ScalarMeasure
 from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from . import _electrostatics_p2 as p2
+from ._electrostatics_common import (ROUTE_TOLERANCE as _ROUTE_TOLERANCE, conductors as _conductors,
+                                     gauges as _gauges, is_index as _is_index,
+                                     permittivity_scalar as _permittivity_scalar)
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 
@@ -54,7 +57,6 @@ __all__ = ["ElementPermittivity", "ElectrostaticsResult", "AxisymmetricElectrost
            "solve_electrostatics", "capacitance_matrix"]
 
 _MESH_MISMATCH = "element permittivity mesh geometry, ordering or regions do not match"
-_ROUTE_TOLERANCE = 1e-10
 
 
 @dataclass(frozen=True, init=False)
@@ -204,44 +206,7 @@ def _number(value):
     return complex(value) if value.dtype.kind == "c" else float(value)
 
 
-def _is_index(key):
-    return isinstance(key, (int, np.integer)) and not isinstance(key, (bool, np.bool_))
-
-
 # -- permittivity ---------------------------------------------------------------
-
-def _permittivity_scalar(value, label):
-    """One relative permittivity in the kernel convention (exp(+i omega t)): float, complex with
-    Im <= 0, or a live float64 0-d array. The messages state the public exp(-i omega t) rule
-    (Im >= 0), because the public functions convert each value once with to_kernel."""
-    if is_live(value):
-        xp = namespace(value)
-        if xp.isdtype(value.dtype, "complex floating"):
-            raise TypeError(f"{label}: a complex permittivity is computed on NumPy only; "
-                            "a JAX or PyTorch permittivity must be real")
-        if tuple(value.shape) != ():
-            raise ValueError(f"{label} must be a scalar")
-        numbers = to_numpy(value)
-        if not np.isfinite(numbers) or not numbers > 0:
-            raise ValueError(f"{label} must be a finite real scalar > 0")
-        require_float64(xp, label)
-        return xp.astype(value, xp.float64)
-    if isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"{label} must not be a boolean")
-    a = np.asarray(value)
-    if a.shape != () or a.dtype.kind not in "iufc" or not np.isfinite(a):
-        raise ValueError(f"{label} must be a finite scalar with Re > 0 and Im >= 0")
-    if a.dtype.kind == "c":
-        c = complex(a)
-        if not c.real > 0 or c.imag > 0:
-            raise ValueError(f"{label} must have Re > 0 and Im >= 0 (exp(-i omega t): eps' (1 + i tan d) "
-                             "is a loss)")
-        return c
-    f = float(a)
-    if not f > 0:
-        raise ValueError(f"{label} must be a finite scalar with Re > 0 and Im >= 0")
-    return f
-
 
 def _relative_permittivity(mesh, value):
     """(M,) relative permittivity: NumPy float64 or complex128, or a live float64 array."""
@@ -293,73 +258,6 @@ def _stiffness(mesh, eps_r, xp, measure=None, open_boundary=None, space=None):
 
 
 # -- conductors, gauges and charge ----------------------------------------------
-
-def _node_set(nodes, n, label):
-    idx = np.asarray(nodes)
-    if not idx.size:
-        raise ValueError(f"{label} has no mesh nodes")
-    if idx.dtype.kind not in "iu" or idx.ndim > 1:
-        raise ValueError(f"{label} must be a one-dimensional set of integer node indices")
-    idx = np.unique(idx.reshape(-1))
-    if idx.min() < 0 or idx.max() >= n:
-        raise ValueError(f"{label} refers to nodes outside the mesh")
-    return idx.astype(int)
-
-
-def _volts(value, label):
-    v = real_value(value, label)
-    if tuple(v.shape) != ():
-        raise ValueError(f"{label} must be scalar volts")
-    return v if is_live(v) else float(v)
-
-
-def _conductors(conductors, ground, n):
-    """``{name: (sorted node ids, volts)}``: names for node sets, node ids for a Dirichlet mapping."""
-    if not isinstance(conductors, Mapping):
-        raise ValueError("conductors must map names to (node ids, volts) pairs "
-                         "or node indices to volts")
-    keys = list(conductors)
-    sets = {}
-    if keys and all(isinstance(k, str) for k in keys):
-        for name, item in conductors.items():
-            try:
-                nodes, volts = item
-            except (TypeError, ValueError):
-                raise ValueError(f"conductor {name!r} must be a (node ids, volts) pair") from None
-            sets[name] = (_node_set(nodes, n, f"conductor {name!r}"),
-                          _volts(volts, f"conductor {name!r} potential"))
-    elif keys and all(_is_index(k) for k in keys):
-        for node, volts in conductors.items():
-            sets[int(node)] = (_node_set([node], n, f"conductor node {int(node)}"),
-                               _volts(volts, f"conductor node {int(node)} potential"))
-    elif keys:
-        raise ValueError("conductors must be either all names with (node ids, volts) pairs "
-                         "or all node indices with volts")
-    if ground is not None:
-        if "ground" in sets:
-            raise ValueError("a conductor named 'ground' and the ground argument cannot both be given")
-        sets["ground"] = (_node_set(ground, n, "ground"), 0.0)
-    seen = np.zeros(n, dtype=bool)
-    for name, (nodes, _) in sets.items():
-        if np.any(seen[nodes]):
-            raise ValueError(f"conductor {name!r} shares mesh nodes with another conductor "
-                             "or the ground; conductors must not touch")
-        seen[nodes] = True
-    return sets
-
-
-def _gauges(reference_potential, n):
-    if reference_potential is None:
-        return {}
-    if not isinstance(reference_potential, Mapping):
-        raise ValueError("reference_electric_potential must map node indices to scalar volts")
-    out = {}
-    for node, value in reference_potential.items():
-        if not _is_index(node) or not 0 <= node < n:
-            raise ValueError("reference_electric_potential node indices must be integers within the mesh")
-        out[int(node)] = _volts(value, "reference_electric_potential")
-    return out
-
 
 def _charge_load(mesh, charge_density, measure=None, space=None):
     """Consistent P1 load ``int rho phi_i`` (C/m), centroid rule, NumPy or live.

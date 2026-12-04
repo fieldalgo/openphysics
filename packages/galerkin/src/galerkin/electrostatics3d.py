@@ -24,6 +24,7 @@ import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy.sparse.csgraph import connected_components
 
+from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
@@ -31,7 +32,6 @@ from .core.checks import readonly_copy
 from .core.solve import scipy_solve_dirichlet as _scipy_solve_dirichlet
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
-from .electrostatics import _ROUTE_TOLERANCE, _conductors, _gauges, _permittivity_scalar
 from .mesh3d import Mesh3D
 
 __all__ = ["Electrostatics3DResult", "solve_electrostatics_3d", "capacitance_matrix_3d"]
@@ -120,7 +120,7 @@ def _permittivity(mesh, value):
     """(T,) relative permittivity in the kernel convention (exp(+i omega t))."""
     def scalar(v, label):
         kernel = to_kernel(v) if isinstance(v, (complex, np.complexfloating)) else v
-        return _permittivity_scalar(kernel, label)
+        return common.permittivity_scalar(kernel, label)
     return _per_tet(mesh, value, "relative_permittivity", scalar)
 
 
@@ -167,8 +167,8 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
             refuse_live_3d(list(value.values()), label)
         else:
             refuse_live_3d(value, label)
-    sets = _conductors(conductors, ground, n)
-    gauges = _gauges(reference_potential, n)
+    sets = common.conductors(conductors, ground, n)
+    gauges = common.gauges(reference_potential, n)
     load = np.zeros(n)
     np.add.at(load, mesh.tets, (density * volumes / 4.0)[:, None])
     if not np.all(np.isfinite(load)):
@@ -299,6 +299,6 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
     energy = potentials.T @ (shared["stiffness"] @ potentials)
     charge = np.array([[r["charge"][name] for r in results] for name in names])
     scale = max(np.max(np.abs(charge)), np.finfo(float).tiny)
-    if np.max(np.abs(energy - charge)) > _ROUTE_TOLERANCE * scale:
+    if np.max(np.abs(energy - charge)) > common.ROUTE_TOLERANCE * scale:
         raise ValueError("capacitance energy and charge routes disagree beyond 1e-10 of the largest entry")
     return to_public(0.5 * (charge + charge.T))

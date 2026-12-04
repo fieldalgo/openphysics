@@ -121,6 +121,7 @@ src/galerkin/
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
+  _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
   heat_source.py  # Elementwise volumetric heat sources bound to one mesh
   joule_heating.py, temperature_joule_heating.py # Electric -> heat, constant and temperature-dependent
