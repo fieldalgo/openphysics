@@ -174,6 +174,11 @@ _ELECTROSTATICS = [
     ("electrostatics", "coax_capacitance", dict(position=(1.0, 3.0), relative_permittivity=2.2 + 0.044j)),
     ("electrostatics", "two_layer_plate_capacitance", dict(thickness=(3e-4, 7e-4), relative_permittivity=(2.0, 5.0),
                                                            length=2e-3)),
+    ("electrostatics", "concentric_sphere_capacitance", dict(position=(0.5, 1.0), relative_permittivity=2.0)),
+    ("electrostatics", "layered_plate_capacitance", dict(thickness=(0.1, 0.2), relative_permittivity=(2.0, 5.0),
+                                                         length=(1.0, 1.0))),
+    ("electrostatics", "two_shell_capacitance_matrix", dict(position=(0.5, 0.75, 1.0),
+                                                            relative_permittivity=(2.0, 5.0))),
     # re-exported by refsol.electrostatics (their own module, metallic, is clean since L3 commit 12)
     ("metallic", "coax_potential", dict(_COAX, points=P2)),
     ("metallic", "coax_field_magnitude", dict(_COAX, points=P2)),
