@@ -1,0 +1,204 @@
+# Static stress under loads on a 3D component (`mechanics.elasticity3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_elasticity3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.elasticity3d` solves small-strain isotropic linear elasticity on one `3d` component of
+a version 1 geometry block, under surface tractions, gauge pressures and a uniform body force, with
+no heat. It is the kind `mechanics3d`. Geometry, mesh routes, boundary names and supports are
+those of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md), which lives in the same
+module. The solve is [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md) on linear
+tetrahedra. The 2D sibling is [`mechanics.elasticity2d`](mechanics2d.md). Studio does not open this
+kind yet.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Via in a layer stack, loaded",
+  "geometry": {"version": 1, "components": {"stack3d": {
+    "dimension": "3d", "length_unit": "um",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "substrate", "thickness": 2, "material": "silicon"},
+        {"name": "oxide", "thickness": 1, "material": "silicon_dioxide"},
+        {"name": "top", "thickness": 1, "material": "silicon"}]},
+      {"name": "via", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3,
+       "material": "copper"}]}}},
+  "materials": {
+    "silicon": {"youngs_modulus": "170 GPa", "poisson_ratio": 0.28},
+    "silicon_dioxide": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.17},
+    "copper": {"youngs_modulus": "120 GPa", "poisson_ratio": 0.34}},
+  "physics": {"load": {"type": "mechanics.elasticity3d",
+    "supports": {"z0": "fixed"},
+    "traction": {"x1": ["1 MPa", "0 MPa", "0 MPa"]},
+    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"]}},
+  "mesh": {"element_size": "40 um"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via_load.json"))
+result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3, 3) Pa, (T,) Pa
+result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
+result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
+```
+
+## Geometry and mesh
+
+As in [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#geometry-and-mesh): the
+geometry, the three mesh routes (`meshine.extrude`, meshloom, builder), the selector rules and the
+outer-face rule. An interior name is refused in words, for example "A load needs an outer face;
+via.z0 is inside" or "Pressure needs an outer face; …".
+
+`simcase.build_thermal3d_mesh(document)` makes the mesh. `simcase.solve_elasticity3d(doc, mesh)`
+solves on it, or on its [`mesh3d_from_arrays`](thermal_steady3d.md#on-an-existing-mesh)
+read-back, and returns the result `simcase.run` returns, bit for bit, with no mesh time.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus` | E > 0, such as `"170 GPa"` |
+| `materials.<m>.poisson_ratio` | a bare number, −1 < ν < 0.5 (both exclusive; outside is `E-DOMAIN`) |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
+| `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
+| `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
+| `mesh.element_size` | required, as for `thermal.steady3d` |
+
+Every used material gives E and ν; a missing one is `E-PROPERTY-MISSING`, for example
+"copper gives no Young's modulus; mechanics.elasticity3d needs youngs_modulus for every
+material". Other material constants, such as a thermal conductivity, are ignored. Refused by
+name: E and ν on the physics entry ("… takes it from materials.<m>"); `prescribed_displacement`;
+`gravitational_acceleration` (give the weight as `body_force_density`, such as
+`["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`); `force` (no point loads); `plane`; `absolute_pressure`
+(`E-ABSOLUTE-AS-LOAD`); and every heat key, `stress_free_temperature`, `prescribed_temperature`,
+`inward_heat_flux`, `convection`, `heat_source_density` and `linear_expansion_coefficient` ("…
+has no heat; use mechanics.thermoelastic3d").
+
+A traction is three entries; two are refused with `E-VALUE-FORM`: "traction is a global [x, y, z]
+vector of three entries; for a normal load on a plane face use gauge_pressure". One boundary
+with both a traction and a gauge pressure is refused: "'x1' also has a traction; give that
+boundary one entry".
+
+## Supports
+
+`"fixed"` and `"roller"`, with the rules, words and rigid-motion check of
+[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#supports). An outer face that no
+support or load names is traction free, reported once as `I-DEFAULT-BOUNDARY` at
+`physics.<name>.supports.<tag>`: "boundary 'z1' has no support: it is traction free".
+`simcase.elasticity3d_supports(doc, mesh)` gives the components each support holds;
+`simcase.check_elasticity3d(doc, mesh)` refuses as `run` does before the solve, without solving.
+
+## Loads
+
+- **Traction** acts on the triangles its name selects, as given.
+- **Gauge pressure** is taken only on one plane face normal to x, y or z, decided on the mesh. It
+  becomes the constant traction −p s e_a, with e_a the axis and s the sign of the outward normal
+  along it, read from the tetrahedron that owns each triangle (never from the winding). Anything
+  else is refused: "a pressure needs one plane face normal to x, y or z; rod.side is not one (give
+  a traction)".
+- **Body force** is one constant vector over the whole mesh.
+
+A load name that is a face tag of the mesh is passed to galerkin as that tag. Any other name,
+such as `domain.x1`, is passed as its triangles under an internal tag on a shallow copy of the
+mesh. Its triangles are taken out of the tags they overlap, because galerkin tags each outer face
+once. The summary's `boundary_tags` list only the mesh's own tags.
+
+Refused on the mesh before the solve, each `E-CONTRACT`:
+- two load names sharing a mesh triangle: "'x1' and 'domain.x1' share mesh faces and both carry a
+  traction or gauge pressure; give that face one entry";
+- a load with a nonzero component on a triangle whose three nodes hold that component: "…:
+  loads the z component of a face whose z displacement support 'z1' holds". The support named is
+  the one whose faces include the triangle, or else the one holding most of its nodes.
+
+## Run
+
+The runner meshes once. Before any solve, in this order, it applies:
+
+1. the size bound (`E-MESH-COUNT`);
+2. the supports;
+3. the rigid-motion rule;
+4. the load rules.
+
+It then calls `galerkin.solve_elasticity_3d` with E and ν by region, the sorted
+`prescribed_displacement = {(node, component): 0.0}`, the tractions by tag and the body force. A
+document run and this direct call give byte-identical arrays. Any refusal of the solver reaches
+`run` as `E-CONTRACT` at `physics.<name>` with its own sentence ("physics.load: the elastic solve
+failed: …"). A result that is not finite is refused with `E-DOMAIN`.
+
+After the solve, as in `mechanics.thermoelastic3d`, a backstop refuses a free residual above 1e-8
+of the load's scale ("the elastic system is too ill-conditioned to solve accurately …"). Here the
+scale is the largest, over tetrahedra, of max |σ_ij| · V^(2/3), a stress times an element area.
+With no load it is zero, and only an exactly zero residual is accepted: a document without loads
+answers zeros.
+
+## Results
+
+The result format is `mechanics.elasticity3d-result-v1`, layout
+`elasticity3d-p1-node-tet-regions-v1`. `summary.json` has the envelope, field maps, route,
+regions, materials and mesh of `mechanics.thermoelastic3d`, the echoed `supports`, `traction`,
+`gauge_pressure` and `body_force_density` (null when absent), and these values:
+
+| Summary key | Meaning |
+|---|---|
+| `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node and its position |
+| `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |
+| `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, split as in [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#reaction-force-per-support) |
+| `reaction_sign` | the sign convention, in words, as in `mechanics.thermoelastic3d` |
+| `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
+| `applied_force` | the sum of the nodal body force and traction (N) |
+| `strain_energy` | ½ Σ V σ:ε (J); with zero prescribed displacement it equals ½ u · f |
+
+`fields.npz` holds the mesh (`node_coordinates`, `tetrahedra`, `tetrahedron_regions`), the solid
+(`displacement`, `strain`, `stress`, `von_mises_stress`, `applied_force`, `reaction_force`,
+`residual_force`) and the held components (`prescribed_node_ids`, `prescribed_components`), as
+`mechanics.thermoelastic3d` names them, without the heat arrays. Export to other formats refuses
+this layout as unsupported; read `fields.npz`.
+
+## Validation
+
+`tests/simcase/test_mechanics_elasticity3d.py` holds the checks fixed before implementation
+(2026-12-04). Measured on Linux, 2026-12-04:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| ME1 | The document above (`model3d-via-stack.json` with z0 fixed and a traction on x1; meshloom route) through `simcase.run`, against `solve_elasticity_3d` called directly; also through `solve_elasticity3d` on the `mesh3d_from_arrays` read-back | SHA-256 of u, σ and the reactions identical | identical |
+| ME2 | One material (E 200 GPa, ν 0.3), rollers on x0, y0, z0, a 10 MPa traction on x1, on the extrude, meshloom and builder routes, against σ = t eₓeₓ, u = (t x/E, −ν t y/E, −ν t z/E) | u ≤ 1e-10 relative; σ ≤ 1e-9 t | u ≤ 2.3e-15, σ ≤ 8.6e-15 |
+| ME3 | ME2 with a 10 MPa gauge pressure on x1, and on x0 with the roller moved to x1 | as ME2; the loaded face moves into the body | as ME2 |
+| Cube | Rollers on x0, y0, z0, the same pressure on x1, y1, z1 (extrude, meshloom), against σ = −p I and ε = −p(1 − 2ν)/E I | u ≤ 1e-10; σ ≤ 1e-9 p; ε ≤ 1e-10 | ≤ 2.2e-15; ≤ 3.9e-15; ≤ 7.6e-15 |
+| ME4 | A column 0.1 × 0.1 × 0.4 m along z (E 200 GPa, ν 0 so the 3D solution is the 1D one), z0 fixed, the four sides on rollers, its weight b = 7850 × 9.81 N/m³ along −z, at 50, 25 and 12.5 mm (extrude route), against u_z = −(b/E)(L z − z²/2), σ_zz = −b(L − z) | RMS centroid displacement order ≥ 1.8 per halving; RMS centroid stress ratio ≤ 0.75 per halving (or error ≤ 1e-10 bL); tetrahedra ≥ 4× and z levels ≥ 2× per halving; the reaction equals the weight within 1e-10 | orders 1.98 and 1.99; ratios 0.508 and 0.504; 384, 3072, 24576 tetrahedra and 9, 17, 33 levels; passes |
+| ME5 | Supports that free a motion (four sets), a pressure on a curved face, a load on a held component, two loads on one face, a load inside the body, a missing E, ν ∈ {0.5, −1, 0.7, −1.5} | refused in words before any solve | all |
+| ME6 | The document above with a traction (1, 0.3, −0.2) MPa and a body force (1e9, 0, −2e9) N/m³: \|Σ(applied + reaction)\| / \|Σ applied\| | ≤ 1e-8 | 6.5e-16 |
+
+The finest column has 12,768 free unknowns, so galerkin solves it iteratively. Its backstop
+ratio is checked against the discretization error at each size: at most 1e-3 of it (measured
+3.9e-14, 1.0e-13 and 5.8e-13).
+
+**Independent reference.** On the same mesh, scikit-fem agrees with this kind within 7.1e-15 for
+a traction, a pressure and a body force (gate 1e-9):
+[3D solid mechanics with loads](../../reference-comparisons.md#3d-solid-mechanics-with-loads). The
+engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`.
+
+## Limitations
+
+- **The column's end displacement is recorded, not gated.** It was registered as falling at an
+  order of at least 1.8 at each halving, or being exact at the nodes as 1D linear elements are.
+  It fell at 1.70 and 1.84. The layered tetrahedral mesh is not nodally exact: the largest nodal
+  errors are 5.1e-3, 1.6e-3 and 4.4e-4 of the end value. The gate was changed after seeing these
+  numbers, to a strict decrease only. ME4's RMS displacement order and stress ratio remain the
+  gated convergence evidence.
+- Gauge pressure only on plane faces normal to x, y or z; a curved or inclined face takes a
+  traction. One constant traction vector per name and one body force for the whole mesh: no
+  per-region body force, no gravity from density, no point loads, no prescribed nonzero
+  displacement.
+- Rollers only on plane faces normal to x, y or z, as in `mechanics.thermoelastic3d`. Bonded at
+  every interface, small strain, constant isotropic materials.
+- The size bound of 100,000 displacement unknowns (`E-MESH-COUNT`) is that of
+  `mechanics.thermoelastic3d`.
+- Headless only: Studio does not open this kind, and the results are not exported to other
+  formats.

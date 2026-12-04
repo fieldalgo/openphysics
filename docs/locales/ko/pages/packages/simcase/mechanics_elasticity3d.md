@@ -1,0 +1,184 @@
+# 3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)
+
+[English](../../../../../packages/simcase/mechanics_elasticity3d.md) | **한국어**
+
+[문서 홈](../../index.md)
+
+`mechanics.elasticity3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 표면 견인력, 게이지 압력, 균일한 체적력을
+받는 소변형률 등방 선형 탄성을 풉니다. 열은 없습니다. 종류 이름은 `mechanics3d`입니다. 형상, 메시 경로, 경계 이름,
+지지는 같은 모듈에 있는 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)와 같습니다. 풀이는 선형
+사면체 위의 [`galerkin.solve_elasticity_3d`](../galerkin/elasticity3d.md)입니다. 2D 짝은
+[`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio는 아직 이 종류를 열지 않습니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Via in a layer stack, loaded",
+  "geometry": {"version": 1, "components": {"stack3d": {
+    "dimension": "3d", "length_unit": "um",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "substrate", "thickness": 2, "material": "silicon"},
+        {"name": "oxide", "thickness": 1, "material": "silicon_dioxide"},
+        {"name": "top", "thickness": 1, "material": "silicon"}]},
+      {"name": "via", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3,
+       "material": "copper"}]}}},
+  "materials": {
+    "silicon": {"youngs_modulus": "170 GPa", "poisson_ratio": 0.28},
+    "silicon_dioxide": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.17},
+    "copper": {"youngs_modulus": "120 GPa", "poisson_ratio": 0.34}},
+  "physics": {"load": {"type": "mechanics.elasticity3d",
+    "supports": {"z0": "fixed"},
+    "traction": {"x1": ["1 MPa", "0 MPa", "0 MPa"]},
+    "body_force_density": ["0 N/m^3", "0 N/m^3", "-1e9 N/m^3"]}},
+  "mesh": {"element_size": "40 um"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via_load.json"))
+result.displacement, result.stress, result.von_mises_stress   # (N, 3) m, (T, 3, 3) Pa, (T,) Pa
+result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": "N", "values": [...]}}
+result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
+```
+
+## 형상과 메시
+
+[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#형상과-메시)와 같습니다: 형상, 세 메시 경로
+(`meshine.extrude`, meshloom, builder), 선택자 규칙, 바깥 면 규칙. 안쪽 이름은 문장으로 거부합니다. 예를 들어
+"A load needs an outer face; via.z0 is inside" 또는 "Pressure needs an outer face; …"입니다.
+
+`simcase.build_thermal3d_mesh(document)`가 메시를 만듭니다. `simcase.solve_elasticity3d(doc, mesh)`는 그
+메시나 그 메시의 [`mesh3d_from_arrays`](thermal_steady3d.md#이미-있는-메시에서) 재읽기에서 풀고,
+`simcase.run`이 돌려주는 결과를 메시 시간 없이 비트 단위로 같게 돌려줍니다.
+
+## 키
+
+| 키 | 뜻 |
+|---|---|
+| `materials.<m>.youngs_modulus` | E > 0, 예: `"170 GPa"` |
+| `materials.<m>.poisson_ratio` | 맨 숫자, −1 < ν < 0.5(양쪽 모두 제외, 밖이면 `E-DOMAIN`) |
+| `physics.<name>.supports` | 필수: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
+| `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
+| `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
+| `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
+
+쓰이는 재료마다 E와 ν를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no Young's modulus;
+mechanics.elasticity3d needs youngs_modulus for every material". 열전도율 같은 다른 재료 상수는 무시합니다.
+이름으로 거부하는 키: physics 항목의 E와 ν("… takes it from materials.<m>"), `prescribed_displacement`,
+`gravitational_acceleration`(무게는 `["0 N/m^3", "0 N/m^3", "-77000 N/m^3"]`처럼 `body_force_density`로 줍니다),
+`force`(점 하중 없음), `plane`, `absolute_pressure`(`E-ABSOLUTE-AS-LOAD`), 그리고 모든 열 키
+`stress_free_temperature`, `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`,
+`linear_expansion_coefficient`("… has no heat; use mechanics.thermoelastic3d").
+
+견인력은 항목 세 개입니다. 두 개는 `E-VALUE-FORM`으로 거부합니다: "traction is a global [x, y, z] vector of
+three entries; for a normal load on a plane face use gauge_pressure". 한 경계에 견인력과 게이지 압력이 함께
+있으면 거부합니다: "'x1' also has a traction; give that boundary one entry".
+
+## 지지
+
+`"fixed"`와 `"roller"`이며, 규칙, 문장, 강체 운동 검사는
+[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#지지)와 같습니다. 지지나 하중이 이름으로 부르지 않는
+바깥 면은 견인력이 없고, `physics.<name>.supports.<tag>`에 `I-DEFAULT-BOUNDARY`로 한 번 알립니다:
+"boundary 'z1' has no support: it is traction free". `simcase.elasticity3d_supports(doc, mesh)`는 지지마다
+붙잡는 성분을 주고, `simcase.check_elasticity3d(doc, mesh)`는 풀지 않고 `run`이 풀이 전에 하는 대로 거부합니다.
+
+## 하중
+
+- **견인력**은 이름이 고른 삼각형에 주어진 그대로 작용합니다.
+- **게이지 압력**은 메시에서 판단해 x, y, z 중 하나에 수직인 평면 하나에서만 받습니다. 상수 견인력 −p s e_a가
+  되며, e_a는 그 축, s는 그 축을 따른 바깥 법선의 부호입니다. 부호는 감김 방향이 아니라 각 삼각형을 가진
+  사면체에서 읽습니다. 다른 면은 거부합니다: "a pressure needs one plane face normal to x, y or z; rod.side is
+  not one (give a traction)".
+- **체적력**은 메시 전체에 상수 벡터 하나입니다.
+
+메시의 면 태그인 하중 이름은 그 태그로 galerkin에 넘깁니다. `domain.x1` 같은 다른 이름은 메시의 얕은 복사본에
+내부 태그를 붙인 삼각형으로 넘깁니다. galerkin은 바깥 면마다 태그를 하나만 받으므로, 그 삼각형은 겹치는
+태그에서 뺍니다. 요약의 `boundary_tags`는 메시 자신의 태그만 적습니다.
+
+풀이 전에 메시에서 거부하며, 모두 `E-CONTRACT`입니다:
+- 메시 삼각형을 함께 쓰는 하중 이름 두 개: "'x1' and 'domain.x1' share mesh faces and both carry a traction or
+  gauge pressure; give that face one entry";
+- 세 절점이 모두 그 성분을 붙잡힌 삼각형에 그 성분이 0이 아닌 하중: "…: loads the z component of a face whose
+  z displacement support 'z1' holds". 이름은 그 삼각형을 자기 면으로 가진 지지, 없으면 절점을 가장 많이
+  붙잡은 지지입니다.
+
+## 실행
+
+실행기는 메시를 한 번 만듭니다. 풀이 전에 다음을 차례로 적용합니다:
+
+1. 크기 한도(`E-MESH-COUNT`);
+2. 지지;
+3. 강체 운동 규칙;
+4. 하중 규칙.
+
+그다음 영역별 E와 ν, 정렬한 `prescribed_displacement = {(node, component): 0.0}`, 태그별 견인력, 체적력으로
+`galerkin.solve_elasticity_3d`를 부릅니다. 문서 실행과 이 직접 호출은 바이트 단위로 같은 배열을 냅니다. 풀이기의
+다른 거부는 `physics.<name>`의 `E-CONTRACT`로 풀이기 자신의 문장과 함께 `run`에 닿습니다("physics.load: the
+elastic solve failed: …"). 유한하지 않은 결과는 `E-DOMAIN`으로 거부합니다.
+
+풀이 뒤에는 `mechanics.thermoelastic3d`처럼 백스톱이 하중 척도의 1e-8을 넘는 자유 잔차를 거부합니다("the
+elastic system is too ill-conditioned to solve accurately …"). 여기서 척도는 사면체에 걸친 max |σ_ij| ·
+V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 척도는 0이고 정확히 0인 잔차만 받으므로, 하중 없는
+문서는 0을 답합니다.
+
+## 결과
+
+결과 형식은 `mechanics.elasticity3d-result-v1`, 배치는 `elasticity3d-p1-node-tet-regions-v1`입니다.
+`summary.json`에는 `mechanics.thermoelastic3d`의 봉투, 필드 맵, 경로, 영역, 재료, 메시, 되돌려 적은 `supports`,
+`traction`, `gauge_pressure`, `body_force_density`(없으면 null), 그리고 다음 값이 있습니다:
+
+| 요약 키 | 뜻 |
+|---|---|
+| `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | 가장 큰 절점 \|u\|(m), 그 절점과 위치 |
+| `maximum_von_mises_stress_by_region` | 영역마다 사면체별 von Mises 응력의 최댓값(Pa) |
+| `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md#지지별-반력)처럼 나눔 |
+| `reaction_sign` | 부호 규약을 문장으로, `mechanics.thermoelastic3d`와 같음 |
+| `reaction_force`, `force_imbalance`, `maximum_residual_force` | 전체 반력, 가한 힘과 반력의 합, 가장 큰 자유 잔차(N) |
+| `applied_force` | 절점 체적력과 견인력의 합(N) |
+| `strain_energy` | ½ Σ V σ:ε(J), 고정 변위가 0이면 ½ u · f와 같음 |
+
+`fields.npz`에는 메시(`node_coordinates`, `tetrahedra`, `tetrahedron_regions`), 고체(`displacement`, `strain`,
+`stress`, `von_mises_stress`, `applied_force`, `reaction_force`, `residual_force`), 붙잡힌 성분
+(`prescribed_node_ids`, `prescribed_components`)이 `mechanics.thermoelastic3d`의 이름대로, 열 배열 없이
+있습니다. 다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부하므로 `fields.npz`를 읽습니다.
+
+## 검증
+
+`tests/simcase/test_mechanics_elasticity3d.py`에 구현 전에 정한 검사가 있습니다(2026-12-04). Linux에서
+2026-12-04에 측정했습니다:
+
+| 검사 | 경우 | 기준 | 측정 |
+|---|---|---|---|
+| ME1 | 위 문서(`model3d-via-stack.json`, z0 고정, x1에 견인력, meshloom 경로)를 `simcase.run`으로 실행해 직접 호출한 `solve_elasticity_3d`와 비교. `mesh3d_from_arrays` 재읽기에서 `solve_elasticity3d`로도 비교 | u, σ, 반력의 SHA-256 동일 | 동일 |
+| ME2 | 재료 하나(E 200 GPa, ν 0.3), x0·y0·z0 롤러, x1에 10 MPa 견인력, extrude·meshloom·builder 경로, σ = t eₓeₓ, u = (t x/E, −ν t y/E, −ν t z/E)와 비교 | u ≤ 상대 1e-10, σ ≤ 1e-9 t | u ≤ 2.3e-15, σ ≤ 8.6e-15 |
+| ME3 | ME2에서 x1에 10 MPa 게이지 압력, 그리고 롤러를 x1로 옮기고 x0에 압력 | ME2와 같음, 하중 면이 물체 안쪽으로 이동 | ME2와 같음 |
+| 정육면체 | x0·y0·z0 롤러, x1·y1·z1에 같은 압력(extrude, meshloom), σ = −p I, ε = −p(1 − 2ν)/E I와 비교 | u ≤ 1e-10, σ ≤ 1e-9 p, ε ≤ 1e-10 | ≤ 2.2e-15, ≤ 3.9e-15, ≤ 7.6e-15 |
+| ME4 | z 방향 기둥 0.1 × 0.1 × 0.4 m(E 200 GPa, ν 0이라 3D 해가 1D 해와 같음), z0 고정, 네 옆면 롤러, −z 방향 자중 b = 7850 × 9.81 N/m³, 50, 25, 12.5 mm(extrude 경로), u_z = −(b/E)(L z − z²/2), σ_zz = −b(L − z)와 비교 | 반감마다 중심 변위 RMS 차수 ≥ 1.8, 중심 응력 RMS 비 ≤ 0.75(또는 오차 ≤ 1e-10 bL), 사면체 ≥ 4배와 z 수준 ≥ 2배, 반력 = 무게(1e-10 이내) | 차수 1.98, 1.99, 비 0.508, 0.504, 사면체 384, 3072, 24576과 수준 9, 17, 33, 통과 |
+| ME5 | 운동을 풀어 주는 지지(네 묶음), 곡면의 압력, 붙잡힌 성분의 하중, 한 면의 하중 두 개, 물체 안쪽 하중, E 누락, ν ∈ {0.5, −1, 0.7, −1.5} | 풀이 전에 문장으로 거부 | 모두 |
+| ME6 | 위 문서에 견인력 (1, 0.3, −0.2) MPa와 체적력 (1e9, 0, −2e9) N/m³: \|Σ(가한 힘 + 반력)\| / \|Σ 가한 힘\| | ≤ 1e-8 | 6.5e-16 |
+
+가장 고운 기둥은 자유 미지수가 12,768개라 galerkin이 반복법으로 풉니다. 크기마다 백스톱 비를 이산화 오차와
+견주어 그 1e-3 이하인지 확인합니다(측정 3.9e-14, 1.0e-13, 5.8e-13).
+
+**독립 참조.** 같은 메시에서 scikit-fem이 견인력, 압력, 체적력에 대해 이 종류와 7.1e-15 안으로 일치합니다
+(기준 1e-9): [하중이 있는 3D 고체역학](../../reference-comparisons.md#하중이-있는-3d-고체역학). 엔진 자체의
+scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입니다.
+
+## 한계
+
+- **기둥 끝 변위는 판정하지 않고 기록합니다.** 반감마다 차수 1.8 이상으로 줄거나, 1D 선형 요소처럼 절점에서
+  정확하다고 등록했습니다. 측정 차수는 1.70, 1.84였습니다. 층으로 나눈 사면체 메시는 절점에서 정확하지 않습니다.
+  절점 최대 오차는 끝 값의 5.1e-3, 1.6e-3, 4.4e-4입니다. 이 숫자를 본 뒤 판정을 엄격한 감소만으로 바꿨습니다.
+  판정되는 수렴 근거는 ME4의 변위 RMS 차수와 응력 비입니다.
+- 게이지 압력은 x, y, z 중 하나에 수직인 평면에서만 받습니다. 곡면이나 기울어진 면은 견인력으로 줍니다. 이름마다
+  상수 견인력 벡터 하나, 메시 전체에 체적력 하나입니다. 영역별 체적력, 밀도에서 오는 중력, 점 하중, 0이 아닌
+  고정 변위는 없습니다.
+- 롤러는 `mechanics.thermoelastic3d`처럼 x, y, z 중 하나에 수직인 평면에서만 받습니다. 모든 경계면은 붙어 있고,
+  소변형률이며, 재료는 상수이고 등방입니다.
+- 변위 미지수 100,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같습니다.
+- 헤드리스 전용: Studio는 이 종류를 열지 않고, 결과를 다른 형식으로 내보내지 않습니다.
