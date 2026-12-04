@@ -213,8 +213,10 @@ python -X utf8 tools/check_platform_install.py
 
 The requirements file's historical name does not limit it to Windows. `--shard`
 runs part of the checks after the shared setup (builds, install and audits, which always
-run): `workspace` runs the installed Studio workspace browser check, `consumers` every
-other check, and the default `all` runs them all in one process. Its Studio browser
+run). The `workspace` job exercises the session through a server restart, recovery,
+optical and Joule solves, file operations, and the open-boundary study. The `optical-contexts` job exercises
+the remaining optical scenarios, each in its own fresh browser context. The `consumers`
+job runs the other installed checks. The default `all` runs every check. Its Studio browser
 checks, the workspace check among them, need Node 22 or newer on `PATH` and a
 preinstalled Chrome, Chromium or Edge (found in the usual places, or named by
 `CHROME_PATH`); without them the check fails rather than skips.
@@ -231,7 +233,7 @@ not run it. It has five parts, run in parallel:
 | `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The full source suite with the pinned RII database, in eighteen time-balanced parts run at the same time |
 | `installed-tests` | Ubuntu 24.04, eighteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), fiber-reference and length-unit independence tests under two forced OpenBLAS kernels |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, two jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout; on each OS one job runs the Studio workspace browser check and the other every other check, both after the same builds and install |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`), then the 3D model builder, heat and browser recovery checks (`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`), each against its own Studio (Studio 3D faces browser check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |
@@ -243,7 +245,7 @@ not run it. It has five parts, run in parallel:
 | `Validate main-only` (`validate-main-only.yml`) | Ubuntu 24.04; manual dispatch only | The jobs of `main-only.yml` for a branch, without the rest of `validate.yml`, and the gate `main-only-gate`; evidence only together with a green pull request run on the same head SHA (see below) |
 
 The single required check is **`tests`**. It passes only when all six parts
-succeed (all eighteen jobs of each split part, all six installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
+succeed (all eighteen jobs of each split part, all nine installed-platform jobs and the Studio 3D faces browser check among them); a failed, cancelled or skipped part fails it. On main
 pushes and manual dispatch it also needs the job `main-only` to succeed: it calls
 `.github/workflows/main-only.yml` (the three meshloom V26 jobs, the fifteen `geometry3d-full-*` jobs, the four solver-gate jobs
 `heat3d-solver-gates`, `heat3d-solver-hard`, `elastic3d-solver-gates` and `electrostatics3d-gates`, and `studio-mesh3d-w8`), whose own gate job fails unless every one of them succeeded. On pull requests
@@ -1203,7 +1205,7 @@ Each job uploads its artifacts, even after a failure:
   `shard.json`, `installed-origins.json`, `suite-file-hashes.json`, the license
   report and the cross-check records.
 - Installed platforms: `installed-packages-<os>-<shard>-<run_id>` for each OS and
-  shard (`workspace`, `consumers`), with every command's
+  shard (`workspace`, `optical-contexts`, `consumers`), with every command's
   exit and log, environment details, checksums, installed origins, JUnit XML and
   `numeric-runtime.json`.
 - Units-batch equivalence (manual dispatch only):

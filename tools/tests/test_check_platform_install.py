@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests for the shards of tools/check_platform_install.py and platform-install.yml.
 
-CI runs each OS's installed-platform check in two jobs (--shard workspace and
---shard consumers). The shards must together run every check after the shared
-setup exactly once, with the same commands the single job ran, and each job must
-keep its own artifact.
+CI runs each OS's installed-platform check in three jobs (workspace, optical contexts and
+consumers). The shards must together run every check after the shared
+setup exactly once, with the two workspace browser suites in separate jobs and each
+job keeping its own artifact.
 """
 
 import importlib.util
@@ -21,8 +21,7 @@ cpi = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cpi)
 WORKFLOW = ROOT / ".github" / "workflows" / "platform-install.yml"
 
-# The commands after the setup as the single job ran them before the split (main 4b1919e,
-# commands 22-29), with the installed Python /V/python, the work directory /W, the output
+# Installed checks after setup, with the installed Python /V/python, the work directory /W, the output
 # /O and the checkout <ROOT>; the last item of each is its working directory.
 EXPECTED = [
     [
@@ -64,7 +63,11 @@ EXPECTED = [
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_workspace_browser.mjs", "--python", "/V/python",
-        "--output", "/O/studio-workspace-browser", "@/W",
+        "--output", "/O/studio-workspace-browser", "--suite", "session", "@/W",
+    ],
+    [
+        "node", "<ROOT>/tools/studio_browser/studio_workspace_browser.mjs", "--python", "/V/python",
+        "--output", "/O/studio-optical-contexts-browser", "--suite", "optical-contexts", "@/W",
     ],
     [
         "node", "<ROOT>/tools/studio_browser/studio_multiphysics_browser.mjs", "--python",
@@ -90,7 +93,7 @@ def rendered():
             for name, argv, cwd in commands]
 
 
-def test_commands_after_setup_are_unchanged():
+def test_commands_after_setup():
     assert [argv for _, argv in rendered()] == EXPECTED
 
 
