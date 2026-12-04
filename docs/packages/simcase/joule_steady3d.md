@@ -108,6 +108,11 @@ With `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the joule.st
 use these inputs (<galerkin's sentence>).`). A flux or convection face whose three nodes are all fixed through neighbouring fixed
 faces (a corner triangle, or a side face of a bar one cell long) is refused this way (`E-CONTRACT`).
 
+Equal fixed potentials are a valid problem with a trivial answer: the run solves with no current
+and no Joule heat, and reports `I-NO-CURRENT` at `physics.<n>.prescribed_electric_potential`
+(`Every fixed potential is 1 V: no current flows and nothing is heated.`). Both Joule 3D kinds
+take it the same way, so a voltage sweep through zero runs.
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) and `field_layout`
@@ -157,9 +162,9 @@ check's gate is its threshold:
 | JH1 bit identity | the document above (card 2 as a Joule document, builder route, 23,427 tetrahedra) through `simcase.run`, against `solve_steady_electric_3d` + `solve_steady_heat_3d` called directly; and `solve_joule3d` on the `mesh3d_from_arrays` read-back | the same SHA-256 of V, J·E, T, the terminal currents and the reaction heat rate | the same, on both |
 | JH2 three layers in series | σ = 1, 0.01, 0.5 S/m, 1, 0.5, 1 mm thick, 1 V across `z0`–`z1`, extrude route, h = 0.8 and 0.4 mm | max nodal \|V_h − V\| ≤ 1e-10 V against the piecewise-linear potential; I against ΔV / Σ d_i/(σ_i A) ≤ 1e-9 relative | passed at both sizes |
 | JH3a one shared assembly | card 2, σ_via = 100, σ_slab = 1 S/m, 1 V, against `thermal.steady3d` with k = σ and ΔT = 1 K on the same mesh | ≤ 1e-10 relative | V against T − 300 K: 2.8e-14 (relative to 1 V); I against the heat rate: 0 (31.7514735245815 A and W) |
-| JH3b parallel formula | the same current against ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A | e_I ≤ 1e-2 at h = 0.1 m | 7.5e-3 (31.75 A; the faceted via) |
-| JH4 powered bar | 0.05 × 0.05 × 0.2 m along z, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0` at 300 K, `z1` convecting at h = 20 W/(m² K) to 300 K ([reference](../galerkin/electrothermomechanical_3d.md#independent-reference)); h = 0.02, 0.01, 0.005 m | I = 0.25 A and P = 0.5 W ≤ 1e-9 relative; max nodal temperature error over the largest rise ≤ 2 % at the finest size, decreasing | I and P passed at all three sizes; 2.0e-3, 5.9e-4, 1.8e-4 |
-| JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar) |
+| JH3b parallel formula | the same current against ΔV/L (σ_via πr² + σ_slab (A − πr²)) = 31.99 A | e_I ≤ 1e-2 at h = 0.1 m | 7.5e-3 (31.75 A; the faceted via; guarded at 1 %) |
+| JH4 powered bar | 0.05 × 0.05 × 0.2 m along z, 2 V, σ = 10 S/m, k = 2 W/(m K), `z0` at 300 K, `z1` convecting at h = 20 W/(m² K) to 300 K ([reference](../galerkin/electrothermomechanical_3d.md#independent-reference)); h = 0.02, 0.01, 0.005 m | I = 0.25 A and P = 0.5 W ≤ 1e-9 relative; max nodal temperature error over the largest rise ≤ 2 % at the finest size, decreasing | I and P passed at all three sizes; 2.0e-3, 5.9e-4, 1.8e-4 (guarded at 1 %) |
+| JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar), an observation under the asserted bound |
 | JH6 refusals | the four refusals above and a Joule document with its own heat source | the words, code and path | 5/5 |
 
 An insulator next to a conductor. Each terminal's current comes from a solve with the datum at
