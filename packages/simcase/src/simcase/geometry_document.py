@@ -52,9 +52,9 @@ SHOWN = 40
 #: refused at the hand-off instead of disappearing inside the mesher.
 MESHER_RELATIVE_TOLERANCE = 3e-8
 
-ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
-PART_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-PARAM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
+PART_RE = re.compile(r"^[A-Za-z0-9_-]+\Z")
+PARAM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 RESERVED_IDS = frozenset(
     ["background", "domain", "exterior", "outer", "void", "axis", "left", "right", "bottom", "top"]
     + [f"{a}{b}" for a in "xyz" for b in "01"]

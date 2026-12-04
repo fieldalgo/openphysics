@@ -257,7 +257,7 @@ thresholds.
 
 `parameters` maps a name to `{"value": <number | expression>, "kind": ..., "range": [lo, hi]}`.
 
-- **Names** match `^[A-Za-z_][A-Za-z0-9_]*$`.
+- The entire parameter **name** must match `[A-Za-z_][A-Za-z0-9_]*`.
 - **Kinds.** `kind` is `length` (the default, in the document length unit) or
   `ratio` (dimensionless). The kinds `angle` and `count` are reserved.
 - **Expressions** may use decimal literals, parameter names, `+ - * /`, unary
@@ -338,7 +338,7 @@ features.
   writer, not a document rule.
 
 **`id`** is the identifier used in provenance names and selectors.
-- It matches `^[A-Za-z_][A-Za-z0-9_-]{0,63}$` and is unique within the component.
+- The entire id matches `[A-Za-z_][A-Za-z0-9_-]{0,63}` and is unique within the component.
 - It defaults to `name` when `name` matches that grammar and is not reserved.
   Otherwise it is required.
 - Reserved ids, matched case-insensitively (Studio already compares names that
