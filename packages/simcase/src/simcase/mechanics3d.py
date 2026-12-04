@@ -28,7 +28,7 @@ from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 PHYSICS = "mechanics.thermoelastic3d"
-RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
+RESULT_FORMAT_03 = "mechanics.thermoelastic3d-result-v3"     # v2: shared heat nodes split; v3: shared support pairs
 FIELD_LAYOUT_03 = "thermoelastic3d-p1-node-tet-regions-v1"
 SUPPORT_KINDS = ("fixed", "roller")
 MATERIAL_KEYS = ("thermal_conductivity", "youngs_modulus", "poisson_ratio", "linear_expansion_coefficient")
@@ -40,8 +40,8 @@ RIGID_RANK_TOLERANCE = 1e-9
 #: shape for the factorization) by the rule in docs/packages/simcase/mechanics_thermoelastic3d.md (Limitations)
 MAXIMUM_UNKNOWNS = 100_000
 RESIDUAL_TOLERANCE = 1e-8           # the backstop: max free residual / the thermal load's nodal force scale
-REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; each "
-                 "prescribed (node, component) counts under the first support in document order that holds it")
+REACTION_SIGN = ("reaction_force: force the support exerts on the body, positive along each axis; a prescribed "
+                 "(node, component) that two supports hold is split between them by the consistent boundary traction")
 _T = ["xx", "xy", "xz", "yx", "yy", "yz", "zx", "zy", "zz"]
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
@@ -317,6 +317,29 @@ def support_inputs(doc, mesh, built):
     return {k: 0.0 for k in sorted(owned)}, by_key, axes
 
 
+def support_forces(points, faces_by_key, axes, reaction) -> dict:
+    """N per support, in the order of ``axes`` ({support: the components it holds}), from the nodal reaction.
+
+    Each component c is read on its own, over the supports that hold c, by the rule of the heat rate per
+    fixed-temperature name (``thermal3d.heat_rates_by_name``): a support that shares no node with another
+    support holding c gets the reaction summed over its nodes; supports that share nodes in c are read
+    through the consistent boundary traction, the P1 field t_c on their faces whose boundary mass matrix
+    gives the nodal reaction (M t_c = r_c), integrated over each support's own faces. The result does not
+    depend on the order of the supports, and the supports sum to the total reaction of the held pairs.
+    """
+    reaction = np.asarray(reaction, dtype=float)
+    out = {key: np.zeros(3) for key in axes}
+    for c in range(3):
+        keys = [key for key, comps in axes.items() if c in comps]
+        if not keys:
+            continue
+        faces = {key: np.asarray(faces_by_key[key], dtype=int).reshape(-1, 3) for key in keys}
+        nodes = {key: np.unique(faces[key]) for key in keys}
+        for key, value in t3.heat_rates_by_name(points, faces, nodes, reaction[:, c]).items():
+            out[key][c] = value
+    return out
+
+
 def _face_parts(tets):
     """The face-connected parts of a set of tetrahedra: (part count, part of each tetrahedron). Two
     tetrahedra are in one part when a chain of shared triangular faces joins them."""
@@ -584,7 +607,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
     t0 = time.perf_counter()
     check_size(mesh)
-    fixed, supports, _axes = support_inputs(doc, mesh, built)
+    fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
@@ -625,7 +648,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
-                                  {"mesh": t_mesh, "solve": t_solve}, built)
+                                  {"mesh": t_mesh, "solve": t_solve}, built, axes)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"temperature: {heat.temperature.min():.12g} K to {heat.temperature.max():.12g} K",
@@ -650,7 +673,8 @@ class Mechanics3DRunResult:
     heat_rate_rule = t3.HEAT_RATE_RULE
     field_layout = FIELD_LAYOUT_03
 
-    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None):
+    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None,
+                 axes=None):
         self.doc = doc
         self.mesh = mesh
         self.heat = heat
@@ -659,6 +683,7 @@ class Mechanics3DRunResult:
         self.heat_inputs = heat_inputs_
         self.by_key = by_key
         self.supports = supports
+        self.axes = axes
         self.timings = timings
         self.built = built
         self.von_mises_stress = von_mises(solid.stress)
@@ -701,15 +726,14 @@ class Mechanics3DRunResult:
         return float(np.linalg.norm(self.solid.displacement[self.maximum_displacement_node]))
 
     def reaction_force_by_support(self) -> dict:
-        """N: the reaction force vector of each support, over the (node, component) pairs it owns."""
-        reaction = np.asarray(self.solid.reaction_force)
-        out = {}
-        for key, pairs in self.supports.items():
-            force = np.zeros(3)
-            for node, c in pairs:
-                force[c] += reaction[node, c]
-            out[key] = force
-        return out
+        """N: the reaction force vector of each support, in document order (``support_forces``)."""
+        if getattr(self, "_support_forces", None) is None:
+            axes = self.axes
+            if axes is None:
+                axes = support_inputs(self.doc, self.mesh, self.built)[2]
+            faces = {key: thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, key) for key in axes}
+            self._support_forces = support_forces(self.mesh.nodes, faces, axes, self.solid.reaction_force)
+        return {key: force.copy() for key, force in self._support_forces.items()}
 
     def heat_rates_by_boundary(self) -> dict:
         """W per ``prescribed_temperature`` key, as ``thermal.steady3d``'s (``thermal3d.heat_rates_by_name``)."""

@@ -129,11 +129,36 @@ def test_ts1_card1_run_equals_the_direct_solve_bit_for_bit_also_on_the_read_back
     print("TS1", expected)
 
 
+def _traction_split(points, faces_by_key, reaction):
+    """{key: integral over its faces of t}, where t is linear on the triangles of all the keys together and
+    M t = r on their nodes (M the dense P1 boundary mass matrix): the consistent boundary traction."""
+    tri = np.unique(np.sort(np.concatenate([np.asarray(f).reshape(-1, 3) for f in faces_by_key.values()]), axis=1),
+                    axis=0)
+    ids = np.unique(tri)
+    where = {n: i for i, n in enumerate(ids.tolist())}
+    mass = np.zeros((len(ids), len(ids)))
+    for t in tri:
+        p = points[t]
+        area = 0.5 * np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0]))
+        for a in range(3):
+            for b in range(3):
+                mass[where[int(t[a])], where[int(t[b])]] += area * (2.0 if a == b else 1.0) / 12.0
+    t_nodal = np.zeros(len(points))
+    t_nodal[ids] = np.linalg.solve(mass, np.asarray(reaction)[ids])
+    out = {}
+    for key, faces in faces_by_key.items():
+        f = np.unique(np.sort(np.asarray(faces).reshape(-1, 3), axis=1), axis=0)
+        p = points[f]
+        area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        out[key] = float(np.sum(area / 3.0 * t_nodal[f].sum(axis=1)))
+    return out
+
+
 def test_ts1_summary_values_and_the_per_support_reactions():
     result = run(Document.from_dict(card1()), verbose=False)
     s = result.summary()
     assert s["physics_type"] == KIND
-    assert s["result_format"] == "mechanics.thermoelastic3d-result-v2"
+    assert s["result_format"] == "mechanics.thermoelastic3d-result-v3"
     assert s["field_layout"] == "thermoelastic3d-p1-node-tet-regions-v1"
     u = np.linalg.norm(result.displacement, axis=1)
     i = int(np.argmax(u))
@@ -148,18 +173,22 @@ def test_ts1_summary_values_and_the_per_support_reactions():
     for j, r in enumerate(result.mesh.region_names):
         mine = result.von_mises_stress[result.mesh.regions == j]
         assert s["maximum_von_mises_stress_by_region"][r]["value"] == float(mine.max())
-    # z0 (fixed) owns all three components of its nodes; x0 and y0 own only what z0 did not take
+    # z0 (fixed) shares its edge with the rollers x0 (in x) and y0 (in y): each component is split by the
+    # consistent boundary traction, recomputed here densely and independently of simcase
     reaction = result.reaction_force
     tags = result.mesh.tagged_faces
-    z0, x0, y0 = (set(np.unique(tags[t]).tolist()) for t in ("z0", "x0", "y0"))
-    want = {"z0": reaction[sorted(z0)].sum(axis=0),
-            "x0": np.array([reaction[sorted(x0 - z0), 0].sum(), 0, 0]),
-            "y0": np.array([0, reaction[sorted(y0 - z0), 1].sum(), 0])}
+    axes = {"z0": (0, 1, 2), "x0": (0,), "y0": (1,)}
+    want = {k: np.zeros(3) for k in axes}
+    for c in range(3):
+        keys = [k for k in axes if c in axes[k]]
+        for k, v in _traction_split(result.mesh.nodes, {k: tags[k] for k in keys}, reaction[:, c]).items():
+            want[k][c] = v
     got = s["reaction_force_by_support"]
     assert list(got) == ["z0", "x0", "y0"]
     for key, vector in want.items():
         assert got[key]["unit"] == "N"
-        np.testing.assert_allclose(got[key]["values"], vector, rtol=1e-12, atol=1e-30)
+        np.testing.assert_allclose(got[key]["values"], vector, rtol=1e-9, atol=1e-9 * np.abs(reaction).sum())
+    assert got["x0"]["values"][1:] == [0.0, 0.0] and got["y0"]["values"][0::2] == [0.0, 0.0]
     total = np.sum([v["values"] for v in got.values()], axis=0)
     np.testing.assert_allclose(total, reaction.sum(axis=0), rtol=0, atol=1e-12 * np.abs(reaction).sum())
     # the heat values of thermal.steady3d, with the convective loss in the balance
@@ -178,7 +207,7 @@ def test_ts1_saves_the_fields_and_the_summary(tmp_path):
         assert f["von_mises_stress"].shape == (t,)
         assert f["reaction_force"].shape == (n, 3)
         assert _sha(f["displacement"], f["stress"], f["reaction_force"]) == _solid_sha(result)
-        assert str(f["result_format"]) == "mechanics.thermoelastic3d-result-v2"
+        assert str(f["result_format"]) == "mechanics.thermoelastic3d-result-v3"
     assert {p.name for p in out.iterdir()} == {"summary.json", "fields.npz", "model.json", "log.txt"}
 
 
@@ -955,7 +984,7 @@ def test_two_fixed_temperatures_sharing_nodes_split_their_edge_in_either_order()
     assert list(rates) == ["z0", "x0"] and list(swapped) == ["x0", "z0"]
     assert swapped == rates                                     # the same values, to the last bit
     assert sum(rates.values()) == pytest.approx(float(reaction[sorted(z0 | x0)].sum()), rel=1e-12)
-    assert result.summary()["result_format"] == "mechanics.thermoelastic3d-result-v2"
+    assert result.summary()["result_format"] == "mechanics.thermoelastic3d-result-v3"
 
 
 # ----------------------------------------------------------------------------- the size bound
