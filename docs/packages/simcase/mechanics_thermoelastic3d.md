@@ -133,8 +133,7 @@ reported once as `I-DEFAULT-BOUNDARY` at `physics.<name>.inward_heat_flux.<tag>`
   for `z0` in TS5. The faces are counted by `simcase.thermal3d.default_boundaries`, which only this
   kind calls today. The 3D heat kinds still compare tags by name: the same face named `domain.z0` is
   reported insulated by `thermal.steady3d` and not by this kind.
-- A node held by two supports keeps each held component once. Its reaction counts under the
-  first support in document order that holds it, so one support's force depends on the key order:
+- A node held by two supports keeps each held component once. Its reaction is split between them:
   [reaction force per support](#reaction-force-per-support).
 
 **Rigid-motion rule.** After meshing and before any solve, the supports must hold the mesh
@@ -207,68 +206,85 @@ simcase.check_thermoelastic3d_supports(doc, built) # None, or DocumentError as r
 
 ### Reaction force per support
 
-`reaction_force_by_support` (and `result.reaction_force_by_support()`) sums the nodal reaction over
-the (node, component) pairs each support owns. Two supports hold the same pair where their faces
+`reaction_force_by_support` (and `result.reaction_force_by_support()`) gives one force vector per
+support, in the document's key order. Two supports hold the same (node, component) where their faces
 meet and both hold that component: two fixed supports at their shared edge, a fixed support and a
-roller in the roller's normal, or two rollers on one plane (a face split by features). Such a pair
-counts once, under the support that comes first in the document's `supports` object; the other
-support gets none of it.
+roller in the roller's normal, or two rollers on one plane (a face split by features). The values do
+not depend on the key order.
 
-- **The sum is exact in either order.** Over all supports it is the total reaction, which balances
-  the loads (zero for thermal strain alone). The supports that share pairs also sum to the same
-  vector in either order.
-- **A support that shares no held pair with another** gets the force through its own faces as the
-  discrete solution carries it: exact where the stress is uniform (C1, C3 below).
-- **A support that shares pairs is not exact.** Swapping the two keys moves exactly the reaction of
-  the shared pairs from one support to the other. Unlike the heat rate per fixed name, the traction
-  does not vanish at the shared edge, so that reaction falls only about as h.
+- **Each component is read on its own**, over the supports that hold it.
+- **A support that shares no held pair with another** gets the nodal reaction summed over its nodes:
+  the force through its own faces as the discrete solution carries it. It is exact where the stress
+  is uniform (C1, C3 below).
+- **Supports that share pairs** are read through the consistent boundary traction, the same rule as
+  the [heat rate per fixed-temperature name](thermal_steady3d.md#heat-rate-per-fixed-temperature-name).
+  For each component, the traction field t, linear on each boundary triangle of those supports, is
+  the one whose boundary mass matrix gives the nodal reaction (M t = r). Each support gets t
+  integrated over its own faces. The nodal reactions alone do not say how a shared node's force
+  divides between two faces; t divides it by where on the faces the force acts.
+- **The sum is exact.** Over all supports it is the total reaction, which balances the loads (zero
+  for thermal strain alone). A face that two supports both select counts under each.
+
+**Before result format v3.** Results before v3 (`mechanics.thermoelastic3d-result-v2` and `-v1`)
+counted a shared pair once, under the support that comes first in `supports`; the other support got
+none of it. Swapping the keys moved exactly the shared pairs' reaction. Unlike the heat rate at a
+convex edge, the traction does not vanish at the shared edge, so that reaction fell only about as h.
+A v2 summary keeps those values; run the document again for the current ones. The `reaction_sign`
+text names the rule.
+
+### How large
 
 `studies/thermoelastic3d_shared_node_support_reactions.py` reruns every case (Linux, one core,
-2026-12-03; about 30 s). Each case is a unit cube of one material (E = 100 GPa, ν = 0.3, α = 10 ppm/K)
-on the meshloom route, 100 K over its stress-free temperature and no other load. Forces are in
-units of F0 = E α ΔT × 1 m² = 1e8 N. "Key first" and "key second" give the support's force with its
-key first or second in `supports`. "Shared" is the reaction of the pairs both supports hold.
+2026-12-04; about 30 s). Each case is a unit cube of one material (E = 100 GPa, ν = 0.3, α = 10 ppm/K)
+on the meshloom route, 100 K over its stress-free temperature and no other load. Forces are in units
+of F0 = E α ΔT × 1 m² = 1e8 N. "Now" is the value the run reports; it is equal in both key orders, to
+the last bit, in every case. "Before v3" gives the earlier rule with the support's key first or
+second.
 
-| Case | h (m), tetrahedra | Support, component | Reference | Key first | Key second | Shared |
+| Case | h (m), tetrahedra | Support, component | Reference | Now | Before v3: key first | Key second |
 |---|---|---|---|---|---|---|
-| P: `z0` split by two box features into `pad.z0` (x < 0.5) and `rest.z0`, both rollers, with rollers on `z1`, `x0`, `y0`; σzz = −E α ΔT exactly | 0.25, 588 | `pad.z0`, z | 0.5 | 0.6074 | 0.3934 | 0.214 |
-| | 0.125, 3,624 | | | 0.5485 | 0.4517 | 0.0968 |
-| | 0.0625, 25,040 | | | 0.5242 | 0.4765 | 0.0478 |
-| S: `x0` and `z0` fixed; no closed form (by symmetry x0's Fx = z0's Fz) | 0.25, 506 | `x0`, x | — | 0.7986 | 0.5920 | 0.207 |
-| | 0.125, 3,349 | | | 0.7410 | 0.6334 | 0.108 |
-| | 0.0625, 22,642 | | | 0.7180 | 0.6592 | 0.0588 |
-| D: `z0` fixed, `x0` and `y0` rollers (the pattern of the example above); no closed form | 0.25, 506 | `x0`, x | — | 0.4697 | 0.3441 | 0.126 |
-| | 0.125, 3,349 | | | 0.4501 | 0.3842 | 0.0659 |
-| | 0.0625, 22,642 | | | 0.4406 | 0.4081 | 0.0325 |
-| C1: rollers on `x0`, `x1` (x), `y0`, `z0`: no shared pair; σxx = −E α ΔT | 0.25, both orders | `x0`, x | 1 | 1 (error 8e-16) | the same | none |
+| P: `z0` split by two box features into `pad.z0` (x < 0.5) and `rest.z0`, both rollers, with rollers on `z1`, `x0`, `y0`; σzz = −E α ΔT exactly | 0.25, 588 | `pad.z0`, z | 0.5 | 0.5 (error 2e-16) | 0.6074 | 0.3934 |
+| | 0.125, 3,624 | | | 0.5 (2e-15) | 0.5485 | 0.4517 |
+| | 0.0625, 25,040 | | | 0.5 (0) | 0.5242 | 0.4765 |
+| S: `x0` and `z0` fixed; no closed form (by symmetry x0's Fx = z0's Fz) | 0.25, 506 | `x0`, x | — | 0.7305 | 0.7986 | 0.5920 |
+| | 0.125, 3,349 | | | 0.7054 | 0.7410 | 0.6334 |
+| | 0.0625, 22,642 | | | 0.6984 | 0.7180 | 0.6592 |
+| D: `z0` fixed, `x0` and `y0` rollers (the pattern of the example above); no closed form | 0.25, 506 | `x0`, x | — | 0.4249 | 0.4697 | 0.3441 |
+| | 0.125, 3,349 | | | 0.4282 | 0.4501 | 0.3842 |
+| | 0.0625, 22,642 | | | 0.4303 | 0.4406 | 0.4081 |
+| C1: rollers on `x0`, `x1` (x), `y0`, `z0`: no shared pair; σxx = −E α ΔT | 0.25, both orders | `x0`, x | 1 | 1 (error 8e-16) | the same | the same |
 | C2: no temperature rise | 0.25 | every support | 0 | 0 | 0 | 0 |
-| C3: P with `z0` as one roller | 0.25 | `z0`, z | 1 | 1 (error 2e-16) | — | none |
+| C3: P with `z0` as one roller | 0.25 | `z0`, z | 1 | 1 (error 2e-16) | the same | — |
 
-- The sum over the supports was within 1e-14 F0 of zero in every case and order, and in P the two
-  halves summed to F0 and `z1`, `x0` and `y0` were exact to 1e-14 F0.
-- In P each half read 21 %, 9.7 % and 4.8 % off its 0.5 F0 at the three sizes. The shared reaction
-  fell with observed order 1.14 and 1.02 in P, 0.94 and 0.87 in S, 0.93 and 1.02 in D.
-- In D the roller `x0` reads its force without its bottom edge when `z0` comes first (as in the
-  example above): 0.408 against 0.441 with `z0` last, at h = 0.0625 m.
-- The study also splits the shared reaction by the consistent boundary traction (per component, the
-  traction field on the faces of the supports that hold it whose boundary mass matrix gives the
-  nodal reaction, integrated over each support's faces; the rule the 3D heat kinds use for
-  fixed-temperature names). On P it gives 0.5 F0 per half to 2e-15 at every size; on S x0's Fx reads
-  0.7305, 0.7054, 0.6984 and on D 0.4249, 0.4282, 0.4303. It is not what the run reports.
+- The sum over the supports was within 5e-15 F0 of zero in every case.
+- In P, where the stress is uniform, the current value is exact at every size. The rule before v3
+  read each half 21 %, 9.7 % and 4.8 % off; the shared reaction fell with observed order 1.14 and
+  1.02.
+- In S and D the current value lay between the two earlier values at every size, and it changed by
+  0.025 and then 0.0070 F0 between the sizes in S (observed order 1.8) and by 0.0033 and then
+  0.0021 F0 in D (0.65). The two earlier values were still 0.059 (S) and 0.033 F0 (D) apart at
+  h = 0.0625 m. D's slower convergence is the solution's, near the edge where a fixed face meets a
+  roller; it is not known from these cases how close 0.4303 is to the limit.
+- The study also reports the shared reaction halved between the supports, an order-free rule for
+  comparison: in P it is up to 4e-4 F0 off per half, and in S it gave 0.6953, 0.6872, 0.6886. It is not
+  what the run reports.
 
-These are the measured cases; the size of the effect at other geometries and meshes is not known
-from them.
+These are the measured cases; the error at other geometries and meshes is not known from them.
 
-**Reading one support's force.** Use the sum over the supports that share pairs, which is exact.
-Supports that share no held pair (rollers on different faces, or supports whose faces do not
-touch) read their own force. To read one support that shares pairs, run the document again with
-the keys swapped: the two values differ by the shared reaction, and in every case above the
-reference (P) or the order-free comparison value (S, D) lay between them. Refining the mesh at the shared edge reduces the
-difference only about as h.
+**Reading one support's force.** The sum over the supports is exact. One support's force is the
+discrete solution's force through its faces, with that solution's error; refine the mesh near its
+edges to check it. The key order does not matter. A value from a v2 or v1 summary may carry a shared
+edge's force under one support; compare it with a current run.
 
-`tests/simcase/test_thermoelastic3d_shared_node_support_reactions.py` holds this rule: the sum, P's
-exact halves sum and its exact other supports, the shared reaction moving when the keys swap (P and
-D), and C1–C3.
+`tests/simcase/test_thermoelastic3d_shared_node_support_reactions.py` holds the rule:
+- the sum, and both orders equal to the last bit;
+- a support with no shared pair equal to its nodal sum;
+- P exact at two sizes;
+- S and D between the two earlier values, converging;
+- C1–C3.
+
+`tests/simcase/test_mechanics_thermoelastic3d.py` (TS1) checks the split against an independent dense
+computation.
 
 ## Run
 
@@ -295,7 +311,7 @@ tolerance" (a thermal conductivity of 1e300 W/(m K) on the card), or "… the el
 
 ## Results
 
-The result format is `mechanics.thermoelastic3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), layout
+The result format is `mechanics.thermoelastic3d-result-v3` (v2 before shared support pairs were split: [reaction force per support](#reaction-force-per-support); v1 before shared heat edges were split: [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)), layout
 `thermoelastic3d-p1-node-tet-regions-v1`. `summary.json` has the envelope, field maps, route,
 regions, materials and mesh of `thermal.steady3d`, the echoed inputs (`stress_free_temperature`,
 `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`, `supports`)
@@ -310,7 +326,7 @@ and these values:
 | `maximum_displacement`, `maximum_displacement_node`, `maximum_displacement_position` | the largest nodal \|u\| (m), its node (the first on ties) and its position (m) |
 | `maximum_von_mises_stress_by_region` | the largest per-tetrahedron von Mises stress of each region (Pa) |
 | `reaction_force_by_support` | `{support: {"unit": "N", "values": [Fx, Fy, Fz]}}`, the force the support exerts on the body; the supports add up to `reaction_force` |
-| `reaction_sign` | the sign convention, in words: "reaction_force: force the support exerts on the body, positive along each axis; each prescribed (node, component) counts under the first support in document order that holds it" |
+| `reaction_sign` | the sign convention, in words: "reaction_force: force the support exerts on the body, positive along each axis; a prescribed (node, component) that two supports hold is split between them by the consistent boundary traction" |
 | `reaction_force`, `force_imbalance`, `maximum_residual_force` | the total reaction, applied plus reaction force, and the largest free residual (N) |
 
 `fields.npz` holds:
@@ -369,9 +385,9 @@ The observed slope is 1.34. No pass is claimed.
   thermal strain loads the body, and supports hold only zero displacement.
 - Rollers only on plane faces normal to x, y or z; no inclined or curved rollers, no springs, no
   contact.
-- The force of one support that holds a (node, component) another support also holds counts that
-  pair only when its key comes first; only the sum over those supports is exact
-  ([reaction force per support](#reaction-force-per-support)).
+- The force of one support carries the discretization error of the solution; only the sum over the
+  supports is exact. Where a fixed face meets a roller, the measured force converged slowly
+  ([how large](#how-large)).
 - One-way coupling with constant, isotropic, linear materials: no temperature-dependent
   constants, no mechanical feedback to heat, and small strain only.
 - Bonded at every interface: the conformal mesh shares nodes across regions, so there is no

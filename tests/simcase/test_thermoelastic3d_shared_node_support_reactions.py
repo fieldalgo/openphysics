@@ -2,21 +2,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """mechanics.thermoelastic3d: ``reaction_force_by_support`` when two supports hold the same (node, component).
 
-A pair that two supports hold counts under the first of them in document order
-(``simcase.mechanics3d.support_inputs``). These tests hold that rule and what it implies, measured in
-``studies/thermoelastic3d_shared_node_support_reactions.py`` and documented in
-docs/packages/simcase/mechanics_thermoelastic3d.md ("Reaction force per support"). Every case: a unit
-cube of one material (E = 100 GPa, nu = 0.3, alpha = 10 ppm/K), a uniform 100 K rise and no other load,
-so the supports sum to zero; F0 = E alpha dT x 1 m^2 = 1e8 N, meshloom route, h = 0.25 m.
+Since result format v3 each component is split between the supports that hold it by the consistent
+boundary traction (``simcase.mechanics3d.support_forces``); before, a shared pair counted under the first
+support in document order. Measured in ``studies/thermoelastic3d_shared_node_support_reactions.py`` and
+documented in docs/packages/simcase/mechanics_thermoelastic3d.md ("Reaction force per support"). Every
+case: a unit cube of one material (E = 100 GPa, nu = 0.3, alpha = 10 ppm/K), a uniform 100 K rise and no
+other load, so the supports sum to zero; F0 = E alpha dT x 1 m^2 = 1e8 N, meshloom route.
 
-- the sum over the supports is the total reaction (0) within 1e-12 F0, in either key order;
-- P (two coplanar rollers ``pad.z0`` and ``rest.z0``, each half of z0, with rollers on z1, x0, y0;
-  sigma_zz = -E alpha dT exactly): the two halves sum to F0 within 1e-12 F0, z1, x0 and y0 are exact
-  within 1e-12 F0, and swapping the two halves' keys moves exactly the reaction of their shared line
-  (within 1e-12 F0) from one to the other;
-- D (``z0`` fixed with ``x0`` and ``y0`` rollers, the documentation's pattern): swapping ``z0`` behind the
-  rollers moves exactly the shared edges' reaction;
-- C1 (rollers x0, x1, y0, z0: no shared pair): +-F0 within 1e-12 F0 in either order; C2 (no rise): 0;
+Criteria (set from the measurement of the rule before v3, before this rule was implemented; the study
+records both):
+- (a) the sum over the supports is 0 within 1e-12 F0 in either key order;
+- (b) the two key orders give equal values, to the last bit;
+- (c) a support that shares no held pair equals the reaction summed over its nodes within 1e-12 F0;
+- (d) P (``z0`` split into rollers ``pad.z0`` and ``rest.z0``, rollers on z1, x0, y0; sigma_zz = -E alpha dT
+  exactly): each half F0 / 2 within 1e-12 F0, z1 -F0, x0 and y0 0, at h = 0.25 and 0.125 m;
+- (e) S (``x0`` and ``z0`` fixed) and D (``z0`` fixed, ``x0`` and ``y0`` rollers), no closed form: at
+  h = 0.25 and 0.125 m each shared component lies between the two values of the rule before v3, and from
+  h = 0.25 to 0.0625 m the change between sizes shrinks;
+- (f) C1 (rollers x0, x1, y0, z0: no shared pair): +-F0 within 1e-12 F0 in either order; C2 (no rise): 0;
   C3 (P with z0 as one roller): F0 within 1e-12 F0.
 """
 import json
@@ -58,49 +61,56 @@ def solve(supports, *, features=(), rise=DT, h=0.25):
     return run(Document.from_dict(json.loads(json.dumps(data))), verbose=False)
 
 
-def shared_reaction(result, a, b):
-    """N per component: the reaction over the (node, component) pairs both supports hold."""
-    from simcase.mechanics3d import support_inputs
+def node_sets(result):
     from simcase.thermal3d_natural import selection_faces
-    _fixed, _owned, axes = support_inputs(result.doc, result.mesh, result.built)
-
-    def held(key):
-        nodes = np.unique(selection_faces(result.doc, result.built.mesh, result.built, key)).tolist()
-        return {(n, c) for n in nodes for c in axes[key]}
-    reaction = np.asarray(result.solid.reaction_force)
-    out = np.zeros(3)
-    for n, c in held(a) & held(b):
-        out[c] += reaction[n, c]
-    return out
+    return {key: set(np.unique(selection_faces(result.doc, result.mesh, result.built, key)).tolist())
+            for key in result.doc.si["physics"]["stress"]["supports"]}
 
 
-def test_p_two_coplanar_halves_sum_exactly_and_the_order_moves_their_shared_line():
-    written, swapped = solve(P, features=HALVES), solve(P[1:2] + P[:1] + P[2:], features=HALVES)
+def before_v3(result, key, other, c):
+    """The rule before v3, component ``c`` of ``key`` against ``other``: (key first, key second)."""
+    reaction = np.asarray(result.solid.reaction_force)[:, c]
+    nodes = node_sets(result)
+    return float(reaction[sorted(nodes[key])].sum()), float(reaction[sorted(nodes[key] - nodes[other])].sum())
+
+
+@pytest.mark.parametrize("h", [0.25, 0.125])
+def test_abd_p_two_coplanar_halves_are_exact_in_either_order(h):
+    written, swapped = solve(P, features=HALVES, h=h), solve(P[1:2] + P[:1] + P[2:], features=HALVES, h=h)
     assert np.array_equal(written.mesh.nodes, swapped.mesh.nodes)
     a, b = written.reaction_force_by_support(), swapped.reaction_force_by_support()
     assert list(a) == [k for k, _ in P] and list(b)[:2] == ["rest.z0", "pad.z0"]
-    for forces in (a, b):
-        assert np.max(np.abs(sum(forces.values()))) <= TOL * F0
-        np.testing.assert_allclose(forces["pad.z0"] + forces["rest.z0"], [0, 0, F0], rtol=0, atol=TOL * F0)
-        np.testing.assert_allclose(forces["z1"], [0, 0, -F0], rtol=0, atol=TOL * F0)
-        for key in ("x0", "y0"):
-            np.testing.assert_allclose(forces[key], 0, rtol=0, atol=TOL * F0)
-    line = shared_reaction(written, "pad.z0", "rest.z0")
-    assert line[2] > 0.1 * F0                                # 0.214 F0 at h = 0.25 m (the study)
-    np.testing.assert_allclose(a["pad.z0"] - b["pad.z0"], line, rtol=0, atol=TOL * F0)
-    np.testing.assert_allclose(b["rest.z0"] - a["rest.z0"], line, rtol=0, atol=TOL * F0)
+    assert set(a) == set(b) and all(np.array_equal(a[k], b[k]) for k in a)
+    first, second = before_v3(written, "pad.z0", "rest.z0", 2)
+    assert first - second > 0.05 * F0                       # the shared line: 0.214 / 0.0968 F0 (the study)
+    for key, want in {"pad.z0": [0, 0, F0 / 2], "rest.z0": [0, 0, F0 / 2], "z1": [0, 0, -F0],
+                      "x0": [0, 0, 0], "y0": [0, 0, 0]}.items():
+        np.testing.assert_allclose(a[key], want, rtol=0, atol=TOL * F0, err_msg=key)
+    assert np.max(np.abs(sum(a.values()))) <= TOL * F0
+    reaction = np.asarray(written.solid.reaction_force)
+    x0 = sorted(node_sets(written)["x0"])                   # x0 holds x alone: its nodal sum, unchanged
+    assert abs(a["x0"][0] - reaction[x0, 0].sum()) <= TOL * F0
 
 
-def test_d_the_documented_support_pattern_depends_on_the_key_order():
-    written, swapped = solve(D), solve(D[1:] + D[:1])
-    a, b = written.reaction_force_by_support(), swapped.reaction_force_by_support()
-    for forces in (a, b):
+@pytest.mark.parametrize("case", ["S", "D"])
+def test_e_shared_edges_without_a_closed_form_lie_between_the_two_earlier_values(case):
+    supports = [("x0", "fixed"), ("z0", "fixed")] if case == "S" else D
+    pairs = [("x0", "z0", 0), ("z0", "x0", 0), ("z0", "x0", 2), ("x0", "z0", 2)] if case == "S" else \
+        [("x0", "z0", 0), ("z0", "x0", 0), ("y0", "z0", 1), ("z0", "y0", 1)]
+    values = []
+    for h in (0.25, 0.125, 0.0625):
+        written = solve(supports, h=h)
+        forces = written.reaction_force_by_support()
         assert np.max(np.abs(sum(forces.values()))) <= TOL * F0
-    x_edge, y_edge = shared_reaction(written, "z0", "x0"), shared_reaction(written, "z0", "y0")
-    np.testing.assert_allclose(b["x0"] - a["x0"], [x_edge[0], 0, 0], rtol=0, atol=TOL * F0)
-    np.testing.assert_allclose(b["y0"] - a["y0"], [0, y_edge[1], 0], rtol=0, atol=TOL * F0)
-    np.testing.assert_allclose(a["z0"] - b["z0"], [x_edge[0], y_edge[1], 0], rtol=0, atol=TOL * F0)
-    assert abs(x_edge[0]) > 0.05 * F0                       # 0.126 F0 at h = 0.25 m (the study)
+        if h > 0.1:
+            swapped = solve(supports[::-1], h=h).reaction_force_by_support()
+            assert all(np.array_equal(forces[k], swapped[k]) for k in forces)
+            for key, other, c in pairs:
+                first, second = before_v3(written, key, other, c)
+                assert min(first, second) < forces[key][c] < max(first, second), (h, key, c, first, second)
+        values.append(forces["x0"][0])
+    print(case, [v / F0 for v in values])
+    assert abs(values[2] - values[1]) < abs(values[1] - values[0]), values
 
 
 @pytest.mark.parametrize("reverse", [False, True])

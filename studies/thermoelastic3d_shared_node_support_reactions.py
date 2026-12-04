@@ -2,17 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D thermoelasticity: the reaction force per support when two supports hold the same (node, component).
 
-``reaction_force_by_support`` of ``mechanics.thermoelastic3d`` sums the nodal reaction over the
-(node, component) pairs each support owns, and a pair that two supports hold belongs to the first of
-them in document order (``simcase.mechanics3d.support_inputs``). This script measures how much one
-support's force depends on that order. For each case it reports
+``reaction_force_by_support`` of ``mechanics.thermoelastic3d`` reads each component over the supports
+that hold it (``simcase.mechanics3d.support_forces``, since result format v3): a support that shares no
+held (node, component) with another gets the nodal reaction summed over its nodes, and supports that
+share pairs are split by the consistent boundary traction (per component, the P1 field t on their faces
+whose boundary mass matrix gives the nodal reaction, M t = r, integrated over each support's faces; the
+rule ``simcase.thermal3d.heat_rates_by_name`` uses for heat). Before v3 a shared pair counted under the
+first support in document order. For each case this script reports
 
-- "now": the product's value with the supports in each of the two key orders (they differ by exactly
-  the reaction of the shared pairs);
-- "split": order-free rules for comparison only, not what the run reports: the shared pairs' reaction
-  halved between the supports, and the consistent boundary traction (per component, the P1 field t on
-  the faces of the supports that hold that component, M t = r with the boundary mass matrix, integrated
-  over each support's faces; the rule ``simcase.thermal3d.heat_rates_by_name`` uses for heat).
+- "now": the product's value, run with the supports in each of the two key orders (it must not depend
+  on them);
+- "before v3": the earlier rule, with the support's key first and second (they differ by exactly the
+  reaction of the shared pairs);
+- "halved": the shared pairs' reaction halved between the supports (an order-free rule, for comparison
+  only).
 
 Every case loads the body by a uniform temperature rise alone (no body force, no traction), so the
 supports' forces sum to zero. One material: E = 100 GPa, nu = 0.3, alpha = 10 ppm/K, k = 1 W/(m K);
@@ -103,28 +106,23 @@ def holds(result):
 
 
 def splits(result):
-    """The order-free comparison rules: {"halved": {key: F}, "traction": {key: F}} (N, 3-vectors)."""
-    from simcase.thermal3d import heat_rates_by_name
+    """The rules other than the product's: {"first": {key: F}, "second": {key: F}, "halved": {key: F}} (N).
+    "first" gives every shared pair to each support that holds it, "second" to none of them: for two
+    supports that share pairs, the earlier rule with the support's key first or second."""
     reaction = np.asarray(result.solid.reaction_force, dtype=float)
-    held, axes = holds(result)
+    held, _axes = holds(result)
     count = {}
     for pairs in held.values():
         for p in pairs:
             count[p] = count.get(p, 0) + 1
-    halved = {k: np.zeros(3) for k in held}
+    out = {label: {k: np.zeros(3) for k in held} for label in ("first", "second", "halved")}
     for key, pairs in held.items():
         for n, c in pairs:
-            halved[key][c] += reaction[n, c] / count[(n, c)]
-    traction = {k: np.zeros(3) for k in held}
-    for c in range(3):
-        keys = [k for k, comps in axes.items() if c in comps]
-        if not keys:
-            continue
-        faces = {k: faces_of(result, k) for k in keys}
-        nodes = {k: np.unique(faces[k]) for k in keys}
-        for key, value in heat_rates_by_name(result.mesh.nodes, faces, nodes, reaction[:, c]).items():
-            traction[key][c] = value
-    return {"halved": halved, "traction": traction}
+            out["first"][key][c] += reaction[n, c]
+            out["halved"][key][c] += reaction[n, c] / count[(n, c)]
+            if count[(n, c)] == 1:
+                out["second"][key][c] += reaction[n, c]
+    return out
 
 
 def shared(result):
@@ -163,16 +161,15 @@ def measure(name, h):
     rules = splits(written)
     edge, pairs = shared(written)
     row = {"case": name, "size": h, "tetrahedra": int(written.mesh.num_tets), "seconds": round(written_time, 2),
-           "written": {k: vec(v) for k, v in a.items()}, "swapped": {k: vec(v) for k, v in b.items()},
-           "halved": {k: vec(v) for k, v in rules["halved"].items()},
-           "traction": {k: vec(v) for k, v in rules["traction"].items()},
-           "total": vec(sum(a.values())), "shared": vec(edge), "shared_pairs": pairs,
-           "order_difference": {k: float(np.max(np.abs(a[k] - b[k])) / F0) for k in a}}
+           "now": {k: vec(v) for k, v in a.items()},
+           "order_free": bool(set(a) == set(b) and all(np.array_equal(a[k], b[k]) for k in a)),
+           **{label: {k: vec(v) for k, v in rules[label].items()} for label in ("first", "second", "halved")},
+           "total": vec(sum(a.values())), "shared": vec(edge), "shared_pairs": pairs}
     if exact is not None:
-        for label in ("written", "swapped", "halved", "traction"):
+        for label in ("now", "first", "second", "halved"):
             row[f"error_{label}"] = {k: float(np.max(np.abs(np.array(row[label][k]) - exact[k]))) for k in exact}
     if name == "S":
-        for label in ("written", "swapped", "halved", "traction"):
+        for label in ("now", "halved"):
             f = row[label]
             row[f"symmetry_{label}"] = {"x0.Fx - z0.Fz": f["x0"][0] - f["z0"][2],
                                         "max |Fy|": max(abs(f["x0"][1]), abs(f["z0"][1]))}
@@ -207,19 +204,20 @@ def fmt(v):
 
 def print_case(rows):
     name = rows[0]["case"]
-    print(f"\n{name}: supports {list(rows[0]['written'])} (forces / F0; F0 = {F0:.3g} N)")
+    print(f"\n{name}: supports {list(rows[0]['now'])} (forces / F0; F0 = {F0:.3g} N)")
     for r in rows:
         print(f"  h {r['size']} m, {r['tetrahedra']} tetrahedra, {r['shared_pairs']} shared pairs, "
-              f"shared reaction {fmt(r['shared'])}, total {fmt(r['total'])} ({r['seconds']} s)")
-        for k in r["written"]:
-            line = (f"    {k:8s} written {fmt(r['written'][k])}  swapped {fmt(r['swapped'][k])}  "
-                    f"halved {fmt(r['halved'][k])}  traction {fmt(r['traction'][k])}")
-            if "error_written" in r:
-                line += ("  errors w/s/h/t " + "/".join(f"{r[f'error_{x}'][k]:.1e}"
-                                                         for x in ("written", "swapped", "halved", "traction")))
+              f"shared reaction {fmt(r['shared'])}, total {fmt(r['total'])}, order-free {r['order_free']} "
+              f"({r['seconds']} s)")
+        for k in r["now"]:
+            line = (f"    {k:8s} now {fmt(r['now'][k])}  before v3: first {fmt(r['first'][k])}  "
+                    f"second {fmt(r['second'][k])}  halved {fmt(r['halved'][k])}")
+            if "error_now" in r:
+                line += ("  errors n/f/s/h " + "/".join(f"{r[f'error_{x}'][k]:.1e}"
+                                                         for x in ("now", "first", "second", "halved")))
             print(line)
-        if "symmetry_written" in r:
-            for x in ("written", "swapped", "halved", "traction"):
+        if "symmetry_now" in r:
+            for x in ("now", "halved"):
                 s = r[f"symmetry_{x}"]
                 print(f"    symmetry {x:8s} x0.Fx - z0.Fz {s['x0.Fx - z0.Fz']:+.2e}, max |Fy| {s['max |Fy|']:.1e}")
 
