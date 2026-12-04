@@ -9,6 +9,9 @@ compares the two through that reader, and nothing here asks Studio.
 import copy
 import hashlib
 import json
+import math
+import numbers
+import re
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -16,6 +19,7 @@ from pathlib import Path
 import pytest
 
 import simcase
+from physmat.units import is_quantity_text as units_is_quantity
 from simcase import Document, DocumentError, sweep_point, sweep_values
 
 CARD = Path(simcase.__file__).parent / "studio" / "static" / "model3d-layer-stack-3d.json"
@@ -53,6 +57,17 @@ def hand_edited(tree: dict, path: str, value) -> dict:
 def texts(values) -> list[str]:
     """The exact text of each entry (``Decimal('10')`` and ``Decimal('10.0')`` are equal, their texts are not)."""
     return [v if isinstance(v, str) else f"{type(v).__name__}:{v}" for v in values]
+
+
+RATIO = "geometry.parameters.ratio.value"
+NUMBER = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+
+def with_ratio() -> dict:
+    """The card with a ratio parameter that nothing uses, beside its two lengths."""
+    tree = card()
+    tree["geometry"]["parameters"]["ratio"] = {"value": 0.5, "kind": "ratio"}
+    return tree
 
 
 def refusal(call) -> tuple[str, str, str]:
@@ -192,10 +207,6 @@ def test_a_value_outside_the_range_is_the_readers_refusal():
 
 NAMES = "; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry"
 FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)"
-EXPRESSION = 'a sweep value is a quantity such as "5 um" (or a number for a ratio), not an expression'
-NOT_A_VALUE = "a sweep value is a quantity string or a number"
-
-
 @pytest.mark.parametrize("parameter, words", [
     # parameter is not a string, or names nothing in the document
     (5, "5 names no value of this document" + NAMES),
@@ -238,18 +249,149 @@ def test_request_refusals_of_the_parameter(parameter, words):
     assert tree == kept
 
 
-@pytest.mark.parametrize("value, words", [
-    ("2 * via_w", EXPRESSION), ("via_w", EXPRESSION), ("t_ox + 1", EXPRESSION), ("5", EXPRESSION), ("", EXPRESSION),
-    (None, NOT_A_VALUE), ([5], NOT_A_VALUE), ({"value": "5 um"}, NOT_A_VALUE), (True, NOT_A_VALUE),
-    (float("nan"), NOT_A_VALUE), (float("inf"), NOT_A_VALUE), (-float("inf"), NOT_A_VALUE),
-    (Decimal("NaN"), NOT_A_VALUE), (Decimal("-Infinity"), NOT_A_VALUE), (Fraction(1, 2), NOT_A_VALUE),
-])
-def test_request_refusals_of_the_value(value, words):
-    tree = card()
-    for path in LEAVES:
-        for check in (True, False):
-            assert refusal(lambda: sweep_point(tree, path, value, check=check)) == ("E-VALUE-FORM", "value", words)
-    assert tree == card()
+def is_expression(text) -> str:
+    return f"{text!r} is an expression; a sweep value is one quantity such as \"5 um\" (or a number for a ratio)"
+
+
+def is_text(text) -> str:
+    return f"{text!r} is text; pass the number {text} for a ratio"
+
+
+def not_a_quantity(text) -> str:
+    return f"{text!r} is not a quantity string (a number, one space and a unit, such as \"5 um\")"
+
+
+def not_a_value(value) -> str:
+    return f"a sweep value is a quantity string such as \"5 um\" or a number, not {type(value).__name__}"
+
+
+NOT_FINITE = "the sweep value is not a finite number"
+#: values that are not one quantity: expressions, names, numbers as text, unknown units, other types
+ODD_VALUES = ["2 * via_w", "via_w", "t_ox + 1", "t_ox", "5", "0.25", "", "350 furlong", "5 um + 2", "5um",
+              None, [5], {"value": "5 um"}, True, float("nan"), float("inf"), Decimal("NaN"), {5}, object]
+
+
+def own_words(value, check: bool):
+    """What ``sweep_point`` itself says of a value that is not one quantity, when it is the one to speak."""
+    if isinstance(value, str):
+        if units_is_quantity(value):
+            return None
+        if NUMBER.fullmatch(value):
+            return is_text(value)
+        return is_expression(value) if check else not_a_quantity(value)
+    if isinstance(value, bool) or not isinstance(value, (numbers.Real, Decimal)):
+        return not_a_value(value)
+    if isinstance(value, Decimal):
+        return None if value.is_finite() else NOT_FINITE
+    return None if isinstance(value, (int, Fraction)) or math.isfinite(value) else NOT_FINITE
+
+
+@pytest.mark.parametrize("value", ODD_VALUES, ids=repr)
+def test_without_a_check_the_value_is_judged_by_sweep_point_alone(value):
+    tree = with_ratio()
+    for path in (*LEAVES, RATIO):
+        assert refusal(lambda: sweep_point(tree, path, value, check=False)) == (
+            "E-VALUE-FORM", "value", own_words(value, False))
+    assert tree == with_ratio()
+
+
+@pytest.mark.parametrize("value", ODD_VALUES + ["5 um", "5  um", "0.005 mm", "350 K", 5, 0.25, Decimal("0.5"), "5 K",
+                                                Fraction(1, 2)], ids=repr)
+def test_with_a_check_the_reader_speaks_first(value):
+    """The hand-edited document is read. If the reader refuses it, that refusal is the answer, whatever
+    the value is (an unknown unit, a missing unit, null, a list). ``sweep_point``'s own refusal is left
+    for what the reader accepts but a sweep does not take: an expression, or a number written as text."""
+    tree = with_ratio()
+    spoke = {"reader": 0, "sweep_point": 0, "taken": 0}
+    for path, keys in ((RATIO, ("geometry", "parameters", "ratio", "value")), *((p, k) for p, (k, _) in LEAVES.items())):
+        by_hand = copy.deepcopy(tree)
+        node = by_hand
+        for key in keys[:-1]:
+            node = node[key]
+        node[keys[-1]] = value
+        try:
+            outcome = read(by_hand)
+        except Exception as exc:                       # the reader does not refuse it with a code
+            outcome = ("raised", type(exc).__name__)
+        try:
+            point = sweep_point(tree, path, value)
+        except DocumentError as exc:
+            first = [d for d in exc.diagnostics if d.severity == "error"][0]
+            if outcome[0] == "refused":
+                assert (first.code, first.path, first.message) == outcome[1:], path
+                spoke["reader"] += 1
+            else:
+                assert outcome[0] == "accepted", (path, outcome)
+                assert (first.code, first.path, first.message) == ("E-VALUE-FORM", "value", own_words(value, True)), path
+                spoke["sweep_point"] += 1
+        else:
+            assert outcome[0] == "accepted" and own_words(value, True) is None, path
+            assert differences(point, by_hand) == []
+            spoke["taken"] += 1
+    assert sum(spoke.values()) == 5 and tree == with_ratio()
+    expected = EXPECTED_SPEAKER.get(repr(value))
+    if expected is not None:
+        assert spoke == dict(zip(("reader", "sweep_point", "taken"), expected)), spoke
+
+
+#: (reader refuses, sweep_point refuses, taken) over the ratio, the two lengths and the two physics leaves
+EXPECTED_SPEAKER = {
+    "'2 * via_w'": (4, 1, 0),          # read on t_ox alone: a length on the ratio, a cycle on via_w, no unit on a leaf
+    "'via_w'": (4, 1, 0),
+    "'0.25'": (4, 1, 0),               # read on the ratio only: text where the number is meant
+    "'350 furlong'": (5, 0, 0),        # the reader names the unknown unit
+    "None": (5, 0, 0),
+    "'5 um'": (3, 0, 2),
+    "0.25": (4, 0, 1),
+    "'350 K'": (4, 0, 1),
+}
+
+
+def test_the_words_of_sweep_point_s_own_refusals():
+    tree = with_ratio()
+    assert refusal(lambda: sweep_point(tree, T_OX, "2 * via_w")) == ("E-VALUE-FORM", "value", is_expression("2 * via_w"))
+    assert is_expression("2 * via_w") == ("'2 * via_w' is an expression; a sweep value is one quantity such as "
+                                          '"5 um" (or a number for a ratio)')
+    assert refusal(lambda: sweep_point(tree, RATIO, "0.25")) == (
+        "E-VALUE-FORM", "value", "'0.25' is text; pass the number 0.25 for a ratio")
+    assert refusal(lambda: sweep_point(tree, T_Z0, "350 furlong", check=False)) == (
+        "E-VALUE-FORM", "value", "'350 furlong' is not a quantity string (a number, one space and a unit, such as "
+                                 '"5 um")')
+    assert refusal(lambda: sweep_point(tree, T_Z0, None, check=False)) == (
+        "E-VALUE-FORM", "value", 'a sweep value is a quantity string such as "5 um" or a number, not NoneType')
+    assert refusal(lambda: sweep_point(tree, T_Z0, "x" * 500, check=False)) == (
+        "E-VALUE-FORM", "value", "a text of 500 characters is not a quantity string (a number, one space and a unit, "
+                                 'such as "5 um")')
+    # with a check, the reader's own words for the unknown unit
+    code, path, words = refusal(lambda: sweep_point(tree, T_Z0, "350 furlong"))
+    assert (code, path) == ("E-UNIT-UNKNOWN", T_Z0) and "furlong" in words and "K mK degC" in words
+
+
+def test_a_number_of_another_library_is_written_as_given():
+    """What the reader takes as a number is a sweep value: numpy integers and floats included."""
+    np = pytest.importorskip("numpy")
+    tree = with_ratio()
+    for value in (np.float64(0.25), np.float32(0.25), np.int64(2), np.int32(-1), np.float64(1e300)):
+        by_hand = hand_edited_ratio(tree, value)
+        point = sweep_point(tree, RATIO, value, check=False)
+        assert type(point["geometry"]["parameters"]["ratio"]["value"]) is type(value)
+        assert read(point) == read(by_hand)
+        try:
+            checked = sweep_point(tree, RATIO, value)
+        except DocumentError as exc:
+            first = [d for d in exc.diagnostics if d.severity == "error"][0]
+            assert read(by_hand) == ("refused", first.code, first.path, first.message)
+        else:
+            assert read(by_hand)[0] == "accepted" and checked["geometry"]["parameters"]["ratio"]["value"] == value
+    assert read(hand_edited_ratio(tree, np.float64(0.25)))[0] == "accepted"
+    assert refusal(lambda: sweep_point(tree, RATIO, np.float64("nan"), check=False)) == ("E-VALUE-FORM", "value", NOT_FINITE)
+    assert refusal(lambda: sweep_point(tree, RATIO, np.bool_(True), check=False))[2] == not_a_value(np.bool_(True))
+
+
+def hand_edited_ratio(tree, value):
+    out = copy.deepcopy(tree)
+    out["geometry"]["parameters"]["ratio"]["value"] = value
+    return out
 
 
 def test_a_boundary_name_with_a_dot_is_one_name():
@@ -550,15 +692,6 @@ def test_the_largest_numbers_a_document_holds_are_written():
         "1e1000 um", "-9.5e-1000 um", "0 um"]
     assert sweep_values({"unit": "um", "from": "1e1000", "to": "3e1000", "count": 3})[1] == "2e1000 um"
     assert sweep_values([Decimal("0E+999999999"), 1]) == [Decimal("0"), Decimal("1")]
-
-
-RATIO = "geometry.parameters.ratio.value"
-
-
-def with_ratio() -> dict:
-    tree = card()
-    tree["geometry"]["parameters"]["ratio"] = {"value": 0.5, "kind": "ratio"}
-    return tree
 
 
 @pytest.mark.parametrize("number", [n for n in TOO_LARGE if not isinstance(n, str)],
