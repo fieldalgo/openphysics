@@ -31,7 +31,7 @@ def test_larger_radius_wins_and_ties_keep_first_candidate():
     np.testing.assert_array_equal(_separate(candidates, radii, stable=True), [False, True, True, False])
 
 
-@pytest.mark.parametrize("order", ["legacy", "stable"])
+@pytest.mark.parametrize("order", ["legacy", "stable", "canonical"])
 def test_candidate_order_preserves_region_area_and_quality(order):
     domain = Domain(size=0.15)
     domain.add_region("square", rectangle(0, 0, 1, 1))
@@ -44,3 +44,23 @@ def test_candidate_order_preserves_region_area_and_quality(order):
 def test_invalid_candidate_order_is_rejected_before_domain_build(order):
     with pytest.raises(ValueError, match="candidate_order"):
         generate(None, candidate_order=order)
+
+
+def test_canonical_diagonal_and_neighbors_are_independent_of_qhull_tie_order():
+    from meshine._canonical_delaunay import canonical_topology
+    points = np.array([[0., 0.], [1., 0.], [1., 1.], [0., 1.]])
+    triangulations = [[[3, 0, 1], [2, 3, 1]], [[2, 3, 0], [1, 2, 0]]]
+    for triangles in triangulations:
+        mesh = canonical_topology(points, np.array(triangles))
+        np.testing.assert_array_equal(mesh.simplices, [[0, 1, 2], [0, 2, 3]])
+        np.testing.assert_array_equal(mesh.neighbors, [[-1, 1, -1], [-1, -1, 0]])
+        start, adjacent = mesh.vertex_neighbor_vertices
+        assert set(adjacent[start[0]:start[1]]) == {1, 2, 3}
+        assert set(adjacent[start[1]:start[2]]) == {0, 2}
+
+
+def test_nearly_cocircular_cell_uses_exact_sign_before_diagonal_preference():
+    from meshine._canonical_delaunay import canonical_topology
+    points = np.array([[0., 0.], [1., 0.], [1., np.nextafter(1., 2.)], [0., 1.]])
+    mesh = canonical_topology(points, np.array([[0, 1, 2], [0, 2, 3]]))
+    np.testing.assert_array_equal(mesh.simplices, [[0, 1, 3], [1, 2, 3]])
