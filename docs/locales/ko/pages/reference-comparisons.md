@@ -167,6 +167,21 @@ joule.transient3d 경우에서 그런 일이 있었습니다. 여기서는 하�
 | 압력 | x1에 게이지 압력 2 MPa: 같은 양 | 1e-9 | 통과(7.1e-15 이하) |
 | 체적력 | (0, 0, −1e9) N/m³: 같은 양 | 1e-9 | 통과(4.5e-15 이하) |
 
+### 메시한 3D 구성 요소의 공동 모드
+
+`tests/simcase/test_crosscheck_skfem_cavity3d_mesh_route.py`는 `mesh.element_size`로 메시한 `3d` 구성 요소에서
+`simcase.run`으로 실행한 `em.cavity3d`를 같은 메시 위 scikit-fem 최저차 Nédélec 요소(`ElementTetN0`)와 비교합니다.
+대상은 0.24 m의 단위 정육면체로, (a) 모든 벽이 PEC인 빈 공동과 (b) 아래 절반에 ε_r = 4 슬랩이 있는 공동입니다.
+scikit-fem이 curl-curl 강성과 ε 가중 질량을 직접 조립하며, ε는 사면체 중심점으로, PEC 변은 자신의 경계 면으로
+정합니다. 행렬 쌍을 dense로 풀고, 기울기 영공간(그 크기는 내부 절점 수와 같아야 함)을 버린 뒤, 문서의 목표에
+가장 가까운 모드를 남깁니다. 코드 대 코드 검사이며, 이 경로의 해석적 수렴은 main에서 판정합니다
+(`test_cavity3d_mesh_route_main.py`).
+
+| 경우 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| (a) 빈 PEC 정육면체 | 목표에 가장 가까운 k² 다섯 | 1e-9 | 통과(5.5e-14) |
+| (b) 슬랩을 넣은 정육면체 | 목표에 가장 가까운 k² 여섯 | 1e-9 | 통과(9.8e-14) |
+
 ## 요소 정의
 
 [symfem](https://github.com/mscroggs/symfem)은 유한요소를 정의 그대로 만들고 정확한 유리수
