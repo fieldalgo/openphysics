@@ -935,7 +935,7 @@ jobs:
           counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
           assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
           names = sorted(c.get("name") for c in suite.iter("testcase"))
-          assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]"], names
+          assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]", "test_the_references_are_the_analytic_groups"], names
           print(suite.get("tests"), "tests; QE3, QE4 and QE-M ran")
           PY
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

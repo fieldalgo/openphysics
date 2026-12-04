@@ -22,6 +22,12 @@ Each metric uses a whole group with a mode count that closes the groups, so a de
 differently on each mesh cannot pair different modes. The order of each member of the group is recorded
 (printed), not gated. Defined only with ``OPENPHYSICS_GEOMETRY3D_FULL=1`` (the main-only job
 ``geometry3d-full-cavity``); self-contained, because the job runs it from a copy outside the checkout.
+
+One check runs everywhere, so the file always reports a result (the installed-test runner requires one per
+file); it needs neither the switch nor meshloom's compiled kernel. It meshes nothing and checks the references the gates use: QE3's first group is 2 pi^2 three
+times, QE-M's mirror gives 1.25 pi^2 twice then 2.25 pi^2 twice, and each of QE4's first four slab-loaded
+roots lies between the empty cube's value of that index divided by EPS_SLAB and that value (min-max: eps is
+between 1 and EPS_SLAB everywhere).
 """
 
 import math
@@ -30,13 +36,9 @@ import os
 import numpy as np
 import pytest
 
-meshloom = pytest.importorskip("meshloom")
-if not meshloom.kernel_available():
-    pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
-
-from refsol.cavity import rectangular_cavity_modes  # noqa: E402
-from refsol.material_cavity import slab_loaded_cavity_modes  # noqa: E402
-from simcase import Document, run  # noqa: E402
+from refsol.cavity import rectangular_cavity_modes
+from refsol.material_cavity import slab_loaded_cavity_modes
+from simcase import Document, run
 
 FULL = os.environ.get("OPENPHYSICS_GEOMETRY3D_FULL") == "1"
 SIZES = (0.24, 0.12, 0.06)
@@ -104,9 +106,25 @@ def study(case):
     return errors, order
 
 
+def test_the_references_are_the_analytic_groups():
+    ref, group = reference("QE3")
+    assert group == 3 and np.allclose(ref[:3], 2 * math.pi ** 2) and ref[2] < ref[3]
+    ref, group = reference("QE-M")
+    assert group == 2 and np.allclose(ref[:4], [1.25 * math.pi ** 2] * 2 + [2.25 * math.pi ** 2] * 2)
+    ref, group = reference("QE4")
+    empty = np.array(sorted(m.wavenumber_squared for m in rectangular_cavity_modes(
+        box_size=(1.0, 1.0, 1.0), frequency_limit=frequency(3 * math.pi ** 2))))
+    assert group == 4 and len(ref) >= 4 and np.all(np.diff(ref) >= 0)
+    assert np.all(ref[:4] >= empty[:4] / EPS_SLAB * (1 - 1e-12)) and np.all(ref[:4] <= empty[:4] * (1 + 1e-12)), (
+        ref[:4] / math.pi ** 2, empty[:4] / math.pi ** 2)
+
+
 if FULL:
     @pytest.mark.parametrize("case, finest", [("QE3", 1e-2), ("QE4", 2e-2), ("QE-M", 1e-2)])
     def test_the_mesh_route_converges_to_the_analytic_modes(case, finest):
+        meshloom = pytest.importorskip("meshloom")
+        if not meshloom.kernel_available():
+            pytest.skip("meshloom's compiled kernel is not built in this environment")
         if case == "QE3":
             ref, _ = reference(case)
             assert np.allclose(ref[:3], 2 * math.pi ** 2) and ref[2] < ref[3]

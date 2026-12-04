@@ -205,7 +205,7 @@ BEFORE_ASSERTIONS = [
     'assert len(names) == 8 and all(n.startswith("test_built_over_estimate_in_the_band[H: ") for n in names), names',
     'assert len(names) == 61 and sum(n.startswith("test_built_over_estimate_in_the_band[") for n in names) == 13, names',
     # added with the cavity mesh route (2026-12-04)
-    'assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]"], names',
+    'assert names == ["test_the_mesh_route_converges_to_the_analytic_modes[QE-M-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE3-0.01]", "test_the_mesh_route_converges_to_the_analytic_modes[QE4-0.02]", "test_the_references_are_the_analytic_groups"], names',
 ]
 
 
