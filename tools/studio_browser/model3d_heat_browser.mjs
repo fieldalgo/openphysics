@@ -364,7 +364,7 @@ try {
       rows: [...document.querySelectorAll('#tree [data-m3-node^="feature:"]')].map(b => b.textContent),
       marked: [...document.querySelectorAll('[data-m3-node].has-problem')].map(b => b.dataset.m3Node)}));
     const server = await answers.at(-1);
-    const ok = JSON.stringify(offered) === JSON.stringify(['Box', 'Layers', 'Cylinder', 'Sphere'])
+    const ok = JSON.stringify(offered) === JSON.stringify(['Box', 'Layers', 'Extrude', 'Cylinder', 'Sphere'])
       && server?.ok === false && server.code === 'E-3D-COMBINATION' && server.feature_index === 1
       && shown.text === server.refused && shown.text.startsWith("sphere 'sphere' touches or crosses via.side; ")
       && shown.rows.length === 2 && /2 Sphere sphere/.test(shown.rows[1]) && JSON.stringify(shown.marked) === '["feature:1"]' && !seen.pageErrors.length;
