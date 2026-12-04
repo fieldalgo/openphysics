@@ -128,3 +128,52 @@ def test_unanchored_component():
     )
     assert result.inward_current == pytest.approx({"x0": 2., "x1": -2., "x0b": 1., "x1b": -1.})
     assert result.inward_electric_power == pytest.approx(5.)
+
+
+@pytest.mark.parametrize("volts", [{"x0": 1e300, "x1": 0.}, {"x0": 0., "x1": 1e300}, {"x0": 1e300, "x1": -1e300}])
+def test_an_overflowing_solution_is_refused_without_a_numpy_warning(volts):
+    """The finite check names the overflow; nothing reaches the caller as a RuntimeWarning first."""
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="^electric solution or Joule power exceeds floating-point range$"):
+            solve_steady_electric_3d(box_mesh(1., 1., 1., 2, 2, 2), electrical_conductivity=1.,
+                                     prescribed_electric_potential=volts)
+
+
+def _renumbered(mesh, order):
+    """The same mesh with node i renamed to order[i]."""
+    nodes = np.empty_like(mesh.nodes)
+    nodes[order] = mesh.nodes
+    return Mesh3D(nodes, order[mesh.tets], tagged_faces={k: order[v] for k, v in mesh.tagged_faces.items()})
+
+
+def test_the_datum_is_the_terminal_holding_the_lowest_numbered_fixed_node(monkeypatch):
+    """The first set handed to the factorization holds the datum terminal at 0 V of increment. Renumbering the
+    nodes so that the other terminal holds node 0 moves the datum there; the currents do not depend on it."""
+    import galerkin.electric3d as electric3d
+    seen = []
+    real = electric3d.scipy_solve_dirichlet
+
+    def recording(stiffness, load, dirichlet, **kwargs):
+        if not seen:                                    # the first set of each solve
+            seen.append(dirichlet)
+        return real(stiffness, load, dirichlet, **kwargs)
+
+    monkeypatch.setattr(electric3d, "scipy_solve_dirichlet", recording)
+    volts = {"x0": 3., "x1": 1.}
+    base = box_mesh(1., 1., 1., 2, 2, 2)
+    order = np.arange(base.num_nodes)
+    low_x1 = int(np.unique(base.tagged_faces["x1"]).min())
+    order[[0, low_x1]] = order[[low_x1, 0]]                         # an x1 node becomes node 0
+    currents = []
+    for mesh, datum in ((base, "x0"), (_renumbered(base, order), "x1")):
+        assert int(np.unique(mesh.tagged_faces[datum]).min()) == 0
+        seen.clear()
+        result = solve_steady_electric_3d(mesh, electrical_conductivity=1., prescribed_electric_potential=volts)
+        first = seen[0]
+        zero = [tag for tag in volts if all(np.all(np.asarray(first[key]) == 0.)
+                                            for key in first if set(key) <= set(np.unique(mesh.tagged_faces[tag])))]
+        assert zero == [datum]
+        currents.append(result.inward_current["x0"])
+    assert currents[0] == pytest.approx(currents[1], rel=1e-12)
