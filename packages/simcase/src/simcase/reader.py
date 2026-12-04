@@ -32,6 +32,7 @@ import json
 import math
 import numbers
 import re
+import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -317,7 +318,12 @@ def _read(node, segments, found, active):
             return None
         return node
     if isinstance(node, numbers.Real):
-        x = float(node)
+        try:
+            x = float(node)
+        except OverflowError:
+            largest = f"{sys.float_info.max:.1e}".replace("e+", "e")
+            found.append(Diagnostic("E-DOMAIN", where, f"the value is beyond the largest double (about {largest})"))
+            return None
         if not math.isfinite(x):
             found.append(Diagnostic("E-JSON", where, f"{x!r} is not JSON; a document holds finite numbers only"))
             return None
