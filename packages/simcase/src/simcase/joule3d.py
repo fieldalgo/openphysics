@@ -17,11 +17,18 @@ component ``build_mesh3d`` (meshloom, or meshloom's builder shapes). On that one
 A Joule document takes no heat source of its own (the ``joule.steady2d`` rule). The result is saved as
 ``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``, as ``thermal.steady3d`` saves its
 result (``docs/packages/simcase/joule_steady3d.md``).
+
+``joule.transient3d`` (the same kind) adds ``study.time``, ``initial_temperature``,
+``volumetric_heat_capacity``, sigma(T) as the ``linear_resistivity`` material record, a voltage window
+on the study times and the Picard ``iteration`` block, and solves with
+``galerkin.solve_transient_joule_heat_3d``; its heat history uses ``thermal.transient3d``'s keys
+(``docs/packages/simcase/joule_transient3d.md``).
 """
 
 from __future__ import annotations
 
 import copy
+import re
 import time
 
 import numpy as np
@@ -31,11 +38,13 @@ from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
 PHYSICS = "joule.steady3d"
-TYPES = (PHYSICS,)
+TRANSIENT = "joule.transient3d"
+TYPES = (PHYSICS, TRANSIENT)
 RESULT_FORMAT_03 = "joule.steady3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
 FIELD_LAYOUT_03 = "joule3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_electric_potential", "prescribed_temperature", "inward_heat_flux",
                           "convection"})
+TRANSIENT_KEYS = ALLOWED_KEYS | {"initial_temperature", "electric_potential_window", "iteration"}
 CURRENT_SIGN = "inward_current: the current into the model through each fixed-potential key, positive into the model"
 #: array name -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
@@ -70,38 +79,13 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 # ----------------------------------------------------------------------------- reading
 
 def _slots():
-    p = "physics.*{" + PHYSICS + "}"
-
-    def q(key, quantity, **extra):
-        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": ["QS", "AV"], **extra}
-
-    def obj(key, **extra):
-        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
-
-    def refused(key, message, code="E-CONTRACT"):
-        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
-
-    insulating = "every outer face without a fixed potential is electrically insulating"
-    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           obj("prescribed_electric_potential", required=True),
-           q("prescribed_electric_potential.*", "prescribed_electric_potential"),
-           obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
-           obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
-           obj("convection"), obj("convection.*"),
-           q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
-           q("convection.*.ambient_temperature", "ambient_temperature", required=True),
-           refused("electrical_conductivity", f"{PHYSICS} takes electrical_conductivity from materials.<m>"),
-           refused("thermal_conductivity", f"{PHYSICS} takes thermal_conductivity from materials.<m>"),
-           refused("heat_source_density", "a Joule document is heated by its current only; an additional heat "
-                                          "source is not supported"),
-           refused("outward_heat_flux", "inputs are inward_: write inward_heat_flux (positive into the body, so "
-                                        "an outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN"),
-           refused("inward_current_density", f"{PHYSICS} does not take inward_current_density yet; {insulating}",
-                   "E-KEY-UNKNOWN"),
-           refused("inward_current", f"a terminal total is not supported; {insulating}", "E-KEY-UNKNOWN")]
+    out = []
+    for kind in TYPES:
+        out += _entry_slots(kind)
     results = {"save_fields": True, "plots": False}
     out += [{"pattern": "materials.*", "kind": "override", "library": "none",
-             "reads": {PHYSICS: ["electrical_conductivity", "thermal_conductivity"]}},
+             "reads": {PHYSICS: ["electrical_conductivity", "thermal_conductivity"],
+                       TRANSIENT: ["electrical_conductivity", "thermal_conductivity", "volumetric_heat_capacity"]}},
             {"pattern": "name", "kind": "override", "default": "untitled",
              "default_reason": "structural default: the document has no name"},
             {"pattern": "results", "kind": "override", "default": results,
@@ -115,14 +99,72 @@ def _slots():
     return tuple(out)
 
 
+def _entry_slots(kind):
+    p = "physics.*{" + kind + "}"
+
+    def q(key, quantity, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": ["QS", "AV"], **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    insulating = "every outer face without a fixed potential is electrically insulating"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [kind], "required": True},
+           obj("prescribed_electric_potential", required=True),
+           q("prescribed_electric_potential.*", "prescribed_electric_potential"),
+           obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
+           obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
+           obj("convection"), obj("convection.*"),
+           q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+           q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+           refused("electrical_conductivity", f"{kind} takes electrical_conductivity from materials.<m>"),
+           refused("thermal_conductivity", f"{kind} takes thermal_conductivity from materials.<m>"),
+           refused("heat_source_density", "a Joule document is heated by its current only; an additional heat "
+                                          "source is not supported"),
+           refused("outward_heat_flux", "inputs are inward_: write inward_heat_flux (positive into the body, so "
+                                        "an outward value is written negated, such as \"-2 W/m^2\")", "E-KEY-UNKNOWN"),
+           refused("inward_current_density", f"{kind} does not take inward_current_density yet; {insulating}",
+                   "E-KEY-UNKNOWN"),
+           refused("inward_current", f"a terminal total is not supported; {insulating}", "E-KEY-UNKNOWN")]
+    if kind == TRANSIENT:
+        out += [q("initial_temperature", "initial_temperature", required=True),
+                {"pattern": f"{p}.electric_potential_window", "kind": "quantity", "quantity": "time",
+                 "forms": ["SL"], "range": True},
+                obj("iteration", required=True),
+                {**q("iteration.relaxation_factor", "relaxation_factor"), "forms": ["BD", "AV"], "default": 1.0,
+                 "default_reason": "dimensionless default: the Picard relaxation"},
+                q("iteration.temperature_tolerance", "temperature_tolerance", required=True),
+                {**q("iteration.relative_tolerance", "relative_tolerance"), "forms": ["BD", "AV"], "default": 1e-10,
+                 "default_reason": "dimensionless default of the nonlinear solve"},
+                {**q("iteration.iteration_limit", "iteration_limit"), "forms": ["BC"], "default": 100,
+                 "default_reason": "count default of the nonlinear solve"},
+                refused("iteration.method", f"{kind} iterates by Picard only; remove iteration.method")]
+    return out
+
+
+def _tree_type(tree):
+    """The physics type of the document's one entry, read from the raw tree, or None."""
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    types = [e.get("type") for e in physics.values() if isinstance(e, dict)] if isinstance(physics, dict) else []
+    return types[0] if len(types) == 1 else None
+
+
 def _refuse_03(tree):
     """A Joule 3D document has a version 1 block with one ``3d`` component."""
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
-        return ("geometry", f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 3d")
+        return ("geometry", f"{_tree_type(tree) if _tree_type(tree) in TYPES else PHYSICS} takes a version 1 geometry "
+                "block with exactly one component, of dimension 3d")
     (cname, comp), = comps.items()
     if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        if _tree_type(tree) == TRANSIENT:
+            return (f"geometry.components.{cname}.dimension",
+                    f"{TRANSIENT} takes a 3d component; for 2d regions, joule.temperature2d solves steady Joule "
+                    "heating with a conductivity model")
         return (f"geometry.components.{cname}.dimension",
                 f"{PHYSICS} takes a 3d component; 2d regions take joule.steady2d")
     return None
@@ -134,10 +176,13 @@ def _entry(doc):
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", f"physics.{name}")
     path = f"physics.{name}"
-    extra = sorted(set(p) - ALLOWED_KEYS)
+    kind = p["type"]
+    allowed = TRANSIENT_KEYS if kind == TRANSIENT else ALLOWED_KEYS
+    extra = sorted(set(p) - allowed)
     if extra:
-        _refuse(f"{PHYSICS} does not take {extra[0]}; it takes prescribed_electric_potential, "
-                "prescribed_temperature, inward_heat_flux and convection", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+        more = ", initial_temperature, electric_potential_window, iteration" if kind == TRANSIENT else ""
+        _refuse(f"{kind} does not take {extra[0]}; it takes prescribed_electric_potential, "
+                f"prescribed_temperature, inward_heat_flux, convection{more}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     return name, p, path
 
 
@@ -148,9 +193,9 @@ def _check_key(plan, comp, group, key, where):
             _refuse(f"no tag of that name on the extrude route; expected one of {t3.plain(t3.EXTRUDE_TAGS)}",
                     where, "E-SELECTION-UNKNOWN")
     elif plan.route == "builder":
-        t3._builder_names(plan, comp, key, where, label, ".")
+        t3._builder_names(plan, comp, key, where, label)
     else:
-        t3._boundary_faces(plan, comp, key, where, label, ".")
+        t3._boundary_faces(plan, comp, key, where, label)
 
 
 def validate_joule3d(doc) -> None:
@@ -158,14 +203,15 @@ def validate_joule3d(doc) -> None:
     if doc.si is None:
         _refuse(f"{PHYSICS} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
     name, p, path = _entry(doc)
+    kind = p["type"]
     mesh = doc.si.get("mesh") or {}
     if "element_size" not in mesh:
-        _refuse(f'required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size",
+        _refuse(f'required by {kind} (for example "0.5 mm")', "mesh.element_size",
                 "E-KEY-MISSING")
     for key in ("subdivision_count", "minimum_angle", "grading"):
         if key in (doc.data.get("mesh") or {}):
-            _refuse(f"{PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
-    plan = t3._plan(doc, PHYSICS)
+            _refuse(f"{kind} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc, kind)
     comp = doc.component
     materials = doc.si["materials"]
     for region, mname in plan.regions.items():
@@ -174,12 +220,12 @@ def validate_joule3d(doc) -> None:
             _refuse(f"region {region} names material {mname}, which materials does not give", where,
                     "E-MATERIAL-UNKNOWN")
         if "electrical_conductivity" not in materials[mname]:
-            _refuse(t3.property_missing("electrical_conductivity", mname, region, PHYSICS,
+            _refuse(t3.property_missing("electrical_conductivity", mname, region, kind,
                                         "an insulator takes a small positive value"),
                     f"{where}.electrical_conductivity", "E-PROPERTY-MISSING")
-        if "thermal_conductivity" not in materials[mname]:
-            _refuse(t3.property_missing("thermal_conductivity", mname, region, PHYSICS),
-                    f"{where}.thermal_conductivity", "E-PROPERTY-MISSING")
+        for prop in ("thermal_conductivity",) + (("volumetric_heat_capacity",) if kind == TRANSIENT else ()):
+            if prop not in materials[mname]:
+                _refuse(t3.property_missing(prop, mname, region, kind), f"{where}.{prop}", "E-PROPERTY-MISSING")
     if not p.get("prescribed_electric_potential"):
         _refuse("a Joule document needs a fixed potential on at least one "
                 "outer face", f"{path}.prescribed_electric_potential", "E-KEY-MISSING")
@@ -187,11 +233,20 @@ def validate_joule3d(doc) -> None:
         for key in p.get(group) or {}:
             _check_key(plan, comp, group, key, f"{path}.{group}.{key}")
     convection = p.get("convection") or {}
-    if not p.get("prescribed_temperature") and not any(c["heat_transfer_coefficient"] > 0
+    if kind == TRANSIENT:
+        _validate_transient(doc, p, path, plan, materials)
+    elif not p.get("prescribed_temperature") and not any(c["heat_transfer_coefficient"] > 0
                                                        for c in convection.values()):
         _refuse("a steady Joule document needs a prescribed temperature or a "
                 "positive convection coefficient on an outer face; a fully insulated body has no steady state",
                 f"{path}.prescribed_temperature", "E-KEY-MISSING")
+    volts = set((p.get("prescribed_electric_potential") or {}).values())
+    if len(volts) == 1:
+        (v,) = volts
+        found = Diagnostic("I-NO-CURRENT", f"{path}.prescribed_electric_potential",
+                           f"Every fixed potential is {v:g} V: no current flows and nothing is heated.")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
     potentials = set(p.get("prescribed_electric_potential") or {})
     thermal = set().union(*(set(p.get(g) or {}) for g in ("prescribed_temperature", "inward_heat_flux",
                                                           "convection")))
@@ -204,10 +259,56 @@ def validate_joule3d(doc) -> None:
             found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"boundary {tag} {words}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
-    if doc.si["study"] != {"type": "single"}:
+    if kind == PHYSICS and doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+
+
+def _validate_transient(doc, p, path, plan, materials):
+    """The checks ``joule.transient3d`` adds: the study times, the voltage window on them, the
+    conductivity models and the start temperature."""
+    from .electric_joule import _model_checks
+    from .transient_thermal_contract import study_times_03
+    if doc.si["study"].get("type") != "transient":
+        _refuse(f'study: {TRANSIENT} takes {{"type": "transient", "time": ...}} with the study times',
+                "study.type")
+    times = study_times_03(doc)
+    if len(times) > MAXIMUM_TIMES:
+        _refuse(f"study.time: {len(times)} times; {TRANSIENT} takes at most {MAXIMUM_TIMES}", "study.time")
+    t0 = p["initial_temperature"]
+    for region, mname in plan.regions.items():
+        spec = materials[mname]["electrical_conductivity"]
+        if isinstance(spec, dict):
+            where = f"materials.{mname}"
+            _model_checks(spec, where)
+            lo, hi = spec["valid"]["temperature"]
+            if not lo <= t0 <= hi:
+                _refuse(f"{t0:g} K lies outside the valid.temperature range "
+                        f"[{lo:g}, {hi:g}] K of material {mname}", f"{path}.initial_temperature",
+                        "E-OUTSIDE-VALID")
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        if value != t0:
+            _refuse(f"{path}.prescribed_temperature.{key}: a fixed temperature must equal initial_temperature "
+                    f"({value:g} K and {t0:g} K): the transient starts from a uniform temperature",
+                    f"{path}.prescribed_temperature.{key}")
+    window = p.get("electric_potential_window")
+    if window is not None:
+        where = f"{path}.electric_potential_window"
+        if window[0] is None:
+            _refuse(f"{where}: give both ends of the window as study times", where)
+        for end in window:
+            if not any(end == t for t in times):
+                _refuse(f"{where}: {end:g} s is not a study time; both ends of the window must be study times "
+                        "(an interval is on when its midpoint lies inside the window)", where)
+    iteration = p["iteration"]
+    relaxation, limit = iteration["relaxation_factor"], iteration["iteration_limit"]
+    if not MINIMUM_RELAXATION_FACTOR <= relaxation <= MAXIMUM_RELAXATION_FACTOR:
+        _refuse(f"relaxation_factor is {relaxation:g}; {TRANSIENT} takes a value from {MINIMUM_RELAXATION_FACTOR:g} "
+                f"to {MAXIMUM_RELAXATION_FACTOR:g}.", f"{path}.iteration.relaxation_factor", "E-DOMAIN")
+    if not 1 <= limit <= MAXIMUM_ITERATION_LIMIT:
+        _refuse(f"iteration_limit is {limit}; {TRANSIENT} takes a whole number of passes from 1 to "
+                f"{MAXIMUM_ITERATION_LIMIT}.", f"{path}.iteration.iteration_limit", "E-DOMAIN")
 
 
 # ----------------------------------------------------------------------------- meshing and solving
@@ -229,7 +330,8 @@ def run_joule3d(doc, verbose=True):
         mesh, route, built = t3.build(doc)
     except GeometryError as exc:
         raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
-    return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+    solve = _solve_transient if doc.sole_physics()[1].get("type") == TRANSIENT else _solve
+    return solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
 
 
 def solve_joule3d(doc, mesh, verbose=True):
@@ -237,12 +339,14 @@ def solve_joule3d(doc, mesh, verbose=True):
     document, or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s, bit for
     bit, with no mesh time. A mesh of the other route, or of another component, is refused."""
     doc.validate()
-    if doc.sole_physics()[1].get("type") != PHYSICS:
-        raise DocumentError(f"solve_joule3d takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
+    kind = doc.sole_physics()[1].get("type")
+    if kind not in TYPES:
+        raise DocumentError(f"solve_joule3d takes a {PHYSICS} or {TRANSIENT} document", path="physics",
+                            code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
     mesh, route, built = t3._accept(doc, mesh, builder="build_joule3d_mesh")
-    return _solve(doc, mesh, route, built, 0.0, verbose)
+    return (_solve_transient if kind == TRANSIENT else _solve)(doc, mesh, route, built, 0.0, verbose)
 
 
 def _region_groups(mesh):
@@ -285,18 +389,19 @@ def electric_terminals(doc, mesh, built):
 
 
 def solver_inputs(doc, mesh, built):
-    """``(electric mesh, electric kwargs, heat mesh, heat kwargs without the source, by_key, terminals)``
-    of the two galerkin solves."""
+    """``(electric mesh, electric kwargs, heat mesh, heat kwargs without the source, by_key, terminals,
+    natural)`` of the two galerkin solves; ``natural`` maps each heat flux or convection name to its faces."""
     name, p = next(iter(doc.si["physics"].items()))
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)
-    sigma = {r: float(materials[m]["electrical_conductivity"]) for r, m in table.items()}
+    sigma = {r: _conductivity(materials[m]["electrical_conductivity"]) for r, m in table.items()}
     kappa = {r: float(materials[m]["thermal_conductivity"]) for r, m in table.items()}
     terminals = electric_terminals(doc, mesh, built)
     emesh = thermal3d_natural.tagged(mesh, terminals)
     electric = {"electrical_conductivity": sigma,
                 "prescribed_electric_potential": {k: float(v) for k, v in p["prescribed_electric_potential"].items()}}
-    hmesh, _faces = thermal3d_natural.natural(doc, mesh, built)
+    hmesh, claims = thermal3d_natural.natural(doc, mesh, built)
+    natural = {key: faces for (_group, key), faces in claims.items()}
     fixed, by_key = t3.prescribed_nodes(doc, mesh, built)
     flux = {k: float(v) for k, v in (p.get("inward_heat_flux") or {}).items()} or None
     convection = {k: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
@@ -306,7 +411,142 @@ def solver_inputs(doc, mesh, built):
         heat["inward_heat_flux"] = flux
     if convection is not None:
         heat["convection"] = convection
-    return emesh, electric, hmesh, heat, by_key, terminals
+    return emesh, electric, hmesh, heat, by_key, terminals, natural
+
+
+def _conductivity(spec):
+    """S/m: a constant, or galerkin's ``ConductivityModel`` of a ``linear_resistivity`` record."""
+    if isinstance(spec, dict):
+        from .electric_joule import conductivity_model_03
+        return conductivity_model_03(spec)
+    return float(spec)
+
+
+def transient_inputs(doc, mesh, built):
+    """``(mesh, kwargs of galerkin.solve_transient_joule_heat_3d, by_key, terminals, faces_of, on)``: one mesh
+    for both solves (each boundary key a tag of it) and ``on``, the callback's ``midpoint -> bool``."""
+    name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    _emesh, electric, _hmesh, heat, by_key, terminals, natural = solver_inputs(doc, mesh, built)
+    owner, face_sets = {}, {}
+    group_of = {key: group for group in ("inward_heat_flux", "convection") for key in (p.get(group) or {})}
+    for key, faces in (*terminals.items(), *natural.items()):
+        face_sets[key] = thermal3d_natural.face_keys(faces)
+        for f in face_sets[key]:
+            other = owner.setdefault(f, key)
+            if other != key:
+                where = f"physics.{name}.{group_of[key]}.{key}" if key in group_of else f"physics.{name}"
+                if face_sets.get(other) == face_sets[key] or thermal3d_natural.face_keys(faces) == face_sets.get(other):
+                    _refuse(f"{other} and {key} name the same faces; {TRANSIENT} solves both fields on one mesh, "
+                            "where each face carries one name: give the fixed potential and the heat condition "
+                            "under one name.", where)
+                _refuse(f"{other} and {key} share some faces; {TRANSIENT} solves both fields on one mesh, where each "
+                        "face carries one name: put a fixed potential and a heat flux or convection on faces that "
+                        "do not overlap, or on the same faces under one name.", where)
+    solve_mesh = thermal3d_natural.tagged(mesh, {**terminals, **natural})
+    table = t3._region_materials(doc, mesh)
+    times = np.array(doc.si["study"]["time"], dtype=float)
+    t0 = float(p["initial_temperature"])
+    initial = np.full(mesh.num_nodes, t0)
+    potentials = electric["prescribed_electric_potential"]
+    window = p.get("electric_potential_window")
+
+    def on(midpoint):
+        return window is None or window[0] <= midpoint <= window[1]
+
+    def voltages(midpoint):
+        return potentials if on(midpoint) else dict.fromkeys(potentials, 0.0)
+
+    iteration = p["iteration"]
+    kwargs = {"time": times, "initial_temperature": initial,
+              "electrical_conductivity": electric["electrical_conductivity"],
+              "prescribed_electric_potential": potentials if window is None else voltages,
+              "thermal_conductivity": heat["thermal_conductivity"],
+              "volumetric_heat_capacity": {r: float(materials[m]["volumetric_heat_capacity"])
+                                           for r, m in table.items()},
+              "temperature_tolerance": float(iteration["temperature_tolerance"]),
+              "relative_tolerance": float(iteration["relative_tolerance"]),
+              "iteration_limit": int(iteration["iteration_limit"]),
+              "relaxation_factor": float(iteration["relaxation_factor"]),
+              "prescribed_temperature": heat["prescribed_temperature"] or None}
+    for key in ("inward_heat_flux", "convection"):
+        if key in heat:
+            kwargs[key] = heat[key]
+    faces_of = {(group, key): natural[key] for group in ("inward_heat_flux", "convection")
+                for key in (p.get(group) or {})}
+    return solve_mesh, kwargs, by_key, terminals, faces_of, on
+
+
+#: galerkin's words for an exhausted Picard iteration limit (solve_transient_joule_heat_3d)
+NOT_CONVERGED = re.compile(r"did not converge on interval (\d+) \(midpoint ([^ ]+) s\) after (\d+) iterations "
+                           r"\(temperature change ([^ ]+) K, relative conductivity change ([^)]+)\)")
+
+
+def loop_refusal(doc, exc, relaxation):
+    """``E-LOOP-DIVERGED`` at the entry's relaxation factor for an exhausted iteration limit, or None."""
+    found = NOT_CONVERGED.search(str(exc))
+    if found is None:
+        return None
+    interval, midpoint, limit, dt, ds = found.groups()
+    name = next(iter(doc.si["physics"]))
+    if relaxation <= MINIMUM_RELAXATION_FACTOR:
+        advice = (f"iteration.relaxation_factor is already {MINIMUM_RELAXATION_FACTOR:g}, the smallest this kind "
+                  "takes; shorten the time step.")
+    else:
+        advice = (f"lower iteration.relaxation_factor (now {relaxation:g}), for example to "
+                  f"{max(relaxation / 2, MINIMUM_RELAXATION_FACTOR):g}, or shorten the time step.")
+    return DocumentError(
+        f"The temperature-dependent conductivity did not converge on interval {interval} (midpoint {midpoint} s) "
+        f"within iteration_limit {limit} (last temperature change {dt} K, conductivity change {ds}); " + advice,
+        path=f"physics.{name}.iteration.relaxation_factor", code="E-LOOP-DIVERGED")
+
+
+#: galerkin's words for one interval of the transient solve, and for the cause joule.transient3d names
+INTERVAL = re.compile(r"^Joule heat interval (\d+) \(midpoint [^)]* s\): (.*)$", re.S)
+BELOW_ZERO = "temperature must have shape (N,) and contain nonnegative Kelvin values"
+
+
+def solver_refusal(doc, exc) -> DocumentError:
+    """The coded refusal for a galerkin ValueError that no balance, loop or range rule names: a temperature
+    below 0 K handed on by an interval of joule.transient3d by name, and any other as the 3D heat kinds refuse
+    it (``thermal3d.solver_refusal``), its sentence read without the interval's prefix."""
+    name, _p = doc.sole_physics()
+    p = doc.si["physics"][name]
+    message, interval = str(exc), None
+    found = INTERVAL.match(message)
+    if found is not None:
+        interval, message = int(found.group(1)), found.group(2)
+    if message == BELOW_ZERO and interval is not None:
+        # galerkin meets it in the interval's start temperature (the end of the one before) or in its own trial,
+        # so it happened by the interval's end
+        times = np.asarray(doc.si["study"]["time"], dtype=float)
+        return DocumentError(f"The solved temperature is at or below 0 K by t = {times[interval + 1]:g} s; a "
+                             "temperature at or below 0 K is not physical. Use shorter intervals between study "
+                             "times, or check the heat flowing out of the body.",
+                             path="study.time", code="E-TEMPERATURE-NONPOSITIVE")
+    refusal = t3.solver_refusal(name, p["type"], ValueError(message))
+    return refusal if refusal.code != "E-CONTRACT" else t3.solver_refusal(name, p["type"], exc)
+
+
+#: galerkin's words for a model evaluated outside its range (conductivity_at_temperature), in an interval
+LEFT_RANGE = re.compile(r"interval (\d+) \(midpoint ([^ ]+) s\): material '([^']+)': temperature \[([^,]+), ([^\]]+)\] "
+                        r"K outside \[([^,]+), ([^\]]+)\] K")
+
+
+def range_refusal(doc, mesh, exc):
+    """``E-OUTSIDE-VALID`` at the model's valid range when a temperature leaves it during the run, or None."""
+    found = LEFT_RANGE.search(str(exc))
+    if found is None:
+        return None
+    interval, midpoint, region, low, high, lo, hi = found.groups()
+    low, high, lo, hi = (float(v) for v in (low, high, lo, hi))
+    material = t3._region_materials(doc, mesh).get(region, region)
+    reached = high if high > hi else low
+    return DocumentError(
+        f"On interval {interval} (midpoint {midpoint} s) the temperature of material {material} reached {reached:.4g} K, "
+        f"outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen valid.temperature where the model "
+        "holds, end the study earlier or lower the potentials.",
+        path=f"materials.{material}.electrical_conductivity.valid.temperature", code="E-OUTSIDE-VALID")
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -315,14 +555,17 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    emesh, ekw, hmesh, hkw, by_key, terminals = solver_inputs(doc, mesh, built)
+    emesh, ekw, hmesh, hkw, by_key, terminals, _natural = solver_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
         electric = solve_steady_electric_3d(emesh, **ekw)
+    except ValueError as exc:
+        raise solver_refusal(doc, exc) from exc
+    try:
         heat = solve_steady_heat_3d(hmesh, heat_source_density=np.asarray(electric.joule_power_density), **hkw)
     except ValueError as exc:
-        raise t3.solver_refusal(name, PHYSICS, exc) from exc
+        raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built)
@@ -532,6 +775,10 @@ class Joule3DRunResult:
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
+    def _array_items(self):
+        """``(name, array)`` pairs of :meth:`arrays`, in order, for ``fields.npz``."""
+        yield from self.arrays().items()
+
     def save(self, outdir):
         """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
         ``model.json`` and ``log.txt``, written as ``thermal.steady3d`` writes them."""
@@ -546,13 +793,9 @@ class Joule3DRunResult:
             owned.write("model.json", lambda f: f.write(model))
             owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
             if self.doc.si["results"]["save_fields"]:
-                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
-                              metadata_json=results_common.metadata_json(summary))
-                for key, value in arrays.items():
-                    a = np.asarray(value)
-                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
-                        raise ValueError(f"Joule raw array {key} must be finite")
-                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+                extra = {"result_format": self.result_format, "field_layout": self.field_layout,
+                         "metadata_json": results_common.metadata_json(summary)}
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
         except Exception:
@@ -563,6 +806,497 @@ class Joule3DRunResult:
         return owned.path
 
 
+# ----------------------------------------------------------------------------- joule.transient3d
+
+#: the most study times a document takes (as thermal.transient3d), and the most interval values (intervals x
+#: nodes) a run holds. Measured in fresh processes over run + summary + save (11,849 nodes, 2026-11-29, before
+#: the heat solver grouped step sizes): about
+#: 410 B per (interval, node) above a 308 to 346 MiB baseline, so 2e6 values keep the history near 0.8e9 B, inside
+#: the thermal kind's 1.1e9 B (2e7 x 56 B): 1076 to 1091 MiB peak at 1.99e6 values with one step size. The heat
+#: solver factors each group of near-equal step sizes once: 964 MiB at 135 evenly spaced sigma(T) intervals (2026-12-04).
+MAXIMUM_TIMES = 200
+MAXIMUM_VALUES = 2_000_000
+#: the bounds on the Picard work: a run ends at the first interval that does not converge within iteration_limit,
+#: so a run does at most (MAXIMUM_TIMES - 1) x MAXIMUM_ITERATION_LIMIT passes, each one electric and one heat solve
+MAXIMUM_ITERATION_LIMIT = 1000
+MINIMUM_RELAXATION_FACTOR = 0.01
+MAXIMUM_RELAXATION_FACTOR = 1.0
+RESULT_FORMAT_TRANSIENT = "joule.transient3d-result-v1"
+#: the heat history's words, as thermal.transient3d writes them (one heat history for Studio)
+OUTWARD_SIGN = ("outward_*_heat_rate and outward_heat_rate_by_boundary: positive leaves the body; "
+                "generated_heat_rate: positive enters the body")
+BALANCE_EQUATION = ("heat_storage_rate = generated_heat_rate + sum(reaction_heat_rate) - outward_prescribed_heat_rate "
+                    "- outward_convective_heat_rate; heat_rate_imbalance is the left side minus the right side")
+STORED_HEAT_DEFINITION = "stored_heat = 1^T M T with the consistent P1 capacity matrix M; J, zero at 0 K"
+FIELD_LAYOUT_TRANSIENT = "joule3d-p1-node-tet-regions-history-v1"
+#: array name -> (registry quantity or None, location, time axis or None, components)
+TRANSIENT_FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "time": ("time", "requested_times", "time", None),
+    "temperature": ("temperature", "nodes", "time", None),
+    "stored_heat": ("stored_heat", "domain", "time", None),
+    "generated_heat_rate": ("generated_heat_rate", "nodes", "time[1:]", None),
+    "reaction_heat_rate": ("reaction_heat_rate", "nodes", "time[1:]", None),
+    "heat_storage_rate": ("heat_storage_rate", "nodes", "time[1:]", None),
+    "residual_heat_rate": ("residual_heat_rate", "nodes", "time[1:]", None),
+    "outward_prescribed_heat_rate": ("outward_prescribed_heat_rate", "nodes", "time[1:]", None),
+    "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", "time[1:]", None),
+    "electric_potential": ("electric_potential", "nodes", "time[1:]", None),
+    "current_density": ("current_density", "tetrahedron_centroids", "time[1:]", ["x", "y", "z"]),
+    "electrical_conductivity": ("electrical_conductivity", "tetrahedron_centroids", "time[1:]", None),
+    "joule_power_density": ("joule_power_density", "tetrahedron_centroids", "time[1:]", None),
+    "iteration_count": ("iteration_count", "domain", "time[1:]", None),
+    "electric_on": (None, "domain", "time[1:]", None),
+    "electric_prescribed_node_ids": (None, "electric_prescribed_nodes", None, None),
+    "prescribed_electric_potential": ("prescribed_electric_potential", "electric_prescribed_nodes", None, None),
+    "prescribed_node_ids": (None, "prescribed_nodes", None, None),
+    "prescribed_temperature": ("prescribed_temperature", "prescribed_nodes", None, None),
+}
+
+
+def check_history_size(doc, mesh):
+    """Refuse, before solving, a run whose history (intervals x nodes) exceeds MAXIMUM_VALUES."""
+    s, n = len(doc.si["study"]["time"]) - 1, int(mesh.num_nodes)
+    if s * n > MAXIMUM_VALUES:
+        def e(v, spec):
+            return format(v, spec).replace("e+0", "e").replace("e+", "e")
+        _refuse(f"study.time: {s} intervals × {n:,} nodes = {e(s * n, '.3g')} interval values; the limit is "
+                f"{e(MAXIMUM_VALUES, '.0e')}", "study.time", "E-MESH-ESTIMATE")
+
+
+def nodal_rates(heat) -> list:
+    """A heat solution's five per-node rate histories (W, shape (S-1, N)) in the order thermal.transient3d's
+    residual helpers take them; reaction is inward."""
+    return [np.asarray(getattr(heat, k), dtype=float) for k in (
+        "heat_storage_rate", "generated_heat_rate", "reaction_heat_rate", "outward_prescribed_heat_rate",
+        "outward_convective_heat_rate")]
+
+
+#: the largest relative_conservation_residual an accepted run may carry on any interval; the largest over every
+#: tested document is 3.8e-15 (five CPU settings, 2026-11-29). check_heat_history is replaced by the shared thermal
+#: helper when that exists.
+RESIDUAL_LIMIT = 1e-6
+
+
+def check_heat_history(doc, times, temperature, residual, nodes) -> None:
+    """Refuse a heat history that is not physical: a temperature that is not finite (E-DOMAIN) or at or below 0 K
+    (E-TEMPERATURE-NONPOSITIVE), named by the first study time and the place where it occurs, or an interval whose
+    relative_conservation_residual exceeds RESIDUAL_LIMIT (E-CONTRACT), named by the first such interval; all at
+    study.time."""
+    times = np.asarray(times, dtype=float)
+    temperature = np.asarray(temperature, dtype=float)
+    nodes = np.asarray(nodes, dtype=float)
+
+    def at(node):
+        return "(" + ", ".join(f"{float(x):.4g}" for x in nodes[node]) + ") m"
+
+    bad = ~np.isfinite(temperature)
+    if bad.any():
+        row = np.flatnonzero(bad.any(axis=1))[0]
+        node = int(np.flatnonzero(bad[row])[0])
+        _refuse(f"The solved temperature is not a finite number at t = {times[row]:g} s (at {at(node)}). Use shorter "
+                "intervals between study times, or check the heat flowing into the body.", "study.time", "E-DOMAIN")
+    cold = temperature <= 0.0
+    if cold.any():
+        row = np.flatnonzero(cold.any(axis=1))[0]
+        node = int(np.argmin(temperature[row]))
+        _refuse(f"The solved temperature is at or below 0 K at t = {times[row]:g} s ({temperature[row, node]:.4g} K "
+                f"at {at(node)}); a temperature at or below 0 K is not physical. Use shorter intervals between study "
+                "times, or check the heat flowing out of the body.", "study.time", "E-TEMPERATURE-NONPOSITIVE")
+    residual = np.asarray(residual, dtype=float)
+    over = np.flatnonzero(residual > RESIDUAL_LIMIT)
+    if over.size:
+        i = int(over[0])
+        _refuse(f"The heat balance of interval {i} ({times[i]:g} to {times[i + 1]:g} s) is off by {float(residual[i]):.2g} of the run's largest heat rate, "
+                f"more than {RESIDUAL_LIMIT:g}: the interval is too long for the solve to keep its digits. Use "
+                "shorter intervals.", "study.time")
+
+
+def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
+    name, _p = doc.sole_physics()
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    check_history_size(doc, mesh)
+    t0 = time.perf_counter()
+    solve_mesh, kwargs, by_key, terminals, faces_of, on = transient_inputs(doc, mesh, built)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        solution = solve_transient_joule_heat_3d(solve_mesh, **kwargs)
+    except ValueError as exc:
+        named = loop_refusal(doc, exc, kwargs["relaxation_factor"]) or range_refusal(doc, mesh, exc)
+        if named is not None:
+            raise named from exc
+        raise solver_refusal(doc, exc) from exc
+    t_solve = time.perf_counter() - t0
+    times = np.asarray(solution.heat.time)
+    from .thermal_transient3d import relative_conservation_residual
+    check_heat_history(doc, times, solution.heat.temperature,
+                       relative_conservation_residual(*nodal_rates(solution.heat)), solve_mesh.nodes)
+    midpoints = 0.5 * (times[:-1] + times[1:])
+    result = TransientJoule3DRunResult(doc, mesh, solution, route, kwargs, by_key, terminals, faces_of,
+                                       np.array([bool(on(m)) for m in midpoints]),
+                                       {"mesh": t_mesh, "solve": t_solve}, built)
+    totals = result.totals()
+    printed = [doc.summary(),
+               f"transient Joule heating: {len(times)} study times, {len(times) - 1} intervals",
+               f"temperature: {float(np.min(solution.heat.temperature)):.12g} K to "
+               f"{float(np.max(solution.heat.temperature)):.12g} K",
+               f"joule_energy {totals['joule_energy']:.12g} J; stored_heat_change {totals['stored_heat_change']:.12g} J; "
+               f"outward_heat {totals['outward_heat']:.12g} J"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+def _node_regions(mesh):
+    """node -> sorted region names of the tetrahedra holding it (thermal.transient3d's rule)."""
+    flat = np.asarray(mesh.tets).ravel()
+    order = np.argsort(flat, kind="stable")
+    starts = np.searchsorted(flat[order], np.arange(mesh.num_nodes + 1))
+    tet_of = order // 4
+    names = list(mesh.region_names)
+
+    def regions(node):
+        ids = np.unique(np.asarray(mesh.regions)[tet_of[starts[node]:starts[node + 1]]])
+        return sorted(names[i] for i in ids)
+    return regions
+
+
+class _Rows:
+    """An array of ``shape`` (float64) given as its rows: ``fields.npz`` writes them in order, so the whole
+    array never exists in memory."""
+
+    def __init__(self, shape, rows):
+        self.shape, self.rows = tuple(shape), rows
+
+
+def _write_npz(f, items, extra):
+    """``np.savez_compressed(f, **arrays, **extra)`` one array at a time: each ``(name, array)`` of ``items``
+    is checked finite and written as ``name.npy`` into the deflated archive; a :class:`_Rows` value is
+    written row by row. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
+    import itertools
+    import zipfile
+    fmt = np.lib.format
+    with zipfile.ZipFile(f, mode="w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+        for key, value in itertools.chain(items, extra.items()):
+            with archive.open(key + ".npy", mode="w", force_zip64=True) as entry:
+                if isinstance(value, _Rows):
+                    fmt.write_array_header_1_0(entry, {"descr": fmt.dtype_to_descr(np.dtype(float)),
+                                                       "fortran_order": False, "shape": value.shape})
+                    for row in value.rows:
+                        row = np.ascontiguousarray(row, dtype=float)
+                        if not np.isfinite(row).all():
+                            raise ValueError(f"Joule raw array {key} must be finite")
+                        entry.write(row.tobytes())
+                    continue
+                a = np.asanyarray(value)
+                if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                    raise ValueError(f"Joule raw array {key} must be finite")
+                fmt.write_array(entry, a, allow_pickle=False)
+
+
+#: the arrays stacked from the per-interval electric results
+ELECTRIC_HISTORY = ("electric_potential", "current_density", "electrical_conductivity", "joule_power_density")
+
+
+class TransientJoule3DRunResult:
+    """The result of a ``joule.transient3d`` run: the mesh, galerkin's ``TransientJouleHeat3DResult``
+    (``solution.heat`` the thermal history, ``solution.electric`` one electric solve per interval),
+    the route and which intervals had the voltage on."""
+
+    result_format = RESULT_FORMAT_TRANSIENT
+    field_layout = FIELD_LAYOUT_TRANSIENT
+
+    def __init__(self, doc, mesh, solution, route, inputs, by_key, terminals, faces_of, electric_on, timings,
+                 built=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.solution = solution
+        self.route = route
+        self.inputs = inputs
+        self.by_key = by_key
+        self.terminals = terminals
+        self.faces_of = faces_of            # {(inward_heat_flux | convection, key): (F, 3) faces}
+        self.electric_on = electric_on
+        self.timings = timings
+        self.built = built
+        self.log = []
+
+    @property
+    def time(self):
+        return self.solution.heat.time
+
+    @property
+    def temperature(self):
+        return self.solution.heat.temperature
+
+    @property
+    def node_coordinates(self):
+        return self.mesh.nodes
+
+    def _potentials(self):
+        name, p = next(iter(self.doc.si["physics"].items()))
+        return {k: float(v) for k, v in p["prescribed_electric_potential"].items()}
+
+    def inward_current(self) -> dict:
+        """``{key: (S-1,) A}``, positive into the model, one value per interval."""
+        return {k: np.array([float(e.inward_current[k]) for e in self.solution.electric])
+                for k in self._potentials()}
+
+    def arrays(self) -> dict:
+        """The fields.npz arrays; the electric history is stacked from the per-interval results on each call."""
+        return self._arrays(shapes_only=False)
+
+    def _array_items(self):
+        """``(name, array)`` pairs of :meth:`arrays`; the electric histories as :class:`_Rows`, so that
+        ``save`` never stacks them."""
+        for k, a in self._arrays(shapes_only=True).items():
+            if k in ELECTRIC_HISTORY:
+                electric = self.solution.electric
+                yield k, _Rows((len(electric),) + np.shape(getattr(electric[0], k)),
+                               (getattr(e, k) for e in electric))
+            else:
+                yield k, a
+
+    def _array_shapes(self) -> dict:
+        """``{name: shape}`` of :meth:`arrays` without stacking the electric history."""
+        electric = len(self.solution.electric)
+        out = {}
+        for k, a in self._arrays(shapes_only=True).items():
+            out[k] = [electric] + list(a.shape[1:]) if k in ELECTRIC_HISTORY else list(a.shape)
+        return out
+
+    def _arrays(self, *, shapes_only) -> dict:
+        h, electric = self.solution.heat, self.solution.electric
+        efixed = {}
+        for key, value in self._potentials().items():
+            for node in np.unique(self.terminals[key]).tolist():
+                efixed[node] = value
+        efixed = dict(sorted(efixed.items()))
+        fixed = self.inputs["prescribed_temperature"] or {}
+
+        def stack(attr):
+            if shapes_only:      # the summary needs the shape only: no copy of the history
+                return np.empty((0,) + np.shape(getattr(electric[0], attr)), dtype=float)
+            return np.stack([np.asarray(getattr(e, attr), dtype=float) for e in electric])
+
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "time": np.asarray(h.time, dtype=float),
+                "temperature": np.asarray(h.temperature, dtype=float),
+                "stored_heat": np.asarray(h.stored_heat, dtype=float),
+                "generated_heat_rate": np.asarray(h.generated_heat_rate, dtype=float),
+                "reaction_heat_rate": np.asarray(h.reaction_heat_rate, dtype=float),
+                "heat_storage_rate": np.asarray(h.heat_storage_rate, dtype=float),
+                "residual_heat_rate": np.asarray(h.residual_heat_rate, dtype=float),
+                "outward_prescribed_heat_rate": np.asarray(h.outward_prescribed_heat_rate, dtype=float),
+                "outward_convective_heat_rate": np.asarray(h.outward_convective_heat_rate, dtype=float),
+                "electric_potential": stack("electric_potential"),
+                "current_density": stack("current_density"),
+                "electrical_conductivity": stack("electrical_conductivity"),
+                "joule_power_density": stack("joule_power_density"),
+                "iteration_count": np.asarray(self.solution.iteration_count, dtype=np.int64),
+                "electric_on": np.asarray(self.electric_on, dtype=np.int64),
+                "electric_prescribed_node_ids": np.array(list(efixed), dtype=np.int64),
+                "prescribed_electric_potential": np.array(list(efixed.values()), dtype=float),
+                "prescribed_node_ids": np.array(sorted(fixed), dtype=np.int64),
+                "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)}
+
+    def outward_heat_rate_by_boundary(self) -> dict:
+        """W per interval, positive out of the body, as thermal.transient3d gives it: minus the reaction
+        on the nodes of each ``prescribed_temperature`` key (a node fixed by two keys counts under the
+        first), -q A on each ``inward_heat_flux`` name and h (integral of T dA - T_a A) at the interval end
+        on each ``convection`` name."""
+        _name, p = next(iter(self.doc.si["physics"].items()))
+        reaction = np.asarray(self.solution.heat.reaction_heat_rate)
+        T = np.asarray(self.solution.heat.temperature)[1:]
+        out, seen = {}, set()
+        for key, nodes in self.by_key.items():
+            mine = [n for n in nodes.tolist() if n not in seen]
+            seen.update(mine)
+            out[key] = -reaction[:, mine].sum(axis=1)
+        nodes = np.asarray(self.mesh.nodes)
+        for (kind, key), faces in self.faces_of.items():
+            pts = nodes[faces]
+            area = 0.5 * np.linalg.norm(np.cross(pts[:, 1] - pts[:, 0], pts[:, 2] - pts[:, 0]), axis=1)
+            if kind == "inward_heat_flux":
+                rate = np.full(len(T), -float(p[kind][key]) * float(area.sum()))
+            else:
+                h, ambient = (float(p[kind][key][k]) for k in ("heat_transfer_coefficient", "ambient_temperature"))
+                rate = h * (T[:, faces].mean(axis=2) @ area - ambient * float(area.sum()))
+            out[key] = out.get(key, 0.0) + rate
+        return out
+
+    def intervals(self) -> dict:
+        """Per-interval totals (W, A, V, ohm), each an array of S-1 values."""
+        h, electric = self.solution.heat, self.solution.electric
+        generated = np.asarray(h.generated_heat_rate).sum(axis=1)
+        storage = np.asarray(h.heat_storage_rate).sum(axis=1)
+        reaction = -np.asarray(h.reaction_heat_rate).sum(axis=1)
+        prescribed = np.asarray(h.outward_prescribed_heat_rate).sum(axis=1)
+        convective = np.asarray(h.outward_convective_heat_rate).sum(axis=1)
+        outward = reaction + prescribed + convective
+        imbalance = storage - generated + outward          # thermal.transient3d's heat_rate_imbalance
+        # thermal.transient3d's residual, from the five per-node rate histories (reaction inward, as the helper
+        # takes it): |imbalance_k| / D, D the run's largest gross heat rate
+        from .thermal_transient3d import relative_conservation_residual
+        residual = relative_conservation_residual(*self._nodal_rates())
+        return {"inward_current": self.inward_current(),
+                "inward_electric_power": np.array([float(e.inward_electric_power) for e in electric]),
+                "joule_power": np.array([float(e.joule_power) for e in electric]),
+                "generated_heat_rate": generated, "heat_storage_rate": storage,
+                "outward_reaction_heat_rate": reaction, "outward_prescribed_heat_rate": prescribed,
+                "outward_convective_heat_rate": convective, "outward_heat_rate": outward,
+                "heat_rate_imbalance": imbalance, "relative_conservation_residual": residual,
+                "iteration_count": np.asarray(self.solution.iteration_count, dtype=int)}
+
+    def _nodal_rates(self) -> list:
+        return nodal_rates(self.solution.heat)
+
+    def totals(self) -> dict:
+        """Energies over the study (J) and the energy balance. The stored-heat change is the sum of the
+        interval increments dt x heat_storage_rate, not stored_heat[-1] - stored_heat[0]: that difference
+        of two absolute stored heats (zero at 0 K) carries their roundoff, which can exceed a small Joule
+        energy."""
+        h = self.solution.heat
+        dt = np.diff(np.asarray(h.time))
+        i = self.intervals()
+        stored = float(dt @ i["heat_storage_rate"])
+        joule = float(dt @ i["joule_power"])
+        outward = float(dt @ i["outward_heat_rate"])
+        imbalance = joule - stored - outward
+        scale = max(abs(joule) + abs(stored) + abs(outward), np.finfo(float).tiny)
+        return {"stored_heat_change": stored, "joule_energy": joule, "outward_heat": outward,
+                "energy_imbalance": imbalance, "relative_energy_residual": abs(imbalance) / scale,
+                "minimum_temperature": float(np.min(h.temperature)),
+                "maximum_temperature": float(np.max(h.temperature))}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        fields = {k: {"quantity": TRANSIENT_FIELDS[k][0], "location": TRANSIENT_FIELDS[k][1], "shape": shape,
+                      "time_axis": TRANSIENT_FIELDS[k][2], "components": TRANSIENT_FIELDS[k][3]}
+                  for k, shape in self._array_shapes().items()}
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+
+        def material_value(spec, key):
+            if isinstance(spec, dict) and spec.get("model") is not None:      # as joule.temperature2d writes it
+                from .joule_temperature_regions import _MODEL_KEYS
+                return {"model": spec["model"], **{k: vo(spec[k], k) for k in _MODEL_KEYS},
+                        "valid": {"temperature": [vo(t, "temperature") for t in spec["valid"]["temperature"]]}}
+            return vo(spec, key) if isinstance(spec, (int, float)) and not isinstance(spec, bool) else copy.deepcopy(spec)
+
+        times = np.asarray(self.solution.heat.time)
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": TRANSIENT,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **results_common.field_maps(fields),
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume"),
+                                  **{key: material_value(materials[table[r]][key], key)
+                                     for key in ("electrical_conductivity", "thermal_conductivity",
+                                                 "volumetric_heat_capacity")}}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: material_value(v, key) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "current_sign": CURRENT_SIGN,
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "transient", "time": ta(times.tolist(), "time")},
+                  "initial_temperature": vo(p["initial_temperature"], "initial_temperature")}
+        result["prescribed_electric_potential"] = {k: vo(v, "prescribed_electric_potential")
+                                                   for k, v in p["prescribed_electric_potential"].items()}
+        if p.get("electric_potential_window") is not None:
+            result["electric_potential_window"] = ta(p["electric_potential_window"], "time")
+        result["prescribed_temperature"] = {k: vo(v, "prescribed_temperature")
+                                            for k, v in (p.get("prescribed_temperature") or {}).items()}
+        result["inward_heat_flux"] = {k: vo(v, "inward_heat_flux")
+                                      for k, v in (p.get("inward_heat_flux") or {}).items()}
+        result["convection"] = {k: {"heat_transfer_coefficient": vo(c["heat_transfer_coefficient"],
+                                                                    "heat_transfer_coefficient"),
+                                    "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                                for k, c in (p.get("convection") or {}).items()}
+        result["iteration"] = {"relaxation_factor": p["iteration"]["relaxation_factor"],
+                               "temperature_tolerance": vo(p["iteration"]["temperature_tolerance"],
+                                                           "temperature_tolerance"),
+                               "relative_tolerance": p["iteration"]["relative_tolerance"],
+                               "iteration_limit": int(p["iteration"]["iteration_limit"])}
+        i = self.intervals()
+        T = np.asarray(self.solution.heat.temperature)
+        regions_of = _node_regions(self.mesh)
+
+        def location(node):
+            return {"node": int(node), "position": ta(self.mesh.nodes[node].tolist(), "position"),
+                    "regions": regions_of(int(node))}
+        # the heat history: thermal.transient3d's keys, shapes and words
+        result["time"] = ta(times.tolist(), "time")
+        default = f"physics.{name}.prescribed_temperature."
+        result["insulated"] = sorted({d.path[len(default):] for d in doc.diagnostics
+                                      if d.code == "I-DEFAULT-BOUNDARY" and str(d.path).startswith(default)})
+        result["prescribed_nodes"] = len(self.inputs["prescribed_temperature"] or {})
+        result["minimum_temperature"] = ta(T.min(axis=1).tolist(), "minimum_temperature")
+        result["maximum_temperature"] = ta(T.max(axis=1).tolist(), "maximum_temperature")
+        result["minimum_temperature_location"] = [location(n) for n in np.argmin(T, axis=1)]
+        result["maximum_temperature_location"] = [location(n) for n in np.argmax(T, axis=1)]
+        result["stored_heat"] = ta(np.asarray(self.solution.heat.stored_heat).tolist(), "stored_heat")
+        for key in ("generated_heat_rate", "heat_storage_rate", "outward_heat_rate"):
+            result[key] = ta(i[key].tolist(), key)
+        result["outward_heat_rate_by_boundary"] = {key: ta(np.asarray(v).tolist(), "outward_heat_rate")
+                                                   for key, v in self.outward_heat_rate_by_boundary().items()}
+        for key in ("outward_reaction_heat_rate", "outward_prescribed_heat_rate", "outward_convective_heat_rate",
+                    "heat_rate_imbalance", "relative_conservation_residual"):
+            result[key] = ta(i[key].tolist(), key)
+        from .thermal_transient3d import largest_gross_heat_rate
+        result["largest_gross_heat_rate"] = vo(largest_gross_heat_rate(*self._nodal_rates()), "largest_gross_heat_rate")
+        result.update({"reaction_sign": t3.REACTION_SIGN, "outward_sign": OUTWARD_SIGN,
+                       "balance_equation": BALANCE_EQUATION, "stored_heat_definition": STORED_HEAT_DEFINITION,
+                       "save_fields": doc.si["results"]["save_fields"]})
+        # the electric additions, one value per interval
+        on = np.flatnonzero(self.electric_on)
+        balance = {"electric_on": [int(x) for x in self.electric_on],
+                   "inward_current": {k: ta(v.tolist(), "inward_current") for k, v in i["inward_current"].items()}}
+        potentials = self._potentials()
+        if len(potentials) == 2:
+            (a, va), (_b, vb) = potentials.items()
+            balance["interval_index"] = on.tolist()
+            balance["potential_difference"] = ta([va - vb] * len(on), "electric_potential")
+            if va != vb:
+                balance["resistance"] = ta([(va - vb) / i["inward_current"][a][j] for j in on], "resistance")
+        for key in ("inward_electric_power", "joule_power"):
+            balance[key] = ta(i[key].tolist(), key)
+        balance["iteration_count"] = [int(x) for x in i["iteration_count"]]
+        result["balance"] = balance
+        totals = self.totals()
+        result["totals"] = {"stored_heat_change": vo(totals["stored_heat_change"], "stored_heat"),
+                            "joule_energy": vo(totals["joule_energy"], "stored_heat"),
+                            "outward_heat": vo(totals["outward_heat"], "stored_heat"),
+                            "energy_imbalance": vo(totals["energy_imbalance"], "stored_heat"),
+                            "relative_energy_residual": vo(totals["relative_energy_residual"],
+                                                           "relative_conservation_residual"),
+                            "minimum_temperature": vo(totals["minimum_temperature"], "minimum_temperature"),
+                            "maximum_temperature": vo(totals["maximum_temperature"], "maximum_temperature")}
+        results_common.dumps_summary(result)
+        return result
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz``, ``model.json`` and ``log.txt``, as the steady kind writes them."""
+        return Joule3DRunResult.save(self, outdir)
+
+
 def summary_joule3d(doc) -> str:
     doc.validate()
     from .thermal import _authored
@@ -570,7 +1304,9 @@ def summary_joule3d(doc) -> str:
     comp = doc.component
     route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
     where = f"physics.{name}"
-    out = [f'{doc.si["name"]} (openphysics 0.3)', f"  physics {name}: steady Joule heating on a 3d component",
+    transient = p["type"] == TRANSIENT
+    what = "transient Joule heating, sigma(T) by Picard" if transient else "steady Joule heating"
+    out = [f'{doc.si["name"]} (openphysics 0.3)', f"  physics {name}: {what} on a 3d component",
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}"]
     for group in ("prescribed_electric_potential", "prescribed_temperature", "inward_heat_flux"):
@@ -579,7 +1315,14 @@ def summary_joule3d(doc) -> str:
     if p.get("convection"):
         out.append(f"  convection on {t3.plain(sorted(p['convection']))}")
     out.append("  other exterior faces electrically and thermally insulating; heated by J.E only")
-    out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
+    if transient:
+        out.append(f"  initial_temperature {_authored(doc, f'{where}.initial_temperature')}; study.time "
+                   f"{_authored(doc, 'study.time')}")
+        if p.get("electric_potential_window") is not None:
+            out.append(f"  electric_potential_window {_authored(doc, f'{where}.electric_potential_window')}")
+        out.append(f"  result: {RESULT_FORMAT_TRANSIENT}; layout: {FIELD_LAYOUT_TRANSIENT}")
+    else:
+        out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
     return "\n".join(out)
 
 
@@ -587,6 +1330,6 @@ def summary_joule3d(doc) -> str:
 KIND = register(PhysicsKind(
     name="joule3d", types=frozenset(TYPES), precedence=37,
     validate=validate_joule3d, run=run_joule3d, summary=summary_joule3d,
-    result_types=(Joule3DRunResult,), fresh_output=True,
+    result_types=(Joule3DRunResult, TransientJoule3DRunResult), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for joule.steady3d",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
