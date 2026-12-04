@@ -105,8 +105,10 @@ words of its class, when galerkin's sentence says
   numbers far apart in size.`).
 
 With `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the joule.steady3d solve cannot
-use these inputs (<galerkin's sentence>).`). A flux or convection face whose three nodes are all fixed through neighbouring fixed
-faces (a corner triangle, or a side face of a bar one cell long) is refused this way (`E-CONTRACT`).
+use these inputs (<galerkin's sentence>).`). A flux or convection name whose every face has its three nodes fixed through neighbouring
+fixed faces (a side face of a bar one cell long) is refused this way (`E-CONTRACT`). A name with only
+some such faces (a corner triangle where two fixed faces meet it) is solved: those faces enter the
+reactions.
 
 ## Results
 

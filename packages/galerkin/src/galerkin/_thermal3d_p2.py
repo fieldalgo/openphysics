@@ -40,8 +40,8 @@ and a source constant per tetrahedron gives L2 order 2 (studies/thermal3d_p2_ord
 holds the measured rows: 1.948 and 1.995, 1.509 and 1.527; 2.161 and 2.055).
 
 Inward flux and convection are constant on a tag, as for P1, and exact on the 6-node faces
-(``FACE_LOAD``, ``FACE_MASS``). A natural tag with a face whose six nodes are all prescribed is
-refused in the P1 solver's words (``natural_samples``); every face it yields is assembled. A face whose six
+(``FACE_LOAD``, ``FACE_MASS``). A natural tag whose every face has its six nodes prescribed is
+refused in the P1 solver's words (``natural_samples``); every face of an accepted tag is assembled. A face whose six
 dofs are all prescribed loads prescribed rows only: it enters the reactions and the heat-rate
 ledger and never a free equation. The system is always solved for the rise above a reference
 temperature per connected component (its first prescribed value, or the ambient of a convecting
@@ -59,7 +59,7 @@ from ._public import refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d import conductivity_regions as _conductivity_regions
 from ._thermal3d import cross_region_rates as _cross_region_rates
-from ._thermal3d import element_source, natural_faces
+from ._thermal3d import element_source, fully_prescribed_tag, natural_faces
 from ._thermal3d import regional_references as _regional_references
 from .core.checks import finite_scalar
 from .core.tets import refuse_subnormal_volumes, tet_gradients
@@ -279,16 +279,17 @@ def refuse_vertex_only(quad, exterior_faces, prescribed, fixed) -> None:
 
 def natural_samples(quad, exterior_faces, fixed, inward_heat_flux, convection) -> list:
     """The P1 validator's samples (``natural_faces``) for the natural tags. A face counts as
-    prescribed when its six nodes are all fixed, not when its three vertices are; a tag with such a
-    face is refused in the P1 solver's words."""
+    prescribed when its six nodes are all fixed, not when its three vertices are. As in the P1
+    solver, a tag is refused, in its words, only when every face of it is prescribed: such a tag
+    would change no temperature. A prescribed face in a tag with other faces is assembled."""
     samples = list(natural_faces(quad.linear_mesh, exterior_faces, {}, inward_heat_flux, convection))
     names = [f"{kind} on {tag!r}" for kind, data in (("inward_heat_flux", inward_heat_flux), ("convection", convection))
              for tag in (data or {})]
     member = np.zeros(quad.num_nodes, dtype=bool)
     member[list(fixed)] = True
     for label, (_kind, faces, _area, _value) in zip(names, samples):
-        if member[quad.lift_faces(faces)].all(axis=1).any():
-            raise ValueError(f"{label} overlaps a fully prescribed temperature face")
+        if member[quad.lift_faces(faces)].all(axis=1).all():
+            raise ValueError(fully_prescribed_tag(label))
     return samples
 
 

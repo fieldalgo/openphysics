@@ -113,8 +113,9 @@ result.save("out/")                                   # summary.json, fields.npz
   heat solve failed the free residual tolerance on interval 0); check the material and boundary values for
   numbers far apart in size.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.transient3d solve
   cannot use these inputs (<galerkin's sentence>).`).
-  이웃한 고정 면 때문에 세 노드가 모두 고정된 열유속·대류 면(모서리 삼각형, 또는 한 칸 길이 막대의 옆면)은
-  풀이가 이렇게 거부합니다(`E-CONTRACT`).
+  이웃한 고정 면 때문에 모든 면의 세 노드가 고정된 열유속·대류 이름(한 칸 길이 막대의 옆면)은 풀이가 이렇게
+  거부합니다(`E-CONTRACT`). 그런 면이 일부뿐인 이름(두 고정 면이 만나는 모서리 삼각형)은 풀며, 그 면들은
+  반력에 들어갑니다.
 - `results.plots`.
 
 크기 한도는 이력을 묶어 둡니다. 문서가 무엇을 저장하든 galerkin은 온도 (S, N)과 절점 열률 이력 여섯 개

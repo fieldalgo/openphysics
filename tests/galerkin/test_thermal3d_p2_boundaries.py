@@ -23,8 +23,8 @@ Pre-registered (2026-11-29, before the implementation):
 - N, refusals: an unknown tag, a duplicate face, a negative coefficient, a malformed pair and a
   tag on prescribed faces are refused in the P1 solver's words.
 - P, a fully prescribed face of a live tag (the assembly rule: such a face enters the heat-rate
-  ledger and the reactions, never a free equation; the validator of natural tags refuses a tag
-  that holds one, so the rule is reached here through a permissive face list): with the
+  ledger and the reactions, never a free equation; the rule is reached here through a permissive
+  face list, so the same faces with and without that triangle can be compared): with the
   same permissive face list given to both, adding the corner triangle changes no free temperature,
   the convective total changes by exactly h times the integral of (T - ambient) over it, and the
   balance holds.
@@ -205,10 +205,9 @@ def test_n_natural_data_is_refused_in_the_p1_words():
 
 def test_p_a_fully_prescribed_face_of_a_live_tag_enters_the_ledger_only(monkeypatch):
     """Dirichlet on z0 and on the six nodes of one triangle of x0, convection on x0: that triangle of
-    the live tag is fully prescribed. The face list is made permissive here: in this tree the
-    validator of natural tags refuses such a tag for both orders (the linear one when the face's
-    three vertices are prescribed, this entry when its six nodes are), so only the assembly rule
-    is under test."""
+    the live tag is fully prescribed. The face list is made permissive here so that the same faces,
+    with and without that triangle, reach the assembly, and only the assembly rule is under test. The
+    validator accepts such a tag (test_thermal3d_p2_prescribed_natural.py)."""
     mesh = slab()
     space = QuadraticMesh3D(mesh)
     faces = mesh.tagged_faces["x0"]

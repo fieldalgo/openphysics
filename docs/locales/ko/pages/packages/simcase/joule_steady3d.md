@@ -98,8 +98,9 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
   in size.`).
 
 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the joule.steady3d solve cannot use these inputs
-(<galerkin's sentence>).`)입니다. 이웃한 고정 면 때문에 세 노드가 모두 고정된 열유속·대류 면(모서리 삼각형,
-또는 한 칸 길이 막대의 옆면)도 이렇게 거부합니다(`E-CONTRACT`).
+(<galerkin's sentence>).`)입니다. 이웃한 고정 면 때문에 모든 면의 세 노드가 고정된 열유속·대류
+이름(한 칸 길이 막대의 옆면)도 이렇게 거부합니다(`E-CONTRACT`). 그런 면이 일부뿐인 이름(두 고정 면이 만나는
+모서리 삼각형)은 풀며, 그 면들은 반력에 들어갑니다.
 
 ## 결과
 
