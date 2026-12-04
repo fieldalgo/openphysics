@@ -232,3 +232,53 @@ test('the 3D view: a run without its map shows its document\'s unit (no µm fall
  assert.ok(view.includes("(r.surface?'':`<p class=\"muted\" id=\"m3-map-why\">${esc(NO_MAP_TEXT)}</p>`)"));
  assert.ok(view.includes('Recompute this run to cut, probe or export CSV.'),'the existing words stay');
 });
+
+// ---- R2a: the tab writes the 3D record (pre-registered RC6, RC7, RC10, RC12; node half) ----
+test('R2a: when the tab writes a 3D record: a project with a 3D model, after a run or a committed edit since it was opened; never in a fresh tab',()=>{
+ const w=o=>R.model3dRecoveryWanted({inProject:true,runs:0,committedSinceOpen:false,fresh:false,...o});
+ assert.equal(w({}),false,'a card just opened, or a file opened without runs');
+ assert.equal(w({runs:1}),true,'a run (or a file opened with runs)');
+ assert.equal(w({committedSinceOpen:true}),true,'a committed edit');
+ assert.equal(w({runs:2,fresh:true}),false,'a ?fresh=1 tab keeps none');
+ assert.equal(w({runs:2,inProject:false}),false,'no 3D model in the project');
+});
+test('R2a: the stamp is the content stamp with the saved file, the opened file\'s match and the project',()=>{
+ const s=(extra)=>R.model3dStamp('d|h3d-1',{savedFile:null,openedCurrent:null,project:{name:'P',from:'user'},...extra});
+ assert.equal(s({}),s({}));
+ assert.notEqual(s({}),s({savedFile:{name:'a.json',savedAt:'2026-11-29T00:00:00Z',current:true}}));
+ assert.notEqual(s({openedCurrent:true}),s({openedCurrent:false}));
+ assert.notEqual(s({}),s({project:{name:'Q',from:'user'}}));
+ assert.notEqual(R.model3dStamp('d|h3d-1',{}),R.model3dStamp('d|h3d-1,h3d-2',{}));
+});
+test('R2a: the record\'s file fields from the project file (saved or opened, and whether the model still matches it)',()=>{
+ const project={name:'Study',from:'user'};
+ assert.deepEqual(R.model3dRecordExtra({file:null,current:false,project}),{savedFile:null,openedFile:null,openedCurrent:null,project});
+ assert.deepEqual(R.model3dRecordExtra({file:{name:'s.json',how:'saved',savedAt:'2026-11-29T02:00:00Z'},current:true,project}),
+  {savedFile:{name:'s.json',savedAt:'2026-11-29T02:00:00Z',current:true},openedFile:null,openedCurrent:null,project});
+ assert.deepEqual(R.model3dRecordExtra({file:{name:'o.json',how:'opened'},current:false,project}),{savedFile:null,openedFile:'o.json',openedCurrent:false,project});
+});
+test('R2a: the footer: unsaved names browser recovery; saved stays as it is',()=>{
+ assert.equal(R.model3dFooter({saved:false,recovery:null}),'3D model · not saved to a file');
+ assert.equal(R.model3dFooter({saved:false,recovery:'kept'}),'3D model · not saved to a file · kept for recovery in this browser');
+ assert.equal(R.model3dFooter({saved:false,recovery:'updating'}),'3D model · not saved to a file · updating browser recovery');
+ assert.equal(R.model3dFooter({saved:false,recovery:'unavailable'}),'3D model · not saved to a file · browser recovery unavailable');
+ assert.equal(R.model3dFooter({saved:true,recovery:'kept'}),'3D model saved in the project file');
+});
+test('R2a: the restore words',()=>{
+ assert.equal(R.restoredModel3dText('Via in a layer stack (3D heat)',2),'Restored Via in a layer stack (3D heat) (2 runs) from this browser, not recomputed.');
+ assert.equal(R.restoredModel3dText('Copper via through a slab (3D heat)',0),'Restored Copper via through a slab (3D heat) (no runs) from this browser, not recomputed.');
+ assert.equal(R.restoredModel3dText('Via in a layer stack (3D heat)',1),'Restored Via in a layer stack (3D heat) (1 run) from this browser, not recomputed.');
+});
+test('R2a: keepPrevious before Replace or File › Open: the next 3D write keeps the stored record as an earlier copy',async()=>{
+ const db=database(),store=R.model3dRecoveryStore(db),doc=cardDoc('model3d-layer-stack-3d.json');
+ store.adopt(await store.load());
+ await store.save(rec3d(session3d(doc),'2026-11-29T01:00:00Z'));
+ await store.save(rec3d(session3d(doc,[runRecord(1)]),'2026-11-29T01:01:00Z'));
+ assert.equal((db.data.get('model3d-earlier')||[]).length,0,'the same piece of work: no earlier copy');
+ store.keepPrevious();
+ const other=cardDoc('model3d-via-slab-3d.json');
+ await store.save(rec3d(session3d(other),'2026-11-29T01:02:00Z'));
+ assert.equal(db.data.get('model3d-earlier').length,1);
+ assert.equal(db.data.get('model3d-earlier')[0].session,session3d(doc,[runRecord(1)]),'the earlier copy is the record before Replace');
+ assert.equal(db.data.get('latest'),undefined,'2D keys untouched');
+});

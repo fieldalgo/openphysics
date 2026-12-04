@@ -309,8 +309,8 @@ follows it to within its size*가 붙음). Mesh 1과 Run은 카드 1처럼 받�
 document and its 1 run.*, 그다음 *It is not saved to any file, so all of it is lost unless you save first.*(또는 *It has changes
 since the last File › Save to study.json; …*, *It is saved in study.json with no changes since.*, 또는 16 MiB를 넘어 맵 일부를 빼고
 저장한 뒤에는 *It is saved in study.json without the surface maps of Run 1; if you replace this model, reopening that file gives
-Run 1 with values only, and Recompute brings its map back.*), 3D 모델은 브라우저 복구에
-보관되지 않는다는 것, 다른 모델은 그대로라는 것. **Save and replace**(File › Save 뒤, 파일에 3D 모델이 저장된 것으로 읽힐 때만
+Run 1 with values only, and Recompute brings its map back.*), *Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.*,
+ 다른 모델은 그대로라는 것. **Save and replace**(File › Save 뒤, 파일에 3D 모델이 저장된 것으로 읽힐 때만
 바꿈; 16 MiB를 넘으면 크기 질문의 답을 기다리며, 맵 없이 담은 실행을 밝히는 Keep의 파일은 저장된 것으로 칩니다; 저장이 Cancel을 포함해
 아무것도 쓰지 않고 끝나면 *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new tab**, **Cancel**을
 둡니다. Open in a new tab은 `/workspace?card=via-slab-3d&fresh=1`을 엽니다: 그 카드로 자기 프로젝트를 시작하는 새 탭입니다. 그 탭에는 아무것도
@@ -633,7 +633,7 @@ file. Save project first to keep it.*라고 묻고 **Save project, then open**, 
 geometry block.*, *The model3d session has an invalid view.*, *The model3d session has runs that are not a
 list.*, *The model3d session holds 11 runs; at most 10 are kept.*, *Run 1 of the model3d session is not a
 thermal-steady3d-run-v1 record.* 기록의 `mesh.nodes`나 `mesh.tetrahedra`가 음이 아닌 정수가 아닐 때도 이 마지막 말로
-거부됩니다. 실행 페이지가 그 값을 쓰며, 이스케이프한 숫자만 페이지에 닿습니다. 3D 모델은 아직 브라우저 복구에 보관하지 않습니다.
+거부됩니다. 실행 페이지가 그 값을 쓰며, 이스케이프한 숫자만 페이지에 닿습니다. 브라우저 복구는 3D 모델의 마지막 사본을 보관합니다([브라우저 복구의 3D 모델](#브라우저-복구의-3d-모델저장소와-캡처)).
 
 **검사.** 측정 전에 미리 정했습니다:
 
@@ -3045,9 +3045,22 @@ Studio가 읽지 못하는) 3D 기록은 제안하지 않으며, 페이지가 �
 선택적으로 받으며, 없으면 예전처럼 두 읽기만 기다립니다.
 
 맵이 없는(값만) 실행은 위치를 문서 구성 요소의 길이 단위로 보이고(전에는 모델의 단위와 관계없이
-µm로 보였습니다) *Recompute this run to show its surface map.*이라고 알립니다. 탭 연결, Library
-제안, 자동 저장은 다음 조각에서 옵니다. 그때까지 3D 모델은 복구용으로 보관되지 않습니다
-([3D 보기, 한계](studio_3d.md#한계)).
+µm로 보였습니다) *Recompute this run to show its surface map.*이라고 알립니다.
+
+**탭의 쓰기(R2).** 광학·다중물리용 옆의 둘째 자동 저장이, 프로젝트에 3D 모델이 있고 그 모델이 열린 뒤 실행이나 확정된
+편집이 있을 때 3D 기록을 씁니다. 방금 연 카드나 실행 없이 연 파일은 아무것도 쓰지 않으며, 3D 항목에 실행이 있는
+프로젝트 파일은 곧바로 씁니다. 확정된 문서 변경(편집, Undo, Redo, *Use this run's inputs*), 실행의 보관이나 삭제,
+Replace와 그 Undo, 파일 쓰기나 열기, 프로젝트 이름 바꾸기 0.7초 뒤에 묶어서 차례로 씁니다. 해석되지 않는 칸의 초안은
+확정되지 않으므로 아무것도 쓰지 않습니다. Replace와 File › Open은 먼저 저장된 기록을 이전 사본으로 남기도록 표시합니다.
+기록은 위의 세션에 프로젝트 파일(`savedFile`, 또는 `openedFile`과 `openedCurrent`)과 프로젝트 이름을 함께 담습니다.
+3D 모델이 보이고 파일에 저장되지 않은 동안 바닥글은 *3D model · not saved to a file · kept for recovery in this
+browser*로 읽히며(쓰는 동안 *· updating browser recovery*, 쓸 수 없으면 *· browser recovery unavailable*), 저장된
+경우에는 예전처럼 *3D model saved in the project file*입니다. **Workspace tools › Restore 3D model from this browser**는
+먼저 이 탭의 남은 쓰기를 끝내고 기록을 다시 읽은 뒤 File › Open이 3D 세션을 여는 것처럼 엽니다. 서버 검사가 돌고 메시나
+실행은 시작하지 않으며 Undo는 복원한 문서에서 시작합니다. Messages는 *Restored Via in a layer stack (3D heat) (2 runs)
+from this browser, not recomputed.*라고 알립니다. **Open in a new tab**으로 연 탭(`?fresh=1`)은 3D 기록을 읽지도,
+제안하지도, 쓰지도 않으며(*This tab was opened for one 3D model: it offers no browser recovery and keeps none.*), 네
+키는 바이트 그대로입니다.
 
 ## 기준 실행 고정
 

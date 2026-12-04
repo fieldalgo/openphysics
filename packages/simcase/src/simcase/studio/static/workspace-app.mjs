@@ -45,7 +45,8 @@ import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
 import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
-import {CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
+import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
+import {model3dRecoveryStore,loadModel3dRecovery,model3dRecoveryText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
@@ -214,7 +215,7 @@ let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
 const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
- onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),
+ onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
@@ -304,6 +305,7 @@ async function replace3d(card){
  const prev={document:JSON.parse(JSON.stringify(m3View.document())),runs:m3View.records(),title:m3View.projectTitle(),card:m3View.card(),
   project:Object.fromEntries(PROJECT_LINK.map(k=>[k,project[k]])),savedRuns:m3Slot().savedRuns,savedMapless:m3Slot().savedMapless};
  let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message+' Nothing was replaced.');return;}
+ m3Store.keepPrevious();      // R2 (4.2): the next 3D record is another piece of work
  fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;
  Object.assign(project,{name:card.title,nameFrom:'user',file:null,stamp:null,copyOf:null,recovered:null,fromFile:null,openedFrom:null,openedStamp:null});
  topOfPage();refreshPersistence();
@@ -889,8 +891,9 @@ let saveIndicator=null,recoveryState=null,latestOffer=null;
 // The inputs a model card gave, until the first edit: the indicator says the model is new, not that edits are unsaved.
 let newModelInputs=null;
 function refreshPersistence(){
-  // the 3D model: its document is saved in the project file; it is not in browser recovery yet
-  if(m3View.active()){const saved=project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();const text=saved?'3D model saved in the project file':'3D model · not saved to a file';if($('autosave-status').textContent!==text)$('autosave-status').textContent=text;refreshProjectLine();return;}
+  // the 3D model: its document is saved in the project file; R2: browser recovery keeps its last copy
+  model3dRecoveryNow();
+  if(m3View.active()){const saved=project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();const text=model3dFooter({saved,recovery:m3Recovery});if($('autosave-status').textContent!==text)$('autosave-status').textContent=text;refreshProjectLine();return;}
   const clean=!edits.dirty;
   // Results not in a session file outrank a clean input snapshot: saving inputs only
   // must not read as saved while completed runs would be lost.
@@ -1229,6 +1232,56 @@ const notebookAutosave=new NotebookAutosave(notebookStore,{onState:state=>{
  if(state.phase==='error'){recoveryState=state.code==='recovery-conflict'?'conflict':state.code==='recovery-over-limit'?'overLimit':state.code==='recovery-quota'?'quota':'unavailable';$('retry-notebook').disabled=false;$('notebook-recovery-detail').textContent=state.message+' Use current notebook for recovery to review an explicit replacement. Previous completed snapshot is retained if the database transaction failed.';postRecoveryOff();}
  refreshSaveIndicator();
 }});
+// ---- R2: the 3D model's browser recovery (keys model3d and model3d-earlier, workspace-model3d-recovery.mjs):
+// a second store and autosave beside the optical and multiphysics one, which never reads these keys ----
+const m3Store=model3dRecoveryStore();
+// m3Baseline: the 3D model's content stamp when it was opened (a committed edit since then counts);
+// m3Recovery: what the footer says ('kept', 'updating', 'unavailable' or null); m3Offer: the stored
+// record Workspace tools can restore (null when none, or once this tab has written its own)
+let m3Baseline=null,m3Recovery=null,m3Offer=null,m3Own=false;
+const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
+ if(state.phase==='pending'||state.phase==='saving')m3Recovery='updating';
+ if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
+ if(state.phase==='saved'){m3Own=true;m3Offer=null;$('recover-model3d').disabled=true;
+  $('model3d-recovery-detail').textContent='3D model kept for recovery in this browser at '+new Date(state.record.savedAt).toLocaleTimeString()+'. Use File › Save for a file you can keep.';}
+ if(state.phase==='error'){m3Recovery='unavailable';$('model3d-recovery-detail').textContent=state.message;}
+ refreshPersistence();
+}});
+// 4.2: written while the project holds a 3D model with a run or a committed edit since it was opened, 0.7 s
+// after the change (coalesced and serialized); never in a fresh tab. A draft that does not parse is not committed.
+function model3dRecoveryNow(){
+ if(FRESH_CARD||!m3View.inProject()){m3Recovery=null;return;}
+ const content=m3View.contentStamp(),records=m3View.records();
+ if(!model3dRecoveryWanted({inProject:true,runs:records.length,committedSinceOpen:content!==m3Baseline,fresh:false})){m3Recovery=null;return;}
+ const current=!!project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();
+ const extra=model3dRecordExtra({file:project.file&&project.file.scope===project.scope?project.file:null,current,project:recordProjectNow()});
+ const doc=m3View.document(),shownRun=m3View.shownRun();
+ const make=()=>{const out=model3dRecoveryText(doc,records,{shown:shownRun});if(!out.ok)throw Object.assign(new Error(out.message),{code:out.code});return out.text;};
+ m3Autosave.schedule(model3dStamp(content,extra),make,extra);
+}
+// The stored 3D record, read once at load (and adopted, so this tab's first write keeps it as an earlier copy)
+async function loadModel3dOffer(){
+ if(FRESH_CARD){$('recover-model3d').disabled=true;$('model3d-recovery-detail').textContent=FRESH_RECOVERY;return;}
+ try{
+  const read=await loadModel3dRecovery(m3Store);m3Offer=m3Own?null:read.offer;$('recover-model3d').disabled=!m3Offer;
+  const runsKept=m3Offer?m3Offer.session.runs.length:0;
+  $('model3d-recovery-detail').textContent=m3Offer?`3D model kept in this browser ${new Date(m3Offer.savedAt).toLocaleString()} · ${runsKept?`${runsKept} ${runsKept===1?'run':'runs'}`:'no runs'}.`
+   :read.review?read.message:'No 3D model is kept in this browser.';
+ }catch(e){$('model3d-recovery-detail').textContent=e.message;}
+ finally{if(ui.page==='Applications')render();}
+}
+// 4.6: settle this tab's autosave, read the record again, then open it as File › Open does (the server's
+// check runs; no mesh or run starts; Undo starts here). Nothing is deleted.
+async function recoverModel3d(){
+ if(FRESH_CARD)return;
+ await m3Autosave.settle();
+ let read;try{read=await loadModel3dRecovery(m3Store);}catch(e){notice('Browser recovery could not be read: '+e.message);return;}
+ if(!read.offer){m3Offer=null;$('recover-model3d').disabled=true;notice(read.message||'No 3D model is kept in this browser.');return;}
+ const session=read.offer.session,from=card3dOf(session.document),title=fileHeading(session.document,CARD3D.title);
+ guardLeave(title,'model3d',()=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());
+  m3View.openSession(session,{asTitle:title,card:from?.id??null});m3Slot().savedRuns='';m3Slot().savedMapless=null;m3Offer=null;$('recover-model3d').disabled=true;
+  topOfPage();refreshPersistence();notice(restoredModel3dText(title,session.runs.length));});
+}
 async function loadNotebookRecovery(){
  if(FRESH_CARD){$('recover-notebook').disabled=true;$('notebook-recovery-detail').textContent=FRESH_RECOVERY;return;}
  const version=notebookLoadVersion;
@@ -1386,6 +1439,7 @@ async function recoverEarlier(index,opener,{then=null,failed=null,projectMatched
 }
 $('retry-notebook').onclick=()=>(multiView.active()?multiView.recovery():runs.length)?notebookAutosave.retry():loadNotebookRecovery();
 $('recover-notebook').onclick=()=>recoverLatest($('recover-notebook'));
+$('recover-model3d').onclick=()=>recoverModel3d();
 async function recoverLatest(opener,{then=null,failed=null,projectMatched=false}={}){
  if(solverBusy){notice('Wait for the calculation or stop waiting before recovering a session.');return;}
  $('recover-notebook').disabled=true;
@@ -2483,7 +2537,7 @@ async function applyOpenedProject(read,fileName){
    await multiView.openSession(mp.session,{label:fileName,source:'file',card:mp.card});
    if(read.active!==mp.id){leaveMultiphysics();ui.page=page;render();}
   }
-  if(solid){m3View.openSession(solid.session,{asTitle:solid.title,card:solid.card});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;if(read.active!==solid.id){m3View.leave();ui.page='Model';render();}}
+  if(solid){m3Store.keepPrevious();m3View.openSession(solid.session,{asTitle:solid.title,card:solid.card});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;if(read.active!==solid.id){m3View.leave();ui.page='Model';render();}}
   project.file=rememberFile({name:fileName,how:'opened',scope:project.scope});if(project.file)project.file.models=modelList();project.stamp=projectStamp();
   refreshPersistence();
   const words=read.models.map(m=>({title:m.title,parts:m.kind==='model3d'?model3dParts(m.session):m.kind==='workspace'?modelParts(m.card==='optical'||m.session.runs.length?{runs:m.session.runs.length,comparison:m.session.runs.length>1}:{inputsOnly:true}):modelParts({runs:m.session.runs.length,baseline:Object.keys(m.session.baselines).length>0})}));
@@ -2520,7 +2574,7 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
   return;}
  const session=loaded.value.session;
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
- if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
+ if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;m3Store.keepPrevious();projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
 }catch(e){notice('Session open failed: '+e.message+' Current inputs and results kept.');}};
 
@@ -2811,6 +2865,6 @@ installProviderList($('installed-physics'),$('provider-list'),solverApi);
 installStatusPanels([$('installed-physics'),$('workspace-tools')],$('open-installed-physics'));
 $('run-heat').onclick=()=>{runHeat().catch(error=>notice('Heat run failed: '+error.message));};heatController?.loadCapability();
 $('run-joule').onclick=()=>{jouleView.run();};$('run-multiphysics').onclick=()=>multiView.run();$('run-baseline').onchange=e=>multiView.setBaseline(e.target.checked);$('add-physics').onclick=()=>multiView.addPhysics();$('add-coupling').onclick=()=>multiView.addCoupling();jouleView.loadCapability();
-const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};render();refreshPersistence();connectWorkspace();loadNotebookRecovery();})();
+const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};render();refreshPersistence();connectWorkspace();loadNotebookRecovery();loadModel3dOffer();})();
 
 installLayout(document.querySelector('main'),document.getElementById('reset-layout'),document.getElementById('layout-status'));

@@ -393,8 +393,9 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
 
 ## 한계
 
-- 3D 모델은 복구용으로 보관되지 않습니다. 보관하려면 프로젝트나 세션을 저장하십시오. 탭을 다시 불러오면
-  저장하지 않은 3D 작업은 사라집니다. **Open in a new tab**으로 연 탭(`/workspace?card=…&fresh=1`)은 브라우저
+- 브라우저 복구는 3D 모델의 마지막 사본만 이 브라우저에 보관합니다
+  ([브라우저 복구의 3D 모델](workspace.md#브라우저-복구의-3d-모델저장소와-캡처)). 간직할 파일이 필요하면 프로젝트나
+  세션을 저장하십시오. **Open in a new tab**으로 연 탭(`/workspace?card=…&fresh=1`)은 브라우저
   복구를 제안하지 않고 쓰지도 않으므로, 그 탭을 연 탭의 복구 기록은 그대로입니다.
 - 상자, 슬래브 층, rect·trapezoid·polygon extrude(5단계 slice 1과 2)와 아래 builder 모양만,
   읽기 전용(3D에서 기능 편집 없음). 빌더의 Add feature는 상자, 층, 원통, 구를 내놓고, extrude는

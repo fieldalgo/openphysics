@@ -87,6 +87,7 @@ export function createModel3dView(ctx){
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
+  ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
  }
  // ---- the tree ----
  function rows(){return treeRows(doc,check,refused,WORDS,{runs:heat.records,checking});}
