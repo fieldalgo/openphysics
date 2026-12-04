@@ -3655,6 +3655,19 @@ stack (3D heat) (2 runs) from this browser, not recomputed.* A tab opened with *
 (`?fresh=1`) reads, offers and writes no 3D record (*This tab was opened for one 3D model: it offers no
 browser recovery and keeps none.*), and the four keys stay byte for byte.
 
+**Several tabs (R2b).** As for the other models, a tab's first 3D write keeps the stored record as an
+earlier copy (`model3d-earlier`), and a later write of a tab whose record another tab has replaced since
+is refused (`recovery-conflict`) and writes nothing. That tab's footer then reads *3D model · not saved
+to a file · browser recovery changed in another tab*. **Workspace tools › Use this tab's 3D model for
+recovery** shows the 2D review's words with *3D model* for *notebook* (*Replace browser recovery?*,
+*This replaces the shared 3D recovery snapshot for this browser and server address. Save either 3D
+model to a session file first if you need both. Current inputs, results and Undo stay in this tab.*,
+then *Stored recovery*, *Replace with*, *Current inputs and Undo · Kept*, *Other tabs · Their next
+automatic save will detect this replacement*), and **Replace browser recovery** writes this tab's 3D
+model; **Keep stored recovery** says *Browser recovery replacement cancelled. Both 3D models kept.*
+**Retry 3D recovery** writes again. The optical and multiphysics conflict is separate, and a stored 3D
+record of a newer session version is replaced only through this review.
+
 ## Pin reference runs
 
 Naming a run pins it: new runs do not replace it. There is no separate Pin button;

@@ -2914,6 +2914,16 @@ from this browser, not recomputed.*라고 알립니다. **Open in a new tab**으
 제안하지도, 쓰지도 않으며(*This tab was opened for one 3D model: it offers no browser recovery and keeps none.*), 네
 키는 바이트 그대로입니다.
 
+**여러 탭(R2b).** 다른 모델처럼, 탭의 첫 3D 쓰기는 저장된 기록을 이전 사본(`model3d-earlier`)으로 남기고, 다른 탭이 그
+사이에 기록을 바꾼 탭의 다음 쓰기는 거부되어(`recovery-conflict`) 아무것도 쓰지 않습니다. 그 탭의 바닥글은 *3D model ·
+not saved to a file · browser recovery changed in another tab*로 읽힙니다. **Workspace tools › Use this tab's 3D model for
+recovery**는 2D 검토의 말에서 *notebook*을 *3D model*로 바꾸어 보여 주고(*Replace browser recovery?*, *This replaces the
+shared 3D recovery snapshot for this browser and server address. Save either 3D model to a session file first if you need
+both. Current inputs, results and Undo stay in this tab.*, 그다음 *Stored recovery*, *Replace with*, *Current inputs and
+Undo · Kept*, *Other tabs · Their next automatic save will detect this replacement*), **Replace browser recovery**는 이 탭의
+3D 모델을 씁니다. **Keep stored recovery**는 *Browser recovery replacement cancelled. Both 3D models kept.*라고 알립니다.
+**Retry 3D recovery**는 다시 씁니다. 광학·다중물리의 충돌은 따로이며, 더 새 세션 버전의 3D 기록은 이 검토로만 바뀝니다.
+
 ## 기준 실행 고정
 
 실행에 이름을 붙이면 고정되어 새 실행이 교체하지 않습니다. 별도의 Pin 버튼은 없으며 **Unpin this run**으로

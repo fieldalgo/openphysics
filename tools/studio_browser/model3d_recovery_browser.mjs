@@ -11,6 +11,10 @@
 //  RC10 a fresh tab (extends U6): tab A holds an optical and a 3D record; card 2's Open in a new tab; edit, Run,
 //       wait 3 s: the four keys (latest, earlier, model3d, model3d-earlier) with their revisions identical;
 //       the fresh tab offers nothing (no #resume-newest, #resume-other or #resume-model3d); its 3D recovery detail is FRESH_RECOVERY.
+//  RC9  two tabs (4.4), pages A and B of one browser: A writes, then B's first write, then A's: model3d is B's and
+//       model3d-earlier[0] is A's last session byte for byte; A's write is refused and its footer reads "browser
+//       recovery changed in another tab" with the record unchanged; after A's review (Use this tab's 3D model for
+//       recovery, Replace browser recovery) model3d is A's; the 2D keys stay as they were throughout.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -132,6 +136,39 @@ try {
     const after = await digests(page, await tabSession(page));
     const rows = [/· no runs\.$/.test(offer), before && before.runs === 0 && after.document === before.document, notice];
     record('RC7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, offer, before, after, notice, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('RC9')) {
+    const {page: a, seen: sa, ctx} = await open(browser);
+    await a.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await a.click('[data-model3d-card="layer-stack-3d"]'); await checked(a);
+    await fixedTo(a, '301'); await waitKept(a);
+    const KEYS = ['model3d', 'model3d-earlier', 'latest', 'earlier'];
+    const afterA = await stored(a, KEYS);
+    const {page: b, seen: sb} = await open(browser, ctx);
+    await b.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await b.click('[data-model3d-card="layer-stack-3d"]'); await checked(b);
+    await fixedTo(b, '305'); await waitKept(b);
+    const afterB = await stored(b, KEYS);
+    await a.bringToFront(); await fixedTo(a, '302');
+    const changed = 'browser recovery changed in another tab';
+    const conflict = await a.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), changed, {timeout: 30000}).then(() => true, () => false);
+    const refused = await stored(a, KEYS);
+    await a.evaluate(() => { document.getElementById('workspace-tools').open = true; });
+    await a.click('#replace-model3d'); await a.waitForSelector('#model3d-replace-confirm[open]');
+    const review = await a.evaluate(() => ({title: document.getElementById('model3d-replace-title')?.textContent, rows: [...document.querySelectorAll('#model3d-replace-summary dd')].map(d => d.textContent)}));
+    await a.click('#confirm-model3d-replace'); await waitKept(a);
+    const reviewed = await stored(a, KEYS);
+    const fixedOf = rec => rec ? JSON.parse(rec.session).document.physics.heat.prescribed_temperature.z0 : null;
+    const rows = [
+      fixedOf(afterB.model3d) === '305 K' && afterB['model3d-earlier']?.[0]?.session === afterA.model3d.session,
+      conflict && JSON.stringify(refused.model3d) === JSON.stringify(afterB.model3d),
+      fixedOf(reviewed.model3d) === '302 K',
+      [afterA, afterB, refused, reviewed].every(s => s.latest === null && s.earlier === null),
+    ];
+    record('RC9', rows.every(Boolean) && !sa.pageErrors.length && !sb.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length,
+      b: fixedOf(afterB.model3d), earlierIsA: afterB['model3d-earlier']?.[0]?.session === afterA.model3d.session, conflict, review, reviewed: fixedOf(reviewed.model3d),
+      pageErrors: [...sa.pageErrors, ...sb.pageErrors]});
     await ctx.close();
   }
   if (want('RC10')) {
