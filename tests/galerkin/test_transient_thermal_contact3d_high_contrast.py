@@ -17,12 +17,24 @@ unbalanced by up to 2.3e-7 of the throughput; the per-solid contact balance allo
 accepted them. r = 1e4 with 8 elements was 1.6e-10 off. Now each region of equal conductivity has its
 own reference inside its solid, as without contact.
 
+Held by convection: either body, or both, with convection (h_a = 1e2 or 1e8, the same ambient)
+in place of its prescribed end temperature; the series resistance gains 1/h_a per convective end.
+Before: a body without a prescribed temperature kept the ambient of its convection as its reference
+for the whole run, and the stiff body sat Q/h_a below it (0.77 K at h_a = 1e2): from T* the hot-face
+rate was up to 9.5e-9 of Q off at r = 1e8, h_a = 1e2. Started at 300 K inside, r = 1e8 was refused
+on the first interval by the jump compatibility or the per-solid balance in 10 of the 48 cases at
+that ratio (the bordered contact system's LU leaves a residual of the large conductance rows' size
+on the jump rows), and 3 accepted ones were up to 7.4e-9 of Q off; 21 of the 144 cases failed in
+all. Now such a region's reference follows its conductance-weighted mean temperature from interval
+to interval, and the interval system with contact takes one refinement solve.
+
 Checks (the criteria of test_transient_heat3d_high_contrast.py, with the contact heat rate): nodal
-temperature <= 1e-10 x 40 K; each face reaction and the contact rate out of the left body within
-1e-10 Q of their series values at every step from T*, and at the last step from 300 K inside; every
-step's heat rates balance to 1e-10 of their throughput, except the first step from 300 K inside,
-which is limited by its own rounding (eps |K| |dT|, up to 2.2e-7 at r = 1e8, as before). A hidden
-heat sink of 1e-6 of the stiffness diagonal is still refused by the contact heat balance.
+temperature <= 1e-10 x 40 K; each face's heat rate (reaction or convection) and the contact rate out
+of the left body within 1e-10 Q of their series values at every step from T*, and at the last step
+from 300 K inside; every step's heat rates balance to 1e-10 of their throughput, except the first
+step from 300 K inside, which is limited by its own rounding (eps |K| |dT|, up to 2.2e-7 at r = 1e8,
+as before). A hidden heat sink of 1e-6 of the stiffness diagonal is still refused by the contact
+heat balance, with prescribed ends and with convection only.
 """
 
 import numpy as np
@@ -37,36 +49,41 @@ TEMPERATURE = 1e-10 * 40.0          # K
 RATE = 1e-10                        # relative to Q
 
 
-def series(mesh, ratio, h):
-    Q = 40.0 / (0.5 + 1.0 / h + 0.5 / ratio)
+PRESCRIBED = ("prescribed", "prescribed")
+
+
+def series(mesh, ratio, h, held=PRESCRIBED, h_a=None):
+    cold, hot = (1.0 / h_a if end == "convection" else 0.0 for end in held)
+    Q = 40.0 / (cold + 0.5 + 1.0 / h + 0.5 / ratio + hot)
     x = mesh.nodes[:, 0]
-    T = 340.0 - Q * (1 - x) / ratio
+    T = 340.0 - Q * hot - Q * (1 - x) / ratio
     left = np.unique(mesh.tets[mesh.regions == 0])
-    T[left] = 300.0 + Q * x[left]
+    T[left] = 300.0 + Q * cold + Q * x[left]
     return Q, T
 
 
-def solve(mesh, ratio, h, initial):
-    fixed = ends(mesh)
+def solve(mesh, ratio, h, initial, held=PRESCRIBED, h_a=None):
+    fixed = {node: value for node, value in ends(mesh).items()
+             if held[int(mesh.nodes[node, 0] > 0.5)] == "prescribed"}
+    convection = {tag: (h_a, value) for tag, value, end in (("left_x0", 300.0, held[0]), ("right_x1", 340.0, held[1]))
+                  if end == "convection"}
     initial = initial.copy()
     for node, value in fixed.items():
         initial[node] = value
     return solve_transient_heat_3d(mesh, thermal_conductivity={"left": 1.0, "right": ratio},
                                    volumetric_heat_capacity=1.0, time=np.linspace(0.0, 6e6, 7),
                                    initial_temperature=initial, prescribed_temperature=fixed,
-                                   thermal_contact_conductance={CONTACT: h})
+                                   convection=convection, thermal_contact_conductance={CONTACT: h})
 
 
-@pytest.mark.parametrize("start", ["steady", "cold inside"])
-@pytest.mark.parametrize("h", [1e2, 1e8])
-@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
-@pytest.mark.parametrize("n", [4, 8])
-def test_two_solids_in_contact_reach_and_keep_the_series_resistance(n, ratio, h, start):
-    mesh = bodies(n)
-    Q, T = series(mesh, ratio, h)
-    result = solve(mesh, ratio, h, T if start == "steady" else np.full(mesh.num_nodes, 300.0))
-    hot = result.reaction_heat_rate[:, mesh.boundary["right_x1"]].sum(axis=1)
-    cold = result.reaction_heat_rate[:, mesh.boundary["left_x0"]].sum(axis=1)
+def face_rate(result, mesh, tag):
+    """Heat rate into the body through one end: its reaction plus its convection."""
+    nodes = mesh.boundary[tag]
+    return (result.reaction_heat_rate[:, nodes] - result.outward_convective_heat_rate[:, nodes]).sum(axis=1)
+
+
+def check(mesh, result, Q, T, start):
+    hot, cold = face_rate(result, mesh, "right_x1"), face_rate(result, mesh, "left_x0")
     leaving_left = result.contact_heat_rate[:, mesh.boundary["left_x1"]].sum(axis=1)   # positive out of it
     checked = slice(None) if start == "steady" else slice(-1, None)
     assert np.max(np.abs(result.temperature[1:][checked] - T)) <= TEMPERATURE
@@ -81,7 +98,33 @@ def test_two_solids_in_contact_reach_and_keep_the_series_resistance(n, ratio, h,
     assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
 
 
-def test_a_hidden_heat_sink_is_still_refused_with_contact(monkeypatch):
+@pytest.mark.parametrize("start", ["steady", "cold inside"])
+@pytest.mark.parametrize("h", [1e2, 1e8])
+@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
+@pytest.mark.parametrize("n", [4, 8])
+def test_two_solids_in_contact_reach_and_keep_the_series_resistance(n, ratio, h, start):
+    mesh = bodies(n)
+    Q, T = series(mesh, ratio, h)
+    result = solve(mesh, ratio, h, T if start == "steady" else np.full(mesh.num_nodes, 300.0))
+    check(mesh, result, Q, T, start)
+
+
+@pytest.mark.parametrize("start", ["steady", "cold inside"])
+@pytest.mark.parametrize("h", [1e2, 1e8])
+@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
+@pytest.mark.parametrize("n", [4, 8])
+@pytest.mark.parametrize("h_a", [1e2, 1e8])
+@pytest.mark.parametrize("held", [("convection", "convection"), ("prescribed", "convection"),
+                                  ("convection", "prescribed")])
+def test_solids_held_by_convection_reach_and_keep_the_series_resistance(held, h_a, n, ratio, h, start):
+    mesh = bodies(n)
+    Q, T = series(mesh, ratio, h, held, h_a)
+    result = solve(mesh, ratio, h, T if start == "steady" else np.full(mesh.num_nodes, 300.0), held, h_a)
+    check(mesh, result, Q, T, start)
+
+
+@pytest.mark.parametrize("held", [PRESCRIBED, ("convection", "convection")])
+def test_a_hidden_heat_sink_is_still_refused_with_contact(monkeypatch, held):
     assemble = internal._assemble_stiffness_3d
 
     def leaky(mesh, k):
@@ -90,6 +133,6 @@ def test_a_hidden_heat_sink_is_still_refused_with_contact(monkeypatch):
 
     monkeypatch.setattr(internal, "_assemble_stiffness_3d", leaky)
     mesh = bodies(4)
-    _, T = series(mesh, 1e8, 1e2)
+    _, T = series(mesh, 1e8, 1e2, held, 1e2)
     with pytest.raises(ValueError, match="heat balance"):
-        solve(mesh, 1e8, 1e2, T)
+        solve(mesh, 1e8, 1e2, T, held, 1e2)
