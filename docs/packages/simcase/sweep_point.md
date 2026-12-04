@@ -46,8 +46,12 @@ or a document they do not take, so a caller wraps a sweep in one `except`.
   back as a point all the same.
 
 The tree holds numbers as they were given, `Decimal` included, which `json.dumps`
-does not write. Write a point with `simcase.reader.dumps`, which keeps every number
-as it is written, or read it with `Document.from_dict` and use `Document.save`.
+does not write. Write a point by reading it and saving the document:
+`simcase.Document.from_dict(point).save(path)`. The reader turns every number it
+takes into its own form first (a `Fraction` or a numpy number included), so this
+works for every point it accepts. `simcase.reader.dumps(point)` writes a point
+whose numbers are `int`, `float` or `Decimal` as they are written, and raises
+`TypeError` for a `Fraction` or a numpy number.
 
 ### Which leaf: the path rule
 

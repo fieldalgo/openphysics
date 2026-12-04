@@ -43,8 +43,10 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
   `type`)도 점으로 돌아옵니다.
 
 트리는 수를 받은 그대로 담으며 `Decimal`도 포함합니다. `json.dumps`는 `Decimal`을 쓰지 못합니다.
-점은 모든 수를 쓰인 그대로 두는 `simcase.reader.dumps`로 쓰거나, `Document.from_dict`로 읽은 뒤
-`Document.save`를 쓰십시오.
+점은 읽은 뒤 문서를 저장해서 쓰십시오: `simcase.Document.from_dict(point).save(path)`. 리더가 받은
+수를 먼저 제 형태로 바꾸므로(`Fraction`이나 numpy 수 포함) 리더가 받는 모든 점에 쓸 수 있습니다.
+`simcase.reader.dumps(point)`는 수가 `int`, `float`, `Decimal`인 점을 쓰인 그대로 쓰고,
+`Fraction`이나 numpy 수에는 `TypeError`를 냅니다.
 
 ### 어느 잎인가: 경로 규칙
 
