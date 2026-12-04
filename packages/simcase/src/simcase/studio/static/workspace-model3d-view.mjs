@@ -16,6 +16,7 @@ import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList} from '/mod
 import {decode,faceLines,regionColor} from '/model3d-assets/model3d-model.mjs';
 import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restoreTreeFocus} from './workspace-tree.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
+import {bindExtrude,choiceInput,vertexActions} from './workspace-model3d-extrude.mjs';
 import {CARD3D,CARDS3D,MODEL3D_NOTE,MODEL3D_CAPABILITY,card3dOf,meshRefusalText,meshSizeOffers,meshTimeText,studioEstimateText,meshingLabel,MESH_REFUSED_STATUS,FEATURE_TYPES,Model3dHistory,addFeature,addLayer,addParameter,blockReason,componentName,deleteFeature,deleteParameter,deletedText,
  duplicateFeature,editField,featureLabel,fieldNote,fieldsOf,getField,meshReason,meshRefusal,moveFeature,refusalMessage,removeLayer,setParameter,shownUnit,treeRows,
  heatOf,setFixedTemperature,removeFixedTemperature,setHeatSource,removeHeatSource,setConductivity,editableRegions,runReason,keptRunFor,noNeedText,
@@ -155,6 +156,7 @@ export function createModel3dView(ctx){
  }
  const componentOf=()=>doc.geometry.components[componentName(doc)];
  function fieldInput(field){
+  if(field.kind==='choice')return choiceInput(field,esc);
   // Q2: each input is named by its label alone (aria-labelledby: "cx", not "cx = 0.8 m Restore …"), so
   // getByLabel('cx') finds it; a length shows the component's unit beside its box where it applies
   // (lengthFieldHtml), and the unit, the note and a draft's problem describe the input
@@ -184,7 +186,7 @@ export function createModel3dView(ctx){
     `<button type="button" data-m3-act="duplicate">Duplicate</button><button type="button" data-m3-act="delete">Delete</button></div>`+
     `<p class="muted">Alt+Up and Alt+Down move the feature in the tree. A later feature takes the space it shares with an earlier one.</p>`+
     fieldsOf(doc,selection).map(fieldInput).join('')+
-    (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:'');
+    (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:vertexActions(f,esc));
   }
   if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
    FEATURE_TYPES.map(t=>t.available?`<button type="button" data-m3-add="${t.type}">${t.label}</button>`:
@@ -482,6 +484,7 @@ export function createModel3dView(ctx){
   });
   host.querySelector('[data-m3-layer]')?.addEventListener('click',()=>{const i=+/^feature:(\d+)$/.exec(selection)[1];try{commit(addLayer(doc,i));}catch(e){ctx.notice(e.message);}});
   host.querySelectorAll('[data-m3-unlayer]').forEach(b=>b.onclick=()=>{const i=+/^feature:(\d+)$/.exec(selection)[1];try{commit(removeLayer(doc,i,+b.dataset.m3Unlayer));}catch(e){ctx.notice(e.message);}});
+  if(/^feature:\d+$/.test(selection))bindExtrude(host,+selection.slice(8),fn=>{try{commit(fn(doc));}catch(e){ctx.notice(e.message);}});
   host.querySelectorAll('[data-m3-add]').forEach(b=>b.onclick=()=>{commit(addFeature(doc,b.dataset.m3Add,{domain:check?.domain??null}));selection=`feature:${doc.geometry.components[componentName(doc)].features.length-1}`;ctx.render();});
   host.querySelectorAll('[data-m3-param]').forEach(input=>input.addEventListener('change',()=>{try{commit(setParameter(doc,input.dataset.m3Param,input.value));}catch(e){ctx.notice(e.message);}}));
   host.querySelectorAll('[data-m3-unparam]').forEach(b=>b.onclick=()=>{

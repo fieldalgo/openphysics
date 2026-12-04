@@ -11,8 +11,7 @@ what the stage 5 engine takes: boxes and the slab layers of `layers` features
 (`simcase.geometry_engine3d`), and cylinders and spheres in meshloom's builder shapes, drawn
 from a display shape ([Cylinders and spheres](#cylinders-and-spheres)), and rect, trapezoid and polygon
 extrudes, which its check, display and section take ([What it sends and answers](#what-it-sends-and-answers)); it can mesh them ([Mesh](#mesh)) and solve 3D steady heat on
-them on the server ([Run](#run)). The model
-workspace does not show it yet. Its page, its controls and its HTTP answers may change
+them on the server ([Run](#run)). The [workspace builder](workspace.md) can add and edit these features. Its page, its controls and its HTTP answers may change
 in any release.
 
 ## Use
@@ -723,8 +722,7 @@ node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-di
   offers no browser recovery and writes none, so the recovery records of the tab it came from stay
   as they are.
 - Boxes, slab layers and rect, trapezoid and polygon extrudes (stage 5 slices 1 and 2) and the
-  builder shapes below; read-only (no feature editing in 3D). The builder's Add feature offers boxes,
-  layers, cylinders and spheres; an extrude is written in the document.
+  builder shapes below; read-only (no feature editing in 3D). The workspace builder offers Box, Layers, Extrude, Cylinder and Sphere under **Add feature**.
 - Studio's 3D routes (check, display, section, selection, mesh estimate, mesh and run) refuse a 3d
   component of more than 256 pieces before they read it: a box counts 1, each slab layer 1, an
   extrude of an n-point polygon n − 2 and of a rect or trapezoid 2; cylinders and spheres are not

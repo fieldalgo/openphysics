@@ -8,8 +8,7 @@
 구성 요소를 `/geometry-lab`의 [형상 실험실](geometry_lab.md) 페이지에서 보여 줍니다.
 읽기 전용이며, 5단계 엔진(`simcase.geometry_engine3d`)이 받는 것, 곧 상자와 `layers`
 기능의 슬래브 층, 그리고 표시 모양으로 그리는 meshloom builder 모양의 원통과 구([원통과 구](#원통과-구)), 그리고 검사·표시·단면이 받는 rect, trapezoid, polygon
-extrude([보내는 것과 응답](#보내는-것과-응답))를 받으며, 이를 메시하고([메시](#메시)) 서버에서 3D 정상 열을 풀 수 있습니다([실행](#실행)). 모델 작업 공간에는
-아직 나오지 않습니다. 페이지, 조작, HTTP 응답은 어느 릴리스에서든 바뀔 수 있습니다.
+extrude([보내는 것과 응답](#보내는-것과-응답))를 받으며, 이를 메시하고([메시](#메시)) 서버에서 3D 정상 열을 풀 수 있습니다([실행](#실행)). [작업 공간 빌더](workspace.md)에서 이 피처를 추가하고 편집할 수 있습니다. 페이지, 조작, HTTP 응답은 어느 릴리스에서든 바뀔 수 있습니다.
 
 ## 사용
 
@@ -625,8 +624,7 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   세션을 저장하십시오. **Open in a new tab**으로 연 탭(`/workspace?card=…&fresh=1`)은 브라우저
   복구를 제안하지 않고 쓰지도 않으므로, 그 탭을 연 탭의 복구 기록은 그대로입니다.
 - 상자, 슬래브 층, rect·trapezoid·polygon extrude(5단계 slice 1과 2)와 아래 builder 모양만,
-  읽기 전용(3D에서 기능 편집 없음). 빌더의 Add feature는 상자, 층, 원통, 구를 내놓고, extrude는
-  문서에 적습니다.
+  읽기 전용(3D에서 기능 편집 없음). 작업 공간 빌더의 **Add feature**에서 Box, Layers, Extrude, Cylinder, Sphere를 추가할 수 있습니다.
 - Studio의 3D 경로(check, display, section, selection, 메시 추정, mesh, run)는 조각이 256개를 넘는 3d
   구성 요소를 읽기 전에 거부합니다. 상자는 1, 슬래브 층은 하나마다 1, 점 n개 polygon의 extrude는 n − 2,
   rect나 trapezoid의 extrude는 2로 셉니다. 원통과 구는 세지 않습니다. geometry 블록은 reader가 버전 1로
