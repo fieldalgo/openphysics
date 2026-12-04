@@ -1,0 +1,583 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``simcase.sweep_point`` and ``simcase.sweep_values``: one point of a parametric sweep.
+
+A point is the authored document with one leaf replaced, and it is read by the public reader
+(``simcase.Document.from_dict``) exactly as a document a person edited by hand: every check here
+compares the two through that reader, and nothing here asks Studio.
+"""
+import copy
+import hashlib
+import json
+from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+import simcase
+from simcase import Document, DocumentError, sweep_point, sweep_values
+
+CARD = Path(simcase.__file__).parent / "studio" / "static" / "model3d-layer-stack-3d.json"
+
+T_OX = "geometry.parameters.t_ox.value"
+VIA_W = "geometry.parameters.via_w.value"
+T_Z0 = "physics.heat.prescribed_temperature.z0"
+Q_TOP = "physics.heat.heat_source_density.Si (top)"
+
+#: each swept path of the card: its keys in the tree and its authored value
+LEAVES = {
+    T_OX: (("geometry", "parameters", "t_ox", "value"), "10 um"),
+    VIA_W: (("geometry", "parameters", "via_w", "value"), "20 um"),
+    T_Z0: (("physics", "heat", "prescribed_temperature", "z0"), "300 K"),
+    Q_TOP: (("physics", "heat", "heat_source_density", "Si (top)"), "1e12 W/m^3"),
+}
+
+
+def card() -> dict:
+    return json.loads(CARD.read_text(encoding="utf-8"))
+
+
+def hand_edited(tree: dict, path: str, value) -> dict:
+    """The document a person would write: a copy of ``tree`` with the leaf typed over."""
+    out = copy.deepcopy(tree)
+    node = out
+    keys = LEAVES[path][0]
+    for key in keys[:-1]:
+        node = node[key]
+    assert keys[-1] in node
+    node[keys[-1]] = value
+    return out
+
+
+def texts(values) -> list[str]:
+    """The exact text of each entry (``Decimal('10')`` and ``Decimal('10.0')`` are equal, their texts are not)."""
+    return [v if isinstance(v, str) else f"{type(v).__name__}:{v}" for v in values]
+
+
+def refusal(call) -> tuple[str, str, str]:
+    """``(code, path, words)`` of a request refusal: one diagnostic, raised by the sweep functions."""
+    with pytest.raises(DocumentError) as caught:
+        call()
+    assert len(caught.value.diagnostics) == 1
+    return caught.value.code, caught.value.path, str(caught.value)
+
+
+def read(tree: dict):
+    """What the public reader says of a document: ``("accepted", canonical_json)``, or ``("refused",
+    code, path, message)`` of its first error. "First" is the first entry of
+    ``DocumentError.diagnostics`` whose severity is ``error``, in the order the reader reports them
+    (as tests/simcase/test_cavity3d.py reads a refusal)."""
+    try:
+        doc = Document.from_dict(copy.deepcopy(tree))
+    except DocumentError as exc:
+        first = [d for d in exc.diagnostics if d.severity == "error"][0]
+        return "refused", first.code, first.path, first.message
+    return "accepted", doc.canonical_json()
+
+
+def mutable_ids(node) -> set[int]:
+    found = set()
+    if isinstance(node, (dict, list)):
+        found.add(id(node))
+        for child in (node.values() if isinstance(node, dict) else node):
+            found |= mutable_ids(child)
+    return found
+
+
+def differences(a, b, path=()) -> list[tuple]:
+    """Every path where two trees differ (a key on one side only, another type or another value)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        if list(a) != list(b):
+            return [path]
+        return [d for k in a for d in differences(a[k], b[k], path + (k,))]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, path + (i,))]
+    return [] if type(a) is type(b) and a == b else [path]
+
+
+def test_the_card_holds_the_four_swept_leaves():
+    tree = card()
+    for path, (keys, authored) in LEAVES.items():
+        node = tree
+        for key in keys:
+            node = node[key]
+        assert node == authored, path
+
+
+# -- sweep_point ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("kind", ["dict", "Document"])
+def test_the_input_document_is_not_mutated(kind):
+    tree = card()
+    document = tree if kind == "dict" else Document.from_dict(tree)
+    held = document if kind == "dict" else document.data
+    before = Document(copy.deepcopy(held)).canonical_json()
+    for path in LEAVES:
+        point = sweep_point(document, path, "7 um", check=False)
+        assert Document(held).canonical_json() == before and held == card()
+        assert not mutable_ids(point) & mutable_ids(held), "the point shares an object with its input"
+        assert differences(held, point) == [LEAVES[path][0]]
+
+
+@pytest.mark.parametrize("path, value", [(T_OX, "5 um"), (VIA_W, "30 um"), (T_Z0, "350 K"), (Q_TOP, "2e12 W/m^3")])
+def test_exactly_one_leaf_changes(path, value):
+    tree = card()
+    point = sweep_point(tree, path, value)
+    assert differences(tree, point) == [LEAVES[path][0]]
+    assert point == hand_edited(tree, path, value)
+    assert json.dumps(point) == json.dumps(hand_edited(tree, path, value)), "key order is the document's"
+
+
+@pytest.mark.parametrize("path", list(LEAVES))
+def test_the_point_at_the_authored_value_is_the_base_document(path):
+    tree = card()
+    point = sweep_point(tree, path, LEAVES[path][1])
+    assert Document.from_dict(point).canonical_json() == Document.from_dict(tree).canonical_json()
+
+
+#: per path: in range; another unit of the same dimension; a bare number (int, Decimal, float); a
+#: unit of the wrong dimension; zero; negative; a huge value; and what the geometry makes of a value
+ROWS = {
+    T_OX: ["5 um", "0.005 mm", 5, Decimal("5.0"), 5.5, "5 K", "0 um", "-5 um", "1e30 um", "1e300 um", "600 um"],
+    VIA_W: ["30 um", "0.03 mm", 30, Decimal("30"), 0.5, "30 K", "0 um", "-20 um", "1e30 um", "200 um", "400 um"],
+    T_Z0: ["350 K", "77 degC", 350, Decimal("350.0"), 350.5, "300 um", "0 K", "-5 K", "1e30 K", "1e300 K"],
+    Q_TOP: ["2e12 W/m^3", "2 W/mm^3", 5, Decimal("5e11"), 1e12, "5 K", "0 W/m^3", "-1e12 W/m^3", "1e300 W/m^3"],
+}
+
+
+@pytest.mark.parametrize("path, value", [(p, v) for p, values in ROWS.items() for v in values],
+                         ids=lambda x: repr(x) if not isinstance(x, str) else x)
+def test_a_point_is_accepted_or_refused_as_the_hand_edited_document(path, value):
+    tree = card()
+    by_hand = read(hand_edited(tree, path, value))
+    try:
+        point = sweep_point(tree, path, value)
+    except DocumentError as exc:
+        first = [d for d in exc.diagnostics if d.severity == "error"][0]
+        assert by_hand == ("refused", first.code, first.path, first.message)
+        assert differences(sweep_point(tree, path, value, check=False), hand_edited(tree, path, value)) == []
+    else:
+        assert by_hand == ("accepted", Document.from_dict(point).canonical_json())
+        assert differences(point, hand_edited(tree, path, value)) == []
+
+
+def test_the_rows_hold_both_outcomes_and_the_expected_codes():
+    """The rows above are not all of one kind: what the reader says of each kind of value today.
+    The codes are the reader's; ``sweep_point`` holds none of these rules."""
+    tree = card()
+    seen = {path: [read(hand_edited(tree, path, v))[:2] for v in values] for path, values in ROWS.items()}
+    for path, outcomes in seen.items():
+        assert outcomes[0] == outcomes[1] or outcomes[0][0] == outcomes[1][0] == "accepted", path
+        assert [o[1] for o in outcomes[2:6]] == ["E-UNIT-MISSING"] * 3 + ["E-UNIT-DIMENSION"], path
+    assert [o[1] for o in seen[T_OX][6:10]] == ["E-DOMAIN"] * 4           # a thickness of 0, below 0; off the grid
+    assert [o[1] for o in seen[VIA_W][6:9]] == ["E-CONTRACT", "E-CONTRACT", "E-DOMAIN"]      # an inverted via box
+    assert seen[T_OX][10][0] == seen[VIA_W][9][0] == seen[VIA_W][10][0] == "accepted"
+    assert [o[1] for o in seen[T_Z0][6:8]] == ["E-DOMAIN"] * 2
+    assert all(o[0] == "accepted" for o in seen[Q_TOP][6:])                # zero, a sink and a huge source are read
+
+
+def test_a_value_outside_the_range_is_the_readers_refusal():
+    tree = card()
+    tree["geometry"]["parameters"]["t_ox"]["range"] = ["5 um", "20 um"]
+    assert sweep_point(tree, T_OX, "20 um")["geometry"]["parameters"]["t_ox"] == {"value": "20 um",
+                                                                                   "range": ["5 um", "20 um"]}
+    by_hand = read(hand_edited(tree, T_OX, "30 um"))
+    assert by_hand[:3] == ("refused", "E-DOMAIN", T_OX)
+    with pytest.raises(DocumentError) as caught:
+        sweep_point(tree, T_OX, "30 um")
+    first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+    assert ("refused", first.code, first.path, first.message) == by_hand
+
+
+NAMES = "; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry"
+FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)"
+EXPRESSION = 'a sweep value is a quantity such as "5 um" (or a number for a ratio), not an expression'
+NOT_A_VALUE = "a sweep value is a quantity string or a number"
+
+
+@pytest.mark.parametrize("parameter, words", [
+    # parameter is not a string, or names nothing in the document
+    (5, "5 names no value of this document" + NAMES),
+    (None, "None names no value of this document" + NAMES),
+    ("", "'' names no value of this document" + NAMES),
+    ("geometry.parameters.t.value", "'geometry.parameters.t.value' names no value of this document" + NAMES),
+    ("physics.heat.nope", "'physics.heat.nope' names no value of this document" + NAMES),
+    ("physics.cold.heat_source_density.Si (top)",
+     "'physics.cold.heat_source_density.Si (top)' names no value of this document" + NAMES),
+    ("physics.heat.heat_source_density.Si", "'physics.heat.heat_source_density.Si' names no value of this document"
+     + NAMES),
+    ("physics.heat.prescribed_temperature.z0.x",
+     "'physics.heat.prescribed_temperature.z0.x' names no value of this document" + NAMES),
+    ("physics.heat.type.x", "'physics.heat.type.x' names no value of this document" + NAMES),
+    # a geometry path that is not a parameter's value
+    ("geometry.parameters.t_ox.range", "'geometry.parameters.t_ox.range'" + FEEDS),
+    ("geometry.parameters.t_ox.kind", "'geometry.parameters.t_ox.kind'" + FEEDS),
+    ("geometry.parameters.t_ox", "'geometry.parameters.t_ox'" + FEEDS),
+    ("geometry.components.stack3d.features[1].xmin", "'geometry.components.stack3d.features[1].xmin'" + FEEDS),
+    ("geometry.components.stack3d.domain.zmax", "'geometry.components.stack3d.domain.zmax'" + FEEDS),
+    # another block
+    ("mesh.element_size", "only a geometry parameter or a physics quantity can be swept; 'mesh.element_size' is "
+                          "neither"),
+    ("materials.Si.thermal_conductivity", "only a geometry parameter or a physics quantity can be swept; "
+                                          "'materials.Si.thermal_conductivity' is neither"),
+    ("name", "only a geometry parameter or a physics quantity can be swept; 'name' is neither"),
+    ("study.values", "only a geometry parameter or a physics quantity can be swept; 'study.values' is neither"),
+    # a physics leaf that is an object, a list or an enum
+    ("physics.heat.prescribed_temperature", "'physics.heat.prescribed_temperature' is not a single quantity"),
+    ("physics.heat", "'physics.heat' is not a single quantity"),
+    ("physics.heat.type", "'physics.heat.type' is not a single quantity"),
+    ("physics.heat.heat_source_density.listed", "'physics.heat.heat_source_density.listed' is not a single quantity"),
+])
+def test_request_refusals_of_the_parameter(parameter, words):
+    tree = card()
+    tree["physics"]["heat"]["heat_source_density"]["listed"] = ["1 W/m^3", "2 W/m^3"]     # a vector, never read
+    kept = copy.deepcopy(tree)
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(tree, parameter, "5 um", check=check)) == ("E-CONTRACT", "parameter", words)
+    assert tree == kept
+
+
+@pytest.mark.parametrize("value, words", [
+    ("2 * via_w", EXPRESSION), ("via_w", EXPRESSION), ("t_ox + 1", EXPRESSION), ("5", EXPRESSION), ("", EXPRESSION),
+    (None, NOT_A_VALUE), ([5], NOT_A_VALUE), ({"value": "5 um"}, NOT_A_VALUE), (True, NOT_A_VALUE),
+    (float("nan"), NOT_A_VALUE), (float("inf"), NOT_A_VALUE), (-float("inf"), NOT_A_VALUE),
+    (Decimal("NaN"), NOT_A_VALUE), (Decimal("-Infinity"), NOT_A_VALUE), (Fraction(1, 2), NOT_A_VALUE),
+])
+def test_request_refusals_of_the_value(value, words):
+    tree = card()
+    for path in LEAVES:
+        for check in (True, False):
+            assert refusal(lambda: sweep_point(tree, path, value, check=check)) == ("E-VALUE-FORM", "value", words)
+    assert tree == card()
+
+
+def test_a_boundary_name_with_a_dot_is_one_name():
+    tree = card()
+    tree["physics"]["heat"]["prescribed_temperature"]["domain.z1"] = "310 K"     # the stack's top face
+    assert read(tree)[0] == "accepted"
+    point = sweep_point(tree, "physics.heat.prescribed_temperature.domain.z1", "320 K")
+    assert differences(tree, point) == [("physics", "heat", "prescribed_temperature", "domain.z1")]
+    assert point["physics"]["heat"]["prescribed_temperature"] == {"z0": "300 K", "domain.z1": "320 K"}
+    # an inner face is the kind's refusal, in its words, as in the hand-edited document
+    inner = card()
+    inner["physics"]["heat"]["prescribed_temperature"]["via.z1"] = "310 K"
+    assert read(inner)[0] == "refused"
+    edited = copy.deepcopy(inner)
+    edited["physics"]["heat"]["prescribed_temperature"]["via.z1"] = "320 K"
+    with pytest.raises(DocumentError) as caught:
+        sweep_point(inner, "physics.heat.prescribed_temperature.via.z1", "320 K")
+    first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+    assert ("refused", first.code, first.path, first.message) == read(edited)
+    assert sweep_point(inner, "physics.heat.prescribed_temperature.via.z1", "320 K", check=False)[
+        "physics"]["heat"]["prescribed_temperature"]["via.z1"] == "320 K"
+
+
+def test_a_nested_object_leaf_is_not_sweepable_yet():
+    tree = simcase.examples.EXAMPLES["thermal_boundary"]
+    tree = tree() if callable(tree) else tree
+    tree = copy.deepcopy(tree.data if isinstance(tree, Document) else tree)
+    assert tree["physics"]["heat1"]["convection"]["right"]["heat_transfer_coefficient"] == "4 W/(m^2 K)"
+    nested = "physics.heat1.convection.right.heat_transfer_coefficient"
+    assert refusal(lambda: sweep_point(tree, nested, "5 W/(m^2 K)")) == (
+        "E-CONTRACT", "parameter", f"'{nested}' names no value of this document" + NAMES)
+    assert refusal(lambda: sweep_point(tree, "physics.heat1.convection.right", "5 W/(m^2 K)")) == (
+        "E-CONTRACT", "parameter", "'physics.heat1.convection.right' is not a single quantity")
+    # the same entry's single quantities are swept
+    point = sweep_point(tree, "physics.heat1.prescribed_temperature.left", "310 K")
+    assert differences(tree, point) == [("physics", "heat1", "prescribed_temperature", "left")]
+    point = sweep_point(tree, "physics.heat1.thermal_conductivity", "3 W/(m K)")
+    assert differences(tree, point) == [("physics", "heat1", "thermal_conductivity")]
+
+
+def test_an_unused_parameter_and_an_expression_parameter_are_taken():
+    tree = card()
+    tree["geometry"]["parameters"]["spare"] = {"value": "1 um"}                  # nothing uses it
+    point = sweep_point(tree, "geometry.parameters.spare.value", "2 um")
+    assert differences(tree, point) == [("geometry", "parameters", "spare", "value")]
+    tree = card()
+    tree["geometry"]["parameters"]["t_ox"]["value"] = "via_w / 2"                # 10 um, as an expression
+    assert read(tree)[0] == "accepted"
+    point = sweep_point(tree, T_OX, "7 um")
+    assert point["geometry"]["parameters"]["t_ox"] == {"value": "7 um"}
+    assert read(point) == read(hand_edited(card(), T_OX, "7 um"))
+
+
+def test_check_false_returns_a_point_the_reader_refuses():
+    tree = card()
+    with pytest.raises(DocumentError):
+        sweep_point(tree, T_OX, "0 um")
+    point = sweep_point(tree, T_OX, "0 um", check=False)
+    assert differences(point, hand_edited(tree, T_OX, "0 um")) == []
+    with pytest.raises(DocumentError):
+        Document.from_dict(point)
+    assert read(point) == read(hand_edited(tree, T_OX, "0 um"))
+
+
+def test_a_document_that_is_not_an_object_is_the_readers_refusal():
+    for check in (True, False):
+        with pytest.raises(DocumentError, match="document: expected an object"):
+            sweep_point([1, 2], T_OX, "5 um", check=check)
+
+
+# -- sweep_values: one canonical text per number --------------------------------------------------
+
+NUMBER_TEXT = [
+    # zero is 0, without a sign
+    (0, "0"), (0.0, "0"), (-0.0, "0"), ("-0.0", "0"), ("0e5", "0"), (Decimal("-0E-9"), "0"),
+    # trailing zeros of the fraction go, and a bare point with them
+    (2, "2"), ("2.50", "2.5"), ("10.0", "10"), ("5.00", "5"), (0.1, "0.1"), (Decimal("1.50"), "1.5"),
+    ("100", "100"), ("0100.0", "100"),
+    # a leading "-" for a negative number, never a "+"
+    ("-2.50", "-2.5"), (-3, "-3"), ("+7", "7"), ("+1e-9", "1e-9"),
+    # positional while the decimal exponent of the leading digit is from -7 to 15
+    (1e12, "1000000000000"), ("1e12", "1000000000000"), ("123456.789e3", "123456789"), (Decimal("1E+3"), "1000"),
+    ("1e15", "1000000000000000"), (9999999999999999, "9999999999999999"), ("1.5e15", "1500000000000000"),
+    ("1e-7", "0.0000001"), ("1.25e-7", "0.000000125"), ("12.5e-8", "0.000000125"),
+    # otherwise one digit, the rest, "e" and the exponent: no "+", no leading zeros
+    ("1e16", "1e16"), (1e16, "1e16"), ("1.5E+16", "1.5e16"), (10 ** 16, "1e16"), ("12345e12", "1.2345e16"),
+    ("2.5e16", "2.5e16"), ("1e-8", "1e-8"), (1e-08, "1e-8"), ("1.250e-08", "1.25e-8"), ("-0.00000001", "-1e-8"),
+    ("0.99e-7", "9.9e-8"), (1e300, "1e300"), ("-4.20e-21", "-4.2e-21"),
+]
+
+
+@pytest.mark.parametrize("entry, text", NUMBER_TEXT, ids=lambda x: repr(x))
+def test_number_text(entry, text):
+    assert sweep_values({"unit": "um", "values": [entry]}) == [f"{text} um"]
+    (plain,) = sweep_values([entry])
+    assert type(plain) is Decimal and plain == Decimal(text)
+    assert sweep_values([str(plain)]) == [plain] and sweep_values({"unit": "um", "values": [plain]}) == [f"{text} um"]
+
+
+def test_a_tagged_array_gives_quantity_strings_with_one_space():
+    assert sweep_values({"unit": "um", "values": [2, 5, "10.0"]}) == ["2 um", "5 um", "10 um"]
+    assert sweep_values({"unit": "um", "values": (2, 5)}) == ["2 um", "5 um"]
+
+
+def test_a_plain_list_gives_decimals():
+    for values in ([1, 0.5, "2.50"], {"values": [1, 0.5, "2.50"]}, {"unit": None, "values": [1, 0.5, "2.50"]}):
+        out = sweep_values(values)
+        assert all(type(v) is Decimal for v in out)
+        assert [str(v) for v in out] == ["1", "0.5", "2.5"]
+
+
+def test_the_unit_is_normalised_and_never_converted():
+    assert sweep_values({"unit": "µm", "values": [1000]}) == ["1000 um"]        # micro sign: the alias map
+    assert sweep_values({"unit": " W/m³ ", "values": [1]}) == ["1 W/m^3"]
+    assert sweep_values({"unit": "mm", "values": ["0.010"]}) == ["0.01 mm"]          # not "10 um"
+    assert sweep_values({"unit": "furlong", "values": [1]}) == ["1 furlong"]         # the reader judges the unit
+
+
+# -- sweep_values: a range ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("spec, expected", [
+    ({"unit": "um", "from": 2, "to": 10, "count": 5}, ["2 um", "4 um", "6 um", "8 um", "10 um"]),
+    ({"unit": "um", "from": 0, "to": 1, "count": 4}, ["0 um", "0.333333333333 um", "0.666666666667 um", "1 um"]),
+    # a descending range, in the order given
+    ({"unit": "um", "from": 10, "to": 2, "count": 5}, ["10 um", "8 um", "6 um", "4 um", "2 um"]),
+    ({"unit": "K", "from": "400", "to": "300", "count": 2}, ["400 K", "300 K"]),
+    # exact in the decimal texts: 0.1 + (0.3 - 0.1) / 2 is 0.2, not the 0.20000000000000004 of doubles
+    ({"unit": "um", "from": 0.1, "to": 0.3, "count": 3}, ["0.1 um", "0.2 um", "0.3 um"]),
+    # a 13-digit interior point, exactly half way at the 12th digit: 1.000000000025 -> ...02 (half up
+    # gives ...03) and 1.000000000035 -> ...04 (half down gives ...03)
+    ({"unit": "um", "from": "1.00000000001", "to": "1.00000000004", "count": 3},
+     ["1.00000000001 um", "1.00000000002 um", "1.00000000004 um"]),
+    ({"unit": "um", "from": "1.00000000002", "to": "1.00000000005", "count": 3},
+     ["1.00000000002 um", "1.00000000004 um", "1.00000000005 um"]),
+    # 12 digits or fewer are exact, whatever their exponent
+    ({"unit": "um", "from": "0.00000000001", "to": "0.00000000002", "count": 3},
+     ["1e-11 um", "1.5e-11 um", "2e-11 um"]),
+    ({"unit": "W/m^3", "from": "1e12", "to": "1e16", "count": 3},
+     ["1000000000000 W/m^3", "5000500000000000 W/m^3", "1e16 W/m^3"]),
+    # the two ends are as given: more than 12 digits stay; the interior 2.11728394506172835 is rounded
+    ({"unit": "um", "from": "1.2345678901234567", "to": "3.00", "count": 3},
+     ["1.2345678901234567 um", "2.11728394506 um", "3 um"]),
+    # without a unit: a ratio
+    ({"from": 0, "to": "0.5", "count": 3}, [Decimal("0"), Decimal("0.25"), Decimal("0.5")]),
+    ({"from": -1, "to": 1, "count": 7}, [Decimal(t) for t in ("-1", "-0.666666666667", "-0.333333333333", "0",
+                                                              "0.333333333333", "0.666666666667", "1")]),
+])
+def test_a_range_is_expanded_exactly(spec, expected):
+    out = sweep_values(spec)
+    assert out == expected and [str(v) for v in out] == [str(v) for v in expected]
+
+
+M = "≠"
+RANGE = f"a range needs from {M} to and a count of at least 2"
+
+
+@pytest.mark.parametrize("values, path, words", [
+    ([], "values", "sweep values need at least one value"),
+    ({"unit": "um", "values": []}, "values", "sweep values need at least one value"),
+    ({"unit": "um"}, "values", "sweep values need at least one value"),
+    # an entry that is not a number or a decimal literal
+    ({"unit": "um", "values": [1, 2, "2 * w"]}, "values[2]",
+     'values[2]: a number such as 2.5; the unit is written once, in "unit"'),
+    ({"unit": "um", "values": ["5 um"]}, "values[0]",
+     'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    ([1, None], "values[1]", 'values[1]: a number such as 2.5; the unit is written once, in "unit"'),
+    ([True], "values[0]", 'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    ([" 5"], "values[0]", 'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    (["5."], "values[0]", 'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    (["NaN"], "values[0]", 'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    ([[5]], "values[0]", 'values[0]: a number such as 2.5; the unit is written once, in "unit"'),
+    # two entries that are the same number: the later one
+    ({"unit": "um", "values": [1, 5, 2, "5.0"]}, "values[3]", "values[1] and values[3] are the same value (5 um)"),
+    ([0.5, Decimal("0.50")], "values[1]", "values[0] and values[1] are the same value (0.5)"),
+    ({"unit": "um", "values": [0, "-0.0"]}, "values[1]", "values[0] and values[1] are the same value (0 um)"),
+    ({"unit": "um", "values": ["1e16", 10 ** 16]}, "values[1]", "values[0] and values[1] are the same value (1e16 um)"),
+    # a range whose interior point rounds onto its end
+    ({"unit": "um", "from": "1", "to": "1.000000000001", "count": 4}, "values[1]",
+     "values[0] and values[1] are the same value (1 um)"),
+    # a bad range
+    ({"unit": "um", "from": 2, "to": 10, "count": 1}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": 10, "count": 0}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": 10, "count": 2.5}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": 10, "count": 3.0}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": 10, "count": True}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": 10}, "values", RANGE),
+    ({"unit": "um", "from": 2, "count": 3}, "values", RANGE),
+    ({"unit": "um", "from": 2, "to": "2.0", "count": 3}, "values", RANGE),
+    # both a list and a range
+    ({"unit": "um", "values": [1, 2], "from": 1, "to": 2, "count": 2}, "values",
+     "give a list of values or a range, not both"),
+    ({"unit": "um", "values": [1, 2], "to": 2}, "values", "give a list of values or a range, not both"),
+    # a number that is not finite
+    ([float("nan")], "values[0]", "values[0] is not a finite number"),
+    ({"unit": "um", "values": [1, float("inf")]}, "values[1]", "values[1] is not a finite number"),
+    ([Decimal("-Infinity")], "values[0]", "values[0] is not a finite number"),
+    ([Decimal("NaN")], "values[0]", "values[0] is not a finite number"),
+])
+def test_values_refusals(values, path, words):
+    for base in (None, "5 um", 5):
+        assert refusal(lambda: sweep_values(values, base=base)) == ("E-VALUE-FORM", path, words)
+
+
+def test_the_ends_of_a_range_are_numbers_too():
+    """Not rows of the pre-registered table: an end of a range that is not a finite decimal is
+    refused at ``values`` in the entry's words, with ``from`` or ``to`` where an entry has its index."""
+    assert refusal(lambda: sweep_values({"unit": "um", "from": "a", "to": 2, "count": 3})) == (
+        "E-VALUE-FORM", "values", 'from: a number such as 2.5; the unit is written once, in "unit"')
+    assert refusal(lambda: sweep_values({"unit": "um", "from": 1, "to": float("inf"), "count": 3})) == (
+        "E-VALUE-FORM", "values", "to is not a finite number")
+    # an end beyond 1e+-1000 is not expanded: no document number is that large, and the exact
+    # arithmetic of a range would need that many digits
+    assert refusal(lambda: sweep_values({"unit": "um", "from": 1, "to": "1e999999999", "count": 3})) == (
+        "E-VALUE-FORM", "values", "to is not a finite number")
+    assert sweep_values({"unit": "um", "values": ["1e999999999"]}) == ["1e999999999 um"]
+
+
+def test_a_shape_that_is_not_sweep_values_is_a_type_error():
+    for values in (5, "1 2 3", None, {"unit": "um", "values": 5}, {"unit": 5, "values": [1]},
+                   {"unit": " ", "values": [1]}):
+        with pytest.raises(TypeError):
+            sweep_values(values)
+
+
+# -- the values and the points together -----------------------------------------------------------
+
+def test_the_same_values_give_the_same_documents():
+    """One list typed three ways gives byte-equal point documents. The expected SHA-256 values are
+    computed here, from the documents a person would write, not pinned from a run."""
+    typed = [[5, 20, 0.5], [5.0, 20.0, "0.5"], ["5.00", "2e1", Decimal("0.50")], ["0.05e2", 2e1, "5e-1"]]
+    def sha256(tree):
+        return hashlib.sha256(Document.from_dict(tree).canonical_json().encode()).hexdigest()
+
+    expected = [sha256(hand_edited(card(), T_OX, text)) for text in ("5 um", "20 um", "0.5 um")]
+    assert len(set(expected)) == 3
+    for entries in typed:
+        values = sweep_values({"unit": "um", "values": entries})
+        assert values == ["5 um", "20 um", "0.5 um"]
+        points = [sweep_point(card(), T_OX, v) for v in values]
+        assert [sha256(p) for p in points] == expected
+        assert [json.dumps(p, sort_keys=True) for p in points] == \
+            [json.dumps(hand_edited(card(), T_OX, t), sort_keys=True) for t in ("5 um", "20 um", "0.5 um")]
+
+
+Q_TOP_PATH = 'physics.heat.heat_source_density["Si (top)"]'       # the reader's spelling of the same path
+
+
+def exact_at_the_leaf(values) -> list[Fraction]:
+    """The exact value the reader holds at the card's heat source for each value (W/m^3 is the SI unit)."""
+    return [Document.from_dict(sweep_point(card(), Q_TOP, v)).exact(Q_TOP_PATH) for v in values]
+
+
+@pytest.mark.parametrize("entry, text", NUMBER_TEXT, ids=lambda x: repr(x))
+def test_every_written_number_is_read_back_as_the_same_decimal(entry, text):
+    decimal = Decimal(entry) if isinstance(entry, (str, int, Decimal)) else Decimal(repr(entry))
+    assert exact_at_the_leaf(sweep_values({"unit": "W/m^3", "values": [entry]})) == [Fraction(decimal)]
+
+
+def test_every_point_of_a_range_is_read_back_as_the_same_decimal():
+    out = sweep_values({"unit": "W/m^3", "from": "0.1", "to": "0.3", "count": 3})
+    assert exact_at_the_leaf(out) == [Fraction(1, 10), Fraction(1, 5), Fraction(3, 10)]
+    out = sweep_values({"unit": "W/m^3", "from": 0, "to": 1, "count": 4})
+    assert exact_at_the_leaf(out) == [0, Fraction(333333333333, 10 ** 12), Fraction(666666666667, 10 ** 12), 1]
+    out = sweep_values({"unit": "W/m^3", "from": "1e16", "to": "1e12", "count": 3})
+    assert exact_at_the_leaf(out) == [10 ** 16, 5000500000000000, 10 ** 12]
+
+
+@pytest.mark.parametrize("values, base, expected", [
+    ({"unit": "W/m^3", "values": [1e12, 2e12]}, "1e12 W/m^3", ["1e12 W/m^3", "2000000000000 W/m^3"]),
+    ({"unit": "um", "values": [10.0, "5.00"]}, "10 um", ["10 um", "5 um"]),
+    ({"unit": "um", "values": ["10", 5]}, "10.0 um", ["10.0 um", "5 um"]),
+    ({"unit": "um", "from": 5, "to": 15, "count": 3}, "10.0 um", ["5 um", "10.0 um", "15 um"]),
+    ({"unit": "um", "values": [10, 5]}, "10 µm", ["10 µm", "5 um"]),          # the same unit after normalisation
+    ({"unit": "µm", "values": [10, 5]}, "1e1 um", ["1e1 um", "5 um"]),
+    # an expression base matches nothing
+    ({"unit": "um", "values": [2, 4]}, "2 * w", ["2 um", "4 um"]),
+    ({"unit": "um", "values": [2, 4]}, "w", ["2 um", "4 um"]),
+    ([2, 4], "2 * w", [Decimal("2"), Decimal("4")]),
+    ([2, 4], "2", [Decimal("2"), Decimal("4")]),                                      # a string without a unit is one
+    # a base in another unit matches nothing
+    ({"unit": "um", "values": [10, "0.01"]}, "0.01 mm", ["10 um", "0.01 um"]),
+    ({"unit": "um", "values": [10]}, 10, ["10 um"]),                                  # a bare base has no unit
+    ([10], "10 um", [Decimal("10")]),
+    # no base
+    ({"unit": "um", "values": [10.0]}, None, ["10 um"]),
+])
+def test_the_base_text_is_kept(values, base, expected):
+    out = sweep_values(values, base=base)
+    assert out == expected and [str(v) for v in out] == [str(v) for v in expected]
+
+
+def test_a_bare_base_is_kept_as_the_number_it_is():
+    """A ratio's authored value is a number: the entry that equals it is that number, as authored."""
+    for base in (Decimal("0.50"), 0.5, Decimal("5E-1")):
+        out = sweep_values([0.25, "0.5"], base=base)
+        assert out[0] == Decimal("0.25") and type(out[0]) is Decimal
+        assert out[1] is base
+    out = sweep_values([2, 3], base=2)
+    assert out[0] == 2 and type(out[0]) is int and type(out[1]) is Decimal
+    assert [str(v) for v in sweep_values([1, 2], base=True)] == ["1", "2"]            # true is not a number
+
+
+def test_the_base_s_text_never_makes_a_second_copy_of_a_value():
+    # "10.0" and 10 are one number, whatever the base is written as
+    for base in (None, "10.0 um", "10 um", "1e1 um", "2 * w"):
+        assert refusal(lambda: sweep_values({"unit": "um", "values": ["10.0", 10]}, base=base)) == (
+            "E-VALUE-FORM", "values[1]", "values[0] and values[1] are the same value (10 um)")
+
+
+@pytest.mark.parametrize("path", list(LEAVES))
+@pytest.mark.parametrize("form", ["float", "text", "padded", "range"])
+def test_the_base_value_point_is_the_base_document_through_both_functions(path, form):
+    tree = card()
+    authored = LEAVES[path][1]
+    number, unit = authored.split(" ", 1)
+    x = Decimal(number)
+    values = {"float": {"unit": unit, "values": [float(x) * 2, float(x)]},
+              "text": {"unit": unit, "values": [str(x * 2), str(x)]},
+              "padded": {"unit": unit, "values": [f"{x * 2:.3f}",
+                                                  f"{x:.3f}"]},
+              "range": {"unit": unit, "from": str(x * 2), "to": str(x), "count": 2}}[form]
+    out = sweep_values(values, base=authored)
+    assert out[1] == authored and out[0] != authored
+    point = sweep_point(tree, path, out[1])
+    assert differences(point, tree) == []
+    assert Document.from_dict(point).canonical_json() == Document.from_dict(tree).canonical_json()
+    assert Document(point).canonical_json() == Document(tree).canonical_json()
+    # without the base the same value is the canonical text: the same number, another document for 1e12
+    plain = sweep_values(values)[1]
+    assert (plain == authored) == (path != Q_TOP)
+    assert differences(sweep_point(tree, path, sweep_values(values)[0]), tree) == [LEAVES[path][0]]

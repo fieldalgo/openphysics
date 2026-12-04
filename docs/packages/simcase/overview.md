@@ -773,6 +773,7 @@ script / CLI  ->  runs the document      simcase.run
 | Package overview | [Overview](overview.md) | [한국어](../../locales/ko/pages/packages/simcase/overview.md) |
 | Physics providers | [Contract](providers.md) | [한국어](../../locales/ko/pages/packages/simcase/providers.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
+| One point of a parametric sweep | [Contract](sweep_point.md) | [한국어](../../locales/ko/pages/packages/simcase/sweep_point.md) |
 | Waveguide tutorial | [Analyse your own waveguide](waveguide_tutorial.md) | [한국어](../../locales/ko/pages/packages/simcase/waveguide_tutorial.md) |
 | Vector subspace tracking | [Guide](vector_subspace_tracking.md) | [한국어](../../locales/ko/pages/packages/simcase/vector_subspace_tracking.md) |
 | Group index of a single study | [Contract](group_index.md) | [한국어](../../locales/ko/pages/packages/simcase/group_index.md) |

@@ -1,0 +1,319 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""One point of a parametric sweep: the authored document with one leaf replaced.
+
+    from simcase import sweep_point, sweep_values
+    values = sweep_values({"unit": "um", "values": [5, 10, 20]}, base="10 um")   # ["5 um", "10 um", "20 um"]
+    point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])       # a new authored tree
+
+``sweep_point`` copies the authored tree, writes ``value`` as given at the one leaf ``parameter``
+names and, with ``check=True``, reads the point with the public reader
+(``simcase.Document.from_dict``), whose refusal comes out unchanged: a point is accepted or refused
+exactly as the same document edited by hand. ``sweep_values`` writes the values of a sweep as the
+quantity strings (or unitless ``Decimal`` numbers) a point takes, one canonical text per number,
+and writes the entry that equals the swept leaf's authored value as that authored text, so the
+point at the base value is the base document.
+
+docs/packages/simcase/sweep_point.md has the rules. Nothing here runs a sweep, changes the reader
+or knows a physics kind; only the standard library, ``physmat.units`` and the reader are imported.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import numbers
+import re
+from decimal import ROUND_HALF_EVEN, Context, Decimal
+from fractions import Fraction
+
+from physmat import units
+
+from .diagnostics import DocumentError
+
+__all__ = ["sweep_point", "sweep_values"]
+
+#: the significant digits an interior point of a range keeps (the two ends keep theirs)
+RANGE_DIGITS = 12
+#: positional notation while the decimal exponent of the leading digit is in this closed interval
+POSITIONAL = (-7, 15)
+
+_LITERAL = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+_QUANTITY = re.compile(rf"({_LITERAL.pattern}) (\S(?:.*\S)?)")
+
+
+def number_text(d: Decimal) -> str:
+    """The one text of a finite decimal: ``0`` for zero, no trailing zeros of the fraction,
+    positional while the leading digit's exponent is from -7 to 15, else ``d.ddde±N`` without
+    ``+`` and without leading zeros in the exponent."""
+    if not d:
+        return "0"
+    sign, digits, exponent = d.as_tuple()
+    text = "".join(map(str, digits)).lstrip("0")
+    stripped = text.rstrip("0")
+    exponent += len(text) - len(stripped)
+    adjusted = exponent + len(stripped) - 1
+    if POSITIONAL[0] <= adjusted <= POSITIONAL[1]:
+        if exponent >= 0:
+            body = stripped + "0" * exponent
+        elif adjusted >= 0:
+            body = stripped[:adjusted + 1] + "." + stripped[adjusted + 1:]
+        else:
+            body = "0." + "0" * (-adjusted - 1) + stripped
+    else:
+        body = stripped[0] + ("." + stripped[1:] if len(stripped) > 1 else "") + f"e{adjusted}"
+    return ("-" if sign else "") + body
+
+
+def _refuse(code: str, path: str, message: str):
+    raise DocumentError(message, path=path, code=code)
+
+
+# -- sweep_point ----------------------------------------------------------------------------------
+
+_PARAMETER_VALUE = re.compile(r"geometry\.parameters\.([A-Za-z_][A-Za-z0-9_]*)\.value")
+_MISSING = object()
+
+
+def _shown(parameter) -> str:
+    return f"'{parameter}'" if isinstance(parameter, str) else repr(parameter)
+
+
+def _names_nothing(parameter):
+    _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} names no value of this document; a sweep names "
+                                       "geometry.parameters.<name>.value or one quantity of a physics entry")
+
+
+def _not_single(parameter):
+    _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a single quantity")
+
+
+def _child(node, key):
+    return node.get(key, _MISSING) if isinstance(node, dict) else _MISSING
+
+
+def _leaf(tree: dict, parameter) -> tuple[dict, str]:
+    """``(the object that holds the swept leaf, its key)``, or the request's refusal."""
+    if not isinstance(parameter, str) or not parameter:
+        _names_nothing(parameter)
+    block = parameter.split(".", 1)[0]
+    if block == "geometry":
+        m = _PARAMETER_VALUE.fullmatch(parameter)
+        if m is None:
+            _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a value that can be swept; sweep the "
+                                               "parameter that feeds it (geometry.parameters.<name>.value)")
+        spec = _child(_child(_child(tree, "geometry"), "parameters"), m.group(1))
+        if _child(spec, "value") is _MISSING:
+            _names_nothing(parameter)
+        return spec, "value"
+    if block != "physics":
+        _refuse("E-CONTRACT", "parameter", "only a geometry parameter or a physics quantity can be swept; "
+                                           f"{_shown(parameter)} is neither")
+    # physics.<entry>.<key>, or physics.<entry>.<key>.<name>: when <key> holds an object, the whole
+    # remainder is one name, dots included (a boundary name such as via.z1)
+    segments = parameter.split(".", 3)
+    holder, held, keys = tree, _child(tree, "physics"), ["physics"]
+    for segment in segments[1:3]:
+        holder, held = held, _child(held, segment)
+        keys.append(segment)
+        if held is _MISSING:
+            _names_nothing(parameter)
+    if len(segments) == 4:
+        if not isinstance(held, dict):
+            _names_nothing(parameter)                 # the key holds a leaf: the path ends there
+        holder, held = held, _child(held, segments[3])
+        keys.append(segments[3])
+        if held is _MISSING:
+            _names_nothing(parameter)
+    if len(segments) < 3 or isinstance(held, bool) or not isinstance(held, (str, int, float, Decimal)) \
+            or not _is_quantity_slot(tree, keys):
+        _not_single(parameter)
+    return holder, keys[-1]
+
+
+def _is_quantity_slot(tree: dict, keys: list) -> bool:
+    """True when the document's slot table reads the leaf as one quantity (a quantity or a material
+    property written in the physics entry), not as an enum such as ``type`` or a structural key.
+    The table is the reader's own, as its document sweep asks it (``resolve.study_values``); a leaf
+    the table does not know is left to the reader, which refuses it in its own words."""
+    from .registry import kind_of
+    from .slots import table_for
+    if len(keys) == 3 and keys[-1] == "type":
+        return False
+    found = table_for(kind_of(tree)).match(keys, tree)
+    return not found or (len(found) == 1 and found[0]["kind"] in ("quantity", "material_property"))
+
+
+def _check_value(value) -> None:
+    if isinstance(value, str):
+        if not units.is_quantity_text(value):
+            _refuse("E-VALUE-FORM", "value", 'a sweep value is a quantity such as "5 um" (or a number for a ratio), '
+                                             "not an expression")
+        return
+    finite = (not isinstance(value, bool) and isinstance(value, (int, float, Decimal))
+              and (value.is_finite() if isinstance(value, Decimal) else math.isfinite(value)))
+    if not finite:
+        _refuse("E-VALUE-FORM", "value", "a sweep value is a quantity string or a number")
+
+
+def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
+    """The authored tree of one sweep point: ``document`` with the leaf ``parameter`` set to ``value``.
+
+    ``document`` is the authored tree (a dict) or a ``simcase.Document``; it is not changed. The
+    result is a deep copy with exactly one leaf replaced, and ``value`` is written as given: a
+    string stays that string, an ``int``, ``float`` or ``Decimal`` that number.
+
+    ``parameter`` is ``geometry.parameters.<name>.value``, ``physics.<entry>.<key>`` or
+    ``physics.<entry>.<key>.<name>``, where everything after ``<key>`` is one name, dots included.
+    ``value`` is a quantity string (``"5 um"``) or a finite number; an expression is refused, because
+    a point is one number.
+
+    With ``check=True`` the point is read with ``simcase.Document.from_dict`` and its
+    ``DocumentError`` comes out unchanged, as for the same document edited by hand; ``check=False``
+    returns the point unread. A request this function cannot take (a path that is not one sweepable
+    leaf, a value that is not one number) is a ``DocumentError`` at ``parameter`` or ``value``."""
+    from .schema import Document
+    tree = document.data if isinstance(document, Document) else document
+    if not isinstance(tree, dict):
+        raise DocumentError("document: expected an object")
+    point = copy.deepcopy(tree)
+    holder, key = _leaf(point, parameter)
+    _check_value(value)
+    holder[key] = value
+    if check:
+        Document.from_dict(copy.deepcopy(point))
+    return point
+
+
+# -- sweep_values ---------------------------------------------------------------------------------
+
+def _decimal(entry, where: str, path: str) -> Decimal:
+    """An entry as the decimal it is written as, or its refusal."""
+    d = None
+    if isinstance(entry, str):
+        if _LITERAL.fullmatch(entry):
+            try:
+                d = Decimal(entry)
+            except ArithmeticError:                   # an exponent beyond what Decimal holds
+                d = Decimal("Infinity")
+    elif isinstance(entry, Decimal):
+        d = entry
+    elif isinstance(entry, float):
+        d = Decimal(float.__repr__(entry)) if math.isfinite(entry) else Decimal("Infinity")
+    elif isinstance(entry, numbers.Integral) and not isinstance(entry, bool):
+        d = Decimal(int(entry))
+    if d is None:
+        _refuse("E-VALUE-FORM", path, f'{where}: a number such as 2.5; the unit is written once, in "unit"')
+    if not d.is_finite():
+        _refuse("E-VALUE-FORM", path, f"{where} is not a finite number")
+    return d
+
+
+def _round(value: Fraction) -> Decimal:
+    """An exact rational as a decimal of at most ``RANGE_DIGITS`` significant digits, half to even;
+    a value that has no more digits than that is unchanged."""
+    if not value:
+        return Decimal(0)
+    size = abs(value)
+    adjusted = len(str(size.numerator)) - len(str(size.denominator))
+    if size < Fraction(10) ** adjusted:
+        adjusted -= 1
+    shift = adjusted - (RANGE_DIGITS - 1)
+    return Decimal(round(value / Fraction(10) ** shift)).scaleb(shift, Context(prec=RANGE_DIGITS + 2))
+
+
+_RANGE = "a range needs from ≠ to and a count of at least 2"
+#: a range end beyond this decimal exponent is not expanded (the reader takes no such number either)
+_MAX_RANGE_EXPONENT = 1000
+
+
+def _range(spec: dict) -> list[Decimal]:
+    ends = []
+    for name in ("from", "to"):
+        if name not in spec:
+            _refuse("E-VALUE-FORM", "values", _RANGE)
+        ends.append(_decimal(spec[name], name, "values"))
+    count = spec.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 2 or ends[0] == ends[1]:
+        _refuse("E-VALUE-FORM", "values", _RANGE)
+    for name, end in zip(("from", "to"), ends):
+        if end and (abs(end.adjusted()) > _MAX_RANGE_EXPONENT or len(end.as_tuple().digits) > _MAX_RANGE_EXPONENT):
+            _refuse("E-VALUE-FORM", "values", f"{name} is not a finite number")
+    lo, hi = (Fraction(e) for e in ends)
+    inner = [_round(lo + (hi - lo) * Fraction(i, count - 1)) for i in range(1, count - 1)]
+    return [ends[0], *inner, ends[1]]
+
+
+def _base(base, unit: str | None):
+    """``(the base's number, the base as authored)`` when the base can match an entry written in
+    ``unit``, else ``(None, None)``: an expression, or a base in another unit, matches nothing."""
+    if unit is None:
+        if isinstance(base, bool) or not isinstance(base, (int, float, Decimal)):
+            return None, None
+        if isinstance(base, float):
+            return (Decimal(float.__repr__(base)), base) if math.isfinite(base) else (None, None)
+        d = Decimal(base)
+        return (d, base) if d.is_finite() else (None, None)
+    if not isinstance(base, str):
+        return None, None
+    m = _QUANTITY.fullmatch(units.normalize(base))
+    if m is None or m.group(2) != unit:
+        return None, None
+    try:
+        return Decimal(m.group(1)), base
+    except ArithmeticError:
+        return None, None
+
+
+def sweep_values(values, base=None) -> list:
+    """The values of a sweep as ``sweep_point`` takes them: quantity strings ``"<number> <unit>"``
+    with a unit, ``Decimal`` numbers without.
+
+    ``values`` is a tagged array ``{"unit": "um", "values": [2, 5, "10.0"]}``, a plain list (a ratio
+    or a dimensionless quantity) or a range ``{"unit": "um", "from": 2, "to": 10, "count": 5}``.
+    Each entry is read as a decimal (a string as its literal, an ``int`` exactly, a ``float`` through
+    its shortest ``repr``) and written as its one canonical text (``number_text``); the unit is
+    written as given after ``physmat.units.normalize`` and never converted. A range's points are
+    ``from + (to - from) * i / (count - 1)`` in exact rational arithmetic; the ends are as given and
+    an interior point of more than 12 significant digits is rounded to 12, half to even.
+
+    ``base`` is the swept leaf's authored value. The entry that equals it as a number, with the same
+    unit after normalisation, is written as the base's authored text, so the point at the base value
+    is the base document; an expression, or a base in another unit, matches nothing.
+
+    Refusals are ``DocumentError`` with ``E-VALUE-FORM`` at ``values`` or ``values[i]``."""
+    unit = None
+    if isinstance(values, dict):
+        ranged = any(k in values for k in ("from", "to", "count"))
+        if "values" in values and ranged:
+            _refuse("E-VALUE-FORM", "values", "give a list of values or a range, not both")
+        if values.get("unit") is not None:
+            if not isinstance(values["unit"], str) or not units.normalize(values["unit"]):
+                raise TypeError('the "unit" of sweep values is a unit text such as "um"')
+            unit = units.normalize(values["unit"])
+        entries = _range(values) if ranged else values.get("values", [])
+    else:
+        entries = values
+    if not isinstance(entries, (list, tuple)):
+        raise TypeError("sweep values are a list, {unit, values} or {unit, from, to, count}")
+    if not entries:
+        _refuse("E-VALUE-FORM", "values", "sweep values need at least one value")
+    decimals = [_decimal(e, f"values[{i}]", f"values[{i}]") for i, e in enumerate(entries)]
+    suffix = "" if unit is None else f" {unit}"
+    seen: dict[Decimal, int] = {}
+    for i, d in enumerate(decimals):
+        if d in seen:
+            _refuse("E-VALUE-FORM", f"values[{i}]",
+                    f"values[{seen[d]}] and values[{i}] are the same value ({number_text(d)}{suffix})")
+        seen[d] = i
+    base_number, authored = _base(base, unit)
+    out = []
+    for d in decimals:
+        if base_number is not None and d == base_number:
+            out.append(authored)
+        elif unit is None:
+            out.append(Decimal(number_text(d)))
+        else:
+            out.append(number_text(d) + suffix)
+    return out
