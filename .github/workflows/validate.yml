@@ -234,7 +234,7 @@ jobs:
           python tools/report_numeric_runtime.py --json .validation/numeric-runtime.json
       - name: Fetch pinned RII database
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.shard }} of 4 of all Python tests including RII and convergence studies
+      - name: Run part ${{ matrix.shard }} of 18 of the Python source suite (including RII and convergence studies)
         env:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           # Reference-tool comparisons must run, not skip, and keep their records.
@@ -297,7 +297,7 @@ jobs:
           python tools/report_numeric_runtime.py --json .validation/installed-numeric-runtime.json
       - name: Fetch pinned RII database
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run part ${{ matrix.shard }} of 4 of the tests against the installed wheels
+      - name: Run part ${{ matrix.shard }} of 18 of the installed wheel tests
         env:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
