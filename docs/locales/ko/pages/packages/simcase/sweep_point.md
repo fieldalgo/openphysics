@@ -106,6 +106,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 | 단일 물리량이 아닌 물리 잎 | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | 문서의 study가 스윕하는 잎 | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
 | 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
+| double이 없는, 정수도 십진수도 아닌 수(`Fraction`): 리더는 그런 수를 double로 읽고 double이 없으면 예외를 내므로, 쓰기 전에 거부함 | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 
 **`check=True`이면 리더가 먼저 말합니다.** 값을 쓰고 점을 읽습니다. 리더가 거부하면 값이
 무엇이든 그 거부가 답입니다. 모르는 단위(`E-UNIT-UNKNOWN`, 그 물리량이 받는 단위와 함께), 없는
@@ -157,8 +158,10 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 ### 수 하나에 표기 하나
 
 각 항목은 십진수로 읽습니다. 문자열은 그 리터럴로(물리량 문자열의 수 문법
-`[+-]?digits[.digits][e[+-]digits]`), `Decimal`은 그대로, 정수는 정확히, `float`는 가장 짧은
-`repr`로 읽으므로 `0.1`은 십진수 0.1을 뜻합니다. 그 십진수를 하나의 정규 표기로 쓰므로 `5`,
+`[+-]?digits[.digits][e[+-]digits]`), `Decimal`은 그대로, 정수는 정확히, `float`와 그 밖의 수
+(`Fraction`)는 그 double의 가장 짧은 `repr`로 읽으므로 `0.1`은 십진수 0.1을, `Fraction(1, 3)`은
+십진수 0.3333333333333333을 뜻합니다. 수 글과 `Decimal`은 리더가 수 글을 읽는 대로 소수점 양쪽에
+각각 최대 4,300자리를 가집니다. 크기는 수를 글로 써 보지 않고 그 길이로 판단합니다. 그 십진수를 하나의 정규 표기로 쓰므로 `5`,
 `5.0`, `"5.00"`은 같은 점 문서를 줍니다.
 
 | 규칙 | 입력 | 표기 |
@@ -226,6 +229,8 @@ Studio의 메시 재사용 키와 "No need to run" 검사는 문서의 수를 �
 | 같은 수인 두 항목 | `E-VALUE-FORM` | `values[j]`, 뒤의 것 | `values[1] and values[3] are the same value (5 um)` |
 | NaN 또는 무한대 | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
 | 십진 지수가 1000을 넘는 수 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| 소수점 한쪽의 자릿수가 4,300을 넘는 수 | `E-VALUE-FORM` | `values[i]`, 범위의 끝이면 `values` | `values[0] is a number with 4,301 digits after its point; at most 4,300 are read on each side` |
+| double이 없는, 정수도 십진수도 아닌 수(`Fraction`) | `E-VALUE-FORM` | `values[i]` | `values[0] is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 | `count`가 2 미만이거나 정수가 아니거나 `from`이 `to`와 같은 범위 | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |
 | 점이 100,000개를 넘음 | `E-VALUE-FORM` | `values` | `a range has at most 100,000 points; its count is larger` |
 | `values`와 `from`/`to`/`count`를 함께 줌 | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |

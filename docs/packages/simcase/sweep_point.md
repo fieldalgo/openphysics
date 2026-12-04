@@ -117,6 +117,7 @@ Both `check` values, before anything is read:
 | a physics leaf that is not a single quantity | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | a leaf the document's study sweeps | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
 | a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
+| a number that is not an integer or a decimal (a `Fraction`) with no double: the reader reads such a number through its double, and raises for one that has none, so it is refused before it is written | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 
 **With `check=True` the reader speaks first.** The value is written and the point
 is read; if the reader refuses, its refusal is the answer, whatever the value is: an
@@ -170,8 +171,11 @@ reader does, when the point is read). One call writes at most 100,000 values.
 
 Each entry is read as a decimal: a string as its literal (the number grammar of a
 quantity string, `[+-]?digits[.digits][e[+-]digits]`), a `Decimal` as it is, an
-integer exactly and a `float` through its shortest `repr`, so `0.1` means the
-decimal 0.1. The decimal is then written in one canonical text, so `5`, `5.0` and
+integer exactly and a `float` or another number (a `Fraction`) through the shortest
+`repr` of its double, so `0.1` means the decimal 0.1 and `Fraction(1, 3)` the
+decimal 0.3333333333333333. A number text and a `Decimal` hold at most 4,300 digits
+on each side of the point, as the reader reads a number text; a size is judged on
+the lengths of the numbers, never by writing them out. The decimal is then written in one canonical text, so `5`, `5.0` and
 `"5.00"` give the same point document.
 
 | Rule | Input | Text |
@@ -247,6 +251,8 @@ byte, so a result or a mesh the base document already has is found again.
 | two entries that are the same number | `E-VALUE-FORM` | `values[j]`, the later one | `values[1] and values[3] are the same value (5 um)` |
 | NaN or infinity | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
 | a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| a number with more than 4,300 digits on one side of its point | `E-VALUE-FORM` | `values[i]`, or `values` for an end of a range | `values[0] is a number with 4,301 digits after its point; at most 4,300 are read on each side` |
+| a number that is not an integer or a decimal (a `Fraction`) with no double | `E-VALUE-FORM` | `values[i]` | `values[0] is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 | a range with `count` below 2, a `count` that is not an integer, or `from` equal to `to` | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |
 | more than 100,000 points | `E-VALUE-FORM` | `values` | `a range has at most 100,000 points; its count is larger` |
 | both `values` and `from`/`to`/`count` | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |

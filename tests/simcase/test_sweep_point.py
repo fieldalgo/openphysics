@@ -12,6 +12,7 @@ import json
 import math
 import numbers
 import re
+import sys
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -1137,6 +1138,9 @@ def test_the_pages_quote_every_message_as_the_functions_say_it():
         refusal(lambda: sweep_point(card(), T_Z0, "350 furlong", check=False))[2],
         refusal(lambda: sweep_point(card(), T_Z0, None, check=False))[2],
         refusal(lambda: sweep_point(card(), T_Z0, float("nan"), check=False))[2],
+        refusal(lambda: sweep_point(with_ratio(), RATIO, Fraction(10 ** 400)))[2],
+        refusal(lambda: sweep_values(["0." + "1" * 4301]))[2],
+        refusal(lambda: sweep_values([Fraction(10 ** 400)]))[2],
         refusal(lambda: sweep_values([]))[2],
         refusal(lambda: sweep_values({"unit": "um", "values": [1, 2, "x"]}))[2],
         refusal(lambda: sweep_values({"unit": "um", "values": [1, 5, 2, 5]}))[2],
@@ -1213,3 +1217,72 @@ def test_the_point_at_the_current_value_is_a_new_tree(path):
         node[keys[-1]] = "changed"
         assert tree == card(), "writing into the point reached the input"
 
+
+
+# ---- nothing but DocumentError, for a number of any size --------------------------------------------
+
+LARGEST = f"{sys.float_info.max:.1e}".replace("e+", "e")
+NO_DOUBLE = (f"the sweep value is beyond the largest double (about {LARGEST}); a number that is not an integer or a "
+             "decimal is read through its double")
+
+
+@pytest.mark.parametrize("number", [Fraction(10 ** 5000), Fraction(1, 10 ** 5000), -Fraction(10 ** 5000, 3),
+                                    Fraction(10 ** 5000 + 1, 10 ** 5000 * 7)],
+                         ids=["huge", "tiny", "huge negative", "long digits near 1/7"])
+def test_a_fraction_of_any_size_gives_a_point_or_a_document_error(number):
+    """A Fraction is a number the reader takes. Its size is judged on its integers' lengths, never by
+    writing them out (Python writes no integer of more than 4300 digits)."""
+    tree = with_ratio()
+    for path in (RATIO, T_OX, Q_TOP):
+        for check in (True, False):
+            try:
+                sweep_point(tree, path, number, check=check)
+            except DocumentError:
+                pass
+    huge = refusal(lambda: sweep_point(tree, RATIO, Fraction(10 ** 5000), check=False))
+    assert huge == ("E-VALUE-FORM", "value", "the sweep value " + BEYOND)
+    assert refusal(lambda: sweep_point(tree, RATIO, Fraction(1, 10 ** 5000), check=False)) == huge
+    near_one = sweep_point(tree, RATIO, Fraction(10 ** 5000 + 1, 10 ** 5000 * 7), check=False)
+    assert near_one["geometry"]["parameters"]["ratio"]["value"] == Fraction(10 ** 5000 + 1, 10 ** 5000 * 7)
+
+
+@pytest.mark.parametrize("path", [RATIO, T_OX, Q_TOP])
+@pytest.mark.parametrize("check", [True, False])
+def test_a_fraction_the_reader_cannot_read_through_its_double_is_refused_before_it_is_written(path, check):
+    """The reader reads a number that is not an integer or a decimal through its double, and a
+    Fraction of 10**400 has none: the reader raises for it (a defect of the reader, not refused
+    there). So sweep_point says it, under both check values, before reading."""
+    for number in (Fraction(10 ** 400), Fraction(-(10 ** 310), 7)):
+        assert refusal(lambda: sweep_point(with_ratio(), path, number, check=check)) == (
+            "E-VALUE-FORM", "value", NO_DOUBLE)
+    assert sweep_point(with_ratio(), RATIO, Fraction(10 ** 308), check=False)        # it has a double
+
+
+def test_a_range_end_at_the_digit_bound_is_expanded_and_one_past_it_is_refused():
+    """A number text holds at most 4,300 digits on a side of its point, as the reader reads one."""
+    long = "1." + "3" * 4300
+    points = sweep_values({"from": long, "to": "2", "count": 3})
+    assert points[0] == Decimal(long) and points[2] == Decimal("2") and Decimal(long) < points[1] < 2
+    assert refusal(lambda: sweep_values({"from": long + "3", "to": "2", "count": 3})) == (
+        "E-VALUE-FORM", "values", "from is a number with 4,301 digits after its point; at most 4,300 are read on "
+                                  "each side")
+    assert refusal(lambda: sweep_values(["1" * 4301])) == (
+        "E-VALUE-FORM", "values[0]", "values[0] is a number with 4,301 digits before its point; at most 4,300 are "
+                                     "read on each side")
+    assert refusal(lambda: sweep_values({"unit": "um", "values": [Decimal("0." + "1" * 4301)]})) == (
+        "E-VALUE-FORM", "values[0]", "values[0] is a number with 4,301 digits after its point; at most 4,300 are "
+                                     "read on each side")
+
+
+def test_a_base_of_any_size_matches_nothing_and_raises_nothing():
+    for base in (Fraction(10 ** 5000), Fraction(1, 10 ** 5000), 10 ** 5000, Decimal("1e999999999")):
+        assert sweep_values([0.5, 2], base=base) == [Decimal("0.5"), Decimal("2")]
+
+
+def test_a_fraction_in_a_list_is_read_through_its_double_and_a_tiny_one_is_refused():
+    assert sweep_values([Fraction(1, 4), Fraction(1, 3)]) == [Decimal("0.25"), Decimal("0.3333333333333333")]
+    assert refusal(lambda: sweep_values([Fraction(1, 10 ** 5000)])) == ("E-VALUE-FORM", "values[0]",
+                                                                       "values[0] " + BEYOND)
+    assert refusal(lambda: sweep_values([Fraction(10 ** 400)])) == (
+        "E-VALUE-FORM", "values[0]", f"values[0] is beyond the largest double (about {LARGEST}); a number that is "
+                                     "not an integer or a decimal is read through its double")
