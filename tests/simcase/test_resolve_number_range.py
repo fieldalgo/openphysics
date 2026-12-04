@@ -42,6 +42,20 @@ def stored(tree, name):
     return Document.from_dict(tree).si["geometry"]["parameters"][name]
 
 
+@pytest.mark.parametrize("value,ends,message", [
+    ("0 um", ["1 um", "20 um"], "value 0 um is outside its range [1 um, 20 um]"),
+    ("2 mm", ["50 um", "1 mm"], "value 2 mm is outside its range [50 um, 1 mm]"),
+    ("0.4 pm", ["1 pm", "20 pm"], "value 0.4 pm (rounded to 0 pm) is outside its range [1 pm, 20 pm]"),
+    ("2 * L0", ["0 um", "1 um"], "value 2e-06 m is outside its range [0 um, 1 um]"),
+])
+def test_length_range_message_names_its_path_once_and_keeps_the_written_units(value, ends, message):
+    path = "geometry.parameters.L.value"
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(card(L0=L0, L={"kind": "length", "value": value, "range": ends}))
+    assert str(caught.value) == f"{path}: {message} (E-DOMAIN)"
+    assert (caught.value.code, caught.value.path) == ("E-DOMAIN", path)
+
+
 def test_the_words_carry_the_largest_double_of_this_platform():
     assert LARGEST == "1.8e308"
 
