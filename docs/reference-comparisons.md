@@ -179,6 +179,23 @@ layer, not convergence evidence. The analytical checks and the convergence ladde
 | pressure | 2 MPa gauge pressure on x1: the same quantities | 1e-9 | passed (≤ 7.1e-15) |
 | body force | (0, 0, −1e9) N/m³: the same quantities | 1e-9 | passed (≤ 4.5e-15) |
 
+### 3D structural modes
+
+`tests/simcase/test_crosscheck_skfem_mechanics_modes3d.py` compares `mechanics.modes3d`, run through
+`simcase.run`, with scikit-fem `ElementVector(ElementTetP1)` and its own consistent mass on the same
+mesh: the 3D view card "Via in a layer stack" at 40 µm, `z0` fixed, six modes. Its thresholds were
+fixed before measuring. Each tetrahedron's E, ν and ρ come from its centroid against the card's layers
+and via box, and the held nodes are found by coordinate. Shapes are compared per cluster of equal
+frequencies (relative gap below 1e-6), since a shape's sign and its basis inside a repeated frequency
+are arbitrary. These are code-to-code checks; the convergence evidence is in `test_mechanics_modes3d.py`.
+
+| Check | Comparison | Gate | Result |
+|---|---|---|---|
+| frequencies | the six lowest, against scipy's dense `eigh` of scikit-fem's matrices | 1e-9 | passed (5.8e-14) |
+| orthonormality | our shapes under scikit-fem's mass matrix: max \|ΦᵀMΦ − I\| | 1e-10 | passed (1.3e-15) |
+| subspaces | per cluster, 1 − the smallest singular value of Φ_refᵀ M Φ | 1e-8 | passed (5.6e-16) |
+| equilibrium | per mode, \|Kφ − λMφ\| / \|λMφ\| with scikit-fem's K and M | 1e-8 | passed (6.2e-12) |
+
 ## Element definitions
 
 [symfem](https://github.com/mscroggs/symfem) builds finite elements from their
