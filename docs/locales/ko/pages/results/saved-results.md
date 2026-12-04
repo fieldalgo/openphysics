@@ -95,6 +95,7 @@ PVD 모음을 만듭니다. 보간하거나 다시 해석하지 않습니다. Pa
 | 3D 구성 요소의 정상 열 (`thermal.steady3d`, `thermal3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/thermal_steady3d.md#결과)) |
 | 3D 구성 요소의 정상 Joule 가열 (`joule.steady3d`, `joule3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/joule_steady3d.md#결과)) |
 | 3D 구성 요소의 과도 열 (`thermal.transient3d`, `thermal3d-transient-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/thermal_transient3d.md#결과)) |
+| 지지된 3D 구성 요소의 고유진동수 (`mechanics.modes3d`, `modes3d-p1-node-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_modes3d.md#결과)) |
 | 3D 구성 요소의 하중 아래 정적 응력 (`mechanics.elasticity3d`, `elasticity3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_elasticity3d.md#결과)) |
 | 3D 구성 요소의 정상 열 후 열응력 (`mechanics.thermoelastic3d`, `thermoelastic3d-p1-node-tet-regions-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/mechanics_thermoelastic3d.md#결과)) |
 | 3D 구성 요소의 과도 Joule 가열 (`joule.transient3d`, `joule3d-p1-node-tet-regions-history-v1`) | 아직 내보내지 않음(지원하지 않는 layout으로 거절); `fields.npz`를 읽음([배열](../packages/simcase/joule_transient3d.md#결과)) |
