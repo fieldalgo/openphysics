@@ -870,6 +870,9 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
         raise GeometryError(f"section {axis} = {at} {unit} is outside the domain of {cx.component!r} "
                             f"({float(Fraction(lo) / comp.pm_per_unit):g} to {float(Fraction(hi) / comp.pm_per_unit):g} {unit})")
     origin2, to_m = _frame(cx)
+    # A z section cuts the whole footprint of each nonvoid cell in the closed slab.
+    regions = {c.region for c in cx.cells
+               if a == 2 and not c.void and cx.levels[c.slab] <= at_pm <= cx.levels[c.slab + 1]}
     segments, owner = [], []
     for face in cx.faces:
         if face.axis == a:
@@ -894,6 +897,10 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
                 span = _line_span(piece, k, at_pm)
                 if span is not None and span[0] < span[1]:      # a piece touching the line at a vertex shares no length
                     spans.append(span)
+        # For x and y, every column of a region ends at a horizontal face. Its
+        # footprint meets the section in positive length exactly when a span survives.
+        if face.axis == 2 and spans:
+            regions.update(cx.cells[i].region for i in face.minus | face.plus if not cx.cells[i].void)
         for s0, s1 in _union(spans):
             p, q = [0, 0, 0], [0, 0, 0]
             p[face.axis] = q[face.axis] = face.coord
@@ -901,9 +908,8 @@ def section_view(doc: dict, component: str | None, axis: str, at) -> dict:
             p[along], q[along] = s0, s1
             segments.append([to_m(p), to_m(q)])
             owner.append(face.index)
-    cut = sorted({c.region for c in cx.cells if _cell_spans(cx, c, a, at_pm)})
     return {"ok": True, "component": cx.component, "unit": unit, "axis": axis, "at": at,
-            "faces": sorted(set(owner)), "regions": cut,
+            "faces": sorted(set(owner)), "regions": sorted(regions),
             "segments": _b64(np.array(segments, dtype=np.float32).reshape(-1, 2, 3), "f4"),
             "segment_faces": _b64(np.array(owner, dtype=np.uint32), "u4")}
 
@@ -945,7 +951,7 @@ def _union(spans):
 
 
 def _cell_spans(cx, cell, a, at_pm) -> bool:
-    """Whether the cell meets the plane (its bounding faces reach both sides or touch it)."""
+    """Closed-extent reference for the curved-display tests, whose base cells are axis-aligned."""
     if cell.void:
         return False
     coords = [p[a] for f in cx.faces if cell.index in f.minus | f.plus for loop in f.loops for p in loop]

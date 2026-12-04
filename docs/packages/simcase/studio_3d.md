@@ -480,8 +480,10 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
   float32, two end points each, same frame; `segment_faces`), the faces cut and
   the regions met. A face is cut when the plane shares a segment of positive length with it (an edge
   of the face lying in the plane counts; a single point does not), so every segment has positive
-  length; a face lying in the plane is not listed. A region is listed when a cell of it reaches the
-  plane, so a region a plane only touches along a line is still listed for a sloped cell (a limit).
+  length; a face lying in the plane is not listed. On the prism route a region is listed when its intersection with the
+  plane has positive area. A plane on a layer interface lists both layers. A vertical plane through
+  a profile diagonal lists the extrude even when it crosses the outline only at vertices. Touching
+  just a corner edge gives zero area.
   A plane outside the domain is refused by name.
 - The answer is deterministic (W15): nothing unordered reaches it. Each face also
   lists under `alone` the names that select that face and no other.
