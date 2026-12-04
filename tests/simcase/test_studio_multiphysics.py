@@ -324,9 +324,10 @@ def test_an_order_shows_while_a_coupling_is_wrong(client, relays):
 # -- the workspace's words for real engine diagnostics ------------------------------------------
 
 _MAP = r"""
-const [module, payload] = process.argv.slice(1);
+import { readFileSync } from "node:fs";
+const [module] = process.argv.slice(1);
 const m = await import(module);
-const cases = JSON.parse(payload);
+const cases = JSON.parse(readFileSync(0, "utf8"));   // stdin: the cases exceed one argument's 128 KiB cap
 const out = cases.map(({doc, caps, diagnostics}) => m.mapDiagnostics(doc, m.kindCatalog(caps), diagnostics)
   .map(x => ({node: x.node, text: x.text, fix: x.fix, code: x.code})));
 process.stdout.write(JSON.stringify(out));
@@ -349,8 +350,8 @@ def _map(client, cases):
     for doc in cases:
         body = client.post("/api/multiphysics/validate", json={"doc": doc}).json()
         payload.append({"doc": doc, "caps": caps, "diagnostics": body["diagnostics"]})
-    done = subprocess.run([node, "--input-type=module", "-e", _MAP, (STATIC / "workspace-multiphysics.mjs").as_uri(),
-                           json.dumps(payload)], capture_output=True, text=True, encoding="utf-8")
+    done = subprocess.run([node, "--input-type=module", "-e", _MAP, (STATIC / "workspace-multiphysics.mjs").as_uri()],
+                          input=json.dumps(payload), capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stdout + done.stderr
     return json.loads(done.stdout)
 
