@@ -196,6 +196,22 @@ are arbitrary. These are code-to-code checks; the convergence evidence is in `te
 | subspaces | per cluster, 1 − the smallest singular value of Φ_refᵀ M Φ | 1e-8 | passed (5.6e-16) |
 | equilibrium | per mode, \|Kφ − λMφ\| / \|λMφ\| with scikit-fem's K and M | 1e-8 | passed (6.2e-12) |
 
+### Cavity modes on a meshed 3D component
+
+`tests/simcase/test_crosscheck_skfem_cavity3d_mesh_route.py` compares `em.cavity3d` on a `3d` component
+meshed by `mesh.element_size`, run through `simcase.run`, with scikit-fem's lowest-order Nédélec element
+(`ElementTetN0`) on the same mesh: the unit cube at 0.24 m, (a) empty with every wall PEC and (b) with an
+ε_r = 4 slab over its lower half. scikit-fem assembles its own curl-curl stiffness and ε-weighted mass, with
+ε from each tetrahedron's centroid and the PEC edges from its own boundary facets. It solves the pencil
+densely, drops the gradient null space (whose size must equal the interior node count) and keeps the
+modes nearest the document's target. These are code-to-code checks; the analytic convergence of this route
+is gated on main (`test_cavity3d_mesh_route_main.py`).
+
+| Case | Comparison | Gate | Result |
+|---|---|---|---|
+| (a) empty PEC cube | the five k² nearest the target | 1e-9 | passed (5.5e-14) |
+| (b) slab-loaded cube | the six k² nearest the target | 1e-9 | passed (9.8e-14) |
+
 ## Element definitions
 
 [symfem](https://github.com/mscroggs/symfem) builds finite elements from their

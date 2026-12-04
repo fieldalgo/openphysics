@@ -61,5 +61,5 @@ def test_a_kind_without_the_attribute_reads_as_false():
         pass
 
     assert _reads_3d(Bare(), {}) is False
-    assert _reads_3d(registry.kind_of_type("em.cavity3d"), {}) is False         # the bool default
-    assert Document.from_dict(_v1_cavity()).geometry_flat is not None          # unchanged on main's kinds
+    assert _reads_3d(registry.kind_of_type("em.cavity3d"), {}) is False         # no 3d component in the tree
+    assert Document.from_dict(_v1_cavity()).geometry_flat is not None          # subdivision_count: compiled
