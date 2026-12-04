@@ -23,6 +23,7 @@ own kind, the reader's own table; no kind is named here.
 from __future__ import annotations
 
 import copy
+import functools
 import math
 import numbers
 import re
@@ -401,35 +402,61 @@ def _floor_log10(value: Fraction) -> int:
     return exponent
 
 
-def _terminating(value: Fraction) -> Decimal | None:
-    """The exact decimal of a rational, when it has one of at most ``EXACT_DIGITS`` significant digits."""
-    denominator, twos, fives = value.denominator, 0, 0
-    while denominator % 2 == 0:
-        denominator, twos = denominator // 2, twos + 1
-    while denominator % 5 == 0:
-        denominator, fives = denominator // 5, fives + 1
-    if denominator != 1:
-        return None
-    places = max(twos, fives)
-    scaled = value.numerator * 10 ** places // value.denominator
-    zeros = 0
-    while scaled and scaled % 10 == 0:
-        scaled, zeros = scaled // 10, zeros + 1
-    if _digits(scaled) > EXACT_DIGITS:
-        return None
-    return Decimal(scaled).scaleb(zeros - places, Context(prec=EXACT_DIGITS + 2))
+@functools.lru_cache(maxsize=None)
+def _ten(power: int) -> int:
+    return 10 ** power
 
 
-def _interior(point: Fraction, step: Fraction) -> Decimal:
-    """An interior point of a range as it is written: exactly when it is a decimal of at most
-    ``EXACT_DIGITS`` digits, otherwise half to even at ``STEP_DIGITS`` significant digits of the
-    step, so the error is at most 5e-12 of a step and the points keep their order."""
-    exact = _terminating(point)
-    if exact is not None:
-        return exact
-    place = _floor_log10(step) - (STEP_DIGITS - 1)
-    count = round(point / Fraction(10) ** place)
-    return Decimal(count).scaleb(place, Context(prec=_digits(count) + 2))
+class _Grid:
+    """The points ``lo + i h`` of a range, ``h = (hi - lo) / (count - 1)``, as they are written.
+
+    Everything a point's integers depend on is found once, here: the common denominator ``D`` of
+    ``lo`` and ``h`` (so a point is ``N_i / D`` with ``N_i = A + i B``), the part ``R`` of ``D``
+    prime to 10 (``N_i / D`` is a terminating decimal exactly when ``R`` divides ``N_i``), and
+    the decimal place a point that does not terminate is rounded at. A point then costs a product,
+    a remainder and one division of integers no longer than ``D``; nothing is written out."""
+
+    def __init__(self, lo: Fraction, step: Fraction):
+        denominator = math.lcm(lo.denominator, step.denominator)
+        self.start = lo.numerator * (denominator // lo.denominator)
+        self.stride = step.numerator * (denominator // step.denominator)
+        twos = (denominator & -denominator).bit_length() - 1
+        rest, fives = denominator >> twos, 0
+        while rest % 5 == 0:
+            rest, fives = rest // 5, fives + 1
+        self.coprime = rest                                   # R
+        self.places = max(twos, fives)                        # N/R * 2^(p-x) 5^(p-y) / 10^p
+        self.widen = 2 ** (self.places - twos) * 5 ** (self.places - fives)
+        self.place = _floor_log10(step) - (STEP_DIGITS - 1)  # the rounding place, 12 digits of the step
+        if self.place >= 0:
+            self.scale, self.divisor = 1, denominator * _ten(self.place)
+        else:
+            self.scale, self.divisor = _ten(-self.place), denominator
+
+    def point(self, i: int) -> Decimal:
+        numerator = self.start + i * self.stride
+        if numerator % self.coprime == 0:
+            exact = self._exact(numerator // self.coprime * self.widen)
+            if exact is not None:
+                return exact
+        count, rest = divmod(numerator * self.scale, self.divisor)       # floor, then half to even
+        if 2 * rest > self.divisor or (2 * rest == self.divisor and count % 2):
+            count += 1
+        return Decimal(count).scaleb(self.place, Context(prec=count.bit_length() * 30103 // 100000 + 3))
+
+    def _exact(self, scaled: int) -> Decimal | None:
+        """``scaled / 10**places`` when ``scaled`` has at most ``EXACT_DIGITS`` significant digits."""
+        size = abs(scaled)
+        if size == 0:
+            return Decimal(0)
+        digits = size.bit_length() * 30103 // 100000 + 1        # the digits of size, or one more
+        if size < _ten(digits - 1):
+            digits -= 1
+        drop = max(0, digits - EXACT_DIGITS)                   # the zeros it must end in
+        if drop and ((size & -size).bit_length() - 1 < drop or size % _ten(drop)):
+            return None
+        kept = size // _ten(drop) if drop else size
+        return Decimal(-kept if scaled < 0 else kept).scaleb(drop - self.places, Context(prec=EXACT_DIGITS + 2))
 
 
 _KEYS = ("unit", "values", "from", "to", "count")
@@ -448,8 +475,8 @@ def _range(spec: dict) -> list[Decimal]:
         _refuse("E-VALUE-FORM", "values", f"a range has at most {MAX_POINTS:,} points; its count is larger")
     count = int(count)
     lo, hi = (Fraction(e) for e in ends)
-    step = (hi - lo) / (count - 1)
-    return [ends[0], *(_interior(lo + i * step, step) for i in range(1, count - 1)), ends[1]]
+    grid = _Grid(lo, (hi - lo) / (count - 1))
+    return [ends[0], *(grid.point(i) for i in range(1, count - 1)), ends[1]]
 
 
 def _base(base, unit: str | None):
