@@ -373,7 +373,7 @@ its 1 run.*, then *It is not saved to any file, so all of it is lost unless you 
 changes since the last File › Save to study.json; …*, or *It is saved in study.json with no changes
 since.*, or, after a save over 16 MiB that kept some maps out, *It is saved in study.json without the
 surface maps of Run 1; if you replace this model, reopening that file gives Run 1 with values only, and
-Recompute brings its map back.*), that 3D models are not kept in browser recovery, and that the other models stay as they are.
+Recompute brings its map back.*), that *Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.*, and that the other models stay as they are.
 It offers **Save and replace** (File › Save, then Replace once the 3D model reads saved in the file;
 over 16 MiB it waits for the size question, and Keep's file, which names the runs it holds without
 maps, counts as saved; when the save ends without writing, Cancel included, *Not replaced: the project
@@ -865,8 +865,8 @@ geometry block.*, *The model3d session has an invalid view.*, *The model3d sessi
 not a list.*, *The model3d session holds 11 runs; at most 10 are kept.*, *Run 1 of the model3d session
 is not a thermal-steady3d-run-v1 record.* A record is refused in that last way also when its
 `mesh.nodes` or `mesh.tetrahedra` is not a non-negative integer: the run page writes them, and only
-numbers, escaped, reach the page. The 3D model is not kept in browser
-recovery yet.
+numbers, escaped, reach the page. Browser recovery keeps the 3D model's last copy
+([3D models in browser recovery](#3d-models-in-browser-recovery-store-and-capture)).
 
 **Checks.** Pre-registered, fixed before measuring:
 
@@ -3860,8 +3860,25 @@ further reads (`['model3d']`); without it the gate is the two reads as before.
 
 A run without its map (values-only) shows its positions in its document component's length unit
 (before, the values fell back to µm whatever the model's unit) and says *Recompute this run to show
-its surface map.* The tab wiring, the Library offer and the automatic saves come in a later slice;
-until then a 3D model is not kept for recovery ([3D view, limits](studio_3d.md#limits)).
+its surface map.*
+
+**The tab's writes (R2).** A second automatic save, beside the optical and multiphysics one, writes the
+3D record while the project holds a 3D model that has a run or a committed edit since it was opened. A
+card just opened, or a file opened without runs, writes nothing; a project file whose 3D entry has runs is
+written at once. It writes 0.7 s after a committed document change (an edit, Undo, Redo, *Use this run's
+inputs*), a run kept or dropped, Replace and its Undo, a file written or opened, or a project rename,
+coalesced and serialized; a field draft that does not parse is not committed, so it writes nothing.
+Replace and File › Open first mark the stored record to be kept as an earlier copy. The record holds the
+session as above with the project file (`savedFile`, or `openedFile` and `openedCurrent`) and the project
+name. While the 3D model is shown and not saved to a file, the footer reads *3D model · not saved to a
+file · kept for recovery in this browser* (*· updating browser recovery* while it writes, *· browser
+recovery unavailable* if it cannot); saved, it reads *3D model saved in the project file* as before.
+**Workspace tools › Restore 3D model from this browser** first lets this tab's pending write finish,
+reads the record again, then opens it as File › Open opens a 3D session: the server's check runs, no
+mesh or run starts, and Undo starts at the restored document. Messages says *Restored Via in a layer
+stack (3D heat) (2 runs) from this browser, not recomputed.* A tab opened with **Open in a new tab**
+(`?fresh=1`) reads, offers and writes no 3D record (*This tab was opened for one 3D model: it offers no
+browser recovery and keeps none.*), and the four keys stay byte for byte.
 
 ## Pin reference runs
 

@@ -34,7 +34,7 @@ export function replaceLines({from,runs,saved,file,mapless=[]}){
   saved==='saved'?`It is saved in ${file} with no changes since.`
    :saved==='mapless'?`It is saved in ${file} without the surface maps of ${runWords(mapless)}; if you replace this model, reopening that file gives ${runWords(mapless)} with values only, and Recompute brings ${mapless.length>1?'their maps':'its map'} back.`:saved==='changed'?`It has changes since the last File › Save to ${file}; those changes are lost unless you save first.`
    :'It is not saved to any file, so all of it is lost unless you save first.',
-  '3D models are not kept in browser recovery. Undo, right after Replace, brings it back in this tab (its runs can be recomputed).',
+  'Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.',
   'The other models of the project stay as they are.'];
 }
 /** X3: the action another 3D card reads while the project holds a 3D model (it opens the question below). */
