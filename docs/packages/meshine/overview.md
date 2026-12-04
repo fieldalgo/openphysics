@@ -350,7 +350,10 @@ sub-layer per layer like no `size`, is refused. `footprint` must be a `TriMesh`,
 `bottom`, `top` and `void` text, `materials` a mapping, a function or `None`, and
 each material name text or `None`; anything else raises `TypeError` (a material
 name such as `1` was written as `"1"` before). Every accepted input gives the mesh
-it gave before. The names themselves are not checked here: a mesh with any text
+it gave before, except that a `materials` mapping with a row for a region the
+footprint does not have is refused (`extrude: materials has entries for regions the
+footprint does not have: ['pad']; ...`): the row and its material used to vanish
+without a word, so a region left out of the `Domain` gave a mesh without it. The names themselves are not checked here: a mesh with any text
 name is valid in memory, and `write_msh` refuses, naming the source, a name a
 `.msh` file cannot hold (see the [contract](#tetrahedral-mesh-contract) below).
 

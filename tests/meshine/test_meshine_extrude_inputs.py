@@ -166,6 +166,16 @@ def test_other_refusals_name_the_function(fp):
         extrude(fp, [0, 1], {"a": [None]})
 
 
+def test_materials_for_a_region_the_footprint_lacks_are_refused(fp):
+    # the row of a region left out of the Domain, or misspelt next to a correct one, used
+    # to vanish without a word, and with it the material it named
+    with pytest.raises(ValueError, match=r"^extrude: materials has entries for regions the footprint does "
+                                         r"not have: \['pad'\]; the footprint's regions are \['a'\]$"):
+        extrude(fp, [0, 1], {"a": ["si"], "pad": ["cu"]})
+    with pytest.raises(ValueError, match=r"no entry for footprint regions \['a'\]"):   # missing comes first
+        extrude(fp, [0, 1], {"pad": ["cu"]})
+
+
 # -- what was accepted still is, with the same mesh ----------------------------
 
 def _same(m1, m2):

@@ -193,7 +193,9 @@ mesh.interfaces         # {("die", "mold"): 면, ...}, 첫 이름에서 둘째 �
 `size=True`를 더 이상 1.0으로 읽지 않고, `z=[0, "1"]`과 `z=[False, True]`를 숫자로 읽지 않으며, `size`가 없을 때처럼
 층마다 하위 층 하나를 주던 `size=inf`도 거부합니다. `footprint`는 `TriMesh`, `bottom`·`top`·`void`는 문자열,
 `materials`는 매핑·함수·`None`, 각 재료 이름은 문자열이나 `None`이어야 하며 그렇지 않으면 `TypeError`입니다(전에는
-`1` 같은 재료 이름을 `"1"`로 썼습니다). 받아들이는 입력은 모두 전과 같은 메시를 줍니다. 이름 자체는 여기서 검사하지
+`1` 같은 재료 이름을 `"1"`로 썼습니다). 받아들이는 입력은 모두 전과 같은 메시를 줍니다. 다만 바닥 메시에 없는 영역의 행이 든 `materials` 매핑은
+거부합니다(`extrude: materials has entries for regions the footprint does not have: ['pad']; ...`). 전에는 그 행과 재료가
+아무 말 없이 사라져, `Domain`에서 빠뜨린 영역이 없는 메시가 나왔습니다. 이름 자체는 여기서 검사하지
 않습니다. 어떤 문자열 이름이든 메모리 안의 메시로는 올바르고, `.msh` 파일이 담을 수 없는 이름은 `write_msh`가 출처를
 밝혀 거부합니다(아래 [계약](#사면체-메시-계약) 참고).
 
