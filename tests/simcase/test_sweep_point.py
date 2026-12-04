@@ -460,11 +460,102 @@ def test_the_ends_of_a_range_are_numbers_too():
         "E-VALUE-FORM", "values", 'from: a number such as 2.5; the unit is written once, in "unit"')
     assert refusal(lambda: sweep_values({"unit": "um", "from": 1, "to": float("inf"), "count": 3})) == (
         "E-VALUE-FORM", "values", "to is not a finite number")
-    # an end beyond 1e+-1000 is not expanded: no document number is that large, and the exact
-    # arithmetic of a range would need that many digits
-    assert refusal(lambda: sweep_values({"unit": "um", "from": 1, "to": "1e999999999", "count": 3})) == (
-        "E-VALUE-FORM", "values", "to is not a finite number")
-    assert sweep_values({"unit": "um", "values": ["1e999999999"]}) == ["1e999999999 um"]
+
+
+BEYOND = "has a decimal exponent beyond 1000, which no document number has"
+TOO_LARGE = ["1e1001", "-1e1001", "1e-1001", "1e999999999", "1e-999999999", "1e99999999999999999999999",
+             Decimal("1e1001"), Decimal("1E-999999999"), 10 ** 1001, 10 ** 5000, -10 ** 5000,
+             Decimal("1" + "0" * 5000), "1" + "0" * 1001]
+
+
+@pytest.mark.parametrize("number", TOO_LARGE, ids=lambda n: str(type(n).__name__) + str(n)[:14] if not isinstance(
+    n, int) else f"int{n.bit_length()}bits")
+def test_a_number_no_document_holds_is_refused_in_a_list_and_in_a_range(number):
+    """One rule for a list entry and an end of a range, the reader's own bound on the exponent, in
+    words that are true of a finite number."""
+    assert refusal(lambda: sweep_values({"unit": "um", "values": [1, number]})) == (
+        "E-VALUE-FORM", "values[1]", "values[1] " + BEYOND)
+    assert refusal(lambda: sweep_values([number])) == ("E-VALUE-FORM", "values[0]", "values[0] " + BEYOND)
+    assert refusal(lambda: sweep_values({"unit": "um", "from": 1, "to": number, "count": 3})) == (
+        "E-VALUE-FORM", "values", "to " + BEYOND)
+    assert refusal(lambda: sweep_values({"unit": "um", "from": number, "to": 1, "count": 3})) == (
+        "E-VALUE-FORM", "values", "from " + BEYOND)
+
+
+def test_the_largest_numbers_a_document_holds_are_written():
+    assert sweep_values({"unit": "um", "values": ["1e1000", "-9.5e-1000", "0e99999"]}) == [
+        "1e1000 um", "-9.5e-1000 um", "0 um"]
+    assert sweep_values({"unit": "um", "from": "1e1000", "to": "3e1000", "count": 3})[1] == "2e1000 um"
+    assert sweep_values([Decimal("0E+999999999"), 1]) == [Decimal("0"), Decimal("1")]
+
+
+RATIO = "geometry.parameters.ratio.value"
+
+
+def with_ratio() -> dict:
+    tree = card()
+    tree["geometry"]["parameters"]["ratio"] = {"value": 0.5, "kind": "ratio"}
+    return tree
+
+
+@pytest.mark.parametrize("number", [n for n in TOO_LARGE if not isinstance(n, str)],
+                         ids=lambda n: str(n)[:14] if not isinstance(n, int) else f"int{n.bit_length()}bits")
+def test_a_number_no_document_holds_is_not_written_into_a_point(number):
+    """``sweep_point`` refuses it itself, under both ``check`` values and on every kind of leaf:
+    nothing but ``DocumentError`` leaves the function."""
+    tree = with_ratio()
+    for path in (RATIO, T_OX, T_Z0, Q_TOP):
+        for check in (True, False):
+            assert refusal(lambda: sweep_point(tree, path, number, check=check)) == (
+                "E-VALUE-FORM", "value", "the sweep value " + BEYOND)
+    assert tree == with_ratio()
+
+
+@pytest.mark.parametrize("number", [10 ** 400, -10 ** 999, Decimal("1e400"), Decimal("1E+1000"), Decimal("1e-1000"),
+                                    10 ** 308, 2 ** 1024],
+                         ids=lambda n: str(n)[:12] if not isinstance(n, int) else f"int{n.bit_length()}bits")
+def test_a_huge_number_within_the_bound_is_the_readers_to_judge(number):
+    """An int of 2**1024 or more is a number like any other: the point is the hand-edited document's
+    (a ratio that fits no double, a length without a unit), never a Python error."""
+    tree = with_ratio()
+    for path, keys in ((RATIO, ("geometry", "parameters", "ratio", "value")), (T_OX, LEAVES[T_OX][0]),
+                       (Q_TOP, LEAVES[Q_TOP][0])):
+        by_hand = copy.deepcopy(tree)
+        node = by_hand
+        for key in keys[:-1]:
+            node = node[key]
+        node[keys[-1]] = number
+        assert differences(sweep_point(tree, path, number, check=False), by_hand) == []
+        outcome = read(by_hand)
+        try:
+            point = sweep_point(tree, path, number)
+        except DocumentError as exc:
+            first = [d for d in exc.diagnostics if d.severity == "error"][0]
+            assert outcome == ("refused", first.code, first.path, first.message)
+        else:
+            assert outcome[0] == "accepted" and differences(point, by_hand) == []
+    assert read(hand_edited(card(), T_OX, 10 ** 400))[1] == "E-UNIT-MISSING"
+
+
+@pytest.mark.parametrize("bad", [["thermal.steady3d"], {"is": "thermal.steady3d"}, 5, None])
+@pytest.mark.parametrize("where", ["heat", "other"])
+def test_a_physics_type_that_is_not_a_name_is_the_readers_refusal(bad, where):
+    """No kind can be asked about such a document. With ``check=True`` the reader refuses it as it
+    refuses the hand-edited document; with ``check=False`` nothing is read and the point comes back."""
+    tree = card()
+    if where == "heat":
+        tree["physics"]["heat"]["type"] = bad
+    else:
+        tree["physics"]["other"] = {"type": bad}
+    for path in (T_Z0, Q_TOP, T_OX):
+        by_hand = read(hand_edited(tree, path, LEAVES[path][1].replace("1", "2")))
+        assert by_hand[0] == "refused"
+        with pytest.raises(DocumentError) as caught:
+            sweep_point(tree, path, LEAVES[path][1].replace("1", "2"))
+        first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+        assert ("refused", first.code, first.path, first.message) == by_hand
+        point = sweep_point(tree, path, LEAVES[path][1].replace("1", "2"), check=False)
+        assert differences(point, hand_edited(tree, path, LEAVES[path][1].replace("1", "2"))) == []
 
 
 def test_a_shape_that_is_not_sweep_values_is_a_type_error():
@@ -581,3 +672,12 @@ def test_the_base_value_point_is_the_base_document_through_both_functions(path, 
     plain = sweep_values(values)[1]
     assert (plain == authored) == (path != Q_TOP)
     assert differences(sweep_point(tree, path, sweep_values(values)[0]), tree) == [LEAVES[path][0]]
+
+
+def test_the_exponent_bound_is_the_readers():
+    """sweep.MAX_EXPONENT copies the bound physmat.units.exact_number reads a decimal literal with.
+    physmat keeps it private (_MAX_EXPONENT) and exports no public name for it, so this test reads
+    the private name: it is the one place that holds the two equal, so they cannot drift apart."""
+    from physmat import units
+    from simcase import sweep
+    assert sweep.MAX_EXPONENT == units._MAX_EXPONENT
