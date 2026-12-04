@@ -55,6 +55,8 @@ __all__ = ["sweep_point", "sweep_values"]
 EXACT_DIGITS = 34
 #: any other interior point is rounded at this many significant digits of the range's step
 STEP_DIGITS = 12
+#: the most points one call writes; a larger count or list is refused before anything is built
+MAX_POINTS = 100_000
 #: positional notation while the decimal exponent of the leading digit is in this closed interval
 POSITIONAL = (-7, 15)
 
@@ -91,7 +93,6 @@ def _refuse(code: str, path: str, message: str):
 
 # -- sweep_point ----------------------------------------------------------------------------------
 
-_PARAMETER_VALUE = re.compile(r"geometry\.parameters\.([A-Za-z_][A-Za-z0-9_]*)\.value")
 _MISSING = object()
 
 
@@ -108,63 +109,99 @@ def _not_single(parameter):
     _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a single quantity")
 
 
-def _child(node, key):
-    return node.get(key, _MISSING) if isinstance(node, dict) else _MISSING
+def _lookup(tree, keys):
+    """The value at ``keys`` (names and list indices), or ``_MISSING``."""
+    node = tree
+    for key in keys:
+        if isinstance(node, dict) and isinstance(key, str) and key in node:
+            node = node[key]
+        elif isinstance(node, list) and isinstance(key, int) and not isinstance(key, bool) and key < len(node):
+            node = node[key]
+        else:
+            return _MISSING
+    return node
+
+
+def _spellings(tree, parameter: str) -> list[list]:
+    """The readings of a path that name something in the document, the dotted one first.
+
+    Dotted: ``physics.<entry>.<key>``, and when ``<key>`` holds an object the whole remainder is one
+    name, dots included (a boundary name such as ``via.z1``). The reader's own spelling, as its
+    diagnostics and ``resolved_inputs()`` write a path: a name that is not a plain word quoted in
+    brackets (``physics.heat.heat_source_density["Si (top)"]``), an index in brackets."""
+    from .reader import split_path
+    found = []
+    head = parameter.split(".", 3)
+    if head[0] == "physics" and len(head) == 4 and isinstance(_lookup(tree, head[:3]), dict):
+        found.append(head)
+    else:
+        found.append(parameter.split("."))
+    try:
+        found.append(split_path(parameter))
+    except ValueError:
+        pass
+    return [keys for i, keys in enumerate(found) if keys not in found[:i] and _lookup(tree, keys) is not _MISSING]
 
 
 def _leaf(tree: dict, parameter) -> tuple[dict, str]:
     """``(the object that holds the swept leaf, its key)``, or the request's refusal."""
     if not isinstance(parameter, str) or not parameter:
         _names_nothing(parameter)
-    block = parameter.split(".", 1)[0]
-    if block == "geometry":
-        m = _PARAMETER_VALUE.fullmatch(parameter)
-        if m is None:
-            _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a value that can be swept; sweep the "
-                                               "parameter that feeds it (geometry.parameters.<name>.value)")
-        spec = _child(_child(_child(tree, "geometry"), "parameters"), m.group(1))
-        if _child(spec, "value") is _MISSING:
-            _names_nothing(parameter)
-        return spec, "value"
-    if block != "physics":
+    block = re.match(r"[^.\[]*", parameter).group(0)
+    readings = _spellings(tree, parameter)
+    if block not in ("geometry", "physics"):
         _refuse("E-CONTRACT", "parameter", "only a geometry parameter or a physics quantity can be swept; "
                                            f"{_shown(parameter)} is neither")
-    # physics.<entry>.<key>, or physics.<entry>.<key>.<name>: when <key> holds an object, the whole
-    # remainder is one name, dots included (a boundary name such as via.z1)
-    segments = parameter.split(".", 3)
-    holder, held, keys = tree, _child(tree, "physics"), ["physics"]
-    for segment in segments[1:3]:
-        holder, held = held, _child(held, segment)
-        keys.append(segment)
-        if held is _MISSING:
-            _names_nothing(parameter)
-    if len(segments) == 4:
-        if not isinstance(held, dict):
-            _names_nothing(parameter)                 # the key holds a leaf: the path ends there
-        holder, held = held, _child(held, segments[3])
-        keys.append(segments[3])
-        if held is _MISSING:
-            _names_nothing(parameter)
-    if len(segments) < 3 or isinstance(held, bool) or not isinstance(held, (str, int, float, Decimal)) \
-            or not _is_quantity_slot(tree, keys):
+    if not readings:
+        _names_nothing(parameter)
+    keys = readings[0]
+    if block == "geometry":
+        if len(keys) != 4 or keys[1] != "parameters" or keys[3] != "value" or not isinstance(keys[2], str):
+            _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a value that can be swept; sweep the "
+                                               "parameter that feeds it (geometry.parameters.<name>.value)")
+        return _lookup(tree, keys[:3]), "value"
+    if len(keys) > 4 or not all(isinstance(key, str) for key in keys):
+        _names_nothing(parameter)                     # deeper than a name under a key: not a leaf of this slice
+    leaf = _lookup(tree, keys)
+    if len(keys) < 3 or isinstance(leaf, bool) or not (isinstance(leaf, str) or _is_number(leaf)) \
+            or not _single_quantity(tree, keys):
         _not_single(parameter)
-    return holder, keys[-1]
+    study = tree.get("study")
+    if isinstance(study, dict) and isinstance(study.get("parameter"), str) and "values" in study \
+            and keys in _spellings(tree, study["parameter"]):
+        _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is already swept by this document's study "
+                                           "(study.parameter); a run would use the study's values, not the point's")
+    return _lookup(tree, keys[:-1]), keys[-1]
 
 
-def _is_quantity_slot(tree: dict, keys: list) -> bool:
-    """True when the document's slot table reads the leaf as one quantity (a quantity or a material
-    property written in the physics entry), not as an enum such as ``type`` or a structural key.
-    The table is the reader's own, as its document sweep asks it (``resolve.study_values``); a leaf
-    the table does not know is left to the reader, which refuses it in its own words."""
-    from .registry import kind_of
+_QUANTITY_SLOTS = ("quantity", "material_property")
+
+
+def _single_quantity(tree: dict, keys: list) -> bool:
+    """True when the entry's own kind reads the leaf as one quantity: its slot is a quantity or a
+    material property written in the entry (the reader's rule for ``study.parameter``), or the leaf
+    is the ``value`` of an annotated value ``{"value", "accept"}`` of such a slot. An enum, a name
+    and a key the kind does not know are not. Only an entry whose ``type`` no registered kind
+    claims has no table to ask; its leaf is left to the reader, which refuses the document."""
+    from .registry import kind_of_type
     from .slots import table_for
-    if len(keys) == 3 and keys[-1] == "type":
-        return False
-    physics = tree.get("physics")
-    if not all(isinstance(entry.get("type"), str) for entry in physics.values() if isinstance(entry, dict)):
-        return True                                   # no kind can be asked: the reader refuses the document
-    found = table_for(kind_of(tree)).match(keys, tree)
-    return not found or (len(found) == 1 and found[0]["kind"] in ("quantity", "material_property"))
+    entry = tree["physics"][keys[1]]
+    kind_name = entry.get("type") if isinstance(entry, dict) else None
+    kind = kind_of_type(kind_name) if isinstance(kind_name, str) else None
+    if kind is None or kind.slots is None:
+        return True
+    table = table_for(kind)
+
+    def quantity(path, form=None) -> bool:
+        found = table.match(path, tree)
+        return len(found) == 1 and found[0]["kind"] in _QUANTITY_SLOTS and (form is None or form in found[0].get(
+            "forms", ()))
+
+    if quantity(keys):
+        return True
+    holder = _lookup(tree, keys[:-1])
+    return (keys[-1] == "value" and len(keys) == 4 and "accept" in holder and set(holder) <= {"value", "accept"}
+            and quantity(keys[:-1], "AV"))
 
 
 #: said of a finite number whose decimal exponent is beyond the reader's bound
@@ -270,13 +307,17 @@ def _decimal(entry, where: str, path: str) -> Decimal:
                 d, beyond = Decimal(0), True
     elif isinstance(entry, Decimal):
         d = entry
-    elif isinstance(entry, float):
-        d = Decimal(float.__repr__(entry)) if math.isfinite(entry) else Decimal("Infinity")
     elif isinstance(entry, numbers.Integral) and not isinstance(entry, bool):
         if _beyond(int(entry)):
             d, beyond = Decimal(0), True              # before a decimal of thousands of digits is built
         else:
             d = Decimal(int(entry))
+    elif _is_number(entry):                           # a float, of Python or of another library: its shortest repr
+        try:
+            x = float(entry)
+        except OverflowError:
+            x = math.inf
+        d = Decimal(float.__repr__(x)) if math.isfinite(x) else Decimal("Infinity")
     if d is None:
         _refuse("E-VALUE-FORM", path, f'{where}: a number such as 2.5; the unit is written once, in "unit"')
     if beyond or (d.is_finite() and _beyond(d)):
@@ -323,16 +364,21 @@ def _interior(point: Fraction, step: Fraction) -> Decimal:
     return Decimal(count).scaleb(place, Context(prec=len(str(abs(count))) + 2))
 
 
+_KEYS = ("unit", "values", "from", "to", "count")
 _RANGE = "a range needs from ≠ to and a count of at least 2"
 def _range(spec: dict) -> list[Decimal]:
-    ends = []
-    for name in ("from", "to"):
-        if name not in spec:
-            _refuse("E-VALUE-FORM", "values", _RANGE)
-        ends.append(_decimal(spec[name], name, "values"))
-    count = spec.get("count")
-    if isinstance(count, bool) or not isinstance(count, int) or count < 2 or ends[0] == ends[1]:
+    missing = [name for name in ("from", "to", "count") if name not in spec]
+    if missing:
+        given = [name for name in ("from", "to", "count") if name in spec]
+        quoted = lambda names: " and ".join(f'"{name}"' for name in names)       # noqa: E731
+        _refuse("E-KEY-MISSING", "values", f"a range needs {quoted(missing)} beside {quoted(given)}")
+    ends = [_decimal(spec[name], name, "values") for name in ("from", "to")]
+    count = spec["count"]
+    if isinstance(count, bool) or not isinstance(count, numbers.Integral) or count < 2 or ends[0] == ends[1]:
         _refuse("E-VALUE-FORM", "values", _RANGE)
+    if count > MAX_POINTS:
+        _refuse("E-VALUE-FORM", "values", f"a range has at most {MAX_POINTS:,} points; its count is larger")
+    count = int(count)
     lo, hi = (Fraction(e) for e in ends)
     step = (hi - lo) / (count - 1)
     return [ends[0], *(_interior(lo + i * step, step) for i in range(1, count - 1)), ends[1]]
@@ -342,12 +388,13 @@ def _base(base, unit: str | None):
     """``(the base's number, the base as authored)`` when the base can match an entry written in
     ``unit``, else ``(None, None)``: an expression, or a base in another unit, matches nothing."""
     if unit is None:
-        if isinstance(base, bool) or not isinstance(base, (int, float, Decimal)):
+        if not _is_number(base) or not _finite(base) or _beyond(base):
             return None, None
-        if isinstance(base, float):
-            return (Decimal(float.__repr__(base)), base) if math.isfinite(base) else (None, None)
-        d = Decimal(base)
-        return (d, base) if d.is_finite() else (None, None)
+        if isinstance(base, Decimal):
+            return base, base
+        if isinstance(base, numbers.Integral):
+            return Decimal(int(base)), base
+        return Decimal(float.__repr__(float(base))), base
     if not isinstance(base, str):
         return None, None
     m = _QUANTITY.fullmatch(units.normalize(base))
@@ -379,21 +426,37 @@ def sweep_values(values, base=None) -> list:
 
     Refusals are ``DocumentError`` with ``E-VALUE-FORM`` at ``values`` or ``values[i]``."""
     unit = None
+    shape = 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}'
     if isinstance(values, dict):
-        ranged = any(k in values for k in ("from", "to", "count"))
+        unknown = [key for key in values if key not in _KEYS]
+        if unknown:
+            _refuse("E-KEY-UNKNOWN", "values", f'{unknown[0]!r} is not a key of sweep values; they take "unit" '
+                                               'with "values", or "unit" with "from", "to" and "count"')
+        ranged = any(key in values for key in ("from", "to", "count"))
         if "values" in values and ranged:
             _refuse("E-VALUE-FORM", "values", "give a list of values or a range, not both")
+        if "values" not in values and not ranged:
+            _refuse("E-KEY-MISSING", "values", 'sweep values need "values", or "from", "to" and "count"')
         if values.get("unit") is not None:
-            if not isinstance(values["unit"], str) or not units.normalize(values["unit"]):
-                raise TypeError('the "unit" of sweep values is a unit text such as "um"')
-            unit = units.normalize(values["unit"])
-        entries = _range(values) if ranged else values.get("values", [])
-    else:
+            given = values["unit"]
+            if not isinstance(given, str) or not units.normalize(given):
+                what = "an empty text" if isinstance(given, str) else type(given).__name__
+                _refuse("E-VALUE-FORM", "values", f'the "unit" of sweep values is a unit text such as "um", not {what}')
+            unit = units.normalize(given)
+        if ranged:
+            entries = _range(values)
+        else:
+            entries = values["values"]
+            if not isinstance(entries, (list, tuple)):
+                _refuse("E-VALUE-FORM", "values", f'the "values" of sweep values are a list, not {type(entries).__name__}')
+    elif isinstance(values, (list, tuple)):
         entries = values
-    if not isinstance(entries, (list, tuple)):
-        raise TypeError("sweep values are a list, {unit, values} or {unit, from, to, count}")
+    else:
+        _refuse("E-VALUE-FORM", "values", f"{shape}, not {type(values).__name__}")
     if not entries:
         _refuse("E-VALUE-FORM", "values", "sweep values need at least one value")
+    if len(entries) > MAX_POINTS:
+        _refuse("E-VALUE-FORM", "values", f"sweep values hold at most {MAX_POINTS:,} values; {len(entries):,} were given")
     decimals = [_decimal(e, f"values[{i}]", f"values[{i}]") for i, e in enumerate(entries)]
     suffix = "" if unit is None else f" {unit}"
     seen: dict[Decimal, int] = {}
