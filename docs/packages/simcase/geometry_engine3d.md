@@ -401,7 +401,25 @@ An `extrude` of a rect, trapezoid or polygon profile is a prism between its `zmi
   is largest. Exact dynamic programming over the cell's polygon finds it; a lone hole is
   bridged in every valid way and the best is kept, so it is optimal over every
   triangulation. A first-found ear could leave a sliver the input does not have: one
-  0.33 pm thick in a cell whose smallest piece is 13 µm.
+  0.33 pm thick in a cell whose smallest piece is 13 µm. With two or more holes each hole
+  is bridged by its shortest valid bridge (optimal among the triangulations that hold those
+  bridges). A bridge crosses no earlier bridge and, at both of its ends, lies in the
+  interior angle of the occurrence of the vertex it uses: on the polygon a vertex repeats
+  where an earlier bridge ends, on a hole where two features touch at a vertex, so that one
+  hole loop passes through it twice. Checked in
+  `tests/simcase/test_geometry_engine3d_pinched_cells.py`: a slab with two triangles sharing
+  an apex and further triangles (40 seeded sets, 400 in the full tier), four written
+  documents with a hole loop through a vertex twice beside another hole, a family built so
+  that the shared vertex is the nearest bridge end and a family of polygons touching on a
+  lattice (5 seeds each, 300 in the full tier). Before the bridge rule, 21 of the first 100
+  seeded sets, the 4 written documents, and 155 and 28 of 300 of the two families were
+  refused with "internal: a pinched face of the complex has no triangulation"; now none
+  is, every formed complex has its exact region volumes, and every triangulation the build
+  makes for them is exact by a check written without the engine's code. That is a
+  measurement on these families, not a proof for every pinched cell. A pinched cell with
+  one hole costs the most: every bridge is tried, each with the whole dynamic programme
+  (observed 2026-12-01: a polygon wall around a polygon bore with a tab touching the bore,
+  67 vertices, 76,673,196 orientation tests and 66 s for one build).
 - **Below the tolerance.** The contract's below-tolerance refusal measures the derived
   vertices exactly. A set whose input holds a piece below 3e-8 of the diagonal, often a
   vertex a fraction of a pm from another profile's edge, is refused by name before the

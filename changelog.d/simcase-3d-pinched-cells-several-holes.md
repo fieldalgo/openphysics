@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `simcase`: **3D components whose cells touch at vertices beside other holes, refused until now, are answered.** A slab around two extrudes that touch at one vertex, with two or more further extrudes on it, was refused by `build_mesh3d`, `estimate_mesh3d` and `display_complex3d` with "internal: a pinched face of the complex has no triangulation": a hole's bridge could end on the wrong occurrence of a vertex that an earlier bridge already used, cross an earlier bridge, or enter a hole loop that passes through a vertex twice at the wrong one of its occurrences. A bridge now lies in the interior angle of the occurrence it uses at both of its ends and crosses no earlier bridge. Measured, refused before and answered now: 21 of the first 100 seeded sets of a slab with touching triangles, 155 of 300 sets built so that the shared vertex is the nearest bridge end, 28 of 300 sets of polygons touching on a lattice, and four written documents; every triangulation of those sets is exact by a check that uses none of the engine's code. This is what was measured, not a proof that no pinched cell is refused. [3D engine](docs/packages/simcase/geometry_engine3d.md#what-it-builds).
+
+## 한국어
+
+- `simcase`: **다른 구멍 옆에서 셀이 꼭짓점으로 닿아 지금까지 거부되던 3D 구성 요소에 답합니다.** 한 꼭짓점에서 닿는 두 압출을 둘러싼 슬래브 위에 압출이 둘 이상 더 있으면 `build_mesh3d`, `estimate_mesh3d`, `display_complex3d`가 "internal: a pinched face of the complex has no triangulation"으로 거부했습니다. 구멍의 다리가, 앞선 다리가 이미 쓴 꼭짓점의 잘못된 자리에 닿거나, 앞선 다리를 가로지르거나, 한 꼭짓점을 두 번 지나는 구멍 고리에 두 자리 중 잘못된 자리로 들어갈 수 있었습니다. 이제 다리는 양 끝 모두에서 자기가 쓰는 자리의 안쪽 각 안에 놓이고 앞선 다리를 가로지르지 않습니다. 전에 거부되고 지금 답하는 것으로 잰 수: 닿는 삼각형이 있는 슬래브의 처음 시드 집합 100개 중 21개, 공유 꼭짓점이 가장 가까운 다리 끝이 되도록 만든 집합 300개 중 155개, 격자 위에서 닿는 다각형 집합 300개 중 28개, 손으로 쓴 문서 4개. 이 집합들의 모든 삼각분할은 엔진 코드를 쓰지 않는 검사로 정확합니다. 이것은 잰 결과이며, 꼬인 셀이 하나도 거부되지 않는다는 증명은 아닙니다. [3D 엔진](packages/simcase/geometry_engine3d.md#만드는-것).
