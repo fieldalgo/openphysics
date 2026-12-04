@@ -401,11 +401,42 @@ An `extrude` of a rect, trapezoid or polygon profile is a prism between its `zmi
   is largest. Exact dynamic programming over the cell's polygon finds it; a lone hole is
   bridged in every valid way and the best is kept, so it is optimal over every
   triangulation. A first-found ear could leave a sliver the input does not have: one
-  0.33 pm thick in a cell whose smallest piece is 13 µm.
+  0.33 pm thick in a cell whose smallest piece is 13 µm. With two or more holes each hole
+  is bridged by its shortest valid bridge (optimal among the triangulations that hold those
+  bridges). A bridge crosses no earlier bridge and, at both of its ends, lies in the
+  interior angle of the occurrence of the vertex it uses: on the polygon a vertex repeats
+  where an earlier bridge ends, on a hole where two features touch at a vertex, so that one
+  hole loop passes through it twice. Checked in
+  `tests/simcase/test_geometry_engine3d_pinched_cells.py`: a slab with two triangles sharing
+  an apex and further triangles (40 seeded sets, 400 in the full tier), four written
+  documents with a hole loop through a vertex twice beside another hole, a family built so
+  that the shared vertex is the nearest bridge end and a family of polygons touching on a
+  lattice (5 seeds each, 300 in the full tier). The checks compare the seeded slab, written and
+  nearest-apex documents against exact region volumes. For the lattice documents they check
+  total volume. For the written, nearest-apex and lattice documents they also independently
+  verify the orientation, containment, disjoint interiors and exact coverage of the triangles. A pinched cell with
+  one hole costs the most: every bridge is tried, each with the whole dynamic programme
+  (observed 2026-12-01: a polygon wall around a polygon bore with a tab touching the bore,
+  67 vertices, 76,673,196 orientation tests and 66 s for one build).
 - **Below the tolerance.** The contract's below-tolerance refusal measures the derived
   vertices exactly. A set whose input holds a piece below 3e-8 of the diagonal, often a
   vertex a fraction of a pm from another profile's edge, is refused by name before the
   hand-off.
+
+The table compares `display_complex3d` before the bridge change (main `5caf77fcc`) and
+after it on 2026-12-04. Identical means the recorded levels, cell fields and face fields
+have the same digest. The controls use `many_holes` with six hole counts and seeds 100–139,
+and `plate` with five hole counts and seeds 0–39 (fixtures at `e35a8101`).
+
+| Documents | Total | Identical | Previously refused, now formed | Changed among formed | Newly refused |
+|---|---:|---:|---:|---:|---:|
+| Four fixed slab configurations | 4 | 2 | 2 | 0 | 0 |
+| Slab with touching triangles | 400 | 307 | 93 | 0 | 0 |
+| Four written documents | 4 | 0 | 4 | 0 | 0 |
+| Nearest bridge end at the shared apex | 300 | 145 | 155 | 0 | 0 |
+| Polygons touching on a lattice | 300 | 174 | 126 | 0 | 0 |
+| Slab with separated holes | 240 | 240 | 0 | 0 | 0 |
+| Plate with separated holes | 200 | 200 | 0 | 0 | 0 |
 
 ## Footprint layers beside other features (slice 5b)
 
