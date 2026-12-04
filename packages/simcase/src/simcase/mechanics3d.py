@@ -1,7 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``mechanics.thermoelastic3d``: steady heat, then thermal stress, on a ``3d`` component (format 0.3).
+"""3D solid mechanics on a ``3d`` component (format 0.3): two kinds in one module.
+
+``mechanics.elasticity3d`` (kind ``mechanics3d``, at the end of this module) is static stress under
+loads with no heat: the supports below, ``traction`` and ``gauge_pressure`` on outer faces and a
+uniform ``body_force_density``, solved by ``galerkin.solve_elasticity_3d``.
+
+``mechanics.thermoelastic3d``: steady heat, then thermal stress.
 
 The geometry, mesh routes and heat keys are those of ``thermal.steady3d`` (``thermal3d``), plus
 ``inward_heat_flux`` and ``convection`` on outer faces. Each material gives ``youngs_modulus``,
@@ -686,34 +692,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 # ----------------------------------------------------------------------------- the result
 
-class Mechanics3DRunResult:
-    """The result of a ``mechanics.thermoelastic3d`` run: the mesh (``galerkin.Mesh3D``, metres), the heat
-    solution (``SteadyHeat3DResult``), the elastic solution (``Elasticity3DResult``) and the route."""
-
-    result_format = RESULT_FORMAT_03
-    #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
-    heat_rate_rule = t3.HEAT_RATE_RULE
-    field_layout = FIELD_LAYOUT_03
-
-    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None,
-                 axes=None):
-        self.doc = doc
-        self.mesh = mesh
-        self.heat = heat
-        self.solid = solid
-        self.route = route
-        self.heat_inputs = heat_inputs_
-        self.by_key = by_key
-        self.supports = supports
-        self.axes = axes
-        self.timings = timings
-        self.built = built
-        self.von_mises_stress = von_mises(solid.stress)
-        self.log = []
-
-    @property
-    def temperature(self):
-        return self.heat.temperature
+class _SolidResult:
+    """What the two 3D mechanics results share: the elastic fields, the per-support reactions, the
+    mechanical summary keys and the saved files. ``self.solid`` is galerkin's ``Elasticity3DResult``."""
 
     @property
     def displacement(self):
@@ -757,6 +738,90 @@ class Mechanics3DRunResult:
             self._support_forces = support_forces(self.mesh.nodes, faces, axes, self.solid.reaction_force)
         return {key: force.copy() for key, force in self._support_forces.items()}
 
+    def _solid_summary(self, result, arrays):
+        """The mechanical summary keys, in order, added to ``result``."""
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        i = self.maximum_displacement_node
+        result["maximum_displacement"] = vo(self.maximum_displacement, "maximum_displacement")
+        result["maximum_displacement_node"] = i
+        result["maximum_displacement_position"] = ta(self.mesh.nodes[i], "position")
+        vm = self.von_mises_stress
+        result["maximum_von_mises_stress_by_region"] = {
+            r: vo(float(vm[self.mesh.regions == j].max(initial=0.0)), "maximum_von_mises_stress")
+            for j, r in enumerate(self.mesh.region_names)}
+        result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
+                                               for key, v in self.reaction_force_by_support().items()}
+        solid_reaction = np.asarray(self.solid.reaction_force)
+        free = np.ones((self.mesh.num_nodes, 3), dtype=bool)
+        free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
+        residual = np.asarray(self.solid.residual_force)
+        result["reaction_force"] = ta(solid_reaction.sum(axis=0), "reaction_force")
+        result["force_imbalance"] = ta((np.asarray(self.solid.applied_force) + solid_reaction).sum(axis=0),
+                                       "force_imbalance")
+        result["maximum_residual_force"] = vo(float(np.abs(residual[free]).max(initial=0.0)),
+                                              "maximum_residual_force")
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
+        ``model.json`` and ``log.txt``, written as the 2D kinds write them."""
+        from . import results_common
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete mechanics result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            if self.doc.si["results"]["save_fields"]:
+                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
+                              metadata_json=results_common.metadata_json(summary))
+                for key, value in arrays.items():
+                    a = np.asarray(value)
+                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                        raise ValueError(f"mechanics raw array {key} must be finite")
+                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+class Mechanics3DRunResult(_SolidResult):
+    """The result of a ``mechanics.thermoelastic3d`` run: the mesh (``galerkin.Mesh3D``, metres), the heat
+    solution (``SteadyHeat3DResult``), the elastic solution (``Elasticity3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_03
+    #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
+    heat_rate_rule = t3.HEAT_RATE_RULE
+    field_layout = FIELD_LAYOUT_03
+
+    def __init__(self, doc, mesh, heat, solid, route, heat_inputs_, by_key, supports, timings, built=None,
+                 axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.heat = heat
+        self.solid = solid
+        self.route = route
+        self.heat_inputs = heat_inputs_
+        self.by_key = by_key
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.von_mises_stress = von_mises(solid.stress)
+        self.log = []
+
+    @property
+    def temperature(self):
+        return self.heat.temperature
+
     def heat_rates_by_boundary(self) -> dict:
         """W per ``prescribed_temperature`` key, as ``thermal.steady3d``'s (``thermal3d.heat_rates_by_name``)."""
         if getattr(self, "_heat_rates", None) is None:
@@ -795,7 +860,7 @@ class Mechanics3DRunResult:
 
     def summary(self) -> dict:
         from . import results_common
-        vo, ta = results_common.value_object, results_common.tagged_array
+        vo = results_common.value_object
         doc = self.doc
         name, p = next(iter(doc.si["physics"].items()))
         arrays = self.arrays()
@@ -862,58 +927,9 @@ class Mechanics3DRunResult:
         result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
         result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
                                                       "relative_conservation_residual")
-        i = self.maximum_displacement_node
-        result["maximum_displacement"] = vo(self.maximum_displacement, "maximum_displacement")
-        result["maximum_displacement_node"] = i
-        result["maximum_displacement_position"] = ta(self.mesh.nodes[i], "position")
-        vm = self.von_mises_stress
-        result["maximum_von_mises_stress_by_region"] = {
-            r: vo(float(vm[self.mesh.regions == j].max(initial=0.0)), "maximum_von_mises_stress")
-            for j, r in enumerate(self.mesh.region_names)}
-        result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
-                                               for key, v in self.reaction_force_by_support().items()}
-        solid_reaction = np.asarray(self.solid.reaction_force)
-        free = np.ones((self.mesh.num_nodes, 3), dtype=bool)
-        free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
-        residual = np.asarray(self.solid.residual_force)
-        result["reaction_force"] = ta(solid_reaction.sum(axis=0), "reaction_force")
-        result["force_imbalance"] = ta((np.asarray(self.solid.applied_force) + solid_reaction).sum(axis=0),
-                                       "force_imbalance")
-        result["maximum_residual_force"] = vo(float(np.abs(residual[free]).max(initial=0.0)),
-                                              "maximum_residual_force")
+        self._solid_summary(result, arrays)
         results_common.dumps_summary(result)            # finite JSON only
         return result
-
-    def save(self, outdir):
-        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
-        ``model.json`` and ``log.txt``, written as the 2D kinds write them."""
-        from . import results_common
-        from .thermal import _OwnedOutput, model_bytes_03
-        owned = _OwnedOutput(outdir)
-        try:
-            owned.write(".incomplete", lambda f: f.write(b"incomplete mechanics result\n"))
-            summary = self.summary()
-            encoded = results_common.dumps_summary(summary).encode("utf-8")
-            model = model_bytes_03(self.doc)
-            owned.write("model.json", lambda f: f.write(model))
-            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
-            if self.doc.si["results"]["save_fields"]:
-                arrays = dict(self.arrays(), result_format=self.result_format, field_layout=self.field_layout,
-                              metadata_json=results_common.metadata_json(summary))
-                for key, value in arrays.items():
-                    a = np.asarray(value)
-                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
-                        raise ValueError(f"mechanics raw array {key} must be finite")
-                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
-            owned.write("summary.json", lambda f: f.write(encoded))
-            owned.finish()
-        except Exception:
-            owned.cleanup()
-            raise
-        finally:
-            owned.close()
-        return owned.path
-
 
 def summary_mechanics3d(doc) -> str:
     doc.validate()
@@ -945,3 +961,452 @@ KIND = register(PhysicsKind(
     result_types=(Mechanics3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for mechanics.thermoelastic3d",
     slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+
+
+# ============================================================================= mechanics.elasticity3d
+
+ELASTIC = "mechanics.elasticity3d"
+ELASTIC_KIND = "mechanics3d"
+RESULT_FORMAT_ELASTIC = "mechanics.elasticity3d-result-v1"
+FIELD_LAYOUT_ELASTIC = "elasticity3d-p1-node-tet-regions-v1"
+ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
+LOAD_KEYS = ("traction", "gauge_pressure")
+_ELASTIC_BOUNDARY_KEYS = (("supports", "A support"), ("traction", "A load"), ("gauge_pressure", "Pressure"))
+#: the arrays of an elasticity3d result: the mechanical arrays of FIELDS
+ELASTIC_FIELDS = {k: v for k, v in FIELDS.items() if k in (
+    "node_coordinates", "tetrahedra", "tetrahedron_regions", "displacement", "strain", "stress", "von_mises_stress",
+    "applied_force", "reaction_force", "residual_force", "prescribed_node_ids", "prescribed_components")}
+
+
+def _slots_elastic():
+    p = "physics.*{" + ELASTIC + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), kind="quantity", **extra):
+        return {"pattern": f"{p}.{key}", "kind": kind, "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    no_heat = f"{ELASTIC} has no heat; use mechanics.thermoelastic3d"
+    from_materials = f"{ELASTIC} takes it from materials.<m>"
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [ELASTIC], "required": True},
+           obj("supports", required=True),
+           {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           obj("traction"), q("traction.*", "traction", ("SL", "TA")),
+           obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
+           q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
+             default_reason="absent: no body force (no value is assumed)"),
+           refused("prescribed_displacement", f"{ELASTIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
+                   "a prescribed nonzero displacement is not taken yet"),
+           refused("gravitational_acceleration", "gravity needs mass_density, which this release does not read; "
+                   "give the weight as body_force_density (such as [\"0 N/m^3\", \"0 N/m^3\", \"-77000 N/m^3\"])"),
+           refused("force", "point loads are not supported; give a traction on a boundary"),
+           refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the pressure "
+                   "above the surroundings)", "E-ABSOLUTE-AS-LOAD"),
+           refused("plane", f"{ELASTIC} solves the 3d body; plane is a 2D key")]
+    out += [refused(key, from_materials) for key in ELASTIC_KEYS]
+    out += [refused(key, no_heat) for key in ("stress_free_temperature", "prescribed_temperature",
+                                               "inward_heat_flux", "convection", "heat_source_density",
+                                               "linear_expansion_coefficient")]
+    results = {"save_fields": True, "plots": False}
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {ELASTIC: list(ELASTIC_KEYS)}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": results,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of mechanics documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of mechanics documents (headless)"},
+            {"pattern": "study", "kind": "override", "default": {"type": "single"},
+             "default_reason": "structural default: one static solve"}]
+    return tuple(out)
+
+
+def _refuse_03_elastic(tree):
+    """A mechanics.elasticity3d document has a version 1 block with one ``3d`` component."""
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", f"{ELASTIC} takes a version 1 geometry block with exactly one component, of "
+                "dimension 3d")
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension",
+                f"{ELASTIC} takes a 3d component; 2d regions take mechanics.elasticity2d")
+    return None
+
+
+def _vector3(value, path, key):
+    """A global [x, y, z] vector (a traction or the body force): exactly three entries."""
+    if len(value) != 3:
+        _refuse(f"{path}: {key} is a global [x, y, z] vector of three entries" + (
+            "; for a normal load on a plane face use gauge_pressure" if key == "traction" else ""), path,
+            "E-VALUE-FORM")
+    return [float(v) for v in value]
+
+
+def validate_elasticity3d(doc) -> None:
+    if doc.si is None:
+        _refuse(f"{ELASTIC} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", f"physics.{name}")
+    path = f"physics.{name}"
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'mesh.element_size: required by {ELASTIC} (for example "0.5 mm")', "mesh.element_size",
+                "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"mesh.{key}: {ELASTIC} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    plan = t3._plan(doc)
+    comp = doc.component
+    check_materials(doc, plan, ELASTIC_KEYS, ELASTIC)
+    if not p.get("supports"):
+        _refuse(f"{path}.supports: give at least one support, such as {{\"z0\": \"fixed\"}}", f"{path}.supports",
+                "E-KEY-MISSING")
+    for key, need in _ELASTIC_BOUNDARY_KEYS:
+        for boundary in p.get(key) or {}:
+            _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
+    traction = p.get("traction") or {}
+    for boundary, vector in traction.items():
+        _vector3(vector, f"{path}.traction.{boundary}", "traction")
+    for boundary in p.get("gauge_pressure") or {}:
+        if boundary in traction:
+            _refuse(f"{path}.gauge_pressure.{boundary}: {boundary!r} also has a traction; give that boundary one "
+                    "entry", f"{path}.gauge_pressure.{boundary}")
+    if p.get("body_force_density") is not None:
+        _vector3(p["body_force_density"], f"{path}.body_force_density", "body_force_density")
+    named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
+    support_notes(doc, plan, comp, named, path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {ELASTIC} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {ELASTIC} is headless; plots=true is not supported", "results.plots")
+
+
+def _outward_signs(mesh, faces, axis):
+    """+1 or -1 per triangle: the sign along ``axis`` of its outward normal, read from the tetrahedron that
+    owns it (the side its fourth node is not on)."""
+    tets = np.asarray(mesh.tets)
+    x = np.asarray(mesh.nodes, dtype=float)
+    keys = np.sort(tets[:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]], axis=2)
+    opposite = tets[:, [3, 2, 1, 0]]
+    lookup = {tuple(k): int(o) for k, o in zip(keys.reshape(-1, 3).tolist(), opposite.reshape(-1).tolist())}
+    signs = []
+    for tri in np.sort(np.asarray(faces), axis=1).tolist():
+        inside = x[lookup[tuple(tri)], axis] - x[tri[0], axis]
+        signs.append(-1.0 if inside > 0 else 1.0)
+    return np.array(signs)
+
+
+def _load_inputs(doc, mesh, built, fixed, by_key):
+    """``(traction {tag: [x, y, z] Pa}, the mesh the tags are on)``: a traction as given, a gauge pressure p on
+    a plane face normal to axis a as the constant traction -p s e_a (s the outward sign along a). A name that
+    is not a face tag of the mesh is added as a tag of a shallow copy (the nodes and tetrahedra are shared).
+    Refused: a pressure on a face that is not one plane normal to x, y or z; two load names sharing a mesh
+    triangle; a load with a nonzero component on a triangle whose three nodes that component's supports hold."""
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    extra, traction, faces_of = {}, {}, {}
+    for key, vector in (p.get("traction") or {}).items():
+        faces_of[("traction", key)] = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        traction[("traction", key)] = np.array([float(v) for v in vector])
+    for key, value in (p.get("gauge_pressure") or {}).items():
+        where = f"{path}.gauge_pressure.{key}"
+        faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
+        axis = plane_axis(mesh, faces) if len(faces) else None
+        signs = _outward_signs(mesh, faces, axis) if axis is not None else np.zeros(0)
+        if axis is None or not (np.all(signs == signs[0])):
+            _refuse(f"{where}: a pressure needs one plane face normal to x, y or z; {key} is not one (give a "
+                    "traction)", where)
+        t = np.zeros(3)
+        t[axis] = -float(value) * signs[0]
+        faces_of[("gauge_pressure", key)] = faces
+        traction[("gauge_pressure", key)] = t
+    for (kind, key), faces in faces_of.items():
+        if not len(faces):
+            _refuse("selects no mesh face", f"{path}.{kind}.{key}", "E-SELECTION-UNKNOWN")
+    sets = {k: thermal3d_natural.face_keys(f) for k, f in faces_of.items()}
+    loaded = list(faces_of)
+    for i, a in enumerate(loaded):
+        for b in loaded[i + 1:]:
+            if sets[a] & sets[b]:
+                _refuse(f"{path}: {a[1]!r} and {b[1]!r} share mesh faces and both carry a traction or gauge "
+                        "pressure; give that face one entry", path)
+    holder = {pair: key for key, pairs in by_key.items() for pair in pairs}
+    support_faces = {key: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, key))
+                     for key in by_key}
+    for (kind, key), faces in faces_of.items():
+        for c in range(3):
+            if traction[(kind, key)][c] == 0:
+                continue
+            held = np.array([[(int(n), c) in fixed for n in tri] for tri in np.asarray(faces)]).all(axis=1)
+            if held.any():
+                tri = np.asarray(faces)[np.argmax(held)]
+                # the support whose faces the triangle is one of, else the one holding most of its nodes
+                owner = next((k for k in by_key if c in _held(by_key[k]) and tuple(sorted(tri.tolist()))
+                              in support_faces[k]), None)
+                if owner is None:
+                    owners = [holder[(int(n), c)] for n in tri]
+                    owner = max(dict.fromkeys(owners), key=owners.count)
+                _refuse(f"{path}.{kind}.{key}: loads the {'xyz'[c]} component of a face whose {'xyz'[c]} "
+                        f"displacement support {owner!r} holds", f"{path}.{kind}.{key}")
+    out = {}
+    for (kind, key), t in traction.items():
+        tag = _tag(doc, mesh, built, key, extra)
+        out[tag] = [float(v) for v in t]
+    load_mesh = mesh
+    if extra:
+        load_mesh = copy.copy(mesh)
+        load_mesh.tagged_faces = _retagged(mesh.tagged_faces, extra)
+        load_mesh.boundary = {tag: np.unique(faces) for tag, faces in load_mesh.tagged_faces.items()}
+    return dict(sorted(out.items())), load_mesh
+
+
+def _retagged(tagged, extra):
+    """The face tags with each selection of ``extra`` ({tag: faces}) taken out of the tags it overlaps and
+    added as its own tag: galerkin tags every exterior face exactly once. A tag left with no face is dropped."""
+    taken = set().union(*(thermal3d_natural.face_keys(f) for f in extra.values()))
+    out = {}
+    for tag, faces in tagged.items():
+        faces = np.asarray(faces, dtype=int).reshape(-1, 3)
+        keep = np.array([tuple(sorted(f)) not in taken for f in faces.tolist()], dtype=bool)
+        if keep.any():
+            out[tag] = faces[keep]
+    return {**out, **{tag: np.asarray(f, dtype=int).reshape(-1, 3) for tag, f in extra.items()}}
+
+
+def _held(pairs):
+    return {c for _n, c in pairs}
+
+
+def _load_scale(mesh, solid) -> float:
+    """The size of the nodal forces the load sets up inside the body: max over tetrahedra of max |sigma_ij|
+    V^(2/3), a stress times an element area, the mechanical counterpart of ``load_scale``. In bending the
+    internal forces exceed the applied nodal forces by about length / thickness, so the applied force is not
+    the scale (ME8). 0 when nothing is loaded."""
+    stress = np.abs(np.asarray(solid.stress, dtype=float)).max(axis=(1, 2), initial=0.0)
+    volume = np.abs(np.asarray(mesh.volumes(), dtype=float))
+    return float(np.max(stress * volume ** (2 / 3), initial=0.0))
+
+
+def elastic_inputs(doc, mesh, fixed):
+    """The keyword arguments of ``galerkin.solve_elasticity_3d`` besides the loads."""
+    name, p = next(iter(doc.si["physics"].items()))
+    materials = doc.si["materials"]
+    table = t3._region_materials(doc, mesh)
+    body = p.get("body_force_density")
+    return {"youngs_modulus": {r: float(materials[m]["youngs_modulus"]) for r, m in table.items()},
+            "poisson_ratio": {r: float(materials[m]["poisson_ratio"]) for r, m in table.items()},
+            "prescribed_displacement": fixed,
+            "body_force_density": None if body is None else [float(v) for v in body]}
+
+
+def run_elasticity3d(doc, verbose=True):
+    doc.validate()
+    doc = doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = t3.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve_elastic(doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def solve_elasticity3d(doc, mesh, verbose=True):
+    """Solve a ``mechanics.elasticity3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result for
+    the document, or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s, bit for
+    bit, with no mesh time. A mesh of the other route, or of another component, is refused."""
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_elasticity3d", ELASTIC)
+    return _solve_elastic(doc, mesh, route, built, 0.0, verbose)
+
+
+def elasticity3d_supports(document, mesh) -> dict:
+    """The displacement components each support of a ``mechanics.elasticity3d`` document holds on a mesh, by
+    support key in document order, as ``thermoelastic3d_supports`` gives them."""
+    doc, mesh, _route, built = _accepted(document, mesh, "elasticity3d_supports", ELASTIC)
+    _fixed, _by_key, axes = support_inputs(doc, mesh, built)
+    return {key: tuple("xyz"[c] for c in comps) for key, comps in axes.items()}
+
+
+def check_elasticity3d(document, mesh) -> None:
+    """Refuse a ``mechanics.elasticity3d`` document on a mesh as ``run`` refuses it before the solve: a mesh
+    over the size bound (``E-MESH-COUNT``), everything ``elasticity3d_supports`` refuses, supports that leave
+    a body free to move or turn, and the load rules on the mesh. Nothing is solved."""
+    doc, mesh, route, built = _accepted(document, mesh, "check_elasticity3d", ELASTIC)
+    check_size(mesh)
+    fixed, by_key, _axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    _load_inputs(doc, mesh, built, fixed, by_key)
+
+
+def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.elasticity3d import solve_elasticity_3d
+    name, _p = doc.sole_physics()
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    check_size(mesh)
+    fixed, supports, axes = support_inputs(doc, mesh, built)
+    check_rigid_motions(doc, mesh, fixed, route)
+    traction, load_mesh = _load_inputs(doc, mesh, built, fixed, supports)
+    kwargs = elastic_inputs(doc, mesh, fixed)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
+                 "gauge_pressure and the body_force_density")
+    try:
+        solid = solve_elasticity_3d(load_mesh, traction=traction or None, **kwargs)
+    except ValueError as exc:
+        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
+    with np.errstate(over="ignore", invalid="ignore"):
+        finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
+                  and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
+                  and np.isfinite(np.asarray(solid.reaction_force)).all()
+                  and np.isfinite(np.asarray(solid.applied_force)).all())
+    if not finite:
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    t_solve = time.perf_counter() - t0
+    _check_solved(name, solid, fixed, _load_scale(mesh, solid))
+    result = Elasticity3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    i = result.maximum_displacement_node
+    printed = [doc.summary(),
+               f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
+               f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa"]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+class Elasticity3DRunResult(_SolidResult):
+    """The result of a ``mechanics.elasticity3d`` run: the mesh (``galerkin.Mesh3D``, metres; without the load
+    tags), the elastic solution (``Elasticity3DResult``) and the route."""
+
+    result_format = RESULT_FORMAT_ELASTIC
+    field_layout = FIELD_LAYOUT_ELASTIC
+
+    def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None):
+        self.doc = doc
+        self.mesh = mesh
+        self.solid = solid
+        self.route = route
+        self.supports = supports
+        self.axes = axes
+        self.timings = timings
+        self.built = built
+        self.von_mises_stress = von_mises(solid.stress)
+        self.log = []
+
+    @property
+    def strain_energy(self) -> float:
+        """J: 1/2 of the sum over tetrahedra of V sigma : epsilon."""
+        vol = np.asarray(self.mesh.volumes(), dtype=float)
+        density = np.einsum("tij,tij->t", np.asarray(self.solid.stress), np.asarray(self.solid.strain))
+        return 0.5 * float(np.dot(vol, density))
+
+    def arrays(self) -> dict:
+        dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "displacement": np.asarray(self.solid.displacement, dtype=float),
+                "strain": np.asarray(self.solid.strain, dtype=float),
+                "stress": np.asarray(self.solid.stress, dtype=float),
+                "von_mises_stress": np.asarray(self.von_mises_stress, dtype=float),
+                "applied_force": np.asarray(self.solid.applied_force, dtype=float),
+                "reaction_force": np.asarray(self.solid.reaction_force, dtype=float),
+                "residual_force": np.asarray(self.solid.residual_force, dtype=float),
+                "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
+                "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p = next(iter(doc.si["physics"].items()))
+        arrays = self.arrays()
+        fields = {k: {"quantity": ELASTIC_FIELDS[k][0], "location": ELASTIC_FIELDS[k][1], "shape": list(a.shape),
+                      "components": ELASTIC_FIELDS[k][2]} for k, a in arrays.items()}
+        maps = results_common.field_maps(fields)
+        del maps["field_time_axes"]
+        materials = doc.si["materials"]
+        table = t3._region_materials(doc, self.mesh)
+        vol = self.mesh.volumes()
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": ELASTIC,
+                  **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **maps,
+                  "mesh_route": self.route,
+                  "region_names": list(self.mesh.region_names),
+                  "regions": {r: {"material": table[r], "tetrahedra": int(np.sum(self.mesh.regions == i)),
+                                  "volume": vo(float(vol[self.mesh.regions == i].sum()), "volume")}
+                              for i, r in enumerate(self.mesh.region_names)},
+                  "materials": {m: {key: vo(v, key) if isinstance(v, (int, float)) and not isinstance(v, bool)
+                                    else copy.deepcopy(v) for key, v in spec.items()}
+                                for m, spec in materials.items()},
+                  "reaction_sign": REACTION_SIGN,
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "boundary_tags": sorted(self.mesh.tagged_faces)},
+                  "study": {"type": "single"}}
+        result["supports"] = dict(p["supports"])
+        result["traction"] = {t: ta(v, "traction") for t, v in (p.get("traction") or {}).items()}
+        result["gauge_pressure"] = {t: vo(v, "gauge_pressure") for t, v in (p.get("gauge_pressure") or {}).items()}
+        body = p.get("body_force_density")
+        result["body_force_density"] = None if body is None else ta(body, "body_force_density")
+        self._solid_summary(result, arrays)
+        result["applied_force"] = ta(np.asarray(self.solid.applied_force).sum(axis=0), "applied_force")
+        result["strain_energy"] = vo(self.strain_energy, "strain_energy")
+        results_common.dumps_summary(result)
+        return result
+
+
+def summary_elasticity3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p = next(iter(doc.si["physics"].items()))
+    comp = doc.component
+    route = "meshine.extrude" if t3.is_extrude_route(comp) else "meshloom (experimental)"
+    where = f"physics.{name}"
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: static stress under loads, on a 3d component",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{_authored(doc, 'mesh.element_size')}",
+           f"  supports {dict(p.get('supports') or {})}"]
+    traction = {t: _authored(doc, f"{where}.traction.{t}") for t in (p.get("traction") or {})}
+    pressure = {t: _authored(doc, f"{where}.gauge_pressure.{t}") for t in (p.get("gauge_pressure") or {})}
+    loads = []
+    if traction:
+        loads.append(f"traction {traction}")
+    if pressure:
+        loads.append(f"gauge_pressure {pressure}")
+    out.append("  " + ("; ".join(loads) if loads else "no surface load") + "; other exterior faces traction free")
+    body = p.get("body_force_density")
+    out.append("  no body_force_density" if body is None
+               else f"  body_force_density {_authored(doc, where + '.body_force_density')}")
+    out.append(f"  result: {RESULT_FORMAT_ELASTIC}; layout: {FIELD_LAYOUT_ELASTIC}")
+    return "\n".join(out)
+
+
+#: the static-stress kind; E-F adds its modes type to this kind
+KIND3D = register(PhysicsKind(
+    name=ELASTIC_KIND, types=frozenset({ELASTIC}), precedence=39,
+    validate=validate_elasticity3d, run=run_elasticity3d, summary=summary_elasticity3d,
+    result_types=(Elasticity3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for 3D mechanics",
+    slots=_slots_elastic(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03_elastic, geometry_3d=True))
+#: both kinds of this module, for the built-in provider
+KINDS = (KIND, KIND3D)

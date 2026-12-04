@@ -275,6 +275,9 @@ _BUILTIN_MANIFEST = {
                                   "ports": [_out("displacement", "displacement", "m", "node"),
                                             _out("stress", "stress", "Pa", "element"),
                                             _out("temperature", "temperature", "K", "node")]},
+    "mechanics3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                    "ports": [_out("displacement", "displacement", "m", "node"),
+                              _out("stress", "stress", "Pa", "element")]},
     "em.cavity3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                     "ports": [_out("resonant_frequency", "resonant_frequency", "Hz", "scalar")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
@@ -296,10 +299,11 @@ class BuiltinProvider:
         return __version__
 
     def kinds(self) -> tuple[registry.PhysicsKind, ...]:
-        # each module registers its kind when imported and keeps it as ``KIND``: the kind
-        # objects come from the modules, not from whatever the registry holds under their names
+        # each module registers its kind when imported and keeps it as ``KIND`` (a module of two kinds keeps
+        # both as ``KINDS``): the kind objects come from the modules, not from whatever the registry holds
+        # under their names
         modules = [importlib.import_module(f"{registry.__package__}.{m}") for m in registry.BUILTIN_MODULES]
-        by_name = {m.KIND.name: m.KIND for m in modules}
+        by_name = {k.name: k for m in modules for k in getattr(m, "KINDS", (m.KIND,))}
         return tuple(by_name[name] for name in _BUILTIN_MANIFEST)
 
     def manifest(self) -> dict:

@@ -151,6 +151,22 @@ G1과 G2가 실패한 이유는 카드의 메시가 10 µm 산화막을 사면�
 joule.transient3d 경우에서 그런 일이 있었습니다. 여기서는 하한이 아무것도 바꾸지 않으며, 둘 다
 허용치의 약 5e-6을 씁니다.
 
+### 하중이 있는 3D 고체역학
+
+`tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py`는 `simcase.run`으로 실행한
+`mechanics.elasticity3d`를 같은 메시 위 scikit-fem `ElementVector(ElementTetP1)`과 비교합니다.
+대상은 40 µm의 3D 보기 카드 "Via in a layer stack"이고 `z0`을 고정합니다. 기준은 측정 전에
+정했습니다. scikit-fem이 강성과 하중을 직접 조립합니다. 사면체마다 E와 ν는 중심점을 카드의 층과
+비아 상자에 대어 정합니다. 하중 면과 고정 노드는 좌표로 찾고, 압력은 −p n으로 직접 적습니다. 종류
+층의 코드 대 코드 검사이며 수렴 근거가 아닙니다. 해석 검사와 수렴 사다리는
+`test_mechanics_elasticity3d.py`에 있습니다.
+
+| 경우 | 비교 | 기준 | 결과 |
+|---|---|---|---|
+| 견인력 | x1에 (1, 0.3, −0.2) MPa: 노드 u, 모든 사면체의 응력, 노드 반력, z0 반력 | 1e-9 | 통과(5.8e-15 이하) |
+| 압력 | x1에 게이지 압력 2 MPa: 같은 양 | 1e-9 | 통과(7.1e-15 이하) |
+| 체적력 | (0, 0, −1e9) N/m³: 같은 양 | 1e-9 | 통과(4.5e-15 이하) |
+
 ## 요소 정의
 
 [symfem](https://github.com/mscroggs/symfem)은 유한요소를 정의 그대로 만들고 정확한 유리수
