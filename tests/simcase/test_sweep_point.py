@@ -1361,3 +1361,34 @@ def test_the_points_of_a_range_are_the_exact_rule_s_on_a_long_range():
     for i in (1, 2, 3, 50_000, 99_998):
         exact = Fraction(1, 10 ** 1000) + i * step
         assert abs(Fraction(points[i]) - exact) <= Fraction(5, 10 ** 12) * step
+
+
+# ---- writing a point, as the page says -------------------------------------------------------------
+
+@pytest.mark.parametrize("number", [Fraction(1, 4), "numpy.float32", "numpy.int64", 0.25, Decimal("0.25")],
+                         ids=["Fraction", "float32", "int64", "float", "Decimal"])
+def test_a_point_is_written_by_reading_and_saving_it_as_the_page_says(number, tmp_path):
+    """``Document.from_dict(point).save(path)`` writes every point the reader takes;
+    ``reader.dumps(point)`` writes an int, float or Decimal point and raises for the others."""
+    if isinstance(number, str):
+        numpy = pytest.importorskip("numpy")
+        number = getattr(numpy, number.split(".")[1])(0.25 if "float" in number else 2)
+    point = sweep_point(with_ratio(), RATIO, number)
+    path = tmp_path / "point.json"
+    Document.from_dict(point).save(path)
+    assert Document.load(path).canonical_json() == Document.from_dict(point).canonical_json()
+    if isinstance(number, (int, float, Decimal)) and type(number).__module__ in ("builtins", "decimal"):
+        assert Document.loads(simcase.reader.dumps(point)).canonical_json() == Document.from_dict(point).canonical_json()
+    else:
+        with pytest.raises(TypeError):
+            simcase.reader.dumps(point)
+
+
+def test_the_pages_say_how_a_point_is_written():
+    for page in PAGES:
+        if not page.is_file():
+            pytest.skip("the documentation tree is not beside the tests")
+        text = " ".join(page.read_text(encoding="utf-8").split())
+        assert "`simcase.Document.from_dict(point).save(path)`" in text
+        assert "`simcase.reader.dumps(point)`" in text and "`TypeError`" in text
+        assert "Write a point with `simcase.reader.dumps`" not in text
