@@ -67,6 +67,7 @@
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md)
+- [지지된 3D 구성 요소의 고유진동수(`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md)
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md)
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md)
 - [직사각형의 headless 정상 열전도](../packages/simcase/thermal_steady2d.md)

@@ -30,6 +30,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 ## JSON/CLI documents
 
 - [Linear elasticity and thermoelastic documents](../packages/simcase/mechanics2d.md)
+- [Natural frequencies of a supported 3D component (`mechanics.modes3d`)](../packages/simcase/mechanics_modes3d.md):
+  one `3d` component, per-material E, ν and density, fixed and roller supports, the lowest modes
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
 - [Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):

@@ -1,0 +1,141 @@
+# Natural frequencies of a supported 3D component (`mechanics.modes3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_modes3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.modes3d` finds the lowest undamped natural frequencies and mass-normalized mode shapes
+of one supported `3d` component of a version 1 geometry block: K φ = (2πf)² M φ, with
+small-strain isotropic elasticity and a consistent mass matrix on linear tetrahedra. It is the
+second type of the kind `mechanics3d`, beside
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md). Geometry, mesh routes, boundary names
+and supports are the same. The solve is `galerkin.structural_modes3d.solve_structural_modes_3d`
+(shift-invert Lanczos at zero). Studio does not open this type yet.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Via in a layer stack, modes",
+  "geometry": {"version": 1, "components": {"stack3d": {
+    "dimension": "3d", "length_unit": "um",
+    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 4},
+    "background": {"material": null},
+    "features": [
+      {"name": "stack", "type": "layers", "z0": 0, "layers": [
+        {"name": "substrate", "thickness": 2, "material": "silicon"},
+        {"name": "oxide", "thickness": 1, "material": "silicon_dioxide"},
+        {"name": "top", "thickness": 1, "material": "silicon"}]},
+      {"name": "via", "type": "box", "xmin": 4, "xmax": 6, "ymin": 4, "ymax": 6, "zmin": 2, "zmax": 3,
+       "material": "copper"}]}}},
+  "materials": {
+    "silicon": {"youngs_modulus": "170 GPa", "poisson_ratio": 0.28, "mass_density": "2330 kg/m^3"},
+    "silicon_dioxide": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.17, "mass_density": "2200 kg/m^3"},
+    "copper": {"youngs_modulus": "120 GPa", "poisson_ratio": 0.34, "mass_density": "8960 kg/m^3"}},
+  "physics": {"modes": {"type": "mechanics.modes3d", "supports": {"z0": "fixed"}, "mode_count": 6}},
+  "mesh": {"element_size": "40 um"}
+}
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("via_modes.json"))
+result.frequency                        # (6,) Hz, ascending
+result.mass_normalized_displacement     # (6, N, 3), 1/kg^(1/2)
+result.summary()["modes"]               # [{"index": 1, "frequency": {"value": ..., "unit": "Hz"}, ...}, ...]
+```
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio` | as in `mechanics.elasticity3d` |
+| `materials.<m>.mass_density` | ρ > 0, such as `"7850 kg/m^3"` |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
+| `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
+| `mesh.element_size` | required |
+
+A material without a density is refused: "copper gives no mass density; mechanics.modes3d needs
+mass_density for every material" (`E-PROPERTY-MISSING`). A `mode_count` below 1 or above 100 is
+`E-DOMAIN` at its path. More modes than the mesh has free displacement components is `E-DOMAIN`
+too, before the solve: "physics.s.mode_count: 100 modes asked; the mesh has 24 free displacement
+components". The loads `traction`, `gauge_pressure`, `body_force_density`, `force`,
+`gravitational_acceleration` and `prescribed_displacement` are refused by name: "mechanics.modes3d
+takes no loads; an eigenfrequency study does not use them and does not model prestress". E, ν and ρ
+on the physics entry and every heat key are refused as in `mechanics.elasticity3d`.
+
+## Supports and run
+
+The supports, their refusals and the rigid-motion rule are those of
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md#supports). A body must be held against all six
+rigid motions: there are no free-free modes. An outer face with no support is free, reported once
+as `I-DEFAULT-BOUNDARY`.
+
+Before the solve the runner applies the size bound (100,000 displacement unknowns, `E-MESH-COUNT`),
+the supports, the rigid-motion rule and the mode count. It then calls the engine with E, ν and ρ by
+region and `prescribed_displacement = {(node, component): 0.0}`. A run and this direct call give
+byte-identical arrays. `simcase.solve_modes3d(doc, mesh)` solves on an existing mesh or its
+read-back; `simcase.modes3d_supports` and `simcase.check_modes3d` mirror the elasticity helpers.
+The engine refuses an eigenpair whose relative residual is above 1e-6; that refusal reaches `run`
+as `E-CONTRACT` at `physics.<name>` with its own sentence ("… the eigen solve failed: …").
+
+## Results
+
+The result format is `mechanics.modes3d-result-v1`, layout `modes3d-p1-node-regions-v1`.
+`fields.npz` holds the mesh, `frequency` (modes,), `mass_normalized_displacement` (modes, nodes, 3),
+`relative_residual` (modes,) and the held components. The shapes have unit generalized mass, φᵀMφ =
+1; their sign has no meaning. `summary.json` has the envelope, field maps, route, regions,
+materials, mesh and echoed supports of the 3D mechanics kinds, and:
+
+| Summary key | Meaning |
+|---|---|
+| `mode_count` | the count asked |
+| `modes` | `[{"index": 1, "frequency": {"value": …, "unit": "Hz"}, "relative_residual": …}, …]`, ascending |
+| `maximum_relative_residual` | the largest eigen-residual |
+| `mass_total` | `{"value": …, "unit": "kg"}`, the sum of ρV |
+| `close_pairs` | 1-based index pairs of consecutive modes whose frequencies agree within 1e-4 of the higher |
+
+Export to other formats refuses this layout as unsupported; read `fields.npz`.
+
+## Validation
+
+`tests/simcase/test_mechanics_modes3d.py` holds the checks fixed before implementation
+(2026-12-04). Measured on Linux, 2026-12-04:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| FE1 | The document above through `simcase.run`, against `solve_structural_modes_3d` called directly; also on the `mesh3d_from_arrays` read-back | SHA-256 of frequencies, shapes, residuals identical | identical |
+| FE2, mode 1 | A cantilever 0.12 × 0.018 × 0.012 m (E 70 GPa, ρ 2700 kg/m³, ν 0), left end fixed, at thickness/3, /6, /9 (extrude route), against Euler–Bernoulli f = β²/(2πL²) √(EI/(ρA)), β = 1.8751 | decreasing; < 2.5 % at the finest; residual < 1e-7; bending in z | 15.5, 3.66, 1.17 %; residuals ≤ 1.1e-9 |
+| FE3 | A rod 0.1 × 0.1 × 0.4 m along z (E 200 GPa, ρ 7850 kg/m³, ν 0), z0 fixed, the four sides on rollers, at 50, 25, 12.5 mm, against the exact f_n = (2n − 1)/(4L) √(E/ρ) of this 3D problem, for the first two axial modes (picked by shape) | order ≥ 1.8 per halving; f_h > f at every size; tetrahedra ≥ 4× and z levels ≥ 2× per halving | orders 1.96, 1.99 and 1.95, 1.98; errors 1.5e-3 → 9.97e-5 and 1.4e-2 → 9.0e-4; above f at every size |
+| FE4 | The rod at 25 mm with E × 4, ρ × 4, and written in mm | f × 2, f / 2, f within 1e-12, 1e-12, 1e-10 | exact (0) |
+| FE5 | `mass_total` on a box and on the card | ρV within 1e-12 | passes |
+| FE6 | `close_pairs` on constructed frequencies: within 1e-4 listed, 2e-4 not, a three-way group as consecutive pairs | exact | passes |
+| FE7–FE10 | refusals in words before any solve, the size bound, the helpers, the saved files | exact | all |
+
+FE3 is the gated convergence evidence: its reference is the exact solution of the same 3D problem, and
+a conforming consistent-mass discretization bounds every frequency from above, so the error is never
+zero.
+
+**Independent reference.** On the same mesh, scikit-fem's own stiffness and consistent mass give the
+same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
+[3D structural modes](../../reference-comparisons.md#3d-structural-modes). The engine's own check is
+`tests/galerkin/test_crosscheck_skfem_structural_modes3d.py`.
+
+## Limitations
+
+- **Linear tetrahedra are stiff in bending**, so bending frequencies come out high: FE2's first mode is
+  15.5, 3.66 and 1.17 % above Euler–Bernoulli at three, six and nine elements through the thickness.
+  Refine through the thickness before trusting a bending frequency.
+- **FE2's second mode is recorded, not gated** (post hoc, after measurement). It was registered as
+  decreasing and below 1 % at thickness/9. It measured +1.17, −0.72 and −1.13 % against the beam on
+  the extrude route: the error crosses zero. The solid lies below the beam (shear and rotary inertia,
+  at L/w = 6.7) by about the discretization error at /6, so the beam cannot show convergence there.
+  Its frequency still falls 0.41 % from /6 to /9.
+- **A repeated frequency is split by the mesh** (post hoc, after measurement). A square cantilever's
+  two bending modes are equal in the exact problem. At 2 mm they are 2.6 % apart on the extrude route
+  and 9.0e-4 on meshloom, so `close_pairs` flags only exact or near-exact repeats (within 1e-4). A
+  shape inside a listed pair is one basis of its plane.
+- Supported bodies only, no free-free modes. Only the lowest modes. No damping, prestress, modal
+  mass or participation factors. Bonded at every interface, small strain, constant isotropic materials.
+- The size bound of 100,000 displacement unknowns is that of the other 3D mechanics types; the eigen
+  solve factorizes the stiffness once, as the bound assumes.
+- Headless only: Studio does not open this type, and the results are not exported to other formats.
