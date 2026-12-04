@@ -826,7 +826,7 @@ class _Walker:
         if len(model.components) == 1:
             comp = _pick(model, None)
             homogeneous = not comp.features and "material" not in comp.background
-            reads_3d = self.r.kind is not None and getattr(self.r.kind, "geometry_3d", False)
+            reads_3d = self.r.kind is not None and _reads_3d(self.r.kind, self.tree)
             if (comp.dimension == "3d" and not reads_3d) or homogeneous:
                 try:
                     self.r.geometry_flat = to_flat(model, validation=True)
@@ -1008,3 +1008,10 @@ def _build(result: Resolution) -> None:
     except CodedError as exc:
         result.diagnostics.extend(from_exception(exc))
     cross_checks(result, doc)
+
+
+def _reads_3d(kind, tree) -> bool:
+    """Whether ``kind`` meshes this document's ``3d`` component itself: its ``geometry_3d``, called
+    with the tree when it is a callable (an error it raises is not caught)."""
+    flag = getattr(kind, "geometry_3d", False)
+    return bool(flag(tree)) if callable(flag) else bool(flag)
