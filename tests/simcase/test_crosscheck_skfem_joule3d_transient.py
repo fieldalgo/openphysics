@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Independent scikit-fem cross-checks for ``joule.transient3d`` (XJT).
 
-Same discretization (pre-registered with the coordinator, 2026-11-29, before measuring): scikit-fem
+Same discretization (pre-registered 2026-11-29, before measuring): scikit-fem
 assembles, on our mesh, its own P1 electric operator (the sigma-weighted Laplacian) and heat operators
 (consistent capacity, stiffness, convection facet mass and ambient load). The test runs backward Euler
 and its own Picard iteration. Coefficients come from the document by an independent classification
@@ -249,7 +249,7 @@ def _xjt(case, doc, classes):
 
 def _reaction_observables(case, ours, ref, sums, gmax, *, floored):
     """The per-interval reaction heat rate. With a prescribed-temperature face (re-registered 2026-11-29
-    after XJT1, coordinator's after-result decision): |R_ours - R_ref| <= max(1e-9 max generated,
+    after XJT1, an after-result decision): |R_ours - R_ref| <= max(1e-9 max generated,
     10 eps S) per interval, S the sum over the fixed nodes' rows of the absolute values of the terms
     of (M/dt + K + H) T - b from the reference's own matrices. Was: max |R_ours - R_ref| / max generated
     <= 1e-9, which XJT1 passed at 2.685e-10 below its own round-off floor of about 2.5e-9."""

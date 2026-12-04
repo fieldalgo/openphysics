@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Independent scikit-fem cross-checks for ``mechanics.thermoelastic3d`` (XS).
 
-Same discretization (pre-registered with the coordinator, 2026-11-29, before measuring, on
+Same discretization (pre-registered 2026-11-29, before measuring, on
 claude/mechanics-thermoelastic3d-es @ c29a40f): scikit-fem assembles the heat stage (``ElementTetP1``
 stiffness, source and convection facet terms) and the solid stage (``ElementVector(ElementTetP1)``
 elasticity with lambda and mu per tetrahedron, and the thermal load) on our mesh, and solves both
@@ -49,7 +49,7 @@ XS4 (pre-registered 2026-11-29 after XS1-XS3, before measuring): card 2's geomet
 route at 0.1 m (slab k 1, E 70 GPa, nu 0.3, alpha 10 ppm/K; copper k 100, E 120 GPa, nu 0.34,
 alpha 17 ppm/K), z0 at 300 K, 100 W/m^2 into z1, no source, z0 fixed and z1 roller; gated as XS
 (a)-(d) plus the flux rate |outward_prescribed_ours + q A_ref| / |q A_ref| <= 1e-9; the nodal
-reactions are reported. Before XS4's first run (coordinator's decision, 2026-11-29) the normaliser
+reactions are reported. Before XS4's first run (a decision of 2026-11-29) the normaliser
 of (d)'s heat-rate gates was corrected from the generated heat to generated + |q A|: the generated
 heat is zero in a source-free case, so the registered normaliser could not be evaluated. XS1-XS3
 have no flux, so their normaliser and values are unchanged.
@@ -312,8 +312,8 @@ def test_xs2_powered_bar_rollers_against_skfem():
 def test_xs3_card1_three_rollers_against_skfem():
     # The registered per-support gate (c) FAILED here (x0 1.198e+00, y0 6.484e-01, z0 3.194e-01,
     # 2026-11-29): with one roller per axis and a self-equilibrated thermal load every support's net
-    # reaction is zero by statics, so its normaliser max |R_ref| (about 4e-20 N) is round-off. By the
-    # coordinator's after-result decision (c) is reported only for XS3, and XS3-n gates the nodal
+    # reaction is zero by statics, so its normaliser max |R_ref| (about 4e-20 N) is round-off. By an
+    # after-result decision (c) is reported only for XS3, and XS3-n gates the nodal
     # reactions (1e-9) and each tool's support sums against its largest nodal reaction (1e-12).
     _xs("thermoelastic3d-card1-3-2-1-rollers", TS.card1({"x0": "roller", "y0": "roller", "z0": "roller"}),
         _card1_classes, support_gate=None, nodal_gate=GATE)
