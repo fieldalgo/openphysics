@@ -210,8 +210,8 @@ NAMES = "; a sweep names geometry.parameters.<name>.value or one quantity of a p
 FEEDS = " is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)"
 @pytest.mark.parametrize("parameter, words", [
     # parameter is not a string, or names nothing in the document
-    (5, "5 names no value of this document" + NAMES),
-    (None, "None names no value of this document" + NAMES),
+    (5, "a parameter is a path written as a text, not a number" + NAMES),
+    (None, "a parameter is a path written as a text, not null" + NAMES),
     ("", "'' names no value of this document" + NAMES),
     ("geometry.parameters.t.value", "'geometry.parameters.t.value' names no value of this document" + NAMES),
     ("physics.heat.nope", "'physics.heat.nope' names no value of this document" + NAMES),
@@ -273,8 +273,21 @@ def not_a_quantity(text) -> str:
     return f"{text!r} is not a quantity string (a number, one space and a unit, such as \"5 um\")"
 
 
+def what(value) -> str:
+    """A value's kind in a document's words: null, true, false, a text, a number, an object, a list."""
+    if value is None:
+        return "null"
+    if value is True or value is False:
+        return "true" if value else "false"
+    for kinds, said in ((str, "a text"), ((numbers.Number, Decimal), "a number"), (dict, "an object"),
+                        ((list, tuple), "a list")):
+        if isinstance(value, kinds) and not isinstance(value, bool):
+            return said
+    return "a value that is not one of a document's"
+
+
 def not_a_value(value) -> str:
-    return f"a sweep value is a quantity string such as \"5 um\" or a number, not {type(value).__name__}"
+    return f"a sweep value is a quantity string such as \"5 um\" or a number, not {what(value)}"
 
 
 NOT_FINITE = "the sweep value is not a finite number"
@@ -370,7 +383,7 @@ def test_the_words_of_sweep_point_s_own_refusals():
         "E-VALUE-FORM", "value", "'350 furlong' is not a quantity string (a number, one space and a unit, such as "
                                  '"5 um")')
     assert refusal(lambda: sweep_point(tree, T_Z0, None, check=False)) == (
-        "E-VALUE-FORM", "value", 'a sweep value is a quantity string such as "5 um" or a number, not NoneType')
+        "E-VALUE-FORM", "value", 'a sweep value is a quantity string such as "5 um" or a number, not null')
     assert refusal(lambda: sweep_point(tree, T_Z0, "x" * 500, check=False)) == (
         "E-VALUE-FORM", "value", "a text of 500 characters is not a quantity string (a number, one space and a unit, "
                                  'such as "5 um")')
@@ -804,7 +817,7 @@ def test_values_refusals(values, path, words):
 
 
 def test_the_ends_of_a_range_are_numbers_too():
-    """Not rows of the pre-registered table: an end of a range that is not a finite decimal is
+    """Not rows of the table above: an end of a range that is not a finite decimal is
     refused at ``values`` in the entry's words, with ``from`` or ``to`` where an entry has its index."""
     assert refusal(lambda: sweep_values({"unit": "um", "from": "a", "to": 2, "count": 3})) == (
         "E-VALUE-FORM", "values", 'from: a number such as 2.5; the unit is written once, in "unit"')
@@ -926,8 +939,8 @@ KEYS = 'they take "unit" with "values", or "unit" with "from", "to" and "count"'
     ({"unit": "um", "values": [1], 5: 1}, 5),
 ])
 def test_an_unknown_key_of_the_values_is_refused_by_name(values, key):
-    assert refusal(lambda: sweep_values(values)) == (
-        "E-KEY-UNKNOWN", "values", f"{key!r} is not a key of sweep values; {KEYS}")
+    named = f"'{key}' is not a key of sweep values" if isinstance(key, str) else "a key of sweep values is a text, not a number"
+    assert refusal(lambda: sweep_values(values)) == ("E-KEY-UNKNOWN", "values", f"{named}; {KEYS}")
 
 
 @pytest.mark.parametrize("values, words", [
@@ -942,12 +955,12 @@ def test_a_spec_without_its_keys_says_which_are_missing(values, words):
 
 
 @pytest.mark.parametrize("values, words", [
-    (5, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not int'),
-    ("1 2 3", 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not str'),
-    (None, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not NoneType'),
-    ({"unit": "um", "values": 5}, 'the "values" of sweep values are a list, not int'),
-    ({"unit": "um", "values": "1 2"}, 'the "values" of sweep values are a list, not str'),
-    ({"unit": 5, "values": [1]}, 'the "unit" of sweep values is a unit text such as "um", not int'),
+    (5, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not a number'),
+    ("1 2 3", 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not a text'),
+    (None, 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}, not null'),
+    ({"unit": "um", "values": 5}, 'the "values" of sweep values are a list, not a number'),
+    ({"unit": "um", "values": "1 2"}, 'the "values" of sweep values are a list, not a text'),
+    ({"unit": 5, "values": [1]}, 'the "unit" of sweep values is a unit text such as "um", not a number'),
     ({"unit": " ", "values": [1]}, 'the "unit" of sweep values is a unit text such as "um", not an empty text'),
 ])
 def test_a_shape_that_is_not_sweep_values_is_one_kind_of_error(values, words):
@@ -1420,3 +1433,9 @@ def test_a_range_that_passes_zero_or_nears_the_bound_is_expanded():
     assert [str(x) for x in sweep_values({"from": "-1e1000", "to": "1e1000", "count": 3})] == ["-1E+1000", "0",
                                                                                               "1E+1000"]
     assert [str(x) for x in sweep_values({"from": "1e-1000", "to": "3e-1000", "count": 5})][1] == "1.5E-1000"
+
+
+def test_a_number_of_another_library_in_a_list_is_the_decimal_of_its_double():
+    np = pytest.importorskip("numpy")
+    assert sweep_values([np.float32(0.1), np.float16(0.1), np.float64(0.1)]) == [
+        Decimal("0.10000000149011612"), Decimal("0.0999755859375"), Decimal("0.1")]
