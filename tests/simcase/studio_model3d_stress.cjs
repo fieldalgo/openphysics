@@ -27,7 +27,8 @@ const fixture=name=>JSON.parse(fs.readFileSync(path.join(FIXTURES,name),'utf8'))
 const stress=()=>fixture('model3d-stress-run-record.json');
 const sha=text=>createHash('sha256').update(text,'utf8').digest('hex');
 const throwsWords=(fn,words)=>assert.throws(fn,{message:words});
-const f32=b64=>new Float32Array(Buffer.from(b64,'base64').buffer.slice(0));
+// copy the bytes out first: a small Buffer is a view into Node's shared pool, so its .buffer is the pool
+const f32=b64=>new Float32Array(Uint8Array.from(Buffer.from(b64,'base64')).buffer);
 const withSupports=doc=>X.setSupport(X.setSupport(X.setSupport(X.addSolidMechanics(doc),'z0','fixed'),'x0','roller'),'domain.y1','roller');
 
 test('B6, B7: Solid mechanics in and out is one edit each; stress free at 300 K written; one entry at physics.heat',()=>{
