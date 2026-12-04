@@ -212,6 +212,9 @@ def test_jh3b_card2_current_against_the_parallel_formula(card2_run):
     e = abs(got - expected) / expected
     print(f"JH3b: I = {got:.12g} A, parallel formula {expected:.12g} A, e_I = {e:.3e}")
     assert e <= 1e-2
+    # Regression guard, not evidence: e_I within 1 % of its measured 7.506e-3 (the same under five CPU settings,
+    # 2026-11-29); the gate is the line above.
+    assert e == pytest.approx(7.506e-3, rel=1e-2)
 
 
 # ----------------------------------------------------------------------------- JH4 and JH5
@@ -245,6 +248,9 @@ def test_jh4_powered_bar_against_ohm_and_the_quadratic_rise(bar_runs):
     print("JH4: temperature-rise error " + ", ".join(f"{e:.3e}" for e in errors) + " at h = 0.02, 0.01, 0.005 m")
     assert errors[-1] <= 0.02
     assert errors[0] > errors[1] > errors[2]
+    # Regression guards, not evidence: each error within 1 % of its measured value (the same under five CPU
+    # settings, 2026-11-29); the gates are the two lines above.
+    np.testing.assert_allclose(errors, [2.000e-3, 5.930e-4, 1.819e-4], rtol=1e-2)
 
 
 def _power_balance(result):
@@ -389,3 +395,146 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
     read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
     got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
     assert got == read + thin
+
+
+# ----------------------------------------------------------------------------- balance-check refusals
+
+def _ladder(core_sigma, *, uniform=False):
+    data = layered(0.8)
+    if uniform:
+        for m in SIGMA:
+            data["materials"][m]["electrical_conductivity"] = f"{core_sigma} S/m"
+    else:
+        data["materials"]["core"]["electrical_conductivity"] = f"{core_sigma} S/m"
+    return data
+
+
+@pytest.mark.parametrize("core", ["1e-2", "1e-3", "1e-4", "1e-5", "1e-6", "1e-7", "1e-10"])
+def test_an_insulating_layer_runs_with_the_series_current(core):
+    """The stack at h = 0.8 mm. 1e-7 and 1e-10 S/m were refused by name until the electric solve took each
+    terminal's current from its own datum (galerkin, 2026-11-29)."""
+    result = run(Document.from_dict(_ladder(core)), verbose=False)
+    sigma = [1.0, float(core), 0.5]
+    resistance = sum(t * 1e-3 / (s * 1e-4) for t, s in zip(THICKNESS_MM, sigma))
+    assert abs(result.inward_current["z0"] * resistance - 1.0) <= 1e-12
+    assert abs(result.inward_current["z1"] * resistance + 1.0) <= 1e-12
+
+
+def test_a_conductivity_ratio_the_balance_checks_refuse_is_refused_in_the_words_of_its_class():
+    """The stack at h = 0.8 mm with core 1e-22 S/m (ratio 1e22). Its electric power balance reads at least 44x
+    its 1e-10 tolerance on every CPU setting tried (4.394e-9 to 4.727e-9; measured 2026-11-29), so the refusal
+    does not depend on rounding. The 3D heat kinds' words for a failed balance; the flipped rod is in
+    test_joule_transient3d."""
+    err = _refused(_ladder("1e-22"), at_run=True)
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.joule")
+    assert _words(err) == ("the joule.steady3d solve does not balance within its tolerance with these values "
+                           "(electric solve failed discrete power balance); check the material and boundary values "
+                           "for numbers far apart in size.")
+
+
+def test_a_tiny_joule_heat_near_300_k_runs_and_balances():
+    """A uniform 1e-12 S/m stack: about 4e-14 W of Joule heat against nodes at 300 K. Before the galerkin
+    heat-balance fix a uniform 1e-6 S/m stack already failed the heat balance check; now it runs,
+    and its power balance holds to the JH5 bound (measured 2026-11-29: spread 3.3e-15)."""
+    result = run(Document.from_dict(_ladder("1e-12", uniform=True)), verbose=False)
+    values = _power_balance(result)
+    spread = (max(values) - min(values)) / max(abs(v) for v in values)
+    print(f"uniform 1e-12 S/m: Joule power {values[1]:.3e} W; spread {spread:.3e}")
+    assert 1e-14 < values[1] < 1e-13
+    assert spread <= 1e-9
+
+
+def test_a_natural_condition_on_a_fixed_temperature_face_is_refused():
+    physics = {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "1 V", "z1": "0 V"},
+               "prescribed_temperature": {"z0": "300 K"},
+               "convection": {"z0": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}
+    err = _refused(layered(physics=physics), at_run=True)
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.convection.z0")
+    assert _words(err) == ("physics.joule.convection.z0: z0 names faces that z0 holds at a fixed temperature; a "
+                           "convection cannot act on a fully prescribed-temperature face")
+
+
+def test_a_heat_flux_on_another_name_for_fixed_temperature_faces_is_refused():
+    """Card 2: z1 at a fixed temperature and a heat flux on domain.z1, two names for the same faces (measured
+    by the thermal owner: galerkin's bare ValueError before), refused as thermal.transient3d refuses it."""
+    data = card2()
+    data["mesh"]["element_size"] = "0.2 m"
+    p = data["physics"]["joule"]
+    p["prescribed_temperature"] = {"z1": "300 K"}
+    p["inward_heat_flux"] = {"domain.z1": "1 W/m^2"}
+    del p["convection"]
+    err = _refused(data, at_run=True)
+    assert (err.code, err.path) == ("E-CONTRACT", "physics.joule.inward_heat_flux.domain.z1")
+    assert _words(err) == ("physics.joule.inward_heat_flux.domain.z1: domain.z1 names faces that z1 holds at a fixed "
+                           "temperature; a heat flux cannot act on a fully prescribed-temperature face")
+
+
+# ----------------------------------------------------------------------------- equal fixed potentials
+
+NO_CURRENT = "Every fixed potential is 1 V: no current flows and nothing is heated."
+
+
+def test_equal_fixed_potentials_solve_with_no_current():
+    """A valid problem with a trivial answer: no current, no Joule heat, T from the heat conditions alone."""
+    import warnings
+    data = layered(0.8)
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"z0": "1 V", "z1": "1 V"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = run(Document.from_dict(data), verbose=False)
+        b = result.summary()["balance"]
+    assert result.inward_current == {"z0": 0.0, "z1": 0.0}
+    assert b["joule_power"]["value"] == 0.0 and b["potential_difference"] == {"value": 0.0, "unit": "V"}
+    assert "resistance" not in b
+    assert np.all(np.asarray(result.temperature) == 300.0)
+    (found,) = [d for d in result.doc.diagnostics if d.code == "I-NO-CURRENT"]
+    assert (found.path, found.message) == ("physics.joule.prescribed_electric_potential", NO_CURRENT)
+
+
+def test_three_terminals_two_of_them_equal_run():
+    data = card2()
+    data["mesh"]["element_size"] = "0.2 m"
+    data["physics"]["joule"]["prescribed_electric_potential"] = {"via.bottom": "1 V", "via.top": "1 V", "x0": "0 V"}
+    result = run(Document.from_dict(data), verbose=False)
+    currents = result.inward_current
+    assert abs(sum(currents.values())) <= 1e-12 * max(abs(v) for v in currents.values())
+    assert not [d for d in result.doc.diagnostics if d.code == "I-NO-CURRENT"]
+    assert "resistance" not in result.summary()["balance"]
+
+
+# ----------------------------------------------------------------------------- the words of a refusal
+# A refusal other than E-CONTRACT is printed after its path, so its own words do not repeat the path.
+
+def _drop_temperature(data):
+    data["physics"]["joule"].pop("prescribed_temperature")
+    data["physics"]["joule"].pop("convection")
+
+
+@pytest.mark.parametrize("change, code, path, words", [
+    (lambda d: d["mesh"].pop("element_size"), "E-KEY-MISSING", "mesh.element_size",
+     'required by joule.steady3d (for example "0.5 mm")'),
+    (lambda d: d["materials"]["rod"].pop("thermal_conductivity"), "E-PROPERTY-MISSING",
+     "materials.rod.thermal_conductivity", "Thermal conductivity is missing for rod; joule.steady3d needs it."),
+    (_drop_temperature, "E-KEY-MISSING", "physics.joule.prescribed_temperature",
+     "a steady Joule document needs a prescribed temperature or a positive convection coefficient on an outer face; "
+     "a fully insulated body has no steady state"),
+    (lambda d: d["physics"]["joule"].update(inward_heat_flux={"nope": "1 W/m^2"}), "E-SELECTION-UNKNOWN",
+     "physics.joule.inward_heat_flux.nope", None),
+])
+def test_a_refusal_names_its_path_once(change, code, path, words):
+    data = bar(0.02)
+    change(data)
+    err = _refused(data)
+    assert (err.code, err.path) == (code, path)
+    assert str(err).count(path) == 1
+    assert not _words(err).startswith(path)
+    if words is not None:
+        assert _words(err) == words
+
+
+def test_a_missing_property_names_the_region_when_its_name_differs():
+    data = card2()
+    data["materials"]["copper"].pop("thermal_conductivity")
+    err = _refused(data)
+    assert (err.code, err.path) == ("E-PROPERTY-MISSING", "materials.copper.thermal_conductivity")
+    assert _words(err) == "Thermal conductivity is missing for copper (region via); joule.steady3d needs it."
