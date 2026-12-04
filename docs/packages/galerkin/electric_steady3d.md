@@ -41,7 +41,14 @@ thermal = solve_steady_heat_3d(
 
 The solver sums reactions from the assembled stiffness matrix at each terminal.
 The supplied power is Σ Vₖ Iₖ, computed relative to a voltage datum per connected
-component to avoid cancellation under a common voltage shift. For each
+component to avoid cancellation under a common voltage shift. A terminal away
+from that datum takes its reaction from a second solve with the datum at the
+terminal itself, which reuses the factorization: a good conductor held far from
+the datum stores potentials near its terminal value, and once a poor conductor in
+series carries a tiny current, the drop I R across the good conductor is below
+their resolution, so a reaction summed from them keeps a rounding floor of about
+ε Σ|K||V|. The potential, the fields and the Joule power density are those of
+the first solve. For each
 tetrahedron the dissipated power density is J·E. All element values follow
 `mesh.tets` in its original order, and their volume-weighted sum is
 `joule_power`. The heat solver accepts that array directly on the same mesh.

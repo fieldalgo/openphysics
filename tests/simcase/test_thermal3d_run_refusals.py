@@ -14,7 +14,7 @@ through the real solver, so a reworded sentence fails here instead of silently c
     electrical_conductivity[<region>] must be a finite positive number  E-DOMAIN  joule, sigma 0 S/m
     electric solution or Joule power exceeds floating-point range    E-DOMAIN  joule, V 1e300 V
     heat solve failed the normalized heat balance tolerance          E-DOMAIN  steady, k 1e-300 W/(m K)
-    electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-7 S/m in a layer
+    electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-22 S/m in a layer
     <condition> on '<name>' lies entirely on prescribed-temperature nodes (every face fully prescribed),
     so it changes no temperature; it needs a face with at least one node that is not fixed
                                                                      E-CONTRACT  one-cell bar
@@ -171,8 +171,8 @@ DOMAIN = {
     "joule V=1e300, floating-point range": (
         lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d", RANGE,
         r"electric solution or Joule power exceeds floating-point range"),
-    "joule sigma=1e-7 in the middle layer, power balance": (
-        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-7 S/m",
+    "joule sigma=1e-22 in the middle layer, power balance": (
+        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-22 S/m",
                                                     "thermal_conductivity": "1 W/(m K)"}}),
         "joule", "joule.steady3d", BALANCE, r"electric solve failed discrete power balance"),
     "joule sigma=0, finite positive": (
