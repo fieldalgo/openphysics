@@ -428,6 +428,13 @@ other parts. To run a part locally:
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
+On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
+of main runs 47311713729 and 47315648180. Of the 680 files in the latter source run, 64 had
+previously received the median fallback, including a mechanics study that took 7.6 minutes
+in the former run. Replaying the latter run's test-case times with weights learned only
+through the former reduced the longest source part from 21.0 to 19.1 minutes and the
+longest installed part from 22.2 to 20.4 minutes. Setup and runner waits are excluded.
+
 When the suite's balance drifts, rebuild the table from the JUnit files of one
 complete run (the eighteen `source-tests-<k>-of-18` artifacts, unpacked in one
 folder), from the repository root:
