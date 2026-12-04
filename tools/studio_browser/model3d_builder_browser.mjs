@@ -125,6 +125,14 @@ const meshed = page => page.waitForFunction(() => /^Meshed /.test(document.getEl
 async function openFile(page, name, text) {
   await page.setInputFiles('#session-file', {name, mimeType: 'application/json', buffer: Buffer.from(text)});
 }
+// The dock re-renders Messages whole (innerHTML) on every render, so a refusal from the previous case stays
+// on screen until the next document's first render. A case takes a handle on it before its own action and
+// waits for that element to leave the page before it waits for its own refusal; otherwise waitForSelector
+// returns at once on the old one, which is gone by the time the case reads it.
+const shownRefusal = page => page.$('[data-m3-refusal]');
+async function replaced(page, old) {
+  if (old) await page.waitForFunction(e => !e.isConnected, old, {timeout: 30000});
+}
 
 const browser = await chromium.launch();
 try {
@@ -251,7 +259,9 @@ try {
     for (const [label, [doc, index]] of Object.entries(cases)) {
       const expected = await page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({doc: d, component: 'c'})})).json(), doc);
+      const old = await shownRefusal(page);
       await openFile(page, 'stem.json', session(doc));
+      await replaced(page, old);
       await page.waitForSelector('[data-m3-refusal]', {timeout: 15000});
       const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-refusal] p').textContent,
         details: document.querySelector('[data-m3-refusal] details')?.textContent || '',
@@ -268,7 +278,9 @@ try {
       doc.mesh = {element_size: '1 um'};        // a mesh size, so nothing before meshing is refused either
       const expected = await page.evaluate(async d => (await fetch('/api/model3d/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({doc: d, component: 'c'})})).json(), doc);
+      const old = await shownRefusal(page);
       await openFile(page, 'stem.json', session(doc));
+      await replaced(page, old);
       await checked(page);
       const shown = await page.evaluate(() => ({refusal: !!document.querySelector('[data-m3-refusal]'),
         features: [...document.querySelectorAll('#tree [data-m3-node^="feature:"]')].map(b => b.dataset.m3Node),
@@ -351,7 +363,9 @@ try {
     const rows = [];
     for (const [label, [doc, mark]] of Object.entries(cases)) {
       const expected = (await serverCheck(page, doc)).mesh;
+      const old = await shownRefusal(page);
       await openFile(page, 'stem.json', session(doc));
+      await replaced(page, old);
       await page.waitForSelector('[data-m3-mesh-refusal]', {timeout: 30000});
       await page.waitForFunction(() => document.getElementById('mp-messages').dataset.m3State === 'checked');
       const shown = await page.evaluate(() => ({text: document.querySelector('[data-m3-mesh-refusal] p').textContent,
@@ -408,17 +422,26 @@ try {
         const good = startCheck.ok === true && startCheck.mesh?.ok === true
           && await page.evaluate(() => !document.querySelector('[data-m3-refusal]:not([data-m3-run-refusal])'));
         if (edits === 'add box') {
-          await page.click('[data-m3-node="geometry"]'); await page.click('[data-m3-add="box"]');
+          await page.click('[data-m3-node="geometry"]');
+          const old = await shownRefusal(page);
+          await page.click('[data-m3-add="box"]');
+          await replaced(page, old);
           doc = await page.evaluate(async d => (await import('/workspace-assets/workspace-model3d.mjs')).addFeature(d, 'box'), start);
         } else {
           for (const [i, key, typed] of edits) {
             await page.click(`[data-m3-node="feature:${i}"]`);
             const sel = `[data-m3-field="features[${i}].${key}"]`;
+            const old = await shownRefusal(page);
             await page.fill(sel, typed); await page.press(sel, 'Enter');
+            await replaced(page, old);
           }
         }
         if (!good) { rows.push({label, ok: false, why: 'the start document was refused'}); continue; }
-      } else await openFile(page, 'stem.json', session(doc));
+      } else {
+        const old = await shownRefusal(page);
+        await openFile(page, 'stem.json', session(doc));
+        await replaced(page, old);
+      }
       const expected = await serverCheck(page, doc);
       const want = forming ? expected : expected.mesh;
       if (mark === null) mark = `feature:${want.feature_index}`;
