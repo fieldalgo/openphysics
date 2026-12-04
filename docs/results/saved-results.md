@@ -100,6 +100,7 @@ See the complete [transient export commands](../packages/simcase/overview.md#vie
 | Transient heat on a 3D component (`thermal.transient3d`, `thermal3d-transient-p1-node-tet-regions-v1`) | Not exported yet (refused as an unsupported layout); read `fields.npz` ([its arrays](../packages/simcase/thermal_transient3d.md#results)) |
 | Static stress under loads on a 3D component (`mechanics.elasticity3d`, `elasticity3d-p1-node-tet-regions-v1`) | Not exported yet (refused as an unsupported layout); read `fields.npz` ([its arrays](../packages/simcase/mechanics_elasticity3d.md#results)) |
 | Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`, `thermoelastic3d-p1-node-tet-regions-v1`) | Not exported yet (refused as an unsupported layout); read `fields.npz` ([its arrays](../packages/simcase/mechanics_thermoelastic3d.md#results)) |
+| Transient Joule heating on a 3D component (`joule.transient3d`, `joule3d-p1-node-tet-regions-history-v1`) | Not exported yet (refused as an unsupported layout); read `fields.npz` ([its arrays](../packages/simcase/joule_transient3d.md#results)) |
 | Cavity with materials and lossy walls (`cavity3d-edge-complex-v2`) | VTU, complex fields as `_real`/`_imag` pairs under exp(−iωt) |
 | Waveguide modes (`em.modes2d`, `em-modes2d-p1-node-centroid-v2`) | VTU for a single point, PVD for a sweep (`export_sweep`); `node_coordinates` in metres, complex modes as `_real`/`_imag` pairs under exp(−iωt); subspace sweeps (`em-modes2d-subspace-raw-v2`) and results saved without `field_layout` refused |
 
