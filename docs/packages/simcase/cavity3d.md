@@ -307,6 +307,94 @@ surface, result names and units, the complex convention and the export.
 
 Studio does not list or run these studies. Plotting stays unavailable.
 
+## 3d component with mesh.element_size
+
+A cavity document may instead give its geometry as one version 1 `3d` component with
+`mesh.element_size` (and no `mesh.subdivision_count`). It is then meshed as
+[`thermal.steady3d`](thermal_steady3d.md#mesh-routes) meshes it, meshloom for boxes and
+`meshine.extrude` for a stack of slab layers, and solved on that mesh. The solvers are
+`galerkin.solve_cavity` when the cavity is empty (a `physmat:vacuum` background, no features) and every
+wall is PEC, and `galerkin.solve_material_cavity` otherwise, the rule of the box route. Giving both mesh
+keys is refused.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "unit cube with a slab and a copper floor",
+  "geometry": {"version": 1, "components": {"cavity": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1},
+    "background": {"material": "physmat:vacuum"},
+    "features": [{"name": "slab", "type": "box", "xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1,
+                  "zmin": 0, "zmax": 0.5, "material": "dielectric"}]}}},
+  "materials": {"dielectric": {"relative_permittivity": 4}},
+  "physics": {"em1": {"type": "em.cavity3d", "search": "near_target", "target_frequency": "106 MHz",
+                      "mode_count": 6, "boundary": {"electrical_conductivity": {"z0": "58 MS/m"}}}},
+  "mesh": {"element_size": "0.12 m"}
+}
+```
+
+**Walls.** `boundary` keeps its forms: `"pec"`, one conductivity for every outer face, or
+`{name: conductivity}` with every other outer face PEC. On this route the names are the route's
+boundary names: `x0` … `z1` on meshloom, `left`, `right`, `bottom`, `top`, `z0`, `z1` on the extrude
+route, named selections and provenance names. A wall on a name that is not a face tag of the mesh is
+passed under its own tag, its triangles taken out of the tags they overlap: the solvers tag each outer
+face once. `physics.<name>.magnetic_walls` lists names that are perfect magnetic walls: their faces are
+left out of `solve_cavity`'s `pec_faces`. It is taken only in an empty cavity with perfect walls; anything
+else is refused: "a magnetic wall is available only in an empty cavity with perfect walls; this model has
+materials or lossy walls". On the box route `magnetic_walls` is refused.
+
+**Refused before any solve, in words:**
+- a curved feature: "a cavity meshed by mesh.element_size takes boxes and slab layers; cylinders and spheres
+  are not taken yet";
+- a void feature (`material: null`);
+- a wall or magnetic wall on an inner face ("A wall needs an outer face; slab.z1 is inside");
+- a name that selects nothing (`E-SELECTION-UNKNOWN`);
+- one name that is both a conducting and a magnetic wall.
+
+**Size.** Before any solve the free edges (every edge not on a wall face; a magnetic wall's edges stay
+free) are bounded by the solver the document selects: 85,000 for `solve_cavity`, 45,000 for
+`solve_material_cavity`. A larger mesh is `E-MESH-COUNT` at `mesh.element_size`: "mesh.element_size: 89,325
+free edges; the limit is 45,000 for a cavity with materials or lossy walls (85,000 for an empty
+perfect-walled cavity). Use a larger mesh.element_size." The bounds are the largest counts measured under
+4 GB peak memory and 10 minutes (Linux, a four-core Intel Xeon at 2.30 GHz with 15 GB; Python 3.12.3,
+numpy 2.5.4, scipy 1.18.1, BLAS scipy-openblas 0.3.34, thread counts unset (four cores); peak = `ru_maxrss`
+of a fresh process; the factorization fill is not exposed by the solvers; 2026-12-04):
+
+| Solver | h (m) | free edges | solve (s) | peak (MiB) |
+|---|---|---|---|---|
+| `solve_cavity`, the empty unit cube | 0.06 | 26,506 | 12.3 | 511 |
+| | 0.05 | 44,103 | 43.7 | 1,095 |
+| | 0.04 | 86,043 | 207.5 | 2,995 |
+| | 0.035 | 126,867 | 589.2 | 6,177 |
+| `solve_material_cavity`, the ε_r = 4 lower-half slab with copper on z1 | 0.06 | 28,313 | 32.8 | 596 |
+| | 0.05 | 46,224 | 151.6 | 1,579 |
+| | 0.04 | 89,325 | 659.4 | 4,261 |
+
+**Result.** `CavityRunResult` with the same field layouts (`cavity3d-edge-v2`, `cavity3d-edge-complex-v2`).
+`wall_names` and `electrical_conductivity` are over the mesh's face tags. The summary adds `mesh_route`,
+`walls` (`{tag: "pec" | "pmc" | conductivity}`), `free_edges` and the `magnetic_walls` given.
+
+**Validation.** `tests/simcase/test_cavity3d_mesh_route.py` (pull requests): four documents at 0.24 m (the
+empty PEC cube, the ε_r = 4 slab, the cube with a magnetic wall on x0, the slab with copper on z0) give
+results identical (SHA-256) to `build_mesh3d` and the engine solver called directly. A wall on a selection
+over two tags is carved without loss (every outer triangle one tag, the area within 1e-12) and solves as the
+engine does on the carved tags. The refusals and both bounds are tested. On the same mesh scikit-fem's
+Nédélec element gives the same wavenumbers within 1e-13 (gate 1e-9;
+[reference comparison](../../reference-comparisons.md#cavity-modes-on-a-meshed-3d-component)). The
+analytic convergence (the empty cube, the slab and the cube with a magnetic wall at 0.24, 0.12 and 0.06 m)
+runs on main in `test_cavity3d_mesh_route_main.py`.
+
+**Limits.**
+- Closed cavities only: no ports, no open or absorbing boundary.
+- The field is normalized, not V/m; there is no stored energy, magnetic field or wall-loss power.
+- Constant, isotropic, non-dispersive materials; a conducting wall is a whole named face set.
+- Boxes and slab layers only: no cylinders, spheres or voids yet.
+- The search returns the modes nearest the target; it does not certify that none was missed, and a group
+  of equal modes may be cut by the count.
+- The size bounds come from the unit cube and a lower-half slab. Other shapes at the same count can need
+  more memory, and a machine with less than about 6 GB free can fail below the bound.
+
 ## Integration validation and numerical limitation
 
 With the cavity-enabled galerkin implementation, run from the repository root:
