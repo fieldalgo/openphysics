@@ -184,8 +184,43 @@ a traction, a pressure and a body force (gate 1e-9):
 [3D solid mechanics with loads](../../reference-comparisons.md#3d-solid-mechanics-with-loads). The
 engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`.
 
+**ME7 and ME8 (study, recorded only, no gate).** `tests/simcase/test_mechanics_elasticity3d_study.py`:
+
+- ME7, a cantilever 10 × 1 × 1 mm (E 200 GPa, ν 0.3), fixed on its left end, a 1 MPa shear along −z
+  on its right end, against the Euler–Bernoulli tip deflection P L³/(3 E I) = 2.0e-5 m (shear
+  deformation adds about 1 % at this L/h, and the error below includes it):
+
+  | Element size | Tetrahedra | Tip deflection | Error |
+  |---|---|---|---|
+  | 0.5 mm | 984 | 1.097e-5 m | 45.1 % |
+  | 0.25 mm | 7032 | 1.654e-5 m | 17.3 % |
+  | 0.125 mm | 56208 | 1.895e-5 m | 5.2 % |
+
+  Slopes 1.38 and 1.73 per halving. No pass is claimed.
+- ME8, the backstop's ratio on the two strips that set the 1e-8 line for
+  `mechanics.thermoelastic3d`, loaded by a 1 kPa end shear instead of heat (the
+  [table under Limitations](#limitations)).
+
 ## Limitations
 
+- **Linear tetrahedra are stiff in bending.** ME7's cantilever misses the Euler–Bernoulli tip
+  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. Check bending-dominated results by mesh refinement.
+- **The backstop's margin on a slender, traction-loaded cantilever is about 6×, against about
+  100× for `mechanics.thermoelastic3d`.** The scale was registered as the largest applied nodal
+  force; on a held strip that put the free residual 79 to 200 times above the 1e-8 line (ME8's stop
+  condition), because in bending the internal forces exceed the applied nodal forces by about
+  length / thickness. The scale was changed after measuring to the largest stress times an element
+  area. Free residual over each scale, end shear 1 kPa:
+
+  | Scale | 40 × 0.2 × 0.1 mm at 0.2, 0.1, 0.05 mm | 360 × 0.2 × 0.01 mm at 0.2 mm |
+  |---|---|---|
+  | largest applied nodal force (registered) | 7.9e-7, 1.4e-6, 2.0e-6 | 0.22 |
+  | largest reaction | 6.7e-10, 1.4e-9, 1.6e-9 | 7.8e-7 |
+  | largest max \|σ_ij\| · V^(2/3) (used) | 1.25e-9, 1.42e-9, 1.68e-9 | 9.6e-6 |
+
+  The 360 mm strip at 0.1 and 0.05 mm is over the size bound. The thermal kind measured 7.6e-11 to
+  1.2e-10 on the 40 mm strip. A part more slender than this can be refused though its supports hold
+  it; model it shorter or thicker, or as a plate.
 - **The column's end displacement is recorded, not gated.** It was registered as falling at an
   order of at least 1.8 at each halving, or being exact at the nodes as 1D linear elements are.
   It fell at 1.70 and 1.84. The layered tetrahedral mesh is not nodally exact: the largest nodal
