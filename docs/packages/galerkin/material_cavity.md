@@ -128,7 +128,10 @@ to free-edge circulations and `P = I - C (C^T M C)^-1 C^T M`, with plain transpo
   (`nu = 0`, dropped) and keeps physical values. The candidate count, `ncv`, tolerance
   `1e-10`, iteration limit and seed follow the vacuum solver.
   Sparse LU factorizations use the `MMD_AT_PLUS_A` ordering, which suits the symmetric
-  sparsity pattern.
+  sparsity pattern. The shifted operators (`S - sigma M` in the search, `T(k0^2)` in the
+  impedance iteration) are complex symmetric and also use SuperLU's symmetric mode
+  (`options={"SymmetricMode": True}`), which prefers the diagonal pivot, at SuperLU's default
+  threshold `diag_pivot_thresh=1.0`; the gradient Gram matrix keeps the ordering alone.
 
 Physical candidates are those with `|k0^2|` above `1e-8` times the analytic vacuum
 fundamental divided by `max|eps_r mu_r|`. The requested number nearest the target in
