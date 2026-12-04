@@ -16,7 +16,7 @@ through the real solver, so a reworded sentence fails here instead of silently c
     heat solve failed the normalized heat balance tolerance          E-DOMAIN  steady, k 1e-300 W/(m K)
     transient heat solve failed the free residual tolerance on interval <i>
                                                                      E-DOMAIN  transient, Q 1e-300 W/m^3
-    electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-7 S/m in a layer
+    electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-22 S/m in a layer
     <condition> on '<name>' overlaps a fully prescribed temperature face
                                                                      E-CONTRACT  corner triangles, one-cell bar
     any other sentence (among them nonfinite heat solution or residual; singular or ill-conditioned
@@ -172,8 +172,8 @@ DOMAIN = {
     "joule V=1e300, floating-point range": (
         lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d", RANGE,
         r"electric solution or Joule power exceeds floating-point range"),
-    "joule sigma=1e-7 in the middle layer, power balance": (
-        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-7 S/m",
+    "joule sigma=1e-22 in the middle layer, power balance": (
+        lambda: kj.layered(0.8, materials={"core": {"electrical_conductivity": "1e-22 S/m",
                                                     "thermal_conductivity": "1 W/(m K)"}}),
         "joule", "joule.steady3d", BALANCE, r"electric solve failed discrete power balance"),
     "joule sigma=0, finite positive": (

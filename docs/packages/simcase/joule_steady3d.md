@@ -162,14 +162,39 @@ check's gate is its threshold:
 | JH5 power balance | the three bars and card 2 | Σ V_k I_k, ∫ J·E dV, generated heat and outward heat agree ≤ 1e-9 relative | largest spread 1.8e-13 (the finest bar) |
 | JH6 refusals | the four refusals above and a Joule document with its own heat source | the words, code and path | 5/5 |
 
-Measured only (no threshold): an insulating layer at a tiny conductivity, on the three-layer
-stack (2026-11-29). At h = 0.8 mm the middle layer at σ = 1e-2 to 1e-6 S/m (conductivity ratios
-1e2 to 1e6) runs, with the current within 2e-15 of the series formula and
-`relative_conservation_residual` ≤ 5.5e-16; at σ = 1e-7 S/m and below, to a ratio of 1e20, the
-run stops at galerkin's electric power balance check (`electric solve failed discrete power
-balance`). Where it stops depends on the mesh: at h = 0.5 and 0.4 mm the run stops from σ = 1e-5
-S/m (ratio 1e5), at the same check. Each is refused with `E-DOMAIN` at `physics.<n>`; no result is
-written.
+An insulator next to a conductor. Each terminal's current comes from a solve with the datum at
+that terminal (galerkin, 2026-11-29), so the current stays exact where the potentials of a good
+conductor cannot resolve its own drop. The datum terminal is the one holding the lowest-numbered
+fixed-potential node, not a choice of the user (a test renumbers the nodes and checks that the
+datum follows).
+
+Gated to 1e14, by test (pre-registered): the current at each terminal within 1e-12 of the series
+formula and the electric power balance within 1e-10, at conductivity ratios 1e7, 1e10 and 1e14 on
+every geometry below, the rod also at 1e5 and 1e6. 1e14 is the limit of what is checked, not a
+physical limit.
+
+Measured beyond, an observation (Linux x86-64, the pinned environment, numpy's default dispatch,
+2026-11-29): every ratio from 1e14 to 1e23 in steps of ten was tried; the power balance against
+its 1e-10 tolerance:
+
+| Geometry | Last ratio that runs (balance) | First ratio refused (balance) |
+|---|---|---|
+| three-layer stack, h = 0.8 mm (1, core, 0.5 S/m) | 1e20 (4.7e-11) | 1e21 (4.7e-10) |
+| the same stack at h = 0.5 mm | 1e19 (1.2e-11) | 1e20 (1.2e-10) |
+| the same stack at h = 0.4 mm | 1e19 (2.7e-11) | 1e20 (2.7e-10) |
+| two-layer rod (10 S/m and an oxide, 0.1 m each), the oxide next to the datum terminal | 1e18 (1.3e-11) | 1e19 (1.3e-10) |
+| the same rod with the oxide away from it | 1e23 (at most 8.6e-15) | none up to 1e23 |
+
+Past the gated range the balance grows about tenfold per decade of ratio, so a ratio next to the
+edge runs or is refused depending on the CPU's summation: the stack at h = 0.5 mm and 1e20 reads
+1.13e-10 to 1.20e-10 across the CPU settings tried. A failed balance is refused at `physics.<n>`
+in the words of its class above (`E-DOMAIN`, `… does not balance within its tolerance with these
+values (electric solve failed discrete power balance); …`). The tests check that the stack runs
+at core 1e-2 to 1e-10 S/m with the current within 1e-12 of the series formula and is refused at
+1e-22 S/m, where the balance reads 4.4e-9 to 4.7e-9 on the CPU settings tried; that a uniform
+1e-12 S/m stack, about 4e-14 W of Joule heat near 300 K, runs with its power balance within the
+JH5 bound, measured 3.3e-15; and, through `joule.transient3d`, that the rod is refused at a ratio
+of 1e21 (balance 1.2e-8 to 1.3e-8).
 
 ## Limits
 
@@ -183,8 +208,10 @@ written.
   is one-way: J·E heats, and the temperature does not change σ.
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
-- A very poor conductor next to a good one stops at galerkin's electric power balance check: in
-  the measured stack from a conductivity ratio of 1e5 or 1e7 up, depending on the mesh (see the
-  measurement above).
+- **An insulator next to a conductor**: conductivity ratios up to 1e14 are checked to run with
+  the series current (see the measurement above; the stack and the rod run beyond, to 1e18 to
+  1e23 by geometry and mesh). Above that the run can fail galerkin's electric power balance and is
+  refused (`E-DOMAIN`, the words above). Give an insulating region a conductivity within 1e14 of
+  its neighbours (a void region in series leaves no conducting path).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
   draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.
