@@ -1411,6 +1411,66 @@ jobs:
           path: ${{ runner.temp }}/g3d-out/
           if-no-files-found: warn
 
+  electrostatics3d-gates:
+    # 3D electrostatics on faceted spheres under refinement (docs/packages/galerkin/electrostatics_3d.md):
+    # EC3 and EC4(b) of tests/galerkin/test_electrostatics3d_main.py, meshloom's nested spheres at
+    # h = 0.1 to 0.035 m (up to 72,258 nodes), defined only with OPENPHYSICS_ELECTROSTATICS3D_GATES=1
+    # (207 s single-threaded locally, 2026-12-04, peak RSS 1.91 GiB of the runner's 16 GiB), and the
+    # file's always-run reference check. Pull requests run tests/galerkin/test_electrostatics3d.py in the
+    # source test parts. It installs the abi3 wheel meshloom-v26-wheel builds.
+    needs: meshloom-v26-wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: meshloom-v26-wheel
+          path: dist
+      - name: Install the pinned environment, the meshloom wheel and the other packages
+        run: |
+          python -m pip install -r tools/requirements-py312-linux.txt
+          python -m pip install --no-deps dist/meshloom-*.whl
+          python -m pip install --no-deps --no-build-isolation \
+            packages/galerkin packages/galerkin-refsol packages/meshine \
+            packages/gmshio packages/physmat packages/simcase packages/sipi
+          python -m pip check
+      # The tests run from a copy outside the checkout: the root conftest.py puts each
+      # package's src/ first on sys.path, which would import meshloom without its compiled
+      # kernel and skip the test.
+      - name: Prepare the copy outside the checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/g3d" "$RUNNER_TEMP/g3d-out"
+          python -c "import meshloom, galerkin, sys; assert meshloom.kernel_available(), meshloom.__file__; print(sys.version, meshloom.__file__, galerkin.__file__)"
+      - name: Run the sphere convergence checks EC3 and EC4(b), and check that they ran
+        env:
+          OPENPHYSICS_ELECTROSTATICS3D_GATES: "1"
+        run: |
+          cp tests/galerkin/test_electrostatics3d_main.py "$RUNNER_TEMP/g3d/"
+          cd "$RUNNER_TEMP/g3d"
+          python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy test_electrostatics3d_main.py --junitxml="$RUNNER_TEMP/g3d-out/electrostatics3d-gates.xml"
+          python - "$RUNNER_TEMP/g3d-out/electrostatics3d-gates.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse(sys.argv[1]).getroot().find("testsuite")
+          counts = {k: int(suite.get(k)) for k in ("skipped", "failures", "errors")}
+          assert counts == {"skipped": 0, "failures": 0, "errors": 0}, counts
+          names = sorted(c.get("name", "") for c in suite.iter("testcase"))
+          assert names == ["test_faceted_spheres_converge_to_the_closed_form[EC3]", "test_faceted_spheres_converge_to_the_closed_form[EC4]", "test_the_two_shell_reference_is_two_sphere_gaps"], names
+          print(suite.get("tests"), "tests; EC3, EC4(b) and the reference check ran")
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: electrostatics3d-gates
+          path: ${{ runner.temp }}/g3d-out/
+          if-no-files-found: warn
+
   studio-mesh3d-w8:
     # Check W8 of the Studio 3D mesh job (docs/packages/simcase/studio_3d.md): a real Studio server
     # meshes the card at 0.21 um (272,109 tetrahedra, an estimate of about 73 s) and is cancelled 3 s
@@ -1481,7 +1541,7 @@ jobs:
   gate:
     # Fails unless every other job of this file succeeded: a skipped or cancelled job fails it too, so
     # the calling job's result is success only when all of them ran and passed.
-    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-grading, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, studio-mesh3d-w8]
+    needs: [meshloom-v26-wheel, meshloom-v26, meshloom-v26-compare, geometry3d-full-g1-boxes, geometry3d-full-g1p-prisms-1, geometry3d-full-g1p-prisms-2, geometry3d-full-footprint, geometry3d-full-curved-builders, geometry3d-full-g1c-curved, geometry3d-full-rings-gaps, geometry3d-full-rings-reproduction, geometry3d-full-surface-spheres, geometry3d-full-surface-hold-out, geometry3d-full-surface-rest, geometry3d-full-cavity, geometry3d-full-estimate, geometry3d-full-grading, geometry3d-full-count-transient, heat3d-solver-gates, heat3d-solver-hard, elastic3d-solver-gates, electrostatics3d-gates, studio-mesh3d-w8]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1510,8 +1570,9 @@ jobs:
             ${{ needs.heat3d-solver-gates.result }}
             ${{ needs.heat3d-solver-hard.result }}
             ${{ needs.elastic3d-solver-gates.result }}
+            ${{ needs.electrostatics3d-gates.result }}
             ${{ needs.studio-mesh3d-w8.result }}
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do test "$result" = success; done
-          test "$(echo $RESULTS | wc -w)" -eq 22
+          test "$(echo $RESULTS | wc -w)" -eq 23
