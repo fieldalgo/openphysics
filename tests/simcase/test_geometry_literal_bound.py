@@ -210,8 +210,8 @@ def test_a_ratio_value_of_the_python_float_1e1000_is_not_finite():
 
 
 @pytest.mark.parametrize("value,old", [(2, "2.0"), (Decimal("0.5") * -1, "-0.5"), ("3 / 2", "1.5")])
-def test_a_range_refusal_of_an_ordinary_value_keeps_its_words(value, old):
-    assert str(refusal(ranged(value))) == f"geometry.parameters.r: value {old} is outside its range [0.0, 1.0]"
+def test_a_range_refusal_of_an_ordinary_ratio_names_its_value_path(value, old):
+    assert str(refusal(ranged(value))) == f"geometry.parameters.r.value: value {old} is outside its range [0.0, 1.0]"
 
 
 def test_an_oversized_python_int_is_refused_by_its_size_not_its_digits():

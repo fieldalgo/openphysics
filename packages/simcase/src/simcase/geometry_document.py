@@ -247,6 +247,18 @@ def _double(x: Fraction, name: str, where: str) -> float:
                             path=f"{name}.{where}", code="E-DOMAIN") from None
 
 
+def _range_text(raw, value: Fraction, grid: qty.GridLength | None, kind: str, name: str, where: str) -> str:
+    """Show a length literal in its written unit, including any rounding used in the comparison."""
+    if grid is not None:
+        shown = raw.strip() if len(raw) <= SHOWN else _shown(raw)
+        if grid.exact != grid.picometres:
+            shown += f" (rounded to {grid.picometres} pm)"
+        return shown
+    if kind == "length":
+        return f"{_double(value / PM_PER_M, name, where)} m"
+    return str(_double(value, name, where))
+
+
 def is_unit_symbol(name: str) -> bool:
     """True for a name that is an accepted or known-refused unit spelling (``nm``, ``m``, ``bar``)."""
     return qty.is_quantity_text(f"1 {name}")
@@ -365,27 +377,27 @@ class _Evaluator:
         kind = spec.get("kind", "length")
         saved, self.ppu = self.ppu, None                 # parameters are read outside every component
         try:
-            value, vkind = self.parameter_value(spec["value"], f"geometry.parameters.{name}.value", kind)
+            path = f"geometry.parameters.{name}"
+            value, vkind, grid = self.parameter_value(spec["value"], f"{path}.value", kind)
             if vkind not in (_LITERAL, kind):
-                raise GeometryError(f"geometry.parameters.{name}: value is a {vkind}, the parameter is a {kind}",
-                                    path=f"geometry.parameters.{name}.value", code="E-EXPRESSION-KIND")
+                raise GeometryError(f"{path}: value is a {vkind}, the parameter is a {kind}",
+                                    path=f"{path}.value", code="E-EXPRESSION-KIND")
             lo_hi = spec.get("range")
             if lo_hi is not None:
-                lo, hi = (self.parameter_value(v, f"geometry.parameters.{name}.range[{i}]", kind)[0]
-                          for i, v in enumerate(lo_hi))
-                if not lo <= value <= hi:
-                    unit = " m" if kind == "length" else ""
-                    shown = [_double(x / 10 ** 12 if kind == "length" else x, f"geometry.parameters.{name}", where)
-                             for x, where in ((value, "value"), (lo, "range[0]"), (hi, "range[1]"))]
-                    raise GeometryError(f"geometry.parameters.{name}: value {shown[0]}{unit} is outside its "
-                                        f"range [{shown[1]}, {shown[2]}]{unit}",
-                                        path=f"geometry.parameters.{name}.value", code="E-DOMAIN")
+                lower, _, lower_grid = self.parameter_value(lo_hi[0], f"{path}.range[0]", kind)
+                upper, _, upper_grid = self.parameter_value(lo_hi[1], f"{path}.range[1]", kind)
+                if not lower <= value <= upper:
+                    shown = _range_text(spec["value"], value, grid, kind, path, "value")
+                    lo = _range_text(lo_hi[0], lower, lower_grid, kind, path, "range[0]")
+                    hi = _range_text(lo_hi[1], upper, upper_grid, kind, path, "range[1]")
+                    raise GeometryError(f"{path}.value: value {shown} is outside its range [{lo}, {hi}]",
+                                        path=f"{path}.value", code="E-DOMAIN")
         finally:
             self.ppu = saved
         self.values[name] = (value, kind)
 
-    def parameter_value(self, raw, path: str, kind: str):
-        """A parameter's value or range bound: a length takes a quantity string."""
+    def parameter_value(self, raw, path: str, kind: str) -> tuple[Fraction, str, qty.GridLength | None]:
+        """Read a parameter value or range bound, keeping a literal length's grid reading for diagnostics."""
         if isinstance(raw, str) and qty.is_quantity_text(raw):
             if kind != "length":
                 raise GeometryError(f"{path}: a {kind} parameter is a bare number or an expression, not "
@@ -394,12 +406,12 @@ class _Evaluator:
             if grid.error is not None:
                 raise GeometryError(f"{path}: {grid.error.message}", path=path, code=grid.error.code)
             self.diagnostics.extend(grid.diagnostics)
-            return Fraction(grid.picometres), "length"
+            return Fraction(grid.picometres), "length", grid
         value, vkind = self.value(raw, path)
         if kind == "length" and vkind == _LITERAL:
             raise GeometryError(f"{path}: a length parameter carries its unit, such as \"0.5 um\"; "
                                 f"{_shown(raw)} has none", path=path, code="E-UNIT-MISSING")
-        return value, vkind
+        return value, vkind, None
 
     def value(self, raw, path: str) -> tuple[Fraction, str]:
         if isinstance(raw, str):
