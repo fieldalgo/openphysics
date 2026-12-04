@@ -282,6 +282,87 @@ VTU로 쓸 때 복소 모드마다 셀 데이터 `mass_normalized_electric_field
 
 Studio는 이 study를 나열하거나 실행하지 않습니다. 그림 출력은 여전히 지원하지 않습니다.
 
+## mesh.element_size를 쓰는 3d 구성 요소
+
+공동 문서는 형상을 버전 1 `3d` 구성 요소 하나와 `mesh.element_size`로 줄 수도 있습니다(`mesh.subdivision_count`
+없이). 그러면 [`thermal.steady3d`](thermal_steady3d.md#메시-경로)처럼 상자는 meshloom으로, 슬랩 층 묶음은
+`meshine.extrude`로 메시하고 그 메시에서 풉니다. 풀이기는 빈 공동(`physmat:vacuum` 배경, 형상 요소 없음)이고 모든
+벽이 PEC이면 `galerkin.solve_cavity`, 그 밖에는 `galerkin.solve_material_cavity`이며, 상자 경로와 같은 규칙입니다.
+두 메시 키를 함께 주면 거부합니다.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "unit cube with a slab and a copper floor",
+  "geometry": {"version": 1, "components": {"cavity": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 1},
+    "background": {"material": "physmat:vacuum"},
+    "features": [{"name": "slab", "type": "box", "xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1,
+                  "zmin": 0, "zmax": 0.5, "material": "dielectric"}]}}},
+  "materials": {"dielectric": {"relative_permittivity": 4}},
+  "physics": {"em1": {"type": "em.cavity3d", "search": "near_target", "target_frequency": "106 MHz",
+                      "mode_count": 6, "boundary": {"electrical_conductivity": {"z0": "58 MS/m"}}}},
+  "mesh": {"element_size": "0.12 m"}
+}
+```
+
+**벽.** `boundary`의 형태는 그대로입니다: `"pec"`, 모든 바깥 면에 전도율 하나, 또는 `{이름: 전도율}`이고 나머지
+바깥 면은 PEC입니다. 이 경로에서 이름은 경로의 경계 이름입니다: meshloom의 `x0` … `z1`, extrude 경로의 `left`,
+`right`, `bottom`, `top`, `z0`, `z1`, 이름 있는 선택, 출처 이름. 메시의 면 태그가 아닌 이름의 벽은 자기 태그로
+넘기며, 그 삼각형은 겹치는 태그에서 뺍니다. 풀이기는 바깥 면마다 태그를 하나만 받기 때문입니다.
+`physics.<name>.magnetic_walls`는 완전 자기 벽인 이름의 목록이며, 그 면은 `solve_cavity`의 `pec_faces`에서
+빠집니다. 완전 도체 벽의 빈 공동에서만 받고, 그 밖에는 거부합니다: "a magnetic wall is available only in an empty
+cavity with perfect walls; this model has materials or lossy walls". 상자 경로에서는 `magnetic_walls`를 거부합니다.
+
+**풀이 전 문장 거부:**
+- 곡면 형상 요소: "a cavity meshed by mesh.element_size takes boxes and slab layers; cylinders and spheres are not
+  taken yet";
+- 빈 형상 요소(`material: null`);
+- 안쪽 면의 벽이나 자기 벽("A wall needs an outer face; slab.z1 is inside");
+- 아무것도 고르지 않는 이름(`E-SELECTION-UNKNOWN`);
+- 전도 벽이자 자기 벽인 이름.
+
+**크기.** 풀이 전에 자유 변(벽 면에 있지 않은 모든 변, 자기 벽의 변은 자유로 남음)을 문서가 고르는 풀이기에 따라
+제한합니다: `solve_cavity` 85,000, `solve_material_cavity` 45,000. 더 큰 메시는 `mesh.element_size`의
+`E-MESH-COUNT`입니다: "mesh.element_size: 89,325 free edges; the limit is 45,000 for a cavity with materials or
+lossy walls (85,000 for an empty perfect-walled cavity). Use a larger mesh.element_size." 한도는 최대 메모리
+4 GB와 10분 아래로 측정한 가장 큰 수입니다(Linux, 4코어 Intel Xeon 2.30 GHz, 15 GB, Python 3.12.3, numpy 2.5.4,
+scipy 1.18.1, BLAS scipy-openblas 0.3.34, 스레드 수 미지정(4코어), 최대 메모리는 새 프로세스의 `ru_maxrss`,
+분해 채움은 풀이기가 내놓지 않음, 2026-12-04):
+
+| 풀이기 | h (m) | 자유 변 | 풀이 (s) | 최대 (MiB) |
+|---|---|---|---|---|
+| `solve_cavity`, 빈 단위 정육면체 | 0.06 | 26,506 | 12.3 | 511 |
+| | 0.05 | 44,103 | 43.7 | 1,095 |
+| | 0.04 | 86,043 | 207.5 | 2,995 |
+| | 0.035 | 126,867 | 589.2 | 6,177 |
+| `solve_material_cavity`, ε_r = 4 아래 절반 슬랩과 z1 구리 벽 | 0.06 | 28,313 | 32.8 | 596 |
+| | 0.05 | 46,224 | 151.6 | 1,579 |
+| | 0.04 | 89,325 | 659.4 | 4,261 |
+
+**결과.** 같은 필드 배치(`cavity3d-edge-v2`, `cavity3d-edge-complex-v2`)의 `CavityRunResult`입니다. `wall_names`와
+`electrical_conductivity`는 메시의 면 태그에 대한 값입니다. 요약에는 `mesh_route`, `walls`(`{태그: "pec" | "pmc" |
+전도율}`), `free_edges`, 주어진 `magnetic_walls`가 더해집니다.
+
+**검증.** `tests/simcase/test_cavity3d_mesh_route.py`(PR 단계): 0.24 m의 네 문서(빈 PEC 정육면체, ε_r = 4 슬랩,
+x0에 자기 벽이 있는 정육면체, z0에 구리 벽이 있는 슬랩)가 `build_mesh3d`와 엔진 풀이기를 직접 부른 결과와
+같습니다(SHA-256). 두 태그에 걸친 선택 영역의 벽은 잃는 것 없이 잘리고(바깥 삼각형마다 태그 하나, 면적 1e-12 안),
+잘린 태그에서 엔진과 같이 풉니다. 거부와 두 한도를 테스트합니다. 같은 메시에서 scikit-fem의 Nédélec 요소가 같은
+파수를 1e-13 안으로 냅니다(기준 1e-9, [참조 비교](../../reference-comparisons.md#메시한-3d-구성-요소의-공동-모드)).
+해석적 수렴(빈 정육면체, 슬랩, 자기 벽 정육면체를 0.24, 0.12, 0.06 m에서)은 main에서
+`test_cavity3d_mesh_route_main.py`로 판정합니다.
+
+**한계.**
+- 닫힌 공동만: 포트, 열린 경계, 흡수 경계 없음.
+- 장은 정규화한 값이며 V/m가 아닙니다. 저장 에너지, 자기장, 벽 손실 전력은 없습니다.
+- 상수, 등방, 비분산 재료. 전도 벽은 이름 붙은 면 집합 전체입니다.
+- 상자와 슬랩 층만: 원기둥, 구, 빈 영역은 아직 없습니다.
+- 검색은 목표에 가장 가까운 모드를 돌려주며, 빠진 모드가 없음을 보장하지 않고, 같은 모드 묶음이 개수에서 잘릴 수
+  있습니다.
+- 크기 한도는 단위 정육면체와 아래 절반 슬랩에서 왔습니다. 같은 수라도 다른 형상은 더 많은 메모리가 필요할 수
+  있고, 남은 메모리가 약 6 GB보다 적은 기계는 한도 아래에서도 실패할 수 있습니다.
+
 ## 통합 검증과 수치적 한계
 
 Cavity를 지원하는 galerkin 구현이 있는 저장소 루트에서 실행합니다.
