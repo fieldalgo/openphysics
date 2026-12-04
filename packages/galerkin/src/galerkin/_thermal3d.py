@@ -498,6 +498,21 @@ def _source_load(mesh, value):
     return _source_load_3d(mesh, element_source(mesh, value))
 
 
+def free_residual_failed(residual, scale):
+    """Whether an interval's free residual exceeds 1e-10 of its nodal scale.
+
+    The scale has the floor of the smallest normal double, as the steady 3D and the electric
+    solves have: in a long relaxation the flows decay into the subnormal range, where 1e-10
+    of the scale falls below subnormal rounding. The threshold is then 1e-10 * tiny, about
+    2.2e-318 W, and above the floor the test is unchanged. A residual below that threshold
+    passes whatever the scale, by design: the floor is an absolute power. A nonfinite scale or
+    residual fails.
+    """
+    if not np.isfinite(scale) or not np.all(np.isfinite(residual)):
+        return True
+    return bool(np.max(np.abs(residual), initial=0.) > 1e-10 * max(scale, np.finfo(float).tiny))
+
+
 def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffness,
                robin, outward, ambient, source, coupled_step, contact, body, shift=None):
     if contact is not None:
@@ -588,8 +603,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             nodal_scale += np.abs(contact_rate)
         if shift is not None:
             nodal_scale += shift[1]
-        scale = np.max(nodal_scale)
-        if not np.isfinite(scale) or np.max(np.abs(residual[free]), initial=0.) > 1e-10 * scale:
+        if free_residual_failed(residual[free], np.max(nodal_scale)):
             raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
         reaction = np.zeros(mesh.num_nodes)
         reaction[fixed] = residual[fixed]

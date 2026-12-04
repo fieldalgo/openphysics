@@ -14,8 +14,6 @@ through the real solver, so a reworded sentence fails here instead of silently c
     electrical_conductivity[<region>] must be a finite positive number  E-DOMAIN  joule, sigma 0 S/m
     electric solution or Joule power exceeds floating-point range    E-DOMAIN  joule, V 1e300 V
     heat solve failed the normalized heat balance tolerance          E-DOMAIN  steady, k 1e-300 W/(m K)
-    transient heat solve failed the free residual tolerance on interval <i>
-                                                                     E-DOMAIN  transient, Q 1e-300 W/m^3
     electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-7 S/m in a layer
     <condition> on '<name>' lies entirely on prescribed-temperature nodes (every face fully prescribed),
     so it changes no temperature; it needs a face with at least one node that is not fixed
@@ -23,7 +21,9 @@ through the real solver, so a reworded sentence fails here instead of silently c
     any other sentence (among them nonfinite heat solution or residual; singular or ill-conditioned
     constrained heat system; singular electric system; time interval produces a nonfinite heat matrix;
     nonfinite heat load on interval <i>; nonfinite transient heat solution on interval <i>; must be a
-    finite scalar > 0; must contain finite real numbers; the other "exceeds floating-point range" and
+    finite scalar > 0; must contain finite real numbers; transient heat solve failed the free residual
+    tolerance on interval <i>, which no test reaches since galerkin floors that test's scale (the
+    1e-300 W/m^3 source that reached it now runs); the other "exceeds floating-point range" and
     "failed ... tolerance" sentences)                               E-CONTRACT  not reached
 
 Before, a plain ValueError "physics.<name> (<kind>): <solver sentence>" left run(). With two fixed potentials,
@@ -168,9 +168,6 @@ DOMAIN = {
     "steady k=1e-300, balance tolerance": (
         lambda: _steady_card("1e-300 W/(m K)"), "heat", "thermal.steady3d", BALANCE,
         r"heat solve failed the normalized heat balance tolerance"),
-    "transient Q=1e-300, residual tolerance": (
-        lambda: _transient_card("1e-300 W/m^3"), "heat", "thermal.transient3d", BALANCE,
-        r"transient heat solve failed the free residual tolerance on interval 0"),
     "joule V=1e300, floating-point range": (
         lambda: _joule_card(v_z0="1e300 V"), "joule", "joule.steady3d", RANGE,
         r"electric solution or Joule power exceeds floating-point range"),
@@ -182,6 +179,15 @@ DOMAIN = {
         lambda: _joule_card(sigma_slab="0 S/m"), "joule", "joule.steady3d", POSITIVE,
         r"electrical_conductivity\['[^']+'\] must be a finite positive number"),
 }
+
+
+def test_a_source_of_1e_300_w_per_m3_runs_to_the_end():
+    """The transient card with a 1e-300 W/m^3 source, which galerkin used to refuse on interval 0 (its free
+    residual test compared subnormal rounding with 1e-10 of a subnormal scale), runs every interval and
+    its temperatures are finite."""
+    result = run(Document.from_dict(_transient_card("1e-300 W/m^3")), verbose=False)
+    s = result.solution
+    assert len(s.time) == 3 and np.all(np.isfinite(s.temperature))
 
 
 @pytest.mark.parametrize("case", list(DOMAIN))
@@ -269,10 +275,10 @@ def test_a_solver_refusal_no_class_matches_is_e_contract_at_the_physics(case):
     ("electrical_conductivity['core'] must be a finite positive number", "E-DOMAIN"),
     ("electric solution or Joule power exceeds floating-point range", "E-DOMAIN"),
     ("heat solve failed the normalized heat balance tolerance", "E-DOMAIN"),
-    ("transient heat solve failed the free residual tolerance on interval 12", "E-DOMAIN"),
     ("electric solve failed discrete power balance", "E-DOMAIN"),
     ("assembled heat system exceeds floating-point range", "E-CONTRACT"),         # not reached by a test
     ("heat solve failed the normalized free residual tolerance", "E-CONTRACT"),
+    ("transient heat solve failed the free residual tolerance on interval 12", "E-CONTRACT"),
     ("nonfinite heat solution or residual", "E-CONTRACT"),
     ("thermal_conductivity['core'] must be a finite positive number", "E-CONTRACT"),
     ("x: electric solve failed discrete power balance", "E-CONTRACT"),           # the whole sentence must match
