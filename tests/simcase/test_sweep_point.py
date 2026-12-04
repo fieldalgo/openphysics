@@ -1392,3 +1392,13 @@ def test_the_pages_say_how_a_point_is_written():
         assert "`simcase.Document.from_dict(point).save(path)`" in text
         assert "`simcase.reader.dumps(point)`" in text and "`TypeError`" in text
         assert "Write a point with `simcase.reader.dumps`" not in text
+
+
+def test_the_docstring_of_sweep_values_names_every_code_it_raises():
+    codes = {refusal(call)[0] for call in (
+        lambda: sweep_values([]), lambda: sweep_values({"units": "um", "values": [1]}),
+        lambda: sweep_values({"unit": "um"}), lambda: sweep_values({"unit": "um", "from": 1, "count": 3}))}
+    assert codes == {"E-VALUE-FORM", "E-KEY-UNKNOWN", "E-KEY-MISSING"}
+    doc = " ".join(sweep_values.__doc__.split())
+    for code in codes:
+        assert f"``{code}``" in doc, code

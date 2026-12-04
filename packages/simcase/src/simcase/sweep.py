@@ -534,7 +534,9 @@ def sweep_values(values, base=None) -> list:
     unit after normalisation, is written as the base's authored text, so the point at the base value
     is the base document; an expression, or a base in another unit, matches nothing.
 
-    Refusals are ``DocumentError`` with ``E-VALUE-FORM`` at ``values`` or ``values[i]``."""
+    Refusals are ``DocumentError`` and nothing else: ``E-VALUE-FORM`` at ``values`` or ``values[i]``
+    for a value or a shape it does not take, ``E-KEY-UNKNOWN`` at ``values`` for a key it does not
+    know, and ``E-KEY-MISSING`` at ``values`` for a key a list or a range needs."""
     unit = None
     shape = 'sweep values are a list, {"unit", "values"} or {"unit", "from", "to", "count"}'
     if isinstance(values, dict):
