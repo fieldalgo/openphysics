@@ -924,8 +924,10 @@ _DOMAIN = (
     (re.compile(r"electric solution or Joule power exceeds floating-point range"),
      "goes beyond the floating-point range with these values",
      "check the material and boundary values for very large or very small numbers"),
+    # "transient heat solve failed the free residual tolerance on interval <i>" is not here: since
+    # galerkin floors that test's scale at the smallest normal double, no test reaches it through the
+    # real solver (the 1e-300 W/m^3 source that did now runs), so it is E-CONTRACT.
     (re.compile(r"heat solve failed the normalized heat balance tolerance"
-                r"|transient heat solve failed the free residual tolerance on interval \d+"
                 r"|electric solve failed discrete power balance"),
      "does not balance within its tolerance with these values",
      "check the material and boundary values for numbers far apart in size"),

@@ -98,6 +98,17 @@ state. Each nodal rate is (S−1, N) in W. For each interval, the sum of
 interval duration gives the change in `stored_heat` (J). Reaction is positive
 into the body and vanishes at free nodes. `residual_heat_rate` is storage plus
 conduction and outward rates minus generation before subtracting the reaction.
+Each interval checks that its free residual is at most 1e-10 of the interval's
+nodal heat-rate scale. That scale has the floor of the smallest normal double, as
+the steady 3D solve's has, so a long relaxation whose flows decay toward zero
+(a pulse followed by a geometric time grid to 1e5 s) is not stopped by subnormal
+rounding: the threshold never falls below about 2.2e-318 W. The floor is an absolute
+power, so it covers models whose stiffness entries stay below roughly 1e5 W/K; a much
+stiffer or larger model (a 10 km block of k = 400 W/(m K) on a coarse mesh) can still stop
+the same way late in a relaxation. A residual below that threshold (about 2.2e-318 W)
+passes whatever the scale. This behaviour assumes gradual underflow, the default on Linux,
+macOS and Windows: with flush-to-zero or denormals-are-zero set in the process, subnormal
+flows become zero and the solve can stop earlier.
 
 The solve works on the rise above a reference temperature. With one reference (the first node's
 initial value), a highly conductive region held its small variation inside a large rise, and the
