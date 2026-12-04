@@ -43,7 +43,9 @@ from __future__ import annotations
 import math
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fractions import Fraction
+from numbers import Rational
 
 from physmat import units as _qty
 
@@ -626,6 +628,26 @@ def signature(rc: RegionComplex):
     return cells, curves, sel
 
 
+def _offset_pm(offset) -> Fraction:
+    if isinstance(offset, str):
+        grid = _qty.length_to_pm(offset, path="offset")
+        if grid.error is not None:
+            raise GeometryError(f"offset: {grid.error.message}", path="offset", code=grid.error.code)
+        return grid.exact
+    if isinstance(offset, Decimal):
+        exact = _qty.exact_number(offset)  # checks the exponent before expanding a power of ten
+        if exact is None:
+            raise GeometryError("offset: the decimal is outside the supported numerical range",
+                                path="offset", code="E-DOMAIN")
+        return exact
+    if isinstance(offset, bool) or not isinstance(offset, (Rational, float)):
+        raise GeometryError("offset: expected a length quantity string or a number of picometres",
+                            path="offset", code="E-VALUE-FORM")
+    if isinstance(offset, float) and not math.isfinite(offset):
+        raise GeometryError("offset: expected a finite number of picometres", path="offset", code="E-DOMAIN")
+    return Fraction(offset)
+
+
 def exact_complex(document: dict, parameter: str, offset, component: str | None = None):
     """The complex at ``parameter + offset``, unrounded: the offset is a length quantity string
     (``"1e-6 um"``) or an exact number of picometres.
@@ -640,12 +662,13 @@ def exact_complex(document: dict, parameter: str, offset, component: str | None 
     base = _RecordingReader(document, _seeded(parameter, p0))
     _parse(base, document)
     base_exact = {path: Fraction(x) for path, x in base.exact.items()}
-    if isinstance(offset, str):
-        grid = _qty.length_to_pm(offset, path="offset")
-        if grid.error is not None:
-            raise GeometryError(f"offset: {grid.error.message}", path="offset", code=grid.error.code)
-        offset = grid.exact
-    return _exact_complex(document, model, _pick(model, component).name, parameter, p0, Fraction(offset), base_exact)
+    offset = _offset_pm(offset)
+    cname = _pick(model, component).name
+    try:
+        return _exact_complex(document, model, cname, parameter, p0, offset, base_exact)
+    except OverflowError:
+        raise GeometryError("offset: the perturbed geometry exceeds the numerical range of the geometry engine",
+                            path="offset", code="E-DOMAIN") from None
 
 
 def _exact_complex(document, model, cname, parameter, p0, offset, base_exact):

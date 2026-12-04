@@ -301,8 +301,13 @@ them and the location. It is raised when:
 - the exact evaluations at p ± δ differ in combinatorial signature, with
   δ = 2⁻²⁰ pm / 2^⌈log₂ max |V|⌉ (`dv.delta_pm`).
 
-`exact_complex(document, p, offset)` is that unrounded evaluation. Also refused
-by name:
+`exact_complex(document, p, offset)` evaluates the geometry without rounding the change. Pass a
+length such as `"1 nm"` or a number of picometres. A float keeps its exact binary
+value. A Boolean or an unsupported type raises `E-VALUE-FORM` at `offset`.
+Non-finite numbers, decimals outside the quantity reader's numerical range and
+perturbations that overflow the geometry calculation raise `E-DOMAIN` there.
+
+Also refused by name:
 - unknown, ratio and derived parameters;
 - `3d` components;
 - `path` arcs whose start, centre or end moves (static arcs are taken).
