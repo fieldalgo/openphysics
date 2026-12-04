@@ -37,6 +37,17 @@ from .diagnostics import DocumentError
 #: tests/simcase/test_sweep_point.py holds the two equal).
 MAX_EXPONENT = 1000
 
+
+def shown_number(raw) -> str:
+    """A document number as a message shows it: a text quoted, a number as written, and a number
+    of more than 64 characters by its length (an integer of more than 4300 digits has no text)."""
+    if isinstance(raw, str):
+        return repr(raw) if len(raw) <= 64 else f"a text of {len(raw)} characters"
+    if isinstance(raw, int) and not isinstance(raw, bool) and abs(raw) >= 10 ** 64:
+        return f"an integer of {raw.bit_length()} bits"
+    text = str(raw)
+    return text if len(text) <= 64 else f"a number of {len(text)} characters"
+
 __all__ = ["sweep_point", "sweep_values"]
 
 #: an interior point of a range that is a decimal of at most this many significant digits is
@@ -160,10 +171,18 @@ def _is_quantity_slot(tree: dict, keys: list) -> bool:
 _BEYOND = f"has a decimal exponent beyond {MAX_EXPONENT}, which no document number has"
 
 
+def _is_number(value) -> bool:
+    """What the reader takes as a number (``reader.read``): an integer, a real or a ``Decimal``, of
+    Python or of another library, and never a ``bool``."""
+    return not isinstance(value, bool) and isinstance(value, (numbers.Integral, numbers.Real, Decimal))
+
+
 def _finite(number) -> bool:
     if isinstance(number, Decimal):
         return number.is_finite()
-    return isinstance(number, int) or math.isfinite(number)
+    if isinstance(number, numbers.Rational):
+        return True
+    return math.isfinite(number)
 
 
 def _beyond(number) -> bool:
@@ -171,21 +190,32 @@ def _beyond(number) -> bool:
     before any exact arithmetic (``MAX_EXPONENT``, physmat's bound); decided the same way here."""
     if isinstance(number, Decimal):
         return bool(number) and abs(number.adjusted()) > MAX_EXPONENT
-    if isinstance(number, int):
-        return abs(number) >= 10 ** (MAX_EXPONENT + 1)
+    if isinstance(number, numbers.Integral):
+        return abs(int(number)) >= 10 ** (MAX_EXPONENT + 1)
+    if isinstance(number, numbers.Rational):
+        return number != 0 and abs(_floor_log10(Fraction(number.numerator, number.denominator))) > MAX_EXPONENT
     return False
 
 
-def _check_value(value) -> None:
+def _own_refusal(value, read: bool) -> str | None:
+    """What ``sweep_point`` itself says of a value that is not one quantity, or None for a value it
+    takes. ``read`` says that the reader has accepted the point, so a text that is no quantity
+    string can only be something the reader takes and a sweep does not: an expression, or a number
+    written as text."""
     if isinstance(value, str):
-        if not units.is_quantity_text(value):
-            _refuse("E-VALUE-FORM", "value", 'a sweep value is a quantity such as "5 um" (or a number for a ratio), '
-                                             "not an expression")
-        return
-    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)) or not _finite(value):
-        _refuse("E-VALUE-FORM", "value", "a sweep value is a quantity string or a number")
-    if _beyond(value):
-        _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
+        if units.is_quantity_text(value):
+            return None
+        if _LITERAL.fullmatch(value):
+            return f"{shown_number(value)} is text; pass the number {value} for a ratio"
+        if read:
+            return (f"{shown_number(value)} is an expression; a sweep value is one quantity such as \"5 um\" "
+                    "(or a number for a ratio)")
+        return f"{shown_number(value)} is not a quantity string (a number, one space and a unit, such as \"5 um\")"
+    if not _is_number(value):
+        return f"a sweep value is a quantity string such as \"5 um\" or a number, not {type(value).__name__}"
+    if not _finite(value):
+        return "the sweep value is not a finite number"
+    return None
 
 
 def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
@@ -193,27 +223,37 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
 
     ``document`` is the authored tree (a dict) or a ``simcase.Document``; it is not changed. The
     result is a deep copy with exactly one leaf replaced, and ``value`` is written as given: a
-    string stays that string, an ``int``, ``float`` or ``Decimal`` that number.
+    string stays that string and a number that number.
 
     ``parameter`` is ``geometry.parameters.<name>.value``, ``physics.<entry>.<key>`` or
     ``physics.<entry>.<key>.<name>``, where everything after ``<key>`` is one name, dots included.
     ``value`` is a quantity string (``"5 um"``) or a finite number; an expression is refused, because
     a point is one number.
 
-    With ``check=True`` the point is read with ``simcase.Document.from_dict`` and its
-    ``DocumentError`` comes out unchanged, as for the same document edited by hand; ``check=False``
-    returns the point unread. A request this function cannot take (a path that is not one sweepable
-    leaf, a value that is not one number) is a ``DocumentError`` at ``parameter`` or ``value``."""
+    With ``check=True`` the point is read with ``simcase.Document.from_dict`` and the reader speaks
+    first: its ``DocumentError`` comes out unchanged, as for the same document edited by hand, and
+    this function's own refusal of a value is left for what the reader accepts and a sweep does not
+    take. ``check=False`` reads nothing and returns the point; the value is then judged here alone.
+    A request this function cannot take (a path that is not one sweepable leaf, a value that is not
+    one number) is a ``DocumentError`` at ``parameter`` or ``value``; nothing else is raised."""
     from .schema import Document
     tree = document.data if isinstance(document, Document) else document
     if not isinstance(tree, dict):
         raise DocumentError("document: expected an object")
-    point = copy.deepcopy(tree)
+    try:
+        point = copy.deepcopy(tree)
+    except Exception:                                 # a tree that holds what cannot be copied is no document
+        Document.from_dict(tree)
+        raise DocumentError("document: expected an object of JSON values") from None
     holder, key = _leaf(point, parameter)
-    _check_value(value)
+    if _is_number(value) and _finite(value) and _beyond(value):
+        _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
     holder[key] = value
     if check:
-        Document.from_dict(copy.deepcopy(point))
+        Document.from_dict(point)                     # the reader builds its own tree; the point is not kept
+    words = _own_refusal(value, check)
+    if words is not None:
+        _refuse("E-VALUE-FORM", "value", words)
     return point
 
 
