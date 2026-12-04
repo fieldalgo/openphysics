@@ -46,6 +46,27 @@ def test_the_words_carry_the_largest_double_of_this_platform():
     assert LARGEST == "1.8e308"
 
 
+def test_python_fractions_that_fit_no_double_are_refused_at_each_input_path():
+    huge = Fraction(10 ** 400)
+    tree = card(r={"kind": "ratio", "value": huge, "range": [0, huge]},
+                L={"kind": "length", "value": "1 um", "range": [-huge, "2 um"]})
+    tree["mesh"]["element_size"] = huge
+    found = errors(tree)
+    assert {path for code, path, message in found if code == "E-DOMAIN" and "largest double" in message} == {
+        "geometry.parameters.r.value", "geometry.parameters.r.range[1]", "geometry.parameters.L.range[0]",
+        "mesh.element_size",
+    }
+    assert len(found) == 4
+
+
+def test_python_fractions_that_fit_a_double_keep_their_stored_values():
+    fraction = Fraction(1, 3)
+    upper = Fraction.from_float(sys.float_info.max)
+    parameter = stored(card(r={"kind": "ratio", "value": fraction, "range": [0, upper]}), "r")
+    assert parameter["value"] == float(fraction)
+    assert parameter["range"] == [0.0, sys.float_info.max]
+
+
 RATIOS = [2 ** 1024, -2 ** 1024, 10 ** 400, "1e400", "-1e400", Decimal("1e400"), "1.8e308", "1e1000", "2 * 1e308",
           "1e300 * 1e300", "1 / 1e-400"]
 
