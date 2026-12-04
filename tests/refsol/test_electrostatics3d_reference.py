@@ -1,0 +1,85 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""refsol's 3D electrostatic closed forms checked by independent routes.
+
+Each capacitance is the charge per volt of an inverse elastance. The checks rebuild it two other ways:
+by integrating the radial or normal elastance dr / (4 pi eps0 eps r^2) or dz / (eps0 eps lx ly) with
+scipy.integrate.quad and summing the gaps in series, and by Gauss's law, Q = eps0 eps E(r) 4 pi r^2,
+with E(r) from the potential drop V = Q / C at three radii. Both agree to 1e-12 relative.
+"""
+import numpy as np
+import pytest
+from scipy.constants import epsilon_0
+from scipy.integrate import quad
+
+from refsol import electrostatics as es
+
+GATE = 1e-12
+
+
+def _elastance_sphere(a, b, eps):
+    value, _ = quad(lambda r: 1.0 / (4 * np.pi * epsilon_0 * eps * r ** 2), a, b, epsabs=0, epsrel=1e-13)
+    return value
+
+
+@pytest.mark.parametrize("a, b, eps", [(0.5, 1.0, 1.0), (1e-3, 4e-3, 3.9), (0.2, 0.21, 11.7)])
+def test_concentric_spheres_match_the_integrated_elastance(a, b, eps):
+    c = es.concentric_sphere_capacitance(position=(a, b), relative_permittivity=eps)
+    assert abs(c * _elastance_sphere(a, b, eps) - 1.0) <= GATE
+
+
+def test_concentric_spheres_satisfy_gauss_law_in_the_gap():
+    a, b, eps = 0.5, 1.0, 2.5
+    c = es.concentric_sphere_capacitance(position=(a, b), relative_permittivity=eps)
+    q = c * 1.0
+    # V(r) = Q/(4 pi eps0 eps) (1/r - 1/b), so E(r) = -dV/dr is Q/(4 pi eps0 eps r^2) and V(a) = 1
+    for r in (0.55, 0.75, 0.95):
+        field = q / (4 * np.pi * epsilon_0 * eps) / r ** 2
+        assert abs(epsilon_0 * eps * field * 4 * np.pi * r ** 2 / q - 1.0) <= GATE
+    assert abs(q / (4 * np.pi * epsilon_0 * eps) * (1 / a - 1 / b) - 1.0) <= GATE
+
+
+def test_layered_plate_is_the_integrated_series_elastance():
+    h, eps, side = (0.1, 0.2, 0.05), (2.0, 5.0, 3.0), (0.7, 1.3)
+    area = side[0] * side[1]
+    bounds = np.concatenate([[0.0], np.cumsum(h)])
+    elastance = sum(quad(lambda z, e=e: 1.0 / (epsilon_0 * e * area), lo, hi, epsabs=0, epsrel=1e-13)[0]
+                    for lo, hi, e in zip(bounds[:-1], bounds[1:], eps))
+    c = es.layered_plate_capacitance(thickness=h, relative_permittivity=eps, length=side)
+    assert abs(c * elastance - 1.0) <= GATE
+    # one layer is the plain parallel plate, and two layers agree with the 2D per-depth form times the depth
+    assert abs(es.layered_plate_capacitance(thickness=[0.3], relative_permittivity=[4.0], length=(2.0, 1.0))
+               / (epsilon_0 * 4.0 * 2.0 / 0.3) - 1.0) <= GATE
+    two = es.two_layer_plate_capacitance(thickness=(0.1, 0.2), relative_permittivity=(2.0, 5.0), length=1.0)
+    assert abs(es.layered_plate_capacitance(thickness=(0.1, 0.2), relative_permittivity=(2.0, 5.0), length=(1.0, 0.5))
+               / (0.5 * two) - 1.0) <= GATE
+
+
+def test_two_shell_matrix_from_charges_per_volt():
+    a, b, c, e1, e2 = 0.5, 0.75, 1.0, 2.0, 5.0
+    m = es.two_shell_capacitance_matrix(position=(a, b, c), relative_permittivity=(e1, e2))
+    s1, s2 = _elastance_sphere(a, b, e1), _elastance_sphere(b, c, e2)
+    # inner at 1 V, middle and outer at 0: Q_inner = 1/s1, Q_middle = -1/s1
+    # middle at 1 V, inner and outer at 0: Q_inner = -1/s1, Q_middle = 1/s1 + 1/s2
+    expected = np.array([[1 / s1, -1 / s1], [-1 / s1, 1 / s1 + 1 / s2]])
+    assert np.max(np.abs(m / expected - 1.0)) <= GATE
+
+
+def test_complex_permittivity_gives_a_loss_and_bad_input_is_refused():
+    lossy = 2.0 * (1 + 0.01j)
+    c = es.concentric_sphere_capacitance(position=(0.5, 1.0), relative_permittivity=lossy)
+    assert c.imag > 0 and abs(c / es.concentric_sphere_capacitance(position=(0.5, 1.0)) / lossy - 1) <= GATE
+    m = es.two_shell_capacitance_matrix(position=(0.5, 0.75, 1.0), relative_permittivity=(lossy, 5.0 * (1 + 0.02j)))
+    assert np.all(np.linalg.eigvalsh(m.imag) >= -GATE * np.abs(m.imag).max())
+    plate = es.layered_plate_capacitance(thickness=(0.1, 0.2), relative_permittivity=(lossy, 5.0), length=(1.0, 1.0))
+    assert plate.imag > 0
+    with pytest.raises(ValueError, match="0 < a < b"):
+        es.concentric_sphere_capacitance(position=(1.0, 0.5))
+    with pytest.raises(ValueError, match="0 < a < b < c"):
+        es.two_shell_capacitance_matrix(position=(0.5, 0.4, 1.0), relative_permittivity=(1, 1))
+    with pytest.raises(ValueError, match="one value per layer"):
+        es.layered_plate_capacitance(thickness=(0.1, 0.2), relative_permittivity=(1.0,), length=(1.0, 1.0))
+    with pytest.raises(ValueError, match="positive"):
+        es.layered_plate_capacitance(thickness=(0.1,), relative_permittivity=(1.0,), length=(1.0, 0.0))
+    with pytest.raises(TypeError, match="length"):
+        es.layered_plate_capacitance(thickness=(0.1,), relative_permittivity=(1.0,), length=("1 m", 1.0))
