@@ -200,6 +200,36 @@ the end of the interval the solve was on); and any other as the 3D heat kinds re
 `physics.<n>` (`E-DOMAIN` in the words of its class, or `E-CONTRACT`, `physics.<n>: the
 joule.transient3d solve cannot use these inputs (…).`).
 
+### Independent reference: scikit-fem on the same mesh
+
+`tests/simcase/test_crosscheck_skfem_joule3d_transient.py` compares this kind, run through
+`simcase.run`, with scikit-fem on the same mesh. Its checks were fixed before measuring.
+scikit-fem assembles the electric operator and the heat operators (consistent capacity,
+stiffness, convection facet terms). The test runs backward Euler, the window by interval
+midpoint, and its own undamped Picard to |ΔT| ≤ 1e-12 K and a relative σ change ≤ 1e-13. The
+engine runs at the document's tolerances (1e-10 K, 1e-10). Coefficients come from the document,
+and faces are found by coordinate. These are code-to-code checks, not convergence evidence.
+
+| Case | Quantities (relative tolerance 1e-9 except for the reaction floor below) | Result |
+|---|---|---|
+| XJT1: card 2 at 0.1 m, σ 100 / 1 S/m constant, z0 at 300 K, z1 convecting, window [0, 0.5] s with two off intervals | T history; V and the Joule density per interval; terminal currents; stored heat; generated, convective and reaction heat rates | passed (reaction: 0.0074 of allowance) |
+| XJT2: the insulated σ(T) bar at the top of this page | the same | passed (≤ 2.0e-11) |
+
+The original XJT1 reaction-rate difference (2.7e-10 of the generated heat) comes from the
+difference of the capacity terms M/dt · T at 300 K: they sum to 3.7e8 W at the fixed nodes
+against 31.75 W of Joule heat, which raises the card by only 2.2e-5 K. Round-off in those
+terms alone allows up to about 2.5e-9 of the generated heat, so a 1e-9 gate on that ratio sat
+below the quantity's own floor. By a decision after that result, the reaction gate of a case
+with a fixed-temperature face is |ΔR| ≤ max(1e-9 · max generated, 10 ε S) per interval. Here
+S is the sum of the absolute values of the residual's terms on the fixed nodes' rows, from the
+reference's matrices. XJT1 uses 7.4e-3 of that allowance; the old ratio is still reported. The other XJT1 values are ≤ 1.5e-13. Reported only: the history difference
+relative to the largest rise (2.75e-7 for XJT1, which is the same round-off on that small rise;
+4.85e-12 for XJT2), each tool's stored σ against the model at its own end temperature (engine
+2.2e-11, within its relative tolerance; scikit-fem 8.5e-14), and the Picard iterations (engine
+1 to 9 with its default relaxation factor 1; scikit-fem 2 to 11). A two-layer σ(T) case with
+convection was registered only if the tests of this kind defined one; they do not, so it was not
+run.
+
 ## Limits
 
 - One uniform initial temperature, and every fixed temperature equal to it.
