@@ -162,6 +162,22 @@ difference of large capacity terms M/dt · T, so a pure ratio gate can fall belo
 floor. That happened for a joule.transient3d case. Here the floor changes nothing: both use
 about 5e-6 of the allowance.
 
+### 3D electrostatics
+
+`tests/galerkin/test_crosscheck_skfem_electrostatics3d.py` compares
+`galerkin.electrostatics3d.capacitance_matrix_3d` with scikit-fem `ElementTetP1` on the same mesh:
+meshloom's nested spheres (0.5, 0.75, 1.0) m at h = 0.1, eps 2 in the inner gap and 5 in the outer
+one, the inner and middle spheres as conductors against the grounded outer sphere. Its threshold was
+fixed before measuring. scikit-fem classifies each tetrahedron's eps by its centroid radius and
+finds each sphere's nodes by their radius, independently of the region names and the mesher's tags;
+it holds the potentials with `condense` and sums the reaction over each conductor. This is a
+code-to-code check; the analytical evidence is in `test_electrostatics3d.py` and
+`test_electrostatics3d_main.py` ([3D electrostatics](packages/galerkin/electrostatics_3d.md#validation)).
+
+| Check | Comparison | Gate | Result |
+|---|---|---|---|
+| EC5 | the 2 × 2 capacitance matrix: max difference over max \|C\| | 1e-9 | passed (2.1e-16) |
+
 ### 3D solid mechanics with loads
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py` compares `mechanics.elasticity3d`,

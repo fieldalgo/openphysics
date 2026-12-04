@@ -151,6 +151,21 @@ G1과 G2가 실패한 이유는 카드의 메시가 10 µm 산화막을 사면�
 joule.transient3d 경우에서 그런 일이 있었습니다. 여기서는 하한이 아무것도 바꾸지 않으며, 둘 다
 허용치의 약 5e-6을 씁니다.
 
+### 3D 정전기
+
+`tests/galerkin/test_crosscheck_skfem_electrostatics3d.py`는
+`galerkin.electrostatics3d.capacitance_matrix_3d`를 같은 메시의 scikit-fem `ElementTetP1`과
+비교합니다. 메시는 meshloom의 중첩 구(0.5, 0.75, 1.0) m를 h = 0.1로 나눈 것이고, 안쪽 틈은
+eps 2, 바깥 틈은 eps 5이며, 안쪽 구와 가운데 구가 도체이고 바깥 구가 접지입니다. 임계값은
+측정 전에 정했습니다. scikit-fem은 영역 이름과 메시 생성기의 태그와 무관하게, 각 사면체의 eps를
+무게중심 반지름으로 분류하고 각 구의 노드를 반지름으로 찾습니다. 그런 다음 `condense`로 전위를
+고정하고 도체마다 반력을 합합니다. 코드 대 코드 검사이며, 해석해 근거는 `test_electrostatics3d.py`와
+`test_electrostatics3d_main.py`에 있습니다([3D 정전기](packages/galerkin/electrostatics_3d.md#검증)).
+
+| 검사 | 비교 | 게이트 | 결과 |
+|---|---|---|---|
+| EC5 | 2 × 2 정전용량 행렬: 최대 차이 / 최대 \|C\| | 1e-9 | 통과(2.1e-16) |
+
 ### 하중이 있는 3D 고체역학
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py`는 `simcase.run`으로 실행한

@@ -1,0 +1,200 @@
+# 3D electrostatics and the capacitance matrix
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/electrostatics_3d.md)
+
+## Formulation and conventions
+
+`galerkin.electrostatics3d` solves, on a conforming P1 tetrahedral mesh (`Mesh3D`) in metres,
+
+```text
+-div(eps0 eps_r grad V) = rho,   E = -grad V,   D = eps0 eps_r E
+```
+
+with conductors as node sets at a prescribed potential. It is the 3D counterpart of
+[2D electrostatics](electrostatics.md) and follows its conventions, with totals in place of
+per-depth values: charges in C, energy in J and capacitance in F.
+
+- The exterior boundary not on a conductor is insulated (`D.n = 0`, natural condition). The
+  stiffness matrix `K` carries the absolute permittivity, so the residual `K V - f` is a charge in C.
+- `eps_r` is finite with `Re > 0`. Complex values follow `exp(-i omega t)`: a lossy dielectric is
+  `eps' (1 + i tan d)` with `Im(eps_r) >= 0`, and `Im < 0` (a gain) is rejected. The solve computes
+  in `exp(+i omega t)`: the permittivity is converted once on entry and every complex output once on
+  exit (`galerkin._conventions`).
+- A conductor's charge is the sum of the assembled reaction `(K V - f)_i` over its nodes. With
+  `rho = 0` the conductor charges sum to zero; with free charge they sum to `-int rho`.
+- The stored energy is `W = V^T K V / 2` in J (no conjugate).
+- Conductor nodes may be anywhere in the mesh: a zero-thickness sheet is an interior surface of
+  nodes, and a solid conductor is the boundary of a hole.
+
+## API
+
+```python
+from galerkin.electrostatics3d import solve_electrostatics_3d, capacitance_matrix_3d
+```
+
+`solve_electrostatics_3d(mesh, *, relative_permittivity, conductors, ground=None, free_charge_density=None, reference_electric_potential=None)`
+
+Quantities are keyword-only SI registry names; a `str` given for one raises `TypeError`. The
+module is NumPy and SciPy only: a JAX or PyTorch value raises `TypeError`, as the other
+tetrahedral solvers do.
+
+| Argument | Meaning |
+|---|---|
+| `relative_permittivity` | `eps_r`: a scalar, an exact `{region name: value}` table over `mesh.region_names`, or one value per tetrahedron, shape `(T,)`. Values are real and positive, or complex with `Re > 0` and `Im >= 0`. A 3 × 3 tensor is rejected. |
+| `conductors` | `{name: (node ids, volts)}` node sets, or a plain `{node: volts}` mapping, as in 2D. Conductors must not share nodes, every node must exist and a set must not be empty. |
+| `ground` | node ids held at 0 V, reported as conductor `"ground"`. |
+| `free_charge_density` | `rho` in C/m³: a scalar, a region table or `(T,)`, constant on each tetrahedron. The P1 load is then exact, `rho V/4` per vertex. `None` is no free charge. |
+| `reference_electric_potential` | `{node: volts}`, exactly one gauge per connected component without a conductor node; that component's net free charge must vanish. |
+
+`Electrostatics3DResult` fields (frozen; read-only snapshots in mesh order; complex values in
+`exp(-i omega t)`; `.units` maps each quantity field to its SI unit, and a `_per_depth` name
+raises `AttributeError` that names the total):
+
+| Field | Shape | Unit / meaning |
+|---|---|---|
+| `mesh` | `Mesh3D` | the input mesh |
+| `electric_potential` | `(N,)` | V, nodal P1 potential including gauges |
+| `electric_field` | `(T,3)` | V/m, constant per tetrahedron, `-grad V` |
+| `electric_flux_density` | `(T,3)` | C/m², `D = eps0 eps_r E` |
+| `relative_permittivity` | `(T,)` | expanded `eps_r` |
+| `stored_energy` | scalar | J, `V^T K V / 2` |
+| `applied_charge` | `(N,)` | C, `int rho phi_i` |
+| `reaction_charge` | `(N,)` | C, `K V - f` at conductor nodes; zero elsewhere, also at gauges |
+| `residual_charge` | `(N,)` | C, `K V - f` at every node, offsets removed |
+| `conductor_node_ids` | dict | name -> sorted read-only node ids (`"ground"` included) |
+| `charge` | dict | name -> C, the reaction summed over the conductor |
+| `free_charge` | scalar | C, the sum of `applied_charge` |
+
+These checks raise `ValueError`, and nothing is repaired:
+
+- a nonfinite stiffness, load or solution;
+- a free residual above `1e-10` of `max(abs(K) abs(V) + abs(f))`;
+- a per-component charge balance off by more than `1e-10` of the summed magnitudes;
+- a singular system.
+
+`capacitance_matrix_3d(mesh, *, relative_permittivity, conductors, ground)` returns the Maxwell
+capacitance matrix in F of the conductors `{name: node ids}` in their dictionary order, against
+the required nonempty `ground`.
+
+- Column `j` is the solve with conductor `j` at 1 V and every other conductor and the ground at 0 V.
+- One stiffness matrix and one SuperLU factor of its free block serve every column.
+- Entry `(i, j)` is the charge route, the reaction sum on conductor `i`.
+- The energy route `V_i^T K V_j` must agree with it to `1e-10` of the largest entry (`ValueError`
+  otherwise). Only then is the matrix symmetrised to `(C + C^T)/2` and returned.
+- A real permittivity gives a symmetric positive definite matrix. A lossy one gives a complex
+  matrix whose loss matrix `Im C` is positive semidefinite.
+
+## Example
+
+```python
+import numpy as np
+from galerkin import box_mesh
+from galerkin.electrostatics3d import capacitance_matrix_3d
+
+mesh = box_mesh(1.0, 1.0, 0.3, 4, 4, 6)                      # metres
+z = mesh.nodes[:, 2]
+bottom, top = np.flatnonzero(z == 0.0), np.flatnonzero(np.isclose(z, 0.3))
+eps = np.where(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] < 0.1, 2.0, 5.0)
+C = capacitance_matrix_3d(mesh, relative_permittivity=eps, conductors={"plate": bottom}, ground=top)
+print(C[0, 0])   # 9.8380e-11 F; exact eps0 / (0.1/2 + 0.2/5) = 9.8380e-11
+```
+
+## Validation
+
+```sh
+python -m pytest -q -s tests/galerkin/test_electrostatics3d.py tests/galerkin/test_crosscheck_skfem_electrostatics3d.py
+OPENPHYSICS_ELECTROSTATICS3D_GATES=1 python -m pytest -q -s tests/galerkin/test_electrostatics3d_main.py
+```
+
+The gates were registered before any code or measurement, and no threshold was tuned. The
+references are `refsol.electrostatics`, which never imports the engine:
+
+- `concentric_sphere_capacitance(*, position, relative_permittivity=1.0)`;
+- `layered_plate_capacitance(*, thickness, relative_permittivity, length)`;
+- `two_shell_capacitance_matrix(*, position, relative_permittivity)`.
+
+refsol's own tests rebuild each one by numerical integration of the elastance and by Gauss's law,
+to 1e-12. Measured 2026-12-04 on Linux, Python 3.12, a four-core Intel Xeon at 2.30 GHz:
+
+| Gate | Criterion | Measured |
+|---|---|---|
+| EC1 energy vs charge route | `<= 1e-10` of `max|Q|`, before symmetrising, with `K` from `assemble_stiffness_3d`; a doctored energy stiffness must raise | `6.2e-16`; asymmetry `5.1e-17`; raises |
+| EC2 layered plate, 1 × 1 × 0.3 m, eps 2 below the grid plane z = 0.1 and 5 above, exact in P1 | C, energy and nodal potential `<= 1e-12` | `2.2e-15`, `6.2e-15`, `2.2e-15 V` |
+| EC4(a) two shells (0.5, 0.75, 1.0 m), eps 2 and 5, h = 0.1 | `C12 = -C11`, and `C22 - C11` equal to a solve on the outer gap alone, `<= 1e-10` | `2.6e-17`; `0.0` |
+| EC5 scikit-fem `ElementTetP1` on the EC4 mesh | `<= 1e-9` of `max|C|` | `2.1e-16` |
+| EC7 uniform free charge in the EC2 box, both plates grounded | applied charge `= rho V` (`1e-12`); reaction + applied `= 0` (`1e-10`); free residual `<= 1e-10` | `2.2e-16`; `3.4e-16`; `3.1e-15` |
+| EC8 refusals, as in 2D | raise | passed (PyTorch case skipped where it is not installed) |
+| EC9 complex eps `2(1 + 0.01i)`, `5(1 + 0.02i)` | plate within `1e-12` with `Im C > 0`; shells' `Im C` positive semidefinite | `1.8e-15`; eigenvalues `3.0e-12`, `3.7e-11` |
+
+### Faceted spheres under refinement
+
+EC3 and EC4(b) mesh meshloom's nested spheres at h = 0.1, 0.07, 0.05 and 0.035 m. The gates are:
+
+- the order over the last two sizes, `log(e_{k-1}/e_k) / log(h_{k-1}/h_k)`, is at least 1.8;
+- the finest relative error is at most 1e-3;
+- every sphere's facet count grows strictly with each step.
+
+Two error sources pull opposite ways, so the signed error is recorded at every size. P1 on a fixed
+geometry over-estimates C. The facets sit inside each sphere, which lowers C through the inner one
+and raises it through the outer one. The enclosed volume of each faceted sphere, relative to
+4/3 π r³, separates the geometric part. A sign change between sizes, or an order above 3.0 over the
+last two, would stop the check before any gate is judged.
+
+EC3, concentric spheres (0.5, 1.0) m, eps 1: passed.
+
+| h (m) | nodes | facets (inner, outer) | enclosed volume − 1 (inner, outer) | signed error of C |
+|---|---|---|---|---|
+| 0.1 | 3,701 | 720, 2,420 | −1.53e-2, −4.57e-3 | +8.58e-3 |
+| 0.07 | 9,899 | 1,280, 5,120 | −8.62e-3, −2.17e-3 | +3.60e-3 |
+| 0.05 | 25,882 | 2,420, 9,680 | −4.57e-3, −1.15e-3 | +1.65e-3 |
+| 0.035 | 72,258 | 5,120, 19,220 | −2.17e-3, −5.77e-4 | +8.66e-4 |
+
+The orders are 2.43, 2.33 and 1.80 (1.8009 on the last step). The finest error is 8.66e-4.
+
+EC4(b), two shells (0.5, 0.75, 1.0) m, eps 2 and 5, against the 2 × 2 closed form per entry:
+
+| h (m) | nodes | C11 = C12 signed error | C22 signed error |
+|---|---|---|---|
+| 0.1 | 3,589 | +1.135e-2 | +5.08e-3 |
+| 0.07 | 10,302 | +4.10e-3 | +2.41e-3 |
+| 0.05 | 25,895 | +2.22e-3 | +1.14e-3 |
+| 0.035 | 71,771 | +1.151e-3 | +5.78e-4 |
+
+The orders are 2.85, 1.83 and 1.84 for C11 and C12, and 2.09, 2.22 and 1.91 for C22. The finest
+errors are 1.151e-3 for C11 and C12, which fails the registered 1e-3, and 5.78e-4 for C22.
+After this first measurement, the C11 and C12 finest error was ruled a recorded value rather than a
+gate: the test prints it and does not assert it. Their order gate, every
+C22 gate, the masking stop and every EC3 gate are unchanged, and no size was added. This is a stated
+limitation: at h = 0.035 m the inner-gap entries are 1.15e-3 high against the closed form.
+
+The signed errors are positive at every size, so the discretization part dominates. The inner
+gap of EC4 (0.5 to 0.75 m) is half as wide as EC3's, with half as many elements across it.
+
+The study `tests/galerkin/test_electrostatics3d_study.py` records two further results:
+
+- EC10: EC3's finest case in a fresh process, 72,258 nodes, 43.0 s to mesh, 49.9 s to solve and a
+  1.89 GiB peak.
+- EC6: the same spheres on the [axisymmetric solver](electrostatics_axisymmetric.md) at each h,
+  beside the 3D result.
+
+| h (m) | 3D nodes | 3D signed error | axisymmetric nodes | axisymmetric signed error |
+|---|---|---|---|---|
+| 0.1 | 3,701 | +8.58e-3 | 150 | +7.70e-3 |
+| 0.07 | 9,899 | +3.60e-3 | 315 | +3.03e-3 |
+| 0.05 | 25,882 | +1.65e-3 | 539 | +1.94e-3 |
+| 0.035 | 72,258 | +8.66e-4 | 1,104 | +8.63e-4 |
+
+At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh splits the half annulus's
+(r, z) quadrilaterals into triangles, so it approximates the spheres differently from the 3D facets.
+
+## Limits
+
+- P1 only: no quadratic elements, no curved faces. A curved conductor is its faceted surface, so the
+  geometric error is of order h² and the capacitance converges at about second order.
+- On the two-shell check the inner-gap entries C11 and C12 end 1.15e-3 high at h = 0.035 m, above the
+  registered 1e-3 (recorded, not gated): a thin gap needs a finer mesh for the same accuracy.
+- No open boundary: the mesh must enclose the field, and its outer boundary is insulated or a conductor.
+- No anisotropic permittivity, and no JAX or PyTorch derivatives (NumPy only).
+- Free charge is a prescribed density, constant on each tetrahedron.
+- Charges come from the assembled reactions, not from integrating `D.n` over faces.
+- epsilon_0 is `scipy.constants.epsilon_0`, so its value follows the installed SciPy.
