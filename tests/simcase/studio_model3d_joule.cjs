@@ -27,7 +27,8 @@ const fixture=name=>JSON.parse(fs.readFileSync(path.join(FIXTURES,name),'utf8'))
 const joule=()=>fixture('model3d-joule-run-record.json');
 const sha=text=>createHash('sha256').update(text,'utf8').digest('hex');
 const throwsWords=(fn,words)=>assert.throws(fn,{message:words});
-const f32=b64=>new Float32Array(Buffer.from(b64,'base64').buffer.slice(0));
+// copy the bytes out first: a small Buffer is a view into Node's shared pool, so its .buffer is the pool
+const f32=b64=>new Float32Array(Uint8Array.from(Buffer.from(b64,'base64')).buffer);
 
 test('A7: Electric currents in and out are one edit each, with their notices; no time-dependent Joule yet',()=>{
  const doc=card(),add=J.addElectricCurrents(doc);

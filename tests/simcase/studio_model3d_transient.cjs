@@ -100,8 +100,8 @@ test('the slider over a record: kept frames show, the others ask for a recompute
  assert.equal(TM.sliderState(r,1,{live:true}).shown,true);
  assert.equal(TM.sliderState(r,4,{stale:true}).text,'Run inputs changed since this run; it shows t = 1 ms as run.');
  assert.equal(TM.frameSurface(r,1),null);
- const f=TM.frameSurface(r,4),all=new Float32Array(Buffer.from(r.surface.temperature,'base64').buffer.slice(0));
- const n=all.length/3,got=new Float32Array(Buffer.from(f.temperature,'base64').buffer.slice(0));
+ const f=TM.frameSurface(r,4),all=new Float32Array(Uint8Array.from(Buffer.from(r.surface.temperature,'base64')).buffer);   // its own bytes, not the shared pool
+ const n=all.length/3,got=new Float32Array(Uint8Array.from(Buffer.from(f.temperature,'base64')).buffer);
  assert.deepEqual([...got],[...all.slice(2*n,3*n)]);
  const run=TM.colourRange(r.values,'run',4),now=TM.colourRange(r.values,'time',2);
  assert.deepEqual([f.temperature_min.value,f.temperature_max.value],[run.min,run.max]);
