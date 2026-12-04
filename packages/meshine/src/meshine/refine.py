@@ -182,7 +182,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
           lambda x: x >= 0.0)               # false for NaN; 34 and above keep the message below
     _length("generate", "size_factor", size_factor)
     _count("generate", "max_rounds", max_rounds, 1)
-    _count("generate", "max_points", max_points, 1)
+    if max_points is not None:
+        _count("generate", "max_points", max_points, 1)
     _count("generate", "smooth", smooth, 0)
     if min_angle >= 34:
         raise ValueError("min_angle above ~33 degrees cannot be guaranteed; use <= 33")
