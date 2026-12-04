@@ -264,6 +264,8 @@
 {"forms": ["OBJECT"], "kind": "enum", "pattern": "physics.*{em.cavity3d}.boundary", "physics_kind": "em.cavity3d", "required": true, "values": ["pec"]},
 {"forms": ["QS", "AV", "OBJECT"], "kind": "material_property", "pattern": "physics.*{em.cavity3d}.boundary.electrical_conductivity", "physics_kind": "em.cavity3d", "quantity": "electrical_conductivity"},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{em.cavity3d}.boundary.electrical_conductivity.*", "physics_kind": "em.cavity3d", "quantity": "electrical_conductivity"},
+{"forms": ["LIST"], "kind": "structural", "pattern": "physics.*{em.cavity3d}.magnetic_walls", "physics_kind": "em.cavity3d"},
+{"kind": "string", "pattern": "physics.*{em.cavity3d}.magnetic_walls[]", "physics_kind": "em.cavity3d"},
 {"forms": ["BC"], "kind": "quantity", "pattern": "physics.*{em.cavity3d}.mode_count", "physics_kind": "em.cavity3d", "quantity": "mode_count", "required": true},
 {"kind": "enum", "pattern": "physics.*{em.cavity3d}.search", "physics_kind": "em.cavity3d", "required": true, "values": ["near_target"]},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{em.cavity3d}.target_frequency", "physics_kind": "em.cavity3d", "quantity": "target_frequency", "required": true},

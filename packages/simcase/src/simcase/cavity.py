@@ -83,7 +83,10 @@ def cavity_slots():
            q("boundary.electrical_conductivity", "electrical_conductivity", ("QS", "AV", "OBJECT"),
              kind="material_property"),
            q("boundary.electrical_conductivity.*", "electrical_conductivity", kind="material_property"),
-           {"pattern": f"{p}.allow_gain", "kind": "refused", "code": "E-CONTRACT", "message": _GAIN}]
+           {"pattern": f"{p}.allow_gain", "kind": "refused", "code": "E-CONTRACT", "message": _GAIN},
+           # a 3d component meshed by mesh.element_size: the boundary names of perfect magnetic walls
+           {"pattern": f"{p}.magnetic_walls", "kind": "structural", "forms": ["LIST"]},
+           {"pattern": f"{p}.magnetic_walls[]", "kind": "string"}]
     results = {"save_fields": True, "plots": False}
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
              "reads": {TYPE: ["relative_permittivity", "relative_permeability"]}},
@@ -250,10 +253,17 @@ def uses_material_solver_03(doc) -> bool:
 
 
 def validate_cavity(doc) -> None:
-    """Format 0.3 cavity documents; a format 0.2 document is refused by name."""
+    """Format 0.3 cavity documents; a format 0.2 document is refused by name. A 3d component with
+    mesh.element_size is checked by ``cavity_mesh``."""
     if doc.si is None:
         raise DocumentError(_FORMAT_02, path="openphysics", code="E-FORMAT")
+    from . import cavity_mesh
+    if cavity_mesh.is_mesh_route(doc):
+        return cavity_mesh.validate(doc)
     name, p, path = entry(doc)
+    if "magnetic_walls" in p:
+        _refuse(f"{path}.magnetic_walls: magnetic walls are taken on a 3d component meshed by mesh.element_size, "
+                "not on mesh.subdivision_count", f"{path}.magnetic_walls")
     if p["mode_count"] < 1:
         _refuse(f"{path}.mode_count: a search returns at least one mode", f"{path}.mode_count", "E-DOMAIN")
     _conductivity(p, path)
@@ -301,6 +311,13 @@ def _shown(doc, where):
 
 
 def cavity_summary(doc) -> str:
+    from . import cavity_mesh
+    if cavity_mesh.is_mesh_route(doc):
+        return cavity_mesh.summary_text(doc)
+    return _box_summary(doc)
+
+
+def _box_summary(doc) -> str:
     doc.validate()
     name, p, path = entry(doc)
     base, flat, _ = geometry_block(doc)
@@ -353,7 +370,7 @@ def solver_inputs(doc) -> views.CavityInputs:
                               material_solver=material_solver)
 
 
-def _saved_arrays(cavity, node_coordinates, complex_layout) -> dict:
+def _saved_arrays(cavity, node_coordinates, complex_layout, walls=None) -> dict:
     """The saved arrays of a galerkin cavity result under the format 0.3 names: SI under exp(-i omega t),
     as galerkin's public solvers return them, and the nodes translated to the domain origin."""
     out = {"node_coordinates": node_coordinates, "tetrahedra": cavity.mesh.tets, "edges": cavity.space.edges,
@@ -369,9 +386,9 @@ def _saved_arrays(cavity, node_coordinates, complex_layout) -> dict:
         sigma = cavity.electrical_conductivity
         out.update(relative_permittivity=cavity.relative_permittivity,
                    relative_permeability=cavity.relative_permeability,
-                   wall_names=np.array(list(WALL_NAMES)),
-                   electrical_conductivity=np.array([np.nan if sigma[w] is None else sigma[w]
-                                                     for w in WALL_NAMES.values()]),
+                   wall_names=np.array(list(WALL_NAMES) if walls is None else list(walls)),
+                   electrical_conductivity=np.array([np.nan if sigma.get(w) is None else sigma[w]
+                                                     for w in (WALL_NAMES.values() if walls is None else walls)]),
                    iteration_count=cavity.iteration_count)
     return out
 
@@ -379,6 +396,9 @@ def _saved_arrays(cavity, node_coordinates, complex_layout) -> dict:
 def run_cavity(doc: Document, *, verbose: bool = True) -> "CavityRunResult":
     import galerkin
 
+    from . import cavity_mesh
+    if cavity_mesh.is_mesh_route(doc):
+        return cavity_mesh.run(doc, verbose=verbose)
     doc.validate()
     inputs = views.cavity_inputs(doc)
     box = inputs.box
@@ -477,6 +497,8 @@ class CavityRunResult:
     timings: dict[str, float]
     log: list[str]
     node_coordinates: np.ndarray
+    #: None on the box route; on the mesh route ``{"route", "tags", "walls", "free_edges"}`` (``cavity_mesh``)
+    mesh_route: dict | None = None
 
     @property
     def complex_layout(self) -> bool:
@@ -491,7 +513,8 @@ class CavityRunResult:
     def arrays(self) -> dict:
         """The ``fields.npz`` arrays and text scalars (without ``metadata_json``)."""
         c = self.cavity
-        return {**_saved_arrays(c, self.node_coordinates, self.complex_layout), "field_layout": self.field_layout,
+        tags = None if self.mesh_route is None else self.mesh_route["tags"]
+        return {**_saved_arrays(c, self.node_coordinates, self.complex_layout, tags), "field_layout": self.field_layout,
                 "normalization": self._normalization(),
                 "search": c.search, **_TEXT, "cluster_completeness": c.cluster_completeness,
                 "mode_count_policy": c.mode_count_policy}
@@ -555,7 +578,8 @@ class CavityRunResult:
     def summary(self) -> dict:
         doc, c = self.doc, self.cavity
         name, p, path = entry(doc)
-        base, flat, _ = geometry_block(doc)
+        if self.mesh_route is None:
+            base, flat, _ = geometry_block(doc)
         arrays = self.arrays()
         out = {"name": doc.si["name"], "physics_type": TYPE, "field_layout": self.field_layout}
         if self.complex_layout:
@@ -578,12 +602,23 @@ class CavityRunResult:
             out["boundary"] = {"electrical_conductivity": (
                 {wall: results_common.value_object(v, "electrical_conductivity") for wall, v in sigma.items()}
                 if isinstance(sigma, dict) else results_common.value_object(sigma, "electrical_conductivity"))}
+        walls = WALL_NAMES if self.mesh_route is None else {tag: tag for tag in self.mesh_route["tags"]}
         if self.complex_layout:
             out["electrical_conductivity"] = {
-                wall: None if c.electrical_conductivity[engine] is None
+                wall: None if c.electrical_conductivity.get(engine) is None
                 else results_common.value_object(c.electrical_conductivity[engine], "electrical_conductivity")
-                for wall, engine in WALL_NAMES.items()}
-        out["background"] = {"material": _background_material(doc, base, flat)}
+                for wall, engine in walls.items()}
+        if self.mesh_route is None:
+            out["background"] = {"material": _background_material(doc, base, flat)}
+        else:
+            out["background"] = {"material": doc.component.background.get("material")}
+            out["mesh_route"] = self.mesh_route["route"]
+            out["walls"] = {tag: (kind if isinstance(kind, str)
+                                  else results_common.value_object(kind, "electrical_conductivity"))
+                            for tag, kind in self.mesh_route["walls"].items()}
+            out["free_edges"] = int(self.mesh_route["free_edges"])
+            if p.get("magnetic_walls"):
+                out["magnetic_walls"] = list(p["magnetic_walls"])
         if self.complex_layout:
             out["materials"] = {m: _material_echo(doc, m, record) for m, record in doc.si["materials"].items()}
             out["lossless"] = bool(c.lossless)
@@ -627,9 +662,16 @@ class CavityRunResult:
         return outdir
 
 
+def _reads_3d(tree) -> bool:
+    """The reader keeps a 3d component for a document meshed by mesh.element_size (``cavity_mesh``)."""
+    from .cavity_mesh import is_mesh_route_tree
+    return is_mesh_route_tree(tree)
+
+
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name="em.cavity3d", types=frozenset({TYPE}), precedence=40,
     validate=validate_cavity, run=run_cavity, summary=cavity_summary,
     result_types=(CavityRunResult,),
-    stage_refusal="{stage} is a 2D stage; use run(document) for em.cavity3d", slots=cavity_slots()))
+    stage_refusal="{stage} is a 2D stage; use run(document) for em.cavity3d", slots=cavity_slots(),
+    geometry_3d=_reads_3d))
