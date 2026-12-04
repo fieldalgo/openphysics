@@ -211,7 +211,7 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 
 `parameters`는 이름을 `{"value": <숫자 | 식>, "kind": ..., "range": [lo, hi]}`에 대응시킵니다.
 
-- **이름**은 `^[A-Za-z_][A-Za-z0-9_]*$`를 따릅니다.
+- 매개변수 **이름 전체**가 `[A-Za-z_][A-Za-z0-9_]*`와 일치해야 합니다.
 - **종류.** `kind`는 `length`(기본, 문서 길이 단위) 또는 `ratio`(무차원)입니다. `angle`·`count`
   종류는 예약입니다.
 - **식**에는 십진 리터럴, 파라미터 이름, `+ - * /`, 단항 음수, 괄호만 씁니다. 그 밖에는 허용하지
@@ -277,7 +277,7 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
   이는 쓰기의 한계이지 문서 규칙이 아닙니다.
 
 **`id`**는 출처 이름과 선택자에 쓰는 식별자입니다.
-- `^[A-Za-z_][A-Za-z0-9_-]{0,63}$`를 따르고 구성 요소 안에서 유일합니다.
+- ID 전체가 `[A-Za-z_][A-Za-z0-9_-]{0,63}`와 일치하고 구성 요소 안에서 유일합니다.
 - `name`이 이 문법에 맞고 예약어가 아니면 기본값은 `name`이고, 아니면 필수입니다.
 - 예약 id는 대소문자를 구분하지 않고 비교합니다(Studio도 이미 그렇게 비교함,
   `packages/simcase/src/simcase/studio/static/workspace-shapes.mjs:58`): `background`, `domain`,

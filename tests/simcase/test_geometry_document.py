@@ -81,15 +81,16 @@ def test_v02_round_trip_is_exact(name):
     assert to_flat(model) == flat
 
 
-def test_v02_names_that_cannot_be_ids_get_positions():
+@pytest.mark.parametrize("display_name", ["my core", "core\n"])
+def test_v02_names_that_cannot_be_ids_get_positions(display_name):
     g = {"length_unit": "um", "depth": None, "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1},
          "background": {"material": "a"},
          "shapes": [{"name": "top", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1, "material": "b"},
-                    {"name": "my core", "type": "circle", "cx": 0.5, "cy": 0.5, "r": 0.1, "material": "c"}]}
+                    {"name": display_name, "type": "circle", "cx": 0.5, "cy": 0.5, "r": 0.1, "material": "c"}]}
     comp = from_flat(g)["components"]["main"]
     assert [f.get("id") for f in comp["features"]] == ["s0", "s1"]
     model = parse({"openphysics": "0.3", "geometry": from_flat(g)})
-    assert [f.name for f in model.components["main"].features] == ["top", "my core"]
+    assert [f.name for f in model.components["main"].features] == ["top", display_name]
     assert to_flat(model) == g
 
 
@@ -180,7 +181,23 @@ def test_expression_errors_name_the_problem(params, w, message):
 
 # ----------------------------------------------------------------- S1-4: validation
 
+@pytest.mark.parametrize("section,name,message", [("components", "stack3d", "a component name matches"),
+                                                   ("parameters", "t_new", "a parameter name matches")])
+def test_geometry_names_end_at_the_last_identifier_character(section, name, message):
+    doc = v1("um", plate([]), {"t_new": {"value": "1 um"}})
+    components = doc["geometry"]["components"]
+    components["stack3d"] = components.pop("xs")
+    parse(doc)
+    entries = doc["geometry"][section]
+    entries[name + "\n"] = entries.pop(name)
+    with pytest.raises(GeometryError, match=message) as exc:
+        parse(doc)
+    assert exc.value.code == "E-ID-CLASH"
+
+
 @pytest.mark.parametrize("features, extra, message", [
+    ([{"name": "core", "type": "polygon", "material": "Si", "points": [[0, 0], [1, 0], [0, 1]],
+       "edges": ["base", "r", "l\n"]}], {}, "one distinct part name"),
     ([{"name": "Top", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1, "material": "Si"}], {},
      "cannot serve as an id"),
     ([{"name": "a", "id": "LEFT", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1, "material": "Si"}], {},

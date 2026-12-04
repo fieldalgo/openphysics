@@ -29,7 +29,7 @@ __all__ = ["to_geometry_v1"]
 
 #: The id grammar and reserved ids of the contract (simcase.geometry_document); a
 #: test keeps this copy equal to the reader's.
-ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}$")
+ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 RESERVED_IDS = frozenset(
     ["background", "domain", "exterior", "outer", "void", "axis", "left", "right", "bottom", "top"]
     + [f"{a}{b}" for a in "xyz" for b in "01"]

@@ -223,9 +223,7 @@ def test_bodies_of_another_shape_are_left_to_the_readers(client, monkeypatch, ro
 @pytest.mark.parametrize("key,shown", [("a'b", '"a\'b"'), ('a"b', '"a\\"b"'), ("a\\b", '"a\\\\b"'),
                                        ("\u00fc", '"\\u00fc"'), ("a\u0007", '"a\\u0007"'), ("xs\n", '"xs\\n"')])
 def test_any_key_is_bounded_and_quoted_unambiguously(client, evaluations, key, shown):
-    # "xs\n" passes the reader's component name rule (ID_RE ends in $, which matches before a final
-    # newline), so the bound cannot leave odd names to the reader: every key is counted, and a key
-    # that is not plain is shown as a JSON string
+    # Studio counts features before the reader validates the component name.
     from simcase.studio import limits
     d = with_features(load("static/multiphysics-template.json"), "xs", LIMIT + 1)
     comps = d["geometry"]["components"]
