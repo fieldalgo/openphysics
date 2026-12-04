@@ -1090,3 +1090,126 @@ def test_the_exponent_bound_is_the_readers():
     from physmat import units
     from simcase import sweep
     assert sweep.MAX_EXPONENT == units._MAX_EXPONENT
+
+
+# -- the page and what it says --------------------------------------------------------------------
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+PAGES = [DOCS / "packages" / "simcase" / "sweep_point.md",
+         DOCS / "locales" / "ko" / "pages" / "packages" / "simcase" / "sweep_point.md"]
+
+
+@pytest.mark.parametrize("page", PAGES, ids=["en", "ko"])
+def test_the_code_blocks_of_the_page_run_as_written(page):
+    """Each block is run in a fresh namespace, alone: it holds its own imports and document."""
+    if not page.is_file():
+        pytest.skip("the documentation tree is not beside the tests")
+    blocks = re.findall(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), flags=re.S)
+    assert len(blocks) == 2
+    first, second = {}, {"sweep_values": sweep_values}
+    exec(blocks[0], first)
+    assert first["values"] == ["1 W/(m K)", "2 W/(m K)", "4 W/(m K)"] and first["base"] == "2 W/(m K)"
+    assert first["point"]["physics"]["heat1"]["thermal_conductivity"] == "4 W/(m K)"
+    assert first["tree"]["physics"]["heat1"]["thermal_conductivity"] == "2 W/(m K)"
+    assert differences(first["tree"], first["point"]) == [("physics", "heat1", "thermal_conductivity")]
+    assert "from simcase import" not in blocks[1]              # one line: the function of the block above
+    assert eval(blocks[1].split("\n#")[0], second) == ["1e12 W/m^3", "2000000000000 W/m^3"]
+    for block in blocks:                                       # every commented result is the value above it
+        for call, shown in re.findall(r"^([^#\n][^\n]*)\n# (\[.*\])$", block, flags=re.M):
+            assert json.loads(shown) == eval(call.split("=", 1)[1] if call.startswith("values") else call,
+                                             dict(first, **second))
+
+
+def test_the_pages_quote_every_message_as_the_functions_say_it():
+    """Each message in the pages' tables is one the tests above assert, word for word."""
+    said = [
+        refusal(lambda: sweep_point(card(), "geometry.parameters.t.value", "5 um"))[2].replace(
+            "geometry.parameters.t.value", "<path>"),
+        refusal(lambda: sweep_point(card(), "geometry.components.stack3d.domain.zmax", "5 um"))[2].replace(
+            "geometry.components.stack3d.domain.zmax", "<path>"),
+        refusal(lambda: sweep_point(card(), "mesh.element_size", "5 um"))[2].replace("mesh.element_size", "<path>"),
+        refusal(lambda: sweep_point(card(), "physics.heat.type", "5 um"))[2].replace("physics.heat.type", "<path>"),
+        refusal(lambda: sweep_point(example("vector_slab_sweep"), "physics.em1.vacuum_wavelength", "1 um"))[2].replace(
+            "physics.em1.vacuum_wavelength", "<path>"),
+        refusal(lambda: sweep_point(card(), T_OX, Decimal("1e2000")))[2],
+        refusal(lambda: sweep_point(card(), T_OX, "2 * via_w"))[2],
+        refusal(lambda: sweep_point(with_ratio(), RATIO, "0.25"))[2],
+        refusal(lambda: sweep_point(card(), T_Z0, "350 furlong", check=False))[2],
+        refusal(lambda: sweep_point(card(), T_Z0, None, check=False))[2],
+        refusal(lambda: sweep_point(card(), T_Z0, float("nan"), check=False))[2],
+        refusal(lambda: sweep_values([]))[2],
+        refusal(lambda: sweep_values({"unit": "um", "values": [1, 2, "x"]}))[2],
+        refusal(lambda: sweep_values({"unit": "um", "values": [1, 5, 2, 5]}))[2],
+        refusal(lambda: sweep_values([float("inf")]))[2],
+        refusal(lambda: sweep_values([1, "1e2000"]))[2],
+        refusal(lambda: sweep_values({"from": 1, "to": 1, "count": 3}))[2],
+        refusal(lambda: sweep_values({"from": 0, "to": 1, "count": 10 ** 6}))[2],
+        refusal(lambda: sweep_values({"values": [1], "from": 1}))[2],
+        refusal(lambda: sweep_values({"units": "um", "values": [1]}))[2],
+        refusal(lambda: sweep_values({"unit": "um", "from": 2, "count": 3}))[2],
+        refusal(lambda: sweep_values({"unit": 5, "values": [1]}))[2],
+    ]
+    for page in PAGES:
+        if not page.is_file():
+            pytest.skip("the documentation tree is not beside the tests")
+        text = " ".join(page.read_text(encoding="utf-8").split())
+        for message in said:
+            assert f"`{message}`" in text, (page.name, message)
+
+
+def test_a_point_is_written_by_the_package_s_writer_and_not_by_json():
+    point = sweep_point(with_ratio(), RATIO, sweep_values([0.25])[0])
+    with pytest.raises(TypeError):
+        json.dumps(point)
+    text = simcase.reader.dumps(point)
+    assert '"value": 0.25' in text and Document.loads(text).canonical_json() == Document.from_dict(point).canonical_json()
+
+
+def test_a_count_takes_the_canonical_decimal_where_a_hand_written_float_is_refused():
+    """The page's note on a list without a unit: ``sweep_values([2.0])`` is ``Decimal("2")``."""
+    tree = example("vector_slab_sweep")
+    del tree["study"]
+    (two,) = sweep_values([2.0])
+    assert type(two) is Decimal and str(two) == "2"
+    assert sweep_point(tree, "physics.em1.mode_count", two)["physics"]["em1"]["mode_count"] == two
+    by_hand = copy.deepcopy(tree)
+    by_hand["physics"]["em1"]["mode_count"] = 2.0
+    assert read(by_hand)[0] == "refused"
+    (kept,) = sweep_values([5.0], base=5.0)
+    assert type(kept) is float and simcase.reader.dumps([kept, sweep_values([5.0])[0]]) == "[5.0, 5]"
+
+
+def test_a_document_read_from_text_is_a_document_to_sweep():
+    """The input may be a ``Document``, read from a dict or from text: its authored tree is used,
+    with the numbers as written, and it is not changed."""
+    original = CARD.read_text(encoding="utf-8")
+    text = original.replace('"zmin": 500,', '"zmin": 5.0e2,')
+    assert text != original
+    document = Document.loads(text)
+    before = document.canonical_json()
+    written = document.data["geometry"]["components"]["stack3d"]["features"][1]["zmin"]
+    assert type(written) is Decimal and str(written) == "5.0E+2"       # the number as written, not 500
+    for path, (keys, authored) in LEAVES.items():
+        point = sweep_point(document, path, authored)
+        assert point is not document.data and not mutable_ids(point) & mutable_ids(document.data)
+        assert Document.from_dict(point).canonical_json() == before
+        moved = sweep_point(document, path, sweep_values({"unit": authored.split(" ", 1)[1], "values": [7]})[0],
+                            check=False)
+        assert differences(document.data, moved) == [keys]
+    assert document.canonical_json() == before
+
+
+@pytest.mark.parametrize("path", list(LEAVES))
+def test_the_point_at_the_current_value_is_a_new_tree(path):
+    """A point is a copy even when nothing differs: the input is never handed back."""
+    tree = card()
+    keys, authored = LEAVES[path]
+    for check in (True, False):
+        point = sweep_point(tree, path, authored, check=check)
+        assert point == tree and point is not tree and not mutable_ids(point) & mutable_ids(tree)
+        node = point
+        for key in keys[:-1]:
+            node = node[key]
+        node[keys[-1]] = "changed"
+        assert tree == card(), "writing into the point reached the input"
+

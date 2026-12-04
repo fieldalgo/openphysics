@@ -9,11 +9,13 @@ A parametric sweep runs one model at several values of one quantity. Each run is
 [`simcase.sweep`](../../../packages/simcase/src/simcase/sweep.py) make a point:
 
 ```python
-from simcase import sweep_point, sweep_values
+from simcase import examples, sweep_point, sweep_values
 
-values = sweep_values({"unit": "um", "values": [5, 10, 20]}, base="10 um")
-# ["5 um", "10 um", "20 um"]
-point = sweep_point(tree, "geometry.parameters.t_ox.value", values[0])
+tree = examples.EXAMPLES["thermal_boundary"]            # an authored document, as a dict
+base = tree["physics"]["heat1"]["thermal_conductivity"]  # "2 W/(m K)"
+values = sweep_values({"unit": "W/(m K)", "values": [1, 2, 4]}, base=base)
+# ["1 W/(m K)", "2 W/(m K)", "4 W/(m K)"]
+point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 # a new authored tree; `tree` is unchanged
 ```
 
@@ -21,23 +23,36 @@ They add no document format, physics kind or result record, and they run nothing
 a point is an ordinary document, read and run like any other. Running the points of
 a sweep, and showing them in Studio, is not part of these functions.
 
+Both functions raise `simcase.DocumentError` and nothing else for a value, a path
+or a document they do not take, so a caller wraps a sweep in one `except`.
+
 ## `sweep_point(document, parameter, value, *, check=True)`
 
 - **`document`** is the authored tree (a `dict`) or a `simcase.Document`, whose
   `data` is used. It is never changed: the function works on a deep copy.
 - **The result** is that copy with exactly one leaf replaced. No key moves and no
-  other value is rewritten.
-- **`value` is written as given.** A string stays that string; an `int`, a `float`
-  or a `Decimal` stays that number. No digit is changed and no unit is respelled, so
-  the point at the leaf's own authored value is the base document, text for text.
+  other value is rewritten. It is a new tree even when `value` is the leaf's own
+  authored value.
+- **`value` is written as given.** A string stays that string and a number that
+  number (an `int`, a `float`, a `Decimal`, or a number of another library such as
+  `numpy.int64`). No digit is changed and no unit is respelled, so the point at the
+  leaf's own authored value is the base document, text for text.
 - **`check=True`** (the default) reads the point with the public reader,
   `simcase.Document.from_dict`, and lets its `DocumentError` out unchanged: the same
-  code, path and words as for the same document edited by hand. **`check=False`**
-  returns the point unread, for a caller that records a refused point.
+  code, path and words as for the same document edited by hand.
+- **`check=False`** reads nothing and returns the point, for a caller that records
+  a refused point. The caller asked for no reading, so a document the reader would
+  refuse for another reason (a physics `type` that is not a name, for example) comes
+  back as a point all the same.
+
+The tree holds numbers as they were given, `Decimal` included, which `json.dumps`
+does not write. Write a point with `simcase.reader.dumps`, which keeps every number
+as it is written, or read it with `Document.from_dict` and use `Document.save`.
 
 ### Which leaf: the path rule
 
-`parameter` names one leaf: a geometry parameter's value, or one quantity of a physics entry.
+`parameter` names one leaf: a geometry parameter's value, or one quantity of a
+physics entry.
 
 | Form | Leaf |
 |---|---|
@@ -48,39 +63,80 @@ a sweep, and showing them in Studio, is not part of these functions.
 The path is split on `.`: `physics`, the entry, the key. When the key holds an
 object, **everything after the key is one name, dots included**, and must be a key
 of that object. Boundary names contain dots, so
-`physics.heat.prescribed_temperature.via.z1` names the key `via.z1`. When the key
-holds a value, the path ends at the key.
+`physics.heat.prescribed_temperature.domain.z1` names the key `domain.z1`. When the
+key holds a value, the path ends at the key.
+
+The reader's own spelling of a path is taken as well. Its refusals and
+`Document.resolved_inputs()` quote a name that is not a plain word:
+`physics.heat.heat_source_density["Si (top)"]` is the same leaf as
+`physics.heat.heat_source_density.Si (top)`.
+
+A physics leaf is a single quantity when the slot table of **its own entry's kind**
+reads it as a quantity, or as a material property written in the entry (the
+reader's rule for `study.parameter`). The `value` of an annotated value
+`{"value": ..., "accept": {...}}` is that quantity too. An enum (`type`,
+`formulation`, a boundary kind), an object, a list and a key the kind does not know
+are not. A multiphysics document is judged entry by entry, like a single-physics
+one.
 
 A parameter that nothing uses is taken, and so is a parameter whose authored value
 is an expression: the point replaces the expression with the value. The reader
 accepts both in a document edited by hand.
+
+### A value the document's own study sweeps
+
+A document with `"study": {"type": "sweep", "parameter": ..., "values": ...}` runs
+its study's values. A point of that same value would be read without complaint and
+then ignored by the run, so `sweep_point` refuses it under both `check` values:
+`'physics.em1.vacuum_wavelength' is already swept by this document's study
+(study.parameter); a run would use the study's values, not the point's`. Any other
+leaf of such a document is taken, and its `study` block is left as it is.
 
 ### Why an expression is not a sweep value
 
 `value` is a quantity string such as `"5 um"`, or a finite number for a ratio. An
 expression (`"2 * w"`) or a parameter name (`"w"`) is refused, although the reader
 takes one as a parameter's value: a point is one number, and an expression would
-make the point depend on other parameters. A string is a quantity string when the
-reader reads it as one (`physmat.units.is_quantity_text`: a number, one space and a
-unit of the spelling table); any other string, including a number written as a
-string and a unit the table does not have, is refused in the same words.
+make the point depend on other parameters.
 
-### What `sweep_point` refuses
+A string is a quantity string when the reader reads it as one
+(`physmat.units.is_quantity_text`): a number and a unit of the spelling table, or
+of its list of known refused spellings, separated by a space; an attached `%` or
+degree sign and padded or doubled spaces are read as well. What is done with any
+other string depends on `check`.
 
-These refusals come from `sweep_point` itself, as `DocumentError`, before the reader
-is asked and whatever `check` is.
+### What `sweep_point` refuses, and when the reader speaks
+
+Both `check` values, before anything is read:
 
 | Request | Code | Path | Message |
 |---|---|---|---|
-| `parameter` is not a string, or names nothing in the document | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
-| a geometry path that is not a parameter's `value` (`.range`, `.kind`, a feature coordinate, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
+| `parameter` is not a string, or names nothing in the document (a typo in a geometry path included) | `E-CONTRACT` | `parameter` | `'<path>' names no value of this document; a sweep names geometry.parameters.<name>.value or one quantity of a physics entry` |
+| a geometry path that is in the document and is not a parameter's `value` (`.range`, `.kind`, a feature coordinate, `domain.zmax`) | `E-CONTRACT` | `parameter` | `'<path>' is not a value that can be swept; sweep the parameter that feeds it (geometry.parameters.<name>.value)` |
 | a path under `mesh`, `materials` or any other block | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
-| a physics path whose leaf is an object, a list or an enum (`type`) | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
-| `value` is an expression or a parameter name | `E-VALUE-FORM` | `value` | `a sweep value is a quantity such as "5 um" (or a number for a ratio), not an expression` |
-| `value` is not a string or a finite number (`None`, a list, a `bool`, NaN, infinity) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string or a number` |
+| a physics leaf that is not a single quantity | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
+| a leaf the document's study sweeps | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
+| a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
-A physics leaf is a single quantity when the reader's slot table reads it as a
-quantity or as a material property written in the entry.
+**With `check=True` the reader speaks first.** The value is written and the point
+is read; if the reader refuses, its refusal is the answer, whatever the value is: an
+unknown unit (`E-UNIT-UNKNOWN`, with the units the quantity takes), a missing unit,
+a unit of another dimension, `null`, a list. `sweep_point`'s own refusal is left
+for what the reader accepts and a sweep does not take:
+
+| Value the reader accepted | Code | Path | Message |
+|---|---|---|---|
+| an expression or a parameter name | `E-VALUE-FORM` | `value` | `'2 * via_w' is an expression; a sweep value is one quantity such as "5 um" (or a number for a ratio)` |
+| a number written as text, on a ratio | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+
+**With `check=False` nothing is read**, so `sweep_point` judges the value alone:
+
+| Value | Code | Path | Message |
+|---|---|---|---|
+| a string that is not a quantity string | `E-VALUE-FORM` | `value` | `'350 furlong' is not a quantity string (a number, one space and a unit, such as "5 um")` |
+| a number written as text | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+| neither a string nor a number (`None`, a list, a `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
+| NaN or infinity | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
 
 ### What the reader decides
 
@@ -93,12 +149,13 @@ edited by hand; `sweep_point` holds none of these rules.
 | a bare number for a length parameter or a physics quantity with a unit | `E-UNIT-MISSING` |
 | a quantity string for a ratio parameter | `E-VALUE-FORM` |
 | a unit of another dimension (`"5 K"` for a length) | `E-UNIT-DIMENSION` at the leaf |
+| a unit the spelling table does not have | `E-UNIT-UNKNOWN` at the leaf |
 | a value that makes a thickness zero or negative, inverts a box, empties a selection or puts a fixed temperature on an inner face | the reader's or the kind's own refusal, at the path it names |
 
 ## `sweep_values(values, base=None)`
 
 `sweep_values` turns a list or a range into the values `sweep_point` takes: quantity
-strings `"<number> <unit>"` with a unit, `Decimal` numbers without one.
+strings `"<number> <unit>"` with a unit, numbers without one.
 
 | `values` | Meaning |
 |---|---|
@@ -107,15 +164,15 @@ strings `"<number> <unit>"` with a unit, `Decimal` numbers without one.
 | `{"unit": "um", "from": 2, "to": 10, "count": 5}` | a range; the unit is optional for a ratio |
 
 It does not know the swept quantity: it does not check the unit's dimension (the
-reader does, when the point is read) and sets no limit on the number of points.
+reader does, when the point is read). One call writes at most 100,000 values.
 
 ### One text per number
 
 Each entry is read as a decimal: a string as its literal (the number grammar of a
-quantity string, `[+-]?digits[.digits][e[+-]digits]`), a `Decimal` as it is, an `int`
-exactly and a `float` through its shortest `repr`, so `0.1` means the decimal 0.1.
-The decimal is then written in one canonical text, so `5`, `5.0` and `"5.00"` give
-the same point document.
+quantity string, `[+-]?digits[.digits][e[+-]digits]`), a `Decimal` as it is, an
+integer exactly and a `float` through its shortest `repr`, so `0.1` means the
+decimal 0.1. The decimal is then written in one canonical text, so `5`, `5.0` and
+`"5.00"` give the same point document.
 
 | Rule | Input | Text |
 |---|---|---|
@@ -129,16 +186,33 @@ The unit is written as given after `physmat.units.normalize` (the reader's chara
 aliases, so `µm` becomes `um`) and is never converted: `0.01 mm` stays `0.01 mm`.
 There is one space between the number and the unit.
 
+Without a unit an entry is a `Decimal` of that text. `sweep_values([2.0])` therefore
+gives `Decimal("2")`, which a count such as `mode_count` takes, while a `2.0` written
+by hand is refused there: pass the values a hand edit would hold when that
+difference matters.
+
 ### A range
 
 The points are `from + (to − from)·i/(count − 1)` for `i = 0 … count − 1`, in exact
-rational arithmetic from the decimal texts, so `0.1 … 0.3` in three points gives
-`0.2`, not the `0.20000000000000004` of doubles. `count` is an integer of at least 2
-and `from` differs from `to`; a descending range comes out in the order given.
+rational arithmetic from the decimal texts (a `float` through its shortest `repr`),
+so `0.1 … 0.3` in three points gives `0.2`, not the `0.20000000000000004` of
+doubles. `count` is an integer from 2 to 100,000 and `from` differs from `to`; a
+descending range comes out in the order given. The two ends are the decimals as
+given.
 
-The two ends are the decimals as given. An interior point whose exact value has more
-than 12 significant digits is rounded to 12, half to even: `0 … 1` in four points
-gives `0`, `0.333333333333`, `0.666666666667`, `1`.
+An interior point is written by this rule, where `h` is the step
+`(to − from)/(count − 1)`:
+
+1. A point that is a terminating decimal of at most 34 significant digits is
+   written exactly: `1.0000000000001 … 1.0000000000002` in three points gives
+   `1.00000000000015`.
+2. Any other point is rounded, half to even, at the decimal place `10^(m − 11)`
+   with `m = floor(log10 |h|)`: 12 significant digits **of the step**, not of the
+   point. `0 … 1` in four points gives `0`, `0.333333333333`, `0.666666666667`, `1`.
+
+So every written point is within `5·10⁻¹²·|h|` of its exact value, the points are
+strictly ordered between the two ends, and no two points of a range are the same
+number.
 
 ### The base value
 
@@ -159,28 +233,30 @@ byte, so a result or a mesh the base document already has is found again.
   `um`) matches nothing, although the lengths are equal.
 - A base that is an expression matches nothing.
 - Without a unit, the base is a number, and the matching entry is that number as
-  authored.
+  authored: the list is then mixed, the base as it is (a `float` 5.0 is written
+  `5.0`) and the others as canonical `Decimal` numbers (written `5`).
 - Duplicates are found by numeric equality before the base is used, so the base's
   text never makes a second copy of a value.
 
 ### What `sweep_values` refuses
 
-`DocumentError` with `E-VALUE-FORM`:
+| Input | Code | Path | Message |
+|---|---|---|---|
+| an empty list | `E-VALUE-FORM` | `values` | `sweep values need at least one value` |
+| an entry that is not a number or a decimal literal (an expression, a quantity string, a `bool`) | `E-VALUE-FORM` | `values[i]` | `values[2]: a number such as 2.5; the unit is written once, in "unit"` |
+| two entries that are the same number | `E-VALUE-FORM` | `values[j]`, the later one | `values[1] and values[3] are the same value (5 um)` |
+| NaN or infinity | `E-VALUE-FORM` | `values[i]` | `values[0] is not a finite number` |
+| a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `values[i]` | `values[1] has a decimal exponent beyond 1000, which no document number has` |
+| a range with `count` below 2, a `count` that is not an integer, or `from` equal to `to` | `E-VALUE-FORM` | `values` | `a range needs from ≠ to and a count of at least 2` |
+| more than 100,000 points | `E-VALUE-FORM` | `values` | `a range has at most 100,000 points; its count is larger` |
+| both `values` and `from`/`to`/`count` | `E-VALUE-FORM` | `values` | `give a list of values or a range, not both` |
+| a key other than `unit`, `values`, `from`, `to`, `count` | `E-KEY-UNKNOWN` | `values` | `'units' is not a key of sweep values; they take "unit" with "values", or "unit" with "from", "to" and "count"` |
+| neither `values` nor a range, or a range without one of its keys | `E-KEY-MISSING` | `values` | `a range needs "to" beside "from" and "count"` |
+| not a list or an object; `values` that is not a list; a `unit` that is not a unit text | `E-VALUE-FORM` | `values` | `the "unit" of sweep values is a unit text such as "um", not int` |
 
-| Input | Path | Message |
-|---|---|---|
-| an empty list | `values` | `sweep values need at least one value` |
-| an entry that is not a number or a decimal literal (an expression, a quantity string, a `bool`) | `values[i]` | `values[2]: a number such as 2.5; the unit is written once, in "unit"` |
-| two entries that are the same number | `values[j]`, the later one | `values[1] and values[3] are the same value (5 um)` |
-| a range with `count` below 2, a `count` that is not an integer, or `from` equal to `to` | `values` | `a range needs from ≠ to and a count of at least 2` |
-| both `values` and `from`/`to`/`count` | `values` | `give a list of values or a range, not both` |
-| a number that is not finite | `values[i]` | `values[0] is not a finite number` |
-
-An end of a range that is not a number is refused at `values` in the entry's words,
-with `from` or `to` in place of the index; so is an end beyond 1e±1000, which no
-document number reaches and which the exact arithmetic of a range does not expand.
-An argument of another shape (not a list or an object, or a `unit` that is not a
-unit text) is a `TypeError`.
+An end of a range is refused at `values` in the entry's words, with `from` or `to`
+in place of the index. The bound on the exponent is the reader's own: it refuses
+such a number in a document edited by hand as well.
 
 ## Limits
 
@@ -193,9 +269,11 @@ unit text) is a `TypeError`.
   mesh size and a material property in `materials` are not sweep paths.
 - **The reader decides validity.** `sweep_point` checks the request, not the model:
   units, ranges and every geometric consequence are checked when the point is read.
-- **Multiphysics documents** are not covered by this page's tests.
+- **The study block.** Only the `study` block at the document's top level is
+  looked at.
+- **Nothing runs.** Nothing here meshes or solves a point.
 
 The behaviour is checked by
 [`tests/simcase/test_sweep_point.py`](../../../tests/simcase/test_sweep_point.py),
 which compares each point with the same document edited by hand, through the public
-reader.
+reader, and runs the code blocks of this page.
