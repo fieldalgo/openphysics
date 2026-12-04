@@ -378,6 +378,11 @@ not measured).
   feature), `{"boundary": {"between": [a, b]}}`, `{"boundary": {"of": a}}`,
   `{"region": name}`, `{"region": {"feature": id}}` and `{"region": {"material": m}}`.
   A named selection that selects nothing is refused unless it is `optional`.
+  A selection or boundary tag that the build cannot resolve (an unknown name or feature, a
+  selection that refers to itself, one that selects nothing) is refused at its own path,
+  `geometry.components.<name>.selections.<selection>` or
+  `geometry.components.<name>.boundary_tags[i].select`. Any other refusal raised inside the
+  build without a path (an internal one) is placed at `geometry.components.<name>`.
 
 ## Extrudes (slice 2)
 

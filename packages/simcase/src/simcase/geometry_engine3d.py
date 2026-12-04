@@ -36,7 +36,7 @@ from __future__ import annotations
 import bisect
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 from .geometry_document import written  # noqa: F401  (E.written: the refusals' value text)
@@ -457,7 +457,26 @@ def _evaluate(comp: Component, *, through_meshloom: bool, lone_footprint: bool =
                 "layers feature takes the meshine.extrude route (simcase.geometry_document.layer_stack)", path,
                 "E-CONTRACT")
     prisms = _prisms(comp, lone_layers=lone and not lone_footprint)
-    return _Builder(comp, prisms).run()
+    return _prism_build(comp, prisms)
+
+
+def _prism_build(comp: Component, prisms, extra_levels=()) -> Complex3D:
+    """The prism complex of the component (``_Builder.run``), for every route that builds one. A
+    refusal raised inside without a path (an internal one: a cell without a triangulation) is placed
+    at the component; one that has its own path (a selection, a feature) keeps it."""
+    try:
+        return _Builder(comp, prisms).run(extra_levels=extra_levels)
+    except GeometryError as exc:
+        _place(exc, f"geometry.components.{comp.name}")
+        raise
+
+
+def _place(exc: GeometryError, path: str) -> None:
+    """Give a refusal raised without a path its path; its class, words and code stay."""
+    if exc.path:
+        return
+    exc.path = path
+    exc.diagnostics = tuple(replace(d, path=path) if not d.path else d for d in exc.diagnostics)
 
 
 class _Builder:
@@ -1044,9 +1063,14 @@ def _default_tags(cx: Complex3D) -> None:
 
 def _apply_boundary_tags(cx: Complex3D, comp: Component) -> None:
     tagged: set = set()
-    for entry in comp.boundary_tags:
+    for n, entry in enumerate(comp.boundary_tags):
         tag = entry["tag"]
-        for i in _resolve_boundary(cx, comp, entry["select"]["boundary"], f"boundary_tags {tag!r}", ()):
+        try:
+            chosen = _resolve_boundary(cx, comp, entry["select"]["boundary"], f"boundary_tags {tag!r}", ())
+        except GeometryError as exc:
+            _place(exc, f"geometry.components.{comp.name}.boundary_tags[{n}].select")
+            raise
+        for i in chosen:
             f = cx.faces[i]
             if f.exterior and i not in tagged:
                 f.tag = tag
@@ -1058,9 +1082,14 @@ def _resolve_selections(cx: Complex3D, comp: Component) -> dict:
     for name, sel in comp.selections.items():
         kind = "region" if "region" in sel else "boundary"
         resolve = _resolve_region if kind == "region" else _resolve_boundary
-        chosen = resolve(cx, comp, sel[kind], f"selection {name!r}", (name,))
+        path = f"geometry.components.{comp.name}.selections.{name}"
+        try:
+            chosen = resolve(cx, comp, sel[kind], f"selection {name!r}", (name,))
+        except GeometryError as exc:
+            _place(exc, path)
+            raise
         if not chosen and not sel.get("optional", False):
-            raise GeometryError(f"component {comp.name!r}: selection {name!r} selects nothing")
+            raise GeometryError(f"component {comp.name!r}: selection {name!r} selects nothing", path=path)
         out[name] = (kind, frozenset(chosen))
     return out
 
