@@ -12,9 +12,16 @@ space.
 Before: one reference temperature (the first node's initial value) held the stiff half as a 40 K
 increment and the reactions came from K u, with no heat-balance gate: from T* itself the hot-face
 reaction was 4.9e-7 (4 elements per edge) and 2.7e-7 (8) of Q off at r = 1e8, and 1.7e-10 at
-r = 1e4 (8), accepted without a refusal. Now each region of equal conductivity has its own reference
-(its first prescribed value, else the mean of its initial temperature) and the terms between regions
-enter the load.
+r = 1e4 (8), accepted without a refusal. Then each region of equal conductivity had its own fixed
+reference (its first prescribed value, else the mean of its initial temperature) and the terms between
+regions entered the load.
+
+Held by convection (h = 1e2 or 1e8 with ambients 300 K and 340 K in place of the end temperatures;
+Q = 40 / (2/h + 0.5 + 0.5/r)): with a fixed reference at the mean of its initial temperature, a half
+started at 300 K inside kept a 40 K drift from it, and the last hot-face rate was 5.2e-7 and 5.4e-7
+of Q off at r = 1e8 (4 elements), 7.2e-8 and 1.1e-7 (8), and 1.8e-10 to 2.3e-9 at r = 1e4 (8). Now a
+region without a prescribed value moves its reference to its conductance-weighted mean temperature
+before each interval.
 
 Checks (the steady criteria): nodal temperature <= 1e-10 x 40 K and each face reaction within
 1e-10 Q of +Q and -Q at every step from T*, and at the last step from a start away from it (300 K
@@ -65,6 +72,33 @@ def test_two_solids_reach_and_keep_the_series_resistance(n, ratio, start):
     assert np.all(hot[checked] > 0) and np.all(cold[checked] < 0)
     assert np.max(np.abs(hot[checked] - Q)) <= RATE * Q and np.max(np.abs(cold[checked] + Q)) <= RATE * Q
     rates = (result.generated_heat_rate, result.reaction_heat_rate, -result.outward_prescribed_heat_rate,
+             -result.outward_convective_heat_rate, -result.heat_storage_rate)
+    imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
+    throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)
+    balanced = slice(None) if start == "steady" else slice(1, None)
+    assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
+
+
+@pytest.mark.parametrize("start", ["steady", "cold inside"])
+@pytest.mark.parametrize("h", [1e2, 1e8])
+@pytest.mark.parametrize("ratio", [1e4, 1e8])
+@pytest.mark.parametrize("n", [4, 8])
+def test_two_solids_held_by_convection_reach_and_keep_the_series_resistance(n, ratio, h, start):
+    mesh = two_solids(n)
+    x = mesh.nodes[:, 0]
+    Q = 40.0 / (2.0 / h + 0.5 + 0.5 / ratio)
+    T = np.where(x <= 0.5, 300.0 + Q / h + Q * x, 340.0 - Q / h - Q * (1 - x) / ratio)
+    result = solve_transient_heat_3d(mesh, thermal_conductivity={"left": 1.0, "right": ratio},
+                                     volumetric_heat_capacity=1.0, time=np.linspace(0.0, 6e6, 7),
+                                     initial_temperature=T if start == "steady" else np.full(mesh.num_nodes, 300.0),
+                                     prescribed_temperature={}, convection={"x0": (h, 300.0), "x1": (h, 340.0)})
+    hot = -result.outward_convective_heat_rate[:, mesh.boundary["x1"]].sum(axis=1)
+    cold = -result.outward_convective_heat_rate[:, mesh.boundary["x0"]].sum(axis=1)
+    checked = slice(None) if start == "steady" else slice(-1, None)
+    assert np.max(np.abs(result.temperature[1:][checked] - T)) <= TEMPERATURE
+    assert np.all(hot[checked] > 0) and np.all(cold[checked] < 0)
+    assert np.max(np.abs(hot[checked] - Q)) <= RATE * Q and np.max(np.abs(cold[checked] + Q)) <= RATE * Q
+    rates = (result.generated_heat_rate, -result.outward_prescribed_heat_rate,
              -result.outward_convective_heat_rate, -result.heat_storage_rate)
     imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
     throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)

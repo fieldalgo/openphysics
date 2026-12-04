@@ -116,10 +116,11 @@ reactions, formed from `K u`, lost it: two solids of k = 1 and 1e8 on the halves
 300 K and 340 K on the ends, gave a hot-face reaction 4.9e-7 of the series heat rate off when
 started from the steady solution, with no gate to refuse it. A body of several conductivities, or
 of several solids in thermal contact, now gives each region of equal conductivity its own reference
-inside its solid, as the steady
-solver does ([steady 3D heat](thermal3d.md#api-and-si-units)): its first prescribed temperature,
-else the ambient of its convection when the body has no prescribed temperature, else the mean of
-its initial temperature; the terms between regions enter the load. Each face reaction is then within
+inside its solid: its first prescribed temperature, as the steady solver does
+([steady 3D heat](thermal3d.md#api-and-si-units)); a region without one moves its reference to its
+current mean temperature before each interval, weighted by each node's conductance row
+`sum_j |K_ij| + |H_ij|`, so it follows the region as it heats; the terms between regions enter the
+load. Each face reaction is then within
 8.2e-15 of the series value at every step, and from a start at 300 K inside within 7e-15 at the end
 ([tests](../../../tests/galerkin/test_transient_heat3d_high_contrast.py)). With a contact
 conductance h between the two halves, started at 300 K inside, the last hot-face reaction was 3.1e-7
@@ -127,12 +128,17 @@ of the series heat rate off at k = 1e8 (the per-solid contact balance allows `ep
 accepted it); the reactions and the contact rate are now within 8.3e-15 at every step for h = 1e2
 and 1e8 ([tests](../../../tests/galerkin/test_transient_thermal_contact3d_high_contrast.py)). The
 contact exchange follows absolute temperature jumps, so the references do not enter it, and a
-hidden heat sink is still refused by the contact balance. One solid of one conductivity keeps the
-solve of before. A step that changes a highly
-conductive region by a large amount still balances only to its own rounding, about
-`eps |K| |dT|` (the first 1e6 s step from 300 K inside: 1.6e-7 of the throughput at k = 1e8, as
-before), and a region without a prescribed temperature keeps the reference of its initial mean as
-it heats.
+hidden heat sink is still refused by the contact balance. With either solid, or both, held by
+convection alone (h = 1e2 or 1e8), a reference fixed at the ambient or at the initial mean left the
+hot-face rate up to 9.5e-9 of the series value off with contact and 5.4e-7 without it, and from
+300 K inside the interval system with contact was refused at k = 1e8 in 10 of 48 cases (its LU
+left a residual the size of the conductance rows on the jump rows); that system now takes one
+refinement solve, and every rate is within 2.2e-14 with contact and 6.4e-15 without it. One solid
+of one conductivity keeps the solve of before. A step that changes a highly conductive region by a
+large amount still balances only to its own rounding, about `eps |K| |dT|`: the first 1e6 s step
+from 300 K inside (1.6e-7 of the throughput at k = 1e8, as before), or each step while a half held
+by convection warms over many short steps (1.3e-8 at k = 1e8 and h = 1e2 with 4 elements per edge,
+from 2.4e-7 with a fixed reference).
 
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with

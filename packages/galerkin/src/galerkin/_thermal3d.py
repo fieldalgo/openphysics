@@ -220,11 +220,60 @@ def convection_straddle(samples, node_reference):
     return rates
 
 
+def convective_ambient(samples, labels, offsets):
+    """``h A / 3 (T_amb - T0)`` per convective triangle node, with the reference of the triangle's
+    first node; the ambient term of ``boundary_system``."""
+    ambient = np.zeros(len(labels))
+    for kind, faces, area, value in samples:
+        if kind != "convection" or value[0] == 0:
+            continue
+        h, temperature = value
+        np.add.at(ambient, faces, (h * area * (temperature - offsets[labels[faces[:, 0]]]) / 3)[:, None])
+    return ambient
+
+
+class FollowingReferences:
+    """Regional reference temperatures that follow a transient solution.
+
+    A fixed reference keeps a conductive region's drift from it in the increments, and K (T - T0)
+    then rounds about eps |K| |T - T0| per row: 5e-7 of the heat rate at a conductivity ratio of
+    1e8 for a region that warmed 40 K away from its reference. Before each interval, every region
+    without its own prescribed value moves its reference to its current mean temperature weighted
+    by each node's conductance row, ``sum_j |K_ij| + |H_ij|``: the conductive bulk where the
+    region is stiff, the convective face where a large h holds it near its ambient. The terms
+    between regions (``cross_region_rates``) and the convective ambient (with
+    ``convection_straddle``) follow. Regions with a prescribed value keep it, so prescribed nodes
+    keep a zero increment. The move is the representable difference of the two references, so
+    ``shifted + reference`` changes only by its own rounding."""
+
+    def __init__(self, conduction, samples, labels, reference, movable, weight):
+        self.conduction, self.samples, self.labels = conduction.tocoo(), samples, labels
+        self.movable, self.weight = movable, weight
+        self.total = np.bincount(labels, weights=weight, minlength=len(reference))
+        self._set(np.asarray(reference, dtype=float).copy())
+
+    def _set(self, reference):
+        self.reference, self.node = reference, reference[self.labels]
+        self.cross, self.scale = cross_region_rates(self.conduction, self.node)
+        self.ambient = (convective_ambient(self.samples, self.labels, reference)
+                        - convection_straddle(self.samples, self.node))
+
+    def follow(self, shifted):
+        """``shifted`` relative to references moved to the regions' current mean temperatures."""
+        mean = np.bincount(self.labels, weights=self.weight * shifted, minlength=len(self.reference)) / self.total
+        moved = np.where(self.movable, self.reference + mean, self.reference)
+        drift = moved - self.reference
+        if not np.any(drift):
+            return shifted
+        self._set(moved)
+        return shifted - drift[self.labels]
+
+
 def boundary_system(samples, labels, offsets):
     """Exact P1 triangle integrals for constant prescribed flux and convection."""
     n = len(labels)
     outward = np.zeros(n)
-    ambient = np.zeros(n)
+    ambient = convective_ambient(samples, labels, offsets)
     robin = sp.csr_matrix((n, n))
     for kind, faces, area, value in samples:
         if kind == "inward_heat_flux":
@@ -234,8 +283,6 @@ def boundary_system(samples, labels, offsets):
         if h == 0:
             continue
         weighted_area = h * area
-        np.add.at(ambient, faces,
-                  (weighted_area * (temperature - offsets[labels[faces[:, 0]]]) / 3)[:, None])
         entries = weighted_area[:, None, None] / 12 * (np.ones((3, 3)) + np.eye(3))
         robin += sp.coo_matrix((entries.ravel(), (np.repeat(faces, 3, axis=1).ravel(),
                                                    np.tile(faces, (1, 3)).ravel())), shape=(n, n))
@@ -464,31 +511,30 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     # One reference stores a highly conductive region's temperature as a large increment, and K u
     # then cancels about eps |K| |u| per row in the reactions (4.9e-7 of the heat rate at a
     # conductivity ratio of 1e8, 3.1e-7 with a thermal contact). With several regions of equal
-    # conductivity, each takes its first prescribed value (as the steady solve does), the ambient of
-    # its convection when nothing is prescribed, else the mean of its initial temperature; the terms
-    # between regions enter by cross_region_rates and convection_straddle. One region keeps the solve
-    # of before. The regions lie inside one solid (the conductance has no term between solids); the
-    # contact exchange follows absolute jumps and does not see the references, and the contact heat
-    # balance stays per solid.
+    # conductivity, each takes its first prescribed value (as the steady solve does); every other
+    # region's reference follows its mean temperature from interval to interval (FollowingReferences),
+    # since a region held by convection only, or by its neighbours, drifts away from any fixed one.
+    # The terms between regions enter by cross_region_rates and convection_straddle. One region keeps
+    # the solve of before. The regions lie inside one solid (the conductance has no term between
+    # solids); the contact exchange follows absolute jumps and does not see the references, and the
+    # contact heat balance stays per solid.
     pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
     split = conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k)
     refined = None if split[0] == 1 else regional_references(split, body, offsets, prescribed, samples)
     if refined is not None:
-        local, reference, _, estimated = refined
-        mean = np.bincount(local, weights=initial) / np.bincount(local)
-        reference[estimated] = mean[estimated]
-        body, offsets = local, reference
-        cross, cross_scale = cross_region_rates(conduction, offsets[body])
-        shift = cross, cross_scale, convection_straddle(samples, offsets[body])
+        body, offsets, own, _ = refined
     robin, outward, ambient = boundary_system(samples, body, offsets)
+    if refined is not None:
+        weight = np.asarray(abs(conduction).sum(axis=1)).ravel() + np.asarray(abs(robin).sum(axis=1)).ravel()
+        shift = FollowingReferences(conduction, samples, body, offsets, ~own, weight)
     stiffness = conduction + robin
     mass = _assemble_mass_3d(mesh, capacity)
     if not all(np.all(np.isfinite(a)) for a in (stiffness.data, mass.data, outward, ambient)):
         raise ValueError("assembled heat system exceeds floating-point range")
     if shift is not None:
-        # H T0 on triangles whose nodes have different references, which boundary_system's one
-        # reference per triangle leaves out; outward-convective as the ambient term is.
-        ambient = ambient - shift[2]
+        # With H T0 on triangles whose nodes have different references, which boundary_system's
+        # one reference per triangle leaves out; outward-convective as the ambient term is.
+        ambient = shift.ambient
     return _integrate(mesh, times, steps, initial, offsets[body], free, fixed, mass, stiffness,
                       robin, outward, ambient, 0.0 if heat_source_density is None else heat_source_density,
                       coupled_step, contact, solid, shift)
@@ -516,6 +562,24 @@ def free_residual_failed(residual, scale):
     return bool(np.max(np.abs(residual), initial=0.) > 1e-10 * max(scale, np.finfo(float).tiny))
 
 
+class RefinedSolve:
+    """An LU solve followed by one refinement solve against the matrix itself.
+
+    The interval system with thermal contact borders conductance rows (up to 1e8 W/K for a
+    conductive solid) with jump rows of order one. Partial pivoting bounds the residual by the
+    factors' magnitudes, which the small rows do not share: a conductive solid held by convection
+    alone, started 40 K away, left 1e-8 of the jump scale on them and was refused by the jump
+    compatibility or the heat balance check. One solve with the residual, in working precision,
+    brings each row's residual to its own rounding."""
+
+    def __init__(self, lu, matrix):
+        self.lu, self.matrix = lu, matrix
+
+    def solve(self, rhs):
+        solution = self.lu.solve(rhs)
+        return solution + self.lu.solve(rhs - self.matrix @ solution)
+
+
 def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffness,
                robin, outward, ambient, source, coupled_step, contact, body, shift=None):
     if contact is not None:
@@ -529,9 +593,10 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if not np.all(np.isfinite(matrix.data)):
             raise ValueError("time interval produces a nonfinite heat matrix")
         try:
-            return (splu(matrix) if matrix.shape[0] else None), weak
+            lu = splu(matrix) if matrix.shape[0] else None
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
+        return (RefinedSolve(lu, matrix) if contact is not None and lu is not None else lu), weak
 
     factor = StepFactorizations(times[0], contact is not None, build).factor
 
@@ -551,10 +616,13 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     shifted = initial - reference
     for i, dt in enumerate(steps):
         midpoint = float(times[i] + dt / 2)
+        if shift is not None:
+            shifted = shift.follow(shifted)
+            reference, ambient = shift.node, shift.ambient
         conducted = stiffness @ shifted
         if shift is not None:
-            # The rows of K T0 that K (T - T0) leaves out, sum_j K_ij (T0_j - T0_i): constant in time.
-            conducted = conducted + shift[0]
+            # The rows of K T0 that K (T - T0) leaves out, sum_j K_ij (T0_j - T0_i).
+            conducted = conducted + shift.cross
 
         def solve_increment(load):
             rhs = load - outward + ambient - conducted
@@ -605,7 +673,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         if contact is not None:
             nodal_scale += np.abs(contact_rate)
         if shift is not None:
-            nodal_scale += shift[1]
+            nodal_scale += shift.scale
         if free_residual_failed(residual[free], np.max(nodal_scale)):
             raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
         reaction = np.zeros(mesh.num_nodes)
