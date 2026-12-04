@@ -118,11 +118,11 @@ The following are also refused:
   `materials`;
 - an initial temperature that is an object (only a uniform value is taken);
 - a `2d` or axisymmetric component, or more than one component;
-- a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin's
-  sentence says an interval's residual was not met (`the thermal.transient3d solve does not balance within
-  its tolerance with these values (transient heat solve failed the free residual tolerance on interval
-  0); check the material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.transient3d solve cannot use these
-  inputs (<galerkin's sentence>).`).
+- a solve that cannot use the document's values, at `physics.<n>`: `E-CONTRACT`
+  (`physics.<n>: the thermal.transient3d solve cannot use these inputs (<galerkin's sentence>).`).
+  That includes galerkin's `transient heat solve failed the free residual tolerance on interval <i>`.
+  It used to be `E-DOMAIN`, but galerkin now floors that test's scale at the smallest normal double,
+  and no input a test can find reaches it any more (the 1e-300 W/m³ source that did now runs).
   A flux or convection name whose every face has its three nodes fixed through neighbouring fixed
   faces (a side face of a bar one cell long) is refused by the solve this way (`E-CONTRACT`). A name
   with only some such faces (a corner triangle where two fixed faces meet it) is solved: those faces

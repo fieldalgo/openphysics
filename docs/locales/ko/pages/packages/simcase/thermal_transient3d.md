@@ -108,11 +108,11 @@ result.save("out/")                                   # summary.json, fields.npz
 - physics 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`. 둘 다 `materials`에서 옵니다.
 - 객체로 적은 초기 온도. 균일한 값만 받습니다.
 - `2d` 또는 축대칭 구성 요소, 구성 요소 여러 개.
-- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin의 문장이 구간의 잔차를 맞추지 못했다고 하면
-  `E-DOMAIN`(`the thermal.transient3d solve does not balance within its tolerance with these values (transient
-  heat solve failed the free residual tolerance on interval 0); check the material and boundary values for
-  numbers far apart in size.`), 그 밖의 풀이 거부는 `E-CONTRACT`(`physics.<n>: the thermal.transient3d solve
-  cannot use these inputs (<galerkin's sentence>).`).
+- 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: `E-CONTRACT`(`physics.<n>: the thermal.transient3d solve
+  cannot use these inputs (<galerkin's sentence>).`). galerkin의 `transient heat solve failed the free residual
+  tolerance on interval <i>`도 여기에 듭니다. 전에는 `E-DOMAIN`이었지만, 이제 galerkin이 그 검사의 척도에 가장 작은
+  정규 double의 하한을 두어 시험이 찾을 수 있는 어떤 입력도 거기에 이르지 않습니다(이르던 1e-300 W/m³ 열원은 이제
+  풀립니다).
   이웃한 고정 면 때문에 모든 면의 세 노드가 고정된 열유속·대류 이름(한 칸 길이 막대의 옆면)은 풀이가 이렇게
   거부합니다(`E-CONTRACT`). 그런 면이 일부뿐인 이름(두 고정 면이 만나는 모서리 삼각형)은 풀며, 그 면들은
   반력에 들어갑니다.
