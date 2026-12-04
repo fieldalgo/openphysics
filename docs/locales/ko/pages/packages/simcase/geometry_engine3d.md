@@ -324,6 +324,10 @@ or a slower machine, can take longer)*, 1분부터는 *about N min*. 엔진의 �
   가리키는 모든 면), `{"boundary": {"between": [a, b]}}`, `{"boundary": {"of": a}}`, `{"region": name}`,
   `{"region": {"feature": id}}`, `{"region": {"material": m}}`. 아무것도 고르지 않는 이름 있는 선택은
   `optional`이 아니면 거부합니다.
+  빌드가 풀지 못하는 선택이나 경계 태그(모르는 이름이나 피처, 자기 자신을 가리키는 선택, 아무것도 고르지 않는
+  선택)는 자기 경로 `geometry.components.<name>.selections.<selection>` 또는
+  `geometry.components.<name>.boundary_tags[i].select`에서 거부합니다. 빌드 안에서 경로 없이 나는 그 밖의
+  거부(내부 거부)는 `geometry.components.<name>`에 놓입니다.
 
 ## 압출(슬라이스 2)
 
