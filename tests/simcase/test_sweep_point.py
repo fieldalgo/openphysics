@@ -841,15 +841,30 @@ def test_the_largest_numbers_a_document_holds_are_written():
 
 @pytest.mark.parametrize("number", [n for n in TOO_LARGE if not isinstance(n, str)],
                          ids=lambda n: str(n)[:14] if not isinstance(n, int) else f"int{n.bit_length()}bits")
-def test_a_number_no_document_holds_is_not_written_into_a_point(number):
-    """``sweep_point`` refuses it itself, under both ``check`` values and on every kind of leaf:
-    nothing but ``DocumentError`` leaves the function."""
+def test_a_number_no_document_holds_is_the_readers_to_refuse_under_a_check(number):
+    """With ``check=False`` nothing is read, and ``sweep_point`` refuses it itself, on every kind
+    of leaf. With ``check=True`` the reader speaks first: the answer is its refusal of the same
+    document edited by hand. Nothing but ``DocumentError`` leaves the function."""
     tree = with_ratio()
     for path in (RATIO, T_OX, T_Z0, Q_TOP):
-        for check in (True, False):
-            assert refusal(lambda: sweep_point(tree, path, number, check=check)) == (
-                "E-VALUE-FORM", "value", "the sweep value " + BEYOND)
+        assert refusal(lambda: sweep_point(tree, path, number, check=False)) == (
+            "E-VALUE-FORM", "value", "the sweep value " + BEYOND)
+        by_hand = hand_edited(tree, path, number) if path != RATIO else hand_edited_ratio(tree, number)
+        outcome = read(by_hand)
+        assert outcome[0] == "refused"
+        with pytest.raises(DocumentError) as caught:
+            sweep_point(tree, path, number)
+        first = [d for d in caught.value.diagnostics if d.severity == "error"][0]
+        assert outcome == ("refused", first.code, first.path, first.message)
     assert tree == with_ratio()
+
+
+def test_a_number_beyond_the_bound_the_reader_takes_is_refused_after_it_is_read():
+    """A Fraction of 10**-5000 is read through its double, 0.0, and taken: sweep_point then says
+    what it is, so no point holds it."""
+    for check in (True, False):
+        assert refusal(lambda: sweep_point(with_ratio(), RATIO, Fraction(1, 10 ** 5000), check=check)) == (
+            "E-VALUE-FORM", "value", "the sweep value " + BEYOND)
 
 
 @pytest.mark.parametrize("number", [10 ** 400, -10 ** 999, Decimal("1e400"), Decimal("1E+1000"), Decimal("1e-1000"),
@@ -1132,7 +1147,7 @@ def test_the_pages_quote_every_message_as_the_functions_say_it():
         refusal(lambda: sweep_point(card(), "physics.heat.type", "5 um"))[2].replace("physics.heat.type", "<path>"),
         refusal(lambda: sweep_point(example("vector_slab_sweep"), "physics.em1.vacuum_wavelength", "1 um"))[2].replace(
             "physics.em1.vacuum_wavelength", "<path>"),
-        refusal(lambda: sweep_point(card(), T_OX, Decimal("1e2000")))[2],
+        refusal(lambda: sweep_point(card(), T_OX, Decimal("1e2000"), check=False))[2],
         refusal(lambda: sweep_point(card(), T_OX, "2 * via_w"))[2],
         refusal(lambda: sweep_point(with_ratio(), RATIO, "0.25"))[2],
         refusal(lambda: sweep_point(card(), T_Z0, "350 furlong", check=False))[2],

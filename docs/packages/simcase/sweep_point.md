@@ -116,19 +116,20 @@ Both `check` values, before anything is read:
 | a path under `mesh`, `materials` or any other block | `E-CONTRACT` | `parameter` | `only a geometry parameter or a physics quantity can be swept; '<path>' is neither` |
 | a physics leaf that is not a single quantity | `E-CONTRACT` | `parameter` | `'<path>' is not a single quantity` |
 | a leaf the document's study sweeps | `E-CONTRACT` | `parameter` | `'<path>' is already swept by this document's study (study.parameter); a run would use the study's values, not the point's` |
-| a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
-| a number that is not an integer or a decimal (a `Fraction`) with no double: the reader reads such a number through its double, and raises for one that has none, so it is refused before it is written | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
+| a number that is not an integer or a decimal (a `Fraction`) too large for a double: the reader reads such a number through its double and raises for one that has none, so it is refused before it is written; one beyond the exponent bound gets the words of the row below | `E-VALUE-FORM` | `value` | `the sweep value is beyond the largest double (about 1.8e308); a number that is not an integer or a decimal is read through its double` |
 
-**With `check=True` the reader speaks first.** The value is written and the point
-is read; if the reader refuses, its refusal is the answer, whatever the value is: an
-unknown unit (`E-UNIT-UNKNOWN`, with the units the quantity takes), a missing unit,
-a unit of another dimension, `null`, a list. `sweep_point`'s own refusal is left
-for what the reader accepts and a sweep does not take:
+**With `check=True` the reader speaks first.** Apart from the rows above, the value
+is written and the point is read; if the reader refuses, its refusal is the answer:
+an unknown unit (`E-UNIT-UNKNOWN`, with the units the quantity takes), a missing
+unit, a unit of another dimension, `null`, a list, a number beyond the reader's
+bounds. `sweep_point`'s own refusal is left for what the reader accepts and a sweep
+does not take:
 
 | Value the reader accepted | Code | Path | Message |
 |---|---|---|---|
 | an expression or a parameter name | `E-VALUE-FORM` | `value` | `'2 * via_w' is an expression; a sweep value is one quantity such as "5 um" (or a number for a ratio)` |
 | a number written as text, on a ratio | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
+| a number with a decimal exponent beyond 1000 that the reader reads as another (a `Fraction` of 10^-5000 is read as 0) | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
 **With `check=False` nothing is read**, so `sweep_point` judges the value alone:
 
@@ -138,6 +139,7 @@ for what the reader accepts and a sweep does not take:
 | a number written as text | `E-VALUE-FORM` | `value` | `'0.25' is text; pass the number 0.25 for a ratio` |
 | neither a string nor a number (`None`, a list, a `bool`) | `E-VALUE-FORM` | `value` | `a sweep value is a quantity string such as "5 um" or a number, not NoneType` |
 | NaN or infinity | `E-VALUE-FORM` | `value` | `the sweep value is not a finite number` |
+| a number with a decimal exponent beyond 1000 | `E-VALUE-FORM` | `value` | `the sweep value has a decimal exponent beyond 1000, which no document number has` |
 
 ### What the reader decides
 

@@ -264,6 +264,17 @@ _NO_DOUBLE = (f"is beyond the largest double (about {f'{sys.float_info.max:.1e}'
               "is not an integer or a decimal is read through its double")
 
 
+def _reader_raises(number, beyond: bool) -> bool:
+    """True for a finite number the reader cannot read and has no refusal for: one it reads through
+    ``float`` (neither an integer nor a ``Decimal``) that is too large for a double. A number
+    beyond the bound is too large when its exponent is positive; a tiny one reads as 0.0."""
+    if isinstance(number, (numbers.Integral, Decimal)):
+        return False
+    if beyond:
+        return isinstance(number, numbers.Rational) and abs(number) > 1
+    return _no_double(number)
+
+
 def _no_double(number) -> bool:
     """True for a finite number within the bound that the reader reads through ``float`` (neither an
     integer nor a ``Decimal``) and that has no double. Called after ``_beyond``, so the conversion
@@ -326,13 +337,17 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
         Document.from_dict(tree)
         raise DocumentError("document: expected an object of JSON values") from None
     holder, key = _leaf(point, parameter)
-    if _is_number(value) and _finite(value) and _beyond(value):
+    beyond = _is_number(value) and _finite(value) and _beyond(value)
+    raises = _is_number(value) and _finite(value) and _reader_raises(value, beyond)
+    if beyond and (raises or not check):              # nothing will be read, or the reader would raise
         _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
-    if _is_number(value) and _finite(value) and _no_double(value):
+    if raises:
         _refuse("E-VALUE-FORM", "value", f"the sweep value {_NO_DOUBLE}")
     holder[key] = value
     if check:
         Document.from_dict(point)                     # the reader builds its own tree; the point is not kept
+    if beyond:                                        # the reader took it (a tiny Fraction reads as 0.0)
+        _refuse("E-VALUE-FORM", "value", f"the sweep value {_BEYOND}")
     words = _own_refusal(value, check)
     if words is not None:
         _refuse("E-VALUE-FORM", "value", words)
