@@ -1,0 +1,304 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D electrostatics on P1 tetrahedra, with conductors as node sets and a Maxwell capacitance matrix.
+
+Solves ``-div(eps0 eps_r grad V) = rho`` on a galerkin.Mesh3D in metres; see
+docs/packages/galerkin/electrostatics_3d.md for the SI contract. It is the 3D counterpart of
+galerkin.electrostatics: conductors are node sets held at a potential (a zero-thickness sheet is an
+interior node set), the exterior boundary away from a conductor is insulated (zero normal D) and the
+conductor charges are read from the assembled reactions, so the energy and charge forms of the
+capacitance agree to solver precision and are checked against each other.
+
+The public functions take keyword-only SI registry names; a str for a quantity raises TypeError.
+Complex values follow exp(-i omega t): a lossy dielectric is ``eps' (1 + i tan d)`` with ``Im >= 0``,
+and the complex capacitance has a positive semidefinite loss matrix ``Im C``. The solve computes in
+exp(+i omega t) and converts once on entry (``galerkin._conventions.to_kernel``) and once on exit
+(``to_public``). NumPy and SciPy only: a JAX or PyTorch value raises TypeError.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+from scipy.constants import epsilon_0
+from scipy.sparse.csgraph import connected_components
+
+from ._conventions import to_kernel, to_public
+from ._public import ResultSurface, refuse_text
+from ._tetra_materials import refuse_live_3d
+from .core.checks import readonly_copy
+from .core.solve import scipy_solve_dirichlet as _scipy_solve_dirichlet
+from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
+from .core.tets import tet_gradients as _tet_gradients
+from .electrostatics import _ROUTE_TOLERANCE, _conductors, _gauges, _permittivity_scalar
+from .mesh3d import Mesh3D
+
+__all__ = ["Electrostatics3DResult", "solve_electrostatics_3d", "capacitance_matrix_3d"]
+
+
+@dataclass(frozen=True)
+class Electrostatics3DResult(ResultSurface):
+    """A 3D electrostatic result in SI: nodal volts, tetrahedral V/m and C/m^2, charges in C.
+
+    Fields: electric_potential (N,) V; electric_field (T,3) V/m and electric_flux_density (T,3)
+    C/m^2 (D = eps0 eps_r E) per tetrahedron; relative_permittivity (T,); stored_energy,
+    V^T K V / 2 in J (no conjugate); the nodal charges in C: applied_charge (the free charge
+    density's load int rho phi_i), reaction_charge (the charge on conductor nodes only, never at
+    reference-potential gauges) and residual_charge (K V - f at every node); conductor_node_ids,
+    {name: sorted node ids}; charge, {name: C}, the reaction summed per conductor ("ground" included
+    when a ground was given); free_charge, the sum of the applied charge in C. Arrays are independent
+    read-only snapshots in mesh order. With a complex permittivity the potential, fields, charges and
+    energy are complex, in exp(-i omega t). ``.units`` maps every quantity field to its SI unit.
+    """
+    mesh: Mesh3D
+    electric_potential: np.ndarray
+    electric_field: np.ndarray
+    electric_flux_density: np.ndarray
+    relative_permittivity: np.ndarray
+    stored_energy: float
+    applied_charge: np.ndarray
+    reaction_charge: np.ndarray
+    residual_charge: np.ndarray
+    conductor_node_ids: dict
+    charge: dict
+    free_charge: float
+
+    BASIS = "3d"
+    PER_DEPTH_KIND = "charges and energies"
+    UNITS = MappingProxyType({
+        "electric_potential": "V", "electric_field": "V/m", "electric_flux_density": "C/m^2",
+        "relative_permittivity": "1", "stored_energy": "J", "applied_charge": "C", "reaction_charge": "C",
+        "residual_charge": "C", "charge": "C", "free_charge": "C"})
+
+
+def _number(value):
+    value = np.asarray(value)
+    return complex(value) if value.dtype.kind == "c" else float(value)
+
+
+def _mesh(mesh):
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("the 3D electrostatic solve takes a galerkin.Mesh3D (use from_mesher)")
+    mesh.check()
+    if not mesh.num_tets or not np.all(np.isfinite(mesh.nodes)):
+        raise ValueError("electrostatic solve requires a nonempty mesh with finite coordinates")
+    try:
+        gradients, volumes = _tet_gradients(mesh)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("electrostatic mesh has a singular tetrahedron") from exc
+    if np.any(volumes <= 0) or not np.all(np.isfinite(volumes)):
+        raise ValueError("electrostatic mesh must have positive finite tetrahedron volumes")
+    _refuse_subnormal_volumes(volumes)
+    return gradients, volumes
+
+
+def _per_tet(mesh, value, label, scalar):
+    """(T,) values from a scalar, a (T,) array or a {region: scalar} table; ``scalar`` checks each."""
+    refuse_live_3d(value, label)
+    if isinstance(value, Mapping):
+        if mesh.regions is None or mesh.region_names is None:
+            raise ValueError(f"{label} per region needs mesh.regions and mesh.region_names")
+        names = list(mesh.region_names)
+        unknown = [k for k in value if k not in names]
+        missing = [n for n in names if n not in value]
+        if unknown or missing:
+            raise ValueError(f"{label} regions must match mesh.region_names exactly; "
+                             f"missing {missing}, unknown {unknown}")
+        return np.asarray([scalar(value[n], f"{label} in region {n!r}") for n in names])[mesh.regions]
+    a = np.asarray(value)
+    if a.ndim == 0:
+        return np.full(mesh.num_tets, scalar(value, label))
+    if a.shape != (mesh.num_tets,):
+        raise ValueError(f"{label} must be a scalar, a region table or one value per tetrahedron, "
+                         f"shape ({mesh.num_tets},); got shape {a.shape}")
+    values = [scalar(v, label) for v in a.tolist()]
+    return np.asarray(values)
+
+
+def _permittivity(mesh, value):
+    """(T,) relative permittivity in the kernel convention (exp(+i omega t))."""
+    def scalar(v, label):
+        kernel = to_kernel(v) if isinstance(v, (complex, np.complexfloating)) else v
+        return _permittivity_scalar(kernel, label)
+    return _per_tet(mesh, value, "relative_permittivity", scalar)
+
+
+def _density(mesh, value):
+    def scalar(v, label):
+        if isinstance(v, (bool, np.bool_)):
+            raise ValueError(f"{label} must not be a boolean")
+        a = np.asarray(v)
+        if a.shape != () or a.dtype.kind not in "iuf" or not np.isfinite(a):
+            raise ValueError(f"{label} must be a finite real scalar in C/m^3")
+        return float(a)
+    if value is None:
+        return np.zeros(mesh.num_tets)
+    return _per_tet(mesh, value, "free_charge_density", scalar)
+
+
+def _stiffness(mesh, gradients, volumes, eps_r):
+    """``int eps0 eps_r grad phi_j . grad phi_i`` (SciPy CSR, real or complex)."""
+    local = np.einsum("tmd,tnd->tmn", gradients, gradients) * (epsilon_0 * eps_r * volumes)[:, None, None]
+    rows = np.repeat(mesh.tets, 4, axis=1).reshape(-1)
+    cols = np.tile(mesh.tets, (1, 4)).reshape(-1)
+    n = mesh.num_nodes
+    K = sp.csr_array((local.reshape(-1), (rows, cols)), shape=(n, n))
+    K.sum_duplicates()
+    if not np.all(np.isfinite(K.data)):
+        raise ValueError("assembled electrostatic stiffness exceeds floating-point range")
+    return K
+
+
+def _refuse_text(*values):
+    names = ("relative_permittivity", "conductors", "ground", "free_charge_density",
+             "reference_electric_potential")
+    for name, value in zip(names, values):
+        refuse_text(name, value)
+
+
+def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None):
+    """The solve in the kernel convention; returns the raw outputs (all exp(+i omega t))."""
+    gradients, volumes = shared["geometry"] if shared and "geometry" in shared else _mesh(mesh)
+    n = mesh.num_nodes
+    for label, value in (("conductors", conductors), ("ground", ground),
+                         ("reference_electric_potential", reference_potential)):
+        if isinstance(value, Mapping):
+            refuse_live_3d(list(value.values()), label)
+        else:
+            refuse_live_3d(value, label)
+    sets = _conductors(conductors, ground, n)
+    gauges = _gauges(reference_potential, n)
+    load = np.zeros(n)
+    np.add.at(load, mesh.tets, (density * volumes / 4.0)[:, None])
+    if not np.all(np.isfinite(load)):
+        raise ValueError("assembled free charge exceeds floating-point range")
+    if shared is not None and "stiffness" in shared:
+        K = shared["stiffness"]
+    else:
+        K = _stiffness(mesh, gradients, volumes, eps_r)
+        if shared is not None:
+            shared["geometry"] = (gradients, volumes)
+            shared["stiffness"] = K
+    prescribed = {int(node): volts for nodes, volts in sets.values() for node in nodes}
+    for node in gauges:
+        if node in prescribed:
+            raise ValueError("reference_electric_potential is unnecessary on a conductor node")
+    count, labels = connected_components(K, directed=False)
+    anchored = np.zeros(count, dtype=bool)
+    offsets = np.zeros(count)
+    for node, value in prescribed.items():
+        if not anchored[labels[node]]:
+            offsets[labels[node]] = value
+            anchored[labels[node]] = True
+    for component in range(count):
+        selected = [node for node in gauges if labels[node] == component]
+        if anchored[component]:
+            if selected:
+                raise ValueError("reference_electric_potential is unnecessary on a conductor component")
+            continue
+        nodes = labels == component
+        if abs(np.sum(load[nodes])) > 1e-12 * np.sum(np.abs(load[nodes])):
+            raise ValueError(f"incompatible net free charge on component {component} without a conductor")
+        if len(selected) != 1:
+            raise ValueError("exactly one reference_electric_potential node is required per component "
+                             "without a conductor")
+        offsets[component] = gauges[selected[0]]
+    bc = {(node,): value - offsets[labels[node]] for node, value in (prescribed | gauges).items()}
+    try:
+        cache = shared.setdefault("factors", {}) if shared is not None else None
+        increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache)
+    except (RuntimeError, ValueError) as exc:
+        raise ValueError("singular or ill-conditioned electrostatic system") from exc
+    potential = increment + offsets[labels]
+    residual = K @ increment - load
+    fixed = np.array(sorted(prescribed), dtype=int)
+    free = np.setdiff1d(np.arange(n), fixed)        # includes gauges: no hidden charge
+    scale = max(np.max(abs(K) @ abs(increment) + abs(load)), np.finfo(float).tiny)
+    if not np.all(np.isfinite(potential)) or not np.all(np.isfinite(residual)):
+        raise ValueError("nonfinite electrostatic solution or residual")
+    if len(free) and np.max(abs(residual[free])) > 1e-10 * scale:
+        raise ValueError("electrostatic solve failed the normalized free residual tolerance")
+    reaction = np.zeros(n, dtype=residual.dtype)
+    reaction[fixed] = residual[fixed]
+    for component in range(count):
+        nodes = labels == component
+        balance = max(np.sum(abs(reaction[nodes]) + abs(load[nodes])), np.finfo(float).tiny)
+        if abs(np.sum(reaction[nodes]) + np.sum(load[nodes])) > 1e-10 * balance:
+            raise ValueError("electrostatic solve failed component charge balance")
+    local = increment[mesh.tets]
+    electric = -np.einsum("ti,tij->tj", local, gradients)
+    displacement = (epsilon_0 * eps_r)[:, None] * electric
+    energy = 0.5 * (increment @ (residual + load))
+    if not all(np.all(np.isfinite(v)) for v in (electric, displacement, energy)):
+        raise ValueError("electrostatic fields or energy exceed floating-point range")
+    charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
+    conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
+    return dict(potential=potential, increment=increment, electric=electric, displacement=displacement,
+                energy=_number(energy), load=load, reaction=reaction, residual=residual,
+                conductor_nodes=conductor_nodes, charge=charge, total=_number(np.sum(load)))
+
+
+def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None,
+                            free_charge_density=None, reference_electric_potential=None) -> Electrostatics3DResult:
+    """Solve ``-div(eps0 eps_r grad V) = rho`` with P1 tetrahedra in metres.
+
+    relative_permittivity: a scalar, a ``{region name: value}`` table (mesh.region_names) or one value
+    per tetrahedron, (T,); real > 0, or complex with Re > 0 and Im >= 0 (exp(-i omega t):
+    ``eps' (1 + i tan d)``). conductors: ``{name: (node ids, volts)}`` or ``{node index: volts}``;
+    ground: node ids at 0 V. Conductors and the ground must not share nodes. free_charge_density:
+    C/m^3 as a scalar, a region table or (T,), constant on each tetrahedron (the P1 load is then exact,
+    rho V/4 per vertex). reference_electric_potential: ``{node: volts}``, exactly one node per connected
+    component that has no conductor (its net free charge must vanish). The boundary away from the
+    conductors is insulated. Returns an Electrostatics3DResult. NumPy only: a JAX or PyTorch value
+    raises TypeError; a 3x3 permittivity tensor raises ValueError.
+    """
+    _refuse_text(relative_permittivity, conductors, ground, free_charge_density, reference_electric_potential)
+    gradients_volumes = _mesh(mesh)
+    eps_r = _permittivity(mesh, relative_permittivity)
+    density = _density(mesh, free_charge_density)
+    raw = _solve(mesh, eps_r=eps_r, conductors=conductors, ground=ground, density=density,
+                 reference_potential=reference_electric_potential, shared={"geometry": gradients_volumes})
+    frozen = (lambda v: readonly_copy(to_public(v)))
+    return Electrostatics3DResult(
+        mesh, frozen(raw["potential"]), frozen(raw["electric"]), frozen(raw["displacement"]),
+        frozen(eps_r), to_public(raw["energy"]), frozen(raw["load"]), frozen(raw["reaction"]),
+        frozen(raw["residual"]), MappingProxyType(raw["conductor_nodes"]),
+        MappingProxyType({name: to_public(q) for name, q in raw["charge"].items()}), raw["total"])
+
+
+def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None):
+    """Maxwell capacitance matrix (F) of the named conductors against ``ground``.
+
+    relative_permittivity: as for solve_electrostatics_3d. conductors: ``{name: node ids}`` in matrix
+    order; ground: node ids at 0 V (required, nonempty). Column j is the solve with conductor j at 1 V
+    and every other conductor and the ground at 0 V; entry (i, j) is the charge on conductor i (the
+    reaction sum). One stiffness and one factor of its free block serve every column. The energy form
+    ``V_i^T K V_j`` is computed as well and must agree with it to 1e-10 of the largest charge entry
+    (ValueError otherwise); the charge matrix is then symmetrised, ``(C + C^T)/2``, and returned. A
+    complex permittivity gives a complex matrix whose loss matrix ``Im C`` is positive semidefinite.
+    """
+    _refuse_text(relative_permittivity, conductors, ground)
+    if (not isinstance(conductors, Mapping) or not conductors
+            or not all(isinstance(k, str) for k in conductors)):
+        raise ValueError("conductors must map at least one conductor name to its node ids")
+    if "ground" in conductors:
+        raise ValueError("'ground' is the name of the ground argument; rename that conductor")
+    if ground is None:
+        raise ValueError("capacitance_matrix_3d needs ground node ids")
+    shared = {"geometry": _mesh(mesh)}
+    eps_r = _permittivity(mesh, relative_permittivity)
+    density = np.zeros(mesh.num_tets)
+    names = list(conductors)
+    results = []
+    for excited in names:
+        spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
+        results.append(_solve(mesh, eps_r=eps_r, conductors=spec, ground=ground, density=density,
+                              reference_potential=None, shared=shared))
+    potentials = np.stack([r["potential"] for r in results], axis=1)
+    energy = potentials.T @ (shared["stiffness"] @ potentials)
+    charge = np.array([[r["charge"][name] for r in results] for name in names])
+    scale = max(np.max(np.abs(charge)), np.finfo(float).tiny)
+    if np.max(np.abs(energy - charge)) > _ROUTE_TOLERANCE * scale:
+        raise ValueError("capacitance energy and charge routes disagree beyond 1e-10 of the largest entry")
+    return to_public(0.5 * (charge + charge.T))
