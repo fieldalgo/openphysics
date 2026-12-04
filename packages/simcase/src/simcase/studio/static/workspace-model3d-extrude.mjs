@@ -22,6 +22,11 @@ const copy=doc=>JSON.parse(JSON.stringify(doc));
 const fail=message=>{throw new Error(message);};
 const num=v=>Number(Number(v).toPrecision(6));
 const isNum=v=>typeof v==='number'&&Number.isFinite(v);
+// Session files are opened before the server checks the profile. Keep malformed rows in the
+// document for its refusal, and only attach coordinate inputs and vertex operations to pairs.
+function polygonRows(p){
+ return Array.isArray(p.points)&&p.points.length>0&&p.points.every(row=>Array.isArray(row)&&row.length===2)?p.points:null;
+}
 const comp3d=doc=>{const comps=doc.geometry.components;return comps[Object.keys(comps).find(n=>comps[n]?.dimension==='3d')];};
 
 /** The reason a polygon's vertices cannot be added or removed here, or '' (its edge names came with a file). */
@@ -39,7 +44,7 @@ export function extrudeFields(f,base){
  let own=[];
  if(p.type==='rect')own=RECT.map(k=>length(k,`profile ${k}`,k==='w'||k==='h'?{rule:{size:true}}:{}));
  else if(p.type==='trapezoid')own=TRAPEZOID.map(k=>length(k,`profile ${k}`,k==='w_top'?{optional:true,rule:{size:true}}:k==='w'||k==='h'?{rule:{size:true}}:{}));
- else if(p.type==='polygon')own=[...(p.points||[]).flatMap((_,j)=>[length(`points[${j}][0]`,`vertex ${j+1} x`),length(`points[${j}][1]`,`vertex ${j+1} y`)]),
+ else if(p.type==='polygon')own=[...(polygonRows(p)??[]).flatMap((_,j)=>[length(`points[${j}][0]`,`vertex ${j+1} x`),length(`points[${j}][1]`,`vertex ${j+1} y`)]),
   ...(Array.isArray(p.edges)?[{key:`${at}.edges`,label:'edge names',kind:'fixed',value:p.edges.join(', ')}]:[])];
  else own=Object.keys(p).filter(k=>k!=='type').map(k=>({key:`${at}.${k}`,label:`profile ${k}`,kind:'fixed',value:String(p[k])}));
  return [{key:`${base}.name`,label:'name',kind:'name'},
@@ -105,7 +110,7 @@ export function extrudeSummary(f,unitShown,inUnit,checked=null){
  let shape=PROFILE_LABEL[p.type]||String(p.type);
  if(p.type==='rect'){const w=v('w'),h=v('h');if(w!==null&&h!==null)shape+=` ${w} × ${h}`;}
  else if(p.type==='trapezoid'){const w=v('w'),h=v('h'),top=p.w_top===undefined?w:v('w_top');if(w!==null&&h!==null&&top!==null)shape+=` ${w} / ${top} × ${h}`;}
- else if(p.type==='polygon')shape+=`, ${(p.points||[]).length} vertices`;
+ else if(p.type==='polygon'&&Array.isArray(p.points))shape+=`, ${p.points.length} vertices`;
  let z=[inUnit(f.zmin),inUnit(f.zmax)];
  if(z.includes(null))z=Array.isArray(checked?.z)?checked.z:null;
  return z?`${shape} · z ${num(z[0])}–${num(z[1])} ${unitShown}`:shape;
@@ -122,8 +127,16 @@ function box(p){
  if(p.type==='rect'&&RECT.every(k=>isNum(p[k])))return [p.x,p.x+p.w,p.y,p.y+p.h];
  if(p.type==='trapezoid'&&['cx','y','w','h'].every(k=>isNum(p[k]))&&(p.w_top===undefined||isNum(p.w_top))){
   const half=Math.max(p.w,p.w_top??p.w)/2;return [p.cx-half,p.cx+half,p.y,p.y+p.h];}
- if(p.type==='polygon'&&Array.isArray(p.points)&&p.points.every(q=>Array.isArray(q)&&q.every(isNum))){
-  const xs=p.points.map(q=>q[0]),ys=p.points.map(q=>q[1]);return [Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];}
+ if(p.type==='polygon'){
+  const points=polygonRows(p);
+  if(!points)return null;
+  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+  for(const [x,y] of points){
+   if(!isNum(x)||!isNum(y))return null;
+   xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);
+  }
+  return xmin<xmax&&ymin<ymax?[xmin,xmax,ymin,ymax]:null;
+ }
  if(p.type==='circle'&&['cx','cy','r'].every(k=>isNum(p[k])))return [p.cx-p.r,p.cx+p.r,p.cy-p.r,p.cy+p.r];
  return null;
 }
@@ -144,7 +157,8 @@ export function setProfile(doc,i,type){
  return out;
 }
 const polygonOf=(out,i)=>{const f=comp3d(out).features[i];if(f?.type!=='extrude'||f.profile?.type!=='polygon')fail('Only a polygon profile has vertices.');
- if(Array.isArray(f.profile.edges))fail(NAMED_EDGES);return f.profile.points;};
+ if(Array.isArray(f.profile.edges))fail(NAMED_EDGES);
+ const points=polygonRows(f.profile);if(!points)fail('The polygon needs a list of coordinate pairs.');return points;};
 /** Add a vertex after vertex j of polygon extrude i: the middle of that edge when both ends are numbers, else a copy of vertex j. */
 export function addVertex(doc,i,j){
  const out=copy(doc),points=polygonOf(out,i);
@@ -172,8 +186,9 @@ export function choiceInput(field,esc){
 /** The vertex buttons of a polygon extrude (after its fields), or '' for another profile. */
 export function vertexActions(f,esc){
  const p=f.profile;if(f.type!=='extrude'||p?.type!=='polygon')return '';
- const n=p.points.length,named=Array.isArray(p.edges);
- return `<div class="m3-actions">${p.points.map((_,j)=>`<button type="button" data-m3-unvertex="${j}"${named||n<=MIN_VERTICES?' disabled':''}>Remove vertex ${j+1}</button>`).join('')}`+
+ const points=polygonRows(p);if(!points)return '';
+ const n=points.length,named=Array.isArray(p.edges);
+ return `<div class="m3-actions">${points.map((_,j)=>`<button type="button" data-m3-unvertex="${j}"${named||n<=MIN_VERTICES?' disabled':''}>Remove vertex ${j+1}</button>`).join('')}`+
   `<button type="button" data-m3-vertex="${n-1}"${named||n>=MAX_VERTICES?' disabled':''}>Add vertex</button></div>`+
   (named?`<p class="muted">${esc(NAMED_EDGES)}</p>`:'');
 }

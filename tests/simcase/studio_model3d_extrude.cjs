@@ -134,6 +134,21 @@ test('a polygon holds 3 to 12 vertices: Add vertex and Remove vertex',()=>{
  assert.throws(()=>E.addVertex(docOf([extrude('pad',RECT)]),0,0),{message:'Only a polygon profile has vertices.'});
 });
 
+test('a session with malformed polygon points keeps its document for the check and offers a replacement profile',()=>{
+ for(const points of [undefined,{},null,[],[null],[[1]],[[1,2,3]]]){
+  const profile=points===undefined?{type:'polygon'}:{type:'polygon',points};
+  const doc=docOf([extrude('pad',profile)]);
+  const opened=N.parseSession(S.writeModel3dSession(doc)).document;
+  const f=comp(opened).features[0];
+  assert.equal(field(opened,0,'profile').value,'polygon');
+  assert.ok(!labels(opened,0).some(label=>label.startsWith('vertex ')));
+  assert.equal(E.vertexActions(f,String),'');
+  assert.doesNotThrow(()=>M.treeRows(opened,null));
+  assert.deepEqual(comp(E.setProfile(opened,0,'rect')).features[0].profile,{type:'rect',x:0,y:0,w:1,h:1});
+  assert.deepEqual(opened,doc);
+ }
+});
+
 test('the form\'s controls: the chooser lists the three profiles; a polygon has its vertex buttons',()=>{
  const esc=s=>String(s);
  const html=E.choiceInput(field(docOf([extrude('pad',TRAPEZOID)]),0,'profile'),esc);

@@ -345,8 +345,9 @@ tetrahedra · about 5 s*, 서버의 추정), **Study 1 · Steady**, 보관한 �
 정합니다. 엔진이 압출을 영역으로 자르며, 밖에 있는 부분은 *outside the domain; adds no region*으로 읽힙니다. 행은
 *2 Extrude pad* · *trapezoid 4 / 2 × 3 · z 0.5–2 mm*(아래 너비 / 위 너비 × 높이), *rectangle 3 × 2 · z 0–1 mm*,
 *polygon, 5 vertices · z 0–1 mm*처럼 읽힙니다. 파일에서 연 다각형의 `edges` 이름은 읽기 전용으로 보이고 꼭짓점 수를
-고정합니다. 파일에서 연 원 단면은 *circle (not taken)*으로 읽기 전용이며 Messages에 엔진의 거부가 나오고, 단면을
-고르면 바뀝니다. 압출의 면은 그 부분 이름을 가집니다: `pad.bottom`과 `pad.top`, 사각형과 사다리꼴의 옆면 `pad.y0`,
+고정합니다. 파일에서 연 다각형에 사용할 수 있는 좌표 쌍이 없으면 Messages에 서버의 거부 사유가 표시됩니다.
+단면 선택에서 Rectangle이나 Trapezoid로 바꿀 수 있습니다. 파일에서 연 원 단면은 *circle (not taken)*으로 읽기 전용이며
+Messages에 엔진의 거부가 나오고, 단면을 고르면 바뀝니다. 압출의 면은 그 부분 이름을 가집니다: `pad.bottom`과 `pad.top`, 사각형과 사다리꼴의 옆면 `pad.y0`,
 `pad.right`, `pad.y1`, `pad.left`, 다각형의 `pad.e1` … 또는 변 이름. 기운 옆면은 이름 패널에서 *Face 17 · sloped side*로
 읽힙니다. 일반 경로의 원기둥이나 구 옆에 있는 사다리꼴·다각형 압출은 엔진의 말로, 그 압출에서 거부됩니다
 ([압출](geometry_engine3d.md#압출슬라이스-2)). 새 원기둥은 x–y 중심에서 영역 높이 전체를 지나며 r은 x–y 범위 중 작은 것의
@@ -674,7 +675,7 @@ thermal-steady3d-run-v1 record.* 기록의 `mesh.nodes`나 `mesh.tetrahedra`가 
 | W12(카드 2) | 카드 2가 있는 Library, 그 Model, Mesh view, Result, 1440 × 900과 390 × 844: 콘솔 오류·CSP 위반 없음, 캔버스 그려짐, 390에서 가로 스크롤 없음, Tab으로 면 목록, `via.side`의 이름에 표시 안내; 스크린샷 보관 | 모두 충족 | 모두 충족 | 열 브라우저 검사 |
 | W13(카드 2) | 키보드만: 카드 2, 회전, 보기 5, 면 목록에서 `via.side`, Use for → Fixed temperature, Temperature 상자에 300 입력(V1)(*Fixed temperature needs an outer face; via.side is inside.*, 고정 온도는 여전히 `z0`과 `z1`), Run을 끝까지. Use for는 곡면에도 나오며, 곡면으로 선택을 만드는 것은 전처럼 거부됨 | 포인터 이벤트 없음 | 포인터 이벤트 0 | 열 브라우저 검사 |
 | W14(카드 2) | Run부터 그려진 결과까지, 단면 x = 0 | 기록만(여기서는 SwiftShader) | 약 0.8 s(Mesh 1이 이미 메시됨)와 0.1 s | 열 브라우저 검사 |
-| E1 양식 | 압출 양식: Add feature → Extrude, 단면 선택, 길이로 된 각 단면의 필드, 크기와 무관한 범위 확인, 꼭짓점 추가와 제거(3–12개), 트리 행, Undo, 단면 필드가 쓰는 매개변수 | 나열한 경우의 100% | 100%(양식 테스트 13개) | `tests/simcase/studio_model3d_extrude.cjs`, `studio_model3d_extrude_view.cjs` |
+| E1 양식 | 압출 양식: Add feature → Extrude, 단면 선택, 길이로 된 각 단면의 필드, 크기와 무관한 범위 확인, 꼭짓점 추가와 제거(3–12개), 트리 행, Undo, 단면 필드가 쓰는 매개변수 | 나열한 경우의 100% | 100%(양식 테스트 14개) | `tests/simcase/studio_model3d_extrude.cjs`, `studio_model3d_extrude_view.cjs` |
 | W4(압출) | 사다리꼴, 삼각형, 변 이름이 있는 오목 다각형 압출: 이름 하나가 혼자 고르는 면마다 고르고 Use for → New selection. 쓰인 선택과 손으로 친 그 이름이 고른 면으로 풀림 | N개 중 N개 | 11/11, 10/10, 12/12(서버와 브라우저. 각 문서의 나머지 한 면은 자기만의 이름이 없음). 배경 재료가 없을 때 6/6, 기운 옆면을 보기에서 직접 고름 | `tools/studio_browser/model3d_extrude_browser.mjs` |
 | W5(압출) | 압출이 관여하는 줄기마다 문서 하나: 압출한 원, 압출 옆의 footprint layers, 원기둥 옆의 다각형 압출, 구 옆의 사다리꼴 압출, 압출 옆면의 `circle_segments`, 한 double로 반올림되는 압출의 두 값, 메셔 허용 오차보다 작은 조각. 엔진의 말 그대로(테스트 시점에 엔진과 비교), Details 아래 코드와 경로, `features[i]`의 트리 표시(넷은 압출, 하나는 layers 피처), 아니면 Mesh 1 | 100% | 7/7(서버와 브라우저) | 압출 브라우저 검사 |
 | W11(압출) | 슬래브 층 둘과 사다리꼴 압출을 양식에서 고친 모델: 프로젝트와 세션의 Save와 Open 뒤 문서 다이제스트, 실행이 없을 때와 하나 있을 때 | 같음 | 같음 | `tests/simcase/studio_model3d_extrude.cjs`, 압출 브라우저 검사 |
