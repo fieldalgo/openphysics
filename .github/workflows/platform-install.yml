@@ -20,14 +20,11 @@ jobs:
       # The three platforms run at the same time. One at a time (max-parallel: 1, set on
       # 2026-10-17 to share runner capacity) took 19.6 min in run 44870205876 (Ubuntu 5:09,
       # macOS 5:44, Windows 8:40) and set the length of the whole validation run.
-      # Each platform runs in two jobs at the same time (2026-11-29): one runs the workspace
-      # browser check, the other every other check; both build, install and audit the same
-      # wheels first (check_platform_install.py --shard). In main run 46216361047 Windows took
-      # 47.9 min in one job, of which the workspace check 26.0 and the other checks 17.8.
-      # The shards divide the checks exactly (tools/tests/test_check_platform_install.py).
+      # The workspace session and the optical checks in fresh browser contexts can
+      # run independently. Keep both and the consumer checks on every platform.
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2022]
-        shard: [workspace, consumers]
+        shard: [workspace, optical-contexts, consumers]
     runs-on: ${{ matrix.os }}
     # Windows took 20.6 min in run 44990962558 (Ubuntu 16.5, macOS 14.4); the multiphysics
     # session browser check adds about 3 min on Linux (six runs of a 0.08 um mesh). On

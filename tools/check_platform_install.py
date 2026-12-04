@@ -30,10 +30,9 @@ no HTTP client: the Studio pins have no httpx) on every platform: the spawn chil
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
 
-Since 2026-11-29 --shard selects the checks after the shared setup (builds, install,
-audits), named in CHECKS: CI runs each OS as two jobs, --shard workspace (the workspace
-browser check) and --shard consumers (all other checks). The default, all, runs every
-check in one process, in the same order as before.
+--shard selects the checks after the shared build, install and audit. CI divides each
+platform into the workspace session, the independent optical browser contexts, and the
+remaining consumer checks. The default runs all checks.
 """
 import argparse
 from email.parser import BytesParser
@@ -63,14 +62,11 @@ BUILT_IN_PLACE = re.compile(r"_kernel\.(.+\.so|pyd)$")
 ROOT = Path(__file__).resolve().parents[1]
 # The checks after the shared setup (check_commands), in the order the full run takes them.
 CHECKS = ("installed-consumers", "installed-io", "source-target", "steady-boundary-source-target",
-          "studio-workspace-browser", "studio-multiphysics-browser",
+          "studio-workspace-browser", "studio-optical-contexts-browser", "studio-multiphysics-browser",
           "studio-multiphysics-session-browser", "studio-project-browser")
-# CI runs each OS in two jobs at the same time (platform-install.yml). Each job repeats the
-# setup (builds, install, audits) and runs its own checks; the workspace browser check alone
-# took 26.0 of Windows' 47.9 minutes in main run 46216361047, the other checks 17.8 together.
-# The shards divide CHECKS exactly (tools/tests/test_check_platform_install.py); "all" runs
-# every check in one process, as before.
+# CI runs each nonempty group in its own job and keeps its artifacts separately.
 SHARDS = {"workspace": ("studio-workspace-browser",),
+          "optical-contexts": ("studio-optical-contexts-browser",),
           "consumers": ("installed-consumers", "installed-io", "source-target",
                         "steady-boundary-source-target", "studio-multiphysics-browser",
                         "studio-multiphysics-session-browser", "studio-project-browser"),
@@ -368,8 +364,11 @@ def check_commands(python, tests, output, work):
     # every array equal to the server's reply, recovery, the 16 MiB limit and the refusals.
     # Project files (P3): both models of a tab in one file, saved, then opened after a server
     # restart in a new browser profile with the same values and no run started.
-    for name, script in (("studio-workspace-browser", "studio_workspace_browser.mjs"),
-                         ("studio-multiphysics-browser", "studio_multiphysics_browser.mjs"),
+    for suite, name in (("session", "studio-workspace-browser"),
+                        ("optical-contexts", "studio-optical-contexts-browser")):
+        commands.append((name, ("node", ROOT / "tools/studio_browser/studio_workspace_browser.mjs",
+                                "--python", python, "--output", output / name, "--suite", suite), work))
+    for name, script in (("studio-multiphysics-browser", "studio_multiphysics_browser.mjs"),
                          ("studio-multiphysics-session-browser", "studio_multiphysics_session_browser.mjs"),
                          ("studio-project-browser", "studio_project_browser.mjs")):
         commands.append((name, ("node", ROOT / "tools" / "studio_browser" / script,

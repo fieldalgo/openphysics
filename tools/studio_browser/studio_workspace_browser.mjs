@@ -12,7 +12,7 @@
 // DevTools protocol with Node's built-in fetch and WebSocket; no npm package and
 // no browser download. Fails, never skips, when no browser is found.
 //
-//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--chrome <path>]
+//   node tools/studio_browser/studio_workspace_browser.mjs --python <venv python> --output <dir> [--chrome <path>] [--suite session|optical-contexts|all]
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -27,10 +27,12 @@ import {assertFirstScreen, assertLibraryRestore, assertNewestDescription, assert
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) =>
   index % 2 ? pairs : [...pairs, [value.replace(/^--/, ''), all[index + 1]]], []));
-if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>]');
+if (!args.python || !args.output) throw new Error('usage: --python <python> --output <dir> [--chrome <path>] [--suite session|optical-contexts|all]');
+const suite = args.suite ?? 'all';
+if (!['session', 'optical-contexts', 'all'].includes(suite)) throw new Error('unknown workspace browser suite: ' + suite);
 const out = resolve(args.output);
 await mkdir(out, {recursive: true});
-const report = {status: 'incomplete', node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};
+const report = {status: 'incomplete', suite, node: process.version, platform: process.platform, stages: [], exceptions: [], consoleErrors: []};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const save = () => writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n', 'utf8');
 const stage = (name, data = {}) => { report.stages.push({name, ...data}); console.log('[workspace browser]', name, JSON.stringify(data)); };
@@ -223,6 +225,28 @@ try {
     argv: (port, attempt) => ['--headless=new', '--disable-gpu', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
       '--remote-debugging-port=' + port, '--user-data-dir=' + join(profile, 'attempt-' + attempt), '--window-size=1280,800', 'about:blank']});
   const page = new Page(target.webSocketDebuggerUrl); await page.ready;
+  report.browserVersion = (await page.call('Browser.getVersion').catch(() => ({}))).product || null;
+  if (suite === 'all' || suite === 'session') {
+    server = await checkSession(page, base, server, startServer);
+    await checkOpenBoundary(base, debugPort);
+  }
+  if (suite === 'all' || suite === 'optical-contexts') await checkOpticalContexts(base, debugPort);
+  assert.deepEqual(report.exceptions, [], 'no uncaught page exceptions');
+  assert.deepEqual(report.consoleErrors, [], 'no console.error calls');
+  await stopServer(server);
+  report.status = 'passed';
+} catch (error) {
+  report.status = 'failed'; report.error = String(error?.stack || error);
+  process.exitCode = 1;
+} finally {
+  for (const child of owned) if (child.exitCode === null && child.signalCode === null) child.kill();
+  await Promise.race([Promise.all(owned.map(c => c.done)), sleep(10000)]);
+  await rm(profile, {recursive: true, force: true}).catch(() => {});
+  await save();
+  await endScript(owned, ['[workspace browser]', report.status, report.error || ''].join(' '));
+}
+
+async function checkSession(page, base, server, startServer) {
   await page.call('Runtime.enable'); await page.call('Page.enable'); await page.call('DOM.enable'); await page.call('Accessibility.enable');
   await page.call('Emulation.setDeviceMetricsOverride', {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
   await page.call('Page.setDownloadBehavior', {behavior: 'allow', downloadPath: downloads});
@@ -230,7 +254,6 @@ try {
   // at document start, so Save asks for a name in Studio's dialog and the browser downloads the
   // file under the name Studio suggests, as before the File menu. Stage F stubs the picker.
   await page.call('Page.addScriptToEvaluateOnNewDocument', {source: 'delete window.showSaveFilePicker;delete Window.prototype.showSaveFilePicker;'});
-  report.browserVersion = (await page.call('Browser.getVersion').catch(() => ({}))).product || null;
 
   // File › Save without a chosen file asks for a name: Download keeps the name Studio suggests
   const confirmName = async label => { await page.until("document.getElementById('save-name-dialog')?.open", label + ': name dialog'); await page.click('#save-name-download'); };
@@ -1806,7 +1829,10 @@ try {
     assert.equal(await status(), 'Open failed: Model file exceeds 64 KiB. Current inputs kept.'); stage('F2 model file over 64 KiB', {message: await status()});
     await noOverflow('P2 File menu');
   }
+  return server;
+}
 
+async function checkOpenBoundary(base, debugPort) {
   // OB (optical open boundary, slice P2; pre-registered): in a browser context of its own (a fresh
   // start page, its own storage and downloads): the Outer boundary choice and Search near n_eff in
   // Physics › Optical modes, an edge closed again in Geometry › Boundaries, the Study summary and
@@ -2463,7 +2489,10 @@ try {
     }
     await browserPage.call('Target.disposeBrowserContext', {browserContextId});
   }
+}
 
+// Each remaining scenario opens a fresh browser context and navigates to the workspace itself.
+async function checkOpticalContexts(base, debugPort) {
   // R17 (round 17, pre-registered), in a browser context of its own: stable run numbers over the
   // six-run limit and the dropped-run message (U2), the slow options beside Run study (U3), the
   // boundary words (U5), the Compare pickers' names (U9), the closed-window modes in the substrate
@@ -4311,18 +4340,4 @@ try {
     await rOverflow('K10 compact runs');
     await browserPage.call('Target.disposeBrowserContext', {browserContextId});
   }
-
-  assert.deepEqual(report.exceptions, [], 'no uncaught page exceptions');
-  assert.deepEqual(report.consoleErrors, [], 'no console.error calls');
-  await stopServer(server);
-  report.status = 'passed';
-} catch (error) {
-  report.status = 'failed'; report.error = String(error?.stack || error);
-  process.exitCode = 1;
-} finally {
-  for (const child of owned) if (child.exitCode === null && child.signalCode === null) child.kill();
-  await Promise.race([Promise.all(owned.map(c => c.done)), sleep(10000)]);
-  await rm(profile, {recursive: true, force: true}).catch(() => {});
-  await save();
-  await endScript(owned, ['[workspace browser]', report.status, report.error || ''].join(' '));
 }
