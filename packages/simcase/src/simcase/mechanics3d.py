@@ -182,19 +182,7 @@ def validate_mechanics3d(doc) -> None:
             _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     plan = t3._plan(doc)
     comp = doc.component
-    materials = doc.si["materials"]
-    for region, mname in plan.regions.items():
-        where = f"materials.{mname}"
-        if mname is None or mname not in materials:
-            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
-                    where, "E-MATERIAL-UNKNOWN")
-        for key in MATERIAL_KEYS:
-            if key not in materials[mname]:
-                what = {"linear_expansion_coefficient": "thermal expansion coefficient",
-                        "thermal_conductivity": "thermal conductivity", "youngs_modulus": "Young's modulus",
-                        "poisson_ratio": "Poisson ratio"}[key]
-                _refuse(f"{where}.{key}: {mname} gives no {what}; {PHYSICS} needs {key} for every material",
-                        f"{where}.{key}", "E-PROPERTY-MISSING")
+    check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
     for key, need in _BOUNDARY_KEYS:
         for boundary in p.get(key) or {}:
             _check_name(plan, comp, boundary, f"{path}.{key}.{boundary}", need)
@@ -226,16 +214,44 @@ def validate_mechanics3d(doc) -> None:
         elif free:
             _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} is partly insulated: "
                      f"{free} of {total} faces have no thermal condition")
-    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, list(p.get("supports") or {}), path).items()):
+    support_notes(doc, plan, comp, list(p.get("supports") or {}), path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+
+
+#: the words a missing material property is named by
+_PROPERTY_WORDS = {"linear_expansion_coefficient": "thermal expansion coefficient",
+                   "thermal_conductivity": "thermal conductivity", "youngs_modulus": "Young's modulus",
+                   "poisson_ratio": "Poisson ratio"}
+
+
+def check_materials(doc, plan, keys, kind):
+    """Refuse a meshed region whose material ``materials`` does not give, or that gives no ``keys`` property
+    (in that order), in the words of ``kind``."""
+    materials = doc.si["materials"]
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"{where}: region {region!r} names material {mname!r}, which materials does not give",
+                    where, "E-MATERIAL-UNKNOWN")
+        for key in keys:
+            if key not in materials[mname]:
+                _refuse(f"{where}.{key}: {mname} gives no {_PROPERTY_WORDS[key]}; {kind} needs {key} for every "
+                        "material", f"{where}.{key}", "E-PROPERTY-MISSING")
+
+
+def support_notes(doc, plan, comp, named, path):
+    """I-DEFAULT-BOUNDARY at ``<path>.supports.<tag>`` for each tag whose faces ``named`` (the boundary names
+    that hold or load the body) leave wholly or partly traction free."""
+    from physmat.units import Diagnostic
+    for tag, (free, total) in sorted(t3.default_boundaries(plan, comp, named, path).items()):
         if free == total:
             _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} has no support: it is traction free")
         elif free:
             _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} is partly supported: {free} of "
                      f"{total} faces have no support; they are traction free")
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
-    if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
 
 
 def _default(doc, Diagnostic, where, message):
@@ -279,8 +295,8 @@ def _tag(doc, mesh, built, key, extra):
     return tag
 
 
-def _roller_axis(doc, mesh, faces, where, key):
-    """The axis (0, 1, 2) a roller face is normal to; anything but one plane normal to x, y or z is refused."""
+def plane_axis(mesh, faces):
+    """The axis (0, 1, 2) the triangles ``faces`` lie in one plane normal to, or None when they do not."""
     x = mesh.nodes
     extent = max(float(np.ptp(x, axis=0).max()), np.finfo(float).tiny)
     tri = x[faces]
@@ -288,7 +304,13 @@ def _roller_axis(doc, mesh, faces, where, key):
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     axis = int(np.argmax(np.abs(n[0])))
     plane = np.ptp(tri[:, :, axis]) <= PLANE_TOLERANCE * extent
-    if not (np.all(np.abs(n[:, axis]) >= 1 - PLANE_TOLERANCE) and plane):
+    return axis if np.all(np.abs(n[:, axis]) >= 1 - PLANE_TOLERANCE) and plane else None
+
+
+def _roller_axis(doc, mesh, faces, where, key):
+    """The axis (0, 1, 2) a roller face is normal to; anything but one plane normal to x, y or z is refused."""
+    axis = plane_axis(mesh, faces)
+    if axis is None:
         _refuse(f"{where}: a roller needs one plane face normal to x, y or z; {key} is not one", where)
     return axis
 
@@ -512,14 +534,14 @@ def solve_thermoelastic3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _accepted(document, mesh, name):
-    """``(document validated and copied, mesh, route, built)``: the document and the accepted mesh as
-    ``solve_thermoelastic3d`` and the support checks read them."""
+def _accepted(document, mesh, name, physics=PHYSICS):
+    """``(document validated and copied, mesh, route, built)``: the document of type ``physics`` and the
+    accepted mesh as ``solve_thermoelastic3d`` and the support checks read them."""
     from .schema import Document
     doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
     doc.validate()
-    if doc.sole_physics()[1].get("type") != PHYSICS:
-        raise DocumentError(f"{name} takes a {PHYSICS} document", path="physics", code="E-CONTRACT")
+    if doc.sole_physics()[1].get("type") != physics:
+        raise DocumentError(f"{name} takes a {physics} document", path="physics", code="E-CONTRACT")
     doc = doc.copy()
     doc.validate()
     mesh, route, built = t3._accept(doc, mesh)
