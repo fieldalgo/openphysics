@@ -2411,11 +2411,12 @@ impl State<'_> {
         if sp.b == NONE {
             return false; // a volume point
         }
-        [sp.a, sp.b, sp.c].iter().filter(|&&x| x != NONE).all(|&x| (x as usize) < n && self.tri_surface_vertex(x))
+        // the exemption is for the apex itself: a segment or facet point keeps main's rule
+        [sp.a, sp.b, sp.c].iter().filter(|&&x| x != NONE).all(|&x| (x as usize) < n && self.tri_vertex[x as usize])
     }
 
-    /// Whether input vertex x counts as a triangle-surface vertex in the sliver rule: tri_vertex,
-    /// except, with the private switch on, at the apex of a small input angle.
+    /// Whether input vertex x itself counts as a triangle-surface vertex in the sliver rule:
+    /// tri_vertex, except, with the private switch on, at the apex of a small input angle.
     fn tri_surface_vertex(&self, x: u32) -> bool {
         self.tri_vertex[x as usize] && !(self.tri_apex_exempt && self.small_apex[x as usize])
     }
