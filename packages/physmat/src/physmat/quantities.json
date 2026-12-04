@@ -262,7 +262,8 @@
   "I-OVERDETERMINED-CONSISTENT": {"severity": "info", "en": "Two consistent forms of one behaviour are given.", "ko": "한 거동의 일치하는 두 형태를 줌."},
   "I-CONSTANT-UNDER-COUPLING": {"severity": "info", "en": "A constant property is used under a coupling.", "ko": "결합 아래에서 상수 물성을 씀."},
   "I-MESH-CONTROL-RAISED": {"severity": "info", "en": "A mesh control is raised to what the mesher needs.", "ko": "메시 제어 값을 메셔에 필요한 값으로 올림."},
-  "I-STEP-SIZES": {"severity": "info", "en": "A transient study has more than one distinct step size; each needs its own sparse factorization, and the solver keeps a bounded number of them at a time.", "ko": "과도 study에 서로 다른 시간 간격이 여럿이며, 간격마다 희소 분해가 따로 필요하고 솔버는 한 번에 보관하는 분해 수를 제한함."}
+  "I-STEP-SIZES": {"severity": "info", "en": "A transient study has more than one distinct step size; each needs its own sparse factorization, and the solver keeps a bounded number of them at a time.", "ko": "과도 study에 서로 다른 시간 간격이 여럿이며, 간격마다 희소 분해가 따로 필요하고 솔버는 한 번에 보관하는 분해 수를 제한함."},
+  "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
   "length": {"dimension": {"L": 1}, "menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "shape_numbers": true, "description": {"en": "Every length quantity and every bare shape number.", "ko": "모든 길이 물리량과 단위 없는 모든 형상 숫자."}}
