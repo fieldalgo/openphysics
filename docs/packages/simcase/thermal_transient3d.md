@@ -123,9 +123,10 @@ The following are also refused:
   its tolerance with these values (transient heat solve failed the free residual tolerance on interval
   0); check the material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.transient3d solve cannot use these
   inputs (<galerkin's sentence>).`).
-  A flux or convection face whose three nodes are all fixed through neighbouring fixed faces (a
-  corner triangle, or a side face of a bar one cell long) is refused by the solve this way
-  (`E-CONTRACT`).
+  A flux or convection name whose every face has its three nodes fixed through neighbouring fixed
+  faces (a side face of a bar one cell long) is refused by the solve this way (`E-CONTRACT`). A name
+  with only some such faces (a corner triangle where two fixed faces meet it) is solved: those faces
+  enter the reactions.
 - `results.plots`.
 
 The size limit holds the histories in check. galerkin returns temperature (S, N) and six nodal

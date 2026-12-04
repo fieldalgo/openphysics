@@ -17,8 +17,9 @@ through the real solver, so a reworded sentence fails here instead of silently c
     transient heat solve failed the free residual tolerance on interval <i>
                                                                      E-DOMAIN  transient, Q 1e-300 W/m^3
     electric solve failed discrete power balance                     E-DOMAIN  joule, sigma 1e-7 S/m in a layer
-    <condition> on '<name>' overlaps a fully prescribed temperature face
-                                                                     E-CONTRACT  corner triangles, one-cell bar
+    <condition> on '<name>' lies entirely on prescribed-temperature nodes (every face fully prescribed),
+    so it changes no temperature; it needs a face with at least one node that is not fixed
+                                                                     E-CONTRACT  one-cell bar
     any other sentence (among them nonfinite heat solution or residual; singular or ill-conditioned
     constrained heat system; singular electric system; time interval produces a nonfinite heat matrix;
     nonfinite heat load on interval <i>; nonfinite transient heat solution on interval <i>; must be a
@@ -32,6 +33,7 @@ bodies that do not touch); before, balance() divided by a zero current.
 import copy
 import json
 
+import numpy as np
 import pytest
 
 import simcase
@@ -231,15 +233,26 @@ def _joule_one_cell_bar():
 
 # inputs no matched class covers: E-CONTRACT, the solver's sentence as it gives it
 CONTRACT = {
-    "transient corner triangle": (_transient_corner, "heat", "thermal.transient3d",
-                                  "inward_heat_flux on 'z1' overlaps a fully prescribed temperature face"),
-    "joule corner triangle": (_joule_corner, "joule", "joule.steady3d",
-                              "inward_heat_flux on 'z1' overlaps a fully prescribed temperature face"),
     "transient one-cell bar": (_transient_one_cell_bar, "heat", "thermal.transient3d",
-                               "inward_heat_flux on 'left' overlaps a fully prescribed temperature face"),
+                               "inward_heat_flux on 'left' lies entirely on prescribed-temperature nodes (every face fully prescribed), so it changes no temperature; it needs a face with at least one node that is not fixed"),
     "joule one-cell bar": (_joule_one_cell_bar, "joule", "joule.steady3d",
-                           "convection on 'left' overlaps a fully prescribed temperature face"),
+                           "convection on 'left' lies entirely on prescribed-temperature nodes (every face fully prescribed), so it changes no temperature; it needs a face with at least one node that is not fixed"),
 }
+
+
+def test_a_flux_face_with_a_corner_triangle_runs():
+    """A flux on z1 whose corner triangle has its three nodes on the fixed x0 and y0 (thermal.transient3d)
+    or left and bottom (joule.steady3d): galerkin assembles that triangle into the reactions, so both runs
+    end with the flux's heat q A entering through z1 and the conservation residual within its gate."""
+    transient = run(Document.from_dict(_transient_corner()), verbose=False).summary()
+    entering = -np.asarray(transient["outward_heat_rate_by_boundary"]["z1"]["values"])
+    area = 200e-6 * 200e-6                                                    # card 1's z1, m^2
+    assert entering.min() > 0
+    assert abs(entering - 1e4 * area).max() <= 1e-10 * 1e4 * area
+    assert max(transient["relative_conservation_residual"]["values"]) <= 1e-10
+    joule = run(Document.from_dict(_joule_corner()), verbose=False).summary()["balance"]
+    assert joule["applied_heat_rate"]["value"] > 0                            # the flux on z1, the one applied rate
+    assert joule["relative_conservation_residual"]["value"] <= 1e-10
 
 
 @pytest.mark.parametrize("case", list(CONTRACT))
