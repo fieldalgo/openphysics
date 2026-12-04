@@ -193,6 +193,37 @@ def test_design_velocity_is_the_same_number():
     assert (caught.value.code, caught.value.path) == ("E-FORMAT", "openphysics")
 
 
+@pytest.mark.parametrize("offset,code", [
+    (None, "E-VALUE-FORM"), (True, "E-VALUE-FORM"), (float("inf"), "E-DOMAIN"),
+    (float("nan"), "E-DOMAIN"), (Decimal("NaN"), "E-DOMAIN"),
+    (Decimal("1e999999999"), "E-DOMAIN"), (Decimal("1e-999999999"), "E-DOMAIN"),
+    (10**400, "E-DOMAIN"), (Fraction(10**400), "E-DOMAIN"),
+    ("1e-300 um", "E-DOMAIN"),
+])
+def test_exact_complex_reports_invalid_offset_at_argument(offset, code):
+    with pytest.raises(gd.GeometryError) as caught:
+        exact_complex(as_v03(RECT02), "w", offset)
+    assert (caught.value.path, caught.value.code) == ("offset", code)
+
+
+@pytest.mark.parametrize("offset", [1e300, Decimal("1e300")])
+def test_exact_complex_reports_overflow_in_the_layer_stack(offset):
+    card = Path(gd.__file__).parent / "studio/static/model3d-layer-stack-3d.json"
+    doc = json.loads(card.read_text(encoding="utf-8"))
+    with pytest.raises(gd.GeometryError) as caught:
+        exact_complex(doc, "t_ox", offset)
+    assert (caught.value.path, caught.value.code) == ("offset", "E-DOMAIN")
+
+
+@pytest.mark.parametrize("offset", [Decimal("0.1"), 0.1])
+def test_exact_complex_keeps_the_exact_numeric_offset(offset):
+    doc = as_v03(RECT02)
+    expected, scale = exact_complex(doc, "w", Fraction(offset))
+    actual, actual_scale = exact_complex(doc, "w", offset)
+    assert actual_scale == scale == Fraction(offset).denominator
+    assert actual.vertices == expected.vertices
+
+
 def test_the_geometry_lab_reports_the_component_unit_and_si_parameters():
     pytest.importorskip("fastapi")
     from simcase.studio.geometry_api import evaluate_view
