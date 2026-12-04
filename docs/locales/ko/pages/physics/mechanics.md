@@ -23,6 +23,8 @@
 ## JSON/CLI 문서
 
 - [선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md)
+- [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
+  `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
 - [3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`)](../packages/simcase/mechanics_thermoelastic3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
 
