@@ -105,6 +105,27 @@ def _steady_electric_3d():
                                          prescribed_electric_potential={"x0": 0., "x1": 1.})
 
 
+def _electrostatics_3d_inputs():
+    import numpy as np
+    from galerkin import box_mesh
+    mesh = box_mesh(1., 1., 1., 1, 1, 1)
+    z = mesh.nodes[:, 2]
+    return mesh, np.flatnonzero(z == 0.), np.flatnonzero(z == 1.)
+
+
+def _electrostatics_3d():
+    from galerkin.electrostatics3d import solve_electrostatics_3d
+    mesh, bottom, top = _electrostatics_3d_inputs()
+    return solve_electrostatics_3d, dict(mesh=mesh, relative_permittivity=2., conductors={"hot": (bottom, 1.)},
+                                         ground=top, free_charge_density=1e-9)
+
+
+def _capacitance_matrix_3d():
+    from galerkin.electrostatics3d import capacitance_matrix_3d
+    mesh, bottom, top = _electrostatics_3d_inputs()
+    return capacitance_matrix_3d, dict(mesh=mesh, relative_permittivity=2., conductors={"hot": bottom}, ground=top)
+
+
 def _steady_joule_heat():
     from galerkin.electric import solve_steady_electric
     from galerkin.joule_heating import solve_steady_joule_heat
@@ -453,6 +474,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # L2 commit 7 emptied electric, joule_heating and temperature_joule_heating
                 "galerkin.electric:solve_steady_electric": _steady_electric,
                 "galerkin.electric3d:solve_steady_electric_3d": _steady_electric_3d,
+                "galerkin.electrostatics3d:solve_electrostatics_3d": _electrostatics_3d,
+                "galerkin.electrostatics3d:capacitance_matrix_3d": _capacitance_matrix_3d,
                 "galerkin.joule_heating:solve_steady_joule_heat": _steady_joule_heat,
                 "galerkin.temperature_joule_heating:solve_temperature_joule_heat": _temperature_joule_heat,
                 "galerkin.temperature_joule_heating:JouleConvergenceError": _convergence_error,

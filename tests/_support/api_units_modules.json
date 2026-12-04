@@ -12,6 +12,7 @@
       "galerkin.electric",
       "galerkin.electric3d",
       "galerkin.electrostatics",
+      "galerkin.electrostatics3d",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
