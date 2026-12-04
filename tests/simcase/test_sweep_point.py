@@ -945,14 +945,14 @@ def test_the_number_of_points_is_limited_before_anything_is_built():
     assert sweep.MAX_POINTS == 100_000
     assert len(sweep_values({"from": 0, "to": 1, "count": 100_000})) == 100_000
     built = []
-    original = sweep._interior
-    sweep._interior = lambda *a: built.append(a) or original(*a)
+    original = sweep._Grid.point
+    sweep._Grid.point = lambda *a: built.append(a) or original(*a)
     try:
         for count in (100_001, 10 ** 7, 10 ** 400, 10 ** 5000):
             assert refusal(lambda: sweep_values({"unit": "um", "from": 0, "to": 1, "count": count})) == (
                 "E-VALUE-FORM", "values", "a range has at most 100,000 points; its count is larger")
     finally:
-        sweep._interior = original
+        sweep._Grid.point = original
     assert built == []
     assert refusal(lambda: sweep_values(range(100_001)))[2].startswith("sweep values are a list")
     assert refusal(lambda: sweep_values(list(range(100_001)))) == (
@@ -1286,3 +1286,63 @@ def test_a_fraction_in_a_list_is_read_through_its_double_and_a_tiny_one_is_refus
     assert refusal(lambda: sweep_values([Fraction(10 ** 400)])) == (
         "E-VALUE-FORM", "values[0]", f"values[0] is beyond the largest double (about {LARGEST}); a number that is "
                                      "not an integer or a decimal is read through its double")
+
+
+# ---- the work of a range: bounded per point, counted, never timed ----------------------------------
+
+def _counted(calls, name, function, limit):
+    """``function``, counting its calls and raising past ``limit``: a guard that fails when the work
+    grows, instead of waiting for it."""
+    def wrapper(*args):
+        calls[name] += 1
+        if calls[name] > limit:
+            raise AssertionError(f"{name} was called more than {limit} times")
+        return function(*args)
+    return wrapper
+
+
+class _TextType(type):
+    def __instancecheck__(cls, value):
+        return isinstance(value, str)
+
+
+class _GuardedStr(metaclass=_TextType):
+    """``str`` for the module under test: the same type to ``isinstance``, and a call that refuses
+    to write out an integer of more than 256 bits."""
+
+    def __new__(cls, value=""):
+        if isinstance(value, int) and value.bit_length() > 256:
+            raise AssertionError("an integer of more than 256 bits was written out")
+        return str(value)
+
+
+SLOW_RANGES = [({"from": "1e-1000", "to": "1e1000", "count": 100_000}, "about 400 s by extrapolation"),
+               ({"from": "1e-1000", "to": "1e-999", "count": 100_000}, "no answer in 120 s"),
+               ({"from": "1." + "7" * 1000, "to": "3." + "1" * 1000, "count": 100_000}, "no answer in 120 s"),
+               ({"from": "1." + "3" * 4300, "to": "2", "count": 10_000}, "43 s for 1,000 points of 4,200 digits"),
+               ({"from": 0, "to": 1, "count": 100_000}, "7.6 s")]
+
+
+@pytest.mark.parametrize("spec, before", SLOW_RANGES, ids=["1e-1000..1e1000", "1e-1000..1e-999", "1000 digits",
+                                                           "4300 digits", "0..1"])
+def test_a_range_is_expanded_with_a_bounded_work_per_point(spec, before, monkeypatch):
+    """The size of a range's numbers is found once, not for each point, and no integer is written
+    out: the floor of a log10 and the digit count of an integer are asked a fixed number of times
+    whatever the count, and ``str`` is never given an integer of more than 256 bits."""
+    from simcase import sweep
+    calls = {"floor": 0, "digits": 0, "str": 0}
+    monkeypatch.setattr(sweep, "_floor_log10", _counted(calls, "floor", sweep._floor_log10, 4))
+    monkeypatch.setattr(sweep, "_digits", _counted(calls, "digits", sweep._digits, 16))
+
+    monkeypatch.setattr(sweep, "str", _GuardedStr, raising=False)
+    points = sweep_values(spec)
+    assert len(points) == spec["count"] and points[0] < points[1] < points[-1]
+
+
+def test_the_points_of_a_range_are_the_exact_rule_s_on_a_long_range():
+    spec = {"from": "1e-1000", "to": "1e1000", "count": 100_000}
+    points = sweep_values(spec)
+    step = (Fraction(10) ** 1000 - Fraction(1, 10 ** 1000)) / 99_999
+    for i in (1, 2, 3, 50_000, 99_998):
+        exact = Fraction(1, 10 ** 1000) + i * step
+        assert abs(Fraction(points[i]) - exact) <= Fraction(5, 10 ** 12) * step
