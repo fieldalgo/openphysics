@@ -76,6 +76,10 @@ _LOSSLESS_IMAG_LIMIT = 1e-9
 _GRID_TOLERANCE = 1e-9
 # Symmetric sparsity: minimum degree on A^T+A gives far less fill than COLAMD.
 _ORDERING = "MMD_AT_PLUS_A"
+# The shifted operators (complex symmetric) also take SuperLU's symmetric mode, which prefers
+# the diagonal pivot, with its default threshold 1.0: same fill as the ordering alone, far less
+# time on the large meshes.
+_SHIFTED_LU = {"permc_spec": _ORDERING, "diag_pivot_thresh": 1.0, "options": {"SymmetricMode": True}}
 _MU0 = 1.25663706212e-6           # vacuum permeability (CODATA 2018), H/m
 _ETA0 = _MU0 * C0
 WALLS = ("x0", "x1", "y0", "y1", "z0", "z1")
@@ -419,7 +423,7 @@ def _nearest_eigenpairs(stiffness, mass, projector, sigma, count, dense, interio
         else:
             candidates = min(count + 2, physical_count, stiffness.shape[0] - 2)
             subspace = max(4 * candidates, 20)
-        shifted_lu = spla.splu((stiffness - sigma * mass).tocsc(), permc_spec=_ORDERING)
+        shifted_lu = spla.splu((stiffness - sigma * mass).tocsc(), **_SHIFTED_LU)
 
         def apply(x):
             # P^T M = M P, so T = P A^-1 P^T M annihilates gradients (nu = 0) and keeps
@@ -465,8 +469,7 @@ def _residual_inverse_iteration(eigenvalue, vector, stiffness, mass, wall_mass, 
     x <- x - P T(l0)^-1 P^T T(l) x within the gradient-free subspace.
     """
     gradient, mass_gradient, gradient_lu = projector
-    factor = spla.splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc(),
-                       permc_spec=_ORDERING)
+    factor = spla.splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc(), **_SHIFTED_LU)
     x = np.asarray(vector, dtype=complex).copy()
     value = complex(eigenvalue)
     for step in range(1, _FIXED_POINT_ITERATIONS + 1):
