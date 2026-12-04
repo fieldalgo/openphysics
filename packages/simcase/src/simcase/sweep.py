@@ -491,7 +491,12 @@ def _range(spec: dict) -> list[Decimal]:
     count = int(count)
     lo, hi = (Fraction(e) for e in ends)
     grid = _Grid(lo, (hi - lo) / (count - 1))
-    return [ends[0], *(grid.point(i) for i in range(1, count - 1)), ends[1]]
+    points = [ends[0], *(grid.point(i) for i in range(1, count - 1)), ends[1]]
+    for i, point in enumerate(points[1:-1], 1):          # the ends are inside the bound; a point near zero may not be
+        if _beyond(point):
+            _refuse("E-VALUE-FORM", "values", f"point {i} of the range {_BEYOND}; choose ends or a count that keep "
+                                              "every point within it")
+    return points
 
 
 def _base(base, unit: str | None):

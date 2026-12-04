@@ -1156,6 +1156,7 @@ def test_the_pages_quote_every_message_as_the_functions_say_it():
         refusal(lambda: sweep_point(with_ratio(), RATIO, Fraction(10 ** 400)))[2],
         refusal(lambda: sweep_values(["0." + "1" * 4301]))[2],
         refusal(lambda: sweep_values([Fraction(10 ** 400)]))[2],
+        refusal(lambda: sweep_values({"from": "-1e-1000", "to": "2e-1000", "count": 3}))[2],
         refusal(lambda: sweep_values([]))[2],
         refusal(lambda: sweep_values({"unit": "um", "values": [1, 2, "x"]}))[2],
         refusal(lambda: sweep_values({"unit": "um", "values": [1, 5, 2, 5]}))[2],
@@ -1402,3 +1403,20 @@ def test_the_docstring_of_sweep_values_names_every_code_it_raises():
     doc = " ".join(sweep_values.__doc__.split())
     for code in codes:
         assert f"``{code}``" in doc, code
+
+
+@pytest.mark.parametrize("spec, point", [({"from": "-1e-1000", "to": "1e-1000", "count": 4}, 1),
+                                         ({"unit": "um", "from": "-1e-1000", "to": "2e-1000", "count": 3}, 1)],
+                         ids=["symmetric", "with a unit"])
+def test_a_range_whose_interior_point_no_document_holds_is_refused_at_values(spec, point):
+    """Both ends are inside the bound and an interior point is not (about 3.3e-1001 here). The
+    caller wrote no ``values[i]``; the refusal is at ``values``, in the range's words."""
+    assert refusal(lambda: sweep_values(spec)) == (
+        "E-VALUE-FORM", "values", f"point {point} of the range " + BEYOND
+        + "; choose ends or a count that keep every point within it")
+
+
+def test_a_range_that_passes_zero_or_nears_the_bound_is_expanded():
+    assert [str(x) for x in sweep_values({"from": "-1e1000", "to": "1e1000", "count": 3})] == ["-1E+1000", "0",
+                                                                                              "1E+1000"]
+    assert [str(x) for x in sweep_values({"from": "1e-1000", "to": "3e-1000", "count": 5})][1] == "1.5E-1000"
