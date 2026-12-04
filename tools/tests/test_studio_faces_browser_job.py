@@ -15,7 +15,9 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
 (e) since 2026-12-03 the job also runs model3d_builder_browser.mjs and model3d_heat_browser.mjs,
     each after the faces check whatever its result, and every one of the three steps starts its own
     Studio server on its own port, fails if that port already answers, and stops its server when it
-    ends; the job keeps the three output folders.
+    ends; the job keeps the three output folders;
+(f) it also runs model3d_recovery_browser.mjs (the 3D model in browser recovery) the same way, on
+    port 8768, and keeps its folder too.
 """
 
 import json
@@ -88,6 +90,7 @@ BROWSER_STEPS = {
     "tools/studio_browser/model3d_faces_browser.mjs": (8765, "faces-browser"),
     "tools/studio_browser/model3d_builder_browser.mjs": (8766, "model3d-builder-browser"),
     "tools/studio_browser/model3d_heat_browser.mjs": (8767, "model3d-heat-browser"),
+    "tools/studio_browser/model3d_recovery_browser.mjs": (8768, "model3d-recovery-browser"),
 }
 
 

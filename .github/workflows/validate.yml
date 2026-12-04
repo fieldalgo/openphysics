@@ -420,6 +420,9 @@ jobs:
     # in a cloud container) and model3d_heat_browser.mjs (11 checks and W14 recorded, 34-35 s), each
     # against its own Studio server, after the faces check whatever its result: no other job ran them,
     # and the server's answers had changed under both unseen.
+    # Since 2026-12-04 it also runs tools/studio_browser/model3d_recovery_browser.mjs (the 3D model in
+    # browser recovery: RC6, RC7, RC9, RC10; 22-23 s in a cloud container, the Studio server's RSS
+    # 168-171 MiB) the same way, on port 8768.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -535,6 +538,29 @@ jobs:
           curl -sf -o /dev/null http://127.0.0.1:8767/
           kill -0 "$server"
           node tools/studio_browser/model3d_heat_browser.mjs http://127.0.0.1:8767 "$out"
+      - name: Run the model3d recovery browser check against a local Studio
+        if: success() || failure()
+        # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
+        # already answers fails the step before the server starts, and a server that exits (port
+        # taken) fails it while waiting, so no other step's server can answer for this one.
+        run: |
+          out="$RUNNER_TEMP/model3d-recovery-browser"
+          mkdir -p "$out"
+          if curl -s -o /dev/null http://127.0.0.1:8768/; then
+            echo "port 8768 already answers before this step starts its Studio server"
+            exit 1
+          fi
+          python -m simcase.studio --no-browser --port 8768 > "$out/studio-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            kill -0 "$server" || { cat "$out/studio-server.log"; echo "the Studio server exited"; exit 1; }
+            curl -sf -o /dev/null http://127.0.0.1:8768/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8768/
+          kill -0 "$server"
+          node tools/studio_browser/model3d_recovery_browser.mjs http://127.0.0.1:8768 "$out"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -543,6 +569,7 @@ jobs:
             ${{ runner.temp }}/faces-browser/
             ${{ runner.temp }}/model3d-builder-browser/
             ${{ runner.temp }}/model3d-heat-browser/
+            ${{ runner.temp }}/model3d-recovery-browser/
           if-no-files-found: warn
 
   main-only:

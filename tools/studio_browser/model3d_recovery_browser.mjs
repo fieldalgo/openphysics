@@ -1,6 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Studio 3D browser recovery (R2, R3) in a real browser, against a local Studio on this branch:
+// Studio 3D browser recovery (R2) in a real browser, against a local Studio; run in CI by the validate.yml job
+// studio-3d-faces-browser (since 2026-12-04) with the Playwright pinned in tools/studio_browser/package-lock.json:
 //   node tools/studio_browser/model3d_recovery_browser.mjs http://127.0.0.1:8765 out-dir [RC6,...]
 // Pre-registered checks (thresholds fixed before measuring):
 //  RC6  card 1: two committed edits, Run twice, the footer reads "kept for recovery in this browser"; reload;
