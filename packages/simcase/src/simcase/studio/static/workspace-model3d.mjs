@@ -60,6 +60,8 @@ export function freshCard(search){
 export const card3dOf=doc=>CARDS3D.find(c=>c.title===doc?.name)||null;
 /** The workspace note under a 3D model: every feature type a 3d component takes. */
 export const MODEL3D_NOTE='A 3D model of boxes, slab layers, extrudes, cylinders and spheres: Mesh 1 meshes it, Run solves steady heat.';
+/** The capability card under the 3D model builder: the same feature types as MODEL3D_NOTE. */
+export const MODEL3D_CAPABILITY='Boxes, slab layers, extrudes, cylinders and spheres, checked by the server, meshed and solved in a separate process.';
 /** The heading of a 3D model opened from a session file: its card's title, its own name, else the file's name. */
 export const fileHeading=(doc,fileName)=>card3dOf(doc)?.title??(typeof doc?.name==='string'&&doc.name?doc.name:fileName);
 
