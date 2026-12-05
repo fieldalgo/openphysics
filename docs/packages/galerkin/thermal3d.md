@@ -231,6 +231,13 @@ Other cases, recorded on the same machine and date (direct solve's outcome, then
 | A unit box of 24^3 elements with 300 K and 340 K on two opposite faces (14,375 free unknowns; smallest free diagonal 0.056 times the conductivity) at 1e-288 W/(m K) and smaller (1e-287 is entered, in all three settings) | not entered | none | the diagonal is below 2^-960: the direct solve decides, as in earlier releases. It solves down to 1e-306 (2.4e-12 from the answer at an ordinary conductivity there) and refuses 1e-307 and smaller ("nonfinite heat solution or residual") |
 | A 1 mm cube of ten alternating layers (1 and 1000 W/(m K)) held only by convection, h = 10 | 3,100 (3,100) | 4.5e-10, 2.8e-10 | not accepted. The direct solve refused it at the heat-balance gate until regional references (2026-12-03): it is now repeated once with each layer at its mean temperature and accepted, balance 2.2e-16 and 8.7e-16, error 7.2e-11 and 1.9e-9 of the increment with the k = 1 and the k = 1000 layer on z0 (with the mean weighted by the conductance rows since 2026-12-05: balance 4.3e-16 and 8.7e-16, temperatures within 5.7e-16 of the increment of those results). No solver reaches 1e-10 of the increment in both orders here (the direct solve before: 6.1e-9) |
 
+The repeated solve of [the references](#api-and-si-units) (2026-12-05) changes the card 1 rows held only by
+convection and the conductivity contrasts in the last digits, not their outcomes: against the exact
+solution of the assembled system on the same machine's mesh, h = 1e6, 1e4 and 10 give 9.4e-15,
+6.0e-14 and 4.1e-11 of the largest increment (2.4e-15, 2.1e-13, 4.1e-11 before), the contrasts 1e5
+and 1e8 give 1.0e-14 and 5.1e-15 (1.2e-14, 3.3e-14), and no temperature moved by more than 1.6e-13
+of the increment; h = 1e-3 and 1e-6 are still refused.
+
 So some documents that the direct factorization refused are now solved (the 0.001 W/(m K) stack;
 the alternating layers by the repeated solve); none that it solved is refused. An accepted iteration is
 within the correction test of the exact solution, which is not always closer to it than the direct
