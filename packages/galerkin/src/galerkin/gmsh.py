@@ -504,7 +504,10 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     region, index -1, get physical tag 0); without regions every cell goes into
     one physical group called "domain", which `read_msh` then reports as the
     single region of the file. ``physical`` fixes the boundary tags by name;
-    region tags follow after the largest boundary tag.
+    region tags follow after the largest boundary tag. Each physical group gets its
+    own elementary entity, numbered from 1 per dimension in the order the groups are
+    written (a cell outside every region gets the next one): Gmsh keeps physical groups
+    per entity, so groups sharing one would come back merged after Gmsh saves the file.
 
     Every name written must come back unchanged from ``read_msh`` and from Gmsh, so a
     name that is not a ``str`` raises ``TypeError`` and one with a double quote, NUL, a
@@ -585,14 +588,20 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
             fh.write("%d %r %r %r\n" % (i, float(p[0]), float(p[1]), float(p[2])))
         fh.write("$EndNodes\n")
 
+        # one elementary entity per physical group and dimension, numbered from 1 in the
+        # order the groups are listed: Gmsh keeps the physical groups of an entity, not of
+        # an element, so groups sharing an entity would come back merged
+        face_entity = {tag: i + 1 for i, tag in enumerate(physical.values())}
+        cell_entity = {tag: i + 1 for i, tag in enumerate(cell_groups.values())}
+        cell_entity[0] = len(cell_groups) + 1
         fh.write(f"$Elements\n{len(faces) + len(cells)}\n")
         n = 0
         for f, tag in zip(faces, face_tags):
             n += 1
-            fh.write(f"{n} {face_type} 2 {tag} 1 "
+            fh.write(f"{n} {face_type} 2 {tag} {face_entity[tag]} "
                      + " ".join(str(int(v) + 1) for v in f) + "\n")
         for c, tag in zip(cells, cell_tags):
             n += 1
-            fh.write(f"{n} {cell_type} 2 {int(tag)} 1 "
+            fh.write(f"{n} {cell_type} 2 {int(tag)} {cell_entity[int(tag)]} "
                      + " ".join(str(int(v) + 1) for v in c) + "\n")
         fh.write("$EndElements\n")
