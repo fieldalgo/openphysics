@@ -241,7 +241,8 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             constrained[component] = True
     measure.check_axis_dirichlet(prescribed)
     samples = measure.boundary_samples(
-        scalar_boundary_samples(mesh, p, t, prescribed, outward_flux, convection, live=True))
+        scalar_boundary_samples(mesh, p, t, prescribed, outward_flux, convection, live=True),
+        tags=[*(outward_flux or ()), *(convection or ())])  # the samples' order: flux tags first
     H, G, B, shifted_B = _scalar_boundary_system(samples, len(p), labels, anchors, constrained)
     missing = np.flatnonzero(~constrained)
     if len(missing):

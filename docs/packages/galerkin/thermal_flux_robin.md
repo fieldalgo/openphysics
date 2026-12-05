@@ -53,6 +53,10 @@ integer node pair must be an actual edge with exactly one incident triangle.
 Unknown/empty tags, malformed shapes/types/indices, zero-length, orphan,
 interior and nonmanifold edges reject. Canonical node-pair identity catches
 reversed duplicates, both within and across tags of the same condition kind.
+Each of these refusals names the selected tag, as in `(convection tag 'seam')`,
+and a duplicate also names the tag that already holds the edge; so does the
+axisymmetric refusal of a nonzero flux or heat transfer coefficient on the
+symmetry axis.
 One flux and one convection condition may share an edge and are additive.
 A declared natural-condition edge with **both** endpoints Dirichlet rejects,
 even for zero-valued data. A single fixed endpoint at a mixed corner is valid;
