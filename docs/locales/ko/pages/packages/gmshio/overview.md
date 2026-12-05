@@ -66,6 +66,13 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 파서입니다. 평면 메시에 대해 `galerkin.from_mesher(to_fem2d(read_msh(path)))`와 같은 영역,
 영역 이름, 이름 붙은 경계 변을 돌려주며, 두 판독기는 Gmsh가 쓴 파일로 서로 대조 검사합니다.
 
+`Mesh.physical_tag(name, dim=None)`과 이를 쓰는 모든 함수(`cells_in`, `to_fem2d`,
+`to_fem3d`)는 physical 그룹을 이름 전체로 찾습니다. 한 이름이 여러 차원에서 한 번씩 쓰이면 그
+차원들을 밝히는 `KeyError`를 내므로 `dim=`을 주면 됩니다. 같은 차원의 두 그룹 이상이 한 이름을
+가지면 어떤 인자로도 구별할 수 없으므로, 그 차원과 태그들을 밝히는 `ValueError`를 냅니다. 이때는
+파일에서 한 그룹만 남기고 나머지 이름을 바꾸십시오. 전에는 두 경우 모두 이름이 여러 차원에서
+쓰인다고 했습니다.
+
 `.geo` 스크립트는 작성자가 선택한 단위를 사용하므로 `gmshio`에는 절대 길이 상수가 없습니다. `Geo`의 점 병합과 T자 접합 분할은 해당 형상의 경계 상자 대각선에 대한 무차원 비율을 사용합니다. `to_fem2d`도 메시 자체의 평면 내 크기로 평면성을 판단하므로, 같은 형상을 마이크로미터 또는 킬로미터로 적어도 같은 위상을 얻습니다.
 
 `Geo(merge_eps=…, param_eps=…)`의 `merge_eps`는 유한하고 0 이상이어야 하고, `param_eps`는
