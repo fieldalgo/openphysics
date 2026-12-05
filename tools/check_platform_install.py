@@ -81,6 +81,11 @@ SHARDS = {"workspace": ("studio-workspace-browser",),
           "all": CHECKS}
 
 
+def external_gmsh(gmsh):
+    """Whether this run executes Gmsh, as environment.json and installed-origins.json state it."""
+    return "executed last, by installed-gmsh" if gmsh else "not executed"
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -102,8 +107,7 @@ def main():
     (output / "environment.json").write_text(json.dumps({
         "platform": platform.platform(), "python": sys.version,
         "commit": os.environ.get("GITHUB_SHA"),
-        "scope": "eight installed packages; external Gmsh " + (
-            "executed last, by installed-gmsh" if args.gmsh else "not executed"),
+        "scope": "eight installed packages; external Gmsh " + external_gmsh(args.gmsh),
         "shard": args.shard, "checks": list(SHARDS[args.shard]) + (["installed-gmsh"] if args.gmsh else []),
     }, indent=2)+"\n", encoding="utf-8")
     # CPU model and BLAS kernel of this runner, for last-bit numerical differences.
@@ -307,6 +311,8 @@ def main():
         }, indent=2)+"\n", encoding="utf-8")
         env["OPENPHYSICS_INSTALL_MANIFEST"] = str(output / "package-byte-manifest.json")
         env["OPENPHYSICS_INSTALL_REPORT"] = str(output / "installed-origins.json")
+        # The consumer runs before installed-gmsh; it records the run's scope, not its own moment.
+        env["OPENPHYSICS_EXTERNAL_GMSH"] = external_gmsh(args.gmsh)
         run(python, "-I", "-X", "utf8", tests / "test_platform_install.py", cwd=work)
         for name, argv, cwd in check_commands(python, tests, output, work):
             if name in SHARDS[args.shard]:

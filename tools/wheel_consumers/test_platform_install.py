@@ -20,7 +20,8 @@ def test_installed_origins_all_package_bytes_and_bundled_assets():
     manifest = json.loads(Path(os.environ["OPENPHYSICS_INSTALL_MANIFEST"]).read_text(encoding="utf-8"))
     prefix = Path(sys.prefix).resolve()
     report = {"platform": platform.platform(), "python": sys.version,
-              "external_gmsh": "not executed; parser/import coverage only",
+              # Gmsh is not installed while this runs; with --gmsh, installed-gmsh runs it last.
+              "external_gmsh": os.environ["OPENPHYSICS_EXTERNAL_GMSH"],
               "modules": {}, "files": {}}
     roots = {}
     for name in (*manifest["packages"], "numpy", "scipy", "shapely", "yaml", "matplotlib",
