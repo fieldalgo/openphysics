@@ -251,9 +251,10 @@ mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("
 같은 두 인터페이스가 그렇습니다. 그대로 쓰면 두 그룹이 한 이름을 나눠 가져, `gmshio.to_fem3d`는 `KeyError`를 냈고
 `galerkin.read_msh`는 한 그룹의 노드만 남기고 다른 그룹을 잃었습니다. `ValueError`는 두 출처와 이름을 밝힙니다.
 같은 쌍이 `(a, b)`와 `(b, a)`로 나오면 서로 다른 두 이름이 되어 잃는 것이 없습니다. `check`는 뒤집힌 키를
-거부하고 `extrude`는 그런 키를 만들지 않습니다. 참고로 `gmshio.to_fem3d`는 인터페이스를 포함한 모든 surface
-그룹을 경계로 다루므로, `interfaces=True`로 쓴 파일은 그 경로로는 `galerkin.from_mesher`의 외부 면 검사를
-통과하지 못합니다.
+거부하고 `extrude`는 그런 키를 만들지 않습니다. `gmshio.to_fem3d`는 모든 삼각형이 두 사면체 사이에 있는
+surface 그룹을, 인터페이스 그룹이 모두 그렇듯, `boundary_faces`가 아니라 `interior_faces`에 넣습니다. 그래서
+`interfaces=True`로 쓴 파일도 그 경로로 `galerkin.from_mesher`의 외부 면 검사를 통과하며, 경계는 인터페이스
+없이 쓴 파일과 같습니다.
 
 ## 자체 검증
 

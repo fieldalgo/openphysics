@@ -71,7 +71,8 @@ def test_a_unique_name_with_a_bar_comes_back_whole(tmp_path):
     fem = gmshio.to_fem3d(gmshio.read_msh(path))
     assert fem.region_names == ["a", "b|c"]
     (faces,) = m.interfaces.values()
-    assert sorted(map(sorted, fem.boundary_faces["a|b|c"].tolist())) == sorted(map(sorted, faces.tolist()))
+    assert "a|b|c" not in fem.boundary_faces  # an interior group: to_fem3d keeps it off the boundary
+    assert sorted(map(sorted, fem.interior_faces["a|b|c"].tolist())) == sorted(map(sorted, faces.tolist()))
     assert set(galerkin.read_msh(path).boundary["a|b|c"]) == set(faces.ravel().tolist())
 
 
