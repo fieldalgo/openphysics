@@ -79,6 +79,12 @@ def to_fem2d(mesh: Mesh, plane_eps: float = PLANE_EPS) -> FemMesh2D:
     entity has no physical group get region id -1. Boundary edges come from
     physical curves. Nodes not used by any triangle are dropped.
 
+    Unlike ``to_fem3d``, every physical curve is a boundary group, including one
+    inside the mesh whose every segment is shared by two triangles (an interface
+    between two surfaces): it stays in ``boundary_edges`` and ``boundary_nodes``.
+    Its nodes can hold a prescribed value (an internal electrode, a prescribed
+    temperature); galerkin's solvers refuse natural conditions on its edges.
+
     ``plane_eps`` is a fraction of the mesh's own in-plane extent, not a distance.
     """
     tris = mesh.cells("triangle")

@@ -96,10 +96,22 @@ single exterior triangle, goes to `boundary_faces` and `boundary_nodes` as befor
 The boundary then holds only groups that touch the outside, which is what
 `galerkin.from_mesher` checks; it does not read `interior_faces`. Interior
 triangles keep the order and winding of the file. A group mixing interior and
-exterior triangles is not split, and `from_mesher` still refuses it. Before, every
+exterior triangles is not split, and `from_mesher` still refuses it, naming how
+many tagged faces are not exterior: splitting it would quietly drop the nodes of
+its interior triangles from `boundary_nodes`, so a value prescribed on the whole
+group would hold on part of it only. Define such a group as two groups in the
+geometry instead, one outside and one inside. Before, every
 surface group was boundary, so such a file failed `from_mesher`'s exterior-face
 check. A mesh without interior groups converts exactly as before, with an empty
 `interior_faces`. Classifying the faces costs about 0.1 s for 384,000 tetrahedra.
+
+`to_fem2d` has no interior field. A physical curve inside the mesh, whose every
+segment is shared by two triangles (an interface between two surfaces), stays in
+`boundary_edges` and `boundary_nodes`, as in galerkin's own `.msh` reader, and
+`galerkin.from_mesher` keeps it. Its nodes can hold a prescribed value, such as
+an internal electrode in `solve_electrostatics` or a prescribed temperature.
+Natural conditions on it (heat flux, convection, traction) are refused by the
+solvers, which take them on edges with exactly one triangle.
 
 A `.geo` script is written in whatever unit its author chose, so `gmshio` holds no
 absolute length constant. Point merging and T-junction splitting in `Geo` are a
