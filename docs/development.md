@@ -74,8 +74,9 @@ Optional tools and data:
   `tests/galerkin`, run `gmshio.gmsh_command()` too, so the wheel needs no PATH entry
   there either. `studies/geometry3d_slice6_reference_values.py` still runs
   `find_gmsh()`'s path and needs the environment's `bin` first on PATH: it generates
-  hash-pinned reference records, so changing it waits for a regeneration. A `gmsh` on PATH comes before the wheel even when
-  it is a wheel's launcher, which starts PATH's `python`; see
+  hash-pinned reference records, so changing it waits for a regeneration. A `gmsh` on PATH comes before the wheel; when it
+  is a wheel's launcher, gmshio runs it with the Python beside it (or, with none
+  there, the running Python's wheel) rather than PATH's `python`; see
   [gmshio](packages/gmshio/overview.md#install).
 - **refractiveindex.info database**: `tools/rii-revision.txt` pins a full commit of
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database).

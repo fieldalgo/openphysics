@@ -38,13 +38,24 @@ Windows, which CreateProcess can start) or module file, so run Gmsh with
 `gmsh_command()`. `gmsh_version()` raises `RuntimeError` with Gmsh's output when
 `-version` fails.
 
-A `gmsh` on PATH is run as it is, even when it is a wheel's launcher: another
-environment's `bin`/`Scripts` on PATH, or this one's behind a `python` that lacks
-the module. That launcher starts whichever `python` PATH gives, so `generate` and
-`gmsh_version` raise `RuntimeError` with `ModuleNotFoundError: No module named
-'gmsh'` in Gmsh's output, even when the running Python has the wheel (measured on
-Linux with gmsh 4.15.2). Put that environment's `bin`/`Scripts` first on PATH, take
-it off PATH, or set `GMSH_EXECUTABLE` to a Gmsh program.
+A `gmsh` on PATH may be a wheel's launcher: another environment's `bin`/`Scripts`
+on PATH, or this one's behind a `python` that lacks the module. Run as it is, it
+would start whichever `python` PATH gives. gmshio recognises the launcher by its
+text (`#!/usr/bin/env python` with `import gmsh` and
+`gmsh.initialize(sys.argv, run=True)`, or `gmsh.bat` running the `gmsh` beside it,
+LF or CRLF) and runs it with the Python installed beside it: `gmsh_command()`
+returns `[<bin>/python, <bin>/gmsh]` (Windows: `Scripts\python.exe`, or the
+`python.exe` above `Scripts`, which bypasses `gmsh.bat`). With no Python beside it,
+as for a `pip install --user` launcher, the running Python's wheel runs if it has
+one; otherwise the launcher runs as it is. Anything else on PATH, and
+`GMSH_EXECUTABLE` even when it names a launcher, runs as it is, and `find_gmsh()`
+still returns the path PATH gives. Measured on Linux with gmsh 4.15.2: a launcher
+behind a `python` without the module made `gmsh_version` fail with
+`ModuleNotFoundError: No module named 'gmsh'` and now returns `4.15.2`; Windows is
+checked only by CI. If a Python started this way still lacks the module, the
+`RuntimeError` from `generate` and `gmsh_version` adds what to do: put the
+environment that has the wheel first on PATH, install the wheel in the running
+Python, or set `GMSH_EXECUTABLE` to a Gmsh program.
 
 ## Usage
 

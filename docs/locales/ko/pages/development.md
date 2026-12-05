@@ -68,7 +68,8 @@ NumPy·JAX).
   여기서도 휠에 PATH 항목이 필요 없습니다. `studies/geometry3d_slice6_reference_values.py`는
   해시로 고정된 기준값 기록을 만드는 생성기라 다시 생성할 때까지 바꾸지 않으며, 여전히
   `find_gmsh()`의 경로를 실행하므로 환경의 `bin`을 PATH 앞에 두어야 합니다. PATH의
-  `gmsh`는 휠의 런처여도 휠보다 먼저 쓰이며, 그 런처는 PATH의 `python`을 실행합니다.
+  `gmsh`는 휠보다 먼저 쓰이며, 휠의 런처이면 gmshio가 PATH의 `python` 대신 그 옆의 Python으로
+  (없으면 실행 중인 Python의 휠로) 실행합니다.
   [gmshio](packages/gmshio/overview.md#설치)를 보십시오.
 - **refractiveindex.info 데이터베이스**: `tools/rii-revision.txt`가
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database)의
