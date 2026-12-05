@@ -470,8 +470,8 @@ a meshine that has `MeshSizeLimitError`: with an older meshine installed, a run
 that sets it raises `ImportError`, and every other run is unchanged.
 
 Only `max_input_vertices` bounds the work before meshing. `max_nodes` and
-`max_triangles` act once meshine has built the domain, which compares every
-loop vertex with every earlier one (O(V²)), and an isolated circle makes its
+`max_triangles` act once meshine has built the domain, which tests every
+loop edge against every vertex (O(E·V)), and an isolated circle makes its
 vertices before that, or fails while making them at a `mesh.element_size` near zero.
 Without `max_input_vertices`, the steady example with its regions sized 2 mm
 and a global `mesh.element_size` of 0.004 mm is refused by `max_nodes` 10,201 only after
