@@ -196,6 +196,13 @@ So are two physical surfaces of a planar mesh with one name, which read as two
 regions of that name: Gmsh re-saving such a file keeps the name on the first group
 only, and gmshio puts the second group's triangles in region -1.
 
+A negative `physical` tag is kept: `read_msh` reads it back, and so does a file Gmsh
+4.15.2 saves as `msh41`. Saving as `msh22`, Gmsh keeps the negative tag and the name
+in `$PhysicalNames` but writes the positive tag on each element and reverses its
+nodes, so the group used to come back named by its number (`"1"`) and wound the
+other way. `read_msh` now refuses such a file, naming the path and both tags: save
+it as `msh41` or use positive tags.
+
 `write_msh` also refuses, before it opens the file, a boundary name or region that
 would not come back because `read_msh` (like gmshio) builds groups from elements:
 with `physical` given, it must hold exactly the names of `mesh.boundary` (and of

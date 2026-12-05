@@ -165,3 +165,88 @@ def test_gmsh_drops_triangles_outside_every_region(fmt, tmp_path):
     _resave(src, dst, fmt)
     with pytest.raises(GmshFormatError, match="references nodes not in any triangle"):
         read_msh(dst)
+
+
+# ---------------------------------------------------------------------------
+# A negative physical tag after Gmsh saves the file
+#
+# Measured with Gmsh 4.15.2 before the fix, on SOLID written with x0 = -1, y0 = -3,
+# z0 = -5: a msh22 save keeps `2 -1 "x0"` in $PhysicalNames but writes tag 1 on each
+# element line and reverses its nodes, so read_msh named the group "1" (and "3", "5")
+# and its faces came back wound the other way. Gmsh itself, reading that file and
+# saving msh41, puts the entity in group +1. A msh41 save keeps -1 and the winding.
+
+NEGATIVE = {"x0": -1, "x1": 2, "y0": -3, "y1": 4, "z0": -5, "z1": 6}
+
+
+def _oriented(mesh, faces):
+    """Faces as coordinate cycles starting at the smallest corner, so winding counts."""
+    out = set()
+    for f in np.asarray(faces).tolist():
+        c = [tuple(np.round(mesh.nodes[v], 12).tolist()) for v in f]
+        k = c.index(min(c))
+        out.add(tuple(c[k:] + c[:k]))
+    return out
+
+
+def _as_gmsh_msh22_saves_it(raw: bytes, tag: int) -> bytes:
+    """``raw`` with the element lines of group ``tag`` (< 0) as a Gmsh 4.15.2 msh22 save
+    writes them: the positive tag, the nodes in reverse order."""
+    lines = raw.decode("utf-8").split("\n")
+    start = lines.index("$Elements") + 2
+    for i in range(start, lines.index("$EndElements")):
+        f = lines[i].split()
+        if int(f[3]) == tag:
+            lines[i] = " ".join(f[:3] + [str(-tag)] + f[4:5] + f[5:][::-1])
+    return "\n".join(lines).encode("utf-8")
+
+
+def test_a_negative_tag_written_by_write_msh_reads_back(tmp_path):
+    path = tmp_path / "m.msh"
+    write_msh(SOLID, path, NEGATIVE)
+    assert sorted(read_msh(path).tagged_faces) == sorted(NEGATIVE)
+
+
+@pytest.mark.parametrize("case", ["solid", "planar"])
+def test_a_group_whose_negative_tag_lost_its_sign_is_refused(case, tmp_path):
+    mesh, physical = (SOLID, NEGATIVE) if case == "solid" else \
+        (PLANAR, {"bottom": -1, "left": 2, "right": -3, "top": 4})
+    src, path = tmp_path / "a.msh", tmp_path / "m.msh"
+    write_msh(mesh, src, physical)
+    path.write_bytes(_as_gmsh_msh22_saves_it(src.read_bytes(), -1))
+    kind, name = ("surface", "x0") if case == "solid" else ("curve", "bottom")
+    with pytest.raises(GmshFormatError) as err:
+        read_msh(path)
+    message = str(err.value)
+    assert message.startswith(f"read_msh: path {str(path)!r}: physical {kind} 1 has no name, but "
+                              f"physical {kind} -1 is named {name!r}."), message
+    assert "-format msh41" in message, message
+
+
+def test_a_positive_group_beside_an_unrelated_negative_name_still_reads(tmp_path):
+    """Only a group t without a name while -t has one is refused."""
+    path = tmp_path / "m.msh"
+    write_msh(SOLID, path, {"x0": -1, "x1": 1, "y0": 3, "y1": 4, "z0": 5, "z1": 6})
+    assert sorted(read_msh(path).tagged_faces) == ["x0", "x1", "y0", "y1", "z0", "z1"]
+
+
+@needs_gmsh
+def test_gmsh_msh22_save_of_a_negative_tag_is_refused(tmp_path):
+    src, dst = tmp_path / "a.msh", tmp_path / "b.msh"
+    write_msh(SOLID, src, NEGATIVE)
+    _resave(src, dst, "msh22")
+    with pytest.raises(GmshFormatError, match=r"physical surface 1 has no name, but physical "
+                                              r"surface -1 is named 'x0'"):
+        read_msh(dst)
+
+
+@needs_gmsh
+def test_gmsh_msh41_save_keeps_a_negative_tag_and_its_winding(tmp_path):
+    src, dst = tmp_path / "a.msh", tmp_path / "b.msh"
+    write_msh(SOLID, src, NEGATIVE)
+    _resave(src, dst, "msh41")
+    before, after = read_msh(src), read_msh(dst)
+    assert sorted(after.tagged_faces) == sorted(NEGATIVE)
+    for name in NEGATIVE:
+        assert _oriented(after, after.tagged_faces[name]) == \
+            _oriented(before, before.tagged_faces[name]), name
