@@ -987,11 +987,62 @@ fn first_common(a: &[u64], b: &[u64]) -> Option<u64> {
 /// items that share a vertex v meet beyond v only arbitrarily close to v (both are
 /// convex), so those pairs are the stars' business ([`star_pairs`]). In a crowded cell
 /// the items through the vertex most of them share are not paired with each other.
+/// The (cell, item) pairs of `cells` (item i lists its cells), in sorted order. Where the
+/// cells in use fit, each pair is packed into one u64 (the cell renumbered densely in the
+/// order of its key, then the item) and those are sorted: the same order as sorting the
+/// pairs, at half the data.
+enum Registrations {
+    Packed { e: Vec<u64>, ny: u64, nz: u64 },
+    Pairs(Vec<(u64, u32)>),
+}
+
+impl Registrations {
+    fn new(cells: &[Vec<u64>]) -> Registrations {
+        const M: u64 = (1 << 21) - 1;
+        let (mut nx, mut ny, mut nz) = (0u64, 0u64, 0u64);
+        for &c in cells.iter().flatten() {
+            nx = nx.max((c >> 42) + 1);
+            ny = ny.max(((c >> 21) & M) + 1);
+            nz = nz.max((c & M) + 1);
+        }
+        let total = nx.saturating_mul(ny).saturating_mul(nz);
+        if total > u32::MAX as u64 || cells.len() > u32::MAX as usize {
+            let mut reg: Vec<(u64, u32)> = cells.iter().enumerate()
+                .flat_map(|(i, cs)| cs.iter().map(move |&c| (c, i as u32))).collect();
+            reg.sort_unstable();
+            return Registrations::Pairs(reg);
+        }
+        let dense = |c: u64| ((c >> 42) * ny + ((c >> 21) & M)) * nz + (c & M);
+        let mut e: Vec<u64> = cells.iter().enumerate()
+            .flat_map(|(i, cs)| cs.iter().map(move |&c| dense(c) << 32 | i as u64)).collect();
+        e.sort_unstable();
+        Registrations::Packed { e, ny, nz }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Registrations::Packed { e, .. } => e.len(),
+            Registrations::Pairs(r) => r.len(),
+        }
+    }
+
+    /// Pair `k` in sorted order: (cell key, item).
+    fn get(&self, k: usize) -> (u64, u32) {
+        match self {
+            Registrations::Packed { e, ny, nz } => {
+                let d = e[k] >> 32;
+                let (z, yx) = (d % nz, d / nz);
+                let (y, x) = (yx % ny, yx / ny);
+                ((x << 42) | (y << 21) | z, e[k] as u32)
+            }
+            Registrations::Pairs(r) => r[k],
+        }
+    }
+}
+
 fn grid_pairs(cells: &[Vec<u64>], verts: &[Verts], boxes: &[([f64; 3], [f64; 3])],
               keep: impl Fn(usize, usize) -> bool, mut f: impl FnMut(usize, usize) -> bool) -> bool {
-    let mut reg: Vec<(u64, u32)> = cells.iter().enumerate()
-        .flat_map(|(i, cs)| cs.iter().map(move |&c| (c, i as u32))).collect();
-    reg.sort_unstable();
+    let reg = Registrations::new(cells);
     let mut emit = |c: u64, x: u32, y: u32| -> bool {
         let (i, j) = (x.min(y) as usize, x.max(y) as usize);
         if i == j || share_vertex(&verts[i], &verts[j]) || !boxes_meet(&boxes[i], &boxes[j]) || !keep(i, j) {
@@ -1004,12 +1055,12 @@ fn grid_pairs(cells: &[Vec<u64>], verts: &[Verts], boxes: &[([f64; 3], [f64; 3])
     };
     let mut s = 0;
     while s < reg.len() {
-        let c = reg[s].0;
+        let c = reg.get(s).0;
         let mut e = s;
-        while e < reg.len() && reg[e].0 == c {
+        while e < reg.len() && reg.get(e).0 == c {
             e += 1;
         }
-        let items: Vec<u32> = reg[s..e].iter().map(|x| x.1).collect();
+        let items: Vec<u32> = (s..e).map(|k| reg.get(k).1).collect();
         if !cell_pairs(&items, verts, boxes, &mut |x, y| emit(c, x, y)) {
             return false;
         }
@@ -1539,5 +1590,25 @@ mod tests {
         let mut z = cube();
         z.facets.clear();
         assert!(check(&z).unwrap_err().msg.contains("no facets"));
+    }
+
+    #[test]
+    fn packed_registrations_are_the_sorted_pairs() {
+        let mut x = 5u64;
+        let mut r = |n: u64| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (x >> 33) % n };
+        for (items, side) in [(0usize, 4u64), (1, 4), (300, 3), (2000, 40), (500, 1 << 21)] {
+            let cells: Vec<Vec<u64>> = (0..items).map(|_| {
+                let mut cs: Vec<u64> = (0..1 + r(6)).map(|_| (r(side) << 42) | (r(side) << 21) | r(side)).collect();
+                cs.sort_unstable();
+                cs.dedup();
+                cs
+            }).collect();
+            let mut want: Vec<(u64, u32)> = cells.iter().enumerate()
+                .flat_map(|(i, cs)| cs.iter().map(move |&c| (c, i as u32))).collect();
+            want.sort_unstable();
+            let reg = Registrations::new(&cells);
+            let got: Vec<(u64, u32)> = (0..reg.len()).map(|k| reg.get(k)).collect();
+            assert_eq!(got, want, "{items} items, side {side}");
+        }
     }
 }
