@@ -238,9 +238,8 @@ mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("
 `ValueError`이며, 메시지는 이름이 어디서 왔는지(`mesh.region_names[i]`, `mesh.boundary_faces`의 키,
 `mesh.interfaces[(a, b)]`), 무엇이 잘못됐는지와 이름의 `repr`을 밝힙니다. `extrude`가 만든 메시는 영역 이름을 재료
 이름에서, 경계 이름을 `bottom`·`top`·`void`와 바닥 메시의 변에서 받습니다. 메모리 안에서는 올바른 메시이므로
-`extrude`는 그런 이름을 그대로 두고, `write_msh`가 거부합니다. 한계: `gmshio.read_msh`는 로캘 인코딩으로 파일을
-읽으므로, 로캘이 UTF-8이 아닌 시스템(UTF-8 모드가 아닌 Windows)에서는 비ASCII 이름을 잘못 읽습니다. 예를 들어
-cp1252에서는 `é`를 `Ã©`로 읽습니다. `galerkin.read_msh`와 Gmsh는 UTF-8로 읽습니다.
+`extrude`는 그런 이름을 그대로 두고, `write_msh`가 거부합니다. 파일은 UTF-8이고 `gmshio.read_msh`,
+`galerkin.read_msh`, Gmsh는 로캘과 무관하게 UTF-8로 읽으므로, 비ASCII 이름은 Windows에서도 그대로 돌아옵니다.
 
 ## 자체 검증
 

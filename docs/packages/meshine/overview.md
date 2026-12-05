@@ -410,10 +410,9 @@ where the name came from (`mesh.region_names[i]`, a key of `mesh.boundary_faces`
 `mesh.interfaces[(a, b)]`), what is wrong and the name's `repr`. A mesh from
 `extrude` gets its region names from the material names and its boundary names from
 `bottom`, `top`, `void` and the footprint's sides; `extrude` itself keeps such a
-name, because the mesh is valid in memory, and `write_msh` refuses it. Limitation:
-`gmshio.read_msh` reads the file in the locale's encoding, so on a system whose
-locale is not UTF-8 (Windows without UTF-8 mode) it misreads a non-ASCII name, for
-example `é` as `Ã©` under cp1252; `galerkin.read_msh` and Gmsh read UTF-8.
+name, because the mesh is valid in memory, and `write_msh` refuses it. The file is
+UTF-8, and `gmshio.read_msh`, `galerkin.read_msh` and Gmsh read it as UTF-8 whatever
+the locale, so a non-ASCII name comes back unchanged on Windows too.
 
 ## Self-checks
 
