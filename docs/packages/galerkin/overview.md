@@ -191,6 +191,14 @@ with one name, which kept only the last, are refused: Gmsh itself keeps one grou
 per name and dimension. So are two physical volumes with one name, which failed in
 `Mesh3D` without naming the file; the `GmshFormatError` names the path and both tags.
 
+`write_msh` also refuses, before it opens the file, a boundary name or region that
+would not come back because `read_msh` (like gmshio) builds groups from elements:
+with `physical` given, it must hold exactly the names of `mesh.boundary` (and of
+`mesh.boundary_edges` for a planar mesh), and a boundary with no edges, a solid
+boundary whose node set covers no exterior face that an earlier name has not taken,
+and a region without cells raise `ValueError`. Each of these used to be written as
+nothing or as an empty group and vanished on reading.
+
 ## Mesh validation cache
 
 Every 2D solver checks its mesh with `galerkin.core.triangles.triangle_geometry`
