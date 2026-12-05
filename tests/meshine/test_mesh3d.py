@@ -217,7 +217,12 @@ def test_interfaces_are_written_only_on_request(tmp_path):
     plain = gmshio.to_fem3d(gmshio.read_msh(write_msh(m, tmp_path / "a.msh")))
     assert set(plain.boundary_faces) == set(m.boundary_faces)
     full = gmshio.to_fem3d(gmshio.read_msh(write_msh(m, tmp_path / "b.msh", interfaces=True)))
-    assert canonical(full.boundary_faces["die|mold"]) == canonical(m.interfaces[("die", "mold")])
+    # interface groups lie inside the mesh, so to_fem3d keeps them off the boundary
+    assert list(full.boundary_faces) == list(plain.boundary_faces)
+    assert sorted(full.interior_faces) == ["die|mold", "die|substrate"]
+    assert canonical(full.interior_faces["die|mold"]) == canonical(m.interfaces[("die", "mold")])
+    galerkin = pytest.importorskip("galerkin")
+    assert sorted(galerkin.from_mesher(full).tagged_faces) == sorted(m.boundary_faces)
 
 
 def test_galerkin_reads_the_mesh():

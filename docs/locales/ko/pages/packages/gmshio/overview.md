@@ -73,6 +73,16 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 파일에서 한 그룹만 남기고 나머지 이름을 바꾸십시오. 전에는 두 경우 모두 이름이 여러 차원에서
 쓰인다고 했습니다.
 
+`to_fem3d`는 physical surface를 놓인 자리로 나눕니다. 모든 삼각형이 두 사면체에 공유되는 그룹은
+메시 안에 있습니다. 두 부피 사이의 인터페이스나 `meshine.write_msh(..., interfaces=True)`의 `"a|b"`
+그룹이 그렇고, 이런 그룹은 `FemMesh3D.interior_faces`로 갑니다. 외부 삼각형이 하나라도 있는 그룹을
+포함한 나머지는 전처럼 `boundary_faces`와 `boundary_nodes`로 갑니다. 그래서 경계에는 바깥에 닿는
+그룹만 남고, `galerkin.from_mesher`가 검사하는 것도 이것입니다. `from_mesher`는 `interior_faces`를
+읽지 않습니다. 내부 삼각형은 파일의 순서와 감김 방향을 유지합니다. 내부와 외부 삼각형이 섞인 그룹은
+나누지 않으며 `from_mesher`가 여전히 거부합니다. 전에는 모든 surface 그룹이 경계였으므로 그런 파일은
+`from_mesher`의 외부 면 검사에서 실패했습니다. 내부 그룹이 없는 메시는 전과 똑같이 변환되고
+`interior_faces`는 비어 있습니다. 면 분류 비용은 사면체 384,000개에 약 0.1초입니다.
+
 `.geo` 스크립트는 작성자가 선택한 단위를 사용하므로 `gmshio`에는 절대 길이 상수가 없습니다. `Geo`의 점 병합과 T자 접합 분할은 해당 형상의 경계 상자 대각선에 대한 무차원 비율을 사용합니다. `to_fem2d`도 메시 자체의 평면 내 크기로 평면성을 판단하므로, 같은 형상을 마이크로미터 또는 킬로미터로 적어도 같은 위상을 얻습니다.
 
 `Geo(merge_eps=…, param_eps=…)`의 `merge_eps`는 유한하고 0 이상이어야 하고, `param_eps`는
