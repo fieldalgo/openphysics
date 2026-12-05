@@ -64,8 +64,10 @@ NumPy·JAX).
   실행 중인 Python에 설치된 요구 사항의 `gmsh` 휠이면 되며, 휠은 환경의 `bin`/`Scripts`가
   PATH에 없어도 gmshio가 그 인터프리터로 실행합니다(Linux는 워크플로가 설치하는 시스템
   라이브러리도 필요). 별도 프로세스이며 배포물에 포함하지 않습니다. `tests/meshine`,
-  `tests/galerkin`, `studies/`처럼 Gmsh를 직접 시작하는 코드는 `find_gmsh()`의 경로를 실행하므로
-  여전히 환경의 `bin`을 PATH 앞에 두어야 합니다.
+  `tests/galerkin`, `studies/`처럼 Gmsh를 직접 시작하는 이 저장소의 코드도
+  `gmshio.gmsh_command()`로 실행하므로, 여기서도 휠에 PATH 항목이 필요 없습니다. PATH의
+  `gmsh`는 휠의 런처여도 휠보다 먼저 쓰이며, 그 런처는 PATH의 `python`을 실행합니다.
+  [gmshio](packages/gmshio/overview.md#설치)를 보십시오.
 - **refractiveindex.info 데이터베이스**: `tools/rii-revision.txt`가
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database)의
   전체 커밋 ID를 고정합니다. `python tools/fetch_rii.py <dir>`는 정확히 그 커밋을 받고,

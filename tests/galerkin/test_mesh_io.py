@@ -265,10 +265,11 @@ gmshio = pytest.importorskip("gmshio")
 
 
 def _gmsh_or_skip():
-    exe = gmshio.find_gmsh()
-    if exe is None:
+    """How to start Gmsh, as the first items of an argv (gmshio.gmsh_command)."""
+    command = gmshio.gmsh_command()
+    if command is None:
         pytest.skip("the gmsh executable is not installed")
-    return exe
+    return command
 
 
 @pytest.mark.parametrize("fmt,version", [("msh2", "2.2"), ("msh4", "4.1")])
@@ -276,13 +277,13 @@ def test_reads_a_file_gmsh_actually_wrote(fmt, version):
     import subprocess
     from gmshio import geo
 
-    exe = _gmsh_or_skip()
+    gmsh_cmd = _gmsh_or_skip()
     with tempfile.TemporaryDirectory() as d:
         geo_path = os.path.join(d, "cavity.geo")
         msh_path = os.path.join(d, "cavity.msh")
         with open(geo_path, "w") as fh:
             fh.write(geo.box_cavity(1.0, 0.8, 0.6, lc=0.3))
-        proc = subprocess.run([exe, "-3", geo_path, "-o", msh_path,
+        proc = subprocess.run([*gmsh_cmd, "-3", geo_path, "-o", msh_path,
                                "-format", fmt, "-v", "1"],
                               capture_output=True, text=True, timeout=300)
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -312,13 +313,13 @@ def test_our_reader_agrees_with_gmshio_on_the_same_file():
     from gmshio import geo, read_msh as gmshio_read, to_fem3d
     from galerkin import from_mesher
 
-    exe = _gmsh_or_skip()
+    gmsh_cmd = _gmsh_or_skip()
     with tempfile.TemporaryDirectory() as d:
         geo_path = os.path.join(d, "cavity.geo")
         msh_path = os.path.join(d, "cavity.msh")
         with open(geo_path, "w") as fh:
             fh.write(geo.box_cavity(1.0, 0.8, 0.6, lc=0.35))
-        subprocess.run([exe, "-3", geo_path, "-o", msh_path, "-v", "1"],
+        subprocess.run([*gmsh_cmd, "-3", geo_path, "-o", msh_path, "-v", "1"],
                        capture_output=True, text=True, timeout=300, check=True)
         ours = read_msh(msh_path)
         theirs = from_mesher(to_fem3d(gmshio_read(msh_path)))
@@ -355,7 +356,7 @@ def test_planar_reader_agrees_with_gmshio_on_a_file_gmsh_wrote(fmt):
     from gmshio import generate, read_msh as gmshio_read, to_fem2d
     from galerkin import from_mesher
 
-    exe = _gmsh_or_skip()
+    gmsh_cmd = _gmsh_or_skip()
     with tempfile.TemporaryDirectory() as d:
         msh41 = os.path.join(d, "two.msh")
         generate(_two_region_rectangle_geo(), dim=2, out=msh41, verbosity=0)
@@ -364,7 +365,7 @@ def test_planar_reader_agrees_with_gmshio_on_a_file_gmsh_wrote(fmt):
             ours = read_msh(msh41)
         else:
             msh2 = os.path.join(d, "two_v2.msh")
-            subprocess.run([exe, msh41, "-o", msh2, "-format", "msh2", "-save", "-v", "1"],
+            subprocess.run([*gmsh_cmd, msh41, "-o", msh2, "-format", "msh2", "-save", "-v", "1"],
                            capture_output=True, text=True, timeout=300, check=True)
             with open(msh2) as fh:
                 fh.readline()
