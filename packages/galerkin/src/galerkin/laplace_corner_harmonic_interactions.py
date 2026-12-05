@@ -5,6 +5,7 @@
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
 """
+import itertools
 from dataclasses import dataclass
 from functools import lru_cache
 import math
@@ -214,7 +215,7 @@ def power_panel_harmonic_shared_vertex_log(first, second, first_exponent,
 
 def _measure(exponent, cuts, order):
     points, weights = [], []
-    for left, right in zip(cuts, cuts[1:]):
+    for left, right in itertools.pairwise(cuts):
         span = right-left
         if left == 0:
             nodes, physical = _cached_graded_rule(exponent, order)

@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Successive-mesh changes in signed 3D section loads."""
+import itertools
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import dist, isclose, isfinite
@@ -57,7 +58,7 @@ class SectionMeshConvergence3D:
 
 def _trend(values, unit, atol, rtol):
     values = tuple(map(float, values))
-    changes = tuple(abs(fine - coarse) for coarse, fine in zip(values, values[1:]))
+    changes = tuple(abs(fine - coarse) for coarse, fine in itertools.pairwise(values))
     if not all(map(isfinite, changes)):
         raise ValueError("section load change exceeds floating-point range")
     relative = tuple(change / abs(fine) if fine else None for change, fine in zip(changes, values[1:]))
@@ -124,9 +125,9 @@ def check_section_mesh_convergence_3d(results, *, position, outward_normal, mome
             regions = tuple(regions)
         except TypeError as exc:
             raise ValueError("regions must contain material names") from exc
-    plane = dict(position=real_array(position, "position"), outward_normal=real_array(outward_normal, "outward_normal"),
-                 moment_origin=None if moment_origin is None else real_array(moment_origin, "moment_origin"),
-                 regions=regions)
+    plane = {"position": real_array(position, "position"), "outward_normal": real_array(outward_normal, "outward_normal"),
+                 "moment_origin": None if moment_origin is None else real_array(moment_origin, "moment_origin"),
+                 "regions": regions}
     counts, sections = [], []
     first_family = first_time = None
     try:

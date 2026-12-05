@@ -84,7 +84,7 @@ def gradient_potentials(mesh, constrained_faces):
     unit = np.setdiff1d(np.arange(n), nodes)
     pairs = np.concatenate([faces[:, list(e)] for e in _FACE_EDGES])
     graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
-    count, labels = connected_components(graph, directed=False)
+    _count, labels = connected_components(graph, directed=False)
     # Labels of the constrained nodes only; unconstrained nodes are isolated vertices.
     present = np.unique(labels[nodes])
     components = [nodes[labels[nodes] == label] for label in present[1:]]

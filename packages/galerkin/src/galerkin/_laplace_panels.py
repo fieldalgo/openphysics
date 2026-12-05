@@ -130,7 +130,7 @@ def _unequal_panel_integral(a, b, c, d):
 
 def exact_double_log(a, b, c, d):
     """Double mean log distance. The self integral is log(length)-3/2. Balanced disjoint pairs use the second primitive F(z)=z^2*(log(z)-3/2)/2 in a separating half-plane to avoid crossing the logarithm branch cut. Length ratios above 64 use the independently refined stable integral."""
-    a, b, c, d = map(lambda p: np.asarray(p, dtype=float), (a, b, c, d))
+    a, b, c, d = (np.asarray(p, dtype=float) for p in (a, b, c, d))
     z = a[:, 0] - c[:, 0] + 1j * (a[:, 1] - c[:, 1])
     A = b[:, 0] - a[:, 0] + 1j * (b[:, 1] - a[:, 1])
     B = d[:, 0] - c[:, 0] + 1j * (d[:, 1] - c[:, 1])

@@ -29,7 +29,7 @@ __all__ = []
 def _constant_means(a, b, offset):
     a, b, o = [np.asarray(x, dtype=float) for x in (a, b, offset)]
     assert a.shape == b.shape == o.shape and a.ndim == 2 and (a.shape[1] == 2)
-    if not all((np.isfinite(x).all() for x in (a, b, o))):
+    if not all(np.isfinite(x).all() for x in (a, b, o)):
         raise ValueError('finite geometry required')
     la, lb = (np.hypot(*a.T), np.hypot(*b.T))
     if np.any(np.minimum(la, lb) <= 0) or np.any(np.minimum(la, lb) / np.maximum(la, lb) < 1e-06):
@@ -72,7 +72,7 @@ def _power_constant_means(a, b, offset, image_offset, heights, p):
     a, b, o, oi, h = [np.asarray(x, dtype=float) for x in (a, b, offset, image_offset, heights)]
     if not (a.shape == b.shape == o.shape == oi.shape == h.shape and a.ndim == 2 and (a.shape[1] == 2)):
         raise ValueError('pair arrays required')
-    if not all((np.isfinite(x).all() for x in (a, b, o, oi, h))) or not math.isfinite(p) or (not 0.5 < p <= 1):
+    if not all(np.isfinite(x).all() for x in (a, b, o, oi, h)) or not math.isfinite(p) or (not 0.5 < p <= 1):
         raise ValueError('finite admitted pairs required')
     if len(a) > 128:
         raise ValueError('batch limit is 128 pairs')
@@ -122,7 +122,7 @@ def _power_constant_means(a, b, offset, image_offset, heights, p):
         differences = integrand(u) - anchor[:, None]
         estimates.append(np.array([float(value + w @ row) for value, row in zip(anchor, differences)]))
     coarse, fine = estimates
-    if not all((np.isfinite(x).all() for x in estimates)) or np.any(abs(fine - coarse) > 1e-12 * np.maximum(1, abs(fine))):
+    if not all(np.isfinite(x).all() for x in estimates) or np.any(abs(fine - coarse) > 1e-12 * np.maximum(1, abs(fine))):
         raise ValueError('half-space quadrature did not converge')
     return (coarse, fine)
 
@@ -263,10 +263,10 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes,
         raise ValueError('corner field panel budget exceeds 4096')
     a, b = geometry.normalized_starts, geometry.normalized_ends
     p, owners, faces = geometry.exponents, geometry.owners, geometry.faces
-    g = dict(anchor=geometry.normalized_anchors,
-             local=geometry.normalized_local_starts,
-             direction=geometry.normalized_directions,
-             starts=geometry.endpoint_ids[:, 0], ends=geometry.endpoint_ids[:, 1])
+    g = {'anchor': geometry.normalized_anchors,
+             'local': geometry.normalized_local_starts,
+             'direction': geometry.normalized_directions,
+             'starts': geometry.endpoint_ids[:, 0], 'ends': geometry.endpoint_ids[:, 1]}
     direction = g['direction']
     length = np.linalg.norm(direction, axis=1)
     unit, w, h = (geometry.length_unit_m, geometry.normalized_width,

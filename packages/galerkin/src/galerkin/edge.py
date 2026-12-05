@@ -36,7 +36,7 @@ import scipy.sparse as sp
 from .core import forms, kernels
 from .core.backend import is_live, lift, live_namespace, require_float64
 from .core.checks import refuse_live
-from .core.spaces import TRI_LOCAL_EDGES, EdgeSpace  # noqa: F401 (EdgeSpace is public here)
+from .core.spaces import TRI_LOCAL_EDGES, EdgeSpace  # EdgeSpace is public here
 
 
 def assemble_curlcurl(space: EdgeSpace, coeff=1.0) -> sp.csr_array:

@@ -49,7 +49,7 @@ from ._public import refuse_text
 from ._waveguide_kernels import STATIC_ROOT_TOL, solve_modes as _solve_modes
 from .core.backend import is_live, to_numpy
 from .core.checks import contains_live
-from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # noqa: F401 (DEGENERATE_GAP is read here, as before)
+from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # DEGENERATE_GAP is read here, as before
                          StaticFamilyNearCutoffWarning)
 from .edge import EdgeSpace
 from .mode_coordinates import mode_coordinates as _mode_coordinates
@@ -296,8 +296,8 @@ def solve_waveguide_modes(mesh, *, relative_permittivity, vacuum_wavelength=None
                                 "derivative")
     n_eff, space, et, ez = _solve_modes(mesh, to_kernel(eps), k0, to_kernel(target), int(search_mode_count),
                                         to_kernel(mu), pec_nodes, pec_edges=pec_edges, coordinate_factors=factors,
-                                        motion=motion, **({} if motion is None or bend is None else dict(
-                                            coordinate_bend=(bend.bend_radius, bend.bend_axis, bend.bend_origin))))
+                                        motion=motion, **({} if motion is None or bend is None else {
+                                            "coordinate_bend": (bend.bend_radius, bend.bend_axis, bend.bend_origin)}))
     return WaveguideModes(to_public(n_eff), to_public(et), to_public(1j * ez), space, k0, eps, mu)
 
 

@@ -13,7 +13,7 @@ the input's library from those kept values (``Recorded.replay``), so callbacks
 run once. Inputs that hold no live value are passed through as the very same
 objects, so a NumPy call is unchanged.
 """
-from typing import Mapping
+from collections.abc import Mapping
 
 import numpy as np
 

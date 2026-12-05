@@ -49,7 +49,6 @@ from typing import Any, ClassVar
 
 import numpy as np
 import scipy.linalg as la
-import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from .mesh3d import Mesh3D
@@ -64,7 +63,7 @@ from .core import live as live_inputs
 from .core import solve as core_solve
 from .core.backend import lift, live_namespace, scatter_add
 from .core.checks import contains_live, positive_integer, positive_real, real_value, triple
-from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng  # noqa: F401 (public here)
+from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng  # public here
 from .core.sparse import CooMatrix
 from .core.pivots import pivot_index
 from ._public import refuse_text

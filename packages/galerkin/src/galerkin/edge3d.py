@@ -46,7 +46,7 @@ import scipy.sparse as sp
 
 from .core import forms, kernels
 from .core.checks import refuse_live
-from .core.spaces import EdgeSpace3D  # noqa: F401 (public here)
+from .core.spaces import EdgeSpace3D  # public here
 from .core.spaces import TET_LOCAL_EDGES as LOCAL_EDGES
 from .core.tets import tet_gradients
 

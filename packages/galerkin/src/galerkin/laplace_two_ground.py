@@ -218,8 +218,8 @@ def _solve(polygons, *, width, height, panels_per_edge=32, interpolation_degree=
         if labels.max() > 0 or not clear:
             coarse, _ = _matrix(a, b, w, h, degree=degree - 2, order=6, images=images, labels=labels)
             fine, reciprocity = _matrix(a, b, w, h, degree=degree, order=8, images=images + 2, labels=labels)
-            clustered = dict(single_box_matrix_error=error if clear else None,
-                             smooth_interpolation_boxes=int(labels.max() + 1))
+            clustered = {'single_box_matrix_error': error if clear else None,
+                             'smooth_interpolation_boxes': int(labels.max() + 1)}
             error = _relative(coarse, fine)
     if not np.isfinite(error) or error > 1e-10:
         raise ValueError(f'matrix quadrature/interpolation failed: {error}')
@@ -238,7 +238,7 @@ def _solve(polygons, *, width, height, panels_per_edge=32, interpolation_degree=
     if max(residual, symmetry, energy_error) > 1e-10:
         raise ValueError('capacitance solve consistency failed')
     np.linalg.cholesky((capacitance + capacitance.T) / 2)
-    return dict(capacitance_per_permittivity=capacitance, panel_charge_per_permittivity=charges, normalized_panel_starts=a, normalized_panel_ends=b, owners=owners, length_unit_m=unit, checks=dict(matrix_error=error, raw_matrix_reciprocity=reciprocity, residual=residual, capacitance_reciprocity=symmetry, charge_energy=energy_error, condition=condition, **clustered), panels=len(a))
+    return {'capacitance_per_permittivity': capacitance, 'panel_charge_per_permittivity': charges, 'normalized_panel_starts': a, 'normalized_panel_ends': b, 'owners': owners, 'length_unit_m': unit, 'checks': dict(matrix_error=error, raw_matrix_reciprocity=reciprocity, residual=residual, capacitance_reciprocity=symmetry, charge_energy=energy_error, condition=condition, **clustered), 'panels': len(a)}
 
 def _ground_coefficients(a, b, charges, width, height, *, modes, order):
     """Cosine coefficients of the two grounded-plane charge densities.
@@ -351,7 +351,7 @@ def _factors(solution, width, height, *, order=16):
     ground_parts = _ground_gram(a, b, charges, w, h, order=order) / unit
     parts.append(ground_parts.sum(axis=0))
     integrals.append(w * coeff[:, 0].sum(axis=0))
-    return dict(parts=np.array(parts), current_integrals=np.array(integrals), ground_parts=ground_parts, ground_integrals=w * coeff[:, 0])
+    return {'parts': np.array(parts), 'current_integrals': np.array(integrals), 'ground_parts': ground_parts, 'ground_integrals': w * coeff[:, 0]}
 
 def solve_two_ground_rectangle(polygons, *, width, height, panels_per_edge=32, ground_modes=128, interpolation_degree=12):
     """Solve convex closed conductors with grounded bottom and top planes.

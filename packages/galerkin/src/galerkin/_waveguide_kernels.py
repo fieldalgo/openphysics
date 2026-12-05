@@ -117,7 +117,7 @@ from .edge import EdgeSpace
 from .core import eigen, forms, kernels
 from .core import live as live_inputs
 from .core import solve as core_solve
-from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # noqa: F401 (galerkin.waveguide re-exports them)
+from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # galerkin.waveguide re-exports them
                          StaticFamilyNearCutoffWarning, arpack_rng)
 from .core.backend import Backend, backend_of, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import contains_live, refuse_live

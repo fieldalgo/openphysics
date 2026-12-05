@@ -49,7 +49,7 @@ class StaticFamilyNearCutoffWarning(RuntimeWarning):
 _ARPACK = {"eigs": spla.eigs, "eigsh": spla.eigsh}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _takes_rng(solver) -> bool:
     """Whether ``solver`` has an ``rng`` parameter (SciPy's eigs and eigsh from 1.17)."""
     return "rng" in inspect.signature(solver).parameters
