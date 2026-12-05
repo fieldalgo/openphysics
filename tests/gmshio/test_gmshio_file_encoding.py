@@ -211,7 +211,9 @@ def test_generate_writes_utf8_and_reads_the_names_back_in_a_non_utf8_locale(
     """, names=NAMES, out=str(out))
     assert result["names"] == ["é", "공동"]
     script = Path(str(out) + ".seen.geo").read_bytes()
-    assert script == str(geo.box_cavity(1, 1, 1, 0.5, **NAMES)).encode("utf-8")
+    # write_text keeps text mode, as before the change: "\n" becomes os.linesep (CRLF on Windows)
+    expected = str(geo.box_cavity(1, 1, 1, 0.5, **NAMES)).replace("\n", os.linesep)
+    assert script == expected.encode("utf-8")
     assert 'Physical Volume("공동")'.encode("utf-8") in script
 
 
@@ -232,6 +234,8 @@ def test_gmsh_messages_are_decoded_as_utf8_in_a_non_utf8_locale(locale_name, tmp
 def test_ascii_geo_bytes_are_unchanged(tmp_path, monkeypatch):
     # The script gmshio writes for ASCII names, byte for byte as before the change: the
     # SHA-256 digests of the scripts main wrote, measured before it (Linux, UTF-8 locale).
+    # Main wrote the script in text mode, so its line ends are os.linesep (CRLF on Windows);
+    # the digests are of the "\n" form, and the line ends are checked separately.
     _stand_in(tmp_path, monkeypatch)
     real_run = subprocess.run
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kwargs: real_run(
@@ -245,7 +249,10 @@ def test_ascii_geo_bytes_are_unchanged(tmp_path, monkeypatch):
     for key, (text, digest) in cases.items():
         out = tmp_path / f"{key}.msh"
         generate(text, dim=3, out=out)
-        assert hashlib.sha256(Path(str(out) + ".seen.geo").read_bytes()).hexdigest() == digest
+        seen = Path(str(out) + ".seen.geo").read_bytes()
+        lf = seen.replace(os.linesep.encode(), b"\n")
+        assert seen == lf.replace(b"\n", os.linesep.encode())
+        assert hashlib.sha256(lf).hexdigest() == digest
 
 
 # -- Gmsh itself ---------------------------------------------------------------
