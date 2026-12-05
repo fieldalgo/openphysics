@@ -139,7 +139,7 @@ def gmsh_mesh(geo_text, h, workdir, name):
     """Run Gmsh on geo_text at -clmax h; return (MeshTet, region name per element, seconds)."""
     geo = Path(workdir) / f"{name}.geo"
     msh = Path(workdir) / f"{name}.msh"
-    geo.write_text(geo_text)
+    geo.write_text(geo_text, encoding="utf-8")
     start = time.perf_counter()
     cmd = [*gmshio.gmsh_command(), "-3", str(geo), "-format", "msh41", "-clmax", repr(float(h)), "-v", "1",
            "-o", str(msh)]
