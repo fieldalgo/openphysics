@@ -30,12 +30,20 @@ Gmsh는 `GMSH_EXECUTABLE`(존재하는 경로), PATH의 `gmsh`, 실행 중인 Py
 Gmsh 실행에는 `gmsh_command()`를 쓰십시오. `gmsh_version()`은 `-version`이 실패하면 Gmsh의 출력을
 담은 `RuntimeError`를 냅니다.
 
-PATH의 `gmsh`는 휠의 런처여도 그대로 실행합니다. 다른 환경의 `bin`/`Scripts`가 PATH에 있거나,
-이 환경의 것이 모듈이 없는 `python` 뒤에 있는 경우입니다. 그 런처는 PATH가 주는 `python`을 실행하므로,
-실행 중인 Python에 휠이 있어도 `generate`와 `gmsh_version`은 Gmsh 출력에
-`ModuleNotFoundError: No module named 'gmsh'`를 담은 `RuntimeError`를 냅니다(Linux, gmsh 4.15.2에서
-측정). 그 환경의 `bin`/`Scripts`를 PATH 앞에 두거나, PATH에서 빼거나, `GMSH_EXECUTABLE`을 Gmsh
-프로그램으로 설정하십시오.
+PATH의 `gmsh`가 휠의 런처일 수 있습니다. 다른 환경의 `bin`/`Scripts`가 PATH에 있거나,
+이 환경의 것이 모듈이 없는 `python` 뒤에 있는 경우입니다. 그대로 실행하면 PATH가 주는 `python`이
+실행됩니다. gmshio는 런처를 내용으로 알아보고(`import gmsh`와 `gmsh.initialize(sys.argv, run=True)`가
+있는 `#!/usr/bin/env python` 스크립트, 또는 옆의 `gmsh`를 실행하는 `gmsh.bat`, LF·CRLF 모두)
+그 옆에 설치된 Python으로 실행합니다. `gmsh_command()`는 `[<bin>/python, <bin>/gmsh]`를
+돌려줍니다(Windows는 `Scripts\python.exe` 또는 `Scripts` 위의 `python.exe`이며 `gmsh.bat`을 거치지
+않음). `pip install --user` 런처처럼 옆에 Python이 없으면 실행 중인 Python에 휠이 있을 때 그것을
+실행하고, 없으면 런처를 그대로 실행합니다. PATH의 다른 프로그램과 `GMSH_EXECUTABLE`(런처를
+가리켜도)은 그대로 실행하며, `find_gmsh()`는 여전히 PATH가 주는 경로를 돌려줍니다. Linux,
+gmsh 4.15.2에서 측정: 모듈이 없는 `python` 뒤의 런처 때문에 `gmsh_version`이
+`ModuleNotFoundError: No module named 'gmsh'`로 실패하던 경우가 이제 `4.15.2`를 돌려줍니다. Windows는
+CI로만 확인합니다. 이렇게 시작한 Python에도 모듈이 없으면 `generate`와 `gmsh_version`의
+`RuntimeError`에 할 일을 덧붙입니다: 휠이 있는 환경을 PATH 앞에 두거나, 실행 중인 Python에 휠을
+설치하거나, `GMSH_EXECUTABLE`을 Gmsh 프로그램으로 설정하십시오.
 
 ## 사용법
 

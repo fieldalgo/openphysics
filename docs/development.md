@@ -72,8 +72,9 @@ Optional tools and data:
   needs the system libraries the workflow installs). It is a separate process and is
   not bundled. The tests that start Gmsh themselves, in `tests/meshine` and
   `tests/galerkin`, and `studies/geometry3d_slice6_reference_values.py` run
-  `gmshio.gmsh_command()` too, so the wheel needs no PATH entry there either. A `gmsh` on PATH comes before the wheel even when
-  it is a wheel's launcher, which starts PATH's `python`; see
+  `gmshio.gmsh_command()` too, so the wheel needs no PATH entry there either. A `gmsh` on PATH comes before the wheel; when it
+  is a wheel's launcher, gmshio runs it with the Python beside it (or, with none
+  there, the running Python's wheel) rather than PATH's `python`; see
   [gmshio](packages/gmshio/overview.md#install).
 - **refractiveindex.info database**: `tools/rii-revision.txt` pins a full commit of
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database).
