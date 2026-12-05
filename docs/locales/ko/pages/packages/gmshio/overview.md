@@ -79,6 +79,9 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 가지면 어떤 인자로도 구별할 수 없으므로, 그 차원과 태그들을 밝히는 `ValueError`를 냅니다. 이때는
 파일에서 한 그룹만 남기고 나머지 이름을 바꾸십시오. 전에는 두 경우 모두 이름이 여러 차원에서
 쓰인다고 했습니다.
+`physical_tag`와 `cells_in`은 `str`이 아닌 `name`에 `TypeError`를 냅니다. `physical_tag`는
+정수(NumPy 정수 포함, 불리언 제외)도 `None`도 아닌 `dim`에도 `TypeError`를 냅니다. 전에는
+`physical_tag(1)`이 1이라는 그룹이 없다고 했고, `dim=1.0`이나 `dim=True`는 1차원과 맞았습니다.
 
 `to_fem3d`는 physical surface를 놓인 자리로 나눕니다. 모든 삼각형이 두 사면체에 공유되는 그룹은
 메시 안에 있습니다. 두 부피 사이의 인터페이스나 `meshine.write_msh(..., interfaces=True)`의 `"a|b"`
