@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A provenance-only restamp of an ``openphysics.reference-values/1`` record (docs/stored-reference-values.md).
 
-``restamp_record`` changes only the generator's hash and the record's failed_or_discarded texts. It
-refuses, writing nothing, when:
+``restamp_record`` changes only the generator's hash, the record's failed_or_discarded texts and, when
+``generator_fields`` gives them, other generator provenance (``product_commit``, ``clean``; the re-pin of
+tools/repin_reference.py). It refuses, writing nothing, when:
 - the stored values_sha256 or content_sha256 does not follow from the record's own inputs and values;
 - a regeneration entry breaks the loader's field rules (mode restamp or rebaseline with a reason; hex
   hashes of 64 digits; non-empty date, tool_version, review and approval);
@@ -31,7 +32,9 @@ def _canonical(value):
 
 def _values_sha256(values):
     digest = hashlib.sha256()
-    arrays = {v["name"]: np.asarray(v["data"], dtype=v["dtype"]).reshape(v["shape"]) for v in values}
+    arrays = {v["name"]: (np.asarray(v["data"], dtype=v["dtype"]) if "data" in v else
+                          (np.asarray(v["real"], dtype=float) + 1j * np.asarray(v["imag"], dtype=float))
+                          .astype(v["dtype"])).reshape(v["shape"]) for v in values}
     for name, array in sorted(arrays.items()):
         array = np.asarray(array)
         for part in (name, array.dtype.str, repr(array.shape)):
@@ -70,9 +73,17 @@ def _check_chain(name, entries, content_sha256):
                          f"({previous}); a restamp may not follow a value change; nothing restamped")
 
 
-def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, review, approval, tool_version, date):
+GENERATOR_FIELDS = {"product_commit", "clean"}
+
+
+def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, review, approval, tool_version, date,
+                   generator_fields=None):
     """Restamp the record at ``path``; returns "restamped" or "nothing to restamp"."""
     path = Path(path)
+    generator_fields = dict(generator_fields or {})
+    if not set(generator_fields) <= GENERATOR_FIELDS:
+        raise SystemExit(f"{path.name}: a restamp may change only the generator fields {sorted(GENERATOR_FIELDS)} "
+                         f"besides its hash, not {sorted(set(generator_fields) - GENERATOR_FIELDS)}; nothing restamped")
     for name, text in (("reason", reason), ("review", review), ("approval", approval),
                        ("tool_version", tool_version), ("date", date)):
         if not isinstance(text, str) or not text.strip():
@@ -86,14 +97,18 @@ def restamp_record(path, *, generator_sha256, failed_or_discarded, reason, revie
                          "nothing restamped")
     _check_chain(path.name, record["regeneration"], content_sha256)
     if (record["generator"]["sha256"] == generator_sha256
-            and record["failed_or_discarded"] == list(failed_or_discarded)):
+            and record["failed_or_discarded"] == list(failed_or_discarded)
+            and all(record["generator"][k] == v for k, v in generator_fields.items())):
         print(f"{path.name}: nothing to restamp (generator hash and texts already current); no entry added")
         return "nothing to restamp"
-    before = record["generator"]["sha256"]
+    changes = [f"generator sha256 {record['generator']['sha256']} -> {generator_sha256}"]
+    changes += [f"generator {k} {json.dumps(record['generator'][k])} -> {json.dumps(v)}"
+                for k, v in sorted(generator_fields.items()) if record["generator"][k] != v]
     record["generator"]["sha256"] = generator_sha256
+    record["generator"].update(generator_fields)
     record["failed_or_discarded"] = list(failed_or_discarded)
     record["regeneration"].append({
-        "date": date, "mode": "restamp", "reason": f"{reason} (generator sha256 {before} -> {generator_sha256})",
+        "date": date, "mode": "restamp", "reason": f"{reason} ({'; '.join(changes)})",
         "previous_content_sha256": content_sha256, "content_sha256": content_sha256,
         "tool_version": tool_version, "review": review, "approval": approval})
     path.write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
