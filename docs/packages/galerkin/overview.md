@@ -175,6 +175,21 @@ from the physical curves, unused nodes dropped — and `write_msh` writes those
 back in format 2.2. For a tetrahedral mesh it still returns only the boundary
 node sets; regions and tagged faces on `Mesh3D` are follow-up work.
 
+Physical names follow the rule of meshine's `write_msh`, gmshio's `.geo` names and
+simcase's boundary tags, measured with Gmsh 4.15.2. `write_msh` refuses, before it
+opens the file, a name that is not a `str` (`TypeError`) and one that would not
+come back from Gmsh (`ValueError`): empty, with a double quote, NUL, a line break
+(any character `str.splitlines` breaks at) or a lone surrogate, or over
+`galerkin.gmsh.MAX_NAME_BYTES` (128) bytes in UTF-8. It also refuses two equal
+region names, which used to become one group, and a `physical` tag that is not an
+`int`, is 0 or is shared by two names. `read_msh` reads UTF-8 and ends lines at
+`\n` (CRLF reads the same), so a name keeps the characters Gmsh keeps inside it,
+such as `\x0b` and U+2028; a file with CR-only line ends, which Gmsh reads as an
+empty mesh, is refused. A file that is not UTF-8 raises `GmshFormatError` naming
+the path, line, column and byte. Two physical groups of the boundary dimension
+with one name, which kept only the last, are refused: Gmsh itself keeps one group
+per name and dimension.
+
 ## Mesh validation cache
 
 Every 2D solver checks its mesh with `galerkin.core.triangles.triangle_geometry`

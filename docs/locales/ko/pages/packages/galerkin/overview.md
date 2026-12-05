@@ -162,6 +162,18 @@ MSH 4.1을 Gmsh의 전체 요소 유형으로 읽고 Gmsh 실행 파일을 직�
 않는 절점은 버립니다. `write_msh`는 이를 2.2 형식으로 다시 씁니다. 사면체 메시는 아직 경계
 절점 집합만 돌려주며, `Mesh3D`의 영역과 태그된 면은 후속 작업입니다.
 
+물리 이름은 Gmsh 4.15.2로 잰 meshine `write_msh`, gmshio `.geo` 이름, simcase 경계 태그의
+규칙을 따릅니다. `write_msh`는 파일을 열기 전에 `str`이 아닌 이름(`TypeError`)과 Gmsh에서
+그대로 돌아오지 않을 이름(`ValueError`)을 거부합니다. 빈 이름, 큰따옴표·NUL·줄바꿈
+(`str.splitlines`가 줄을 나누는 모든 문자)·짝 없는 서로게이트가 든 이름, UTF-8로
+`galerkin.gmsh.MAX_NAME_BYTES`(128)바이트를 넘는 이름입니다. 전에는 한 그룹으로 합쳐지던
+같은 영역 이름 두 개와, `int`가 아니거나 0이거나 두 이름이 함께 쓰는 `physical` 태그도
+거부합니다. `read_msh`는 UTF-8로 읽고 `\n`에서 줄을 나누므로(CRLF도 같게 읽음) 이름은
+`\x0b`, U+2028처럼 Gmsh가 이름 안에 보존하는 문자를 그대로 유지합니다. Gmsh가 빈 메시로
+읽는 CR 줄끝만 쓴 파일은 거부합니다. UTF-8이 아닌 파일은 경로, 줄, 열, 바이트를 밝히는
+`GmshFormatError`를 냅니다. 경계 차원에서 이름이 같은 물리 그룹 두 개는 전에는 마지막
+것만 남았지만 이제 거부합니다. Gmsh 자체도 차원마다 이름 하나에 그룹 하나만 둡니다.
+
 ## 메시 검증 캐시
 
 모든 2D 솔버는 `galerkin.core.triangles.triangle_geometry`로 메시를 검사합니다(정합
