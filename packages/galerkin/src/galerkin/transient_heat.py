@@ -625,7 +625,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         convection_now = (None if convection is None
                           else _bound(convection, convection_forms, "convection", now))
         samples = measure.boundary_samples(
-            evaluate_scalar_boundary(geometry, flux_now, convection_now, live=True))
+            evaluate_scalar_boundary(geometry, flux_now, convection_now, live=True),
+            tags=[g[1] for g in geometry])
         anchors = [initial_live[r] for r in representatives]
         robin, outward, _, shifted = _scalar_boundary_system(samples, len(p), labels, anchors,
                                                             np.ones(count, dtype=bool))

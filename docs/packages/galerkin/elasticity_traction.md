@@ -66,6 +66,8 @@ and repeated edges are rejected with ValueError. The same geometric edge
 may not be selected twice, either in one tag or across different selected
 tags; there is no implicit summation of overlapping tags. Shared vertices
 between adjacent edges are valid. Unselected tag definitions are not used.
+These refusals, and those of a traction of the wrong shape, name the tag, as in
+`(traction tag 'seam')`; a repeated edge also names the tag that already holds it.
 As in the initial API, Mesh construction itself casts supplied connectivity
 to integers; callers must supply integer connectivity, rather than relying
 on truncation. Validation examines the actual arrays on the Mesh.
