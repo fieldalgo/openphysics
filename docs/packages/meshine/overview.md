@@ -298,6 +298,25 @@ and meshine meshes it the same way. Every valid input meshes as before: the mesh
 of the simcase examples that meshine meshes and of representative domains (rib,
 fiber, T-junction, acute corner, holes, float32 input) are the same node for node.
 
+`generate`'s `size_fn` is `None` or a callable, checked before the domain is built.
+Each round calls it with the x and y arrays of the triangle centroids, shape `(n,)`,
+and it returns one size per centroid, shape `(n,)`, or one number for all of them.
+The sizes are integers or floats with `0 < size < inf`. Another value as `size_fn`,
+another shape, booleans, complex numbers, `None` or object values, NaN, zero,
+negative sizes and infinities raise `ValueError`, and text `TypeError`, naming
+`size_fn`, the first centroid that received a bad size and the value there. An
+infinite size is refused too: no size function in this repository returns one to
+mean "no limit" (simcase's distance gradings start from infinity and take the minimum
+with each finite entry), and the region's size already is that limit. Before this
+check, a number or text as `size_fn` raised Python's "not callable" from inside the
+first round; NaN sizes, or a function that returned `None`, gave no size refinement
+(one NaN left its triangle unrefined); zero, negative sizes and `-inf` ran to the point
+cap; `+inf` meshed as if `size_fn` were absent; booleans read as 1.0, complex numbers
+lost their imaginary part and text such as `"0.1"` was parsed; an `(n, 1)` array ended
+in an `IndexError`. Valid size functions mesh as before, node for node, and the check
+costs about 1 ms per million centroids (13 ms, size function included, of a 5 s
+104,000-node mesh).
+
 `box_sides(xmin, xmax, ymin, ymax, eps=MERGE_EPS)` takes finite real bounds with
 `xmin < xmax` and `ymin < ymax` and a finite width, height and diagonal, and an
 `eps` that is finite, non-negative and small enough that `eps` times the diagonal

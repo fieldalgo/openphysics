@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `meshine`: **`generate` refuses a `size_fn` that is not a size function, and sizes that are not finite positive lengths.** A number or text as `size_fn` raised Python's "not callable" from inside the first refinement round. NaN sizes, or a function that returned `None`, gave no size refinement; zero, negative sizes and `-inf` ran to the point cap; `+inf` meshed as if `size_fn` were absent; booleans read as 1.0, complex sizes lost their imaginary part and text such as `"0.1"` was parsed; an `(n, 1)` array ended in an `IndexError`. Now `size_fn` must be `None` or callable, checked before the domain is built, and each round its sizes must be one per triangle centroid (shape `(n,)`) or one number, integers or floats with `0 < size < inf`. Other values raise `ValueError` (text `TypeError`) naming `size_fn`, the first centroid with a bad size and the value there. A non-callable `size_fn` now raises `ValueError` instead of `TypeError`. Valid size functions mesh as before, node for node; the check costs about 1 ms per million centroids. [meshine](docs/packages/meshine/overview.md).
+
+## 한국어
+
+- `meshine`: **`generate`가 크기 함수가 아닌 `size_fn`과 유한한 양수 길이가 아닌 크기를 거부합니다.** 숫자나 문자열 `size_fn`은 첫 세분화 반복 안에서 Python의 "not callable" 오류를 냈습니다. NaN 크기나 `None`을 돌려주는 함수는 크기 세분화를 하지 않았고, 0·음수·`-inf`는 점 상한까지 갔으며, `+inf`는 `size_fn`이 없는 것처럼 메시했습니다. 불리언은 1.0으로 읽혔고, 복소수 크기는 허수부를 잃었으며, `"0.1"` 같은 문자열은 숫자로 읽혔고, `(n, 1)` 배열은 `IndexError`로 끝났습니다. 이제 `size_fn`은 `None`이거나 호출 가능해야 하고 영역을 만들기 전에 검사합니다. 매 반복의 크기는 삼각형 중점마다 하나(모양 `(n,)`)이거나 숫자 하나이며, `0 < size < inf`인 정수나 실수여야 합니다. 그 밖의 값은 `size_fn`과 잘못된 크기를 받은 첫 중점의 좌표와 그 값을 밝힌 `ValueError`(문자열은 `TypeError`)입니다. 호출할 수 없는 `size_fn`은 이제 `TypeError` 대신 `ValueError`를 냅니다. 올바른 크기 함수는 절점 하나까지 전과 같이 메시되고, 검사 비용은 중점 100만 개당 약 1 ms입니다. [meshine](packages/meshine/overview.md).
