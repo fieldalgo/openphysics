@@ -141,6 +141,18 @@ def test_gmsh_is_off_unless_asked():
     assert cpi.parse_args(["--shard", "consumers", "--gmsh"]).gmsh is True
 
 
+def test_both_reports_state_whether_the_run_executes_gmsh():
+    # installed-origins.json said "not executed" also in the --gmsh job, where environment.json
+    # said "executed last, by installed-gmsh"; the consumer now writes what the driver passes.
+    assert cpi.external_gmsh(False) == "not executed"
+    assert cpi.external_gmsh(True) == "executed last, by installed-gmsh"
+    driver = (ROOT / "tools" / "check_platform_install.py").read_text(encoding="utf-8")
+    assert 'env["OPENPHYSICS_EXTERNAL_GMSH"] = external_gmsh(args.gmsh)' in driver
+    consumer = (ROOT / "tools" / "wheel_consumers" / "test_platform_install.py").read_text(encoding="utf-8")
+    assert '"external_gmsh": os.environ["OPENPHYSICS_EXTERNAL_GMSH"]' in consumer
+    assert "not executed" not in consumer
+
+
 def test_gmsh_pin_is_the_linux_validation_pin():
     lines = (ROOT / "tools" / "requirements-py312-linux.txt").read_text(encoding="utf-8").splitlines()
     assert cpi.gmsh_pin() in lines
