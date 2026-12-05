@@ -433,6 +433,22 @@ name, because the mesh is valid in memory, and `write_msh` refuses it. The file 
 UTF-8, and `gmshio.read_msh`, `galerkin.read_msh` and Gmsh read it as UTF-8 whatever
 the locale, so a non-ASCII name comes back unchanged on Windows too.
 
+The interface name is `a + "|" + b` for the key `(a, b)`, `a < b`, and is not meant
+to be split: `gmshio.read_msh` and `galerkin.read_msh` look a surface group up by
+its whole name, and nothing in this repository parses it at `|`. A `|` inside a
+region or boundary name is therefore accepted, and an interface such as
+`("a", "b|c")` comes back whole as the group `"a|b|c"`. What `write_msh` refuses,
+with `interfaces=True` only, is an interface name that another surface group
+already has: a boundary tag `"a|b"` next to the interface `("a", "b")`, or two
+interfaces such as `("a", "b|c")` and `("a|b", "c")`. Written, the two groups
+shared one name, and `gmshio.to_fem3d` raised a `KeyError` while
+`galerkin.read_msh` kept one group's nodes and lost the other's. The `ValueError`
+names both sources and the name. The same pair under `(a, b)` and `(b, a)` gives
+two distinct names and loses nothing; `check` refuses the reversed key and
+`extrude` never makes one. Note that `gmshio.to_fem3d` treats every surface group,
+interfaces included, as boundary, so a file written with `interfaces=True` does
+not pass `galerkin.from_mesher`'s exterior-face check through that route.
+
 ## Self-checks
 
 ```bash
