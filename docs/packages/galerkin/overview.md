@@ -188,7 +188,8 @@ such as `\x0b` and U+2028; a file with CR-only line ends, which Gmsh reads as an
 empty mesh, is refused. A file that is not UTF-8 raises `GmshFormatError` naming
 the path, line, column and byte. Two physical groups of the boundary dimension
 with one name, which kept only the last, are refused: Gmsh itself keeps one group
-per name and dimension.
+per name and dimension. So are two physical volumes with one name, which failed in
+`Mesh3D` without naming the file; the `GmshFormatError` names the path and both tags.
 
 ## Mesh validation cache
 
