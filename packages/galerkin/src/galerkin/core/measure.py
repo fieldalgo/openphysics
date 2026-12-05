@@ -51,18 +51,25 @@ class ScalarMeasure:
         if np.any((self.nodes[fixed, 0] == 0) & ~np.isin(fixed, physical)):
             raise ValueError("prescribed_temperature on the symmetry axis alone is not permitted")
 
-    def boundary_samples(self, samples):
-        """Weight prevalidated scalar boundary samples; reject nonregular axis data."""
+    def boundary_samples(self, samples, tags=None):
+        """Weight prevalidated scalar boundary samples; reject nonregular axis data.
+
+        ``tags``, when given, are the boundary edge tags of the samples in order; a
+        refusal then names the tag.
+        """
         if not self.axisymmetric:
             return samples
         result = []
-        for kind, edges, shape, weights, values in samples:  # boundary groups, not elements
+        tags = [None]*len(samples) if tags is None else list(tags)
+        for (kind, edges, shape, weights, values), tag in zip(samples, tags, strict=True):  # boundary groups
             radius = self.nodes[edges, 0]
             on_axis = np.all(radius == 0, axis=1)
             # Flux or h on a zero-area axis must not silently disappear or anchor a solve.
             if np.any(to_numpy(values[0])[on_axis] != 0):
+                label = "inward_heat_flux" if kind == "outward_flux" else "convection"
+                where = "" if tag is None else f" ({label} tag {tag!r})"
                 raise ValueError("a nonzero inward_heat_flux or convection heat_transfer_coefficient on the "
-                                 "symmetry axis is not permitted")
+                                 f"symmetry axis is not permitted{where}")
             factor = 2*np.pi*np.einsum("qa,ea->eq", shape, radius)
             result.append((kind, edges, shape, weights*factor, values))
         return result

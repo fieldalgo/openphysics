@@ -68,32 +68,34 @@ def scalar_boundary_geometry(mesh, p, t, prescribed, outward_flux, convection, *
         label = flux_name if kind == "outward_flux" else kind
         if not isinstance(data, Mapping):
             raise ValueError(f"{label} must map boundary edge tags to conditions")
-        seen = set()
+        seen = {}
         for tag in data:
             if tag not in mesh.boundary_edges:
                 raise ValueError(f"{label}: unknown boundary edge tag {tag!r}")
+            where = f"{label} tag {tag!r}"
             edges = np.asarray(mesh.boundary_edges[tag])
             if (edges.ndim != 2 or edges.shape[1] != 2 or not len(edges)
                     or edges.dtype.kind not in "iu"):
-                raise ValueError("selected boundary edges must be nonempty integer (E,2)")
+                raise ValueError(f"selected boundary edges must be nonempty integer (E,2) ({where})")
             normals = []
             for a, b in edges:
                 if a == b or a < 0 or b < 0 or a >= len(p) or b >= len(p):
-                    raise ValueError("invalid boundary edge node indices")
+                    raise ValueError(f"invalid boundary edge node indices ({where})")
                 key = tuple(sorted((int(a), int(b))))
                 if key in seen:
-                    raise ValueError(f"duplicate {label} edge, including reversed/tag duplicates")
-                seen.add(key)
+                    raise ValueError(f"duplicate {label} edge, including reversed/tag duplicates "
+                                     f"({where}: edge {list(key)} is already in tag {seen[key]!r})")
+                seen[key] = tag
                 count, slot = owners.lookup(*key)
                 if count != 1:
-                    raise ValueError("selected edge must have exactly one incident triangle")
+                    raise ValueError(f"selected edge must have exactly one incident triangle ({where})")
                 if int(a) in prescribed and int(b) in prescribed:
                     raise ValueError(f"{label} on tag {tag!r} overlaps an edge whose two nodes are both in "
                                      f"{prescribed_name}")
                 v = p[b]-p[a]
                 length = np.linalg.norm(v)
                 if not np.isfinite(length) or length <= 0:
-                    raise ValueError("boundary edge must have finite positive length")
+                    raise ValueError(f"boundary edge must have finite positive length ({where})")
                 n = np.array([v[1], -v[0]])/length
                 if n@(p[t[slot//3]].mean(axis=0)-(p[a]+p[b])/2) > 0:
                     n = -n
@@ -184,7 +186,7 @@ def traction_load(mesh, p, triangles, traction, *, live=False):
     if not isinstance(mesh.boundary_edges, Mapping):
         raise ValueError("traction requires mesh.boundary_edges")
     owners = _EdgeOwners(triangles, len(p))
-    selected, seen = [], set()
+    selected, seen = [], {}
     # Validate the complete selection before evaluating any user callbacks.
     for tag, field in traction.items():
         if not isinstance(tag, str) or tag not in mesh.boundary_edges:
@@ -199,19 +201,21 @@ def traction_load(mesh, p, triangles, traction, *, live=False):
         for a, b in edges:
             key = tuple(sorted((int(a), int(b))))
             if a == b:
-                raise ValueError("traction edge must have nonzero length")
+                raise ValueError(f"traction edge must have nonzero length (traction tag {tag!r})")
             count, slot = owners.lookup(*key)
             if count != 1:
-                raise ValueError("traction edges must be exterior triangle edges with one owner")
+                raise ValueError(f"traction edges must be exterior triangle edges with one owner "
+                                 f"(traction tag {tag!r})")
             if key in seen:
-                raise ValueError("duplicate traction edge within or between selected tags")
-            seen.add(key)
+                raise ValueError(f"duplicate traction edge within or between selected tags (traction tag "
+                                 f"{tag!r}: edge {list(key)} is already in tag {seen[key]!r})")
+            seen[key] = tag
             opposite.append(int(owners.triangles[slot//3, (slot % 3+2) % 3]))
-        selected.append((edges, np.asarray(opposite), field))
+        selected.append((tag, edges, np.asarray(opposite), field))
     z, w = np.polynomial.legendre.leggauss(4)
     s, weights = (z+1)/2, w/2
     shape = np.column_stack([1-s, s])
-    for edges, opposite, field in selected:
+    for tag, edges, opposite, field in selected:
         tangent = p[edges[:, 1]]-p[edges[:, 0]]
         length = np.linalg.norm(tangent, axis=1)
         normals = np.column_stack([tangent[:, 1], -tangent[:, 0]]) / length[:, None]
@@ -224,12 +228,13 @@ def traction_load(mesh, p, triangles, traction, *, live=False):
             value = check(field(points.reshape(-1, 2),
                                 np.repeat(normals, len(weights), axis=0)), "traction callable")
             if tuple(value.shape) != (points.shape[0]*points.shape[1], 2):
-                raise ValueError("traction callable must return shape (Q, 2)")
+                raise ValueError(f"traction callable must return shape (Q, 2) (traction tag {tag!r})")
             value = value.reshape(points.shape)
         else:
             value = check(field, "traction vector")
             if tuple(value.shape) != (2,):
-                raise ValueError("constant traction must be a global Cartesian vector of shape (2,)")
+                raise ValueError(f"constant traction must be a global Cartesian vector of shape (2,) "
+                                 f"(traction tag {tag!r})")
             value = (namespace(value).broadcast_to(value, points.shape) if is_live(value)
                      else np.broadcast_to(value, points.shape))
         if is_live(value) or is_live(load):
