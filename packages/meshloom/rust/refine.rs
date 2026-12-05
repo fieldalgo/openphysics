@@ -136,6 +136,8 @@ struct State<'a> {
     /// a graded size field (`h` given as a function): the size at a point is the smaller of
     /// its region's and the field's there
     size: Option<&'a crate::size::SizeField>,
+    /// pile-up count P(N) when the private switch is on
+    pileup: Option<Pileup>,
     _p: std::marker::PhantomData<&'a ()>,
 }
 
@@ -180,6 +182,14 @@ const PROJECT_GAP: f64 = 0.5;
 ///   feature (3e-8 of the diagonal at the geometry engine's tolerance) for R up to the
 ///   domain's size.
 const SAME_POINT: f64 = 1.0 / (1u64 << 40) as f64;
+/// Pile-up refusal P(N): when more than PILEUP_N accepted points lie within PILEUP_R x (the largest absolute input
+/// coordinate) of one apex of a small input angle, refinement is splitting towards that apex without end (the
+/// concentric-shell cascade down to the doubles' ulps; three inputs measured ran past 600 s) and stops with a named error.
+/// PILEUP_R is degenerate_subfacet's radius. PILEUP_N was chosen on 2026-12-04: the meshing inputs measured put at
+/// most 1,846 points there, and the three cascades measured pass 50,000 after 60-90 s.
+const PILEUP_N: u32 = 50_000;
+const PILEUP_R: f64 = 1e-6;
+
 /// Lawson flips after one insertion, at most (they end on their own; this is a guard).
 const LAWSON_CAP: u32 = 10_000;
 /// Pieces of a chain on each side of a segment point's bisected position that insert checks
@@ -3790,6 +3800,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         g, cx, xyz, memo: TetMemo::default(), rins, inside, hsz, sub, seg, chains: b.plc.rec.chains.clone(), chain_of, small_apex, seg_ends, tri_chain, tri_vertex, clean_faces: std::collections::HashSet::with_hasher(FastKey), clean_e32: std::collections::HashSet::with_hasher(FastKey), clean_er: std::collections::HashSet::with_hasher(FastKey), track_clean: false, fverts, fedges, locked_facet, locked_edge, splitting: Vec::new(), frame, opt, stats: RefineStats::default(),
         segq: VecDeque::new(), subq: VecDeque::new(), tetq: BinaryHeap::new(), dihq: BinaryHeap::new(), n: MixedCounters::default(),
         size,
+        pileup: None,
         _p: std::marker::PhantomData,
     };
     // the tetrahedra outside the domain (the rest of the convex hull and the holes) take no
@@ -3802,6 +3813,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
             st.cx.remove(t);
         }
     }
+    st.pileup = Pileup::new(&st.xyz[..plc.points.len()], &st.small_apex, st.g.input.len());
     let mut keys: Vec<(u32, u32)> = st.seg.keys().copied().collect();
     keys.sort_unstable();
     st.segq.extend(keys);
@@ -3818,6 +3830,9 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     let mut sliver_budget: Option<u32> = None;
     let mut retries: HashMap<[u32; 4], u8> = HashMap::new();
     loop {
+        if st.pileup.is_some() {
+            st.check_pileup()?;
+        }
         if let Some(e) = st.segq.pop_front() {
             if st.seg.contains_key(&e) {
                 let mut enc = st.segment_encroacher(e);
@@ -3920,6 +3935,9 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         }
         break;
     }
+    if st.pileup.is_some() {
+        st.check_pileup()?;
+    }
     if std::env::var("MESHLOOM_DIAG").is_ok() {
         let (mut faces, mut bad) = (0u64, 0u64);
         for t in 0..st.cx.tets.len() as u32 {
@@ -3965,6 +3983,94 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
     b.plc.rec.s = st.g.s.clone();
     b.plc.rec.chains = st.chains;
     Ok(st.stats)
+}
+
+/// Points per small-angle apex within PILEUP_R x scale (P(N)).
+struct Pileup {
+    /// PILEUP_R x the largest absolute input coordinate
+    r: f64,
+    scale: f64,
+    /// small-angle apexes by grid cell of side r
+    grid: HashMap<(i64, i64, i64), Vec<u32>>,
+    count: HashMap<u32, u32>,
+    /// points (global index) already counted: input points are never counted
+    seen: usize,
+}
+
+impl Pileup {
+    fn new(input: &[P3], small_apex: &[bool], n_input: usize) -> Option<Pileup> {
+        let scale = input.iter().flatten().fold(0.0f64, |m, c| m.max(c.abs()));
+        let r = PILEUP_R * scale;
+        if !(r > 0.0) {
+            return None;
+        }
+        let mut grid: HashMap<(i64, i64, i64), Vec<u32>> = HashMap::new();
+        for (v, p) in input.iter().enumerate() {
+            if small_apex[v] {
+                grid.entry(Self::cell(p, r)).or_default().push(v as u32);
+            }
+        }
+        Some(Pileup { r, scale, grid, count: HashMap::new(), seen: n_input })
+    }
+
+    fn cell(p: &P3, r: f64) -> (i64, i64, i64) {
+        ((p[0] / r).floor() as i64, (p[1] / r).floor() as i64, (p[2] / r).floor() as i64)
+    }
+}
+
+impl State<'_> {
+    /// P(N): counts the points accepted since the last call at their nearest small-angle apex within r, and refuses
+    /// the input once one apex holds more than PILEUP_N. Reads state only.
+    fn check_pileup(&mut self) -> Result<(), String> {
+        let total = self.g.input.len() + self.g.s.len();
+        let Some(pu) = self.pileup.as_mut() else { return Ok(()) };
+        let mut over = None;
+        while pu.seen < total {
+            let p = self.xyz[pu.seen];
+            pu.seen += 1;
+            if pu.grid.is_empty() {
+                continue;
+            }
+            let c = Pileup::cell(&p, pu.r);
+            let mut best = (f64::INFINITY, NONE);
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        if let Some(l) = pu.grid.get(&(c.0 + dx, c.1 + dy, c.2 + dz)) {
+                            for &z in l {
+                                let q = sub3(&p, &self.xyz[z as usize]);
+                                let d = dot(&q, &q).sqrt();
+                                if d < best.0 {
+                                    best = (d, z);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if best.1 != NONE && best.0 / pu.scale < PILEUP_R {
+                let n = pu.count.entry(best.1).or_insert(0);
+                *n += 1;
+                if *n > PILEUP_N && over.is_none() {
+                    over = Some((best.1, pu.r));
+                }
+            }
+        }
+        let Some((z, r)) = over else { return Ok(()) };
+        let pz = self.xyz[z as usize];
+        let ends = &self.seg_ends[z as usize];
+        let mut angle = f64::INFINITY;
+        for i in 0..ends.len() {
+            for j in i + 1..ends.len() {
+                let (a, b) = (sub3(&self.xyz[ends[i] as usize], &pz), sub3(&self.xyz[ends[j] as usize], &pz));
+                let c = dot(&a, &b) / (dot(&a, &a).sqrt() * dot(&b, &b).sqrt());
+                angle = angle.min(c.clamp(-1.0, 1.0).acos().to_degrees());
+            }
+        }
+        Err(format!("refinement: the input's small angle at vertex {z} (its segments meet at {angle:.3} degrees at the \
+                     least) cannot be refined: more than {PILEUP_N} points were split towards that vertex, all within \
+                     {r:.1e} of it, without end; widen the angles at that vertex or join its segments in one facet"))
+    }
 }
 
 #[cfg(test)]
@@ -4081,6 +4187,49 @@ mod tests {
         assert!(near.is_empty(), "points {near:?} inserted within SAME_POINT r of vertex {q}");
         assert_eq!((st.xyz.len(), st.stats.volume_points), (n, volume_points), "no point is inserted");
         Ok(st.stats)
+    }
+
+    /// A prism over a triangle with a 10-degree corner at input vertex 0 = (0, 0, 0); the largest absolute
+    /// coordinate is 4, so P(N)'s radius is 4 PILEUP_R.
+    fn wedge() -> Plc {
+        let t = 10f64.to_radians().tan();
+        let mut points = Vec::new();
+        for z in [0.0, 1.0] {
+            points.extend([[0.0, 0.0, z], [4.0, 0.0, z], [4.0, 4.0 * t, z]]);
+        }
+        let facets = vec![vec![vec![0, 1, 2]], vec![vec![3, 4, 5]], vec![vec![0, 1, 4, 3]], vec![vec![1, 2, 5, 4]],
+                          vec![vec![2, 0, 3, 5]]];
+        Plc { points, segments: Vec::new(), facets }
+    }
+
+    /// PILEUP_N points within the radius of a small-angle apex pass; a point at 1.5 radii is not counted; the
+    /// next point within the radius is refused, naming the vertex and its angle.
+    fn pile_up_at_apex(st: &mut State<'_>) -> Result<RefineStats, String> {
+        assert!(st.small_apex[0], "vertex 0 is the apex of a small input angle");
+        assert!(st.pileup.is_some(), "P(N) is set up");
+        let r = PILEUP_R * 4.0;
+        for i in 0..PILEUP_N {
+            let d = 0.9 * r * (i + 1) as f64 / PILEUP_N as f64;
+            st.new_point(SPoint::vol([d, 0.5 * d * 10f64.to_radians().tan(), 0.0]));
+        }
+        st.check_pileup().expect("PILEUP_N points at one apex are allowed");
+        st.new_point(SPoint::vol([1.5 * r, 0.0, 0.0]));
+        st.check_pileup().expect("a point beyond the radius is not counted");
+        st.new_point(SPoint::vol([0.5 * r, 0.0, 0.0]));
+        let e = st.check_pileup().expect_err("point PILEUP_N + 1 at one apex is refused");
+        assert!(e.starts_with("refinement: the input's small angle at vertex 0 (its segments meet at 10.000 degrees"), "{e}");
+        assert!(e.contains(&format!("more than {PILEUP_N} points")), "{e}");
+        Ok(st.stats)
+    }
+
+    /// P(N) counts the points split towards one apex of a small input angle and refuses the input past PILEUP_N.
+    #[test]
+    fn pile_up_at_a_small_angle_apex_is_refused_past_pileup_n() {
+        TEST_HOOK.with(|h| h.set(Some(pile_up_at_apex)));
+        let plc = wedge();
+        let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000 };
+        refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 
     /// A tetrahedron's circumcentre within SAME_POINT times its circumradius of a vertex of
