@@ -73,7 +73,10 @@ def test_a_unique_name_with_a_bar_comes_back_whole(tmp_path):
     (faces,) = m.interfaces.values()
     assert "a|b|c" not in fem.boundary_faces  # an interior group: to_fem3d keeps it off the boundary
     assert sorted(map(sorted, fem.interior_faces["a|b|c"].tolist())) == sorted(map(sorted, faces.tolist()))
-    assert set(galerkin.read_msh(path).boundary["a|b|c"]) == set(faces.ravel().tolist())
+    # galerkin keys the interface by the regions on either side, not by splitting the name
+    back = galerkin.read_msh(path)
+    assert "a|b|c" not in back.boundary and list(back.interfaces) == [("a", "b|c")]
+    assert sorted(map(sorted, back.interfaces[("a", "b|c")].tolist())) == sorted(map(sorted, faces.tolist()))
 
 
 def test_extrude_keys_each_pair_once_in_name_order():

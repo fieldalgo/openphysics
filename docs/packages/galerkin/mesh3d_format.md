@@ -95,7 +95,7 @@ geometry lies on a 1 pm grid. Tests: `tests/galerkin/test_subnormal_volumes.py`.
 | `galerkin.box_mesh`, the alternating box of the cavity solvers | `domain` | `x0`, `x1`, `y0`, `y1`, `z0`, `z1` |
 | `meshine.extrude(footprint, z, materials)` | the material names given per layer | `z0`, `z1` (bottom, top), the footprint's side names (`left`, `right`, `bottom`, `top` from `box_sides`, or any namer), `void` against left-out cells |
 | `gmshio.to_fem3d(generate(geo))` | physical volume names, `-1` outside them (refused) | physical surface names, e.g. `pec` from `geo.box_cavity`; a group whose every face lies between two tetrahedra goes to `interior_faces`, which `from_mesher` stores as `interfaces` |
-| `galerkin.read_msh` (3D) | physical volume names when every tetrahedron has one | physical surface names, kept as written |
+| `galerkin.read_msh` (3D) | physical volume names when every tetrahedron has one | physical surface names, kept as written; a group whose every face lies between two tetrahedra goes to `interfaces`, as in `from_mesher` |
 
 ## Naming the walls
 

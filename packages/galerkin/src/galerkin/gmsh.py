@@ -59,7 +59,7 @@ from collections import Counter
 import numpy as np
 
 from .mesh import Mesh
-from .mesh3d import Mesh3D
+from .mesh3d import Mesh3D, _split_interfaces
 
 __all__ = ["GmshFormatError", "MAX_NAME_BYTES", "read_msh", "write_msh"]
 
@@ -378,6 +378,16 @@ def read_msh(path):
     from $PhysicalNames when the file provides them. A planar mesh also carries
     its physical surfaces as ``regions``/``region_names`` and its physical
     curves as ``boundary_edges`` (see the module docstring).
+
+    A tetrahedral mesh carries its physical volumes as ``regions``/``region_names``
+    when every tetrahedron lies in one, and its physical surfaces as
+    ``tagged_faces`` and ``boundary`` node sets. A surface group whose faces all lie
+    between two tetrahedra is an interface instead: it is stored as
+    ``interfaces[(a, b)]``, with ``a`` and ``b`` the sorted names of the regions on
+    either side and the faces wound from ``a`` to ``b`` (its own name is not kept),
+    and ``GmshFormatError`` is raised when it lies between no single pair of regions
+    or shares its pair with another group. A group with both exterior and interior
+    faces stays in ``tagged_faces``, where ``Mesh3D.check`` reports it.
     """
     sections = _read_sections(path)
     if "MeshFormat" not in sections:
@@ -431,7 +441,16 @@ def read_msh(path):
                 faces[names.get((2, int(tag)), str(int(tag)))] = lookup[tris[tri_phys == tag]]
         mesh = Mesh3D(xyz, lookup[tets], group_nodes(tris, tri_phys, 2),
                       regions=regions, region_names=names3)
-        # Faces are kept as written; a file that tags only part of the surface, or
+        # A group whose faces all lie between two tetrahedra is an interface between
+        # regions (meshine's write_msh(interfaces=True), a Gmsh surface between two
+        # volumes), not a boundary: it goes to interfaces, as gmshio.to_fem3d keeps it
+        # apart in interior_faces.
+        try:
+            faces, mesh.interfaces = _split_interfaces(mesh, faces)
+        except ValueError as exc:
+            raise GmshFormatError(f"read_msh: path {str(path)!r}: {exc}") from None
+        mesh.boundary = {k: v for k, v in mesh.boundary.items() if k in faces}
+        # Other faces are kept as written; a file that tags only part of the surface, or
         # winds faces inward, still reads (check() reports it) so that node sets work.
         mesh.tagged_faces = {k: np.asarray(v, dtype=int).reshape(-1, 3) for k, v in faces.items()}
         return mesh
