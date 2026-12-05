@@ -16,42 +16,54 @@ at h = 1e8. Now a region of a component without prescribed temperature takes the
 first convection, and every region without its own prescribed temperature in a component of several
 regions is estimated from a refused first solve.
 
+Then two limits remained. (1) A first solve that passed the gates was returned with a region at its
+ambient's reference: 8 elements, r = 1e8, h = 1e2 had the element flux 1.2e-8 of Q off. (2) One
+material between the two ambients through h = 1e8 was refused at the heat balance: one reference
+cannot serve both faces, and h A (T - T_amb) at h A = 6e6 W/K rounds to about 1e-6 of Q. Now, when
+the rounding bound eps sum_i (|K| + |H|)_i |T_i - T0_i| of the first solve reaches 1e-12 of the heat
+rates, or the solve is refused with a finite temperature, it is repeated once from that temperature:
+nodes whose convection row outweighs their conduction row get regions of their own, and each region
+without a prescribed value takes its conductance-weighted mean. Both cases now meet the criteria.
+
 Checks (the criteria of test_thermal3d_high_contrast.py, with the convective heat rates in place
 of the reactions): nodal temperature <= 1e-10 x 40 K; each face's convective rate within 1e-10 Q
 of its series value with the hot face heating the body; their sum within 1e-10 x 2Q; element flux
-within 1e-8 Q, except where the first solve passes the gates with a region at its ambient's
-reference (8 elements, r = 1e8, h = 1e2: 1.2e-8, a documented limit held to 2e-8 here); the
-balance gate.
-
-Not covered: one material between two very different ambients through a very large h (h = 1e8 on
-a k = 1 cube is refused at the heat balance with one region; that is the convection term's own
-cancellation, h A (T - T_amb) at h A = 6e6 W/K, not a conductivity contrast).
+within 1e-8 Q; the balance gate. A hidden sink of 1e-6, 1e-8 or 1e-10 of the stiffness diagonal is
+refused, by the conservation check of the assembled conductance (on one material at h = 1e2 the
+repeated solve's weighted references would balance it to 2e-14 with temperatures 8e-9 off).
 """
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
+import galerkin.thermal3d as thermal3d
 from galerkin import box_mesh
 from galerkin.thermal3d import solve_steady_heat_3d
 
 TEMPERATURE = 1e-10 * 40.0          # K
 RATE = 1e-10                        # relative to Q
 FLUX = 1e-8                         # relative to Q
-LIMIT = {(8, 1e8, 1e2): 2e-8}       # flux, first solve accepted (measured 1.2e-8)
 
 
-# One material through h = 1e8 is left out: the convection term's own cancellation (docstring).
-CASES = [(n, ratio, h) for n in (4, 8) for ratio in (1.0, 1e4, 1e8) for h in (1e2, 1e8)
-         if not (ratio == 1.0 and h == 1e8)]
-
-
-@pytest.mark.parametrize("n,ratio,h", CASES)
-def test_two_solids_between_two_convections(n, ratio, h):
+def two_solids(n):
     mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
     mesh.region_names = ["left", "right"]
     mesh.regions = (mesh.nodes[mesh.tets, 0].mean(axis=1) > 0.5).astype(int)
-    heat = solve_steady_heat_3d(mesh, thermal_conductivity={"left": 1.0, "right": ratio}, prescribed_temperature={},
+    return mesh
+
+
+def solve(mesh, ratio, h):
+    return solve_steady_heat_3d(mesh, thermal_conductivity={"left": 1.0, "right": ratio}, prescribed_temperature={},
                                 convection={"x0": (h, 300.0), "x1": (h, 340.0)})
+
+
+@pytest.mark.parametrize("h", [1e2, 1e8])
+@pytest.mark.parametrize("ratio", [1.0, 1e4, 1e8])
+@pytest.mark.parametrize("n", [4, 8])
+def test_two_solids_between_two_convections(n, ratio, h):
+    mesh = two_solids(n)
+    heat = solve(mesh, ratio, h)
     Q = 40.0 / (2.0 / h + 0.5 + 0.5 / ratio)
     x = mesh.nodes[:, 0]
     T = np.where(x <= 0.5, 300.0 + Q / h + Q * x, 340.0 - Q / h - Q * (1 - x) / ratio)
@@ -61,5 +73,19 @@ def test_two_solids_between_two_convections(n, ratio, h):
     assert into_hot > 0 > into_cold
     assert abs(into_hot - Q) <= RATE * Q and abs(into_cold + Q) <= RATE * Q
     assert abs(into_hot + into_cold) <= RATE * 2 * Q
-    assert np.max(np.abs(heat.heat_flux[:, 0] + Q)) <= LIMIT.get((n, ratio, h), FLUX) * Q
+    assert np.max(np.abs(heat.heat_flux[:, 0] + Q)) <= FLUX * Q
     assert heat.relative_conservation_residual <= 1e-10
+
+
+@pytest.mark.parametrize("size", [1e-6, 1e-8, 1e-10])
+@pytest.mark.parametrize("ratio,h", [(1.0, 1e2), (1.0, 1e8), (1e8, 1e2)])
+def test_a_hidden_heat_sink_is_refused(monkeypatch, ratio, h, size):
+    assemble = thermal3d._assemble_stiffness_3d
+
+    def leaky(mesh, k):
+        stiffness = assemble(mesh, k).tocsr()
+        return stiffness + sp.diags(size * stiffness.diagonal())     # a hidden heat sink
+
+    monkeypatch.setattr(thermal3d, "_assemble_stiffness_3d", leaky)
+    with pytest.raises(ValueError, match="heat balance"):
+        solve(two_solids(4), ratio, h)

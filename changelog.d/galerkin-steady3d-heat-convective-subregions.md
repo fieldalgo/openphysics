@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin.solve_steady_heat_3d` repeats a solve once from its own temperature also when the solve passes the gates but its rounding bound `eps sum_i ((|K| + |H|) |T - T_ref|)_i` reaches 1e-12 of the heat rates, not only after a refusal; nodes held more by convection than by conduction then get regions of their own, and each region without a prescribed temperature takes its conductance-weighted mean temperature as reference. Two solids of k = 1 and 1e8 between two convections were returned with the element flux 1.2e-8 of the series heat rate off, one material between 300 K and 340 K through h = 1e8 was refused, a k = 1e4 middle layer was returned 4.6e-11 off, and 27 of 72 cases of two bodies in contact held by convection at one end or both were refused or up to 1.7e-10 off; all now meet 1e-10 (flux 1e-8), the largest error 3.0e-14 of the heat rate. Before any solve, the rows of the assembled conductance must sum to zero within 64 eps of their absolute sums, so a hidden heat sink cannot balance against references taken from the solution. Results whose first solve has a larger rounding bound change in the last bits. [Steady 3D heat](docs/packages/galerkin/thermal3d.md).
+
+## 한국어
+
+- `galerkin.solve_steady_heat_3d`는 거부된 뒤뿐 아니라, 검사를 통과했어도 반올림 한계 `eps sum_i ((|K| + |H|) |T - T_ref|)_i`가 열전달률의 1e-12에 이르면 그 풀이의 온도에서 한 번 더 풉니다. 이때 전도보다 대류에 더 붙들린 절점은 자기 영역을 갖고, 고정 온도가 없는 영역은 전도 가중 평균 온도를 기준으로 씁니다. 두 대류 사이의 k = 1과 1e8 두 고체는 요소 열류가 직렬 열류에서 1.2e-8 벗어난 채 반환되었고, h = 1e8로 300 K와 340 K 사이에 놓인 한 재료는 거부되었으며, k = 1e4 중간층은 4.6e-11 벗어난 채 반환되었고, 한쪽 또는 양쪽 끝을 대류로 잡은 열접촉 두 물체 72개 중 27개가 거부되거나 최대 1.7e-10 벗어났습니다. 이제 모두 1e-10(열류 1e-8)을 지키고 최대 오차는 열전달률의 3.0e-14입니다. 풀기 전에 조립된 전도 행렬의 각 행 합이 그 행 절댓값 합의 64 eps 이내로 0이어야 하므로, 숨은 흡열이 해에서 얻은 기준과 상쇄되지 않습니다. 첫 풀이의 반올림 한계가 더 큰 결과는 마지막 비트가 바뀝니다. [3D 정상 열](packages/galerkin/thermal3d.md).
