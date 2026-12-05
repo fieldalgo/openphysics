@@ -188,6 +188,14 @@ MSH 4.1을 Gmsh의 전체 요소 유형으로 읽고 Gmsh 실행 파일을 직�
 경계 변이 어떤 삼각형도 쓰지 않는 절점을 가리키게 되고, `read_msh`는 파일을 거부합니다. 파일을
 Gmsh에 넘기기 전에 모든 삼각형에 영역을 주세요.
 
+사면체 파일에서 모든 면이 두 사면체 사이에 있는 표면 그룹(meshine
+`write_msh(interfaces=True)`의 `"die|mold"` 그룹 등)은 경계가 아닙니다. `read_msh`는 이를
+`from_mesher`가 gmshio의 `interior_faces`를 다루듯 양쪽 영역으로 키를 정해
+`Mesh3D.interfaces[(a, b)]`에 저장합니다([사면체 메시 형식](mesh3d_format.md) 참고). 전에는
+이런 그룹이 `tagged_faces`에 들어가 `check()`가 실패했고, `kernels.dirichlet_from_faces`는
+메시 안쪽 절점을 고정했습니다. 한 영역 쌍 사이에 있지 않은 그룹은 `GmshFormatError`로
+거부합니다. 외부 면과 내부 면이 섞인 그룹은 `tagged_faces`에 남고 `check()`가 보고합니다.
+
 ## 메시 검증 캐시
 
 모든 2D 솔버는 `galerkin.core.triangles.triangle_geometry`로 메시를 검사합니다(정합
