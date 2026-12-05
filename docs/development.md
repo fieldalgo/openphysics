@@ -70,9 +70,11 @@ Optional tools and data:
   `gmsh` wheel of the requirements in the running Python, which gmshio runs with that
   interpreter even when the environment's `bin`/`Scripts` is not on PATH (Linux also
   needs the system libraries the workflow installs). It is a separate process and is
-  not bundled. Code here that starts Gmsh itself, such as `tests/meshine`,
-  `tests/galerkin` and `studies/`, runs `gmshio.gmsh_command()` too, so the wheel
-  needs no PATH entry there either. A `gmsh` on PATH comes before the wheel even when
+  not bundled. The tests that start Gmsh themselves, in `tests/meshine` and
+  `tests/galerkin`, run `gmshio.gmsh_command()` too, so the wheel needs no PATH entry
+  there either. `studies/geometry3d_slice6_reference_values.py` still runs
+  `find_gmsh()`'s path and needs the environment's `bin` first on PATH: it generates
+  hash-pinned reference records, so changing it waits for a regeneration. A `gmsh` on PATH comes before the wheel even when
   it is a wheel's launcher, which starts PATH's `python`; see
   [gmshio](packages/gmshio/overview.md#install).
 - **refractiveindex.info database**: `tools/rii-revision.txt` pins a full commit of

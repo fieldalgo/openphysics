@@ -134,12 +134,12 @@ Physical Volume("slab") = slab();
 
 
 def gmsh_mesh(geo_text, h, workdir, name):
-    """Run Gmsh (gmshio.gmsh_command) on geo_text at -clmax h; return (MeshTet, region name per element, seconds)."""
+    """Run the gmsh executable on geo_text at -clmax h; return (MeshTet, region name per element, seconds)."""
     geo = Path(workdir) / f"{name}.geo"
     msh = Path(workdir) / f"{name}.msh"
     geo.write_text(geo_text)
     start = time.perf_counter()
-    cmd = [*gmshio.gmsh_command(), "-3", str(geo), "-format", "msh41", "-clmax", repr(float(h)), "-v", "1",
+    cmd = [gmshio.find_gmsh(), "-3", str(geo), "-format", "msh41", "-clmax", repr(float(h)), "-v", "1",
            "-o", str(msh)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0 or not msh.exists():
@@ -846,7 +846,7 @@ def main(argv=None):
         return
     if args.levels and not args.write:
         raise SystemExit("--levels is for --write; compare mode uses each record's stored levels")
-    if gmshio.gmsh_command() is None:
+    if gmshio.find_gmsh() is None:
         raise SystemExit("the gmsh executable was not found")
     if args.levels:
         for case in args.cases:
