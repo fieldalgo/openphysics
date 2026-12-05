@@ -80,6 +80,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import reprlib
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -156,7 +157,13 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                 28-30 is a safe practical default for right-angled input). An input
                 angle below it is kept in the one triangle that fills it.
     size_fn : optional callable h(x, y) -> target edge length, combined by minimum
-              with the per-region sizes
+              with the per-region sizes. It is called with the x and y arrays of the
+              triangle centroids, of shape (n,), and returns one size per centroid
+              (shape (n,)) or one size for all of them (a number or a 0-d array). The
+              sizes are real numbers with 0 < size < inf: a value that is not callable,
+              NaN, zero, a negative size, an infinity, another shape, booleans and complex
+              numbers raise ``ValueError``, text ``TypeError``, naming the first centroid
+              that received a bad size.
     size_factor : a triangle is too big when circumradius > size_factor * h
                   (an equilateral triangle of edge h has circumradius 0.577 h)
     max_rounds : MeshingError (a RuntimeError) when refinement has not finished after this many rounds
@@ -175,6 +182,9 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     """
     if not isinstance(candidate_order, str) or candidate_order not in ("legacy", "stable", "canonical"):
         raise ValueError('candidate_order must be "legacy", "stable" or "canonical"')
+    if size_fn is not None and not callable(size_fn):
+        raise ValueError(f"generate: size_fn must be None or a callable h(x, y) returning target "
+                         f"edge lengths; got {_brief(size_fn)}")
     _real("generate", "min_angle", min_angle, "a real number of degrees", " (0 <= min_angle < 34)",
           lambda x: x >= 0.0)               # false for NaN; 34 and above keep the message below
     _length("generate", "size_factor", size_factor)
@@ -304,7 +314,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         amin = angles.min(axis=1)
         h = sizes[region_id[inside]]
         if size_fn is not None:
-            h = np.minimum(h, np.asarray(size_fn(cent[:, 0], cent[:, 1]), dtype=float))
+            h = np.minimum(h, _target_sizes(size_fn, cent))
         too_big = R > size_factor * h
         bad = (amin < theta) | too_big
         skinny = bad & ~too_big
@@ -359,6 +369,52 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
 
 # ---------------------------------------------------------------------------
+
+def _brief(value) -> str:
+    """``repr(value)``, with arrays and long sequences shortened to a few items."""
+    if isinstance(value, np.ndarray):
+        with np.printoptions(threshold=6, edgeitems=3):
+            return repr(value)
+    return reprlib.repr(value)
+
+
+def _target_sizes(size_fn: Callable, cent: np.ndarray) -> np.ndarray:
+    """``size_fn`` at the triangle centroids ``cent`` (n, 2), as float sizes of shape (n,) or ().
+
+    The sizes must be real numbers with 0 < size < inf. Nothing in this package or its callers
+    returns infinity to mean "no limit": the per-region size already is that limit, and an
+    infinite size meshed as if size_fn were not given. Refused here rather than read as NumPy
+    reads them: NaN skipped refinement, zero, negative sizes and -inf ran to ``max_points``.
+    """
+    n = len(cent)
+    value = size_fn(cent[:, 0], cent[:, 1])
+    where = (f"generate: size_fn, called with the x and y arrays of the {n} triangle centroids, "
+             f"must return")
+    try:
+        sizes = np.asarray(value)
+    except (ValueError, TypeError):                 # e.g. a ragged list
+        raise ValueError(f"{where} one real number per centroid or one for all of them, not a "
+                         f"sequence NumPy cannot make an array of; got {_brief(value)}") from None
+    if sizes.dtype.kind in "US":
+        raise TypeError(f"{where} real numbers, not text; got {_brief(value)}")
+    if sizes.dtype.kind not in "iuf":
+        raise ValueError(f"{where} real numbers (integers or floats, not booleans, complex numbers "
+                         f"or {sizes.dtype} values); got {_brief(value)}")
+    if sizes.shape not in ((), (n,)):
+        raise ValueError(f"{where} one size per centroid, shape ({n},), or one number for all of "
+                         f"them; got shape {sizes.shape}: {_brief(value)}")
+    sizes = sizes.astype(float, copy=False)
+    bad = ~((sizes > 0.0) & (sizes < np.inf))       # false for NaN
+    if bad.any():
+        i = int(np.flatnonzero(bad)[0]) if sizes.ndim else 0
+        count = int(bad.sum()) if sizes.ndim else n
+        x, y = cent[i] if n else (float("nan"), float("nan"))
+        raise ValueError(f"{where} finite positive lengths (0 < size < inf); got "
+                         f"{float(sizes.flat[i])!r} at ({x:.17g}, {y:.17g}), "
+                         f"the first of {count} of the {n} centroids with such a size: "
+                         f"{_brief(value)}")
+    return sizes
+
 
 def _refuse_empty_mesh(P: np.ndarray, simp: np.ndarray, degenerate: np.ndarray,
                        domain: Domain, regions: list[Region]) -> None:
