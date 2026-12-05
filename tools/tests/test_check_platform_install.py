@@ -118,9 +118,10 @@ def test_workflow_runs_every_shard_with_its_own_artifact():
     steps = job["steps"]
     run = [s["run"] for s in steps if "check_platform_install.py" in s.get("run", "")]
     assert run == ["python -X utf8 tools/check_platform_install.py --shard ${{ matrix.shard }} "
-                   "${{ (matrix.os == 'windows-2022' && matrix.shard == 'consumers') && '--gmsh' || '' }}"]
-    # --gmsh on exactly one job: Windows, consumers
-    assert "windows-2022" in job["strategy"]["matrix"]["os"] and "consumers" in shards
+                   "${{ (matrix.os != 'ubuntu-24.04' && matrix.shard == 'consumers') && '--gmsh' || '' }}"]
+    # --gmsh on the consumers job of every OS but Linux, whose source jobs run Gmsh
+    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-24.04", "macos-15", "windows-2022"}
+    assert "consumers" in shards
     upload = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
     assert len(upload) == 1
     name = upload[0]["with"]["name"]
