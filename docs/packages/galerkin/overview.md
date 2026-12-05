@@ -199,6 +199,13 @@ boundary whose node set covers no exterior face that an earlier name has not tak
 and a region without cells raise `ValueError`. Each of these used to be written as
 nothing or as an empty group and vanished on reading.
 
+Each physical group is written in its own elementary entity, so a file that Gmsh
+reads and saves again (as `msh22` or `msh41`) keeps every boundary group and region
+apart for `read_msh` and gmshio alike. Gmsh does not save a triangle outside every
+region (region -1), so after such a re-save the boundary edges next to it refer to
+nodes no triangle uses and `read_msh` refuses the file; give every triangle a region
+before handing the file to Gmsh.
+
 ## Mesh validation cache
 
 Every 2D solver checks its mesh with `galerkin.core.triangles.triangle_geometry`
