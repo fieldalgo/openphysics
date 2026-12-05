@@ -38,6 +38,14 @@ Windows, which CreateProcess can start) or module file, so run Gmsh with
 `gmsh_command()`. `gmsh_version()` raises `RuntimeError` with Gmsh's output when
 `-version` fails.
 
+A `gmsh` on PATH is run as it is, even when it is a wheel's launcher: another
+environment's `bin`/`Scripts` on PATH, or this one's behind a `python` that lacks
+the module. That launcher starts whichever `python` PATH gives, so `generate` and
+`gmsh_version` raise `RuntimeError` with `ModuleNotFoundError: No module named
+'gmsh'` in Gmsh's output, even when the running Python has the wheel (measured on
+Linux with gmsh 4.15.2). Put that environment's `bin`/`Scripts` first on PATH, take
+it off PATH, or set `GMSH_EXECUTABLE` to a Gmsh program.
+
 ## Usage
 
 ```python

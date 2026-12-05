@@ -30,6 +30,13 @@ Gmsh는 `GMSH_EXECUTABLE`(존재하는 경로), PATH의 `gmsh`, 실행 중인 Py
 Gmsh 실행에는 `gmsh_command()`를 쓰십시오. `gmsh_version()`은 `-version`이 실패하면 Gmsh의 출력을
 담은 `RuntimeError`를 냅니다.
 
+PATH의 `gmsh`는 휠의 런처여도 그대로 실행합니다. 다른 환경의 `bin`/`Scripts`가 PATH에 있거나,
+이 환경의 것이 모듈이 없는 `python` 뒤에 있는 경우입니다. 그 런처는 PATH가 주는 `python`을 실행하므로,
+실행 중인 Python에 휠이 있어도 `generate`와 `gmsh_version`은 Gmsh 출력에
+`ModuleNotFoundError: No module named 'gmsh'`를 담은 `RuntimeError`를 냅니다(Linux, gmsh 4.15.2에서
+측정). 그 환경의 `bin`/`Scripts`를 PATH 앞에 두거나, PATH에서 빼거나, `GMSH_EXECUTABLE`을 Gmsh
+프로그램으로 설정하십시오.
+
 ## 사용법
 
 ```python
