@@ -192,6 +192,9 @@ the path, line, column and byte. Two physical groups of the boundary dimension
 with one name, which kept only the last, are refused: Gmsh itself keeps one group
 per name and dimension. So are two physical volumes with one name, which failed in
 `Mesh3D` without naming the file; the `GmshFormatError` names the path and both tags.
+So are two physical surfaces of a planar mesh with one name, which read as two
+regions of that name: Gmsh re-saving such a file keeps the name on the first group
+only, and gmshio puts the second group's triangles in region -1.
 
 `write_msh` also refuses, before it opens the file, a boundary name or region that
 would not come back because `read_msh` (like gmshio) builds groups from elements:

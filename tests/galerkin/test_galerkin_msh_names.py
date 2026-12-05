@@ -248,12 +248,36 @@ def test_a_name_without_elements_is_not_a_clash(tmp_path):
     assert "left" in read_msh(path).boundary_edges
 
 
-def test_two_regions_with_one_name_still_read(tmp_path):
-    """A planar region list keeps both entries, so nothing is lost there."""
+def test_two_planar_regions_with_one_name_are_refused(tmp_path):
+    """They read as region_names ["clad", "clad"]. Measured with Gmsh 4.15.2 and the
+    file below: a re-save (msh22 or msh41) keeps the name on the first group only, so
+    read_msh then gave ["clad", "6"], and gmshio put the second group's triangles in
+    region -1; a .geo cannot name two physical surfaces alike, and write_msh refuses
+    two equal region names. As for volumes, the file is refused, naming it."""
     raw = _bytes_with(b"left").replace(b'2 5 "core"', b'2 5 "clad"')
     path = tmp_path / "m.msh"
     path.write_bytes(raw)
-    assert read_msh(path).region_names == ["clad", "clad"]
+    with pytest.raises(GmshFormatError) as err:
+        read_msh(path)
+    message = str(err.value)
+    assert message.startswith(f"read_msh: path {str(path)!r}:"), message
+    assert "physical surfaces 5 and 6 are both named 'clad'; regions are looked up" in message, message
+
+
+def test_an_unnamed_planar_region_clashing_with_a_numeric_name_is_refused(tmp_path):
+    raw = _bytes_with(b"left").replace(b'2 5 "core"\n', b"").replace(b'2 6 "clad"', b'2 6 "5"')
+    raw = raw.replace(b"$PhysicalNames\n6\n", b"$PhysicalNames\n5\n")
+    path = tmp_path / "m.msh"
+    path.write_bytes(raw)
+    with pytest.raises(GmshFormatError, match=r"physical surfaces 5 and 6 are both named '5' "
+                                              r"\(tag 5 has no name"):
+        read_msh(path)
+
+
+def test_planar_regions_with_their_own_names_still_read(tmp_path):
+    path = tmp_path / "m.msh"
+    path.write_bytes(_bytes_with(b"left"))
+    assert read_msh(path).region_names == ["core", "clad"]
 
 
 def test_a_file_that_is_not_utf8_names_where(tmp_path):
