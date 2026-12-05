@@ -18,6 +18,7 @@
 | `docs/gallery/heated_plate.webp`, `heated_plate.png`, `coax.png`, `box_cavity.png` | `examples/simcase/gallery.py`가 `gallery_heated_plate.json`, `gallery_box_cavity.json`, 스크립트 안 동축 설정으로 그린 그림. 숫자와 버전은 [갤러리](gallery.md)에 있음. 판 재료값은 근사 예제 입력 |
 | `docs/gallery/public_benchmarks.png` | `examples/galerkin/public_benchmarks.py`가 그린 그림(기본 메시, n = 1..16). 숫자·버전·기준은 [공개 벤치마크](packages/galerkin/public_benchmarks.md)에 있음. 층 상수는 근사 예제 입력 |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | reader·검사와 함께 커밋 `b2fe26a`에 도입한 단위 정사각형 형상과 메시 fixture. `.geo`에 점·변·physical tag를 명시함 |
+| `tests/gmshio/data/meshine_utf8_names.msh` | meshine `write_msh`가 쓴 사면체 하나(영역 `공동`, 경계 `é`), UTF-8 365바이트. gmshio 시험이 meshine을 import하지 않도록 `tests/gmshio/test_gmshio_file_encoding.py`가 읽음 |
 
 공개 검토에서 simcase 그림 네 개를 직접 열어 자체 UI·예제 내용과 대조했습니다.
 그림의 예전 이름과 수치는 유지합니다. 이번 검토에서 그림을 byte 단위로 재생성하거나

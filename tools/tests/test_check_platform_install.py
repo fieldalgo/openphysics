@@ -32,7 +32,7 @@ EXPECTED = [
         "/W/tests/test_electric_joule_wheel.py", "/W/tests/test_mechanics_wheel.py",
         "/W/tests/test_transient_thermomechanical_wheel.py", "/W/tests/test_cavity_wheel.py",
         "/W/tests/test_sipi_wheel.py", "/W/tests/test_vector_modes_wheel.py",
-        "/W/tests/test_msh.py", "/W/tests/test_meshloom_kernel.py",
+        "/W/tests/test_msh.py", "/W/tests/test_gmshio_file_encoding.py", "/W/tests/test_meshloom_kernel.py",
         "/W/tests/test_meshloom_facet.py", "/W/tests/test_meshloom_plc.py",
         "/W/tests/test_meshloom_mixed.py", "/W/tests/test_meshloom_recovery.py",
         "/W/tests/test_meshloom_adversarial.py", "/W/tests/test_meshloom_fuzz.py",

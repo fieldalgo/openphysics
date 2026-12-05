@@ -24,8 +24,15 @@ class MshFormatError(ValueError):
 
 
 def read_msh(path: str | Path) -> Mesh:
-    """Parse a MSH 4.1 ASCII file into a ``Mesh``."""
-    text = Path(path).read_text()
+    """Parse a MSH 4.1 ASCII file into a ``Mesh``.
+
+    The file is read as UTF-8 whatever the locale, so physical names that are not
+    ASCII come back as written by Gmsh from a UTF-8 ``.geo`` script (``generate``
+    writes its scripts as UTF-8) or by another UTF-8 writer such as meshine's
+    ``write_msh``. A file that is not UTF-8 raises ``MshFormatError`` naming the
+    path, the line and the byte that does not decode.
+    """
+    text = _decode(path, Path(path).read_bytes())
     sections = _split_sections(text)
 
     if "MeshFormat" not in sections:
@@ -46,6 +53,32 @@ def read_msh(path: str | Path) -> Mesh:
 
 
 # ---------------------------------------------------------------------------
+
+def _decode(path: str | Path, data: bytes) -> str:
+    """``data`` as UTF-8 text, or ``MshFormatError`` saying where it is not UTF-8."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        head = data[:200].split(b"\n", 2)
+        if (len(head) > 1 and head[0].strip() == b"$MeshFormat"
+                and head[1].split()[1:2] == [b"1"]):
+            # A binary MSH file is not text; say that rather than which byte fails.
+            raise MshFormatError("binary MSH not supported; export ASCII "
+                                 "(gmsh -format msh41, without -bin)") from None
+        start = exc.start
+        line_start = data.rfind(b"\n", 0, start) + 1
+        line_end = data.find(b"\n", start)
+        line = data[line_start:line_end if line_end >= 0 else len(data)].rstrip(b"\r")
+        shown = line if len(line) <= 120 else line[:120] + b"..."
+        line_number = data.count(b"\n", 0, start) + 1
+        raise MshFormatError(
+            f"read_msh: path {str(path)!r} is not UTF-8 text: the byte 0x{data[start]:02x} at "
+            f"line {line_number}, column {start - line_start + 1} (byte offset "
+            f"{start}) does not decode ({exc.reason}); the line is {shown!r}. gmshio reads .msh "
+            f"files as UTF-8. Gmsh copies the bytes of each name from the .geo script unchanged, so "
+            f"a .geo saved in another encoding (for example cp1252) gives such a file: save the "
+            f".geo as UTF-8 and mesh it again") from exc
+
 
 def _split_sections(text: str) -> dict[str, list[str]]:
     sections: dict[str, list[str]] = {}

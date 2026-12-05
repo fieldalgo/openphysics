@@ -229,6 +229,9 @@ def main():
             ROOT / "tests/simcase/test_simcase.py": tests / "original_scalar.py",
             ROOT / "tests/simcase/test_export_regions.py": tests / "test_export_regions.py",
             ROOT / "tests/gmshio/test_msh.py": tests / "test_msh.py",
+            # .geo/.msh text as UTF-8 under a non-UTF-8 locale: on Windows a child Python with
+            # -X utf8=0 runs in the runner's code page (cp1252); the Gmsh cases skip here
+            ROOT / "tests/gmshio/test_gmshio_file_encoding.py": tests / "test_gmshio_file_encoding.py",
             ROOT / "tests/meshloom/test_kernel.py": tests / "test_meshloom_kernel.py",
             # the exact facet triangulation and PLC checks, on every platform's wheel
             ROOT / "tests/meshloom/test_facet.py": tests / "test_meshloom_facet.py",
@@ -319,6 +322,7 @@ def check_commands(python, tests, output, work):
             tests / "test_sipi_wheel.py",
             tests / "test_vector_modes_wheel.py",
             tests / "test_msh.py",
+            tests / "test_gmshio_file_encoding.py",
             tests / "test_meshloom_kernel.py",
             tests / "test_meshloom_facet.py",
             tests / "test_meshloom_plc.py",
