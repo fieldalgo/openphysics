@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+import math
 
 import numpy as np
 
@@ -55,6 +56,10 @@ PARAM_EPS = 1e-9
 #: do not change. An edge between 3e-8 and the limit of its layout ends with the
 #: unresolved-point error of ``generate`` (measured from 3.5e-8 to 1.5e-7).
 SNAP_EPS = 3e-8
+
+#: ``Domain._register`` searches its grid only for coordinates within this many grid cells of
+#: the origin, where dividing by the cell width moves a point by under 2**-13 of a cell.
+_GRID_LIMIT = 2.0 ** 40
 
 
 class MeshInputError(ValueError):
@@ -236,6 +241,8 @@ class Domain:
         self.snap_eps = _length("Domain", "snap_eps", snap_eps, zero=True)
         self.point_tol = 0.0                # a length; ``build`` derives it from the input
         self.points: list[np.ndarray] = []
+        self._cells: dict | None = None     # ``_register``'s index; ``None``: scan ``points``
+        self._cell = 0.0
         self.regions: list[Region] = []
         self._pending: list[tuple[str, list, float | None]] = []
 
@@ -281,10 +288,58 @@ class Domain:
                 hi = np.maximum(hi, v.max(axis=0))
         return float(np.hypot(*(hi - lo)))
 
+    def _reset_points(self) -> None:
+        """Empty ``points`` and start ``_register``'s index for the current ``point_tol``."""
+        self.points = []
+        self._cells = {}
+        self._cell = 4.0 * self.point_tol
+
     def _register(self, p) -> int:
+        """Index of the first point in ``points`` within ``point_tol`` of ``p`` on both axes;
+        if there is none, ``p`` is appended and its index returned.
+
+        The answer is that of a scan of ``points`` in order, which this replaces: the
+        same comparison picks the same, lowest, index. The scan made building a domain
+        O(V^2) in its vertices. ``_cells`` maps a cell of a square grid, ``4 * point_tol``
+        wide, to the indices of its points in increasing order, and only the 3 x 3 cells
+        around ``p`` are searched. A point that passes the comparison is less than
+        ``point_tol * (1 + 2**-52)`` away on each axis, a quarter of a cell. Dividing a
+        coordinate of magnitude at most ``2**40`` cells by the cell width is off by at
+        most ``2**-13`` of a cell, so its cell is the same or a neighbour. Further from
+        the origin than ``_GRID_LIMIT`` cells, the rest of the build scans. With a zero
+        ``point_tol`` the comparison is equality, and the index is keyed by coordinates.
+        """
         p = np.asarray(p, dtype=float)
+        cells, tol = self._cells, self.point_tol
+        if cells is not None:
+            if tol == 0.0:
+                key = (float(p[0]), float(p[1]))   # -0.0 and 0.0 are one key, as they compare
+                i = cells.get(key)
+                if i is None:
+                    i = cells[key] = len(self.points)
+                    self.points.append(p)
+                return i
+            cx, cy = p[0] / self._cell, p[1] / self._cell
+            if abs(cx) <= _GRID_LIMIT and abs(cy) <= _GRID_LIMIT:
+                ix, iy = math.floor(cx), math.floor(cy)
+                best = -1
+                for jx in (ix - 1, ix, ix + 1):
+                    for jy in (iy - 1, iy, iy + 1):
+                        for i in cells.get((jx, jy), ()):
+                            if best >= 0 and i >= best:
+                                break
+                            q = self.points[i]
+                            if abs(q[0] - p[0]) <= tol and abs(q[1] - p[1]) <= tol:
+                                best = i
+                                break
+                if best >= 0:
+                    return best
+                cells.setdefault((ix, iy), []).append(len(self.points))
+                self.points.append(p)
+                return len(self.points) - 1
+            self._cells = None
         for i, q in enumerate(self.points):
-            if abs(q[0] - p[0]) <= self.point_tol and abs(q[1] - p[1]) <= self.point_tol:
+            if abs(q[0] - p[0]) <= tol and abs(q[1] - p[1]) <= tol:
                 return i
         self.points.append(p)
         return len(self.points) - 1
@@ -301,7 +356,8 @@ class Domain:
                 "vertex has a zero diagonal, so every vertex is the same point. A domain "
                 "needs a finite extent before any tolerance here means anything.")
         self.point_tol = self.merge_eps * diag
-        self.points, self.regions = [], []
+        self._reset_points()
+        self.regions = []
         raw_loops: list[list[tuple[list[int], Circle | None]]] = []
         for name, loops, size in self._pending:
             reg_loops = []
@@ -405,6 +461,7 @@ class Domain:
         for reg in self.regions:
             reg.loops = [[int(new_id[i]) for i in lp if keep[i]] for lp in reg.loops]
         self.points = [p for p, k in zip(self.points, keep) if k]
+        self._cells = None      # the indices moved: a later ``_register`` scans ``points``
         return pts[keep]
 
     def _split(self, pts, a: int, b: int, region: str = "?") -> list[tuple[int, int]]:

@@ -359,7 +359,7 @@ except MeshLimitError as exc:
 상한을 준 실행은 `ImportError`를 발생시키고, 다른 실행은 그대로입니다.
 
 메시 전 작업을 제한하는 것은 `max_input_vertices`뿐입니다. `max_nodes`와 `max_triangles`는 meshine이
-영역을 만든 뒤에 작동하는데, 영역 만들기는 모든 루프 꼭짓점을 앞선 모든 꼭짓점과 비교하므로 O(V²)이고,
+영역을 만든 뒤에 작동하는데, 영역 만들기는 모든 루프 변을 모든 꼭짓점과 비교하므로 O(E·V)이고,
 고립된 원은 그보다 먼저 꼭짓점을 만들거나 0에 가까운 `mesh.element_size`에서는 만드는 중에 실패합니다.
 `max_input_vertices` 없이 영역 크기를 2 mm로 두고 전역 `mesh.element_size`를 0.004 mm로 한 정상 예제는 `max_nodes`
 10,201이 수십 초 뒤에야 거절하고(Linux에서 두 번 측정해 28 s와 45 s), 5e-324에서는 상한이 없을 때처럼

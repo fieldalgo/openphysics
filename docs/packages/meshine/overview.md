@@ -194,8 +194,8 @@ These apply to every input:
   it, in every round; the segment-splitting rounds used to go unchecked. The
   input domain as built is checked too, before the corner analysis, the lattice
   splits and the first triangulation, so an input with more points is refused
-  before any refinement work; building the domain, which is O(V²) in its
-  vertices (see Limits), still comes first. The error is `MeshSizeLimitError`,
+  before any refinement work; building the domain, which tests every input
+  edge against every vertex (see Limits), still comes first. The error is `MeshSizeLimitError`,
   a `MeshingError` (and so a `RuntimeError`) exported by `meshine`; its message
   starts with `more than <max_points> points`.
 - A boundary point the triangulation cannot resolve is refused at once. Qhull
@@ -530,7 +530,7 @@ written on the component, and region sizes become `element_size` strings in it. 
 - The cap now holds in every round, so a run whose segment rounds passed `max_points` just before a final round with nothing bad, which the old check accepted, is refused. An input domain that already has more than `max_points` points is refused before refinement, including one that needs no insertion, which used to come back over the cap.
 - Node-for-node identity and the dropped-point behaviour were measured on Linux with numpy 2.5.4 and scipy 1.18.1. Other Qhull builds may differ; macOS and Windows are unverified.
 - The same input can mesh slightly differently on different platforms. Measured on 2026-11-21 with numpy 2.5.4 and scipy 1.18.1: simcase's workspace Joule heating strip (2 × 1 mm, two materials, element size 0.125 mm) gives 289 nodes and 528 triangles on macOS arm64, and 288 nodes and 526 triangles, with bit-identical nodes, on Linux x86-64 and aarch64, Windows x86-64 and macOS x86-64. The strip refines on a square lattice, where four points lie exactly on one circle and both diagonals are Delaunay. Qhull picks one by its floating-point rounding, and scipy's macOS arm64 build rounds differently (its Qhull is compiled with fused multiply-add instructions; the other wheels' are not), so there a material-interface segment is missing one round earlier and is split. The largest temperature then differs by 0.0015 K and the dissipated power by 6e-5 W/m, within the discretization error at that size. A run repeats exactly on the same computer with the same packages. Choosing among exactly cocircular diagonals by a fixed rule would change the meshes on every platform and is not done; the order of equal-radius candidates (see [How it works](#how-it-works)) and the last bits of library functions are further sources of platform differences.
-- Building a domain compares every input vertex with every earlier one, O(V²) in the number of vertices.
+- Building a domain tests every input edge against every vertex for T-junctions, O(E·V) in the numbers of edges and vertices (one vectorized pass per edge). Merging the vertices takes a grid index and is close to linear; it used to compare every vertex with every earlier one, O(V²), which took most of the time (`benchmarks/benchmark_domain_register.py`).
 - Curved boundaries: circles are built in; other curves can be added as polylines (or by adding a `project` method to a loop object).
 
 ## License
