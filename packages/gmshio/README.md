@@ -19,10 +19,24 @@ depends on numpy alone.
 ```bash
 # From the repository root
 python -m pip install -e packages/gmshio
-# plus a gmsh executable, one of:
-pip install gmsh            # PyPI wheel ships the program
+# plus Gmsh, one of:
+pip install gmsh            # PyPI wheel, run with this Python (see below)
 # or a system package / download from https://gmsh.info, or set GMSH_EXECUTABLE
 ```
+
+Gmsh is found from, in order: `GMSH_EXECUTABLE` (a path that exists), `gmsh` on
+PATH, and the `gmsh` PyPI wheel installed in the running Python. The wheel ships
+no Gmsh program (gmsh 4.15.2 on Linux, macOS and Windows): only the `gmsh`
+module, its shared library and a launcher script, `gmsh` (plus `gmsh.bat` on
+Windows), that starts whichever `python` PATH gives. `generate` and
+`gmsh_version` therefore run the wheel with the running interpreter,
+`[sys.executable, "-P", "-c", "import sys, gmsh; gmsh.initialize(sys.argv, run=True); gmsh.finalize()"]`
+(the launcher's own code; `-I` when Python runs isolated), still as a separate
+process. `gmsh_command()` returns that command, or `[path]` for the first two;
+`find_gmsh()` returns the path, or for the wheel its launcher (`gmsh.bat` on
+Windows, which CreateProcess can start) or module file, so run Gmsh with
+`gmsh_command()`. `gmsh_version()` raises `RuntimeError` with Gmsh's output when
+`-version` fails.
 
 ## Usage
 

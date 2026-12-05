@@ -259,8 +259,9 @@ def test_ascii_geo_bytes_are_unchanged(tmp_path, monkeypatch):
 
 @needs_gmsh
 @pytest.mark.parametrize("locale_name", LOCALES)
-def test_gmsh_copies_the_utf8_name_bytes_into_the_msh(locale_name, tmp_path, monkeypatch):
-    monkeypatch.setenv("GMSH_EXECUTABLE", find_gmsh())
+def test_gmsh_copies_the_utf8_name_bytes_into_the_msh(locale_name, tmp_path):
+    # The child finds Gmsh as the parent does; GMSH_EXECUTABLE=find_gmsh() would name the
+    # wheel's launcher, which starts whichever python PATH gives (gmsh_command does not).
     out = tmp_path / "m.msh"
     result = _in_child(locale_name, """
         from gmshio import generate, geo
@@ -275,8 +276,7 @@ def test_gmsh_copies_the_utf8_name_bytes_into_the_msh(locale_name, tmp_path, mon
 
 @needs_gmsh
 @pytest.mark.parametrize("locale_name", LOCALES)
-def test_gmsh_error_with_a_non_ascii_name_reaches_the_caller(locale_name, monkeypatch):
-    monkeypatch.setenv("GMSH_EXECUTABLE", find_gmsh())
+def test_gmsh_error_with_a_non_ascii_name_reaches_the_caller(locale_name):
     result = _in_child(locale_name, """
         from gmshio import generate
         try:
