@@ -126,8 +126,10 @@ def _check_tags(physical: dict) -> None:
 
     Element lines carry the tag as an integer and 0 means "in no physical group", so a
     tag must be an ``int`` (``bool`` is not one here), not 0, and used by one name only;
-    two names on one tag read back as one group, a 0 as none. Negative tags come back
-    from Gmsh 4.15.2 unchanged and are kept.
+    two names on one tag read back as one group, a 0 as none. Negative tags are kept:
+    ``read_msh`` reads them back, and so does Gmsh 4.15.2 saving the file in format 4.1.
+    Saving it in format 2.2, Gmsh writes the positive tag on the elements and reverses
+    them, and ``read_msh`` refuses that file.
     """
     owner = {}
     for name, tag in physical.items():
@@ -316,6 +318,27 @@ _GROUP_KIND = {1: "curves", 2: "surfaces", 3: "volumes"}
 _LOOKED_UP = {1: "boundary tags", 2: "boundary tags", 3: "regions"}
 
 
+def _refuse_lost_negative_names(path, tags, names, dim):
+    """Raise when a group of ``dim`` reads back unnamed because its tag lost its sign.
+
+    Gmsh 4.15.2 saving a group with a negative tag in format 2.2 keeps ``-t "name"`` in
+    $PhysicalNames but writes ``t`` on each element line and reverses the element's
+    nodes; reading that file and saving it again, Gmsh puts the elements in group ``t``.
+    Read as written, the group would be called ``"t"`` and its faces wound the other
+    way, so a file whose group ``t`` has no name while ``-t`` has one is refused.
+    """
+    kind = _GROUP_KIND[dim][:-1]
+    for tag in sorted({int(t) for t in tags} - {0}):
+        if (dim, tag) not in names and (dim, -tag) in names:
+            raise GmshFormatError(
+                f"read_msh: path {str(path)!r}: physical {kind} {tag} has no name, but "
+                f"physical {kind} {-tag} is named {names[(dim, -tag)]!r}. Gmsh "
+                f"saves a group with a negative tag in format 2.2 under the positive tag with "
+                f"its elements reversed, so the name and the orientation of its elements are "
+                f"lost. Save the file in format 4.1 (-format msh41), which keeps both, or give "
+                f"the group a positive tag")
+
+
 def _refuse_shared_names(path, tags, names, dim, looked_up=None):
     """Raise when two physical groups of ``dim`` with elements read back under one name.
 
@@ -384,7 +407,10 @@ def read_msh(path):
     Groups are looked up by name, so ``GmshFormatError`` naming the file is raised when
     two physical groups of one dimension with elements read back under one name (an
     unnamed group is called by its tag number): for a planar mesh that includes two
-    physical surfaces, which would become two regions of one name.
+    physical surfaces, which would become two regions of one name. It is raised too when a
+    group ``t`` has no name while ``-t`` of the same dimension has one: that is what
+    Gmsh 4.15.2 writes when it saves a group with a negative tag in format 2.2, with
+    the elements reversed, so the name and the orientation would both be lost.
 
     A tetrahedral mesh carries its physical volumes as ``regions``/``region_names``
     when every tetrahedron lies in one, and its physical surfaces as
@@ -422,6 +448,8 @@ def read_msh(path):
     lines = np.array([e[2] for e in elements if e[0] == _LINE], dtype=np.int64)
     tri_phys = np.array([e[1] for e in elements if e[0] == _TRI], dtype=np.int64)
     line_phys = np.array([e[1] for e in elements if e[0] == _LINE], dtype=np.int64)
+    for etype, dim in ((_LINE, 1), (_TRI, 2), (_TET, 3)):
+        _refuse_lost_negative_names(path, (e[1] for e in elements if e[0] == etype), names, dim)
 
     def group_nodes(cells, phys, dim):
         groups = {}
