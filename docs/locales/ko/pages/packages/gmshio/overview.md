@@ -89,9 +89,17 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 포함한 나머지는 전처럼 `boundary_faces`와 `boundary_nodes`로 갑니다. 그래서 경계에는 바깥에 닿는
 그룹만 남고, `galerkin.from_mesher`가 검사하는 것도 이것입니다. `from_mesher`는 `interior_faces`를
 읽지 않습니다. 내부 삼각형은 파일의 순서와 감김 방향을 유지합니다. 내부와 외부 삼각형이 섞인 그룹은
-나누지 않으며 `from_mesher`가 여전히 거부합니다. 전에는 모든 surface 그룹이 경계였으므로 그런 파일은
+나누지 않으며 `from_mesher`가 외부 면이 아닌 태그 면의 개수를 밝히며 여전히 거부합니다. 나누면
+내부 삼각형의 절점이 `boundary_nodes`에서 조용히 빠져, 그룹 전체에 준 값이 일부에만 걸립니다. 이런
+그룹은 형상에서 바깥 그룹과 안쪽 그룹 둘로 나누어 정의하십시오. 전에는 모든 surface 그룹이 경계였으므로 그런 파일은
 `from_mesher`의 외부 면 검사에서 실패했습니다. 내부 그룹이 없는 메시는 전과 똑같이 변환되고
 `interior_faces`는 비어 있습니다. 면 분류 비용은 사면체 384,000개에 약 0.1초입니다.
+
+`to_fem2d`에는 내부 필드가 없습니다. 모든 선분이 두 삼각형에 공유되는, 메시 안의 physical curve(두
+면 사이의 인터페이스)는 galerkin 자체 `.msh` 판독기처럼 `boundary_edges`와 `boundary_nodes`에 남고,
+`galerkin.from_mesher`도 이를 유지합니다. 그 절점에는 `solve_electrostatics`의 내부 전극이나 지정
+온도 같은 값을 줄 수 있습니다. 그 위의 자연 조건(열유속, 대류, 견인력)은 삼각형이 정확히 하나인
+변에만 받는 솔버가 거부합니다.
 
 `.geo` 스크립트는 작성자가 선택한 단위를 사용하므로 `gmshio`에는 절대 길이 상수가 없습니다. `Geo`의 점 병합과 T자 접합 분할은 해당 형상의 경계 상자 대각선에 대한 무차원 비율을 사용합니다. `to_fem2d`도 메시 자체의 평면 내 크기로 평면성을 판단하므로, 같은 형상을 마이크로미터 또는 킬로미터로 적어도 같은 위상을 얻습니다.
 
