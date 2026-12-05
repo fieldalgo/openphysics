@@ -31,7 +31,7 @@ import pytest
 
 from crosscheck import Stopwatch, emit, make_record, observable, relative_difference, require_tool
 from galerkin import Mesh
-from galerkin.assembly import assemble_mass, assemble_stiffness
+from galerkin.assembly import assemble_boundary_mass, assemble_load, assemble_mass, assemble_stiffness
 from galerkin.assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from galerkin.edge import (EdgeSpace, assemble_curlcurl, assemble_edge_grad, assemble_edge_mass,
                            eval_edge_field)
@@ -254,9 +254,146 @@ def test_p1_and_nedelec_triangles_match_symfem(symfem):
                  "Nedelec degrees of freedom: unit-tangent circulation, low -> high node id "
                  "(checked exactly; identity, no sign or scale conversion)"],
         not_matched=["galerkin evaluates in float64, symfem in exact rationals",
-                     "P1 load vector (galerkin uses a one-point centroid rule) and boundary mass not compared"],
+                     "P1 load vector and boundary mass: compared in "
+                     "elements-p1-load-boundary-mass-triangles"],
         observables=observables,
         analytical_acceptance="tests/galerkin/test_electrostatics.py, tests/galerkin/test_edge_elements.py",
+        stopwatch=clock))
+
+
+def _sym(value):
+    """A symfem integral as a sympy number (symfem may wrap it in a ScalarFunction)."""
+    import sympy
+    return sympy.sympify(value.as_sympy() if hasattr(value, "as_sympy") else value)
+
+
+def _edges_of(cells):
+    """{(low, high): [cell index, ...]} for every edge of a triangle mesh."""
+    owners = {}
+    for index, cell in enumerate(cells):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            owners.setdefault(tuple(sorted((cell[a], cell[b]))), []).append(index)
+    return owners
+
+
+# Piecewise-constant and affine source densities and per-edge boundary
+# coefficients, all rational; the affine density is given to galerkin as a
+# float callable and to symfem as the exact polynomial.
+_RHO_CELLS = ("3/4", "-5/2", "1", "7/8", "-1/16", "9/4")
+_RHO_AFFINE = ("3/2", "2", "-5/4")                  # rho(x, y) = a + b x + c y
+
+
+def test_p1_load_and_boundary_mass_match_symfem(symfem):
+    """P1 load (one-point centroid rule) and boundary mass against symfem's exact integrals.
+
+    The centroid rule is exact for a source that is constant on each triangle,
+    so that load is gated at the same-element tolerance. For an affine source
+    it is not: galerkin's load is then compared, gated, with the exact load of
+    the cell-mean source (which the centroid value equals for an affine
+    function) and its total with the exact total source, while the difference
+    from the exact load of the affine source itself is the rule's quadrature
+    error and is reported only. The boundary mass integrates the traces of the
+    triangle's own symfem P1 basis along each edge.
+    """
+    import sympy
+    from symfem.functions import ScalarFunction
+    from symfem.symbols import x
+
+    exact, cells = _mesh2d()
+    owners = _edges_of(cells)
+    boundary = sorted(edge for edge, cell_ids in owners.items() if len(cell_ids) == 1)
+    interior = sorted(edge for edge, cell_ids in owners.items() if len(cell_ids) == 2)
+    # Every boundary edge plus one interior edge; every other edge is passed high -> low.
+    chosen = boundary + interior[:1]
+    passed = np.array([edge if k % 2 == 0 else edge[::-1] for k, edge in enumerate(chosen)])
+    edge_coeff = [_r(f"{k + 2}/{2 * k + 3}") for k in range(len(chosen))]
+    rho_cells = [_r(v) for v in _RHO_CELLS]
+    a, b, c = (_r(v) for v in _RHO_AFFINE)
+    rho_affine = a + b * x[0] + c * x[1]
+
+    clock = Stopwatch()
+    with clock("openphysics"):
+        mesh = Mesh(_as_float(exact), np.array(cells), boundary={})
+        f_cells = assemble_load(mesh, np.array([float(v) for v in rho_cells]))
+        fa, fb, fc = (float(v) for v in (a, b, c))
+        f_affine = assemble_load(mesh, lambda px, py: fa + fb * px + fc * py)
+        B = assemble_boundary_mass(mesh, passed, np.array([float(v) for v in edge_coeff])).toarray()
+
+    with clock("reference"):
+        n = len(exact)
+        load_cells, load_mean, load_affine = [0] * n, [0] * n, [0] * n
+        total_source = 0
+        for index, cell in enumerate(cells):
+            order = sorted(cell)
+            verts = tuple(exact[v] for v in order)
+            ref = symfem.create_reference("triangle", verts)
+            lagrange = symfem.create_element("triangle", "Lagrange", 1).map_to_cell(verts)
+            source = ScalarFunction(rho_affine).integral(ref)
+            total_source += source
+            mean = source / ref.volume()
+            for i, node in enumerate(order):
+                basis = lagrange[i].integral(ref)
+                load_cells[node] += rho_cells[index] * basis
+                load_mean[node] += mean * basis
+                load_affine[node] += (ScalarFunction(rho_affine) * lagrange[i]).integral(ref)
+        boundary_ref = [[0] * n for _ in range(n)]
+        trace_off_edge = 0      # max |int over the edge of the vertex function off it|
+        for edge, coeff in zip(chosen, edge_coeff):
+            order = sorted(cells[owners[edge][0]])
+            verts = tuple(exact[v] for v in order)
+            lagrange = symfem.create_element("triangle", "Lagrange", 1).map_to_cell(verts)
+            segment = symfem.create_reference("interval", (exact[edge[0]], exact[edge[1]]))
+            for i, p in enumerate(order):
+                if p not in edge:
+                    trace_off_edge = max(trace_off_edge, abs(_sym(lagrange[i].integral(segment))))
+                    continue
+                for j, q in enumerate(order):
+                    if q in edge:
+                        boundary_ref[p][q] += coeff * (lagrange[i] * lagrange[j]).integral(segment)
+
+    def floats(values):
+        return np.array([float(sympy.N(_sym(v), 30)) for v in values])
+
+    assert len(boundary) >= 5 and len(interior) >= 1
+    observables = [
+        observable("trace of the off-edge P1 vertex function integrated along the edge", "m",
+                   "max abs (exact)", float(sympy.N(trace_off_edge, 30)), EXACT),
+        observable("P1 load vector, source constant on each triangle", "m^2",
+                   "max abs difference / max abs reference",
+                   relative_difference(f_cells, floats(load_cells)), SAME_ELEMENT),
+        observable("P1 load vector, affine source, against the exact load of its cell means", "m^2",
+                   "max abs difference / max abs reference",
+                   relative_difference(f_affine, floats(load_mean)), SAME_ELEMENT),
+        observable("P1 total load, affine source, against the exact source integral", "m^2",
+                   "abs difference / abs reference",
+                   relative_difference([f_affine.sum()], floats([total_source])), SAME_ELEMENT),
+        observable("P1 load vector, affine source, against its exact load (one-point rule error)",
+                   "m^2", "max abs difference / max abs reference",
+                   relative_difference(f_affine, floats(load_affine))),
+        observable("P1 boundary mass matrix, per-edge coefficients", "m", "max abs difference / max abs reference",
+                   relative_difference(B, np.array([floats(row) for row in boundary_ref])), SAME_ELEMENT),
+    ]
+    emit(make_record(
+        case="elements-p1-load-boundary-mass-triangles",
+        physics="element integrals: P1 Lagrange load vector and boundary mass on triangles",
+        api="galerkin.assembly.assemble_load/assemble_boundary_mass",
+        discretization="P1 Lagrange triangles; load by the one-point centroid rule; "
+                       "boundary mass c L/6 [[2, 1], [1, 2]] per edge",
+        tool="symfem", tool_discretization='create_element("triangle", "Lagrange", 1), map_to_cell, '
+                                           'exact sympy integrals over triangles and their edges '
+                                           '(create_reference("interval"))',
+        matched=["same 7 nodes (rational coordinates) and 6 triangles as elements-p1-nedelec-triangles",
+                 "symfem vertices passed in ascending global node id",
+                 "source constant on each triangle: 6 distinct rationals of both signs",
+                 "affine source 3/2 + 2 x - 5/4 y, sampled by galerkin from a float callable",
+                 "boundary mass on every boundary edge and one interior edge, distinct rational "
+                 "coefficients, every other edge passed high -> low"],
+        not_matched=["galerkin evaluates in float64, symfem in exact rationals (edge lengths "
+                     "are square roots, evaluated to 30 digits)",
+                     "affine source: galerkin's one-point rule against the exact load is reported, "
+                     "not gated (quadrature error, not a definition difference)"],
+        observables=observables,
+        analytical_acceptance="tests/galerkin/test_electrostatics.py",
         stopwatch=clock))
 
 

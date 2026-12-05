@@ -261,10 +261,27 @@ each fail it.
 | `elements-p1-nedelec-tetrahedra` | edge circulations minus identity; P1 vertex values minus delta | 0; 0 | exact |
 | | P1 gradients (`assembly3d.tet_gradients`); stiffness; mass | 2.0e-16; 1.6e-16; 7.8e-17 | 1e-12 |
 | | Nedelec values at centroids (`edge3d.eval_edge_field_3d`); curl-curl; mass; edge x P1 gradient coupling | 2.3e-16; 1.0e-16; 1.2e-16; 1.5e-16 | 1e-12 |
+| `elements-p1-load-boundary-mass-triangles` | off-edge vertex function integrated along the edge | 0 | exact |
+| | P1 load (`assembly.assemble_load`), source constant per triangle; affine source against its cell means; total of the affine load | 1.6e-16; 2.8e-16; 1.3e-16 | 1e-12 |
+| | P1 load, affine source, against its exact load (one-point rule error) | 2.1e-1 | reported |
+| | P1 boundary mass (`assembly.assemble_boundary_mass`), per-edge coefficients | 2.0e-16 | 1e-12 |
 
-Values from a local Linux run with symfem 2025.12.0 and sympy 1.14.0. Not
-compared: the P1 load vector (galerkin uses a one-point centroid rule) and the
-P1 boundary mass. The symbolic integration takes about 20 s on one core.
+The load and boundary-mass case uses the triangle mesh. galerkin's load uses
+a one-point centroid rule, which is exact for a source that is constant on each
+triangle, so that load is gated like the matrices. For an affine source the
+rule is not exact: the load is gated against the exact load of the source's
+cell means (equal to its centroid values), and its total against the exact
+integral of the source; the difference from the exact load of the affine
+source itself is the rule's quadrature error and is reported, not gated. The
+boundary mass is taken on every boundary edge and one interior edge, with a
+different coefficient on each edge and every other edge passed high to low;
+the reference integrates the traces of the triangle's own symfem P1 functions
+along the edge. A `1e-6` relative change of the load's `1/3` weight, sampling
+the source at the first vertex instead of the centroid, or a `1e-9` change of
+the boundary mass off-diagonal each fail it.
+
+Values from a local Linux run with symfem 2025.12.0 and sympy 1.14.0. The
+symbolic integration takes about 20 s on one core.
 
 ### Coefficients
 
