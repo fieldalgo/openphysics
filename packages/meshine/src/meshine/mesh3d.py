@@ -326,13 +326,20 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
 
     Every name written must come back unchanged through ``gmshio.read_msh`` and
     through Gmsh reading and saving the file (``_check_msh_name``); the error names
-    where the name came from. Nothing is written when a name is refused.
+    where the name came from. With ``interfaces=True`` an interface name must also
+    differ from every boundary tag and every other interface name (``("a", "b|c")``
+    and ``("a|b", "c")`` both give ``"a|b|c"``): readers look a group up by its whole
+    name and never split it at ``|``, so a shared name would merge or drop groups. A
+    ``|`` inside a region name is otherwise accepted. Nothing is written when a name
+    is refused.
     """
     names = [_check_msh_name(f"mesh.region_names[{i}] {_REGION}", n)
              for i, n in enumerate(mesh.region_names)]
     surfaces = [(_check_msh_name(f"a key of mesh.boundary_faces {_BOUNDARY}", tag),
                  np.asarray(f, dtype=np.int64).reshape(-1, 3)) for tag, f in mesh.boundary_faces.items()]
     if interfaces:
+        # readers find a surface group by its whole name, so two groups must not share one
+        source = {tag: "a key of mesh.boundary_faces" for tag, _ in surfaces}
         for key, f in mesh.interfaces.items():
             where = f"mesh.interfaces[{key!r}], written as a surface name because interfaces=True,"
             for part in key:
@@ -340,7 +347,15 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
                     raise TypeError(f"write_msh: {where} must be keyed by two region names (str), not "
                                     f"{type(part).__name__}; got {part!r}")
             a, b = key
-            surfaces.append((_check_msh_name(where, f"{a}|{b}"), np.asarray(f, dtype=np.int64).reshape(-1, 3)))
+            name = _check_msh_name(where, f"{a}|{b}")
+            if name in source:
+                raise ValueError(
+                    f"write_msh: mesh.interfaces[{key!r}] is written as the surface name {name!r}, which "
+                    f"{source[name]} already gives; gmshio.to_fem3d fails on two surface groups with one "
+                    f"name and galerkin.read_msh keeps only one, so rename a region or the boundary tag; "
+                    f"got {name!r}")
+            source[name] = f"mesh.interfaces[{key!r}]"
+            surfaces.append((name, np.asarray(f, dtype=np.int64).reshape(-1, 3)))
     nodes = np.asarray(mesh.nodes, dtype=float)
     tets = np.asarray(mesh.tetrahedra, dtype=np.int64)
     regions = np.asarray(mesh.regions, dtype=np.int64)

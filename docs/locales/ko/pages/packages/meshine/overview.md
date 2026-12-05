@@ -242,6 +242,18 @@ mesh.quality(), mesh.dihedral_angles(), mesh.radius_edge(), mesh.region_volume("
 읽으므로, 로캘이 UTF-8이 아닌 시스템(UTF-8 모드가 아닌 Windows)에서는 비ASCII 이름을 잘못 읽습니다. 예를 들어
 cp1252에서는 `é`를 `Ã©`로 읽습니다. `galerkin.read_msh`와 Gmsh는 UTF-8로 읽습니다.
 
+인터페이스 이름은 키 `(a, b)`(`a < b`)에 대해 `a + "|" + b`이며, 다시 나누라고 만든 이름이 아닙니다.
+`gmshio.read_msh`와 `galerkin.read_msh`는 surface 그룹을 이름 전체로 찾고, 이 저장소의 어떤 코드도 이 이름을
+`|`에서 나누지 않습니다. 그래서 영역 이름이나 경계 이름 안의 `|`는 받아들이며, `("a", "b|c")` 같은 인터페이스는
+`"a|b|c"` 그룹으로 온전히 돌아옵니다. `write_msh`가 거부하는 것은 `interfaces=True`일 때 다른 surface 그룹이 이미
+가진 인터페이스 이름뿐입니다. 인터페이스 `("a", "b")` 옆의 경계 태그 `"a|b"`, 또는 `("a", "b|c")`와 `("a|b", "c")`
+같은 두 인터페이스가 그렇습니다. 그대로 쓰면 두 그룹이 한 이름을 나눠 가져, `gmshio.to_fem3d`는 `KeyError`를 냈고
+`galerkin.read_msh`는 한 그룹의 노드만 남기고 다른 그룹을 잃었습니다. `ValueError`는 두 출처와 이름을 밝힙니다.
+같은 쌍이 `(a, b)`와 `(b, a)`로 나오면 서로 다른 두 이름이 되어 잃는 것이 없습니다. `check`는 뒤집힌 키를
+거부하고 `extrude`는 그런 키를 만들지 않습니다. 참고로 `gmshio.to_fem3d`는 인터페이스를 포함한 모든 surface
+그룹을 경계로 다루므로, `interfaces=True`로 쓴 파일은 그 경로로는 `galerkin.from_mesher`의 외부 면 검사를
+통과하지 못합니다.
+
 ## 자체 검증
 
 ```bash
