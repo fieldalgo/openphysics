@@ -54,6 +54,8 @@ connectivity, regions and named boundary edges.
 
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 
 from .mesh import Mesh
@@ -440,6 +442,58 @@ def read_msh(path):
     raise GmshFormatError(f"{path}: no triangles or tetrahedra found")
 
 
+def _refuse_unwritten_names(mesh, physical, is3d) -> None:
+    """Refuse a boundary name of ``mesh`` that ``physical`` leaves out, and the reverse.
+
+    Only the names in ``physical`` are written, so a name of ``mesh.boundary`` (or, for a
+    planar mesh, of ``mesh.boundary_edges``) without a tag there would not come back from
+    ``read_msh``; a name in ``physical`` that the mesh does not have would be written
+    without elements, which ``read_msh`` drops.
+    """
+    sources = [("mesh.boundary", mesh.boundary)]
+    if not is3d:
+        sources.append(("mesh.boundary_edges", mesh.boundary_edges))
+    for where, names in sources:
+        for name in names:
+            if name not in physical:
+                raise ValueError(
+                    f"write_msh: {where}[{name!r}] has no tag in physical, so it would not be "
+                    f"written and the boundary would not come back from read_msh; give it a tag "
+                    f"or drop it from the mesh; got {name!r}")
+    for name in physical:
+        if name not in mesh.boundary:
+            raise ValueError(
+                f"write_msh: physical[{name!r}] names no boundary of the mesh (mesh.boundary has "
+                f"{sorted(mesh.boundary)!r}), so the group would be written without elements and "
+                f"read_msh would drop it; got {name!r}")
+
+
+def _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d) -> None:
+    """Refuse a physical group that would be written without elements.
+
+    ``read_msh`` (and gmshio) build boundary tags and regions from elements, so a name
+    whose group holds none does not come back. A solid boundary gets the exterior faces
+    whose three nodes lie in its node set, each face under the first such name in
+    ``physical``; a name whose node set covers no exterior face left to it gets none.
+    """
+    counts = Counter(int(t) for t in face_tags)
+    kind = "exterior face whose three nodes lie in its node set" if is3d else "edge in mesh.boundary_edges"
+    for name, tag in physical.items():
+        if not counts[int(tag)]:
+            taken = (" that an earlier name of physical has not taken" if is3d else "")
+            raise ValueError(
+                f"write_msh: mesh.boundary[{name!r}] would be written without elements: it has no "
+                f"{kind}{taken}, and read_msh builds boundary tags from elements, so the name "
+                f"would be lost; got {name!r}")
+    used = Counter(int(t) for t in cell_tags)
+    for name, tag in cell_groups.items():
+        if not used[int(tag)]:
+            raise ValueError(
+                f"write_msh: region {name!r} has no {'tetrahedron' if is3d else 'triangle'}, so "
+                f"its physical group would be written without elements and read_msh would drop "
+                f"the name; got {name!r}")
+
+
 def write_msh(mesh, path, physical: dict[str, int] | None = None):
     """Write a Mesh3D or Mesh as ASCII .msh 2.2.
 
@@ -456,8 +510,14 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     name that is not a ``str`` raises ``TypeError`` and one with a double quote, NUL, a
     line break or a lone surrogate, an empty one or one over ``MAX_NAME_BYTES`` bytes in
     UTF-8 raises ``ValueError``; so do two equal region names. A ``physical`` tag must be
-    an ``int``, not 0 and not shared by two names. All of this is checked before the file
-    is opened.
+    an ``int``, not 0 and not shared by two names.
+
+    Every boundary name must come back from ``read_msh``, which builds boundary tags and
+    regions from elements: so ``physical``, when given, must hold exactly the names of
+    ``mesh.boundary`` (and of ``mesh.boundary_edges``), and a boundary name or region that
+    would be written without elements raises ``ValueError``. A solid boundary gets the
+    exterior faces whose three nodes lie in its node set, each face under the first such
+    name in ``physical``. All of this is checked before the file is opened.
     """
     is3d = hasattr(mesh, "tets")
     cells = mesh.tets if is3d else mesh.triangles
@@ -474,6 +534,7 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
         for name in mesh.boundary:
             _check_name("a key of mesh.boundary", name)
     physical = physical or {name: i + 1 for i, name in enumerate(sorted(mesh.boundary))}
+    _refuse_unwritten_names(mesh, physical, is3d)
     first_cell_tag = (max(physical.values()) + 1) if physical else 1
 
     # one physical group per region when the mesh carries them, else "domain"
@@ -507,6 +568,8 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
         for name, tag in physical.items():
             for e in mesh.boundary_edges.get(name, []):
                 faces.append(e); face_tags.append(tag)
+
+    _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d)
 
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n")

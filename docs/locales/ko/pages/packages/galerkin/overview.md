@@ -176,6 +176,12 @@ MSH 4.1을 Gmsh의 전체 요소 유형으로 읽고 Gmsh 실행 파일을 직�
 이름이 같은 물리 체적 두 개도 거부합니다. 전에는 파일을 밝히지 않고 `Mesh3D`에서
 실패했지만, 이제 `GmshFormatError`가 경로와 두 태그를 밝힙니다.
 
+`read_msh`는 gmshio와 마찬가지로 요소에서 그룹을 만들므로, `write_msh`는 돌아오지 않을 경계
+이름과 영역도 파일을 열기 전에 거부합니다. `physical`을 주면 `mesh.boundary`(평면 메시는
+`mesh.boundary_edges`도)의 이름을 빠짐없이, 그 밖의 이름 없이 담아야 합니다. 변이 없는 경계,
+앞선 이름이 가져가지 않은 외부 면을 절점 집합이 하나도 덮지 않는 입체 경계, 셀이 없는 영역은
+`ValueError`를 냅니다. 전에는 이들이 아예 쓰이지 않거나 빈 그룹으로 쓰여 읽을 때 사라졌습니다.
+
 ## 메시 검증 캐시
 
 모든 2D 솔버는 `galerkin.core.triangles.triangle_geometry`로 메시를 검사합니다(정합

@@ -1,17 +1,106 @@
-"""Physical volumes with one name in a file ``read_msh`` reads.
+"""Boundary names and volume names that ``write_msh`` and ``read_msh`` used to lose quietly.
 
-Two physical volumes with one name raised ``ValueError("region_names must be unique
-strings")`` from ``Mesh3D``, which says neither the file nor the tags. ``read_msh`` now
-refuses them with ``GmshFormatError`` naming the path and both tags, as it does two
-boundary groups with one name.
+Measured with galerkin's own round trip (``write_msh`` then ``read_msh``) before the
+checks existed:
+
+* a name of ``mesh.boundary`` without a tag in ``physical`` was not written;
+* a name of ``physical`` that the mesh does not have, a boundary whose edge list is
+  empty or missing, a solid boundary whose node set covers no exterior face, and one
+  whose faces all went to an earlier name, were written as physical groups without
+  elements, and ``read_msh`` (like gmshio) drops such a group;
+* two physical volumes with one name raised ``ValueError("region_names must be unique
+  strings")`` from ``Mesh3D`` without saying which file.
+
+``write_msh`` now refuses the first two before it opens the file, and ``read_msh`` names
+the file and both tags. Valid meshes are written byte for byte as before.
 
 Every file is written as bytes, so the tests see the same bytes on Windows.
 """
 
+import re
+
+import numpy as np
 import pytest
 
-from galerkin import read_msh
+from galerkin import box_mesh, read_msh, write_msh
 from galerkin.gmsh import GmshFormatError
+from galerkin.mesh import Mesh, layered_rectangle_mesh, rectangle_mesh
+from galerkin.mesh3d import Mesh3D
+
+SOLID = box_mesh(1.0, 0.8, 0.6, 2, 2, 2)
+PLANAR = rectangle_mesh(1.0, 0.5, 2, 2)
+SOLID_TAGS = {name: i + 1 for i, name in enumerate(sorted(SOLID.boundary))}
+PLANAR_TAGS = {name: i + 1 for i, name in enumerate(sorted(PLANAR.boundary))}
+
+
+def _solid(**extra):
+    return Mesh3D(SOLID.nodes, SOLID.tets, {**SOLID.boundary, **extra})
+
+
+def _planar(boundary=None, edges=None):
+    return Mesh(PLANAR.nodes, PLANAR.triangles, {**PLANAR.boundary, **(boundary or {})},
+                {**PLANAR.boundary_edges, **(edges or {})})
+
+
+#: (mesh, physical, the name the message names, a phrase it must contain)
+LOST = {
+    "solid physical leaves a name out": (SOLID, {"x0": 1}, "mesh.boundary['x1']", "no tag in physical"),
+    "planar physical leaves a name out": (PLANAR, {"left": 1}, "mesh.boundary['right']",
+                                          "no tag in physical"),
+    "planar edges without a node set": (
+        _planar(edges={"rim": PLANAR.boundary_edges["top"]}), None,
+        "mesh.boundary_edges['rim']", "no tag in physical"),
+    "solid physical has an extra name": (SOLID, {**SOLID_TAGS, "ghost": 9}, "physical['ghost']",
+                                         "names no boundary"),
+    "planar physical has an extra name": (PLANAR, {**PLANAR_TAGS, "ghost": 9}, "physical['ghost']",
+                                          "names no boundary"),
+    "solid empty node set": (_solid(empty=np.zeros(0, int)), None, "mesh.boundary['empty']",
+                             "without elements"),
+    "solid node set covering no face": (_solid(corner=np.array([0])), None,
+                                        "mesh.boundary['corner']", "without elements"),
+    "solid name shadowed by an earlier one": (
+        Mesh3D(SOLID.nodes, SOLID.tets, {"all": np.unique(SOLID.boundary_faces()),
+                                         "x0": SOLID.boundary["x0"]}),
+        None, "mesh.boundary['x0']", "an earlier name of physical has not taken"),
+    "planar empty edge list": (_planar({"empty": np.zeros(0, int)}, {"empty": np.zeros((0, 2), int)}),
+                               None, "mesh.boundary['empty']", "without elements"),
+    "planar node set without edges": (_planar({"pts": np.array([0, 1])}), None,
+                                      "mesh.boundary['pts']", "without elements"),
+}
+
+
+@pytest.mark.parametrize("case", list(LOST))
+def test_a_name_that_would_not_come_back_is_refused_before_the_file_opens(case, tmp_path):
+    mesh, physical, where, phrase = LOST[case]
+    path = tmp_path / "m.msh"
+    with pytest.raises(ValueError, match="^write_msh: " + re.escape(where)) as info:
+        write_msh(mesh, path, physical)
+    assert phrase in str(info.value)
+    assert not path.exists()
+
+
+def test_a_region_without_triangles_is_refused(tmp_path):
+    m = layered_rectangle_mesh([0.4, 1.0], 0.5, 2, 2, region_names=["a", "b"])
+    empty = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros_like(m.regions),
+                 ["a", "b"])
+    path = tmp_path / "m.msh"
+    with pytest.raises(ValueError, match=r"^write_msh: region 'b' has no triangle"):
+        write_msh(empty, path)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("mesh,physical", [
+    (SOLID, None), (SOLID, {"z1": 7, "x0": -3, "x1": 2, "y0": 11, "y1": 4, "z0": 5}),
+    (PLANAR, None), (PLANAR, {"top": 3, "left": -1, "right": 8, "bottom": 2}),
+    (layered_rectangle_mesh([0.4, 1.0], 0.5, 2, 2, region_names=["a", "b"]), None),
+])
+def test_every_name_still_comes_back(mesh, physical, tmp_path):
+    path = tmp_path / "m.msh"
+    write_msh(mesh, path, physical)
+    back = read_msh(path)
+    got = back.tagged_faces if hasattr(back, "tets") else back.boundary_edges
+    assert sorted(got) == sorted(mesh.boundary)
+    assert all(len(v) for v in got.values())
 
 
 def _two_volumes(first, second, named=True):
