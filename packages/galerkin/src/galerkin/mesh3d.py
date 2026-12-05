@@ -65,7 +65,7 @@ def _faces_of_keys(keys, num_nodes, dtype):
     return np.stack((a, b, c), axis=1).astype(dtype, copy=False)
 
 
-def _split_interfaces(mesh, groups):
+def split_interfaces(mesh, groups):
     """``(kept, interfaces)``: named face groups with the region interfaces taken out.
 
     A group is an interface when every one of its faces is shared by two tetrahedra
