@@ -208,6 +208,7 @@ def test_the_wheel_meshes_in_folders_with_non_ascii_names(tmp_path, monkeypatch,
     script.write_bytes(RECTANGLE.encode("utf-8"))
     out = temp / "격자 m.msh"
     again = generate(script, 2, clmax=0.5, out=out)
-    assert out.read_bytes().startswith(b"$MeshFormat\n4.1 0 8\n")
+    # Gmsh writes the .msh in text mode: CRLF on Windows (measured, gmsh 4.15.2 wheel)
+    assert out.read_bytes().startswith("$MeshFormat\n4.1 0 8\n".replace("\n", os.linesep).encode())
     assert again.physical_names == mesh.physical_names
     assert (again.points == mesh.points).all()
