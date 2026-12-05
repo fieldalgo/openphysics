@@ -20,6 +20,7 @@ validation run.
 | `docs/gallery/heated_plate.webp`, `heated_plate.png`, `coax.png`, `box_cavity.png` | Drawn by `examples/simcase/gallery.py` from `gallery_heated_plate.json`, `gallery_box_cavity.json` and the coax setup in the script; numbers and versions in the [gallery](gallery.md). The plate material values are approximate example inputs |
 | `docs/gallery/public_benchmarks.png` | Drawn by `examples/galerkin/public_benchmarks.py` (default meshes, n = 1..16); numbers, versions and gates in [public benchmarks](packages/galerkin/public_benchmarks.md). Layer constants are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
+| `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 
 The four simcase pictures were visually checked against the repository's own
 UI/example content during publication review. They retain historical naming

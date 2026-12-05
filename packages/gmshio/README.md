@@ -124,9 +124,18 @@ ends the name there), a line break (any character `str.splitlines` breaks at:
 `$PhysicalNames` line) or a lone surrogate, and at most `MAX_NAME_BYTES` = 128
 bytes in UTF-8 (Gmsh keeps the first 128 and can cut a character in two). The
 empty name, spaces at either end, backslashes, tabs and other control characters
-and non-ASCII text came back unchanged and are accepted; `generate` writes the
-script and `read_msh` reads the `.msh` in the locale's encoding, which must be able
-to encode such a name. A name that is not a `str` raises `TypeError`; one that
+and non-ASCII text came back unchanged and are accepted. `generate` writes the
+script as UTF-8 and `read_msh` reads the `.msh` as UTF-8, whatever the locale's
+encoding (on Windows usually a code page such as cp1252): Gmsh 4.15.2 copies the
+bytes of each name from the script into the `.msh` unchanged, measured under UTF-8,
+ASCII and cp1252 locales on Linux, and meshine's `write_msh` writes UTF-8 too. A
+`.geo` passed to `generate` by path goes to Gmsh as it is, so save it as UTF-8. A
+`.msh` that is not UTF-8 (from a `.geo` saved in another encoding) raises
+`MshFormatError` naming the path, the line, the column and the byte that does not
+decode. Gmsh's messages are decoded as UTF-8 with `errors="backslashreplace"`: after
+a syntax error Gmsh quotes the byte it stopped at, which can be the first byte of a
+character (`syntax error (\xc3)` for `é`), and the `RuntimeError` keeps Gmsh's
+message with such a byte shown as `\xNN`. A name that is not a `str` raises `TypeError`; one that
 breaks the rule raises `ValueError` before any text is written. Both messages name
 the argument and give the value's `repr`, and for a name returned by the
 `boundary_names` function, the midpoint of its edge. `render` also refuses a
@@ -156,6 +165,7 @@ missing.
 ## Scope and limits
 
 - MSH 4.1 ASCII only (`gmsh -format msh41`). Binary and older versions are rejected with a clear message.
+- Text encoding: `.geo` and `.msh` are UTF-8 under any locale. The locale cases run on Linux (ASCII and cp1252 locales, with and without Gmsh) and, without Gmsh, in the Windows installed-package check under the runner's code page; Gmsh itself on Windows, and non-ASCII file paths there, are not checked.
 - `to_fem2d` / `to_fem3d` accept first-order triangles / tetrahedra; the raw `Mesh` keeps any element type Gmsh produced.
 - `Geo` handles straight-sided polygons; curved geometry is written by hand (see `circular_fiber`) or with Gmsh's OpenCASCADE kernel via `Geo.raw` / your own `.geo`.
 

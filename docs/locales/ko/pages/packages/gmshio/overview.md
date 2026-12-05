@@ -108,8 +108,15 @@ mesh.cells("triangle"), mesh.physical_tags("triangle"), mesh.cells_in("pec", "li
 `\x1c`–`\x1e`, `\x85`, U+2028, U+2029. `$PhysicalNames` 줄을 나눔), 짝 없는 서로게이트가 없고
 UTF-8로 `MAX_NAME_BYTES` = 128바이트 이하인 `str`이어야 합니다(Gmsh는 앞 128바이트만 남기고 글자를
 반으로 자를 수 있음). 빈 이름, 앞뒤 공백, 역슬래시, 탭과 그 밖의 제어문자, 비ASCII 문자는 그대로
-돌아왔으므로 받습니다. `generate`는 스크립트를, `read_msh`는 `.msh`를 로케일 인코딩으로 쓰고 읽으므로
-그 인코딩이 이런 이름을 표현할 수 있어야 합니다. `str`이 아닌 이름은 `TypeError`, 규칙에 어긋난
+돌아왔으므로 받습니다. `generate`는 스크립트를 UTF-8로 쓰고 `read_msh`는 `.msh`를 UTF-8로 읽습니다.
+로케일 인코딩(Windows에서는 보통 cp1252 같은 코드 페이지)과 무관합니다. Gmsh 4.15.2는 스크립트에 있는
+이름의 바이트를 `.msh`에 그대로 옮기며(Linux의 UTF-8·ASCII·cp1252 로케일에서 측정), meshine의
+`write_msh`도 UTF-8로 씁니다. `generate`에 경로로 넘긴 `.geo`는 그대로 Gmsh에 가므로 UTF-8로 저장해야
+합니다. UTF-8이 아닌 `.msh`(다른 인코딩으로 저장한 `.geo`에서 나옴)는 경로, 줄, 열과 디코딩되지 않는
+바이트를 밝힌 `MshFormatError`입니다. Gmsh의 메시지는 `errors="backslashreplace"`로 UTF-8 디코딩합니다.
+Gmsh는 구문 오류 뒤 멈춘 바이트를 인용하는데 그것이 글자의 첫 바이트일 수 있고(`é`이면
+`syntax error (\xc3)`), `RuntimeError`는 그런 바이트를 `\xNN`으로 보이며 Gmsh의 메시지를 그대로
+전합니다. `str`이 아닌 이름은 `TypeError`, 규칙에 어긋난
 이름은 스크립트를 쓰기 전에 `ValueError`입니다. 두 메시지 모두 인자 이름과 받은 값의 `repr`을
 알려 주고, `boundary_names` 함수가 돌려준 이름이면 그 변의 중점도 알려 줍니다. `render`는 `str`도
 호출 가능한 객체도 아닌 `boundary_names`를 `TypeError`로 거부합니다. `circular_fiber`는 같은
@@ -130,6 +137,7 @@ python -m pytest -q tests/gmshio
 ## 범위와 한계
 
 - MSH 4.1 ASCII만 지원합니다(`gmsh -format msh41`). 바이너리와 이전 버전은 명확한 오류로 거절합니다.
+- 텍스트 인코딩: `.geo`와 `.msh`는 어느 로케일에서나 UTF-8입니다. 로케일 사례는 Linux(ASCII·cp1252 로케일, Gmsh 있음·없음)와, Gmsh 없이 Windows 설치 패키지 검사(러너의 코드 페이지)에서 돕니다. Windows에서 Gmsh 자체와 비ASCII 파일 경로는 확인하지 않았습니다.
 - `to_fem2d` / `to_fem3d`는 1차 삼각형 / 사면체를 받습니다. 원시 `Mesh`는 Gmsh가 생성한 모든 요소 유형을 보존합니다.
 - `Geo`는 직선 변의 다각형을 처리합니다. 곡선은 직접 작성하거나(`circular_fiber` 참조), `Geo.raw` / 자체 `.geo`를 통해 Gmsh OpenCASCADE 커널로 작성합니다.
 

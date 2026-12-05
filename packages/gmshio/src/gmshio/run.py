@@ -11,6 +11,15 @@ that uses this package free to choose its own license.
 The executable is found from, in order: the ``GMSH_EXECUTABLE`` environment
 variable, ``gmsh`` on PATH, and the binary shipped with the ``gmsh`` PyPI
 wheel if it happens to be installed.
+
+Text crosses the process boundary as UTF-8 whatever the locale: the ``.geo``
+script is written as UTF-8, the ``.msh`` is read as UTF-8 (``read_msh``), and
+Gmsh's messages are decoded as UTF-8. Gmsh copies the bytes of each physical
+name from the script into the ``.msh`` unchanged (Gmsh 4.15.2, measured under
+UTF-8, ASCII and cp1252 locales on Linux), so a name that is not ASCII comes
+back as written even where the locale encoding is not UTF-8, as with the code
+pages Windows uses. A ``.geo`` file passed by path is given to Gmsh as it is:
+save it as UTF-8 for its names to read back.
 """
 
 from __future__ import annotations
@@ -28,6 +37,18 @@ from .msh import read_msh
 
 class GmshNotFound(RuntimeError):
     pass
+
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    """Run Gmsh and decode what it prints as UTF-8, whatever the locale.
+
+    ``errors="backslashreplace"`` keeps a byte that does not decode visible as
+    ``\\xNN`` instead of raising: Gmsh's syntax errors quote the byte at which
+    parsing stopped, which can be the first byte of a multi-byte UTF-8 character
+    (``syntax error (\\xc3)`` for ``é``), and an exception there would hide
+    Gmsh's own message.
+    """
+    return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="backslashreplace")
 
 
 def find_gmsh() -> str | None:
@@ -49,7 +70,7 @@ def gmsh_version() -> str | None:
     exe = find_gmsh()
     if exe is None:
         return None
-    out = subprocess.run([exe, "-version"], capture_output=True, text=True)
+    out = _run([exe, "-version"])
     return (out.stdout + out.stderr).strip().splitlines()[-1]
 
 
@@ -83,7 +104,7 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
         geo_path = Path(geo) if _looks_like_path(geo) else None
         if geo_path is None:
             geo_path = Path(tmpdir) / "model.geo"
-            geo_path.write_text(str(geo))
+            geo_path.write_text(str(geo), encoding="utf-8")
         msh_path = Path(out) if out is not None else Path(tmpdir) / "model.msh"
 
         cmd = [exe, f"-{dim}", str(geo_path), "-format", "msh41", "-o", str(msh_path),
@@ -96,7 +117,7 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
             cmd += ["-algo", str(algorithm)]
         cmd += list(extra_args)
 
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = _run(cmd)
         if proc.returncode != 0 or not msh_path.exists():
             raise RuntimeError("gmsh failed:\n" + proc.stdout + proc.stderr)
         mesh = read_msh(msh_path)
