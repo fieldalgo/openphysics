@@ -919,8 +919,8 @@ pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를
 
 ### 저장된 참조(슬라이스 6)
 
-두 경우에 메시와 풀이를 따로 둔 저장 참조가 있습니다. 메시는 `gmsh` 실행 파일(4.15.2, GPL-2.0-or-later)이
-만들며, 별도 프로세스로 실행하고 import하지 않습니다. 풀이는 scikit-fem 12.0.2(BSD-3-Clause)입니다. 기록은
+두 경우에 메시와 풀이를 따로 둔 저장 참조가 있습니다. 메시는 Gmsh(4.15.2, GPL-2.0-or-later)가
+만들며, `gmshio.gmsh_command()`로 별도 프로세스를 띄워 실행하고 생성기는 import하지 않습니다. 풀이는 scikit-fem 12.0.2(BSD-3-Clause)입니다. 기록은
 `tests/simcase/reference_values/skfem/`에 있고 `studies/geometry3d_slice6_reference_values.py`가 씁니다.
 `tests/simcase/test_reference_geometry3d_slice6.py`가 기록을 읽으며 참조 도구는 import하지 않습니다. 각 값은
 비율 2의 Richardson으로 외삽하고(믿는 차수 1.0–4.5) 오차 추정 e_R을 함께 둡니다. 기준은 max(3 e_R, 설계값)이며,
