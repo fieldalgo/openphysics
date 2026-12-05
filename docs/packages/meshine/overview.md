@@ -539,3 +539,5 @@ meshes across all numerical libraries or platforms. Cocircular diagonals,
 subsequent coordinate construction and insertion order remain separate
 sources of platform differences. Requalify each consuming field model;
 a passing length or mesh test is not field-accuracy certification.
+
+For interactive progress, pass `on_progress=callback` to `generate`. The callback receives the one-based round and actual vertex count before triangulation. Pass `max_points=None` to turn off the point cap for that call.
