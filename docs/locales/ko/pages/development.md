@@ -66,7 +66,8 @@ NumPy·JAX).
   라이브러리도 필요). 별도 프로세스이며 배포물에 포함하지 않습니다. `tests/meshine`,
   `tests/galerkin`에서 Gmsh를 직접 시작하는 시험과 `studies/geometry3d_slice6_reference_values.py`도
   `gmshio.gmsh_command()`로 실행하므로, 여기서도 휠에 PATH 항목이 필요 없습니다. PATH의
-  `gmsh`는 휠의 런처여도 휠보다 먼저 쓰이며, 그 런처는 PATH의 `python`을 실행합니다.
+  `gmsh`는 휠보다 먼저 쓰이며, 휠의 런처이면 gmshio가 PATH의 `python` 대신 그 옆의 Python으로
+  (없으면 실행 중인 Python의 휠로) 실행합니다.
   [gmshio](packages/gmshio/overview.md#설치)를 보십시오.
 - **refractiveindex.info 데이터베이스**: `tools/rii-revision.txt`가
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database)의
