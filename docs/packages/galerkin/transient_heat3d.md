@@ -134,11 +134,21 @@ hot-face rate up to 9.5e-9 of the series value off with contact and 5.4e-7 witho
 300 K inside the interval system with contact was refused at k = 1e8 in 10 of 48 cases (its LU
 left a residual the size of the conductance rows on the jump rows); that system now takes one
 refinement solve, and every rate is within 2.2e-14 with contact and 6.4e-15 without it. One solid
-of one conductivity keeps the solve of before. A step that changes a highly conductive region by a
-large amount still balances only to its own rounding, about `eps |K| |dT|`: the first 1e6 s step
-from 300 K inside (1.6e-7 of the throughput at k = 1e8, as before), or each step while a half held
-by convection warms over many short steps (1.3e-8 at k = 1e8 and h = 1e2 with 4 elements per edge,
-from 2.4e-7 with a fixed reference).
+of one conductivity keeps the solve of before. Each interval splits its increment into the
+conductance-weighted mean of every region without a prescribed temperature, which conducts only
+across the edges to other regions and through convection, and the remainder, and refines the solve
+once against that split (with contact the refinement takes its residual from the capacity rows of the
+bordered system and that split's conduction, since the full interval matrix rounds as
+`eps |K| |dT|` itself). With geometric steps from 1e-3 to 1e3 s from 300 K inside, held by
+convection, every step now balances to 1.2e-11 of the throughput without contact and 1.3e-11 with it
+(before: up to 3.3e-8 and 3.8e-8 at k = 1e8 and h = 1e2, 2.4e-7 with a fixed reference). A step that
+moves prescribed nodes far from their neighbours still balances only to its own rounding, about
+`eps |K| |dT|`: the first 1e6 s step from 300 K inside with both ends prescribed (1.6e-7 of the
+throughput at k = 1e8, as before), or the first short step when the stiff body's end is prescribed
+(1.1e-10 to 1.4e-9). Because the references follow the solution, a heat sink hidden in the
+conductance would balance against them: each row of the assembled conductance must sum to zero
+within `64 eps` of the row's absolute sum, or the solve is refused (before, a sink of 1e-6 to 1e-10
+of the diagonal on two solids held by convection, without contact, was accepted).
 
 Validation uses a switched insulated source with a closed-form temperature
 and energy ledger, an independent consistent-mass tetrahedral eigenmode with

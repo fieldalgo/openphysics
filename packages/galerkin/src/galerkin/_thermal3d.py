@@ -290,8 +290,8 @@ class FollowingReferences:
     keep a zero increment. The move is the representable difference of the two references, so
     ``shifted + reference`` changes only by its own rounding."""
 
-    def __init__(self, conduction, samples, labels, reference, movable, weight):
-        self.conduction, self.samples, self.labels = conduction.tocoo(), samples, labels
+    def __init__(self, conduction, robin, samples, labels, reference, movable, weight):
+        self.conduction, self.robin, self.samples, self.labels = conduction.tocoo(), robin, samples, labels
         self.movable, self.weight = movable, weight
         self.total = np.bincount(labels, weights=weight, minlength=len(reference))
         self._set(np.asarray(reference, dtype=float).copy())
@@ -301,6 +301,16 @@ class FollowingReferences:
         self.cross, self.scale = cross_region_rates(self.conduction, self.node)
         self.ambient = (convective_ambient(self.samples, self.labels, reference)
                         - convection_straddle(self.samples, self.node))
+
+    def conducted(self, stiffness, increment):
+        """``stiffness @ increment`` with the weighted mean increment of each region without a
+        prescribed value taken out first and its conduction entered by ``cross_region_rates``: a
+        conductive region that warms by dT in one interval otherwise rounds about eps |K| |dT| per
+        row. A region with a prescribed node keeps it at a zero increment and is left as it is."""
+        mean = np.bincount(self.labels, weights=self.weight * increment, minlength=len(self.reference)) / self.total
+        uniform = np.where(self.movable, mean, 0.0)[self.labels]
+        return stiffness @ (increment - uniform) + self.robin @ uniform + cross_region_rates(
+            self.conduction, uniform)[0]
 
     def follow(self, shifted):
         """``shifted`` relative to references moved to the regions' current mean temperatures."""
@@ -550,6 +560,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
         _, first = np.unique(body, return_index=True)
         offsets = initial[first]
     conduction = _assemble_stiffness_3d(mesh, k)
+    refuse_nonconservative(conduction)
     shift = None
     solid = body
     # One reference stores a highly conductive region's temperature as a large increment, and K u
@@ -570,7 +581,7 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     robin, outward, ambient = boundary_system(samples, body, offsets)
     if refined is not None:
         weight = np.asarray(abs(conduction).sum(axis=1)).ravel() + np.asarray(abs(robin).sum(axis=1)).ravel()
-        shift = FollowingReferences(conduction, samples, body, offsets, ~own, weight)
+        shift = FollowingReferences(conduction, robin, samples, body, offsets, ~own, weight)
     stiffness = conduction + robin
     mass = _assemble_mass_3d(mesh, capacity)
     if not all(np.all(np.isfinite(a)) for a in (stiffness.data, mass.data, outward, ambient)):
@@ -614,14 +625,21 @@ class RefinedSolve:
     factors' magnitudes, which the small rows do not share: a conductive solid held by convection
     alone, started 40 K away, left 1e-8 of the jump scale on them and was refused by the jump
     compatibility or the heat balance check. One solve with the residual, in working precision,
-    brings each row's residual to its own rounding."""
+    brings each row's residual to its own rounding. With ``conducted`` the residual is the
+    product of ``matrix`` assembled without the conductance plus ``conducted(solution)``, the
+    conductance rows in the regional form of FollowingReferences: a conductive solid's rows,
+    summed with its capacity and contact terms into one matrix, would round about eps |K| |dT|
+    again however often the solve is refined."""
 
-    def __init__(self, lu, matrix):
-        self.lu, self.matrix = lu, matrix
+    def __init__(self, lu, matrix, conducted=None):
+        self.lu, self.matrix, self.conducted = lu, matrix, conducted
 
     def solve(self, rhs):
         solution = self.lu.solve(rhs)
-        return solution + self.lu.solve(rhs - self.matrix @ solution)
+        residual = rhs - self.matrix @ solution
+        if self.conducted is not None:
+            residual -= self.conducted(solution)
+        return solution + self.lu.solve(residual)
 
 
 def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffness,
@@ -640,7 +658,21 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             lu = splu(matrix) if matrix.shape[0] else None
         except RuntimeError as exc:
             raise ValueError("singular transient heat system") from exc
-        return (RefinedSolve(lu, matrix) if contact is not None and lu is not None else lu), weak
+        if contact is None or lu is None:
+            return lu, weak
+        if shift is None or not shift.movable.any():
+            return RefinedSolve(lu, matrix), weak
+        # The same interval system without the conductance, whose rows regional_rows adds.
+        capacity, _ = contact.system(dt, (mass_free / dt).tocsc())
+        return RefinedSolve(lu, capacity, regional_rows), weak
+
+    def regional_rows(solution):
+        """The conductance rows of the nodal unknowns in the regional form, padded for the contact ones."""
+        increment = np.zeros(mesh.num_nodes)
+        increment[free] = solution[:len(free)]
+        rows = np.zeros(len(solution))
+        rows[:len(free)] = shift.conducted(stiffness, increment)[free]
+        return rows
 
     factor = StepFactorizations(times[0], contact is not None, build).factor
 
@@ -680,7 +712,12 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             elif free.size:
                 key, (lu, _) = factor(float(dt), float(times[i + 1]))
                 delta[free] = lu.solve(rhs[free])
-                if key != float(dt):
+                if shift is not None and shift.movable.any():
+                    # One refinement solve with the residual of the regional form (FollowingReferences),
+                    # against this interval's own matrix M/dt + K whatever factorization served it.
+                    exact = (mass_free @ delta[free]) / dt + shift.conducted(stiffness, delta)[free]
+                    delta[free] += lu.solve(rhs[free] - exact)
+                elif key != float(dt):
                     # One refinement solve against this interval's own matrix M/dt + K.
                     exact = (mass_free @ delta[free]) / dt + stiffness_free @ delta[free]
                     delta[free] += lu.solve(rhs[free] - exact)
@@ -701,7 +738,7 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
             step = coupled_step(i, midpoint, temperature[i], trial)
         load, delta, rhs, next_jump, contact_rate = step
         storage = (mass @ delta) / dt
-        residual = storage + stiffness @ delta - rhs
+        residual = storage + (stiffness @ delta if shift is None else shift.conducted(stiffness, delta)) - rhs
         if contact is not None:
             contact.state = next_jump
             residual += contact_rate

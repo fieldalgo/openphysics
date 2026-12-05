@@ -28,6 +28,16 @@ on the jump rows), and 3 accepted ones were up to 7.4e-9 of Q off; 21 of the 144
 all. Now such a region's reference follows its conductance-weighted mean temperature from interval
 to interval, and the interval system with contact takes one refinement solve.
 
+Short steps (geometric times from 1e-3 to 1e3 s, 13 intervals, from 300 K inside, h_a = 1e2 with
+h = 1e2 or 1e8, or h_a = 1e8 with h = 1e2): with only the following references an interval rounded
+as eps |K| |dT|, up to 3.8e-8 of the throughput at r = 1e8 (8 elements) on the later steps and
+7.8e-10 on the first. Now the interval increment is split into the conductance-weighted mean of each
+region without a prescribed value and the remainder, and the refinement takes its residual from the
+capacity rows of the bordered system with the conduction of that split (the full interval matrix
+rounds as eps |K| |dT| itself). Every step balances to below 1.4e-11, except the first when the hot
+end is prescribed: its nodes jump 40 K above their neighbours, and that step's own rounding
+(eps |K| |dT|) is 1.1e-10 to 1.4e-9 at r = 1e8, as it was.
+
 Checks (the criteria of test_transient_heat3d_high_contrast.py, with the contact heat rate): nodal
 temperature <= 1e-10 x 40 K; each face's heat rate (reaction or convection) and the contact rate out
 of the left body within 1e-10 Q of their series values at every step from T*, and at the last step
@@ -62,7 +72,7 @@ def series(mesh, ratio, h, held=PRESCRIBED, h_a=None):
     return Q, T
 
 
-def solve(mesh, ratio, h, initial, held=PRESCRIBED, h_a=None):
+def solve(mesh, ratio, h, initial, held=PRESCRIBED, h_a=None, time=np.linspace(0.0, 6e6, 7)):
     fixed = {node: value for node, value in ends(mesh).items()
              if held[int(mesh.nodes[node, 0] > 0.5)] == "prescribed"}
     convection = {tag: (h_a, value) for tag, value, end in (("left_x0", 300.0, held[0]), ("right_x1", 340.0, held[1]))
@@ -71,7 +81,7 @@ def solve(mesh, ratio, h, initial, held=PRESCRIBED, h_a=None):
     for node, value in fixed.items():
         initial[node] = value
     return solve_transient_heat_3d(mesh, thermal_conductivity={"left": 1.0, "right": ratio},
-                                   volumetric_heat_capacity=1.0, time=np.linspace(0.0, 6e6, 7),
+                                   volumetric_heat_capacity=1.0, time=time,
                                    initial_temperature=initial, prescribed_temperature=fixed,
                                    convection=convection, thermal_contact_conductance={CONTACT: h})
 
@@ -82,7 +92,7 @@ def face_rate(result, mesh, tag):
     return (result.reaction_heat_rate[:, nodes] - result.outward_convective_heat_rate[:, nodes]).sum(axis=1)
 
 
-def check(mesh, result, Q, T, start):
+def check(mesh, result, Q, T, start, balanced=None):
     hot, cold = face_rate(result, mesh, "right_x1"), face_rate(result, mesh, "left_x0")
     leaving_left = result.contact_heat_rate[:, mesh.boundary["left_x1"]].sum(axis=1)   # positive out of it
     checked = slice(None) if start == "steady" else slice(-1, None)
@@ -94,7 +104,8 @@ def check(mesh, result, Q, T, start):
              -result.outward_convective_heat_rate, -result.heat_storage_rate)
     imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
     throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)
-    balanced = slice(None) if start == "steady" else slice(1, None)
+    if balanced is None:
+        balanced = slice(None) if start == "steady" else slice(1, None)
     assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
 
 
@@ -121,6 +132,20 @@ def test_solids_held_by_convection_reach_and_keep_the_series_resistance(held, h_
     Q, T = series(mesh, ratio, h, held, h_a)
     result = solve(mesh, ratio, h, T if start == "steady" else np.full(mesh.num_nodes, 300.0), held, h_a)
     check(mesh, result, Q, T, start)
+
+
+@pytest.mark.parametrize("h,h_a", [(1e2, 1e2), (1e8, 1e2), (1e2, 1e8)])
+@pytest.mark.parametrize("ratio", [1e4, 1e8])
+@pytest.mark.parametrize("n", [4, 8])
+@pytest.mark.parametrize("held", [("convection", "convection"), ("prescribed", "convection"),
+                                  ("convection", "prescribed")])
+def test_short_steps_balance_every_interval(held, n, ratio, h, h_a):
+    mesh = bodies(n)
+    Q, T = series(mesh, ratio, h, held, h_a)
+    result = solve(mesh, ratio, h, np.full(mesh.num_nodes, 300.0), held, h_a,
+                   np.concatenate(([0.0], np.geomspace(1e-3, 1e3, 13))))
+    jump = held[1] == "prescribed"      # the hot end starts 40 K above its neighbours
+    check(mesh, result, Q, T, "cold inside", balanced=slice(1, None) if jump else slice(None))
 
 
 @pytest.mark.parametrize("held", [PRESCRIBED, ("convection", "convection")])
