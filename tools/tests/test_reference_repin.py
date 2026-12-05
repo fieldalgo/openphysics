@@ -157,8 +157,9 @@ def test_different_values_are_refused_and_the_record_is_untouched(repo, monkeypa
     edit_generator(repo)
     before = (repo / RECORD).read_bytes()
     monkeypatch.setenv("REPIN_TEST_X", x)
-    with pytest.raises(SystemExit, match="not re-pinned"):
+    with pytest.raises(SystemExit, match="not re-pinned") as refusal:
         repin.repin(repo / RECORD, root=repo, **ARGS)
+    assert "docs/stored-reference-values.md#re-pinning-an-edited-generator" in str(refusal.value)
     assert (repo / RECORD).read_bytes() == before
     assert "x: " in capsys.readouterr().err
 
@@ -183,6 +184,17 @@ def test_allow_dirty_records_clean_false(repo, capsys):
     assert f"uncommitted tracked changes at product_commit: {GENERATOR}" in after["regeneration"][-1]["reason"]
     assert "clean is recorded as false" in capsys.readouterr().out
     load_reference(repo / RECORD)
+
+
+def test_a_renamed_tracked_file_is_one_change(repo):
+    # git status -z gives a rename as "R  new\0old\0": the old path is part of that entry, not one of its own
+    (repo / "notes.txt").write_text("a tracked file")
+    git(repo, "add", "notes.txt")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "-m", "notes")
+    git(repo, "mv", "notes.txt", "moved.txt")
+    assert repin.tree_state(repo, [repo / RECORD]) == (git(repo, "rev-parse", "HEAD"), ["notes.txt -> moved.txt"])
+    edit_generator(repo, commit=False)
+    assert repin.tree_state(repo, [repo / RECORD])[1] == sorted([GENERATOR, "notes.txt -> moved.txt"])
 
 
 def test_an_untracked_file_does_not_make_the_tree_dirty(repo):
