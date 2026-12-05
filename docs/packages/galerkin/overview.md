@@ -172,8 +172,10 @@ parser for an ASCII 2.2 or 4.1 file that already exists; for a planar mesh it
 returns the same `Mesh` as `from_mesher(gmshio.to_fem2d(gmshio.read_msh(path)))`
 — regions and their names from the physical surfaces, boundary edges and nodes
 from the physical curves, unused nodes dropped — and `write_msh` writes those
-back in format 2.2. For a tetrahedral mesh it still returns only the boundary
-node sets; regions and tagged faces on `Mesh3D` are follow-up work.
+back in format 2.2. For a tetrahedral mesh it returns a `Mesh3D` with the physical
+volumes as regions (when every tetrahedron lies in one), the physical surfaces as
+`tagged_faces` and their node sets as `boundary`, and surface groups inside the
+mesh as `interfaces` (below).
 
 Physical names follow the rule of meshine's `write_msh`, gmshio's `.geo` names and
 simcase's boundary tags, measured with Gmsh 4.15.2. `write_msh` refuses, before it
