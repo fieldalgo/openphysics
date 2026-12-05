@@ -62,6 +62,14 @@ planar mesh it returns the same regions, region names and named boundary edges
 as `galerkin.from_mesher(to_fem2d(read_msh(path)))`, and the two are checked
 against each other on files Gmsh wrote.
 
+`Mesh.physical_tag(name, dim=None)` and everything built on it (`cells_in`,
+`to_fem2d`, `to_fem3d`) look a physical group up by its whole name. A name used
+once in each of several dimensions raises `KeyError` naming the dimensions; pass
+`dim=`. A name given to two or more groups of the same dimension cannot be told
+apart by any argument and raises `ValueError` naming the dimension and the tags,
+so rename all but one group in the file. Before, both cases said the name was
+used in several dimensions.
+
 A `.geo` script is written in whatever unit its author chose, so `gmshio` holds no
 absolute length constant. Point merging and T-junction splitting in `Geo` are a
 dimensionless fraction of the geometry's own bounding-box diagonal, and `to_fem2d`

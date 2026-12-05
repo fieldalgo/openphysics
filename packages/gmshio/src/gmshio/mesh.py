@@ -93,13 +93,31 @@ class Mesh:
         return np.concatenate(out) if out else np.zeros(0, dtype=int)
 
     def physical_tag(self, name: str, dim: int | None = None) -> int:
-        """Look up a physical group's integer tag by name (optionally restricted to a dimension)."""
-        hits = [(d, t) for (d, t), n in self.physical_names.items()
-                if n == name and (dim is None or d == dim)]
+        """Look up a physical group's integer tag by name (optionally restricted to a dimension).
+
+        Raises ``KeyError`` when no group of that name (and dimension) exists, or when
+        ``dim`` is ``None`` and the name is used once in each of several dimensions:
+        pass ``dim=`` then. A name given to two or more groups of the same dimension
+        cannot be told apart by any argument, so it raises ``ValueError`` naming the
+        dimension and the tags.
+        """
+        hits = sorted((d, t) for (d, t), n in self.physical_names.items()
+                      if n == name and (dim is None or d == dim))
         if not hits:
             raise KeyError(f"no physical group named {name!r}" + (f" of dim {dim}" if dim is not None else ""))
+        dims = sorted({d for d, _ in hits})
+        for d in dims:
+            tags = [t for e, t in hits if e == d]
+            if len(tags) > 1:
+                raise ValueError(
+                    f"Mesh.physical_tag: the physical name {name!r} names {len(tags)} physical "
+                    f"groups of dimension {d} (tags {', '.join(map(str, tags))}); a name must be "
+                    f"unique within its dimension to be looked up, so rename all but one group in "
+                    f"the mesh file; got {name!r}")
         if len(hits) > 1:
-            raise KeyError(f"physical name {name!r} is used in several dimensions; pass dim=")
+            raise KeyError(
+                f"Mesh.physical_tag: the physical name {name!r} is used once in each of dimensions "
+                f"{', '.join(map(str, dims))}; pass dim= to choose one; got {name!r}")
         return hits[0][1]
 
     def cells_in(self, name: str, cell_type: str) -> np.ndarray:
