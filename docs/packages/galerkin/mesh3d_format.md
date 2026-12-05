@@ -23,6 +23,7 @@ normative description of the shape they share. Index arrays are 0-based.
 | `boundary_faces` | `{name: (F, 3) int}` | Tagged exterior faces. `Mesh3D` stores them as `tagged_faces`; the method `Mesh3D.boundary_faces()` keeps its older meaning, every exterior face as a sorted, untagged node triple. |
 | `boundary_nodes` | `{name: (n,) int}`, optional | Node set of each tag. Derived from the faces when absent; when present it must equal `unique(boundary_faces[name])`. `Mesh3D` stores it as `boundary`, which the 2D-style node-set APIs (`solve_dirichlet`) read. |
 | `interfaces` | `{(a, b): (F, 3) int}`, optional | Faces between regions `a < b`, wound from `a` to `b`. Stored on `Mesh3D.interfaces`; not verified by galerkin (meshine's `check` does). |
+| `interior_faces` | `{name: (F, 3) int}`, optional | gmshio's surface groups whose faces all lie between two tetrahedra. `from_mesher` stores each as `Mesh3D.interfaces[(a, b)]`, with `a` and `b` the names (sorted) of the regions on either side of its faces, wound from `a` to `b`; the group name is not kept. A group with one region on both sides, with faces between several pairs, or sharing its pair with another group is refused. |
 
 A `Mesh3D` may also carry node sets alone (`boundary`), as `box_mesh` did before
 faces were added and as `galerkin.read_msh` does for a file without surface
@@ -93,7 +94,7 @@ geometry lies on a 1 pm grid. Tests: `tests/galerkin/test_subnormal_volumes.py`.
 |---|---|---|
 | `galerkin.box_mesh`, the alternating box of the cavity solvers | `domain` | `x0`, `x1`, `y0`, `y1`, `z0`, `z1` |
 | `meshine.extrude(footprint, z, materials)` | the material names given per layer | `z0`, `z1` (bottom, top), the footprint's side names (`left`, `right`, `bottom`, `top` from `box_sides`, or any namer), `void` against left-out cells |
-| `gmshio.to_fem3d(generate(geo))` | physical volume names, `-1` outside them (refused) | physical surface names, e.g. `pec` from `geo.box_cavity`; a group whose every face lies between two tetrahedra goes to `interior_faces`, which `from_mesher` does not read |
+| `gmshio.to_fem3d(generate(geo))` | physical volume names, `-1` outside them (refused) | physical surface names, e.g. `pec` from `geo.box_cavity`; a group whose every face lies between two tetrahedra goes to `interior_faces`, which `from_mesher` stores as `interfaces` |
 | `galerkin.read_msh` (3D) | physical volume names when every tetrahedron has one | physical surface names, kept as written |
 
 ## Naming the walls

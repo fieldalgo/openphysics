@@ -65,6 +65,77 @@ def _faces_of_keys(keys, num_nodes, dtype):
     return np.stack((a, b, c), axis=1).astype(dtype, copy=False)
 
 
+def _split_interfaces(mesh, groups):
+    """``(kept, interfaces)``: named face groups with the region interfaces taken out.
+
+    A group is an interface when every one of its faces is shared by two tetrahedra
+    of ``mesh`` (the rule of ``gmshio.to_fem3d``'s ``interior_faces``). The region on
+    each side comes from those two tetrahedra, not from the group's name, because a
+    region name may itself contain ``|``. An interface must lie between one pair of
+    different regions; with ``a < b`` its names in that order, it is returned as
+    ``interfaces[(a, b)]`` wound from ``a`` to ``b`` (outward from the ``a`` side),
+    the shape of meshine's ``TetMesh.interfaces``. The key keeps no group name: meshine's
+    ``write_msh(interfaces=True)`` names the group ``"a|b"`` anyway, and a Gmsh name such
+    as ``"seam"`` is not kept. Groups with an exterior or unknown face, and empty
+    groups, come back in ``kept`` unchanged.
+
+    ``mesh`` is a constructed ``Mesh3D`` (tetrahedra positively oriented). Raises
+    ``ValueError`` naming the group when an interface cannot be stored without
+    losing or guessing: the mesh carries no regions, a face has one region on both
+    sides, the faces lie between several pairs, or two groups lie between one pair
+    (one key would hold both).
+    """
+    names = list(groups)
+    arrays = [np.asarray(groups[k], dtype=np.int64).reshape(-1, 3) for k in names]
+    if not names or not sum(len(a) for a in arrays):
+        return dict(groups), {}
+    slots = mesh.tets[:, OUTWARD_FACES].reshape(-1, 3)
+    both = np.sort(np.concatenate([slots, *arrays]), axis=1)
+    keys = _face_keys(both, mesh.num_nodes)
+    if keys is None:
+        _, inverse = np.unique(both, axis=0, return_inverse=True)
+    else:
+        _, inverse = np.unique(keys, return_inverse=True)
+    inverse = inverse.reshape(-1)
+    slot_id = inverse[:len(slots)]
+    count = np.bincount(slot_id, minlength=inverse.max() + 1)
+    order = np.argsort(slot_id, kind="stable")
+    first = np.searchsorted(slot_id[order], np.arange(len(count)))
+    kept, interfaces, owner = {}, {}, {}
+    at = len(slots)
+    for name, faces in zip(names, arrays):
+        ids = inverse[at:at + len(faces)]
+        at += len(faces)
+        if not len(faces) or (count[ids] != 2).any():
+            kept[name] = groups[name]
+            continue
+        if mesh.regions is None or mesh.region_names is None:
+            raise ValueError(f"surface group {name!r} lies inside the mesh, but the tetrahedra "
+                             f"carry no region names, so it cannot be read as an interface "
+                             f"between two regions")
+        s1, s2 = order[first[ids]], order[first[ids] + 1]
+        r1 = np.asarray(mesh.region_names, dtype=object)[mesh.regions[s1 // 4]]
+        r2 = np.asarray(mesh.region_names, dtype=object)[mesh.regions[s2 // 4]]
+        same = r1 == r2
+        if same.any():
+            raise ValueError(f"surface group {name!r} lies inside the mesh, but {int(same.sum())} "
+                             f"of its {len(faces)} faces have region {r1[same][0]!r} on both "
+                             f"sides, so it is not an interface between two regions")
+        swap = r1 > r2
+        pairs = sorted({(str(a), str(b)) for a, b in zip(np.where(swap, r2, r1), np.where(swap, r1, r2))})
+        if len(pairs) > 1:
+            raise ValueError(f"surface group {name!r} lies inside the mesh between more than one "
+                             f"pair of regions {pairs}, so it is not one interface")
+        a, b = pairs[0]
+        if (a, b) in interfaces:
+            raise ValueError(f"surface groups {owner[(a, b)]!r} and {name!r} both lie between "
+                             f"regions {a!r} and {b!r}; interfaces holds one face set per pair "
+                             f"of regions, so put them in one group")
+        owner[(a, b)] = name
+        interfaces[(a, b)] = slots[np.where(swap, s2, s1)]
+    return kept, dict(sorted(interfaces.items()))
+
+
 class MeshCheckError(ValueError):
     """A ``Mesh3D`` breaks the tetrahedral mesh contract; ``problems`` lists every violation."""
 
