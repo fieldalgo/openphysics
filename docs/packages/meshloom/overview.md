@@ -558,7 +558,15 @@ See [third-party software](../../third-party.md).
   the vertex and the smallest angle between its segments. Widening the angles or putting
   the segments in one facet avoids it. Inputs that mesh can bring shells within a few
   hundred rounding units of a vertex too (a geometry-engine prism set), so no depth limit
-  separates the two; the error is given where the points meet.
+  separates the two; the error is given where the points meet. Where the points do not
+  meet but splitting goes on (three inputs measured ran past 600 s), refinement counts the
+  points it places within 10⁻⁶ × the largest absolute input coordinate of each vertex where
+  two input segments meet below 60 degrees. Once one vertex holds more than 50,000, it ends
+  with `RefineError` ("refinement: the input's small angle at vertex … (its segments meet
+  at … degrees at the least) cannot be refined: more than 50000 points were split towards
+  that vertex …"), which names the vertex and the smallest angle between its segments. The
+  three inputs were refused after 60 to 90 s. The inputs measured that mesh
+  (2026-12-04) put at most 1,846 points there and give the same meshes as before.
 - **Thin gaps between facets.** Two parts of the input a gap d apart with no facet joining
   them are checked the same way, before refinement, where no small-angle rule applies:
   two facets whose planes are parallel in doubles and share no point (about
