@@ -27,10 +27,11 @@ become `regions`/`region_names` (names in physical-tag order, a triangle outside
 every physical surface gets region -1), the physical curves become
 `boundary_edges` and `boundary` node sets, and nodes no triangle uses are
 dropped. That is the same contract `galerkin.from_mesher(gmshio.to_fem2d(...))`
-produces from the same file, so the two readers agree array for array. The
-volumetric path still returns only the boundary node sets of the physical
-surfaces; carrying physical volumes as regions and tagged boundary faces on
-`Mesh3D` is a separate piece of work.
+produces from the same file, so the two readers agree array for array. A
+volumetric mesh keeps its physical volumes as `regions`/`region_names` (when
+every tetrahedron lies in one), its physical surfaces as `tagged_faces` and
+`boundary` node sets, and surface groups inside the mesh as `interfaces`, as
+`galerkin.from_mesher(gmshio.to_fem3d(...))` does (see `read_msh`).
 
 Element type codes used here: 1 = 2-node line, 2 = 3-node triangle,
 4 = 4-node tetrahedron, 15 = 1-node point.
