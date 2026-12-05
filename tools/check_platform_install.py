@@ -30,6 +30,13 @@ no HTTP client: the Studio pins have no httpx) on every platform: the spawn chil
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
 
+With --gmsh (CI: the Windows consumers job, since 2026-12-05) the consumer environment then
+gets the gmsh wheel pinned in requirements-py312-linux.txt, is audited again against the license
+inventory, and runs gmshio's Gmsh cases with real Gmsh (installed-gmsh): the wheel found from a
+virtual environment that is not on PATH, run by that environment's interpreter (gmsh_command),
+with %TEMP% and pytest's folders under a folder name that is not ASCII. Gmsh stays a separate
+process. Every other check runs before Gmsh is installed.
+
 --shard selects the checks after the shared build, install and audit. CI divides each
 platform into the workspace session, the independent optical browser contexts, and the
 remaining consumer checks. The default runs all checks.
@@ -47,6 +54,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import tomllib
 import venv
 import zipfile
@@ -82,6 +90,8 @@ def parse_args(argv=None):
     parser.add_argument("--output", type=Path, default=ROOT / ".validation-platform")
     parser.add_argument("--shard", choices=sorted(SHARDS), default="all",
                         help="the checks to run after the shared setup (default: all)")
+    parser.add_argument("--gmsh", action="store_true",
+                        help="after the checks, install the pinned gmsh wheel and run gmshio's Gmsh cases")
     return parser.parse_args(argv)
 
 
@@ -92,8 +102,9 @@ def main():
     (output / "environment.json").write_text(json.dumps({
         "platform": platform.platform(), "python": sys.version,
         "commit": os.environ.get("GITHUB_SHA"),
-        "scope": "eight installed packages; external Gmsh not executed",
-        "shard": args.shard, "checks": list(SHARDS[args.shard]),
+        "scope": "eight installed packages; external Gmsh " + (
+            "executed last, by installed-gmsh" if args.gmsh else "not executed"),
+        "shard": args.shard, "checks": list(SHARDS[args.shard]) + (["installed-gmsh"] if args.gmsh else []),
     }, indent=2)+"\n", encoding="utf-8")
     # CPU model and BLAS kernel of this runner, for last-bit numerical differences.
     subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "report_numeric_runtime.py"),
@@ -102,17 +113,21 @@ def main():
     env = {**os.environ, "MPLBACKEND": "Agg", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
 
-    def run(*argv, cwd, check=None):
+    def run(*argv, cwd, check=None, extra_env=None):
         index = len(commands)
         record = {"argv": list(map(str, argv)), "cwd": str(cwd), "exit": None}
         if check:
             record["check"] = check
+        if extra_env:
+            record["env"] = dict(extra_env)
         commands.append(record)
         try:
+            started = time.monotonic()
             with (output / f"command-{index:02d}.log").open("w", encoding="utf-8") as log:
-                result = subprocess.run(list(map(str, argv)), cwd=cwd, env=env,
+                result = subprocess.run(list(map(str, argv)), cwd=cwd, env={**env, **(extra_env or {})},
                                         stdout=log, stderr=subprocess.STDOUT)
             record["exit"] = result.returncode
+            record["seconds"] = round(time.monotonic() - started, 1)
             # Echo pytest's summary line so counts are visible in the job log itself.
             lines = (output / f"command-{index:02d}.log").read_text(encoding="utf-8", errors="replace").splitlines()
             if "pytest" in record["argv"] and lines:
@@ -232,6 +247,9 @@ def main():
             # .geo/.msh text as UTF-8 under a non-UTF-8 locale: on Windows a child Python with
             # -X utf8=0 runs in the runner's code page (cp1252); the Gmsh cases skip here
             ROOT / "tests/gmshio/test_gmshio_file_encoding.py": tests / "test_gmshio_file_encoding.py",
+            # which Gmsh gmshio starts (GMSH_EXECUTABLE, PATH, the wheel by this interpreter);
+            # the cases that need the gmsh wheel skip here and run in installed-gmsh
+            ROOT / "tests/gmshio/test_gmshio_find_gmsh.py": tests / "test_gmshio_find_gmsh.py",
             ROOT / "tests/meshloom/test_kernel.py": tests / "test_meshloom_kernel.py",
             # the exact facet triangulation and PLC checks, on every platform's wheel
             ROOT / "tests/meshloom/test_facet.py": tests / "test_meshloom_facet.py",
@@ -293,6 +311,61 @@ def main():
         for name, argv, cwd in check_commands(python, tests, output, work):
             if name in SHARDS[args.shard]:
                 run(*argv, cwd=cwd, check=name)
+        if args.gmsh:
+            installed_gmsh(run, python, tests, output, work)
+
+
+#: gmshio's test files that run Gmsh, copied for installed-gmsh: (checkout path, copy name)
+GMSH_TESTS = (("tests/gmshio/test_gmshio_find_gmsh.py", "test_gmshio_find_gmsh.py"),
+              ("tests/gmshio/test_gmshio_file_encoding.py", "test_gmshio_file_encoding.py"),
+              ("tests/gmshio/test_generate.py", "test_gmshio_generate.py"),
+              ("tests/gmshio/test_gmshio_names.py", "test_gmshio_names.py"))
+#: The one case installed-gmsh may skip: its stand-in gmsh module is found through
+#: PYTHONPATH, which the isolated (-I) run ignores; the real wheel covers the same path.
+GMSH_ALLOWED_SKIPS = {"test_the_wheel_command_passes_every_argument_unchanged"}
+
+
+def gmsh_pin():
+    """The gmsh requirement of the Linux validation pins, e.g. ``gmsh==4.15.2``."""
+    text = (ROOT / "tools" / "requirements-py312-linux.txt").read_text(encoding="utf-8")
+    pins = [line.split("#")[0].strip() for line in text.splitlines()
+            if re.match(r"gmsh\s*==", line)]
+    assert len(pins) == 1, pins
+    return pins[0]
+
+
+def installed_gmsh(run, python, tests, output, work):
+    """Install the pinned gmsh wheel last and run gmshio's Gmsh cases with it.
+
+    The environment's Scripts/bin folder is not on PATH, so gmshio finds the wheel through
+    this interpreter, the case that failed before gmsh_command. %TEMP% (TEMP, TMP, TMPDIR)
+    and pytest's folders are under a name that is not ASCII, as for a Korean user name
+    (except on Linux, see below).
+    """
+    run(python, "-I", "-X", "utf8", "-m", "pip", "install", gmsh_pin(), cwd=work, check="installed-gmsh")
+    run(python, "-I", "-m", "pip", "check", cwd=work, check="installed-gmsh")
+    run(sys.executable, "-I", "-X", "utf8", ROOT / "tools" / "check_licenses.py", "--python", python,
+        "--report", output / "licenses-installed-gmsh.json", cwd=work, check="installed-gmsh")
+    copies = []
+    for source, name in GMSH_TESTS:
+        destination = tests / name
+        if not destination.exists():
+            shutil.copy2(ROOT / source, destination)
+        assert digest(destination.read_bytes()) == digest((ROOT / source).read_bytes()), name
+        copies.append(destination)
+    # Not on Linux: there test_gmshio_file_encoding's children run under LC_ALL=C, whose
+    # filesystem encoding is ASCII. Windows and macOS encode file names as UTF-16 and UTF-8
+    # whatever the locale.
+    temp = work / ("user" if sys.platform.startswith("linux") else "사용자 é") / "Temp"
+    temp.mkdir(parents=True)
+    junit = output / "installed-gmsh-tests.xml"
+    run(python, "-I", "-X", "utf8", "-m", "pytest", "-q", "-ra", "--confcutdir", tests,
+        "--basetemp", temp / "pytest", "--junitxml=" + str(junit), *copies, cwd=work,
+        check="installed-gmsh", extra_env={"TEMP": str(temp), "TMP": str(temp), "TMPDIR": str(temp)})
+    import xml.etree.ElementTree as ElementTree
+    cases = ElementTree.parse(junit).getroot().iter("testcase")
+    skipped = sorted({case.get("name").split("[")[0] for case in cases if case.find("skipped") is not None})
+    assert set(skipped) <= GMSH_ALLOWED_SKIPS, f"installed-gmsh skipped Gmsh cases: {skipped}"
 
 def check_commands(python, tests, output, work):
     """The checks run after the shared setup, in order: (name, argv, cwd) for each command.
@@ -323,6 +396,7 @@ def check_commands(python, tests, output, work):
             tests / "test_vector_modes_wheel.py",
             tests / "test_msh.py",
             tests / "test_gmshio_file_encoding.py",
+            tests / "test_gmshio_find_gmsh.py",
             tests / "test_meshloom_kernel.py",
             tests / "test_meshloom_facet.py",
             tests / "test_meshloom_plc.py",

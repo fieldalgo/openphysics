@@ -13,10 +13,22 @@ Gmsh는 GPL입니다. 이 패키지는 Gmsh Python API를 import하거나 라이
 ```bash
 # From the repository root
 python -m pip install -e packages/gmshio
-# plus a gmsh executable, one of:
-pip install gmsh            # PyPI wheel ships the program
+# plus Gmsh, one of:
+pip install gmsh            # PyPI wheel, run with this Python (see below)
 # or a system package / download from https://gmsh.info, or set GMSH_EXECUTABLE
 ```
+
+Gmsh는 `GMSH_EXECUTABLE`(존재하는 경로), PATH의 `gmsh`, 실행 중인 Python에 설치된
+`gmsh` PyPI 휠 순서로 찾습니다. 휠에는 Gmsh 프로그램이 없습니다(gmsh 4.15.2, Linux·macOS·Windows).
+`gmsh` 모듈, 공유 라이브러리, 그리고 PATH가 주는 `python`을 실행하는 런처 스크립트
+`gmsh`(Windows는 `gmsh.bat` 추가)만 있습니다. 그래서 `generate`와 `gmsh_version`은 휠을 실행 중인
+인터프리터로 실행합니다:
+`[sys.executable, "-P", "-c", "import sys, gmsh; gmsh.initialize(sys.argv, run=True); gmsh.finalize()"]`
+(런처의 코드 그대로이며, Python이 격리 모드면 `-I`). 여전히 별도 프로세스입니다.
+`gmsh_command()`는 이 명령을, 앞의 두 경우에는 `[경로]`를 돌려줍니다. `find_gmsh()`는 경로를,
+휠이면 런처(Windows에서는 CreateProcess가 시작할 수 있는 `gmsh.bat`)나 모듈 파일을 돌려주므로
+Gmsh 실행에는 `gmsh_command()`를 쓰십시오. `gmsh_version()`은 `-version`이 실패하면 Gmsh의 출력을
+담은 `RuntimeError`를 냅니다.
 
 ## 사용법
 

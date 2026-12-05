@@ -32,7 +32,8 @@ EXPECTED = [
         "/W/tests/test_electric_joule_wheel.py", "/W/tests/test_mechanics_wheel.py",
         "/W/tests/test_transient_thermomechanical_wheel.py", "/W/tests/test_cavity_wheel.py",
         "/W/tests/test_sipi_wheel.py", "/W/tests/test_vector_modes_wheel.py",
-        "/W/tests/test_msh.py", "/W/tests/test_gmshio_file_encoding.py", "/W/tests/test_meshloom_kernel.py",
+        "/W/tests/test_msh.py", "/W/tests/test_gmshio_file_encoding.py", "/W/tests/test_gmshio_find_gmsh.py",
+        "/W/tests/test_meshloom_kernel.py",
         "/W/tests/test_meshloom_facet.py", "/W/tests/test_meshloom_plc.py",
         "/W/tests/test_meshloom_mixed.py", "/W/tests/test_meshloom_recovery.py",
         "/W/tests/test_meshloom_adversarial.py", "/W/tests/test_meshloom_fuzz.py",
@@ -116,7 +117,10 @@ def test_workflow_runs_every_shard_with_its_own_artifact():
     assert job["strategy"]["fail-fast"] is False
     steps = job["steps"]
     run = [s["run"] for s in steps if "check_platform_install.py" in s.get("run", "")]
-    assert run == ["python -X utf8 tools/check_platform_install.py --shard ${{ matrix.shard }}"]
+    assert run == ["python -X utf8 tools/check_platform_install.py --shard ${{ matrix.shard }} "
+                   "${{ (matrix.os == 'windows-2022' && matrix.shard == 'consumers') && '--gmsh' || '' }}"]
+    # --gmsh on exactly one job: Windows, consumers
+    assert "windows-2022" in job["strategy"]["matrix"]["os"] and "consumers" in shards
     upload = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
     assert len(upload) == 1
     name = upload[0]["with"]["name"]
@@ -128,3 +132,70 @@ def test_workflow_runs_every_shard_with_its_own_artifact():
 def test_unknown_shard_is_refused(shard, capsys):
     with pytest.raises(SystemExit):
         cpi.parse_args(["--shard", shard])
+
+
+# -- installed-gmsh (--gmsh) -----------------------------------------------------
+
+def test_gmsh_is_off_unless_asked():
+    assert cpi.parse_args([]).gmsh is False
+    assert cpi.parse_args(["--shard", "consumers", "--gmsh"]).gmsh is True
+
+
+def test_gmsh_pin_is_the_linux_validation_pin():
+    lines = (ROOT / "tools" / "requirements-py312-linux.txt").read_text(encoding="utf-8").splitlines()
+    assert cpi.gmsh_pin() in lines
+    assert cpi.gmsh_pin().startswith("gmsh==")
+
+
+def test_gmsh_test_files_exist_with_distinct_names():
+    for source, _ in cpi.GMSH_TESTS:
+        assert (ROOT / source).is_file(), source
+    names = [name for _, name in cpi.GMSH_TESTS]
+    assert len(set(names)) == len(names)
+
+
+def _junit(path, skipped):
+    cases = "".join(f'<testcase classname="t" name="{name}">' + ("<skipped/>" if skip else "") + "</testcase>"
+                    for name, skip in skipped)
+    path.write_text(f'<testsuites><testsuite name="pytest">{cases}</testsuite></testsuites>', encoding="utf-8")
+
+
+@pytest.mark.parametrize("skips, ok", [
+    ([], True),
+    (["test_the_wheel_command_passes_every_argument_unchanged"], True),
+    (["test_the_wheel_runs_when_its_folder_is_not_on_path"], False),
+    (["test_gmsh_copies_the_utf8_name_bytes_into_the_msh[windows-code-page]"], False),
+])
+def test_installed_gmsh_installs_last_audits_and_fails_on_a_skip(tmp_path, skips, ok):
+    work, tests, output = tmp_path / "w", tmp_path / "w" / "tests", tmp_path / "o"
+    tests.mkdir(parents=True)
+    output.mkdir()
+    calls = []
+
+    def run(*argv, cwd, check=None, extra_env=None):
+        calls.append(([str(a) for a in argv], check, extra_env))
+        if "pytest" in [str(a) for a in argv]:
+            _junit(output / "installed-gmsh-tests.xml",
+                   [("test_a", False)] + [(name, True) for name in skips])
+
+    if ok:
+        cpi.installed_gmsh(run, Path("/V/python"), tests, output, work)
+    else:
+        with pytest.raises(AssertionError, match="installed-gmsh skipped Gmsh cases"):
+            cpi.installed_gmsh(run, Path("/V/python"), tests, output, work)
+    assert [c[1] for c in calls] == ["installed-gmsh"] * 4
+    install, check, licenses, pytest_run = (c[0] for c in calls)
+    assert install[-3:] == ["pip", "install", cpi.gmsh_pin()]
+    assert check[-2:] == ["pip", "check"]
+    assert licenses[4].endswith("check_licenses.py") and licenses[-1].endswith("licenses-installed-gmsh.json")
+    assert pytest_run[:2] == [str(Path("/V/python")), "-I"]
+    assert [Path(a).name for a in pytest_run[-len(cpi.GMSH_TESTS):]] == [n for _, n in cpi.GMSH_TESTS]
+    env = calls[3][2]
+    assert env["TEMP"] == env["TMP"] == env["TMPDIR"]
+    temp = Path(env["TEMP"])
+    assert temp.is_dir() and temp.is_relative_to(work)
+    assert pytest_run[pytest_run.index("--basetemp") + 1] == str(temp / "pytest")
+    import sys
+    assert str(temp).isascii() == sys.platform.startswith("linux")
+    for source, name in cpi.GMSH_TESTS:
+        assert (tests / name).read_bytes() == (ROOT / source).read_bytes()

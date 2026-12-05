@@ -66,8 +66,13 @@ Always run from the repository root: running Python inside `packages/` or
 
 Optional tools and data:
 
-- **Gmsh**: mesh generation needs `gmsh` on PATH (Linux also needs the system
-  libraries the workflow installs). It is a separate process and is not bundled.
+- **Gmsh**: mesh generation needs Gmsh: `GMSH_EXECUTABLE`, `gmsh` on PATH, or the
+  `gmsh` wheel of the requirements in the running Python, which gmshio runs with that
+  interpreter even when the environment's `bin`/`Scripts` is not on PATH (Linux also
+  needs the system libraries the workflow installs). It is a separate process and is
+  not bundled. Other code that starts Gmsh itself, such as `tests/meshine`,
+  `tests/galerkin` and `studies/`, runs `find_gmsh()`'s path and so still needs the
+  environment's `bin` first on PATH.
 - **refractiveindex.info database**: `tools/rii-revision.txt` pins a full commit of
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database).
   `python tools/fetch_rii.py <dir>` fetches exactly that commit and rejects a dirty
@@ -233,7 +238,7 @@ not run it. It has five parts, run in parallel:
 | `linux-py312-tests` | Ubuntu 24.04, eighteen jobs | The full source suite with the pinned RII database, in eighteen time-balanced parts run at the same time |
 | `installed-tests` | Ubuntu 24.04, eighteen jobs | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), fiber-reference and length-unit independence tests under two forced OpenBLAS kernels |
-| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel |
+| `installed-platforms` | Ubuntu 24.04, macOS 15, Windows 2022, three jobs each | Eight packages built from sdists into wheels and tested in a fresh environment outside the checkout. Each OS runs the workspace session, the independent optical browser scenarios, and the other consumer checks in parallel. The Windows consumer job then installs the pinned `gmsh` wheel (`--gmsh`, check `installed-gmsh`), audits the licenses again and runs gmshio's Gmsh cases with real Gmsh, with the wheel not on PATH and `%TEMP%` under a folder name that is not ASCII; it fails on any skip but the one PYTHONPATH stand-in case |
 | `pyodide-smoke` | Ubuntu 24.04; not needed by `tests` | One small meshine and galerkin case under Pyodide (CPython on wasm32, where NumPy's index type is 32-bit) in Node, compared with the same case under the job's Python (browser-runtime smoke check, below) |
 | `studio-3d-faces-browser` | Ubuntu 24.04 | The faces of fixed temperatures and named selections on the Studio 3D page, in Chromium through the pinned Playwright against a local Studio (`tools/studio_browser/model3d_faces_browser.mjs`), then the 3D model builder, heat and browser recovery checks (`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`), each against its own Studio (Studio 3D faces browser check, below) |
 | `meshloom-v26-wheel`, `meshloom-v26`, `meshloom-v26-compare` | Ubuntu 24.04, four jobs; main pushes and manual dispatch only | meshloom's V26 in full: C1–C9 at h = 0.1, C3 included, with one abi3 wheel on Python 3.12 and 3.15, and the two Pythons' digests compared |

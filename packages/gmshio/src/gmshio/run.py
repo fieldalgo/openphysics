@@ -8,9 +8,14 @@ Python API; it writes a ``.geo`` script, invokes the ``gmsh`` command-line
 program, and reads the resulting ``.msh`` file. That keeps the solver code
 that uses this package free to choose its own license.
 
-The executable is found from, in order: the ``GMSH_EXECUTABLE`` environment
-variable, ``gmsh`` on PATH, and the binary shipped with the ``gmsh`` PyPI
-wheel if it happens to be installed.
+Gmsh is found from, in order: the ``GMSH_EXECUTABLE`` environment variable,
+``gmsh`` on PATH, and the ``gmsh`` PyPI wheel if this Python has it installed
+(``gmsh_command``). The wheel ships no Gmsh program, only the ``gmsh`` module, its
+shared library and a launcher script that starts whichever ``python`` PATH gives
+(``gmsh``, plus ``gmsh.bat`` on Windows; gmsh 4.15.2). gmshio therefore runs the
+wheel with this interpreter, ``python -P -c "import sys, gmsh;
+gmsh.initialize(sys.argv, run=True); gmsh.finalize()"`` (the launcher's own
+code), in a separate process: gmshio itself still never imports ``gmsh``.
 
 Text crosses the process boundary as UTF-8 whatever the locale: the ``.geo``
 script is written as UTF-8, the ``.msh`` is read as UTF-8 (``read_msh``), and
@@ -24,10 +29,12 @@ save it as UTF-8 for its names to read back.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -51,27 +58,116 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="backslashreplace")
 
 
-def find_gmsh() -> str | None:
-    """Path to the gmsh executable, or None."""
+#: What the wheel's launcher script runs (gmsh 4.15.2, ``<scripts>/gmsh``).
+_WHEEL_LAUNCH = "import sys, gmsh; gmsh.initialize(sys.argv, run=True); gmsh.finalize()"
+
+
+def _executable() -> str | None:
+    """``GMSH_EXECUTABLE`` if it names an existing path, else ``gmsh`` on PATH, else None."""
     env = os.environ.get("GMSH_EXECUTABLE")
     if env and Path(env).exists():
         return env
-    on_path = shutil.which("gmsh")
-    if on_path:
-        return on_path
-    # the PyPI wheel installs a launcher script next to the interpreter
-    cand = Path(sys.executable).with_name("gmsh")
-    if cand.exists():
-        return str(cand)
+    return shutil.which("gmsh")
+
+
+def _gmsh_module() -> str | None:
+    """Where this Python would import the ``gmsh`` module from, without importing it."""
+    if not sys.executable:
+        return None
+    try:
+        spec = importlib.util.find_spec("gmsh")
+    except (ImportError, ValueError):
+        return None
+    if spec is None:
+        return None
+    return spec.origin or "gmsh"
+
+
+def _script_dirs() -> list[Path]:
+    """Folders where pip puts this Python's scripts, the wheel's launchers among them."""
+    folders = []
+    for scheme in (None, f"{os.name}_user"):
+        try:
+            path = sysconfig.get_path("scripts", scheme) if scheme else sysconfig.get_path("scripts")
+        except KeyError:
+            continue
+        if path:
+            folders.append(Path(path))
+    folders.append(Path(sys.executable).parent)
+    return folders
+
+
+def _wheel_launcher() -> str | None:
+    """The wheel's launcher this Python's pip installed, in a form the OS can start."""
+    # CreateProcess starts .exe and, through cmd.exe, .bat; not the extension-less script.
+    names = ("gmsh.exe", "gmsh.bat") if os.name == "nt" else ("gmsh",)
+    for folder in _script_dirs():
+        for name in names:
+            if (folder / name).is_file():
+                return str(folder / name)
     return None
 
 
-def gmsh_version() -> str | None:
-    exe = find_gmsh()
-    if exe is None:
+def _interpreter_flags() -> list[str]:
+    """Flags that give the child Python the import path this one has.
+
+    ``-P`` keeps the working directory off ``sys.path``; an isolated parent (``-I``)
+    starts an isolated child, so that the child imports the ``gmsh`` found here.
+    """
+    if sys.flags.isolated:
+        return ["-I"]
+    flags = ["-P"]
+    if sys.flags.ignore_environment:
+        flags.append("-E")
+    if sys.flags.no_user_site:
+        flags.append("-s")
+    return flags
+
+
+def gmsh_command() -> list[str] | None:
+    """The command that starts Gmsh, as the first items of a ``subprocess`` argv, or None.
+
+    ``[GMSH_EXECUTABLE]`` if that names an existing path, else ``[gmsh on PATH]``, else,
+    when this Python has the ``gmsh`` PyPI wheel, this interpreter running the wheel's
+    launcher code: ``[sys.executable, "-P", "-c", ...]``. Append Gmsh's own arguments.
+    """
+    exe = _executable()
+    if exe is not None:
+        return [exe]
+    if _gmsh_module() is not None:
+        return [sys.executable, *_interpreter_flags(), "-c", _WHEEL_LAUNCH]
+    return None
+
+
+def find_gmsh() -> str | None:
+    """Where Gmsh comes from, or None when there is none.
+
+    The ``GMSH_EXECUTABLE`` path or ``gmsh`` on PATH, which are programs. For the
+    ``gmsh`` PyPI wheel it names the launcher this Python's pip installed (``gmsh``;
+    ``gmsh.exe`` or ``gmsh.bat`` on Windows), else the ``gmsh`` module's file. A
+    launcher starts whichever ``python`` PATH gives, which may not have the module:
+    to run Gmsh, use ``gmsh_command()``, which ``generate`` and ``gmsh_version`` use.
+    """
+    exe = _executable()
+    if exe is not None:
+        return exe
+    module = _gmsh_module()
+    if module is None:
         return None
-    out = _run([exe, "-version"])
-    return (out.stdout + out.stderr).strip().splitlines()[-1]
+    return _wheel_launcher() or module
+
+
+def gmsh_version() -> str | None:
+    """Gmsh's version (the last line it prints for ``-version``), or None without Gmsh."""
+    command = gmsh_command()
+    if command is None:
+        return None
+    out = _run([*command, "-version"])
+    lines = (out.stdout + out.stderr).strip().splitlines()
+    if out.returncode != 0 or not lines:
+        raise RuntimeError(f"gmsh_version: {command!r} -version exited with status "
+                           f"{out.returncode}:\n" + out.stdout + out.stderr)
+    return lines[-1]
 
 
 def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
@@ -92,8 +188,8 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
     extra_args : any further command-line flags
     verbosity : Gmsh ``-v`` level; 0 silences it
     """
-    exe = find_gmsh()
-    if exe is None:
+    command = gmsh_command()
+    if command is None:
         raise GmshNotFound("gmsh executable not found; install Gmsh (https://gmsh.info) "
                            "or `pip install gmsh`, or set GMSH_EXECUTABLE")
     if dim not in (1, 2, 3):
@@ -107,7 +203,7 @@ def generate(geo: str | Path, dim: int, *, out: str | Path | None = None,
             geo_path.write_text(str(geo), encoding="utf-8")
         msh_path = Path(out) if out is not None else Path(tmpdir) / "model.msh"
 
-        cmd = [exe, f"-{dim}", str(geo_path), "-format", "msh41", "-o", str(msh_path),
+        cmd = [*command, f"-{dim}", str(geo_path), "-format", "msh41", "-o", str(msh_path),
                "-order", str(order), "-v", str(verbosity)]
         if clmax is not None:
             cmd += ["-clmax", repr(float(clmax))]
