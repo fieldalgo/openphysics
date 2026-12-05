@@ -46,7 +46,7 @@ DIAGONAL_FLOOR = 2.0 ** -960
 def iteration_cap(n: int) -> int:
     """ceil(100 n^(1/3)) in integer arithmetic: the smallest m with m^3 >= 10^6 n."""
     target = 1_000_000 * int(n)
-    m = max(int(round(target ** (1.0 / 3.0))), 1)
+    m = max(round(target ** (1.0 / 3.0)), 1)
     while m ** 3 < target:
         m += 1
     while m > 1 and (m - 1) ** 3 >= target:

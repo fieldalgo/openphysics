@@ -234,9 +234,9 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
         raise ValueError("electrostatic fields or energy exceed floating-point range")
     charge = {name: _number(np.sum(reaction[nodes])) for name, (nodes, _) in sets.items()}
     conductor_nodes = {name: readonly_copy(nodes) for name, (nodes, _) in sets.items()}
-    return dict(potential=potential, increment=increment, electric=electric, displacement=displacement,
-                energy=_number(energy), load=load, reaction=reaction, residual=residual,
-                conductor_nodes=conductor_nodes, charge=charge, total=_number(np.sum(load)))
+    return {"potential": potential, "increment": increment, "electric": electric, "displacement": displacement,
+                "energy": _number(energy), "load": load, "reaction": reaction, "residual": residual,
+                "conductor_nodes": conductor_nodes, "charge": charge, "total": _number(np.sum(load))}
 
 
 def solve_electrostatics_3d(mesh: Mesh3D, *, relative_permittivity, conductors, ground=None,

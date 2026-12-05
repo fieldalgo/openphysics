@@ -67,10 +67,10 @@ def mode_coordinates(mesh, *, thickness, strength=3.0, order=2,
     if bend_axis not in ("x", "y"):
         raise ValueError("bend_axis must be x or y")
     axis = 0 if bend_axis == "x" else 1
-    if bend_radius is not None:
-        if (isinstance(bend_radius, bool) or not np.isfinite(bend_radius) or bend_radius <= 0
-                or not np.isfinite(bend_origin) or bend_radius+bounds[0, axis]-bend_origin <= 0):
-            raise ValueError("bend radius must be positive and the entire domain must have positive radius")
+    if bend_radius is not None and (
+            isinstance(bend_radius, bool) or not np.isfinite(bend_radius) or bend_radius <= 0
+            or not np.isfinite(bend_origin) or bend_radius+bounds[0, axis]-bend_origin <= 0):
+        raise ValueError("bend radius must be positive and the entire domain must have positive radius")
 
     def at(points):
         stretch = np.ones(points.shape, dtype=complex)

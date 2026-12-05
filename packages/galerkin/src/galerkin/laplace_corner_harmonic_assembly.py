@@ -65,8 +65,8 @@ HARMONIC_ASSEMBLY_CACHE_ENTRIES = 4
 HARMONIC_ASSEMBLY_CACHE_BYTES = 4 * (2 * (2 * 512) ** 2 * 8 + 72 * 512)
 _cache = OrderedDict()
 _cache_lock = threading.Lock()
-_cache_state = dict(entry_limit=HARMONIC_ASSEMBLY_CACHE_ENTRIES,
-                    byte_limit=HARMONIC_ASSEMBLY_CACHE_BYTES, nbytes=0, hits=0, misses=0)
+_cache_state = {'entry_limit': HARMONIC_ASSEMBLY_CACHE_ENTRIES,
+                    'byte_limit': HARMONIC_ASSEMBLY_CACHE_BYTES, 'nbytes': 0, 'hits': 0, 'misses': 0}
 
 
 class HarmonicAssemblyCacheInfo(NamedTuple):
@@ -191,13 +191,13 @@ def _assemble(geometry):
 
 def _assemble_pairs(geometry):
     count = geometry.panel_count
-    local = dict(
-        anchor=geometry.normalized_anchors,
-        local=geometry.normalized_local_starts,
-        direction=geometry.normalized_directions,
-        starts=geometry.endpoint_ids[:, 0],
-        ends=geometry.endpoint_ids[:, 1],
-    )
+    local = {
+        'anchor': geometry.normalized_anchors,
+        'local': geometry.normalized_local_starts,
+        'direction': geometry.normalized_directions,
+        'starts': geometry.endpoint_ids[:, 0],
+        'ends': geometry.endpoint_ids[:, 1],
+    }
     coarse = np.empty((2 * count, 2 * count))
     fine = np.empty_like(coarse)
     for i in range(count):

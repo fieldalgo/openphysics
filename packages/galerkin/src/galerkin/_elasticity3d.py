@@ -167,7 +167,7 @@ def _rigid_parts(mesh, merged=None):
     # One integer per (node, part) pair, node first, sorted: the parts of a node are then adjacent.
     pairs = np.unique(identity[tets].astype(np.int64).ravel() * parts + np.repeat(part, tets.shape[1]))
     node_of, part_of = np.divmod(pairs, parts)
-    node, first, members = np.unique(node_of, return_index=True, return_counts=True)
+    _node, first, members = np.unique(node_of, return_index=True, return_counts=True)
     common = {}
     for start, size in zip(first[members > 1], members[members > 1]):
         here = part_of[start:start + size]
@@ -659,7 +659,7 @@ class ElasticEquilibrium:
             displacement.ravel()[self.held_copies] = self.held_values
         if not all(np.all(np.isfinite(value)) for value in (displacement, strain, stress, residual, grouped)):
             raise ValueError("elasticity solve produced nonfinite results")
-        return dict(displacement=displacement, strain=strain, stress=stress, applied_force=self.applied.copy(),
-                    reaction_force=reaction, residual_force=residual, bond_force=bond,
-                    _section_field=section,
-                    _bond_sides=self.patches.bind(face_loads) if spring is not None else self.bond_sides)
+        return {"displacement": displacement, "strain": strain, "stress": stress, "applied_force": self.applied.copy(),
+                    "reaction_force": reaction, "residual_force": residual, "bond_force": bond,
+                    "_section_field": section,
+                    "_bond_sides": self.patches.bind(face_loads) if spring is not None else self.bond_sides}

@@ -20,12 +20,11 @@ moving-mesh solve).
 """
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping
+from collections.abc import Mapping
 
 import numpy as np
 from scipy.sparse import issparse
 
-from .mesh import Mesh
 from .heat_source import ElementHeatSource
 from .materials import is_per_region, region_property
 from .postprocess import element_gradient
@@ -217,7 +216,7 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
         if tuple(k.shape) != () or to_numpy(k) <= 0:
             raise ValueError("thermal_conductivity must be a finite scalar > 0")
         k = k if is_live(k) else float(k)
-    p, t, area, boundary, count, labels = triangle_geometry(mesh)
+    p, t, area, _boundary, count, labels = triangle_geometry(mesh)
     measure = ScalarMeasure(mesh, coordinate_system)
     if is_per_region(conductivity):
         k = region_property(mesh, conductivity, "thermal_conductivity", positive=True, live=True)

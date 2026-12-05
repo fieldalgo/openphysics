@@ -351,7 +351,7 @@ def _rectangle_result(polygons, *, width, height, grounds, panels_per_edge, inte
     return OpenRectangleResult(
         capacitance, parts, integrated, signals, grounded, len(a), condition,
         max(reciprocity, symmetry), residual, charge_sum, current_error, matrix_error, minimum,
-        int(labels.max() + 1)), dict(current=current, a=a, b=b, owners=owners, unit=unit, count=count)
+        int(labels.max() + 1)), {'current': current, 'a': a, 'b': b, 'owners': owners, 'unit': unit, 'count': count}
 
 
 @dataclass(frozen=True)

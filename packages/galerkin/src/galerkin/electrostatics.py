@@ -555,7 +555,7 @@ def _solve(mesh, *, permittivity, conductors, ground, charge_density, reference_
     and the SuperLU factor of its free block are made once and reused, which
     gives the numbers of separate solves; with JAX or PyTorch it is unused.
     """
-    p, t, area, boundary, count, labels = triangle_geometry(mesh)
+    p, t, _area, _boundary, count, labels = triangle_geometry(mesh)
     n = len(p)
     measure = ScalarMeasure(mesh, coordinate_system)
     eps_r = _relative_permittivity(mesh, permittivity)
