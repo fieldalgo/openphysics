@@ -23,6 +23,7 @@
 | `boundary_faces` | `{이름: (F, 3) int}` | 태그가 붙은 외부 면. `Mesh3D`는 `tagged_faces`로 저장합니다. 메서드 `Mesh3D.boundary_faces()`는 예전 의미(모든 외부 면을 정렬된 태그 없는 절점 삼중쌍으로)를 유지합니다. |
 | `boundary_nodes` | `{이름: (n,) int}`, 선택 | 태그별 절점 집합. 없으면 면에서 유도하고, 있으면 `unique(boundary_faces[이름])`과 같아야 합니다. `Mesh3D`는 `boundary`로 저장하며 2D식 절점 집합 API(`solve_dirichlet`)가 이를 읽습니다. |
 | `interfaces` | `{(a, b): (F, 3) int}`, 선택 | 영역 `a < b` 사이의 면, `a`에서 `b` 방향으로 감김. `Mesh3D.interfaces`에 저장하며 galerkin은 검증하지 않습니다(meshine의 `check`가 검증). |
+| `interior_faces` | `{name: (F, 3) int}`, 선택 | 모든 면이 사면체 두 개 사이에 있는 gmshio 표면 그룹. `from_mesher`는 각 그룹을 `Mesh3D.interfaces[(a, b)]`로 저장합니다. `a`와 `b`는 면 양쪽 영역의 이름(정렬)이고, 면은 `a`에서 `b` 방향으로 감깁니다. 그룹 이름은 남지 않습니다. 양쪽이 같은 영역인 그룹, 여러 영역 쌍에 걸친 그룹, 다른 그룹과 쌍을 함께 쓰는 그룹은 거부합니다. |
 
 `Mesh3D`는 면 없이 절점 집합(`boundary`)만 가질 수도 있습니다. 면이 추가되기 전의
 `box_mesh`가 그랬고, 표면 physical group이 없는 파일을 읽는 `galerkin.read_msh`가
@@ -90,7 +91,7 @@ L = 4.2e-102 m보다 작으면 거부됩니다. 한계 바로 위인 L = 5.2e-10
 |---|---|---|
 | `galerkin.box_mesh`, 공진기 솔버의 교대 상자 | `domain` | `x0`, `x1`, `y0`, `y1`, `z0`, `z1` |
 | `meshine.extrude(footprint, z, materials)` | 층마다 준 재료 이름 | `z0`, `z1`(아래, 위), 발자국의 측면 이름(`box_sides`의 `left`, `right`, `bottom`, `top` 또는 임의 namer), 비운 셀과 맞닿은 `void` |
-| `gmshio.to_fem3d(generate(geo))` | physical volume 이름, 그 밖은 `-1`(거부) | physical surface 이름, 예: `geo.box_cavity`의 `pec`. 모든 면이 두 사면체 사이에 있는 그룹은 `interior_faces`로 가며 `from_mesher`는 이를 읽지 않음 |
+| `gmshio.to_fem3d(generate(geo))` | physical volume 이름, 그 밖은 `-1`(거부) | physical surface 이름, 예: `geo.box_cavity`의 `pec`. 모든 면이 두 사면체 사이에 있는 그룹은 `interior_faces`로 가며 `from_mesher`는 이를 `interfaces`로 저장 |
 | `galerkin.read_msh`(3D) | 모든 사면체가 physical volume을 가질 때 그 이름 | physical surface 이름을 그대로 |
 
 ## 벽 이름
