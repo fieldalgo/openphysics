@@ -33,8 +33,10 @@ physical groups. Everything that selects walls by tag (`solve_cavity`,
 ## Rules
 
 `Mesh3D.check()` raises `MeshCheckError` listing every violation; `validate()`
-returns the list. `from_mesher` runs `check()` on every mesh that arrives with
-faces. The rules are those of meshine's `TetMesh` contract
+returns the list. `from_mesher` runs the same check on every mesh that arrives with
+faces; when tagged faces are not exterior faces, its refusal also names the
+`boundary_faces` tags that hold them (sorted, the first five and a count of the rest).
+The rules are those of meshine's `TetMesh` contract
 ([meshine overview](../meshine/overview.md#tetrahedral-mesh-contract)):
 
 1. **Regions.** `regions` has one id per tetrahedron and every id lies in
