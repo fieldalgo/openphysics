@@ -136,7 +136,7 @@ struct State<'a> {
     /// a graded size field (`h` given as a function): the size at a point is the smaller of
     /// its region's and the field's there
     size: Option<&'a crate::size::SizeField>,
-    /// pile-up count P(N) when the private switch is on
+    /// pile-up count P(N); None only when the largest absolute input coordinate is zero
     pileup: Option<Pileup>,
     _p: std::marker::PhantomData<&'a ()>,
 }
