@@ -309,13 +309,15 @@ def _tag_names(tags, names, dim):
             for t in sorted(set(int(t) for t in tags) - {0})}
 
 
-_GROUP_KIND = {1: "curves", 2: "surfaces"}
+_GROUP_KIND = {1: "curves", 2: "surfaces", 3: "volumes"}
+_LOOKED_UP = {1: "boundary tags", 2: "boundary tags", 3: "regions"}
 
 
 def _refuse_shared_names(path, tags, names, dim):
     """Raise when two physical groups of ``dim`` with elements read back under one name.
 
-    Boundary tags are a dict keyed by name, so the second group would replace the first.
+    Boundary tags are a dict keyed by name, so the second group would replace the first;
+    volume names become ``Mesh3D.region_names``, which must be unique.
     Gmsh 4.15.2 keeps one group per name and dimension (a ``.geo`` refuses a second tag
     for a name, the API blanks the second name, a re-save drops it), so there is no
     agreed way to merge them. An unnamed group is called by its tag number, which can
@@ -330,8 +332,8 @@ def _refuse_shared_names(path, tags, names, dim):
                     if unnamed else "")
             raise GmshFormatError(
                 f"read_msh: path {str(path)!r}: physical {_GROUP_KIND[dim]} {first} and {tag} "
-                f"are both named {name!r}{note}; boundary tags are looked up by name, so one "
-                f"group would be lost. Give each group its own name, or put both in one "
+                f"are both named {name!r}{note}; {_LOOKED_UP[dim]} are looked up by name, so "
+                f"one group would be lost. Give each group its own name, or put both in one "
                 f"physical group")
         seen[name] = tag
 
@@ -418,6 +420,7 @@ def read_msh(path):
         regions = names3 = None
         if volume_tags and len(volume_tags) == len(np.unique(tet_phys)):
             # every tetrahedron sits in a physical volume: regions index the names
+            _refuse_shared_names(path, tet_phys, names, 3)
             names3 = [names.get((3, t), str(t)) for t in volume_tags]
             regions = np.searchsorted(np.asarray(volume_tags), tet_phys)
         faces = {}
