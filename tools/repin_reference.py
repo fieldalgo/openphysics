@@ -74,16 +74,20 @@ def _git(root, *args):
 
 
 def tree_state(root, records):
-    """(HEAD, tracked paths that differ from HEAD other than ``records``)."""
+    """(HEAD, tracked paths that differ from HEAD other than ``records``; a rename or copy as ``old -> new``)."""
     head = _git(root, "rev-parse", "HEAD").strip()
     keep = {Path(r).resolve() for r in records}
     changed = []
-    for line in _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=no").split("\0"):
+    entries = iter(_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=no").split("\0"))
+    for line in entries:
         if not line:
             continue
-        name = line[3:]
-        if (Path(root) / name).resolve() not in keep:
-            changed.append(name)
+        paths = [line[3:]]
+        if "R" in line[:2] or "C" in line[:2]:
+            # a rename or copy is one entry "XY new\0old\0": its source path follows as the next field
+            paths.insert(0, next(entries))
+        if any((Path(root) / name).resolve() not in keep for name in paths):
+            changed.append(" -> ".join(paths))
     return head, sorted(changed)
 
 
@@ -193,7 +197,7 @@ def repin(record_path, *, reason, review, approval, root=ROOT, allow_dirty=False
         for line in found:
             print(f"  {line}", file=sys.stderr)
         raise SystemExit(f"{record_path.name}: not re-pinned; review the differences above (a value change needs a "
-                         "reviewed rebaseline, never a re-pin); the stored record is unchanged")
+                         f"reviewed rebaseline, never a re-pin: {PROCEDURE}); the stored record is unchanged")
     after = tree_state(root, [record_path, *also])
     if after != (head, dirty) or text_digest(root / record["generator"]["path"]) != generator_sha256:
         raise SystemExit(f"{record_path.name}: HEAD, the tracked tree or the generator changed during the run; "
