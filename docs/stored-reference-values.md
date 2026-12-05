@@ -93,7 +93,66 @@ showing per-key differences; never regenerate to make a failing test pass.
 Each regeneration entry records both old and resulting content hashes; adjacent
 entries must join and the final result must equal the record's current hash.
 Approval text contains a maintainer/date description, not private links.
-No generator or rebaseline command is provided by the reader.
+The reader (`reference_loader.py`) provides no generator, rebaseline or re-pin
+command; the re-pin tool below lives in `tools/` and is never shipped.
+
+## Re-pinning an edited generator
+
+`generator.sha256` pins the exact text of an in-repository generator, so any
+edit, even one that cannot change a number, fails the audit with a
+`generator hash mismatch` that names the record, the generator and both
+hashes. When the edit cannot change the record's values, re-pin the record
+instead of reverting the edit:
+
+1. Leave the generator edit uncommitted, with no other tracked change: each
+   commit must pass the audit, so the edit and the re-pinned records land in
+   one commit.
+2. Run, from the repository root in the environment the record names (its
+   `references` versions), with `--allow-dirty`:
+
+   ```sh
+   python tools/repin_reference.py --generator studies/x.py --allow-dirty \
+     --reason "what changed and why it cannot change a value" \
+     --review "who reviewed the edit" --approval "who approved it, and when"
+   ```
+
+   or name record files instead of `--generator`; `--dry-run` runs and
+   compares without writing.
+   `product_commit` then names the commit the edit starts from and `clean` is
+   `false`; the tool prints the changed paths, which should be the generator
+   alone, whose edited text the recorded `generator.sha256` pins.
+3. Commit the edit and the updated records together, with the run's command,
+   time, environment and tool versions in the commit body, and say there that
+   the only uncommitted change was the generator.
+
+The tool re-runs the recorded `generator.command` with the running interpreter
+for `python` and a temporary directory for its output placeholder (`OUTPUT_DIR`
+or `OUTPUT.json`), from the repository root or the generator's folder as the
+command names the generator. It compares every array (dtype, shape and bits),
+the inputs and the reference tool versions with the stored record. Equality is
+exact: the format has no tolerance. On any difference it prints each one and
+refuses, leaving the record untouched; a value change needs a reviewed
+rebaseline, never a re-pin. Only on equality does it set `generator.sha256`,
+`product_commit` (`HEAD`) and `clean`, and append one `restamp` entry whose
+content hashes are the record's unchanged one. Tracked changes other than the
+records being re-pinned are refused before anything runs; `--allow-dirty`
+runs anyway and records `clean: false`. It cannot re-pin payload records,
+generators kept in the private research repository, or commands that are not
+`python <generator> ...` with one output placeholder.
+
+Exact equality means a re-pin works only where the generator reproduces its
+record bit for bit. Floating-point results can move in the last digits with the
+CPU, the BLAS build or thread scheduling, and a solver started from a random
+vector (ARPACK without a fixed `v0`) can differ from run to run. Then the tool
+refuses, and the choice is between reverting the edit and a reviewed
+rebaseline. Write new generators to be deterministic (fixed seeds and start
+vectors, fixed thread counts) and record that in `reference_self_check` after
+two identical runs.
+
+Keep generators cheap to keep: a new generator should drive the reference tool
+or external libraries directly, not product APIs. Every product call a
+generator makes is a reason to edit it when the product changes, and each edit
+costs a full re-run to re-pin.
 
 ## Auditing
 

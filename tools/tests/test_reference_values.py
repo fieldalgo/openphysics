@@ -30,8 +30,15 @@ def audit_record(path, root, inventory, tracked):
     if generator["path"] != "private research repository":
         if generator["path"] not in tracked:
             raise ValueError("generator is not tracked")
-        if generator["sha256"] is not None and file_digest(root / generator["path"], text=True) != generator["sha256"]:
-            raise ValueError("generator hash mismatch")
+        actual = file_digest(root / generator["path"], text=True)
+        if generator["sha256"] is not None and actual != generator["sha256"]:
+            raise ValueError(
+                f"generator hash mismatch: {path.relative_to(root).as_posix()} pins {generator['path']} at sha256 "
+                f"{generator['sha256']}, but the file now hashes to {actual}. If the edit cannot change the record's "
+                f"values, re-pin it with `python tools/repin_reference.py {path.relative_to(root).as_posix()} "
+                "--reason ... --review ... --approval ...`, which re-runs the recorded command and refuses on any "
+                "difference; otherwise revert the edit or make a reviewed rebaseline "
+                "(docs/stored-reference-values.md#re-pinning-an-edited-generator)")
     for consumer in record["consumers"]:
         if consumer not in tracked or not re.fullmatch(r"tests/.*/test_(reference|crosscheck)_.*\.py", consumer):
             raise ValueError("invalid reference consumer")
@@ -232,3 +239,17 @@ def test_complex_inline(good):
     record["values_sha256"] = values_digest({"x": np.array([1+2j], dtype="<c16")})
     record["content_sha256"] = content_digest(record["inputs"], record["values_sha256"])
     assert load_reference(write_good(good)).arrays["x"][0] == 1+2j
+
+
+def test_generator_hash_mismatch_names_the_record_the_generator_and_the_repin(good, tmp_path):
+    path, record, inventory, tracked = good
+    record["generator"]["sha256"] = "0" * 64
+    write_good(good)
+    with pytest.raises(ValueError) as error:
+        audit_record(path, tmp_path, inventory, tracked)
+    message = str(error.value)
+    assert message.startswith("generator hash mismatch")
+    assert "tests/galerkin/reference_values/synthetic/case.json" in message
+    assert "tests/galerkin/reference_values/synthetic/generate_case.py" in message
+    assert file_digest(tmp_path / record["generator"]["path"], text=True) in message
+    assert "tools/repin_reference.py" in message and "#re-pinning-an-edited-generator" in message
