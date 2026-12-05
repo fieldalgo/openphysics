@@ -271,7 +271,9 @@ def test_gmsh_copies_the_utf8_name_bytes_into_the_msh(locale_name, tmp_path):
     assert result["names"] == ["é", "공동"]
     data = out.read_bytes()
     names = data[data.index(b"$PhysicalNames"):data.index(b"$EndPhysicalNames")]
-    assert names == '$PhysicalNames\n2\n2 2 "é"\n3 1 "공동"\n'.encode("utf-8")
+    # Gmsh writes the .msh in text mode: CRLF on Windows (measured, gmsh 4.15.2 wheel)
+    expected = '$PhysicalNames\n2\n2 2 "é"\n3 1 "공동"\n'.replace("\n", os.linesep)
+    assert names == expected.encode("utf-8")
 
 
 @needs_gmsh
