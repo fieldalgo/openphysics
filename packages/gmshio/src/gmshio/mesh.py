@@ -99,8 +99,16 @@ class Mesh:
         ``dim`` is ``None`` and the name is used once in each of several dimensions:
         pass ``dim=`` then. A name given to two or more groups of the same dimension
         cannot be told apart by any argument, so it raises ``ValueError`` naming the
-        dimension and the tags.
+        dimension and the tags. A ``name`` that is not a ``str``, or a ``dim`` that is
+        neither an integer (a NumPy integer counts; a boolean does not) nor ``None``,
+        raises ``TypeError``.
         """
+        _check_name("Mesh.physical_tag", name)
+        if dim is not None:
+            if isinstance(dim, (bool, np.bool_)) or not isinstance(dim, (int, np.integer)):
+                raise TypeError(f"Mesh.physical_tag: dim must be an int or None, not "
+                                f"{type(dim).__name__}; got {dim!r}")
+            dim = int(dim)
         hits = sorted((d, t) for (d, t), n in self.physical_names.items()
                       if n == name and (dim is None or d == dim))
         if not hits:
@@ -121,7 +129,12 @@ class Mesh:
         return hits[0][1]
 
     def cells_in(self, name: str, cell_type: str) -> np.ndarray:
-        """Cells of ``cell_type`` whose entity carries the physical group ``name``."""
+        """Cells of ``cell_type`` whose entity carries the physical group ``name``.
+
+        A ``name`` that is not a ``str`` raises ``TypeError``; a missing or ambiguous
+        name raises as in ``physical_tag``.
+        """
+        _check_name("Mesh.cells_in", name)
         dim = ELEMENT_TYPES[[k for k, v in ELEMENT_TYPES.items() if v[0] == cell_type][0]][2]
         tag = self.physical_tag(name, dim)
         parts = [b.cells for b in self.blocks
@@ -137,3 +150,10 @@ class Mesh:
     def __repr__(self) -> str:
         counts = {t: len(self.cells(t)) for t in self.cell_types()}
         return f"Mesh(points={self.num_points}, cells={counts}, physical={list(self.physical_names.values())})"
+
+
+def _check_name(function: str, name) -> None:
+    """``TypeError`` unless ``name`` is a ``str``: a physical name is never anything else."""
+    if not isinstance(name, str):
+        raise TypeError(f"{function}: name must be a str, not {type(name).__name__}; "
+                        f"got {name!r}")

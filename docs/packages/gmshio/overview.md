@@ -91,6 +91,10 @@ once in each of several dimensions raises `KeyError` naming the dimensions; pass
 apart by any argument and raises `ValueError` naming the dimension and the tags,
 so rename all but one group in the file. Before, both cases said the name was
 used in several dimensions.
+`physical_tag` and `cells_in` raise `TypeError` for a `name` that is not a `str`,
+and `physical_tag` for a `dim` that is neither an integer (NumPy integers count,
+booleans do not) nor `None`. Before, `physical_tag(1)` said there was no group
+named 1, and `dim=1.0` or `dim=True` matched dimension 1.
 
 `to_fem3d` sorts the physical surfaces by where they lie. A group whose every
 triangle is shared by two tetrahedra lies inside the mesh, such as an interface
