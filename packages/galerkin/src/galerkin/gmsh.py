@@ -59,7 +59,7 @@ import numpy as np
 from .mesh import Mesh
 from .mesh3d import Mesh3D
 
-__all__ = ["GmshFormatError", "read_msh", "write_msh"]
+__all__ = ["GmshFormatError", "MAX_NAME_BYTES", "read_msh", "write_msh"]
 
 _LINE, _TRI, _TET, _POINT = 1, 2, 4, 15
 _NODES_PER_TYPE = {_LINE: 2, _TRI: 3, _TET: 4, _POINT: 1}
@@ -69,26 +69,130 @@ class GmshFormatError(ValueError):
     pass
 
 
+#: the largest physical name, in UTF-8 bytes, that Gmsh 4.15.2 keeps whole. The same
+#: value as meshine's and gmshio's ``MAX_NAME_BYTES`` and simcase's ``MAX_TAG_BYTES``;
+#: galerkin imports none of them, so a test pins the four together.
+MAX_NAME_BYTES = 128
+# every character str.splitlines breaks a line at
+_LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+
+
+def _check_name(where: str, value) -> str:
+    """``value`` when ``write_msh`` can write it as a physical name, else raise.
+
+    The name is written between double quotes on a ``$PhysicalNames`` line, in UTF-8,
+    and must come back unchanged from ``read_msh``, from Gmsh 4.15.2 reading and saving
+    the file, and from ``gmshio.read_msh`` reading what Gmsh saved. So it is a non-empty
+    ``str`` without a double quote, NUL, a line break (any character ``str.splitlines``
+    breaks at) or a lone surrogate, of at most ``MAX_NAME_BYTES`` bytes in UTF-8: Gmsh
+    drops an empty name, ends one at a quote or NUL, changes CR and LF and keeps only the
+    first 128 bytes. Spaces at either end, backslashes, tabs, other control characters and
+    non-ASCII text come back unchanged. This is the rule of meshine's ``write_msh``,
+    gmshio's ``.geo`` names and simcase's boundary tags.
+
+    Anything other than a ``str`` raises ``TypeError``, a ``str`` that breaks the rule
+    ``ValueError``; both messages start ``write_msh: <where>`` and end with the ``repr``.
+    """
+    if not isinstance(value, str):
+        raise TypeError(f"write_msh: {where} must be a str, not {type(value).__name__}; got {value!r}")
+    problem = "is empty, and Gmsh drops an empty name" if not value else None
+    for index, ch in enumerate(value):
+        if ch == '"':
+            problem = f'contains a double quote (") at index {index}, which ends the name early'
+        elif ch == "\x00":
+            problem = f"contains NUL at index {index}, at which Gmsh ends the name"
+        elif ch in _LINE_BREAKS:
+            problem = (f"contains the line break {ch!r} at index {index}, which splits the "
+                       f"$PhysicalNames line of the .msh")
+        elif "\ud800" <= ch <= "\udfff":
+            problem = f"contains the lone surrogate {ch!r} at index {index}, which UTF-8 cannot encode"
+        if problem:
+            break
+    else:
+        size = len(value.encode("utf-8"))
+        if size > MAX_NAME_BYTES:
+            problem = f"is {size} bytes in UTF-8; Gmsh keeps only the first {MAX_NAME_BYTES}"
+    if problem:
+        raise ValueError(f"write_msh: {where} must be a name that comes back from Gmsh unchanged, "
+                         f"but it {problem}; got {value!r}")
+    return value
+
+
+def _check_tags(physical: dict) -> None:
+    """Refuse a ``physical`` tag that would lose or merge a boundary name.
+
+    Element lines carry the tag as an integer and 0 means "in no physical group", so a
+    tag must be an ``int`` (``bool`` is not one here), not 0, and used by one name only;
+    two names on one tag read back as one group, a 0 as none. Negative tags come back
+    from Gmsh 4.15.2 unchanged and are kept.
+    """
+    owner = {}
+    for name, tag in physical.items():
+        where = f"physical[{name!r}]"
+        if isinstance(tag, (bool, np.bool_)) or not isinstance(tag, (int, np.integer)):
+            raise TypeError(f"write_msh: {where} must be an int physical tag, "
+                            f"not {type(tag).__name__}; got {tag!r}")
+        if tag == 0:
+            raise ValueError(f"write_msh: {where} must not be 0: in a .msh file the tag 0 marks an "
+                             f"element outside every group, so the name would be lost; got {tag!r}")
+        if int(tag) in owner:
+            raise ValueError(f"write_msh: {where} is also physical[{owner[int(tag)]!r}]; two names on "
+                             f"one tag read back as one group, so one name would be lost; got {tag!r}")
+        owner[int(tag)] = name
+
+
 def _tokens(text: str):
     """Stream of whitespace-separated tokens, so a block's layout can be read
     without caring where Gmsh chose to break lines."""
     return iter(text.split())
 
 
+def _decode(path, data: bytes) -> str:
+    """``data`` as UTF-8 text, or ``GmshFormatError`` saying where it is not UTF-8."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        head = data[:200].split(b"\n", 2)
+        if (len(head) > 1 and head[0].strip() == b"$MeshFormat"
+                and head[1].split()[1:2] == [b"1"]):
+            # a binary .msh is not text; say that rather than which byte fails
+            raise GmshFormatError(
+                f"{path}: binary .msh is not supported; re-export as ASCII") from None
+        start = exc.start
+        line_start = data.rfind(b"\n", 0, start) + 1
+        line_end = data.find(b"\n", start)
+        line = data[line_start:line_end if line_end >= 0 else len(data)].rstrip(b"\r")
+        shown = line if len(line) <= 120 else line[:120] + b"..."
+        line_number = data.count(b"\n", 0, start) + 1
+        raise GmshFormatError(
+            f"read_msh: path {str(path)!r} is not UTF-8 text: the byte 0x{data[start]:02x} at "
+            f"line {line_number}, column {start - line_start + 1} (byte offset "
+            f"{start}) does not decode ({exc.reason}); the line is {shown!r}. galerkin reads .msh "
+            f"files as UTF-8. Gmsh copies the bytes of each name from the .geo script unchanged and "
+            f"keeps only the first {MAX_NAME_BYTES} bytes of a name, so a .geo saved in another "
+            f"encoding (for example cp1252), or a longer name cut inside a character, gives such a "
+            f"file: save the .geo as UTF-8, shorten the name and mesh it again") from exc
+
+
 def _read_sections(path):
-    """{section name: raw text} for a $Name ... $EndName file."""
+    """{section name: raw text} for a $Name ... $EndName file.
+
+    Lines end at LF (a CRLF file reads the same): Gmsh 4.15.2 keeps VT, FF, FS, GS, RS,
+    NEL, LS and PS inside a physical name, which ``str.splitlines`` would break at.
+    """
+    with open(path, "rb") as fh:
+        text = _decode(path, fh.read())
     sections, name, buf = {}, None, []
-    with open(path, "r", encoding="utf-8") as fh:
-        for line in fh:
-            s = line.strip()
-            if s.startswith("$End"):
-                if name is not None:
-                    sections[name] = "\n".join(buf)
-                name, buf = None, []
-            elif s.startswith("$"):
-                name, buf = s[1:], []
-            elif name is not None:
-                buf.append(s)
+    for line in text.split("\n"):
+        s = line.strip()
+        if s.startswith("$End"):
+            if name is not None:
+                sections[name] = "\n".join(buf)
+            name, buf = None, []
+        elif s.startswith("$"):
+            name, buf = s[1:], []
+        elif name is not None:
+            buf.append(s)
     return sections
 
 
@@ -96,7 +200,7 @@ def _parse_physical_names(text):
     """{(dim, tag): name}."""
     if not text:
         return {}
-    lines = [l for l in text.splitlines() if l.strip()]
+    lines = [l for l in text.split("\n") if l.strip()]
     out = {}
     for line in lines[1:]:
         parts = line.split(None, 2)
@@ -205,6 +309,33 @@ def _tag_names(tags, names, dim):
             for t in sorted(set(int(t) for t in tags) - {0})}
 
 
+_GROUP_KIND = {1: "curves", 2: "surfaces"}
+
+
+def _refuse_shared_names(path, tags, names, dim):
+    """Raise when two physical groups of ``dim`` with elements read back under one name.
+
+    Boundary tags are a dict keyed by name, so the second group would replace the first.
+    Gmsh 4.15.2 keeps one group per name and dimension (a ``.geo`` refuses a second tag
+    for a name, the API blanks the second name, a re-save drops it), so there is no
+    agreed way to merge them. An unnamed group is called by its tag number, which can
+    clash with a group named that number.
+    """
+    seen = {}
+    for tag, name in _tag_names(tags, names, dim).items():
+        if name in seen:
+            first = seen[name]
+            unnamed = [t for t in (first, tag) if (dim, t) not in names]
+            note = (f" (tag {unnamed[0]} has no name, so it is called by its number)"
+                    if unnamed else "")
+            raise GmshFormatError(
+                f"read_msh: path {str(path)!r}: physical {_GROUP_KIND[dim]} {first} and {tag} "
+                f"are both named {name!r}{note}; boundary tags are looked up by name, so one "
+                f"group would be lost. Give each group its own name, or put both in one "
+                f"physical group")
+        seen[name] = tag
+
+
 def _planar_mesh(xyz, lookup, tris, tri_phys, lines, line_phys, names):
     """Triangles plus their physical surfaces and curves -> ``Mesh``.
 
@@ -281,6 +412,7 @@ def read_msh(path):
         return groups
 
     if len(tets):
+        _refuse_shared_names(path, tri_phys, names, 2)
         tet_phys = np.array([e[1] for e in elements if e[0] == _TET], dtype=np.int64)
         volume_tags = [int(t) for t in np.unique(tet_phys) if t != 0]
         regions = names3 = None
@@ -299,6 +431,7 @@ def read_msh(path):
         mesh.tagged_faces = {k: np.asarray(v, dtype=int).reshape(-1, 3) for k, v in faces.items()}
         return mesh
     if len(tris):
+        _refuse_shared_names(path, line_phys, names, 1)
         return _planar_mesh(xyz, lookup, tris, tri_phys,
                             lines.reshape(-1, 2), line_phys, names)
     raise GmshFormatError(f"{path}: no triangles or tetrahedra found")
@@ -315,6 +448,13 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     one physical group called "domain", which `read_msh` then reports as the
     single region of the file. ``physical`` fixes the boundary tags by name;
     region tags follow after the largest boundary tag.
+
+    Every name written must come back unchanged from ``read_msh`` and from Gmsh, so a
+    name that is not a ``str`` raises ``TypeError`` and one with a double quote, NUL, a
+    line break or a lone surrogate, an empty one or one over ``MAX_NAME_BYTES`` bytes in
+    UTF-8 raises ``ValueError``; so do two equal region names. A ``physical`` tag must be
+    an ``int``, not 0 and not shared by two names. All of this is checked before the file
+    is opened.
     """
     is3d = hasattr(mesh, "tets")
     cells = mesh.tets if is3d else mesh.triangles
@@ -323,6 +463,13 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     nodes = mesh.nodes if is3d else np.column_stack(
         [mesh.nodes, np.zeros(len(mesh.nodes))])
 
+    if physical:
+        for name in physical:
+            _check_name("a key of physical", name)
+        _check_tags(physical)
+    else:
+        for name in mesh.boundary:
+            _check_name("a key of mesh.boundary", name)
     physical = physical or {name: i + 1 for i, name in enumerate(sorted(mesh.boundary))}
     first_cell_tag = (max(physical.values()) + 1) if physical else 1
 
@@ -330,6 +477,14 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     region_names = None if is3d else getattr(mesh, "region_names", None)
     regions = None if is3d else getattr(mesh, "regions", None)
     if regions is not None and region_names is not None:
+        for i, name in enumerate(region_names):
+            _check_name(f"mesh.region_names[{i}]", name)
+            if name in region_names[:i]:
+                # one physical group per name: the earlier region would be written unnamed
+                raise ValueError(
+                    f"write_msh: mesh.region_names[{i}] is also mesh.region_names"
+                    f"[{list(region_names).index(name)}]; a .msh file has one physical group "
+                    f"per name, so one region would come back named by its tag; got {name!r}")
         cell_groups = {name: first_cell_tag + i for i, name in enumerate(region_names)}
         region_tags = np.array([first_cell_tag + i for i in range(len(region_names))] + [0])
         cell_tags = region_tags[np.where(regions < 0, len(region_names), regions)]
