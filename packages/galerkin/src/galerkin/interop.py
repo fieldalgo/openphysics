@@ -11,11 +11,15 @@ External meshers hand back the same five things, whatever built them:
     boundary_edges  {name: (E, 2)}          | boundary_faces {name: (F, 3)}
     boundary_nodes  {name: (n,)}            | the same, when the mesher supplies it
                                             | interfaces {(a, b): (F, 3)}, optional
+                                            | or interior_faces {"a|b": (F, 3)}
 
 so one duck-typed adapter takes any of them. The 3D shape is the format of
 docs/packages/galerkin/mesh3d_format.md (``gmshio.FemMesh3D``, ``meshine.TetMesh``):
 the faces are kept on ``Mesh3D.tagged_faces`` and checked (every exterior face
-tagged once, outward winding), and region ids must be valid: gmshio marks
+tagged once, outward winding). gmshio's ``interior_faces`` (surface groups inside
+the mesh) become ``Mesh3D.interfaces``, keyed by the regions on either side of the
+faces (sorted by name) and wound from the first to the second; a group that lies
+between no single pair of regions, or shares its pair with another group, is refused. Region ids must be valid: gmshio marks
 tetrahedra outside every physical volume with -1, and those are refused here. Verified against
 `meshine` (pure numpy/scipy, planar) and `gmshio` (drives the Gmsh executable
 as a separate process, planar and volumetric); neither is imported here, and
@@ -33,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from .mesh import Mesh
-from .mesh3d import Mesh3D
+from .mesh3d import Mesh3D, _split_interfaces
 
 __all__ = ["from_mesher"]
 
@@ -121,6 +125,21 @@ def from_mesher(source) -> Mesh | Mesh3D:
         interfaces = _get(source, "interfaces") or {}
         mesh = Mesh3D(nodes, tets, _boundary(faces), regions=regions, region_names=names,
                       tagged_faces=faces or None, interfaces=interfaces)
+        interior = _get(source, "interior_faces") or {}
+        if interior:
+            # gmshio's surface groups inside the mesh: interfaces keyed by region pair
+            try:
+                kept, derived = _split_interfaces(mesh, interior)
+            except ValueError as exc:
+                raise ValueError(f"from_mesher: interior_faces: {exc}") from None
+            for name in kept:
+                raise ValueError(f"from_mesher: interior_faces[{name!r}] holds faces that are not "
+                                 f"shared by two tetrahedra, so it is not a surface inside the mesh")
+            for key, value in derived.items():
+                if key in mesh.interfaces:
+                    raise ValueError(f"from_mesher: the interface {key!r} is given both in "
+                                     f"interfaces and in interior_faces")
+                mesh.interfaces[key] = value
         if faces:
             mesh.check()
         return mesh
