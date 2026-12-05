@@ -37,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from .mesh import Mesh
-from .mesh3d import Mesh3D, _split_interfaces
+from .mesh3d import Mesh3D, split_interfaces
 
 __all__ = ["from_mesher"]
 
@@ -129,7 +129,7 @@ def from_mesher(source) -> Mesh | Mesh3D:
         if interior:
             # gmshio's surface groups inside the mesh: interfaces keyed by region pair
             try:
-                kept, derived = _split_interfaces(mesh, interior)
+                kept, derived = split_interfaces(mesh, interior)
             except ValueError as exc:
                 raise ValueError(f"from_mesher: interior_faces: {exc}") from None
             for name in kept:

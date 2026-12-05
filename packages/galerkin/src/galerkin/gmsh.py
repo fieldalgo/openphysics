@@ -60,7 +60,7 @@ from collections import Counter
 import numpy as np
 
 from .mesh import Mesh
-from .mesh3d import Mesh3D, _split_interfaces
+from .mesh3d import Mesh3D, split_interfaces
 
 __all__ = ["GmshFormatError", "MAX_NAME_BYTES", "read_msh", "write_msh"]
 
@@ -447,7 +447,7 @@ def read_msh(path):
         # volumes), not a boundary: it goes to interfaces, as gmshio.to_fem3d keeps it
         # apart in interior_faces.
         try:
-            faces, mesh.interfaces = _split_interfaces(mesh, faces)
+            faces, mesh.interfaces = split_interfaces(mesh, faces)
         except ValueError as exc:
             raise GmshFormatError(f"read_msh: path {str(path)!r}: {exc}") from None
         mesh.boundary = {k: v for k, v in mesh.boundary.items() if k in faces}
