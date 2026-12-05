@@ -33,8 +33,9 @@
 ## 규칙
 
 `Mesh3D.check()`는 모든 위반을 나열한 `MeshCheckError`를 던지고, `validate()`는 그
-목록을 반환합니다. `from_mesher`는 면을 가지고 들어오는 모든 메시에 `check()`를
-실행합니다. 규칙은 meshine `TetMesh` 계약과 같습니다([meshine 개요](../meshine/overview.md)).
+목록을 반환합니다. `from_mesher`는 면을 가지고 들어오는 모든 메시에 같은 검사를
+실행합니다. 태그된 면이 외부 면이 아니면 그 면을 가진 `boundary_faces` 태그도 거부
+메시지에 밝힙니다(정렬해서 처음 다섯 개와 나머지 개수). 규칙은 meshine `TetMesh` 계약과 같습니다([meshine 개요](../meshine/overview.md)).
 
 1. **영역.** `regions`는 사면체마다 id 하나를 갖고 모든 id는 `[0, len(region_names))`
    안에 있습니다. 음수 id는 개수를 밝히며 거부합니다. gmshio는 어떤 physical

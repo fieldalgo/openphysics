@@ -97,6 +97,34 @@ def test_untagged_doubly_tagged_and_inward_faces_are_refused():
     assert len(problems) == 2 and "no tag" in problems[0] and "inward" in problems[1]
 
 
+def test_from_mesher_names_the_tags_holding_faces_that_are_not_exterior():
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    uniq, count = mesh.faces()
+    inside = uniq[count == 2]
+    faces = dict(mesh.tagged_faces)
+    faces["x0"] = np.concatenate([faces["x0"], inside[:1]])
+    faces["z1"] = np.concatenate([faces["z1"], inside[1:3]])
+    source = {"nodes": mesh.nodes, "tetrahedra": mesh.tets, "boundary_faces": faces}
+    with pytest.raises(MeshCheckError,
+                       match=r"3 tagged faces are not exterior faces .*; they are in "
+                             r"boundary_faces tag\(s\) 'x0', 'z1'$") as caught:
+        from_mesher(source)
+    assert len(caught.value.problems) == 1
+
+    # many offending tags are listed sorted and bounded
+    many = {f"t{i:02d}": inside[i:i + 1] for i in range(8)}
+    with pytest.raises(MeshCheckError,
+                       match=r"tag\(s\) 't00', 't01', 't02', 't03', 't04' and 3 more"):
+        from_mesher({**source, "boundary_faces": {**mesh.tagged_faces, **many}})
+
+    # a check that fails for another reason names no tag
+    missing = dict(mesh.tagged_faces)
+    missing["z1"] = missing["z1"][1:]
+    with pytest.raises(MeshCheckError, match="1 exterior faces carry no tag") as caught:
+        from_mesher({**source, "boundary_faces": missing})
+    assert "boundary_faces tag" not in str(caught.value)
+
+
 def test_node_sets_disagreeing_with_faces_are_refused():
     mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
     bad = dict(mesh.boundary)

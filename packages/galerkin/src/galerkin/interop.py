@@ -37,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from .mesh import Mesh
-from .mesh3d import Mesh3D, split_interfaces
+from .mesh3d import Mesh3D, MeshCheckError, split_interfaces
 
 __all__ = ["from_mesher"]
 
@@ -61,6 +61,37 @@ def _get(obj, name, default=None):
     if isinstance(obj, dict):
         return obj.get(name, default)
     return getattr(obj, name, default)
+
+
+_SHOWN_TAGS = 5
+
+
+def _non_exterior_tags(mesh):
+    """Sorted names of the face tags holding at least one face that is not an exterior face."""
+    exterior = {tuple(f) for f in np.sort(mesh.outward_boundary_faces(), axis=1).tolist()}
+    return sorted(tag for tag, faces in mesh.tagged_faces.items()
+                  if any(tuple(f) not in exterior for f in np.sort(faces, axis=1).tolist()))
+
+
+def _check_naming_tags(mesh):
+    """``mesh.check()``, with the tags of faces that are not exterior named in the refusal."""
+    problems = mesh.validate()
+    if not problems:
+        return
+    tags = _non_exterior_tags(mesh)
+    if tags:
+        shown = ", ".join(repr(t) for t in tags[:_SHOWN_TAGS])
+        if len(tags) > _SHOWN_TAGS:
+            shown += f" and {len(tags) - _SHOWN_TAGS} more"
+        note = f"; they are in boundary_faces tag(s) {shown}"
+        marker = "tagged faces are not exterior faces"
+        for i, problem in enumerate(problems):
+            if marker in problem:
+                problems[i] = problem + note
+                break
+        else:
+            problems.append(f"some tagged faces are not exterior faces{note}")
+    raise MeshCheckError(problems)
 
 
 def from_mesher(source) -> Mesh | Mesh3D:
@@ -141,7 +172,7 @@ def from_mesher(source) -> Mesh | Mesh3D:
                                      f"interfaces and in interior_faces")
                 mesh.interfaces[key] = value
         if faces:
-            mesh.check()
+            _check_naming_tags(mesh)
         return mesh
 
     edges = _get(source, "boundary_edges") or {}
