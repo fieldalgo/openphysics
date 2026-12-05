@@ -64,6 +64,7 @@
     "k": 6,
     "tol": 1e-12,
     "kept": "the four smallest",
+    "v0": "numpy default_rng(0).uniform(-1, 1, n); restart vectors from rng=default_rng(0)",
     "null_cut": "|k^2| < 1e-06 x the smallest positive k^2 counted as null space"
    },
    "discretization": {
@@ -88,12 +89,12 @@
  ],
  "generator": {
   "path": "studies/geometry3d_slice6_reference_values.py",
-  "sha256": "c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812",
-  "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases c9 --levels 0.12 0.06",
-  "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
-  "clean": true
+  "sha256": "bdbd89e9a11982a272e2d013945feb03ebb745d9b0858cfc89eb0307b123690c",
+  "command": "python studies/geometry3d_slice6_reference_values.py --write OUTPUT_DIR --cases c9 --levels 0.12 0.06",
+  "product_commit": "a64fd443e63c37eafb06c7fd0f784607f2570fe0",
+  "clean": false
  },
- "generated_utc": "2026-11-29T16:47:30Z",
+ "generated_utc": "2026-12-05T15:55:43Z",
  "environment": {
   "python": "3.13.18",
   "numpy": "2.5.4",
@@ -104,9 +105,9 @@
  },
  "cost": {
   "compile_s": null,
-  "compute_s": 104.3,
-  "wall_time_s": 104.7,
-  "peak_rss_mb": 1525.7,
+  "compute_s": 818.2,
+  "wall_time_s": 819.1,
+  "peak_rss_mb": 1520.8,
   "threads": null,
   "not_measured": [
    "BLAS thread count"
@@ -119,12 +120,12 @@
     "factor": {
      "ordering": "MMD_AT_PLUS_A",
      "lu_nonzeros": 623782,
-     "factor_s": 0.1,
-     "rss_mb_after_factor": 101.5
+     "factor_s": 0.2,
+     "rss_mb_after_factor": 98.6
     },
-    "mesh_s": 0.2,
-    "solve_s": 0.3,
-    "peak_rss_mb_so_far": 108.8
+    "mesh_s": 1.0,
+    "solve_s": 0.4,
+    "peak_rss_mb_so_far": 106.5
    },
    "h=0.06 m": {
     "tetrahedra": 23006,
@@ -133,27 +134,75 @@
     "factor": {
      "ordering": "MMD_AT_PLUS_A",
      "lu_nonzeros": 14229178,
-     "factor_s": 94.5,
-     "rss_mb_after_factor": 1358.1
+     "factor_s": 797.5,
+     "rss_mb_after_factor": 1353.4
     },
-    "mesh_s": 0.5,
-    "solve_s": 103.3,
-    "peak_rss_mb_so_far": 1525.7
+    "mesh_s": 0.9,
+    "solve_s": 816.0,
+    "peak_rss_mb_so_far": 1520.8
    }
   },
   "rss_watch": {
-   "mem_total_mb": 16087.2,
-   "limit_mb": 12869.8,
-   "peak_mb": 1501.4
+   "mem_total_mb": 16087.3,
+   "limit_mb": 12869.9,
+   "peak_mb": 1354.4
   },
   "rss_samples_s_mb_every_60_s": [
    [
     0.0,
-    61.7
+    58.9
    ],
    [
     60.0,
-    866.8
+    330.5
+   ],
+   [
+    120.1,
+    384.1
+   ],
+   [
+    180.1,
+    444.6
+   ],
+   [
+    240.2,
+    482.8
+   ],
+   [
+    300.2,
+    522.9
+   ],
+   [
+    360.3,
+    556.4
+   ],
+   [
+    420.3,
+    644.8
+   ],
+   [
+    480.4,
+    720.1
+   ],
+   [
+    540.4,
+    795.8
+   ],
+   [
+    600.4,
+    879.7
+   ],
+   [
+    660.4,
+    966.2
+   ],
+   [
+    720.5,
+    1068.0
+   ],
+   [
+    780.5,
+    1162.4
    ]
   ]
  },
@@ -204,6 +253,16 @@
    "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
    "review": "second independent review of the slice 6 records, 2026-12-01",
    "approval": "approved on 2026-12-01 in the review of the slice 6 records; provenance only, values unchanged"
+  },
+  {
+   "date": "2026-12-05",
+   "mode": "rebaseline",
+   "reason": "the generator now fixes ARPACK's start and restart vectors (default_rng(0)), so C9 repeats bit for bit on one machine, and starts Gmsh through gmshio.gmsh_command(); the previous values could not be reproduced bit for bit (C9 changed from run to run; HS1 differs between machines), so a re-pin was refused and the values were regenerated",
+   "previous_content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+   "content_sha256": "d78bb978418ba7678186d62a96140f1a182608d5a3f47a63f172b7e65356573f",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "reviewed per-key differences against the previous record: grid_h_m identical; k2 8/8 entries, max |diff| 2.487e-14, max relative 1.659e-15; tetrahedra identical; k2_reference 4/4 entries, max |diff| 2.487e-14, max relative 1.372e-15; k2_e_R 4/4 entries, max |diff| 6.023e-15, max relative 2.452e-13; inputs: only richardson (follows from the values). Tetrahedra counts equal at every level. Two runs of this generator on the generating machine gave bit-identical records",
+   "approval": "user 2026-12-05 (managing session relayed)"
   }
  ],
  "inputs": {
@@ -290,64 +349,64 @@
   "richardson": {
    "k2_1": {
     "q": [
-     9.638332168920014,
-     9.717905979079362
+     9.638332168919998,
+     9.717905979079365
     ],
     "h": [
      0.12,
      0.06
     ],
     "observed_order": null,
-    "q_star": 9.717905979079362,
-    "e_R": 0.0245651101165169,
+    "q_star": 9.717905979079365,
+    "e_R": 0.024565110116522924,
     "extrapolated": false,
     "rule": "two levels: cannot gate",
     "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
    },
    "k2_2": {
     "q": [
-     12.838977470089059,
-     12.947677819348845
+     12.838977470089064,
+     12.947677819348842
     ],
     "h": [
      0.12,
      0.06
     ],
     "observed_order": null,
-    "q_star": 12.947677819348845,
-    "e_R": 0.02518606443018202,
+    "q_star": 12.947677819348842,
+    "e_R": 0.02518606443017997,
     "extrapolated": false,
     "rule": "two levels: cannot gate",
     "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
    },
    "k2_3": {
     "q": [
-     12.847729835530753,
-     12.950195995337166
+     12.847729835530751,
+     12.950195995337149
     ],
     "h": [
      0.12,
      0.06
     ],
     "observed_order": null,
-    "q_star": 12.950195995337166,
-    "e_R": 0.02373697506430953,
+    "q_star": 12.950195995337149,
+    "e_R": 0.02373697506430586,
     "extrapolated": false,
     "rule": "two levels: cannot gate",
     "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
    },
    "k2_4": {
     "q": [
-     23.512124706268935,
-     23.706748336725823
+     23.512124706268928,
+     23.70674833672585
     ],
     "h": [
      0.12,
      0.06
     ],
     "observed_order": null,
-    "q_star": 23.706748336725823,
-    "e_R": 0.024628889760733196,
+    "q_star": 23.70674833672585,
+    "e_R": 0.024628889760737217,
     "extrapolated": false,
     "rule": "two levels: cannot gate",
     "note": "two levels only, no extrapolation; q* = q(0.06), e_R = 3 |q(0.06) - q(0.12)|/|q(0.06)|; cannot gate under rule 4"
@@ -376,14 +435,14 @@
     4
    ],
    "data": [
-    9.638332168920014,
-    12.838977470089059,
-    12.847729835530753,
-    23.512124706268935,
-    9.717905979079362,
-    12.947677819348845,
-    12.950195995337166,
-    23.706748336725823
+    9.638332168919998,
+    12.838977470089064,
+    12.847729835530751,
+    23.512124706268928,
+    9.717905979079365,
+    12.947677819348842,
+    12.950195995337149,
+    23.70674833672585
    ]
   },
   {
@@ -406,10 +465,10 @@
     4
    ],
    "data": [
-    9.717905979079362,
-    12.947677819348845,
-    12.950195995337166,
-    23.706748336725823
+    9.717905979079365,
+    12.947677819348842,
+    12.950195995337149,
+    23.70674833672585
    ]
   },
   {
@@ -420,15 +479,15 @@
     4
    ],
    "data": [
-    0.0245651101165169,
-    0.02518606443018202,
-    0.02373697506430953,
-    0.024628889760733196
+    0.024565110116522924,
+    0.02518606443017997,
+    0.02373697506430586,
+    0.024628889760737217
    ]
   }
  ],
- "values_sha256": "ea7f82507694cdb0e787a3f95dc1b6719cbd3bd01233484048cc299d0e52b5a5",
- "content_sha256": "a11e5080197501cbb071d3d2ef271dfbdbb948e2ca4479da99d2c370700f352b",
+ "values_sha256": "14c879d8f8a5e80b33b9394caab2e04144ead0b82fab0d548c3bb7ac3b8a26d7",
+ "content_sha256": "d78bb978418ba7678186d62a96140f1a182608d5a3f47a63f172b7e65356573f",
  "not_recorded": {
   "cost.compile_s": "no compile step; source: generator",
   "cost.threads": "BLAS threads left at the default and not logged; source: generator",
