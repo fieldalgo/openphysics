@@ -68,6 +68,8 @@ OpenPhysics 배포판 여덟 개(`galerkin`, `galerkin-refsol`, `meshine`, `gmsh
 
 ## [Unreleased]
 
+- `meshloom`: `generate3d`와 `meshloom._core.mesh_plc`가 `threads`(1 이상의 정수, 기본 1)를 받습니다. 그러면 세분화의 flip 단계가 그 호출만을 위해 만든 그 크기의 스레드 풀에서 후보를 병렬로 검사합니다(rayon 전역 풀이 아니며 `RAYON_NUM_THREADS`도 읽지 않음). 메시와 `stats`는 어떤 `threads`에서도 비트 단위로 같고, 기본값은 지금처럼 한 스레드로 돕니다. 0과 음수는 `ValueError`, bool과 정수가 아닌 값은 `TypeError`입니다. 비교 입력에서 `threads=4`는 4코어 기계에서 단독으로 약 1.13배(입력별 1.07~1.19배) 빨랐지만, 4프로세스를 동시에 돌리며 프로세스마다 4스레드를 쓰면 1스레드보다 메시당 약 15% 느렸습니다. 메시를 이미 병렬로 돌린다면 1로 두세요. 확장 모듈은 이제 rayon 1.12.0(rayon-core, crossbeam-deque, crossbeam-epoch, crossbeam-utils, either 포함, 모두 MIT OR Apache-2.0)을 링크하며 `THIRD_PARTY_NOTICES`에 들어 있습니다. [meshloom](packages/meshloom/overview.md).
+
 - CI: 소스 시험과 설치 시험 job을 여덟 부분 대신 시간이 고르게 나뉜 열여섯 부분으로 돌립니다(`linux-py312 tests (1/16)` … `(16/16)`, `installed-tests (1/16)` … `(16/16)`). 경계·코너 패널 시험이 들어와 전체가 약 378분이라 여덟 부분이면 부분마다 약 47분으로 job 제한 45분을 넘고, 고르게 나눈 열두 부분도 러너 속도 차이로 21~42분이 걸렸습니다. 열여섯 부분은 표 기준 약 24분씩이며, EPYC 7763 러너에서는 코너 harmonic 풀이가 약 2.3배 느려(한 부분이 43분) 두 시험 job의 제한을 45분에서 60분으로 늘렸습니다. 분할 표 검사는 각 파일을 전체의 1/16과 비교합니다. 표는 완전한 열두 부분 실행으로 다시 만들었고, 두 활성 가드 장의 크기 변환 시험은 자기 파일로 옮겼습니다. 시험과 결과는 바뀌지 않습니다. [개발 안내](development.md#ci가-돌리는-것).
 
 - 한 활성 도체와 두 고정 전위 유한 가드의 명시적 장 API를 추가했다. 유도 전류의 부호를 보존하고 독립 원형·유한요소 기준으로 검증한다.

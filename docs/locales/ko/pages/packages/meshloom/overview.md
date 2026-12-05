@@ -116,7 +116,15 @@ mesh["region_names"]           # ['via', 'slab']
 
 오류는 패키지가 내보내는 타입 있는 `ValueError` 하위 클래스입니다(증인이 붙은 `InvalidPLC`, `NotClosed`,
 `RecoveryError`, `RefineError`, `RoundingError`, `RegionError`, `MeshError`). `meshloom.kernel_available()`과
-`meshloom.kernel_version()`은 컴파일 커널을 알려 줍니다. 합격 기준은 [사전 등록한 3D 검증 계획](../meshine/validation3d.md)에
+`meshloom.kernel_version()`은 컴파일 커널을 알려 줍니다.
+
+`threads`(`generate3d`와 `mesh_plc`의 키워드, 1 이상의 정수, 기본 1)를 주면 세분화가 스레드를 더 씁니다.
+1이면 지금처럼 모든 일이 호출한 스레드에서 돕니다. 더 크면 세분화는 그 호출만을 위해 만든 그 크기의 스레드
+풀에서 돌고(rayon 전역 풀이 아니며 `RAYON_NUM_THREADS`도 읽지 않음), flip 단계가 스냅숏 위에서 후보를
+병렬로 검사합니다. 순차 단계는 스냅숏이 그대로일 때만 병렬 결과를 씁니다. 그래서 메시와 `stats`는 어떤
+`threads`에서도 비트 단위로 같고, 시간만 달라집니다. 0, 음수, bool, 정수가 아닌 값은 오류입니다. 메시를
+이미 여러 프로세스나 스레드에서 동시에 돌린다면 1로 두세요. 4코어 기계에서 4프로세스를 동시에 돌릴 때
+프로세스마다 4스레드를 쓰면 1스레드보다 메시당 약 15% 오래 걸렸습니다(2026-12-02, h = 0.03의 단위 정육면체). 합격 기준은 [사전 등록한 3D 검증 계획](../meshine/validation3d.md)에
 미리 정해 두었습니다. 그 기준을 통과하기 전까지는 [`meshine.extrude`](../meshine/overview.md#적층-사면체-메시)(적층 형상)와
 [`gmshio`](../gmshio/overview.md)를 통한 Gmsh가 시험된 경로입니다.
 
@@ -358,7 +366,7 @@ abi3 모듈인지, 오차 없는 곱이 정확한 유리수 산술과 같은지,
 
 ## 라이선스
 
-meshloom은 Apache-2.0입니다. 확장 모듈에는 PyO3와 그 작은 의존성, Rust 표준 라이브러리가
+meshloom은 Apache-2.0입니다. 확장 모듈에는 PyO3, rayon(crossbeam·either 포함)과 그 작은 의존성, Rust 표준 라이브러리가
 정적으로 링크되며, 모두 허용형 라이선스이고 제3자 C·C++ 코드는 없습니다. 이들의 라이선스 전문은
 `THIRD_PARTY_NOTICES`에 담겨 배포되며 `tools/build_meshloom_notices.py`가 만들고 확인합니다.
 [제3자 소프트웨어](../../third-party.md)를 보세요.
@@ -454,7 +462,7 @@ meshloom은 Apache-2.0입니다. 확장 모듈에는 PyO3와 그 작은 의존�
   고르게 샘플링하며, 곡면 위 세분화는 없습니다. 작은 곡면 형상이 있으면 그 둘레의 h를 작게 해야 합니다(그 영역의 크기나 `h_field`). 영역 하나인 단위
   정육면체(`tests/meshloom/test_refine.py`의 `c2`: 꼭짓점 8개, 정사각형 facet 6개)를 `ratio` 없이
   `mesh_plc(points, facets, h=0.03)`로 메시하면 사면체 186,986개, 절점 36,978개입니다(main f3af49fd와 0514fce8의 커널에서
-  같음). `RAYON_NUM_THREADS=1`로 2026-12-01에 Intel Xeon 2.30 GHz 클라우드 컨테이너에서 23.0 s와 23.8 s 걸렸습니다: 한
+  같음). 스레드 하나로 2026-12-01에 Intel Xeon 2.30 GHz 클라우드 컨테이너에서 23.0 s와 23.8 s 걸렸습니다: 한
   기계에서 본 결과이며 기계와 그 부하에 따라 달라집니다. `h`나 `ratio`가 없으면 `mesh_plc`는 입력 점과 복원
   점만으로 경계를 따르는 메시를 냅니다(수리가 더하는 점 몇 개는 예외). double로 반올림해 납작해지거나 뒤집힌 사면체를 수리로 고치지 못하면
   `RoundingError`를 냅니다. 선분에서 만나는 거의 같은 평면의 면들이 어려운 경우입니다. 면에서 1e-13 안에 점이
@@ -512,5 +520,5 @@ meshloom은 Apache-2.0입니다. 확장 모듈에는 PyO3와 그 작은 의존�
   면 수에 거의 비례해 늘어납니다. 유효하지 않은 입력은 전처럼 전체 경계 상자 sweep에서 처음 실패하는
   쌍으로 보고합니다. 면 삼각 분할은 삼각형 인접 관계를 따라 걷습니다. 둘 다 더 다듬지는 않았습니다.
 - 커널은 아핀 독립인 점이 넷보다 적거나, 좌표의 절댓값이 0도 아니고 [2⁻¹²⁰, 2¹²⁰] 밖이면 거절합니다.
-  한 스레드로 돕니다.
+  `threads`로 더 달라고 하지 않으면 한 스레드로 돌고, 그때도 병렬로 도는 것은 세분화의 flip 단계뿐입니다.
 - musllinux, 32비트, free-threaded CPython용 wheel은 없습니다.

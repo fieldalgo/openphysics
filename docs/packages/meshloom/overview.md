@@ -139,7 +139,18 @@ closed-surface import is gated again at M8, and V20 and the other C14 rows stay 
 Errors are typed `ValueError` subclasses exported by the package (`InvalidPLC` with a
 witness, `NotClosed`, `RecoveryError`, `RefineError`, `RoundingError`, `RegionError`,
 `MeshError`). `meshloom.kernel_available()` and `meshloom.kernel_version()` report the
-compiled kernel. The criteria meshloom is accepted by are fixed in advance in the
+compiled kernel.
+
+`threads` (keyword of `generate3d` and `mesh_plc`; an integer of at least 1, default 1)
+lets refinement use more threads. With 1 everything runs on the calling thread, as
+before. With more, refinement runs in a thread pool of that size made for the call (not
+rayon's global pool, and `RAYON_NUM_THREADS` is not read), and its flip passes test
+candidates in parallel on a snapshot; the sequential pass takes a parallel result only
+where the snapshot still holds. The mesh and its `stats` are therefore the same for any
+`threads`, bit for bit; only the time changes. 0, negative numbers, bools and non-integers
+raise. Keep 1 when meshes already run in parallel processes or threads: on a 4-core
+machine, 4 processes at once with 4 threads each took about 15% longer per mesh than
+with 1 thread each (2026-12-02, the unit cube at h = 0.03). The criteria meshloom is accepted by are fixed in advance in the
 [pre-registered 3D validation plan](../meshine/validation3d.md). Until it passes them,
 [`meshine.extrude`](../meshine/overview.md#layered-tetrahedral-meshes) (layered
 geometry) and Gmsh through [`gmshio`](../gmshio/overview.md) stay the tested routes.
@@ -467,8 +478,8 @@ tetrahedralization pass the checks above.
 
 ## Licenses
 
-meshloom is Apache-2.0. The extension statically links PyO3, its small
-dependencies and the Rust standard library, all under permissive licenses and
+meshloom is Apache-2.0. The extension statically links PyO3, rayon (with
+crossbeam and either), their small dependencies and the Rust standard library, all under permissive licenses and
 with no third-party C or C++ code; their license texts ship in
 `THIRD_PARTY_NOTICES`, generated and checked by `tools/build_meshloom_notices.py`.
 See [third-party software](../../third-party.md).
@@ -608,8 +619,8 @@ See [third-party software](../../third-party.md).
   `h_field`).
   The unit cube as one region (`c2` in `tests/meshloom/test_refine.py`: 8 corners, 6 square
   facets) meshed with `mesh_plc(points, facets, h=0.03)` and no `ratio` has 186,986 tetrahedra
-  and 36,978 nodes (the same with the kernels of main f3af49fd and 0514fce8). With
-  `RAYON_NUM_THREADS=1` it took 23.0 s and 23.8 s on 2026-12-01, on a cloud container with an
+  and 36,978 nodes (the same with the kernels of main f3af49fd and 0514fce8). On one
+  thread it took 23.0 s and 23.8 s on 2026-12-01, on a cloud container with an
   Intel Xeon at 2.30 GHz: an observation of one machine, which varies with the machine and its
   load. Without `h` or `ratio`, `mesh_plc` returns the boundary-conforming mesh of the
   input and recovery points (and the few points repair adds) only. A
@@ -686,5 +697,6 @@ See [third-party software](../../third-party.md).
   with the first failing pair of the full bounding-box sweep, as before. Facet
   triangulations walk their triangle adjacency. Neither is tuned further yet.
 - The kernel refuses fewer than four affinely independent points and
-  coordinates outside 0 or [2⁻¹²⁰, 2¹²⁰] in magnitude. It runs on one thread.
+  coordinates outside 0 or [2⁻¹²⁰, 2¹²⁰] in magnitude. It runs on one thread unless
+  `threads` asks for more, and then only refinement's flip passes run in parallel.
 - No musllinux, 32-bit or free-threaded CPython wheels.

@@ -39,6 +39,10 @@ pub struct RefineOptions {
     /// radius-edge bound B (0: no quality bound)
     pub ratio: f64,
     pub max_points: usize,
+    /// threads of the flip prescans: 1 runs them not at all (the sequential pass alone);
+    /// more expects the caller to run refine() inside a rayon pool of that size. The
+    /// output is the same for any value.
+    pub threads: usize,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -73,6 +77,84 @@ pub struct RefineStats {
     pub cap_removals: u32,
     /// of cap_removals: those whose star also took the layer around the ring
     pub cap_layers: u32,
+}
+
+/// Fewer faces than this in a 2-3 pass are tried without the prescan (flip_passes).
+const PRESCAN_MIN: usize = 4096;
+
+/// An edge-removal refusal computed beforehand (edge_removal's prescan): the ring snapshot
+/// it was computed on (er_snapshot) and the predicate calls it made.
+#[derive(Clone)]
+struct PreEr {
+    snapshot: Vec<(u32, [u32; 4], bool, f64)>,
+    counters: MixedCounters,
+}
+
+/// Adds predicate call counts.
+fn add_counters(to: &mut MixedCounters, n: &MixedCounters) {
+    to.calls += n.calls;
+    to.interval += n.interval;
+    to.exact += n.exact;
+    to.sos += n.sos;
+    to.input.orient3d += n.input.orient3d;
+    to.input.orient3d_exact += n.input.orient3d_exact;
+    to.input.insphere += n.input.insphere;
+    to.input.insphere_exact += n.input.insphere_exact;
+    to.input.insphere_sos += n.input.insphere_sos;
+}
+
+/// A 2-3 flip try's shape verdict computed beforehand (flip_passes' prescan): the two
+/// tetrahedra's vertex arrays it was computed on, and whether the try passes the shape
+/// test (worth a flip, and accept).
+#[derive(Clone, Copy)]
+struct Pre23 {
+    v: [[u32; 4]; 2],
+    pass: bool,
+}
+
+/// (smallest dihedral angle in degrees, q) of four vertices in the given order (doubles).
+fn shape_of_xyz(xyz: &[P3], v: [u32; 4]) -> (f64, f64) {
+    let x = v.map(|i| xyz[i as usize]);
+    let mut c = f64::NEG_INFINITY;
+    for (i, j, k, l) in DIHEDRAL_PAIRS {
+        let e = sub3(&x[j], &x[i]);
+        let (n1, n2) = (cross(&e, &sub3(&x[k], &x[i])), cross(&e, &sub3(&x[l], &x[i])));
+        let d = (dot(&n1, &n1) * dot(&n2, &n2)).sqrt();
+        if !(d > 0.0) {
+            return (0.0, 0.0);
+        }
+        c = c.max((dot(&n1, &n2) / d).clamp(-1.0, 1.0));
+    }
+    (smallest_angle(c), shape_q(&x))
+}
+
+/// shape_of_xyz on the vertices in sorted order (State::shape).
+fn shape_sorted(xyz: &[P3], mut v: [u32; 4]) -> (f64, f64) {
+    v.sort_unstable();
+    shape_of_xyz(xyz, v)
+}
+
+/// State::accept's rule on shapes already computed: the new set raises the worst
+/// (dihedral, q), or keeps the worst at least the floors and lowers the total badness.
+fn accept_shapes(old: &[(f64, f64)], ns: &[(f64, f64)]) -> bool {
+    let (wn, wo) = (State::worst_of(ns), State::worst_of(old));
+    if State::better(wn, wo) {
+        return true;
+    }
+    wn.0 >= wo.0.min(DIHEDRAL_MIN) && wn.1 >= wo.1.min(SMOOTH_FLOOR) && State::badness_of(ns) < State::badness_of(old) - 1e-9
+}
+
+/// The shape test of a 2-3 flip try (try_23): the two tetrahedra v1, v2 are worth a flip
+/// (worst dihedral below DIHEDRAL_MIN or worst q at most 0.9) and the three new ones `cand`
+/// are accepted.
+fn shape_test_23(xyz: &[P3], v1: [u32; 4], v2: [u32; 4], cand: &[[u32; 4]; 3]) -> bool {
+    let os = [shape_sorted(xyz, v1), shape_sorted(xyz, v2)];
+    let old = State::worst_of(&os);
+    if old.0 >= DIHEDRAL_MIN && old.1 > 0.9 {
+        return false; // not worth a flip
+    }
+    let ns: Vec<(f64, f64)> = cand.iter().map(|&c| shape_sorted(xyz, c)).collect();
+    accept_shapes(&os, &ns)
 }
 
 struct State<'a> {
@@ -1343,18 +1425,7 @@ impl State<'_> {
     }
 
     fn shape_of(&self, v: [u32; 4]) -> (f64, f64) {
-        let x = v.map(|i| self.xyz[i as usize]);
-        let mut c = f64::NEG_INFINITY;
-        for (i, j, k, l) in DIHEDRAL_PAIRS {
-            let e = sub3(&x[j], &x[i]);
-            let (n1, n2) = (cross(&e, &sub3(&x[k], &x[i])), cross(&e, &sub3(&x[l], &x[i])));
-            let d = (dot(&n1, &n1) * dot(&n2, &n2)).sqrt();
-            if !(d > 0.0) {
-                return (0.0, 0.0);
-            }
-            c = c.max((dot(&n1, &n2) / d).clamp(-1.0, 1.0));
-        }
-        (smallest_angle(c), shape_q(&x))
+        shape_of_xyz(&self.xyz, v)
     }
 
     /// q_of(tets[t]), shape(tets[t]).0 and min_dihedral(t) of live tetrahedron t, kept in
@@ -1416,12 +1487,7 @@ impl State<'_> {
     /// tetrahedra's shapes; each shape is computed once (shape is a function of the
     /// vertex set, so this decides as computing them again would).
     fn accept(&self, old: &[(f64, f64)], new: &[[u32; 4]]) -> bool {
-        let ns = self.shapes(new);
-        let (wn, wo) = (Self::worst_of(&ns), Self::worst_of(old));
-        if Self::better(wn, wo) {
-            return true;
-        }
-        wn.0 >= wo.0.min(DIHEDRAL_MIN) && wn.1 >= wo.1.min(SMOOTH_FLOOR) && Self::badness_of(&ns) < Self::badness_of(old) - 1e-9
+        accept_shapes(old, &self.shapes(new))
     }
 
     fn better(new: (f64, f64), old: (f64, f64)) -> bool {
@@ -1477,6 +1543,62 @@ impl State<'_> {
     /// (dihedral, q) of the tetrahedra they replace, never across a subfacet or removing a
     /// subsegment; exact orient3d for every new tetrahedron. Faces and edges are visited in
     /// sorted order (deterministic); up to four passes.
+    /// The shape test of every 2-3 flip try of a pass, computed beforehand on all threads
+    /// (rayon) for the faces not already known to be rejected: for face i, the two
+    /// tetrahedra's vertex arrays and the test's verdict. try_23 uses a verdict only when
+    /// the face's tetrahedra still have those vertices, and computes it otherwise, so the
+    /// flips taken are those of the sequential pass, in the same order, for any number of
+    /// threads. Below PRESCAN_MIN faces, or with one thread, nothing is computed beforehand.
+    fn prescan_23(&self, faces: &[([u32; 3], u32)]) -> Vec<Option<Pre23>> {
+        if faces.len() < PRESCAN_MIN || self.opt.threads < 2 {
+            return vec![None; faces.len()];
+        }
+        use rayon::prelude::*;
+        let (cx, sub, inside, hsz, xyz, clean) = (&self.cx, &self.sub, &self.inside, &self.hsz, &self.xyz, &self.clean_faces);
+        faces.par_iter().with_min_len(256).map(|&(k, t)| {
+            if clean.contains(&k) {
+                return None;
+            }
+            let o = cx.face_tets_from(t, &k)?;
+            if o[0] == NONE || o[1] == NONE || sub.contains_key(&k) {
+                return None;
+            }
+            let (t1, t2) = (o[0] as usize, o[1] as usize);
+            if !inside[t1] || !inside[t2] || hsz[t1] != hsz[t2] {
+                return None;
+            }
+            let (v1, v2) = (cx.tets[t1], cx.tets[t2]);
+            let d = *v1.iter().find(|x| !k.contains(x)).unwrap();
+            let e = *v2.iter().find(|x| !k.contains(x)).unwrap();
+            let cand: [[u32; 4]; 3] = std::array::from_fn(|j| [k[j], k[(j + 1) % 3], d, e]);
+            Some(Pre23 { v: [v1, v2], pass: shape_test_23(xyz, v1, v2, &cand) })
+        }).collect()
+    }
+
+    /// Edge removal's refusals computed beforehand on all threads (rayon), for the edges not
+    /// already known to be refused: for edge i, a snapshot of its ring and the predicate calls
+    /// the refusal made. try_er uses a refusal only when the ring is still that snapshot, and
+    /// decides itself otherwise; a try that would replace the ring is always decided there.
+    /// So the removals taken, their order and the predicate counters are those of the
+    /// sequential pass. Skipped below PRESCAN_MIN edges or with one thread.
+    fn prescan_er(&self, edges: &[(u32, u32)]) -> Vec<Option<PreEr>> {
+        if edges.len() < PRESCAN_MIN || self.opt.threads < 2 {
+            return vec![None; edges.len()];
+        }
+        use rayon::prelude::*;
+        edges.par_iter().with_min_len(64).map(|&(a, b)| {
+            if self.clean_er.contains(&(a, b)) {
+                return None;
+            }
+            let ring = self.er_ring(a, b);
+            let mut n = MixedCounters::default();
+            if self.er_eval(a, b, &ring, &mut n).is_some() {
+                return None;
+            }
+            Some(PreEr { snapshot: self.er_snapshot(&ring), counters: n })
+        }).collect()
+    }
+
     fn flip_improve(&mut self) {
         self.track_clean = true;
         self.flip_passes();
@@ -1494,11 +1616,12 @@ impl State<'_> {
             let mut faces: Vec<([u32; 3], u32)> = self.cx.interior_faces().into_iter()
                 .filter(|(k, _)| !self.sub.contains_key(k)).collect();
             faces.sort_unstable();
-            for (k, t) in faces {
+            let pre = self.prescan_23(&faces);
+            for (i, (k, t)) in faces.into_iter().enumerate() {
                 if self.clean_faces.contains(&k) {
                     continue; // rejected before, and no tetrahedron on it changed since
                 }
-                if self.try_23(k, t) {
+                if self.try_23(k, t, pre[i].as_ref()) {
                     done += 1;
                 } else {
                     self.clean_faces.insert(k);
@@ -1529,7 +1652,7 @@ impl State<'_> {
     /// flipped. A refusal depends only on the two tetrahedra on k, so flip_passes skips k
     /// until a tetrahedron on it is replaced.
     /// `t`: a tetrahedron that had face k when the pass listed it (read from if still live).
-    fn try_23(&mut self, k: [u32; 3], t: u32) -> bool {
+    fn try_23(&mut self, k: [u32; 3], t: u32, pre: Option<&Pre23>) -> bool {
         let Some(o) = self.cx.face_tets_from(t, &k) else { return false };
         if o[0] == NONE || o[1] == NONE || self.sub.contains_key(&k) {
             return false;
@@ -1541,15 +1664,17 @@ impl State<'_> {
         let (v1, v2) = (self.cx.tets[t1 as usize], self.cx.tets[t2 as usize]);
         let d = *v1.iter().find(|x| !k.contains(x)).unwrap();
         let e = *v2.iter().find(|x| !k.contains(x)).unwrap();
-        let os = self.shapes(&[v1, v2]);
-        let old = Self::worst_of(&os);
-        if old.0 >= DIHEDRAL_MIN && old.1 > 0.9 {
-            return false; // not worth a flip
-        }
         // the cheap test first: shape (and so accept) does not depend on vertex order;
-        // then each exact orientation once (convex_23 asks the same three)
+        // then each exact orientation once (convex_23 asks the same three). The shape
+        // test is a function of the two tetrahedra's vertices alone (the points do not
+        // move during the flip passes), so a verdict computed beforehand for the same two
+        // vertex arrays (flip_passes' prescan) is the one computing it here would give.
         let cand: [[u32; 4]; 3] = std::array::from_fn(|j| [k[j], k[(j + 1) % 3], d, e]);
-        if !self.accept(&os, &cand) {
+        let pass = match pre {
+            Some(p) if p.v == [v1, v2] => p.pass,
+            _ => shape_test_23(&self.xyz, v1, v2, &cand),
+        };
+        if !pass {
             return false;
         }
         let o: [i8; 3] = std::array::from_fn(|j| self.orient(cand[j]));
@@ -1634,12 +1759,13 @@ impl State<'_> {
             }
         }
         let edges = edges_of(&self.cx, |t| bad[t as usize]);
+        let pre = self.prescan_er(&edges);
         let mut done = 0;
-        for (a, b) in edges {
+        for (i, (a, b)) in edges.into_iter().enumerate() {
             if self.clean_er.contains(&(a, b)) {
                 continue;
             }
-            if self.try_er(a, b) {
+            if self.try_er(a, b, pre[i].as_ref()) {
                 done += 1;
             } else {
                 self.clean_er.insert((a, b));
@@ -1651,16 +1777,55 @@ impl State<'_> {
 
     /// One edge-removal try at ab (the body of edge_removal's loop): true when it replaced the
     /// ring. A refusal depends only on the ring of tetrahedra around ab.
-    fn try_er(&mut self, a: u32, b: u32) -> bool {
-        if self.seg.contains_key(&(a, b)) {
-            return false;
+    /// The ring of edge ab: the live tetrahedra of a's star that hold b, in star order.
+    fn er_ring(&self, a: u32, b: u32) -> Vec<u32> {
+        self.cx.star[a as usize].iter().copied()
+            .filter(|&t| self.cx.alive[t as usize] && self.cx.tets[t as usize].contains(&b)).collect()
+    }
+
+    /// What edge removal's verdict at ab reads of the mesh besides the constant parts (the
+    /// points, segments, subfacets and options, unchanged during the flip passes): the ring
+    /// in star order, each tetrahedron with its vertices, inside flag and size.
+    fn er_snapshot(&self, ring: &[u32]) -> Vec<(u32, [u32; 4], bool, f64)> {
+        ring.iter().map(|&t| (t, self.cx.tets[t as usize], self.inside[t as usize], self.hsz[t as usize])).collect()
+    }
+
+    /// One edge-removal try at ab (the body of edge_removal's loop): true when it replaced the
+    /// ring. A refusal depends only on the ring of tetrahedra around ab. `pre`: a refusal
+    /// computed beforehand (edge_removal's prescan) on a snapshot of the ring, with the
+    /// predicate calls it made; it is used when the ring is still that snapshot.
+    fn try_er(&mut self, a: u32, b: u32, pre: Option<&PreEr>) -> bool {
+        let ring = self.er_ring(a, b);
+        if let Some(p) = pre {
+            if p.snapshot == self.er_snapshot(&ring) {
+                add_counters(&mut self.g.n, &p.counters);
+                return false;
+            }
         }
-        let ring: Vec<u32> = self.cx.star[a as usize].iter().copied()
-            .filter(|&t| self.cx.alive[t as usize] && self.cx.tets[t as usize].contains(&b)).collect();
+        let mut n = MixedCounters::default();
+        let r = self.er_eval(a, b, &ring, &mut n);
+        add_counters(&mut self.g.n, &n);
+        match r {
+            Some(new) => {
+                self.replace(&ring, &new);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The decision of an edge-removal try at ab on ring `ring` (er_ring), reading only:
+    /// None to refuse, or the tetrahedra replacing the ring. Predicate calls are counted in `n`.
+    fn er_eval(&self, a: u32, b: u32, ring: &[u32], n: &mut MixedCounters) -> Option<Vec<[u32; 4]>> {
+        let m = self.g.view();
+        let mut orient = |v: [u32; 4]| m.orient3d(v.map(|i| m.from_id(i)), n);
+        if self.seg.contains_key(&(a, b)) {
+            return None;
+        }
         let n = ring.len();
         if n < 4 || n > EDGE_RING_MAX
             || ring.iter().any(|&t| !self.inside[t as usize] || self.hsz[t as usize] != self.hsz[ring[0] as usize]) {
-            return false;
+            return None;
         }
         // the ring polygon in cyclic order: each tetrahedron joins two consecutive vertices
         let mut pairs: Vec<(u32, u32)> = Vec::with_capacity(n);
@@ -1669,7 +1834,7 @@ impl State<'_> {
         // so it is in the ring: a face has one there exactly when it occurs twice among the
         // ring's faces (no lookup in the face table)
         let mut through: Vec<[u32; 3]> = Vec::with_capacity(2 * n);
-        for &t in &ring {
+        for &t in ring {
             let v = self.cx.tets[t as usize];
             let o: Vec<u32> = v.iter().copied().filter(|&x| x != a && x != b).collect();
             pairs.push((o[0], o[1]));
@@ -1689,7 +1854,7 @@ impl State<'_> {
             i += 2;
         }
         if bad {
-            return false;
+            return None;
         }
         let mut poly: Vec<u32> = vec![pairs[0].0, pairs[0].1];
         let mut used = vec![false; n];
@@ -1705,14 +1870,14 @@ impl State<'_> {
             (x == poly[n - 1] && y == poly[0]) || (y == poly[n - 1] && x == poly[0])
         });
         if poly.len() != n || !closes {
-            return false;
+            return None;
         }
         let old: Vec<[u32; 4]> = ring.iter().map(|&t| self.cx.tets[t as usize]).collect();
         // the sign a must have against every triangle of the polygon, from a fan triangle
         // of the ring (consecutive vertices keep the orientation of the cycle)
-        let sa = self.orient([poly[0], poly[1], poly[2], a]);
+        let sa = orient([poly[0], poly[1], poly[2], a]);
         if sa == 0 {
-            return false;
+            return None;
         }
         // best[i][j]: (worst q, split k) of the polygon chain i..j, triangles (i, k, j)
         // tri_q[(i * n + k) * n + j]: the q of triangle (i, k, j)'s two tetrahedra, once each
@@ -1732,7 +1897,7 @@ impl State<'_> {
                     }
                     let q = *tri_q[(i * n + k) * n + j].get_or_insert_with(|| {
                         let tr = [poly[i], poly[k], poly[j]];
-                        if self.g.orient3d([tr[0], tr[1], tr[2], a]) != sa || self.g.orient3d([tr[0], tr[1], tr[2], b]) != -sa {
+                        if orient([tr[0], tr[1], tr[2], a]) != sa || orient([tr[0], tr[1], tr[2], b]) != -sa {
                             return f64::NEG_INFINITY;
                         }
                         let ta = if sa > 0 { [tr[0], tr[1], tr[2], a] } else { [tr[1], tr[0], tr[2], a] };
@@ -1747,7 +1912,7 @@ impl State<'_> {
             }
         }
         if !(best[0][n - 1].0 > 0.0) {
-            return false;
+            return None;
         }
         let mut tris: Vec<[u32; 3]> = Vec::new();
         let mut st = vec![(0usize, n - 1)];
@@ -1770,14 +1935,13 @@ impl State<'_> {
                 new.push([tr[0], tr[1], tr[2], b]);
             }
         }
-        if new.iter().any(|t| self.orient(*t) <= 0) {
-            return false;
+        if new.iter().any(|t| orient(*t) <= 0) {
+            return None;
         }
         if self.accept(&self.shapes(&old), &new) && self.rho_ok(&old, &new) {
-            self.replace(&ring, &new);
-            return true;
+            return Some(new);
         }
-        false
+        None
     }
 
     /// Cap removal, after the improvement passes: a cap is a tetrahedron inside, with a size,
@@ -4228,7 +4392,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(pile_up_at_apex)));
         let plc = wedge();
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 
@@ -4240,7 +4404,7 @@ mod tests {
         TEST_HOOK.with(|h| h.set(Some(split_next_to_vertex)));
         let plc = cube(4.0);
         let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
-        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000 };
+        let opt = RefineOptions { h: 0.0, alpha: 1.0, ratio: 2.0, max_points: 1_000_000, threads: 1 };
         refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
     }
 }
