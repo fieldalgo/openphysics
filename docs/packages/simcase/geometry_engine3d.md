@@ -1067,8 +1067,9 @@ through recorded decisions; the first registrations are listed failed.
 
 ### Stored references (slice 6)
 
-Two cases have a stored reference with its own mesh and solve. The mesh comes from the `gmsh`
-executable (4.15.2, GPL-2.0-or-later), run as a separate process and never imported. The solve is
+Two cases have a stored reference with its own mesh and solve. The mesh comes from Gmsh (4.15.2,
+GPL-2.0-or-later), started as a separate process by `gmshio.gmsh_command()` and never imported by the
+generator. The solve is
 scikit-fem 12.0.2 (BSD-3-Clause). The records are in `tests/simcase/reference_values/skfem/`, written
 by `studies/geometry3d_slice6_reference_values.py`. `tests/simcase/test_reference_geometry3d_slice6.py`
 reads them and imports no reference tool. Each value is extrapolated by Richardson at ratio 2

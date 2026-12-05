@@ -5,9 +5,11 @@
 Each reference has its own mesh and its own solve, both independent of the product's path (the
 meshloom route and galerkin's solvers):
 
-- the mesh comes from the ``gmsh`` executable, run as a separate process on a ``.geo`` script that
-  this file writes (OpenCASCADE boxes, fragmented into one conforming mesh). Gmsh is never imported;
-  its ``.msh`` output is read by gmshio's own parser;
+- the mesh comes from Gmsh, run as a separate process (the command ``gmshio.gmsh_command()`` gives:
+  ``GMSH_EXECUTABLE``, ``gmsh`` on PATH, or this interpreter running the ``gmsh`` wheel's launcher,
+  so the environment's ``bin`` need not be on PATH) on a ``.geo`` script that this file writes
+  (OpenCASCADE boxes, fragmented into one conforming mesh). Gmsh is never imported here; its
+  ``.msh`` output is read by gmshio's own parser;
 - the solve is scikit-fem: its lowest-order Nedelec element (``ElementTetN0``) for the cavity's
   curl-curl eigenproblem, and its quadratic Lagrange element (``ElementTetP2``) for steady heat.
 
@@ -134,12 +136,12 @@ Physical Volume("slab") = slab();
 
 
 def gmsh_mesh(geo_text, h, workdir, name):
-    """Run the gmsh executable on geo_text at -clmax h; return (MeshTet, region name per element, seconds)."""
+    """Run Gmsh on geo_text at -clmax h; return (MeshTet, region name per element, seconds)."""
     geo = Path(workdir) / f"{name}.geo"
     msh = Path(workdir) / f"{name}.msh"
     geo.write_text(geo_text)
     start = time.perf_counter()
-    cmd = [gmshio.find_gmsh(), "-3", str(geo), "-format", "msh41", "-clmax", repr(float(h)), "-v", "1",
+    cmd = [*gmshio.gmsh_command(), "-3", str(geo), "-format", "msh41", "-clmax", repr(float(h)), "-v", "1",
            "-o", str(msh)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0 or not msh.exists():
@@ -189,6 +191,10 @@ C9_NULL_CUT = 1e-6
 #: (23,656 unknowns): MMD_AT_PLUS_A 14.2M LU nonzeros against COLAMD's 31.3M. Memory, not time, is
 #: the limit, and K - sigma M is symmetric, the case MMD on A^T + A is for.
 C9_ORDERING = "MMD_AT_PLUS_A"
+#: ARPACK's start vector and any restart vector come from this seed, so a run repeats bit for bit on
+#: one machine (without it SciPy draws them from operating-system entropy and the last digits of k^2
+#: moved from run to run, 2026-12-05).
+C9_SEED = 0
 
 
 #: C9's finest levels on the 16 GB machine where the records were generated (2026-11-29), measured
@@ -266,7 +272,9 @@ def cavity_eigenvalues(mesh, eps_per_element, count=C9_SEARCHED, sigma=C9_SIGMA)
               "factor_s": round(time.perf_counter() - start, 1), "rss_mb_after_factor": current_rss_mb()}
     print(f"  LU {factor}", flush=True)
     opinv = sla.LinearOperator(K.shape, matvec=lu.solve, dtype=float)
-    values = sla.eigsh(K, k=count, M=M, sigma=sigma, which="LA", OPinv=opinv, return_eigenvectors=False, tol=1e-12)
+    v0 = np.random.default_rng(C9_SEED).uniform(-1.0, 1.0, K.shape[0])
+    values = sla.eigsh(K, k=count, M=M, sigma=sigma, which="LA", OPinv=opinv, return_eigenvectors=False, tol=1e-12,
+                       v0=v0, rng=np.random.default_rng(C9_SEED))
     values = np.sort(values)
     null = int(np.sum(np.abs(values) < C9_NULL_CUT * values[values > C9_NULL_CUT].min()))
     return values, null, int(basis.N), int(len(interior)), factor
@@ -566,7 +574,7 @@ def record(case, physics, inputs, refs, values, self_check, cost, args, matched,
                          "pre-registered Richardson rule with its error estimate e_R"),
         "references": refs,
         "generator": {"path": GENERATOR, "sha256": text_digest(__file__),
-                      "command": f"python {GENERATOR} OUTPUT_DIR --cases {case.split('_')[0]} --levels "
+                      "command": f"python {GENERATOR} --write OUTPUT_DIR --cases {case.split('_')[0]} --levels "
                                  + " ".join(f"{h:g}" for h in (levels or LEVELS[case.split('_')[0]])),
                       "product_commit": args.product_commit, "clean": True},
         "generated_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -639,6 +647,8 @@ def run_c9(args, workdir):
                           "eigen": "scipy.sparse.linalg.eigsh shift-invert, OPinv = SuperLU of K - sigma M",
                           "ordering": C9_ORDERING, "sigma": C9_SIGMA, "which": "LA",
                           "k": C9_SEARCHED, "tol": 1e-12, "kept": "the four smallest",
+                          "v0": f"numpy default_rng({C9_SEED}).uniform(-1, 1, n); restart vectors from "
+                                f"rng=default_rng({C9_SEED})",
                           "null_cut": f"|k^2| < {C9_NULL_CUT} x the smallest positive k^2 counted as null space"}},
                       ["grid_h_m", "k2", "k2_reference", "k2_e_R"])
     inputs = dict(C9_INPUTS)
@@ -846,8 +856,8 @@ def main(argv=None):
         return
     if args.levels and not args.write:
         raise SystemExit("--levels is for --write; compare mode uses each record's stored levels")
-    if gmshio.find_gmsh() is None:
-        raise SystemExit("the gmsh executable was not found")
+    if gmshio.gmsh_command() is None:
+        raise SystemExit("Gmsh was not found (GMSH_EXECUTABLE, gmsh on PATH, or the gmsh wheel in this Python)")
     if args.levels:
         for case in args.cases:
             check_levels(case, sorted(args.levels, reverse=True))

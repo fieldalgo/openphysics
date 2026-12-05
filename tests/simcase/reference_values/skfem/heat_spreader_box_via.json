@@ -95,12 +95,12 @@
  ],
  "generator": {
   "path": "studies/geometry3d_slice6_reference_values.py",
-  "sha256": "c39b41b0af3d5831659c36b734348b4adb13577699ad33415b1106f800eae812",
-  "command": "python studies/geometry3d_slice6_reference_values.py OUTPUT_DIR --cases hs1 --levels 0.2 0.1 0.05",
-  "product_commit": "f3af49fdb4973bffdd9f27ce27633afd7b8b3178",
-  "clean": true
+  "sha256": "bdbd89e9a11982a272e2d013945feb03ebb745d9b0858cfc89eb0307b123690c",
+  "command": "python studies/geometry3d_slice6_reference_values.py --write OUTPUT_DIR --cases hs1 --levels 0.2 0.1 0.05",
+  "product_commit": "a64fd443e63c37eafb06c7fd0f784607f2570fe0",
+  "clean": false
  },
- "generated_utc": "2026-11-29T16:45:44Z",
+ "generated_utc": "2026-12-05T15:48:19Z",
  "environment": {
   "python": "3.13.18",
   "numpy": "2.5.4",
@@ -111,9 +111,9 @@
  },
  "cost": {
   "compile_s": null,
-  "compute_s": 76.6,
-  "wall_time_s": 77.7,
-  "peak_rss_mb": 2216.9,
+  "compute_s": 371.1,
+  "wall_time_s": 374.7,
+  "peak_rss_mb": 2205.2,
   "threads": null,
   "not_measured": [
    "BLAS thread count"
@@ -122,9 +122,9 @@
    "h=0.2 m": {
     "tetrahedra": 3777,
     "unknowns_P2": 6227,
-    "mesh_s": 0.2,
-    "solve_s_both_load_cases": 0.7,
-    "peak_rss_mb_so_far": 141.7,
+    "mesh_s": 1.0,
+    "solve_s_both_load_cases": 1.0,
+    "peak_rss_mb_so_far": 139.7,
     "solve_log": {
      "HS1-Q": {
       "cg 1e-10": {
@@ -166,7 +166,7 @@
        "final_cg_rtol": 5e-11,
        "stop_met_at_iterations": 254,
        "ended_by": "the stop",
-       "seconds": 0.06
+       "seconds": 0.1
       },
       "cg 1e-12": {
        "iterations": 27,
@@ -180,7 +180,7 @@
        "seconds": 0.01
       },
       "superlu": {
-       "seconds": 0.24,
+       "seconds": 0.37,
        "true_relative_residual": 5.357463818325422e-13,
        "rounding_level": 8.547247177394334e-13,
        "backward_error": 1.3914269160786277e-16
@@ -201,65 +201,65 @@
    "h=0.1 m": {
     "tetrahedra": 24021,
     "unknowns_P2": 36077,
-    "mesh_s": 0.6,
-    "solve_s_both_load_cases": 37.1,
-    "peak_rss_mb_so_far": 1143.7,
+    "mesh_s": 0.9,
+    "solve_s_both_load_cases": 154.5,
+    "peak_rss_mb_so_far": 1071.4,
     "solve_log": {
      "HS1-Q": {
       "cg 1e-10": {
        "iterations": 215,
-       "true_relative_residual": 4.9139340584360676e-11,
-       "rounding_level": 4.396022366206914e-15,
-       "backward_error": 2.3627040349431035e-12,
+       "true_relative_residual": 4.9344119912942395e-11,
+       "rounding_level": 4.396022366206951e-15,
+       "backward_error": 2.3725501773650064e-12,
        "cg_info": 0,
        "final_cg_rtol": 5e-11,
        "stop_met_at_iterations": 215,
        "ended_by": "the stop",
-       "seconds": 0.26
+       "seconds": 9.73
       },
       "cg 1e-12": {
-       "iterations": 104,
-       "true_relative_residual": 5.115389599265909e-15,
-       "rounding_level": 4.39602236620377e-15,
-       "backward_error": 2.459567324830234e-16,
+       "iterations": 105,
+       "true_relative_residual": 5.037503651256131e-15,
+       "rounding_level": 4.396022366203769e-15,
+       "backward_error": 2.4221184210721e-16,
        "cg_info": 0,
        "final_cg_rtol": 5e-15,
        "stop_met_at_iterations": 49,
        "ended_by": "the guard",
-       "seconds": 0.14
+       "seconds": 5.35
       },
       "superlu": {
-       "seconds": 13.92,
-       "true_relative_residual": 5.63697082437584e-15,
+       "seconds": 47.83,
+       "true_relative_residual": 5.6369708243758395e-15,
        "rounding_level": 4.396022366203747e-15,
        "backward_error": 2.71035255118122e-16
       }
      },
      "HS1-T": {
       "cg 1e-10": {
-       "iterations": 425,
-       "true_relative_residual": 4.7955959533351184e-11,
-       "rounding_level": 2.696082103901486e-12,
-       "backward_error": 3.94924366907283e-15,
+       "iterations": 426,
+       "true_relative_residual": 5.021399114466586e-11,
+       "rounding_level": 2.6960821039014623e-12,
+       "backward_error": 4.135195887156399e-15,
        "cg_info": 0,
        "final_cg_rtol": 5e-11,
-       "stop_met_at_iterations": 425,
+       "stop_met_at_iterations": 426,
        "ended_by": "the stop",
-       "seconds": 0.45
+       "seconds": 20.74
       },
       "cg 1e-12": {
-       "iterations": 52,
-       "true_relative_residual": 2.328123497134237e-12,
-       "rounding_level": 2.6960821039014955e-12,
-       "backward_error": 1.917243877788081e-16,
+       "iterations": 51,
+       "true_relative_residual": 2.2881066796723476e-12,
+       "rounding_level": 2.6960821039014733e-12,
+       "backward_error": 1.8842894411433867e-16,
        "cg_info": 0,
        "final_cg_rtol": 5e-13,
-       "stop_met_at_iterations": 52,
+       "stop_met_at_iterations": 51,
        "ended_by": "the stop",
-       "seconds": 0.06
+       "seconds": 2.6
       },
       "superlu": {
-       "seconds": 20.56,
+       "seconds": 65.07,
        "true_relative_residual": 2.973271050748626e-12,
        "rounding_level": 2.6960821038967376e-12,
        "backward_error": 2.4485323592495453e-16
@@ -267,12 +267,12 @@
      }
     },
     "Q_by_solve_W": {
-     "1e-10": 38.462656170386815,
-     "1e-12": 38.462656170652735,
+     "1e-10": 38.462656171213006,
+     "1e-12": 38.46265617065146,
      "direct": 38.462656170737525
     },
     "dT_max_by_solve_K": {
-     "1e-10": 4.553353538943497,
+     "1e-10": 4.553353538943156,
      "1e-12": 4.5533535389434405,
      "direct": 4.553353538936165
     }
@@ -280,65 +280,65 @@
    "h=0.05 m": {
     "tetrahedra": 178891,
     "unknowns_P2": 253025,
-    "mesh_s": 4.0,
-    "solve_s_both_load_cases": 33.9,
-    "peak_rss_mb_so_far": 2216.9,
+    "mesh_s": 16.5,
+    "solve_s_both_load_cases": 197.3,
+    "peak_rss_mb_so_far": 2205.2,
     "solve_log": {
      "HS1-Q": {
       "cg 1e-10": {
        "iterations": 393,
-       "true_relative_residual": 4.741826129292237e-11,
-       "rounding_level": 7.184918351429012e-15,
-       "backward_error": 1.4214961188629414e-12,
+       "true_relative_residual": 4.707185425887833e-11,
+       "rounding_level": 7.184918351429031e-15,
+       "backward_error": 1.4111115910246317e-12,
        "cg_info": 0,
        "final_cg_rtol": 5e-11,
        "stop_met_at_iterations": 393,
        "ended_by": "the stop",
-       "seconds": 5.09
+       "seconds": 43.31
       },
       "cg 1e-12": {
        "iterations": 142,
-       "true_relative_residual": 4.9960977011958775e-14,
+       "true_relative_residual": 4.9581255622594065e-14,
        "rounding_level": 7.184918351434908e-15,
-       "backward_error": 1.497721193915725e-15,
+       "backward_error": 1.4863379743181875e-15,
        "cg_info": 0,
        "final_cg_rtol": 5e-14,
        "stop_met_at_iterations": 93,
        "ended_by": "the guard",
-       "seconds": 1.92
+       "seconds": 15.1
       }
      },
      "HS1-T": {
       "cg 1e-10": {
-       "iterations": 802,
-       "true_relative_residual": 5.629672395878969e-11,
-       "rounding_level": 1.079456346372788e-11,
-       "backward_error": 1.1580020576002734e-15,
+       "iterations": 803,
+       "true_relative_residual": 5.584484193017557e-11,
+       "rounding_level": 1.079456346372803e-11,
+       "backward_error": 1.1487070172829775e-15,
        "cg_info": 0,
        "final_cg_rtol": 5e-11,
-       "stop_met_at_iterations": 802,
+       "stop_met_at_iterations": 803,
        "ended_by": "the stop",
-       "seconds": 10.99
+       "seconds": 86.74
       },
       "cg 1e-12": {
-       "iterations": 107,
-       "true_relative_residual": 1.2203577891677005e-11,
-       "rounding_level": 1.0794563463727956e-11,
-       "backward_error": 2.5102292486844906e-16,
+       "iterations": 105,
+       "true_relative_residual": 1.2019440837450728e-11,
+       "rounding_level": 1.079456346372812e-11,
+       "backward_error": 2.472352961632551e-16,
        "cg_info": 0,
        "final_cg_rtol": 5e-13,
-       "stop_met_at_iterations": 107,
+       "stop_met_at_iterations": 105,
        "ended_by": "the stop",
-       "seconds": 1.43
+       "seconds": 11.31
       }
      }
     },
     "Q_by_solve_W": {
-     "1e-10": 38.45550479605682,
-     "1e-12": 38.45550479595121
+     "1e-10": 38.45550479612025,
+     "1e-12": 38.45550479595955
     },
     "dT_max_by_solve_K": {
-     "1e-10": 4.554518621915804,
+     "1e-10": 4.554518621915747,
      "1e-12": 4.554518621915179
     }
    }
@@ -356,23 +356,23 @@
  ],
  "reference_self_check": [
   "uniform k = 1 W/(m K) on the h = 0.2 m mesh, 300 K/301 K: Q 3.3333333333348163 W against 4/1.2 = 3.3333333333333335 W, relative 4.4e-13",
-  "HS1-Q conservation, Q(z1) + Q(z0) per level (W): 3.33e-10, -9.43e-11, -1.16e-10",
+  "HS1-Q conservation, Q(z1) + Q(z0) per level (W): 3.33e-10, -9.69e-11, -1.08e-10",
   "HS1-T: assembled source total and the z0 reaction per level (W): 360.0000000000/360.0000000000, 360.0000000000/360.0000000000, 360.0000000000/360.0000000000 (exact 360)",
   "via volume per level: 0.360000000000, 0.360000000000, 0.360000000000 (exact 0.36)",
   "linear-solve stop: passes the RE-REGISTERED criterion (normwise backward error <= 1e-12 at every level and both load cases, final true relative residual within 10 times its rounding level), not the registered one (true relative residual <= 1e-12), which failed for HS1-T at h = 0.05 m; per-solve values in cost.per_level[*].solve_log",
   "final solve at h = 0.2 m: HS1-Q true relative residual 5.02e-15, rounding level 2.81e-15, backward error 3.68e-16 (ended by the guard; stop met at 26 of 52 iterations); HS1-T true relative residual 6.67e-13, rounding level 8.55e-13, backward error 1.73e-16 (ended by the stop; stop met at 27 of 27 iterations)",
-  "final solve at h = 0.1 m: HS1-Q true relative residual 5.12e-15, rounding level 4.40e-15, backward error 2.46e-16 (ended by the guard; stop met at 49 of 104 iterations); HS1-T true relative residual 2.33e-12, rounding level 2.70e-12, backward error 1.92e-16 (ended by the stop; stop met at 52 of 52 iterations)",
-  "final solve at h = 0.05 m: HS1-Q true relative residual 5.00e-14, rounding level 7.18e-15, backward error 1.50e-15 (ended by the guard; stop met at 93 of 142 iterations); HS1-T true relative residual 1.22e-11, rounding level 1.08e-11, backward error 2.51e-16 (ended by the stop; stop met at 107 of 107 iterations)",
+  "final solve at h = 0.1 m: HS1-Q true relative residual 5.04e-15, rounding level 4.40e-15, backward error 2.42e-16 (ended by the guard; stop met at 49 of 105 iterations); HS1-T true relative residual 2.29e-12, rounding level 2.70e-12, backward error 1.88e-16 (ended by the stop; stop met at 51 of 51 iterations)",
+  "final solve at h = 0.05 m: HS1-Q true relative residual 4.96e-14, rounding level 7.18e-15, backward error 1.49e-15 (ended by the guard; stop met at 93 of 142 iterations); HS1-T true relative residual 1.20e-11, rounding level 1.08e-11, backward error 2.47e-16 (ended by the stop; stop met at 105 of 105 iterations)",
   "what ended the final solves: 3 of 6 by the guard (true relative residual within 10 times its rounding level), 3 by the backward-error stop (<= 1e-12)",
   "Q at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 8.87e-12 against e_R/100 = 8.94e-07: holds; SuperLU against CG 1e-12: 6.62e-13: holds",
-  "Q at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 6.91e-12 against e_R/100 = 8.94e-07: holds; SuperLU against CG 1e-12: 2.20e-12: holds",
-  "Q at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 2.75e-12 against e_R/100 = 8.94e-07: holds",
+  "Q at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.46e-11 against e_R/100 = 8.94e-07: holds; SuperLU against CG 1e-12: 2.24e-12: holds",
+  "Q at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 4.18e-12 against e_R/100 = 8.94e-07: holds",
   "dT_max at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 6.25e-14 against e_R/100 = 1.25e-06: holds; SuperLU against CG 1e-12: 1.25e-13: holds",
-  "dT_max at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.25e-14 against e_R/100 = 1.25e-06: holds; SuperLU against CG 1e-12: 1.60e-12: holds",
-  "dT_max at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.37e-13 against e_R/100 = 1.25e-06: holds",
+  "dT_max at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 6.24e-14 against e_R/100 = 1.25e-06: holds; SuperLU against CG 1e-12: 1.60e-12: holds",
+  "dT_max at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 1.25e-13 against e_R/100 = 1.25e-06: holds",
   "Tm at h = 0.2 m: relative change between CG stopped at 1e-10 and at 1e-12: 4.32e-16 against e_R/100 = 1.21e-07: holds; SuperLU against CG 1e-12: 1.04e-13: holds",
-  "Tm at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 5.76e-16 against e_R/100 = 1.21e-07: holds; SuperLU against CG 1e-12: 1.30e-12: holds",
-  "Tm at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 2.02e-15 against e_R/100 = 1.21e-07: holds"
+  "Tm at h = 0.1 m: relative change between CG stopped at 1e-10 and at 1e-12: 0.00e+00 against e_R/100 = 1.21e-07: holds; SuperLU against CG 1e-12: 1.29e-12: holds",
+  "Tm at h = 0.05 m: relative change between CG stopped at 1e-10 and at 1e-12: 4.32e-16 against e_R/100 = 1.21e-07: holds"
  ],
  "failed_or_discarded": [
   "the registered linear-solve stop, true relative residual <= 1e-12: HS1-T at h = 0.05 m reached 6.70e-12 against its float64 rounding level 1.08e-11 (generator refusal: 3.49e-12 after 211 iterations); re-registered on 2026-11-29 at about 14:23Z as the backward-error stop, after that refusal and before the stored records were generated (16:45:44Z and 16:47:30Z); trial records at other levels had been written before it",
@@ -406,6 +406,16 @@
    "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
    "review": "second independent review of the slice 6 records, 2026-12-01",
    "approval": "approved on 2026-12-01 in the review of the slice 6 records; provenance only, values unchanged"
+  },
+  {
+   "date": "2026-12-05",
+   "mode": "rebaseline",
+   "reason": "the generator now fixes ARPACK's start and restart vectors (default_rng(0)), so C9 repeats bit for bit on one machine, and starts Gmsh through gmshio.gmsh_command(); the previous values could not be reproduced bit for bit (C9 changed from run to run; HS1 differs between machines), so a re-pin was refused and the values were regenerated",
+   "previous_content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+   "content_sha256": "df7405f4ad42626a26ff5bc67dbd493c5f1f1e83d3909674783d1a710c6dcc46",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "reviewed per-key differences against the previous record: grid_h_m identical; Q 2/3 entries, max |diff| 8.342e-12, max relative 2.169e-13; dT_max identical; tetrahedra identical; Q_reference 1/1 entries, max |diff| 2.011e-11, max relative 5.229e-13; dT_max_reference identical; Tm 2/3 entries, max |diff| 2.531e-14, max relative 8.211e-15; Tm_reference 1/1 entries, max |diff| 8.171e-14, max relative 2.651e-14; e_R 2/3 entries, max |diff| 3.061e-13, max relative 3.425e-09; inputs: only richardson (follows from the values). Tetrahedra counts equal at every level. Two runs of this generator on the generating machine gave bit-identical records",
+   "approval": "user 2026-12-05 (managing session relayed)"
   }
  ],
  "inputs": {
@@ -511,8 +521,8 @@
    "Q": {
     "q": [
      38.484689542886755,
-     38.462656170652735,
-     38.45550479595121
+     38.46265617065146,
+     38.45550479595955
     ],
     "h": [
      0.2,
@@ -524,10 +534,10 @@
      4.5
     ],
     "rule": "ratio 2 (registered)",
-    "observed_order": 1.6233978166711993,
-    "d12_over_d23": 3.080998151209965,
-    "q_star": 38.45206828415163,
-    "e_R": 8.937131220569457e-05,
+    "observed_order": 1.6233978186956404,
+    "d12_over_d23": 3.0809981555336776,
+    "q_star": 38.45206828417174,
+    "e_R": 8.937131189964121e-05,
     "extrapolated": true,
     "note": "asymptotic: same-sign differences and the order in the trusted range"
    },
@@ -557,8 +567,8 @@
    "Tm": {
     "q": [
      3.0825565485552917,
-     3.082791123942049,
-     3.0828679799018497
+     3.082791123942031,
+     3.082867979901875
     ],
     "h": [
      0.2,
@@ -570,10 +580,10 @@
      4.5
     ],
     "rule": "ratio 2 (registered)",
-    "observed_order": 1.609822600690925,
-    "d12_over_d23": 3.0521430916384467,
-    "q_star": 3.0829054314616915,
-    "e_R": 1.2148137746816604e-05,
+    "observed_order": 1.609822599772686,
+    "d12_over_d23": 3.0521430896966364,
+    "q_star": 3.082905431461773,
+    "e_R": 1.2148137765110495e-05,
     "extrapolated": true,
     "note": "asymptotic: same-sign differences and the order in the trusted range"
    }
@@ -602,8 +612,8 @@
    ],
    "data": [
     38.484689542886755,
-    38.462656170652735,
-    38.45550479595121
+    38.46265617065146,
+    38.45550479595955
    ]
   },
   {
@@ -640,7 +650,7 @@
     1
    ],
    "data": [
-    38.45206828415163
+    38.45206828417174
    ]
   },
   {
@@ -663,8 +673,8 @@
    ],
    "data": [
     3.0825565485552917,
-    3.082791123942049,
-    3.0828679799018497
+    3.082791123942031,
+    3.082867979901875
    ]
   },
   {
@@ -675,7 +685,7 @@
     1
    ],
    "data": [
-    3.0829054314616915
+    3.082905431461773
    ]
   },
   {
@@ -686,14 +696,14 @@
     3
    ],
    "data": [
-    8.937131220569457e-05,
+    8.937131189964121e-05,
     0.00012472680558653747,
-    1.2148137746816604e-05
+    1.2148137765110495e-05
    ]
   }
  ],
- "values_sha256": "cee9c6371261e8e0621d873d69eb00c4fb8f2bc08ef8259446fcb64f407fb322",
- "content_sha256": "75805dad2b8a8313644ef915d2130b1e0594173ea01cbbaaf54ed0b9dbf62a55",
+ "values_sha256": "2243531ef308924267a6bfbbd6b55a59b967dc44a5f78224e95b82f9eb6fb58e",
+ "content_sha256": "df7405f4ad42626a26ff5bc67dbd493c5f1f1e83d3909674783d1a710c6dcc46",
  "not_recorded": {
   "cost.compile_s": "no compile step; source: generator",
   "cost.threads": "BLAS threads left at the default and not logged; source: generator",
