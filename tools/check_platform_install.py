@@ -30,7 +30,7 @@ no HTTP client: the Studio pins have no httpx) on every platform: the spawn chil
 and the temporary directory's removal; since the 3D heat run, also its mesh step's
 (tests/simcase/test_studio_heat3d_process.py).
 
-With --gmsh (CI: the Windows consumers job, since 2026-12-05) the consumer environment then
+With --gmsh (CI: the Windows and macOS consumers jobs; Windows since 2026-12-05) the consumer environment then
 gets the gmsh wheel pinned in requirements-py312-linux.txt, is audited again against the license
 inventory, and runs gmshio's Gmsh cases with real Gmsh (installed-gmsh): the wheel found from a
 virtual environment that is not on PATH, run by that environment's interpreter (gmsh_command),
