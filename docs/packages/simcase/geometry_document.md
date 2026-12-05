@@ -635,7 +635,17 @@ changes.
   If no entry contains it, it keeps its default tag.
 - A tag may not equal a region name, because gmshio refuses one name used in two
   dimensions (`packages/gmshio/src/gmshio/mesh.py:101-102`).
-- A tag may not contain a quote or a newline.
+- A tag is written as a physical name of a .msh file, so it follows the rule of meshine
+  `write_msh` and gmshio's `.geo` names (amended 2026-12-05): a non-empty string without a
+  double quote, NUL, a line break (any character `str.splitlines` breaks at) or a lone
+  surrogate, of at most 128 bytes in UTF-8. Gmsh 4.15.2 drops an empty name, ends one at NUL,
+  keeps only its first 128 bytes, and a line break splits the `$PhysicalNames` line. Spaces at
+  either end, tabs, backslashes, other control characters and non-ASCII text are kept. The
+  reader refuses a tag that breaks the rule with `E-VALUE-FORM` at
+  `geometry.components.<name>.boundary_tags[<i>].tag`, naming the character and its index
+  (or the byte count) and the tag's `repr`. Until then only a quote and `\n` were refused,
+  and every other such tag was lost or changed in a written .msh. Feature, region and
+  material names keep their rule: the .msh writer refuses them, not the document.
 
 `boundary_tags` reproduces the tags that code reads today:
 - the constant `outer` in sipi (`packages/sipi/src/sipi/conductor_mesh.py:157,163`;
