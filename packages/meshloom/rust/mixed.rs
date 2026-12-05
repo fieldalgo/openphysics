@@ -101,12 +101,36 @@ pub struct Mixed<'a> {
     /// the intervals of the first S points (MixedPoints keeps one per S point; empty: none
     /// cached), each equal to what `interval` computes from the S point
     iv: &'a [[Iv; 3]],
+    /// the float-filter coordinates of the first S points (as `iv`; empty: none cached),
+    /// each what `s_approx` computes from the S point
+    ef: &'a [[Ef; 3]],
 }
 
 impl<'a> Mixed<'a> {
     pub fn new(input: &'a [P3], s: &'a [SPoint]) -> Mixed<'a> {
-        Mixed { input, s, iv: &[] }
+        Mixed { input, s, iv: &[], ef: &[] }
     }
+}
+
+/// The coordinates of an S point with an error bound (the float filter in front of the
+/// interval filter), built from a, b, t (and c, u) like [`Mixed::interval`].
+fn s_approx(input: &[P3], sp: &SPoint) -> [Ef; 3] {
+    if sp.kind() == Kind::Volume {
+        return sp.p.map(Ef::point);
+    }
+    let (a, b) = (&input[sp.a as usize], &input[sp.b as usize]);
+    let t = Ef::point(sp.t);
+    let mut x: [Ef; 3] = std::array::from_fn(|c| {
+        let (ac, bc) = (Ef::point(a[c]), Ef::point(b[c]));
+        ac.add(&t.mul(&bc.sub(&ac)))
+    });
+    if sp.kind() == Kind::Facet {
+        let (cc, u) = (&input[sp.c as usize], Ef::point(sp.u));
+        for k in 0..3 {
+            x[k] = x[k].add(&u.mul(&Ef::point(cc[k]).sub(&Ef::point(a[k]))));
+        }
+    }
+    x
 }
 
 /// The interval coordinates of an S point (exact for a volume point), from its input points.
@@ -227,25 +251,10 @@ impl<'a> Mixed<'a> {
     fn approx(&self, p: Pt) -> [Ef; 3] {
         match p {
             Pt::In(i) => self.input[i as usize].map(Ef::point),
-            Pt::S(k) => {
-                let sp = self.s[k as usize];
-                if sp.kind() == Kind::Volume {
-                    return sp.p.map(Ef::point);
-                }
-                let (a, b) = (&self.input[sp.a as usize], &self.input[sp.b as usize]);
-                let t = Ef::point(sp.t);
-                let mut x: [Ef; 3] = std::array::from_fn(|c| {
-                    let (ac, bc) = (Ef::point(a[c]), Ef::point(b[c]));
-                    ac.add(&t.mul(&bc.sub(&ac)))
-                });
-                if sp.kind() == Kind::Facet {
-                    let (cc, u) = (&self.input[sp.c as usize], Ef::point(sp.u));
-                    for k in 0..3 {
-                        x[k] = x[k].add(&u.mul(&Ef::point(cc[k]).sub(&Ef::point(a[k]))));
-                    }
-                }
-                x
-            }
+            Pt::S(k) => match self.ef.get(k as usize) {
+                Some(x) => *x,
+                None => s_approx(self.input, &self.s[k as usize]),
+            },
         }
     }
 
@@ -769,27 +778,31 @@ pub struct MixedPoints {
     /// the interval coordinates of each S point, computed once (the interval filter's
     /// inputs; the same values as computing them at each predicate call)
     siv: Vec<[Iv; 3]>,
+    /// the float-filter coordinates of each S point, computed once (as `siv`)
+    sef: Vec<[Ef; 3]>,
 }
 
 impl MixedPoints {
     pub fn new(input: Vec<P3>) -> MixedPoints {
-        MixedPoints { input, s: Vec::new(), n: MixedCounters::default(), siv: Vec::new() }
+        MixedPoints { input, s: Vec::new(), n: MixedCounters::default(), siv: Vec::new(), sef: Vec::new() }
     }
 
     /// Checked in release builds too (every predicate goes through here): a `siv` out of
     /// step with `s` gives wrong signs, not an error.
     fn check(&self) {
         assert_eq!(self.siv.len(), self.s.len(), "S points changed without push, set_s or pop_s");
+        assert_eq!(self.sef.len(), self.s.len(), "S points changed without push, set_s or pop_s");
     }
 
     pub fn view(&self) -> Mixed<'_> {
         self.check();
-        Mixed { input: &self.input, s: &self.s, iv: &self.siv }
+        Mixed { input: &self.input, s: &self.s, iv: &self.siv, ef: &self.sef }
     }
 
     /// Adds an S point; returns its global index.
     pub fn push(&mut self, sp: SPoint) -> u32 {
         self.siv.push(s_interval_tight(&self.input, &sp));
+        self.sef.push(s_approx(&self.input, &sp));
         self.s.push(sp);
         (self.input.len() + self.s.len() - 1) as u32
     }
@@ -797,12 +810,14 @@ impl MixedPoints {
     /// Replaces S point k (an index into the S table).
     pub fn set_s(&mut self, k: usize, sp: SPoint) {
         self.siv[k] = s_interval_tight(&self.input, &sp);
+        self.sef[k] = s_approx(&self.input, &sp);
         self.s[k] = sp;
     }
 
     /// Removes the last S point and returns it.
     pub fn pop_s(&mut self) -> Option<SPoint> {
         self.siv.pop();
+        self.sef.pop();
         self.s.pop()
     }
 }
@@ -814,13 +829,13 @@ impl crate::delaunay::Geom for MixedPoints {
 
     fn orient3d(&mut self, v: [u32; 4]) -> i8 {
         self.check();
-        let m = Mixed { input: &self.input, s: &self.s, iv: &self.siv };
+        let m = Mixed { input: &self.input, s: &self.s, iv: &self.siv, ef: &self.sef };
         m.orient3d(v.map(|i| m.from_id(i)), &mut self.n)
     }
 
     fn insphere_sos(&mut self, v: [u32; 5]) -> i8 {
         self.check();
-        let m = Mixed { input: &self.input, s: &self.s, iv: &self.siv };
+        let m = Mixed { input: &self.input, s: &self.s, iv: &self.siv, ef: &self.sef };
         m.insphere_sos(v.map(|i| m.from_id(i)), &mut self.n)
     }
 
