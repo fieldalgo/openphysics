@@ -95,9 +95,9 @@
  ],
  "generator": {
   "path": "studies/geometry3d_slice6_reference_values.py",
-  "sha256": "bdbd89e9a11982a272e2d013945feb03ebb745d9b0858cfc89eb0307b123690c",
+  "sha256": "949b7568ede71cd4036cf4a3790a66ffead035f4b01303d830747794ebb3e830",
   "command": "python studies/geometry3d_slice6_reference_values.py --write OUTPUT_DIR --cases hs1 --levels 0.2 0.1 0.05",
-  "product_commit": "a64fd443e63c37eafb06c7fd0f784607f2570fe0",
+  "product_commit": "160a2d3572ad9d23df7e9e0a8921bbef384360ca",
   "clean": false
  },
  "generated_utc": "2026-12-05T15:48:19Z",
@@ -415,6 +415,16 @@
    "content_sha256": "df7405f4ad42626a26ff5bc67dbd493c5f1f1e83d3909674783d1a710c6dcc46",
    "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
    "review": "reviewed per-key differences against the previous record: grid_h_m identical; Q 2/3 entries, max |diff| 8.342e-12, max relative 2.169e-13; dT_max identical; tetrahedra identical; Q_reference 1/1 entries, max |diff| 2.011e-11, max relative 5.229e-13; dT_max_reference identical; Tm 2/3 entries, max |diff| 2.531e-14, max relative 8.211e-15; Tm_reference 1/1 entries, max |diff| 8.171e-14, max relative 2.651e-14; e_R 2/3 entries, max |diff| 3.061e-13, max relative 3.425e-09; inputs: only richardson (follows from the values). Tetrahedra counts equal at every level. Two runs of this generator on the generating machine gave bit-identical records",
+   "approval": "user 2026-12-05 (managing session relayed)"
+  },
+  {
+   "date": "2026-12-05",
+   "mode": "restamp",
+   "reason": "re-pin after a generator edit; the recorded command regenerated identical values in 73 s; uncommitted tracked changes at product_commit: studies/geometry3d_slice6_reference_values.py (the generator writes its .geo file as UTF-8 instead of in the locale encoding; the .geo text is ASCII, so the bytes Gmsh reads are the same) (generator sha256 bdbd89e9a11982a272e2d013945feb03ebb745d9b0858cfc89eb0307b123690c -> 949b7568ede71cd4036cf4a3790a66ffead035f4b01303d830747794ebb3e830; generator product_commit \"a64fd443e63c37eafb06c7fd0f784607f2570fe0\" -> \"160a2d3572ad9d23df7e9e0a8921bbef384360ca\")",
+   "previous_content_sha256": "df7405f4ad42626a26ff5bc67dbd493c5f1f1e83d3909674783d1a710c6dcc46",
+   "content_sha256": "df7405f4ad42626a26ff5bc67dbd493c5f1f1e83d3909674783d1a710c6dcc46",
+   "tool_version": "gmsh 4.15.2, scikit-fem 12.0.2",
+   "review": "implementation session checked the one-line edit geo.write_text(geo_text, encoding=\"utf-8\"): the .geo text comes only from the ASCII constants C9_GEO and HS1_GEO; this run regenerated every array bit for bit",
    "approval": "user 2026-12-05 (managing session relayed)"
   }
  ],
