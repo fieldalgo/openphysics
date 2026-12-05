@@ -281,19 +281,23 @@ def test_a_binary_file_is_refused_as_binary(tmp_path):
 # ---------------------------------------------------------------------------
 # Gmsh 4.15.2, kept so a Gmsh that behaves differently shows up
 
-def _find_gmsh():
+def _gmsh_command():
+    """How to start Gmsh (gmshio.gmsh_command), or None.
+
+    Not gmshio.find_gmsh(): for the gmsh PyPI wheel that names a launcher which starts
+    whichever python PATH gives."""
     try:
         import gmshio
     except ImportError:
         return None
-    return gmshio.find_gmsh()
+    return gmshio.gmsh_command()
 
 
-needs_gmsh = pytest.mark.skipif(_find_gmsh() is None, reason="gmshio or the gmsh executable not found")
+needs_gmsh = pytest.mark.skipif(_gmsh_command() is None, reason="gmshio or the gmsh executable not found")
 
 
 def _resave(src, dst):
-    subprocess.run([_find_gmsh(), str(src), "-save", "-format", "msh22", "-o", str(dst), "-v", "0"],
+    subprocess.run([*_gmsh_command(), str(src), "-save", "-format", "msh22", "-o", str(dst), "-v", "0"],
                    check=True, capture_output=True, timeout=120)
 
 

@@ -70,9 +70,11 @@ Optional tools and data:
   `gmsh` wheel of the requirements in the running Python, which gmshio runs with that
   interpreter even when the environment's `bin`/`Scripts` is not on PATH (Linux also
   needs the system libraries the workflow installs). It is a separate process and is
-  not bundled. Other code that starts Gmsh itself, such as `tests/meshine`,
-  `tests/galerkin` and `studies/`, runs `find_gmsh()`'s path and so still needs the
-  environment's `bin` first on PATH.
+  not bundled. Code here that starts Gmsh itself, such as `tests/meshine`,
+  `tests/galerkin` and `studies/`, runs `gmshio.gmsh_command()` too, so the wheel
+  needs no PATH entry there either. A `gmsh` on PATH comes before the wheel even when
+  it is a wheel's launcher, which starts PATH's `python`; see
+  [gmshio](packages/gmshio/overview.md#install).
 - **refractiveindex.info database**: `tools/rii-revision.txt` pins a full commit of
   [polyanskiy/refractiveindex.info-database](https://github.com/polyanskiy/refractiveindex.info-database).
   `python tools/fetch_rii.py <dir>` fetches exactly that commit and rejects a dirty

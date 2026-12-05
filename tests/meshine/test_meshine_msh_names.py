@@ -169,15 +169,19 @@ def test_an_accepted_name_comes_back_through_gmshio_and_galerkin(name, tmp_path)
     assert g.region_names == [name, "upper"] and name in g.tagged_faces
 
 
-def _find_gmsh():
+def _gmsh_command():
+    """How to start Gmsh (gmshio.gmsh_command), or None.
+
+    Not gmshio.find_gmsh(): for the gmsh PyPI wheel that names a launcher which starts
+    whichever python PATH gives."""
     try:
         import gmshio
     except ImportError:
         return None
-    return gmshio.find_gmsh()
+    return gmshio.gmsh_command()
 
 
-needs_gmsh = pytest.mark.skipif(_find_gmsh() is None, reason="gmshio or the gmsh executable not found")
+needs_gmsh = pytest.mark.skipif(_gmsh_command() is None, reason="gmshio or the gmsh executable not found")
 
 
 @needs_gmsh
@@ -186,7 +190,7 @@ def test_an_accepted_name_comes_back_through_gmsh(tmp_path):
     for k, name in enumerate(GOOD_NAMES):
         src = _write(name, tmp_path / f"a{k}.msh")
         dst = tmp_path / f"b{k}.msh"
-        subprocess.run([_find_gmsh(), str(src), "-save", "-format", "msh41", "-o", str(dst), "-v", "0"],
+        subprocess.run([*_gmsh_command(), str(src), "-save", "-format", "msh41", "-o", str(dst), "-v", "0"],
                        check=True, capture_output=True, timeout=120)
         paths.append((name, dst))
     for name, dst in paths:
@@ -204,7 +208,7 @@ def test_gmsh_changes_the_refused_names(name, tmp_path):
     raw = src.read_bytes().replace(b'"PLACEHOLDER"', b'"' + name.encode("utf-8") + b'"')
     src.write_bytes(raw)
     dst = tmp_path / "b.msh"
-    subprocess.run([_find_gmsh(), str(src), "-save", "-format", "msh41", "-o", str(dst), "-v", "0"],
+    subprocess.run([*_gmsh_command(), str(src), "-save", "-format", "msh41", "-o", str(dst), "-v", "0"],
                    check=True, capture_output=True, timeout=120)
     try:
         regions, _ = _names(dst)
