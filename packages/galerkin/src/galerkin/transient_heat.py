@@ -29,7 +29,7 @@ import importlib
 import inspect
 import sys
 from types import MappingProxyType
-from typing import Mapping
+from collections.abc import Mapping
 
 import numpy as np
 from scipy.sparse import issparse
@@ -553,7 +553,7 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
     if not np.all(np.isfinite(steps)) or np.any(steps <= 0):
         raise ValueError("time differences must be finite and strictly positive")
 
-    p, t, area, exterior, count, labels = triangle_geometry(mesh)
+    p, t, area, _exterior, count, labels = triangle_geometry(mesh)
     measure = ScalarMeasure(mesh, coordinate_system)
     p, t = p.copy(), t.copy()
     # Geometry is validated before Mesh can cast indices or repair orientation.

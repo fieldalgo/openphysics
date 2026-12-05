@@ -88,7 +88,7 @@ class CooMatrix:
         A smaller pattern for repeated products: assembled matrices hold one entry
         per element contribution. Values stay in their library (a scatter-add).
         """
-        n, m = self.shape
+        _n, m = self.shape
         keys, inverse = np.unique(self.rows.astype(np.int64) * m + self.cols, return_inverse=True)
         values = scatter_add(self.xp, len(keys), inverse.ravel(), self.values)
         return CooMatrix(keys // m, keys % m, values, self.shape)

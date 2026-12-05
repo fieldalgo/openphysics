@@ -123,9 +123,9 @@ def assemble_corner_half_space(polygons, *, width, height, panels_per_edge=32):
     geometry=prepare_two_ground_corner_panels(polygons,width=width,height=height,
         panels_per_edge=panels_per_edge)
     a,b=geometry.normalized_starts,geometry.normalized_ends
-    g=dict(anchor=geometry.normalized_anchors,local=geometry.normalized_local_starts,
-        direction=geometry.normalized_directions,starts=geometry.endpoint_ids[:,0],
-        ends=geometry.endpoint_ids[:,1])
+    g={'anchor': geometry.normalized_anchors,'local': geometry.normalized_local_starts,
+        'direction': geometry.normalized_directions,'starts': geometry.endpoint_ids[:,0],
+        'ends': geometry.endpoint_ids[:,1]}
     coarse,fine=_half(a,b,geometry.exponents,g)
     if not np.isfinite(coarse).all() or not np.isfinite(fine).all():
         raise ValueError('corner half-space matrix must be finite')

@@ -5,7 +5,7 @@
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
 """
-from typing import Mapping
+from collections.abc import Mapping
 
 import numpy as np
 

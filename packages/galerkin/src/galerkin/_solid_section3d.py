@@ -192,5 +192,5 @@ def measure_section(mesh, stress_at, *, position, outward_normal, moment_origin=
         raise ValueError("section force, moment or geometry exceeds floating-point range")
     for vector in (centroid, normal, force, tangent, moment, bending):
         vector.flags.writeable = False
-    return dict(area=area, centroid=centroid, outward_normal=normal, force=force, normal_force=normal_force,
-                tangential_force=tangent, moment=moment, bending_moment=bending, torsional_moment=torsional_moment)
+    return {"area": area, "centroid": centroid, "outward_normal": normal, "force": force, "normal_force": normal_force,
+                "tangential_force": tangent, "moment": moment, "bending_moment": bending, "torsional_moment": torsional_moment}

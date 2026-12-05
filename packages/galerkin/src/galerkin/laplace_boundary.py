@@ -207,7 +207,7 @@ def _rectangle_result(polygons, *, width, height, panels_per_edge, ground_modes,
         capacitance, np.asarray(parts), integrated, len(a), condition,
         max(reciprocity, capacitance_reciprocity), residual, current_error,
         matrix_error, ground_error, 1 if labels is None else int(labels.max() + 1),
-    ), dict(current=current, a=a, b=b, owners=owners, unit=unit, count=count)
+    ), {"current": current, "a": a, "b": b, "owners": owners, "unit": unit, "count": count}
 
 
 @dataclass(frozen=True)

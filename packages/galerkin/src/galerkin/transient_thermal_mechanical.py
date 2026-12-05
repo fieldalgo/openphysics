@@ -7,6 +7,7 @@ See docs/packages/galerkin/transient_thermal_mechanical.md for the validation an
 Quantities are keyword-only registry names in SI units (the units convention of the
 galerkin step); a str for a quantity raises TypeError.
 """
+import itertools
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -53,7 +54,7 @@ def _indices(value, count):
                             or not isinstance(i, (int, np.integer)) for i in value):
         raise ValueError("time_indices must be nonempty integers, not booleans")
     result = tuple(int(i) for i in value)
-    if any(i < 0 or i >= count for i in result) or any(a >= b for a, b in zip(result, result[1:])):
+    if any(i < 0 or i >= count for i in result) or any(a >= b for a, b in itertools.pairwise(result)):
         raise ValueError("time_indices must be strictly increasing and within the stored history")
     return result
 

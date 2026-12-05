@@ -67,11 +67,11 @@ def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
     except RuntimeError as exc:
         raise ValueError(f"singular structural dynamic stiffness at {hz:g} Hz") from exc
 
-    if k_weight.imag == 0 and m_weight.imag == 0:
-        # Check uniqueness independently of loading, including unloaded
-        # resonant modes. The diagonal scaling also handles mixed materials.
-        if _inverse_one_norm(factor) * (64 * np.finfo(float).eps) >= 1:
-            raise ValueError(f"numerically singular structural dynamic stiffness at {hz:g} Hz")
+    # With real weights, check uniqueness independently of loading, including
+    # unloaded resonant modes. The diagonal scaling also handles mixed materials.
+    if (k_weight.imag == 0 and m_weight.imag == 0
+            and _inverse_one_norm(factor) * (64 * np.finfo(float).eps) >= 1):
+        raise ValueError(f"numerically singular structural dynamic stiffness at {hz:g} Hz")
     return scale * factor.solve(scale * force)
 
 

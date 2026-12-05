@@ -81,8 +81,8 @@ def force_moment(points, forces, areas, normal, position):
     outward_normal = normal.copy()
     for array in (outward_normal, force, tangential_force, moment):
         array.flags.writeable = False
-    return dict(area=area, outward_normal=outward_normal, force=force,
-                normal_force=normal_force, tangential_force=tangential_force, moment=moment)
+    return {"area": area, "outward_normal": outward_normal, "force": force,
+                "normal_force": normal_force, "tangential_force": tangential_force, "moment": moment}
 
 
 @dataclass(frozen=True, eq=False)

@@ -5,6 +5,7 @@
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
 """
+import itertools
 from dataclasses import dataclass
 import math
 
@@ -44,7 +45,7 @@ def _partition(first, second, offset):
     # No cut is removed, and no physical weight is rescaled.
     graded = [ordered[0]]
     extras = 0
-    for left, right in zip(ordered, ordered[1:]):
+    for left, right in itertools.pairwise(ordered):
         intermediate = []
         upper = right
         while left > 0 and upper > 2 * left:
@@ -60,7 +61,7 @@ def _partition(first, second, offset):
 
 def _integrate(first, second, offset, exponent, cuts, order, source_length):
     points, weights = [], []
-    for left, right in zip(cuts, cuts[1:]):
+    for left, right in itertools.pairwise(cuts):
         span = right - left
         if left == 0:
             nodes, physical = _graded_power_rule(exponent, order)

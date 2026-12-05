@@ -10,6 +10,7 @@ and PyTorch arrays rather than silently cutting a derivative. A solver that
 differentiates uses ``real_value``, which runs the same checks on a snapshot
 and returns the value itself.
 """
+import itertools
 from collections.abc import Sequence
 
 import numpy as np
@@ -122,7 +123,7 @@ def sample_indices(value, count):
                              or not isinstance(i, (int, np.integer)) for i in value):
         raise ValueError("sample_indices must contain one or more integer indices")
     indices = tuple(int(i) for i in value)
-    if indices[0] < 0 or indices[-1] >= count or any(a >= b for a, b in zip(indices, indices[1:])):
+    if indices[0] < 0 or indices[-1] >= count or any(a >= b for a, b in itertools.pairwise(indices)):
         raise ValueError("sample_indices must be strictly increasing and within the history")
     return indices
 

@@ -58,13 +58,13 @@ def _block(geometry, i, j, p, q, image=False):
 
 def _assemble(geometry):
     count = geometry.panel_count
-    local = dict(
-        anchor=geometry.normalized_anchors,
-        local=geometry.normalized_local_starts,
-        direction=geometry.normalized_directions,
-        starts=geometry.endpoint_ids[:, 0],
-        ends=geometry.endpoint_ids[:, 1],
-    )
+    local = {
+        "anchor": geometry.normalized_anchors,
+        "local": geometry.normalized_local_starts,
+        "direction": geometry.normalized_directions,
+        "starts": geometry.endpoint_ids[:, 0],
+        "ends": geometry.endpoint_ids[:, 1],
+    }
     coarse = np.empty((2 * count, 2 * count))
     fine = np.empty_like(coarse)
     for i in range(count):

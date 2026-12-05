@@ -456,7 +456,7 @@ def solve_transient_heat_moving(mesh: Mesh, motion: MeshMotion, *, thermal_condu
                         "derivative")
     if not isinstance(dirichlet, Mapping):
         raise ValueError("prescribed_temperature must map integer nodes to Kelvin values")
-    for node, value in dirichlet.items():
+    for value in dirichlet.values():
         _time_only(value, "prescribed_temperature")
     tables = {}
     for name, table in (("outward_flux", outward_flux), ("convection", convection)):
