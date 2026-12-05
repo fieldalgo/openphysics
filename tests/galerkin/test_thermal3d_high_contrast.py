@@ -29,7 +29,8 @@ Checks (pre-registered before the change):
   r = 1e8, same tolerances (main refused both, and r = 1e4, at the heat balance);
 - one prescribed value on a two-material body (300 K on x0, convection on x1, r = 1e3) gives the
   same bits as the single-reference solve: a region without its own prescribed value keeps the
-  component's reference, and its estimate is used only after a refused first solve;
+  component's reference, and is re-estimated only after a refused first solve or one whose
+  rounding bound reaches 1e-12 of the heat rates;
 - a hidden non-conservative sink of 1e-6 of the stiffness diagonal is still refused at r = 1e8.
 """
 

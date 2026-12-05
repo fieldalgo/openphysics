@@ -28,9 +28,12 @@ from . import _spd_solve
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
 from ._thermal3d import conductivity_regions as _conductivity_regions
 from ._thermal3d import convection_straddle as _convection_straddle
+from ._thermal3d import convective_subregions as _convective_subregions
 from ._thermal3d import cross_region_rates as _cross_region_rates
 from ._thermal3d import reference_temperatures as _reference_temperatures
+from ._thermal3d import refuse_nonconservative as _refuse_nonconservative
 from ._thermal3d import regional_references as _regional_references
+from ._thermal3d import weighted_region_means as _weighted_region_means
 from ._thermal_contact3d import contact_faces
 from ._tetra_materials import region_property
 from ._public import ResultSurface, refuse_text
@@ -169,7 +172,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                          f"components {np.flatnonzero(~anchored).tolist()} have neither")
 
     stiffness = _assemble_stiffness_3d(mesh, k).tocsr()
-    regional = estimated = None
+    _refuse_nonconservative(stiffness)
+    regional = None
     contact_labels = contact_anchored = None
     if contact is not None:
         # Keep independent reference temperatures across weak interfaces. Their
@@ -189,18 +193,17 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     # convection the ambient of its first convection; the others keep their parent's.
     # The terms between regions enter by _cross_region_rates; the contact solve keeps its own regions
     # and takes the nodal references. When nothing changes the solve is the one of before, bit for bit.
-    refined = _regional_references(_conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k,
-                                                         None if contact is None else links),
-                                   labels, offsets, prescribed, samples)
+    split = _conductivity_regions(mesh.num_nodes, mesh.tets, pairs, k, None if contact is None else links)
+    refined = _regional_references(split, labels, offsets, prescribed, samples)
     if refined is not None:
-        labels, offsets, regional, estimated = refined
+        labels, offsets, regional, _ = refined
     load = _source_load_3d(mesh, source)
     conduction = stiffness
     fixed_temperatures = [prescribed[node] for node in fixed]
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
     solved = {}
 
-    def attempt(offsets):
+    def attempt(labels, offsets, regional):
         robin, outward, ambient = boundary_system(samples, labels, offsets)
         node_offsets = offsets[labels]
         rhs, stiffness = load, conduction
@@ -224,7 +227,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                 residual += contact_rate
             if not (np.all(np.isfinite(temperature)) and np.all(np.isfinite(residual))):
                 raise ValueError("nonfinite heat solution or residual")
-            solved["temperature"] = temperature
+            solved["temperature"], solved["reference"] = temperature, node_offsets
             nodal_scale = abs(stiffness) @ np.abs(bulk_increment) + np.abs(rhs)
             if cross_scale is not None:
                 nodal_scale += cross_scale
@@ -240,6 +243,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                 convective += straddle
             rates = (load, reaction, -outward, -convective)
             balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
+            solved["scale"] = balance_scale
             balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
             if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
                 raise ValueError("heat solve failed the normalized heat balance tolerance")
@@ -285,14 +289,39 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             raise ValueError("singular or ill-conditioned constrained heat system") from exc
         return finish(increment, bulk_increment, contact_rate)
 
+    # A reference guessed before the solve (an ambient, a parent's value) can sit far from a region
+    # held by convection, and one reference cannot serve a soft region whose faces a large h holds
+    # at different ambients: K u and H u then round about eps (|K| + |H|) |u| per row. When that
+    # bound reaches 1e-12 of the heat-rate scale, or the solve is refused with a finite temperature,
+    # the solve is repeated once from that temperature: nodes whose convection row outweighs their
+    # conduction row get regions of their own (_convective_subregions), and every region without a
+    # prescribed value takes its mean weighted by the conductance rows sum_j |K_ij| + |H_ij|. The
+    # second solve decides. Otherwise the solve is the one of before, bit for bit.
+    convective = boundary_system(samples, labels, offsets)[0]
+    conduction_row = np.asarray(abs(conduction).sum(axis=1)).ravel()
+    convection_row = np.asarray(abs(convective).sum(axis=1)).ravel()
+    weight = conduction_row + convection_row
+    is_fixed = np.zeros(mesh.num_nodes, dtype=bool)
+    is_fixed[fixed] = True
+
+    def second_references():
+        """The labels and references of the second solve; None when it would repeat the first."""
+        count, local = _convective_subregions(split, conduction_row, convection_row, convective, is_fixed)
+        reference, own = _reference_temperatures(count, local, prescribed, ())
+        if own.all():
+            return None
+        mean = _weighted_region_means(local, solved["temperature"], weight, count)
+        reference[~own] = mean[~own]
+        return local, reference
+
     try:
-        return attempt(offsets)
+        result = attempt(labels, offsets, regional)
     except ValueError:
         # Only a residual or balance refusal of a finite solution leaves its temperature here.
-        if estimated is None or not estimated.any() or "temperature" not in solved:
+        if "temperature" not in solved or (resolved := second_references()) is None:
             raise
-    mean = np.bincount(labels, weights=solved["temperature"], minlength=len(offsets)) / np.bincount(
-        labels, minlength=len(offsets))
-    offsets = offsets.copy()
-    offsets[estimated] = mean[estimated]
-    return attempt(offsets)
+        return attempt(*resolved, True)
+    bound = np.finfo(float).eps * float(weight @ np.abs(solved["temperature"] - solved["reference"]))
+    if bound <= 1e-12 * solved["scale"] or (resolved := second_references()) is None:
+        return result
+    return attempt(*resolved, True)

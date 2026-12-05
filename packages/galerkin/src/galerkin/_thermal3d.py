@@ -191,6 +191,50 @@ def regional_references(split, labels, offsets, prescribed, samples=()):
     return local, reference, own, estimated
 
 
+def refuse_nonconservative(conduction):
+    """Refuse a conductance matrix whose rows do not sum to zero within their rounding.
+
+    A P1 conductance annihilates constants, and its assembled rows sum to at most about 2 eps of
+    their absolute sum (324 box meshes with jittered nodes, 1e-4 to 1e3 m, conductivities 1e-3 to
+    1e8, ratios up to 1e11); the bound here is 64 eps. A diagonal leak, a hidden heat sink, acts on
+    the temperature itself, while the solves work on the rise above reference temperatures that
+    follow the solution: their heat balance would see only the leak on the rise. This check sees it
+    whatever the references."""
+    rows = sp.csr_matrix(conduction)
+    total = np.asarray(rows.sum(axis=1)).ravel()
+    size = np.asarray(abs(rows).sum(axis=1)).ravel()
+    if not np.all(np.abs(total) <= 64 * np.finfo(float).eps * size):
+        raise ValueError("the assembled conductance fails the heat balance: a row sum exceeds 64 eps of the row "
+                         "(a non-conservative conductance, a hidden heat sink or source)")
+
+
+def convective_subregions(split, conduction_row, convection_row, robin, fixed):
+    """``split`` with the nodes whose convection row outweighs their conduction row
+    (``sum_j |H_ij| > sum_j |K_ij|``, not prescribed) moved into regions of their own: one per
+    connected set of such nodes on convective triangles inside one region. A large h holds those
+    nodes near their ambient while the rest of a soft region follows its other boundaries, so one
+    reference cannot serve both; the terms between the parts enter by ``cross_region_rates``, whose
+    rounding scales with the soft conductance. Returns ``split`` itself when no node moves."""
+    count, labels = split
+    moved = (convection_row > conduction_row) & ~fixed
+    if not moved.any():
+        return split
+    coo = robin.tocoo()
+    keep = moved[coo.row] & moved[coo.col] & (labels[coo.row] == labels[coo.col])
+    graph = sp.coo_matrix((np.ones(int(keep.sum())), (coo.row[keep], coo.col[keep])), shape=robin.shape)
+    _, parts = connected_components(graph, directed=False)
+    relabeled = labels.copy()
+    relabeled[moved] = count + parts[moved]
+    _, relabeled = np.unique(relabeled, return_inverse=True)
+    return int(relabeled.max()) + 1, relabeled
+
+
+def weighted_region_means(labels, temperature, weight, count):
+    """Each region's mean temperature weighted by ``weight`` (each node's conductance row)."""
+    return (np.bincount(labels, weights=weight * temperature, minlength=count)
+            / np.bincount(labels, weights=weight, minlength=count))
+
+
 def cross_region_rates(stiffness, node_reference):
     """``K T0`` from the off-diagonal entries, ``sum_j K_ij (T0_j - T0_i)``, and its absolute scale.
 
