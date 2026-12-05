@@ -1142,6 +1142,47 @@ def _selections(raw, comp: Component, path: str) -> dict:
     return dict(raw)
 
 
+#: the largest mesh tag, in UTF-8 bytes: what Gmsh 4.15.2 keeps of a physical name, and the limit of
+#: meshine ``write_msh`` and gmshio's ``.geo`` names (``MAX_NAME_BYTES``)
+MAX_TAG_BYTES = 128
+# every character str.splitlines breaks a line at
+_LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+
+
+def _mesh_tag(value, path: str) -> str:
+    """``value`` when it can be a mesh tag, else ``E-VALUE-FORM`` at ``path``.
+
+    A tag is written as a physical name of a .msh file (galerkin and meshine ``write_msh``, gmshio
+    ``.geo``) and must come back from Gmsh 4.15.2 and ``gmshio.read_msh`` unchanged. That is the
+    rule of meshine ``write_msh``: a non-empty string without a double quote, NUL, a line break
+    (any character ``str.splitlines`` breaks at) or a lone surrogate, of at most ``MAX_TAG_BYTES``
+    bytes in UTF-8. Spaces at either end, tabs, backslashes, other control characters and
+    non-ASCII text come back unchanged and are kept."""
+    if not isinstance(value, str):
+        raise GeometryError(f"{path}: a mesh tag must be a string, not {type(value).__name__}; got {value!r}",
+                            path=path, code="E-VALUE-FORM")
+    problem = "is empty, and Gmsh drops an empty name" if not value else None
+    for index, ch in enumerate(value):
+        if ch == '"':
+            problem = f'contains a double quote (") at index {index}, which ends the name early'
+        elif ch == "\x00":
+            problem = f"contains NUL at index {index}, at which Gmsh ends the name"
+        elif ch in _LINE_BREAKS:
+            problem = f"contains the line break {ch!r} at index {index}, which splits the $PhysicalNames line"
+        elif "\ud800" <= ch <= "\udfff":
+            problem = f"contains the lone surrogate {ch!r} at index {index}, which UTF-8 cannot encode"
+        if problem:
+            break
+    else:
+        size = len(value.encode("utf-8"))
+        if size > MAX_TAG_BYTES:
+            problem = f"is {size} bytes in UTF-8; Gmsh keeps only the first {MAX_TAG_BYTES}"
+    if problem:
+        raise GeometryError(f"{path}: a mesh tag is written as a .msh physical name and must come back from "
+                            f"Gmsh unchanged, but it {problem}; got {value!r}", path=path, code="E-VALUE-FORM")
+    return value
+
+
 def _boundary_tags(raw, comp: Component, path: str) -> list:
     if not isinstance(raw, list):
         raise GeometryError(f"{path}: expected a list")
@@ -1151,9 +1192,7 @@ def _boundary_tags(raw, comp: Component, path: str) -> list:
         if not isinstance(entry, dict):
             raise GeometryError(f"{ep}: expected {{\"tag\": ..., \"select\": ...}}")
         _keys(entry, {"tag", "select"}, set(), ep)
-        tag = entry["tag"]
-        if not isinstance(tag, str) or not tag or '"' in tag or "\n" in tag:
-            raise GeometryError(f"{ep}.tag: a non-empty name without quotes or newlines")
+        tag = _mesh_tag(entry["tag"], f"{ep}.tag")
         if tag in regions:
             raise GeometryError(f"{ep}.tag: {tag!r} is also a region name")
         sel = entry["select"]
