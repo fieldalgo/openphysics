@@ -162,7 +162,7 @@ def _junit(path, skipped):
 
 @pytest.mark.parametrize("skips, ok", [
     ([], True),
-    (["test_the_wheel_command_passes_every_argument_unchanged"], True),
+    (["test_the_wheel_command_passes_every_argument_unchanged"], False),
     (["test_the_wheel_runs_when_its_folder_is_not_on_path"], False),
     (["test_gmsh_copies_the_utf8_name_bytes_into_the_msh[windows-code-page]"], False),
 ])

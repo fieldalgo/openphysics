@@ -141,8 +141,6 @@ def test_find_gmsh_names_the_launcher_that_cmd_can_start(tmp_path, monkeypatch, 
     assert find_gmsh() == str(tmp_path / "gmsh.py")
 
 
-@pytest.mark.skipif(sys.flags.isolated or sys.flags.ignore_environment,
-                    reason="the stand-in module is found through PYTHONPATH")
 def test_the_wheel_command_passes_every_argument_unchanged(tmp_path, monkeypatch, wrong_python_on_path):
     # A stand-in gmsh module that reports what gmsh.initialize was given.
     module = tmp_path / "stand-in"
@@ -154,7 +152,10 @@ def test_the_wheel_command_passes_every_argument_unchanged(tmp_path, monkeypatch
         "def finalize():\n"
         "    pass\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(module))
-    monkeypatch.setenv("PYTHONPATH", str(module))
+    # The child gets the stand-in's folder from its -c code, not from PYTHONPATH, which an
+    # isolated (-I) run ignores: the installed-package runs allow no skip.
+    monkeypatch.setattr(gmsh_run, "_WHEEL_LAUNCH",
+                        f"import sys; sys.path.insert(0, {str(module)!r}); " + gmsh_run._WHEEL_LAUNCH)
     monkeypatch.delitem(sys.modules, "gmsh", raising=False)
     assert gmsh_run._gmsh_module() == str(module / "gmsh.py")
     args = ["-2", str(tmp_path / "공동 é" / "model.geo"), "-o", "a b.msh", "-v", "0"]

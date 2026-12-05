@@ -320,9 +320,6 @@ GMSH_TESTS = (("tests/gmshio/test_gmshio_find_gmsh.py", "test_gmshio_find_gmsh.p
               ("tests/gmshio/test_gmshio_file_encoding.py", "test_gmshio_file_encoding.py"),
               ("tests/gmshio/test_generate.py", "test_gmshio_generate.py"),
               ("tests/gmshio/test_gmshio_names.py", "test_gmshio_names.py"))
-#: The one case installed-gmsh may skip: its stand-in gmsh module is found through
-#: PYTHONPATH, which the isolated (-I) run ignores; the real wheel covers the same path.
-GMSH_ALLOWED_SKIPS = {"test_the_wheel_command_passes_every_argument_unchanged"}
 
 
 def gmsh_pin():
@@ -365,7 +362,7 @@ def installed_gmsh(run, python, tests, output, work):
     import xml.etree.ElementTree as ElementTree
     cases = ElementTree.parse(junit).getroot().iter("testcase")
     skipped = sorted({case.get("name").split("[")[0] for case in cases if case.find("skipped") is not None})
-    assert set(skipped) <= GMSH_ALLOWED_SKIPS, f"installed-gmsh skipped Gmsh cases: {skipped}"
+    assert not skipped, f"installed-gmsh skipped Gmsh cases: {skipped}"
 
 def check_commands(python, tests, output, work):
     """The checks run after the shared setup, in order: (name, argv, cwd) for each command.
