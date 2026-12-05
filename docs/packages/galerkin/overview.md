@@ -206,6 +206,16 @@ region (region -1), so after such a re-save the boundary edges next to it refer 
 nodes no triangle uses and `read_msh` refuses the file; give every triangle a region
 before handing the file to Gmsh.
 
+A surface group of a tetrahedral file whose faces all lie between two tetrahedra,
+such as the `"die|mold"` groups of meshine's `write_msh(interfaces=True)`, is not a
+boundary: `read_msh` stores it as `Mesh3D.interfaces[(a, b)]`, keyed by the regions
+on either side, as `from_mesher` does with gmshio's `interior_faces` (see the
+[tetrahedral mesh format](mesh3d_format.md)). Such a group used to land in
+`tagged_faces`, so `check()` failed and `kernels.dirichlet_from_faces` fixed nodes
+inside the mesh. A group between no single pair of regions is refused with
+`GmshFormatError`; one with both exterior and interior faces stays in
+`tagged_faces`, where `check()` reports it.
+
 ## Mesh validation cache
 
 Every 2D solver checks its mesh with `galerkin.core.triangles.triangle_geometry`

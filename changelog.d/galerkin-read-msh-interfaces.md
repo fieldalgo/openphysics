@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `galerkin`: **`read_msh` keeps surface groups inside a tetrahedral mesh off the boundary.** A group whose faces all lie between two tetrahedra, such as the `"die|mold"` and `"die|substrate"` groups of meshine's `write_msh(interfaces=True)`, was read into `tagged_faces` and `boundary`. `Mesh3D.check()` then failed ("64 tagged faces are not exterior faces"), so the solvers that check refused the mesh, and `galerkin.kernels.dirichlet_from_faces(mesh, {"die|mold": 300})` fixed 9 nodes inside the mesh without a word. `read_msh` now stores such a group as `Mesh3D.interfaces[(a, b)]`, keyed by the regions on either side of its faces and wound from `a` to `b`, by the rule `from_mesher` uses for gmshio's `interior_faces`; the group name is not kept. A group with one region on both sides of a face, with faces between several pairs, sharing its pair with another group, or in a file whose tetrahedra carry no physical volumes is refused with `GmshFormatError`. A group with both exterior and interior faces stays in `tagged_faces` as before, and files without interior groups read as before. [galerkin](docs/packages/galerkin/overview.md)
+
+## 한국어
+
+- `galerkin`: **`read_msh`가 사면체 메시 안쪽의 표면 그룹을 경계에 넣지 않습니다.** 모든 면이 두 사면체 사이에 있는 그룹(meshine `write_msh(interfaces=True)`의 `"die|mold"`, `"die|substrate"` 등)은 `tagged_faces`와 `boundary`로 읽혔습니다. 그래서 `Mesh3D.check()`가 실패해("64 tagged faces are not exterior faces") 검사하는 솔버는 메시를 거부했고, `galerkin.kernels.dirichlet_from_faces(mesh, {"die|mold": 300})`는 아무 말 없이 메시 안쪽 절점 9개를 고정했습니다. 이제 `read_msh`는 `from_mesher`가 gmshio의 `interior_faces`에 쓰는 규칙대로 이런 그룹을 `Mesh3D.interfaces[(a, b)]`에 저장합니다. 키는 면 양쪽 영역이고 면은 `a`에서 `b` 방향으로 감기며, 그룹 이름은 남지 않습니다. 어떤 면의 양쪽이 같은 영역인 그룹, 여러 영역 쌍에 걸친 그룹, 다른 그룹과 쌍을 함께 쓰는 그룹, 사면체에 physical volume이 없는 파일의 내부 그룹은 `GmshFormatError`로 거부합니다. 외부 면과 내부 면이 섞인 그룹은 전처럼 `tagged_faces`에 남고, 내부 그룹이 없는 파일은 전과 같이 읽습니다. [galerkin](packages/galerkin/overview.md)

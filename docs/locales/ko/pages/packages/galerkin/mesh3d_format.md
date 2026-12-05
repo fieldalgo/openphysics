@@ -92,7 +92,7 @@ L = 4.2e-102 m보다 작으면 거부됩니다. 한계 바로 위인 L = 5.2e-10
 | `galerkin.box_mesh`, 공진기 솔버의 교대 상자 | `domain` | `x0`, `x1`, `y0`, `y1`, `z0`, `z1` |
 | `meshine.extrude(footprint, z, materials)` | 층마다 준 재료 이름 | `z0`, `z1`(아래, 위), 발자국의 측면 이름(`box_sides`의 `left`, `right`, `bottom`, `top` 또는 임의 namer), 비운 셀과 맞닿은 `void` |
 | `gmshio.to_fem3d(generate(geo))` | physical volume 이름, 그 밖은 `-1`(거부) | physical surface 이름, 예: `geo.box_cavity`의 `pec`. 모든 면이 두 사면체 사이에 있는 그룹은 `interior_faces`로 가며 `from_mesher`는 이를 `interfaces`로 저장 |
-| `galerkin.read_msh`(3D) | 모든 사면체가 physical volume을 가질 때 그 이름 | physical surface 이름을 그대로 |
+| `galerkin.read_msh`(3D) | 모든 사면체가 physical volume을 가질 때 그 이름 | physical surface 이름을 그대로. 모든 면이 두 사면체 사이에 있는 그룹은 `from_mesher`처럼 `interfaces`로 감 |
 
 ## 벽 이름
 
