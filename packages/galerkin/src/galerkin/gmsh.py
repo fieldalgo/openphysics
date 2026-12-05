@@ -316,11 +316,12 @@ _GROUP_KIND = {1: "curves", 2: "surfaces", 3: "volumes"}
 _LOOKED_UP = {1: "boundary tags", 2: "boundary tags", 3: "regions"}
 
 
-def _refuse_shared_names(path, tags, names, dim):
+def _refuse_shared_names(path, tags, names, dim, looked_up=None):
     """Raise when two physical groups of ``dim`` with elements read back under one name.
 
     Boundary tags are a dict keyed by name, so the second group would replace the first;
-    volume names become ``Mesh3D.region_names``, which must be unique.
+    volume names, and surface names of a planar mesh, become ``region_names``, which
+    must be unique.
     Gmsh 4.15.2 keeps one group per name and dimension (a ``.geo`` refuses a second tag
     for a name, the API blanks the second name, a re-save drops it), so there is no
     agreed way to merge them. An unnamed group is called by its tag number, which can
@@ -335,8 +336,8 @@ def _refuse_shared_names(path, tags, names, dim):
                     if unnamed else "")
             raise GmshFormatError(
                 f"read_msh: path {str(path)!r}: physical {_GROUP_KIND[dim]} {first} and {tag} "
-                f"are both named {name!r}{note}; {_LOOKED_UP[dim]} are looked up by name, so "
-                f"one group would be lost. Give each group its own name, or put both in one "
+                f"are both named {name!r}{note}; {looked_up or _LOOKED_UP[dim]} are looked up "
+                f"by name, so one group would be lost. Give each group its own name, or put both in one "
                 f"physical group")
         seen[name] = tag
 
@@ -379,6 +380,11 @@ def read_msh(path):
     from $PhysicalNames when the file provides them. A planar mesh also carries
     its physical surfaces as ``regions``/``region_names`` and its physical
     curves as ``boundary_edges`` (see the module docstring).
+
+    Groups are looked up by name, so ``GmshFormatError`` naming the file is raised when
+    two physical groups of one dimension with elements read back under one name (an
+    unnamed group is called by its tag number): for a planar mesh that includes two
+    physical surfaces, which would become two regions of one name.
 
     A tetrahedral mesh carries its physical volumes as ``regions``/``region_names``
     when every tetrahedron lies in one, and its physical surfaces as
@@ -457,6 +463,7 @@ def read_msh(path):
         return mesh
     if len(tris):
         _refuse_shared_names(path, line_phys, names, 1)
+        _refuse_shared_names(path, tri_phys, names, 2, looked_up="regions")
         return _planar_mesh(xyz, lookup, tris, tri_phys,
                             lines.reshape(-1, 2), line_phys, names)
     raise GmshFormatError(f"{path}: no triangles or tetrahedra found")
