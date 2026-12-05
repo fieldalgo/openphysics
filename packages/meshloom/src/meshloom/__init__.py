@@ -58,7 +58,8 @@ ALPHA = 1.0
 
 
 def generate3d(points, facets, segments=None, *, h, domain="regions", region_points=None, facet_tags=None,
-               quality="practical", alpha=ALPHA, max_points=0, locked_facets=None, h_field=None):
+               quality="practical", alpha=ALPHA, max_points=0, locked_facets=None, h_field=None,
+               threads=1):
     """Tetrahedral mesh of a piecewise-linear complex.
 
     ``points`` (n x 3) and ``facets`` (each a list of loops of point indices, the first
@@ -82,6 +83,10 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
     ``locked_facets`` (facet indices) are facets no point is added to, nor to their edges:
     the triangles of a curved surface sampled on the surface (``meshloom.builder`` makes
     them), so that every node of a curved surface lies on it.
+    ``threads`` (an integer, at least 1; default 1) is the number of threads refinement may
+    use, in a pool made for this call (not rayon's global pool or ``RAYON_NUM_THREADS``).
+    The mesh is the same for any value; only the time changes. Keep 1 when meshes already
+    run in parallel processes or threads.
 
     Returns the output contract: ``nodes``, ``tetrahedra``, ``regions``,
     ``region_names``, ``boundary_faces`` and ``boundary_nodes`` by facet index (wound
@@ -111,7 +116,7 @@ def generate3d(points, facets, segments=None, *, h, domain="regions", region_poi
     import numpy as np
     m = mesh_plc(points, facets, segments=segments, domain=domain, region_points=region_points, h=h,
                  ratio=ratios[quality], alpha=alpha, max_points=max_points, locked_facets=locked_facets,
-                 h_field=h_field)
+                 h_field=h_field, threads=threads)
     faces = {}
     for i in sorted(m["boundary_faces"]):
         faces.setdefault(tags[i], []).append(m["boundary_faces"][i])

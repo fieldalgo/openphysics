@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 
 import math
+import operator
 from typing import NamedTuple
 
 import numpy as np
@@ -243,9 +244,22 @@ def recover_boundary(points, segments, facets, max_depth: int = 60) -> dict:
             "subfacet_facet": i64(owner, -1), "stats": stats}
 
 
+def _threads(threads) -> int:
+    """``threads`` checked: an integer (not a bool) of at least 1."""
+    if isinstance(threads, bool):
+        raise TypeError("threads must be an integer, got a bool")
+    try:
+        n = operator.index(threads)
+    except TypeError:
+        raise TypeError(f"threads must be an integer, got {type(threads).__name__}") from None
+    if n < 1:
+        raise ValueError(f"threads must be at least 1, got {n}")
+    return n
+
+
 def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: int = 60,
              region_points=None, h=None, ratio: float | None = None, alpha: float = 1.0,
-             max_points: int = 0, locked_facets=None, h_field=None) -> dict:
+             max_points: int = 0, locked_facets=None, h_field=None, threads: int = 1) -> dict:
     """A tetrahedral mesh of a PLC: ``recover_boundary``, then (with ``h`` or ``ratio``)
     refinement, then regions, rounding and certification. ``domain="regions"`` makes every bounded
     component (tetrahedra joined across faces that are not facets) a region;
@@ -304,11 +318,19 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     into the domain (``RecoveryError`` where it cannot be), so their triangles stay as
     given; refinement never splits them or inserts a point that encroaches them.
 
+    ``threads`` (an integer, at least 1; default 1) is the number of threads refinement
+    may use. With 1 it runs on the calling thread alone. With more, refinement runs in a
+    thread pool of that size made for this call (not rayon's global pool, and not read from
+    ``RAYON_NUM_THREADS``), where its flip passes test candidates in parallel. The mesh and
+    its stats are the same for any value; only the time changes. A caller that already
+    runs meshes in parallel processes or threads should keep 1.
+
     Errors: ``InvalidPLC`` (the input check, with its witness), ``NotClosed`` (parity mode,
     witness type 6), ``RecoveryError``, ``RefineError``, ``RoundingError``, ``RegionError``
     (a region point outside every region, on a facet, two names in one region, or a region
     without a point), or ``MeshError`` for an internal failure; all are ``ValueError``.
     """
+    threads = _threads(threads)
     kernel = _require()
     if domain not in ("regions", "parity"):
         raise ValueError("domain must be 'regions' or 'parity'")
@@ -396,7 +418,7 @@ def mesh_plc(points, facets, segments=None, domain: str = "regions", max_depth: 
     try:
         out, stats = kernel.mesh_plc(p.tobytes(), s.tobytes(), f, domain, max_depth, *seeds, float(h or 0.0),
                                      float(ratio or 0.0), float(alpha), int(max_points), label_h, locked,
-                                     size_field)
+                                     size_field, threads)
     except ValueError as e:
         if len(e.args) == 4:  # the kernel's PLC check, as in check_plc
             msg, wtype, wkind, wids = e.args
