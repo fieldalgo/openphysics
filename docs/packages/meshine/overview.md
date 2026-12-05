@@ -445,9 +445,11 @@ shared one name, and `gmshio.to_fem3d` raised a `KeyError` while
 `galerkin.read_msh` kept one group's nodes and lost the other's. The `ValueError`
 names both sources and the name. The same pair under `(a, b)` and `(b, a)` gives
 two distinct names and loses nothing; `check` refuses the reversed key and
-`extrude` never makes one. Note that `gmshio.to_fem3d` treats every surface group,
-interfaces included, as boundary, so a file written with `interfaces=True` does
-not pass `galerkin.from_mesher`'s exterior-face check through that route.
+`extrude` never makes one. `gmshio.to_fem3d` puts a surface group whose every
+triangle lies between two tetrahedra, as every interface group does, in
+`interior_faces` rather than `boundary_faces`, so a file written with
+`interfaces=True` passes `galerkin.from_mesher`'s exterior-face check through that
+route, with the same boundary as the file written without interfaces.
 
 ## Self-checks
 

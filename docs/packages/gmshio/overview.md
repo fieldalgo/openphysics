@@ -84,6 +84,19 @@ apart by any argument and raises `ValueError` naming the dimension and the tags,
 so rename all but one group in the file. Before, both cases said the name was
 used in several dimensions.
 
+`to_fem3d` sorts the physical surfaces by where they lie. A group whose every
+triangle is shared by two tetrahedra lies inside the mesh, such as an interface
+between two volumes or the `"a|b"` groups of `meshine.write_msh(..., interfaces=True)`,
+and goes to `FemMesh3D.interior_faces`; every other group, including one with a
+single exterior triangle, goes to `boundary_faces` and `boundary_nodes` as before.
+The boundary then holds only groups that touch the outside, which is what
+`galerkin.from_mesher` checks; it does not read `interior_faces`. Interior
+triangles keep the order and winding of the file. A group mixing interior and
+exterior triangles is not split, and `from_mesher` still refuses it. Before, every
+surface group was boundary, so such a file failed `from_mesher`'s exterior-face
+check. A mesh without interior groups converts exactly as before, with an empty
+`interior_faces`. Classifying the faces costs about 0.1 s for 384,000 tetrahedra.
+
 A `.geo` script is written in whatever unit its author chose, so `gmshio` holds no
 absolute length constant. Point merging and T-junction splitting in `Geo` are a
 dimensionless fraction of the geometry's own bounding-box diagonal, and `to_fem2d`

@@ -320,8 +320,9 @@ def write_msh(mesh: TetMesh, path: str | Path, *, interfaces: bool = False) -> P
     Volume physical group ``i + 1`` is ``region_names[i]``; each boundary tag is a
     surface physical group in ``boundary_faces`` order. Interfaces become surface
     groups named ``"a|b"`` only when ``interfaces`` is true, because readers that
-    treat every surface group as boundary (``gmshio.to_fem3d``) would otherwise add
-    interior faces to the boundary. Coordinates are written with ``repr``, which
+    treat every surface group as boundary would otherwise add interior faces to the
+    boundary (``gmshio.to_fem3d`` keeps a group whose faces are all interior apart,
+    in ``interior_faces``). Coordinates are written with ``repr``, which
     round-trips every float64 exactly. The file is UTF-8.
 
     Every name written must come back unchanged through ``gmshio.read_msh`` and
