@@ -256,6 +256,11 @@ test('R2a: the record\'s file fields from the project file (saved or opened, and
  assert.deepEqual(R.model3dRecordExtra({file:{name:'s.json',how:'saved',savedAt:'2026-11-29T02:00:00Z'},current:true,project}),
   {savedFile:{name:'s.json',savedAt:'2026-11-29T02:00:00Z',current:true},openedFile:null,openedCurrent:null,project});
  assert.deepEqual(R.model3dRecordExtra({file:{name:'o.json',how:'opened'},current:false,project}),{savedFile:null,openedFile:'o.json',openedCurrent:false,project});
+ // R3: a project file brought back by a restore keeps the record's save (its time): still a saved file, so the
+ // next record says "newer than s.json, saved here F" (string 4), not "as opened"; without a time it was opened
+ assert.deepEqual(R.model3dRecordExtra({file:{name:'s.json',how:'recovered',savedAt:'2026-11-29T02:00:00Z'},current:false,project}),
+  {savedFile:{name:'s.json',savedAt:'2026-11-29T02:00:00Z',current:false},openedFile:null,openedCurrent:null,project});
+ assert.deepEqual(R.model3dRecordExtra({file:{name:'o.json',how:'recovered'},current:true,project}),{savedFile:null,openedFile:'o.json',openedCurrent:true,project});
 });
 test('R2a: the footer: unsaved names browser recovery; saved stays as it is',()=>{
  assert.equal(R.model3dFooter({saved:false,recovery:null}),'3D model · not saved to a file');
@@ -336,4 +341,65 @@ test('R2c: the capture hands the left-out runs and the message to the autosave; 
  const under=states.find(s=>s.phase==='saved');assert.deepEqual(under.dropped,[]);assert.equal(under.note,'');
  const refused=R.model3dRecoveryMake(doc,[runRecord(0)],{shown:0,limit:2000});
  assert.throws(()=>refused(),e=>e.code==='recovery-over-limit');
+});
+
+// R3 (4.6): the Library offers the 3D record as its own piece of work: #resume-model3d with its detail
+// line (strings 1-6 of resumeDetail), earlier 3D copies under "Earlier copies in this browser (N)" with
+// the 2D ones, and the 3D card's line. The button is primary only when the box has no 2D piece.
+const at='2026-12-06T09:00:00.000Z',when=t=>'T'+t.slice(11,16);
+test('R3: the 3D offer\'s item from a stored record: title, runs, names and its file',()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json'),offer=R.readModel3dRecovery(rec3d(session3d(doc,[runRecord(1),runRecord(2)]),at)).offer;
+ assert.deepEqual(R.model3dOfferItem(offer,'Via in a layer stack (3D heat)'),{title:'Via in a layer stack (3D heat)',runs:2,names:['Run 1','Run 2'],savedAt:at,file:null,fileCurrent:null,fileSavedAt:null});
+ const saved=R.model3dOfferItem({...offer,savedFile:{name:'p.json',savedAt:'2026-12-06T08:00:00.000Z',current:true}},'X');
+ assert.deepEqual([saved.file,saved.fileCurrent,saved.fileSavedAt],['p.json',true,'2026-12-06T08:00:00.000Z']);
+ const opened=R.model3dOfferItem({...offer,openedFile:'q.json',openedCurrent:false},'X');
+ assert.deepEqual([opened.file,opened.fileCurrent,opened.fileSavedAt],['q.json',false,null]);
+});
+test('R3: the 3D offer\'s words: the button, its detail (strings 1-6), earlier copies and the card line',()=>{
+ const item={title:'Via in a layer stack (3D heat)',runs:2,names:['Run 1','Run 2'],savedAt:at,file:null,fileCurrent:null,fileSavedAt:null};
+ const out=A.model3dResumeChoices(item,[{...item,runs:0,names:[],index:0}],when);
+ assert.equal(out.piece.label,'Restore from this browser: Via in a layer stack (3D heat) · 2 runs · Run 1, Run 2');
+ assert.equal(out.piece.detail,'Kept in this browser T09:00 · not saved to a file');
+ assert.deepEqual(out.earlier,[{index:0,label:'Restore Via in a layer stack (3D heat) · no runs',detail:'Older copy · kept in this browser T09:00 · not saved to a file'}]);
+ assert.equal(A.model3dResumeChoices({...item,runs:0,names:[]},[],when).piece.label,'Restore from this browser: Via in a layer stack (3D heat) · no runs');
+ const file={file:'p.json',fileSavedAt:'2026-12-06T08:00:00.000Z'};
+ assert.equal(A.model3dResumeChoices({...item,...file,fileCurrent:true},[],when).piece.detail,'Kept in this browser T09:00 · same as p.json, saved T08:00','string 2');
+ assert.equal(A.model3dResumeChoices({...item,...file,fileCurrent:false},[],when).piece.detail,'Kept in this browser T09:00 · newer than p.json, saved here T08:00','string 4');
+ assert.equal(A.model3dResumeChoices(null,[],when).piece,null);
+ assert.equal(A.model3dCardKeptText(2),'Kept in this browser · 2 runs · Restore at the top of the page');
+ assert.equal(A.model3dCardKeptText(0),'Kept in this browser · no runs · Restore at the top of the page');
+});
+// a small DOM for renderApplications (the parts it uses)
+function fakeDocument(){
+ const make=tag=>{const el={tagName:tag.toUpperCase(),children:[],dataset:{},attributes:{},style:{},className:'',textContent:'',
+  append(...c){for(const x of c)if(x&&typeof x==='object')this.children.push(x);},after(x){this.parent?.children.splice(this.parent.children.indexOf(this)+1,0,x);},
+  replaceChildren(...c){this.children=[];this.append(...c);},setAttribute(k,v){this.attributes[k]=v;},addEventListener(){},
+  querySelector(sel){return all(this).find(e=>match(e,sel))||null;},querySelectorAll(sel){return all(this).filter(e=>match(e,sel));}};return el;};
+ const all=el=>el.children.flatMap(c=>[c,...all(c)]);
+ const match=(e,sel)=>sel.startsWith('#')?e.id===sel.slice(1):sel.startsWith('[data-')?Object.keys(e.dataset).some(k=>sel===`[data-${k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())}]`):e.className.split(' ').includes(sel.replace(/^\./,''));
+ return {createElement:make,createTextNode:t=>({textContent:t}),getElementById:()=>null};
+}
+test('R3: the box: #resume-model3d after the 2D pieces, primary only without them; earlier copies counted together',()=>{
+ const prev=globalThis.document;globalThis.document=fakeDocument();
+ try{
+  const item={title:'Via in a layer stack (3D heat)',runs:1,names:['Run 1'],savedAt:at,file:null,fileCurrent:null,fileSavedAt:null};
+  const m3={latest:item,earlier:[{...item,index:0}],onRestore(){},onEarlier(){},onStartNew(){}};
+  let host=document.createElement('div');host.ownerDocument=document;
+  A.renderApplications(host,null,null,{model3d:m3});
+  const own=host.querySelector('#resume-model3d');
+  assert.ok(own,'offered without a 2D piece');assert.equal(own.className,'primary');
+  assert.equal(own.textContent,'Restore from this browser: Via in a layer stack (3D heat) · 1 run · Run 1');
+  assert.equal(host.querySelector('#resume-model3d-detail').textContent,'Kept in this browser '+A.offerTime(at)+' · not saved to a file');
+  assert.equal(host.querySelector('#earlier-copies').children[0].textContent,'Earlier copies in this browser (1)');
+  const twoD={latest:{model:'Optical waveguide',runs:2,names:['Run 1','Run 2'],savedAt:at},earlier:[{model:'Optical waveguide',runs:1,names:['Run 1'],savedAt:at,index:0}],onLatest(){},onEarlier(){},onStartNew(){}};
+  host=document.createElement('div');host.ownerDocument=document;
+  A.renderApplications(host,twoD,null,{model3d:m3});
+  const ids=host.querySelectorAll('.resume-piece').map(p=>p.children[0].id).filter(Boolean);
+  assert.deepEqual(ids,['resume-newest','resume-model3d']);
+  assert.notEqual(host.querySelector('#resume-model3d').className,'primary');
+  assert.equal(host.querySelector('#earlier-copies').children[0].textContent,'Earlier copies in this browser (2)');
+  host=document.createElement('div');host.ownerDocument=document;
+  A.renderApplications(host,null,null,{});
+  assert.equal(host.querySelector('#resume-box'),null,'nothing stored: no box');
+ }finally{globalThis.document=prev;}
 });

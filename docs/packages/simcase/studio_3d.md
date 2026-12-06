@@ -739,7 +739,8 @@ node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-di
 
 ## Limits
 
-- Browser recovery keeps only the 3D model's last copy in this browser
+- Browser recovery keeps the 3D model's last copy and up to three earlier ones in this browser, offered in
+  Library › Continue where you left off
   ([3D models in browser recovery](workspace.md#3d-models-in-browser-recovery-store-and-capture)); save the
   project or session for a file you can keep. A tab opened with **Open in a new tab** (`/workspace?card=…&fresh=1`)
   offers no browser recovery and writes none, so the recovery records of the tab it came from stay
