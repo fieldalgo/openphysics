@@ -90,3 +90,11 @@ The project file is JSON with *"format": "openphysics-studio-project"* and *"ver
 - Cut and surface CSV files are in metres (step 4).
 - The mesh estimate and its times are upper bounds, not measurements (step 5).
 - The mesh, the cut and the view are not saved; the runs are (step 7). Browser recovery keeps the 3D model's last copy (Library › Continue where you left off, or Workspace tools › Restore 3D model from this browser).
+
+## Draw a solid from a blank model
+
+Choose **New blank 3D model** in the model library or the 3D workspace. The new tab opens an XY sketch in millimetres. Click the corners of a straight-sided outline in order, then click the first point or **Close outline**. Concave outlines work. Set **Plane Z** and a signed **Extrusion height**, then choose **Extrude solid**.
+
+**Push/pull face** is active after extrusion. Drag a cap to change its elevation, or drag a side to offset its sketch edge. The wire outline previews the edit. Release to apply it, or press Escape during the drag to cancel. Drag empty space to orbit and see the underside. Undo reverses one complete edit. **Sketch on XY** starts another solid, including at a different Z elevation. Enlarge **Domain** first if the new solid would extend beyond it.
+
+The generated solid is a polygon extrusion in the project file. Select **Mesh** to generate tetrahedra. For a steady heat study, pick an outer face, choose **Use for → Fixed temperature**, enter its temperature, and apply it before selecting **Run**.

@@ -10,6 +10,9 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
+import {BLANK3D} from './workspace-sketch-solid.mjs';
+import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
+import {bindFacePull} from './workspace-sketch-drag.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {CANCELLED,longer,meshBlocked,progressText,statsRows,stepList} from '/model3d-assets/model3d-mesh-model.mjs';
@@ -53,7 +56,23 @@ export function createModel3dView(ctx){
  let selection='geometry',face=null,hidden=new Set();
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
- let viewer=null,canvas3d=null;
+ let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
+ const currentComponent=()=>doc.geometry.components[componentName(doc)];
+ function startSketch(){
+  const material=Object.keys(doc.materials||{})[0];
+  if(!check?.domain||checking||refused||!material)return;
+  mesh.pane='geometry';pullMode=false;sketch=newSketch(check.domain,material);ctx.render();
+  document.querySelector('.sketch-plane')?.focus({preventScroll:true});
+ }
+ function saveSolid(index,solid){
+  const next=structuredClone(doc),features=next.geometry.components[componentName(next)].features;
+  features[index]=solid;sketch=null;pullMode=true;section=null;face=null;selection=`feature:${index}`;
+  commit(next);
+ }
+ function emptyWorkspace(){return doc?.name===BLANK3D.title&&currentComponent().features.length===0&&currentComponent().background?.material===null;}
+ function canSketch(){return !!check?.domain&&!checking&&!refused&&!!Object.keys(doc.materials||{}).length;}
+ function sketchButton(){return `<button type="button" data-start-sketch${canSketch()&&!sketch?'':' disabled'}>Sketch on XY</button>`;}
+
  let lastNotice=null;            // {text, undo}: a deletion's notice with its Undo
  // the mesh job of slice C: the running job, its last status, the mesh answer shown, the pane shown
  const mesh={job:null,timer:null,status:null,view:null,viewer:null,canvas:null,pane:'geometry'};
@@ -95,18 +114,26 @@ export function createModel3dView(ctx){
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from}={}){
+  cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
+  if(doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
+   sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
   inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
   ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
  }
  // ---- the tree ----
  function rows(){const failure=heat.failure&&canonicalJson(heat.failure.document)===canonicalJson(doc)?heat.failure:null;   // J1: a failed run's mark
-  return treeRows(doc,check,refused,WORDS,{runs:heat.records,checking,failure});}
+  const items=treeRows(doc,check,refused,WORDS,{runs:heat.records,checking,failure});
+  if(emptyWorkspace()&&!refused){
+   const row=items.find(item=>item.key==='mesh');
+   if(row){row.note='Waiting for a solid';row.problem=false;}
+  }
+  return items;}
  /** The mesh route of the current document, from its own check answer only (null until it arrives). */
  // the rule fixed temperatures are edited by (editRoute: one key per face where the component takes no selections)
  function routeNow(){return editRoute(answeredRoute(check,checking,refused),check);}
@@ -189,8 +216,7 @@ export function createModel3dView(ctx){
     (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:vertexActions(f,esc));
   }
   if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
-   FEATURE_TYPES.map(t=>t.available?`<button type="button" data-m3-add="${t.type}">${t.label}</button>`:
-    `<button type="button" disabled aria-describedby="m3-why-${t.type}">${t.label}</button><small id="m3-why-${t.type}" class="muted">${esc(t.reason)}</small>`).join('')+`</div>`;
+   FEATURE_TYPES.map(t=>`<button type="button" data-m3-add="${t.type}">${t.label}</button>`).join('')+sketchButton()+`</div>`;
   {const m=/^selection:(.+)$/.exec(selection);const comp2=doc.geometry.components[componentName(doc)];
    // Y6b-4: the server's faces for the selection; while the check runs, no count it cannot back
    if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?resolvedFaces(lastGood,doc,check,n):[];
@@ -468,6 +494,7 @@ export function createModel3dView(ctx){
   return `<h3>Parameters</h3><table class="m3-params"><thead><tr><th>Name</th><th>Value</th><th></th></tr></thead><tbody>${rowsHtml||'<tr><td colspan="3" class="muted">No parameters.</td></tr>'}</tbody></table>`+   `<form class="m3-param-add"><label>Name <input name="name" spellcheck="false"></label><label>Value <input name="value" spellcheck="false" placeholder="20 um"></label><button type="submit">Add parameter</button></form>`;
  }
  function bindSettings(host){
+  host.querySelector('[data-start-sketch]')?.addEventListener('click',startSketch);
   if(pendingFocus){const target=pendingFocus;queueMicrotask(()=>host.querySelector(target)?.focus());}
   host.querySelectorAll('[data-m3-field]').forEach(input=>input.addEventListener('change',()=>{
    const field=[...fieldsOf(doc,selection),...fieldsOf(doc,'domain'),...fieldsOf(doc,'mesh')].find(f=>f.key===input.dataset.m3Field);
@@ -595,24 +622,31 @@ export function createModel3dView(ctx){
    canvas3d=document.createElement('canvas');canvas3d.id='m3-canvas';canvas3d.tabIndex=0;
    canvas3d.setAttribute('aria-label','3D view. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view.');
    viewer=new View3D(canvas3d,{onPick:f=>{face=f;renderNames();renderFaces();},onCamera:what=>{canvas3d.dataset.camera=what;}});
+   cancelPull=bindFacePull(viewer,()=>pullMode&&!sketch&&mesh.pane==='geometry'&&!section&&!checking&&!refused&&lastGood&&viewer.view===lastGood?
+    {document:doc,features:currentComponent().features,domain:check.domain,unit:currentComponent().length_unit}:null,
+    text=>{const note=document.querySelector('#m3-pull-note');if(note)note.textContent=text;},saveSolid);
   }
   return viewer;
  }
  function graphics(host){
   const comp=doc.geometry.components[componentName(doc)];
-  const why=meshReason({drafts:drafts.size,refused,check,running:!!mesh.job||!!heat.run},WORDS),block=why||'';
+  const why=meshReason({drafts:drafts.size,refused,check,running:!!mesh.job||!!heat.run},WORDS),block=emptyWorkspace()?'Extrude a solid to enable meshing.':why||'';
   const kept=keptRunFor(doc,heat.records),runWhy=runReason({drafts:drafts.size,refused,check,running:!!heat.run||!!mesh.job,doc,failure:heat.failure},WORDS);
   const onResult=mesh.pane==='result'&&heat.shown!==null&&!!heat.records[heat.shown]?.surface;
   const surfaceShown=onResult?resultSurface(heat.shown):null,frameWhy=onResult&&!surfaceShown?(heat.records[heat.shown].result===JOULE_RECORD?NO_JOULE_MAP:heat.records[heat.shown].result===STRESS_RECORD?stressRecomputeText(heat.stressField):sliderState(heat.records[heat.shown],shownTime(heat.shown)).text):'';   // T1, J1
   const onMesh=!onResult&&mesh.pane==='mesh'&&!!mesh.view,stale=!!(mesh.view&&check?.mesh?.ok&&check.mesh.key!==mesh.view.key);
   const resultStale=onResult&&keptRunFor(doc,heat.records)!==heat.shown;
   const cutShown=onResult&&!!heat.cut&&heat.cut.run===heat.shown&&!!heat.live[heat.shown];
-  host.innerHTML=`<div class="m3-head"><h2${CARDS3D.some(c=>c.title===title)?'':' translate="no"'}>${esc(title)}</h2><div class="m3-run">`+
+  cancelPull?.();
+  host.innerHTML=`<div class="m3-head"><h2${(title===BLANK3D.title||CARDS3D.some(c=>c.title===title))?'':' translate="no"'}>${esc(title)}</h2><div class="m3-run">`+
    (mesh.job?`<button type="button" id="m3-mesh-cancel">Cancel meshing</button>`:`<button type="button" id="m3-mesh"${why?' disabled aria-describedby="m3-block"':''}>Mesh</button>`)+
    (heat.run?`<button type="button" id="m3-run-cancel">Cancel run</button>`:`<button type="button" id="m3-run"${runWhy&&kept<0?' disabled':''} aria-describedby="m3-run-why">Run</button>`)+
    `<small id="m3-block">${esc(block)}</small>`+
-   `<small id="m3-run-why">${kept>=0&&!heat.run?`${esc(keptRunText(kept,heat.fresh))} <button type="button" data-m3-show-run="${kept}">Show Run ${kept+1}</button>`:esc(runWhy||'')}</small></div></div>`+
+   `<small id="m3-run-why">${kept>=0&&!heat.run?`${esc(keptRunText(kept,heat.fresh))} <button type="button" data-m3-show-run="${kept}">Show Run ${kept+1}</button>`:esc(emptyWorkspace()?'':runWhy||'')}</small></div></div>`+
    meshJob()+runJob()+
+   `<div class="sketch-tools"><a href="/workspace?card=blank-3d&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener" data-new-blank>New blank 3D model</a>${sketchButton()}`+
+   `<button type="button" data-pull-mode aria-pressed="${pullMode&&!sketch}"${!canSketch()||sketch||!comp.features.some(f=>f.type==='extrude'&&f.profile?.type==='polygon')?' disabled':''}>Push/pull face</button></div>`+
+   (pullMode&&!sketch&&!onMesh&&!onResult?'<p id="m3-pull-note" role="status">Drag a face to move it. Drag empty space to rotate.</p>':'')+
    `<div class="m3-views" role="toolbar" aria-label="3D view">${['iso','+x','-x','+y','-y','+z','-z'].map(v=>`<button type="button" data-m3-view="${v}">${v==='iso'?'Iso':v.toUpperCase().replace('-','−')}</button>`).join('')}<button type="button" data-m3-fit>Fit</button>${regionsControl()}`+
    `<span class="m3-section"><label>Section <select id="m3-section-axis" aria-label="section plane"><option value="">none</option>${['x','y','z'].map(a=>`<option value="${a}"${section?.axis===a?' selected':''}>${a} =</option>`).join('')}</select></label>`+
    `<input id="m3-section-at" aria-label="section position" inputmode="decimal" value="${esc(section?.at??'')}"><span class="m3-unit" id="m3-section-unit">${esc(shownUnit(comp.length_unit))}</span><button type="button" id="m3-section-go">Apply</button>${layerSelect()}${cutShown?cutLink('m3-section-csv',SECTION_CUT_NAME):''}</span>`+
@@ -636,7 +670,18 @@ export function createModel3dView(ctx){
    const src=isTransientRecord(rec)?`${rec.run}:${shownTime(heat.shown)}:${heat.range}:${!!surfaceShown}`:rec.result===JOULE_RECORD?`${rec.run}:${heat.quantity}:${!!surfaceShown}`:rec.result===STRESS_RECORD?`${rec.run}:${heat.stressField}:${!!surfaceShown}`:rec;
    if(rv.source!==src&&(surfaceShown||rv.source===null||rv.source===undefined)){rv.source=src;rv.setHidden([...hidden]);rv.load(surfaceShown||rec.surface);rv.setCut(heat.cut&&heat.cut.run===heat.shown?heat.cut.answer:null);}rv.select(resultCurrent?face:null);}
   else if(onMesh){const mv=ensureMeshViewer();slot.append(mesh.canvas);if(mv.view!==mesh.view){mv.setHidden([...hidden]);mv.load(mesh.view);}mv.select(meshCurrent?face:null);}
+  else if(sketch)mountSketch(slot,sketch,{domain:check?.domain??comp.domain,unit:shownUnit(comp.length_unit),
+   materials:Object.keys(doc.materials||{}),features:comp.features,finish:solid=>saveSolid(comp.features.length,solid),
+   cancel:()=>{sketch=null;ctx.render();}});
   else slot.append(canvas3d);
+  if(sketch&&!onMesh&&!onResult){
+   host.querySelector('.m3-views').hidden=true;
+   for(const selector of ['.m3-names','.m3-faces'])host.querySelector(selector).hidden=true;
+  }
+  canvas3d.classList.toggle('pull-mode',pullMode&&!sketch);
+  host.querySelector('[data-start-sketch]').onclick=startSketch;
+  host.querySelector('[data-new-blank]').onclick=e=>{e.currentTarget.href='/workspace?card=blank-3d&fresh=1&lang='+document.documentElement.lang;};
+  host.querySelector('[data-pull-mode]').onclick=()=>{pullMode=!pullMode||mesh.pane!=='geometry';section=null;mesh.pane='geometry';ctx.render();};
   if(lastGood){
    if(v.view!==lastGood){v.setHidden([...hidden]);v.load(lastGood,{keep:!!v.view});}
    v.select(face);
@@ -1108,8 +1153,8 @@ export function createModel3dView(ctx){
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
  // the notice of the undone edit goes with it; Redo shows it again (one step)
  let undoneNotice=null;
- function undoEdit(){if(!history?.canUndo)return;doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
- function redoEdit(){if(!history?.canRedo)return;doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ function undoEdit(){if(!history?.canUndo)return;sketch=null;cancelPull?.();doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ function redoEdit(){if(!history?.canRedo)return;sketch=null;cancelPull?.();doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
  // an open Fixed temperature, or a generated selection's page, follows its feature after an edit, Undo or Redo
  let openFeatureNames=[];
  function followNode(){const r=followedNode(selection,doc,routeNow(),lastGood,check,openFeatureNames);selection=r.selection;openFeatureNames=r.names;}
@@ -1134,7 +1179,8 @@ export function createModel3dView(ctx){
    parts.push(`<div class="mp-message error" data-m3-refusal><p>${esc(advice||m.text)}</p><div class="mp-message-actions">${uses}${m.feature!==null?`<button type="button" data-m3-show="feature:${m.feature}">Show</button>`:''}</div>`+
     (m.details||advice?details(refusalLead(refused,doc,lastDomain),refused,!!advice):'')+`</div>`);}
   const off=refused?null:meshRefusal(check);
-  if(off){const m=refusalMessage(off),at=m.feature!==null?`feature:${m.feature}`:'mesh';
+  if(off&&emptyWorkspace())parts.push('<p class="muted">Extrude a solid to enable meshing.</p>');
+  else if(off){const m=refusalMessage(off),at=m.feature!==null?`feature:${m.feature}`:'mesh';
    // an estimate refusal in plain words; the engine's sentence (with its formula) and key under Details
    const unit=doc.geometry.components[componentName(doc)].length_unit,plain=meshRefusalText(off,unit),own=plain!==off.refused;
    // X4: one button per size the refusal names; it sets Mesh 1's element size (one Undo step)
@@ -1267,7 +1313,7 @@ export function createModel3dView(ctx){
  return {
   card:()=>card,kind:'model3d',
   /** The session file name Export suggests: the card's, else the card 1 name of before. */
-  sessionFile:()=>(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
+  sessionFile:()=>doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
   active:()=>shown,inProject:()=>inProject,
   /** Q1: the dock heading: the state of the model and its last run. */
   sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),
@@ -1275,8 +1321,8 @@ export function createModel3dView(ctx){
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from}),
   show(){if(!inProject)return;shown=true;ctx.ui.page='Model';ctx.render();},
-  leave(){stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
-  close(){stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
+  leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
+  close(){cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
   undo:()=>undoEdit(),

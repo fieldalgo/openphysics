@@ -6,6 +6,7 @@
 // the page sends to /api/model3d/check, so the server's exact complex decides coverage and refusals.
 // The ranges here are Studio's own guards against unusable sizes (design 5.2), not contract rules: a
 // document opened from a file with other values is read as written.
+import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {betweenText} from './workspace-inputs.mjs';
 import {canonicalJson,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD} from './workspace-model3d-session.mjs';
 import {runWords} from './workspace-model3d-save.mjs';
@@ -58,7 +59,7 @@ export const newTabUrl=card=>`/workspace?card=${encodeURIComponent(card.id)}&fre
 /** U6: the 3D card a fresh workspace's address asks for (?card=<id>&fresh=1), or null. */
 export function freshCard(search){
  const q=new URLSearchParams(search||'');
- return q.get('fresh')==='1'?CARDS3D.find(c=>c.id===q.get('card'))??null:null;
+ return q.get('fresh')==='1'?[BLANK3D,...CARDS3D].find(c=>c.id===q.get('card'))??null:null;
 }
 /** The card a document came from (its name is the card's title), or null. */
 export const card3dOf=doc=>CARDS3D.find(c=>c.title===doc?.name)||null;

@@ -46,6 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {installCadLanguage} from './workspace-cad-language.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
+import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
@@ -243,7 +244,9 @@ function library3d(host){
   button.onclick=()=>other?askReplace3d(card):choose3d(card);
   group.append(cell);
  }
- section.append(heading,group);cards.after(section);
+ const blank=document.createElement('a');blank.textContent='New blank 3D model';blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));blank.target='_blank';blank.rel='noopener';
+ blank.onclick=()=>{blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));};
+ section.append(heading,blank,group);cards.after(section);
 }
 // A 3D card: the model in the project as it was left when it came from this card, else the card's
 // document. A project holds one 3D model: another card's model is not replaced. The other models stay.
@@ -254,8 +257,9 @@ async function choose3d(card){
   if(m3View.card()!==card.id){notice(`This project already holds the 3D model ${m3View.projectTitle()}; a project holds one 3D model. Open ${card.title} in a new tab.`,'',
    {label:'Open in a new tab',data:{m3NewTab:card.id},run:()=>window.open(cadLanguage.cardUrl(newTabUrl(card)),'_blank','noopener')});return;}
   if(!leaveMultiphysics())return;m3View.show();topOfPage();return;}
- let doc;try{doc=await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
- if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+ let doc;try{doc=card===BLANK3D?blankDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
+ if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+ if(card===BLANK3D){notice('Place the first corner on the XY grid.');return;}
  notice(`${card.title} added to this project; the other models stay as they were. Nothing was computed.`);
 }
  // U6: /workspace?card=<3D card>&fresh=1 (the refusal's Open in a new tab): this tab starts with that card
