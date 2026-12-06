@@ -266,6 +266,12 @@ impl Complex {
     pub(crate) fn live(&self) -> Vec<[u32; 4]> {
         self.tets.iter().zip(&self.alive).filter(|(_, &a)| a).map(|(t, _)| *t).collect()
     }
+
+    /// Which tetrahedra (by id, the first `tets.len()` those it was made with) are alive:
+    /// `live()` lists them in id order.
+    pub(crate) fn alive(&self) -> &[bool] {
+        &self.alive
+    }
 }
 
 /// Exact geometric context of one missing region.
@@ -628,6 +634,13 @@ pub fn recover_facets_with(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[
 /// new tetrahedralization. `fast = false` fills every cavity side by gift-wrapping.
 fn recover_facets_sorted(g: &mut MixedPoints, tets: &[[u32; 4]], faces: &[u128], subfacets: &[Vec<[u32; 3]>],
                          fast: bool) -> Result<(Vec<[u32; 4]>, FacetStats), String> {
+    recover_facets_alive(g, tets, faces, subfacets, fast).map(|(t, s, _)| (t, s))
+}
+
+/// `recover_facets_sorted`, also returning which tetrahedra of its complex are alive
+/// (the input's first, then those it added; the result lists them in that order).
+fn recover_facets_alive(g: &mut MixedPoints, tets: &[[u32; 4]], faces: &[u128], subfacets: &[Vec<[u32; 3]>],
+                        fast: bool) -> Result<(Vec<[u32; 4]>, FacetStats, Vec<bool>), String> {
     let n = g.len();
     let mut cx = Complex::with_faces(n, tets, faces);
     let constraints: HashSet<[u32; 3]> = subfacets.iter().flatten().map(|t| key(*t)).collect();
@@ -647,7 +660,7 @@ fn recover_facets_sorted(g: &mut MixedPoints, tets: &[[u32; 4]], faces: &[u128],
     for _pass in 0..4 * (constraints.len() + 1) {
         let missing: Vec<(usize, [u32; 3])> = missing_idx.iter().map(|&i| all[i]).collect();
         let Some(&(f0, t0)) = missing.first() else {
-            return Ok((cx.live(), stats));
+            return Ok((cx.live(), stats, cx.alive().to_vec()));
         };
         // the connected region of missing subfacets of facet f0 containing t0
         let same: Vec<[u32; 3]> = missing.iter().filter(|(f, _)| *f == f0).map(|(_, t)| *t).collect();
@@ -788,6 +801,13 @@ pub fn verify_cdt(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32;
 /// `verify_cdt`, also returning the sorted faces of `tets` (`facetable::sorted`).
 fn verify_cdt_faces(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], chains: &[Vec<u32>],
                     hull: &HashSet<[u32; 3]>) -> Result<(CdtReport, Vec<u128>), String> {
+    verify_cdt_with(g, tets, subfacets, chains, hull, None)
+}
+
+/// `verify_cdt_faces` with the sorted faces of `tets` when the caller has them
+/// (`facetable::sorted(tets)`, the same array).
+fn verify_cdt_with(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u32; 3]>], chains: &[Vec<u32>],
+                   hull: &HashSet<[u32; 3]>, sorted: Option<Vec<u128>>) -> Result<(CdtReport, Vec<u128>), String> {
     use crate::facetable as ft;
     let n = g.len();
     let mut used = vec![false; n];
@@ -806,7 +826,7 @@ fn verify_cdt_faces(g: &mut MixedPoints, tets: &[[u32; 4]], subfacets: &[Vec<[u3
         return Err(format!("vertex {v} is in no tetrahedron"));
     }
     // each face's slots, in tetrahedron order; the apex of slot 4 t + i is tets[t][i]
-    let faces = ft::sorted(tets);
+    let faces = sorted.unwrap_or_else(|| ft::sorted(tets));
     let apex = |e: u128| tets[(ft::slot(e) / 4) as usize][(ft::slot(e) % 4) as usize];
     let constraints: HashSet<[u32; 3]> = subfacets.iter().flatten().map(|t| key(*t)).collect();
     let mut r = CdtReport { tets: tets.len(), ..Default::default() };
@@ -934,14 +954,65 @@ pub fn recover_boundary_checked(plc: &crate::plc::Plc, checked: crate::plc::Chec
     }
     // the recovered tetrahedra's faces, sorted once for the subfacets, the hull and the
     // complex
-    let faces = std::mem::take(&mut pr.faces);
+    let mut faces = std::mem::take(&mut pr.faces);
     let hull = hull_of(&faces);
-    let (tets, stats) = recover_facets_sorted(&mut g, &pr.rec.tets, &faces, &pr.subfacets, true)?;
-    drop(faces);
+    let (tets, stats, alive) = recover_facets_alive(&mut g, &pr.rec.tets, &faces, &pr.subfacets, true)?;
+    // the faces of the new tetrahedra from those of the old: few change
+    faces_after(&mut faces, &alive, &tets, pr.rec.tets.len());
     clock.lap("facet recovery");
-    let (report, faces) = verify_cdt_faces(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull)?;
+    let (report, faces) = verify_cdt_with(&mut g, &tets, &pr.subfacets, &pr.rec.chains, &hull, Some(faces))?;
     clock.lap("CDT verifier");
     Ok(Boundary { plc: pr, tets, stats, report, mixed: g.n, faces })
+}
+
+/// Turns `faces` = `facetable::sorted(old)` into `facetable::sorted(new)`, where `new`
+/// lists the alive tetrahedra of `alive` in id order: the first `old_len` ids are those of
+/// `old` (keeping their relative order, so their entries stay sorted when renumbered) and
+/// the rest were added. The added ones' faces are sorted alone and merged in from the end.
+/// The result is the same array as sorting the faces of `new`, without sorting them all.
+fn faces_after(faces: &mut Vec<u128>, alive: &[bool], new: &[[u32; 4]], old_len: usize) {
+    use crate::facetable as ft;
+    // the new index of each alive id
+    let mut index = vec![u32::MAX; alive.len()];
+    let mut k = 0u32;
+    for (id, &a) in alive.iter().enumerate() {
+        if a {
+            index[id] = k;
+            k += 1;
+        }
+    }
+    let renumber = |e: u128| -> Option<u128> {
+        let (t, i) = ((ft::slot(e) / 4) as usize, ft::slot(e) % 4);
+        let to = index[t];
+        (to != u32::MAX).then(|| (e & !(u32::MAX as u128)) | (4 * to + i) as u128)
+    };
+    let mut w = 0;
+    for r in 0..faces.len() {
+        if let Some(e) = renumber(faces[r]) {
+            faces[w] = e;
+            w += 1;
+        }
+    }
+    faces.truncate(w);
+    let first_added = alive[..old_len].iter().filter(|&&a| a).count();
+    let added = ft::sorted(&new[first_added..]);
+    let shift = 4 * first_added as u32;
+    let added: Vec<u128> = added.into_iter().map(|e| (e & !(u32::MAX as u128)) | (ft::slot(e) + shift) as u128).collect();
+    // merge from the end into the grown array
+    let mut i = faces.len();
+    let mut j = added.len();
+    faces.resize(i + j, 0);
+    let mut out = faces.len();
+    while j > 0 {
+        if i > 0 && faces[i - 1] > added[j - 1] {
+            faces[out - 1] = faces[i - 1];
+            i -= 1;
+        } else {
+            faces[out - 1] = added[j - 1];
+            j -= 1;
+        }
+        out -= 1;
+    }
 }
 
 #[cfg(test)]
@@ -1097,6 +1168,23 @@ mod tests {
             assert_eq!(canon(&fast), canon(&slow), "seed {seed}");
             let hull = hull_faces(&pr.rec.tets);
             verify_cdt(&mut g, &fast, &pr.subfacets, &pr.rec.chains, &hull).unwrap();
+        }
+    }
+
+    #[test]
+    fn faces_after_is_the_sorted_faces_of_the_new_tetrahedra() {
+        use crate::facetable as ft;
+        let mut x = 3u64;
+        let mut r = |n: u32| { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); ((x >> 33) as u32) % n };
+        for (old_n, add_n, verts) in [(0usize, 0usize, 10u32), (40, 0, 30), (40, 7, 30), (500, 60, 200), (1, 3, 8)] {
+            let old: Vec<[u32; 4]> = (0..old_n).map(|_| [r(verts), r(verts), r(verts), r(verts)]).collect();
+            let added: Vec<[u32; 4]> = (0..add_n).map(|_| [r(verts), r(verts), r(verts), r(verts)]).collect();
+            let all: Vec<[u32; 4]> = old.iter().chain(&added).copied().collect();
+            let alive: Vec<bool> = (0..all.len()).map(|_| r(4) != 0).collect();
+            let new: Vec<[u32; 4]> = all.iter().zip(&alive).filter(|(_, &a)| a).map(|(t, _)| *t).collect();
+            let mut faces = ft::sorted(&old);
+            faces_after(&mut faces, &alive, &new, old_n);
+            assert_eq!(faces, ft::sorted(&new), "{old_n} old, {add_n} added");
         }
     }
 }
