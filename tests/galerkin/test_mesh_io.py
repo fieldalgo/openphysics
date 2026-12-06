@@ -246,6 +246,7 @@ def test_planar_round_trip_keeps_a_triangle_outside_every_region():
 
 def test_planar_mesh_without_physical_surfaces_has_no_regions():
     text = PLANAR_22.replace('2 2 2 3 1 10 20 30', '2 2 2 0 1 10 20 30')
+    text = text.replace('$PhysicalNames\n2\n', '$PhysicalNames\n1\n').replace('2 3 "a"\n', '')
     path = _temp(text)
     try:
         mesh = read_msh(path)
@@ -253,6 +254,17 @@ def test_planar_mesh_without_physical_surfaces_has_no_regions():
         os.unlink(path)
     assert mesh.regions is None and mesh.region_names is None
     assert set(mesh.boundary_edges) == {"wall"}
+
+
+def test_a_declared_surface_without_triangles_is_a_region_without_cells():
+    """As gmshio.to_fem2d gives it: the name in region_names, no triangle in it."""
+    text = PLANAR_22.replace('2 2 2 3 1 10 20 30', '2 2 2 0 1 10 20 30')
+    path = _temp(text)
+    try:
+        mesh = read_msh(path)
+    finally:
+        os.unlink(path)
+    assert mesh.region_names == ["a"] and mesh.regions.tolist() == [-1, -1]
 
 
 # --------------------------------------------------------------------------

@@ -175,7 +175,15 @@ from the physical curves, unused nodes dropped — and `write_msh` writes those
 back in format 2.2. For a tetrahedral mesh it returns a `Mesh3D` with the physical
 volumes as regions (when every tetrahedron lies in one), the physical surfaces as
 `tagged_faces` and their node sets as `boundary`, and surface groups inside the
-mesh as `interfaces` (below).
+mesh as `interfaces` (below). A named physical group without elements, which Gmsh
+writes for an empty group of a `.geo` (`Physical Curve("x") = {};`), is kept as gmshio
+keeps it: an empty boundary group (`boundary_edges` of shape (0, 2) or `tagged_faces`
+of shape (0, 3), with an empty `boundary` node set) or a region name with no cells,
+in tag order among the others. It used to vanish, so the two readers disagreed on
+such a file and a condition naming the group failed later with a `KeyError`. A
+region without cells is still a region: a material map must give it a value. One
+whose name a group with elements already has adds nothing. `write_msh` still
+refuses to write a group without elements, which a Gmsh re-save would drop.
 
 Physical names follow the rule of meshine's `write_msh`, gmshio's `.geo` names and
 simcase's boundary tags, measured with Gmsh 4.15.2. `write_msh` refuses, before it
