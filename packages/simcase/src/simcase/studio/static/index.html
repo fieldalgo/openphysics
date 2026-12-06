@@ -2,14 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>OpenPhysics studio</title>
+<title>OpenPhysics Studio</title>
+<link rel="icon" type="image/x-icon" href="/static/openphysics-favicon.ico">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/static/openphysics-mark.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root { --bg:#f4f5f7; --panel:#ffffff; --line:#d9dce1; --ink:#1f2328; --muted:#6b7280; --accent:#2f6fed; --accent2:#0b7a5a; --warn:#b42318; }
   * { box-sizing: border-box; }
   body { margin:0; font: 13px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
   header { display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
-  header .brand { font-weight:700; letter-spacing:.3px; margin-right:12px; }
+  header .brand { display:inline-flex; align-items:center; font-weight:700; letter-spacing:.3px; margin-right:12px; }
+  header .brand-mark { width:24px; height:24px; flex:none; margin-right:8px; --op-mark-cloth:#244e83; --op-mark-rail:#66b8de; }
   header .brand small { color:var(--muted); font-weight:400; margin-left:6px; }
   button, select, input[type=file] { font: inherit; }
   button { padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
@@ -76,7 +79,7 @@
 <body>
 <a href="/workspace" style="display:block;padding:8px 16px">Open experimental model workspace →</a>
 <header>
-  <span class="brand">OpenPhysics studio<small>model editor for OpenPhysics</small></span>
+  <span class="brand"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="/static/openphysics-mark.svg#draped-field"></use></svg>OpenPhysics Studio<small>model editor for OpenPhysics</small></span>
   <select id="exampleSel"></select>
   <button id="loadExample">Load example</button>
   <button id="openFile">Open…</button><input type="file" id="fileInput" accept=".json" hidden>
