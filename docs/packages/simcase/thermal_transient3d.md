@@ -183,11 +183,15 @@ an interval is its duration times `heat_storage_rate`.
   and so the imbalance, is 0. A D that is not finite (rates near the limits of a double, which no
   document reaches) is refused with a `ValueError`.
 - On a correct solve the imbalance is the rounding of the conduction terms, about 1e-14 to 3e-14 W on
-  card 1 whatever the steps. D depends on the study times: the settling run below has D = 7.73e-2 W
+  card 1 whatever the steps. A body held by convection only is the exception since galerkin splits each
+  interval's increment by region (2026-12-06): the settling run below reads 1e-19 to 4e-16 W, and its
+  largest key no longer grows with the step (5.1e-15, 7.2e-15, 1.1e-13, 1.1e-14 and 5.9e-12 on its five
+  test grids on CI's Linux runner). D depends on the study times: the settling run below has D = 7.73e-2 W
   with a 1 ms first step and 8.10e-5 W with 100 s steps.
 - Measured on card 1 with the test study times (Linux x86-64, Python 3.12.3, default kernels,
   2026-12-01), all at most 1e-9:
-  - a body settling at 400 K from 300 K through convection on `z1`, 60 times to 200 s: 3.2e-13;
+  - a body settling at 400 K from 300 K through convection on `z1`, 60 times to 200 s: 3.2e-13 (5.1e-15
+    since 2026-12-06, above);
   - a wall between convection ambients of 300 K on `z0` and 400 K on `z1`: 1.5e-13;
   - a flux of +1e3 W/m² on `z1` and −1e3 W/m² on `z0`: 3.1e-15 on card 1 and 1.1e-14 on the
     extrude stack;

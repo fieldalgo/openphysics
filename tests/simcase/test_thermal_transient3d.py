@@ -638,7 +638,7 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
 # The rule and its thresholds, set before measuring: relative_conservation_residual_k = |imbalance_k| / D,
 # D = max_k D_k, D_k the sum over nodes of |storage| + |generated| + |reaction| + |prescribed| + |convective|
 # (0 when D is 0); the summary reports D as largest_gross_heat_rate (W). A correct solve reads <= 1e-9 on every
-# interval of RC1, RC6 and G1-G3 on their study times (the key of a correct run grows with the step: RC8); RC4 and
+# interval of RC1, RC6 and G1-G3 on their study times (RC8: the settling body on five grids); RC4 and
 # RC5 read exactly 0 with D = 0; a 1 % storage error (RC2) reads >= 1e-3; an idle convection entry (h = 0) leaves
 # the key's bytes unchanged; RC3 recomputes the key and D bit for bit from the saved nodal arrays, also where the
 # largest interval is the first or the last; RC7 pins what the docs quote of the run-level scale's blind spot.
@@ -806,14 +806,23 @@ def test_rc7_what_a_run_level_scale_hides():
 RC8_TIMES = {"60 intervals to 200 s": GROSS_TIMES, "2 intervals to 200 s": [0, 100, 200],
              "2 intervals to 2000 s": [0, 1000, 2000], "2 intervals to 20000 s": [0, 10000, 20000],
              "1 interval to 100000 s": [0, 1e5]}
-#: about 15x the worst |imbalance| of RC8 under the default and four forced CPU and BLAS settings
-#: (3.279e-14 W, default and NPY_DISABLE_CPU_FEATURES; 2.580e-14 W with OPENBLAS_CORETYPE Haswell or Zen)
+#: about 15x the worst |imbalance| of RC8 under the default and four forced CPU and BLAS settings while the
+#: conduction terms rounded as eps |K| |dT| (3.279e-14 W, default and NPY_DISABLE_CPU_FEATURES; 2.580e-14 W with
+#: OPENBLAS_CORETYPE Haswell or Zen)
 RC8_IMBALANCE_BOUND = 5e-13
+#: below that rounding: since galerkin splits each interval's increment by region (2026-12-06) the worst was
+#: 3.955e-16 W on CI's Linux runner and 3.1e-16 W locally, both on the 60-interval grid
+RC8_SPLIT_BOUND = 1e-14
 
 
-def test_rc8_the_key_of_a_correct_run_grows_with_the_step():
-    """RC8: the settling body (G1) on five study-time grids. The imbalance stays at the rounding of the
-    conduction terms while D falls with the step, so the largest key rises from grid to grid."""
+def test_rc8_the_settling_body_on_five_grids():
+    """RC8: the settling body (G1) on five study-time grids. While the imbalance stayed at the rounding of
+    the conduction terms (about 3e-14 W) and D fell with the step, the largest key rose from grid to grid,
+    and this test asserted that order. The body is held by convection only, and galerkin now splits each
+    interval's increment into its conductance-weighted mean and the rest (2026-12-06): the imbalance is
+    1e-19 to 4e-16 W, the keys are that rounding over D (5e-15 to 6e-12 on CI) and no longer order the
+    grids (CI: 1.1e-13 at 2000 s, 1.1e-14 at 20000 s). The rule's threshold holds on every grid, and the
+    imbalance stays below the conduction rounding of before."""
     largest, worst = [], 0.0
     for label, times in RC8_TIMES.items():
         summary = run(Document.from_dict(card(physics={**T0, "convection": {
@@ -824,8 +833,9 @@ def test_rc8_the_key_of_a_correct_run_grows_with_the_step():
         worst = max(worst, imbalance)
         print(f"RC8 {label}: D = {summary['largest_gross_heat_rate']['value']:.3e} W; largest key {key:.3e}; "
               f"largest |imbalance| {imbalance:.3e} W")
-    assert all(a < b for a, b in zip(largest, largest[1:]))
+    assert max(largest) <= 1e-9
     assert worst <= RC8_IMBALANCE_BOUND
+    assert worst <= RC8_SPLIT_BOUND
 
 
 def test_a_gross_heat_rate_that_is_not_finite_is_refused():
