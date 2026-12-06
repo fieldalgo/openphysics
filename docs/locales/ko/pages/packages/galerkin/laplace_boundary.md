@@ -719,3 +719,13 @@ a=.1m,h=.5m,W256m,H128m의 외접16/24각형은 감소하는.5% 이하 오차로
 주파수 선로·실측·고정 접지·활성 도체 세 개·다른 플랫폼을 입증하지 않습니다.
 
 [정적 쐐기 자기 적분](laplace_corner_harmonic.md)은 두 모드의 Gram과 로그 자기 적분을 별도로 제공하며 이 솔버를 바꾸지 않는다.
+
+## 아래 접지 코너 장
+
+`solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per_edge=64,
+ground_modes=512, interpolation_degree=24, extrapolate=True)`는 이 모듈의 벽 조건에 코너 멱
+밀도를 더한다. 반공간 부분, 멱 패널 구적, 중심 매끈 투영은 두 접지면 코너 장의 것을 그대로
+쓰고, 매끈 영상 보정과 아래 접지면의 코사인 급수만 이 모듈의 것이다. 기본값으로 두 단계 외삽
+2·값(2n) − 값(n)을 돌려준다. 계약, 체적 기준과의 측정 정확도, 한계:
+[패널 정전기, 아래 접지 코너 패널](panel_electrostatics.md#아래-접지-코너-패널).
+이 모듈의 다른 계산기는 바뀌지 않는다.
