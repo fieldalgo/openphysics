@@ -26,34 +26,56 @@ pub struct BoundaryFace {
     pub kelvin: Option<f64>,
 }
 
+/// Name the oriented segments passed to the kernel. Child 0 always starts at the
+/// authored line's start point, even when the solved outer wire runs backwards.
+pub fn extrusion_profile(
+    region: &Region2,
+    lines: &[SketchLine],
+    splits: &HashMap<String, [String; 2]>,
+) -> Result<(Region2, Vec<Option<String>>), Error> {
+    let near = |a: Vec2, b: Vec2| {
+        (a.x - b.x).hypot(a.y - b.y)
+            <= 1e-9 + 32. * f64::EPSILON * a.x.hypot(a.y).max(b.x.hypot(b.y))
+    };
+    let mut result = region.clone();
+    result.outer.segs.clear();
+    let mut sources = Vec::new();
+    let mut applied = 0;
+    for seg in &region.outer.segs {
+        let Seg2::Line { a, b } = *seg else {
+            return Err("Expected a straight profile edge".into());
+        };
+        let mut matches = lines
+            .iter()
+            .filter(|l| (near(l.a, a) && near(l.b, b)) || (near(l.a, b) && near(l.b, a)));
+        let line = matches.next().filter(|_| matches.next().is_none());
+        if let Some((l, ids)) = line.and_then(|l| splits.get(&l.id).map(|ids| (l, ids))) {
+            let m = Vec2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+            result
+                .outer
+                .segs
+                .extend([Seg2::Line { a, b: m }, Seg2::Line { a: m, b }]);
+            let first = usize::from(!near(l.a, a));
+            sources.extend([Some(ids[first].clone()), Some(ids[1 - first].clone())]);
+            applied += 1;
+        } else {
+            result.outer.segs.push(seg.clone());
+            sources.push(line.map(|l| l.id.clone()));
+        }
+    }
+    require(
+        applied == splits.len(),
+        "Split side does not resolve to one sketch line",
+    )?;
+    Ok((result, sources))
+}
+
 pub fn boundary_faces(
     body: &Body,
     prefix: &str,
-    region: &Region2,
-    lines: &[SketchLine],
+    sources: &[Option<String>],
     conditions: &[FixedTemperature],
 ) -> Result<Vec<BoundaryFace>, Error> {
-    // The native Profile origin numbers the oriented region passed to extrude. Its
-    // segments can run backwards or in a different order from the document lines.
-    let sources: Vec<_> = region
-        .outer
-        .segs
-        .iter()
-        .map(|seg| {
-            let Seg2::Line { a: p, b: q } = *seg else {
-                return None;
-            };
-            let near = |a: Vec2, b: Vec2| {
-                (a.x - b.x).hypot(a.y - b.y)
-                    <= 1e-9 + 32. * f64::EPSILON * a.x.hypot(a.y).max(b.x.hypot(b.y))
-            };
-            let mut matching = lines
-                .iter()
-                .filter(|l| (near(l.a, p) && near(l.b, q)) || (near(l.a, q) && near(l.b, p)));
-            let line = matching.next()?;
-            matching.next().is_none().then_some(line.id.as_str())
-        })
-        .collect();
     let history = body.history();
     let mut counts = HashMap::new();
     let mut table = Vec::new();
@@ -67,8 +89,7 @@ pub fn boundary_faces(
             }
             Some([FaceOrigin::Profile { segment }]) => sources
                 .get(*segment)
-                .copied()
-                .flatten()
+                .and_then(|id| id.as_deref())
                 .map(|id| format!("{prefix}/side/{id}")),
             _ => None,
         };

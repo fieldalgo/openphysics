@@ -4,7 +4,7 @@
 mod faces;
 use kernel::api::{
     OpKind,
-    record::{Plane, Vec2},
+    record::{Plane, Seg2, Vec2},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -26,6 +26,8 @@ struct Document {
     commands: Vec<Command>,
     #[serde(default)]
     fixed_temperatures: Vec<FixedTemperature>,
+    #[serde(default)]
+    pending_temperatures: Vec<PendingTemperature>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +38,14 @@ struct FixedTemperature {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PendingTemperature {
+    face: String,
+    kelvin: f64,
+    reason: String,
+    candidates: Vec<String>,
+}
+#[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
     Sketch {
@@ -44,6 +54,10 @@ enum Command {
         points: Vec<Point>,
         lines: Vec<Line>,
         constraints: Vec<Rule>,
+    },
+    SplitSide {
+        line: String,
+        children: [String; 2],
     },
     SetDimension {
         target: String,
@@ -118,7 +132,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
 }
 fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     require(
-        doc.format == "openphysics-cad" && (1..=2).contains(&doc.version),
+        doc.format == "openphysics-cad" && (1..=3).contains(&doc.version),
         "Unsupported CAD document version",
     )?;
     require(
@@ -133,10 +147,23 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     require(doc.commands.len() <= 128, "Too many CAD commands")?;
     let conditions = &doc.fixed_temperatures;
     require(
-        conditions.len() <= 66 && (conditions.is_empty() || doc.version == 2),
+        conditions.len() + doc.pending_temperatures.len() <= 130
+            && (conditions.is_empty() || doc.version >= 2),
         "Invalid CAD boundary condition list",
     )?;
-    if !conditions.is_empty() {
+    let pending = &doc.pending_temperatures;
+    let partitioned = doc
+        .commands
+        .iter()
+        .any(|c| matches!(c, Command::SplitSide { .. }));
+    require(
+        (doc.version == 3) == (partitioned || !pending.is_empty()),
+        "Unsupported CAD document version for face edits",
+    )?;
+    if for_mesh && !pending.is_empty() {
+        return Err("Reselect unresolved temperature boundaries before meshing or solving".into());
+    }
+    if !conditions.is_empty() || !pending.is_empty() {
         require(
             doc.commands
                 .iter()
@@ -155,6 +182,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     let mut sk = Sketch::new();
     let mut sketch_id = None;
     let mut extrusion = None;
+    let mut splits = HashMap::new();
     let mut dimensions = HashMap::new();
     let mut lengths = Vec::new();
     for cmd in doc.commands {
@@ -237,6 +265,19 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                     sk.add_constraint(kind, None).map_err(|e| e.to_string())?;
                 }
             }
+            Command::SplitSide { line, children } => {
+                require(
+                    extrusion.is_some() && sketch_lines.iter().any(|(id, _, _)| *id == line),
+                    "Select an original extruded side",
+                )?;
+                for id in &children {
+                    register(&mut ids, id)?;
+                }
+                require(
+                    splits.insert(line, children).is_none(),
+                    "Side is already divided",
+                )?;
+            }
             Command::SetDimension { target, value } => {
                 *dimensions
                     .get_mut(&target)
@@ -301,7 +342,25 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         kernel::which(OpKind::Extrude) == kernel::Which::Solidcore,
         "SolidCore backend unavailable",
     )?;
-    let bodies = kernel::extrude(&Plane::XY, std::slice::from_ref(&profile.region), 0., depth)
+    let source_lines = sketch_lines
+        .into_iter()
+        .map(|(id, a, b)| faces::SketchLine {
+            id,
+            a: sk.points[a].pos,
+            b: sk.points[b].pos,
+        })
+        .collect::<Vec<_>>();
+    let (region, sources) = faces::extrusion_profile(&profile.region, &source_lines, &splits)?;
+    let outline: Vec<_> = region
+        .outer
+        .segs
+        .iter()
+        .filter_map(|seg| match seg {
+            Seg2::Line { a, .. } => Some([a.x, a.y]),
+            _ => None,
+        })
+        .collect();
+    let bodies = kernel::extrude(&Plane::XY, std::slice::from_ref(&region), 0., depth)
         .map_err(|e| e.to_string())?;
     require(
         bodies.len() == 1 && bodies[0].validity().is_empty(),
@@ -313,17 +372,21 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         measure.measured_by == "smlib" && measure.volume > 0.,
         "SolidCore mass properties unavailable",
     )?;
-    let source_lines = sketch_lines
-        .into_iter()
-        .map(|(id, a, b)| faces::SketchLine {
-            id,
-            a: sk.points[a].pos,
-            b: sk.points[b].pos,
-        })
-        .collect::<Vec<_>>();
     let prefix = format!("{body_id}/{feature}/{}", sketch_id.ok_or("Missing sketch")?);
-    let face_table =
-        faces::boundary_faces(body, &prefix, &profile.region, &source_lines, conditions)?;
+    let face_table = faces::boundary_faces(body, &prefix, &sources, conditions)?;
+    for c in pending {
+        require(
+            c.face.starts_with(&format!("{prefix}/"))
+                && c.face.len() <= 300
+                && (1.0..=2000.0).contains(&c.kelvin)
+                && matches!(c.reason.as_str(), "split" | "merge" | "deleted")
+                && c.candidates.len() <= 128
+                && c.candidates
+                    .iter()
+                    .all(|r| face_table.iter().any(|f| f.reference.as_ref() == Some(r))),
+            "Invalid unresolved temperature boundary",
+        )?;
+    }
     // Same named-boundary input as thermal.steady3d; every key has resolved above.
     let prescribed_temperature: serde_json::Map<String, Value> = conditions
         .iter()
@@ -376,7 +439,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
         "body":body_id,"feature":feature,"degrees_of_freedom":solved.dof,"residual":solved.max_residual,
         "area_mm2":profile.area,"depth_mm":depth,"measure":measure,"face_table":face_table,"prescribed_temperature":prescribed_temperature,
-        "mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
+        "outline_mm":outline,"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}}),
     )
 }

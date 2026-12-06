@@ -14,7 +14,9 @@ function packed(s,bytes){
 export function isCadHeatRecord(r){
  if(r?.result!==CAD_HEAT_RECORD||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
  const d=r.document,s=r.settings,m=r.mesh,v=r.values;
- if(!isCadDocument(d)||d.version!==2||!['mm','m'].includes(d.unit)||!Array.isArray(d.commands)
+ if(!isCadDocument(d)||!Array.isArray(d.commands)||d.pending_temperatures?.length)return false;
+ const version=d.commands.some(c=>c?.op==='split_side')?3:2;
+ if(d.version!==version||!['mm','m'].includes(d.unit)
     ||!d.commands.every(c=>c&&typeof c.op==='string')||!d.commands.some(c=>c.op==='extrude'&&positive(c.depth))||!Array.isArray(d.fixed_temperatures)
     ||!d.fixed_temperatures.length||!positive(s?.conductivity)||!positive(s?.h_mm))return false;
  if(!count(m?.nodes)||!count(m?.tetrahedra)||!triple(v?.centre_mm)||!(v.centre_k===null||Number.isFinite(v.centre_k))

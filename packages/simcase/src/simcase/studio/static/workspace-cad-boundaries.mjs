@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {partitionSide,reselectTemperature} from './workspace-cad-topology.mjs';
 import {setCadTemperature} from './workspace-cad-document.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
@@ -42,9 +43,33 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   selectFace.value=selection.face||'';selectFace.onchange=()=>select(selectFace.value||null);
   choose.append(selectFace);section.append(choose);
   const status=textNode('p','');status.setAttribute('role','status');section.append(status);
+  for(const [i,bc] of (doc.pending_temperatures||[]).entries()){
+   const item=document.createElement('fieldset');item.dataset.pendingFace=bc.face;
+   const reason={split:word('Face split','면 분할'),merge:word('Faces merged','면 병합'),deleted:word('Face removed','면 삭제')};
+   item.append(textNode('legend',reason[bc.reason]+' · '+bc.kelvin+' K · '+word('Reselect face','면 재선택 필요')),
+    textNode('p',bc.face));
+   if(bc.candidates.length)item.append(textNode('p',word('Successors','후속 면')+' · '+bc.candidates.map(ref=>faceLabel(ref,word)).join(', ')));
+   const use=textNode('button',word('Use selected face','선택한 면으로 재지정'));use.type='button';
+   use.disabled=!face||!!drafts.size;use.onclick=()=>{
+    if(!face||drafts.size)return;
+    const next=reselectTemperature(doc,i,face.reference);
+    if(next)apply(next);
+    else status.textContent=word('This face has another fixed temperature. Select a different face or edit its existing condition.',
+     '이 면에 다른 온도가 지정되어 있습니다. 다른 면을 선택하거나 기존 조건을 수정하세요.');
+   };
+   item.append(use);section.append(item);
+  }
   if(!face)return;
   status.textContent=face.area_mm2.toLocaleString(undefined,{maximumSignificantDigits:10})+' mm²';
   const name=textNode('code',face.reference);name.id='cad-boundary-tag';section.append(name);
+  if(face.reference.split('/')[3]==='side'){
+   const id=face.reference.split('/')[4],split=doc.commands.find(c=>c.op==='split_side'&&c.children.includes(id));
+   const change=textNode('button',split?word('Merge the two side halves','두 옆면 다시 합치기'):word('Split side at midpoint','옆면을 중점에서 나누기'));
+   change.type='button';change.id='cad-partition-side';change.onclick=()=>{
+    if(drafts.size){status.textContent=word('Apply or discard the current edit.','현재 편집을 적용하거나 취소하세요.');return;}
+    apply(partitionSide(doc,face.reference));
+   };section.append(change);
+  }
   const form=document.createElement('form');form.className='cad-boundary-form';
   const label=textNode('label',word('Fixed temperature (K) ','고정 온도 (K) ')),input=document.createElement('input');
   input.type='number';input.step='any';input.min='1';input.max='2000';input.required=true;input.name='face-temperature';

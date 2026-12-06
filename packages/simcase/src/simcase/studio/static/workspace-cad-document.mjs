@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {withTemperatures} from './workspace-cad-topology.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
 export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
@@ -59,7 +60,7 @@ export function editCad(doc,dimensions,depth){
   if(last)last.value=value;else next.commands.push({op:'set_dimension',target,value});
  }
  const extrusion=next.commands.find(c=>c.op==='extrude');
- if(extrusion)extrusion.depth=depth;
+ if(extrusion&&depth!==undefined)extrusion.depth=depth;
  return next;
 }
 
@@ -77,7 +78,5 @@ export function setCadTemperature(doc,face,kelvin){
  if(kelvin===null)conditions.splice(index,1);
  else if(index===-1)conditions.push({face,kelvin});
  else conditions[index]={face,kelvin};
- const next={...doc,version:conditions.length?2:1};
- if(conditions.length)next.fixed_temperatures=conditions;else delete next.fixed_temperatures;
- return next;
+ return withTemperatures(doc,conditions);
 }
