@@ -1125,7 +1125,9 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
 - The estimate with general cylinders and spheres is high for some shapes. The figures below are
   built / estimate measured on its test sets (2026-11-29 to 2026-12-01, kernel built from main
-  f3af49fd); on those sets it is never low by more than 2×, and other documents can lie lower than
+  f3af49fd; the band sets and G1c/141 and G1c/69 measured again on 2026-12-06 with the kernel of
+  main `153f66c`, the same to the digits shown; the independent check's values below were not
+  repeated); on those sets it is never low by more than 2×, and other documents can lie lower than
   these ranges:
   - Arrays and concentric cylinders: 0.81–0.91.
   - Concentric spheres: 0.60–0.62. The sampled triangles' mean edge is 1.144 times the estimate's
