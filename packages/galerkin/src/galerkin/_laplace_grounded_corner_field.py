@@ -17,7 +17,7 @@ from . import _laplace_corner_field as field
 from . import _laplace_panels as kernel
 from .dense_residual import bounded_dense_residual
 from .laplace_corner import power_panel_gram
-from .laplace_corner_geometry import _prepare_grounded
+from .laplace_corner_geometry import prepare_grounded as _prepare_grounded
 
 __all__ = []
 
