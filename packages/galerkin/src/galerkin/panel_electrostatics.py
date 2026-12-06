@@ -3,11 +3,12 @@
 
 """Homogeneous 2D Laplace boundary panels in a rectangle: galerkin's public panel API, in SI.
 
-Eleven solvers for convex closed conductors inside an axis-aligned rectangle
+Twelve solvers for convex closed conductors inside an axis-aligned rectangle
 [0, width] x [0, height], one per wall condition:
 
 - ``solve_grounded_rectangle`` and ``solve_grounded_rectangle_edges``: grounded bottom, zero
-  normal flux on the other walls;
+  normal flux on the other walls; ``solve_grounded_corner_rectangle_edges`` adds corner-power
+  densities and two-level extrapolation;
 - ``solve_two_ground_rectangle`` and ``solve_two_ground_rectangle_edges``: grounded bottom
   and top, zero normal flux on the side walls; ``solve_two_ground_corner_rectangle_edges``,
   ``solve_two_ground_linear_corner_rectangle_edges`` and the three
@@ -70,7 +71,8 @@ from .laplace_two_ground import TwoGroundRectangleEdgesResult, TwoGroundRectangl
 __all__ = [
     "RectangleBoundaryResult", "RectangleBoundaryEdgesResult", "TwoGroundRectangleResult",
     "TwoGroundRectangleEdgesResult", "OpenRectangleResult", "OpenRectangleEdgesResult",
-    "solve_grounded_rectangle", "solve_grounded_rectangle_edges", "solve_two_ground_rectangle",
+    "solve_grounded_rectangle", "solve_grounded_rectangle_edges", "solve_grounded_corner_rectangle_edges",
+    "solve_two_ground_rectangle",
     "solve_two_ground_rectangle_edges",
     "solve_two_ground_corner_rectangle_edges", "solve_two_ground_linear_corner_rectangle_edges",
     "solve_two_ground_harmonic_corner_three_active_edges", "solve_two_ground_harmonic_corner_guard_edges",
@@ -140,6 +142,21 @@ def solve_grounded_rectangle_edges(polygons, *, box_size, panels_per_edge=32, gr
     """
     return _call(_boundary.solve_grounded_rectangle_edges, polygons, box_size, panels_per_edge=panels_per_edge,
                  ground_modes=ground_modes, interpolation_degree=interpolation_degree)
+
+
+def solve_grounded_corner_rectangle_edges(polygons, *, box_size, panels_per_edge=64, ground_modes=512,
+                                          interpolation_degree=24, extrapolate=True) -> RectangleBoundaryEdgesResult:
+    """Grounded bottom, corner-power densities on every conductor edge, per-edge currents.
+
+    The wall condition is that of ``solve_grounded_rectangle``. With ``extrapolate`` (the
+    default) the solve is repeated at twice ``panels_per_edge`` (then limited to 16..256) and
+    every capacitance, Gram and signed-integral entry is 2*value(2n) - value(n).
+
+    As ``galerkin.laplace_boundary.solve_grounded_corner_rectangle_edges``.
+    """
+    return _call(_boundary.solve_grounded_corner_rectangle_edges, polygons, box_size,
+                 panels_per_edge=panels_per_edge, ground_modes=ground_modes,
+                 interpolation_degree=interpolation_degree, extrapolate=extrapolate)
 
 
 def solve_two_ground_rectangle(polygons, *, box_size, panels_per_edge=32, ground_modes=128,

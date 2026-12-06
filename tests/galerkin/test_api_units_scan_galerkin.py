@@ -445,6 +445,8 @@ _THREE = [[[0.003425, 0.0006], [0.003775, 0.0006], [0.00375, 0.00065], [0.00345,
 _PANEL_CASES = {
     "solve_grounded_rectangle": _panel("solve_grounded_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_grounded_rectangle_edges": _panel("solve_grounded_rectangle_edges", [_SQUARE], panels_per_edge=8),
+    "solve_grounded_corner_rectangle_edges": _panel("solve_grounded_corner_rectangle_edges", [_SQUARE],
+                                                    panels_per_edge=16),
     "solve_two_ground_rectangle": _panel("solve_two_ground_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle_edges": _panel("solve_two_ground_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_corner_rectangle_edges": _panel("solve_two_ground_corner_rectangle_edges", [_SQUARE],
