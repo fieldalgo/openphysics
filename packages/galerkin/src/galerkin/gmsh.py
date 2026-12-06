@@ -31,7 +31,9 @@ produces from the same file, so the two readers agree array for array. A
 volumetric mesh keeps its physical volumes as `regions`/`region_names` (when
 every tetrahedron lies in one), its physical surfaces as `tagged_faces` and
 `boundary` node sets, and surface groups inside the mesh as `interfaces`, as
-`galerkin.from_mesher(gmshio.to_fem3d(...))` does (see `read_msh`).
+`galerkin.from_mesher(gmshio.to_fem3d(...))` does (see `read_msh`). A named group
+without elements is kept too, as an empty boundary group or a region without cells,
+as gmshio keeps it.
 
 Element type codes used here: 1 = 2-node line, 2 = 3-node triangle,
 4 = 4-node tetrahedron, 15 = 1-node point.
@@ -314,6 +316,24 @@ def _tag_names(tags, names, dim):
             for t in sorted(set(int(t) for t in tags) - {0})}
 
 
+def _groups(tags, names, dim):
+    """``_tag_names`` plus the named groups of ``dim`` that have no elements, in tag order.
+
+    Gmsh 4.15.2 writes such a group when a ``.geo`` declares an empty one
+    (``Physical Curve("x") = {};``), and ``gmshio.to_fem2d``/``to_fem3d`` keep it as an
+    empty boundary group or a region without cells, so ``read_msh`` keeps it too. An
+    empty group whose name a group with elements already has (or an earlier empty group
+    has) adds nothing: the name is there already.
+    """
+    out = _tag_names(tags, names, dim)
+    taken = set(out.values())
+    for (d, tag), name in sorted(names.items()):
+        if d == dim and tag not in out and tag != 0 and name not in taken:
+            out[tag] = name
+            taken.add(name)
+    return dict(sorted(out.items()))
+
+
 _GROUP_KIND = {1: "curves", 2: "surfaces", 3: "volumes"}
 _LOOKED_UP = {1: "boundary tags", 2: "boundary tags", 3: "regions"}
 
@@ -378,7 +398,7 @@ def _planar_mesh(xyz, lookup, tris, tri_phys, lines, line_phys, names):
     nodes = xyz[used, :2]
     tris = remap[tris]
 
-    surfaces = _tag_names(tri_phys, names, 2)
+    surfaces = _groups(tri_phys, names, 2)
     regions = region_names = None
     if surfaces:
         region_names = list(surfaces.values())
@@ -386,8 +406,8 @@ def _planar_mesh(xyz, lookup, tris, tri_phys, lines, line_phys, names):
         regions = np.array([index.get(int(t), -1) for t in tri_phys], dtype=np.int64)
 
     boundary_edges = {}
-    for tag, name in _tag_names(line_phys, names, 1).items():
-        edges = remap[lookup[lines[line_phys == tag]]]
+    for tag, name in _groups(line_phys, names, 1).items():
+        edges = remap[lookup[lines[line_phys == tag]]].reshape(-1, 2)
         if (edges < 0).any():
             raise GmshFormatError(
                 f"boundary curve {name!r} references nodes not in any triangle")
@@ -411,6 +431,12 @@ def read_msh(path):
     group ``t`` has no name while ``-t`` of the same dimension has one: that is what
     Gmsh 4.15.2 writes when it saves a group with a negative tag in format 2.2, with
     the elements reversed, so the name and the orientation would both be lost.
+
+    A named physical group without elements, which Gmsh writes for an empty group of a
+    ``.geo``, is kept as gmshio keeps it: an empty boundary group (``boundary_edges``
+    of shape (0, 2) or ``tagged_faces`` of shape (0, 3), and an empty ``boundary`` node
+    set) or a region name with no cells, in tag order among the others. One whose name a
+    group with elements already has adds nothing.
 
     A tetrahedral mesh carries its physical volumes as ``regions``/``region_names``
     when every tetrahedron lies in one, and its physical surfaces as
@@ -452,13 +478,8 @@ def read_msh(path):
         _refuse_lost_negative_names(path, (e[1] for e in elements if e[0] == etype), names, dim)
 
     def group_nodes(cells, phys, dim):
-        groups = {}
-        for tag in np.unique(phys):
-            if tag == 0:
-                continue
-            nodes = np.unique(lookup[cells[phys == tag]])
-            groups[names.get((dim, int(tag)), str(int(tag)))] = nodes
-        return groups
+        return {name: np.unique(lookup[cells[phys == tag]])
+                for tag, name in _groups(phys, names, dim).items()}
 
     if len(tets):
         _refuse_shared_names(path, tri_phys, names, 2)
@@ -468,12 +489,11 @@ def read_msh(path):
         if volume_tags and len(volume_tags) == len(np.unique(tet_phys)):
             # every tetrahedron sits in a physical volume: regions index the names
             _refuse_shared_names(path, tet_phys, names, 3)
-            names3 = [names.get((3, t), str(t)) for t in volume_tags]
-            regions = np.searchsorted(np.asarray(volume_tags), tet_phys)
-        faces = {}
-        for tag in np.unique(tri_phys):
-            if tag != 0:
-                faces[names.get((2, int(tag)), str(int(tag)))] = lookup[tris[tri_phys == tag]]
+            volumes = _groups(tet_phys, names, 3)
+            names3 = list(volumes.values())
+            regions = np.searchsorted(np.asarray(list(volumes)), tet_phys)
+        faces = {name: lookup[tris[tri_phys == tag]].reshape(-1, 3)
+                 for tag, name in _groups(tri_phys, names, 2).items()}
         mesh = Mesh3D(xyz, lookup[tets], group_nodes(tris, tri_phys, 2),
                       regions=regions, region_names=names3)
         # A group whose faces all lie between two tetrahedra is an interface between
@@ -503,7 +523,7 @@ def _refuse_unwritten_names(mesh, physical, is3d) -> None:
     Only the names in ``physical`` are written, so a name of ``mesh.boundary`` (or, for a
     planar mesh, of ``mesh.boundary_edges``) without a tag there would not come back from
     ``read_msh``; a name in ``physical`` that the mesh does not have would be written
-    without elements, which ``read_msh`` drops.
+    without elements, which a Gmsh re-save drops.
     """
     sources = [("mesh.boundary", mesh.boundary)]
     if not is3d:
@@ -519,8 +539,8 @@ def _refuse_unwritten_names(mesh, physical, is3d) -> None:
         if name not in mesh.boundary:
             raise ValueError(
                 f"write_msh: physical[{name!r}] names no boundary of the mesh (mesh.boundary has "
-                f"{sorted(mesh.boundary)!r}), so the group would be written without elements and "
-                f"read_msh would drop it; got {name!r}")
+                f"{sorted(mesh.boundary)!r}), so the group would be written without elements, "
+                f"which a Gmsh re-save drops; got {name!r}")
 
 
 def _refuse_shared_faces(inside) -> None:
@@ -550,7 +570,7 @@ def _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d) -> N
     """Refuse a physical group that would be written without elements.
 
     ``read_msh`` (and gmshio) build boundary tags and regions from elements, so a name
-    whose group holds none does not come back. A solid boundary gets the exterior faces
+    whose group holds none comes back empty, and a Gmsh re-save drops it. A solid boundary gets the exterior faces
     whose three nodes lie in its node set (no face lies in two, see
     ``_refuse_shared_faces``); a name whose node set covers no exterior face gets none.
     """
@@ -561,14 +581,14 @@ def _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d) -> N
             raise ValueError(
                 f"write_msh: mesh.boundary[{name!r}] would be written without elements: it has no "
                 f"{kind}, and read_msh builds boundary tags from elements, so the name "
-                f"would be lost; got {name!r}")
+                f"would come back without its nodes (and a Gmsh re-save drops it); got {name!r}")
     used = Counter(int(t) for t in cell_tags)
     for name, tag in cell_groups.items():
         if not used[int(tag)]:
             raise ValueError(
                 f"write_msh: region {name!r} has no {'tetrahedron' if is3d else 'triangle'}, so "
-                f"its physical group would be written without elements and read_msh would drop "
-                f"the name; got {name!r}")
+                f"its physical group would be written without elements, which a Gmsh re-save "
+                f"drops; got {name!r}")
 
 
 def write_msh(mesh, path, physical: dict[str, int] | None = None):
