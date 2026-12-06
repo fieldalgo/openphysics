@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Grounded-bottom corner-power panels: volume references, extrapolation, invariants and refusals.
 
-The volume references are the stored values of ``benchmarks/panel_edge_currents_volume.md``
+The volume references are the stored values of ``benchmarks/panel_edge_currents_volume.md``,
+copied to ``grounded_corner/evidence/volume-references.json`` for the installed-wheel suite
 (scikit-fem quadratic structured grid, corner-tail fit and level extrapolation; not rerun here):
 each face value ``v`` with its uncertainty ``U_vol``. The pass criterion of the openphysics-lab
 study (grounded corner panel, 2026-12-06), fixed before its results, is that every one of the 28
@@ -11,8 +12,8 @@ microstrip face entries at 64 subdivisions lies within ``U_vol`` of ``v``; the e
 the single solve did not (wide faces up to 2.0e-3, one entry outside ``U_vol``).
 """
 from functools import lru_cache
+import json
 from pathlib import Path
-import re
 
 import numpy as np
 import pytest
@@ -22,7 +23,8 @@ from galerkin.laplace_boundary import solve_grounded_corner_rectangle_edges as s
 MM, T = 1e-3, 35e-6
 BOX = (6 * MM, 3 * MM)
 FACES = ('bottom', 'right', 'top', 'left')
-BENCHMARK = Path(__file__).resolve().parents[2] / 'benchmarks' / 'panel_edge_currents_volume.md'
+# Copied from benchmarks/panel_edge_currents_volume.md (tools/tests/test_panel_edge_volume_references.py checks it).
+EVIDENCE = Path(__file__).resolve().parent / 'grounded_corner' / 'evidence' / 'volume-references.json'
 
 
 def rect(x0, y0, width):
@@ -42,17 +44,9 @@ def relative(a, b):
 
 
 def references():
-    """Face entries of the benchmark's Results tables: (case, conductor, face, i, j) -> (v, U_vol)."""
-    out, section = {}, None
-    for line in BENCHMARK.read_text(encoding='utf-8').splitlines():
-        if line.startswith('### '):
-            section = line[4:].strip()
-        m = re.match(r'\| (\d) (bottom|right|top|left) \((\d), (\d)\) \|(.*)', line)
-        if m and section in CASES:
-            cells = [c.strip() for c in m.group(5).split('|')]
-            out[(section, int(m.group(1)), m.group(2), int(m.group(3)), int(m.group(4)))] = (
-                float(cells[2]), float(cells[3].split()[0]))
-    return out
+    """Stored face entries of the volume study: (case, conductor, face, i, j) -> (v, U_vol)."""
+    rows = json.loads(EVIDENCE.read_text(encoding='utf-8'))['rows']
+    return {(r['case'], r['conductor'], r['face'], *r['entry']): (r['v_per_m'], r['u_vol_per_m']) for r in rows}
 
 
 def calculated(name, count=64, extrapolate=True):
