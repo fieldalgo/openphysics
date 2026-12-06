@@ -527,6 +527,12 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
                 return Err(Error::Internal(format!(
                     "segment {} needs more than {max_depth} halvings near t = {}", p.seg, p.t0)));
             }
+            if !matches!(rule, Rule::Centre(_)) {
+                // the point lies on the piece: locate it from the piece's end with fewer
+                // segments rather than from the last point, which a round's few points,
+                // spread over the input, leave far away
+                mesh.start_near(if degree(p.u) <= degree(p.v) { p.u } else { p.v });
+            }
             let id = insert_s(&mut mesh, SPoint::seg(s[0], s[1], t), &mut stats)?;
             grid.add(id, &mesh.g.near(id));
             seg_of_s.push(k as u32);

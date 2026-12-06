@@ -577,6 +577,18 @@ impl<G: Geom> Mesh<G> {
         self.g.insphere_sos([v[0], v[1], v[2], v[3], q]) > 0
     }
 
+    /// Starts the next point location at a tetrahedron of vertex v, when the mesh tracks
+    /// one: a walk from near the point is shorter, and where it starts changes no result.
+    pub(crate) fn start_near(&mut self, v: u32) {
+        if let Some(&t) = self.vt.get(v as usize) {
+            if t != u32::MAX && self.verts(t).contains(&v) {
+                // a ghost tetrahedron would read as outside the hull: take the finite one
+                // across its hull face, which holds v too
+                self.last = if self.verts(t)[3] == GHOST { self.adj(4 * t + 3) >> 2 } else { t };
+            }
+        }
+    }
+
     fn locate(&mut self, q: u32) -> Result<Located, Error> {
         let mut t = self.last;
         let limit = self.data.len() / 8 + 16;
