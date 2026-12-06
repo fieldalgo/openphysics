@@ -575,7 +575,8 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     ``mesh.boundary`` (and of ``mesh.boundary_edges``), and a boundary name or region that
     would be written without elements raises ``ValueError``. A solid boundary gets the
     exterior faces whose three nodes lie in its node set, each face under the first such
-    name in ``physical``. All of this is checked before the file is opened.
+    name in ``physical``, wound so that its normal points out of the mesh, so the read-back
+    mesh passes ``Mesh3D.check``. All of this is checked before the file is opened.
     """
     is3d = hasattr(mesh, "tets")
     cells = mesh.tets if is3d else mesh.triangles
@@ -617,7 +618,9 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     # surface elements carrying the boundary tags
     faces, face_tags = [], []
     if is3d:
-        for f in mesh.boundary_faces():
+        # outward-wound, in the same order as boundary_faces(): read_msh keeps the
+        # winding as written and Mesh3D.check() refuses inward faces
+        for f in mesh.outward_boundary_faces():
             for name, tag in physical.items():
                 if np.isin(f, mesh.boundary[name]).all():
                     faces.append(f); face_tags.append(tag)
