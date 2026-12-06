@@ -126,10 +126,10 @@ export function createModel3dView(ctx){
   // Y7: the accessible name is the visible label; the note (and a problem) describe it
   const noteId=r=>`m3-note-${r.key.replace(/[^A-Za-z0-9_-]/g,'_')}`;
   const described=r=>[r.problem?noteId(r)+'-problem':'',r.note?noteId(r):''].filter(Boolean).join(' ');
-  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}" ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
+  const item=r=>`<button type="button" data-m3-node="${esc(r.key)}"${r.key.startsWith('selection:')?' translate="no"':''} ${itemAttributes(r.level,page==='Model'&&selection===r.key)} aria-label="${esc(r.label)}"${described(r)?` aria-describedby="${described(r)}"`:''} class="${r.level>2?'tree-child':''}${r.problem?' has-problem':''}">`+
    `<span class="tree-node-mark" aria-hidden="true">${r.key.startsWith('feature:')?'▣':r.key==='form'?'◆':r.key==='mesh'?'▦':r.key==='heat'?'∿':r.key==='study'?'▷':r.key.startsWith('run:')?'▤':'·'}</span><span class="tree-label">${esc(r.label)}</span>`+
    (r.problem?`<span class="problem-badge" id="${noteId(r)}-problem" role="img" aria-label="problem: ${esc(problemText())}" title="${esc(problemText())}">!</span>`:'')+
-   (r.note?`<span class="m3-note" id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
+   (r.note?`<span class="m3-note"${['materials','parameters'].includes(r.key)?' translate="no"':''} id="${noteId(r)}">${esc(r.note)}</span>`:'')+`</button>`;
   // Component 1 · 3D · <unit> is the group heading; Parameters, Geometry 1 and Materials sit in it
   const head=all.find(r=>r.key==='component'),name='Component 1';
   return `<div class="pane-title"><span>Model builder</span><span class="pane-detail">3D model</span></div>${treeOpen()}`+
@@ -194,7 +194,7 @@ export function createModel3dView(ctx){
   {const m=/^selection:(.+)$/.exec(selection);const comp2=doc.geometry.components[componentName(doc)];
    // Y6b-4: the server's faces for the selection; while the check runs, no count it cannot back
    if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?resolvedFaces(lastGood,doc,check,n):[];
-    return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
+    return `<h3>Selection ${esc(n)}</h3><p><span class="m3-sel-entry" translate="no">${esc(JSON.stringify(comp2.selections[n]))}</span></p>`+
      ((check?.selections||[]).find(s=>s.name===n)?.kind==='region'?`<p id="m3-sel-faces" class="muted">A region selection: it names cells, not faces, so no face is lit.</p>`:
       checking?`<p id="m3-sel-faces" class="muted">Checking the faces…</p>`:selectionRefusal(check,n)?`<p id="m3-sel-faces" class="muted">${esc(selectionRefusal(check,n))}</p>`:`<p id="m3-sel-faces">${ids.length===1?'1 face':`${ids.length} faces`}${ids.length?`: ${ids.map(i=>`face ${i}`).join(', ')}`:''}; lit in the view.</p>`)+
      // a fixed temperature's own selection is edited and deleted only through its feature
@@ -207,7 +207,7 @@ export function createModel3dView(ctx){
    if(refused)return `<h3>Form result</h3><p class="m3-refused">${esc(refusalMessage(refused).text)}</p>`;
    const sel=comp.selections||{};
    return `<h3>Form result</h3>`+(check?`<p>${plural(check.regions.length,'region')} · ${plural(check.display.faces.length,'face')}: the faces are listed under the view.</p><ul>${check.regions.map(r=>`<li><code>${esc(r.name)}</code> ${esc(r.void?'void':r.material)} · ${Number(r.volume.toPrecision(6))} ${esc(shownUnit(comp.length_unit))}³</li>`).join('')}</ul>`:'<p class="muted">Checking…</p>')+
-    `<h4>Selections</h4>`+(Object.keys(sel).length?`<ul>${Object.entries(sel).map(([n,s])=>`<li data-m3-selection="${esc(n)}"><code>${esc(n)}</code> <span class="m3-sel-entry">${esc(JSON.stringify(s))}</span> <button type="button" data-m3-unselect="${esc(n)}">Delete</button></li>`).join('')}</ul>`:'<p class="muted">Pick a face in the view or the faces list, then Use for → New selection.</p>');
+    `<h4>Selections</h4>`+(Object.keys(sel).length?`<ul>${Object.entries(sel).map(([n,s])=>`<li data-m3-selection="${esc(n)}"><code>${esc(n)}</code> <span class="m3-sel-entry" translate="no">${esc(JSON.stringify(s))}</span> <button type="button" data-m3-unselect="${esc(n)}">Delete</button></li>`).join('')}</ul>`:'<p class="muted">Pick a face in the view or the faces list, then Use for → New selection.</p>');
   }
   if(selection==='mesh'){
    const off=refused?null:meshRefusal(check),est=!refused&&check?.mesh?.ok?check.mesh.estimate:null;
@@ -607,7 +607,7 @@ export function createModel3dView(ctx){
   const onMesh=!onResult&&mesh.pane==='mesh'&&!!mesh.view,stale=!!(mesh.view&&check?.mesh?.ok&&check.mesh.key!==mesh.view.key);
   const resultStale=onResult&&keptRunFor(doc,heat.records)!==heat.shown;
   const cutShown=onResult&&!!heat.cut&&heat.cut.run===heat.shown&&!!heat.live[heat.shown];
-  host.innerHTML=`<div class="m3-head"><h2>${esc(title)}</h2><div class="m3-run">`+
+  host.innerHTML=`<div class="m3-head"><h2${CARDS3D.some(c=>c.title===title)?'':' translate="no"'}>${esc(title)}</h2><div class="m3-run">`+
    (mesh.job?`<button type="button" id="m3-mesh-cancel">Cancel meshing</button>`:`<button type="button" id="m3-mesh"${why?' disabled aria-describedby="m3-block"':''}>Mesh</button>`)+
    (heat.run?`<button type="button" id="m3-run-cancel">Cancel run</button>`:`<button type="button" id="m3-run"${runWhy&&kept<0?' disabled':''} aria-describedby="m3-run-why">Run</button>`)+
    `<small id="m3-block">${esc(block)}</small>`+
@@ -721,7 +721,7 @@ export function createModel3dView(ctx){
   const rows=regionToggles(lastGood,hidden);if(!rows.length)return '';
   const n=rows.filter(r=>!r.shown).length;
   return `<details class="m3-regions" id="m3-regions"${regionsOpen?' open':''}><summary>${n?`Regions (${n} hidden)`:'Regions'}</summary><fieldset><legend>Shown regions</legend>`+
-   rows.map(r=>`<label><input type="checkbox" data-m3-region="${esc(r.name)}"${r.shown?' checked':''}> ${esc(r.name)}</label>`).join('')+`</fieldset></details>`;
+   rows.map(r=>`<label translate="no"><input type="checkbox" data-m3-region="${esc(r.name)}"${r.shown?' checked':''}> ${esc(r.name)}</label>`).join('')+`</fieldset></details>`;
  }
  function showRegion(name,shown){
   if(shown)hidden.delete(name);else hidden.add(name);
@@ -965,7 +965,7 @@ export function createModel3dView(ctx){
  function renderFaces(){
   const list=document.getElementById('m3-faces');if(!list||!lastGood)return;
   const had=document.activeElement?.closest?.('#m3-faces')?document.activeElement.dataset.face:null;
-  list.innerHTML=lastGood.faces.map(f=>`<li tabindex="0" data-face="${f.id}" aria-label="face ${f.id}: ${esc(f.names.join(', '))}"${face===f.id?' class="active" aria-current="true"':''}><code>face ${f.id}</code><small>${esc(f.names.join(' '))}</small></li>`).join('');
+  list.innerHTML=lastGood.faces.map(f=>`<li tabindex="0" data-face="${f.id}" aria-label="face ${f.id}: ${esc(f.names.join(', '))}"${face===f.id?' class="active" aria-current="true"':''}><code data-face-label>face ${f.id}</code><small translate="no">${esc(f.names.join(' '))}</small></li>`).join('');
   list.querySelectorAll('li').forEach(li=>{
    const pick=()=>{face=face===+li.dataset.face?null:+li.dataset.face;viewer?.select(face);renderFaces();renderNames();list.querySelector(`[data-face="${li.dataset.face}"]`)?.focus();};
    li.onclick=pick;li.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
