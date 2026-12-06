@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- Docs: **3D thermoelasticity's per-support reaction is slow to converge where a fixed face meets a free face, not where it meets a roller.** The page read D's slower convergence (`z0` fixed, `x0` and `y0` rollers; observed order 0.65 from three sizes) as coming from the edge where the fixed face meets a roller. Over eleven sizes to h = 0.035 m, D's `x0` Fx moved between 0.4282 and 0.4306 F0 without a trend up to 0.0625 m and then stayed within 2e-4 F0 of 0.4314, so the order described mesh-to-mesh scatter. An independent scikit-fem P2 stress integral, which needs no split rule, approached from above (0.4348 at 0.0625 m). Mirrored at its rollers, D is a box with a flat fixed bottom, so the shared edge is smooth: z0's x force next to it fell about as h². The traction concentrates where the fixed bottom meets the free face x1. In S (`x0` and `z0` fixed) the value fell by 0.034 F0 over the sizes and lay in a 3 % P2 bracket at 0.0625 m. The values are unchanged. `studies/thermoelastic3d_shared_node_support_reactions.py --convergence` reruns it. [Convergence in S and D](docs/packages/simcase/mechanics_thermoelastic3d.md#how-large).
+
+## 한국어
+
+- 문서: **3D 열탄성의 지지별 반력이 느리게 수렴하는 곳은 고정 면이 roller가 아니라 자유 면과 만나는 곳입니다.** 문서는 D(`z0` 고정, `x0`·`y0` roller; 세 크기에서 관측 차수 0.65)의 느린 수렴을 고정 면과 roller가 만나는 모서리 탓으로 읽었습니다. h = 0.035 m까지 열한 크기에서 D의 `x0` Fx는 0.0625 m까지 경향 없이 0.4282와 0.4306 F0 사이를 오갔고, 그 뒤로는 0.4314에서 2e-4 F0 안에 머물렀으므로, 그 차수는 메시 사이 흩어짐이었습니다. 분할 규칙이 필요 없는 독립 scikit-fem P2 응력 적분은 위에서 다가왔습니다(0.0625 m에서 0.4348). roller에서 거울상을 취하면 D는 바닥이 평평하게 고정된 상자라 공유 모서리는 매끄럽고, 그 옆 z0의 x 힘은 대략 h²처럼 줄었습니다. traction은 고정된 바닥이 자유 면 x1과 만나는 곳에 모입니다. S(`x0`·`z0` 고정)에서 값은 크기에 걸쳐 0.034 F0 줄었고 0.0625 m에서 3 % P2 구간 안에 있었습니다. 값은 바뀌지 않습니다. `studies/thermoelastic3d_shared_node_support_reactions.py --convergence`가 다시 잽니다. [얼마나 큰가](packages/simcase/mechanics_thermoelastic3d.md#얼마나-큰가).

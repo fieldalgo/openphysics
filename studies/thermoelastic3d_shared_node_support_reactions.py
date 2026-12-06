@@ -43,6 +43,12 @@ Run from the repository root in the pinned environment of docs/development.md:
 ``python studies/thermoelastic3d_shared_node_support_reactions.py`` (a few minutes on one core;
 ``--quick`` runs the two coarser sizes only; ``--json PATH`` writes the rows). It asserts nothing;
 ``tests/simcase/test_thermoelastic3d_shared_node_support_reactions.py`` holds the gates.
+
+``--convergence`` (about 15 minutes) runs S and D at eleven sizes from 0.25 to 0.035 m and reports x0 Fx:
+the product's value, the P1 stress integral -int sigma_xx dA over x0, z0's x force by strips in x (the
+same traction split, so the strips sum to -x0 Fx), and up to 0.0625 m an independent scikit-fem P2
+solution on the same tetrahedra (galerkin's ``crosscheck`` extra): its stress integral over x0, which
+uses no split rule, and its nodal reaction with the x dofs x0 and z0 share counted under either support.
 """
 import argparse
 import json
@@ -196,6 +202,98 @@ def controls(h=0.25):
     return rows
 
 
+# ----------------------------------------------------------------------------- convergence of S and D
+
+CONVERGENCE_SIZES = (0.25, 0.2, 0.16, 0.125, 0.1, 0.08, 0.0625, 0.05, 0.045, 0.04, 0.035)
+REFERENCE_SIZES = (0.25, 0.2, 0.16, 0.125, 0.1, 0.08, 0.0625)      # scikit-fem P2: 105k unknowns at 0.0625
+STRIPS = ((0.0, 0.125), (0.125, 0.5), (0.5, 0.875), (0.875, 1.0))
+
+
+def stress_integral(result, faces):
+    """-int sigma_xx dA over boundary ``faces`` (x0 Fx from the P1 stress, constant per tetrahedron; no split)."""
+    tets = np.asarray(result.mesh.tets)
+    stress = np.asarray(result.solid.stress).reshape(len(tets), 3, 3)
+    owner = {}
+    for e, t in enumerate(tets):
+        for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)):
+            owner[tuple(sorted(t[list(f)].tolist()))] = e
+    p = np.asarray(result.mesh.nodes, dtype=float)
+    area = 0.5 * np.linalg.norm(np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]]), axis=1)
+    sxx = np.array([stress[owner[tuple(sorted(f.tolist()))], 0, 0] for f in faces])
+    return -float(sxx @ area)
+
+
+def reference_p2(result, name):
+    """scikit-fem (the ``crosscheck`` extra of galerkin) P2 on the same tetrahedra: x0 Fx / F0 from the stress
+    integral, and from the nodal reaction with the x dofs x0 and z0 share counted under x0 or under z0."""
+    from skfem import (
+        Basis,
+        ElementTetP2,
+        ElementVector,
+        FacetBasis,
+        Functional,
+        LinearForm,
+        MeshTet,
+        asm,
+        condense,
+    )
+    from skfem import solve as fem_solve
+    from skfem.helpers import sym_grad, trace
+    from skfem.models.elasticity import lame_parameters, linear_elasticity
+    lam, mu = lame_parameters(E, NU)
+    beta = (3 * lam + 2 * mu) * ALPHA * DT
+
+    @LinearForm
+    def thermal(v, w):
+        return beta * trace(sym_grad(v))
+
+    @Functional
+    def sxx(w):
+        eps = sym_grad(w["u"])
+        return 2 * mu * eps[0, 0] + lam * trace(eps) - beta
+
+    mesh = MeshTet(np.asarray(result.mesh.nodes, dtype=float).T.copy(), np.asarray(result.mesh.tets).T.copy())
+    element = ElementVector(ElementTetP2())
+    basis = Basis(mesh, element, intorder=4)
+    stiffness, load = asm(linear_elasticity(lam, mu), basis), asm(thermal, basis)
+    planes = {"x0": 0, "y0": 1, "z0": 2}
+    facets = {k: mesh.facets_satisfying(lambda x, a=a: np.isclose(x[a], 0), boundaries_only=True)
+              for k, a in planes.items()}
+    held = {"x0": (0,), "y0": (1,), "z0": (0, 1, 2)} if name == "D" else {"x0": (0, 1, 2), "z0": (0, 1, 2)}
+    dofs = {k: {c: np.unique(basis.get_dofs(facets[k]).all([f"u^{c + 1}"])) for c in comps}
+            for k, comps in held.items()}
+    fixed = np.unique(np.concatenate([d for k in dofs for d in dofs[k].values()]))
+    u = fem_solve(*condense(stiffness, load, D=fixed))
+    reaction = stiffness @ u - load
+    x0, edge = dofs["x0"][0], np.intersect1d(dofs["x0"][0], dofs["z0"][0])
+    face_basis = FacetBasis(mesh, element, facets=facets["x0"], intorder=4)
+    return {"p2_stress": -asm(sxx, face_basis, u=face_basis.interpolate(u)) / F0,
+            "p2_edge_to_x0": float(reaction[x0].sum()) / F0,
+            "p2_edge_to_z0": float(reaction[np.setdiff1d(x0, edge)].sum()) / F0,
+            "p2_unknowns": int(stiffness.shape[0])}
+
+
+def convergence(name, h, reference):
+    """x0 Fx / F0 of S or D: the product's value, the P1 stress integral, z0's x force by strips in x
+    (the same traction split, so the strips sum to -x0 Fx), and with ``reference`` the scikit-fem P2 values."""
+    from simcase.thermal3d import heat_rates_by_name
+    result, seconds = solve(CASES[name][0], h)
+    p = np.asarray(result.mesh.nodes, dtype=float)
+    x0, z0 = faces_of(result, "x0").reshape(-1, 3), faces_of(result, "z0").reshape(-1, 3)
+    centre = p[z0].mean(axis=1)[:, 0]
+    pieces = {"x0": x0, **{f"z0 x in [{a}, {b}]": z0[(centre >= a) & (centre < b if b < 1 else centre <= b)]
+                          for a, b in STRIPS}}
+    split = heat_rates_by_name(p, pieces, {k: np.unique(v) for k, v in pieces.items()},
+                               np.asarray(result.solid.reaction_force, dtype=float)[:, 0])
+    row = {"case": name, "size": h, "nodes": len(p), "seconds": round(seconds, 2),
+           "now": float(result.reaction_force_by_support()["x0"][0]) / F0,
+           "p1_stress": stress_integral(result, x0) / F0,
+           "strips": {k: float(v) / F0 for k, v in split.items() if k != "x0"}}
+    if reference:
+        row.update(reference_p2(result, name))
+    return row
+
+
 # ----------------------------------------------------------------------------- printing
 
 def fmt(v):
@@ -222,11 +320,33 @@ def print_case(rows):
                 print(f"    symmetry {x:8s} x0.Fx - z0.Fz {s['x0.Fx - z0.Fz']:+.2e}, max |Fy| {s['max |Fy|']:.1e}")
 
 
+def print_convergence(rows):
+    print(f"\n{rows[0]['case']}: x0 Fx / F0 by size; z0's x force by strips in x (they sum to -x0 Fx)")
+    for r in rows:
+        line = (f"  h {r['size']:<6} {r['nodes']:6d} nodes  now {r['now']:.5f}  P1 stress {r['p1_stress']:.5f}  "
+                "strips " + " ".join(f"{v:+.5f}" for v in r["strips"].values()))
+        if "p2_stress" in r:
+            line += (f"  | P2 stress {r['p2_stress']:.5f}, edge to x0 {r['p2_edge_to_x0']:.5f}, "
+                     f"to z0 {r['p2_edge_to_z0']:.5f}")
+        print(line)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--quick", action="store_true", help="the two coarser sizes only")
     parser.add_argument("--json", help="write the rows to this path")
+    parser.add_argument("--convergence", action="store_true",
+                        help="S and D over eleven sizes with the scikit-fem P2 reference (about 15 min)")
     args = parser.parse_args(argv)
+    if args.convergence:
+        out = {}
+        for name in ("D", "S"):
+            out[name] = [convergence(name, h, h in REFERENCE_SIZES) for h in CONVERGENCE_SIZES]
+            print_convergence(out[name])
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as f:
+                json.dump(out, f, indent=1)
+        return
     sizes = SIZES[:2] if args.quick else SIZES
     out = {}
     for name in CASES:

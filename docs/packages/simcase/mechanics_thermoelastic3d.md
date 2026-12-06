@@ -260,27 +260,54 @@ second.
 - In P, where the stress is uniform, the current value is exact at every size. The rule before v3
   read each half 21 %, 9.7 % and 4.8 % off; the shared reaction fell with observed order 1.14 and
   1.02.
-- In S and D the current value lay between the two earlier values at every size, and it changed by
-  0.025 and then 0.0070 F0 between the sizes in S (observed order 1.8) and by 0.0033 and then
-  0.0021 F0 in D (0.65). The two earlier values were still 0.059 (S) and 0.033 F0 (D) apart at
-  h = 0.0625 m. D's slower convergence is the solution's, near the edge where a fixed face meets a
-  roller; it is not known from these cases how close 0.4303 is to the limit.
+- In S and D the current value lay between the two earlier values at every size. The two earlier
+  values were still 0.059 (S) and 0.033 F0 (D) apart at h = 0.0625 m.
 - The study also reports the shared reaction halved between the supports, an order-free rule for
   comparison: in P it is up to 4e-4 F0 off per half, and in S it gave 0.6953, 0.6872, 0.6886. It is not
   what the run reports.
 
 These are the measured cases; the error at other geometries and meshes is not known from them.
 
+**Convergence in S and D.** `--convergence` runs S and D at eleven sizes from 0.25 to 0.035 m (up to
+23,383 nodes) and, up to 0.0625 m, an independent scikit-fem P2 solution on the same tetrahedra (the
+`crosscheck` extra of galerkin). x0 Fx / F0:
+
+| h (m) | 0.25 | 0.125 | 0.0625 | 0.05 | 0.04 | 0.035 |
+|---|---|---|---|---|---|---|
+| D, current value | 0.4249 | 0.4282 | 0.4303 | 0.4312 | 0.4316 | 0.4315 |
+| D, P2 −∫σxx dA over x0 | 0.4436 | 0.4366 | 0.4348 | — | — | — |
+| D, P2 reaction, shared x dofs under z0 / under x0 | 0.3997 / 0.4401 | 0.4154 / 0.4359 | 0.4241 / 0.4346 | — | — | — |
+| S, current value | 0.7305 | 0.7054 | 0.6984 | 0.6984 | 0.6973 | 0.6966 |
+| S, P2 reaction, shared x dofs under z0 / under x0 | 0.6459 / 0.7204 | 0.6669 / 0.7048 | 0.6801 / 0.6999 | — | — | — |
+
+- D: from 0.2 to 0.0625 m the value moved between 0.4282 and 0.4306 with no trend, so the observed
+  order 0.65 that three sizes gave earlier on this page described that scatter, not a rate. From
+  0.05 m on it stayed within 2e-4 F0 of 0.4314. The P2 stress integral, which uses no split rule,
+  approached from above and was 0.4348 at 0.0625 m, still falling; the finest current value is
+  0.8 % below it, and the value at 0.0625 m 1.0 %.
+- The shared edge is not where D is hard. The rollers on x0 and y0 are mirror planes: mirrored, D is
+  a 2 × 2 × 1 box with a fixed bottom, and the edge where z0 meets x0 lies inside that flat fixed
+  face, where the traction is smooth and z0's x traction is 0 at x = 0. z0's x force on the strip
+  x ∈ [0, 0.125] fell from 0.047 to 0.0011 F0, about as h². z0's x traction is largest near x1, where
+  the fixed bottom meets a free face and the stress is singular: the last eighth, x ∈ [0.875, 1],
+  carried 39 % of the force at 0.035 m. There the force moved between strips by up to 0.1 F0 over the
+  sizes while x0's total moved by 0.007 F0.
+- S: the value fell by 0.034 F0 over the sizes and by 0.0018 F0 from 0.0625 to 0.035 m; at 0.0625 m it
+  lay inside the P2 bracket. Both of S's supports are fixed faces that meet free faces. The stress
+  integral over a fixed face did not converge usefully there (P2 0.882 to 0.743, P1 1.26 to 0.86), so S
+  has no split-free reference here; its x0 Fx is known to a few percent.
+
 **Reading one support's force.** The sum over the supports is exact. One support's force is the
-discrete solution's force through its faces, with that solution's error; refine the mesh near its
-edges to check it. The key order does not matter. A value from a v2 or v1 summary may carry a shared
-edge's force under one support; compare it with a current run.
+discrete solution's force through its faces, with that solution's error, which is largest where a
+fixed face meets a free face; refine the mesh there to check it. The key order does not matter. A
+value from a v2 or v1 summary may carry a shared edge's force under one support; compare it with a
+current run.
 
 `tests/simcase/test_thermoelastic3d_shared_node_support_reactions.py` holds the rule:
 - the sum, and both orders equal to the last bit;
 - a support with no shared pair equal to its nodal sum;
 - P exact at two sizes;
-- S and D between the two earlier values, converging;
+- S and D between the two earlier values, with a shrinking change between three sizes;
 - C1–C3.
 
 `tests/simcase/test_mechanics_thermoelastic3d.py` (TS1) checks the split against an independent dense
@@ -424,8 +451,9 @@ XS1–XS3 have no flux, so their values did not change.
 - Rollers only on plane faces normal to x, y or z; no inclined or curved rollers, no springs, no
   contact.
 - The force of one support carries the discretization error of the solution; only the sum over the
-  supports is exact. Where a fixed face meets a roller, the measured force converged slowly
-  ([how large](#how-large)).
+  supports is exact. Where a fixed face meets a free face the stress is singular and one support's
+  force converges slowly: at h = 0.0625 m, D's was 1 % below an independent P2 estimate, and S's lay
+  in a 3 % bracket ([how large](#how-large)).
 - One-way coupling with constant, isotropic, linear materials: no temperature-dependent
   constants, no mechanical feedback to heat, and small strain only.
 - Bonded at every interface: the conformal mesh shares nodes across regions, so there is no
