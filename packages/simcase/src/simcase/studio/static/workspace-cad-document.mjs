@@ -68,3 +68,16 @@ export async function replayCad(doc,request){
  if(!result.ok)throw new Error(result.refused||'CAD replay failed.');
  return result;
 }
+
+/** The face name comes from native extrusion history and is also its analysis boundary tag. */
+export function setCadTemperature(doc,face,kelvin){
+ const current=doc.fixed_temperatures||[],index=current.findIndex(c=>c.face===face);
+ if((current[index]?.kelvin??null)===kelvin)return doc;
+ const conditions=current.slice();
+ if(kelvin===null)conditions.splice(index,1);
+ else if(index===-1)conditions.push({face,kelvin});
+ else conditions[index]={face,kelvin};
+ const next={...doc,version:conditions.length?2:1};
+ if(conditions.length)next.fixed_temperatures=conditions;else delete next.fixed_temperatures;
+ return next;
+}

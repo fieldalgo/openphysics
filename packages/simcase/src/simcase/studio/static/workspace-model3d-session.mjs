@@ -105,7 +105,7 @@ export function writeModel3dSession(document,view=null,runs=[]){
 function checkDocument(document){
  if(!isObject(document))fail('The model3d session holds no document.');
  if(isCadDocument(document)){
-  if(document.version!==1||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
+  if(![1,2].includes(document.version)||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
       ||!Array.isArray(document.commands)||document.commands.length>128)fail('Invalid or unsupported CAD document.');
   return;
  }

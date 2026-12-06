@@ -4,10 +4,15 @@ import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {cadDimensions,editCad,extrudeCad} from './workspace-cad-document.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
+import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
+
 export function createCadPanel(){
- let canvas,viewer,shown;
- return function render(ctx,doc,reply,message,apply,drafts,onDraft,discard){
+ let canvas,viewer,shown,editor;
+ const selection={face:null,camera:'iso'};
+ function reset(){shown=null;editor=null;selection.face=null;selection.camera='iso';}
+ function render(ctx,doc,reply,message,apply,drafts,onDraft,discard){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
+  editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
@@ -52,10 +57,11 @@ export function createCadPanel(){
    host.append(metrics);
    if(!canvas){
     canvas=document.createElement('canvas');canvas.id='cad-canvas';canvas.tabIndex=0;
-    viewer=new View3D(canvas);
+    viewer=new View3D(canvas,{onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)});
    }
    canvas.setAttribute('aria-label',word('CAD solid','CAD 입체'));host.append(canvas);
-   if(shown!==reply){viewer.load(reply.display);shown=reply;}else viewer.render();
+   if(shown!==reply){viewer.load(reply.display,{keep:!!shown});shown=reply;}else viewer.render();
+   editor=mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';
@@ -63,5 +69,6 @@ export function createCadPanel(){
   $('breadcrumb').textContent=doc.name;
   $('solver-log').hidden=true;$('workflow').hidden=true;
   if(ctx.ui.page==='Applications'){ctx.applications(host);}
- };
+ }
+ return {render,reset};
 }

@@ -12,7 +12,7 @@ test('CAD session stores driving dimensions, ordered operations and stable entit
  assert.equal(cadDimensions(again).get('width'),20);assert.equal(cadDimensions(changed).get('width'),25);
  assert.deepEqual(again.commands[0],base.commands[0]);assert.deepEqual(again.commands[1],base.commands[1]);
  assert.equal(again.commands.filter(c=>c.op==='set_dimension').length,1);
- assert.throws(()=>readModel3dSession({...file,document:{...again,version:2}}),/unsupported CAD/);
+ assert.throws(()=>readModel3dSession({...file,document:{...again,version:3}}),/unsupported CAD/);
  assert.throws(()=>writeModel3dSession(again,null,[{}]),/cannot contain/);
 });
 
@@ -76,4 +76,42 @@ test('native replay keeps the picked corner and drawing direction across sketch 
  const origin=drawCadRectangle(blank,[0,0],[.020,-.010]);
  assert.equal(origin.commands[0].constraints[0].kind,'origin');
  assert.equal(replay(extrudeCad(origin,.005)).measure.volume,1000);
+});
+
+test('fixed temperatures resolve from extrusion history after reordering and reversing sketch lines',
+ {skip:!process.env.OPENPHYSICS_CAD_WORKER},async()=>{
+ const {spawnSync}=require('node:child_process');
+ const {drawCadRectangle,blankCadDocument,extrudeCad,setCadTemperature,editCad}=await import(root+'workspace-cad-document.mjs');
+ const {writeModel3dSession,readModel3dSession}=await import(root+'workspace-model3d-session.mjs');
+ const solid=extrudeCad(drawCadRectangle(blankCadDocument(),[3,4],[-17,-6]),5);
+ const sketch=solid.commands[0];
+ sketch.lines[0].id='edge.A';for(const c of sketch.constraints)if(c.line==='bottom')c.line='edge.A';
+ const prefix='body1/extrude1/sketch1/',side=prefix+'side/edge.A';
+ const doc=setCadTemperature(setCadTemperature(solid,side,307),prefix+'end',320);
+ function replay(d){
+  const job=spawnSync(process.env.OPENPHYSICS_CAD_WORKER,[],{encoding:'utf8',input:JSON.stringify(d)});
+  assert.equal(job.status,0,job.stderr);return JSON.parse(job.stdout);
+ }
+ assert.equal(doc.version,2);
+ assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(doc))).document,doc);
+ const edited=editCad(doc,[['width',25]],8);
+ edited.commands[0].lines.reverse();
+ for(const l of edited.commands[0].lines)[l.start,l.end]=[l.end,l.start];
+ for(const [d,z,area] of [[doc,5,100],[edited,8,200]]){
+  const r=replay(d);assert.ok(r.ok,r.refused);
+  assert.deepEqual(r.prescribed_temperature,{[side]:'307 K',[prefix+'end']:'320 K'});
+  const table=new Map(r.face_table.map(f=>[f.reference,f]));assert.equal(table.size,6);
+  assert.equal(table.get(side).area_mm2,area);assert.equal(table.get(side).kelvin,307);
+  assert.ok(Math.abs(table.get(side).centroid_mm[1]-4)<1e-9);
+  assert.equal(table.get(prefix+'end').kelvin,320);assert.ok(Math.abs(table.get(prefix+'end').centroid_mm[2]-z)<1e-12);
+  assert.equal(table.get(prefix+'start').kelvin,null);
+ }
+ const bare=setCadTemperature(setCadTemperature(doc,side,null),prefix+'end',null);
+ assert.deepEqual(bare,solid);assert.equal(setCadTemperature(doc,side,307),doc);
+ const bad=(d,msg)=>{const r=replay(d);assert.equal(r.ok,false);assert.match(r.refused,msg);};
+ bad(setCadTemperature(doc,prefix+'side/gone',300),/does not resolve/);
+ bad({...doc,fixed_temperatures:[...doc.fixed_temperatures,doc.fixed_temperatures[0]]},/Duplicate/);
+ bad(setCadTemperature(doc,side,0),/between/);
+ bad({...doc,version:1},/Invalid CAD boundary condition/);
+ bad({...doc,commands:[]},/requires a solid/);
 });
