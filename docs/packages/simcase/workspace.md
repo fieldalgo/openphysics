@@ -324,6 +324,14 @@ back the same values with no run started (V-P7, V-P13); Save again under the rem
 the save dialog stubbed at `window.showSaveFilePicker` (V-P10); three damaged files refused with the
 tab unchanged (V-P3). With `--old-python`, it also opens the file in an older Studio (V-P9).
 
+## Dimensioned CAD documents
+
+In the experimental 3D library open **Dimensioned sketch**. Choose the width, height and extrusion depth, then **Apply dimensions**. **File → Save As** writes a Studio project. **File → Open** rebuilds the shape and shows its boundary face count and volume in mm³. The initial 20 × 10 mm rectangle extruded by 5 mm has six faces and a volume of 1,000 mm³.
+
+The 3D session contains a CAD document with `format: "openphysics-cad"`, version 1, model name, `unit` (`mm` or `m`) and ordered commands. A single `sketch` on XY owns points, lines and origin, horizontal, vertical and driving length constraints. IDs are unique in the document. `set_dimension` references a length constraint by ID. `extrude` names its feature, source sketch and output body and carries a positive depth in document units. Replay evaluates the final driving values, solves one fully constrained closed outline, then extrudes along +Z. The file stores the construction commands. The server supplies the display mesh and mass properties on each open. Invalid dimensions and open profiles leave the last valid model available. Existing simulation projects use their existing reader and analysis path.
+
+To enable the native worker, check out SolidCraft v0.55.0 at `021f71592a29056834e713a49926b41980b15825`, install the Rust 1.99.1 toolchain and run `python tools/studio_cad/build.py <checkout> <output-executable>` in the OpenPhysics source tree. Set `OPENPHYSICS_CAD_WORKER` to the resulting executable when starting Studio, or put it on PATH as `openphysics-cad-worker`. The worker reads JSON from stdin. Studio accepts protocol 1 and the pinned kernel revision. The CAD path currently measures solids; linking them to simulation boundaries and solvers is a later stage.
+
 ## 3D models (experimental)
 
 For a step-by-step walkthrough of both 3D cards, from a picked face to a saved project, see the

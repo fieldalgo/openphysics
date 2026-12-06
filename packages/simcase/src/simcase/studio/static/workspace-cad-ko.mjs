@@ -5,6 +5,7 @@ const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
   'Extrude a solid to enable meshing.': '입체를 돌출하면 메시를 생성할 수 있습니다.',
+  'Dimensioned sketch': '치수 스케치',
   'Blank 3D model': '빈 3D 모델', 'New blank 3D model': '새 빈 3D 모델', 'Sketch on XY': 'XY 평면에 스케치',
   'Push/pull face': '면 밀기·당기기', 'XY sketch': 'XY 스케치', 'Close outline': '윤곽 닫기',
   'Remove last point': '한 단계 뒤로', 'Cancel sketch': '스케치 취소', 'Plane Z': '스케치 평면 Z',

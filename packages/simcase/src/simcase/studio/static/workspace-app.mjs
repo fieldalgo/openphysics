@@ -46,6 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {installCadLanguage} from './workspace-cad-language.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
+import {CAD_CARD,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
@@ -218,7 +219,7 @@ let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
 const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
- onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
+ onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
@@ -246,7 +247,8 @@ function library3d(host){
  }
  const blank=document.createElement('a');blank.textContent='New blank 3D model';blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));blank.target='_blank';blank.rel='noopener';
  blank.onclick=()=>{blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));};
- section.append(heading,blank,group);cards.after(section);
+ const cad=document.createElement('a');cad.textContent='Dimensioned sketch';cad.href=cadLanguage.cardUrl(newTabUrl(CAD_CARD));cad.target='_blank';cad.rel='noopener';
+ section.append(heading,blank,document.createTextNode(' · '),cad,group);cards.after(section);
 }
 // A 3D card: the model in the project as it was left when it came from this card, else the card's
 // document. A project holds one 3D model: another card's model is not replaced. The other models stay.
@@ -257,8 +259,9 @@ async function choose3d(card){
   if(m3View.card()!==card.id){notice(`This project already holds the 3D model ${m3View.projectTitle()}; a project holds one 3D model. Open ${card.title} in a new tab.`,'',
    {label:'Open in a new tab',data:{m3NewTab:card.id},run:()=>window.open(cadLanguage.cardUrl(newTabUrl(card)),'_blank','noopener')});return;}
   if(!leaveMultiphysics())return;m3View.show();topOfPage();return;}
- let doc;try{doc=card===BLANK3D?blankDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
- if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+ let doc;try{doc=card===BLANK3D?blankDocument():card===CAD_CARD?rectangleDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
+ if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D||card===CAD_CARD?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+ if(card===CAD_CARD)return;
  if(card===BLANK3D){notice('Place the first corner on the XY grid.');return;}
  notice(`${card.title} added to this project; the other models stay as they were. Nothing was computed.`);
 }
@@ -1367,6 +1370,7 @@ async function recoverModel3d(earlier=null){
  if(!read.offer&&Number.isInteger(earlier)){notice(read.message||'That earlier 3D copy is no longer kept in this browser.');loadModel3dEarlier();return;}
  if(!read.offer){m3Offer=null;$('recover-model3d').disabled=true;notice(read.message||'No 3D model is kept in this browser.');return;}
  const session=read.offer.session,from=card3dOf(session.document),title=fileHeading(session.document,CARD3D.title);
+ try{await checkCadSession(session);}catch(e){notice('Browser recovery could not be opened: '+e.message);return;}
  guardLeave(title,'model3d',()=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());
   // R3 (4.6): the project file the record was saved to comes back, as a 2D restore names it (restoreProjectFile), so
   // the next record says how it compares with that file
@@ -2600,6 +2604,10 @@ async function saveOpticalSession({keepSelected=false,saveAs=false}={}){
 // parseSession, and the server's check of each multiphysics model (as Open session does). One
 // failure refuses the whole file and leaves the workspace, its runs and Undo as they were. Then the
 // leave question, when some model's runs are in no file; nothing is run.
+async function checkCadSession(session){
+ if(isCadDocument(session?.document))
+  session.cadReplay=await replayCad(session.document,(url,body)=>studioRequest('POST',url,body));
+}
 async function openProjectFile(file){
  try{
   if(solverBusy||pendingJob)throw new Error('Wait for the current calculation, or detach its job, before opening a project.');
@@ -2611,6 +2619,7 @@ async function openProjectFile(file){
    if(multi.length>1)throw new Error(`This project holds ${multi.length} multiphysics models; this Studio holds one per tab.`);
    const components=componentsRefusal(read);if(components)throw new Error(components);
    for(const m of multi){try{await checkSessionModels(m.session,validateModel);}catch(e){throw new Error(`${m.title}: ${e.message}`);}}
+   for(const model of read.models)if(model.kind==='model3d')await checkCadSession(model.session);
    return read;});
   if(!loaded)return;
   if(solverBusy||pendingJob||multiView.busy())throw new Error('A calculation started while reading the file.');
@@ -2654,6 +2663,7 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
   // a bare model file opens as the model with no runs (§5), read by the server's reader as written
   if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree))return {model:text.replace(/^\uFEFF/,'')};}
   const session=parseSession(text);
+  if(session.application==='model3d')await checkCadSession(session);
   // a multiphysics session: the server checks every model before anything in the tab is replaced
   if(session.application==='multiphysics')await checkSessionModels(session,validateModel);
   return {session};});
