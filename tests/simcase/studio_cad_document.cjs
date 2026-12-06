@@ -130,6 +130,13 @@ test('CAD heat histories preserve each input and refuse incompatible or incomple
  const file=JSON.parse(writeModel3dSession(eight,null,[a,b]));
  assert.equal(file.version,2);assert.deepEqual(readModel3dSession(file).runs,[a,b]);
  assert.deepEqual(valuesOnlyRecord({...a,maps:'kept',field:{},surface:{}}),a);
+ const heated={...a,result:'cad-steady-heat-v2',settings:{...a.settings,heat_source_density:8e6},
+  values:{...a.values,centre_k:312.4,outward_w:{[start]:12,[end]:-4},generated_w:8}};
+ const mixed=JSON.parse(writeModel3dSession(five,null,[a,heated]));
+ assert.deepEqual(readModel3dSession(mixed).runs,[a,heated]);
+ assert.deepEqual(valuesOnlyRecord({...heated,maps:'kept',field:{},surface:{}}),heated);
+ assert.throws(()=>writeModel3dSession(five,null,[{...heated,settings:a.settings}]),/incompatible/);
+ assert.throws(()=>writeModel3dSession(five,null,[{...heated,result:a.result}]),/incompatible/);
  assert.throws(()=>readModel3dSession({...file,version:1}),/version 2/);
  assert.throws(()=>readModel3dSession({...file,runs:[{...a,maps:'kept'}]}),/Invalid CAD heat record/);
  assert.throws(()=>writeModel3dSession(eight,null,[{...a,values:{...a.values,outward_w:{[start]:8}}}]),/incompatible/);

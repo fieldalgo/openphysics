@@ -12,7 +12,7 @@
 // capture and the reader. R2: the tab writes the record (model3dRecoveryWanted, model3dStamp,
 // model3dRecordExtra) through a second NotebookAutosave, says so in the footer (model3dFooter) and
 // restores it from Workspace tools (restoredModel3dText).
-import {CAD_HEAT_RECORD} from './workspace-cad-heat-record.mjs';
+import {isCadHeatType} from './workspace-cad-heat-record.mjs';
 import {indexedNotebookStore} from './workspace-notebook-recovery.mjs';
 import {writeModel3dSession,readModel3dSession,isModel3dSession,RUN_RECORD,TRANSIENT_RECORD,JOULE_RECORD,STRESS_RECORD} from './workspace-model3d-session.mjs';
 import {sessionJson,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
@@ -37,7 +37,7 @@ const base64Bytes=text=>{const s=String(text).replace(/\s+/g,'');return Math.flo
  * record as well (its counts from the temperature, one per surface node). */
 export function valuesOnlyRecord(record){
  if(record?.maps==='not kept')return record;
- if(record?.result===CAD_HEAT_RECORD){
+ if(isCadHeatType(record?.result)){
   const {field,surface,...summary}=record;return {...summary,maps:'not kept'};
  }
  const s=record?.surface,transient=record?.result===TRANSIENT_RECORD;

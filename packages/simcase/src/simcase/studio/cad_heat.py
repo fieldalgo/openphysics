@@ -20,7 +20,7 @@ def _array(encoded, dtype):
     return np.frombuffer(base64.b64decode(encoded), dtype=dtype)
 
 
-def _solve(volume_mesh, fixed, conductivity):
+def _solve(volume_mesh, fixed, conductivity, heat_source_density):
     from galerkin import __version__ as solver_version
     from galerkin import from_mesher
     from galerkin.thermal3d import solve_steady_heat_3d
@@ -37,24 +37,29 @@ def _solve(volume_mesh, fixed, conductivity):
             if node in bc and bc[node] != kelvin:
                 raise ValueError("Fixed faces that share a node must prescribe the same temperature.")
             bc[node] = kelvin
-    solution = solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=bc)
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=bc,
+                                    heat_source_density=heat_source_density)
     # Reactions are positive into the solid. The reported boundary rates are positive outward.
     by_name = heat_rates_by_name(mesh.nodes, mesh.tagged_faces, {name: mesh.boundary[name] for name in fixed},
                                  solution.reaction_heat_rate)
+    generated = math.fsum(solution.generated_heat_rate)
     T = solution.temperature
     centre = (mesh.nodes.min(axis=0) + mesh.nodes.max(axis=0)) / 2
     hit = probe(mesh.nodes, mesh.tets, T, centre)
     surface_nodes = np.unique(np.concatenate(list(mesh.tagged_faces.values())))
     return dict(solver_version=solver_version, centre_mm=(centre * 1000).tolist(), centre_k=hit.value if hit else None,
                 minimum_k=float(T.min()), maximum_k=float(T.max()), outward_w={name: -q for name, q in by_name.items()},
-                balance_w=-math.fsum(by_name.values()), temperature_k=cad_replay._packed(T, "<f8"),
+                generated_w=generated, balance_w=-math.fsum(by_name.values()) - generated, temperature_k=cad_replay._packed(T, "<f8"),
                 surface_temperature=cad_replay._packed(T[surface_nodes], "<f4"))
 
 
-def run(doc, h_mm=None, conductivity=None, *, jobs):
+def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
     if (isinstance(conductivity, bool) or not isinstance(conductivity, (int, float, Decimal))
             or not math.isfinite(float(conductivity)) or conductivity <= 0):
         return dict(ok=False, code="CAD_HEAT_K", refused="Provide a positive finite conductivity in W/(m K).")
+    if (isinstance(heat_source_density, bool) or not isinstance(heat_source_density, (int, float, Decimal))
+            or not math.isfinite(float(heat_source_density)) or heat_source_density < 0):
+        return dict(ok=False, code="CAD_HEAT_SOURCE", refused="Provide a nonnegative finite heat source in W/m³.")
     if doc.get("pending_temperatures"):
         return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
     if not doc.get("fixed_temperatures"):
@@ -69,7 +74,7 @@ def run(doc, h_mm=None, conductivity=None, *, jobs):
         return dict(ok=False, code="CAD_HEAT_BUSY", refused="A 3D computation is running. Try again when it finishes.")
     try:
         job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
-                             input=json.dumps([built["volume_mesh"], fixed, float(conductivity)]).encode(),
+                             input=json.dumps([built["volume_mesh"], fixed, float(conductivity), float(heat_source_density)]).encode(),
                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         values = json.loads(job.stdout)
         if "refused" in values:
@@ -81,7 +86,14 @@ def run(doc, h_mm=None, conductivity=None, *, jobs):
         field = dict(**built["volume_mesh"], temperature_k=values.pop("temperature_k"))
         versions = dict(**built["versions"], galerkin=values.pop("solver_version"), heat_adapter=1)
         settings = dict(h_mm=float(h_mm), conductivity=float(conductivity))
-        record = dict(result="cad-steady-heat-v1", run=run_id, document=doc, settings=settings,
+        kind = "cad-steady-heat-v1"
+        if heat_source_density:
+            kind = "cad-steady-heat-v2"
+            settings["heat_source_density"] = float(heat_source_density)
+            versions["heat_adapter"] = 2
+        else:
+            values.pop("generated_w")
+        record = dict(result=kind, run=run_id, document=doc, settings=settings,
                       mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
                       maps="kept", field=field, surface=surface)
         return dict(ok=True, record=record)

@@ -109,3 +109,36 @@ def test_split_identifies_the_half_at_the_authored_start(native, reverse, expect
         half = faces["plate/pad/profile/side/" + name]
         assert half["centroid_mm"] == pytest.approx([x, 3, 2.5])
         assert half["area_mm2"] == pytest.approx(50)
+
+
+@pytest.mark.parametrize("source", [False, None, "8000000", -1])
+def test_invalid_volumetric_source(source):
+    response = TestClient(app).post(URL, json=dict(doc=plate(5), h_mm=3, conductivity=10,
+                                                   heat_source_density=source)).json()
+    assert response["code"] == "CAD_HEAT_SOURCE"
+
+
+def test_uniform_generation_refines_quadratic_slab(native):
+    doc = plate(5)
+    errors = []
+    for h in (3, 1.5, 0.75):
+        payload = dict(doc=doc, h_mm=h, conductivity=10, heat_source_density=8e6)
+        response = TestClient(app).post(URL, json=payload).json()
+        assert response["ok"], response
+        record = response["record"]
+        assert record["result"] == "cad-steady-heat-v2"
+        assert record["settings"]["heat_source_density"] == 8e6
+        v = record["values"]
+        assert v["generated_w"] == pytest.approx(8, abs=1e-9)
+        assert v["outward_w"] == pytest.approx({START: 12, END: -4}, abs=1e-9)
+        assert abs(v["balance_w"]) < 1e-9
+        field = record["field"]
+        xyz = np.frombuffer(base64.b64decode(field["nodes_m"]), "<f8").reshape(-1, 3)
+        cells = np.frombuffer(base64.b64decode(field["tetrahedra"]), "<u4").reshape(-1, 4)
+        temp = np.frombuffer(base64.b64decode(field["temperature_k"]), "<f8")
+        z = xyz[cells, 2].mean(axis=1)
+        exact = 300 + 20*z/0.005 + 8e6*z*(0.005-z)/20
+        volumes = np.linalg.det(xyz[cells[:, 1:]] - xyz[cells[:, :1]]) / 6
+        errors.append(np.sqrt(np.average((temp[cells].mean(axis=1)-exact)**2, weights=volumes)))
+    assert errors[0] > errors[1] > errors[2]
+    assert abs(v["centre_k"] - 312.5) < 0.1

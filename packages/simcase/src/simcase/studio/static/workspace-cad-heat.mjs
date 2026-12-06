@@ -8,10 +8,11 @@ const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=t
 const format=n=>Number(n.toPrecision(9)).toString();
 function depth(doc){return doc.commands.find(c=>c.op==='extrude').depth*(doc.unit==='m'?1000:1);}
 export function createCadHeatControls(){
- let active=null,generation=0,busy=false,error='',conductivity='10',shown=null,viewer=null,loaded=null;
+ let active=null,generation=0,busy=false,error='',conductivity='10',source='0',shown=null,viewer=null,loaded=null;
  function reset(record){
   active=null;generation++;busy=false;error='';shown=null;loaded=null;
   conductivity=String(record?.settings?.conductivity??10);
+  source=String(record?.settings?.heat_source_density??0);
  }
  function documentChanged(doc){
   if(active!==doc){active=doc;generation++;busy=false;error='';shown=null;}
@@ -26,7 +27,7 @@ export function createCadHeatControls(){
     error=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');ctx.render();return;
    }
    if(!old&&doc.pending_temperatures?.length)return;
-   const settings=old?.settings??{conductivity:Number(conductivity),h_mm:meshSize()};
+   const settings=old?.settings??{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)};
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
     const reply=await ctx.request('/api/model3d/cad/heat',{doc:old?.document??doc,...settings});
@@ -42,10 +43,13 @@ export function createCadHeatControls(){
    const form=document.createElement('form'),label=element('label',word('Thermal conductivity','열전도율')+' (W/(m·K)) ');
    const k=document.createElement('input');k.name='conductivity';k.type='number';k.step='any';k.required=true;k.value=conductivity;
    k.oninput=()=>{conductivity=k.value;};label.append(k);
+   const sourceLabel=element('label',word('Volumetric heat source','체적 발열률')+' (W/m³) ');
+   const q=document.createElement('input');q.name='heat_source_density';q.type='number';q.step='any';q.min='0';q.required=true;q.value=source;
+   q.oninput=()=>{source=q.value;};sourceLabel.append(q);
    const button=element('button',busy?word('Solving…','계산 중…'):word('Run steady heat','정상 열해석 실행'));button.id='cad-heat-run';
    button.disabled=busy||!!doc.pending_temperatures?.length||!doc.fixed_temperatures?.length;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
-   form.append(label,button);section.append(form);
+   form.append(label,sourceLabel,button);section.append(form);
    if(doc.pending_temperatures?.length)section.append(element('p',word('Reselect all unresolved temperature faces to run.','해석하려면 미해결 온도 경계의 면을 다시 선택하세요.')));
    else if(!doc.fixed_temperatures?.length)section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
@@ -63,6 +67,8 @@ export function createCadHeatControls(){
      word('outward ','바깥 방향 ')+(rate>0?'+':'')+format(rate)+' W');line.title=bc.face;article.append(line);
    }
    article.append(element('p','k = '+format(r.settings.conductivity)+' W/(m·K) · h = '+format(r.settings.h_mm)+' mm'));
+   if(r.settings.heat_source_density)article.append(element('p',word('Volumetric heat source','체적 발열률')+' · '+
+     format(r.settings.heat_source_density)+' W/m³ · '+word('Generated heat','총 발열')+' '+format(v.generated_w)+' W'));
    const map=element('button',i===shown?word('Show CAD','CAD 보기'):word('Show temperature field','온도장 보기'));
    map.type='button';map.disabled=r.maps!=='kept';map.onclick=()=>{shown=shown===i?null:i;ctx.render();};
    const again=element('button',word('Recompute saved inputs','저장 입력으로 재계산'));
