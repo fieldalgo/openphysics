@@ -15,6 +15,11 @@ Nine cases, three sizes of each geometry, all above the threshold:
 The reference is the exact solution of the assembled system: the direct factorization refined with
 the residual accumulated in extended precision. The largest increment is the largest
 ``|T - T_ref|`` over the nodes, ``T_ref`` the reference temperature of the node's component.
+The system is the one the accepted iteration was given, and the iteration's own increment is compared
+with its exact solution: a solve repeated with regional references (galerkin's thermal3d, when the
+first solve's rounding bound reaches 1e-12 of the heat rates) solves for the rise above a reference
+per region, so the temperature minus one offset is not that system's unknown (card 1 read G1 = 0.71
+that way while its temperature was within 1.8e-14 of the increment of the single-reference solve).
 
 - G1 max|T - T_exact| <= 1e-10 of the largest increment;
 - G2 the max-norm residual of the returned system <= 1e-12;
@@ -121,7 +126,8 @@ def observed(mesh, keywords):
 
     def iteration(K, f, dirichlet, *, correction_limit):
         record["system"] = (K, f, dict(dirichlet))
-        return iterate(K, f, dirichlet, correction_limit=correction_limit, counts=record["counts"])
+        record["increment"] = iterate(K, f, dirichlet, correction_limit=correction_limit, counts=record["counts"])
+        return record["increment"]
 
     def direct_call(*args):
         record["direct"] += 1
@@ -178,15 +184,16 @@ if FULL:
         assert counts["unknowns"] > spd.ITERATIVE_ABOVE
         K, f, dirichlet = record["system"]
         exact, free = exact_increment(K, f, dirichlet)
-        increment = float(np.max(np.abs(exact)))
+        solved = record["increment"]                                       # the iteration's increment of that system
         fixed = sorted(dirichlet)
-        offset = new.temperature[fixed[0]] - dirichlet[fixed[0]]            # one component, one reference
-        error = float(np.max(np.abs((new.temperature - offset) - exact))) / increment
+        offsets = new.temperature - solved                                 # each node's reference (one per region)
+        increment = float(np.max(np.abs(exact + offsets - offsets[fixed[0]])))   # from the component's reference
+        error = float(np.max(np.abs(solved - exact))) / increment
         exact_reaction = K @ exact - f                                     # the reactions of the exact increment
         throughput = float(np.abs(new.generated_heat_rate).sum() + np.abs(exact_reaction[fixed]).sum())
         rates = {key: (float(new.reaction_heat_rate[nodes].sum()), float(exact_reaction[nodes].sum()))
                  for key, nodes in by_key.items()}
-        measure = spd.residual_measure(K, new.temperature - offset, f, free)
+        measure = spd.residual_measure(K, solved, f, free)
         print("SOLVER-GATES", json.dumps({
             "case": name, "tetrahedra": int(mesh.num_tets), "unknowns": counts["unknowns"],
             "G1": error, "last_correction": counts["last_correction"], "G2": measure,
