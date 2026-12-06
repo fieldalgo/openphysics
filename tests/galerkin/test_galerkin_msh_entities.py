@@ -8,6 +8,9 @@ checks existed:
   empty or missing, a solid boundary whose node set covers no exterior face, and one
   whose faces all went to an earlier name, were written as physical groups without
   elements, and ``read_msh`` (like gmshio) drops such a group;
+* a solid boundary whose node set also covers faces of an earlier name lost those faces
+  without a word: with ``physical={"x0": 1, "all": 2}`` on this box, ``all`` read back
+  40 of its 48 faces (and 25 of its 26 nodes);
 * two physical volumes with one name raised ``ValueError("region_names must be unique
   strings")`` from ``Mesh3D`` without saying which file.
 
@@ -61,7 +64,12 @@ LOST = {
     "solid name shadowed by an earlier one": (
         Mesh3D(SOLID.nodes, SOLID.tets, {"all": np.unique(SOLID.boundary_faces()),
                                          "x0": SOLID.boundary["x0"]}),
-        None, "mesh.boundary['x0']", "an earlier name of physical has not taken"),
+        None, "mesh.boundary['x0']", "shares 8 exterior faces with mesh.boundary['all']"),
+    "solid name partly shadowing a later one": (
+        Mesh3D(SOLID.nodes, SOLID.tets, {"all": np.unique(SOLID.boundary_faces()),
+                                         "x0": SOLID.boundary["x0"]}),
+        {"x0": 1, "all": 2}, "mesh.boundary['all']",
+        "shares 8 exterior faces with mesh.boundary['x0']"),
     "planar empty edge list": (_planar({"empty": np.zeros(0, int)}, {"empty": np.zeros((0, 2), int)}),
                                None, "mesh.boundary['empty']", "without elements"),
     "planar node set without edges": (_planar({"pts": np.array([0, 1])}), None,
@@ -139,3 +147,12 @@ def test_two_volumes_with_their_own_names_still_read(tmp_path):
     assert back.region_names == ["core", "clad"] and back.regions.tolist() == [0, 1]
     path.write_bytes(_two_volumes("", "", named=False))
     assert read_msh(path).region_names == ["1", "2"]
+
+
+def test_node_sets_meeting_only_at_an_edge_still_write(tmp_path):
+    """x0 and y0 share the nodes of one edge, but no face lies in both."""
+    path = tmp_path / "m.msh"
+    write_msh(Mesh3D(SOLID.nodes, SOLID.tets, {"x0": SOLID.boundary["x0"],
+                                               "y0": SOLID.boundary["y0"]}), path)
+    back = read_msh(path)
+    assert {k: len(v) for k, v in back.tagged_faces.items()} == {"x0": 8, "y0": 8}
