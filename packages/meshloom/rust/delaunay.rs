@@ -572,7 +572,9 @@ impl<G: Geom> Mesh<G> {
     pub(crate) fn start_near(&mut self, v: u32) {
         if let Some(&t) = self.vt.get(v as usize) {
             if t != u32::MAX && self.verts(t).contains(&v) {
-                self.last = t;
+                // a ghost start would be taken as the answer: use the finite tetrahedron
+                // across its hull face, which holds v too
+                self.last = if self.verts(t)[3] == GHOST { self.adj(4 * t + 3) >> 2 } else { t };
             }
         }
     }
