@@ -356,6 +356,12 @@ impl<G: Geom> Mesh<G> {
     /// union of their `neighbours` (an end adjacent to another included) without the
     /// sorting.
     pub(crate) fn star_union(&mut self, ends: &[u32]) -> Vec<u32> {
+        self.star_union_within(ends, usize::MAX).expect("no cap")
+    }
+
+    /// `star_union`, or None as soon as it would list more than `cap` vertices (the
+    /// walk stops there, so a big star costs about `cap`).
+    pub(crate) fn star_union_within(&mut self, ends: &[u32], cap: usize) -> Option<Vec<u32>> {
         debug_assert!(self.track, "star_union needs a mesh built with track");
         let mut out = Vec::new();
         if self.vmark.len() < self.g.len() {
@@ -380,6 +386,9 @@ impl<G: Geom> Mesh<G> {
                     if w != a && w != GHOST && self.vmark[w as usize] != listed {
                         self.vmark[w as usize] = listed;
                         out.push(w);
+                        if out.len() > cap {
+                            return None;
+                        }
                     }
                 }
                 for i in 0..4 {
@@ -394,7 +403,7 @@ impl<G: Geom> Mesh<G> {
                 }
             }
         }
-        out
+        Some(out)
     }
 
     /// The neighbours of `q` just after `insert(q)` made its star (unsorted, no
