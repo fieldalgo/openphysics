@@ -367,10 +367,29 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             let (t, rule, i) = if t.is_nan() {
                 let i = pieces[k].partition_point(|q| q.t1 <= mid);
                 let p = pieces[k][i];
-                if edge(&mut mesh, p.u, p.v) {
-                    continue;
-                }
-                let (t, rule) = split_parameter(&mut mesh, points, s, &p, &acute, [degree(p.u), degree(p.v)], &hub_radius, &shell_w);
+                // the stars that split_parameter walks (an end with at most HUB segments,
+                // none for a piece protected from both ends): when one end's star is
+                // among them, the piece is an edge exactly when the union holds the other
+                // end (a star never lists its own centre), which saves `edge`'s walk
+                let walked: Vec<u32> = if p.toward == BOTH { Vec::new() } else {
+                    [p.u, p.v].into_iter().filter(|&x| degree(x) <= HUB).collect()
+                };
+                let cand = if walked.is_empty() {
+                    if edge(&mut mesh, p.u, p.v) {
+                        continue;
+                    }
+                    None
+                } else {
+                    let cand = mesh.star_union(&walked);
+                    let is_edge = cand.contains(&p.u) || cand.contains(&p.v);
+                    debug_assert_eq!(is_edge, edge(&mut mesh, p.u, p.v));
+                    if is_edge {
+                        continue;
+                    }
+                    Some(cand)
+                };
+                let (t, rule) = split_parameter(&mut mesh, points, s, &p, &acute, [degree(p.u), degree(p.v)], &hub_radius, &shell_w,
+                                                cand);
                 if !(t > p.t0 && t < p.t1) {
                     return Err(Error::Internal(format!(
                         "segment {}: a piece is too short to split (do segments cross?)", p.seg)));
@@ -572,8 +591,8 @@ enum Rule {
 /// target, preferring an exact double point (so points of one centre lie on a common
 /// sphere up to that).
 fn split_parameter(mesh: &mut Mesh<MixedPoints>, points: &[P3], s: [u32; 2], p: &Piece, acute: &[bool],
-                   degree: [usize; 2], hub_radius: &[f64], shell_w: &[i32]) -> (f64, Rule) {
-    let (t, rule) = split_parameter_si(mesh, points, s, p, acute, degree, hub_radius, shell_w);
+                   degree: [usize; 2], hub_radius: &[f64], shell_w: &[i32], cand: Option<Vec<u32>>) -> (f64, Rule) {
+    let (t, rule) = split_parameter_si(mesh, points, s, p, acute, degree, hub_radius, shell_w, cand);
     // on a segment at a protected hub, every split point lies on the hub's grid of radii
     // (see `grid_floor`), whichever rule chose it: a midpoint at a distance set by the
     // segment's length (float32 rim points make those differ by a rounding) would
@@ -608,7 +627,7 @@ fn split_parameter(mesh: &mut Mesh<MixedPoints>, points: &[P3], s: [u32; 2], p: 
 }
 
 fn split_parameter_si(mesh: &mut Mesh<MixedPoints>, points: &[P3], s: [u32; 2], p: &Piece, acute: &[bool],
-                      degree: [usize; 2], hub_radius: &[f64], shell_w: &[i32]) -> (f64, Rule) {
+                      degree: [usize; 2], hub_radius: &[f64], shell_w: &[i32], cand: Option<Vec<u32>>) -> (f64, Rule) {
     let _ = acute;
     let mid = (p.t0 + (p.t1 - p.t0) / 2.0, Rule::Midpoint);
     if p.toward == BOTH {
@@ -636,7 +655,11 @@ fn split_parameter_si(mesh: &mut Mesh<MixedPoints>, points: &[P3], s: [u32; 2], 
     // (in no order: the choice below breaks ties by vertex number)
     let ends: Vec<u32> = [(p.u, degree[0]), (p.v, degree[1])].into_iter()
         .filter(|&(_, d)| d <= HUB).map(|(x, _)| x).collect();
-    let cand = mesh.star_union(&ends);
+    // (the caller may have walked them already, to test whether the piece is an edge)
+    let cand = match cand {
+        Some(c) => c,
+        None => mesh.star_union(&ends),
+    };
     let m = mesh.g.view();
     let mut best: Option<(f64, u32, P3)> = None;
     for w in cand {
