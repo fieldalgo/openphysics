@@ -327,6 +327,25 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   129,462개) 11.20초, 899.7 MiB; 8 µm(246,398개) 39.44초, 1,616.9 MiB; 정상 6 µm 7.88초, 711.6 MiB. 정상 풀이는 16배,
   응력 풀이는 5배 빨라졌으므로 10 µm도 그 규칙을 넘지 못하지만 절대 비용은 작습니다. 어느 분해보다 먼저 거절하는
   엔진의 경계는 등록했던 한도처럼 10 µm와 8 µm 사이에 있습니다.
+  **절대 상한.** 경계 바로 아래의 실행이 이 경로(서버 프로세스, 메시 자식, 기록)에서 얼마를 쓰는지를
+  2026-12-06에 시간이나 메모리를 읽기 전에 등록했습니다: 사례마다 최대 메모리 4,096 MiB 이하, 1,800초 안에
+  끝나야 합니다. 엔진의 경계를 정한 두 선과 같습니다. 사례는 9.5 µm의 카드 1(10, 9.5, 9, 8.5 µm 중 경계 안의
+  가장 작은 크기; 9 µm는 미지수 105,336개)과 경계를 정한 조밀한 정육면체의 meshloom 경로 0.32 mm, extrude 경로
+  0.37 mm이며, 각각 Studio가 돌리는 그대로와 반복을 끈 채(반복이 거부될 때 돌아가는 분해)로 돌립니다. 최대
+  메모리는 프로세스의 VmHWM과 자식들의 최대 RSS 중 큰 값이고, 시간은 POST부터 `done`까지입니다. main 전용 job
+  `studio-stress3d-caps`가 판정합니다(`tests/simcase/test_studio_stress3d_caps.py`). 2026-12-06에 잰 값(4코어,
+  15 GiB, BLAS 스레드 하나, 사례마다 새 프로세스)으로 여섯 모두 지킵니다:
+
+  | 사례 | 크기 | 미지수 | 사면체 | Studio가 돌리는 그대로 | 반복을 끈 채 |
+  |---|---|---|---|---|---|
+  | 카드 1 | 9.5 µm | 90,300 | 149,859 | 42.43초, 1,103.7 MiB | 118.37초, 3,071.4 MiB |
+  | 정육면체, meshloom | 0.32 mm | 90,204 | 153,006 | 39.70초, 1,149.6 MiB | 185.49초, 3,490.4 MiB |
+  | 정육면체, extrude | 0.37 mm | 94,743 | 172,032 | 13.08초, 1,226.7 MiB | 277.13초, 3,958.1 MiB |
+
+  반복을 끈 extrude 경로의 정육면체가 메모리 선의 97 %로 가장 가깝습니다. 같은 점의 엔진 실행([한계](mechanics_thermoelastic3d.md#한계))보다
+  80 MiB 많은데, 이것이 서버와 기록의 몫입니다. 메시 자식의 최대는 209–335 MiB였습니다. 경계 아래의 다른
+  모양의 모델은 더 필요할 수 있습니다. 이 상한은 이 사례들의 비용을 말할 뿐, 모든 모델이 들어간다는 뜻은
+  아닙니다.
 - **값**은 실행 기록의 정상 열 키(`heat_rate_by_selection`, `heat_rate_rule`, `total_source`, `balance_residual`,
   `relative_balance_residual`, `temperature_min`, `temperature_max`, `mesh`) 다음에 다음을 둡니다.
   - `maximum_displacement`: 값(m), 절점, `position_m`, 영역
@@ -552,6 +571,7 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | PX1 (S1) | Mesh 뒤 한 형상의 정상·시간 의존·줄·응력 실행 | 첫 뒤 메시 자식 프로세스: 0 | 0 | 같은 곳 |
 | TS5 (S1, 연구) | 엔진의 세 층 띠(TS5)를 경로로 0.4, 0.2, 0.1 mm에서 | 기록만, 게이트 없음; u가 엔진과 비트까지 같음 | 곡률 오차 20.07 %, 9.14 %, 3.13 %, 기울기 1.339(엔진과 같음); 같음 | `test_studio_stress3d_study.py` |
 | 크기 (S1) | 고체 역학을 더한 카드 1을 경로로 10 µm와 8 µm에서 | 10 µm는 풀림; 8 µm는 엔진 문구로 거절(`E-MESH-COUNT`), 풀이 없음 | 풀림; 거절, 풀이 호출 0 | `test_studio_stress3d.py` |
+| 상한 (S1) | 9.5 µm의 카드 1과 경계의 정육면체(meshloom 0.32 mm, extrude 0.37 mm), 각각 Studio가 돌리는 그대로와 반복을 끈 채, 경로로 새 프로세스 하나에서(2026-12-06 재기 전 등록) | 최대 메모리 ≤ 4,096 MiB, 실행 시간 ≤ 1,800초 | 6 / 6; 가장 큰 값 3,958.1 MiB, 277.13초(반복을 끈 extrude 정육면체) | `test_studio_stress3d_caps.py`(main 전용 job `studio-stress3d-caps`) |
 | PX3 (S1) | 열응력이 없는 main과 있는 트리에서 카드 1의 정상 `/record`(실행 id 뺌) | 같은 바이트 | SHA-256 f0de2ff1…, 98,270바이트, 둘 다 | 커밋 본문 |
 | PX4 (S1) | 응력 실행이 있는 프로젝트의 Save와 Open; 열응력이 없는 Studio가 그 파일을 엶 | 버전 2, 다이제스트·문서·값 같음; 그 Studio의 문구로 거절, 탭 그대로 | 2, 같음; *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; …*, 그대로 | `model3d_stress_browser.mjs` |
 | PX5 (S1, 브라우저) | 고체 역학을 더한 카드 1을 40 µm와 10 µm에서, 실행과 모든 색 선택 | 탭 JS 힙 300 MB 이하; 시간과 기록 크기 기록 | 7.3 MB, 0.62초, 131,502 B; 11.3 MB, 34.3초, 995,020 B | 같은 곳 |

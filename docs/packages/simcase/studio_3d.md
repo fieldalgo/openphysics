@@ -384,6 +384,28 @@ heat keys, `supports` and `stress_free_temperature`.
   16 times faster and the stress solve 5 times, so even 10 µm would fail that rule while its absolute
   cost is small; the engine's bound, which refuses before any factorisation, falls between 10 µm
   and 8 µm as the registered limit did.
+  **Absolute caps.** What a run just under the bound costs through this route (the server process,
+  its mesh child and the record) was registered on 2026-12-06 before any time or memory was read:
+  each case must peak at 4,096 MiB or less and finish within 1,800 s, the two lines that set the
+  engine's bound. The cases are card 1 at 9.5 µm (the smallest of 10, 9.5, 9 and 8.5 µm within the
+  bound; 9 µm has 105,336 unknowns) and the bound's compact cube on the meshloom route at 0.32 mm and
+  on the extrude route at 0.37 mm, each as Studio runs it and with the iteration off (the
+  factorisation a refused iteration falls back to). Peak memory is the larger of the process's VmHWM
+  and its children's largest RSS; time runs from the POST to `done`. The main-only job
+  `studio-stress3d-caps` decides them (`tests/simcase/test_studio_stress3d_caps.py`). Measured on
+  2026-12-06 (4 cores, 15 GiB, one BLAS thread, one fresh process per case), all six hold:
+
+  | case | size | unknowns | tetrahedra | as Studio runs it | iteration off |
+  |---|---|---|---|---|---|
+  | card 1 | 9.5 µm | 90,300 | 149,859 | 42.43 s, 1,103.7 MiB | 118.37 s, 3,071.4 MiB |
+  | cube, meshloom | 0.32 mm | 90,204 | 153,006 | 39.70 s, 1,149.6 MiB | 185.49 s, 3,490.4 MiB |
+  | cube, extrude | 0.37 mm | 94,743 | 172,032 | 13.08 s, 1,226.7 MiB | 277.13 s, 3,958.1 MiB |
+
+  The cube on the extrude route with the iteration off is the closest, at 97 % of the memory line:
+  80 MiB above the engine's own run of that point ([Limitations](mechanics_thermoelastic3d.md#limitations)),
+  the server's and the record's share. The mesh child peaked at 209–335 MiB. A model of another
+  shape under the bound can need more; these caps say what these cases cost, not that every model
+  fits.
 - **Values** list the steady heat keys of the run record (`heat_rate_by_selection`,
   `heat_rate_rule`, `total_source`, `balance_residual`, `relative_balance_residual`, `temperature_min`,
   `temperature_max`, `mesh`), then:
@@ -644,6 +666,7 @@ Pre-registered (fixed before measuring; never loosened):
 | PX1 (S1) | Mesh, then steady, time-dependent, Joule and stress runs of one geometry | mesh child processes after the first: 0 | 0 | same |
 | TS5 (S1, study) | the engine's three-layer strip (TS5) through the route at 0.4, 0.2 and 0.1 mm | recorded, no gate; u equals the engine's bit for bit | curvature error 20.07 %, 9.14 %, 3.13 %, slope 1.339 (the engine's); equal | `test_studio_stress3d_study.py` |
 | Size (S1) | card 1 with Solid mechanics at 10 µm and at 8 µm through the route | 10 µm runs; 8 µm refused in the engine's words (`E-MESH-COUNT`), no solve | runs; refused, 0 solver calls | `test_studio_stress3d.py` |
+| Caps (S1) | card 1 at 9.5 µm and the bound's cube (meshloom 0.32 mm, extrude 0.37 mm), each as Studio runs it and with the iteration off, through the route in one fresh process (registered 2026-12-06 before measuring) | peak memory ≤ 4,096 MiB, run time ≤ 1,800 s | 6 / 6; largest 3,958.1 MiB and 277.13 s (the extrude cube, iteration off) | `test_studio_stress3d_caps.py` (main-only job `studio-stress3d-caps`) |
 | PX3 (S1) | card 1's steady `/record` (run id removed) on main without thermal stress and with it | equal bytes | SHA-256 f0de2ff1…, 98,270 bytes, both | commit body |
 | PX4 (S1) | Save and Open of a project with a stress run; a Studio without thermal stress opening it | version 2, digest, document and values equal; refused in its words, tab unchanged | 2, equal; *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; …*, unchanged | `model3d_stress_browser.mjs` |
 | PX5 (S1, browser) | card 1 with Solid mechanics at 40 µm and at 10 µm, the run and every colour choice | tab JS heap ≤ 300 MB; time and record size recorded | 7.3 MB, 0.62 s, 131,502 B; 11.3 MB, 34.3 s, 995,020 B | same |
