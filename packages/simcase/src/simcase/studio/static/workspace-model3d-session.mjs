@@ -106,7 +106,7 @@ function checkDocument(document){
  if(!isObject(document))fail('The model3d session holds no document.');
  if(isCadDocument(document)){
   if(document.version!==1||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
-      ||!Array.isArray(document.commands)||!document.commands.length||document.commands.length>128)fail('Invalid or unsupported CAD document.');
+      ||!Array.isArray(document.commands)||document.commands.length>128)fail('Invalid or unsupported CAD document.');
   return;
  }
  if(document.openphysics!=='0.3')fail('The model3d session holds a document that is not format 0.3.');

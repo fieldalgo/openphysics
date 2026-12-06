@@ -9,12 +9,40 @@ export function newSketch(domain, material) {
 }
 
 const NS = 'http://www.w3.org/2000/svg';
-function svgNode(parent, name, attributes, text) {
+export function svgNode(parent, name, attributes, text) {
   const node = document.createElementNS(NS,name);
   for (const [key,value] of Object.entries(attributes)) node.setAttribute(key,value);
   if (text !== undefined) node.textContent=text;
   parent.append(node);
   return node;
+}
+
+export function sketchGrid(svg,domain){
+  const dx=domain.xmax-domain.xmin, dy=domain.ymax-domain.ymin;
+  const span=Math.max(dx,dy), pad=span*.09;
+  svg.setAttribute('viewBox',[domain.xmin-pad,-domain.ymax-pad,dx+2*pad,dy+2*pad].join(' '));
+  const grid=svgNode(svg,'g',{'class':'sketch-grid'});
+  const power=10**Math.floor(Math.log10(span/8));
+  const step=[1,2,5,10].map(k=>k*power).find(v=>span/v<=12);
+  function line(x1,y1,x2,y2,axis) {svgNode(grid,'line',{x1,y1:-y1,x2,y2:-y2,'class':axis?'sketch-axis':''});}
+  function label(x,y,value){svgNode(grid,'text',{x,y,'font-size':span*.026},value);}
+  for(let x=Math.ceil(domain.xmin/step)*step; x<=domain.xmax+step*.00001; x+=step){
+    line(x,domain.ymin,x,domain.ymax,Math.abs(x)<step*.001);
+    label(x,-domain.ymin+pad*.5,Number(x.toPrecision(5)));
+  }
+  for(let y=Math.ceil(domain.ymin/step)*step; y<=domain.ymax+step*.00001; y+=step){
+    line(domain.xmin,y,domain.xmax,y,Math.abs(y)<step*.001);
+    label(domain.xmin-pad*.82,-y,Number(y.toPrecision(5)));
+  }
+  label(domain.xmax+pad*.2,-domain.ymin,'X'); label(domain.xmin,-domain.ymax-pad*.25,'Y');
+  return {span,grid};
+}
+
+export function sketchPoint(svg,domain,event) {
+  const matrix=svg.getScreenCTM(); if(!matrix)return null;
+  const pos=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+  if(pos.x<domain.xmin||pos.x>domain.xmax||-pos.y<domain.ymin||-pos.y>domain.ymax)return null;
+  return [pos.x,-pos.y].map(v=>Number(v.toPrecision(6)));
 }
 
 export function mountSketch(host, draft, {domain, unit, materials, features, finish, cancel}) {
@@ -34,23 +62,7 @@ export function mountSketch(host, draft, {domain, unit, materials, features, fin
   select.value=draft.material;
   base.oninput=()=>{draft.base=base.value;}; height.oninput=()=>{draft.height=height.value;};
   select.onchange=()=>{draft.material=select.value;};
-  const dx=domain.xmax-domain.xmin, dy=domain.ymax-domain.ymin;
-  const span=Math.max(dx,dy), pad=span*.09;
-  svg.setAttribute('viewBox',[domain.xmin-pad,-domain.ymax-pad,dx+2*pad,dy+2*pad].join(' '));
-  const grid=svgNode(svg,'g',{'class':'sketch-grid'});
-  const power=10**Math.floor(Math.log10(span/8));
-  const step=[1,2,5,10].map(k=>k*power).find(v=>span/v<=12);
-  function line(x1,y1,x2,y2,axis) {svgNode(grid,'line',{x1,y1:-y1,x2,y2:-y2,'class':axis?'sketch-axis':''});}
-  function label(x,y,value){svgNode(grid,'text',{x,y,'font-size':span*.026},value);}
-  for(let x=Math.ceil(domain.xmin/step)*step; x<=domain.xmax+step*.00001; x+=step){
-    line(x,domain.ymin,x,domain.ymax,Math.abs(x)<step*.001);
-    label(x,-domain.ymin+pad*.5,Number(x.toPrecision(5)));
-  }
-  for(let y=Math.ceil(domain.ymin/step)*step; y<=domain.ymax+step*.00001; y+=step){
-    line(domain.xmin,y,domain.xmax,y,Math.abs(y)<step*.001);
-    label(domain.xmin-pad*.82,-y,Number(y.toPrecision(5)));
-  }
-  label(domain.xmax+pad*.2,-domain.ymin,'X'); label(domain.xmin,-domain.ymax-pad*.25,'Y');
+  const {span,grid}=sketchGrid(svg,domain);
   const coords=points=>points.map(([x,y])=>[x,-y].join(',')).join(' ');
   for(const feature of features) if(feature.profile?.type==='polygon' && feature.profile.points.flat().every(Number.isFinite))
     svgNode(grid,'polygon',{'class':'sketch-reference',points:coords(feature.profile.points)});
@@ -69,12 +81,7 @@ export function mountSketch(host, draft, {domain, unit, materials, features, fin
     catch(e){status.textContent=e.message;return;}
     draft.closed=true; status.textContent='Set the height and extrude the solid.'; draw();
   }
-  function point(event) {
-    const matrix=svg.getScreenCTM(); if(!matrix)return null;
-    const pos=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
-    if(pos.x<domain.xmin||pos.x>domain.xmax||-pos.y<domain.ymin||-pos.y>domain.ymax)return null;
-    return [pos.x,-pos.y].map(v=>Number(v.toPrecision(6)));
-  }
+  const point=event=>sketchPoint(svg,domain,event);
   svg.onpointermove=e=>draw(point(e)); svg.onpointerleave=()=>draw();
   svg.onclick=e=>{
     if(draft.closed)return;

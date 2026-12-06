@@ -62,6 +62,10 @@ struct Line {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Rule {
+    Fixed {
+        id: String,
+        point: String,
+    },
     Origin {
         id: String,
         point: String,
@@ -116,10 +120,14 @@ fn replay(doc: Document) -> Result<Value, Error> {
         "m" => 1000.,
         _ => return Err("Expected mm or m".into()),
     };
-    require(
-        (2..=128).contains(&doc.commands.len()),
-        "Expected 2 to 128 CAD commands",
-    )?;
+    require(doc.commands.len() <= 128, "Too many CAD commands")?;
+    let header = json!({"ok":true,"protocol":1,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
+    if doc.commands.is_empty() {
+        let mut reply = header;
+        reply["stage"] = json!("empty");
+        return Ok(reply);
+    }
+    let mut sketch_lines = Vec::new();
     let mut ids = HashSet::new();
     let mut sk = Sketch::new();
     let mut sketch_id = None;
@@ -168,6 +176,7 @@ fn replay(doc: Document) -> Result<Value, Error> {
                     require(a != b, "Zero length edge")?;
                     *degree.entry(a).or_insert(0) += 1;
                     *degree.entry(b).or_insert(0) += 1;
+                    sketch_lines.push((a, b));
                     segments.insert(id, sk.add_line_pts(a, b, None).map_err(|e| e.to_string())?);
                 }
                 require(
@@ -179,6 +188,12 @@ fn replay(doc: Document) -> Result<Value, Error> {
                     let segment =
                         |id: &str| segments.get(id).copied().ok_or("Unknown constraint line");
                     let (id, kind) = match rule {
+                        Rule::Fixed { id, point } => (
+                            id,
+                            C::Fix {
+                                p: *pts.get(&point).ok_or("Unknown constrained point")?,
+                            },
+                        ),
                         Rule::Origin { id, point } => (
                             id,
                             C::Coincident {
@@ -220,7 +235,6 @@ fn replay(doc: Document) -> Result<Value, Error> {
             }
         }
     }
-    let (feature, body_id, depth) = extrusion.ok_or("Missing extrusion")?;
     for (id, line) in lengths {
         sk.add_constraint(
             ConstraintKind::Length {
@@ -246,6 +260,20 @@ fn replay(doc: Document) -> Result<Value, Error> {
         profile.hole_curves.is_empty() && profile.outer_curves.len() == sk.curves.len(),
         "Expected one simple closed outline",
     )?;
+    let Some((feature, body_id, depth)) = extrusion else {
+        let mut reply = header;
+        let xy = |i: usize| [sk.points[i].pos.x, sk.points[i].pos.y];
+        let lines: Vec<_> = sketch_lines
+            .into_iter()
+            .map(|(a, b)| [xy(a), xy(b)])
+            .collect();
+        reply["stage"] = json!("sketch");
+        reply["lines_mm"] = json!(lines);
+        reply["closed_profiles"] = json!(profiles.profiles.len());
+        reply["area_mm2"] = json!(profile.area);
+        reply["degrees_of_freedom"] = json!(solved.dof);
+        return Ok(reply);
+    };
     require(
         kernel::which(OpKind::Extrude) == kernel::Which::Solidcore,
         "SolidCore backend unavailable",

@@ -68,7 +68,8 @@ def replay(doc):
             return result
         if result["protocol"] != 1 or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
-        result["display"] = _display(result)
+        if result.get("stage") not in ("empty", "sketch"):
+            result["display"] = _display(result)
         return result
     except subprocess.TimeoutExpired:
         return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")

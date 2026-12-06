@@ -67,7 +67,11 @@ export function createModel3dView(ctx){
   try{
    const reply=await replayCad(candidate,ctx.request);
    if(request!==id||doc!==old)return;
-   if(edit){doc=candidate;history.record(candidate);cadDrafts.clear();}
+   if(edit){
+    const pendingDepth=cadDrafts.get('new-depth');
+    doc=candidate;history.record(candidate);cadDrafts.clear();
+    if(reply.stage==='sketch'&&pendingDepth!==undefined)cadDrafts.set('new-depth',pendingDepth);
+   }
    cadResult=reply;
   }catch(error){
    if(request!==id||doc!==old)return;
@@ -664,7 +668,7 @@ export function createModel3dView(ctx){
    `<small id="m3-block">${esc(block)}</small>`+
    `<small id="m3-run-why">${kept>=0&&!heat.run?`${esc(keptRunText(kept,heat.fresh))} <button type="button" data-m3-show-run="${kept}">Show Run ${kept+1}</button>`:esc(emptyWorkspace()?'':runWhy||'')}</small></div></div>`+
    meshJob()+runJob()+
-   `<div class="sketch-tools"><a href="/workspace?card=blank-3d&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener" data-new-blank>New blank 3D model</a><a href="/workspace?card=cad-sketch&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener">Dimensioned sketch</a>${sketchButton()}`+
+   `<div class="sketch-tools"><a href="/workspace?card=blank-3d&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener" data-new-blank>New blank 3D model</a><a href="/workspace?card=cad-sketch&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener">Dimensioned sketch</a><a href="/workspace?card=cad-blank&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener">Blank CAD sketch</a>${sketchButton()}`+
    `<button type="button" data-pull-mode aria-pressed="${pullMode&&!sketch}"${!canSketch()||sketch||!comp.features.some(f=>f.type==='extrude'&&f.profile?.type==='polygon')?' disabled':''}>Push/pull face</button></div>`+
    (pullMode&&!sketch&&!onMesh&&!onResult?'<p id="m3-pull-note" role="status">Drag a face to move it. Drag empty space to rotate.</p>':'')+
    `<div class="m3-views" role="toolbar" aria-label="3D view">${['iso','+x','-x','+y','-y','+z','-z'].map(v=>`<button type="button" data-m3-view="${v}">${v==='iso'?'Iso':v.toUpperCase().replace('-','−')}</button>`).join('')}<button type="button" data-m3-fit>Fit</button>${regionsControl()}`+
@@ -1315,7 +1319,7 @@ export function createModel3dView(ctx){
    for(const id of ['run-model3d','run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
    cadPanel(ctx,doc,cadResult,cadMessage,next=>checkCad(next,true),cadDrafts,(key,raw,previous)=>{
     ++request;checking=false;
-    if(raw!==''&&Number(raw)===previous)cadDrafts.delete(key);else cadDrafts.set(key,raw);
+    if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
    },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();});
    return;
@@ -1361,7 +1365,7 @@ export function createModel3dView(ctx){
   undo:()=>undoEdit(),
   redo:()=>redoEdit(),
   drafts:()=>isCadDocument(doc)?cadDrafts.size+Number(checking):drafts.size,
-  blockText:()=>isCadDocument(doc)?'Apply or discard the CAD dimensions and wait for a valid body.':drafts.size?blockReason({drafts:drafts.size}):null,
+  blockText:()=>isCadDocument(doc)?(cadDrafts.size||checking?'Finish or cancel the current CAD edit.':'CAD sketch and extrusion'):drafts.size?blockReason({drafts:drafts.size}):null,
   projectTitle:()=>title,
   /** What "changed" counts for the project: the document and the kept runs (no view state). */
   contentStamp:()=>doc?documentDigest(doc)+'|'+heat.records.map(r=>r.run).join(','):null,
