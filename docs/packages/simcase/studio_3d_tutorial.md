@@ -28,6 +28,8 @@ installed meshloom wheel contains (from a source checkout, build it as the
 [development guide](../../development.md#environment) describes). A 3D model is experimental: its page, its words
 and its files may change in any release ([3D models](workspace.md#3d-models-experimental)).
 
+Use the language selector in the title bar to switch between English and 한국어 in the 3D editor. You can switch while editing. For a fresh tab with the layer-stack example already open in Korean, use `/workspace?card=layer-stack-3d&fresh=1&lang=ko` on your Studio server. The tutorial below uses the English labels.
+
 ## 1. Open the layer-stack card and find a face
 
 In the **Library**, under **3D models (experimental)**, the card *Via in a layer stack (3D heat)* reads *Square via: a box through the oxide, in a layer stack · Preset: heat source 1e12 W/m³ in Si (top) (4 W)*. Choose it. The tree shows the component as *Component 1 · 3D · µm*, its parameters *t_ox = 10 µm · via_w = 20 µm*, and the layers with their z ranges, *sub · 0–500 µm · oxide · 500–510 µm · top · 510–610 µm (covered in part by 2 (via))*.

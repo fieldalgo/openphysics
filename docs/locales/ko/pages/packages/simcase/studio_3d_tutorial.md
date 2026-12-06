@@ -16,6 +16,8 @@ tools/studio_browser/model3d_tutorial_browser.mjs가 단계를 수행하고, 인
 
 [작업 공간 빠른 시작](workspace_quickstart.md)대로 패키지를 설치하고 작업 공간을 시작하면 브라우저가 `http://127.0.0.1:8765/workspace`를 엽니다. 3D 메시에는 meshloom의 컴파일된 커널이 필요하며, 설치한 meshloom 휠에 들어 있습니다(소스 체크아웃에서는 [개발 안내서](../../development.md#환경)대로 빌드합니다). 3D 모델은 실험적이므로 페이지, 문구, 파일은 어느 릴리스에서든 바뀔 수 있습니다([3D 모델](workspace.md#3d-모델실험적)).
 
+3D 편집기 상단의 언어 선택에서 **한국어** 또는 **English**를 고르세요. 편집 중에도 전환할 수 있습니다. 적층 비아 예제를 한국어 새 탭에서 바로 열려면 실행 중인 Studio 주소 뒤에 `/workspace?card=layer-stack-3d&fresh=1&lang=ko`를 붙이세요. 아래 단계에서는 영어 화면의 문구를 인용합니다.
+
 ## 1. 층 스택 카드를 열고 면 찾기
 
 **Library**의 **3D models (experimental)** 아래 카드 *Via in a layer stack (3D heat)*에는 *Square via: a box through the oxide, in a layer stack · Preset: heat source 1e12 W/m³ in Si (top) (4 W)*라고 적혀 있습니다. 이 카드를 고르면 트리가 구성 요소를 *Component 1 · 3D · µm*, 매개변수를 *t_ox = 10 µm · via_w = 20 µm*, 층을 z 범위와 함께 *sub · 0–500 µm · oxide · 500–510 µm · top · 510–610 µm (covered in part by 2 (via))*로 보입니다.
