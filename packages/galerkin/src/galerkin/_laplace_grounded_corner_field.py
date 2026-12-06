@@ -17,7 +17,7 @@ from . import _laplace_corner_field as field
 from . import _laplace_panels as kernel
 from .dense_residual import bounded_dense_residual
 from .laplace_corner import power_panel_gram
-from .laplace_corner_geometry import prepare_grounded_corner_panels
+from .laplace_corner_geometry import _prepare_grounded
 
 __all__ = []
 
@@ -111,16 +111,59 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolati
 
 
 def _geometry(polygons, width, height, count):
-    geometry = prepare_grounded_corner_panels(polygons, width=width, height=height, panels_per_edge=count)
+    """Admitted corner geometry and whether the cluster clears the side and top walls."""
+    geometry, clear = _prepare_grounded(polygons, width, height, count)
     if geometry.panel_count > 4096:
         raise ValueError('corner field panel budget exceeds 4096')
-    return geometry
+    return geometry, clear
+
+
+def _smooth_boxes(a, b, p, direction, labels, degree, width, height, images):
+    """The smooth part on wall-scaled boxes, centred about one point of the whole cluster.
+
+    Each box's panels are projected onto that box's tensor grid with the power-panel rules, and
+    block (i, j) is the centred projection of K(x_i, x_j) about the cluster centre c, as the
+    one-box path does with one grid: P_i M_ij P_j^T with M_ij = K(x_i, x_j) - K(x_i, c) - K(c, x_j)
+    + K(c, c) summed compensated, plus the rank-one terms of K(., c), K(c, .) and K(c, c).
+    """
+    points = np.concatenate((a, b))
+    center = ((points.min(axis=0) + points.max(axis=0)) / 2)[None]
+    groups = [np.flatnonzero(labels == label) for label in np.unique(labels)]
+    boxes = []
+    for group in groups:
+        grid, project = field.projection(a[group], b[group], p[group], degree, direction[group])
+        if np.max(abs(project.sum(axis=1) - 1)) > 1e-12:
+            raise ValueError('interpolant constant moment unresolved')
+        left = kernel.smooth_correction(grid, center, width, height, images)[:, 0]
+        right = kernel.smooth_correction(center, grid, width, height, images)[0]
+        boxes.append((grid, project, left, right))
+    anchor = float(kernel.smooth_correction(center, center, width, height, images)[0, 0])
+    # The image kernel is symmetric, K(x, y) = K(y, x): each pair of boxes is evaluated once and
+    # its transpose serves the mirrored block; left and right stay separate evaluations.
+    kernels = {}
+    for i, (grid_i, *_) in enumerate(boxes):
+        for j in range(i, len(boxes)):
+            kernels[i, j] = kernel.smooth_correction(grid_i, boxes[j][0], width, height, images)
+    out = np.zeros((len(a), len(a)))
+    for i, (rows, (_, project_i, left_i, _)) in enumerate(zip(groups, boxes)):
+        first = project_i @ (left_i - anchor)
+        for j, (columns, (_, project_j, _, right_j)) in enumerate(zip(groups, boxes)):
+            matrix = kernels[i, j] if i <= j else kernels[j, i].T
+            mixed = field.mixed_difference(matrix, left_i, right_j, anchor)
+            block = project_i @ mixed @ project_j.T
+            block += first[:, None]
+            block += (project_j @ (right_j - anchor))[None, :]
+            block += anchor
+            out[np.ix_(rows, columns)] = block
+    if not np.isfinite(out).all():
+        raise ValueError('smooth projection is not finite')
+    return out
 
 
 def _level(polygons, width, height, count, modes, degree):
     """One corner-power solve at ``count`` cubic subdivisions per edge."""
     from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
-    geometry = _geometry(polygons, width, height, count)
+    geometry, clear = _geometry(polygons, width, height, count)
     a, b = geometry.normalized_starts, geometry.normalized_ends
     p, owners, faces = geometry.exponents, geometry.owners, geometry.faces
     g = {'anchor': geometry.normalized_anchors,
@@ -134,9 +177,15 @@ def _level(polygons, width, height, count, modes, degree):
     matrices, reciprocity = [], []
     # Images of the side walls decay as exp(-pi n w / h): the grounded solver's count.
     images = max(8, int(np.ceil(h / w * np.log(1e14) / np.pi)) + 1)
+    # A cluster closer to the side/top walls than its extent is interpolated on boxes no wider
+    # than each conductor's wall distance (laplace_boundary's rule); others keep one box.
+    labels = None if clear else kernel.wall_labels(a, b, owners, w, h, bottom=False)
     for half_matrix, d, im in zip(halves, (degree - 4, degree), (images, images + 2)):
-        grid, project = field.projection(a, b, p, d, direction)
-        matrix = half_matrix + _smooth(a, b, grid, project, w, h, im)
+        if labels is None:
+            grid, project = field.projection(a, b, p, d, direction)
+            matrix = half_matrix + _smooth(a, b, grid, project, w, h, im)
+        else:
+            matrix = half_matrix + _smooth_boxes(a, b, p, direction, labels, d, w, h, im)
         if not np.isfinite(matrix).all():
             raise ValueError('corner field matrix must be finite')
         reciprocity.append(float(np.max(abs(matrix - matrix.T)) / np.max(abs(matrix))))
