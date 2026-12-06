@@ -563,7 +563,11 @@ def surface_answer(doc: dict, component: str, arrays: dict, summary: dict, key: 
     face names) with the mesh's surface triangles in place of the display triangles, mesh edges,
     the region index of each triangle and the stats. No tetrahedron is sent."""
     from .model3d_api import display_view
-    view = display_view(doc, component)
+    return pack_surface_view(display_view(doc, component), arrays, summary, key)
+
+
+def pack_surface_view(view: dict, arrays: dict, summary: dict, key: str) -> dict:
+    """Fill a display frame and its logical faces with the actual mesh surface."""
     origin = np.asarray(view["origin_m"], dtype=np.float64)
     nodes = arrays["nodes"][arrays["surface_nodes"]] - origin
     triangles, faces, regions = arrays["surface_triangles"], arrays["surface_faces"], arrays["surface_regions"]

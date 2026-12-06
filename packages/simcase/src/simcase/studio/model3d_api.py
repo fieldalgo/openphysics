@@ -26,6 +26,7 @@ import math
 import re
 import sys
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -1216,19 +1217,29 @@ async def model3d_section(request: Request):
 @router.post("/api/model3d/cad/replay")
 async def model3d_cad_replay(request: Request):
     from . import cad_replay
+    return await _cad_request(request, cad_replay.replay)
 
+
+@router.post("/api/model3d/cad/mesh")
+async def model3d_cad_mesh(request: Request):
+    from . import cad_mesh
+    return await _cad_request(request, partial(cad_mesh.generate, jobs=jobs), optional=("h_mm",))
+
+
+async def _cad_request(request, operation, optional=()):
+    from . import cad_replay
     raw = bytearray()
     async for chunk in request.stream():
         if len(raw) + len(chunk) > cad_replay.MAX_BYTES:
             return RequestRefused("CAD request exceeds 128 KiB").reply()
         raw.extend(chunk)
     try:
-        tree, found = read_envelope(bytes(raw))
+        tree, found = read_envelope(bytes(raw), optional=optional)
     except RequestRefused as exc:
         return exc.reply()
     if found:
         return exact_json(_found(found))
-    return exact_json(await run_in_threadpool(cad_replay.replay, tree["doc"]))
+    return exact_json(await run_in_threadpool(operation, **tree))
 
 
 @router.post("/api/model3d/check")
