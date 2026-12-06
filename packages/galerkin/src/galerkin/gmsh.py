@@ -523,22 +523,44 @@ def _refuse_unwritten_names(mesh, physical, is3d) -> None:
                 f"read_msh would drop it; got {name!r}")
 
 
+def _refuse_shared_faces(inside) -> None:
+    """Refuse an exterior face that lies in the node sets of two solid boundary names.
+
+    ``inside`` is {name: mask over ``mesh.boundary_faces()``}, in ``physical`` order. A
+    face is written once, under one physical group, and ``Mesh3D`` tags each exterior face
+    once, so such a face would come back under one name only and the other name would
+    read back smaller than it was. Measured before this check with Gmsh 4.15.2: writing
+    the face under both names gives a file whose ``check()`` fails ("tagged more than
+    once") and that a Gmsh re-save mangles, so that is refused too.
+    """
+    names = list(inside)
+    for i, first in enumerate(names):
+        for second in names[i + 1:]:
+            shared = int(np.count_nonzero(inside[first] & inside[second]))
+            if shared:
+                raise ValueError(
+                    f"write_msh: mesh.boundary[{second!r}] shares {shared} exterior "
+                    f"face{'s' if shared > 1 else ''} with mesh.boundary[{first!r}]: the three "
+                    f"nodes of each lie in both node sets, but a face is written under one "
+                    f"physical group, so one of the names would come back without it. Make the "
+                    f"node sets cover no common face, or merge the names; got {second!r}")
+
+
 def _refuse_empty_groups(physical, face_tags, cell_groups, cell_tags, is3d) -> None:
     """Refuse a physical group that would be written without elements.
 
     ``read_msh`` (and gmshio) build boundary tags and regions from elements, so a name
     whose group holds none does not come back. A solid boundary gets the exterior faces
-    whose three nodes lie in its node set, each face under the first such name in
-    ``physical``; a name whose node set covers no exterior face left to it gets none.
+    whose three nodes lie in its node set (no face lies in two, see
+    ``_refuse_shared_faces``); a name whose node set covers no exterior face gets none.
     """
     counts = Counter(int(t) for t in face_tags)
     kind = "exterior face whose three nodes lie in its node set" if is3d else "edge in mesh.boundary_edges"
     for name, tag in physical.items():
         if not counts[int(tag)]:
-            taken = (" that an earlier name of physical has not taken" if is3d else "")
             raise ValueError(
                 f"write_msh: mesh.boundary[{name!r}] would be written without elements: it has no "
-                f"{kind}{taken}, and read_msh builds boundary tags from elements, so the name "
+                f"{kind}, and read_msh builds boundary tags from elements, so the name "
                 f"would be lost; got {name!r}")
     used = Counter(int(t) for t in cell_tags)
     for name, tag in cell_groups.items():
@@ -574,8 +596,10 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     regions from elements: so ``physical``, when given, must hold exactly the names of
     ``mesh.boundary`` (and of ``mesh.boundary_edges``), and a boundary name or region that
     would be written without elements raises ``ValueError``. A solid boundary gets the
-    exterior faces whose three nodes lie in its node set, each face under the first such
-    name in ``physical``. All of this is checked before the file is opened.
+    exterior faces whose three nodes lie in its node set; an exterior face whose nodes lie
+    in the node sets of two names raises ``ValueError`` naming both, since a face is
+    written under one group and the other name would come back smaller. All of this is
+    checked before the file is opened.
     """
     is3d = hasattr(mesh, "tets")
     cells = mesh.tets if is3d else mesh.triangles
@@ -617,9 +641,12 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     # surface elements carrying the boundary tags
     faces, face_tags = [], []
     if is3d:
-        for f in mesh.boundary_faces():
-            for name, tag in physical.items():
-                if np.isin(f, mesh.boundary[name]).all():
+        exterior = mesh.boundary_faces()
+        inside = {name: np.isin(exterior, mesh.boundary[name]).all(axis=1) for name in physical}
+        _refuse_shared_faces(inside)
+        for f, *hits in zip(exterior, *inside.values()):
+            for (name, tag), hit in zip(physical.items(), hits):
+                if hit:
                     faces.append(f); face_tags.append(tag)
                     break
     else:

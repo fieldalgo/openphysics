@@ -207,9 +207,15 @@ it as `msh41` or use positive tags.
 would not come back because `read_msh` (like gmshio) builds groups from elements:
 with `physical` given, it must hold exactly the names of `mesh.boundary` (and of
 `mesh.boundary_edges` for a planar mesh), and a boundary with no edges, a solid
-boundary whose node set covers no exterior face that an earlier name has not taken,
-and a region without cells raise `ValueError`. Each of these used to be written as
-nothing or as an empty group and vanished on reading.
+boundary whose node set covers no exterior face, and a region without cells raise
+`ValueError`. Each of these used to be written as nothing or as an empty group and
+vanished on reading. A solid boundary gets the exterior faces whose three nodes lie
+in its node set, and an exterior face that lies in the node sets of two names raises
+`ValueError` naming both and the number of shared faces: a face is written under one
+group, so the other name used to come back smaller without a word (with `x0` and a
+`wall` of every boundary node, `wall` read back 40 of its 48 faces). Writing the face
+under both names is no way out: `Mesh3D` tags each exterior face once, so `check()`
+fails on such a file, and Gmsh 4.15.2 re-saving it duplicates or drops faces.
 
 Each physical group is written in its own elementary entity, so a file that Gmsh
 reads and saves again (as `msh22` or `msh41`) keeps every boundary group and region
