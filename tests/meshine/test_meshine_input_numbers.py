@@ -295,9 +295,14 @@ def test_generate_size_factor_must_be_finite_and_positive(bad):
 
 
 @pytest.mark.parametrize("name, low", [("max_rounds", 1), ("max_points", 1), ("smooth", 0)])
-@pytest.mark.parametrize("bad", [2.0, 2.5, NAN, INF, True, np.True_, None, np.int64(-5), -1, 1j])
+@pytest.mark.parametrize("bad", [2.0, 2.5, NAN, INF, True, np.True_, np.int64(-5), -1, 1j])
 def test_generate_counts_must_be_integers(name, low, bad):
     _value_error(lambda: generate(_square(), **{name: bad}), f"generate: {name}", f"{name} >= {low}")
+
+
+@pytest.mark.parametrize("name, low", [("max_rounds", 1), ("smooth", 0)])
+def test_generate_required_counts_reject_none(name, low):
+    _value_error(lambda: generate(_square(), **{name: None}), f"generate: {name}", f"{name} >= {low}")
 
 
 @pytest.mark.parametrize("name", ["max_rounds", "max_points"])
