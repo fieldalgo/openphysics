@@ -1,5 +1,7 @@
 # 실험적 모델 작업공간
 
+브라우저판은 빈 프로젝트로 열립니다. **File → Open**으로 저장한 프로젝트를 열거나 **Steady heat conduction**에서 새 열전달 모델을 만드세요. 브라우저 해석기는 균질한 2차원 직사각형의 정상 열전도를 지원합니다. 다른 해석 유형은 설치형 작업대에서 실행할 수 있습니다.
+
 [English](../../../../../packages/simcase/workspace.md) | **한국어**
 
 `openphysics`(배포판 `openphysics`와 함께 설치됨)를 실행하거나, 선택 의존성 `simcase[studio]`를

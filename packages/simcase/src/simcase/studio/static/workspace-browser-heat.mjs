@@ -85,6 +85,7 @@ export function installBrowserHeatPanel({root, button, getPlate, setPlate, run, 
   }
   const form = document.createElement('form');
   form.className = 'browser-heat-settings';
+  form.hidden = true;
   form.setAttribute('aria-label', 'Heat plate boundary temperatures');
   form.innerHTML = '<label>Left boundary (K)<input id="browser-heat-left" type="number" step="any" min="0" max="100000" required></label><label>Right boundary (K)<input id="browser-heat-right" type="number" step="any" min="0" max="100000" required></label>';
   const progress = document.createElement('output');

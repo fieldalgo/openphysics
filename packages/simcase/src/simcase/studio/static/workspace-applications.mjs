@@ -266,8 +266,11 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
   cards.append(button);
  }
  if(browserHeatOnly){
-  intro.textContent='Calculate steady heat conduction with OpenPhysics in this browser.';
-  host.append(heading,intro,cards);return;
+  heading.textContent='New model';
+  const heat=cards.querySelector('[data-template="heat"]');
+  heat.querySelector('.card-action').textContent=returnTo.heat!==undefined?'Return to model':'Create model';
+  heat.querySelector('p').textContent='Set the geometry, material, heat source and boundary conditions. Run the study to inspect temperature and heat flux.';
+  host.append(heading,cards);return;
  }
  const contract=document.createElement('section');contract.className='application-contract';
  const contractTitle=document.createElement('h3');contractTitle.textContent='What this workspace supports';

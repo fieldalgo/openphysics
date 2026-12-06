@@ -625,7 +625,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .browser-heat-settings button:disabled { color:var(--muted); background:var(--panel); border-color:var(--line); }
 .browser-heat-progress { flex:1 0 100%; color:var(--muted); font-size:12px; line-height:1.4; }
 .browser-native-link { color:inherit; white-space:nowrap; font-size:12px; text-underline-offset:3px; }
-.browser-heat-workspace :is(.solve-commands,.physics-commands,#installed-physics,#workspace-tools,#page-tab-Compare) { display:none; }
+.browser-heat-workspace :is(.solve-commands,.physics-commands,#installed-physics,#workspace-tools,#page-tab-Connections,#page-tab-Compare) { display:none; }
 .browser-heat-workspace .heat-plot { max-width:100%; }
 @media (max-width:600px) {
  .browser-heat-settings { padding:8px; gap:6px 8px; }

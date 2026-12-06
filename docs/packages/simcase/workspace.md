@@ -1,5 +1,7 @@
 # Experimental model workspace
 
+The browser edition opens an empty project. Open a saved workspace project with **File → Open** or create a **Steady heat conduction** model. The browser solver supports steady heat on a homogeneous 2D rectangle. The installed workspace provides the other study types.
+
 **English** | [한국어](../../locales/ko/pages/packages/simcase/workspace.md)
 
 Run `openphysics` (installed with the `openphysics` distribution) or, with the
