@@ -68,7 +68,11 @@ test('a delayed earlier-records read: no #resume-newest before it resolves; the 
 
 test('the app reads both before it offers: resumeOffer waits on the gate; the reads open it',()=>{
  const app=read('workspace-app.mjs');
- assert.ok(app.includes('const recoveryRead=recoveryReadGate();'));
+ assert.ok(app.includes("const recoveryRead=recoveryReadGate(['model3d']);"));
+ // R3: loadModel3dOffer opens the 3D read on every way out (a fresh tab, read, failed), so the box's first offer is final
+ const m3=app.slice(app.indexOf('async function loadModel3dOffer(){'),app.indexOf('// R3: the earlier 3D copies'));
+ assert.equal(m3.split("recoveryRead.read('model3d');").length-1,2,m3);
+ assert.ok(m3.includes("finally{recoveryRead.read('model3d');"),m3);
  assert.ok(app.includes('function resumeOffer(){\n if(!recoveryRead.ready)return null;\n if(runs.length)return null;\n'));
  // renderEarlierSessions opens its half once a read completes (or fails), not when superseded
  assert.ok(app.includes("let list=[];try{list=await notebookStore.loadEarlier();}catch{if(generation===earlierGeneration){recoveryRead.earlierRead();if(ui.page==='Applications')render();}return;}\n if(generation!==earlierGeneration)return;\n recoveryRead.earlierRead();"));

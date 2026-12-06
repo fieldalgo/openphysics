@@ -38,7 +38,7 @@ import {sessionFileName,recoveryOffText,modelInProjectTitle,persistenceTitle,per
 import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} from './workspace-optical.mjs';
 import {solverApi} from './workspace-api.mjs';
 import {installProviderList} from './workspace-providers.mjs';
-import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate} from './workspace-applications.mjs';
+import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate,model3dCardKeptText} from './workspace-applications.mjs';
 import {SIDES,SIDE_TYPES,DEFAULT_THERMAL,validateThermal,thermalBlock,heatDocument,sideText,thermalSummary} from './workspace-heat.mjs';
 import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
 import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
@@ -46,7 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
-import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords} from './workspace-model3d-recovery.mjs';
+import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
@@ -234,7 +234,10 @@ function library3d(host){
   const description=document.createElement('p');description.textContent=card.description;
   const note=document.createElement('span');note.className='card-scope';note.textContent=card.note;
   const action=document.createElement('span');action.className='card-action';action.textContent=other?OTHER_CARD_ACTION:m3View.inProject()&&m3View.card()===card.id?'Return to the 3D model':'Open model';
-  button.append(title,status,description,note,action);cell.append(button);
+  button.append(title,status,description,note,action);
+  // R3 (4.6): a kept 3D record of this card not in the tab: where to restore it, not a second restore control
+  if(m3KeptCard()===card.id){const line=document.createElement('span');line.className='card-kept';line.textContent=model3dCardKeptText(m3Offer.session.runs.length);button.append(line);}
+  cell.append(button);
   button.onclick=()=>other?askReplace3d(card):choose3d(card);
   group.append(cell);
  }
@@ -460,7 +463,7 @@ function libraryOptions(){
  if(multiView.inProject()&&!multiView.active())inProject['heated-waveguide']=multiView.projectRuns();
  // round 18 (X10): every model of the project, shown or not, with its runs: its card reads "Return to model"
  const returnTo={};if(workspaceInProject()&&workspaceCard())returnTo[workspaceCard()]=workspaceCard()==='optical'?runs.length:0;if(multiView.inProject())returnTo['heated-waveguide']=multiView.projectRuns();
- return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject}};
+ return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject},model3d:model3dResume()};
 }
 // A browser restore of a record saved to a project file (S4, round 16): the project names that file
 // and its name again, so the header and Save name it. The project reads as saved when the record
@@ -1245,6 +1248,7 @@ const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
  if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
  // R2c (4.3): over 16 MiB the record leaves out some maps: the footer names those runs; Messages says so once
  if(state.phase==='saved'){m3Dropped=Array.isArray(state.dropped)?state.dropped:[];if(state.note&&state.note!==m3Note)notice(state.note);m3Note=state.note||'';}
+ if(state.phase==='saved'&&m3Store.movedEarlier())loadModel3dEarlier();
  if(state.phase==='saved'){m3Own=true;m3Offer=null;$('recover-model3d').disabled=true;
   $('model3d-recovery-detail').textContent='3D model kept for recovery in this browser at '+new Date(state.record.savedAt).toLocaleTimeString()+'. Use File › Save for a file you can keep.';}
  if(state.phase==='saved'||state.phase==='current'){$('retry-model3d').disabled=true;$('replace-model3d').disabled=true;}
@@ -1302,24 +1306,67 @@ async function reviewModel3dRecovery(){
 }
 // The stored 3D record, read once at load (and adopted, so this tab's first write keeps it as an earlier copy)
 async function loadModel3dOffer(){
- if(FRESH_CARD){$('recover-model3d').disabled=true;$('model3d-recovery-detail').textContent=FRESH_RECOVERY;return;}
+ // R3: the Library's box waits for this read (recoveryReadGate(['model3d'])), opened on every way out
+ if(FRESH_CARD){$('recover-model3d').disabled=true;$('model3d-recovery-detail').textContent=FRESH_RECOVERY;recoveryRead.read('model3d');return;}
+ await loadModel3dEarlier();
  try{
   const read=await loadModel3dRecovery(m3Store);m3Offer=m3Own?null:read.offer;$('recover-model3d').disabled=!m3Offer;
   const runsKept=m3Offer?m3Offer.session.runs.length:0;
   $('model3d-recovery-detail').textContent=m3Offer?`3D model kept in this browser ${new Date(m3Offer.savedAt).toLocaleString()} · ${runsKept?`${runsKept} ${runsKept===1?'run':'runs'}`:'no runs'}.`
    :read.review?read.message:'No 3D model is kept in this browser.';
  }catch(e){$('model3d-recovery-detail').textContent=e.message;}
- finally{if(ui.page==='Applications')render();}
+ finally{recoveryRead.read('model3d');if(ui.page==='Applications')render();}
+}
+// R3: the restored record's project file and name: the project names that file again (as restoreProjectFile does
+// for a 2D record) and reads as saved when the record still matched it and the 3D model is the project's only model
+function restoreModel3dProjectFile(offer){
+ if(offer.project?.name&&!project.name){project.name=offer.project.name;project.nameFrom=offer.project.from||'user';}
+ const saved=offer.savedFile;if(!saved?.name)return;
+ const kept=rememberFile({name:saved.name,how:'recovered',scope:project.scope});if(!kept)return;
+ project.copyOf=null;project.file={...kept,savedAt:saved.savedAt,models:modelList()};
+ project.stamp=saved.current===true&&projectModels().length===1?projectStamp():null;
+}
+// R3: the earlier 3D copies (model3d-earlier, newest first) the Library lists, each with its storage index;
+// a record this Studio cannot read is not listed
+let m3Earlier=[];
+async function loadModel3dEarlier(){
+ if(FRESH_CARD)return;
+ let list=[];try{list=await m3Store.loadEarlier();}catch{list=[];}
+ m3Earlier=list.flatMap((record,index)=>{const read=readModel3dRecovery(record);return read.offer?[{index,offer:read.offer}]:[];});
+ if(ui.page==='Applications')render();
+}
+const m3Title=session=>fileHeading(session.document,CARD3D.title);
+// R3: the 3D card whose kept record the Library offers (while the tab holds no 3D model), or null
+const m3KeptCard=()=>!FRESH_CARD&&m3Offer&&!m3View.inProject()?card3dOf(m3Offer.session.document)?.id??null:null;
+// R3 (4.6): the 3D record's offer in the Library box: the latest while the tab holds no 3D model (also while it
+// holds optical runs), and the earlier copies; once the stored records have been read; never in a fresh tab
+function model3dResume(){
+ if(FRESH_CARD||!recoveryRead.ready)return null;
+ const latest=m3Offer&&!m3View.inProject()?model3dOfferItem(m3Offer,m3Title(m3Offer.session)):null;
+ const earlier=m3Earlier.map(e=>({...model3dOfferItem(e.offer,m3Title(e.offer.session)),index:e.index}));
+ if(!latest&&!earlier.length)return null;
+ return {latest,earlier,collapsed:resumeCollapsed,onToggle:open=>{resumeCollapsed=!open;},onRestore:()=>recoverModel3d(),onEarlier:index=>recoverModel3d(index),
+  onStartNew:()=>{resumeCollapsed=true;const box=document.getElementById('resume-box');if(box)box.open=false;document.querySelector('[data-model3d-card]')?.focus({preventScroll:true});}};
 }
 // 4.6: settle this tab's autosave, read the record again, then open it as File › Open does (the server's
 // check runs; no mesh or run starts; Undo starts here). Nothing is deleted.
-async function recoverModel3d(){
+// R3: earlier, the storage index of an earlier copy (model3d-earlier) to open instead of the latest record;
+// the stored records are not changed by the restore.
+async function recoverModel3d(earlier=null){
  if(FRESH_CARD)return;
  await m3Autosave.settle();
- let read;try{read=await loadModel3dRecovery(m3Store);}catch(e){notice('Browser recovery could not be read: '+e.message);return;}
+ let read;
+ try{read=Number.isInteger(earlier)?readModel3dRecovery((await m3Store.loadEarlier())[earlier]??null):await loadModel3dRecovery(m3Store);}
+ catch(e){notice('Browser recovery could not be read: '+e.message);return;}
+ if(!read.offer&&Number.isInteger(earlier)){notice(read.message||'That earlier 3D copy is no longer kept in this browser.');loadModel3dEarlier();return;}
  if(!read.offer){m3Offer=null;$('recover-model3d').disabled=true;notice(read.message||'No 3D model is kept in this browser.');return;}
  const session=read.offer.session,from=card3dOf(session.document),title=fileHeading(session.document,CARD3D.title);
  guardLeave(title,'model3d',()=>{if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());
+  // R3 (4.6): the project file the record was saved to comes back, as a 2D restore names it (restoreProjectFile), so
+  // the next record says how it compares with that file
+  restoreModel3dProjectFile(read.offer);
+  // 4.6: the tab adopts the restored latest record (kept): its next write replaces it, not moving it to the earlier copies
+  if(!Number.isInteger(earlier)&&read.record)m3Store.adopt(read.record,{kept:true});
   m3View.openSession(session,{asTitle:title,card:from?.id??null});m3Slot().savedRuns='';m3Slot().savedMapless=null;m3Offer=null;$('recover-model3d').disabled=true;
   topOfPage();refreshPersistence();notice(restoredModel3dText(title,session.runs.length));});
 }
@@ -1395,7 +1442,7 @@ function cardKept(){return Object.fromEntries(Object.entries(cardRecordMap()).ma
 let resumeCollapsed=false;
 // The box is offered once the latest and the earlier stored records have been read, so its first
 // offer is final (a pair's newest button never restores one model first).
-const recoveryRead=recoveryReadGate();
+const recoveryRead=recoveryReadGate(['model3d']);
 // Round 19 (Y1): every stored session, newest first, the newest with runs leading (resumeChoices):
 // one button per piece of work, older copies folded. Still hidden while the tab holds optical runs.
 function resumeOffer(){

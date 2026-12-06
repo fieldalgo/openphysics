@@ -120,7 +120,7 @@ test('V2: the other 3D card says why it opens in a new tab; Replace names exactl
  assert.deepEqual(M.replaceLines({...base,saved:'none'}),[
   'Replacing drops Via in a layer stack (3D heat) from this project: its document and its 2 runs.',
   'It is not saved to any file, so all of it is lost unless you save first.',
-  'Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.',
+  'Browser recovery keeps its last copy; Library › Continue where you left off brings it back.',
   'The other models of the project stay as they are.']);
  assert.equal(M.replaceLines({...base,saved:'changed',file:'study.json'})[1],'It has changes since the last File › Save to study.json; those changes are lost unless you save first.');
  assert.equal(M.replaceLines({...base,saved:'saved',file:'study.json'})[1],'It is saved in study.json with no changes since.');

@@ -133,7 +133,9 @@ export const model3dStamp=(content,{savedFile=null,openedCurrent=null,project=nu
 /** R2: the record's file fields from the project file ({name, how: 'saved'|'opened', savedAt?}) and
  * whether the project still matches it. */
 export function model3dRecordExtra({file,current,project}){
- const read=file&&(file.how==='opened'||file.how==='recovered');      // rememberFile's how: picker/download are saves
+ // rememberFile's how: picker/download are saves; a file brought back by a restore (R3) is the record's saved
+ // file while it has its save time, else the file the record was opened from
+ const read=file&&(file.how==='opened'||(file.how==='recovered'&&!file.savedAt));
  const saved=file&&!read?{name:file.name,savedAt:file.savedAt??null,current:!!current}:null;
  const opened=read?file.name:null;
  return {savedFile:saved,openedFile:opened,openedCurrent:opened?!!current:null,project:project??null};
@@ -148,6 +150,14 @@ export function model3dFooter({saved,recovery}){
  return '3D model · not saved to a file'+(words?' · '+words:'');
 }
 const runsWords=n=>n?`${n} ${n===1?'run':'runs'}`:'no runs';
+/** R3 (4.6): a stored 3D record as the Library offers it: {title, runs, names, savedAt, file, fileCurrent,
+ * fileSavedAt} (the file fields as the 2D offers read them: the saved file with its time and match, else
+ * the opened file and its match). offer: readModel3dRecovery's; title: the model's heading. */
+export function model3dOfferItem(offer,title){
+ const runs=offer.session.runs.length,saved=offer.savedFile;
+ return {title,runs,names:offer.session.runs.map((_,i)=>runName(i)),savedAt:offer.savedAt,
+  file:saved?.name??offer.openedFile??null,fileCurrent:saved?(typeof saved.current==='boolean'?saved.current:null):offer.openedCurrent??null,fileSavedAt:saved?.savedAt??null};
+}
 /** R2 (4.6): Messages after a restore. */
 export const restoredModel3dText=(title,runs)=>`Restored ${title} (${runsWords(runs)}) from this browser, not recomputed.`;
 
