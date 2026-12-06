@@ -209,7 +209,11 @@ criterion committed before the results (openphysics-lab, grounded corner panel s
 | Largest change of the face values, 64 → 128 | 1.1e-3 | 3.6e-4 | 1e-3 |
 | Capacitance against the finest volume level | — | 1.6e-6 (at 128) | 2e-5 |
 
-The extrapolation was chosen after the single solve had failed that criterion and is
+The combination of two solves is not positive semidefinite by construction: where a
+face Gram is nearly rank one (a signal between two ground strips: scaled smallest
+eigenvalue about 1e-8), a coarse extrapolation can fall below the −1e-10 gate and is then
+refused, not repaired (measured: 16 subdivisions refused; 32 and 64 pass; single solves
+pass). The extrapolation was chosen after the single solve had failed that criterion and is
 disclosed as such; first-order extrapolation over-corrects the side faces (1.5e-4 → 5.2e-4),
 still within every criterion. The pass is against those references on those two cases, not
 a general accuracy statement. Time on a Linux x86_64 container (Python 3.13, NumPy 2.5):
