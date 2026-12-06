@@ -32,9 +32,15 @@ def _display(result):
     order = np.argsort(owners, kind="stable")
     indices = np.asarray(mesh["triangles"])[order]
     faces, first = [], 0
-    for i, count in enumerate(np.bincount(owners, minlength=result["measure"]["faces"])):
+    table = result["face_table"]
+    if len(table) != result["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
+        raise ValueError("Incomplete CAD boundary table")
+    if len(owners) != len(mesh["triangles"]) or np.any(owners < 0) or np.any(owners >= len(table)):
+        raise ValueError("Invalid display triangle owner")
+    for i, count in enumerate(np.bincount(owners, minlength=len(table))):
+        reference = table[i]["reference"]
         faces.append(dict(id=i, axis=None, first_triangle=first, triangle_count=int(count),
-                          minus=[body], plus=[], names=[f"{body}.{i}"]))
+                          minus=[body], plus=[], names=[reference] if reference else []))
         first += int(count)
     edges, owners_of_edges = [], []
     for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
@@ -66,7 +72,7 @@ def replay(doc):
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
-        if result["protocol"] != 1 or result["kernel_commit"] != REVISION:
+        if result["protocol"] != 2 or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
         if result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)

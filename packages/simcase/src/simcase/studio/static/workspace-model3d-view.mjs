@@ -138,7 +138,7 @@ export function createModel3dView(ctx){
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
-  ++request;checking=false;cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
+  ++request;checking=false;cadPanel.reset();cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
@@ -1317,7 +1317,7 @@ export function createModel3dView(ctx){
    const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display='none';
    document.querySelector('.workspace > .note').textContent='';
    for(const id of ['run-model3d','run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
-   cadPanel(ctx,doc,cadResult,cadMessage,next=>checkCad(next,true),cadDrafts,(key,raw,previous)=>{
+   cadPanel.render(ctx,doc,cadResult,cadMessage,next=>checkCad(next,true),cadDrafts,(key,raw,previous)=>{
     ++request;checking=false;
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
@@ -1359,7 +1359,7 @@ export function createModel3dView(ctx){
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
   show(){if(!inProject)return;shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
-  close(){++request;cadDrafts.clear();cadResult=null;cadMessage='';checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
+  close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
   undo:()=>undoEdit(),

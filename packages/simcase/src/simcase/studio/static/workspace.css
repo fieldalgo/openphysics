@@ -635,3 +635,8 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 
 #cad-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;touch-action:none}
 .cad-dimensions{display:grid;gap:.7rem}.cad-dimensions label{display:grid;gap:.2rem}
+
+#cad-boundaries{margin-top:1.3rem}
+#cad-boundaries label,.cad-boundary-form{display:grid;gap:.35rem}
+.cad-boundary-form{margin-top:.6rem}
+#cad-boundary-tag{overflow-wrap:anywhere}

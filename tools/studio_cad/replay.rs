@@ -1,6 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 //! Replay one bounded Studio CAD document, reading stdin and writing one JSON reply.
+mod faces;
 use kernel::api::{
     OpKind,
     record::{Plane, Vec2},
@@ -23,6 +24,15 @@ struct Document {
     name: String,
     unit: String,
     commands: Vec<Command>,
+    #[serde(default)]
+    fixed_temperatures: Vec<FixedTemperature>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FixedTemperature {
+    face: String,
+    kelvin: f64,
 }
 
 #[derive(Deserialize)]
@@ -108,7 +118,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
 }
 fn replay(doc: Document) -> Result<Value, Error> {
     require(
-        doc.format == "openphysics-cad" && doc.version == 1,
+        doc.format == "openphysics-cad" && (1..=2).contains(&doc.version),
         "Unsupported CAD document version",
     )?;
     require(
@@ -121,7 +131,20 @@ fn replay(doc: Document) -> Result<Value, Error> {
         _ => return Err("Expected mm or m".into()),
     };
     require(doc.commands.len() <= 128, "Too many CAD commands")?;
-    let header = json!({"ok":true,"protocol":1,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
+    let conditions = &doc.fixed_temperatures;
+    require(
+        conditions.len() <= 66 && (conditions.is_empty() || doc.version == 2),
+        "Invalid CAD boundary condition list",
+    )?;
+    if !conditions.is_empty() {
+        require(
+            doc.commands
+                .iter()
+                .any(|c| matches!(c, Command::Extrude { .. })),
+            "A CAD boundary condition requires a solid",
+        )?;
+    }
+    let header = json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
     if doc.commands.is_empty() {
         let mut reply = header;
         reply["stage"] = json!("empty");
@@ -176,7 +199,7 @@ fn replay(doc: Document) -> Result<Value, Error> {
                     require(a != b, "Zero length edge")?;
                     *degree.entry(a).or_insert(0) += 1;
                     *degree.entry(b).or_insert(0) += 1;
-                    sketch_lines.push((a, b));
+                    sketch_lines.push((id.clone(), a, b));
                     segments.insert(id, sk.add_line_pts(a, b, None).map_err(|e| e.to_string())?);
                 }
                 require(
@@ -265,7 +288,7 @@ fn replay(doc: Document) -> Result<Value, Error> {
         let xy = |i: usize| [sk.points[i].pos.x, sk.points[i].pos.y];
         let lines: Vec<_> = sketch_lines
             .into_iter()
-            .map(|(a, b)| [xy(a), xy(b)])
+            .map(|(_, a, b)| [xy(a), xy(b)])
             .collect();
         reply["stage"] = json!("sketch");
         reply["lines_mm"] = json!(lines);
@@ -290,13 +313,29 @@ fn replay(doc: Document) -> Result<Value, Error> {
         measure.measured_by == "smlib" && measure.volume > 0.,
         "SolidCore mass properties unavailable",
     )?;
+    let source_lines = sketch_lines
+        .into_iter()
+        .map(|(id, a, b)| faces::SketchLine {
+            id,
+            a: sk.points[a].pos,
+            b: sk.points[b].pos,
+        })
+        .collect::<Vec<_>>();
+    let prefix = format!("{body_id}/{feature}/{}", sketch_id.ok_or("Missing sketch")?);
+    let face_table =
+        faces::boundary_faces(body, &prefix, &profile.region, &source_lines, conditions)?;
+    // Same named-boundary input as thermal.steady3d; every key has resolved above.
+    let prescribed_temperature: serde_json::Map<String, Value> = conditions
+        .iter()
+        .map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin))))
+        .collect();
     let mesh = body
         .mesh(&kernel::MeshTolerance::chord(0.01))
         .map_err(|e| e.to_string())?;
     Ok(
-        json!({"ok":true,"protocol":1,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
+        json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
         "body":body_id,"feature":feature,"degrees_of_freedom":solved.dof,"residual":solved.max_residual,
-        "area_mm2":profile.area,"depth_mm":depth,"measure":measure,
+        "area_mm2":profile.area,"depth_mm":depth,"measure":measure,"face_table":face_table,"prescribed_temperature":prescribed_temperature,
         "mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}}),
     )
