@@ -136,8 +136,9 @@ async function rc8(browser) {
   await page.setInputFiles('#session-file', {name: 'nine-runs.json', mimeType: 'application/json', buffer: Buffer.from(file)});
   await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => page.click('#leave-go')).catch(() => {});
   await checked(page);
-  // one edit before Run 10: right after File › Open, Run with the opened document unchanged sends no request
-  // (seen 2026-12-06, recorded as a finding); the edit does not change the mesh or the map sizes measured here
+  // one edit before Run 10: the opened document equals the copies' document, so Run would show the newest kept
+  // run ("No need to run: Run 9 already has these results.", keptRunFor) instead of starting one; the edit
+  // changes a fixed temperature, not the mesh or the map sizes measured here
   await fixedTo(page, '301');
   await page.click('#m3-run');
   await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 10 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 900000});
