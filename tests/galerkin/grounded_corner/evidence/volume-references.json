@@ -1,0 +1,316 @@
+{
+ "schema": "openphysics.panel-edge-volume-references/1",
+ "description": "Face current Gram references (v, U_vol in 1/m) of the microstrip and coupled-microstrip cases of benchmarks/panel_edge_currents_volume.md, Results tables, copied as test evidence because the installed-wheel suite does not ship benchmarks/. tools/tests/test_panel_edge_volume_references.py checks the copy against the table in the source tree. Stored values of the volume study; the volume solve is not rerun by the tests that read them.",
+ "source": "benchmarks/panel_edge_currents_volume.md",
+ "tool": "scikit-fem 12.0.2 quadratic structured grid, corner-tail fit, three-level extrapolation (not rerun here)",
+ "rows": [
+  {
+   "case": "microstrip",
+   "conductor": 0,
+   "face": "bottom",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 1070.82,
+   "u_vol_per_m": 1.7
+  },
+  {
+   "case": "microstrip",
+   "conductor": 0,
+   "face": "right",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 399.718,
+   "u_vol_per_m": 0.5
+  },
+  {
+   "case": "microstrip",
+   "conductor": 0,
+   "face": "top",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 389.333,
+   "u_vol_per_m": 1.8
+  },
+  {
+   "case": "microstrip",
+   "conductor": 0,
+   "face": "left",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 399.734,
+   "u_vol_per_m": 0.51
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "bottom",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 1060.28,
+   "u_vol_per_m": 1.8
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "bottom",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": 108.232,
+   "u_vol_per_m": 0.13
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "bottom",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 27.6505,
+   "u_vol_per_m": 0.14
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "right",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 422.181,
+   "u_vol_per_m": 0.51
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "right",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": -126.232,
+   "u_vol_per_m": 0.14
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "right",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 41.701,
+   "u_vol_per_m": 0.045
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "top",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 396.726,
+   "u_vol_per_m": 1.8
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "top",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": -71.2631,
+   "u_vol_per_m": 0.14
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "top",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 34.082,
+   "u_vol_per_m": 0.068
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "left",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 390.114,
+   "u_vol_per_m": 0.51
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "left",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": 61.0959,
+   "u_vol_per_m": 0.081
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 0,
+   "face": "left",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 9.77678,
+   "u_vol_per_m": 0.014
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "bottom",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 27.6564,
+   "u_vol_per_m": 0.15
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "bottom",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": 108.244,
+   "u_vol_per_m": 0.14
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "bottom",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 1060.29,
+   "u_vol_per_m": 1.8
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "right",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 9.77555,
+   "u_vol_per_m": 0.013
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "right",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": 61.0909,
+   "u_vol_per_m": 0.078
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "right",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 390.098,
+   "u_vol_per_m": 0.5
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "top",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 34.0685,
+   "u_vol_per_m": 0.059
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "top",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": -71.2293,
+   "u_vol_per_m": 0.12
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "top",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 396.722,
+   "u_vol_per_m": 1.8
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "left",
+   "entry": [
+    0,
+    0
+   ],
+   "v_per_m": 41.6981,
+   "u_vol_per_m": 0.043
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "left",
+   "entry": [
+    0,
+    1
+   ],
+   "v_per_m": -126.229,
+   "u_vol_per_m": 0.14
+  },
+  {
+   "case": "coupled microstrip",
+   "conductor": 1,
+   "face": "left",
+   "entry": [
+    1,
+    1
+   ],
+   "v_per_m": 422.194,
+   "u_vol_per_m": 0.51
+  }
+ ]
+}
