@@ -286,8 +286,9 @@ def solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per
     first-order error in the wide faces' squared density. The combined result
     is checked again (symmetry, PSD, conservation, edge partition at 1e-10);
     ``panel_count`` is that of the 2n solve, and the other gates report the
-    larger of the two solves. ``extrapolate=False`` returns the single solve at
-    n. Volume comparison (openphysics-lab, grounded corner panel study, two
+    larger of the two solves; a combination that is not positive semidefinite
+    is refused, not repaired (possible at coarse n where a face Gram is nearly
+    rank one). ``extrapolate=False`` returns the single solve at n. Volume comparison (openphysics-lab, grounded corner panel study, two
     microstrip cases): extrapolated at 64 within the volume uncertainty on all
     28 face entries, largest relative error 5.8e-4; single solve at 64 up to
     2.0e-3 on the wide faces.

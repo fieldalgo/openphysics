@@ -204,3 +204,18 @@ def test_panel_budget_of_the_finer_level_before_any_assembly(monkeypatch):
         solve(four, width=BOX[0], height=BOX[1], panels_per_edge=256)
     with pytest.raises(AssertionError, match='field assembled'):
         solve(four, width=BOX[0], height=BOX[1], panels_per_edge=256, extrapolate=False)
+
+
+def test_coarse_extrapolation_that_loses_psd_is_refused_not_repaired():
+    # A signal between two ground strips (grounded coplanar, 12 mm x 6 mm box). Some face Grams
+    # are nearly rank one (scaled smallest eigenvalue about 1e-8); at 16 subdivisions the
+    # extrapolated combination of 16 and 32 falls below -1e-10 and the gate refuses it.
+    # Measured 2026-12-06: single solves at 16, 32, 64 and extrapolated 32 and 64 all pass.
+    strips = [rect(x * MM, .2 * MM, w * MM) for x, w in ((5.85, .3), (5.15, .5), (6.35, .5))]
+    box = (12 * MM, 6 * MM)
+    with pytest.raises(ValueError, match='positive semidefinite'):
+        solve(strips, width=box[0], height=box[1], panels_per_edge=16)
+    solve(strips, width=box[0], height=box[1], panels_per_edge=16, extrapolate=False)
+    r = solve(strips, width=box[0], height=box[1], panels_per_edge=32)
+    assert r.partition_error <= 1e-10
+
