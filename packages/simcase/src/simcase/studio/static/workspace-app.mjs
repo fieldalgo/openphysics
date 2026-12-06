@@ -46,7 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {installCadLanguage} from './workspace-cad-language.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
-import {CAD_CARD,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
+import {CAD_BLANK,CAD_CARD,blankCadDocument,isCadDocument,rectangleDocument,replayCad} from './workspace-cad-document.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
 import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords,model3dOfferItem} from './workspace-model3d-recovery.mjs';
@@ -63,6 +63,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 // U6: a tab opened at /workspace?card=<3D card>&fresh=1 (Open in a new tab): it starts with that card,
 // offers no browser recovery and writes none, so the recovery of the tab it came from stays as it is.
 const cadLanguage=installCadLanguage($('cad-language'));
+$('cad-language').addEventListener('change',()=>{if(m3View.active()&&isCadDocument(m3View.document()))render();});
 const FRESH_CARD=freshCard(location.search);
 const ui={page:'Applications',selection:'Geometry',view:'Perspective',body:'Core',shape:0,snap:5,reference:null};const state={height:220,width:500,wavelength:1550,coreMesh:30,modeCount:DEFAULT_MODE_COUNT,groupIndex:false,openBoundary:null,searchTarget:null,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true};const setup={materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''};const pick={mode:'Bodies',boundary:null};const names=['Geometry','Materials','Electric currents','Heat transfer','Solid mechanics','Optical modes','Couplings','Mesh','Study'];
 // round 29 (L1): the count the slab shortcut replaced (shortcutModesMemory, workspace-closed-target.mjs)
@@ -247,8 +248,9 @@ function library3d(host){
  }
  const blank=document.createElement('a');blank.textContent='New blank 3D model';blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));blank.target='_blank';blank.rel='noopener';
  blank.onclick=()=>{blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));};
+ const draw=document.createElement('a');draw.textContent=CAD_BLANK.title;draw.href=cadLanguage.cardUrl(newTabUrl(CAD_BLANK));draw.target='_blank';draw.rel='noopener';
  const cad=document.createElement('a');cad.textContent='Dimensioned sketch';cad.href=cadLanguage.cardUrl(newTabUrl(CAD_CARD));cad.target='_blank';cad.rel='noopener';
- section.append(heading,blank,document.createTextNode(' · '),cad,group);cards.after(section);
+ section.append(heading,draw,document.createTextNode(' · '),blank,document.createTextNode(' · '),cad,group);cards.after(section);
 }
 // A 3D card: the model in the project as it was left when it came from this card, else the card's
 // document. A project holds one 3D model: another card's model is not replaced. The other models stay.
@@ -259,9 +261,9 @@ async function choose3d(card){
   if(m3View.card()!==card.id){notice(`This project already holds the 3D model ${m3View.projectTitle()}; a project holds one 3D model. Open ${card.title} in a new tab.`,'',
    {label:'Open in a new tab',data:{m3NewTab:card.id},run:()=>window.open(cadLanguage.cardUrl(newTabUrl(card)),'_blank','noopener')});return;}
   if(!leaveMultiphysics())return;m3View.show();topOfPage();return;}
- let doc;try{doc=card===BLANK3D?blankDocument():card===CAD_CARD?rectangleDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
- if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D||card===CAD_CARD?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
- if(card===CAD_CARD)return;
+ let doc;try{doc=card===BLANK3D?blankDocument():card===CAD_BLANK?blankCadDocument():card===CAD_CARD?rectangleDocument():await studioRequest('GET',card.asset);}catch(e){notice('The 3D model could not be loaded: '+e.message);return;}
+ if(!leaveMultiphysics())return;fileScope++;projectId(m3Key());m3View.open(doc,{asTitle:card.title,card:card===BLANK3D||isCadDocument(doc)?null:card.id});m3Slot().savedRuns='';m3Slot().savedMapless=null;topOfPage();
+ if(isCadDocument(doc))return;
  if(card===BLANK3D){notice('Place the first corner on the XY grid.');return;}
  notice(`${card.title} added to this project; the other models stay as they were. Nothing was computed.`);
 }

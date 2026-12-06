@@ -1,7 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {View3D} from '/model3d-assets/model3d-view.mjs';
-import {cadDimensions,editCad} from './workspace-cad-document.mjs';
+import {cadDimensions,editCad,extrudeCad} from './workspace-cad-document.mjs';
+import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 export function createCadPanel(){
  let canvas,viewer,shown;
@@ -11,25 +12,40 @@ export function createCadPanel(){
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
   const list=document.createElement('ul');tree.append(list);
-  for(const label of [doc.name,sketch?.id,extrude?.id,extrude?.body]){
+  const labels=[doc.name];
+  if(sketch)labels.push(word('XY sketch','XY 스케치')+' · '+sketch.id);
+  if(extrude)labels.push(word('Extrude','돌출')+' · '+extrude.id,word('Body','바디')+' · '+extrude.body);
+  for(const label of labels){
    const item=document.createElement('li');item.textContent=label;list.append(item);
   }
-  if(reply){
+  if(reply && !extrude)mountCadPlane(host,doc,reply,{word,apply,drafts,onDraft,discard});
+  if(reply && sketch){
    const form=document.createElement('form');form.className='cad-dimensions';
-   const field=(caption,id,value,key)=>{
+   const field=(container,caption,id,value,key)=>{
     const label=document.createElement('label'),input=document.createElement('input');
     label.textContent=caption+' ('+doc.unit+') ';input.type='number';input.step='any';input.required=true;
     input.name=id;input.value=drafts.get(key)??String(value);
-    input.oninput=()=>onDraft(key,input.value,value);label.append(input);form.append(label);return input;
+    input.oninput=()=>onDraft(key,input.value,value);label.append(input);container.append(label);return input;
    };
    const dimensions=new Map();
-   for(const [id,value] of cadDimensions(doc))dimensions.set(id,field(({width:word('Width','너비'),height:word('Height','높이')})[id]??id,id,value,'length:'+id));
-   const depth=field(word('Extrusion depth','돌출 깊이'),'extrusion-depth',extrude.depth,'depth');
+   for(const [id,value] of cadDimensions(doc))dimensions.set(id,field(form,({width:word('Width','너비'),height:word('Height','높이')})[id]??id,id,value,'length:'+id));
+   const depth=extrude?field(form,word('Extrusion depth','돌출 깊이'),'extrusion-depth',extrude.depth,'depth'):null;
    const submit=document.createElement('button');submit.textContent=word('Apply dimensions','치수 적용');form.append(submit);
    const reset=document.createElement('button');reset.type='button';reset.textContent=word('Discard changes','변경 취소');
    reset.onclick=discard;form.append(reset);
-   form.onsubmit=e=>{e.preventDefault();apply(editCad(doc,[...dimensions].map(([id,input])=>[id,input.valueAsNumber]),depth.valueAsNumber));};
+   form.onsubmit=e=>{e.preventDefault();apply(editCad(doc,[...dimensions].map(([id,input])=>[id,input.valueAsNumber]),depth?.valueAsNumber));};
    inspector.append(form);
+   if(!extrude){
+    const extrudeForm=document.createElement('form');extrudeForm.className='cad-dimensions';
+    const newDepth=field(extrudeForm,word('Extrusion depth','돌출 깊이'),'extrusion-depth','','new-depth');
+    const go=document.createElement('button');go.textContent=word('Extrude solid','돌출하기');go.id='cad-extrude';
+    const sync=()=>{go.disabled=[...dimensions.keys()].some(id=>drafts.has('length:'+id));};
+    form.addEventListener('input',sync);sync();
+    extrudeForm.onsubmit=e=>{e.preventDefault();if(!go.disabled)apply(extrudeCad(doc,newDepth.valueAsNumber));};
+    extrudeForm.append(go);inspector.append(extrudeForm);
+   }
+  }
+  if(reply && extrude){
    const metrics=document.createElement('p');metrics.id='cad-measure';
    const m=reply.measure;
    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
