@@ -1018,9 +1018,12 @@ G1c's generator (`g1c_case(seed)`):
 - Over the 200 sets: 49, 72 and 79 sets with 1, 2 and 3 cylinders; 107 with a sphere; 105 with a
   stack; 2 with nesting; 122 with a ring; 35 with a void cylinder or sphere.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+G1c, G10, P6 and X1 were measured again on 2026-12-06 with the kernel of slice 1's repeat (main `153f66c`);
+the other rows report the Linux measurements from 2026-11-29.
+
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
-| G1c (a) | 200 G1c sets at h = 0.25 mm; oracle: the last feature containing the exact centroid (exact point-in-box, -disk and -ball) | tetrahedra in another region, except in the band of a curved surface (a cylinder within its z range with r cos(π/m) ≤ ρ ≤ r, a sphere between the sampled polyhedron's inradius and r, and only between the two regions that surface separates); caps and planar faces have no band | 0 | 0 on all 200 (678–14,501 tetrahedra); 25 tetrahedra in bands in all |
+| G1c (a) | 200 G1c sets at h = 0.25 mm; oracle: the last feature containing the exact centroid (exact point-in-box, -disk and -ball) | tetrahedra in another region, except in the band of a curved surface (a cylinder within its z range with r cos(π/m) ≤ ρ ≤ r, a sphere between the sampled polyhedron's inradius and r, and only between the two regions that surface separates); caps and planar faces have no band | 0 | 0 on all 200 (678–16,573 tetrahedra); 23 tetrahedra in bands in all |
 | G1c (a2) | the same, with every disk replaced by its sampled solid and every sphere by its polyhedron (exact half-space tests, per convex piece: a sphere's polyhedron, and each band between two consecutive rings of a side, the convex hull of the two rings) | tetrahedra in another region; exact convexity of every piece | 0; all convex | 0; all convex |
 | G1c (b1) | the same | \|V_mesh − V_exact\| per non-void region over Σ 2πr²(1 − cos(π/m)) L over its cylinders + Σ 4πr²(r − ρ_in) over its spheres + 1e-12 V_domain | ≤ 1 | at most 0.64 |
 | G1c (b2) | the same | \|V_mesh − V_poly\| / V_domain per non-void region, V_poly the exact volume with each disk and sphere replaced by its sampled solid | ≤ 1e-12 | at most 4.1e-16 |
