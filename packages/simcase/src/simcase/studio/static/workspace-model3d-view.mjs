@@ -10,6 +10,8 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
+import {isCadDocument,replayCad} from './workspace-cad-document.mjs';
+import {createCadPanel} from './workspace-cad-panel.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {mountSketch,newSketch} from './workspace-sketch-plane.mjs';
 import {bindFacePull} from './workspace-sketch-drag.mjs';
@@ -57,6 +59,23 @@ export function createModel3dView(ctx){
  const drafts=new Map();          // field key → {raw, problem}
  const treeView=treeState();
  let viewer=null,canvas3d=null,sketch=null,pullMode=false,cancelPull=null;
+ const cadPanel=createCadPanel(),cadDrafts=new Map();
+ let cadResult=null,cadMessage='';
+ async function checkCad(candidate,edit=false){
+  const old=doc,id=++request;
+  checking=true;cadMessage='';ctx.onHistory();
+  try{
+   const reply=await replayCad(candidate,ctx.request);
+   if(request!==id||doc!==old)return;
+   if(edit){doc=candidate;history.record(candidate);cadDrafts.clear();}
+   cadResult=reply;
+  }catch(error){
+   if(request!==id||doc!==old)return;
+   cadMessage=error.message;
+  }finally{
+   if(request===id){checking=false;ctx.onHistory();if(shown)ctx.render();}
+  }
+ }
  const currentComponent=()=>doc.geometry.components[componentName(doc)];
  function startSketch(){
   const material=Object.keys(doc.materials||{})[0];
@@ -94,6 +113,7 @@ export function createModel3dView(ctx){
 
  // ---- the document and the check ----
  async function runCheck(){
+  if(isCadDocument(doc)){cadDrafts.clear();cadResult=null;return checkCad(doc);}
   const id=++request,asked=doc;checking=true;renderDock();
   let reply;
   try{reply=await ctx.request('/api/model3d/check',{doc,component:componentName(doc)});}
@@ -113,17 +133,17 @@ export function createModel3dView(ctx){
   doc=next;if(record&&history.record(doc))ctx.onHistory();
   drafts.clear();runCheck();if(shown)ctx.render();
  }
- function open(document,{asTitle=CARD3D.title,runs=[],card:from}={}){
-  cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
+ function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
+  ++request;checking=false;cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   doc=JSON.parse(JSON.stringify(document));title=asTitle;history=new Model3dHistory(doc);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
-  if(doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
+  if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
    sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
-  inProject=true;shown=true;ctx.ui.page='Model';runCheck();ctx.render();
+  inProject=true;shown=true;ctx.ui.page='Model';if(!cadReplay)runCheck();ctx.render();
   ctx.onOpened?.();      // R2: the app takes this as the model's opened state (browser recovery's baseline)
  }
  // ---- the tree ----
@@ -644,7 +664,7 @@ export function createModel3dView(ctx){
    `<small id="m3-block">${esc(block)}</small>`+
    `<small id="m3-run-why">${kept>=0&&!heat.run?`${esc(keptRunText(kept,heat.fresh))} <button type="button" data-m3-show-run="${kept}">Show Run ${kept+1}</button>`:esc(emptyWorkspace()?'':runWhy||'')}</small></div></div>`+
    meshJob()+runJob()+
-   `<div class="sketch-tools"><a href="/workspace?card=blank-3d&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener" data-new-blank>New blank 3D model</a>${sketchButton()}`+
+   `<div class="sketch-tools"><a href="/workspace?card=blank-3d&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener" data-new-blank>New blank 3D model</a><a href="/workspace?card=cad-sketch&amp;fresh=1&amp;lang=${document.documentElement.lang==='ko'?'ko':'en'}" target="_blank" rel="noopener">Dimensioned sketch</a>${sketchButton()}`+
    `<button type="button" data-pull-mode aria-pressed="${pullMode&&!sketch}"${!canSketch()||sketch||!comp.features.some(f=>f.type==='extrude'&&f.profile?.type==='polygon')?' disabled':''}>Push/pull face</button></div>`+
    (pullMode&&!sketch&&!onMesh&&!onResult?'<p id="m3-pull-note" role="status">Drag a face to move it. Drag empty space to rotate.</p>':'')+
    `<div class="m3-views" role="toolbar" aria-label="3D view">${['iso','+x','-x','+y','-y','+z','-z'].map(v=>`<button type="button" data-m3-view="${v}">${v==='iso'?'Iso':v.toUpperCase().replace('-','−')}</button>`).join('')}<button type="button" data-m3-fit>Fit</button>${regionsControl()}`+
@@ -1287,6 +1307,19 @@ export function createModel3dView(ctx){
   $('view-detail').textContent=page==='Applications'?(ctx.projectLine?.()||'Choose a model'):'Interactive 3D view';
   markPageTabs(document.querySelector('.page-tabs'),page==='Applications'?'Applications':page==='Compare'?'Compare':'Model');
   if(page==='Compare'){$('view-title').textContent='Compare';$('view-detail').textContent='Two runs of this 3D model';}
+  if(isCadDocument(doc)){
+   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=true;b.onclick=null;});
+   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
+   const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display='none';
+   document.querySelector('.workspace > .note').textContent='';
+   for(const id of ['run-model3d','run-optical','run-heat','run-joule','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
+   cadPanel(ctx,doc,cadResult,cadMessage,next=>checkCad(next,true),cadDrafts,(key,raw,previous)=>{
+    ++request;checking=false;
+    if(raw!==''&&Number(raw)===previous)cadDrafts.delete(key);else cadDrafts.set(key,raw);
+    ctx.onDraft?.();
+   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();});
+   return;
+  }
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   const toolbar=document.querySelector('.workspace > .toolbar');if(toolbar)toolbar.style.display=page==='Model'?'flex':'none';
@@ -1313,22 +1346,22 @@ export function createModel3dView(ctx){
  return {
   card:()=>card,kind:'model3d',
   /** The session file name Export suggests: the card's, else the card 1 name of before. */
-  sessionFile:()=>doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
+  sessionFile:()=>isCadDocument(doc)?'cad-sketch.json':doc?.name===BLANK3D.title?'sketched-model-3d.json':(CARDS3D.find(c=>c.id===card)||CARD3D).sessionFile,
   active:()=>shown,inProject:()=>inProject,
   /** Q1: the dock heading: the state of the model and its last run. */
   sequenceHeading:()=>model3dSequenceHeading(doc,heat.records),
   open,
   /** A model3d session read by parseSession: its document (and the title the project gives it). */
-  openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from}),
+  openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
   show(){if(!inProject)return;shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
-  close(){cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
+  close(){++request;cadDrafts.clear();cadResult=null;cadMessage='';checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,
   undo:()=>undoEdit(),
   redo:()=>redoEdit(),
-  drafts:()=>drafts.size,
-  blockText:()=>drafts.size?blockReason({drafts:drafts.size}):null,
+  drafts:()=>isCadDocument(doc)?cadDrafts.size+Number(checking):drafts.size,
+  blockText:()=>isCadDocument(doc)?'Apply or discard the CAD dimensions and wait for a valid body.':drafts.size?blockReason({drafts:drafts.size}):null,
   projectTitle:()=>title,
   /** What "changed" counts for the project: the document and the kept runs (no view state). */
   contentStamp:()=>doc?documentDigest(doc)+'|'+heat.records.map(r=>r.run).join(','):null,

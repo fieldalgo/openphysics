@@ -632,3 +632,6 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .sketch-ink polyline,.sketch-ink polygon{stroke:#006f79;stroke-width:2;fill:none}
 .sketch-ink .closed{fill:#c5e6e6;fill-opacity:.65}.sketch-ink circle{fill:#00707a;stroke:white;stroke-width:1;vector-effect:non-scaling-stroke}.sketch-ink .guide{stroke-dasharray:5 3}
 #m3-canvas.pull-mode{cursor:grab}#m3-canvas.pulling{cursor:grabbing}.m3-views[hidden]{display:none}
+
+#cad-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;touch-action:none}
+.cad-dimensions{display:grid;gap:.7rem}.cad-dimensions label{display:grid;gap:.2rem}

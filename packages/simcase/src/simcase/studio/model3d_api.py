@@ -1213,6 +1213,24 @@ async def model3d_section(request: Request):
     return exact_json(await run_in_threadpool(_reply, section_view, tree["doc"], tree.get("component"), axis, at))
 
 
+@router.post("/api/model3d/cad/replay")
+async def model3d_cad_replay(request: Request):
+    from . import cad_replay
+
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > cad_replay.MAX_BYTES:
+            return RequestRefused("CAD request exceeds 128 KiB").reply()
+        raw.extend(chunk)
+    try:
+        tree, found = read_envelope(bytes(raw))
+    except RequestRefused as exc:
+        return exc.reply()
+    if found:
+        return exact_json(_found(found))
+    return exact_json(await run_in_threadpool(cad_replay.replay, tree["doc"]))
+
+
 @router.post("/api/model3d/check")
 async def model3d_check(request: Request):
     try:

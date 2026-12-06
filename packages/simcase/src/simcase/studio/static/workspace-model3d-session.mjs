@@ -16,6 +16,8 @@
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
+import {isCadDocument} from './workspace-cad-document.mjs';
+
 export const MODEL3D_APPLICATION='model3d';
 /** The newest model3d session version this Studio reads and writes. */
 export const MODEL3D_SESSION_VERSION=2;
@@ -88,6 +90,7 @@ const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k
  * kept runs when there are any. */
 export function writeModel3dSession(document,view=null,runs=[]){
  checkDocument(document);
+ if(isCadDocument(document)&&runs.length)fail('CAD sessions cannot contain solver runs.');
  const version=sessionVersion(document,runs);
  const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document};
  if(view!==null&&view!==undefined){if(!isObject(view))fail('The model3d session has an invalid view.');out.view=view;}
@@ -101,6 +104,11 @@ export function writeModel3dSession(document,view=null,runs=[]){
 
 function checkDocument(document){
  if(!isObject(document))fail('The model3d session holds no document.');
+ if(isCadDocument(document)){
+  if(document.version!==1||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
+      ||!Array.isArray(document.commands)||!document.commands.length||document.commands.length>128)fail('Invalid or unsupported CAD document.');
+  return;
+ }
  if(document.openphysics!=='0.3')fail('The model3d session holds a document that is not format 0.3.');
  if(!isObject(document.geometry)||document.geometry.version!==1)fail('The model3d session holds a document without a version 1 geometry block.');
  const unknown=unknownKind(document);if(unknown)fail(unknown);
@@ -136,6 +144,7 @@ export function readModel3dSession(doc){
  checkDocument(doc.document);
  if(Object.hasOwn(doc,'view')&&!isObject(doc.view))fail('The model3d session has an invalid view.');
  const runs=doc.runs??[];
+ if(isCadDocument(doc.document)&&(doc.version!==1||!Array.isArray(runs)||runs.length))fail('Expected a version 1 CAD session without solver runs.');
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
  if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);

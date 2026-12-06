@@ -1,0 +1,78 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Replay the versioned Studio CAD commands in a separate, pinned native worker."""
+import base64
+import json
+import os
+import shutil
+import subprocess
+import threading
+
+import numpy as np
+
+from simcase import reader
+
+REVISION = "021f71592a29056834e713a49926b41980b15825"
+MAX_BYTES = 128 * 1024
+_slots = threading.BoundedSemaphore(2)
+
+
+def _packed(values, dtype):
+    return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
+
+
+def _display(result):
+    mesh = result.pop("mesh")
+    body = result["body"]
+    box = result["measure"]["bbox"]
+    lo, hi = (np.asarray(box[key]) / 1000 for key in ("min", "max"))
+    origin = (lo + hi) / 2
+    xyz = np.asarray(mesh["vertices_mm"]) / 1000 - origin
+    owners = np.asarray(mesh["owners"])
+    order = np.argsort(owners, kind="stable")
+    indices = np.asarray(mesh["triangles"])[order]
+    faces, first = [], 0
+    for i, count in enumerate(np.bincount(owners, minlength=result["measure"]["faces"])):
+        faces.append(dict(id=i, axis=None, first_triangle=first, triangle_count=int(count),
+                          minus=[body], plus=[], names=[f"{body}.{i}"]))
+        first += int(count)
+    edges, owners_of_edges = [], []
+    for line, adjacent in zip(mesh["edges_mm"], mesh["edge_faces"]):
+        for p, q in zip(line, line[1:]):
+            edges.extend((p, q))
+            owners_of_edges.append(adjacent[0] if adjacent else 0)
+    return dict(unit="mm", metres_per_unit=0.001, origin_m=origin.tolist(),
+                half_extent_m=((hi-lo)/2).tolist(), regions=[dict(name=body, void=False)],
+                faces=faces, positions=_packed(xyz, "<f4"), indices=_packed(indices, "<u4"),
+                triangle_faces=_packed(owners[order], "<u4"),
+                edges=_packed(np.asarray(edges).reshape(-1, 3)/1000-origin, "<f4"),
+                edge_faces=_packed(owners_of_edges, "<u4"))
+
+
+def replay(doc):
+    def refused(code, message):
+        return dict(ok=False, code=code, refused=message)
+
+    raw = reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
+    if len(raw) > MAX_BYTES:
+        return refused("CAD_SIZE", "The CAD document exceeds 128 KiB.")
+    worker = os.environ.get("OPENPHYSICS_CAD_WORKER") or shutil.which("openphysics-cad-worker")
+    if not worker:
+        return refused("CAD_WORKER", "The SolidCore worker is not installed on this Studio server.")
+    if not _slots.acquire(blocking=False):
+        return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
+    try:
+        job = subprocess.run([worker], input=raw, capture_output=True, timeout=20, check=True)
+        result = json.loads(job.stdout)
+        if not result["ok"]:
+            return result
+        if result["protocol"] != 1 or result["kernel_commit"] != REVISION:
+            return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+        result["display"] = _display(result)
+        return result
+    except subprocess.TimeoutExpired:
+        return refused("CAD_TIMEOUT", "CAD replay exceeded its time limit.")
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError, IndexError):
+        return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
+    finally:
+        _slots.release()
