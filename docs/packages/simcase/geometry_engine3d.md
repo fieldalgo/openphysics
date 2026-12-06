@@ -875,9 +875,11 @@ A component that holds only one `layers` feature keeps the `meshine.extrude` rou
 ## Validation
 
 Pre-registered checks, run by `tests/simcase/test_geometry_engine3d.py` (G1–G6, P1) and
-`tests/simcase/test_geometry_cavity3d.py` (P4, P5):
+`tests/simcase/test_geometry_cavity3d.py` (P4, P5).
+The G1, P1, P4 and P5 measurements, which depend on the mesher, were repeated on 2026-12-06 on Linux x86-64 (Python 3.12, one BLAS thread), using meshloom 0.0.2 built from main `153f66c` (`_kernel.abi3.so` SHA-256 `8e2f2c69…`);
+the other rows report the Linux measurements from 2026-11-27.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-27) |
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
 | G1 | 200 seeded later-wins sets of at most 8 boxes on a 4 × 3 × 2 grid (mm), with touches, nesting, shared planes, boxes beyond the domain and void, at h = 0.25 grid unit; a brute-force oracle (the last box containing a point) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 2.8e-16 (199 sets meshed, 496–12,664 tetrahedra; seed 69, one void box over a void background, has nothing to mesh and is refused by name) |
 | G2 | G1 sets and E1 | faces under a provenance name off the part's exact surface; complex faces on a part's surface that do not list it; mesh area per name against the exact faces (1e-12); exterior faces not in exactly one tag | 0 | 0 |
@@ -900,7 +902,7 @@ P1, measured:
 | meshloom | 0.8 | 4,891 | 1.6e-15 | 1.7e-15 |
 | meshloom | 0.4 | 28,284 | 2.3e-15 | 1.4e-14 |
 | `meshine.extrude` | 0.8 | 7,680 | 4.8e-15 | 8.8e-14 |
-| `meshine.extrude` | 0.4 | 49,152 | 9.4e-15 | 5.0e-15 |
+| `meshine.extrude` | 0.4 | 49,152 | 2.2e-15 | 2.1e-15 |
 
 E4 and E5 are cavities written as geometry documents and meshed by `build_mesh3d`; the tests
 call galerkin's public cavity solvers on the `Mesh3D` with every face PEC. E4 is one `3d`
@@ -911,16 +913,16 @@ against log h over the three sizes. The pairwise orders, the spurious-mode count
 more than 10% from every reference root) and the times are reported and not gated. The
 reference roots of E5 are k²/π² = 0.6907, 0.6979, 0.6979, 1.0021, then 1.4625 twice.
 
-P4 and P5, measured (one core; mesh and solve seconds):
+P4 and P5, measured (one core; mesh and solve seconds, 2026-12-06):
 
 | Case | h (m) | Nodes | Tetrahedra | Error | Spurious | Mesh (s) | Solve (s) |
 |---|---|---|---|---|---|---|---|
-| E4 | 0.24 | 243 | 682 | 1.5e-2 | 0 | 0.2 | 0.1 |
-| E4 | 0.12 | 1,072 | 3,897 | 1.9e-3 | 0 | 0.8 | 0.4 |
-| E4 | 0.06 | 5,867 | 26,122 | 3.8e-4 | 0 | 4.5 | 13 |
-| E5 | 0.24 | 270 | 753 | 1.1e-2 | 0 | 0.2 | 0.1 |
-| E5 | 0.12 | 1,145 | 4,197 | 2.8e-3 | 0 | 0.8 | 1.0 |
-| E5 | 0.06 | 6,189 | 27,775 | 9.0e-4 | 0 | 4.8 | 203 |
+| E4 | 0.24 | 243 | 682 | 1.5e-2 | 0 | 0.1 | 0.2 |
+| E4 | 0.12 | 1,072 | 3,897 | 1.9e-3 | 0 | 0.5 | 0.4 |
+| E4 | 0.06 | 5,867 | 26,122 | 3.8e-4 | 0 | 3.2 | 16 |
+| E5 | 0.24 | 270 | 753 | 1.1e-2 | 0 | 0.1 | 0.3 |
+| E5 | 0.12 | 1,145 | 4,197 | 2.8e-3 | 0 | 0.6 | 0.5 |
+| E5 | 0.06 | 6,189 | 27,775 | 9.0e-4 | 0 | 4.0 | 14 |
 
 The pairwise orders are 2.99 and 2.27 for P4, and 1.94 and 1.61 for P5.
 
