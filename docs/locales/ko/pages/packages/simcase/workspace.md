@@ -3097,6 +3097,13 @@ Undo · Kept*, *Other tabs · Their next automatic save will detect this replace
 3D 모델을 씁니다. **Keep stored recovery**는 *Browser recovery replacement cancelled. Both 3D models kept.*라고 알립니다.
 **Retry 3D recovery**는 다시 쓰기를 시도합니다. 다른 탭이 바꾼 뒤에는 이 검토가 기록을 바꿀 때까지 다시 거부됩니다. 광학·다중물리의 충돌은 따로입니다.
 
+**16 MiB 한도를 넘을 때(R2c).** 기록이 일부 실행의 맵을 뺄 때(위) 바닥글이 그 실행을 밝힙니다: *3D model · not saved to a
+file · kept for recovery in this browser without the maps of Run 1*. Messages는 한 번 *Browser recovery keeps Run 1's
+values, not its surface map (16 MiB limit).*라고 알립니다(여럿이면 *the values of Run 1 and Run 2, not their surface
+maps*). 탭은 모든 맵을 그대로 가지고 기록만 일부를 빼며, 맵 없이 복원된 실행은 *Recompute this run to show its surface
+map.*라고 말합니다. 2026-12-06 측정(RC8, `tools/studio_browser/model3d_recovery_browser.mjs`): 6.4 µm의 카드 1 실행 열
+개, Run 10을 보일 때 Run 1의 맵만 빠집니다.
+
 ## 기준 실행 고정
 
 실행에 이름을 붙이면 고정되어 새 실행이 교체하지 않습니다. 별도의 Pin 버튼은 없으며 **Unpin this run**으로

@@ -309,3 +309,31 @@ test('R2b: a write after another tab\'s is refused (recovery-conflict), writes n
  assert.equal(db.data.get('model3d').session,session3d(doc,[runRecord(3)]));
  assert.equal(db.data.get('latest'),undefined,'2D keys untouched');
 });
+
+// R2c (4.3): over the 16 MiB limit the record leaves out some maps; the footer names those runs and
+// Messages says so once. The capture the tab schedules (model3dRecoveryMake) hands the left-out runs and
+// the words to NotebookAutosave as its 2D capture does (make.dropped, make.note).
+test('R2c: the words when maps are left out: the footer and the one message',()=>{
+ assert.equal(R.notKeptMessage(['Run 1']),'Browser recovery keeps Run 1\'s values, not its surface map (16 MiB limit).');
+ assert.equal(R.notKeptMessage(['Run 1','Run 2']),'Browser recovery keeps the values of Run 1 and Run 2, not their surface maps (16 MiB limit).');
+ assert.equal(R.notKeptMessage([]),'');
+ assert.equal(R.model3dFooter({saved:false,recovery:R.notKeptText(['Run 1'])}),
+  '3D model · not saved to a file · kept for recovery in this browser without the maps of Run 1');
+});
+test('R2c: the capture hands the left-out runs and the message to the autosave; under the limit, none',async()=>{
+ const doc=cardDoc('model3d-layer-stack-3d.json'),big=Array.from({length:10},(_,i)=>bigRecord(i));
+ const states=[];const db=database(),store=R.model3dRecoveryStore(db);store.adopt(await store.load());
+ const auto=new NR.NotebookAutosave(store,{onState:s=>states.push(s),setTimer:()=>1,clearTimer:()=>{}});
+ const over=R.model3dRecoveryMake(doc,big,{shown:9});
+ auto.schedule('over',over);await auto.flush();
+ const saved=states.find(s=>s.phase==='saved');
+ assert.deepEqual(saved.dropped,['Run 1'],'Run 10 shown, then 9, 8, …: Run 1 does not fit');
+ assert.equal(saved.note,'Browser recovery keeps Run 1\'s values, not its surface map (16 MiB limit).');
+ assert.equal(db.data.get('model3d').session,R.model3dRecoveryText(doc,big,{shown:9}).text);
+ assert.ok(Buffer.byteLength(db.data.get('model3d').session,'utf8')<=LIMIT);
+ states.length=0;
+ auto.schedule('under',R.model3dRecoveryMake(doc,[runRecord(0)],{shown:0}));await auto.flush();
+ const under=states.find(s=>s.phase==='saved');assert.deepEqual(under.dropped,[]);assert.equal(under.note,'');
+ const refused=R.model3dRecoveryMake(doc,[runRecord(0)],{shown:0,limit:2000});
+ assert.throws(()=>refused(),e=>e.code==='recovery-over-limit');
+});

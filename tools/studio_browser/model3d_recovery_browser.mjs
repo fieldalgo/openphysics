@@ -17,6 +17,13 @@
 //       recovery changed in another tab" with the record unchanged; after A's review (Use this tab's 3D model for
 //       recovery, Replace browser recovery; the review's title and rows) model3d is A's and the button is disabled again;
 //       the 2D keys stay as they were throughout.
+//  RC8  (R2c) the cap: card 1 at 6.4 µm, Run; the check opens a file of 9 copies of that record (distinct run
+//       ids), Run again (Run 10, shown): the footer names only Run 1 ("kept for recovery in this browser without
+//       the maps of Run 1") and Messages says "Browser recovery keeps Run 1's values, not its surface map (16 MiB
+//       limit)."; the record is at most 16,777,216 bytes; after a reload and the restore, Runs 2-10 have maps and
+//       Run 1 none; the document digest and each run's canonicalDigest(values) equal the stored record's.
+//  RC13 (R2c, recorded) the write cost in RC8's state: an edit to the footer's "kept" again, and the longest
+//       main-thread task in that time (PerformanceObserver longtask): recorded; gate: the longest task <= 5 s.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -97,6 +104,66 @@ const said = (page, text) => page.waitForFunction(t => document.body.innerText.i
 
 const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
+async function rc8(browser) {
+  let {page, seen, ctx} = await open(browser);
+  await page.addInitScript(() => { window.__longest = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__longest = Math.max(window.__longest, e.duration); }).observe({type: 'longtask', buffered: true}); });
+  await page.reload();
+  let recordText = null;
+  page.on('response', async r => { if (/\/api\/model3d\/runs\/[^/]+\/record\?maps=kept$/.test(r.url())) recordText = await r.text().catch(() => null); });
+  await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+  await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+  await page.click('#tree [data-m3-node="mesh"]');
+  await page.fill('[data-m3-field="mesh.element_size"]', '6.4 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
+  await checked(page);
+  const t0 = Date.now();
+  await page.click('#m3-run');
+  await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 1 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 900000});
+  await page.waitForFunction(() => true); const runSeconds = (Date.now() - t0) / 1000;
+  for (let i = 0; i < 100 && !recordText; i++) await page.waitForTimeout(100);
+  const one = JSON.parse(recordText);
+  const runs = Array.from({length: 9}, (_, k) => { const r = structuredClone(one), id = `${one.run}-copy${k + 1}`;
+    r.run = id; if (r.values && 'run' in r.values) r.values.run = id; if (r.surface && 'run' in r.surface) r.surface.run = id; return r; });
+  const file = JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: one.document, runs});
+  await page.setInputFiles('#session-file', {name: 'nine-runs.json', mimeType: 'application/json', buffer: Buffer.from(file)});
+  await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => page.click('#leave-go')).catch(() => {});
+  await checked(page);
+  // one edit before Run 10: right after File › Open, Run with the opened document unchanged sends no request
+  // (seen 2026-12-06, recorded as a finding); the edit does not change the mesh or the map sizes measured here
+  await fixedTo(page, '301');
+  await page.click('#m3-run');
+  await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 10 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 900000});
+  const capped = 'kept for recovery in this browser without the maps of Run 1';
+  const cappedSeen = await page.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), capped, {timeout: 120000}).then(() => true, () => false);
+  const footerText = await footer(page);
+  const message = await said(page, "Browser recovery keeps Run 1's values, not its surface map (16 MiB limit).");
+  const rec = (await stored(page, ['model3d'])).model3d;
+  const bytes = rec ? Buffer.byteLength(rec.session, 'utf8') : null;
+  const before = rec ? await digests(page, rec.session) : null;
+  // RC13: an edit in this state, to the footer's "kept" again; the longest main-thread task in that time
+  await page.evaluate(() => { window.__longest = 0; });
+  const e0 = Date.now();
+  await fixedTo(page, '302');
+  await page.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), capped, {timeout: 120000}).catch(() => {});
+  const writeSeconds = (Date.now() - e0) / 1000, longest = await page.evaluate(() => window.__longest) / 1000;
+  const afterEdit = (await stored(page, ['model3d'])).model3d, editBytes = afterEdit ? Buffer.byteLength(afterEdit.session, 'utf8') : null;
+  const storedNow = afterEdit ? await digests(page, afterEdit.session) : null;
+  await page.close();
+  ({page, seen} = await open(browser, ctx));
+  await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+  await restore3d(page); await checked(page);
+  const after = await digests(page, await tabSession(page));
+  const mapsOf = d => d ? d.maps.map(Boolean) : null;
+  const rows = [cappedSeen && footerText.endsWith(capped), message, bytes !== null && bytes <= 16777216 && editBytes <= 16777216,
+    JSON.stringify(mapsOf(after)) === JSON.stringify([false, ...Array(9).fill(true)]),
+    !!storedNow && after.document === storedNow.document && JSON.stringify(after.values) === JSON.stringify(storedNow.values) && JSON.stringify(after.maps) === JSON.stringify(storedNow.maps),
+    before && before.runs === 10];
+  record('RC8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, runSeconds, footer: footerText, message, bytes, editBytes,
+    mapsStored: mapsOf(before), mapsRestored: mapsOf(after), pageErrors: seen.pageErrors});
+  // recorded; the one gate is the longest main-thread task
+  record('RC13', longest <= 5, {writeSeconds, longestTaskSeconds: longest, gate: 5});
+  await ctx.close();
+}
+
 const browser = await chromium.launch();
 try {
   if (want('RC6')) {
@@ -140,6 +207,7 @@ try {
     record('RC7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, offer, before, after, notice, pageErrors: seen.pageErrors});
     await ctx.close();
   }
+  if (want('RC8') || want('RC13')) await rc8(browser);
   if (want('RC9')) {
     const {page: a, seen: sa, ctx} = await open(browser);
     await a.waitForSelector('[data-model3d-card="layer-stack-3d"]');

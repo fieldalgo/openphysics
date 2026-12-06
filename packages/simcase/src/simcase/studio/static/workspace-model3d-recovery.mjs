@@ -75,6 +75,19 @@ export function model3dRecoveryText(document,records=[],{shown=null,limit=MAX_RE
  const text=writeModel3dSession(document,null,chosen);
  return {ok:true,text,bytes:byteLength(text),notKept:records.map((r,i)=>r.maps==='kept'&&!keep.has(i)?runName(i):null).filter(Boolean)};
 }
+/** R2c (4.3): Messages, once, when the record leaves out maps: "Browser recovery keeps Run 1's values,
+ * not its surface map (16 MiB limit)." ('' when none is left out). */
+export const notKeptMessage=names=>!names.length?'':names.length===1?`Browser recovery keeps ${names[0]}'s values, not its surface map (16 MiB limit).`
+ :`Browser recovery keeps the values of ${andList(names)}, not their surface maps (16 MiB limit).`;
+/** R2c: the tab's capture for NotebookAutosave: a function giving model3dRecoveryText's text (or throwing
+ * its refusal with its code); once called it carries dropped (the runs written without their maps) and
+ * note (notKeptMessage), which the autosave hands to its 'saved' state as it does for 2D. */
+export function model3dRecoveryMake(document,records,{shown=null,limit=MAX_RECOVERY_BYTES}={}){
+ const make=()=>{const out=model3dRecoveryText(document,records,{shown,limit});
+  if(!out.ok)throw Object.assign(new Error(out.message),{code:out.code});
+  make.dropped=out.notKept;make.note=notKeptMessage(out.notKept);return out.text;};
+ return make;
+}
 // the session object writeModel3dSession writes (for its length only)
 const sessionOf=(document,runs)=>({format:'openphysics-studio-session',version:1,application:'model3d',document,...(runs.length?{runs}:{})});
 
