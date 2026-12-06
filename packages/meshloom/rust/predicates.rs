@@ -430,16 +430,15 @@ fn det3_stack(u: &[([f64; 2], usize); 3], v: &[([f64; 2], usize); 3], w: &[([f64
 const INSPHERE_CAP: usize = 2048;
 
 /// The product of two expansions into h (capacity INSPHERE_CAP), or None when it
-/// could exceed it.
-fn mul_into(x: &[f64], y: &[f64], h: &mut [f64; INSPHERE_CAP]) -> Option<usize> {
+/// could exceed it. `acc` and `tmp` are work space (their contents are not read).
+fn mul_into(x: &[f64], y: &[f64], h: &mut [f64; INSPHERE_CAP], acc: &mut [f64; INSPHERE_CAP],
+            tmp: &mut [f64; 2 * 192]) -> Option<usize> {
     let mut n = 0usize;
-    let mut tmp = [0.0; 2 * 192];
-    let mut acc = [0.0; INSPHERE_CAP];
     for &c in x {
         if 2 * y.len() > tmp.len() || n + 2 * y.len() > INSPHERE_CAP {
             return None;
         }
-        let nt = scale_into(y, c, &mut tmp);
+        let nt = scale_into(y, c, tmp);
         if n == 0 {
             acc[..nt].copy_from_slice(&tmp[..nt]);
             n = nt;
@@ -450,6 +449,34 @@ fn mul_into(x: &[f64], y: &[f64], h: &mut [f64; INSPHERE_CAP]) -> Option<usize> 
     }
     h[..n].copy_from_slice(&acc[..n]);
     Some(n)
+}
+
+/// Work space of `insphere_exact_stack`, one per thread, made (and zeroed) once: the
+/// expansions are written before they are read, so zeroing them on every call (some
+/// 190 KB) only cost time.
+struct InsphereScratch {
+    t: [Box<[f64; INSPHERE_CAP]>; 4],
+    x: Box<[f64; INSPHERE_CAP]>,
+    y: Box<[f64; INSPHERE_CAP]>,
+    z: Box<[f64; INSPHERE_CAP]>,
+    acc: Box<[f64; INSPHERE_CAP]>,
+    tmp: [f64; 2 * 192],
+}
+
+/// A zeroed expansion on the heap (never on the stack: some threads' stacks are small).
+fn zeroed_cap() -> Box<[f64; INSPHERE_CAP]> {
+    vec![0.0; INSPHERE_CAP].into_boxed_slice().try_into().expect("INSPHERE_CAP entries")
+}
+
+thread_local! {
+    static INSPHERE_SCRATCH: std::cell::RefCell<InsphereScratch> = std::cell::RefCell::new(InsphereScratch {
+        t: std::array::from_fn(|_| zeroed_cap()),
+        x: zeroed_cap(),
+        y: zeroed_cap(),
+        z: zeroed_cap(),
+        acc: zeroed_cap(),
+        tmp: [0.0; 2 * 192],
+    });
 }
 
 /// insphere_exact without heap expansions while they fit in fixed arrays (the usual
@@ -467,46 +494,45 @@ fn insphere_exact_stack(a: &P3, b: &P3, c: &P3, d: &P3, e: &P3) -> Option<i8> {
         let n01 = sum_into(&sq[0][..ns[0]], &sq[1][..ns[1]], &mut s01);
         sum_into(&s01[..n01], &sq[2][..ns[2]], h)
     };
-    // term i: lift_i times det3 of the other rows
-    let term = |i: usize, h: &mut [f64; INSPHERE_CAP]| -> Option<usize> {
-        let others = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]][i];
-        let mut det = [0.0; 192];
-        let nd = det3_stack(&rows[others[0]], &rows[others[1]], &rows[others[2]], &mut det);
-        let mut l = [0.0; 24];
-        let nl = lift(&rows[i], &mut l);
-        mul_into(&l[..nl], &det[..nd], h)
-    };
-    let mut t = [[0.0; INSPHERE_CAP]; 4];
-    let mut nt = [0usize; 4];
-    for i in 0..4 {
-        nt[i] = term(i, &mut t[i])?;
-    }
-    // det4 = t1 - t0 + t3 - t2 (as insphere_exact); the value's sign is negated
-    for i in [0, 2] {
-        for x in &mut t[i][..nt[i]] {
-            *x = -*x;
+    INSPHERE_SCRATCH.with(|w| {
+        let w = &mut *w.borrow_mut();
+        // term i: lift_i times det3 of the other rows
+        let mut nt = [0usize; 4];
+        for i in 0..4 {
+            let others = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]][i];
+            let mut det = [0.0; 192];
+            let nd = det3_stack(&rows[others[0]], &rows[others[1]], &rows[others[2]], &mut det);
+            let mut l = [0.0; 24];
+            let nl = lift(&rows[i], &mut l);
+            nt[i] = mul_into(&l[..nl], &det[..nd], &mut *w.t[i], &mut *w.acc, &mut w.tmp)?;
         }
-    }
-    if nt[1] + nt[0] > INSPHERE_CAP || nt[3] + nt[2] > INSPHERE_CAP {
-        return None;
-    }
-    let (mut x, mut y) = ([0.0; INSPHERE_CAP], [0.0; INSPHERE_CAP]);
-    let nx = sum_into(&t[1][..nt[1]], &t[0][..nt[0]], &mut x);
-    let ny = sum_into(&t[3][..nt[3]], &t[2][..nt[2]], &mut y);
-    if nx + ny > 2 * INSPHERE_CAP {
-        return None;
-    }
-    let mut all = vec![0.0; 0];
-    let top = if nx + ny <= INSPHERE_CAP {
-        let mut z = [0.0; INSPHERE_CAP];
-        let nz = sum_into(&x[..nx], &y[..ny], &mut z);
-        z[nz - 1]
-    } else {
-        all.resize(nx + ny, 0.0);
-        let nz = sum_into(&x[..nx], &y[..ny], &mut all);
-        all[nz - 1]
-    };
-    Some(if top > 0.0 { -1 } else if top < 0.0 { 1 } else { 0 })
+        let t = &mut w.t;
+        // det4 = t1 - t0 + t3 - t2 (as insphere_exact); the value's sign is negated
+        for i in [0, 2] {
+            for x in &mut t[i][..nt[i]] {
+                *x = -*x;
+            }
+        }
+        if nt[1] + nt[0] > INSPHERE_CAP || nt[3] + nt[2] > INSPHERE_CAP {
+            return None;
+        }
+        let (x, y) = (&mut *w.x, &mut *w.y);
+        let nx = sum_into(&t[1][..nt[1]], &t[0][..nt[0]], x);
+        let ny = sum_into(&t[3][..nt[3]], &t[2][..nt[2]], y);
+        if nx + ny > 2 * INSPHERE_CAP {
+            return None;
+        }
+        let top = if nx + ny <= INSPHERE_CAP {
+            let z = &mut *w.z;
+            let nz = sum_into(&x[..nx], &y[..ny], z);
+            z[nz - 1]
+        } else {
+            let mut all = vec![0.0; nx + ny];
+            let nz = sum_into(&x[..nx], &y[..ny], &mut all);
+            all[nz - 1]
+        };
+        Some(if top > 0.0 { -1 } else if top < 0.0 { 1 } else { 0 })
+    })
 }
 
 pub fn insphere_exact(a: &P3, b: &P3, c: &P3, d: &P3, e: &P3) -> i8 {
