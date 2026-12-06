@@ -218,6 +218,9 @@ jobs:
   publish:
     name: upload to PyPI
     needs: [build, assemble, install]
+    outputs:
+      sipi_uploaded: ${{ steps.upload_sipi.outcome }}
+      openphysics_uploaded: ${{ steps.upload_openphysics.outcome }}
     if: ${{ github.event_name == 'release' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -253,11 +256,13 @@ jobs:
           packages-dir: first/
           print-hash: true
       - name: Upload simcase and sipi
+        id: upload_sipi
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: second/
           print-hash: true
       - name: Upload the openphysics meta distribution
+        id: upload_openphysics
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: last/
@@ -293,3 +298,25 @@ jobs:
           name: release-verify-${{ matrix.os }}-py${{ matrix.python }}
           path: release-verify/
           if-no-files-found: warn
+
+  notify-sipi-docs:
+    needs: [build, publish]
+    if: always() && github.event_name == 'release' && needs.publish.outputs.sipi_uploaded == 'success'
+    permissions: {}
+    uses: ./.github/workflows/notify-docs.yml
+    with:
+      version_tag: ${{ needs.build.outputs.version }}
+      product: sipi
+    secrets:
+      FIELDALGO_DOCS_DISPATCH_TOKEN: ${{ secrets.FIELDALGO_DOCS_DISPATCH_TOKEN }}
+
+  notify-openphysics-docs:
+    needs: [build, publish]
+    if: always() && github.event_name == 'release' && needs.publish.outputs.openphysics_uploaded == 'success'
+    permissions: {}
+    uses: ./.github/workflows/notify-docs.yml
+    with:
+      version_tag: ${{ needs.build.outputs.version }}
+      product: openphysics
+    secrets:
+      FIELDALGO_DOCS_DISPATCH_TOKEN: ${{ secrets.FIELDALGO_DOCS_DISPATCH_TOKEN }}
