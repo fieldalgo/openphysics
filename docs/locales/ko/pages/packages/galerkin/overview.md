@@ -161,7 +161,14 @@ MSH 4.1을 Gmsh의 전체 요소 유형으로 읽고 Gmsh 실행 파일을 직�
 돌려줍니다. 물리 표면이 영역과 영역 이름이 되고, 물리 곡선이 경계 변과 절점이 되며, 쓰이지
 않는 절점은 버립니다. `write_msh`는 이를 2.2 형식으로 다시 씁니다. 사면체 메시는 physical
 volume을 영역으로(모든 사면체가 하나에 들 때), physical surface를 `tagged_faces`로, 그 절점
-집합을 `boundary`로, 메시 안쪽의 표면 그룹을 `interfaces`로(아래) 담은 `Mesh3D`를 돌려줍니다.
+집합을 `boundary`로, 메시 안쪽의 표면 그룹을 `interfaces`로(아래) 담은 `Mesh3D`를 돌려줍니다. 요소가 없는
+이름 있는 물리 그룹은 Gmsh가 `.geo`의 빈 그룹(`Physical Curve("x") = {};`)으로 쓰는 것으로,
+gmshio처럼 유지합니다. 빈 경계 그룹(형태 (0, 2)의 `boundary_edges` 또는 형태 (0, 3)의
+`tagged_faces`, 빈 `boundary` 절점 집합)이나 셀 없는 영역 이름이 되며, 다른 그룹 사이에서 태그
+순서를 따릅니다. 전에는 사라져서 두 리더가 같은 파일을 달리 읽었고, 그 그룹을 가리키는 조건은
+나중에 `KeyError`로 실패했습니다. 셀 없는 영역도 영역이므로 재료 맵은 그 값도 줘야 합니다.
+요소가 있는 그룹이 이미 쓰는 이름의 빈 그룹은 아무것도 더하지 않습니다. `write_msh`는 요소 없는
+그룹을 여전히 쓰지 않습니다. Gmsh가 다시 저장하면 그런 그룹을 버리기 때문입니다.
 
 물리 이름은 Gmsh 4.15.2로 잰 meshine `write_msh`, gmshio `.geo` 이름, simcase 경계 태그의
 규칙을 따릅니다. `write_msh`는 파일을 열기 전에 `str`이 아닌 이름(`TypeError`)과 Gmsh에서
