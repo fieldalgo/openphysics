@@ -183,8 +183,12 @@ edge-result record of `solve_grounded_rectangle_edges`, with a corner-power dens
 `p·u^(p−1)` (p = π/(2π − interior angle), 2/3 at a right-angled corner) on the first and
 last panel of every edge and constant panels between them. Each edge has `panels_per_edge`
 cubic subdivisions, the first and last four merged into the corner panels (n − 6 panels
-per edge, at most 4096 panels); the conductor cluster must be at least its own extent away
-from the side and top walls. The internal gates are those of the constant-panel solvers
+per edge, at most 4096 panels). A conductor cluster at least its own extent away from the
+side and top walls interpolates the smooth wall-image part of the kernel on one tensor box; a
+closer cluster uses the wall-scaled boxes of the constant-panel solver (each conductor split
+along x into boxes no wider than its wall distance, at most 256, as `wall_labels` does), with
+every box pair's block centred on one centre of the whole cluster
+([near the walls](#grounded-corner-panels-near-the-walls)). The internal gates are those of the constant-panel solvers
 (1e-10, condition < 1e10) plus interpolation degree 24 against 20 and bottom quadrature of
 order 16 against 32.
 
@@ -225,6 +229,34 @@ surface without a spatial split. Existing solvers, resolutions and defaults are 
 `tests/galerkin/test_laplace_grounded_corner_field.py` checks the 28 entries against the
 stored references (not rerun), the extrapolation against its two single solves, the gates,
 mirror symmetry, physical scale and the refusals.
+
+### Grounded corner panels near the walls
+
+Clusters closer to the side or top walls than their own extent, such as a grounded coplanar
+line in a box four times its signal-to-ground width, were refused until wall-scaled boxes were
+added; clusters away from the walls keep the one-box path, and their results are bit-for-bit
+those of the earlier solver (checked on the microstrip and coupled microstrip at 16, 64 and 128
+subdivisions). The near-wall path was evaluated against independent structured volume
+references on four cases (grounded coplanar and coupled grounded coplanar lines with SIPI's
+default boxes, a coupled microstrip in a 2 mm box and a microstrip 0.15 mm under the top wall;
+88 face entries), with criteria committed before the results (openphysics-lab, grounded corner
+wall-box study, 2026-12-06). The default fails one of them:
+
+| Criterion | Result |
+|---|---|
+| `\|G_64 − v\| ≤ U_vol`, every entry | pass, 88 of 88 (largest error/U_vol 0.62) |
+| `\|G_128 − G_64\|/\|v\| ≤ 1e-3`, every entry | **fail**, 84 of 88: the bottom faces of the two ground strips of the coupled grounded coplanar line reach 1.03e-3 and 1.11e-3 (small entries, 4 % of U_vol) |
+| `\|G_128 − L\|/\|v\| ≤ 1e-3` against the constant-panel limit, where it exists | pass, 28 of 28 (largest 2.0e-4) |
+| Capacitance at 128 against the finest volume level, within 2e-5 | pass (largest 9.3e-7) |
+| Closed checks at 64 and 128 within 1e-10 | pass (largest 4.7e-14) |
+| Clusters away from the walls bit-for-bit unchanged | pass |
+
+So near the walls the default 64 subdivisions are within the volume uncertainty on every entry,
+but the change from 64 to 128 slightly exceeds 1e-3 on four ground-face entries; the constant
+panels at 128 differ from the corner result by up to 1.1e-2 on the same cases. The near-wall
+path is slower: about 32 s for the grounded coplanar line and 58 s for the coupled line at the
+default (two solves, three and four wall boxes), 20 s for the narrow coupled microstrip, against
+about 1 s for the constant panels. A cluster that would need more than 256 boxes is refused.
 
 ## Validation
 
