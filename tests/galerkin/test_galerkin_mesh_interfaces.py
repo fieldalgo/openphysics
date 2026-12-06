@@ -234,3 +234,69 @@ def test_read_msh_leaves_a_mixed_group_on_the_boundary(tmp_path):
     mesh = read_msh(_msh22(tmp_path / "m.msh", box, regions, names, groups))
     assert "mixed" in mesh.tagged_faces and mesh.interfaces == {}
     assert any("not exterior" in p for p in mesh.validate())
+
+
+# ---------------------------------------------------------------------------
+# Mesh3D.interface_names: the name of the group each interface came from
+#
+# Measured before: read_msh of a file whose interior group is the Gmsh physical
+# surface "seam" stored interfaces[("die", "mo|ld")] and kept no trace of "seam";
+# from_mesher did the same for gmshio's interior_faces. Both now fill
+# Mesh3D.interface_names, keyed like interfaces; the copies galerkin makes of a
+# Mesh3D (QuadraticMesh3D's linear mesh, the cavity solvers' scaled mesh, a moved
+# mesh) carry it.
+
+def test_read_msh_keeps_the_name_of_each_interface_group(tmp_path):
+    from galerkin import read_msh
+    box, regions, names = _layered()
+    _, interior = _interior_groups(box, regions, names)
+    groups = {**box.tagged_faces, "die|substrate": interior["die|substrate"],
+              "seam": interior["die|mo|ld"]}
+    mesh = read_msh(_msh22(tmp_path / "m.msh", box, regions, names, groups))
+    assert mesh.interface_names == {("die", "mo|ld"): "seam", ("die", "substrate"): "die|substrate"}
+    assert list(mesh.interface_names) == list(mesh.interfaces)
+
+
+def test_from_mesher_keeps_the_name_of_each_interior_group():
+    box, regions, names = _layered()
+    _, interior = _interior_groups(box, regions, names)
+    renamed = {"seam": interior["die|substrate"], "x|y": interior["die|mo|ld"]}
+    mesh = from_mesher(_source(box, regions, names, renamed))
+    assert mesh.interface_names == {("die", "mo|ld"): "x|y", ("die", "substrate"): "seam"}
+
+
+def test_interfaces_given_without_names_have_none():
+    box, regions, names = _layered()
+    expected, interior = _interior_groups(box, regions, names)
+    source = _source(box, regions, names, {})
+    source["interfaces"] = {k: np.array(sorted(v)) for k, v in expected.items()}
+    mesh = from_mesher(source)
+    assert sorted(mesh.interfaces) == sorted(expected) and mesh.interface_names == {}
+    assert box_mesh(1, 1, 1, 1, 1, 1).interface_names == {}
+
+
+def test_interface_names_must_name_an_interface():
+    from galerkin.mesh3d import Mesh3D
+    box, regions, names = _layered()
+    expected, _ = _interior_groups(box, regions, names)
+    interfaces = {k: np.array(sorted(v)) for k, v in expected.items()}
+    with pytest.raises(ValueError, match=r"^interface_names\[\('a', 'b'\)\] names no interface"):
+        Mesh3D(box.nodes, box.tets, regions=regions, region_names=names,
+               interfaces=interfaces, interface_names={("a", "b"): "seam"})
+    with pytest.raises(TypeError, match=r"must be a str, not int"):
+        Mesh3D(box.nodes, box.tets, regions=regions, region_names=names,
+               interfaces=interfaces, interface_names={("die", "substrate"): 3})
+
+
+def test_copies_of_a_mesh_carry_the_interface_names():
+    from galerkin import QuadraticMesh3D
+    from galerkin._cavity_common import normalized_mesh
+    from galerkin._moving import _moved_mesh
+    box, regions, names = _layered()
+    _, interior = _interior_groups(box, regions, names)
+    mesh = from_mesher(_source(box, regions, names, {"seam": interior["die|substrate"]}))
+    assert mesh.interface_names == {("die", "substrate"): "seam"}
+    assert QuadraticMesh3D(mesh).linear_mesh.interface_names == mesh.interface_names
+    assert normalized_mesh(mesh, "test")[0].interface_names == mesh.interface_names
+    moved = _moved_mesh(mesh, np.zeros_like(mesh.nodes), 0.0)
+    assert moved.interface_names == mesh.interface_names

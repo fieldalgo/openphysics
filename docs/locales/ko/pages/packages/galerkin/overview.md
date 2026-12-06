@@ -216,6 +216,10 @@ Gmsh에 넘기기 전에 모든 삼각형에 영역을 주세요.
 이런 그룹이 `tagged_faces`에 들어가 `check()`가 실패했고, `kernels.dirichlet_from_faces`는
 메시 안쪽 절점을 고정했습니다. 한 영역 쌍 사이에 있지 않은 그룹은 `GmshFormatError`로
 거부합니다. 외부 면과 내부 면이 섞인 그룹은 `tagged_faces`에 남고 `check()`가 보고합니다.
+그룹 자체의 이름(`"seam"` 같은 Gmsh 이름이나 meshine의 `"die|mold"`)은 `read_msh`와
+`from_mesher` 모두 `interfaces`와 같은 키로 `Mesh3D.interface_names[(a, b)]`에 남깁니다. 전에는
+버렸습니다. `QuadraticMesh3D`와 공동·이동 메시 솔버는 메시를 복사할 때 이를 함께 옮깁니다.
+인터페이스에 이름이 없던 메시는 `interface_names == {}`입니다.
 
 ## 메시 검증 캐시
 

@@ -443,9 +443,9 @@ def read_msh(path):
     ``tagged_faces`` and ``boundary`` node sets. A surface group whose faces all lie
     between two tetrahedra is an interface instead: it is stored as
     ``interfaces[(a, b)]``, with ``a`` and ``b`` the sorted names of the regions on
-    either side and the faces wound from ``a`` to ``b`` (its own name is not kept),
-    and ``GmshFormatError`` is raised when it lies between no single pair of regions
-    or shares its pair with another group. A group with both exterior and interior
+    either side and the faces wound from ``a`` to ``b``, and its own name kept as
+    ``interface_names[(a, b)]``. ``GmshFormatError`` is raised when it lies between no
+    single pair of regions or shares its pair with another group. A group with both exterior and interior
     faces stays in ``tagged_faces``, where ``Mesh3D.check`` reports it.
     """
     sections = _read_sections(path)
@@ -501,7 +501,7 @@ def read_msh(path):
         # volumes), not a boundary: it goes to interfaces, as gmshio.to_fem3d keeps it
         # apart in interior_faces.
         try:
-            faces, mesh.interfaces = split_interfaces(mesh, faces)
+            faces, mesh.interfaces, mesh.interface_names = split_interfaces(mesh, faces)
         except ValueError as exc:
             raise GmshFormatError(f"read_msh: path {str(path)!r}: {exc}") from None
         mesh.boundary = {k: v for k, v in mesh.boundary.items() if k in faces}

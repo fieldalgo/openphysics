@@ -240,7 +240,11 @@ on either side, as `from_mesher` does with gmshio's `interior_faces` (see the
 `tagged_faces`, so `check()` failed and `kernels.dirichlet_from_faces` fixed nodes
 inside the mesh. A group between no single pair of regions is refused with
 `GmshFormatError`; one with both exterior and interior faces stays in
-`tagged_faces`, where `check()` reports it.
+`tagged_faces`, where `check()` reports it. The group's own name (a Gmsh name such as
+`"seam"`, or meshine's `"die|mold"`) is kept as `Mesh3D.interface_names[(a, b)]`, keyed
+like `interfaces`, by `read_msh` and `from_mesher` alike; it used to be dropped.
+`QuadraticMesh3D` and the cavity and moving-mesh solvers carry it into their copies
+of the mesh. A mesh whose interfaces came without names has `interface_names == {}`.
 
 ## Mesh validation cache
 

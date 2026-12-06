@@ -22,8 +22,8 @@
 | `region_names` | `list[str]` | 영역 id마다 하나씩, 중복 없는 이름. |
 | `boundary_faces` | `{이름: (F, 3) int}` | 태그가 붙은 외부 면. `Mesh3D`는 `tagged_faces`로 저장합니다. 메서드 `Mesh3D.boundary_faces()`는 예전 의미(모든 외부 면을 정렬된 태그 없는 절점 삼중쌍으로)를 유지합니다. |
 | `boundary_nodes` | `{이름: (n,) int}`, 선택 | 태그별 절점 집합. 없으면 면에서 유도하고, 있으면 `unique(boundary_faces[이름])`과 같아야 합니다. `Mesh3D`는 `boundary`로 저장하며 2D식 절점 집합 API(`solve_dirichlet`)가 이를 읽습니다. |
-| `interfaces` | `{(a, b): (F, 3) int}`, 선택 | 영역 `a < b` 사이의 면, `a`에서 `b` 방향으로 감김. `Mesh3D.interfaces`에 저장하며 galerkin은 검증하지 않습니다(meshine의 `check`가 검증). |
-| `interior_faces` | `{name: (F, 3) int}`, 선택 | 모든 면이 사면체 두 개 사이에 있는 gmshio 표면 그룹. `from_mesher`는 각 그룹을 `Mesh3D.interfaces[(a, b)]`로 저장합니다. `a`와 `b`는 면 양쪽 영역의 이름(정렬)이고, 면은 `a`에서 `b` 방향으로 감깁니다. 그룹 이름은 남지 않습니다. 양쪽이 같은 영역인 그룹, 여러 영역 쌍에 걸친 그룹, 다른 그룹과 쌍을 함께 쓰는 그룹은 거부합니다. |
+| `interfaces` | `{(a, b): (F, 3) int}`, 선택 | 영역 `a < b` 사이의 면, `a`에서 `b` 방향으로 감김. `Mesh3D.interfaces`에 저장하며 galerkin은 검증하지 않습니다(meshine의 `check`가 검증). `Mesh3D(..., interface_names={(a, b): name})`은 각 면 집합이 온 그룹의 이름을 줍니다. 모든 키는 `interfaces`의 키여야 합니다. |
+| `interior_faces` | `{name: (F, 3) int}`, 선택 | 모든 면이 사면체 두 개 사이에 있는 gmshio 표면 그룹. `from_mesher`는 각 그룹을 `Mesh3D.interfaces[(a, b)]`로 저장합니다. `a`와 `b`는 면 양쪽 영역의 이름(정렬)이고, 면은 `a`에서 `b` 방향으로 감깁니다. 그룹 이름은 `Mesh3D.interface_names[(a, b)]`에 남습니다. 양쪽이 같은 영역인 그룹, 여러 영역 쌍에 걸친 그룹, 다른 그룹과 쌍을 함께 쓰는 그룹은 거부합니다. |
 
 `Mesh3D`는 면 없이 절점 집합(`boundary`)만 가질 수도 있습니다. 면이 추가되기 전의
 `box_mesh`가 그랬고, 표면 physical group이 없는 파일을 읽는 `galerkin.read_msh`가
