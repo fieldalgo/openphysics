@@ -19,9 +19,9 @@ export function keyWidth(side,value,key,shift=false){
  if(key==='ArrowRight')return clampWidth(side,value+step*direction);
  return null;
 }
-export function installLayout(root,reset,status){
+export function installLayout(root,reset,status,storageKey=LAYOUT_KEY){
  let layout={...DEFAULT_LAYOUT},drag=null;
- try{layout=readLayout(localStorage.getItem(LAYOUT_KEY));}catch{/* Storage may be disabled. */}
+ try{layout=readLayout(localStorage.getItem(storageKey));}catch{/* Storage may be disabled. */}
  const handles={};
  function paint(){
   for(const side of Object.keys(LIMITS)){
@@ -30,7 +30,7 @@ export function installLayout(root,reset,status){
    handles[side]?.setAttribute('aria-valuetext',layout[side]+' pixels');
   }
  }
- function save(){try{localStorage.setItem(LAYOUT_KEY,JSON.stringify({version:1,...layout}));status.textContent='Panel layout saved in this browser.';}catch{status.textContent='Panel layout changed for this tab; browser storage is unavailable.';}}
+ function save(){try{localStorage.setItem(storageKey,JSON.stringify({version:1,...layout}));status.textContent='Panel layout saved in this browser.';}catch{status.textContent='Panel layout changed for this tab; browser storage is unavailable.';}}
  function cancel(){if(!drag)return;layout[drag.side]=drag.width;const current=drag;drag=null;root.classList.remove('resizing');paint();if(current.handle.hasPointerCapture(current.id))current.handle.releasePointerCapture(current.id);status.textContent='Panel resize cancelled.';}
  for(const side of Object.keys(LIMITS)){
   const h=document.createElement('div');handles[side]=h;h.className='panel-divider divider-'+side;h.id='resize-'+side;h.tabIndex=0;

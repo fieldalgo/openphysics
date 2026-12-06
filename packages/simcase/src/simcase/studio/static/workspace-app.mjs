@@ -39,6 +39,7 @@ import {opticalBlock as opticalSupport,opticalDocument as buildOpticalDocument} 
 import {solverApi} from './workspace-api.mjs';
 import {installProviderList} from './workspace-providers.mjs';
 import {renderApplications,templatePhysics,sessionRunNames,sessionLine,cardRecords,APPLICATIONS,pairLine,recoveryReadGate} from './workspace-applications.mjs';
+import {browserHeatTransport,installBrowserHeatPanel} from './workspace-browser-heat.mjs';
 import {SIDES,SIDE_TYPES,DEFAULT_THERMAL,validateThermal,thermalBlock,heatDocument,sideText,thermalSummary} from './workspace-heat.mjs';
 import {DEFAULT_JOULE,validateJoule} from './workspace-joule.mjs';
 import {createJouleView,JOULE_NODES} from './workspace-joule-view.mjs';
@@ -55,11 +56,16 @@ import {setupMenus} from './workspace-file-menu.mjs';
 import {createProjectIds,model3dKey} from './workspace-project-ids.mjs';
 
 (()=>{'use strict';const $=id=>document.getElementById(id);
+const browserWorkerUrl=document.querySelector('meta[name="openphysics-browser-heat"]')?.content;
+const nativeStudioUrl=document.querySelector('meta[name="openphysics-native-studio"]')?.content;
+let browserHeatPanel=null;
+const webHeat=browserWorkerUrl?browserHeatTransport(browserWorkerUrl,{onProgress:stage=>browserHeatPanel?.progress(stage)}):null;
+
 // A reload always opens the start page, so a restored scroll position would hide its top.
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 // U6: a tab opened at /workspace?card=<3D card>&fresh=1 (Open in a new tab): it starts with that card,
 // offers no browser recovery and writes none, so the recovery of the tab it came from stays as it is.
-const FRESH_CARD=freshCard(location.search);
+const FRESH_CARD=!webHeat&&freshCard(location.search);
 const ui={page:'Applications',selection:'Geometry',view:'Perspective',body:'Core',shape:0,snap:5,reference:null};const state={height:220,width:500,wavelength:1550,coreMesh:30,modeCount:DEFAULT_MODE_COUNT,groupIndex:false,openBoundary:null,searchTarget:null,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true};const setup={materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''};const pick={mode:'Bodies',boundary:null};const names=['Geometry','Materials','Electric currents','Heat transfer','Solid mechanics','Optical modes','Couplings','Mesh','Study'];
 // round 29 (L1): the count the slab shortcut replaced (shortcutModesMemory, workspace-closed-target.mjs)
 const shortcutModes=shortcutModesMemory();
@@ -71,7 +77,13 @@ const pair=(a,b)=>`<div class="pair"><span>${a}</span><strong>${b}</strong></div
 function select(name){pick.boundary=null;ui.selection=name;ui.page=name==='Couplings'||(ui.page==='Connections'&&['Electric currents','Heat transfer','Solid mechanics','Optical modes'].includes(name))?'Connections':'Model';render();}
 
 const isOptical=()=>state.electric===false&&!state.heat&&!state.structure&&state.optics;
-const isHeat=()=>state.electric===false&&state.heat&&!state.structure&&!state.optics;
+const heatOnly=model=>model?.electric===false&&model.heat&&!model.structure&&!model.optics;
+const isHeat=()=>heatOnly(state);
+const browserHeatScope='This browser workspace opens steady heat plate models. Open other models in an installed Studio.';
+function inputStorage(){
+ if(!webHeat)return localStorage;
+ return {getItem:key=>localStorage.getItem('browser-heat.'+key),setItem:(key,value)=>localStorage.setItem('browser-heat.'+key,value)};
+}
 // Electric currents and heat alone: the Joule heating application (workspace-joule-view.mjs).
 const isJoule=()=>state.electric!==false&&state.heat&&!state.structure&&!state.optics;
 function setShape(index,shape){state.shapes=state.shapes.map((s,i)=>i===index?shape:s);}
@@ -125,14 +137,15 @@ const HEAT_NODES=['Geometry','Materials','Heat transfer','Mesh','Study'];
 const heatDrafts=new Map();let heatSide='left',heatField='temperature',heatArrows=true,heatRun=null,heatState={supported:false,busy:false,error:null,result:null},heatProbe=null,heatResize=null;
 async function studioRequest(method,url,body){const response=await fetch(url,method==='GET'?undefined:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let reply;try{reply=await response.json();}catch{throw new Error('Use the Studio server for heat and Joule calculations. Response is not JSON.');}if(!response.ok)throw new Error(reply.error?.message||reply.detail||('HTTP '+response.status));return reply;}
 const heatController=globalThis.ThermalStudio?.createController({
- request:studioRequest,
+ request:webHeat||studioRequest,
+ ...(webHeat?{wait:()=>Promise.resolve()}:{}),
  onState:next=>{heatState=next;refreshHeatControls();jouleView.refreshControls();},
  onResult:payload=>{heatRun={input:JSON.parse(JSON.stringify(heatCapture)),signature:JSON.stringify(heatCapture),payload,completedAt:new Date().toISOString()};heatProbe=null;ui.page='Results';render();announceResult('Heat calculation complete. The result keeps the inputs it was run with; it is kept in this tab only.');}
 })||null;
 let heatCapture=null;
 const heatLimits=()=>heatController?.state().cap?.limits||null;
 const heatSignature=()=>JSON.stringify(state.thermal);
-function heatBlock(){if(!heatController)return 'Heat calculation needs the Studio page script; reload the workspace.';if(jouleView.busy())return 'A Joule heating job holds the server job slot; wait for it to finish.';if(!heatController.state().cap)return 'Heat calculation is unavailable from this server.';if(heatController.state().cap.run_enabled!==true)return 'This server does not enable heat runs.';if(heatDrafts.size)return 'Correct or restore the highlighted heat inputs before running.';return thermalBlock(state.thermal,heatLimits());}
+function heatBlock(){if(!heatController)return 'Heat calculation needs the Studio page script; reload the workspace.';if(jouleView.busy())return 'A Joule heating job holds the server job slot; wait for it to finish.';if(!heatController.state().cap)return webHeat?'Loading browser solver capabilities…':'Heat calculation is unavailable from this server.';if(heatController.state().cap.run_enabled!==true)return 'This server does not enable heat runs.';if(heatDrafts.size)return 'Correct or restore the highlighted heat inputs before running.';return thermalBlock(state.thermal,heatLimits());}
 function setThermal(next,message){
  let checked;try{checked=validateThermal(next);}catch(error){notice(error.message);return false;}
  state.thermal=checked;heatController?.invalidate();edits.endGroup();trackEdit();edits.endGroup();render();notice(message+' Run explicitly to compute new results.');return true;
@@ -219,6 +232,7 @@ const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),r
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
+ if(webHeat)return;
  const cards=host.querySelector('.cards');if(!cards||host.querySelector('.library-3d'))return;
  const section=document.createElement('section');section.className='library-3d';
  const heading=document.createElement('h3');heading.textContent='3D models (experimental)';
@@ -460,7 +474,7 @@ function libraryOptions(){
  if(multiView.inProject()&&!multiView.active())inProject['heated-waveguide']=multiView.projectRuns();
  // round 18 (X10): every model of the project, shown or not, with its runs: its card reads "Return to model"
  const returnTo={};if(workspaceInProject()&&workspaceCard())returnTo[workspaceCard()]=workspaceCard()==='optical'?runs.length:0;if(multiView.inProject())returnTo['heated-waveguide']=multiView.projectRuns();
- return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject}};
+ return {browserHeatOnly:!!webHeat,onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject}};
 }
 // A browser restore of a record saved to a project file (S4, round 16): the project names that file
 // and its name again, so the header and Save name it. The project reads as saved when the record
@@ -503,6 +517,7 @@ function renameProject(value){
 // Switching models inside a project asks nothing (P3): a card whose model is in the project shows
 // it as it was left; the other cards add their model.
 function chooseTemplate(id){
+ if(webHeat&&id!=='heat'){notice('This browser workspace runs steady heat conduction.');return;}
  if(m3View.active())m3View.leave();
  if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
  if(openingModel){notice('Wait until the model file has been opened.');return;}
@@ -543,6 +558,10 @@ function refreshHeatControls(){
  const block=heatBlock();button.disabled=!!block||heatState.busy;button.textContent=heatState.busy?'Computing…':'Run study';
  if(numericDrafts.invalid||heatDrafts.size)$('status').textContent='Input errors · correct or restore the last valid values';
  else $('status').textContent=heatState.busy?'Heat calculation running':block?'Heat input not ready · '+block:'Heat solver ready · explicit Run required';
+ if(browserHeatPanel) {
+   browserHeatPanel.refresh(state.thermal,isHeat()&&ui.page!=='Applications',heatState.error||'');
+   if(!block&&!heatState.busy)$('status').textContent='Browser heat solver ready';
+ }
  const message=$('heat-message');if(message)message.textContent=heatState.error?requestFailedText('Heat',heatState.error):heatState.busy?'Validating and solving the current inputs…':'';
 }
 async function runHeat(){
@@ -551,7 +570,9 @@ async function runHeat(){
  notice('Validating heat input…');
  if(!await heatController.validate(doc)){notice('Heat input rejected: '+(heatController.state().error||'validation failed')+' Inputs unchanged.');refreshHeatControls();return;}
  if(heatSignature()!==JSON.stringify(heatCapture)){notice('Inputs changed during validation; run again.');return;}
- notice('Solving heat conduction…');await heatController.run();
+ notice('Solving heat conduction…');if(await heatController.run()&&browserHeatPanel){
+  browserHeatPanel.message('Calculation complete. Select a field to inspect the solution.');
+ }
 }
 function heatStudy(){
  const host=$('canvas');host.innerHTML='<h2>Steady heat study</h2><p>Review the plate, then run. Run validates the current inputs through the public thermal API and then solves them.</p>'+pair('Plate',escapeHtml(thermalSummary(state.thermal)))+SIDES.map(side=>pair(side[0].toUpperCase()+side.slice(1),escapeHtml(sideText(state.thermal.sides[side])))).join('')+pair('Mesh',`${state.thermal.nx} × ${state.thermal.ny} divisions, ${(state.thermal.nx+1)*(state.thermal.ny+1)} nodes`);
@@ -963,6 +984,7 @@ function applyProject(doc,{saved=true,resetHistory=false,quiet=false}={}){
 const DEFAULT_INPUTS=current();
 const applicationChosen=()=>state.electric!==undefined;
 function requestLoad(doc,options={}){
+  if(webHeat&&!heatOnly(doc?.model)){notice(browserHeatScope);return;}
   if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
   if(!options.opener)options={...options,opener:document.activeElement};
   // a file opened with File › Open replaces the project (P3): the models whose runs no file holds
@@ -1057,7 +1079,7 @@ $('project-file').onchange=event=>{const file=event.target.files[0];event.target
 async function openModelFile(file){try{
  // a multiphysics document opens as a multiphysics model; any document opens in one that is open
  if(file.size<=(1<<20)){const text=(await file.text()).replace(/^\uFEFF/,'');let tree=null;try{tree=JSON.parse(text);}catch{}
-  if(tree&&typeof tree==='object'&&!Array.isArray(tree)&&(tree.openphysics===ENVELOPE||(multiView.active()&&typeof tree.openphysics==='string'))){if(multiView.busy())throw new Error('Wait for the multiphysics run to finish.');
+  if(tree&&typeof tree==='object'&&!Array.isArray(tree)&&(tree.openphysics===ENVELOPE||(multiView.active()&&typeof tree.openphysics==='string'))){if(webHeat)throw new Error(browserHeatScope);if(multiView.busy())throw new Error('Wait for the multiphysics run to finish.');
    guardLeave(file.name,false,()=>{openingModel=true;fileScope++;multiView.openText(text,file.name).then(()=>{multiphysicsProject();rememberOpened(file.name);}).catch(e=>notice('Open failed: '+e.message+(multiView.active()?' The current model and its runs are kept.':' Current inputs kept.'))).finally(()=>{openingModel=false;});});return;}}
  const loaded=await workspaceLoads.read(async()=>{if(file.size>MAX_BYTES)throw new Error('Model file exceeds 64 KiB.');return parseProject((await file.text()).replace(/^\uFEFF/,''));});
  if(loaded)requestLoad(loaded.value,{label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
@@ -1065,8 +1087,8 @@ async function openModelFile(file){try{
 // A multiphysics model or session file opened with File › Open: an untitled project holding that
 // one model (P3); the workspace and its runs leave the tab, after the leave question named them.
 function multiphysicsProject(){clearWorkspace();resetProject();projectId('multiphysics');render();refreshPersistence();}
-$('save-draft').onclick=()=>{try{rejectInvalidInput();const doc=inputsFile();localStorage.setItem(DRAFT_KEY,JSON.stringify(doc));edits.record(doc);edits.markSaved();newModelInputs=null;refreshPersistence();notice('Draft saved in this browser. Use Restore draft after reloading.');}catch(e){notice('Draft not saved: '+e.message);}};
-$('restore-draft').onclick=()=>{try{rejectInvalidInput();const text=localStorage.getItem(DRAFT_KEY);if(!text)throw new Error('No draft saved in this browser.');requestLoad(parseProject(text),{label:'Browser draft'});}catch(e){notice('Restore failed: '+e.message+' Current inputs kept.');}};
+$('save-draft').onclick=()=>{try{rejectInvalidInput();const doc=inputsFile();inputStorage().setItem(DRAFT_KEY,JSON.stringify(doc));edits.record(doc);edits.markSaved();newModelInputs=null;refreshPersistence();notice('Draft saved in this browser. Use Restore draft after reloading.');}catch(e){notice('Draft not saved: '+e.message);}};
+$('restore-draft').onclick=()=>{try{rejectInvalidInput();const text=inputStorage().getItem(DRAFT_KEY);if(!text)throw new Error('No draft saved in this browser.');requestLoad(parseProject(text),{label:'Browser draft'});}catch(e){notice('Restore failed: '+e.message+' Current inputs kept.');}};
 
 
 let recoverable=null;
@@ -1075,10 +1097,10 @@ function showRecovery(){
  $('recovery-status').textContent=recoverable?'Recent valid inputs available ('+new Date(recoverable.savedAt).toLocaleString()+'). Results and invalid drafts are not included.':'Valid input changes are kept automatically for recovery in this browser. Use File › Save for a file with the results.';
 }
 function checkpointRecovery(){
- try{writeRecovery(localStorage,inputsFile());recoverable=readRecovery(localStorage);showRecovery();}
+ try{writeRecovery(inputStorage(),inputsFile());recoverable=readRecovery(inputStorage());showRecovery();}
  catch(error){$('recovery-status').textContent='Automatic input recovery unavailable: '+error.message+' Use File › Save, or File › Export › Model file.';}
 }
-try{recoverable=readRecovery(localStorage);showRecovery();}catch(error){$('recovery-status').textContent='Recovery could not be read: '+error.message+' Current inputs kept.';}
+try{recoverable=readRecovery(inputStorage());showRecovery();}catch(error){$('recovery-status').textContent='Recovery could not be read: '+error.message+' Current inputs kept.';}
 $('recover-inputs').onclick=()=>{try{rejectInvalidInput();if(recoverable)requestLoad(recoverable.input,{saved:false,label:'Recent valid inputs'});}catch(error){notice(error.message);}};
 
 function updateHistory(){ $('undo-edit').disabled=m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo; }
@@ -1533,7 +1555,7 @@ function notebookStamp(){return JSON.stringify({input:workspaceInputs(),runs:run
 // optical and a multiphysics model, the stored record is kept as an earlier session.
 let recoveryKind=null;
 const FRESH_RECOVERY='This tab was opened for one 3D model: it offers no browser recovery and keeps none. Use File › Save for a file you can keep.';
-function scheduleRecovery(kind,stamp,makeText,extra){if(FRESH_CARD)return;if(recoveryKind&&recoveryKind!==kind)notebookStore.keepPrevious();recoveryKind=kind;notebookAutosave.schedule(stamp,makeText,extra);}
+function scheduleRecovery(kind,stamp,makeText,extra){if(webHeat||FRESH_CARD)return;if(recoveryKind&&recoveryKind!==kind)notebookStore.keepPrevious();recoveryKind=kind;notebookAutosave.schedule(stamp,makeText,extra);}
 function refreshNotebook(){
  if(multiView.active()){const rec=multiView.recovery();$('replace-notebook').disabled=!rec;if(rec)scheduleRecovery('multiphysics',rec.stamp+JSON.stringify(recordProjectNow()),rec.makeText,{savedFile:rec.savedFile,openedFile:rec.openedFile,openedCurrent:rec.openedCurrent,project:recordProjectNow()});
   $('notebook-status').textContent=multiView.runCount()?(multiView.unsavedRuns()?'Changed since the last session file · File › Save keeps it':'Matches the last session file opened or saved'):'No completed runs in this session';$('save-session').classList.toggle('unsaved-session',multiView.unsavedRuns()>0);return;}
@@ -2552,6 +2574,7 @@ async function openProjectFile(file){
   if(file.size>MAX_PROJECT_BYTES)throw new Error(`This project file is ${sizeText(file.size)}, over the 64 MiB limit.`);
   const loaded=await workspaceLoads.read(async()=>{
    const read=readProject(await file.text()),multi=read.models.filter(m=>m.kind==='multiphysics');
+   if(webHeat&&read.models.some(m=>m.kind!=='workspace'||!heatOnly(m.session.input?.model)))throw new Error(browserHeatScope);
    if(multi.length>1)throw new Error(`This project holds ${multi.length} multiphysics models; this Studio holds one per tab.`);
    const components=componentsRefusal(read);if(components)throw new Error(components);
    for(const m of multi){try{await checkSessionModels(m.session,validateModel);}catch(e){throw new Error(`${m.title}: ${e.message}`);}}
@@ -2596,8 +2619,9 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
  const loaded=await workspaceLoads.read(async()=>{if(solverBusy)throw new Error('Calculation is still running.');if(file.size>MAX_SESSION_BYTES)throw new Error('Session exceeds 16 MiB.');
   const text=await file.text();
   // a bare model file opens as the model with no runs (§5), read by the server's reader as written
-  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree))return {model:text.replace(/^\uFEFF/,'')};}
+  if(file.size<=(1<<20)){let tree=null;try{tree=JSON.parse(text.replace(/^\uFEFF/,''));}catch{}if(isModelDocument(tree)){if(webHeat)throw new Error(browserHeatScope);return {model:text.replace(/^\uFEFF/,'')};}}
   const session=parseSession(text);
+  if(webHeat&&!heatOnly(session.input?.model))throw new Error(browserHeatScope);
   // a multiphysics session: the server checks every model before anything in the tab is replaced
   if(session.application==='multiphysics')await checkSessionModels(session,validateModel);
   return {session};});
@@ -2699,8 +2723,8 @@ function refreshJobControls(){
  $('run-optical').disabled=solverBusy||!!pendingJob||!!opticalBlock()||!!retentionBlock()||numericDrafts.invalid;
  if(pendingJob&&!solverBusy)$('status').textContent=jobResumeBlocked?'Unavailable job · detach before starting another calculation':'Pending job · resume or detach before starting another calculation';else if(!solverBusy&&retentionBlock())$('status').textContent=retentionBlock();
 }
-function setPending(record){pendingJob=record;jobResumeBlocked=false;try{storePending(sessionStorage,record);$('job-storage').textContent='';}catch(error){$('job-storage').textContent='Job recovery storage unavailable: '+error.message+' Keep this tab open to retrieve the result.';}}
-try{pendingJob=readPending(sessionStorage);if(pendingJob){jobPhase='detached';$('job-message').textContent='Saved job '+pendingJob.job+' is available. Resume retrieves its captured result without changing your current inputs.';}}catch(error){$('job-message').textContent='Job recovery record could not be read: '+error.message;jobPhase='error';}
+function setPending(record){pendingJob=record;jobResumeBlocked=false;try{if(!webHeat)storePending(sessionStorage,record);$('job-storage').textContent='';}catch(error){$('job-storage').textContent='Job recovery storage unavailable: '+error.message+' Keep this tab open to retrieve the result.';}}
+try{pendingJob=webHeat?null:readPending(sessionStorage);if(pendingJob){jobPhase='detached';$('job-message').textContent='Saved job '+pendingJob.job+' is available. Resume retrieves its captured result without changing your current inputs.';}}catch(error){$('job-message').textContent='Job recovery record could not be read: '+error.message;jobPhase='error';}
 $('stop-waiting').onclick=()=>{if(jobMonitor.busy){jobOperation++;jobMonitor.stop();}};
 $('resume-job').onclick=async()=>{
  if(!pendingJob||solverBusy||!connection.ready||jobResumeBlocked)return;
@@ -2899,12 +2923,25 @@ function scheduleReconnect(){
   else if(!reachable||connection.message===UNREACHABLE_MESSAGE)scheduleReconnect();
  },3000);
 }
-$('connect-workspace').onclick=connectWorkspace;
-installProviderList($('installed-physics'),$('provider-list'),solverApi);
+if(!webHeat){
+ $('connect-workspace').onclick=connectWorkspace;
+ installProviderList($('installed-physics'),$('provider-list'),solverApi);
+}
 // The ribbon's Physics → Installed opens the same status-bar panel; one status panel at a time.
 installStatusPanels([$('installed-physics'),$('workspace-tools')],$('open-installed-physics'));
-$('run-heat').onclick=()=>{runHeat().catch(error=>notice('Heat run failed: '+error.message));};heatController?.loadCapability();
-$('run-joule').onclick=()=>{jouleView.run();};$('run-multiphysics').onclick=()=>multiView.run();$('run-baseline').onchange=e=>multiView.setBaseline(e.target.checked);$('add-physics').onclick=()=>multiView.addPhysics();$('add-coupling').onclick=()=>multiView.addCoupling();jouleView.loadCapability();
-const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};render();refreshPersistence();connectWorkspace();loadNotebookRecovery();loadModel3dOffer();})();
+$('run-heat').onclick=()=>{runHeat().catch(error=>notice('Heat run failed: '+error.message));};
+$('run-joule').onclick=()=>{jouleView.run();};$('run-multiphysics').onclick=()=>multiView.run();$('run-baseline').onchange=e=>multiView.setBaseline(e.target.checked);$('add-physics').onclick=()=>multiView.addPhysics();$('add-coupling').onclick=()=>multiView.addCoupling();if(!webHeat)jouleView.loadCapability();
+const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('.page-tabs [role=tab]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(webHeat){openTemplateCard('heat');return;}if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};
+if(webHeat){
+ browserHeatPanel=installBrowserHeatPanel({root:document.querySelector('.document-tab'),button:$('run-heat'),
+   getPlate:()=>state.thermal,setPlate:setThermal,run:()=>runHeat().catch(error=>browserHeatPanel.message(error.message)),nativeUrl:nativeStudioUrl});
+ openTemplateCard('heat');
+ browserHeatPanel.message('Set boundary temperatures, then run the study.');
+}else{
+ render();connectWorkspace();loadNotebookRecovery();loadModel3dOffer();
+}
+refreshPersistence();
+heatController?.loadCapability();
+})();
 
-installLayout(document.querySelector('main'),document.getElementById('reset-layout'),document.getElementById('layout-status'));
+installLayout(document.querySelector('main'),document.getElementById('reset-layout'),document.getElementById('layout-status'),document.querySelector('meta[name="openphysics-browser-heat"]')?'openphysics.studio.browser-heat.layout.v1':undefined);

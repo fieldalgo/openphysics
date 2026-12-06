@@ -240,7 +240,7 @@ function projectNameForm(project,draft=null){
 // reads "In this project · N runs", and choosing it shows that model (P3).
 export const inProjectText=runs=>`In this project · ${runs} ${runs===1?'run':'runs'}`;
 // returnTo: the cards whose model is in the project, shown or not, with its run count (round 18).
-export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},kept={}}={}){
+export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},kept={},browserHeatOnly=false}={}){
  // the earlier copies keep their open state across a re-render (a browser recovery update, for example)
  const earlierOpen=!!host.querySelector?.('#earlier-copies')?.open;
  const draft=projectNameDraft(host.ownerDocument);host.replaceChildren();
@@ -250,6 +250,7 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
  const intro=document.createElement('p');intro.textContent='One workspace for model setup, studies and results. Check what can run before you start.';
  const cards=document.createElement('div');cards.className='cards';
  for(const app of [...APPLICATIONS,...COUPLED_TEMPLATES]){
+  if(browserHeatOnly&&app.id!=='heat')continue;
   const button=document.createElement('button');button.dataset.template=app.id;
   const title=document.createElement('strong');title.textContent=app.title;
   const status=document.createElement('span');status.className='application-status'+(app.available?' available':'');status.textContent=app.status;
@@ -263,6 +264,10 @@ export function renderApplications(host,resume=null,_unused=null,{onOpenFile=nul
   // a kept record of this model not in the tab: where to restore it, not a second restore control
   if(kept[app.id]!==undefined){const line=document.createElement('span');line.className='card-kept';line.textContent=cardKeptText(kept[app.id]);button.append(line);}
   cards.append(button);
+ }
+ if(browserHeatOnly){
+  intro.textContent='Calculate steady heat conduction with OpenPhysics in this browser.';
+  host.append(heading,intro,cards);return;
  }
  const contract=document.createElement('section');contract.className='application-contract';
  const contractTitle=document.createElement('h3');contractTitle.textContent='What this workspace supports';

@@ -615,3 +615,24 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .m3-graph-line{stroke-width:1.5}
 .m3-graph-line-0{stroke:#b4041f}.m3-graph-line-1{stroke:#1a5fb4}.m3-graph-line-2{stroke:#26a269}
 .m3-graph-line-3{stroke:#c64600}.m3-graph-line-4{stroke:#613583}.m3-graph-line-5{stroke:#865e3c}
+
+/* A packaged browser solver uses the native plate editor and field canvas. */
+.browser-heat-settings { display:flex; flex:none; align-items:flex-end; gap:10px 16px; flex-wrap:wrap; padding:12px 16px; margin:0; background:var(--panel); border-bottom:1px solid var(--line); }
+.browser-heat-settings[hidden] { display:none; }
+.browser-heat-settings label { margin:0; min-width:0; font-size:12px; }
+.browser-heat-settings input[type=number] { width:100px; margin-top:3px; font-variant-numeric:tabular-nums; }
+.browser-heat-settings button { color:#fff; background:#24588a; border-color:#24588a; font-weight:600; min-height:32px; }
+.browser-heat-settings button:disabled { color:var(--muted); background:var(--panel); border-color:var(--line); }
+.browser-heat-progress { flex:1 0 100%; color:var(--muted); font-size:12px; line-height:1.4; }
+.browser-native-link { color:inherit; white-space:nowrap; font-size:12px; text-underline-offset:3px; }
+.browser-heat-workspace :is(.solve-commands,.physics-commands,#installed-physics,#workspace-tools,#page-tab-Compare) { display:none; }
+.browser-heat-workspace .heat-plot { max-width:100%; }
+@media (max-width:600px) {
+ .browser-heat-settings { padding:8px; gap:6px 8px; }
+ .browser-heat-settings input[type=number] { width:75px; }
+ .browser-heat-workspace .titlebar { gap:8px; }
+}
+
+@media (max-width:1000px) {
+ .browser-heat-workspace main > .workspace { order:-1; grid-row:1; }
+}
