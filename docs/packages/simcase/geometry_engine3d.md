@@ -986,11 +986,13 @@ footprint stack. Pull requests run 25 of the G1-L seeds; `geometry3d-full` runs 
 
 Slice 3, pre-registered with the adopted design (2026-11-27), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
-[3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
+[3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m).
+G7–G10 were measured again on 2026-12-06 with the kernel of slice 1's repeat (main `153f66c`);
+the other rows report the Linux measurements from 2026-11-27.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-27) |
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
-| G7 | C4 at h 0.2, 0.1; C5 at 0.24, 0.12; C11 at 0.2, 0.1, against `generate3d(**builder.<fn>(...))` | nodes, connectivity, regions; faces per renamed tag | bitwise identical | identical (4,134–26,445 tetrahedra) |
+| G7 | C4 at h 0.2, 0.1; C5 at 0.24, 0.12; C11 at 0.2, 0.1, against `generate3d(**builder.<fn>(...))` | nodes, connectivity, regions; faces per renamed tag | bitwise identical | identical (2,260–26,445 tetrahedra) |
 | G8 | C4 (r = 0.3 through [−1,1]² × [0,1]) at h 0.2, 0.1, 0.05 | e_V = \|V_via − πr²L\| / πr²L; least-squares slope against the ring chord s = 2πr/m | slope ≥ 1.8; e_V(finest) ≤ 5e-3 | slope 1.99; e_V 1.9e-2, 8.6e-3, 3.1e-3 (m = 16, 24, 40) |
 | G9 | C1 (unit ball) at h 0.2, 0.1, 0.05 | e = \|ΣV − 4π/3\| / (4π/3) (V6); slope against h | slope ≥ 1.8; e(0.05) ≤ 1.5e-3 | slope 1.87; e 1.5e-2, 4.6e-3, 1.1e-3 |
 | G10 | G7's meshes | V5's δ on every node of a curved surface, against the document's exact parameters in pm | ≤ 1e-15 | at most 1.9e-16 |
