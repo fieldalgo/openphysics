@@ -3922,6 +3922,14 @@ model; **Keep stored recovery** says *Browser recovery replacement cancelled. Bo
 **Retry 3D recovery** tries the write again; after another tab's change it is refused again until this
 review replaces the record. The optical and multiphysics conflict is separate.
 
+**Over the 16 MiB limit (R2c).** When the record leaves out the maps of some runs (above), the footer
+names them: *3D model · not saved to a file · kept for recovery in this browser without the maps of Run 1*,
+and Messages says once *Browser recovery keeps Run 1's values, not its surface map (16 MiB limit).* (*the
+values of Run 1 and Run 2, not their surface maps* for several). The tab keeps every map; only the record
+leaves some out, and a restored run without its map says *Recompute this run to show its surface map.*
+Measured on 2026-12-06 (RC8, `tools/studio_browser/model3d_recovery_browser.mjs`): card 1 at 6.4 µm with
+ten runs, Run 10 shown, leaves out the map of Run 1 only.
+
 ## Pin reference runs
 
 Naming a run pins it: new runs do not replace it. There is no separate Pin button;

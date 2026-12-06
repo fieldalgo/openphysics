@@ -46,7 +46,7 @@ import {createMultiphysicsView} from './workspace-multiphysics-view.mjs';
 import {createModel3dView} from './workspace-model3d-view.mjs';
 import {model3dSaveText,MODEL3D_KEEP_TEXT,model3dSessionSaveNotice} from './workspace-model3d-save.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
-import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords} from './workspace-model3d-recovery.mjs';
+import {model3dRecoveryStore,loadModel3dRecovery,readModel3dRecovery,model3dRecoveryMake,notKeptText,model3dRecoveryWanted,model3dStamp,model3dRecordExtra,model3dFooter,restoredModel3dText,model3dReviewWords} from './workspace-model3d-recovery.mjs';
 import {ENVELOPE,matchesAgainText} from './workspace-multiphysics.mjs';
 import {checkSessionModels,isModelDocument,multiphysicsLoadText,sizeText} from './workspace-multiphysics-session.mjs';
 import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameSource,savedProjectName,validateProjectName,isProjectDocument,componentsRefusal,projectSavedNotice,modelsText,modelParts,model3dParts,projectRunCounts,MAX_PROJECT_BYTES,PROJECT_FORMAT} from './workspace-project-file.mjs';
@@ -893,7 +893,7 @@ let newModelInputs=null;
 function refreshPersistence(){
   // the 3D model: its document is saved in the project file; R2: browser recovery keeps its last copy
   model3dRecoveryNow();
-  if(m3View.active()){const saved=project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();const text=model3dFooter({saved,recovery:m3Recovery});if($('autosave-status').textContent!==text)$('autosave-status').textContent=text;refreshProjectLine();return;}
+  if(m3View.active()){const saved=project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();const text=model3dFooter({saved,recovery:m3Recovery==='kept'&&m3Dropped.length?notKeptText(m3Dropped):m3Recovery});if($('autosave-status').textContent!==text)$('autosave-status').textContent=text;refreshProjectLine();return;}
   const clean=!edits.dirty;
   // Results not in a session file outrank a clean input snapshot: saving inputs only
   // must not read as saved while completed runs would be lost.
@@ -1238,10 +1238,13 @@ const m3Store=model3dRecoveryStore();
 // m3Baseline: the 3D model's content stamp when it was opened (a committed edit since then counts);
 // m3Recovery: what the footer says ('kept', 'updating', 'unavailable' or null); m3Offer: the stored
 // record Workspace tools can restore (null when none, or once this tab has written its own)
-let m3Baseline=null,m3Recovery=null,m3Offer=null,m3Own=false;
+// m3Dropped (R2c): the runs the last record was written without their maps; m3Note: the message said for them
+let m3Baseline=null,m3Recovery=null,m3Offer=null,m3Own=false,m3Dropped=[],m3Note='';
 const m3Autosave=new NotebookAutosave(m3Store,{onState:state=>{
  if(state.phase==='pending'||state.phase==='saving')m3Recovery='updating';
  if(state.phase==='current'||state.phase==='saved')m3Recovery='kept';
+ // R2c (4.3): over 16 MiB the record leaves out some maps: the footer names those runs; Messages says so once
+ if(state.phase==='saved'){m3Dropped=Array.isArray(state.dropped)?state.dropped:[];if(state.note&&state.note!==m3Note)notice(state.note);m3Note=state.note||'';}
  if(state.phase==='saved'){m3Own=true;m3Offer=null;$('recover-model3d').disabled=true;
   $('model3d-recovery-detail').textContent='3D model kept for recovery in this browser at '+new Date(state.record.savedAt).toLocaleTimeString()+'. Use File › Save for a file you can keep.';}
  if(state.phase==='saved'||state.phase==='current'){$('retry-model3d').disabled=true;$('replace-model3d').disabled=true;}
@@ -1258,7 +1261,7 @@ function model3dCapture(){
  const current=!!project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();
  const extra=model3dRecordExtra({file:project.file&&project.file.scope===project.scope?project.file:null,current,project:recordProjectNow()});
  const doc=m3View.document(),shownRun=m3View.shownRun();
- const make=()=>{const out=model3dRecoveryText(doc,records,{shown:shownRun});if(!out.ok)throw Object.assign(new Error(out.message),{code:out.code});return out.text;};
+ const make=model3dRecoveryMake(doc,records,{shown:shownRun});
  return {stamp:model3dStamp(content,extra),make,extra,runs:records.length};
 }
 // 4.2: written while the project holds a 3D model with a run or a committed edit since it was opened, 0.7 s
