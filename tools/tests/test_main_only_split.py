@@ -57,7 +57,7 @@ FAMILY_SWITCH = {"geometry3d-full-": "OPENPHYSICS_GEOMETRY3D_FULL",
 
 def switch_of(family):
     return next(value for prefix, value in FAMILY_SWITCH.items() if family.startswith(prefix))
-OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8"]
+OTHER_MAIN_ONLY = ["meshloom-v26-wheel", "meshloom-v26", "meshloom-v26-compare", "studio-mesh3d-w8", "studio-stress3d-caps"]
 # What geometry3d-full ran before the split: each test file and the pytest flags it ran with (the
 # --junitxml path aside), and the "check that it ran" assertion lines of its JUnit checks.
 BEFORE_FILES = {
