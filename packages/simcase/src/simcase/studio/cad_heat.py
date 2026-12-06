@@ -1,0 +1,99 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady conduction on the actual named tetrahedra of a CAD extrusion."""
+import base64
+import json
+import math
+import os
+import subprocess
+import sys
+import uuid
+from decimal import Decimal
+
+import numpy as np
+
+from . import cad_mesh, cad_replay
+from .heat3d_slice import probe
+
+
+def _array(encoded, dtype):
+    return np.frombuffer(base64.b64decode(encoded), dtype=dtype)
+
+
+def _solve(volume_mesh, fixed, conductivity):
+    from galerkin import __version__ as solver_version
+    from galerkin import from_mesher
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from simcase.thermal3d import heat_rates_by_name
+
+    mesh = from_mesher(dict(nodes=_array(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
+                            tetrahedra=_array(volume_mesh["tetrahedra"], "<u4").reshape(-1, 4),
+                            regions=_array(volume_mesh["regions"], "<u4"), region_names=volume_mesh["region_names"],
+                            boundary_faces={name: _array(a, "<u4").reshape(-1, 3)
+                                            for name, a in volume_mesh["boundary_faces"].items()}))
+    bc = {}
+    for name, kelvin in fixed.items():
+        for node in mesh.boundary[name]:
+            if node in bc and bc[node] != kelvin:
+                raise ValueError("Fixed faces that share a node must prescribe the same temperature.")
+            bc[node] = kelvin
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=bc)
+    # Reactions are positive into the solid. The reported boundary rates are positive outward.
+    by_name = heat_rates_by_name(mesh.nodes, mesh.tagged_faces, {name: mesh.boundary[name] for name in fixed},
+                                 solution.reaction_heat_rate)
+    T = solution.temperature
+    centre = (mesh.nodes.min(axis=0) + mesh.nodes.max(axis=0)) / 2
+    hit = probe(mesh.nodes, mesh.tets, T, centre)
+    surface_nodes = np.unique(np.concatenate(list(mesh.tagged_faces.values())))
+    return dict(solver_version=solver_version, centre_mm=(centre * 1000).tolist(), centre_k=hit.value if hit else None,
+                minimum_k=float(T.min()), maximum_k=float(T.max()), outward_w={name: -q for name, q in by_name.items()},
+                balance_w=-math.fsum(by_name.values()), temperature_k=cad_replay._packed(T, "<f8"),
+                surface_temperature=cad_replay._packed(T[surface_nodes], "<f4"))
+
+
+def run(doc, h_mm=None, conductivity=None, *, jobs):
+    if (isinstance(conductivity, bool) or not isinstance(conductivity, (int, float, Decimal))
+            or not math.isfinite(float(conductivity)) or conductivity <= 0):
+        return dict(ok=False, code="CAD_HEAT_K", refused="Provide a positive finite conductivity in W/(m K).")
+    if not doc.get("fixed_temperatures"):
+        return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
+    built = cad_mesh.generate(doc, h_mm, jobs=jobs)
+    if not built["ok"]:
+        return built
+    # The geometry worker has now checked the assignments against this document's face history.
+    fixed = {bc["face"]: float(bc["kelvin"]) for bc in doc["fixed_temperatures"]}
+    run_id = uuid.uuid4().hex
+    if not jobs.claim_slot(run_id):
+        return dict(ok=False, code="CAD_HEAT_BUSY", refused="A 3D computation is running. Try again when it finishes.")
+    try:
+        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
+                             input=json.dumps([built["volume_mesh"], fixed, float(conductivity)]).encode(),
+                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        values = json.loads(job.stdout)
+        if "refused" in values:
+            return values
+        display = built["display"]
+        surface = {k: display[k] for k in ("origin_m", "unit", "faces", "regions", "counts", "positions", "indices", "triangle_faces")}
+        surface.update(temperature=values.pop("surface_temperature"), temperature_min=dict(value=values["minimum_k"], unit="K"),
+                       temperature_max=dict(value=values["maximum_k"], unit="K"))
+        field = dict(**built["volume_mesh"], temperature_k=values.pop("temperature_k"))
+        versions = dict(**built["versions"], galerkin=values.pop("solver_version"), heat_adapter=1)
+        settings = dict(h_mm=float(h_mm), conductivity=float(conductivity))
+        record = dict(result="cad-steady-heat-v1", run=run_id, document=doc, settings=settings,
+                      mesh_key=built["key"], mesh=built["stats"], versions=versions, values=values,
+                      maps="kept", field=field, surface=surface)
+        return dict(ok=True, record=record)
+    except subprocess.TimeoutExpired:
+        return dict(ok=False, code="CAD_HEAT_TIMEOUT", refused="Steady heat exceeded its time limit.")
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return dict(ok=False, code="CAD_HEAT", refused="The steady heat worker did not finish.")
+    finally:
+        jobs.release_slot(run_id)
+
+
+if __name__ == "__main__":
+    try:
+        result = _solve(*json.load(sys.stdin))
+    except (ValueError, ArithmeticError, RuntimeError) as exc:
+        result = dict(ok=False, code="CAD_HEAT", refused=str(exc))
+    print(json.dumps(result, separators=(",", ":"), allow_nan=False))

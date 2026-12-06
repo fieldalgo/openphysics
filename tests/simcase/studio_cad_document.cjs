@@ -115,3 +115,22 @@ test('fixed temperatures resolve from extrusion history after reordering and rev
  bad({...doc,version:1},/Invalid CAD boundary condition/);
  bad({...doc,commands:[]},/requires a solid/);
 });
+
+test('CAD heat histories preserve each input and refuse incompatible or incomplete saved results',async()=>{
+ const {rectangleDocument,editCad,setCadTemperature}=await import(root+'workspace-cad-document.mjs');
+ const {readModel3dSession,writeModel3dSession}=await import(root+'workspace-model3d-session.mjs');
+ const {valuesOnlyRecord}=await import(root+'workspace-model3d-recovery.mjs');
+ const start='body1/extrude1/sketch1/start',end='body1/extrude1/sketch1/end';
+ const five=setCadTemperature(setCadTemperature(rectangleDocument(),start,300),end,320);
+ const eight=editCad(five,[],8);
+ const summary=(doc,L)=>({result:'cad-steady-heat-v1',run:'run-'+L,mesh_key:'a'.repeat(64),document:doc,
+  settings:{h_mm:2,conductivity:10},mesh:{nodes:8,tetrahedra:6},maps:'not kept',
+  values:{centre_k:310,centre_mm:[10,5,L/2],minimum_k:300,maximum_k:320,balance_w:0,outward_w:{[start]:40/L,[end]:-40/L}}});
+ const a=summary(five,5),b=summary(eight,8);
+ const file=JSON.parse(writeModel3dSession(eight,null,[a,b]));
+ assert.equal(file.version,2);assert.deepEqual(readModel3dSession(file).runs,[a,b]);
+ assert.deepEqual(valuesOnlyRecord({...a,maps:'kept',field:{},surface:{}}),a);
+ assert.throws(()=>readModel3dSession({...file,version:1}),/version 2/);
+ assert.throws(()=>readModel3dSession({...file,runs:[{...a,maps:'kept'}]}),/Invalid CAD heat record/);
+ assert.throws(()=>writeModel3dSession(eight,null,[{...a,values:{...a.values,outward_w:{[start]:8}}}]),/incompatible/);
+});

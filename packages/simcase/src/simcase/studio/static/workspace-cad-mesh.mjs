@@ -6,7 +6,7 @@ export function createCadMeshControls(){
  function clear(){
   generation++;result=null;busy=false;visible=false;error='';
  }
- function reset(){current=null;size='2';clear();}
+ function reset(h=2){current=null;size=String(h);clear();}
  function documentChanged(doc){if(doc!==current){current=doc;clear();}}
  function render(inspector,ctx,doc,drafts,word){
   const form=document.createElement('form');form.id='cad-mesh-form';
@@ -50,5 +50,5 @@ export function createCadMeshControls(){
   form.append(summary,toggle);
   return visible?result.display:null;
  }
- return {documentChanged,render,reset};
+ return {documentChanged,render,reset,sizeMm:()=>Number(size)};
 }

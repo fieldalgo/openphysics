@@ -138,7 +138,7 @@ export function createModel3dView(ctx){
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
-  ++request;checking=false;cadPanel.reset();cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
+  ++request;checking=false;cadPanel.reset(runs.at(-1));cadDrafts.clear();cadResult=cadReplay;cadMessage='';cancelPull?.();sketch=null;pullMode=false;lastDomain=null;
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
@@ -1321,7 +1321,7 @@ export function createModel3dView(ctx){
     ++request;checking=false;
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
-   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();});
+   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();},heat.records);
    return;
   }
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});

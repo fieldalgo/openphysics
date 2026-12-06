@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
@@ -10,13 +11,13 @@ import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 
 export function createCadPanel(){
  let viewer,meshViewer,activeViewer,editor;
- const mesh=createCadMeshControls();
+ const mesh=createCadMeshControls(),heat=createCadHeatControls();
  const controls={onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,camera:'iso'};
- function reset(){mesh.reset();activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
- function render(ctx,doc,reply,message,apply,drafts,onDraft,discard){
+ function reset(latest){mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
+ function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  mesh.documentChanged(doc);editor=null;
+  mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
@@ -72,6 +73,7 @@ export function createCadPanel(){
    }else target.render();
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
+  if((reply&&extrude)||records.length)heat.render(inspector,host,ctx,doc,records,!!(reply&&extrude),drafts,mesh.sizeMm,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';
   $('sequence').textContent=word('Sketch → Extrude','스케치 → 돌출');

@@ -16,6 +16,7 @@
 // version rules, so the other session files read exactly as before.
 import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysics-session.mjs';
 
+import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
 
 export const MODEL3D_APPLICATION='model3d';
@@ -90,12 +91,13 @@ const recordWords=version=>orList(KIND_TABLE.filter(k=>k.version<=version).map(k
  * kept runs when there are any. */
 export function writeModel3dSession(document,view=null,runs=[]){
  checkDocument(document);
- if(isCadDocument(document)&&runs.length)fail('CAD sessions cannot contain solver runs.');
+ const cad=isCadDocument(document);
+ if(cad&&runs.some(r=>!isCadHeatRecord(r)))fail('CAD sessions cannot contain incompatible solver runs.');
  const version=sessionVersion(document,runs);
  const out={format:'openphysics-studio-session',version,application:MODEL3D_APPLICATION,document};
  if(view!==null&&view!==undefined){if(!isObject(view))fail('The model3d session has an invalid view.');out.view=view;}
  if(runs.length>MAX_RUNS)fail(`The 3D model keeps at most ${MAX_RUNS} runs.`);
- runs.forEach((r,i)=>{if(!isRecord(r,version))fail(`Run ${i+1} of the 3D model is not a ${recordWords(version)} record.`);});
+ runs.forEach((r,i)=>{if(!cad&&!isRecord(r,version))fail(`Run ${i+1} of the 3D model is not a ${recordWords(version)} record.`);});
  if(runs.length)out.runs=runs;
  const text=sessionJson(out),bytes=byteLength(text);
  if(bytes>MAX_BYTES)fail(`The 3D model is ${sizeText(bytes)}, over the 16 MiB session limit.`);
@@ -144,10 +146,12 @@ export function readModel3dSession(doc){
  checkDocument(doc.document);
  if(Object.hasOwn(doc,'view')&&!isObject(doc.view))fail('The model3d session has an invalid view.');
  const runs=doc.runs??[];
- if(isCadDocument(doc.document)&&(doc.version!==1||!Array.isArray(runs)||runs.length))fail('Expected a version 1 CAD session without solver runs.');
+ const cad=isCadDocument(doc.document);
+ if(cad&&Array.isArray(runs)&&doc.version!==(runs.length?2:1))fail('Expected version 2 for a CAD session with heat runs and version 1 without runs.');
  if(!Array.isArray(runs))fail('The model3d session has runs that are not a list.');
  if(runs.length>MAX_RUNS)fail(`The model3d session holds ${runs.length} runs; at most ${MAX_RUNS} are kept.`);
  if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);
- runs.forEach((r,i)=>{if(!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
+ runs.forEach((r,i)=>{if(cad&&!isCadHeatRecord(r))fail(`Invalid CAD heat record in Run ${i+1}.`);
+  if(!cad&&!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
  return {application:MODEL3D_APPLICATION,version:doc.version,document:doc.document,view:doc.view??null,runs};
 }

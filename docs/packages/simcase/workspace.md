@@ -342,6 +342,14 @@ Under **Volume mesh**, enter the target element size in millimetres and choose *
 
 `POST /api/model3d/cad/mesh` takes `doc` and `h_mm`. The reply includes signed-volume statistics, the summed mesh area and CAD area of each boundary, and a `volume_mesh`. Its base64 little-endian arrays store absolute `nodes_m` (float64 XYZ in metres), zero-based `tetrahedra` (uint32 quadruples), `regions` (uint32 indices into `region_names`), and outward `boundary_faces` (uint32 triples keyed by CAD face name). Every exterior triangle must belong to exactly one face. Each tetrahedron must have positive volume. Total volume and the area of each named boundary must agree with the CAD kernel within relative tolerance 10⁻⁶.
 
+### Steady heat on a CAD extrusion
+
+Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, zero heat generation and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.
+
+For a 20 × 10 mm XY sketch with 300 K at the extrusion start, 320 K at its end and conductivity 10 W/(m·K), run at a depth of 5 mm, edit the depth to 8 mm, and run again. The central temperatures are 310 K. Outward heat at the start is +8 W and +5 W respectively, with the opposite rate at the end. Choose **File → Save As** after the second run. Opening the project restores the current CAD document and both results. Use **Recompute saved inputs** on a result to replace that result using its own geometry, temperatures, conductivity and mesh size. Recomputing the 5 mm result keeps the current model at 8 mm.
+
+The CAD session uses version 2 when it contains `cad-steady-heat-v1` results. Each stores its CAD commands and fixed temperatures, settings, mesh key, centre probe, signed face rates and solver versions. A full result includes the absolute volume mesh, float64 nodal temperatures in K and its display surface. The existing 16 MiB session limit and ten-run limit apply. If Save offers to omit a field to fit the file, its inputs and scalar results remain available for recomputation. The heat endpoint is `POST /api/model3d/cad/heat` with `doc`, `h_mm` and `conductivity`.
+
 ## 3D models (experimental)
 
 For a step-by-step walkthrough of both 3D cards, from a picked face to a saved project, see the

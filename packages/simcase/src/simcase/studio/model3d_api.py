@@ -1226,6 +1226,12 @@ async def model3d_cad_mesh(request: Request):
     return await _cad_request(request, partial(cad_mesh.generate, jobs=jobs), optional=("h_mm",))
 
 
+@router.post("/api/model3d/cad/heat")
+async def model3d_cad_heat(request: Request):
+    from . import cad_heat
+    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity"))
+
+
 async def _cad_request(request, operation, optional=()):
     from . import cad_replay
     raw = bytearray()
