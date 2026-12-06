@@ -1,6 +1,6 @@
 # Experimental model workspace
 
-The browser edition opens an empty project. Open a saved workspace project with **File → Open** or create a **Steady heat conduction** model. The browser solver supports steady heat on a homogeneous 2D rectangle. The installed workspace provides the other study types.
+The browser edition opens on an empty XY plane. Enter a width and height in millimetres and select **Create rectangle**. Use **Add physics… → Add heat transfer** to assign steady heat conduction to that rectangle, then set the boundary temperatures and select **Run study**. **File → Save** and **File → Open** also work before physics is assigned. The browser solver supports a single homogeneous 2D rectangle.
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/workspace.md)
 

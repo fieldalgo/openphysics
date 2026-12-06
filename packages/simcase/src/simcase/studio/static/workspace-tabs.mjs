@@ -31,7 +31,7 @@ export function tabKeyTarget(key, i, n) {
 /** Arrow-key movement: the key's target tab is focused and clicked (its page opens). */
 export function installPageTabs(nav) {
   nav.addEventListener('keydown', event => {
-    const list = tabs(nav), i = list.indexOf(event.target);
+    const list = tabs(nav).filter(tab => !tab.hidden && !tab.disabled), i = list.indexOf(event.target);
     if (i < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = tabKeyTarget(event.key, i, list.length);
     if (target === null) return;

@@ -28,6 +28,7 @@ import {WorkspaceStore} from './workspace-store.mjs';
 import {fieldScalars,nmTicks,formatNm} from './workspace-field.mjs';
 import {MAX_SESSION_BYTES,sessionSizeText,fieldsNotKeptText,MODE_COUNT_RANGE,RUN_LIMIT,RUNS_KEPT_TEXT,runsNodeLabel,DEFAULT_MODE_COUNT,isClosedTargetRun,runSearchTarget,validateRunLabel,runTableCsv,appendRun,mergeRuns,createSession,captureSession,parseSession,studySignature,runModeCount,runStampEntry,sessionStudyInput,withPmlCheck,foundText,writeOpticalSession,opticalOverflowQuestion,sessionText,isRunDuration} from './workspace-notebook.mjs';
 import {runHeading,fieldHeading,formatIndex,formatPercent,defaultComparison,compareSide,runDesign,comparisonAfterRun,pairChosen,newerThanPair,newestPairOffer} from './workspace-compare.mjs';
+import {browserGeometryEditor,GEOMETRY_FORMAT,readGeometry} from './workspace-browser-geometry.mjs';
 import {markPageTabs,installPageTabs} from './workspace-tabs.mjs';
 import {runOfResult} from './workspace-result-run.mjs';
 import {exportValuesOnlyText,chooseFieldsAtArrival,COMPACT_RESULTS_TEXT,compactExportNotice,compactRunListNote,isCompactField,fieldLetGoHere,selectedAndPinnedBytes,letGoField,takeBackField,heldField,forgetHeldFields,fieldSwapCandidate,fieldsNotKeptAfterText,pinnedFieldsText,keepFieldsInsteadLabel,fieldsBackText,VALUES_ONLY,fieldsNotKeptResultsText,recomputeFirstText,compareNoFieldsText,COMPARE_BY_NUMBER,keepsValuesText,keepsValuesWhileRunningText,predictedLetGo,unestimatedFieldRisk,FIELDS_MAY_GO_TEXT,fieldSizeKey,recomputeLabel,recomputeEstimate,recomputingText,recomputedText,notRecomputedText,cannotRecomputeText,valuesAgainText,recomputeDocument,recomputeMismatch,attachField} from './workspace-retention.mjs';
@@ -58,7 +59,7 @@ import {createProjectIds,model3dKey} from './workspace-project-ids.mjs';
 (()=>{'use strict';const $=id=>document.getElementById(id);
 const browserWorkerUrl=document.querySelector('meta[name="openphysics-browser-heat"]')?.content;
 const nativeStudioUrl=document.querySelector('meta[name="openphysics-native-studio"]')?.content;
-let browserHeatPanel=null;
+let browserHeatPanel=null, geometryEditor=null;
 const webHeat=browserWorkerUrl?browserHeatTransport(browserWorkerUrl,{onProgress:stage=>browserHeatPanel?.progress(stage)}):null;
 
 // A reload always opens the start page, so a restored scroll position would hide its top.
@@ -79,6 +80,7 @@ function select(name){pick.boundary=null;ui.selection=name;ui.page=name==='Coupl
 const isOptical=()=>state.electric===false&&!state.heat&&!state.structure&&state.optics;
 const heatOnly=model=>model?.electric===false&&model.heat&&!model.structure&&!model.optics;
 const isHeat=()=>heatOnly(state);
+const editingGeometry=()=>!!geometryEditor&&!isHeat();
 const browserHeatScope='This browser workspace opens steady heat plate models. Open other models in an installed Studio.';
 function inputStorage(){
  if(!webHeat)return localStorage;
@@ -635,12 +637,24 @@ function renderConnectionOverview(){return renderConnectionGraph(state,ui.select
 let panelKey=null;
 // Round 16 (S9): the page each model was last shown on (not the Library), so its Library card returns there
 function rememberReturn(){if(ui.page==='Applications')return;if(multiView.active())multiView.rememberPage(ui.page);else if(workspaceInProject())workspaceReturn={page:ui.page,run:solverRun?.job||null};}
-function render(){groupCarry.seen(state.groupIndex);rememberReturn();if(ui.page!=='Compare')compareOpen=false;const key=ui.page+'/'+ui.selection,inspectorScroll=key===panelKey?$('inspector').scrollTop:0,before=document.activeElement;panelKey=key;renderPanels();$('inspector').scrollTop=inspectorScroll;
+function render(){
  if(webHeat){
-  const empty=!isHeat();
-  for(const id of ['page-tab-Model','page-tab-Results','reset']){
-   $(id).disabled=empty;
+  const draft=editingGeometry();
+  document.body.classList.toggle('geometry-first',draft);
+  $('page-tab-Results').disabled=draft;
+  if(draft){
+   ui.page='Model';
+   document.querySelector('main').dataset.page='Model';
+   markPageTabs(document.querySelector('.page-tabs'),'Model');
+   browserHeatPanel?.refresh(state.thermal,false,'');
+   geometryEditor.render();
+   return;
   }
+  if(ui.page==='Applications')ui.page='Model';
+ }
+ groupCarry.seen(state.groupIndex);rememberReturn();if(ui.page!=='Compare')compareOpen=false;const key=ui.page+'/'+ui.selection,inspectorScroll=key===panelKey?$('inspector').scrollTop:0,before=document.activeElement;panelKey=key;renderPanels();$('inspector').scrollTop=inspectorScroll;
+ if(webHeat){
+  $('page-tab-Model').disabled=false;
  }
  // only a field whose focus was restored onto a new element is brought into view; a background redraw does not move a panel the user scrolled
  const focused=document.activeElement;if(focused&&focused!==before&&$('inspector').contains(focused)&&focused!==$('inspector'))focused.scrollIntoView({block:'nearest'});}
@@ -918,6 +932,7 @@ let saveIndicator=null,recoveryState=null,latestOffer=null;
 // The inputs a model card gave, until the first edit: the indicator says the model is new, not that edits are unsaved.
 let newModelInputs=null;
 function refreshPersistence(){
+  if(editingGeometry())return;
   // the 3D model: its document is saved in the project file; R2: browser recovery keeps its last copy
   model3dRecoveryNow();
   if(m3View.active()){const saved=project.file&&project.file.scope===project.scope&&project.stamp===projectStamp();const text=model3dFooter({saved,recovery:m3Recovery});if($('autosave-status').textContent!==text)$('autosave-status').textContent=text;refreshProjectLine();return;}
@@ -1109,8 +1124,8 @@ function checkpointRecovery(){
 try{recoverable=readRecovery(inputStorage());showRecovery();}catch(error){$('recovery-status').textContent='Recovery could not be read: '+error.message+' Current inputs kept.';}
 $('recover-inputs').onclick=()=>{try{rejectInvalidInput();if(recoverable)requestLoad(recoverable.input,{saved:false,label:'Recent valid inputs'});}catch(error){notice(error.message);}};
 
-function updateHistory(){ $('undo-edit').disabled=m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo; }
-function trackEdit(group=null){if(multiView.active()||m3View.active())return;const before=edits.signature;edits.record(inputsFile(),group);if(edits.signature!==before){checkpointRecovery();inputsChangedSinceResult();offerDue=true;}updateHistory();refreshPersistence();}
+function updateHistory(){ if(editingGeometry())return; $('undo-edit').disabled=m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo; }
+function trackEdit(group=null){if(editingGeometry()||multiView.active()||m3View.active())return;const before=edits.signature;edits.record(inputsFile(),group);if(edits.signature!==before){checkpointRecovery();inputsChangedSinceResult();offerDue=true;}updateHistory();refreshPersistence();}
 // Round 18 (X1): an edit, Undo or Redo that leaves the current inputs and study settings equal to a
 // run's (its signature: geometry, materials, wavelength, mesh, Modes to find, group index, boundary
 // and search targets) says so after the edit's own message, in the heated model's words, with Show
@@ -1167,8 +1182,8 @@ function restoreEdit(doc,label){
  Object.assign(state,doc.model);setStudy(doc);Object.assign(setup,doc.setup);pick.boundary=null;
  checkpointRecovery();render();updateHistory();refreshPersistence();if(label!==null)notice(label+' · input changes only; no solver executed.');
 }
-$('undo-edit').onclick=()=>{if(m3View.active())m3View.undo();else if(multiView.active())multiView.undo();else{restoreEdit(edits.undo(),'Undo');offerMatchingRun();}};
-$('redo-edit').onclick=()=>{if(m3View.active())m3View.redo();else if(multiView.active())multiView.redo();else{restoreEdit(edits.redo(),'Redo');offerMatchingRun();}};
+$('undo-edit').onclick=()=>{if(editingGeometry())geometryEditor.undo();else if(m3View.active())m3View.undo();else if(multiView.active())multiView.undo();else{restoreEdit(edits.undo(),'Undo');offerMatchingRun();}};
+$('redo-edit').onclick=()=>{if(editingGeometry())geometryEditor.redo();else if(m3View.active())m3View.redo();else if(multiView.active())multiView.redo();else{restoreEdit(edits.redo(),'Redo');offerMatchingRun();}};
 document.addEventListener('input',event=>trackEdit(event.target));
 document.addEventListener('change',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
 document.addEventListener('click',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
@@ -1183,7 +1198,7 @@ document.addEventListener('keydown',event=>{
   if(document.activeElement?.matches('input,textarea,select'))document.activeElement.blur();
  const item=$(fileKey==='o'?'menu-open':event.shiftKey?'menu-save-as':'menu-save');if(!item.disabled)item.click();else notice('Fix or discard the invalid inputs first.');return;}
  if(event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
- const canUndo=m3View.active()?m3View.canUndo():multiView.active()?multiView.canUndo():edits.canUndo,canRedo=m3View.active()?m3View.canRedo():multiView.active()?multiView.canRedo():edits.canRedo;
+ const canUndo=editingGeometry()?!$('undo-edit').disabled:m3View.active()?m3View.canUndo():multiView.active()?multiView.canUndo():edits.canUndo,canRedo=editingGeometry()?!$('redo-edit').disabled:m3View.active()?m3View.canRedo():multiView.active()?multiView.canRedo():edits.canRedo;
  if(event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey){if(canRedo)$('redo-edit').click();}else if(canUndo)$('undo-edit').click();}
  else if(event.key.toLowerCase()==='y'){event.preventDefault();if(canRedo)$('redo-edit').click();}
 });
@@ -2443,7 +2458,7 @@ function saveSessionFile({saveAs=false,keepSelected=false}={}){
 function saveProjectFile({saveAs=false,keep=[]}={}){
  const failed=e=>{notice('Project not saved: '+e.message);return {written:false};};
  if(savingFile){notice('A save is already in progress.');return Promise.resolve({written:false});}
- try{return saveProject({saveAs,keep:new Set(keep)}).catch(failed);}catch(e){return Promise.resolve(failed(e));}
+ try{if(editingGeometry())return geometryEditor.save(saveAs).catch(failed);return saveProject({saveAs,keep:new Set(keep)}).catch(failed);}catch(e){return Promise.resolve(failed(e));}
 }
 function saveProject({saveAs,keep}){
  const models=projectModels();if(!models.length){notice('Nothing to save yet: choose a model first.');return Promise.resolve({written:false});}
@@ -2615,6 +2630,19 @@ async function applyOpenedProject(read,fileName){
 }
 $('open-session').onclick=()=>{if(solverBusy){notice('Wait for the current calculation before opening a session.');return;}try{rejectInvalidInput();$('session-file').click();}catch(e){notice(e.message);}};
 $('session-file').onchange=async event=>{const file=event.target.files[0];event.target.value='';if(!file)return;try{
+ if(webHeat){
+  if(heatState.busy||savingFile)throw new Error('Wait for the current study or save to finish.');
+  if(editingGeometry()&&geometryEditor.dirty()&&!window.confirm('Replace the unsaved geometry with this file?'))return;
+  if(file.size<=65536){
+   let doc;try{doc=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}catch{}
+   if(doc?.format===GEOMETRY_FORMAT){
+    const rect=readGeometry(doc);
+    if(isHeat()&&!window.confirm('Replace the current heat model with this geometry?'))return;
+    clearWorkspace();resetProject();fileScope++;currentFile=null;
+    geometryEditor.open(rect,file.name);render();notice('Opened geometry from '+file.name+'.');return;
+   }
+  }
+ }
  // a project file (P3): its format is the first key Studio writes, so its first bytes say so
  // before a file of up to 64 MiB is read; a hand-edited one is found by its parsed format below
  if((await file.slice(0,4096).text()).includes(JSON.stringify(PROJECT_FORMAT))){openProjectFile(file);return;}
@@ -2937,12 +2965,23 @@ if(!webHeat){
 installStatusPanels([$('installed-physics'),$('workspace-tools')],$('open-installed-physics'));
 $('run-heat').onclick=()=>{runHeat().catch(error=>notice('Heat run failed: '+error.message));};
 $('run-joule').onclick=()=>{jouleView.run();};$('run-multiphysics').onclick=()=>multiView.run();$('run-baseline').onchange=e=>multiView.setBaseline(e.target.checked);$('add-physics').onclick=()=>multiView.addPhysics();$('add-coupling').onclick=()=>multiView.addCoupling();if(!webHeat)jouleView.loadCapability();
-const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('.page-tabs [role=tab]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(webHeat){openTemplateCard('heat');return;}if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};
+const originalActive=active;active=()=>state.electric===false?originalActive().filter(n=>n!=='Electric currents'):originalActive();document.querySelectorAll('.page-tabs [role=tab]').forEach(b=>b.onclick=()=>{ui.page=b.dataset.page;if(ui.page==='Connections')ui.selection='Couplings';render();});installPageTabs(document.querySelector('.page-tabs'));document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;if(ui.view==='Section'&&pick.boundary!=='oxide-bottom')pick.boundary=null;render();});$('reset').onclick=()=>{if(webHeat){if(savingFile||heatState.busy)return;if((isHeat()||geometryEditor.dirty())&&!window.confirm('Start an empty model and discard the current model?'))return;clearWorkspace();resetProject();fileScope++;currentFile=null;geometryEditor.open(null,'');render();notice('New model.');return;}if(!leaveMultiphysics())return;fileScope++;numericDrafts.clear();pick.mode='Bodies';pick.boundary=null;ui.body='Core';Object.assign(setup,{materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''});Object.assign(ui,{page:'Model',selection:'Geometry',view:'Perspective'});ui.shape=0;heatDrafts.clear();ui.pmlCheck=false;Object.assign(state,{openBoundary:null,height:220,width:500,wavelength:1550,coreMesh:30,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true,electric:true});render();};
 if(webHeat){
+ geometryEditor=browserGeometryEditor({
+  message:notice,saveFile:deliverSession,
+  attachHeat:rect=>{
+   if(savingFile){notice('Wait for the geometry file to finish saving.');return;}
+   state.thermal=validateThermal({...DEFAULT_THERMAL,...rect});openTemplateCard('heat');
+   edits.replace(inputsFile(),{saved:false,resetHistory:true});updateHistory();refreshPersistence();
+   notice('Heat transfer added to Rectangle 1. Set the boundary temperatures and run the study.');
+  },
+ });
+ for(const id of ['page-tab-Applications','page-tab-Connections','page-tab-Compare'])$(id).hidden=true;
+ $('reset').querySelector('span').textContent='New empty model';
  browserHeatPanel=installBrowserHeatPanel({root:document.querySelector('.document-tab'),button:$('run-heat'),
    getPlate:()=>state.thermal,setPlate:setThermal,run:()=>runHeat().catch(error=>browserHeatPanel.message(error.message)),nativeUrl:nativeStudioUrl});
  render();
- notice('Open a project file or create a heat transfer model.');
+ notice('Set the dimensions and create a rectangle.');
 }else{
  render();connectWorkspace();loadNotebookRecovery();loadModel3dOffer();
 }
