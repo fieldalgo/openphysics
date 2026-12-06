@@ -231,9 +231,74 @@ const labels = new Map(Object.entries({
   "Saves the shown model with its runs to a session file, which older Studios open.": "현재 모델과 해석 결과를 세션 파일로 내보냅니다.",
   "Opens a project file, a session file (a model with its runs and comparison) or a model file. A file is the portable copy; browser recovery stays in this browser.": "프로젝트, 세션 또는 모델 파일을 엽니다. 브라우저 복구본은 이 브라우저에 보관됩니다.",
   "Saves every model of this tab, with its completed runs, names, pins and comparison, to one project file.": "완료된 해석, 이름, 고정 결과, 비교를 포함해 이 탭의 모든 모델을 프로젝트 파일 하나에 저장합니다.",
+  // Day 83-90 acceptance: English that remained on the Korean CAD path (messages, footer, refusals, labels).
+  'Choose a model to begin. File › Save keeps every model of this tab in one project file, with the optical and multiphysics runs; heat and Joule heating results stay in this tab.':
+    '모델을 선택하세요. 파일 › 저장은 이 탭의 모든 모델을 광학·다중 물리 해석 결과와 함께 프로젝트 파일 하나에 저장합니다. 열전도·줄 발열 결과는 이 탭에만 남습니다.',
+  '3D model saved in the project file': '3D 모델 · 프로젝트 파일에 저장됨',
+  'kept for recovery in this browser': '이 브라우저 복구본에 보관됨', 'updating browser recovery': '브라우저 복구본 갱신 중',
+  'browser recovery unavailable': '브라우저 복구 사용 불가', 'browser recovery changed in another tab': '다른 탭에서 브라우저 복구본이 바뀜',
+  opened: '열림', 'no model chosen': '모델 선택 안 함', 'recovered from this browser': '이 브라우저에서 복구함',
+  'Resize model tree': '모델 트리 너비 조절', 'Resize properties panel': '속성 창 너비 조절',
+  'Drag or use Left/Right. Shift: larger step. Home/End: limits. Escape: cancel drag.':
+    '끌거나 왼쪽·오른쪽 방향키를 누르세요. Shift: 크게 이동, Home/End: 끝까지, Esc: 끌기 취소.',
+  'Your browser may have added “ (1)” to the file name.': '브라우저가 파일 이름 뒤에 “ (1)”을 붙였을 수 있습니다.',
+  'Temperature of the run on the surfaces, blue at the minimum and red at the maximum. Arrow keys rotate, Shift with arrow keys pans, plus and minus zoom, F fits, 1 to 6 choose the axis views, 0 the isometric view. Clicking a surface probes the temperature there.':
+    '해석 결과의 표면 온도입니다. 최저는 파란색, 최고는 빨간색입니다. 방향키로 회전하고 Shift와 방향키로 이동합니다. +와 −로 확대·축소하고 F로 화면에 맞춥니다. 1~6은 축 방향 보기, 0은 등각 보기입니다. 표면을 클릭하면 그 지점의 온도를 조회합니다.',
+  'Surface temperature': '표면 온도', 'Temperature': '온도',
+  'Run study': '해석 실행', 'Study steps appear once you choose an application.': '모델을 선택하면 해석 단계가 표시됩니다.',
+  'Unsupported session format or run count.': '지원하지 않는 세션 형식이거나 해석 결과 수가 맞지 않습니다.',
+  'Current inputs and results kept.': '현재 입력값과 결과를 유지합니다.', 'Current inputs kept.': '현재 입력값을 유지합니다.',
+  'The current model and its runs are kept.': '현재 모델과 해석 결과를 유지합니다.',
+  'Provide a positive finite conductivity in W/(m K).': '열전도율은 0보다 큰 유한한 값(W/(m·K))으로 입력하세요.',
+  'Provide a nonnegative finite heat source in W/m³.': '체적 발열률은 0 이상의 유한한 값(W/m³)으로 입력하세요.',
+  'Reselect every unresolved temperature face before solving.': '해석하기 전에 미해결 온도 경계의 면을 모두 다시 선택하세요.',
+  'Assign a fixed face temperature before running.': '해석하기 전에 면에 고정 온도를 지정하세요.',
+  'A 3D computation is running. Try again when it finishes.': '다른 3D 계산이 진행 중입니다. 끝난 뒤 다시 시도하세요.',
+  'Steady heat exceeded its time limit.': '정상 열해석이 제한 시간을 넘었습니다.',
+  'The steady heat worker did not finish.': '정상 열해석 작업이 끝나지 않았습니다.',
+  'Provide a positive target size in mm.': '목표 요소 크기는 0보다 큰 값(mm)으로 입력하세요.',
+  'Install meshloom with its compiled kernel to generate a mesh.': '메시를 생성하려면 컴파일된 커널이 포함된 meshloom을 설치하세요.',
+  'The compiled meshloom kernel is unavailable.': '컴파일된 meshloom 커널을 사용할 수 없습니다.',
+  'Estimated tetrahedron count exceeds the Studio limit.': '예상 사면체 수가 Studio 한도를 넘습니다.',
+  'CAD volume meshing timed out.': 'CAD 체적 메시 생성이 제한 시간을 넘었습니다.',
+  'The volume mesh worker did not finish.': '체적 메시 작업이 끝나지 않았습니다.',
+  'Extrude a solid before meshing.': '메시를 생성하기 전에 입체를 돌출하세요.',
+  'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
+  'The SolidCore worker is not installed on this Studio server.': '이 Studio 서버에 SolidCore CAD 작업기가 설치되어 있지 않습니다.',
+  'The CAD worker is busy. Try again.': 'CAD 작업기가 사용 중입니다. 다시 시도하세요.',
+  'The installed CAD worker has an incompatible version.': '설치된 CAD 작업기의 버전이 맞지 않습니다.',
+  'The installed CAD worker lacks the planar boundary adapter.': '설치된 CAD 작업기에 평면 경계 변환기가 없습니다.',
+  'CAD replay exceeded its time limit.': 'CAD 재생성이 제한 시간을 넘었습니다.',
+  'The SolidCore worker could not return a valid body.': 'SolidCore CAD 작업기가 유효한 입체를 만들지 못했습니다.',
 }));
 
 // Match whole interface messages. Captures carry model identifiers, expressions and units verbatim.
+// The models of the open and save notices (modelsText): "Blank CAD sketch (3 runs)", "A (2 runs, the comparison) and B (no runs)".
+const modelPart = part => /^(\d+) runs?$/.test(part) ? `해석 결과 ${part.split(' ')[0]}개`
+  : ({'no runs': '해석 결과 없음', 'the comparison': '비교', 'the without-heater result': '히터 없는 결과', inputs: '입력값'})[part] ?? part;
+function modelsKorean(text) {
+  const items = [...text.matchAll(/(.+?)(?: \(([^()]*)\))?(?:, | and |$)/g)].filter(m => m[0]);
+  return items.map(([, title, parts]) => (labels.get(title) ?? title) + (parts ? ` (${parts.split(', ').map(modelPart).join(', ')})` : '')).join(', ');
+}
+// One " · " part of the project header and status footer ("plate-demo · plate-demo.json · changed since opened").
+const segmentPatterns = [
+  [/^(saved|downloaded|restored) (\d.*)$/, (_, how, at) => `${at} ${({saved: '저장', downloaded: '다운로드', restored: '복원'})[how]}`],
+  [/^changed since (saved|downloaded|opened|restored)(?: (\d.*))?$/, (_, how, at) =>
+    `${at ? at + ' ' : ''}${({saved: '저장한', downloaded: '다운로드한', opened: '연', restored: '복원한'})[how]} 뒤 변경됨`],
+  [/^changed since (.+), not saved$/, (_, file) => `${file} 이후 변경됨, 저장 안 됨`],
+  [/^as opened from (.+)$/, (_, file) => `${file}에서 연 상태`],
+  [/^recovered from a copy of (.+)$/, (_, file) => `${file} 사본에서 복구함`],
+];
+function segment(part) {
+  const known = labels.get(part);
+  if (known !== undefined) return known;
+  for (const [pattern, format] of segmentPatterns) {
+    const match = pattern.exec(part);
+    if (match) return format(...match);
+  }
+  return part;
+}
+
 const patterns = [
   [/^(.+\.) Runs stay in this tab when you switch models; this browser can bring completed runs back after you close it\.$/, (_, description) =>
     korean(description) + ' 모델을 바꿔도 이 탭에 해석 결과가 남습니다. 탭을 닫은 뒤에도 이 브라우저에서 완료된 해석을 복원할 수 있습니다.'],
@@ -274,6 +339,7 @@ const patterns = [
   [/^Meshed Component 1 in (.+?): ([\d,]+) nodes, ([\d,]+) tetrahedra, (\d+) regions?\.$/, (_, time, nodes, tet, regions) =>
     `구성요소 1 메시 생성 완료 (${time}) · 절점 ${nodes}개, 사면체 ${tet}개, 영역 ${regions}개`],
   [/^The file will hold (.+) \((\d+) runs?\)\.$/, (_, model, n) => `이 파일에 ${labels.get(model) ?? model} 모델과 해석 결과 ${n}개를 저장합니다.`],
+  [/^The file will hold (.+)\.$/, (_, models) => `이 파일에 저장할 모델 · ${modelsKorean(models)}.`],
   [/^Model \/ (.+)$/, (_, node) => '모델 / ' + korean(node)],
   [/^(.+) · not saved to a file · not in browser recovery yet$/, (_, title) =>
     (title === 'Untitled project' ? '제목 없는 프로젝트' : title) + ' · 파일에 저장되지 않음 · 브라우저 복구본 없음'],
@@ -310,6 +376,19 @@ const patterns = [
     `경계 ${face}의 고정 온도 ${t} · ${region}의 열원 ${q} · 나머지 외부 면은 단열`],
   [/^Fixed temperature (.+) on (.+)\.$/, (_, t, face) => `경계 ${face}에 고정 온도 ${t}를 적용했습니다.`],
   [/^(.+) deleted; Undo restores it\.$/, (_, n) => `${n}을 삭제했습니다. 실행 취소로 복원할 수 있습니다.`],
+  [/^Opened project (.+) \((.+?)\): (.+)\. Results were read from the file, not recomputed; nothing was run\.$/, (_, name, file, models) =>
+    `프로젝트 열기 · ${name} (${file}) · ${modelsKorean(models)}. 결과는 파일에서 읽었으며 다시 계산하지 않았습니다.`],
+  [/^(?:Project file (.+) sent to your browser's Downloads|Saved (.+) to (.+)|Downloaded (.+) again): (.+?)\.(?: (.*))?$/, (_, down, name, to, again, models, rest) =>
+    (down ? `프로젝트 파일을 브라우저의 다운로드 폴더로 보냈습니다 · ${down}` : to ? `저장 완료 · ${name} → ${to}` : `다시 다운로드 · ${again}`) +
+    ` · ${modelsKorean(models)}.` + (rest ? ' ' + korean(rest) : '')],
+  [/^Session open failed: (.+?)(?: (Current inputs and results kept\.|The current model and its runs are kept\.|Current inputs kept\.))?$/, (_, reason, kept) =>
+    `세션을 열지 못했습니다: ${korean(reason)}${kept ? ' ' + labels.get(kept) : ''}`],
+  [/^(?:Run \d+ has a different mesh: [\d,]+ tetrahedra \(this run [\d,]+\)\.\s*)+$/, text =>
+    text.replace(/Run (\d+) has a different mesh: ([\d,]+) tetrahedra \(this run ([\d,]+)\)\./g,
+      (_, n, other, own) => `결과 ${n}의 메시가 다릅니다: 사면체 ${other}개 (이 결과 ${own}개).`)],
+  [/^(.+) from (.+) \(blue\) to (.+) \(red\)$/, (_, title, lo, hi) => `${labels.get(title) ?? title} · ${lo}(파랑) ~ ${hi}(빨강)`],
+  // Last: a header or footer of " · " parts, each translated on its own; names and file names stay as written.
+  [/^[^\n]+ · [^\n]+$/, text => text.split(' · ').map(segment).join(' · ')],
 ];
 
 export function korean(source) {
