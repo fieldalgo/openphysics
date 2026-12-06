@@ -232,6 +232,16 @@ region (region -1), so after such a re-save the boundary edges next to it refer 
 nodes no triangle uses and `read_msh` refuses the file; give every triangle a region
 before handing the file to Gmsh.
 
+For a tetrahedral mesh, `write_msh` winds every boundary triangle so that its normal
+points out of the mesh, the order `Mesh3D.outward_boundary_faces()` gives, so the mesh
+`read_msh` returns passes `Mesh3D.check()`, also after Gmsh 4.15.2 saves the file as
+`msh41` or `msh22`, and gmshio's `to_fem3d` reads the same outward faces. It used to
+write sorted node triples, so about half of the faces pointed inward (24 of 48 on
+`box_mesh(1, 1, 1, 2, 2, 2)`) and `check()` refused the read-back mesh. For a planar
+mesh, `write_msh` writes the boundary edges as `mesh.boundary_edges` holds them; a
+planar `Mesh` has no edge-direction rule, and the edges come back in the same
+direction from `read_msh` and after a Gmsh re-save.
+
 A surface group of a tetrahedral file whose faces all lie between two tetrahedra,
 such as the `"die|mold"` groups of meshine's `write_msh(interfaces=True)`, is not a
 boundary: `read_msh` stores it as `Mesh3D.interfaces[(a, b)]`, keyed by the regions

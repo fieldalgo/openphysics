@@ -546,7 +546,7 @@ def _refuse_unwritten_names(mesh, physical, is3d) -> None:
 def _refuse_shared_faces(inside) -> None:
     """Refuse an exterior face that lies in the node sets of two solid boundary names.
 
-    ``inside`` is {name: mask over ``mesh.boundary_faces()``}, in ``physical`` order. A
+    ``inside`` is {name: mask over ``mesh.outward_boundary_faces()``}, in ``physical`` order. A
     face is written once, under one physical group, and ``Mesh3D`` tags each exterior face
     once, so such a face would come back under one name only and the other name would
     read back smaller than it was. Measured before this check with Gmsh 4.15.2: writing
@@ -616,9 +616,10 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     regions from elements: so ``physical``, when given, must hold exactly the names of
     ``mesh.boundary`` (and of ``mesh.boundary_edges``), and a boundary name or region that
     would be written without elements raises ``ValueError``. A solid boundary gets the
-    exterior faces whose three nodes lie in its node set; an exterior face whose nodes lie
-    in the node sets of two names raises ``ValueError`` naming both, since a face is
-    written under one group and the other name would come back smaller. All of this is
+    exterior faces whose three nodes lie in its node set, wound so that its normal points
+    out of the mesh, so the read-back mesh passes ``Mesh3D.check``; an exterior face whose
+    nodes lie in the node sets of two names raises ``ValueError`` naming both, since a face
+    is written under one group and the other name would come back smaller. All of this is
     checked before the file is opened.
     """
     is3d = hasattr(mesh, "tets")
@@ -661,7 +662,9 @@ def write_msh(mesh, path, physical: dict[str, int] | None = None):
     # surface elements carrying the boundary tags
     faces, face_tags = [], []
     if is3d:
-        exterior = mesh.boundary_faces()
+        # outward-wound, in the same order as boundary_faces(): read_msh keeps the
+        # winding as written and Mesh3D.check() refuses inward faces
+        exterior = mesh.outward_boundary_faces()
         inside = {name: np.isin(exterior, mesh.boundary[name]).all(axis=1) for name in physical}
         _refuse_shared_faces(inside)
         for f, *hits in zip(exterior, *inside.values()):

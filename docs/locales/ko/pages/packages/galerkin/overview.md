@@ -209,6 +209,15 @@ gmshio처럼 유지합니다. 빈 경계 그룹(형태 (0, 2)의 `boundary_edges
 경계 변이 어떤 삼각형도 쓰지 않는 절점을 가리키게 되고, `read_msh`는 파일을 거부합니다. 파일을
 Gmsh에 넘기기 전에 모든 삼각형에 영역을 주세요.
 
+사면체 메시에서 `write_msh`는 모든 경계 삼각형을 법선이 메시 바깥을 향하도록,
+`Mesh3D.outward_boundary_faces()`의 순서로 감아 씁니다. 그래서 `read_msh`가 돌려주는 메시는
+Gmsh 4.15.2가 파일을 `msh41`이나 `msh22`로 다시 저장한 뒤에도 `Mesh3D.check()`를 통과하고,
+gmshio의 `to_fem3d`도 같은 바깥쪽 면을 읽습니다. 전에는 정렬한 절점 세 쌍을 썼으므로 면의 절반쯤이
+안쪽을 향했고(`box_mesh(1, 1, 1, 2, 2, 2)`에서 48개 중 24개), `check()`가 다시 읽은 메시를
+거부했습니다. 평면 메시에서 `write_msh`는 경계 변을 `mesh.boundary_edges`에 든 그대로 씁니다.
+평면 `Mesh`에는 변 방향 규칙이 없고, 변은 `read_msh`로 읽어도, Gmsh가 다시 저장한 뒤에도 같은
+방향으로 돌아옵니다.
+
 사면체 파일에서 모든 면이 두 사면체 사이에 있는 표면 그룹(meshine
 `write_msh(interfaces=True)`의 `"die|mold"` 그룹 등)은 경계가 아닙니다. `read_msh`는 이를
 `from_mesher`가 gmshio의 `interior_faces`를 다루듯 양쪽 영역으로 키를 정해
