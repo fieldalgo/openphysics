@@ -18,7 +18,8 @@ docs/packages/galerkin/mesh3d_format.md (``gmshio.FemMesh3D``, ``meshine.TetMesh
 the faces are kept on ``Mesh3D.tagged_faces`` and checked (every exterior face
 tagged once, outward winding). gmshio's ``interior_faces`` (surface groups inside
 the mesh) become ``Mesh3D.interfaces``, keyed by the regions on either side of the
-faces (sorted by name) and wound from the first to the second; a group that lies
+faces (sorted by name) and wound from the first to the second, with the group's name
+in ``Mesh3D.interface_names``; a group that lies
 between no single pair of regions, or shares its pair with another group, is refused. Region ids must be valid: gmshio marks
 tetrahedra outside every physical volume with -1, and those are refused here. Verified against
 `meshine` (pure numpy/scipy, planar) and `gmshio` (drives the Gmsh executable
@@ -160,7 +161,7 @@ def from_mesher(source) -> Mesh | Mesh3D:
         if interior:
             # gmshio's surface groups inside the mesh: interfaces keyed by region pair
             try:
-                kept, derived = split_interfaces(mesh, interior)
+                kept, derived, derived_names = split_interfaces(mesh, interior)
             except ValueError as exc:
                 raise ValueError(f"from_mesher: interior_faces: {exc}") from None
             for name in kept:
@@ -171,6 +172,7 @@ def from_mesher(source) -> Mesh | Mesh3D:
                     raise ValueError(f"from_mesher: the interface {key!r} is given both in "
                                      f"interfaces and in interior_faces")
                 mesh.interfaces[key] = value
+                mesh.interface_names[key] = derived_names[key]
         if faces:
             _check_naming_tags(mesh)
         return mesh
