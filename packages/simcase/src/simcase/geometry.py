@@ -114,10 +114,14 @@ def resolve_regions(doc: Document) -> list[tuple[str, str, object, float | None,
     shapes = doc.shapes
     polys = [_polygonal(shape_polygon(s).intersection(clip)) for s in shapes]
     min_area = _min_area(doc)
+    # Everything drawn after shape i, accumulated back to front: one union per shape instead of
+    # re-unioning the whole suffix each time, which was quadratic in the shape count.
+    later = [None] * len(polys)
+    for j in range(len(polys) - 1, 0, -1):
+        later[j - 1] = unary_union([polys[j]]) if later[j] is None else later[j].union(polys[j])
     out = []
     for i, s in enumerate(shapes):
-        later = [polys[j] for j in range(i + 1, len(shapes))]
-        geom = _polygonal(polys[i].difference(unary_union(later))) if later else polys[i]
+        geom = _polygonal(polys[i].difference(later[i])) if later[i] is not None else polys[i]
         if geom.area < min_area:
             if polys[i].area < min_area:
                 # It was already a sliver before any boolean: nothing occluded it, so this is

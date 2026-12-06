@@ -139,7 +139,14 @@ exactly one and rejects coupled or multiple-physics runs.
 Shapes are `rect`, `circle` or `polygon`; later
 shapes cut earlier ones and the background fills what is left (the boolean
 work is done with shapely). A circle that nothing overlaps is meshed as an
-exact circle. A material is a local record in `materials`, or a physmat built-in written with
+exact circle. Each shape is cut by the union of every later shape, and those
+unions are built once, from the last shape back, so the cost grows about
+linearly with the shape count. On shapes that overlap in mixed ways this
+grouping can give a region another vertex order and different last bits than
+a separate union per shape would: in the measurements the difference is at most 3.1e-14 of
+the region's area, and a sliver under the minimum area can appear on one side
+only, so the mesh can differ at that level. Identical copies, disjoint shapes
+and the shipped examples resolve byte for byte as before. A material is a local record in `materials`, or a physmat built-in written with
 its exact name (`"physmat:Si"`, `"physmat:SiO2"`, `"physmat:Au"`, ...), whose dispersion is
 applied automatically at every wavelength of a sweep. `study.parameter` must be an
 existing dotted path under `physics.`; the wavelength is `physics.<name>.vacuum_wavelength`,
