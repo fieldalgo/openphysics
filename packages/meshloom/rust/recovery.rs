@@ -155,7 +155,9 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             return Err(Error::Input(format!("segment {k} has equal ends")));
         }
     }
-    let order = delaunay::brio_order(points);
+    // experiment only: MESHLOOM_EXP_BRIO_SEED gives another insertion order of the inputs
+    let salt = std::env::var("MESHLOOM_EXP_BRIO_SEED").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let order = if salt == 0 { delaunay::brio_order(points) } else { delaunay::brio_order_salted(points, salt) };
     // distinct points are required: S points are placed between input points
     {
         let mut by: Vec<u32> = (0..n as u32).collect();
@@ -199,6 +201,7 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
     // it inserted (an edge that an insertion removes has both ends on the new point's
     // cavity, so both become its neighbours); the other pieces are still edges
     let profiling = std::env::var_os("MESHLOOM_PROFILE").is_some();
+    let exp_start_near = std::env::var_os("MESHLOOM_EXP_START_NEAR").is_some();
     let round_clock = std::time::Instant::now();
     let mut look: Vec<usize> = (0..segments.len()).collect();
     // the next round's segments, as flags (an insertion adds tens) and in order at the
@@ -408,6 +411,9 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
             if depth > max_depth {
                 return Err(Error::Internal(format!(
                     "segment {} needs more than {max_depth} halvings near t = {}", p.seg, p.t0)));
+            }
+            if exp_start_near {
+                mesh.start_near(p.u); // experiment only
             }
             let id = insert_s(&mut mesh, SPoint::seg(s[0], s[1], t), &mut stats)?;
             seg_of_s.push(k as u32);

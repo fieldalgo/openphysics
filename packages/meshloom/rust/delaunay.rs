@@ -568,6 +568,15 @@ impl<G: Geom> Mesh<G> {
         self.g.insphere_sos([v[0], v[1], v[2], v[3], q]) > 0
     }
 
+    /// Experiment only (start_near): the next locate starts from a tetrahedron at `v`.
+    pub(crate) fn start_near(&mut self, v: u32) {
+        if let Some(&t) = self.vt.get(v as usize) {
+            if t != u32::MAX && self.verts(t).contains(&v) {
+                self.last = t;
+            }
+        }
+    }
+
     fn locate(&mut self, q: u32) -> Result<Located, Error> {
         let mut t = self.last;
         let limit = self.data.len() / 8 + 16;
@@ -781,6 +790,13 @@ pub fn hilbert3(mut x: [u32; 3], bits: u32) -> u64 {
 /// from a hash of i; rounds are inserted from the sparsest to the last half, each in
 /// Hilbert order.
 pub fn brio_order(pts: &[P3]) -> Vec<u32> {
+    brio_order_salted(pts, 0)
+}
+
+/// Experiment only: `brio_order` with another hash salt (another insertion order of the
+/// same points, so the same tetrahedra under the index-ordered perturbation, numbered
+/// otherwise).
+pub fn brio_order_salted(pts: &[P3], salt: u64) -> Vec<u32> {
     const BITS: u32 = 21;
     let n = pts.len();
     let rounds = (usize::BITS - n.max(2).leading_zeros()).max(1);
@@ -799,7 +815,7 @@ pub fn brio_order(pts: &[P3]) -> Vec<u32> {
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let r = splitmix64(i as u64 ^ 0x6D65_7368_6C6F_6F6D).trailing_zeros().min(rounds - 1);
+            let r = splitmix64(i as u64 ^ 0x6D65_7368_6C6F_6F6D ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15)).trailing_zeros().min(rounds - 1);
             let mut c = [0u32; 3];
             for k in 0..3 {
                 c[k] = (((p[k] - lo[k]) * scale[k]) as u32).min((1u32 << BITS) - 1);
