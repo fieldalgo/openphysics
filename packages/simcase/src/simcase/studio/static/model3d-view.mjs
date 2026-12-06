@@ -177,6 +177,24 @@ export class View3D{
    label.setAttribute('x',c+(L+7)*dx);label.setAttribute('y',c+(L+7)*dy);}
  }
 
+ /** Wire preview in the same centred, metre-based frame as the server display. */
+ previewSolid(solid){
+  if(this.preview){this.scene.remove(this.preview);this.preview.geometry.dispose();this.preview.material.dispose();this.preview=null;}
+  if(solid){
+   const {origin_m,metres_per_unit}=this.view,points=solid.profile.points,vertices=[];
+   const vertex=(p,z)=>vertices.push(...[...p,z].map((v,k)=>v*metres_per_unit-origin_m[k]));
+   points.forEach((p,i)=>{
+    const q=points[(i+1)%points.length];
+    for(const z of [solid.zmin,solid.zmax]){vertex(p,z);vertex(q,z);}
+    vertex(p,solid.zmin);vertex(p,solid.zmax);
+   });
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+   this.preview=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x007e86,depthTest:false}));
+   this.preview.renderOrder=5;this.scene.add(this.preview);
+  }
+  this.render();
+ }
+
  /** The face at a canvas point (CSS pixels), or null. */
  pickAt(px,py){
   if(!this.view)return null;

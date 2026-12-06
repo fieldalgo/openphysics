@@ -2,6 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Presentation strings for the model library and the 3D CAD workspace.
 const labels = new Map(Object.entries({
+  Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
+  'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
+  'Extrude a solid to enable meshing.': '입체를 돌출하면 메시를 생성할 수 있습니다.',
+  'Blank 3D model': '빈 3D 모델', 'New blank 3D model': '새 빈 3D 모델', 'Sketch on XY': 'XY 평면에 스케치',
+  'Push/pull face': '면 밀기·당기기', 'XY sketch': 'XY 스케치', 'Close outline': '윤곽 닫기',
+  'Remove last point': '한 단계 뒤로', 'Cancel sketch': '스케치 취소', 'Plane Z': '스케치 평면 Z',
+  'Extrusion height': '돌출 높이', 'Extrude solid': '돌출하기', 'XY sketch plane': 'XY 스케치 평면',
+  'Click to place corners. Click the first point to close the outline.': '격자를 클릭해 꼭짓점을 찍으세요. 첫 점을 다시 클릭하면 윤곽이 닫힙니다.',
+  'Set the height and extrude the solid.': '높이를 입력하고 돌출하기를 누르세요.',
+  'Drag a face to move it. Drag empty space to rotate.': '면을 끌어 밀거나 당기세요. 빈 곳을 끌면 모델이 회전합니다.',
+  'Choose an outer face of a sketched solid.': '스케치로 돌출한 입체의 바깥 면을 선택하세요.',
+  'Face edit cancelled.': '면 편집을 취소했습니다.',
+  'Use a closed outline with distinct corners and no crossing edges.': '서로 다른 꼭짓점으로 닫힌 윤곽을 그리세요. 변이 겹치거나 교차하면 안 됩니다.',
+  'The extrusion must have a nonzero height.': '윗면은 아랫면보다 높아야 합니다. 돌출 높이를 확인하세요.',
+  'Keep the solid inside the model domain, or enlarge the domain first.': '해석 영역 안에서 편집하세요. 더 큰 형상이 필요하면 해석 영역을 먼저 넓히세요.',
+  'Draw a closed sketch before extruding.': '돌출하려면 먼저 닫힌 윤곽을 그리세요.',
   'No model chosen': '선택한 모델 없음', 'Untitled project · no model chosen': '제목 없는 프로젝트 · 선택한 모델 없음',
   'A mesh size is a number or a quantity such as 20 um.': '메시 크기는 숫자 또는 20 um처럼 단위가 있는 값으로 입력하세요.',
   'The section could not be drawn.': '단면을 그릴 수 없습니다.', 'Browser recovery': '브라우저 복구',

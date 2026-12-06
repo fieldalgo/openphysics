@@ -616,3 +616,19 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .m3-graph-line{stroke-width:1.5}
 .m3-graph-line-0{stroke:#b4041f}.m3-graph-line-1{stroke:#1a5fb4}.m3-graph-line-2{stroke:#26a269}
 .m3-graph-line-3{stroke:#c64600}.m3-graph-line-4{stroke:#613583}.m3-graph-line-5{stroke:#865e3c}
+
+.sketch-tools,.sketch-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
+.sketch-tools a{color:#175e91;margin-right:.35rem}
+.sketch-tools button[aria-pressed=true],.sketch-actions [data-extrude]:enabled{background:#176571;color:white;border-color:#165865}
+.sketch-actions label{display:inline-flex;align-items:center;gap:.35rem}
+.sketch-actions input{width:6.5em}
+.sketch-help,.sketch-status,#m3-pull-note{margin:.45rem 0;color:#315466}
+.sketch-status:empty{display:none}
+.sketch-plane{display:block;width:100%;height:clamp(210px,40vh,440px);border:1px solid #aabdc5;border-radius:4px;background:#fafdfd;cursor:crosshair;touch-action:manipulation}
+.sketch-grid line,.sketch-ink polyline,.sketch-ink polygon,.sketch-reference{vector-effect:non-scaling-stroke}
+.sketch-grid line{stroke:#d5e1e4;stroke-width:1}.sketch-grid .sketch-axis{stroke:#7e9ba4}
+.sketch-grid text{fill:#54717a;font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.sketch-reference{stroke:#879ba5;fill:#b6c5cb;fill-opacity:.18;stroke-dasharray:4 3}
+.sketch-ink polyline,.sketch-ink polygon{stroke:#006f79;stroke-width:2;fill:none}
+.sketch-ink .closed{fill:#c5e6e6;fill-opacity:.65}.sketch-ink circle{fill:#00707a;stroke:white;stroke-width:1;vector-effect:non-scaling-stroke}.sketch-ink .guide{stroke-dasharray:5 3}
+#m3-canvas.pull-mode{cursor:grab}#m3-canvas.pulling{cursor:grabbing}.m3-views[hidden]{display:none}
