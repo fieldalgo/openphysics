@@ -151,3 +151,4 @@ def _prepared(admitted,unit,w,h,count):
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 immutable = _immutable
+prepare_grounded = _prepare_grounded
