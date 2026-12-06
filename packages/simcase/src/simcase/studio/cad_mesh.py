@@ -1,0 +1,154 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Mesh the named planar boundary of one replayed CAD extrusion."""
+import hashlib
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+from collections import OrderedDict
+from decimal import Decimal
+
+import numpy as np
+
+from simcase.geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
+from . import cad_replay, mesh3d_jobs
+
+ADAPTER_VERSION = 1
+REL_TOL = 1e-6
+_cache = OrderedDict()
+_lock = threading.Lock()
+
+
+def _match(measured, reference):
+    if not math.isclose(measured, reference, rel_tol=REL_TOL):
+        raise ValueError(f"Mesh measure {measured:g} differs from CAD {reference:g}.")
+
+
+def _build(solid, settings, key):
+    import meshloom
+    from galerkin import from_mesher
+
+    points = np.asarray(solid["plc"]["vertices_mm"], dtype=float) * 1e-3
+    facets = solid["plc"]["facets"]
+    table = solid["face_table"]
+    tags = [f["reference"] for f in table]
+    if not all(tags) or len(set(tags)) != len(tags) or len(tags) != len(facets):
+        raise ValueError("Each CAD facet needs a unique boundary name.")
+    start = next(i for i, tag in enumerate(tags) if tag.endswith("/start") and len(tag.split("/")) == 4)
+    # An interior triangle supplies a seed even for a concave profile whose centroid lies outside.
+    tris = meshloom.triangulate_facet(points, facets[start]).triangles
+    cap = points[tris]
+    areas = np.linalg.norm(np.cross(cap[:, 1] - cap[:, 0], cap[:, 2] - cap[:, 0]), axis=1)
+    seed = cap[areas.argmax()].mean(axis=0)
+    seed[2] += solid["depth_mm"] * 0.0005
+
+    body, measure = solid["body"], solid["measure"]
+    raw = meshloom.generate3d(points, facets, h=settings["h_mm"] * 1e-3, facet_tags=tags,
+                              region_points=[(seed, body)], quality=settings["quality"], alpha=settings["alpha"],
+                              max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
+    cells = raw["tetrahedra"]
+    if not 0 < len(cells) <= DEFAULT_ELEMENT_COUNT_LIMIT:
+        raise ValueError("CAD tetrahedron count is outside the Studio mesh limit.")
+    xyz = raw["nodes"][cells]
+    # Check orientation before handing anything to a consumer that may normalize it.
+    volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) * (1e9 / 6)
+    if not np.all(np.isfinite(volumes) & (volumes > 0)):
+        raise ValueError("The CAD mesh contains a nonpositive or nonfinite tetrahedron.")
+    mesh = from_mesher(raw)
+    if mesh.region_names != [body] or not np.all(mesh.regions == 0) or set(mesh.tagged_faces) != set(tags):
+        raise ValueError("The CAD body or named exterior faces are missing from the mesh.")
+    problems = mesh.validate()
+    if problems:
+        raise ValueError(problems[0])
+
+    volume = float(volumes.sum())
+    _match(volume, measure["volume"])
+    boundaries, triangles, owners = [], [], []
+    for i, (tag, f) in enumerate(zip(tags, table)):
+        face = mesh.tagged_faces[tag]
+        a, b, c = mesh.nodes[face].transpose(1, 0, 2)
+        area = float(np.linalg.norm(np.cross(b-a, c-a), axis=1).sum() * 5e5)
+        _match(area, f["area_mm2"])
+        boundaries.append(dict(name=tag, triangles=len(face), area_mm2=area, cad_area_mm2=f["area_mm2"]))
+        triangles.append(face)
+        owners.append(np.full(len(face), i))
+    surface = np.concatenate(triangles)
+    used, local = np.unique(surface, return_inverse=True)
+    arrays = dict(nodes=mesh.nodes, surface_nodes=used, surface_triangles=local.reshape(-1, 3),
+                  surface_faces=np.concatenate(owners), surface_regions=np.zeros(len(surface), dtype=int))
+    lo, hi = np.array([measure["bbox"][k] for k in ("min", "max")]) * 0.001
+    view = dict(origin_m=((hi+lo)/2).tolist(), half_extent_m=((hi-lo)/2).tolist(), metres_per_unit=0.001,
+                unit="mm", regions=[dict(name=body, void=False)],
+                faces=[dict(id=i, axis=None, minus=[body], plus=[], names=[tag]) for i, tag in enumerate(tags)])
+    stats = dict(nodes=mesh.num_nodes, tetrahedra=len(cells), volume_mm3=volume,
+                 cad_volume_mm3=measure["volume"], min_signed_volume_mm3=float(volumes.min()))
+    display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=[body], stats=stats,
+                                             diagnostics=[], estimate=None), key)
+    pack = cad_replay._packed
+    return dict(stats=stats, boundaries=boundaries, display=display,
+                volume_mesh=dict(nodes_m=pack(mesh.nodes, "<f8"), tetrahedra=pack(cells, "<u4"),
+                                 regions=pack(mesh.regions, "<u4"), region_names=[body],
+                                 boundary_faces={tag: pack(mesh.tagged_faces[tag], "<u4") for tag in tags}))
+
+
+def generate(doc, h_mm=None, *, jobs):
+    if isinstance(h_mm, bool) or not isinstance(h_mm, (int, float, Decimal)):
+        return dict(ok=False, code="CAD_MESH_SIZE", refused="Provide a positive target size in mm.")
+    h = float(h_mm)
+    if not math.isfinite(h) or h <= 0:
+        return dict(ok=False, code="CAD_MESH_SIZE", refused="Provide a positive target size in mm.")
+    try:
+        import meshloom
+    except ImportError:
+        return dict(ok=False, code="CAD_MESHER", refused="Install meshloom with its compiled kernel to generate a mesh.")
+    if not meshloom.kernel_available():
+        return dict(ok=False, code="CAD_MESHER", refused="The compiled meshloom kernel is unavailable.")
+    solid = cad_replay.replay(doc, for_mesh=True)
+    if not solid["ok"]:
+        return solid
+    if h < (solid["measure"]["volume"] * TETRAHEDRA_PER_VOLUME / DEFAULT_ELEMENT_COUNT_LIMIT) ** (1/3):
+        return dict(ok=False, code="CAD_MESH_LIMIT", refused="Estimated tetrahedron count exceeds the Studio limit.")
+    versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
+                    adapter=ADAPTER_VERSION, meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
+    settings = dict(h_mm=h, quality="practical", alpha=meshloom.ALPHA)
+    identity = dict(versions=versions, settings=settings, body=solid["body"], plc=solid["plc"],
+                    tags=[f["reference"] for f in solid["face_table"]])
+    key = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    metadata = dict(key=key, versions=versions, settings=settings)
+    owner = "cad-mesh-" + key
+    with _lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return dict(**_cache[key], reused=True, **metadata)
+        if not jobs.claim_slot(owner):
+            return dict(ok=False, code="CAD_MESH_BUSY", refused="A 3D computation is running. Try again when it finishes.")
+    try:
+        # Spawn with the same package search path even when running Studio directly from a checkout.
+        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, timeout=180,
+                             check=True, input=json.dumps([solid, settings, key]).encode(),
+                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        result = json.loads(job.stdout)
+        if not result["ok"]:
+            return result
+        with _lock:
+            _cache[key] = result
+            if len(_cache) > mesh3d_jobs.MAX_KEPT:
+                _cache.popitem(last=False)
+        return dict(**result, reused=False, **metadata)
+    except subprocess.TimeoutExpired:
+        return dict(ok=False, code="CAD_MESH_TIMEOUT", refused="CAD volume meshing timed out.")
+    except (ValueError, OSError, subprocess.CalledProcessError):
+        return dict(ok=False, code="CAD_MESH", refused="The volume mesh worker did not finish.")
+    finally:
+        jobs.release_slot(owner)
+
+
+if __name__ == "__main__":
+    try:
+        payload = dict(ok=True, **_build(*json.load(sys.stdin)))
+    except (ValueError, ArithmeticError) as exc:
+        payload = dict(ok=False, code="CAD_MESH", refused=str(exc))
+    print(json.dumps(payload, separators=(",", ":"), allow_nan=False))

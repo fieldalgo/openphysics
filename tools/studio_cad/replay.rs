@@ -116,7 +116,7 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     )?;
     Ok(mm)
 }
-fn replay(doc: Document) -> Result<Value, Error> {
+fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     require(
         doc.format == "openphysics-cad" && (1..=2).contains(&doc.version),
         "Unsupported CAD document version",
@@ -329,6 +329,46 @@ fn replay(doc: Document) -> Result<Value, Error> {
         .iter()
         .map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin))))
         .collect();
+    if for_mesh {
+        // This document grammar produces straight-edged, planar extrusion faces.
+        // Read shared B-rep vertices and the ordered edge uses of each named face.
+        let topo = body.topology();
+        let vertices: Vec<_> = (0..body.vertex_count())
+            .map(|i| {
+                let v = body.vertex_point(i).ok_or("Missing CAD vertex")?;
+                Ok::<_, Error>([v.x, v.y, v.z])
+            })
+            .collect::<Result<_, _>>()?;
+        let mut facets = Vec::new();
+        for f in &face_table {
+            require(
+                f.reference.is_some(),
+                "Missing or ambiguous CAD face reference",
+            )?;
+            let mut facet = Vec::new();
+            for edges in topo
+                .face_edge_loops(f.index)
+                .ok_or("Missing CAD face loops")?
+            {
+                let mut ring = Vec::new();
+                for (edge, forward) in edges {
+                    let ends = topo
+                        .edge_vertices(edge as usize)
+                        .ok_or("Missing CAD edge")?;
+                    ring.push(ends[usize::from(!forward)]);
+                }
+                require(ring.len() >= 3, "Incomplete CAD face loop")?;
+                facet.push(ring);
+            }
+            require(facet.len() == 1, "Expected one polygon per extrusion face")?;
+            facets.push(facet);
+        }
+        return Ok(
+            json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
+            "body":body_id,"measure":measure,"face_table":face_table,"depth_mm":depth,
+            "plc":{"version":1,"vertices_mm":vertices,"facets":facets}}),
+        );
+    }
     let mesh = body
         .mesh(&kernel::MeshTolerance::chord(0.01))
         .map_err(|e| e.to_string())?;
@@ -348,7 +388,7 @@ fn main() {
         .map_err(|e| e.to_string())
         .and_then(|n| require(n <= 131072, "CAD document too large"))
         .and_then(|()| serde_json::from_slice(&raw).map_err(|e| e.to_string()))
-        .and_then(replay);
+        .and_then(|doc| replay(doc, std::env::args().nth(1).as_deref() == Some("--plc")));
     println!(
         "{}",
         result.unwrap_or_else(|e| json!({"ok":false,"code":"CAD_REPLAY","refused":e}))

@@ -1,5 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {createCadMeshControls} from './workspace-cad-mesh.mjs';
+import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
 import {cadDimensions,editCad,extrudeCad} from './workspace-cad-document.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
@@ -7,12 +9,14 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 
 export function createCadPanel(){
- let canvas,viewer,shown,editor;
+ let viewer,meshViewer,activeViewer,editor;
+ const mesh=createCadMeshControls();
+ const controls={onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,camera:'iso'};
- function reset(){shown=null;editor=null;selection.face=null;selection.camera='iso';}
+ function reset(){mesh.reset();activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  editor=null;
+  mesh.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
@@ -55,13 +59,18 @@ export function createCadPanel(){
    const m=reply.measure;
    metrics.textContent=word('Faces','면')+' '+m.faces+' · '+word('Volume','부피')+' '+m.volume.toLocaleString(ko?'ko-KR':'en-US',{maximumSignificantDigits:12})+' mm³';
    host.append(metrics);
-   if(!canvas){
-    canvas=document.createElement('canvas');canvas.id='cad-canvas';canvas.tabIndex=0;
-    viewer=new View3D(canvas,{onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)});
-   }
-   canvas.setAttribute('aria-label',word('CAD solid','CAD 입체'));host.append(canvas);
-   if(shown!==reply){viewer.load(reply.display,{keep:!!shown});shown=reply;}else viewer.render();
-   editor=mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{word,apply,drafts,onDraft,discard});
+   const surface=mesh.render(inspector,ctx,doc,drafts,word);
+   const display=surface||reply.display;
+   if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
+   else viewer??=new View3D(document.createElement('canvas'),controls);
+   const target=surface?meshViewer:viewer,canvas=target.canvas;
+   canvas.id='cad-canvas';canvas.tabIndex=0;canvas.dataset.surface=surface?'mesh':'cad';
+   canvas.setAttribute('aria-label',surface?word('Tetrahedral mesh surface','사면체 메시 경계면'):word('CAD solid','CAD 입체'));host.append(canvas);
+   if(target!==activeViewer||target.view!==display){
+    if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
+    target.load(display,{keep:!!activeViewer});activeViewer=target;
+   }else target.render();
+   editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';

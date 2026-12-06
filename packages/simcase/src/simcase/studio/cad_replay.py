@@ -55,7 +55,7 @@ def _display(result):
                 edge_faces=_packed(owners_of_edges, "<u4"))
 
 
-def replay(doc):
+def replay(doc, *, for_mesh=False):
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
@@ -68,13 +68,19 @@ def replay(doc):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = subprocess.run([worker], input=raw, capture_output=True, timeout=20, check=True)
+        args = [worker, "--plc"] if for_mesh else [worker]
+        job = subprocess.run(args, input=raw, capture_output=True, timeout=20, check=True)
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
         if result["protocol"] != 2 or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
-        if result.get("stage") not in ("empty", "sketch"):
+        if for_mesh:
+            if result.get("stage") in ("empty", "sketch"):
+                return refused("CAD_MESH", "Extrude a solid before meshing.")
+            if result.get("plc", {}).get("version") != 1:
+                return refused("CAD_VERSION", "The installed CAD worker lacks the planar boundary adapter.")
+        elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)
         return result
     except subprocess.TimeoutExpired:
