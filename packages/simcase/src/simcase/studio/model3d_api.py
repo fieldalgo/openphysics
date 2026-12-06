@@ -1229,7 +1229,7 @@ async def model3d_cad_mesh(request: Request):
 @router.post("/api/model3d/cad/heat")
 async def model3d_cad_heat(request: Request):
     from . import cad_heat
-    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity"))
+    return await _cad_request(request, partial(cad_heat.run, jobs=jobs), optional=("h_mm", "conductivity", "heat_source_density"))
 
 
 async def _cad_request(request, operation, optional=()):

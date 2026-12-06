@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {isCadDocument} from './workspace-cad-document.mjs';
 
-export const CAD_HEAT_RECORD='cad-steady-heat-v1';
+export const isCadHeatType=type=>type==='cad-steady-heat-v1'||type==='cad-steady-heat-v2';
 const positive=x=>Number.isFinite(x)&&x>0;
 const count=x=>Number.isSafeInteger(x)&&x>0;
 const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
@@ -12,8 +12,11 @@ function packed(s,bytes){
  return s.length/4*3-padding===bytes;
 }
 export function isCadHeatRecord(r){
- if(r?.result!==CAD_HEAT_RECORD||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
+ if(!isCadHeatType(r?.result)||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
  const d=r.document,s=r.settings,m=r.mesh,v=r.values;
+ if(r.result==='cad-steady-heat-v2'){
+  if(!positive(s?.heat_source_density)||!Number.isFinite(v?.generated_w)||v.generated_w<0)return false;
+ }else if(s?.heat_source_density!==undefined&&s.heat_source_density!==0)return false;
  if(!isCadDocument(d)||!Array.isArray(d.commands)||d.pending_temperatures?.length)return false;
  const version=d.commands.some(c=>c?.op==='split_side')?3:2;
  if(d.version!==version||!['mm','m'].includes(d.unit)
