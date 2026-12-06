@@ -116,13 +116,24 @@ def prepare_grounded_corner_panels(polygons, *, width, height, panels_per_edge=3
     and side walls) and its single-box requirement: the conductor cluster must
     be at least its own extent away from the side and top walls.
     """
+    geometry,clear=_prepare_grounded(polygons,width,height,panels_per_edge)
+    if not clear:
+        raise ValueError('corner field requires the conductor cluster at least its own extent from the side and top walls')
+    return geometry
+
+
+def _prepare_grounded(polygons,width,height,panels_per_edge):
+    """Grounded-bottom corner geometry and whether the cluster clears the side and top walls.
+
+    A cluster that does not clear them is admitted when ``laplace_boundary``'s
+    wall-scaled boxes resolve it (at most 256 boxes; closer conductors are
+    refused there). Internal to galerkin's grounded corner field.
+    """
     width,height=_positive(width,'width'),_positive(height,'height')
     count=_integer(panels_per_edge,'panels_per_edge',16,512)
     if count%2:raise ValueError('panels_per_edge must be even')
     admitted,unit,w,h,clear=_grounded_admit(polygons,width,height,1)
-    if not clear:
-        raise ValueError('corner field requires the conductor cluster at least its own extent from the side and top walls')
-    return _prepared(admitted,unit,w,h,count)
+    return _prepared(admitted,unit,w,h,count),clear
 
 
 def _prepared(admitted,unit,w,h,count):
@@ -140,3 +151,4 @@ def _prepared(admitted,unit,w,h,count):
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 immutable = _immutable
+prepare_grounded = _prepare_grounded

@@ -177,13 +177,67 @@ def test_single_solve_admits_512_subdivisions_but_not_more():
 
 @pytest.mark.parametrize('polygons', [
     [],
-    [rect(.1 * MM, .2 * MM, .3 * MM)],                                       # too close to the side wall
-    [rect(BOX[0] / 2 - .15 * MM, 2.9 * MM, .3 * MM)],                        # too close to the top wall
+    [rect(.001 * MM, .2 * MM, .3 * MM)],                                     # 300 wall boxes (limit 256)
+    [rect(BOX[0] / 2 - .15 * MM, 3 * MM - T - .001 * MM, .3 * MM)],          # 300 wall boxes under the top
     [rect(1 * MM + .5 * MM * k, .2 * MM, .3 * MM) for k in range(17)],       # 17 conductors
 ])
 def test_invalid_geometry(polygons):
     with pytest.raises(ValueError):
         solve(polygons, width=BOX[0], height=BOX[1], panels_per_edge=16)
+
+
+# Clusters closer to the side or top walls than their own extent (refused before openphysics-lab's
+# grounded corner wall-box study, 2026-12-06): each conductor is interpolated on boxes no wider than
+# its wall distance, as laplace_boundary's constant panels are.
+NEAR = {'side': ([rect(.1 * MM, .2 * MM, .3 * MM)], BOX),
+        'top': ([rect(BOX[0] / 2 - .15 * MM, 2.9 * MM, .3 * MM)], BOX),
+        'grounded coplanar': ([rect(1.85 * MM, .2 * MM, .3 * MM), rect(1.15 * MM, .2 * MM, .5 * MM),
+                               rect(2.35 * MM, .2 * MM, .5 * MM)], (4 * MM, .2 * MM + T + 2 * MM))}
+
+
+@lru_cache(maxsize=4)
+def near(name):
+    polygons, box = NEAR[name]
+    return solve(polygons, width=box[0], height=box[1], panels_per_edge=16, extrapolate=False)
+
+
+@pytest.mark.parametrize('name', list(NEAR))
+def test_clusters_near_the_walls_use_wall_boxes_and_pass_the_closed_checks(name):
+    from galerkin import _laplace_panels
+    polygons, box = NEAR[name]
+    assert _laplace_panels.wall_box_count(polygons, *box, bottom=False) > 1
+    result = near(name)
+    whole = result.whole
+    for error in (whole.reciprocity_error, whole.residual_error, whole.current_error,
+                  whole.matrix_refinement_error, whole.ground_refinement_error, result.partition_error):
+        assert error <= 1e-10
+    n = len(polygons)
+    np.testing.assert_allclose(result.edge_current_integrals.reshape(n, 4, n).sum(axis=1), np.eye(n), atol=1e-10)
+
+
+def test_near_wall_capacitance_is_the_constant_panel_value():
+    # Same kernel, different discretization: the constant panels' wall boxes at 128 per edge.
+    from galerkin.laplace_boundary import solve_grounded_rectangle
+    polygons, box = NEAR['grounded coplanar']
+    constant = solve_grounded_rectangle(polygons, width=box[0], height=box[1], panels_per_edge=128)
+    capacitance = near('grounded coplanar').whole.capacitance_per_permittivity
+    assert relative(capacitance, constant.capacitance_per_permittivity) <= 1e-4
+
+
+def test_near_wall_mirror_faces_agree():
+    # The grounded coplanar case is mirror-symmetric about the signal: the ground strips swap.
+    result = near('grounded coplanar')
+    gram = result.edge_current_gram
+    left_ground, right_ground = gram[4:8], gram[8:12]
+    mirrored = right_ground[[0, 3, 2, 1]][:, [0, 2, 1]][:, :, [0, 2, 1]]
+    assert relative(left_ground, mirrored) <= 1e-9
+
+
+def test_the_preparation_function_keeps_refusing_near_the_walls():
+    from galerkin.laplace_corner_geometry import prepare_grounded_corner_panels
+    polygons, box = NEAR['side']
+    with pytest.raises(ValueError, match='own extent'):
+        prepare_grounded_corner_panels(polygons, width=box[0], height=box[1], panels_per_edge=16)
 
 
 def test_panel_budget_of_the_finer_level_before_any_assembly(monkeypatch):

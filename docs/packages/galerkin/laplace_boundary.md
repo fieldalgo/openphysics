@@ -831,6 +831,8 @@ ground_modes=512, interpolation_degree=24, extrapolate=True)` adds corner-power 
 this module's wall condition. It reuses the half-space part, power-panel quadratures and
 centred smooth projection of the two-ground corner field; only the smooth image correction
 and the grounded bottom's cosine series are this module's. By default it returns the
-two-level extrapolation 2·value(2n) − value(n). Contract, measured accuracy against the
-volume references and limits: [panel electrostatics, grounded corner panels](panel_electrostatics.md#grounded-corner-panels).
+two-level extrapolation 2·value(2n) − value(n). A cluster closer to the side or top walls
+than its own extent uses this module's wall-scaled boxes (`wall_labels`, at most 256). Contract,
+measured accuracy against the volume references and limits:
+[panel electrostatics, grounded corner panels](panel_electrostatics.md#grounded-corner-panels).
 The other solvers here are unchanged.
