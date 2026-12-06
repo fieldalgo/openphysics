@@ -1,0 +1,38 @@
+// Copyright 2026 Yongha Kim (FieldAlgo)
+// SPDX-License-Identifier: Apache-2.0
+import {isCadDocument} from './workspace-cad-document.mjs';
+
+export const CAD_HEAT_RECORD='cad-steady-heat-v1';
+const positive=x=>Number.isFinite(x)&&x>0;
+const count=x=>Number.isSafeInteger(x)&&x>0;
+const triple=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
+function packed(s,bytes){
+ if(typeof s!=='string'||s.length!==4*Math.ceil(bytes/3)||!/^[A-Za-z0-9+/]*={0,2}$/.test(s))return false;
+ const padding=s.endsWith('==')?2:s.endsWith('=')?1:0;
+ return s.length/4*3-padding===bytes;
+}
+export function isCadHeatRecord(r){
+ if(r?.result!==CAD_HEAT_RECORD||typeof r.run!=='string'||!r.run||!/^[a-f0-9]{64}$/.test(r.mesh_key))return false;
+ const d=r.document,s=r.settings,m=r.mesh,v=r.values;
+ if(!isCadDocument(d)||d.version!==2||!['mm','m'].includes(d.unit)||!Array.isArray(d.commands)
+    ||!d.commands.every(c=>c&&typeof c.op==='string')||!d.commands.some(c=>c.op==='extrude'&&positive(c.depth))||!Array.isArray(d.fixed_temperatures)
+    ||!d.fixed_temperatures.length||!positive(s?.conductivity)||!positive(s?.h_mm))return false;
+ if(!count(m?.nodes)||!count(m?.tetrahedra)||!triple(v?.centre_mm)||!(v.centre_k===null||Number.isFinite(v.centre_k))
+    ||![v.minimum_k,v.maximum_k,v.balance_w].every(Number.isFinite)||v.minimum_k>v.maximum_k
+    ||!v.outward_w||Object.keys(v.outward_w).length!==d.fixed_temperatures.length
+    ||!d.fixed_temperatures.every(c=>c&&typeof c.face==='string'&&positive(c.kelvin)&&Number.isFinite(v.outward_w[c.face])))return false;
+ if(r.maps==='not kept')return !r.field&&!r.surface;
+ const f=r.field,surf=r.surface;
+ if(r.maps!=='kept'||!packed(f?.temperature_k,m.nodes*8)||!packed(f.nodes_m,m.nodes*24)
+    ||!packed(f.tetrahedra,m.tetrahedra*16)||!packed(f.regions,m.tetrahedra*4)||!f.boundary_faces
+    ||!Array.isArray(f.region_names)||f.region_names.length!==1||typeof f.region_names[0]!=='string')return false;
+ if(!triple(surf?.origin_m)||surf.unit!=='mm'||!Array.isArray(surf.faces)||!surf.faces.length
+    ||!Array.isArray(surf.regions)||!surf.regions.length||surf.regions[0]?.name!==f.region_names[0]
+    ||!Number.isFinite(surf.temperature_min?.value)||!Number.isFinite(surf.temperature_max?.value))return false;
+ const n=surf.counts?.vertices,t=surf.counts?.triangles;
+ return count(n)&&count(t)&&n<=m.nodes&&packed(surf.positions,n*12)&&packed(surf.temperature,n*4)
+    &&packed(surf.indices,t*12)&&packed(surf.triangle_faces,t*4)
+    &&surf.faces.every((face,i)=>face?.id===i&&Array.isArray(face.names)&&face.names.length===1
+       &&Array.isArray(face.minus)&&Array.isArray(face.plus)&&count(face.triangle_count)
+       &&packed(f.boundary_faces[face.names[0]],face.triangle_count*12));
+}

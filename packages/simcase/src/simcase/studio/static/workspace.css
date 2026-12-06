@@ -633,7 +633,7 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 .sketch-ink .closed{fill:#c5e6e6;fill-opacity:.65}.sketch-ink circle{fill:#00707a;stroke:white;stroke-width:1;vector-effect:non-scaling-stroke}.sketch-ink .guide{stroke-dasharray:5 3}
 #m3-canvas.pull-mode{cursor:grab}#m3-canvas.pulling{cursor:grabbing}.m3-views[hidden]{display:none}
 
-#cad-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;touch-action:none}
+#cad-canvas,#cad-temperature-canvas{display:block;width:100%;max-width:720px;aspect-ratio:10/7;touch-action:none}
 .cad-dimensions{display:grid;gap:.7rem}.cad-dimensions label{display:grid;gap:.2rem}
 
 #cad-boundaries{margin-top:1.3rem}
@@ -642,3 +642,5 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
 #cad-boundary-tag{overflow-wrap:anywhere}
 
 #cad-mesh-form{margin-top:1.3rem}#cad-mesh-form label{display:grid;gap:.25rem;margin-bottom:.4rem}
+
+#cad-heat{margin-top:1.3rem}#cad-heat form label{display:grid;gap:.25rem;margin-bottom:.4rem}#cad-heat article{border-top:1px solid #d4d9e1;padding:.45rem 0}#cad-heat article p{margin:.35rem 0}#cad-heat article button{margin:.2rem .3rem .2rem 0}

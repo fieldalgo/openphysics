@@ -1,0 +1,75 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A real CAD mesh, its named fixed temperatures and the actual 3D conduction solver."""
+import base64
+import os
+
+import numpy as np
+import pytest
+
+pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient
+from simcase.studio import app
+
+URL = "/api/model3d/cad/heat"
+START, END = ("plate/pad/profile/" + side for side in ("start", "end"))
+
+
+def plate(depth, hot=320, cold=300):
+    corners = [(2, 3), (22, 3), (22, 13), (2, 13)]
+    return dict(format="openphysics-cad", version=2, name="Offset plate", unit="mm",
+                commands=[dict(op="sketch", id="profile", plane="XY",
+                               points=[dict(id=f"p{i}", xy=list(p)) for i,p in enumerate(corners)],
+                               lines=[dict(id=f"edge{i}", start=f"p{i}", end=f"p{(i+1)%4}") for i in range(4)],
+                               constraints=[dict(kind="fixed", id=f"fix{i}", point=f"p{i}") for i in range(4)]),
+                          dict(op="extrude", id="pad", sketch="profile", body="plate", depth=depth)],
+                fixed_temperatures=[dict(face=START, kelvin=cold), dict(face=END, kelvin=hot)])
+
+
+def run(doc, size=2, k=10):
+    return TestClient(app).post(URL, json={"doc":doc, "h_mm":size, "conductivity":k}).json()
+
+
+@pytest.fixture
+def native():
+    if not os.environ.get("OPENPHYSICS_CAD_WORKER") or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+@pytest.mark.parametrize("k", [False, None, "10", 0, -1])
+def test_invalid_conductivity(k):
+    assert run({}, k=k)["code"]=="CAD_HEAT_K"
+
+
+def test_unanchored():
+    assert run({})["code"]=="CAD_HEAT_ANCHOR"
+
+
+@pytest.mark.parametrize("depth,h", [(5,3), (5,1.5), (8,3), (8,1.5)])
+def test_plate_analytic_field_and_named_rates(native, depth, h):
+    result = run(plate(depth), size=h)
+    assert result["ok"], result
+    record = result["record"]
+    v = record["values"]
+    assert v["centre_mm"]==pytest.approx([12,8,depth/2])
+    assert v["centre_k"]==pytest.approx(310,abs=1e-9)
+    assert v["outward_w"]==pytest.approx({START:40/depth,END:-40/depth},abs=1e-9)
+    assert abs(v["balance_w"])<1e-9
+    field = record["field"]
+    z = np.frombuffer(base64.b64decode(field["nodes_m"]),"<f8").reshape(-1,3)[:,2]
+    T = np.frombuffer(base64.b64decode(field["temperature_k"]),"<f8")
+    np.testing.assert_allclose(T,300+20*z/(depth*.001),rtol=0,atol=1e-9)
+
+
+def test_reverse_temperature_and_change_material_without_changing_mesh(native):
+    baseline=run(plate(5))["record"]
+    rev=run(plate(5,hot=300,cold=320),k=20)["record"]
+    assert baseline["mesh_key"]==rev["mesh_key"] and baseline["run"]!=rev["run"]
+    assert rev["values"]["outward_w"]==pytest.approx({START:-16,END:16},abs=1e-9)
+
+
+def test_contradictory_adjacent_faces_refused(native):
+    doc=plate(5)
+    doc["fixed_temperatures"][1]["face"]="plate/pad/profile/side/edge0"
+    reply=run(doc)
+    assert not reply["ok"] and "share a node" in reply["refused"]
