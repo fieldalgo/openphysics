@@ -73,3 +73,39 @@ def test_contradictory_adjacent_faces_refused(native):
     doc["fixed_temperatures"][1]["face"]="plate/pad/profile/side/edge0"
     reply=run(doc)
     assert not reply["ok"] and "share a node" in reply["refused"]
+
+
+def test_real_split_preserves_cap_rates_and_blocks_unresolved_temperature(native):
+    doc = plate(5)
+    doc.update(version=3)
+    doc["commands"].append(dict(op="split_side", line="edge0", children=["halfA", "halfB"]))
+    reply = run(doc)
+    assert reply["ok"], reply
+    record = reply["record"]
+    assert len(record["field"]["boundary_faces"]) == 7
+    assert record["values"]["outward_w"] == pytest.approx({START: 8, END: -8}, abs=1e-9)
+    children = ["plate/pad/profile/side/halfA", "plate/pad/profile/side/halfB"]
+    doc["pending_temperatures"] = [dict(face="plate/pad/profile/side/edge0", kelvin=300,
+                                        reason="split", candidates=children)]
+    assert run(doc)["code"] == "CAD_BOUNDARY_RESELECT"
+    client = TestClient(app)
+    assert client.post("/api/model3d/cad/replay", json={"doc": doc}).json()["ok"]
+    mesh = client.post("/api/model3d/cad/mesh", json={"doc": doc, "h_mm": 2}).json()
+    assert not mesh["ok"] and "Reselect" in mesh["refused"]
+
+
+@pytest.mark.parametrize("reverse, expected_x", [(False, [7, 17]), (True, [17, 7])])
+def test_split_identifies_the_half_at_the_authored_start(native, reverse, expected_x):
+    doc = plate(5)
+    if reverse:
+        for line in doc["commands"][0]["lines"]:
+            line["start"], line["end"] = line["end"], line["start"]
+    doc["version"] = 3
+    doc["commands"].append(dict(op="split_side", line="edge0", children=["halfA", "halfB"]))
+    reply = TestClient(app).post("/api/model3d/cad/replay", json={"doc": doc}).json()
+    assert reply["ok"], reply
+    faces = {f["reference"]: f for f in reply["face_table"]}
+    for name, x in zip(["halfA", "halfB"], expected_x):
+        half = faces["plate/pad/profile/side/" + name]
+        assert half["centroid_mm"] == pytest.approx([x, 3, 2.5])
+        assert half["area_mm2"] == pytest.approx(50)

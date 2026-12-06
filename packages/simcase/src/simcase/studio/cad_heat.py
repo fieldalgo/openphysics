@@ -55,6 +55,8 @@ def run(doc, h_mm=None, conductivity=None, *, jobs):
     if (isinstance(conductivity, bool) or not isinstance(conductivity, (int, float, Decimal))
             or not math.isfinite(float(conductivity)) or conductivity <= 0):
         return dict(ok=False, code="CAD_HEAT_K", refused="Provide a positive finite conductivity in W/(m K).")
+    if doc.get("pending_temperatures"):
+        return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
     if not doc.get("fixed_temperatures"):
         return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
     built = cad_mesh.generate(doc, h_mm, jobs=jobs)

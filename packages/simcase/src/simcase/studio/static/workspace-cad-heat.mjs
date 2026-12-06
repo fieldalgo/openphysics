@@ -16,15 +16,16 @@ export function createCadHeatControls(){
  function documentChanged(doc){
   if(active!==doc){active=doc;generation++;busy=false;error='';shown=null;}
  }
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking){
   const section=document.createElement('section');section.id='cad-heat';inspector.append(section);
   section.append(element('h3',word('Steady heat','정상 열해석')));
   async function solve(replace=null){
-   if(busy||drafts.size)return;
+   if(busy||drafts.size||isChecking())return;
    const old=replace===null?null:records[replace];
    if(!old&&records.length>=MAX_RUNS){
     error=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');ctx.render();return;
    }
+   if(!old&&doc.pending_temperatures?.length)return;
    const settings=old?.settings??{conductivity:Number(conductivity),h_mm:meshSize()};
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
@@ -42,10 +43,11 @@ export function createCadHeatControls(){
    const k=document.createElement('input');k.name='conductivity';k.type='number';k.step='any';k.required=true;k.value=conductivity;
    k.oninput=()=>{conductivity=k.value;};label.append(k);
    const button=element('button',busy?word('Solving…','계산 중…'):word('Run steady heat','정상 열해석 실행'));button.id='cad-heat-run';
-   button.disabled=busy||!doc.fixed_temperatures?.length;
+   button.disabled=busy||!!doc.pending_temperatures?.length||!doc.fixed_temperatures?.length;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    form.append(label,button);section.append(form);
-   if(!doc.fixed_temperatures?.length)section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
+   if(doc.pending_temperatures?.length)section.append(element('p',word('Reselect all unresolved temperature faces to run.','해석하려면 미해결 온도 경계의 면을 다시 선택하세요.')));
+   else if(!doc.fixed_temperatures?.length)section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   for(const [i,r] of records.entries()){

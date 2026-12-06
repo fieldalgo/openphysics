@@ -107,7 +107,9 @@ export function writeModel3dSession(document,view=null,runs=[]){
 function checkDocument(document){
  if(!isObject(document))fail('The model3d session holds no document.');
  if(isCadDocument(document)){
-  if(![1,2].includes(document.version)||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
+  const faceEdit=Array.isArray(document.pending_temperatures)&&document.pending_temperatures.length>0
+   ||Array.isArray(document.commands)&&document.commands.some(c=>c?.op==='split_side');
+  if(!(faceEdit?document.version===3:[1,2].includes(document.version))||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
       ||!Array.isArray(document.commands)||document.commands.length>128)fail('Invalid or unsupported CAD document.');
   return;
  }

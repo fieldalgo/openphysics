@@ -1,5 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {cadPull} from './workspace-cad-drag.mjs';
+import {bindProjectedPull} from './workspace-sketch-drag.mjs';
 import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
@@ -10,14 +12,14 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 
 export function createCadPanel(){
- let viewer,meshViewer,activeViewer,editor;
+ let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  const controls={onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
  const selection={face:null,camera:'iso'};
- function reset(latest){mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
- function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records){
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
+ function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
-  mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
+  stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;
   const tree=$('tree'),inspector=$('inspector'),host=$('canvas');
   tree.replaceChildren();inspector.replaceChildren();host.replaceChildren();
   const sketch=doc.commands.find(c=>c.op==='sketch'),extrude=doc.commands.find(c=>c.op==='extrude');
@@ -63,7 +65,11 @@ export function createCadPanel(){
    const surface=mesh.render(inspector,ctx,doc,drafts,word);
    const display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
-   else viewer??=new View3D(document.createElement('canvas'),controls);
+   else if(!viewer){
+    viewer=new View3D(document.createElement('canvas'),controls);
+    stopPull=bindProjectedPull(viewer,()=>pullContext&&!pullContext.drafts.size?pullContext:null,cadPull,
+     text=>{if(pullNote)pullNote.textContent=text;},next=>pullContext?.apply(next),word('Face edit cancelled.','면 편집을 취소했습니다.'));
+   }
    const target=surface?meshViewer:viewer,canvas=target.canvas;
    canvas.id='cad-canvas';canvas.tabIndex=0;canvas.dataset.surface=surface?'mesh':'cad';
    canvas.setAttribute('aria-label',surface?word('Tetrahedral mesh surface','사면체 메시 경계면'):word('CAD solid','CAD 입체'));host.append(canvas);
@@ -71,9 +77,21 @@ export function createCadPanel(){
     if(activeViewer && target!==activeViewer)target.cam=structuredClone(activeViewer.cam);
     target.load(display,{keep:!!activeViewer});activeViewer=target;
    }else target.render();
+   if(!surface&&reply.outline_mm){
+    const toggle=document.createElement('button');toggle.type='button';toggle.id='cad-pull-mode';
+    toggle.textContent=word('Push/pull face','면 밀기/당기기');toggle.setAttribute('aria-pressed',String(pullEnabled));
+    toggle.onclick=()=>{pullEnabled=!pullEnabled;ctx.render();};host.insertBefore(toggle,canvas);
+    canvas.classList.toggle('pull-mode',pullEnabled);
+    if(pullEnabled){
+     if(!isChecking())pullContext={document:doc,reply,word,apply,drafts};
+     pullNote=document.createElement('p');pullNote.id='cad-pull-note';pullNote.setAttribute('role','status');
+     pullNote.textContent=word('Drag a face in 0.1 mm steps. Esc cancels.','면을 끌어 0.1 mm 단위로 조절합니다. Esc로 취소합니다.');host.insertBefore(pullNote,canvas);
+    }
+   }
    editor=mountBoundaryEditor(inspector,host,target,doc,reply,selection,{word,apply,drafts,onDraft,discard});
   }
-  if((reply&&extrude)||records.length)heat.render(inspector,host,ctx,doc,records,!!(reply&&extrude),drafts,mesh.sizeMm,word);
+  if((reply&&extrude)||records.length)heat.render(inspector,host,ctx,doc,records,!!(reply&&extrude),drafts,mesh.sizeMm,word,isChecking);
+  if(isChecking())for(const control of inspector.querySelectorAll('button,input,select'))control.disabled=true;
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';
   $('sequence').textContent=word('Sketch → Extrude','스케치 → 돌출');

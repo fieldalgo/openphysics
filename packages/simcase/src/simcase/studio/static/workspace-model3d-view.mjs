@@ -63,7 +63,7 @@ export function createModel3dView(ctx){
  let cadResult=null,cadMessage='';
  async function checkCad(candidate,edit=false){
   const old=doc,id=++request;
-  checking=true;cadMessage='';ctx.onHistory();
+  checking=true;cadMessage='';ctx.onHistory();if(shown&&cadResult)ctx.render();
   try{
    const reply=await replayCad(candidate,ctx.request);
    if(request!==id||doc!==old)return;
@@ -1321,7 +1321,7 @@ export function createModel3dView(ctx){
     ++request;checking=false;
     if(raw===previous||(raw!==''&&typeof previous==='number'&&Number(raw)===previous))cadDrafts.delete(key);else cadDrafts.set(key,raw);
     ctx.onDraft?.();
-   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();},heat.records);
+   },()=>{++request;checking=false;cadDrafts.clear();cadMessage='';ctx.render();},heat.records,()=>checking);
    return;
   }
   document.querySelectorAll('[data-command-node]').forEach(b=>{b.disabled=page==='Applications';b.onclick=()=>{const key=({Geometry:'geometry',Materials:'materials',Mesh:'mesh',Study:'study'})[b.dataset.commandNode];choose(key);if(key==='mesh')meshFromRibbon();};});
