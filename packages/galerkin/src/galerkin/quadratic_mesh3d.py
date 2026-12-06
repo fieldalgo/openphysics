@@ -45,7 +45,8 @@ class QuadraticMesh3D:
             regions=None if mesh.regions is None else readonly_copy(mesh.regions),
             region_names=mesh.region_names,
             tagged_faces={k: readonly_copy(v) for k, v in mesh.tagged_faces.items()},
-            interfaces={k: readonly_copy(v) for k, v in mesh.interfaces.items()})
+            interfaces={k: readonly_copy(v) for k, v in mesh.interfaces.items()},
+            interface_names=mesh.interface_names)
         linear = self.linear_mesh
         linear.tets.flags.writeable = False
         pairs = np.sort(linear.tets[:, TET10_EDGES].reshape(-1, 2), axis=1)

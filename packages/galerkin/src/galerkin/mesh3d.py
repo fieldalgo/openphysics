@@ -66,7 +66,7 @@ def _faces_of_keys(keys, num_nodes, dtype):
 
 
 def split_interfaces(mesh, groups):
-    """``(kept, interfaces)``: named face groups with the region interfaces taken out.
+    """``(kept, interfaces, names)``: named face groups with the region interfaces taken out.
 
     A group is an interface when every one of its faces is shared by two tetrahedra
     of ``mesh`` (the rule of ``gmshio.to_fem3d``'s ``interior_faces``). The region on
@@ -74,10 +74,10 @@ def split_interfaces(mesh, groups):
     region name may itself contain ``|``. An interface must lie between one pair of
     different regions; with ``a < b`` its names in that order, it is returned as
     ``interfaces[(a, b)]`` wound from ``a`` to ``b`` (outward from the ``a`` side),
-    the shape of meshine's ``TetMesh.interfaces``. The key keeps no group name: meshine's
-    ``write_msh(interfaces=True)`` names the group ``"a|b"`` anyway, and a Gmsh name such
-    as ``"seam"`` is not kept. Groups with an exterior or unknown face, and empty
-    groups, come back in ``kept`` unchanged.
+    the shape of meshine's ``TetMesh.interfaces``. ``names[(a, b)]`` is the name of the
+    group stored there (``"a|b"`` for meshine's ``write_msh(interfaces=True)``, a Gmsh
+    name such as ``"seam"``), for ``Mesh3D.interface_names``. Groups with an exterior or
+    unknown face, and empty groups, come back in ``kept`` unchanged.
 
     ``mesh`` is a constructed ``Mesh3D`` (tetrahedra positively oriented). Raises
     ``ValueError`` naming the group when an interface cannot be stored without
@@ -88,7 +88,7 @@ def split_interfaces(mesh, groups):
     names = list(groups)
     arrays = [np.asarray(groups[k], dtype=np.int64).reshape(-1, 3) for k in names]
     if not names or not sum(len(a) for a in arrays):
-        return dict(groups), {}
+        return dict(groups), {}, {}
     slots = mesh.tets[:, OUTWARD_FACES].reshape(-1, 3)
     both = np.sort(np.concatenate([slots, *arrays]), axis=1)
     keys = _face_keys(both, mesh.num_nodes)
@@ -133,7 +133,7 @@ def split_interfaces(mesh, groups):
                              f"of regions, so put them in one group")
         owner[(a, b)] = name
         interfaces[(a, b)] = slots[np.where(swap, s2, s1)]
-    return kept, dict(sorted(interfaces.items()))
+    return kept, dict(sorted(interfaces.items())), dict(sorted(owner.items()))
 
 
 class MeshCheckError(ValueError):
@@ -164,6 +164,10 @@ class Mesh3D:
         refused outside [0, len(region_names)) and negative ids always.
     interfaces: optional {(a, b): (F, 3)} faces between two regions, as the
         mesher hands them over; stored, not verified.
+    interface_names: optional {(a, b): name}, the name of the face group each interface
+        came from (a Gmsh physical surface such as ``"seam"``, gmshio's ``"a|b"``), as
+        ``read_msh`` and ``from_mesher`` fill it; every key must be a key of
+        ``interfaces``. Empty when the mesher gave no names.
     """
 
     def __init__(self, nodes: np.ndarray, tets: np.ndarray,
@@ -171,7 +175,8 @@ class Mesh3D:
                  regions: np.ndarray | None = None,
                  region_names: list[str] | None = None,
                  tagged_faces: dict[str, np.ndarray] | None = None,
-                 interfaces: dict | None = None):
+                 interfaces: dict | None = None,
+                 interface_names: dict | None = None):
         self.nodes = np.asarray(nodes, dtype=float)
         self.tets = np.asarray(tets, dtype=int)
         if self.nodes.ndim != 2 or self.nodes.shape[1] != 3:
@@ -189,6 +194,14 @@ class Mesh3D:
         self.region_names = list(region_names) if region_names is not None else None
         self.interfaces = {tuple(k): np.asarray(v, dtype=int).reshape(-1, 3)
                            for k, v in (interfaces or {}).items()}
+        self.interface_names = {tuple(k): v for k, v in (interface_names or {}).items()}
+        for key, name in self.interface_names.items():
+            if key not in self.interfaces:
+                raise ValueError(f"interface_names[{key!r}] names no interface: interfaces has "
+                                 f"{sorted(self.interfaces)!r}; got {name!r}")
+            if not isinstance(name, str):
+                raise TypeError(f"interface_names[{key!r}] must be a str, not "
+                                f"{type(name).__name__}; got {name!r}")
         self._faces = None
         self._check_regions()
         self._fix_orientation()   # reorders vertices only, so regions stays aligned
