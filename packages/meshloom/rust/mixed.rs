@@ -799,6 +799,13 @@ impl MixedPoints {
         Mixed { input: &self.input, s: &self.s, iv: &self.siv, ef: &self.sef }
     }
 
+    /// The point's coordinates, approximately (the float filter's values): for steering
+    /// a walk, never for a decision.
+    pub fn near(&self, id: u32) -> P3 {
+        let m = self.view();
+        m.approx(m.from_id(id)).map(|e| e.v)
+    }
+
     /// Adds an S point; returns its global index.
     pub fn push(&mut self, sp: SPoint) -> u32 {
         self.siv.push(s_interval_tight(&self.input, &sp));
