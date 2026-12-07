@@ -53,6 +53,32 @@ def locked_tetrahedra(mesh, prescribed_tags):
     return int(np.sum(full[quad.linear_mesh.tets].all(axis=1)))
 
 
+def split_locked(mesh, prescribed_tags):
+    """Centroid split (registered amendment before results): every tetrahedron whose four vertices all lie in
+    the union of the vertex sets of the fully prescribed tags is replaced, in place and in ascending order, by
+    the four tetrahedra (m, b, c, d), (a, m, c, d), (a, b, m, d), (a, b, c, m), where (a, b, c, d) are its
+    vertices and m = N + k is a new node (k = 0, 1, ... in that order) at (X_a + X_b + X_c + X_d)/4."""
+    held = np.zeros(mesh.num_nodes, dtype=bool)
+    for tag in prescribed_tags:
+        held[np.unique(mesh.tagged_faces[tag])] = True
+    locked = held[mesh.tets].all(axis=1)
+    nodes, tets, regions, new = [mesh.nodes], [], [], 0
+    region_ids = mesh.regions if mesh.regions is not None else np.zeros(mesh.num_tets, dtype=int)
+    for t, tet in enumerate(mesh.tets):
+        if not locked[t]:
+            tets.append(tet)
+            regions.append(region_ids[t])
+            continue
+        m = mesh.num_nodes + new
+        new += 1
+        a, b, c, d = (int(v) for v in tet)
+        nodes.append(((mesh.nodes[a] + mesh.nodes[b] + mesh.nodes[c] + mesh.nodes[d])/4)[None, :])
+        tets += [[m, b, c, d], [a, m, c, d], [a, b, m, d], [a, b, c, m]]
+        regions += [region_ids[t]]*4
+    return Mesh3D(np.vstack(nodes), np.asarray(tets, dtype=np.int64), regions=np.asarray(regions, dtype=int),
+                  region_names=mesh.region_names, tagged_faces=mesh.tagged_faces)
+
+
 # -- D1: rectangular duct Poiseuille -------------------------------------------------------------------------
 
 G, MU, L, A_WIDTH = 1.0, 1.0, 2.0, 1.0
@@ -68,7 +94,16 @@ def _z_factor(z, b, n):
 
 
 def duct_profile(points, b, derivative=False):
-    """u_x(y, z) and its y, z derivatives from the series (10,001 terms), in chunks."""
+    """u_x(y, z) and its y, z derivatives from the series (10,001 terms). The profile depends on (y, z) only,
+    so it is evaluated once per distinct (y, z) pair (exact float equality) and scattered back."""
+    unique, inverse = np.unique(np.asarray(points)[:, 1:3], axis=0, return_inverse=True)
+    pts = np.column_stack([np.zeros(len(unique)), unique])
+    values = _duct_series(pts, b, derivative)
+    inverse = inverse.ravel()
+    return tuple(v[inverse] for v in values) if derivative else values[inverse]
+
+
+def _duct_series(points, b, derivative):
     c = 4*G*A_WIDTH**2/(MU*PI**3)
     sign = np.where(((TERMS - 1)//2) % 2 == 0, 1.0, -1.0)/TERMS**3
     u, uy, uz = (np.zeros(len(points)) for _ in range(3))
@@ -95,7 +130,9 @@ def duct_flow_rate(b):
 
 def duct_mesh(n, b):
     box = box_mesh(L, A_WIDTH, b, 2*n, n, max(1, int(round(n*b))))
-    return Mesh3D(box.nodes - [0.0, A_WIDTH/2, b/2], box.tets, tagged_faces=box.tagged_faces)
+    shifted = Mesh3D(box.nodes - np.array([0.0, A_WIDTH/2, b/2]), box.tets, regions=box.regions,
+                     region_names=box.region_names, tagged_faces=box.tagged_faces)
+    return split_locked(shifted, ("y0", "y1", "z0", "z1"))
 
 
 def duct_traction(b):
@@ -253,11 +290,19 @@ def test_manufactured_formulas_by_finite_differences():
     assert np.max(np.abs(force(x) - (-lap + gp))) <= 1e-4
 
 
+MANUFACTURED_WALLS = ("x0", "x1", "y0", "y1", "z0")
+
+
+def cube(n):
+    return split_locked(box_mesh(1.0, 1.0, 1.0, n, n, n), MANUFACTURED_WALLS)
+
+
 def _two_regions(n):
     box = box_mesh(1.0, 1.0, 1.0, n, n, n)
     centroid = box.nodes[box.tets].mean(axis=1)
-    return Mesh3D(box.nodes, box.tets, regions=(centroid[:, 0] > 0.5).astype(int), region_names=["a", "b"],
-                  tagged_faces=box.tagged_faces)
+    labelled = Mesh3D(box.nodes, box.tets, regions=(centroid[:, 0] > 0.5).astype(int), region_names=["a", "b"],
+                      tagged_faces=box.tagged_faces)
+    return split_locked(labelled, MANUFACTURED_WALLS)
 
 
 def solve_manufactured(n, regions):
@@ -265,7 +310,7 @@ def solve_manufactured(n, regions):
         mesh, viscosity = _two_regions(n), {"a": 1.0, "b": 3.0}
         mu = lambda x: np.where(x[:, 0] > 0.5, 3.0, 1.0)                                   # noqa: E731
     else:
-        mesh, viscosity = box_mesh(1.0, 1.0, 1.0, n, n, n), 1.0
+        mesh, viscosity = cube(n), 1.0
         mu = lambda x: np.ones(len(x))                                                      # noqa: E731
     velocity, gradient, pressure, force, traction_z1, *_ = manufactured(mu)
     walls = {tag: velocity for tag in ("x0", "x1", "y0", "y1", "z0")}
@@ -456,7 +501,7 @@ def _beta(mesh, walls, enclosed):
 def test_inf_sup_reported(record_property):
     # Reported only; prediction before results: beta_h in 0.2..0.45, not falling by more than 20 % from n = 2 to 4.
     walls = ("x0", "x1", "y0", "y1", "z0", "z1")
-    out = {"cube_enclosed": [_beta(box_mesh(1.0, 1.0, 1.0, n, n, n), walls, True) for n in (2, 4)],
+    out = {"cube_enclosed": [_beta(split_locked(box_mesh(1.0, 1.0, 1.0, n, n, n), walls), walls, True) for n in (2, 4)],
            "duct_open": [_beta(duct_mesh(n, 1.0), ("y0", "y1", "z0", "z1"), False) for n in (2, 4)]}
     record_property("beta_h", out)
 
