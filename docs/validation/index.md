@@ -23,6 +23,7 @@ records and plans do not establish a current pass; resource observations are not
 
 ## simcase acceptance and references
 
+- [CAD face tracking acceptance (pre-registration)](../packages/simcase/cad_face_tracking_acceptance.md)
 - [Independent steady boundary headless acceptance](../packages/simcase/steady_boundary_independent_validation.md)
 - [Independent steady thermal Studio validation](../packages/simcase/studio_thermal_independent_validation.md)
 - [Transient Studio independent acceptance](../packages/simcase/studio_transient_thermal_independent_validation.md)
