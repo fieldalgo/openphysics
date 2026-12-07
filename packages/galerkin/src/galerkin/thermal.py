@@ -28,6 +28,7 @@ from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
 from .heat_source import ElementHeatSource
+from ._heat_balance import balance_accepted
 from .materials import is_per_region, region_property
 from .postprocess import element_gradient
 from .core import forms, kernels
@@ -391,6 +392,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
         raise ValueError("heat solve failed the normalized free residual tolerance")
     reaction = np.zeros(len(p))
     reaction[fixed] = numbers["residual"][fixed]
+    # each node's residual scale, for the rounding floor of the balance sums (galerkin._heat_balance)
+    nodal_scale = (abs(K_numbers+H_numbers)@abs(numbers["increment"]) + abs(numbers["shifted_rhs"])
+                   + radiative_scale)
     for component in range(count):
         nodes = labels == component
         if active:
@@ -403,7 +407,7 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                                     (numbers["load"], reaction, numbers["G"], numbers["convective"])),
                                 np.finfo(float).tiny)
             balance = np.sum((numbers["load"]+reaction-numbers["G"]-numbers["convective"])[nodes])
-        if abs(balance) > 1e-10*balance_scale:
+        if not balance_accepted(balance, balance_scale, float(np.sum(nodal_scale[nodes]))):
             raise ValueError("heat solve failed the normalized component heat balance tolerance")
     if is_live(residual):
         reaction = scatter_add(xp, len(p), fixed, residual[fixed])
