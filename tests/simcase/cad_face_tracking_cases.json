@@ -565,7 +565,7 @@
    "status": "registered",
    "blocked_on": "a delete operation for sketch lines or features (track B/C)",
    "title": "Real deletion: removing a sketch line whose side carried a temperature",
-   "expect_text": "The temperature becomes pending with reason deleted. It is not moved to a neighbouring side, even if that side now covers the same edge of the plate. Meshing is blocked until the user resolves or removes it."
+   "expect_text": "Deleting a sketch line is the removal of one of its vertices (contract section 6 change record from [side:right, its neighbour] to [the surviving line]). The temperature becomes pending with reason merge and the surviving side as its only candidate. It is not moved to that side or any other, even though the surviving side now covers the same edge of the plate. A condition on the neighbouring parent also becomes pending (merge). Meshing is blocked until the user resolves or removes it."
   },
   {
    "id": "T12",
