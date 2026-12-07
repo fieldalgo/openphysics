@@ -17,6 +17,7 @@
       "galerkin.eddy_current",
       "galerkin.stokes",
       "galerkin.stokes3d",
+      "galerkin.eddy_current_axisymmetric",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
