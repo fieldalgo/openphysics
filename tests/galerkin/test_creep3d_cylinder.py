@@ -13,7 +13,8 @@ _anand), whose constitutive integration is checked independently by test_creep.p
 test_creep_anand.py. Reference values at each 3D element come from material points at the element's
 centroid radius driven by the 1D strain there.
 
-Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
+The registered checks of the 1D reference itself (against Timoshenko, and 200 against 400 elements) do
+not meet their tolerances and are in test_creep3d_unmet.py. Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
@@ -252,17 +253,6 @@ def timoshenko(r, d_t):
     return c * (rho - 1) / 4, c * (3 * rho - 1) / 4, c * (rho - 0.5)
 
 
-@pytest.mark.slow
-def test_b2a_elastic_reference_matches_timoshenko():
-    ref = Radial(400, None, None)
-    ref.run(lambda r, t: T_REF + SWING * (1.0 - (np.asarray(r) / B) ** 2), times=np.array([0.0, 1.0]))
-    _, _, stress = ref.last
-    sr, st, sz = timoshenko(ref.r, SWING)
-    scale = np.max(np.abs(sz))
-    for got, want in ((stress[..., 0], sr), (stress[..., 1], st), (stress[..., 2], sz)):
-        assert np.max(np.abs(got - want)) <= 1e-8 * scale, np.max(np.abs(got - want)) / scale
-
-
 def _errors(mesh, h, ref_stress, ref_p):
     centroid = mesh.nodes[mesh.tets].mean(axis=1)
     phi = np.arctan2(centroid[:, 1], centroid[:, 0])
@@ -291,14 +281,6 @@ def _study(name):
     fine = Radial(400, law, s0, probes).run()
     coarse = Radial(200, law, s0, probes).run()
     return runs, fine, coarse
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("name", ["garofalo", "anand"])
-def test_b2_radial_reference_is_converged(name):
-    _, (stress, _), (stress_c, _) = _study(name)
-    print(f"B2 {name}: 200 vs 400 elements {np.max(np.abs(stress_c - stress)) / np.max(np.abs(stress)):.3g}")
-    assert np.max(np.abs(stress_c - stress)) <= 1e-6 * np.max(np.abs(stress))
 
 
 @pytest.mark.slow
