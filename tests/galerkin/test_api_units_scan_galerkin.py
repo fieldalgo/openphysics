@@ -564,6 +564,16 @@ def _axisymmetric_inductance():
                                                electrical_conductivity=5.8e7, relative_permeability=1.0)
 
 
+def _linear_buckling_3d():
+    from galerkin.linear_buckling3d import solve_linear_buckling_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(0.01, 0.01, 0.1, 1, 1, 4)
+    fixed = {(int(i), c): 0.0 for i in mesh.boundary["z0"] for c in range(3)}
+    return solve_linear_buckling_3d, dict(mesh=mesh, youngs_modulus=2e11, poisson_ratio=0.3,
+                                          prescribed_displacement=fixed, traction={"z1": [0.0, 0.0, -1.0]},
+                                          mode_count=1)
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
@@ -635,7 +645,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # panel API (2026-11-26): the public panel solvers in SI (box_size is their one quantity)
                 **{f"galerkin.panel_electrostatics:{name}": case for name, case in _PANEL_CASES.items()},
                 # axisymmetric H_phi inductance (2026-12-07)
-                "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance}
+                "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance,
+                # linear buckling (2026-12-07)
+                "galerkin.linear_buckling3d:solve_linear_buckling_3d": _linear_buckling_3d}
 
 
 @pytest.fixture(scope="module")

@@ -1279,6 +1279,7 @@ NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initi
 NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coenergy_per_depth": "J/m",
                                         "flux_linkage": "Wb", "flux_linkage_per_depth": "Wb/m",
                                         "relative_update": "1", "line_search_fraction": "1"}
+LINEAR_BUCKLING_OUTPUT_ONLY = {"buckling_load_factor": "1", "buckling_mode": "1"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1302,7 +1303,7 @@ def test_r11_every_menu_equals_the_design_table():
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
-              GALERKIN_STOKES_OUTPUT_ONLY)
+              GALERKIN_STOKES_OUTPUT_ONLY, LINEAR_BUCKLING_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1316,7 +1317,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
-                       **GALERKIN_STOKES_OUTPUT_ONLY}.items():
+                       **GALERKIN_STOKES_OUTPUT_ONLY, **LINEAR_BUCKLING_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1602,8 +1603,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # adds pressure, dynamic_viscosity, volumetric_flow_rate(_per_depth), wall_shear_stress, pressure_gradient,
     # wall_velocity, angular_velocity, characteristic_velocity and moment_per_depth: 311 and 450 before both.
     # galerkin.stokes adds viscous_dissipation_per_depth and the role name prescribed_velocity: 329 and 468
-    # until then.
-    assert len(units._ENTRIES) == 330 and len(names) == 470
+    # until then. galerkin.linear_buckling3d adds buckling_load_factor and buckling_mode.
+    assert len(units._ENTRIES) == 332 and len(names) == 472
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
