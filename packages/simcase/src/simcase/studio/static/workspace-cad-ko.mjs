@@ -1,6 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // Presentation strings for the model library and the 3D CAD workspace.
+import {koreanLabel} from './workspace-cad-history.mjs';
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -300,6 +301,9 @@ function segment(part) {
 }
 
 const patterns = [
+  // The Undo and Redo buttons name a CAD history entry by its English label (workspace-cad-history.mjs).
+  [/^(Undo|Redo): (.+)$/, (_, action, label) => koreanLabel(label) === null ? undefined :
+    `${action === 'Undo' ? '실행 취소' : '다시 실행'}: ${koreanLabel(label)}`],
   [/^(.+\.) Runs stay in this tab when you switch models; this browser can bring completed runs back after you close it\.$/, (_, description) =>
     korean(description) + ' 모델을 바꿔도 이 탭에 해석 결과가 남습니다. 탭을 닫은 뒤에도 이 브라우저에서 완료된 해석을 복원할 수 있습니다.'],
   [/^Connected to simcase ([\w.-]+) · optical workspace contract (v\d+)$/, (_, version, api) => `simcase ${version}에 연결됨 · 광학 작업 공간 규격 ${api}`],

@@ -350,6 +350,22 @@ Enable **Push/pull face** in the CAD view. Drag the extrusion end face to change
 
 To divide a straight side, select it and choose **Split side at midpoint**. Select either half and choose **Merge the two side halves** to restore the original side. A temperature on a face with a unique successor follows that face. A temperature on a divided or merged face appears under **Reselect face**. Select the desired current face in the view or face list and click **Use selected face** for each pending temperature. To prescribe the same temperature on both halves, explicitly apply it to the other half as well. Studio blocks the current heat solve until every pending assignment has been resolved. Saving and reopening preserves the split and any pending assignments. Version 3 stored them; Studio now saves them as version 4 conditions with unresolved items. The [CAD face tracking acceptance](cad_face_tracking_acceptance.md) page registers the cases that the next stage of face tracking must pass.
 
+### Undo and Redo of CAD edits
+
+Each user action on a CAD document is one **Undo** step:
+
+- drawing the rectangle;
+- extruding;
+- one **Apply dimensions**, even when it changes several dimensions;
+- a face drag, recorded when the mouse is released (Esc records nothing);
+- applying or removing a temperature;
+- a split or merge together with its temperature transfer;
+- one **Use selected face**.
+
+The Undo and Redo buttons name the step they take back or apply again, for example *Undo: Split side*. The names are shown in Korean on the Korean page. A step is recorded only after the CAD worker has rebuilt the edited document. If the worker refuses the edit, the document, the Undo history and the selected face stay as they were. Messages shows the refusal, and its stable code is kept in the panel's `data-code` attribute.
+
+Undo and Redo restore the exact text of the earlier document, so saving after an Undo writes the same bytes as before the edit. A new edit after an Undo discards the Redo steps. Each worker reply is tagged with the document revision it was requested for. A reply that arrives after an edit, an Undo or a Redo has moved the document on is ignored. The history belongs to the browser tab and is not saved: opening a file starts a new history whose first entry is the opened document. These rules follow section 7 of the [version 4 contract](cad_document_v4.md#7-editing-operations-and-undo) and already apply to versions 1–3.
+
 ### Steady heat on a CAD extrusion
 
 Assign a fixed face temperature, set **Thermal conductivity** in W/(m·K), then choose **Run steady heat**. The solver uses the named tetrahedral mesh at the size in **Volume mesh**, uniform conductivity throughout the body, a uniform **Volumetric heat source** in W/m³ (default 0) and insulated unspecified faces. Each result lists the temperature interpolated at the centre of the bounding box (when inside the body) and the heat rate in W through each fixed face. A positive rate leaves the body. **Show temperature field** displays that run's own surface and temperature scale.
