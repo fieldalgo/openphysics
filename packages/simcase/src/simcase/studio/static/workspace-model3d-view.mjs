@@ -240,7 +240,7 @@ export function createModel3dView(ctx){
     (f.type==='layers'?`<div class="m3-actions">${f.layers.map((l,j)=>`<button type="button" data-m3-unlayer="${j}"${f.layers.length<=1?' disabled':''}>Remove layer ${esc(l.name)}</button>`).join('')}<button type="button" data-m3-layer${f.layers.length>=32?' disabled':''}>Add layer</button></div>`:vertexActions(f,esc));
   }
   if(selection==='geometry')return `<h3>Geometry 1</h3><p>${plural(comp.features.length,'feature')} in ${esc(shownUnit(comp.length_unit))}. Add feature:</p><div class="m3-add">`+
-   FEATURE_TYPES.map(t=>`<button type="button" data-m3-add="${t.type}">${t.label}</button>`).join('')+sketchButton()+`</div>`;
+   FEATURE_TYPES.map(t=>`<button type="button" data-m3-add="${t.type}">${t.label}</button>`).join('')+`</div>`;
   {const m=/^selection:(.+)$/.exec(selection);const comp2=doc.geometry.components[componentName(doc)];
    // Y6b-4: the server's faces for the selection; while the check runs, no count it cannot back
    if(m&&comp2.selections?.[m[1]]){const n=m[1],ids=lastGood?resolvedFaces(lastGood,doc,check,n):[];

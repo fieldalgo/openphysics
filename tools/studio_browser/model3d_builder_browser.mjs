@@ -553,7 +553,8 @@ try {
     steps.viaFocused = await tabTo(page, () => !!document.activeElement?.closest('#m3-faces') && document.activeElement.getAttribute('aria-label').split(': ')[1].split(', ').includes('via.z1')) !== null;
     await page.keyboard.press('Enter');
     steps.viaSelected = (await page.evaluate(() => [...document.querySelectorAll('#m3-names code')].map(e => e.textContent))).includes('via.z1');
-    steps.applyFocused = await tabTo(page, () => document.activeElement?.id === 'm3-use-go', 60) !== null;
+    // The search bound is tabTo's own (160): the CAD and sketch tools add stops before Apply.
+    steps.applyFocused = await tabTo(page, () => document.activeElement?.id === 'm3-use-go') !== null;
     await page.keyboard.press('Enter');
     await page.waitForSelector('[data-m3-selection]', {timeout: 15000});
     steps.selection = await page.evaluate(() => document.querySelector('[data-m3-selection] .m3-sel-entry').textContent);

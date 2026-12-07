@@ -223,7 +223,7 @@ try {
       return found !== null && (await page.evaluate(() => [...document.querySelectorAll('#m3-names code')].map(e => e.textContent))).includes(name);
     };
     const useForFixed = async () => {
-      const onUse = await tabTo(page, () => document.activeElement?.id === 'm3-use', 60) !== null;
+      const onUse = await tabTo(page, () => document.activeElement?.id === 'm3-use') !== null;
       await page.keyboard.press('ArrowDown');                       // New selection → Fixed temperature
       const fixed = await page.evaluate(() => document.getElementById('m3-use').value === 'fixed');
       const name = await page.evaluate(() => document.getElementById('m3-use-name').value);
@@ -384,7 +384,7 @@ try {
     steps.view5 = await page.evaluate(() => document.getElementById('m3-canvas').dataset.camera) === '+z';
     steps.sideFocused = await tabTo(page, n => !!document.activeElement?.closest('#m3-faces') && document.activeElement.getAttribute('aria-label').split(': ')[1].split(', ').includes(n), 200, 'via.side') !== null;
     await page.keyboard.press('Enter');
-    steps.onUse = await tabTo(page, () => document.activeElement?.id === 'm3-use', 60) !== null;
+    steps.onUse = await tabTo(page, () => document.activeElement?.id === 'm3-use') !== null;
     await page.keyboard.press('ArrowDown');
     steps.fixed = await page.evaluate(() => document.getElementById('m3-use').value === 'fixed');
     steps.name = await page.evaluate(() => document.getElementById('m3-use-name').value);
