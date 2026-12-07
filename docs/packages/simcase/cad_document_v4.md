@@ -120,7 +120,10 @@ A face reference names a face by what created it:
 `<body>/<feature>/<sketch>/start`, `…/end` or `…/side/<line-or-split-child>`. This is
 the version 1–3 grammar, so mesh boundary names, saved results and `outward_w` keys are
 unchanged. Later features extend the last part. A later feature never changes the
-meaning of an existing reference.
+meaning of an existing reference. The first child of a `split_side` is the half that
+touches the authored start point of its line. An operation that reverses a line's
+direction must keep each child naming the same physical half, or report the change in
+its change record (section 6).
 
 After each replay, every current face falls into one of two groups:
 
@@ -185,7 +188,8 @@ Existing `unresolved` candidates are mapped through the same record. A candidate
 no longer exists is dropped. Resolving an item adds the chosen references to C.faces,
 subject to the overlap rule, and removes the item. Removing the last face of a condition
 without resolving it leaves the condition with empty `faces` and nonempty `unresolved`.
-It does not delete the condition. **No other path assigns a condition to a face.** The
+It does not delete the condition. Deleting a condition, which the user may always do,
+removes its `unresolved` items with it. **No other path assigns a condition to a face.** The
 acceptance test counts the cases where a condition ends up on a face that this rule does
 not give it; the count must be zero.
 
