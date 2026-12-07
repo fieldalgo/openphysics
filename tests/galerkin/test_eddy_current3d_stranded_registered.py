@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D eddy currents, stranded coils: the registered criterion that was NOT met, asserted unchanged.
 
-Registration lab 1b473e7 (2026-12-07; mesh erratum cd0c12e). The test fails on purpose with the
-measured values in its docstring; it is not weakened, skipped or marked xfail. Own commit at the
-branch tip, out of batches. Four meshes, about 10 s alone.
+Registered before any code (the pre-registration, 2026-12-07; mesh erratum recorded before results).
+The test fails on purpose with the measured values in its docstring; it is not weakened, skipped or
+marked xfail. Own commit at the branch tip, out of batches. Four meshes, about 10 s alone.
 """
 import numpy as np
 import pytest

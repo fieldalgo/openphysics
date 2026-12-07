@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D magnets and force: the registered criteria that were NOT met, asserted unchanged.
 
-Registration lab a9a3cd1 (2026-12-07). Each test fails on purpose with the measured value in its
+Registered before any code (the pre-registration, 2026-12-07). Each test fails on purpose with the measured value in its
 docstring; none is weakened, skipped or marked xfail. Own commit at the branch tip, out of batches.
 The P2 and P3 series solve four meshes each (up to 155,678 unknowns; about 8 minutes alone).
 """
