@@ -3301,6 +3301,28 @@
    "places": ["api"],
    "description": {"en": "Coefficient of the stiffness matrix in Rayleigh damping.", "ko": "레일리 감쇠에서 강성행렬에 곱하는 계수."}
   },
+  "buckling_load_factor": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Linear buckling load factor: the multiple of the applied loads at which the solid buckles (output).", "ko": "선형 좌굴 하중 배수: 고체가 좌굴하는 가해진 하중의 배수(출력)."}
+  },
+  "buckling_mode": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Nodal buckling mode shape scaled to a largest displacement component of 1 (output).", "ko": "가장 큰 변위 성분이 1이 되도록 정규화한 절점 좌굴 모드 모양(출력)."}
+  },
   "mass_normalized_displacement": {
    "dimension": {"M": -0.5},
    "unit": "1/kg^(1/2)",

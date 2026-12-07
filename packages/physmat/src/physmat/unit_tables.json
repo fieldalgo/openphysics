@@ -2473,6 +2473,8 @@
   "body_force_density": "body_force_density",
   "bond_force": "bond_force",
   "box_size": "box_size",
+  "buckling_load_factor": "buckling_load_factor",
+  "buckling_mode": "buckling_mode",
   "bulk_modulus": "bulk_modulus",
   "capacitance": "capacitance",
   "capacitance_per_depth": "capacitance_per_depth",
