@@ -6,8 +6,9 @@
 take `radiation=`: exterior edges that lose heat to their surroundings by grey-body
 radiation, alone or together with [flux and convection](thermal_flux_robin.md) on the same
 edges. The 2D planar and axisymmetric solves take it, steady and transient, and so does
-the steady 3D solve `galerkin.thermal3d.solve_steady_heat_3d` on tagged faces
-([steady 3D](#steady-3d)); the transient 3D solve does not yet.
+the steady and transient 3D solves `galerkin.thermal3d.solve_steady_heat_3d` and
+`galerkin.transient_heat3d.solve_transient_heat_3d` on tagged faces ([steady 3D](#steady-3d),
+[transient 3D](#transient-3d)).
 
 ## API and units
 
@@ -121,6 +122,29 @@ conductivity contrast, the conjugate-gradient path above 10,000 unknowns, therma
 `motion=` are not used with radiation (contact and motion are refused). Every emissivity 0
 runs the solve without radiation, bit for bit, and reports a zero radiative rate.
 
+## Transient 3D
+
+`solve_transient_heat_3d(..., radiation={face tag: (emissivity, ambient_temperature)})` takes the
+same constant pairs. `TransientHeat3DResult` adds `outward_radiative_heat_rate` (S-1, N) W and
+`newton_residuals` (one record per interval); every interval then satisfies
+`storage = generated + reaction - G - C - R`. With a positive emissivity each backward-Euler
+interval is solved by the shared Newton loop from the previous state, on the increment from one
+reference temperature per connected component (its first node's initial temperature), with the
+storage written as `M (u - u_prev)/dt` and the conduction applied to the field centered on the
+component, and a direct sparse solve per iteration. A callable source is evaluated at each
+interval's midpoint, as in the linear solve. After Newton the interval passes the linear 3D
+solve's free-residual check (1e-10 of its nodal scale `|M| |du|/dt + |K + H| |du| + |rhs|`, plus
+the radiated magnitude) and a per-component heat balance (1e-10). The initial temperature of
+every radiating node and every prescribed temperature must be > 0 K; thermal contact is refused,
+and the step factorizations shared between intervals and the regional (high-contrast)
+references of the linear solve are not used. Every emissivity 0 gives the linear solve bit for
+bit, with a zero radiative rate.
+
+The rounding floor of the 1 cm cube at `k = 1e6 W/(m K)` cooling from 1000 K to 500 K: the
+Newton residual stops at 1.4e-9 to 1.8e-9 of its scale (1.65e-9 W at a mean of 501 K, of the
+order of `2.2e-16 * T * k * h` = 5.6e-10 W with the element size h = 5 mm), below the 1e-8
+acceptance; the interval heat balance is then at most 2.2e-14.
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -136,6 +160,9 @@ implementation was measured; the values below are the measured ones.
 | Lumped cooling by radiation from 1000 K to 500 K (k = 1e6 W/(m K), Biot about 5e-7) | exact `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 0.49/500 = 9.8e-4; Richardson 4.4e-6 | 2e-3, >= 0.9, 2e-4 |
 | 3D box slab (0.1 m, 8 x 2 x 2 cells), 600 K on x0, radiation and convection on x1 | the quartic root, as in 2D | max nodal error 1.5e-15 of T_s; Newton orders 1.99, 2.00 | 1e-10 |
 | 3D generating box slab radiating from x0 and x1 | the 2D closed form | L2 error of the rise (conical-product Gauss on the tetrahedra) 5.4e-3, 1.5e-3, 3.8e-4, 9.5e-5 on 4–32 cells along x; orders 1.89, 1.96, 1.98; Richardson mean 1.2e-6 | 2e-3, >= 1.8, 2e-4 |
+| Transient 3D: 1 cm cube radiating from six faces, k = 1e6 W/(m K), 1000 K to 500 K | the exact `t(T)` with A/V = 6/side | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 9.8e-4 of the drop; Richardson 4.4e-6; balance <= 2.2e-14 | 2e-3, >= 0.9, 2e-4, 1e-10 |
+| Transient 3D cube to a vanishing ambient (1e-12 K), 20 s | the closed form with A/V = 6/side | first order, Richardson within 2e-4 | >= 0.9, 2e-4 |
+| Transient 3D box slab against the 2D slab (same nx, 40 steps over 2000 s; 600 K on x0, radiation and convection on x1) | the 2D transient radiating solve | gap of the surface temperature histories 7.7e-4, 1.8e-4, 3.7e-5, 1.0e-5 of the drop for nx = 8–64 (orders 2.07, 2.29, 1.84); after 1e7 s the state equals the steady 3D radiating solve to 5.7e-16; Newton orders 2.03 | <= 2e-3, >= 1.8, 1e-8, >= 1.8 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -154,3 +181,6 @@ temperatures agree to 2.1e-15 and radiated rates to 8.2e-15 (gate 1e-9).
 with a fixed face, radiation and convection on x1, radiation alone on y1 and a flux on z0 with
 scikit-fem's tetrahedral P1 forms and its own Newton loop: temperatures agree to 1.5e-15 and
 radiated rates to 5.5e-15 (gate 1e-9). 3D heat balances are at most 1.4e-13 in these cases.
+[`test_crosscheck_skfem_thermal_radiation3d_transient.py`](../../reference-comparisons.md) runs the
+same box from 700 K over five backward-Euler steps with scikit-fem's mass and its own Newton loop:
+temperature histories agree to 6.4e-16 and radiated rates to 2.1e-15 (gate 1e-9).

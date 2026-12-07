@@ -1,17 +1,21 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Backward Euler heat conduction with consistent P1 tetrahedral capacity."""
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
 
 from ._public import ResultSurface, refuse_text
+from ._radiation import RadiationNewtonError
+from ._radiation3d import integrate_radiating as _integrate_radiating
+from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
 from ._thermal3d import RATE_FIELDS, StepFactorizations, solve_transient_fields, time_steps
 from ._thermal3d import uniform_shift_terms as _uniform_shift_terms
 
 __all__ = ["TransientHeat3DFactorizationPlan", "TransientHeat3DResult", "solve_transient_heat_3d",
-           "transient_heat_3d_factorization_plan", "uniform_shift_terms"]
+           "transient_heat_3d_factorization_plan", "uniform_shift_terms", "RadiationNewtonError"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -21,7 +25,10 @@ class TransientHeat3DResult(ResultSurface):
     The six heat-rate arrays are nodal (S-1,N) in W, with one row per interval.
     Generation and reaction are positive into the body. Prescribed and convective
     rates are outward-positive. The change in stored heat is dt times the sum
-    of the nodal storage rates. Reaction is zero on free nodes.
+    of the nodal storage rates. Reaction is zero on free nodes. With ``radiation``,
+    outward_radiative_heat_rate (S-1,N) W is the outward surface radiation (storage = generated +
+    reaction - prescribed - convective - radiative) and newton_residuals one Newton record per
+    interval (None when every emissivity is 0); both are None without ``radiation``.
     """
 
     time: np.ndarray
@@ -34,16 +41,19 @@ class TransientHeat3DResult(ResultSurface):
     heat_storage_rate: np.ndarray
     residual_heat_rate: np.ndarray
     contact_heat_rate: np.ndarray | None = None
+    outward_radiative_heat_rate: np.ndarray | None = None
+    newton_residuals: tuple | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "temperature": "K", "stored_heat": "J",
-                              **dict.fromkeys(RATE_FIELDS, "W"), "contact_heat_rate": "W"})
+                              **dict.fromkeys(RATE_FIELDS, "W"), "contact_heat_rate": "W",
+                              "outward_radiative_heat_rate": "W"})
 
 
 def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity,
                             time, initial_temperature, prescribed_temperature=None,
                             heat_source_density=None, inward_heat_flux=None, convection=None,
-                            thermal_contact_conductance=None):
+                            thermal_contact_conductance=None, radiation=None):
     """Solve on a Mesh3D in metres with stationary coefficients and boundaries.
 
     Conductivity (W/(m K)) and volumetric heat capacity (J/(m^3 K)) are positive
@@ -59,13 +69,88 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     tetrahedron. A callable is evaluated once per interval at its midpoint
     in seconds and returns one of those forms. Include every switch time in
     the time grid. Unspecified boundaries are insulated.
+
+    radiation maps exterior face tags to constant (emissivity, ambient_temperature K) pairs, as
+    solve_steady_heat_3d takes them: the faces also lose emissivity*sigma*(T^4-ambient^4). With
+    a positive emissivity every interval is solved by Newton's method on the exact tangent from
+    the previous state, with direct sparse solves and one reference temperature per connected
+    component (RadiationNewtonError, a RuntimeError, if an interval does not converge); the initial
+    temperature of every radiating node and every prescribed temperature must be > 0 K, and
+    thermal contact is refused. Every emissivity 0 gives the solve without radiation bit for bit,
+    with a zero radiative rate. See docs/packages/galerkin/thermal_radiation.md.
     """
+    if radiation is not None:
+        return _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
+                                    prescribed_temperature, heat_source_density, inward_heat_flux, convection,
+                                    thermal_contact_conductance, radiation)
     fields = solve_transient_fields(
         mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
         time=time, initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
         heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux, convection=convection,
         thermal_contact_conductance=thermal_contact_conductance,
     )
+    return TransientHeat3DResult(**fields)
+
+
+
+def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
+                         prescribed_temperature, heat_source_density, inward_heat_flux, convection,
+                         thermal_contact_conductance, radiation):
+    """The radiating transient solve; every emissivity 0 runs the linear solve with a zero radiative rate."""
+    from .assembly3d import assemble_mass_3d, assemble_stiffness_3d
+    from .core.checks import real_array
+    from .core.tets import refuse_subnormal_volumes
+    from .mesh3d import Mesh3D
+    from ._thermal3d import natural_faces, prescribed_nodes, refuse_nonconservative
+    from ._tetra_materials import region_property
+    plain = dict(thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
+                 time=time, initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
+                 heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux, convection=convection,
+                 thermal_contact_conductance=thermal_contact_conductance)
+    for name, value in (*plain.items(), ("radiation", radiation)):
+        refuse_text(name, value)
+    # The checks of the linear solve (solve_transient_fields), before any radiation value is read.
+    if not isinstance(mesh, Mesh3D):
+        raise TypeError("solve_transient_heat_3d takes a galerkin.Mesh3D")
+    mesh.check()
+    if not mesh.num_tets or np.unique(mesh.tets).size != mesh.num_nodes:
+        raise ValueError("mesh must contain tetrahedra and every node must belong to a tetrahedron")
+    volumes = mesh.volumes()
+    if not np.all(np.isfinite(volumes) & (volumes > 0)):
+        raise ValueError("mesh tetrahedra must have finite positive volumes")
+    refuse_subnormal_volumes(volumes)
+    times, steps = time_steps(time)
+    initial = real_array(initial_temperature, "initial_temperature")
+    if initial.shape != (mesh.num_nodes,):
+        raise ValueError("initial_temperature must have shape (N,)")
+    exterior = mesh.boundary_faces()
+    prescribed = prescribed_nodes(mesh, exterior, {} if prescribed_temperature is None else prescribed_temperature)
+    fixed = np.array(list(prescribed), dtype=int)
+    if not np.array_equal(initial[fixed], list(prescribed.values())):
+        raise ValueError("initial_temperature must match prescribed_temperature at fixed nodes")
+    radiating = _surface_radiation_3d(mesh, exterior, prescribed, radiation)
+    if radiating is None or not radiating.active:
+        fields = solve_transient_fields(mesh, **plain)
+        steps = len(fields["time"]) - 1
+        return TransientHeat3DResult(**fields, outward_radiative_heat_rate=np.zeros((steps, mesh.num_nodes)))
+    if thermal_contact_conductance is not None and (
+            not isinstance(thermal_contact_conductance, Mapping) or thermal_contact_conductance):
+        raise ValueError("radiation is not supported with thermal contact")
+    if np.any(~(initial[radiating.nodes] > 0)):
+        raise ValueError("radiation needs absolute temperatures > 0 K on radiating nodes; initial_temperature gives "
+                         f"{float(np.min(initial[radiating.nodes]))!r} K")
+    if any(value <= 0 for value in prescribed.values()):
+        raise ValueError("radiation needs absolute temperatures > 0 K; prescribed_temperature gives "
+                         f"{min(prescribed.values())!r} K")
+    k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    conduction = assemble_stiffness_3d(mesh, k).tocsr()
+    refuse_nonconservative(conduction)
+    samples = list(natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
+    fields = _integrate_radiating(mesh, times=times, steps=steps, initial=initial, prescribed=prescribed,
+                                  conduction=conduction, capacity_mass=assemble_mass_3d(mesh, capacity),
+                                  samples=samples, radiating=radiating,
+                                  source=0.0 if heat_source_density is None else heat_source_density)
     return TransientHeat3DResult(**fields)
 
 
