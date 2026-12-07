@@ -362,7 +362,6 @@ def _capacitance():
     return capacitance_matrix, dict(mesh=mesh, relative_permittivity=2.2, conductors={"inner": inner}, ground=outer)
 
 
-
 def _magnetostatics():
     import numpy as np
     from galerkin.mesh import rectangle_mesh
@@ -380,6 +379,24 @@ def _inductance():
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
     return inductance_matrix, dict(mesh=mesh, relative_permeability=2.0, conductors={"wire": np.arange(8)},
                                    prescribed_magnetic_vector_potential={"left": 0.0})
+
+
+def _eddy_current_inputs():
+    from galerkin.mesh import disk_mesh
+    mesh = disk_mesh((1e-3, 3e-3), 2, 8, region_names=["wire", "air"])
+    return dict(mesh=mesh, frequency=1e3, electrical_conductivity=5.8e7, relative_permeability=1.0,
+                conductors={"wire": "wire"}, prescribed_magnetic_vector_potential={"outer": 0.0})
+
+
+def _impedance_matrix():
+    from galerkin.eddy_current import impedance_matrix
+    return impedance_matrix, _eddy_current_inputs()
+
+
+def _eddy_current():
+    from galerkin.eddy_current import solve_eddy_current
+    return solve_eddy_current, dict(_eddy_current_inputs(), current={"wire": 1.0})
+
 
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
@@ -528,6 +545,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.electrostatics:capacitance_matrix": _capacitance,
                 "galerkin.magnetostatics:solve_magnetostatics": _magnetostatics,
                 "galerkin.magnetostatics:inductance_matrix": _inductance,
+                # the eddy-current solver (2026-12-07)
+                "galerkin.eddy_current:impedance_matrix": _impedance_matrix,
+                "galerkin.eddy_current:solve_eddy_current": _eddy_current,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes
