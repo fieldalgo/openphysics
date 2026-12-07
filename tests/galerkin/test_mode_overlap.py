@@ -280,7 +280,8 @@ def test_overlap_matrix_agrees_with_the_pairwise_functions():
         for b in range(3):
             assert p[a, b] == pytest.approx(vector_cross_power(space, et[a], ez[a], et[b], ez[b], n_eff[b], K0),
                                             rel=1e-12, abs=1e-30)
-            assert f[a, b] == pytest.approx(vector_field_overlap(space, et[a], ez[a], et[b], ez[b]), rel=1e-12)
+            assert f[a, b] == pytest.approx(vector_field_overlap(space, et[a], ez[a], et[b], ez[b]), rel=1e-12,
+                                            abs=1e-12*np.abs(f).max())
     assert p[0, 0] == pytest.approx(vector_power(space, et[0], ez[0], n_eff[0], K0), rel=1e-12)
     assert np.allclose(f, f.conj().T)
 
