@@ -130,6 +130,24 @@ iteration and, when it is not accepted, costs the iterations of the cap before t
 - a shape whose thinness the bounding box does not show (a block with a long thin fin), or whose
   material path to the support is longer than the straight distance (a U shape).
 
+### Without a factorization (`direct_fallback=False`)
+
+`solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
+solve described above. With `False`, an operator of more than 10,000 free unknowns is solved by the
+iteration alone, whatever its reach from the supports, and nothing is factored at any point. The call
+raises `ValueError` ("the elastic system of N unknowns was not solved: …, and direct_fallback is off, so
+nothing was factored") when a right-hand side is not accepted (the cap, the correction test, or a
+check of the solve on an iterated result) and, at construction, when the operator cannot be given to
+the iteration (a spring interface, or parts joined by less than a face). At or below 10,000 free
+unknowns the argument changes nothing: the operator is factored and the results are the same bytes.
+A value that is not a bool is a `TypeError`.
+
+It is for a system too large to factor, where the alternative is no answer. What the rows above show
+still holds: a body that reaches far from its supports converges slowly (cantilevers of 7:1 and more
+reach the cap in that table), so such a model is refused after the iterations of the cap instead of
+being factored. simcase's static 3D kinds pass `False` above their
+[factored bound](../simcase/mechanics_thermoelastic3d.md#limitations).
+
 ## Limits
 
 - A tetrahedron volume below the smallest normal float (2.2250738585072014e-308 m³; a regular

@@ -12,6 +12,7 @@ def solve_thermoelasticity_3d(
     mesh, *, temperature, stress_free_temperature, linear_expansion_coefficient,
     youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
+    direct_fallback=True,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -28,6 +29,10 @@ def solve_thermoelasticity_3d(
     For a finite elastic interface, map the same ordered tag pairs to positive
     normal and tangential stiffnesses in Pa/m. Both copies can be prescribed
     independently. Each triangle uses its undeformed normal.
+    direct_fallback=False changes only a system of more than 10,000 free
+    unknowns: it is solved by the iteration alone, whatever its reach from the
+    supports, and a system the iteration does not accept (or cannot be given)
+    is refused with ValueError instead of being factored.
     """
     for name, value in (
         ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
@@ -44,6 +49,6 @@ def solve_thermoelasticity_3d(
         youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
-        interface_tangential_stiffness=interface_tangential_stiffness,
+        interface_tangential_stiffness=interface_tangential_stiffness, direct_fallback=direct_fallback,
     )
     return Elasticity3DResult(**fields)
