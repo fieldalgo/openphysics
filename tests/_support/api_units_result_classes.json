@@ -21,6 +21,8 @@
     {"module": "galerkin.eddy_current", "class": "EddyCurrentResult", "reason": "returned by solve_eddy_current"},
     {"module": "galerkin.eddy_current", "class": "ImpedanceMatrix", "reason": "returned by impedance_matrix"},
     {"module": "galerkin.stokes", "class": "StokesResult", "reason": "returned by solve_stokes"},
+    {"module": "galerkin.reduced_heat3d", "class": "ReducedSteadyHeat3DResult", "reason": "returned by ReducedSteadyHeat3D.solve"},
+    {"module": "galerkin.reduced_heat3d", "class": "ReducedSteadyHeat3D", "reason": "returned by build_reduced_steady_heat_3d (the offline model; its solve is the online stage)"},
     {"module": "galerkin.axisymmetric_inductance", "class": "AxisymmetricInductanceResult", "reason": "returned by solve_axisymmetric_inductance"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsIteration", "reason": "the Newton records of a planar nonlinear solve (MagnetostaticsResult.history)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagnetostaticsIteration", "reason": "the Newton records of an axisymmetric nonlinear solve"},
