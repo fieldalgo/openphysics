@@ -1,0 +1,217 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "eddy_current3d_stranded_s1",
+ "physics": "3D time-harmonic eddy currents: an infinite stranded solenoid (a slab of one cell height) over a conducting cylindrical core, per-length impedance at delta/a = 0.5",
+ "comparison": "same-discretization",
+ "role": "blind code-to-code reference: an independent scikit-fem Whitney-edge solve on the registered Gmsh mesh with the same source, gauge-free quantity and boundary; the per-length impedance",
+ "references": [
+  {
+   "tool": "gmsh",
+   "version": "4.15.2",
+   "build": "PyPI wheel gmsh-4.15.2, the gmsh command",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "GPL-2.0-or-later",
+   "source": "https://gmsh.info",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install gmsh==4.15.2",
+    "lock": null
+   },
+   "settings": {
+    "command": "gmsh m.geo -3 -format msh41 -o m.msh -v 1 -clmax 0.005",
+    "geo": "inputs.mesh.geo"
+   },
+   "discretization": {
+    "kind": "unstructured linear tetrahedra, one extruded layer"
+   },
+   "arrays": [
+    "mesh_counts"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "the .msh is read by galerkin.gmsh.read_msh (the registered reader); no product solver"
+   }
+  },
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "element": "ElementTetN0 (edges oriented from the lower to the higher node number)",
+    "quadrature": "intorder 2 (exact for these integrands)",
+    "gauge": "spanning tree outside the core, core nodes contracted",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), complex, unscaled"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec on the registered Gmsh mesh"
+   },
+   "arrays": [
+    "impedance_per_length",
+    "solve_counts"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": true,
+    "inputs_from_product": false,
+    "note": "only galerkin.gmsh.read_msh is used, to read the mesh as registered; assembly, source, gauge and solve are scikit-fem and SciPy"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "f0f6b90251b05a6aa561ec53c4fa7d562c5c5c634f4cf4072566b600192c9bf2",
+  "command": "python make_record_eddy.py RECORD_DIR PRODUCT_COMMIT (runs eddy_skfem.solve on m.msh)",
+  "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T22:53:42Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU (complex)"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 0.73,
+  "peak_rss_mb": 213.9,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from the wall time",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "S1 stranded solenoid over a conducting cylindrical core, delta/a = 0.5, mesh scale s = 1",
+  "mesh": {
+   "geo": "SetFactory(\"OpenCASCADE\");\nDisk(1) = {0,0,0,0.05}; Disk(2) = {0,0,0,0.06}; Disk(3) = {0,0,0,0.07}; Disk(4) = {0,0,0,0.09};\ns() = BooleanFragments{ Surface{1,2,3,4}; Delete; }{};\nrim() = Curve In BoundingBox{-0.0505,-0.0505,-0.0005,0.0505,0.0505,0.0005};\nField[1] = Distance; Field[1].CurvesList = {rim()}; Field[1].Sampling = 400;\nField[2] = Threshold; Field[2].InField = 1; Field[2].SizeMin = 0.003125; Field[2].SizeMax = 0.005;\nField[2].DistMin = 0.0125; Field[2].DistMax = 0.0325;\nBackground Field = 2;\nMesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;\nExtrude{0,0,0.003125}{ Surface{s()}; Layers{1}; }\nPhysical Volume(\"all\") = Volume{:};\n",
+   "geo_sha256": "0327c4cd9b3c0b528c97fc4e6e14af5bf85754814236ccbda19f14d0364f936d",
+   "command": "gmsh m.geo -3 -format msh41 -o m.msh -v 1 -clmax 0.005",
+   "mesher": "Gmsh 4.15.2 (PyPI wheel)",
+   "reader": "galerkin.gmsh.read_msh",
+   "hash_rule": "SHA-256 of the nodes as <f8 C-order bytes followed by the tetrahedra as <i8 C-order bytes",
+   "sha256": "0acda3ed90f0f6f7bfe009344096fe8ea2ceb8c8f72a2d9c633fb10712378d59",
+   "regions": "by the tetrahedron centroid radius r_c: core r_c < 0.05 m"
+  },
+  "material": {
+   "core_conductivity_s_per_m": 1000000.0,
+   "conductivity_elsewhere": 0.0,
+   "mu_r": 1.0,
+   "mu0": "scipy.constants.mu_0"
+  },
+  "winding": {
+   "turns_per_m": 1000.0,
+   "current_a": 1.0,
+   "a_c_m": 0.06,
+   "b_c_m": 0.07,
+   "T": "z * tau(r): tau = n for r <= a_c, n (b_c - r)/(b_c - a_c) for a_c < r < b_c, 0 for r >= b_c",
+   "source": "w_h = sum_e t_e curl W_e, t_e = int_e T . dl (6-point Gauss-Legendre, lower to higher node number); load b_e = int w_h . W_e"
+  },
+  "frequency": {
+   "skin_depth_m": 0.025,
+   "omega": "2/(mu0 sigma delta^2)",
+   "omega_rad_per_s": 2546.4790898065435
+  },
+  "slab_height_m": 0.003125,
+  "discrete_problem": "lowest-order Nedelec (Whitney) edges, (nu curl-curl + j omega sigma mass) a = b, natural boundary on every outer face, direct complex solve",
+  "gauge": "A = 0 on a spanning tree of the edges outside the core, every core node contracted into one node (one tree edge per non-core node, the exact gradient kernel)",
+  "output": "Z' = j omega (b . a)/H in ohm/m as [Re, Im], exp(+j omega t), R' = Re Z' >= 0; mesh_counts [tetrahedra, core tetrahedra]; solve_counts [edges, unknowns]",
+  "rounding_floor": {
+   "relative_change_of_Z": 2.3436040331255573e-11,
+   "variants": "20 random vertex renumberings (seed 1..20), reversed tetrahedron order, Jacobi scaling of the reduced system"
+  }
+ },
+ "matched": [
+  "the registered Gmsh mesh (hash matched before any value)",
+  "Whitney edges oriented lower to higher node",
+  "the source w_h and its line integrals",
+  "natural outer boundary",
+  "the output definition"
+ ],
+ "not_matched": [
+  "gauge (both remove the kernel exactly; Z' is gauge independent)",
+  "assembly and linear solver"
+ ],
+ "reference_self_check": [
+  "|G^T b|/|b| = 3.5e-15 over all nodes (the source is discretely divergence free; no projection)",
+  "relative residual 5.2e-16; R' = 9.28903 >= 0",
+  "rounding floor |dZ'|/|Z'| 2.34e-11 (20 renumberings, reversed tetrahedra, Jacobi scaling); three other spanning trees change Z' by at most 2.39e-11",
+  "two runs byte-identical"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "values": [
+  {
+   "name": "impedance_per_length",
+   "unit": "ohm/m",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    9.289032967233688,
+    28.68537355908608
+   ]
+  },
+  {
+   "name": "mesh_counts",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    13392.0,
+    4527.0
+   ]
+  },
+  {
+   "name": "solve_counts",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    22549.0,
+    19581.0
+   ]
+  }
+ ],
+ "values_sha256": "85e01986e088e3403a749d43a83043415e0c5856ea95d00c76b14760901cd7fd",
+ "content_sha256": "4d5c692710232546d39a582e02373ae209b135d3a945d8af1270b839a36f8260",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_eddy_current3d_stranded.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator run",
+  "cost.compute_s": "only the wall time was recorded; source: generator run",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator run",
+  "references[0].install.lock": "the wheel version is exact; no lock file",
+  "references[1].install.lock": "the wheel version is exact; no lock file"
+ },
+ "regeneration": []
+}
