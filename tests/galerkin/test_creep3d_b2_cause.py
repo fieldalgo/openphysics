@@ -30,7 +30,6 @@ import pytest
 from galerkin import _creep3d as c3
 from galerkin.mesh3d import Mesh3D
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
-from test_creep3d_cylinder import GAROFALO, Radial, _errors, run_3d
 
 E, NU, CTE, T_REF = 50e9, 0.35, 22e-6, 298.15
 B = 1e-3
@@ -241,17 +240,4 @@ def test_c2b_p1_pure_bending_is_first_order():
     assert abs(order(errors)[-1] - 1.0) <= 0.1, (errors, order(errors))
 
 
-# C3 ----------------------------------------------------------------------------------------------
-
-@pytest.mark.slow
-def test_c3_creep_cylinder_order_at_finer_meshes():
-    runs = [run_3d(nr, GAROFALO, None) for nr in (8, 16, 32, 64)]
-    probes = np.concatenate([np.hypot(*m.nodes[m.tets].mean(axis=1)[:, :2].T) for m, _ in runs])
-    stress, p = Radial(1600, GAROFALO, None, probes).run()
-    errors, start = [], 0
-    for mesh, h in runs:
-        sl = slice(start, start + mesh.num_tets)
-        start += mesh.num_tets
-        errors.append(_errors(mesh, h, stress[:, sl], p[:, sl]))
-    print(f"C3 errors {errors} orders {order(errors)}")
-    assert order(errors)[-1] >= 0.9, (errors, order(errors))
+# C3 (creep coupling to nr = 64) does not meet its registered order: test_creep3d_b2_cause_unmet.py.
