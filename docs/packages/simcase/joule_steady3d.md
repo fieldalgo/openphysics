@@ -187,7 +187,7 @@ verdicts above included: the gates that failed for Picard fail for Newton as wel
 | N-Q exact dσ/dT, G-K1 extrude finest and G-K3 0.25 mm | order ≥ 1.8 over the last three states above 2.2e-13; last ratio ≤ 1e-2 | defects 0.18, 1.3e-3, 1.3e-7, 1.1e-15 and 0.18, 1.3e-3, 1.3e-7, 1.3e-15; orders 1.84, 1.85 | passed |
 | N-α0 α = 0 against constant σ | ≤ 1e-12; ≤ 2 states | equal; 2 states | passed |
 
-Report only (not gates): F's analytic gates measured with Newton give F's numbers (G-K1 extrude 6.6e-4,
+Report only (not gates): the Picard validation's analytic gates measured with Newton give the same numbers (G-K1 extrude 6.6e-4,
 1.7e-4, 4.1e-5; meshloom 9.1e-3, 3.2e-3, 8.6e-4, orders 1.49, 1.91; G-K2 meshloom orders 1.32, 1.81; G-K3
 1.6e-2, 6.9e-3). Strong feedback at 2 V and 3 V of the bar (h 0.625 mm, valid range widened to 2000 K):
 Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.3 K, 606.8 K).
