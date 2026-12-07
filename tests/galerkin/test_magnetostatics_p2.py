@@ -104,7 +104,7 @@ def test_q2_layered_slab_is_exact():
     exact = ref.layered_slab_fields(dofs, **layers).magnetic_vector_potential
     assert np.max(np.abs(point.A - exact)) <= 1e-10*np.max(np.abs(exact))
     reference = ref.layered_slab_energy_per_depth(**layers, length=MM)
-    assert point.result.magnetic_energy_per_depth == pytest.approx(reference, rel=1e-10)
+    assert point.result.magnetic_energy_per_depth == pytest.approx(reference, rel=1e-10, abs=0)
 
 
 # -- Q3, Q4: manufactured --------------------------------------------------------------------------
