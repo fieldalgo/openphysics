@@ -1191,7 +1191,8 @@ CANONICAL_ADDED = {"capacitance_per_length": "F/m", "inductance_per_length": "H/
                    "damping_energy": "J", "resonance_energy": "J"}
 # Output rows of 4.8 with no menu ("—"): the canonical unit only.
 OUTPUT_ONLY = {"mass_normalized_displacement": "1/kg^(1/2)", "node_coordinates": "m", "stored_heat": "J", "stored_heat_per_depth": "J/m", "heat_storage_rate": "W",
-               "heat_storage_rate_per_depth": "W/m", "contact_heat_rate": "W", "thermal_energy_functional": "J K",
+               "heat_storage_rate_per_depth": "W/m", "contact_heat_rate": "W", "radiative_heat_rate": "W",
+               "radiative_heat_rate_per_depth": "W/m", "thermal_energy_functional": "J K",
                "thermal_energy_functional_per_depth": "J K/m", "thermal_diffusivity": "m^2/s",
                "conductance_per_depth": "S/m", "permittivity": "F/m", "charge": "C", "charge_per_depth": "C/m",
                "capacitance": "F", "capacitance_per_depth": "F/m", "stored_energy": "J", "stored_energy_per_depth": "J/m",
@@ -1567,10 +1568,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # reference_ and prescribed_magnetic_vector_potential: 290 and 423 until then. 2D eddy currents add
     # impedance_per_length (EDDY_CURRENT_MENUS): 296 and 431 until then. Nonlinear magnetostatics adds the 10 bases
     # of NONLINEAR_MAGNETOSTATICS_MENUS and NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY: 297 and 432 until then.
+    # Surface radiation adds radiative_heat_rate and its per-depth base (output only, each with an outward name):
+    # 307 and 442 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
-    assert len(units._ENTRIES) == 307 and len(names) == 442
+    assert len(units._ENTRIES) == 309 and len(names) == 446
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
