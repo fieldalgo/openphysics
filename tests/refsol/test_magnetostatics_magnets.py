@@ -3,7 +3,7 @@
 """refsol.magnetostatics_magnets: forces and torques by two paths (Maxwell stress on two contours, virtual work),
 Maxwell's equations and interfaces by finite differences, energies by quadrature, limits.
 
-Pre-registered (HQ work/openphysics-galerkin-magnetostatics.md, 2026-12-08 00:10 UTC): stress-tensor forces and
+Fixed before the results: stress-tensor forces and
 torques within 1e-8 of the closed forms on each of two contours (estimated roundoff 1e-15..1e-14); virtual work by
 fourth-order central differences (step 1e-4 L) within 1e-6 (estimated 1e-11); FD equations and interfaces 1e-6.
 """
@@ -48,7 +48,7 @@ def _d4(fn, x, h):
     return (fn(x - 2 * h) - 8 * fn(x - h) + 8 * fn(x + h) - fn(x + 2 * h)) / (12 * h)
 
 
-# ---- F1: two wires in the flux-wall circle (A's case) ----------------------------------------------------------
+# ---- F1: two wires in the flux-wall circle (the engine's benchmark case) ---------------------------------------
 
 def test_f1_force_by_stress_and_virtual_work():
     f = mm.wire_forces(**WIRES)

@@ -1,8 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """refsol.eddy_current_axisymmetric against field integrals, limits, the transcribed Dodd-Deeds formulas and
-elliptic-integral inductances (pre-registered 2026-12-07, HQ work file openphysics-galerkin-eddy-current-
-axisymmetric, blocks of 22:xx and 23:05 UTC).
+elliptic-integral inductances (criteria fixed before the results).
 
 exp(-i omega t); one turn (multiply by N^2 for N turns).
 """
@@ -25,7 +24,7 @@ def _approx(expected, rel=None, abs=None):
 
 MM = 1e-3
 
-# ---- A: coil on a cylinder (H's X-E1 geometry) -------------------------------------------------------------------
+# ---- A: coil on a cylinder (the engine's benchmark geometry) ------------------------------------------------------
 
 CYL = dict(position=(1 * MM, 2 * MM, 2.2 * MM), length=0.5 * MM, electrical_conductivity=5.8e7)
 
@@ -131,7 +130,7 @@ def test_a_far_skin_is_finite():
     assert np.all(np.isfinite(g.magnetic_field))
 
 
-# ---- B: coil above a plate (H's X-E2 geometry) --------------------------------------------------------------------
+# ---- B: coil above a plate (the engine's benchmark geometry) -------------------------------------------------------
 
 COIL = dict(position=(2 * MM, 4 * MM), length=(0.5 * MM, 2.5 * MM))
 SIG = 3.5e7
