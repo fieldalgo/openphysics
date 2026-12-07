@@ -56,6 +56,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
 
 from ._public import refuse_text
+from ._heat_balance import FloorOnlyAcceptance, balance_decision
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d import conductivity_regions as _conductivity_regions
 from ._thermal3d import cross_region_rates as _cross_region_rates
@@ -389,7 +390,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     centroid = basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0]       # (T, 10, 3)
     solved = {}
 
-    def attempt(offsets):
+    def attempt(offsets, final=False):
         robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
         dof_offsets = offsets[dof_labels]
         rhs, stiffness = load, conduction
@@ -429,27 +430,38 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
             convective += straddle
         rates = (load, reaction, -outward, -convective)
         balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates), np.finfo(float).tiny)
-        balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-        if not np.isfinite(balance_scale) or not np.isfinite(balance_error) or balance_error > _BALANCE_TOLERANCE:
+        imbalance = sum(float(rate.sum()) for rate in rates)
+        balance_error = abs(imbalance) / balance_scale
+        # 1e-10 of the throughput; a refusal that would end the call also allows the rounding floor of the sum,
+        # and one that the second solve follows still leads to it (galerkin._heat_balance)
+        decision = balance_decision(balance_error, balance_scale, imbalance, float(nodal_scale.sum()),
+                                    _BALANCE_TOLERANCE)
+        if decision is None:
             raise ValueError("heat solve failed the normalized heat balance tolerance")
         # of the solved rise plus the reference differences inside a tetrahedron (exact, and zero inside
         # a region)
         rise = increment[space_.tets] + (dof_offsets[space_.tets] - dof_offsets[space_.tets[:, :1]])
         flux = -k[:, None] * np.einsum("tid,ti->td", centroid, rise)
-        return Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
-                         outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
-                         lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed,
-                         len(free))
+        result = Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
+                           outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
+                           lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed,
+                           len(free))
+        if decision == "floor" and not final:
+            raise FloorOnlyAcceptance(result)
+        return result
 
     try:
         return attempt(offsets)
-    except ValueError:
+    except ValueError as exc:
         # Only a residual or balance refusal of a finite solution leaves its temperature here; then a
-        # region without its own prescribed value takes its mean temperature, once.
+        # region without its own prescribed value takes its mean temperature, once. A balance that only the
+        # rounding floor accepts ends the call when no second solve follows.
         if estimated is None or not estimated.any() or "temperature" not in solved:
+            if isinstance(exc, FloorOnlyAcceptance):
+                return exc.result
             raise
     mean = np.bincount(dof_labels, weights=solved["temperature"], minlength=len(offsets)) / np.bincount(
         dof_labels, minlength=len(offsets))
     offsets = offsets.copy()
     offsets[estimated] = mean[estimated]
-    return attempt(offsets)
+    return attempt(offsets, final=True)
