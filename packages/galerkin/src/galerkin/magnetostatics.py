@@ -42,6 +42,8 @@ from .core import solve as core_solve
 from .core.checks import readonly_copy, real_array
 from .core.triangles import triangle_geometry
 from ._public import ResultSurface, refuse_text
+from . import _electrostatics_p2 as p2
+from . import _magnetostatics_p2 as mp2
 
 __all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "MagnetostaticsIteration",
            "AxisymmetricMagnetostaticsIteration", "MagnetostaticsConvergenceError", "FrohlichBH", "BHCurve",
@@ -293,6 +295,22 @@ def _magnetic_material(mesh, value, relative_permeability):
     return curves, np.isin(regions, list(curves))
 
 
+def _element_order(value):
+    if isinstance(value, (bool, np.bool_)) or value not in (1, 2):
+        raise ValueError("element_order must be 1 (linear P1) or 2 (quadratic P2)")
+    return int(value)
+
+
+def _space(mesh, element_order, curved_edges):
+    """None for P1, or the P2 space (curved by curved_edges) for element_order=2."""
+    if _element_order(element_order) == 1:
+        if curved_edges is not None:
+            raise ValueError("curved_edges needs element_order=2")
+        return None
+    triangle_geometry(mesh)
+    return p2.curve(p2.space(mesh), mesh, curved_edges)
+
+
 def _region_ids(mesh):
     if mesh.regions is None or mesh.region_names is None:
         raise ValueError("a region table needs a mesh with regions and region_names")
@@ -494,10 +512,11 @@ def _element_matrices(nodes, triangles, nu, axisymmetric):
     return (2*np.pi*nu)[:, None, None]*((area*rbar)[:, None, None]*gg + cross + mass)
 
 
-def _assemble(nodes, triangles, local):
-    n = len(nodes)
-    rows = np.repeat(triangles, 3, axis=1).ravel()
-    cols = np.tile(triangles, (1, 3)).ravel()
+def _assemble(nodes, triangles, local, size=None):
+    n = len(nodes) if size is None else size
+    k = triangles.shape[1]
+    rows = np.repeat(triangles, k, axis=1).ravel()
+    cols = np.tile(triangles, (1, k)).ravel()
     K = sp.csr_array(sp.coo_array((local.ravel(), (rows, cols)), shape=(n, n)))
     K.sum_duplicates()
     return K
@@ -527,6 +546,14 @@ def _load(nodes, triangles, density, axisymmetric, callback=None):
     return np.bincount(triangles.ravel(), weights=local.ravel(), minlength=n)
 
 
+def _system_load(system, density, callback=None):
+    """The load vector of the system's dofs (P1 nodes, or every P2 dof)."""
+    if system.space is None:
+        return _load(system.nodes, system.triangles, density, system.axisymmetric, callback)
+    local = mp2.element_load(system.mesh, system.space, density, system.axisymmetric, callback)
+    return np.bincount(system.cells.ravel(), weights=local.ravel(), minlength=system.size)
+
+
 def _current_density(mesh, value, axisymmetric):
     """(element constant part, callback or None) of current_density (A/m^2)."""
     count = len(mesh.triangles)
@@ -547,14 +574,20 @@ def _current_density(mesh, value, axisymmetric):
     return np.full(count, float(number)), None
 
 
-def _prescribed(mesh, data, axisymmetric):
-    """{node: A} of prescribed_magnetic_vector_potential ({tag: Wb/m or callback (x, y) -> Wb/m})."""
+def _prescribed(mesh, data, axisymmetric, space=None):
+    """{dof: A} of prescribed_magnetic_vector_potential ({tag: Wb/m or callback (x, y) -> Wb/m}); with a P2
+    ``space`` an edge tag also holds its edges' midpoint dofs (a callback is read at the midpoint, on the
+    circle for a curved edge) and a node tag every edge between two of its nodes."""
     if data is None:
         return {}
     if not isinstance(data, Mapping):
         raise ValueError("prescribed_magnetic_vector_potential must map boundary edge or node tags to values")
     held = {}
     nodes = mesh.nodes
+    points = nodes if space is None else np.concatenate([nodes, nodes[space.edges].mean(axis=1)])
+    if space is not None and space.moved:
+        for dof, point in space.moved.items():
+            points[dof] = point
     for tag, value in data.items():
         if tag in mesh.boundary_edges:
             edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
@@ -563,19 +596,23 @@ def _prescribed(mesh, data, axisymmetric):
                 raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} lies only on the symmetry "
                                  "axis r = 0, where A_phi = 0 is already enforced; prescribe A on a boundary "
                                  "with r > 0")
+            if space is not None and len(edges):
+                ids = np.concatenate([ids, [space.edge_dof[(int(a), int(b))] for a, b in np.sort(edges, axis=1)]])
         elif tag in mesh.boundary:
             ids = np.unique(np.asarray(mesh.boundary[tag], dtype=int))
             if axisymmetric and len(ids) and np.all(nodes[ids, 0] == 0):
                 raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} lies only on the symmetry "
                                  "axis r = 0, where A_phi = 0 is already enforced; prescribe A on a boundary "
                                  "with r > 0")
+            if space is not None and len(ids):
+                ids = p2.extend(space, ids)
         else:
             raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} is not a tag of "
                              "mesh.boundary_edges or mesh.boundary")
         if not len(ids):
             raise ValueError(f"prescribed_magnetic_vector_potential tag {tag!r} has no nodes")
         if callable(value):
-            values = real_array(value(nodes[ids, 0], nodes[ids, 1]), f"prescribed_magnetic_vector_potential[{tag!r}]")
+            values = real_array(value(points[ids, 0], points[ids, 1]), f"prescribed_magnetic_vector_potential[{tag!r}]")
             values = np.broadcast_to(values, ids.shape)
         else:
             values = np.full(len(ids), float(real_array(value, f"prescribed_magnetic_vector_potential[{tag!r}]")))
@@ -605,16 +642,28 @@ def _reference(data, n):
 class _System:
     """The assembled operator and the held nodes of one mesh, permeability and boundary set."""
 
-    def __init__(self, mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=False):
+    def __init__(self, mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=False, space=None):
         p, t, _area, _boundary, count, labels = triangle_geometry(mesh)
         if axisymmetric and np.any(p[:, 0] < 0):
             raise ValueError("axisymmetric radius r must be nonnegative")
-        self.nodes, self.triangles, self.labels, self.count = p, t, labels, count
+        self.nodes, self.triangles, self.count = p, t, count
         self.axisymmetric = axisymmetric
         self.nu = 1.0/(mu_0*mu_r)
-        self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
-        self._grad, self._area = _gradients(p, t)
-        self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
+        self.space, self.mesh = space, mesh
+        if space is None:
+            self.labels = labels
+            self.cells, self.size = t, len(p)
+            self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
+            self._grad, self._area = _gradients(p, t)
+            self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
+            on_axis = np.flatnonzero(p[:, 0] == 0)
+        else:
+            self.labels = p2.labels(space, labels)
+            self.cells, self.size = space.cells, space.size
+            self._local = mp2.element_matrices(mesh, space, self.nu, axisymmetric)
+            self.K = _assemble(p, space.cells, self._local, space.size)
+            on_axis = np.flatnonzero(mp2.axis_dofs(p, space)) if axisymmetric else np.array([], dtype=int)
+        labels = self.labels
         if not np.all(np.isfinite(self.K.data)):
             raise ValueError("assembled magnetostatic operator exceeds floating-point range")
         held = dict(prescribed)
@@ -622,7 +671,7 @@ class _System:
             if reference:
                 raise ValueError("reference_magnetic_vector_potential is planar only: the axis A_phi = 0 (or a "
                                  "prescribed boundary) fixes the axisymmetric potential")
-            for i in np.flatnonzero(p[:, 0] == 0):
+            for i in on_axis:
                 if held.get(int(i), 0.0) != 0.0:
                     raise ValueError("prescribed_magnetic_vector_potential must be 0 on the symmetry axis r = 0 "
                                      f"(node {int(i)}), where A_phi vanishes")
@@ -680,6 +729,8 @@ class _System:
     def quadratic_energy(self, A):
         """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
         the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
+        if self.space is not None:
+            return 0.5*float(np.sum(np.einsum("ti,tij,tj->t", A[self.cells], self._local, A[self.cells])))
         local = A[self.triangles]
         g = np.einsum("ti,tid->td", local, self._grad)
         if not self.axisymmetric:
@@ -690,6 +741,9 @@ class _System:
         return float(np.pi*np.sum(self.nu*density))
 
     def fields(self, A, mu_r):
+        if self.space is not None:
+            B = mp2.centroid_fields(self.mesh, self.space, A, self.axisymmetric)
+            return B, B/(mu_0*mu_r)[:, None]
         grad, _ = _gradients(self.nodes, self.triangles)
         g = np.einsum("ti,tid->td", A[self.triangles], grad)
         if self.axisymmetric:
@@ -914,7 +968,8 @@ def _refuse_text(**values):
 
 def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, current_density=None,
                          prescribed_magnetic_vector_potential=None, reference_magnetic_vector_potential=None,
-                         coordinate_system="cartesian", magnetic_material=None, iteration_limit=50):
+                         coordinate_system="cartesian", magnetic_material=None, iteration_limit=50, element_order=1,
+                         curved_edges=None):
     """Solve 2D linear magnetostatics on a conforming P1 mesh in metres, in SI.
 
     relative_permeability: mu_r, a positive real scalar or an exact region-name table.
@@ -944,6 +999,11 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
         linear solve with each curve's initial permeability, and stops when the free residual
         (over the load scale) and the last update (over the largest |A|) are both at most 1e-10.
         The reluctivity of a nonlinear element is that of its centroid B.
+    element_order: 1 (linear P1, the default) or 2 (quadratic P2 on straight-sided triangles, linear
+        media only): the unknowns are the nodes and the edge midpoints; the result keeps its shape
+        (A at the nodes, B and H at the centroids). curved_edges (element_order=2): {tag of
+        mesh.boundary_edges: (center, radius)} or "from-mesh", circles on which those edges lie;
+        their triangles become isoparametric (an axisymmetric one may not touch the axis).
     iteration_limit: the most Newton iterates (the linear start counts as the first); a
         MagnetostaticsConvergenceError (``reason``, ``history``,
         ``last_magnetic_vector_potential``) is raised when they are spent.
@@ -954,7 +1014,8 @@ def solve_magnetostatics(mesh, *, relative_permeability, conductors=None, curren
     """
     point = _operating_point(mesh, relative_permeability, conductors, current_density,
                              prescribed_magnetic_vector_potential, reference_magnetic_vector_potential,
-                             coordinate_system, magnetic_material, iteration_limit)
+                             coordinate_system, magnetic_material, iteration_limit, element_order=element_order,
+                             curved_edges=curved_edges)
     return point.result
 
 
@@ -969,7 +1030,7 @@ class _Point(NamedTuple):
 
 def _operating_point(mesh, relative_permeability, conductors, current_density, prescribed_magnetic_vector_potential,
                      reference_magnetic_vector_potential, coordinate_system, magnetic_material, iteration_limit,
-                     require_anchor_only=False):
+                     require_anchor_only=False, element_order=1, curved_edges=None):
     _refuse_text(relative_permeability=relative_permeability, current_density=current_density,
                  prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential,
                  reference_magnetic_vector_potential=reference_magnetic_vector_potential,
@@ -980,7 +1041,10 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     if isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer)) \
             or iteration_limit < 1:
         raise ValueError("iteration_limit must be a positive integer")
+    space = _space(mesh, element_order, curved_edges)
     curves, mask = _magnetic_material(mesh, magnetic_material, relative_permeability)
+    if curves and space is not None:
+        raise ValueError("magnetic_material (nonlinear B-H) needs element_order=1: P2 is linear media only")
     names = [] if not curves else [mesh.region_names[i] for i in curves]
     mu_r = _relative_permeability(mesh, relative_permeability, names)
     regions = None if mesh.regions is None else np.asarray(mesh.regions, dtype=int)
@@ -992,10 +1056,11 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     element_j = density.copy()
     for ids, current in sets.values():
         element_j[ids] += current/area[ids].sum()
-    prescribed = _prescribed(mesh, prescribed_magnetic_vector_potential, axisymmetric)
+    prescribed = _prescribed(mesh, prescribed_magnetic_vector_potential, axisymmetric, space)
     reference = _reference(reference_magnetic_vector_potential, len(mesh.nodes))
-    system = _System(mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=require_anchor_only)
-    load = _load(system.nodes, system.triangles, element_j, axisymmetric, callback)
+    system = _System(mesh, mu_r, axisymmetric, prescribed, reference, require_anchor_only=require_anchor_only,
+                     space=space)
+    load = _system_load(system, element_j, callback)
     if not np.all(np.isfinite(load)):
         raise ValueError("assembled current exceeds floating-point range")
     nonlinear = _Nonlinear(system, curves, mask, regions) if curves else None
@@ -1021,7 +1086,7 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     for name, (ids, _) in sets.items():
         unit = np.zeros(len(system.triangles))
         unit[ids] = 1.0/area[ids].sum()
-        unit_loads[name] = _load(system.nodes, system.triangles, unit, axisymmetric)
+        unit_loads[name] = _system_load(system, unit)
     linkage = {name: float(f@A) for name, f in unit_loads.items()}
     secant = {name: linkage[name]/current for name, (_, current) in sets.items() if current != 0}
     if callback is not None:
@@ -1031,7 +1096,8 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     if not (np.all(np.isfinite(B)) and np.isfinite(energy)):
         raise ValueError("magnetostatic fields or energy exceed floating-point range")
     cls = AxisymmetricMagnetostaticsResult if axisymmetric else MagnetostaticsResult
-    result = cls(_snapshot(mesh), readonly_copy(A), readonly_copy(B), readonly_copy(H), readonly_copy(mu_out),
+    result = cls(_snapshot(mesh), readonly_copy(A[:len(mesh.nodes)]), readonly_copy(B), readonly_copy(H),
+                 readonly_copy(mu_out),
                  readonly_copy(element_j), energy,
                  {name: readonly_copy(ids) for name, (ids, _) in sets.items()},
                  {name: current for name, (_, current) in sets.items()},
@@ -1068,7 +1134,7 @@ def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_mater
 
 
 def inductance_matrix(mesh, *, relative_permeability, conductors, prescribed_magnetic_vector_potential=None,
-                      coordinate_system="cartesian"):
+                      coordinate_system="cartesian", element_order=1, curved_edges=None):
     """Inductance matrix of the named conductors: H/m per metre of depth (planar, inductance_per_depth)
     or H over the full revolution (axisymmetric, one turn each).
 
@@ -1082,17 +1148,19 @@ def inductance_matrix(mesh, *, relative_permeability, conductors, prescribed_mag
     ``L_ij = int J_i A_j`` (dV = 2 pi r dr dz axisymmetric) and the energy route
     ``L_ij = A_i^T K A_j`` (W = I^T L I / 2) are both computed and must agree to 1e-10
     of the largest entry (ValueError otherwise); the flux-linkage matrix is then
-    symmetrised, ``(L + L^T)/2``, and returned (a NumPy array).
+    symmetrised, ``(L + L^T)/2``, and returned (a NumPy array). element_order and curved_edges as
+    for solve_magnetostatics.
     """
     flux, energy = _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_potential,
-                           coordinate_system)
+                           coordinate_system, element_order, curved_edges)
     scale = max(np.max(np.abs(flux)), np.finfo(float).tiny)
     if np.max(np.abs(energy - flux)) > ROUTE_TOLERANCE*scale:
         raise ValueError("inductance energy and flux-linkage routes disagree beyond 1e-10 of the largest entry")
     return 0.5*(flux + flux.T)
 
 
-def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_potential, coordinate_system):
+def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_potential, coordinate_system,
+            element_order=1, curved_edges=None):
     """The flux-linkage and energy matrices of inductance_matrix, before the check and symmetrisation."""
     _refuse_text(relative_permeability=relative_permeability,
                  prescribed_magnetic_vector_potential=prescribed_magnetic_vector_potential)
@@ -1101,19 +1169,23 @@ def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
     if not isinstance(conductors, Mapping) or not conductors:
         raise ValueError("conductors must map at least one conductor name to its region names or element ids")
+    space = _space(mesh, element_order, curved_edges)
     mu_r = _relative_permeability(mesh, relative_permeability)
     sets = _conductor_sets(mesh, conductors, with_current=False)
-    prescribed = _prescribed(mesh, prescribed_magnetic_vector_potential, axisymmetric)
+    prescribed = _prescribed(mesh, prescribed_magnetic_vector_potential, axisymmetric, space)
     if any(v != 0 for v in prescribed.values()):
         raise ValueError("inductance_matrix takes flux walls only: prescribed_magnetic_vector_potential must be 0")
-    system = _System(mesh, mu_r, axisymmetric, prescribed, {}, require_anchor_only=True)
+    system = _System(mesh, mu_r, axisymmetric, prescribed, {}, require_anchor_only=True, space=space)
     _, area = _gradients(system.nodes, system.triangles)
     loads, potentials = [], []
     for ids, _ in sets.values():
         density = np.zeros(len(system.triangles))
         density[ids] = 1.0/area[ids].sum()
-        load = _load(system.nodes, system.triangles, density, axisymmetric)
+        load = _system_load(system, density)
         loads.append(load)
         potentials.append(system.solve(load))
     F, A = np.stack(loads, axis=1), np.stack(potentials, axis=1)
-    return F.T@A, A.T@(system.K@A)
+    if space is None:
+        return F.T@A, A.T@(system.K@A)
+    local = A[system.cells]                                          # (T, 6, n): the energy route element by element
+    return F.T@A, np.einsum("tim,tij,tjn->mn", local, system._local, local)
