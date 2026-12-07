@@ -1320,6 +1320,12 @@ FRACTURE_OUTPUT_ONLY = {"j_integral": "N/m", "opening_stress_intensity_factor": 
                         "sliding_stress_intensity_factor": "N/m^(3/2)", "energy_release_rate": "N/m"}
 
 
+# The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
+VIEW_FACTOR_MENUS = {"gap": L_MENU, "separation": L_MENU, "offset": L_MENU, "arc_angle": ("deg", "rad"),
+                     "included_angle": ("deg", "rad")}
+VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1328,13 +1334,13 @@ def test_r11_every_menu_equals_the_design_table():
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
               GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, PERMANENT_MAGNET_MENUS,
               PERMANENT_MAGNET_OUTPUT_ONLY, ACOUSTICS_MENUS, ACOUSTICS_OUTPUT_ONLY, FRACTURE_MENUS,
-              FRACTURE_OUTPUT_ONLY)
+              FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
                        **STOKES_MENUS, **PIEZO_MENUS, **PERMANENT_MAGNET_MENUS, **ACOUSTICS_MENUS,
-                       **FRACTURE_MENUS}.items():
+                       **FRACTURE_MENUS, **VIEW_FACTOR_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1344,7 +1350,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY}.items():
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1643,7 +1649,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.q("1 Pa s/m", "specific_acoustic_impedance") == 1.0
     # galerkin.fracture adds crack_direction, integration_annulus_radii and the outputs j_integral,
     # opening_stress_intensity_factor, sliding_stress_intensity_factor and energy_release_rate: 349 and 491 until then.
-    assert len(units._ENTRIES) == 355 and len(names) == 497
+    # refsol.view_factors_2d adds gap, separation, offset, arc_angle, included_angle and view_factor (output only):
+    # 355 and 497 until then.
+    assert len(units._ENTRIES) == 361 and len(names) == 503
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
