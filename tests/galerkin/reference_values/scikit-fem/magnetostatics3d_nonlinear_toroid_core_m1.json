@@ -1,0 +1,207 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics3d_nonlinear_toroid_core_m1",
+ "physics": "magnetostatics.3d A with lowest-order Nedelec edges, nonlinear Froehlich core: flux linkage of the T1 toroid source at 36298.9 A on the registered coarsest mesh",
+ "comparison": "same-discretization",
+ "role": "report-only code-to-code value: the same mesh, element family, source interpolation and boundary condition solved by an independent scikit-fem assembly, gauge and Newton",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "ElementTetN0",
+    "gauge": "tree-cotree (boundary nodes merged into the root, BFS tree)",
+    "material": "per-tet closed-form Froehlich nu, tangent g = (H'B - H)/B^3, energy density",
+    "Newton": "energy functional, consistent tangent, Armijo; start: linear mu_i solve; stop: free residual <= 1e-10 of the free load norm",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU)"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered mesh",
+    "cotree_unknowns": 12524
+   },
+   "arrays": [
+    "Lambda*",
+    "W*",
+    "newton_residuals",
+    "incremental_at_I1"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": true,
+    "note": "mesh built by the case definition file (gmsh wheel and the product's mesh reader) and T checked against its closed form, both in a separate process; assembly, gauge, material, Newton are the generator's own"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "675290df2aa3a74069072eb30e59ba33e5db71fbd06fd056151d5228d0030156",
+  "command": "python extract_inputs.py INPUTS.npz; python nedelec3d.py INPUTS.npz OUTPUT.json; python make_record.py OUTPUT.json RECORD.json",
+  "product_commit": "7c72ef7f5f0c6ae953d5148729fec999ed80da00",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T21:32:20Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 321.2,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D toroid core, registration revision 2 item 6",
+  "mesh": "toroid_core_mesh(0.1) of the case definition file, SHA-256(nodes <f8 C || tets <i8 C) 5d3d9d3917eea4059c2bf0984f31738a4dda6d731fe82b8c1636d4c52c3e1c71",
+  "mesh_size": {
+   "nodes": 2846,
+   "tets": 13663,
+   "edges": 17648
+  },
+  "core": "a < r < b, 0 < z < h with a = 0.2, b = 0.5, h = 0.6 (m)",
+  "material": {
+   "model": "Froehlich: B = mu0 H + H/(a + b H), a = 1/(mu0 (mu_i - 1)), b = 1/B_s",
+   "mu_i": 1000.0,
+   "B_s_T": 1.6
+  },
+  "current_A": 36298.91349553143,
+  "source": "T = I f(r) g(z)/(2 pi r) phi_hat (a 0.2, b 0.5, c 0.6, t 0.1, h 0.6), J = curl(Pi T), Pi T by 6-point Gauss edge integrals",
+  "boundary": "flux wall (tangential A = 0) on all six box faces",
+  "quantity": "Lambda = b . a/I",
+  "mu0": "scipy.constants.mu_0"
+ },
+ "matched": [
+  "registered mesh (SHA-256 verified)",
+  "registered material, current, source definition and boundary",
+  "Lambda = b . a/I"
+ ],
+ "not_matched": [
+  "assembly, gauge and nonlinear solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "Lambda at the registered stop against the round-off floor: 4.1e-16 relative",
+  "start a = 0 against the mu_i linear start: 4.1e-16",
+  "second gauge tree: 0.0e+00",
+  "W + W* against I Lambda: 2.8e-15",
+  "tangent incremental against central difference at I1: 1.1e-09",
+  "linear curve: one Newton step"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for bitwise determinism"
+ ],
+ "values": [
+  {
+   "name": "Lambda",
+   "unit": "Wb",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    0.27173340264389784
+   ]
+  },
+  {
+   "name": "Lambda_round_off_floor",
+   "unit": "Wb",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    0.2717334026438977
+   ]
+  },
+  {
+   "name": "W",
+   "unit": "J",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1451.5007400737823
+   ]
+  },
+  {
+   "name": "W_star",
+   "unit": "J",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    8412.126536343505
+   ]
+  },
+  {
+   "name": "newton_residuals",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    9
+   ],
+   "data": [
+    1394.6928709640617,
+    3.4554733944596854,
+    0.833724056525872,
+    0.19090694702027886,
+    0.021539400501643446,
+    0.00040697104878468013,
+    1.775766009736936e-07,
+    3.142295028760356e-13,
+    3.015439505212932e-13
+   ]
+  },
+  {
+   "name": "incremental_at_I1",
+   "unit": "H",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    4.81047365682938e-05
+   ]
+  }
+ ],
+ "values_sha256": "fed1dcfabe47dc79f0a217b7ad9eb3355a8054bf2494b9e692e3b2c125691c67",
+ "content_sha256": "d262e153fcefe2e6ee3276f85fe32caea82373df0f920652129b3454feae2c18",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_magnetostatics3d_nonlinear.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured in this run; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
