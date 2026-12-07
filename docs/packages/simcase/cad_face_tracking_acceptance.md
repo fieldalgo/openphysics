@@ -189,11 +189,11 @@ Registered cases name what they wait for.
 
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
-| U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document with byte-identical JSON, pending entries included. Redo walks forward the same way. The sequence ends in a pending state. |
+| U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document with byte-identical JSON, pending entries included. Redo walks forward the same way. The sequence ends in a pending state. Every document is version 4 and `next_id` changes along the sequence, so the byte comparison covers `next_id` (U4's second half). |
 | U2 | wired | O2's document | Drag the end face from 5 to 8 mm over many pointer moves; then Esc during a second drag | One history entry; undo returns depth 5 with the conditions unchanged; Esc records nothing. |
 | U3 | registered (stage 2 commands) | Stage 2 documents | Each new command kind | As U1. |
-| U4 | registered, *contract* (version 4 history) | O3's document | Split a cap, set width 0, add an overlapping condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
-| U5 | wired | O3's document | The version 1–3 part of U4: split the start cap, set width 0, reselect 300 K to `top`, which holds 320 K. Each operation goes through Studio's history entry point, which records a step only after the worker replays it. | The split and the reselection are refused before the worker, and the width is refused by the worker. The history gains no entry, and its text stays byte-identical to the input. The selection part of U4 needs the CAD view and stays in U4. |
+| U4 | registered, *contract* (the selection half needs a CAD view harness; the refusals run in U5, and `next_id` in U1) | O3's document | Split a cap, set width 0, add an overlapping condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
+| U5 | wired | O3's document | U4 without its selection half, on the version 4 document Studio opens: split the start cap, set width 0, reselect 300 K to `top`, which holds 320 K. Each operation goes through Studio's history entry point, which records a step only after the worker replays it. | The split and the reselection are refused before the worker, and the width is refused by the worker. The history gains no entry, and its text stays byte-identical to the input. The selection part of U4 needs the CAD view and stays in U4. |
 
 ### 7. Units and workplanes
 

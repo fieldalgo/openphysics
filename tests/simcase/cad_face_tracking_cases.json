@@ -1042,7 +1042,7 @@
    "id": "U4",
    "criteria": [6],
    "status": "registered",
-   "blocked_on": "v4 history (tracks C/D)",
+   "blocked_on": "the selection half needs a CAD view harness (track D); the rest runs in U1 (next_id) and U5 (refusals)",
    "contract_dependent": true,
    "title": "A refused operation records nothing; undo restores byte-identical JSON including next_id",
    "expect_text": "A split of a cap, a zero width and an overlapping condition each leave the document, the history length and the selection unchanged. After U1's sequence in v4, every undo and redo restores the byte-identical document JSON including next_id."
@@ -1052,7 +1052,7 @@
    "criteria": [6],
    "status": "wired",
    "needs_worker": true,
-   "title": "Version 1 to 3 part of U4: a refused operation records nothing in the history",
+   "title": "U4 without its selection half: a refused split, width and reselection record nothing in the history",
    "start": "plate_split_pending",
    "steps": [
     {"op": "split", "face": "start", "refused": "extrusion side"},

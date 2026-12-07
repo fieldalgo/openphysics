@@ -26,11 +26,15 @@ test('each kind of CAD edit is one entry with an English and a Korean label',asy
  const steps=[];let doc=blank;
  const step=next=>{steps.push(next);doc=next;return next;};
  step(D.drawCadRectangle(doc,[0,0],[20,10]));step(D.extrudeCad(doc,5));
+ // version 4 names the new sketch, extrusion and body from next_id
+ const extrude=doc.commands.find(c=>c.op==='extrude'),prefix=[extrude.body,extrude.id,extrude.sketch].join('/')+'/';
+ const bottom=prefix+'side/bottom',end=prefix+'end';
  step(D.editCad(doc,[['width',25]]));step(D.editCad(doc,[],8));step(D.editCad(doc,[['width',20],['height',12]],6));
- step(D.setCadTemperature(doc,BOTTOM,300));step(D.setCadTemperature(doc,END,320));
- step(T.partitionSide(doc,BOTTOM));
- step(T.reselectTemperature(doc,0,'body1/extrude1/sketch1/side/part1'));
- step(D.setCadTemperature(doc,END,null));
+ step(D.setCadTemperature(doc,bottom,300));step(D.setCadTemperature(doc,end,320));
+ step(T.partitionSide(doc,bottom));
+ const half=prefix+'side/'+doc.commands.find(c=>c.op==='split_side').children[0];
+ step(T.reselectTemperature(doc,0,half));
+ step(D.setCadTemperature(doc,end,null));
  step({...doc,unit:'m'});
  const expected=[['Draw rectangle','직사각형 그리기'],['Extrude solid','돌출하기'],['Change width','너비 변경'],
   ['Change extrusion depth','돌출 깊이 변경'],['Apply dimensions','치수 적용'],['Set fixed temperature','고정 온도 지정'],
@@ -45,7 +49,7 @@ test('each kind of CAD edit is one entry with an English and a Korean label',asy
  }
  assert.equal(h.length,steps.length+1);
  // a merge undoes the split's commands: its own label
- const split=steps[7],merged=T.partitionSide(split,'body1/extrude1/sketch1/side/part1');
+ const split=steps[7],merged=T.partitionSide(split,half);
  assert.equal(C.describeCadEdit(split,merged).en,'Merge side halves');
  // Undo walks back labels and byte-identical documents; Redo forward; the first entry is the opened document
  for(let i=steps.length-1;i>=0;i--){
@@ -169,7 +173,7 @@ test('a face drag is one history entry recorded on release; Esc records nothing'
  assert.equal(h.length,2);assert.equal(h.doc.commands[1].depth,8);assert.equal(h.undoLabel.en,'Change extrusion depth');
  const undone=h.undo();
  assert.equal(JSON.stringify(undone),JSON.stringify(start));assert.equal(undone.commands[1].depth,5);
- assert.deepEqual(undone.fixed_temperatures,start.fixed_temperatures);
+ assert.deepEqual(undone.conditions,start.conditions);assert.equal(undone.next_id,start.next_id);
  // Esc during a drag: the preview goes and nothing is applied, also when the pointer is released after it
  fire('pointerdown');for(let y=-1;y>=-30;y--)fire('pointermove',{clientY:y});
  fire('keydown',{key:'Escape'});fire('pointerup',{clientY:-30});
