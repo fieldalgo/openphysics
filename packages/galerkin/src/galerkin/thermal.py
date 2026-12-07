@@ -32,12 +32,14 @@ from .postprocess import element_gradient
 from .core import forms, kernels
 from .core.backend import Backend, backend_of, is_live, lift, live_namespace, scatter_add, to_numpy
 from .core.boundary import scalar_boundary_samples
-from .core.checks import real_value
+from .core.checks import readonly_copy, real_array, real_value
 from .core.loads import ElementSource, source_load
 from .core.measure import ScalarMeasure
 from .core import solve as core_solve
 from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
+from . import _heat_newton as _heat_newton_module
+from ._heat_newton import HeatNewtonError, MaterialStateError, newton as _heat_newton
 from ._radiation import (RadiationNewtonError, newton as _radiation_newton, refuse_nonpositive,
                          surface_radiation)
 from ._heat_kernels import component_offsets as _offsets, scalar_boundary_system as _scalar_boundary_system
@@ -46,7 +48,144 @@ from ._public import ResultSurface, outward_from_inward, refuse_text
 # Public names. Internal: the boundary system (galerkin._heat_kernels, re-exported by galerkin.kernels) and
 # solve_steady_heat_outward, the outward-form body that galerkin's own callers use (outside __all__).
 __all__ = ["SteadyHeatResult", "PlanarSteadyHeatResult", "AxisymmetricSteadyHeatResult", "solve_steady_heat",
-           "ElementHeatSource", "RadiationNewtonError"]
+           "ElementHeatSource", "RadiationNewtonError", "ThermalConductivityModel", "HeatNewtonError"]
+
+
+@dataclass(frozen=True)
+class ThermalConductivityModel:
+    """Vector k(T) callback in W/(m K) and its inclusive valid Kelvin interval.
+
+    ``evaluate`` takes a read-only one-dimensional array of element-mean temperatures (K) and returns
+    k > 0 of that shape; ``derivative`` (optional) returns dk/dT in W/(m K^2) on the same array. The
+    solve evaluates k on each triangle's mean nodal temperature, once per triangle, after checking
+    that its three nodes lie in ``temperature_range``; without ``derivative`` the Newton tangent uses
+    central differences of ``evaluate`` (one-sided at the ends of the range). Callbacks must be
+    deterministic and must not mutate their input. No clipping or extrapolation occurs.
+    """
+    evaluate: object
+    temperature_range: tuple
+    derivative: object = None
+
+    def __post_init__(self):
+        if not callable(self.evaluate):
+            raise ValueError("evaluate must be a deterministic vector callback")
+        if self.derivative is not None and not callable(self.derivative):
+            raise ValueError("derivative must be None or a deterministic vector callback")
+        bounds = real_array(self.temperature_range, "temperature_range")
+        if bounds.shape != (2,) or not 0 <= bounds[0] < bounds[1]:
+            raise ValueError("temperature_range requires 0 <= min < max in K")
+        object.__setattr__(self, "temperature_range", tuple(map(float, bounds)))
+
+
+def _has_model(conductivity):
+    if isinstance(conductivity, ThermalConductivityModel):
+        return True
+    return isinstance(conductivity, Mapping) and any(isinstance(v, ThermalConductivityModel)
+                                                     for v in conductivity.values())
+
+
+#: central-difference step of dk/dT relative to max(1 K, |T|): eps**(1/3), the 2D Joule rule
+_DIFFERENCE_STEP = np.finfo(float).eps**(1/3)
+
+
+class _ConductivityLaw:
+    """k(T) per triangle for a model or a region table of models and constants (NumPy)."""
+
+    def __init__(self, mesh, conductivity):
+        cells = np.asarray(mesh.triangles)
+        self.cells = cells
+        if isinstance(conductivity, Mapping):
+            names = getattr(mesh, "region_names", None)
+            regions = getattr(mesh, "regions", None)
+            if names is None or regions is None:
+                raise ValueError("thermal_conductivity per region needs mesh.regions and mesh.region_names")
+            unknown = [k for k in conductivity if k not in names]
+            missing = [n for n in names if n not in conductivity]
+            if unknown or missing:
+                raise ValueError(f"thermal_conductivity regions must match mesh.region_names exactly; missing "
+                                 f"{missing}, unknown {unknown}")
+            regions = np.asarray(regions)
+            self.groups = [(name, regions == i, conductivity[name]) for i, name in enumerate(names)]
+        else:
+            self.groups = [("all", slice(None), conductivity)]
+        for name, _cells, law in self.groups:
+            if isinstance(law, ThermalConductivityModel):
+                continue
+            value = real_value(law, f"thermal_conductivity[{name!r}]")
+            if is_live(value):
+                raise TypeError("a thermal conductivity model takes NumPy values only; a JAX or PyTorch value "
+                                "is not supported with it")
+            if tuple(value.shape) != () or not np.isfinite(float(value)) or float(value) <= 0:
+                raise ValueError(f"thermal_conductivity[{name!r}] must be a finite scalar > 0")
+
+    def models(self):
+        return [(name, law) for name, _c, law in self.groups if isinstance(law, ThermalConductivityModel)]
+
+    def admissible(self, temperature):
+        for _name, cells, law in self.groups:
+            if isinstance(law, ThermalConductivityModel):
+                values = temperature[self.cells[cells]]
+                lo, hi = law.temperature_range
+                if values.size and (np.any(values < lo) or np.any(values > hi)):
+                    return False
+        return True
+
+    def _means(self, temperature, cells, name, law):
+        values = temperature[self.cells[cells]]
+        lo, hi = law.temperature_range
+        if values.size and (not np.all(np.isfinite(values)) or np.any(values < lo) or np.any(values > hi)):
+            raise MaterialStateError(f"thermal conductivity model {name!r}: temperature "
+                                     f"[{np.min(values)!r}, {np.max(values)!r}] K outside [{lo!r}, {hi!r}] K")
+        return values.mean(axis=1)
+
+    @staticmethod
+    def _checked(values, shape, what):
+        try:
+            out = real_array(values, what)
+        except (TypeError, ValueError) as exc:
+            raise MaterialStateError(f"{what}: {exc}") from exc
+        if out.shape != shape or not np.all(np.isfinite(out)):
+            raise MaterialStateError(f"{what} must be finite with shape {shape}")
+        return out
+
+    def values(self, temperature):
+        """(M,) k at the element-mean temperatures."""
+        k = np.empty(len(self.cells))
+        for name, cells, law in self.groups:
+            if not isinstance(law, ThermalConductivityModel):
+                k[cells] = float(law)
+                continue
+            mean = self._means(temperature, cells, name, law)
+            if not mean.size:
+                continue
+            out = self._checked(law.evaluate(readonly_copy(mean)), mean.shape,
+                                f"thermal conductivity of model {name!r}")
+            if np.any(out <= 0):
+                raise MaterialStateError(f"thermal conductivity of model {name!r} must be > 0")
+            k[cells] = out
+        return k
+
+    def slopes(self, temperature):
+        """(M,) dk/dT at the element-mean temperatures (0 for a constant)."""
+        d = np.zeros(len(self.cells))
+        for name, cells, law in self.groups:
+            if not isinstance(law, ThermalConductivityModel):
+                continue
+            mean = self._means(temperature, cells, name, law)
+            if not mean.size:
+                continue
+            what = f"thermal conductivity derivative of model {name!r}"
+            if law.derivative is not None:
+                d[cells] = self._checked(law.derivative(readonly_copy(mean)), mean.shape, what)
+                continue
+            lo, hi = law.temperature_range
+            step = _DIFFERENCE_STEP*np.maximum(1.0, np.abs(mean))
+            up = np.minimum(mean+step, hi)
+            down = np.maximum(mean-step, lo)
+            k_up = self._checked(law.evaluate(readonly_copy(up)), mean.shape, what)
+            k_down = self._checked(law.evaluate(readonly_copy(down)), mean.shape, what)
+            d[cells] = (k_up-k_down)/(up-down)
+        return d
 
 
 def _numbers(matrix):
@@ -154,7 +293,14 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     """Solve -div(k grad T)=Q with prescribed temperatures, inward heat flux, Robin and radiation data, in SI.
 
     thermal_conductivity is a finite scalar k>0 in W/(m K), or {region name: k}
-    with every mesh.region_names entry. heat_source_density is Q in W/m^3: a
+    with every mesh.region_names entry; k may also be a ThermalConductivityModel
+    (k(T) on each triangle's mean nodal temperature, alone or per region beside
+    constants): the solve is then nonlinear, by Newton's method on the exact tangent
+    from the linear solve at the mean prescribed temperature (galerkin._heat_newton,
+    shared with radiation), and raises HeatNewtonError if it does not converge; NumPy
+    values only, refused with motion; the result also carries thermal_conductivity
+    (M,) and newton_residuals. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
+    heat_source_density is Q in W/m^3: a
     scalar, {region name: Q}, a callback receiving (Q,2) metre coordinates
     (positions) and returning (Q,) W/m^3, or ElementHeatSource(mesh, values) with
     (M,) W/m^3 in exact cell order; None (the default) is no source.
@@ -233,20 +379,26 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     if motion is not None and radiation is not None:
         raise ValueError("radiation is not supported with motion (a shape derivative of the nonlinear "
                          "radiating solve is not implemented)")
+    law = None
+    if _has_model(conductivity):
+        if motion is not None:
+            raise ValueError("a thermal conductivity model is not supported with motion (a shape derivative of "
+                             "the nonlinear solve is not implemented)")
+        law = _ConductivityLaw(mesh, conductivity)
     if motion is not None:
         from ._moving import solve_steady_heat_moving
         return solve_steady_heat_moving(mesh, motion, thermal_conductivity=conductivity,
                                         prescribed_temperature=dirichlet, heat_source_density=heat_source,
                                         outward_heat_flux=outward_flux, convection=convection,
                                         coordinate_system=coordinate_system)
-    if not is_per_region(conductivity):
+    if law is None and not is_per_region(conductivity):
         k = real_value(conductivity, "thermal_conductivity")
         if tuple(k.shape) != () or to_numpy(k) <= 0:
             raise ValueError("thermal_conductivity must be a finite scalar > 0")
         k = k if is_live(k) else float(k)
     p, t, area, _boundary, count, labels = triangle_geometry(mesh)
     measure = ScalarMeasure(mesh, coordinate_system)
-    if is_per_region(conductivity):
+    if law is None and is_per_region(conductivity):
         k = region_property(mesh, conductivity, "thermal_conductivity", positive=True, live=True)
     if not isinstance(dirichlet, Mapping):
         raise ValueError("prescribed_temperature must map node indices to temperatures in K")
@@ -290,6 +442,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
                          "heat_transfer_coefficient (or a positive radiation emissivity); missing "
                          f"{missing.tolist()}")
     cells = np.asarray(mesh.triangles)
+    unit = None
+    if law is not None:
+        k, unit = _model_start(law, mesh, measure, prescribed, anchors, constrained)
     element = kernels.p1_stiffness(mesh, k)
     if measure.axisymmetric:
         xp = live_namespace(element)
@@ -302,6 +457,9 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     k, load, G, B, shifted_B = (lift(xp, a) for a in (k, load, G, B, shifted_B))
     if radiating is not None and backend_of(xp) is not Backend.NUMPY:
         raise TypeError("radiation takes NumPy values only; a JAX or PyTorch input is not supported with it")
+    if law is not None and backend_of(xp) is not Backend.NUMPY:
+        raise TypeError("a thermal conductivity model takes NumPy values only; a JAX or PyTorch input is not "
+                        "supported with it")
     offsets = _offsets(xp, anchors)
     stiffness, H = _coo(xp, stiffness), _coo(xp, H)
     rhs = load+B-G
@@ -314,13 +472,20 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
     shifted_bc = {(node,): value-offsets[labels[node]] for node, value in prescribed.items()}
     history = None
     try:
-        if active:
+        if law is not None:
+            increment, history = _model_increment(law, unit, cells, radiating if active else None, K_numbers,
+                                                  H_numbers, stiffness, H, xp, to_numpy(offsets)[labels],
+                                                  shifted_rhs, shifted_bc, prescribed, len(p))
+            k = law.values(to_numpy(increment+offsets[labels]))
+            stiffness = _coo(xp, forms.matrix(cells, cells, k[:, None, None]*unit, (len(p), len(p))))
+            K_numbers = _numbers(stiffness)
+        elif active:
             increment, history = _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp,
                                                       to_numpy(offsets)[labels], shifted_rhs, shifted_bc,
                                                       prescribed, len(p))
         else:
             increment = core_solve.solve_dirichlet([stiffness, H], shifted_rhs, shifted_bc)
-    except RadiationNewtonError:
+    except HeatNewtonError:
         raise
     except (RuntimeError, ValueError) as exc:
         raise ValueError("singular or ill-conditioned constrained heat system") from exc
@@ -372,7 +537,111 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
         else:
             result.outward_radiative_heat_rate_per_depth = radiative
         result.newton_residuals = None if history is None else tuple(history)
+    if law is not None:
+        result.newton_residuals = tuple(history)
+        result.thermal_conductivity = readonly_copy(k)
     return result
+
+
+def _model_start(law, mesh, measure, prescribed, anchors, constrained):
+    """``(k, unit)`` of a solve with a conductivity model: k (M,) at the start temperature T_s, and the
+    element stiffness of k = 1 (with the axisymmetric 2 pi r factor). T_s is the mean of the prescribed
+    temperatures, or without any the mean of the components' anchors (their first convection or
+    radiation ambient). A prescribed temperature outside the range of a model whose triangle holds its
+    node, or a T_s outside a model's range, is refused (ValueError)."""
+    cells = law.cells
+    for name, region, model in law.groups:
+        if not isinstance(model, ThermalConductivityModel):
+            continue
+        lo, hi = model.temperature_range
+        nodes = np.unique(cells[region])
+        for node in nodes[np.isin(nodes, list(prescribed))].tolist():
+            value = float(prescribed[node])
+            if not lo <= value <= hi:
+                raise ValueError(f"prescribed_temperature {value!r} K at node {node} lies outside the range "
+                                 f"[{lo!r}, {hi!r}] K of thermal conductivity model {name!r}")
+    values = [float(v) for v in prescribed.values()] or [float(a) for a, c in zip(anchors, constrained) if c]
+    start = float(np.mean(values))
+    try:
+        k = law.values(np.full(len(mesh.nodes), start))
+    except MaterialStateError as exc:
+        raise ValueError(f"the start temperature {start!r} K (the mean of the prescribed temperatures, or of the "
+                         f"ambient temperatures without any) is outside a model's range: {exc}") from None
+    unit = kernels.p1_stiffness(mesh, 1.0)
+    if measure.axisymmetric:
+        unit = unit*np.asarray(measure.cell_factor())[:, None, None]
+    return k, np.asarray(unit)
+
+
+def _model_increment(law, unit, cells, radiating, K_numbers, H_numbers, stiffness, H, xp, offsets, shifted_rhs,
+                     shifted_bc, prescribed, n):
+    """(increment, Newton residual history) of a steady solve with a conductivity model (and radiation, when
+    ``radiating`` is given), on NumPy numbers.
+
+    The first field solves the linear system with k at the start temperature (``stiffness``) and, with
+    radiation, the radiation linearized at the ambient temperature. Newton's method on the exact tangent
+    of the discretization then solves K(k(T)) u + H u - shifted_rhs (+ R(u + offsets)) = 0 on the free
+    nodes, k on each triangle's mean nodal temperature: the tangent is K(k) plus (dk/dT / 3) (E T) x 1
+    per triangle, E the stiffness of k = 1 (galerkin._heat_newton)."""
+    from scipy.sparse import coo_array
+    blocks = [stiffness, H]
+    load = shifted_rhs
+    if radiating is not None:
+        linear_matrix, linear_load = radiating.linearized()
+        blocks.append(_coo(xp, linear_matrix))
+        load = shifted_rhs+linear_load-linear_matrix@offsets
+    first = core_solve.solve_dirichlet(blocks, load, shifted_bc)
+    rows = np.repeat(cells, 3, axis=1).ravel()
+    cols = np.tile(cells, (1, 3)).ravel()
+
+    def assemble(local):
+        return coo_array((local.ravel(), (rows, cols)), shape=(n, n)).tocsr()
+
+    rhs = to_numpy(shifted_rhs)
+    fixed = np.array(sorted(prescribed), dtype=int)
+    free = np.setdiff1d(np.arange(n), fixed)
+
+    def conduction(u):
+        return assemble(law.values(u+offsets)[:, None, None]*unit)
+
+    def residual_of(u):
+        r = conduction(u)@u+H_numbers@u-rhs
+        return r if radiating is None else r+radiating.outward(u+offsets)
+
+    def scale_of(u):
+        part = abs(conduction(u)+H_numbers)@abs(u)+abs(rhs)
+        if radiating is not None:
+            part = part+radiating.magnitude(u+offsets)
+        return max(float(np.max(part)), np.finfo(float).tiny)
+
+    def tangent_of(temperature):
+        k = law.values(temperature)
+        slope = law.slopes(temperature)
+        flux = np.einsum("eij,ej->ei", unit, temperature[cells])
+        local = k[:, None, None]*unit+(slope/3)[:, None, None]*flux[:, :, None]*np.ones((1, 1, 3))
+        tangent = assemble(local)
+        return tangent if radiating is None else tangent+radiating.tangent(temperature)
+
+    def solve_increment(tangent, residual):
+        correction = np.zeros(n)
+        if len(free):
+            correction[free] = splu((H_numbers+tangent)[free][:, free].tocsc()).solve(-residual[free])
+        return correction
+
+    def admissible(temperature):
+        ok = law.admissible(temperature)
+        return ok and (radiating is None or bool(np.all(temperature[radiating.nodes] > 0)))
+
+    if radiating is None:
+        error, subject = HeatNewtonError, "nonlinear heat solve"
+        inadmissible = "Newton step keeps a node outside a thermal conductivity model's range"
+    else:
+        error, subject = RadiationNewtonError, "radiating heat solve with a thermal conductivity model"
+        inadmissible = ("Newton step keeps a node outside a thermal conductivity model's range or a radiating "
+                        "node at a nonpositive temperature")
+    return _heat_newton(offsets, to_numpy(first).copy(), fixed, free, residual_of, solve_increment, scale_of,
+                        tangent_of=tangent_of, admissible=admissible, subject=subject, inadmissible=inadmissible,
+                        error=error, max_iterations=_heat_newton_module.MAX_ITERATIONS)
 
 
 def _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp, offsets, shifted_rhs, shifted_bc,
