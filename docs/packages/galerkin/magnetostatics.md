@@ -142,6 +142,39 @@ a `mu_r = 1000` core the solenoid reaches the asymptotic range late (orders 1.0,
 2.0 from 1/2 mm radial cells): the outside field `A = Phi / (2 pi r)` must be represented
 to a relative accuracy that the core permeability multiplies, so that case uses finer meshes.
 
+## Quadratic (P2) elements
+
+`solve_magnetostatics(..., element_order=2, curved_edges=None)` and `inductance_matrix(..., element_order=2)`
+solve with quadratic Lagrange elements on straight-sided triangles, for linear media only (with
+`magnetic_material` it is refused). The space, its dof numbering (the nodes, then one dof per edge) and
+the isoparametric `curved_edges` are those of [P2 electrostatics](electrostatics_p2.md). The result keeps
+its shape: `A` at the nodes, `B` and `H` at the element centroids, and the energy and flux linkage from
+every dof. Prescribed edge tags also hold their edges' midpoint dofs. In axisymmetry the axis dofs (the
+axis nodes and the midpoints of axis edges) are held at 0.
+
+The axisymmetric P2 operator adds `2 pi int (dphi_i/dr phi_j + phi_i dphi_j/dr)` (exact by the 6x6 product
+rule) and `2 pi int phi_i phi_j / r`. On a triangle with an edge on the axis the second is a polynomial
+(each free basis function carries `lambda_k = r/r_k`). On a triangle with one axis vertex it is exact
+after a Duffy map from that vertex. Elsewhere it is exact along rays and uses 24-point Gauss across them;
+against nested adaptive quadrature it agrees to `1e-13` of the block's largest entry. Curved axisymmetric
+triangles use a 12 x 12 Gauss product rule and may not touch the axis.
+
+### P2 validation
+
+Pre-registered before the results. Tests:
+`tests/galerkin/test_magnetostatics_p2.py`. The table gives the finest relative energy error, the last two
+orders (energy, L2, H1) and the order-4 Richardson error.
+
+| Case | Measured |
+|---|---|
+| Q1 axisymmetric uniform-`B` patch, distorted mesh | `A` and `B` exact to `1e-15` |
+| Q2 layered slab (piecewise quadratic `A`) | dofs and energy exact to `1e-14` |
+| Q3 planar manufactured, 4…32 cells | `8.3e-7`; 3.97/3.99, 2.98/2.99, 1.99/2.00; `3.9e-9` |
+| Q4 axisymmetric manufactured, 4…32 cells | `6.4e-7`; 3.98/3.99, 2.97/2.99, 1.99/2.00; `2.6e-9` |
+| Q5 solenoid, core `mu_r` 1 / 1000 | `1.4e-9` / `3.0e-6`; energy about 3.97/3.99, L2 2.96–3.97, H1 at least 1.98 |
+| Q6 coax, circular interface as a polygon (reported) | P2 `3.7e-5` against P1 `2.8e-4` (`mu_r` 1, order 2.0, geometry-limited); `8.2e-7` against `6.6e-4` (core 50) |
+| inductance routes, P2, planar and axisymmetric | agree to `1e-10`; symmetric to `1e-12`; eigenvalues `>= 0` |
+
 ## Nonlinear B-H materials
 
 `solve_magnetostatics(..., magnetic_material={region: curve}, iteration_limit=50)` gives the named
@@ -213,7 +246,8 @@ Two meshes were chosen after the first runs; the criteria themselves are unchang
 
 ## Limits
 
-- P1 triangles only, NumPy only (no JAX/PyTorch derivatives). Media are linear or carry
+- P1 triangles, and P2 for linear media; NumPy only (no JAX/PyTorch derivatives). Interior circular
+  interfaces stay polygonal. Media are linear or carry
   single-valued, isotropic B-H curves. There is no complex permeability, hysteresis, anisotropy,
   permanent magnet, temperature dependence, eddy current or displacement current.
 - Out-of-plane `A_z` or hoop `A_phi` only: an axial or radial current in an
