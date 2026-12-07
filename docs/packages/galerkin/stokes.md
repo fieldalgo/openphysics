@@ -121,3 +121,7 @@ test holds the spread over four orderings to `1e-12` (a threshold set after that
 - Planar 2D, Newtonian, incompressible; no axisymmetric or 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
+- The S3 pressure comparison with the stored scikit-fem values is `8.0e-11`, inside the `1e-10`
+  threshold but with a margin of only 1.25×. Whether it holds with another operating system's libm
+  or BLAS has not been checked: independent implementations differ by `4–8e-11` in pressure and about
+  `1e-13` in velocity.
