@@ -1,0 +1,106 @@
+# 2D 열전도의 표면 복사
+
+[English original](../../../../../packages/galerkin/thermal_radiation.md)
+
+`galerkin.thermal.solve_steady_heat`와 `galerkin.transient_heat.solve_transient_heat`는
+`radiation=`을 받습니다. 지정한 외곽 변이 회색체 복사로 주변에 열을 잃으며, 같은 변에
+[유속과 대류](thermal_flux_robin.md)를 함께 둘 수 있습니다. 2D 평면·축대칭 풀이가 받고,
+3D 풀이기는 아직 받지 않습니다.
+
+## API와 단위
+
+```python
+result = solve_steady_heat(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 600.0 for i in left_nodes},
+    convection={"right": (10.0, 290.0)},
+    radiation={"right": (0.8, 300.0)},          # (emissivity, ambient_temperature, K)
+)
+result.outward_radiative_heat_rate_per_depth    # 절점별 W/m, 양수는 물체를 떠남
+result.newton_residuals                         # Newton 수렴 기록
+```
+
+복사하는 변은
+
+`q_rad = emissivity * sigma * (T^4 - T_amb^4)`
+
+를 잃습니다. `sigma = scipy.constants.Stefan_Boltzmann`이고 온도는 절대 온도 K입니다. 경계
+조건은 `q.n = g_out + h*(T - T_conv) + q_rad`가 됩니다.
+
+| 입력 | 계약 |
+| --- | --- |
+| radiation | 외곽 변 태그 → `(emissivity, ambient_temperature)` |
+| emissivity | `0 <= emissivity <= 1`, 무차원. 스칼라 또는 대류 쌍과 같은 `(points_m, outward_normals)` 콜백 |
+| ambient_temperature | 절대 온도 K, `> 0`. 스칼라 또는 같은 콜백 |
+| 변 | 대류 변과 같이 검증: 외곽, 소유 삼각형 하나, `radiation` 안 중복 없음, 두 끝이 모두 지정 절점인 변 아님. 복사·대류·유속 조건 하나씩이 한 변을 공유할 수 있음 |
+| 온도 | 방사율이 양수이면 모든 지정 온도(과도는 걸음마다)와 복사 절점의 초기 온도가 `> 0` K |
+
+주변은 표면만 바라보는 `T_amb`의 흑체 둘레입니다. 물체 표면 사이 형상 계수(view factor),
+참여 매질, 스펙트럼·방향 방사율은 없습니다. 과도 풀이의 복사 데이터는 시간에 따라 변하지 않습니다.
+
+결과에는 `outward_radiative_heat_rate`(축대칭, 회전 전체 W) 또는
+`outward_radiative_heat_rate_per_depth`(평면, W/m)가 더해집니다. `q_rad`의 일관 절점
+적분입니다. 성분별 열 균형은 정상 풀이에서 `generated + reaction - G - C - R = 0`,
+과도 풀이의 각 걸음에서 `storage = generated + reaction - G - C - R`입니다. `radiation`이
+없으면 이 필드는 `None`입니다. 양의 방사율이 없으면 `newton_residuals`도 `None`입니다.
+
+축대칭 풀이는 변을 `2*pi*r`로 가중합니다. 대칭축 변의 0이 아닌 방사율은 그곳의 유속이나
+열전달 계수처럼 거부합니다.
+
+## Newton 풀이
+
+이 항은 T에 대해 비선형입니다. 정상 풀이는 복사를 주변 온도에서 선형화한 해(`h_rad = 4
+emissivity sigma T_amb^3`인 Robin 항)에서 시작해 정확한 접선
+
+`dR_a/dT_b = integral of 4 emissivity sigma T^3 phi_a phi_b ds`
+
+로 Newton 반복을 합니다. 복사 열량과 접선은 4점 Gauss 변 규칙으로 적분합니다(선형 변 온도의
+4차식에 정확). 과도 풀이의 후진 Euler 걸음마다 이전 상태에서 같은 반복을 합니다. 자유 잔차가
+반올림 하한에 닿으면 멈춥니다: 정확히 0이거나, 척도의 1e-8 이하이면서 더 이상 절반으로
+줄지 않을 때입니다. 그 뒤 풀이기 자체의 정규화 자유 잔차와 성분 열 균형 검사(1e-10)가
+그대로 적용됩니다. 복사 절점 온도를 0 이하로 만드는 걸음은 반으로 줄입니다. 반감이 30번을
+넘거나 반복이 50번을 넘으면 `RadiationNewtonError`(`ValueError`, `newton_residuals`와
+`iterations`를 담음)를 냅니다(과도 풀이에서는 `TransientHeatStepError`에 연결).
+
+`newton_residuals`는 각 반복의 최대 자유 잔차를 모두 수렴한 반복의 잔차 척도로 나눈
+목록이라, 수렴 차수를 보여 줍니다. 과도 결과는 걸음마다 이런 튜플 하나를 담습니다.
+
+지정 온도나 양의 대류가 없는 성분은 복사가 기준을 잡으므로, 정상 풀이에 다른 조건이 필요
+없습니다.
+
+모든 방사율이 0이면 복사 없는 풀이와 비트까지 같습니다(복사 열량은 0 배열). 복사는 NumPy
+값만 받습니다. JAX·PyTorch 입력은 거부하고(`TypeError`), `motion=`도 거부합니다(비선형
+풀이의 형상 미분 없음).
+
+## 부동소수의 한계
+
+Newton 반복값은 K 단위 온도를 double로 저장하므로 간격이 약 `2.2e-16 * T`입니다. 요소
+전도도를 곱한 이 간격이 풀이가 닿을 수 있는 최소 잔차입니다. 전도도가 복사·저장 열보다
+압도적으로 크면(평형 근처의 매우 잘 전도하는 거의 등온 물체) 걸음별 열 균형이 1e-10을
+넘길 수 있고, 선형 풀이와 같이 그 걸음을 거부합니다. 시험의 집중 용량 물체는 1 cm 정사각형에
+`k = 1e4 W/(m K)`(Biot 수 약 5e-5)를 씁니다.
+
+## 검증
+
+`tests/galerkin/test_thermal_radiation.py`가 구현을 측정하기 전에 등록한 기준을 담습니다.
+아래 값은 측정값입니다.
+
+| 사례 | 정답 | 측정 | 기준 |
+| --- | --- | --- | --- |
+| 한 면 600 K, 다른 면 복사+대류 슬래브 | 표면 에너지 균형 4차 방정식의 근(brentq, mpmath와 1e-14 일치) | 최대 절점 오차 T_s의 1.4e-15(선형 장이라 P1 정확) | 1e-10 |
+| Q를 발생하고 양면 복사하는 슬래브 | `T_s = (T_amb^4 + Q L / (2 eps sigma))^(1/4)`와 포물선 | 상승분 L2 오차 1.6e-3 → 2.6e-5(8–64칸), 차수 1.98, 1.99, 2.00, Richardson 평균 4.8e-8 | 2e-3, >= 1.8, 2e-4 |
+| Q를 발생하고 옆면에서 복사+대류하는 축대칭 원통 | `T(r) = T_s + Q (R^2 - r^2)/(4k)`, T_s는 4차 근 | 5.7e-4 → 9.2e-6, 차수 1.97, 1.99, 2.00, Richardson 평균 1.1e-8 | 같음 |
+| 제조해 2D 장: 오른쪽 변 복사·대류·보정 유속, 위 변 복사·유속 | 장 자체 | 4.4e-3 → 7.0e-5, 차수 1.99, 2.00, 2.00, Richardson 평균 4.5e-9 | 같음 |
+| 주변보다 조금 높은 온도 | `h_rad = 4 eps sigma T_amb^3`인 Robin 풀이 | 상승 6, 3, 1.5 K에서 상대 차 4.4e-3, 2.2e-3, 1.1e-3(절반씩), 상승/T_amb = 1e-4에서 2.2e-5 | 비 2 ± 10 %, 1e-3 |
+| 1000 K에서 500 K까지 복사 집중 냉각(Biot 약 5e-5) | 정확한 `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | 50–400걸음 오차 3.87, 1.95, 0.98, 0.49 K(차수 0.99, 0.99, 1.00), 0.49/500 = 9.8e-4, Richardson 6.0e-6 | 2e-3, >= 0.9, 2e-4 |
+| 사라지는 주변 온도(1e-12 K)로 1000 K에서 20 s 집중 냉각 | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | 100–400걸음 오차 2.22, 1.12, 0.56 K(차수 0.99, 0.99), Richardson 강하의 6.9e-6 | >= 0.9, 2e-4 |
+
+모든 풀이는 성분 열 균형(generated + reaction − G − C − R, 과도는 저장 열 제외)을 절댓값
+합의 1e-10 안에서 통과하고, Newton은 2차로 수렴합니다. 관측 차수
+`log(e_k+1/e_k)/log(e_k/e_k-1)`는 슬래브에서 1.99와 2.00, 대류·고정 변·공간 변화 방사율이
+있는 과도 풀이의 걸음들에서 1.99–2.03입니다(잔차가 반올림 하한의 100배 위에 있는 동안만 셉니다).
+집중 냉각 걸음은 두세 번 반복 만에 하한에 닿아 차수를 관측하기에 너무 짧습니다. 방사율 0은
+복사 없는 풀이(평면·축대칭 정상, 과도)를 비트까지 재현하고, 위의 거부는 각각 시험합니다.
+
+[`test_crosscheck_skfem_thermal_radiation.py`](../../reference-comparisons.md)는 같은
+메시에서 scikit-fem의 P1 형식과 자체 Newton 반복으로 제조해 사례를 풉니다. 온도는 2.1e-15,
+복사 열량은 8.2e-15까지 일치합니다(기준 1e-9).
