@@ -109,6 +109,8 @@
 
 - [고리 전류의 축대칭 인덕턴스(H_phi): 비아 barrel, 판, 동축 귀환](../packages/galerkin/axisymmetric_inductance.md)
 
+- [주파수 영역 축대칭 TM0: 동축·반경 포트, 열린 공간, S 파라미터](../packages/galerkin/axisymmetric_tm0.md)
+
 - [패널 정전기: 경계 패널 계산기의 공개 SI API](../packages/galerkin/panel_electrostatics.md)
 
 - [균질 Laplace 경계 패널: 계약과 검증](../packages/galerkin/laplace_boundary.md)

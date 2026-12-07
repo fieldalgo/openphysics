@@ -1660,6 +1660,52 @@
    "places": ["api", "result"],
    "description": {"en": "Transmission-line inductance per unit line length L'.", "ko": "전송선 단위 길이당 인덕턴스 L'."}
   },
+  "input_impedance": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -2},
+   "unit": "Ohm",
+   "menu": ["Ohm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Impedance seen into a port with the other ports matched (output).", "ko": "다른 포트를 정합으로 둔 채 한 포트에서 들여다본 임피던스(출력)."}
+  },
+  "propagation_constant": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Complex propagation constant k = omega sqrt(mu eps) of a port's medium, exp(-i omega t): Im >= 0 with loss (output).", "ko": "포트 매질의 복소 전파 상수 k = omega sqrt(mu eps), exp(-i omega t)에서 손실이 있으면 Im >= 0(출력)."}
+  },
+  "incident_power": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Power carried by the incident wave of a port excitation (output).", "ko": "포트 여기의 입사파가 실어 오는 전력(출력)."}
+  },
+  "radiated_power": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Power radiated through an open boundary into unbounded space (output).", "ko": "열린 경계를 지나 무한 공간으로 방사되는 전력(출력)."}
+  },
   "inductance": {
    "dimension": {"M": 1, "L": 2, "T": -2, "I": -2},
    "unit": "H",

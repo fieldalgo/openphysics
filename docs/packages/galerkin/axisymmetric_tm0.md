@@ -1,0 +1,157 @@
+# Axisymmetric TM0 in the frequency domain
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/axisymmetric_tm0.md)
+
+`galerkin.axisymmetric_tm0.solve_axisymmetric_tm0` computes the scattering parameters,
+port impedances and fields of a body of revolution excited without azimuthal variation:
+a via through a plate pair, a coaxial step, an open-ended coax on a flange. The fields
+are `E = (E_r, 0, E_z)` and `H = H_phi e_phi`, and they follow `exp(-i omega t)`.
+
+```python
+from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0
+
+result = solve_axisymmetric_tm0(mesh, frequency=[1e9, 5e9, 10e9], ports=("coax", "rim"),
+                                relative_permittivity=4.0)
+result.scattering_parameter[:, 1, 0]       # S21 at each frequency
+```
+
+## Formulation
+
+The unknown is E in the (r, z) plane on lowest-order Nédélec (edge) elements. There is one
+unknown per mesh edge, the line integral of E along it. With
+`curl E = (dE_r/dz - dE_z/dr) e_phi`, the kernel solves (in `exp(+i omega t)`, converted
+once on entry and exit by `galerkin._conventions`)
+
+    int (1/mu) curl E . curl F 2 pi r dr dz - omega^2 int eps_c E . F 2 pi r dr dz
+        - i omega int (n x H) . F dS = 0,      eps_c = eps0 eps_r - i sigma/omega.
+
+Gradients of P1 functions lie in the edge space, so static fields and the TEM field
+`E_r ~ 1/r` are represented without spurious stiffness. The 2 pi r weight keeps the axis
+regular: edges on the axis carry `E_z` and take no condition.
+
+- **Conductors.** Perfect conductors are holes in the mesh. Every boundary edge that is not
+  a port, the open boundary, a magnetic wall or on the axis holds tangential E = 0. A
+  magnetic wall (`magnetic_walls`) is the natural condition `n x H = 0`.
+- **Coaxial port.** A segment z = const between radii `a > 0` and `b`. The tangential E is
+  projected on the TEM profile `1/r`, so `V = int_a^b E_r dr` and `Z0 = eta ln(b/a)/(2 pi)`.
+  S uses voltage waves, `a = V_in / sqrt(2 Z0)`, referred to Z0 or to a real
+  `reference_impedance`. Other profiles see a magnetic wall there, so evanescent TM0n
+  modes decay back; place the port where they are small.
+- **Radial port.** A segment r = R between two plates. `E_z = V/d` is projected on the
+  radial TEM mode, the incoming and outgoing Hankel waves `H_phi ~ H_1(k r)`. The waves are
+  normalised to unit power: `a = N A` and `b = -N B` for the incoming and outgoing
+  amplitudes A and B, with `N^2 = 2 eta d / k`. The sign makes S reciprocal, and the phase
+  is that of the Hankel amplitudes.
+- **Open boundary.** An arc of a sphere centred on the axis (axis to axis), or a hemisphere
+  on a conducting plane (odd degrees) or a magnetic plane (even degrees). Outside it, space
+  is homogeneous and unbounded. The boundary uses the exact Dirichlet-to-Neumann map of the
+  outgoing TM_n0 multipoles `h_n(k rho) P_n^1(cos theta)`, degree by degree, with one
+  degree per arc edge.
+
+The result reports the power entering through the open boundary (`radiated_power`) and the
+loss in the volume (`joule_power`) from the same discrete forms. The power balance
+`sum |a|^2 - sum |b|^2 = P_rad + P_loss` and reciprocity `S = S^T` therefore hold to
+solver precision.
+
+The pre-registered first formulation used a nodal P1 unknown `h = H_phi`. P1 cannot hold
+the curl-free field `H_phi = C/r`, so it carries a spurious stiffness: the error of a 10 mm
+coax was 1.1 with six cells across the gap. That error grows as frequency falls. Edge
+elements were adopted instead, recorded as post-hoc amendment 1. The cases and gates did
+not change.
+
+## Contract
+
+- `mesh`: a conforming triangle mesh of the (r, z) half plane in metres, `r >= 0`,
+  covering the dielectric only.
+- `frequency`: Hz > 0, a scalar or a 1D array.
+- `ports`: boundary-edge tags in S-matrix order. A coaxial port needs a uniform medium
+  next to it and a frequency below the first TM0n cutoff of its cross-section. A radial
+  port needs a uniform, lossless medium and `k d < pi`.
+- `relative_permittivity`, `relative_permeability`: scalars or exact region tables. Complex
+  values follow `exp(-i omega t)` with `Re > 0` and `Im >= 0`.
+- `electrical_conductivity`: S/m >= 0, scalar or table; None is 0.
+- `open_boundary`: the tag of the spherical arc (see above).
+- `magnetic_walls`: boundary-edge tags.
+- `reference_impedance`: `{coaxial port tag: Ohm > 0}`; not allowed with radial ports.
+
+`AxisymmetricTM0Result` holds the following, with F frequencies, P ports and M triangles:
+
+| Field | Shape | Contents |
+|---|---|---|
+| `frequency` | (F,) | Hz |
+| `scattering_parameter` | (F, P, P) | `S[f, i, j] = b_i/a_j` |
+| `input_impedance` | (F, P) | `Z_ref (1 + S_jj)/(1 - S_jj)` on coaxial ports, nan on radial ports |
+| `characteristic_impedance` | (F, P) | Z0, or V/I of the outgoing radial wave |
+| `propagation_constant` | (F, P) | k of the port medium, 1/m |
+| `magnetic_field` | (F, P, M) | `H_phi`, A/m, at triangle centroids |
+| `electric_field` | (F, P, M, 2) | `(E_r, E_z)`, V/m, at triangle centroids |
+| `incident_power` | (F, P) | power of the unit incident wave, `Re Z0/|Z0|` (1 on lossless ports) |
+| `radiated_power` | (F, P) | W |
+| `joule_power` | (F, P) | W |
+| `ports` | — | the port tags |
+
+Excitation j is a unit incident wave at port j with the other ports matched. A str for a
+quantity raises TypeError.
+
+## Limits
+
+- TM0 only: no field varies with phi, so returns that are not axisymmetric (rings of
+  ground vias) are approximated by cylinders.
+- Lowest-order edge elements, NumPy, a direct sparse solve per frequency.
+- Single-mode ports only.
+- Re-entrant conductor corners slow the convergence (observed orders 1.3 to 1.6 below).
+- Plate-pair resonances are physical and not refused; avoid them when comparing values.
+
+## Validation
+
+The cases (T1–T6) and gates were registered before any result. References are written in
+`tests/galerkin/test_axisymmetric_tm0.py` without the engine. Lengths are in mm. Levels
+halve every cell; material interfaces are mesh lines.
+
+| Case | Reference | Gate | Measured (finest level 3, 78,449 nodes for T1) |
+|---|---|---|---|
+| T1 coax a = 0.2, b = 0.5, L = 10: air 30 GHz, ε_r = 4(1 + 0.02i) 15 GHz, μ_r = 2 21.2 GHz | `S21 = exp(i k L)`, `S11 = 0` | finest ≤ 2e-3, order ≥ 1.8, Richardson ≤ 2e-4 | 4.0e-5, 3.8e-5, 4.0e-5; orders 2.00; Richardson 3.6e-8, 3.4e-8, 3.6e-8; abs(S11) ≤ 1.8e-6 |
+| T2 ε_r = 4 slab, 3 mm, in the T1 coax, 30 GHz | TEM cascade (ABCD) | as T1 | S11 3.0e-5, S21 5.5e-5; orders 2.00; Richardson 2.5e-8, 4.4e-8 |
+| T3 coax step b 0.5 → 1.0 (a = 0.2), ports at ±2, 10/50/100 GHz | mode matching, TM0n, 800 modes (change from 400: ≤ 4.4e-7, gate 1e-6) | finest ≤ 3e-3; extrapolated (observed order) ≤ 5e-4 | 6.0e-5, 1.9e-4, 4.7e-4; orders 1.73, 1.52, 1.45; extrapolated 8.0e-6, 4.2e-5, 3.1e-5 |
+| T4 radial line d = 0.2, r 0.5 → 5, 30 GHz | matched: S11 = 0; shorted: `S11 = H0^(1)(kR)/H0^(2)(kR)` | as T1 | matched 2.0e-6, shorted 1.4e-6; orders 2.00; Richardson 2.2e-10 |
+| T5 via (ε_r = 4; coax 0.15/0.35 below a plate pair d = 0.2 to R = 3, barrel shorted) | (a) closed rim, (b) radial rim; reciprocity, power, low-frequency L and C | reciprocity, power ≤ 1e-10; low-frequency ≤ 2e-3 | reciprocity 2.2e-14, power 3.6e-14, closed abs(S11) = 1 to 1.1e-15; at 0.05 GHz `Z_in/(-i omega L)` 2.9e-5 against the axisymmetric inductance (0.2893 nH), `Z_in (-i omega C)` 4.8e-6 against the axisymmetric capacitance (0.3368 pF, barrel ending 0.1 below the top plate) |
+| T6 patch: TM_10 + TM_30 multipoles held on ρ = 1, hemisphere ρ = 3, 100 GHz | exact multipoles | L2 order ≥ 1.8, finest ≤ 2e-3 | 1.6e-3 at level 4; orders 2.08, 2.01, 2.00, 2.00 |
+| T6 open coax 0.2/0.5 on a flange, hemisphere ρ = 3, 10/30/60/100 GHz | power balance; independent tool (lab) | power ≤ 1e-10 | ≤ 3.8e-12 at every level |
+
+Reciprocity and the power balance hold to ≤ 1e-10 in every lossless case. Measured: T3
+3.0e-13 and 2.4e-12, T1 to T4 ≤ 2e-11.
+
+Two registered clauses are not met:
+
+- **Criterion 3, truncation.** The registration asked that doubling the multipole count
+  change the result by ≤ 1e-10. It is not met. The tangential trace of edge elements is
+  constant on each arc edge, so its multipole coefficients decay only algebraically, and
+  the truncation is part of the mesh error. On the T6 patch the relative change of the
+  field from doubling is 5.7e-4, 5.7e-5, 1.5e-5, 4.0e-6 and 1.1e-6 at levels 0 to 4. The
+  test checks that it shrinks; it is not a gate.
+- **T6 convergence order.** For the open coax, the largest change of S11 between levels is
+  0.063, 0.023, 0.0086 and 0.0033 (observed order 1.40). The re-entrant edges of the inner
+  conductor and the flange cause this.
+
+T5 and T6 values for the independent-tool comparison, finest level and extrapolation with
+the observed order:
+
+| Case | f (GHz) | S at level 4 | Extrapolated |
+|---|---|---|---|
+| T5(a) S11 | 1, 3, 10 | −0.98977−0.14268i, −0.90863−0.41760i, −0.07089−0.99748i | −0.98977−0.14268i, −0.90863−0.41760i, −0.07090−0.99748i (order 1.34) |
+| T5(b) S11, abs(S21) | 1, 5, 10, 20 | −0.95270−0.17962i, 0.24515; −0.61793−0.59945i, 0.50875; −0.12767−0.74349i, 0.65645; 0.50224−0.34875i, 0.79128 | −0.95270−0.17962i, 0.24515; −0.61792−0.59946i, 0.50875; −0.12767−0.74350i, 0.65644; 0.50227−0.34879i, 0.79124 (order 1.56) |
+| T6 S11 | 10, 30, 60, 100 | 0.61922+0.78521i, −0.90825+0.41720i, 0.65488−0.74559i, −0.89690+0.31906i | 0.61943+0.78505i, −0.90797+0.41780i, 0.65394−0.74643i, −0.89629+0.32098i (order 1.40); `P_rad/P_inc` 1.3e-5, 1.0e-3, 0.0152, 0.0936 |
+
+Level 3 of T1 takes about 3 s per frequency. Level 4 of T6 (200,729 nodes, four
+frequencies) takes about 2 minutes.
+
+Refusals are tested:
+
+- the frequency is zero, complex, infinite, boolean or text;
+- a permittivity or permeability is active (`Im < 0`) or has `Re <= 0`; a conductivity is negative;
+- a port list is empty or repeats a tag; a tag is unknown; ports is given as a plain string;
+- a frequency is above the coax TM01 cutoff, or `k d >= pi` at a radial port;
+- a radial port's medium is lossy, or a reference impedance is given with a radial port;
+- a coaxial port reaches the axis;
+- a region table does not match the mesh; a reference impedance names an unknown port or is not > 0;
+- the open boundary does not lie on a circle centred on the axis.

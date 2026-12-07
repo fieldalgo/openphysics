@@ -492,6 +492,17 @@ def _axisymmetric_inductance():
                                                electrical_conductivity=5.8e7, relative_permeability=1.0)
 
 
+def _axisymmetric_tm0():
+    from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    mesh.nodes[:, 0] = 1e-3 + 1e-3*mesh.nodes[:, 0]
+    mesh.nodes[:, 1] *= 1e-3
+    return solve_axisymmetric_tm0, dict(mesh=mesh, frequency=1e9, ports=("bottom", "top"),
+                                        relative_permittivity=2.0, relative_permeability=1.0,
+                                        electrical_conductivity=0.0, reference_impedance={"bottom": 50.0})
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
@@ -551,7 +562,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # panel API (2026-11-26): the public panel solvers in SI (box_size is their one quantity)
                 **{f"galerkin.panel_electrostatics:{name}": case for name, case in _PANEL_CASES.items()},
                 # axisymmetric H_phi inductance (2026-12-07)
-                "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance}
+                "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance,
+                # axisymmetric TM0 (2026-12-07)
+                "galerkin.axisymmetric_tm0:solve_axisymmetric_tm0": _axisymmetric_tm0}
 
 
 @pytest.fixture(scope="module")

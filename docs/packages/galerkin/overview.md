@@ -23,6 +23,7 @@ references and fixed thresholds.
 | Axisymmetric electrostatics on (r, z) meshes: charges in C, energy in J and the capacitance matrix in F over the full revolution; no condition on the axis | `solve_electrostatics(..., coordinate_system="axisymmetric")` → `AxisymmetricElectrostaticsResult`, `capacitance_matrix(..., coordinate_system="axisymmetric")` | [Contract and validation](electrostatics_axisymmetric.md) | — |
 | Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann map on a sphere or hemisphere (insulated or grounded plane), `V -> 0` at infinity | `solve_electrostatics(..., open_boundary=tag)`, `capacitance_matrix(..., open_boundary=tag)` | [Contract and validation](electrostatics_open_boundary.md) | — |
 | Axisymmetric inductance of a current in the (r, z) plane (via barrel, plates, coaxial return): `H_phi = psi/r`, exact in current-free regions, P1 `H_phi` in conductors at direct current or perfect conductors; inductance in H and DC resistance in Ohm | `galerkin.axisymmetric_inductance.solve_axisymmetric_inductance` → `AxisymmetricInductanceResult` | [Contract and validation](axisymmetric_inductance.md) | — |
+| Axisymmetric TM0 fields in the frequency domain: S parameters of coaxial and radial ports and an open sphere (exact multipole boundary), lossy regions, exp(−iωt); E on edge elements with the 2 pi r measure | `galerkin.axisymmetric_tm0.solve_axisymmetric_tm0` → `AxisymmetricTM0Result` | [Contract and validation](axisymmetric_tm0.md) | — |
 | Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | 3D electrostatics on P1 tetrahedra: conductors as node sets, charges in C, energy in J and the Maxwell capacitance matrix in F checked by the energy and charge routes, real or lossy complex permittivity | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [Contract and validation](electrostatics_3d.md) | — |
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r` | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
@@ -344,6 +345,8 @@ project.
 [2D magnetostatics: planar A_z and axisymmetric A_phi, inductance and validation](magnetostatics.md).
 
 [Axisymmetric inductance of a loop current: H_phi, direct current and perfect conductors](axisymmetric_inductance.md).
+
+[Axisymmetric TM0 in the frequency domain: ports, open boundary, S parameters and validation](axisymmetric_tm0.md).
 
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 
