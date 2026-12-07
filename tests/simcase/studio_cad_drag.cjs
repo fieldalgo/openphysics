@@ -10,14 +10,17 @@ const pendingOf=doc=>items(doc).pending.map(({id,...item})=>item);
 test.before(async()=>{({conditionItems:items}=await import(base+'workspace-cad-schema.mjs'));});
 test('split and merge preserve the sketch constraints and require explicit temperature choices',async()=>{
  const {rectangleDocument,setCadTemperature}=await import(base+'workspace-cad-document.mjs');
- const {partitionSide,reselectTemperature}=await import(base+'workspace-cad-topology.mjs');
+ const {partitionSide}=await import(base+'workspace-cad-topology.mjs');
+ const {resolveItem}=await import(base+'workspace-cad-selection.mjs');
+ // the unresolved item of the 300 K condition, onto the chosen face; an overlap throws
+ const reselectTemperature=(doc,_,face)=>resolveItem(doc,doc.conditions.find(c=>c.unresolved.length).id,0,[face]);
  const {writeModel3dSession,readModel3dSession}=await import(base+'workspace-model3d-session.mjs');
  const old=setCadTemperature(setCadTemperature(rectangleDocument(),side('bottom'),300),side('top'),320);
  const split=partitionSide(old,side('bottom')),children=split.commands.at(-1).children.map(side);
  assert.deepEqual(split.commands.slice(0,-1),old.commands);
  assert.deepEqual(fixedOf(split),[{face:side('top'),kelvin:320}]);
  assert.deepEqual(pendingOf(split),[{face:side('bottom'),kelvin:300,reason:'split',candidates:children}]);
- assert.equal(reselectTemperature(split,0,side('top')),null);
+ assert.throws(()=>reselectTemperature(split,0,side('top')),e=>e.code==='CAD_CONDITION_OVERLAP');
  assert.deepEqual(readModel3dSession(JSON.parse(writeModel3dSession(split))).document,split);
  const restored=reselectTemperature(split,0,children[1]);assert.equal(restored.version,4);
  const merge=partitionSide(restored,children[0]);
@@ -26,7 +29,8 @@ test('split and merge preserve the sketch constraints and require explicit tempe
  assert.deepEqual(new Map(fixedOf(done).map(x=>[x.face,x.kelvin])),new Map(fixedOf(old).map(x=>[x.face,x.kelvin])));
 });
 test('synthetic face history: identity, unique rename, split with retained name, merge and deletion',async()=>{
- const {transferTemperatures}=await import(base+'workspace-cad-topology.mjs');
+ const {applyChangeRecord}=await import(base+'workspace-cad-selection.mjs');
+ const transferTemperatures=(before,after,changes)=>applyChangeRecord(before,after,changes);
  const {rectangleDocument,setCadTemperature}=await import(base+'workspace-cad-document.mjs');
  const f=side('right'),before=setCadTemperature(rectangleDocument(),f,320);
  const remap=(...changes)=>transferTemperatures(before,before,changes);
