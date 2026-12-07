@@ -474,25 +474,32 @@ XS1–XS3 have no flux, so their values did not change.
   fixed temperature or convection (above), since no heat crosses a gap.
 - Headless only: Studio does not open this kind, and the results are not exported to other
   formats.
-- **Size.** The elastic solve is a direct sparse factorisation, whose memory and time grow quickly
-  with the mesh. After meshing and before any solve, on every route, a mesh with more than
+- **Size.** Above 10,000 free unknowns the elastic system is first solved by preconditioned
+  conjugate gradients, accepted by a correction test; the direct sparse factorisation is built only
+  when that is not accepted or the iteration is not entered, and below that size it is always used
+  (galerkin's [linear solve](../galerkin/elasticity3d.md#linear-solve) gives the conditions). The
+  factorisation's memory and time grow quickly with the mesh, and a refused iteration falls back to
+  it, so it sets the bound. After meshing and before any solve, on every route, a mesh with more than
   **100,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-COUNT` at
   `mesh.element_size`: "mesh.element_size: 37,320 nodes × 3 = 111,960 displacement unknowns; the
   limit is 100,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the
   costliest shape, a compact cube. A thin part with the same unknowns needs much less (TS5's
-  67,475-tetrahedron strip, 44,490 unknowns, solves its elastic system in 4.6 s, the whole run in
+  67,475-tetrahedron strip, 44,490 unknowns, factorised its elastic system in 4.6 s, the whole run in
   17.7 s, on the same machine, 2026-12-01), so the bound refuses some meshes
-  that would fit. It is expected to rise, or go, when the elastic solve stops being a direct
-  factorisation; that change edits this number and this paragraph. The bound says where the
-  measured compact cube crossed 4 GiB on the machine below (its largest passing point uses
+  that would fit. The bound stays while the factorisation is the fallback: the iteration lowers what
+  a run usually costs, not what it may cost. A change to the fallback edits this number and this
+  paragraph. The bound says where the measured compact cube, factorised, crossed 4 GiB on the
+  machine below (its largest passing point uses
   3,939 MiB, 96 % of the line). It is not a promise that every model under it fits in 4 GiB, since
   another shape or mesh with more fill per unknown could need more, nor that a model over it would
   not fit. Nothing is measured between rungs. On the extrude route nothing is measured between
   94,743 unknowns (3,878 MiB) and 190,170, so a document near 100,000 unknowns on that route may
   peak somewhat above 4,096 MiB. Studio's card 1 (`model3d-layer-stack-3d.json`) with solid
   mechanics at 10 µm, 129,462 tetrahedra and 78,516 unknowns, is accepted; measured the same way
-  (one fresh process, one BLAS thread), its elastic solve took 47.74 s and the run peaked at
-  1,932.8 MiB.
+  (one fresh process, one BLAS thread) on 2026-12-01, before the iteration, its factorised elastic
+  solve took 47.74 s and the run peaked at 1,932.8 MiB. What runs just under the bound cost through
+  Studio, with the iteration and with it off, is measured in Studio's
+  [absolute caps](studio_3d.md#solid-mechanics-thermal-stress).
 
   The bound is 3N of the largest point of the union of two compact-cube ladders, sorted by
   unknowns, that with every smaller point keeps peak memory within 4,096 MiB and the elastic solve
