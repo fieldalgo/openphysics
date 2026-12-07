@@ -1707,6 +1707,116 @@
    "symbols": ["B"],
    "description": {"en": "Magnetic flux density B (a uniform field of a reference case as input; per element as output).", "ko": "자속 밀도 B(입력은 기준 사례의 균일 자기장, 출력은 요소별 값)."}
   },
+  "magnetic_coenergy": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "J",
+   "menu": ["J"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetostatic coenergy int int_0^H B dH' (output).", "ko": "정자기 공에너지 int int_0^H B dH'(출력)."}
+  },
+  "magnetic_coenergy_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "J/m",
+   "menu": ["J/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetostatic coenergy per metre of depth (output).", "ko": "깊이 1 m당 정자기 공에너지(출력)."}
+  },
+  "flux_linkage": {
+   "dimension": {"M": 1, "L": 2, "T": -2, "I": -1},
+   "unit": "Wb",
+   "menu": ["Wb"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetic flux linkage of a conductor over the full revolution, one turn (output).", "ko": "전체 회전에서 도체의 쇄교 자속, 1회 감기(출력)."}
+  },
+  "flux_linkage_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2, "I": -1},
+   "unit": "Wb/m",
+   "menu": ["Wb/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Magnetic flux linkage of a conductor per metre of depth (output).", "ko": "깊이 1 m당 도체의 쇄교 자속(출력)."}
+  },
+  "secant_inductance": {
+   "dimension": {"M": 1, "L": 2, "T": -2, "I": -2},
+   "unit": "H",
+   "menu": ["nH", "uH", "mH", "H"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Secant inductance: flux linkage over current at an operating point (output).", "ko": "할선 인덕턴스: 작동점에서 쇄교 자속을 전류로 나눈 값(출력)."}
+  },
+  "secant_inductance_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -2, "I": -2},
+   "unit": "H/m",
+   "menu": ["nH/m", "uH/m", "H/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Secant inductance per metre of depth (output).", "ko": "깊이 1 m당 할선 인덕턴스(출력)."}
+  },
+  "saturation_flux_density": {
+   "dimension": {"M": 1, "T": -2, "I": -1},
+   "unit": "T",
+   "menu": ["mT", "T"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Saturation flux density B_s of a B-H curve model.", "ko": "B-H 곡선 모델의 포화 자속 밀도 B_s."}
+  },
+  "initial_relative_permeability": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "1"},
+   "band": null,
+   "places": ["document", "api"],
+   "description": {"en": "Initial relative permeability mu_i of a B-H curve model (the slope at B = 0 over mu0).", "ko": "B-H 곡선 모델의 초기 비투자율 mu_i(B = 0에서의 기울기를 mu0로 나눈 값)."}
+  },
+  "relative_update": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Largest change of the unknowns in an iteration over their largest magnitude (output).", "ko": "반복 한 번에서 미지수의 최대 변화를 최대 크기로 나눈 값(출력)."}
+  },
+  "line_search_fraction": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "fraction",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0", "max": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Fraction of the Newton step taken by a line search (output).", "ko": "선 탐색이 취한 Newton 단계의 비율(출력)."}
+  },
   "magnetic_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
    "unit": "J",
@@ -3474,8 +3584,8 @@
    "complex": true,
    "domain": null,
    "band": null,
-   "places": ["result"],
-   "description": {"en": "Magnetic field strength H (output).", "ko": "자기장 세기 H(출력)."}
+   "places": ["api", "result"],
+   "description": {"en": "Magnetic field strength H (a B-H table as input; output).", "ko": "자기장 세기 H(입력은 B-H 표, 출력)."}
   },
   "resonant_frequency": {
    "dimension": {"T": -1},

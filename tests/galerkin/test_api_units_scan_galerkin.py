@@ -398,6 +398,33 @@ def _eddy_current():
     return solve_eddy_current, dict(_eddy_current_inputs(), current={"wire": 1.0})
 
 
+def _frohlich():
+    from galerkin.magnetostatics import FrohlichBH
+    return FrohlichBH, dict(initial_relative_permeability=1000.0, saturation_flux_density=1.6)
+
+
+def _bh_curve():
+    from galerkin.magnetostatics import BHCurve
+    return BHCurve, dict(magnetic_flux_density=[0.0, 1.0, 2.0], magnetic_field=[0.0, 100.0, 5e5])
+
+
+def _incremental_inductance():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.magnetostatics import FrohlichBH, incremental_inductance_matrix
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    mesh.regions, mesh.region_names = np.zeros(8, dtype=int), ["iron"]
+    return incremental_inductance_matrix, dict(
+        mesh=mesh, relative_permeability=1.0, conductors={"wire": (np.arange(8), 1.0)},
+        magnetic_material={"iron": FrohlichBH(initial_relative_permeability=100.0, saturation_flux_density=1.6)},
+        current_density=0.0, prescribed_magnetic_vector_potential={"left": 0.0}, iteration_limit=20)
+
+
+def _magnetostatics_convergence_error():
+    from galerkin.magnetostatics import MagnetostaticsConvergenceError
+    return MagnetostaticsConvergenceError, dict(reason="iteration_limit spent", history=(),
+                                                magnetic_vector_potential=[0.0, 1e-3])
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -556,6 +583,10 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # the eddy-current solver (2026-12-07)
                 "galerkin.eddy_current:impedance_matrix": _impedance_matrix,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
+                "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
+                "galerkin.magnetostatics:FrohlichBH": _frohlich,
+                "galerkin.magnetostatics:BHCurve": _bh_curve,
+                "galerkin.magnetostatics:MagnetostaticsConvergenceError": _magnetostatics_convergence_error,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes
