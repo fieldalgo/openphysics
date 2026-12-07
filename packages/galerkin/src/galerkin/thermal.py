@@ -174,7 +174,8 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     (sigma = scipy.constants.Stefan_Boltzmann, absolute K; no view factors between
     surfaces). A tag may carry convection and radiation together. The solve is then
     nonlinear: Newton's method on the exact tangent, from the solution linearized at
-    the ambient temperature; RadiationNewtonError (a ValueError) if it does not
+    the ambient temperature; RadiationNewtonError (a RuntimeError, like
+    JouleConvergenceError, with reason, history and last_temperature) if it does not
     converge. Radiation takes NumPy values only and is refused with motion; prescribed
     temperatures must then be > 0 K. With every emissivity 0 the result is that of
     the solve without radiation, bit for bit. See docs/packages/galerkin/thermal_radiation.md.

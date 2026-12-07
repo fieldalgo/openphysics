@@ -62,8 +62,11 @@ same iteration from the previous state. The iteration stops when the free residu
 rounding floor: exactly zero, or below 1e-8 of its scale and no longer halving. The solvers'
 own normalized free-residual and component heat-balance checks (1e-10) then apply unchanged.
 A step that would make a radiating node's temperature nonpositive is halved; more than 30
-halvings or 50 iterations raise `RadiationNewtonError`, a `ValueError` that carries
-`newton_residuals` and `iterations` (in a transient, chained from `TransientHeatStepError`).
+halvings or 50 iterations raise `RadiationNewtonError`. It has the form of
+`JouleConvergenceError`: a `RuntimeError` with `reason`, `history` (the normalized free
+residual of every completed iterate, each on its own iterate's scale) and `last_temperature`
+(a read-only copy of the failed iterate's nodal temperature in K). In a transient it is
+chained from `TransientHeatStepError`.
 
 `newton_residuals` lists the largest free residual of each iterate, all divided by the
 residual scale of the converged one, so the record shows the order of convergence. A
@@ -80,10 +83,14 @@ then zeros). Radiation takes NumPy values only: JAX or PyTorch inputs are refuse
 
 The Newton iterate is a temperature in K stored as a double, so its spacing is about
 `2.2e-16 * T`. Multiplied by the conductance of an element, that spacing is the smallest
-residual a solve can reach; when the conductance dwarfs the radiated and stored heat (a
-very conductive, nearly isothermal body near equilibrium), the per-step heat balance can
-miss 1e-10 and the step is refused, as it is for the linear solve. The tests use
-`k = 1e4 W/(m K)` on a 1 cm square for a lumped body (Biot number about 5e-5).
+residual a solve can reach. When the conductance dwarfs the radiated and stored heat (a
+very conductive, nearly isothermal body near equilibrium) that floor can exceed the 1e-8
+Newton acceptance, and the step is refused with `RadiationNewtonError`. Measured on the
+lumped 1 cm square with `k = 1e6 W/(m K)` cooling from 1000 K toward a 300 K ambient
+(100 steps over 600 s): at step 13 the residual stops at 8.7e-8 W/m with a mean temperature
+of 334.3 K, where `2.2e-16 * 334.3 K * 1e6 W/(m K) = 7.4e-8 W/m`; on a residual scale of
+8.24 W/m that is 1.06e-8. The same body cooling from 1000 K to 500 K (the validation case
+below) converges at every step.
 
 ## Validation
 
@@ -97,8 +104,8 @@ implementation was measured; the values below are the measured ones.
 | Axisymmetric solid cylinder generating Q, radiation and convection on its side | `T(r) = T_s + Q (R^2 - r^2)/(4k)` with the quartic root T_s | 5.7e-4 → 9.2e-6; orders 1.97, 1.99, 2.00; Richardson mean 1.1e-8 | same |
 | Manufactured 2D field: radiation, convection and a correcting flux on the right edge, radiation and flux on the top | the field itself | 4.4e-3 → 7.0e-5; orders 1.99, 2.00, 2.00; Richardson mean 4.5e-9 | same |
 | Small rises above ambient | Robin solve with `h_rad = 4 eps sigma T_amb^3` | relative gap 4.4e-3, 2.2e-3, 1.1e-3 for rises 6, 3, 1.5 K (halving); 2.2e-5 at rise/T_amb = 1e-4 | ratio 2 ± 10 %, 1e-3 |
-| Lumped cooling by radiation from 1000 K to 500 K (Biot about 5e-5) | exact `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 0.49/500 = 9.8e-4; Richardson 6.0e-6 | 2e-3, >= 0.9, 2e-4 |
-| Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.12, 0.56 K for 100–400 steps (orders 0.99, 0.99); Richardson 6.9e-6 of the drop | >= 0.9, 2e-4 |
+| Lumped cooling by radiation from 1000 K to 500 K (k = 1e6 W/(m K), Biot about 5e-7) | exact `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 0.49/500 = 9.8e-4; Richardson 4.4e-6 | 2e-3, >= 0.9, 2e-4 |
+| Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
 less storage in a transient) to 1e-10 of the summed magnitudes, and Newton is quadratic:

@@ -14,7 +14,7 @@ gates were registered before the implementation was measured
   >= 1.8, and the Richardson-extrapolated mean temperature within 2e-4 of the rise;
 - small rises: the radiating solution approaches the Robin solution with
   h_rad = 4 emissivity sigma T_ambient^3, with a difference proportional to the rise;
-- lumped cooling by radiation (Biot ~ 5e-5) against the exact t(T): backward Euler is first
+- lumped cooling by radiation (Biot ~ 5e-7) against the exact t(T): backward Euler is first
   order (>= 0.9), the finest error <= 2e-3 of the drop, the Richardson value <= 2e-4;
 - every solve: component heat balance generated + reaction - G - C - R (- storage) <= 1e-10;
   Newton converges quadratically; every emissivity 0 reproduces the solve without radiation
@@ -329,7 +329,7 @@ def test_manufactured_field_converges_at_second_order():
 
 # --- 6. lumped radiative cooling ---------------------------------------------------------
 
-LUMP = dict(side=0.01, k=1e4, rc=1e5, eps=0.9, T_amb=300.0, T0=1000.0, T_end=500.0)
+LUMP = dict(side=0.01, k=1e6, rc=1e5, eps=0.9, T_amb=300.0, T0=1000.0, T_end=500.0)
 
 
 def _lumped_time(T, ambient=LUMP["T_amb"]):
@@ -361,7 +361,7 @@ def test_lumped_radiative_cooling_is_first_order_in_time():
         scale = (abs(result.heat_storage_rate_per_depth).sum(axis=1)
                  + abs(result.outward_radiative_heat_rate_per_depth).sum(axis=1))
         assert np.all(abs(defect) <= BALANCE*scale)
-        assert np.ptp(result.temperature[-1]) <= 1e-5*s["T_end"]        # lumped: Biot ~ 5e-5
+        assert np.ptp(result.temperature[-1]) <= 1e-5*s["T_end"]        # lumped: Biot ~ 5e-7
         errors.append(float(np.mean(result.temperature[-1]))-s["T_end"])
     orders = _orders([abs(e) for e in errors])
     assert abs(errors[-1])/drop <= CONVERGENCE_ERROR, errors
@@ -536,10 +536,14 @@ def test_a_component_held_by_radiation_alone_is_solved():
     assert np.mean(result.temperature[_nodes(mesh, "right")]) == pytest.approx(surface, rel=1e-6)
 
 
-def test_nonconvergence_is_a_named_value_error(monkeypatch):
+def test_nonconvergence_is_a_named_runtime_error(monkeypatch):
     monkeypatch.setattr(radiation_module, "MAX_ITERATIONS", 1)
     with pytest.raises(RadiationNewtonError) as info:
         _slab()
-    assert isinstance(info.value, ValueError)
-    assert info.value.iterations == 1 and len(info.value.newton_residuals) == 2
-    assert "did not converge" in str(info.value)
+    error = info.value
+    assert isinstance(error, RuntimeError) and not isinstance(error, ValueError)   # JouleConvergenceError's form
+    assert len(error.history) == 2 and error.history[1] < error.history[0]
+    assert "did not converge" in error.reason and str(error) == error.reason
+    assert error.last_temperature.shape == (rectangle_mesh(SLAB["L"], 0.02, 8, 2).num_nodes,)
+    assert not error.last_temperature.flags.writeable
+    assert np.all(error.last_temperature > 0)
