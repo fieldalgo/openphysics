@@ -176,6 +176,58 @@ orders (energy, L2, H1) and the order-4 Richardson error.
 | Q6 coax, circular interface as a polygon (reported) | P2 `3.7e-5` against P1 `2.8e-4` (`mu_r` 1, order 2.0, geometry-limited); `8.2e-7` against `6.6e-4` (core 50) |
 | inductance routes, P2, planar and axisymmetric | agree to `1e-10`; symmetric to `1e-12`; eigenvalues `>= 0` |
 
+## Permanent magnets and magnetic force
+
+`solve_magnetostatics(..., permanent_magnet={region: (remanent_flux_density, recoil_relative_permeability)})`
+gives regions linear magnets, `B = mu0 mu_rec H + B_r`, with a constant `B_r` in T: `(x, y)` planar, or
+`(r, z)` axisymmetric. A magnet that touches the axis must have `B_r` along z. Magnet regions take no
+`relative_permeability`, and a magnet together with `magnetic_material` is refused. The weak form gains
+the load `int nu B_r . curl v dV`, exact for P1 and P2. With magnets the reported energy is
+`1/2 int nu |B - B_r|^2 dV` and `H = nu (B - B_r)`.
+
+`magnetic_force(result, *, body, thickness, moment_origin=None)` returns the force on `body` (region
+names) as the shell (virtual-work) integral of the Maxwell stress, `F = -int T . grad g dV` with
+`T = nu0 (B (x) B - |B|^2 I / 2)`. Here g is 1 on the body and `max(0, 1 - d/thickness)` at a distance
+`d` from it. The shell, where g varies, must be current-free vacuum (no magnet, no
+`magnetic_material`, `mu_r = 1`) and may not reach the outer boundary. A planar result
+(`MagneticForceResult`) holds `force_per_depth` (N/m) and `moment_per_depth`, the z moment about
+`moment_origin` (N m/m). The moment is the virtual work of the rotation the mesh makes (nodal rotations
+`g_n z x (x_n - x0)`, linear on each element), so it is the exact derivative of the discrete energy;
+the continuous form `-int (x x T grad g)_z` differs from it by O(h). An axisymmetric result
+(`AxisymmetricMagneticForceResult`) holds `force` (N): the axial force, with the radial component 0
+and no moment.
+
+### Force validation
+
+Pre-registered by the coordinating session (openphysics-lab). The criteria are: finest relative error
+at most `2e-3`, last two orders at least 1.8, Richardson within `2e-4`; two shells (`thickness` and
+twice it) agreeing to `1e-3`, their difference falling at order at least 1.5; virtual work equal to the
+shell force to `1e-6`. Tests: `tests/galerkin/test_magnetostatics_force.py`.
+
+Several things were decided after results ("post hoc"):
+
+- The pre-registered shell was a ring count of mesh edges. It missed the order or finest-error
+  criterion for F1, T1, A1 and A2, because a ring shell thins with the mesh. The shell is now a
+  physical `thickness`.
+- The first planar moment used the continuous form, which is off by O(h); it was replaced by the
+  discrete virtual work.
+- The finite-difference step is `1e-4` of the body size instead of `1e-6`. The pre-registered
+  round-off estimate assumed an energy of order `F L`, but the magnets' own energy is about `3e5`
+  times larger.
+- The level counts of F1, T1, A1 and A2 were chosen after the first runs.
+
+| Case | Measured (finest error; last two orders; Richardson) |
+|---|---|
+| F1 wire pair in a flux-wall cylinder, force on wire 1 (images) | `4.6e-5` / `3.9e-5` (0.4 / 0.8 mm shells); 1.99/2.00; `1.7e-7`; shells agree to `6.9e-6` |
+| F2 magnetized cylinder, `mu_rec` 1 / 1.05, energy | `5.4e-4` / `5.3e-4`; 1.97/1.99; `4.4e-6`; force `<= 1e-12` of `pi a B_r^2/(8 mu0)` |
+| T1 torque in a uniform field | `6.1e-4` / `4.1e-4` (1 / 2 mm); 2.00/2.00; `5.8e-7`; shells `2.1e-4` |
+| F3 magnet over a `mu = inf` plane (natural boundary, image) | `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported) |
+| A1 magnetized sphere, energy | `5.0e-4`; 1.99/2.00; `1.6e-6` |
+| A2 sphere over a `mu = inf` plane, axial force | `2.7e-4` / `2.0e-4`; 2.00/2.00; `9.6e-8`; shells `7.1e-5` |
+| magnet load against its surface current `nu0 B_r x n` (P1, P2) | `<= 1e-10` |
+| virtual work against the shell force (wires; magnet in a nonuniform field: force and moment) | `<= 1e-6` |
+| P2 torque on the cylinder (reported) | `1.2e-3` against P1 `3.9e-2` on the same mesh |
+
 ## Nonlinear B-H materials
 
 `solve_magnetostatics(..., magnetic_material={region: curve}, iteration_limit=50)` gives the named

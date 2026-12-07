@@ -1275,6 +1275,9 @@ EDDY_CURRENT_MENUS = {"impedance_per_length": ("Ohm/m", "mOhm/mm", "Ohm/mm")}
 NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initial_relative_permeability": ("1",),
                                   "secant_inductance": ("nH", "uH", "mH", "H"),
                                   "secant_inductance_per_depth": ("nH/m", "uH/m", "H/m")}
+# The registry addition of permanent magnets and magnetic forces: the magnet inputs and the planar moment.
+MAGNET_MENUS = {"remanent_flux_density": ("mT", "T"), "recoil_relative_permeability": ("1",)}
+MAGNET_OUTPUT_ONLY = {"moment_per_depth": "N"}
 NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coenergy_per_depth": "J/m",
                                         "flux_linkage": "Wb", "flux_linkage_per_depth": "Wb/m",
                                         "relative_update": "1", "line_search_fraction": "1"}
@@ -1284,18 +1287,19 @@ def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
-              NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY)
+              NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY,
+              MAGNET_MENUS, MAGNET_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
-                       **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS}.items():
+                       **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **MAGNET_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
     for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
-                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY}.items():
+                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **MAGNET_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1567,10 +1571,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # reference_ and prescribed_magnetic_vector_potential: 290 and 423 until then. 2D eddy currents add
     # impedance_per_length (EDDY_CURRENT_MENUS): 296 and 431 until then. Nonlinear magnetostatics adds the 10 bases
     # of NONLINEAR_MAGNETOSTATICS_MENUS and NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY: 297 and 432 until then.
+    # Permanent magnets and forces add the 3 bases of MAGNET_MENUS and MAGNET_OUTPUT_ONLY: 307 and 442 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
-    assert len(units._ENTRIES) == 307 and len(names) == 442
+    assert len(units._ENTRIES) == 310 and len(names) == 445
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
