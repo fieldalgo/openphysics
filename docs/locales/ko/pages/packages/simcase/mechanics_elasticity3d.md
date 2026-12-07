@@ -210,5 +210,7 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
   고정 변위는 없습니다.
 - 롤러는 `mechanics.thermoelastic3d`처럼 x, y, z 중 하나에 수직인 평면에서만 받습니다. 모든 경계면은 붙어 있고,
   소변형률이며, 재료는 상수이고 등방입니다.
-- 변위 미지수 100,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같습니다.
+- 변위 미지수 340,000개의 크기 한도(`E-MESH-COUNT`)는 `mechanics.thermoelastic3d`와 같고, 미지수 100,000개를 넘을
+  때의 규칙도 같습니다: 탄성 연립방정식을 반복만으로 풀며, 반복이 풀지 못한 모델은 거절합니다
+  ([한계](mechanics_thermoelastic3d.md#한계)).
 - 헤드리스 전용: Studio는 이 종류를 열지 않고, 결과를 다른 형식으로 내보내지 않습니다.

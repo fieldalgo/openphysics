@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `simcase`: `mechanics.thermoelastic3d` and `mechanics.elasticity3d` take meshes of up to 340,000 displacement unknowns (3 × nodes) instead of 100,000. Up to 100,000 a run solves as before. Above it the elastic system is solved by iteration alone and never factored, and a model the iteration does not solve is refused with `E-MESH-COUNT` at `mesh.element_size` ("… are above 100,000, where the elastic system is solved by iteration alone, and the iteration did not solve this model. …"); very thin or soft layers and parts far from every support are the usual cause. `mechanics.modes3d` keeps its bound of 100,000. `simcase.mechanics3d.MAXIMUM_UNKNOWNS` is now 340,000 and `MAXIMUM_FACTORED_UNKNOWNS` (new) is 100,000. The bound is from a compact-cube ladder on both mesh routes on an arm64 laptop (macOS, `ru_maxrss`): 343,332 unknowns peak at 3,259 MiB and 423,771 at 4,439 MiB; not measured on Linux. Studio's card 1 with solid mechanics at 8 µm (144,828 unknowns), refused before, runs in 26 s. [Limitations](docs/packages/simcase/mechanics_thermoelastic3d.md#limitations).
+
+## 한국어
+
+- `simcase`: `mechanics.thermoelastic3d`와 `mechanics.elasticity3d`가 변위 미지수(3 × 절점) 100,000개 대신 340,000개까지의 메시를 받습니다. 100,000개까지는 전과 같이 풉니다. 그 위에서는 탄성 연립방정식을 반복만으로 풀고 분해하지 않으며, 반복이 풀지 못한 모델은 `mesh.element_size`에서 `E-MESH-COUNT`로 거절합니다("… are above 100,000, where the elastic system is solved by iteration alone, and the iteration did not solve this model. …"). 아주 얇거나 무른 층, 지지에서 먼 부품이 흔한 원인입니다. `mechanics.modes3d`의 한도는 100,000개 그대로입니다. `simcase.mechanics3d.MAXIMUM_UNKNOWNS`는 이제 340,000이고 `MAXIMUM_FACTORED_UNKNOWNS`(새 이름)가 100,000입니다. 경계는 arm64 노트북(macOS, `ru_maxrss`)에서 두 메시 경로로 잰 꽉 찬 정육면체 단계에서 왔습니다: 미지수 343,332개에서 최대 3,259 MiB, 423,771개에서 4,439 MiB. Linux에서는 재지 않았습니다. 고체 역학을 더한 Studio의 카드 1은 전에는 거절되던 8 µm(미지수 144,828개)에서 26초에 풀립니다. [한계](packages/simcase/mechanics_thermoelastic3d.md#한계).

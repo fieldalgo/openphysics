@@ -197,6 +197,7 @@ solved: …, and direct_fallback is off, so nothing was factored")를 내고, �
 AMG로 전처리하고 여전히 분해하지 않습니다(`test_elasticity3d_direct_fallback.py`가 거절과 분해 없음을
 확인합니다). 위 AMG 측정은 모두 도달 거리 3.5 이내입니다. 더 멀리 뻗는 물체의 AMG는
 `direct_fallback=False`일 때만 반복으로 풀며, 검증하지 않았습니다.
+simcase의 정적 3D 종류는 [분해 한도](../simcase/mechanics_thermoelastic3d.md#한계) 위에서 `False`를 넘깁니다.
 
 ## 한계
 
