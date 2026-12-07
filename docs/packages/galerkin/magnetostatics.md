@@ -130,10 +130,14 @@ The cases and criteria were registered before any code. Tests in
 | X3 axisymmetric manufactured `A = r(1-r) sin(pi z)`, 8…64 | as P4 (L2 and H1 with `2 pi r dA`) | energy `4.44e-4`, orders 2.00/2.00; L2 2.00/2.00; H1 1.00/1.00; Richardson `2.2e-7` |
 | two planar wires over a `mu_r = 1000` plate; two coaxial loops | the two routes agree `<= 1e-10`, symmetry `<= 1e-12`, eigenvalues `>= 0`; `I^T L I / 2` equals the solve's energy | pass |
 | refusals | named `ValueError` / `TypeError` | pass |
+| P1 coax `L'`, `mu_r` 1 / core 50, disk meshes k = 1…8 | criterion 2 (and 4 for the core 50) | `2.78e-4` / `6.57e-4`; energy orders 1.98/1.99, 1.97/1.99; L2 1.98/2.00 both; H1 0.99/1.00, 0.98/0.99; Richardson `1.6e-6`, `6.1e-6` |
+| P2 thick-wall coax, natural outer boundary and one gauge | criterion 2 | `4.36e-4`; orders 1.99/2.00; L2 1.99/2.00; H1 0.99/1.00; Richardson `1.6e-6` |
+| P3 layered slab, `mu_r` 1 / 100 | criteria 2, 4 | `1.93e-4`; orders 2.01/2.00; L2 2.01/2.00; H1 1.00/1.00; Richardson `5.5e-7` |
+| X2 long solenoid, core `mu_r = 1` (k = 1…8) and `1000` (k = 4…32) | criteria 2, 4 | `1.67e-4` / `1.83e-3`; orders 2.02/2.01, 1.97/1.99; L2 2.03/2.02, 1.97/1.99; H1 1.01/1.00, 1.84/1.62; Richardson `1.4e-6`, `1.4e-5` |
 
 The analytic cases P1–P3 and X2 (coaxial lines, a layered slab with `mu_r = 100`, a long
 solenoid with a `mu_r = 1` or `1000` core) are compared with `refsol.magnetostatics`, the
-independent reference solutions, in a test file added together with that module. With
+independent reference solutions, in `tests/galerkin/test_magnetostatics_refsol.py` (below). With
 a `mu_r = 1000` core the solenoid reaches the asymptotic range late (orders 1.0, 1.6, 1.9,
 2.0 from 1/2 mm radial cells): the outside field `A = Phi / (2 pi r)` must be represented
 to a relative accuracy that the core permeability multiplies, so that case uses finer meshes.
