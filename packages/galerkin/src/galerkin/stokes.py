@@ -261,7 +261,9 @@ class _Stokes:
         return out
 
     # solve ----------------------------------------------------------------------------------
-    def solve(self):
+    def solve(self, matrix=None, load=None):
+        """The velocity, pressure, mean-pressure multiplier and reactions; ``matrix`` and ``load`` replace the
+        velocity block A and the load (galerkin.navier_stokes passes its linearized ones)."""
         n_u, n1 = 2 * self.n2, self.n1
         fixed_u = np.concatenate([self.fixed, self.fixed + self.n2])
         u = np.zeros(n_u)
@@ -276,8 +278,9 @@ class _Stokes:
             if abs(flux) > 1e-12 * max(scale, np.finfo(float).tiny):
                 raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
                                  f"(it carries {flux:.3e} m^2/s): incompressible flow has nowhere to go")
-        A, B = self.A, self.B
-        rhs_u = (self.load - A @ u)[free]
+        A, B = (self.A if matrix is None else matrix), self.B
+        load = self.load if load is None else load
+        rhs_u = (load - A @ u)[free]
         rhs_p = -(B @ u)
         blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
         rhs = [rhs_u, rhs_p]
@@ -298,7 +301,7 @@ class _Stokes:
         u[free] = x[:len(free)]
         pressure = x[len(free):len(free) + n1]
         multiplier = float(x[-1]) if gauge else 0.0
-        reaction = A @ u + B.T @ pressure - self.load        # consistent forces at the held dofs (N/m)
+        reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
 
     def enclosed(self):
@@ -391,7 +394,14 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
     problem, u, pressure, _multiplier, _reaction = _solve(
         mesh, dynamic_viscosity=dynamic_viscosity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order)
-    velocity = np.stack([u[:problem.n2], u[problem.n2:]], axis=1)
+    snapshot, flow, shear = _boundary_summaries(problem, mesh, u)
+    return StokesResult(snapshot, readonly_copy(np.stack([u[:problem.n2], u[problem.n2:]], axis=1)),
+                        readonly_copy(problem.space.edges), readonly_copy(pressure), flow, shear,
+                        problem.dissipation(u))
+
+
+def _boundary_summaries(problem, mesh, u):
+    """A snapshot of the mesh, the outward flow rate and the wall shear per boundary edge tag."""
     flow, shear = {}, {}
     for tag in mesh.boundary_edges:
         edges = problem._tag_edges(tag, "boundary_edges")
@@ -402,5 +412,4 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
-    return StokesResult(snapshot, readonly_copy(velocity), readonly_copy(problem.space.edges), readonly_copy(pressure),
-                        flow, shear, problem.dissipation(u))
+    return snapshot, flow, shear
