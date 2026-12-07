@@ -15,6 +15,7 @@
     {"module": "galerkin.electric", "class": "SteadyElectricResult", "reason": "returned by solve_steady_electric"},
     {"module": "galerkin.electric3d", "class": "SteadyElectric3DResult", "reason": "returned by solve_steady_electric_3d"},
     {"module": "galerkin.electrostatics", "class": "ElectrostaticsResult", "reason": "returned by solve_electrostatics (cartesian)"},
+    {"module": "galerkin.linear_buckling3d", "class": "LinearBuckling3DResult", "reason": "returned by solve_linear_buckling_3d"},
     {"module": "galerkin.electrostatics", "class": "AxisymmetricElectrostaticsResult", "reason": "returned by solve_electrostatics (axisymmetric)"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsResult", "reason": "returned by solve_magnetostatics (cartesian)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagnetostaticsResult", "reason": "returned by solve_magnetostatics (axisymmetric)"},

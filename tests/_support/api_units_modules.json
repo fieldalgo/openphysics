@@ -40,7 +40,8 @@
       "galerkin.cavity",
       "galerkin.material_cavity",
       "galerkin.panel_electrostatics",
-      "galerkin.axisymmetric_inductance"
+      "galerkin.axisymmetric_inductance",
+      "galerkin.linear_buckling3d"
     ],
     "refsol": [
       "refsol",
