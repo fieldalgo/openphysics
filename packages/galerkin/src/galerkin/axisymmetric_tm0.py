@@ -45,7 +45,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0, mu_0
 from scipy.optimize import brentq
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import LinearOperator, onenormest, splu
 from scipy.special import hankel1, hankel2, j0, lpmv, spherical_jn, spherical_yn, y0
 
 from .core.checks import finite_scalar
@@ -59,6 +59,7 @@ __all__ = ["AxisymmetricTM0Result", "solve_axisymmetric_tm0"]
 
 _GAUSS = np.polynomial.legendre.leggauss(6)
 _GEOMETRY = 1e-9            # relative tolerance for straight port geometry
+_CONDITION = 1e-3           # refuse a solve whose estimated 1-norm condition number times eps exceeds this
 
 
 @dataclass(frozen=True)
@@ -457,6 +458,22 @@ def solve_axisymmetric_tm0(mesh, *, frequency, ports, relative_permittivity=1.0,
                   reference_impedance=reference_impedance)
 
 
+def _check_condition(matrix, lu, f):
+    """Refuse when the 1-norm condition number estimate times eps exceeds _CONDITION.
+
+    kappa_1 ~ ||A||_1 onenormest(A^-1), A^-1 applied through the LU factors. The direct solve's
+    relative error is bounded by about kappa eps; at low frequency the curl-curl operator vanishes on
+    gradients and kappa grows as 1/(k h)^2 (the E formulation's low-frequency breakdown).
+    """
+    inverse = LinearOperator(matrix.shape, matvec=lu.solve, rmatvec=lambda x: lu.solve(x, trans="H"),
+                             dtype=complex)
+    kappa = float(abs(matrix).sum(axis=0).max())*float(onenormest(inverse))
+    if kappa*np.finfo(float).eps > _CONDITION:
+        raise ValueError(f"frequency {f:g} Hz: the estimated condition number {kappa:.2e} of the system loses more "
+                         f"than {_CONDITION:g} of relative accuracy (low-frequency breakdown of the E formulation); "
+                         f"use a static solver or a higher frequency")
+
+
 def _prescribed_values(mesh, space, ids, field):
     """Line integrals of field(points) -> (Q, 2) (r, z) along the given edges, low -> high node."""
     x, w = _GAUSS
@@ -605,7 +622,10 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         if driven is not None:
             e[driven, -1] = _prescribed_values(mesh, space, driven, prescribed[1](f))
             rhs[:, -1] -= A @ e[:, -1]
-        e[free] = splu(A[free][:, free].tocsc()).solve(rhs[free])
+        Aff = A[free][:, free].tocsc()
+        lu = splu(Aff)
+        _check_condition(Aff, lu, f)
+        e[free] = lu.solve(rhs[free])
         for j in range(n_ports):
             for i, p in enumerate(port_list):
                 v = p.g @ e[p.ids, j]
