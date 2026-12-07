@@ -639,17 +639,19 @@ def disk_layer_mesh(radii, names, rim, size_min, size_max, dist_min):
 
 
 def solenoid_mesh(s):
-    """S1: core / gap / winding / outer; h_b = min(delta_min/4, a/20) s with delta_min = a/4."""
+    """S1: core / gap / winding / outer; h_b = 0.003125 s (= delta_min/4, delta_min = a/4: the
+    registered number; the registration's "min(delta_min/4, a/20)" is a recorded erratum)."""
     g = SOLENOID
-    h_b = min(g["a"] / 16, g["a"] / 20) * s
+    h_b = g["a"] / 16 * s
     return disk_layer_mesh((g["a"], g["a_c"], g["b_c"], g["r_o"]), ("core", "gap", "winding", "outer"),
                            g["a"], h_b, 0.005 * s, g["a"] / 4)
 
 
 def transformer_mesh(s):
-    """S2: wire / air; h_b = min(delta_min/4, r_w/20) s with delta_min = r_w/4."""
+    """S2: wire / air; h_b = 0.00125 s (= delta_min/4, delta_min = r_w/4: the registered number; the
+    registration's "min(delta_min/4, r_w/20)" is a recorded erratum)."""
     g = TRANSFORMER
-    h_b = min(g["r_w"] / 16, g["r_w"] / 20) * s
+    h_b = g["r_w"] / 16 * s
     radii = (g["r_w"], g["r1"], g["r2"], g["r3"], g["r4"], g["b"])
     mesh = disk_layer_mesh(radii, ("wire", "air1", "air2", "air3", "air4", "air5"), g["r_w"], h_b, 0.005 * s,
                            g["r_w"] / 4)
