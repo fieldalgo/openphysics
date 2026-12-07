@@ -62,6 +62,7 @@
       "refsol.magnetostatics_nonlinear",
       "refsol.material_cavity",
       "refsol.metallic",
+      "refsol.piezoelectric",
       "refsol.scattering",
       "refsol.slab",
       "refsol.stokes",
