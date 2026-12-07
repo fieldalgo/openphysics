@@ -11,12 +11,14 @@ or transverse division, so each level halves every mesh size. The level-0 grid a
 meets the pre-registered resolution condition: within 3 skin depths of a conducting
 surface the element size normal to it is at most delta/2.
 
-The closed forms are written in exp(+i omega t) with k = sqrt(-i omega mu sigma) (Re k > 0);
-the public solver values are their complex conjugates.
+The reference values are refsol.eddy_current's independently derived closed forms, returned
+here in exp(+i omega t) (R + i omega L) so a test reads R and L from the real and imaginary
+parts; the public solver values are their complex conjugates.
 """
 import numpy as np
 from scipy.constants import mu_0
-from scipy.special import hankel1e, hankel2e, jve
+
+from refsol import eddy_current as eddy
 
 from galerkin.mesh import Mesh
 
@@ -145,47 +147,27 @@ def slab_mesh(t, w, g, delta, level, ny0=2):
     return Mesh(nodes, triangles, {"ground": ground}, None, regions, ["slab", "air"])
 
 
-# -- closed forms (exp(+i omega t)) ----------------------------------------------------------
+# -- reference values: refsol.eddy_current, in exp(+i omega t) for the tests' R and L split -------
 
-def wire_internal_impedance(a, f, *, mu_r=1.0, sigma=SIGMA):
-    """Internal impedance per metre of a round wire: k J0(ka) / (2 pi a sigma J1(ka))."""
-    k = wavenumber(f, mu_r=mu_r, sigma=sigma)
-    # jve/yve carry exp(-|Im z|); the scale is common to numerator and denominator
-    return k * jve(0, k * a) / (2 * np.pi * a * sigma * jve(1, k * a))
+def _kernel(series):
+    """refsol's public impedance (exp(-i omega t)) back in exp(+i omega t): R + i omega L."""
+    return np.conj(series.impedance_per_length)
 
 
 def wire_impedance(a, b, f, *, mu_r=1.0, sigma=SIGMA):
-    """E1: wire radius a with an ideal coaxial return at r = b (air between)."""
-    return wire_internal_impedance(a, f, mu_r=mu_r, sigma=sigma) + 1j * 2 * np.pi * f * mu_0 * np.log(b / a) / (2 * np.pi)
-
-
-def tube_internal_impedance(b, c, f, *, sigma=SIGMA):
-    """Internal impedance per metre of a tube b < r < c carrying the return of an inner current,
-    with no field outside r = c (H(c) = 0)."""
-    k = wavenumber(f, sigma=sigma)
-    # E_z = alpha (J0(kr) Y1(kc) - Y0(kr) J1(kc)) has H_phi(c) = 0; with H_phi(b) = I/(2 pi b)
-    # and Z = -E_z(b)/I (the tube carries -I), Z = -k num / (2 pi b sigma den), where
-    # num = J0(kb) Y1(kc) - Y0(kb) J1(kc) and den = J1(kb) Y1(kc) - Y1(kb) J1(kc). Written with
-    # Hankel functions, 2i num = H2_0(kb) H1_1(kc) - H1_0(kb) H2_1(kc) (den alike), and with the
-    # scaled hankel1e = H1 e^{-iz}, hankel2e = H2 e^{iz} the common factor e^{ik(c-b)} divides
-    # out, leaving e^{-2ik(c-b)} (|.| = e^{-2(c-b)/delta}) on the small terms: no cancellation.
-    small = np.exp(-2j * k * (c - b))
-    num = hankel2e(0, k * b) * hankel1e(1, k * c) - hankel1e(0, k * b) * hankel2e(1, k * c) * small
-    den = hankel2e(1, k * b) * hankel1e(1, k * c) - hankel1e(1, k * b) * hankel2e(1, k * c) * small
-    return -k * num / (2 * np.pi * b * sigma * den)
+    """E1: wire radius a (mu_r) with an ideal coaxial return A = 0 at r = b (vacuum gap)."""
+    return _kernel(eddy.wire_return_impedance(position=(a, b), electrical_conductivity=sigma, frequency=f,
+                                              relative_permeability=mu_r))
 
 
 def coax_impedance(a, b, c, f, *, sigma=SIGMA):
-    """E2: loop impedance of the inner conductor against the outer tube."""
-    return (wire_internal_impedance(a, f, sigma=sigma) + 1j * f * mu_0 * np.log(b / a)
-            + tube_internal_impedance(b, c, f, sigma=sigma))
+    """E2: loop impedance of the inner conductor against the outer tube, both skin-affected."""
+    return _kernel(eddy.coax_impedance(position=(a, b, c), electrical_conductivity=sigma, frequency=f))
 
 
 def slab_impedance(t, w, g, f, *, sigma=SIGMA):
-    """E3: gamma coth(gamma t) / (sigma w) + i omega mu0 g / w, gamma = sqrt(i omega mu0 sigma) = i k
-    (A'' = gamma^2 A in the slab, H = 0 at its back face x = t)."""
-    gamma = 1j * wavenumber(f, sigma=sigma)
-    return gamma / np.tanh(gamma * t) / (sigma * w) + 1j * 2 * np.pi * f * mu_0 * g / w
+    """E3: bar 0 <= x <= t, width w, behind a gap g to A = 0: gamma coth(gamma t)/(sigma w) + i omega mu0 g/w."""
+    return _kernel(eddy.slot_bar_impedance(thickness=(t, g), length=w, electrical_conductivity=sigma, frequency=f))
 
 
 def wire_dc_inductance(a, b, *, mu_r=1.0):

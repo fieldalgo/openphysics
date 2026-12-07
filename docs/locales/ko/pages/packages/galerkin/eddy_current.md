@@ -108,8 +108,8 @@ from galerkin.eddy_current import impedance_matrix, solve_eddy_current
 ## 검증
 
 사례와 기준은 코드 전에 등록했습니다(2D 와전류 조각의 사전 등록, 2026-12-07). 시험은
-`tests/galerkin/test_eddy_current_solver.py`(닫힌 해는 `tests/galerkin/eddy_current_cases.py`, 독립
-`refsol.eddy_current`와 `3.5e-16`까지 일치), `test_eddy_current_result_surface.py`,
+`tests/galerkin/test_eddy_current_solver.py`(기준값은 독립 `refsol.eddy_current`, 메시는
+`tests/galerkin/eddy_current_cases.py`), `test_eddy_current_result_surface.py`,
 `test_crosscheck_skfem_eddy_current.py`입니다. `sigma = 5.8e7 S/m`, 매번 모든 메시 크기를 절반으로
 줄이는 4단계. 열은 `R'`, `L'` 차례로 가장 고운 메시의 상대 오차, 마지막 관측 차수, Richardson 오차입니다.
 
