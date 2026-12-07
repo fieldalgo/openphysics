@@ -189,6 +189,11 @@ H/m 또는 H로 돌려줍니다. 재료가 선형이면 `inductance_matrix`와 �
 | 에너지 항등식(철판 위 도선 두 개, N3 솔레노이드) | `W + W' = int B.H` `5e-15`; `dW'/dI = Lambda` `8e-11`; 증분 `L`과 `dLambda/dI` `4e-10`, 대칭, 고윳값 `>= 0` |
 | 200점 표와 `FrohlichBH`(N3) | 심 `B` `8e-11` |
 
+`tests/galerkin/test_magnetostatics_nonlinear_refsol.py`는 N1–N3의 에너지, 공에너지, 쇄교 자속을 독립 유도한
+닫힌 해 `refsol.magnetostatics_nonlinear`와 같은 기준으로 판정합니다. 얕은 수준에서 N3 에너지 오차는 1e-6
+근처에서 0을 지나므로(그 영역의 관측 차수는 뜻이 없음), 공에너지 `I Lambda - W`는 한 단계 고운 메시부터
+판정합니다.
+
 메시 두 가지는 첫 실행 뒤에 정했습니다. 판정 기준 자체는 그대로입니다.
 
 - **N1 쏠림.** 깊은 수준에서는 슬래브 철의 `H`가 자연 경계에서 0이 됩니다. 그래서 `B`가 그
