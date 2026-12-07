@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Geometry, meshes and independent references of the 3D magnetostatic validation cases.
 
-Shared by tests/galerkin/test_magnetostatics3d.py and studies/magnetostatics3d_convergence.py.
+Used by tests/galerkin/test_magnetostatics3d.py and the convergence series of the docs page.
 Case names follow the pre-registration (docs/packages/galerkin/magnetostatics_3d.md):
 
 - T1 toroid: an axisymmetric poloidal current with stream function psi = I f(r) g(z); its H is

@@ -25,6 +25,7 @@ references and fixed thresholds.
 | Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | 3D electrostatics on P1 tetrahedra: conductors as node sets, charges in C, energy in J and the Maxwell capacitance matrix in F checked by the energy and charge routes, real or lossy complex permittivity | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [Contract and validation](electrostatics_3d.md) | — |
 | 2D linear magnetostatics, planar `A_z` (per metre of depth) and axisymmetric `A_phi` (full revolution): `B`, `H`, energy and the inductance matrix checked by the energy and flux-linkage routes; flux walls, magnetic walls and region `mu_r` | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix` | [Contract and validation](magnetostatics.md) | — |
+| 3D linear magnetostatics on lowest-order Nédélec tetrahedra (internal module until its public SI surface lands): tree–cotree gauge, flux and magnetic walls, region `mu_r`, divergence-free sources from DC conduction (terminals or a loop cut) or `curl(Pi T)`, and the inductance matrix in H by the linkage and energy routes | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [Contract and validation](magnetostatics_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | Mode power (Faraday-route Poynting integral), field overlaps, normalisation, coupling efficiency, confinement factor and effective area of vector and scalar modes | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area` (SI, exp(−iωt)); the kernels of `galerkin.mode_overlap` in `galerkin.kernels` (`vector_power`, `normalize_vector`, scalar twins) | [Contract and validation](mode_overlap.md) | — |
 | 3D vacuum rectangular PEC cavity eigenmodes, SI frequencies and raw edge fields | `solve_cavity_box` | [Cavity API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -122,6 +123,7 @@ src/galerkin/
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
   magnetostatics.py # 2D magnetostatics (A_z, A_phi) and the inductance matrix
+  magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -341,6 +343,8 @@ project.
 [Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann boundary](electrostatics_open_boundary.md).
 
 [2D magnetostatics: planar A_z and axisymmetric A_phi, inductance and validation](magnetostatics.md).
+
+[3D magnetostatics: Nédélec tetrahedra, tree–cotree gauge, inductance and validation](magnetostatics_3d.md).
 
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 
