@@ -235,6 +235,12 @@ A / (0.468 h²)가 삼각형 10,000개 이하이면 2D 발자국을 메시해 �
 *roughly 2 min*). 그 밖에는 `route`가 `"meshloom"`이나 `"builder"`, `count`가
 `"estimate"`입니다.
 
+meshloom은 simcase의 의존성이 아닙니다. 없으면 `build_mesh3d`와 그것으로 메시를 만드는 3D 종류는 메시 전 거부들
+다음에 이름으로 거부합니다(2026-12-07 추가; 그전에는 맨 `ModuleNotFoundError`). 표시와 같은 꼴입니다:
+`geometry.components.<name>`에서 `E-CONTRACT`, “component '<name>': meshing it needs meshloom, which is not
+installed (pip install meshloom)”. `estimate_mesh3d`는 builder 경로와 일반 원기둥·구에서 같은 문구로
+거부합니다(그 곡면을 meshloom으로 샘플링하므로). 프리즘에서는 아무것도 샘플링하지 않으므로 개수를 그대로 줍니다.
+
 `simcase.geometry_engine3d.evaluate3d(model, component=None)`은 `simcase.geometry_document.parse`로 읽은
 모델의 영역 구성만 돌려줍니다. 압출 경로로 메시되는, `layers` 피처 하나만 가진 구성 요소는 거부합니다. 표시용(Studio)
 `simcase.display_complex3d(model, component=None)`은 그런 구성 요소를 포함해 meshloom 경로가 받는 모든

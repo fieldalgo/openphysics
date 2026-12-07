@@ -268,6 +268,13 @@ and its message gives a range in the rounding below, from two thirds of the seco
 (*meshing takes roughly 12 s to 18 s*, or *roughly 2 min* when both ends read alike). Elsewhere `route` is
 `"meshloom"` or `"builder"` and `count` `"estimate"`.
 
+meshloom is no simcase dependency. Without it `build_mesh3d`, and the 3D kinds that mesh through it, refuse
+by name after their pre-mesh refusals (added 2026-12-07; before, a bare `ModuleNotFoundError`), in the
+display's form: `E-CONTRACT` at `geometry.components.<name>`, “component '<name>': meshing it needs
+meshloom, which is not installed (pip install meshloom)”. `estimate_mesh3d` refuses in the same words on
+the builder route and for general cylinders and spheres, whose surfaces it samples with meshloom; for
+prisms it samples nothing and still gives the count.
+
 `simcase.geometry_engine3d.evaluate3d(model, component=None)` returns the complex alone,
 for a model from `simcase.geometry_document.parse`. It refuses a component holding one
 `layers` feature, which is meshed on the extrude route. For display (Studio),
