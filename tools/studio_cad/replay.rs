@@ -92,6 +92,8 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         return Ok(reply);
     }
     let mut sketch_lines = Vec::new();
+    // (point ID, solver index) in authored order, for the solved positions in the reply
+    let mut point_ids: Vec<(String, usize)> = Vec::new();
     let mut ids = HashSet::new();
     let mut sk = Sketch::new();
     let mut sketch_id = None;
@@ -130,11 +132,11 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                         xy.iter().all(|c| (c * scale).abs() <= 1e6),
                         "Sketch point out of bounds",
                     )?;
-                    pts.insert(
-                        id,
-                        sk.add_point(Vec2::new(xy[0] * scale, xy[1] * scale), None)
-                            .map_err(|e| e.to_string())?,
-                    );
+                    let index = sk
+                        .add_point(Vec2::new(xy[0] * scale, xy[1] * scale), None)
+                        .map_err(|e| e.to_string())?;
+                    point_ids.push((id.clone(), index));
+                    pts.insert(id, index);
                 }
                 let mut segments = HashMap::new();
                 let mut degree = HashMap::new();
@@ -241,6 +243,11 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         "CAD_SKETCH_PROFILE",
         "Expected one simple closed outline",
     )?;
+    // Solved sketch points by ID in mm: Studio edits the outline from them (vertex insert/remove).
+    let points_mm: serde_json::Map<String, Value> = point_ids
+        .iter()
+        .map(|(id, i)| (id.clone(), json!([sk.points[*i].pos.x, sk.points[*i].pos.y])))
+        .collect();
     let Some((feature, body_id, depth)) = extrusion else {
         let mut reply = header;
         let xy = |i: usize| [sk.points[i].pos.x, sk.points[i].pos.y];
@@ -250,6 +257,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             .collect();
         reply["stage"] = json!("sketch");
         reply["lines_mm"] = json!(lines);
+        reply["points_mm"] = json!(points_mm);
         reply["closed_profiles"] = json!(profiles.profiles.len());
         reply["area_mm2"] = json!(profile.area);
         reply["degrees_of_freedom"] = json!(solved.dof);
@@ -369,7 +377,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
         "body":body_id,"feature":feature,"unresolved_sources":unresolved_sources,"degrees_of_freedom":solved.dof,"residual":solved.max_residual,
         "area_mm2":profile.area,"depth_mm":depth,"measure":measure,"face_table":face_table,"prescribed_temperature":prescribed_temperature,
-        "outline_mm":outline,"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
+        "outline_mm":outline,"points_mm":points_mm,"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}}),
     )
 }

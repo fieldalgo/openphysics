@@ -1,6 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
+import {changeRecord} from './workspace-cad-changes.mjs';
+import {applyChangeRecord,CadRefusal} from './workspace-cad-selection.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
 export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
@@ -104,4 +106,107 @@ export function setCadTemperature(doc,face,kelvin){
   fixed[index]=shared?{face,kelvin}:{id,face,kelvin};
  }
  return withConditionItems(doc,fixed,pending);
+}
+
+// ---- outline vertices ----------------------------------------------------------------------------
+// Inserting or removing a sketch vertex changes which sides exist. Each operation builds the new
+// document, then transfers the conditions through the change record of the edit in the same step
+// (cad_document_v4.md sections 6 and 7). Positions come from the last successful replay
+// (`points_mm`), so the edit keeps the solved shape exactly where it can.
+
+/** Solved sketch points of a replay reply, in document units: Map id -> [x, y]. */
+export function solvedPoints(doc,reply){
+ const k=CAD_UNITS[doc.unit],out=new Map();
+ for(const [id,[x,y]] of Object.entries(reply?.points_mm||{}))out.set(id,[x/k,y/k]);
+ return out;
+}
+
+function outlineParts(doc){
+ const sketch=doc.commands.find(c=>c.op==='sketch');
+ if(!sketch)throw new CadRefusal('CAD_SKETCH_OPEN','Draw a sketch first.');
+ return sketch;
+}
+function unsplit(doc,lines){
+ for(const id of lines)if(doc.commands.some(c=>c.op==='split_side'&&c.line===id))
+  throw new CadRefusal('CAD_SKETCH_PROFILE','Merge the two side halves before editing the vertices of this side.',{line:id});
+}
+function position(solved,id){
+ const xy=solved.get(id);
+ if(!xy)throw new CadRefusal('CAD_ID_UNKNOWN','Replay the sketch before editing its vertices.',{point:id});
+ return xy;
+}
+const distance=([x0,y0],[x1,y1])=>Math.hypot(x1-x0,y1-y0);
+const finish=(doc,after)=>applyChangeRecord(doc,after,changeRecord(doc,after));
+
+/**
+ * Insert a vertex into line `lineId` at fraction `t` of its solved length (default: midpoint).
+ * The line keeps its ID on the segment from its authored start to the new point; the new point
+ * and the new segment (new point to the authored end) take fresh IDs. Constraints keep the sketch
+ * fully constrained and the shape unchanged:
+ * - a horizontal or vertical line: the new segment gets the same direction constraint and a new
+ *   length equal to its solved length; the line's own length constraint, if any, takes the solved
+ *   length of the remaining segment;
+ * - any other line: the new point is fixed at its solved position; the line's own length
+ *   constraint, if any, takes the solved length of the remaining segment.
+ */
+export function insertVertex(doc,lineId,solved,t=0.5){
+ const sketch=outlineParts(doc),line=sketch.lines.find(l=>l.id===lineId);
+ if(!line)throw new CadRefusal('CAD_ID_UNKNOWN',`No sketch line ${lineId}.`,{line:lineId});
+ if(!(t>0&&t<1))throw new CadRefusal('CAD_RANGE','A vertex must lie strictly inside its line.');
+ unsplit(doc,[lineId]);
+ const a=position(solved,line.start),b=position(solved,line.end),m=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const rules=sketch.constraints.filter(r=>r.line===lineId);
+ const direction=rules.find(r=>r.kind==='horizontal'||r.kind==='vertical');
+ const prefixes=['p','l',...(direction?['k','k']:['k'])];
+ const {doc:named,ids:[point,segment,...k]}=allocateIds(doc,prefixes);
+ const next=structuredClone(named),s=next.commands.find(c=>c.op==='sketch');
+ const i=s.lines.findIndex(l=>l.id===lineId),own=s.lines[i];
+ s.points.push({id:point,xy:m});
+ s.lines.splice(i+1,0,{id:segment,start:point,end:own.end});
+ own.end=point;
+ const length=s.constraints.find(r=>r.line===lineId&&r.kind==='length');
+ if(length)length.value=distance(a,m);
+ if(direction)s.constraints.push({id:k[0],kind:direction.kind,line:segment},{id:k[1],kind:'length',line:segment,value:distance(m,b)});
+ else s.constraints.push({id:k[0],kind:'fixed',point});
+ return finish(doc,next);
+}
+
+/**
+ * Remove vertex `pointId`, joining its two lines. The line that ends at the point survives (the
+ * first of the two in authored order if neither or both end there) and runs to the other line's
+ * far end; the other line, the point and every constraint on them are removed. The survivor's
+ * direction and length constraints are rebuilt from the solved shape: it keeps a length constraint
+ * (its own ID if it had one) equal to its new solved length, and a horizontal or vertical
+ * constraint only if its new ends still share y or x. The replay decides whether the result is
+ * fully constrained (CAD_SKETCH_CONSTRAINTS otherwise); a refused replay records nothing.
+ */
+export function removeVertex(doc,pointId,solved){
+ const sketch=outlineParts(doc);
+ if(!sketch.points.some(p=>p.id===pointId))throw new CadRefusal('CAD_ID_UNKNOWN',`No sketch point ${pointId}.`,{point:pointId});
+ if(sketch.points.length<=3)throw new CadRefusal('CAD_SKETCH_PROFILE','A closed outline needs at least three vertices.');
+ const touching=sketch.lines.filter(l=>l.start===pointId||l.end===pointId);
+ if(touching.length!==2)throw new CadRefusal('CAD_SKETCH_OPEN','The point is not a vertex of the closed outline.',{point:pointId});
+ const ending=touching.filter(l=>l.end===pointId),survivor=ending.length===1?ending[0]:touching[0];
+ const other=touching.find(l=>l!==survivor);
+ unsplit(doc,[survivor.id,other.id]);
+ const far=other.start===pointId?other.end:other.start,kept=survivor.start===pointId?survivor.end:survivor.start;
+ const p=position(solved,kept),q=position(solved,far);
+ const scale=Math.max(1,...[...p,...q].map(Math.abs)),tol=1e-12*scale;
+ const old=sketch.constraints.filter(r=>r.line===survivor.id);
+ const wanted=[];
+ if(Math.abs(p[1]-q[1])<=tol)wanted.push('horizontal');
+ else if(Math.abs(p[0]-q[0])<=tol)wanted.push('vertical');
+ const missing=wanted.filter(kind=>!old.some(r=>r.kind===kind)).length+(old.some(r=>r.kind==='length')?0:1);
+ const {doc:named,ids}=allocateIds(doc,Array(missing).fill('k'));
+ const next=structuredClone(named),s=next.commands.find(c=>c.op==='sketch');
+ s.points=s.points.filter(x=>x.id!==pointId);
+ s.lines=s.lines.filter(l=>l.id!==other.id);
+ const line=s.lines.find(l=>l.id===survivor.id);
+ if(line.start===pointId)line.start=far;else line.end=far;
+ const rebuilt=[];let n=0;
+ for(const kind of wanted){const was=old.find(r=>r.kind===kind);rebuilt.push(was?{...was}:{id:ids[n++],kind,line:survivor.id});}
+ const was=old.find(r=>r.kind==='length');
+ rebuilt.push({...(was??{id:ids[n++],kind:'length',line:survivor.id}),value:distance(p,q)});
+ s.constraints=[...s.constraints.filter(r=>r.point!==pointId&&r.line!==other.id&&r.line!==survivor.id),...rebuilt];
+ return finish(doc,next);
 }
