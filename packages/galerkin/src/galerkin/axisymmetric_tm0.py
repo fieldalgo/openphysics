@@ -15,10 +15,11 @@ without the spurious stiffness that a nodal H_phi = C/r would carry. The free ed
 solved for through the A-phi change of variables ``e = C a' - G phi`` (tree-cotree gauge, phi
 tied on each conducting wall, the phi columns scaled by s/omega, symmetric diagonal
 equilibration), which gives the same discrete solution while keeping the system well
-conditioned as omega -> 0. The 2 pi r weight makes the axis regular: edges on the axis carry
-E_z and need no condition. Perfect conductors are holes in the mesh whose walls hold tangential
-E = 0 (every boundary edge that is not a port, the open boundary, a magnetic wall or on the
-axis); a magnetic wall is the natural condition n x H = 0.
+conditioned as omega -> 0. A solve whose estimated 1-norm condition number times eps exceeds
+1e-3 is refused. The 2 pi r weight makes the axis regular: edges on the axis carry E_z and need
+no condition. Perfect conductors are holes in the mesh whose walls hold tangential E = 0 (every
+boundary edge that is not a port, the open boundary, a magnetic wall or on the axis); a
+magnetic wall is the natural condition n x H = 0.
 
 Boundaries that let waves in and out are exact for the modes they carry, through projections
 of the tangential E on the mode profile:
@@ -49,7 +50,7 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.constants import epsilon_0, mu_0
 from scipy.optimize import brentq
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import LinearOperator, onenormest, splu
 from scipy.special import hankel1, hankel2, j0, lpmv, spherical_jn, spherical_yn, y0
 
 from .core.checks import finite_scalar
@@ -63,6 +64,7 @@ __all__ = ["AxisymmetricTM0Result", "solve_axisymmetric_tm0"]
 
 _GAUSS = np.polynomial.legendre.leggauss(6)
 _GEOMETRY = 1e-9            # relative tolerance for straight port geometry
+_CONDITION = 1e-3           # refuse a solve whose estimated 1-norm condition number times eps exceeds this
 
 
 @dataclass(frozen=True)
@@ -553,6 +555,22 @@ def _gradient_lift(space, ids, values):
     return -(V[space.edges[:, 1]] - V[space.edges[:, 0]])
 
 
+def _check_condition(matrix, lu, f):
+    """Refuse when the 1-norm condition number estimate times eps exceeds _CONDITION.
+
+    kappa_1 ~ ||A||_1 onenormest(A^-1), A^-1 applied through the LU factors. The direct solve's
+    relative error is bounded by about kappa eps. Solving for the edge values directly (the internal
+    formulation "e") makes kappa grow as 1/(k h)^2 at low frequency; the A-phi path keeps it bounded.
+    """
+    inverse = LinearOperator(matrix.shape, matvec=lu.solve, rmatvec=lambda x: lu.solve(x, trans="H"),
+                             dtype=complex)
+    kappa = float(abs(matrix).sum(axis=0).max())*float(onenormest(inverse))
+    if kappa*np.finfo(float).eps > _CONDITION:
+        raise ValueError(f"frequency {f:g} Hz: the estimated condition number {kappa:.2e} of the system loses more "
+                         f"than {_CONDITION:g} of relative accuracy; use a static "
+                         f"solver or a higher frequency")
+
+
 def _prescribed_values(mesh, space, ids, field):
     """Line integrals of field(points) -> (Q, 2) (r, z) along the given edges, low -> high node."""
     x, w = _GAUSS
@@ -726,6 +744,7 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
         if gauge is None:
             Aff = Aff.tocsc()
             lu = splu(Aff)
+            _check_condition(Aff, lu, f)
             e[free] = lu.solve(rhs[free])
         else:
             T = gauge.transform(omega)                                 # e_free = T u
@@ -746,6 +765,7 @@ def _solve(mesh, *, frequency, ports, relative_permittivity=1.0, relative_permea
             Dw = sp.diags(weight)
             reduced = (Dw @ reduced @ Dw).tocsc()
             lu = splu(reduced, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0)
+            _check_condition(reduced, lu, f)
             e[free] += T @ (weight[:, None]*lu.solve(weight[:, None]*(T.T @ rhs[free])))
         for j in range(n_ports):
             for i, p in enumerate(port_list):
