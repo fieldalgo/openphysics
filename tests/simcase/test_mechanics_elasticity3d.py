@@ -644,7 +644,7 @@ def test_the_backstop_scale_is_the_largest_stress_times_an_element_area(monkeypa
     result = run(Document.from_dict(card1()), verbose=False)
     scale = mechanics3d._load_scale(result.mesh, result.solid)
     stress = np.abs(result.stress).max(axis=(1, 2))
-    assert scale == pytest.approx(float(np.max(stress * result.mesh.volumes() ** (2 / 3))), rel=1e-15) and scale > 0
+    assert scale == pytest.approx(float(np.max(stress * result.mesh.volumes() ** (2 / 3))), rel=1e-15, abs=0) and scale > 0
     real = mechanics3d.free_residual_ratio
     for ratio, refused in ((2e-8, True), (0.5e-8, False)):
         monkeypatch.setattr(mechanics3d, "free_residual_ratio", lambda solid, fixed, s, r=ratio: r)
