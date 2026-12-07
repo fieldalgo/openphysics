@@ -310,9 +310,22 @@ _EM_CAVITY = [
 # thermoelastic modules, L3 commit 10 electrostatics, L3 commit 11c slab, lossy_slab and bent_slab, L3 commit
 # 11d fiber, L3 commit 11e scattering and benchmarks and L3 commit 12 cavity, material_cavity, wall_loss and
 # metallic: each callable that takes a quantity has a case.
+_COLUMN = dict(youngs_modulus=200e9, second_moment_of_area=2e-8, length=1.0, kind="pinned-pinned")
+_SHEAR = dict(_COLUMN, shear_modulus=77e9, cross_section_area=6e-4, shear_correction_factor=0.85,
+              shear_model="engesser")
+_BUCKLING = [
+    ("buckling", "cowper_shear_correction", dict(poisson_ratio=0.3, kind="rectangle")),
+    ("buckling", "euler_column", _COLUMN),
+    ("buckling", "shear_column", _SHEAR),
+    ("buckling", "euler_column_mode", dict(points=[0.2, 0.5], length=1.0, kind="pinned-pinned")),
+    ("buckling", "shear_column_mode", dict(_SHEAR, points=[0.2, 0.5])),
+    ("buckling", "plate_simply_supported", dict(youngs_modulus=200e9, poisson_ratio=0.3, thickness=0.01,
+                                                length=(1.0, 1.0), load_ratio=0.0)),
+    ("buckling", "plate_mode", dict(points=[[0.2, 0.3]], length=(1.0, 1.0), half_wave_count=(1, 1))),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING}
 
 
 @pytest.fixture(scope="module")
