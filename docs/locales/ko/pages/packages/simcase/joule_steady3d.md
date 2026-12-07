@@ -60,7 +60,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
 | `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)) |
 | `physics.<name>.initial_temperature` | K, Picard 반복의 시작; 전도도 모델이 있을 때 필수이고 그때만 받음 |
-| `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1]); 전도도 모델이 있을 때 필수이고 그때만 받음 |
+| `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1], Picard만), `method`(기본 `"picard"`, 또는 `"newton"`); 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
@@ -117,8 +117,12 @@ and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지
 [`galerkin.solve_steady_temperature_joule_heat_3d`](../galerkin/steady_joule_heat3d.md)로 풉니다: 완화 Picard 반복,
 사면체마다 절점 온도 평균에서 σ, 모든 절점에서 |H(T_i) − T_i| ≤ `temperature_tolerance` +
 `relative_tolerance` max(|T_i|, |H(T_i)|)이고 가장 큰 σ 상대 변화가 `relative_tolerance` 이하이면 멈춤
-(`joule.temperature2d`의 멈춤 시험). 결과는 σ(T_i)에서의 전기 풀이와 열 H(T_i)입니다. Picard만:
-`iteration.method`는 이름으로 거부합니다. 전도도가 모두 상수인 문서는 전과 같이 실행되고 결과는 바이트 하나
+(`joule.temperature2d`의 멈춤 시험). 결과는 σ(T_i)에서의 전기 풀이와 열 H(T_i)입니다.
+`iteration.method: "newton"`은 같은 방정식을 [Newton 방법](../galerkin/steady_joule_heat3d.md#newton-방법)으로
+풉니다(`joule.temperature2d`처럼). 멈춤 시험이 같으므로 한계와 정확도도 같고, 보통 몇 개 상태 만에 끝납니다.
+`relaxation_factor`는 받지 않습니다(적으면 이름으로 거부하고, 기본값도 보고하지 않음). Newton summary는
+`iterations` 앞에 `"iteration_method": "newton"`을 더하고, 기록은 받아들인 상태마다 하나입니다. Picard summary는
+그대로입니다. 전도도가 모두 상수인 문서는 전과 같이 실행되고 결과는 바이트 하나
 바뀌지 않습니다(main과 문서 넷에서 측정).
 
 거부(2026-12-07), 전도도 모델이 있을 때:
@@ -130,7 +134,8 @@ and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지
 | 초기·고정·주변 온도가 모델의 `valid.temperature` 밖 | 그 값에서 `E-OUTSIDE-VALID` |
 | 반복 중 시험 온도가 모델 범위 밖 | `E-OUTSIDE-VALID`, `materials.<m>.electrical_conductivity.valid.temperature` (`In Picard iteration 1 the temperature of material cu reached 350 K, outside the conductivity model's valid range [250, 320] K; …`) |
 | `iteration.relaxation_factor`가 1보다 큼 | 그 키에서 `E-DOMAIN` |
-| `iteration.method` | 그 키에서 `E-CONTRACT`(Picard만) |
+| `"picard"`나 `"newton"`이 아닌 `iteration.method` | 그 키에서 거부 |
+| `method: "newton"`과 함께 적은 `iteration.relaxation_factor` | 그 키에서 `E-CONTRACT` |
 | `iteration_limit` 안에 수렴하지 않음 | `joule.temperature2d`처럼 galerkin의 `JouleConvergenceError`(기록 포함) |
 
 고정·주변 온도는 닿는 영역만이 아니라 모든 모델의 범위와 비교합니다(`joule.temperature2d`의 직사각형 하나처럼).
@@ -155,12 +160,28 @@ and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지
 G-K3는 h = 0.125 mm에서 2.9e-3; α = 0에 `relaxation_factor` 1이면 반복 2회(0.5에서는 반복마다 시작의 50 K 결함이
 반으로만 줆). meshloom 경로의 첫 쌍(1 mm 단면에 h = 1.25 mm)은 점근 전으로 보입니다(추측).
 
+**Newton**(위 Picard 결과를 본 뒤 2026-12-07 사전 등록, openphysics-lab
+`notes/joule3d-temperature-conductivity-newton-2026-12-07/`; `tests/simcase/test_joule_steady3d_newton.py`와
+[엔진 시험](../galerkin/steady_joule_heat3d.md#검증)). Newton은 같은 이산 방정식을 풀므로 정확도는 일치 관문을
+통해 Picard 결과를 물려받습니다. 위 판정도 그대로이며, Picard에서 미달인 관문은 Newton에서도 미달입니다.
+
+| 관문 | 기준 | 측정 | |
+|---|---|---|---|
+| N-P Newton 대 Picard(둘 다 1e-9 K, 1e-12): G-K1 extrude 0.3125 mm, meshloom 0.3125 mm, G-K3 0.25 mm | ≤ 1e-7 K | 3.6e-12, 3.9e-12, 3.4e-12 K(Picard 관측 축약률 0.498, 0.497, 0.496); 36회 대비 4개 상태 | 통과 |
+| N-Q 정확한 dσ/dT, G-K1 extrude 가장 고운 것과 G-K3 0.25 mm | 2.2e-13 위 마지막 세 상태의 차수 ≥ 1.8; 마지막 비 ≤ 1e-2 | 결함 0.18, 1.3e-3, 1.3e-7, 1.1e-15와 0.18, 1.3e-3, 1.3e-7, 1.3e-15; 차수 1.84, 1.85 | 통과 |
+| N-α0 α = 0 대 상수 σ | ≤ 1e-12; ≤ 2개 상태 | 같음; 2개 상태 | 통과 |
+
+보고 전용(관문 아님): F의 해석 관문을 Newton으로 재면 F의 수치가 그대로 나옵니다(G-K1 extrude 6.6e-4, 1.7e-4,
+4.1e-5; meshloom 9.1e-3, 3.2e-3, 8.6e-4, 차수 1.49, 1.91; G-K2 meshloom 차수 1.32, 1.81; G-K3 1.6e-2, 6.9e-3).
+막대 전압 2배·3배의 강한 되먹임(h 0.625 mm, 유효 범위 2000 K까지 넓힘): Newton 5개 상태, Picard 31·32회, 최고
+온도 같음(465.3 K, 606.8 K).
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.steady3d-result-v2`(공유 모서리를 나누기 전은 v1, [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
 형식 0.3 결과가 공유하는 봉투, `mesh_route`, 영역(재료, 사면체, 부피, `electrical_conductivity`,
 `thermal_conductivity`), 재료, 주어진 경계 값, 그리고 값 객체로 된 `balance`를 담습니다. 전도도 모델이 있으면
-영역의 `electrical_conductivity`는 레코드(SI)이고, summary에 Picard 반복마다 기록 하나인 `iterations`
+영역의 `electrical_conductivity`는 레코드(SI)이고, summary에 Picard 반복이나 받아들인 Newton 상태마다 기록 하나인 `iterations`
 (`iteration_count`, `temperature_change`, `relative_electrical_conductivity_change`, `minimum_temperature`,
 `maximum_temperature`, `joule_power`, `inward_electric_power`)가, `fields.npz`에 σ를 계산한 T_i인
 `evaluation_temperature` (N,) K가 더해집니다.
@@ -244,7 +265,7 @@ with these values (electric solve failed discrete power balance); …`). 시험�
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - 자유 온도 미지수가 10,000개를 넘는 열 단계는 [3D 정상 열](thermal_steady3d.md#한계)의 반복법으로 풀고,
   그것이 받아들여지지 않으면 직접 풀이로 풉니다. 전기 단계는 직접 풀이를 그대로 씁니다.
-- σ(T)는 `linear_resistivity` 모델만, Picard만(Newton 없음) 받습니다. 열전도도는 상수입니다. meshloom 경로와
+- σ(T)는 `linear_resistivity` 모델만, Picard나 Newton으로 받습니다. 열전도도는 상수입니다. meshloom 경로와
   구멍 둘레에서 측정 차수가 등록한 1.8보다 낮습니다(위 검증).
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.

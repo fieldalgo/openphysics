@@ -51,6 +51,9 @@ ALLOWED_KEYS = frozenset({"type", "prescribed_electric_potential", "prescribed_t
 TRANSIENT_KEYS = ALLOWED_KEYS | {"initial_temperature", "electric_potential_window", "iteration"}
 #: the keys ``joule.steady3d`` takes with a conductivity model (``linear_resistivity``) only
 MODEL_KEYS = ("initial_temperature", "iteration")
+#: the values of ``joule.steady3d`` ``iteration.method`` (galerkin.temperature_joule_heating.METHODS); absent
+#: means ``"picard"``
+ITERATION_METHODS = ("picard", "newton")
 STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS)
 CURRENT_SIGN = "inward_current: the current into the model through each fixed-potential key, positive into the model"
 #: array name -> (registry quantity or None for a structural array, location, components)
@@ -147,7 +150,7 @@ def _entry_slots(kind):
                  "default_reason": "dimensionless default of the nonlinear solve"},
                 {**q("iteration.iteration_limit", "iteration_limit"), "forms": ["BC"], "default": 100,
                  "default_reason": "count default of the nonlinear solve"},
-                refused("iteration.method", f"{kind} iterates by Picard only; remove iteration.method")]
+                {"pattern": f"{p}.iteration.method", "kind": "enum", "values": list(ITERATION_METHODS)}]
     if kind == TRANSIENT:
         out += [q("initial_temperature", "initial_temperature", required=True),
                 {"pattern": f"{p}.electric_potential_window", "kind": "quantity", "quantity": "time",
@@ -261,7 +264,7 @@ def validate_joule3d(doc) -> None:
             _refuse("a steady Joule document needs a prescribed temperature or a "
                     "positive convection coefficient on an outer face; a fully insulated body has no steady state",
                     f"{path}.prescribed_temperature", "E-KEY-MISSING")
-        _validate_steady_model(p, path, plan, materials)
+        _validate_steady_model(p, path, plan, materials, doc)
     volts = set((p.get("prescribed_electric_potential") or {}).values())
     if len(volts) == 1:
         (v,) = volts
@@ -292,7 +295,7 @@ def has_model(materials, regions) -> bool:
     return any(isinstance(materials[m]["electrical_conductivity"], dict) for m in regions.values())
 
 
-def _validate_steady_model(p, path, plan, materials):
+def _validate_steady_model(p, path, plan, materials, doc=None):
     """``joule.steady3d`` with a conductivity model: ``initial_temperature`` and ``iteration`` are required
     and taken only then; the model's checks are ``joule.temperature2d``'s; the start, fixed and ambient
     temperatures lie inside every model's ``valid.temperature``."""
@@ -310,6 +313,16 @@ def _validate_steady_model(p, path, plan, materials):
                       ("initial_temperature", "the temperature the Picard iteration starts from")):
         if key not in p:
             _refuse(f"{path}.{key}: required with a conductivity model ({what})", f"{path}.{key}", "E-KEY-MISSING")
+    if iteration_method(p) == "newton" and doc is not None:
+        # the resolved tree always holds the default relaxation_factor, so the authored tree decides
+        name = path.split(".", 1)[1]
+        if "relaxation_factor" in doc.data["physics"][name]["iteration"]:
+            _refuse(f"{path}.iteration.relaxation_factor: relaxation_factor relaxes Picard steps only; method "
+                    '"newton" takes no relaxation_factor (remove it, or use method "picard")',
+                    f"{path}.iteration.relaxation_factor")
+        # a Newton document does not report a default it does not use (joule.temperature2d's rule)
+        unused = f"{path}.iteration.relaxation_factor"
+        doc.defaults_applied[:] = [d for d in doc.defaults_applied if d["path"] != unused]
     if p["iteration"]["relaxation_factor"] > 1:
         _refuse(f"{path}.iteration.relaxation_factor: {PHYSICS} takes 0 < relaxation_factor <= 1",
                 f"{path}.iteration.relaxation_factor", "E-DOMAIN")
@@ -613,6 +626,11 @@ def range_refusal(doc, mesh, exc):
 _RANGE = re.compile(r"material '(.+)': temperature \[(\S+), (\S+)\] K outside \[(\S+), (\S+)\] K")
 
 
+def iteration_method(p):
+    """``iteration.method`` of a validated ``joule.steady3d`` entry with a model: ``"picard"`` when absent."""
+    return (p.get("iteration") or {}).get("method", "picard")
+
+
 def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
     """The Picard solve of a document with a conductivity model (``galerkin.steady_joule_heat3d``). A trial
     temperature outside a model's range is ``E-OUTSIDE-VALID`` at that material; an electric or heat solve's
@@ -627,7 +645,7 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
             emesh, heat_mesh=hmesh, initial_temperature=float(p["initial_temperature"]),
             temperature_tolerance=float(it["temperature_tolerance"]),
             relative_tolerance=float(it["relative_tolerance"]), iteration_limit=int(it["iteration_limit"]),
-            relaxation_factor=float(it["relaxation_factor"]), **ekw, **hkw)
+            relaxation_factor=float(it["relaxation_factor"]), method=iteration_method(p), **ekw, **hkw)
     except JouleConvergenceError as exc:
         cause = exc.__cause__
         found = _RANGE.search(str(cause)) if isinstance(cause, ValueError) else None
@@ -637,7 +655,8 @@ def _solve_model(doc, mesh, emesh, ekw, hmesh, hkw):
             material = t3._region_materials(doc, mesh).get(region, region)
             reached = high if high > hi else low
             raise DocumentError(
-                f"In Picard iteration {len(exc.history) + 1} the temperature of material {material} reached "
+                f"In {'Newton state' if iteration_method(p) == 'newton' else 'Picard iteration'} "
+                f"{len(exc.history) + 1} the temperature of material {material} reached "
                 f"{reached:.4g} K, outside the conductivity model's valid range [{lo:g}, {hi:g}] K; widen "
                 "valid.temperature where the model holds or lower the potentials.",
                 path=f"materials.{material}.electrical_conductivity.valid.temperature",
@@ -682,7 +701,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                f"generated_heat_rate {balance['generated_heat_rate']:.6g} W; "
                f"outward_heat_rate {balance['outward_heat_rate']:.6g} W"]
     if nonlinear is not None:
-        printed.append(f"converged in {len(nonlinear.history)} Picard iterations")
+        newton = iteration_method(next(iter(doc.si["physics"].values()))) == "newton"
+        printed.append(f"converged in {len(nonlinear.history)} " + ("Newton states" if newton else "Picard iterations"))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -902,6 +922,8 @@ class Joule3DRunResult:
                 values[key] = vo(value, units_of.get(key, key))
         result["balance"] = values
         if self.nonlinear is not None:
+            if iteration_method(next(iter(self.doc.si["physics"].values()))) == "newton":
+                result["iteration_method"] = "newton"          # a Picard summary has no such key
             result["iterations"] = [_iteration_record(i) for i in self.nonlinear.history]
         results_common.dumps_summary(result)            # finite JSON only
         return result

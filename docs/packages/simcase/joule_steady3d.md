@@ -62,7 +62,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)) |
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
-| `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]); required with a conductivity model and taken only then |
+| `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -128,8 +128,13 @@ then needs `initial_temperature` and `iteration` (keys above), and the run solve
 Picard iteration, σ on each tetrahedron's mean nodal temperature, stopped when
 |H(T_i) − T_i| ≤ `temperature_tolerance` + `relative_tolerance` max(|T_i|, |H(T_i)|) at every node and
 the largest relative σ change is at most `relative_tolerance` (the stopping test of
-`joule.temperature2d`). The result holds the electric solve at σ(T_i) and the heat H(T_i). Picard
-only: `iteration.method` is refused by name. A document whose conductivities are all constant
+`joule.temperature2d`). The result holds the electric solve at σ(T_i) and the heat H(T_i).
+`iteration.method: "newton"` solves the same equations by
+[Newton's method](../galerkin/steady_joule_heat3d.md#newton-method) (as `joule.temperature2d` does): the
+same stopping test, so the same bounds and accuracy, usually in a few states; it takes no
+`relaxation_factor` (an authored one is refused by name, and the default is not reported). A Newton
+summary adds `"iteration_method": "newton"` before `iterations`, one record per accepted state; a Picard
+summary is unchanged. A document whose conductivities are all constant
 runs as before and its result is unchanged byte for byte (measured against main on four documents).
 
 Refused (2026-12-07), with a conductivity model:
@@ -141,7 +146,8 @@ Refused (2026-12-07), with a conductivity model:
 | an initial, fixed or ambient temperature outside a model's `valid.temperature` | `E-OUTSIDE-VALID` at that value |
 | a trial temperature of the iteration outside a model's range | `E-OUTSIDE-VALID`, `materials.<m>.electrical_conductivity.valid.temperature` (`In Picard iteration 1 the temperature of material cu reached 350 K, outside the conductivity model's valid range [250, 320] K; …`) |
 | `iteration.relaxation_factor` above 1 | `E-DOMAIN` at it |
-| `iteration.method` | `E-CONTRACT` at it (Picard only) |
+| `iteration.method` other than `"picard"` or `"newton"` | refused at it |
+| `iteration.relaxation_factor` written with `method: "newton"` | `E-CONTRACT` at it |
 | no convergence within `iteration_limit` | galerkin's `JouleConvergenceError` with its records, as `joule.temperature2d` raises it |
 
 The fixed and ambient temperatures are checked against every model's range, not only the regions
@@ -168,6 +174,23 @@ Observed after the results, not gates: G-K3 at h = 0.125 mm gives 2.9e-3; α = 0
 `relaxation_factor` 1 takes 2 iterations (at 0.5 each iteration halves the start's 50 K defect). On
 the meshloom route the first pair (h = 1.25 mm on a 1 mm cross-section) looks pre-asymptotic (a guess).
 
+**Newton** (pre-registered 2026-12-07 after the Picard results above were seen, openphysics-lab
+`notes/joule3d-temperature-conductivity-newton-2026-12-07/`; `tests/simcase/test_joule_steady3d_newton.py`
+and [the engine's tests](../galerkin/steady_joule_heat3d.md#validation)). Newton solves the same discrete
+equations, so its accuracy is inherited from the Picard results through the agreement gate, the
+verdicts above included: the gates that failed for Picard fail for Newton as well.
+
+| Gate | Threshold | Measured | |
+|---|---|---|---|
+| N-P Newton against Picard (both 1e-9 K, 1e-12): G-K1 extrude 0.3125 mm, meshloom 0.3125 mm, G-K3 0.25 mm | ≤ 1e-7 K | 3.6e-12, 3.9e-12, 3.4e-12 K (Picard's observed contraction 0.498, 0.497, 0.496); 4 states against 36 | passed |
+| N-Q exact dσ/dT, G-K1 extrude finest and G-K3 0.25 mm | order ≥ 1.8 over the last three states above 2.2e-13; last ratio ≤ 1e-2 | defects 0.18, 1.3e-3, 1.3e-7, 1.1e-15 and 0.18, 1.3e-3, 1.3e-7, 1.3e-15; orders 1.84, 1.85 | passed |
+| N-α0 α = 0 against constant σ | ≤ 1e-12; ≤ 2 states | equal; 2 states | passed |
+
+Report only (not gates): F's analytic gates measured with Newton give F's numbers (G-K1 extrude 6.6e-4,
+1.7e-4, 4.1e-5; meshloom 9.1e-3, 3.2e-3, 8.6e-4, orders 1.49, 1.91; G-K2 meshloom orders 1.32, 1.81; G-K3
+1.6e-2, 6.9e-3). Strong feedback at 2 V and 3 V of the bar (h 0.625 mm, valid range widened to 2000 K):
+Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.3 K, 606.8 K).
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) and `field_layout`
@@ -175,7 +198,7 @@ the meshloom route the first pair (h = 1.25 mm on a 1 mm cross-section) looks pr
 the regions (material, tetrahedra, volume, `electrical_conductivity`, `thermal_conductivity`),
 the materials, the boundary values as given, and `balance`, in value objects. With a conductivity
 model a region's `electrical_conductivity` is the record (SI) and the summary adds `iterations`, one
-record per Picard iteration (`iteration_count`, `temperature_change`,
+record per Picard iteration or accepted Newton state (`iteration_count`, `temperature_change`,
 `relative_electrical_conductivity_change`, `minimum_temperature`, `maximum_temperature`,
 `joule_power`, `inward_electric_power`), and `fields.npz` adds `evaluation_temperature` (N,) K, the
 T_i σ was evaluated at:
@@ -269,7 +292,7 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
   electric stage keeps its direct solve.
-- σ(T) is the `linear_resistivity` model only, by Picard only (no Newton); thermal conductivity is
+- σ(T) is the `linear_resistivity` model only, by Picard or Newton; thermal conductivity is
   constant. On the meshloom route and around a hole the measured order is below the registered 1.8
   (Validation above).
 - No terminal current or current density input: every outer face without a fixed potential
