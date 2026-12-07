@@ -13,11 +13,14 @@ of its two nodes. Its tangent is exact: (I - F) [I - diag(1 - eps) F]^-1 diag(ep
 
 Geometry (planar only):
 
-- closed (ambient None): the patches form one closed loop, the wall, with the cavity inside it; it
-  must be a convex polygon. Every row of F must sum to 1 within 1e-10. An obstacle inside the
-  cavity (a second loop) is not supported.
-- open (an ambient temperature): every pair must see each other completely (each in front of the
-  other's line, no string crossing another patch). F_amb,i = 1 - sum_j F_ij.
+- closed (ambient None): one closed loop is the wall, a convex polygon with the cavity inside it;
+  at most one more loop, a convex polygon strictly inside the wall and facing out, is an obstacle.
+  View factors past the obstacle come from ``_view_factors_2d`` (crossed strings on the mutually
+  visible parts, the exact visible-interval integral where the obstacle may shadow a pair). Every
+  row of F must sum to 1 within 1e-10.
+- open (an ambient temperature): either every pair sees each other completely (each in front of the
+  other's line, no string crossing another patch), or the patches are the outlines of exactly two
+  separate convex bodies (``_view_factors_2d`` without an obstacle). F_amb,i = 1 - sum_j F_ij.
 
 Anything else is refused by name. The matrices are dense (at most MAX_PATCHES patches).
 Internal, consistent SI units.
@@ -29,6 +32,7 @@ from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.linalg import lu_factor, lu_solve
 from scipy.sparse import coo_array, csr_array
 
+from . import _view_factors_2d as _vf2d
 from .core.boundary import scalar_boundary_geometry
 from .core.checks import finite_scalar
 
@@ -266,30 +270,83 @@ def enclosure_radiation(mesh, p, t, prescribed, data, measure):
     a, b = p[edges[:, 0]].astype(float), p[edges[:, 1]].astype(float)
     scale = max(float(np.max(np.ptp(np.vstack([a, b]), axis=0))), np.finfo(float).tiny)
     tol = _GEOMETRY * scale
+    body = -np.ones(len(edges), dtype=int)
+    obstacle = None
     if ambient is None:
-        loops = _loops(edges)
-        if len(loops) != 1:
-            raise ValueError("enclosure_radiation: a closed enclosure must be one convex wall loop around the "
-                             f"cavity; found {len(loops)} loops (an obstacle inside the cavity is not supported)")
-        polygon = p[_ordered(edges[loops[0]])].astype(float)
-        area = 0.5 * np.sum(_cross(polygon, np.roll(polygon, -1, axis=0)))
-        if area <= 0:
-            raise ValueError("enclosure_radiation: the surfaces of a closed enclosure must face into the loop "
-                             "they bound (the cavity inside the wall)")
-        if not _convex(polygon, tol * scale):
-            raise ValueError("enclosure_radiation: the wall of a closed enclosure must be a convex polygon "
-                             "(a non-convex cavity is not supported)")
-    F, info = view_factors(a, b, normal)
-    if ambient is None:
+        wall, bodies = _classify(p, edges, tol, closed=True)
+        if len(bodies) > 1:
+            raise ValueError("enclosure_radiation: at most one obstacle inside a closed enclosure (two or more "
+                             "are not supported)")
+        if bodies:
+            loop, polygon = bodies[0]
+            inside = _cross(np.roll(wall, -1, axis=0)[None, :, :] - wall[None, :, :],
+                            polygon[:, None, :] - wall[None, :, :])
+            if not np.all(inside > tol * scale):
+                raise ValueError("enclosure_radiation: the obstacle must lie strictly inside the wall "
+                                 "(touching or crossing it is not supported)")
+            body[loop] = 0
+            obstacle = (polygon, 0)
+        F = _vf2d.view_factors(a, b, normal, body, obstacle)
         closure = np.max(np.abs(F.sum(axis=1) - 1.0))
         if closure > CLOSURE_TOLERANCE:
             raise ValueError(f"enclosure_radiation: the surfaces do not close (largest |sum_j F_ij - 1| = "
                              f"{closure:.3e}); give ambient_temperature for an open arrangement")
+    elif np.all(np.unique(edges, return_counts=True)[1] == 2):
+        # open and made of closed loops: exactly two separate convex bodies, nothing else
+        wall, bodies = _classify(p, edges, tol, closed=False)
+        if wall is not None or len(bodies) != 2:
+            raise ValueError("enclosure_radiation: an open arrangement of closed outlines must be exactly two "
+                             "convex bodies facing outward (three or more could shadow each other)")
+        (l0, p0), (l1, p1) = bodies
+        if _polygons_meet(p0, p1, tol * scale):
+            raise ValueError("enclosure_radiation: the two bodies of an open arrangement must not touch or overlap")
+        body[l0], body[l1] = 0, 1
+        F = _vf2d.view_factors(a, b, normal, body, None)
     else:
+        F, info = view_factors(a, b, normal)
         _check_open(a, b, info)
     reference = ambient if ambient is not None else (float(np.mean(list(prescribed.values()))) if prescribed
                                                      else 300.0)
     return Enclosure(len(p), edges, a, b, normal, emissivity, ambient, F, reference)
+
+
+def _classify(p, edges, tol, closed):
+    """(wall polygon or None, [(loop edge indices, CCW body polygon)]) of an edge set of closed loops.
+
+    A loop whose patches (cavity on their left) run counterclockwise bounds the cavity: the wall. One
+    running clockwise faces outward: a body (an obstacle in a closed cavity). Every loop must be a
+    convex polygon."""
+    scale = tol / _GEOMETRY
+    wall, bodies = None, []
+    for loop in _loops(edges):
+        polygon = p[_ordered(edges[loop])].astype(float)
+        area = 0.5 * np.sum(_cross(polygon, np.roll(polygon, -1, axis=0)))
+        if not _convex(polygon, tol * scale):
+            raise ValueError("enclosure_radiation: every loop must be a convex polygon (a non-convex wall, "
+                             "obstacle or body is not supported)")
+        if area > 0:
+            if wall is not None or not closed:
+                raise ValueError("enclosure_radiation: a closed enclosure has exactly one wall loop around the "
+                                 "cavity" if closed else "enclosure_radiation: an open arrangement has no wall "
+                                 "loop (give ambient_temperature=None for a closed cavity)")
+            wall = polygon
+        else:
+            bodies.append((loop, polygon[::-1]))
+    if closed and wall is None:
+        raise ValueError("enclosure_radiation: a closed enclosure needs a wall loop around the cavity")
+    return wall, bodies
+
+
+def _polygons_meet(P, Q, tol):
+    """Whether two convex polygons touch or overlap (no separating edge axis with a gap)."""
+    for poly in (P, Q):
+        edges = np.roll(poly, -1, axis=0) - poly
+        for e in edges:
+            axis = np.array([-e[1], e[0]])
+            if (P @ axis).max() < (Q @ axis).min() - tol * np.linalg.norm(axis) or \
+                    (Q @ axis).max() < (P @ axis).min() - tol * np.linalg.norm(axis):
+                return False
+    return True
 
 
 def _ordered(loop_edges):

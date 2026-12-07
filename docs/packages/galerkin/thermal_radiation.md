@@ -178,30 +178,48 @@ of the patch's two nodes; its tangent is exact. The term joins `outward_radiativ
 and the shared Newton solve; the result adds `radiosity` (W/m^2 per patch), `view_factor` (N x N)
 and `enclosure_edges` (the patches' node pairs, oriented with the cavity on their left).
 
-- `ambient_temperature=None`: a closed cavity. The patches must form one loop, a convex polygon
-  facing into the cavity; every row of F must sum to 1 within 1e-10.
+- `ambient_temperature=None`: a closed cavity. One loop is the wall, a convex polygon facing into
+  the cavity; at most one more loop, a convex polygon lying strictly inside it and facing out, is an
+  obstacle (for example a heated cylinder inside a ring). Every row of F must sum to 1 within 1e-10.
 - `ambient_temperature=T` (> 0 K): an open arrangement whose remaining view `F_amb = 1 - sum_j F_ij`
-  sees black surroundings at T. Every pair must see each other completely (each in front of the
-  other's line, no string crossing another patch).
+  sees black surroundings at T. Either every pair sees each other completely (each in front of the
+  other's line, no string crossing another patch), or the edges are the outlines of exactly two
+  separate convex bodies facing outward.
 - Edges held at prescribed temperatures still emit. A component held only by the enclosure is
   solved when another component (or the ambient) fixes the level. Every emissivity 0 gives the
   solve without the enclosure bit for bit.
-- Refused by name: an obstacle inside a closed cavity (two loops), a non-convex cavity, a pair that
-  sees another only partly or is obstructed (open), an edge also in `radiation`, emissivity outside
+- Refused by name: two or more obstacles in a closed cavity, an obstacle that is not strictly inside
+  the wall, three or more bodies or bodies mixed with other patches in an open arrangement, two
+  bodies that touch or overlap, a non-convex wall, obstacle or body, a pair that sees another only
+  partly or is obstructed (open, without bodies), an edge also in `radiation`, emissivity outside
   [0, 1], ambient <= 0 K, unknown or duplicate edges, axisymmetric coordinates, `motion`, JAX or
   PyTorch values, more than 2000 patches (dense matrices: F, the radiosity matrix and its LU and the
   dense tangent block take about 32 MB each, about 130 MB in all, and the one LU about 2.7e9 flop).
+  An obstacle crossing or touching the wall overlaps the wall's triangles or puts a node inside a
+  wall edge, and the mesh checks refuse it first.
 
-### Limits and the next piece
+### View factors past an obstacle
 
-An obstacle inside a cavity (for example a heated cylinder inside a ring) is not supported. It was
-in the approved scope of this step and failed its gate: two implementations of taut strings around
-one convex obstacle were tried and both broke the closure of F on concentric regular polygons
-(r1 = 1, r2 = 2): shortest-path strings gave a row-sum error of 0.5 and F = 0.5 on fully shadowed
-pairs (N = 16, 64, 256); strings fixed to one winding class per channel gave a row sum of 15.6
-(N = 16). The scope was then narrowed to obstacle-free enclosures, a decision taken after these
-results. An obstacle needs its own registered piece, including an independent view-factor reference
-that is not the method itself (an exact visible-interval integration would otherwise serve as both).
+Every patch is one-sided. For a pair (i, j) only the part of j in front of i's line and the part of
+i in front of j's line exchange radiation; two patches of the same convex body never see each other.
+When the obstacle stays clear of the convex hull of the two clipped parts, crossed strings on those
+parts are exact. Otherwise (two wall patches the obstacle may shadow), the exact visible part of j is
+integrated over i: at a point x of i the obstacle's two tangent rays cut a shadow out of j, and the
+point-to-segment view factor `(|sin b - sin a|)/2` is summed over the visible parts. Over i the
+integrand is analytic between breakpoints (where the line of an obstacle side crosses i, so the
+tangent vertex changes; where a tangent through an end of j crosses i), and each piece takes a
+16-point Gauss–Legendre rule. Where an obstacle corner comes close to i's line (distance h), the
+shadow turns through nearly half a turn while x passes the corner's foot; breakpoints graded as
+`foot ± h 2^k` keep the rule's rate however small h is. The 16-point and 32-point rules agree within
+1e-13. Two attempts with taut strings around the obstacle broke the closure (shortest-path strings:
+a row-sum error of 0.5; strings fixed to one winding class: 15.6) and are not used.
+
+### Limits
+
+Non-convex walls, obstacles or bodies, more than one obstacle, open arrangements of three or more
+bodies or bodies with other patches, axisymmetric and 3D enclosures are not supported. The
+visible-interval integral is dense: a 256-sided wall around a 256-sided obstacle (512 patches) takes
+about 7 s to set up.
 
 ## Validation
 
@@ -230,6 +248,13 @@ implementation was measured; the values below are the measured ones.
 | Enclosure E3b: grey plates (emissivity 0.6, 0.8), same arrangement | plate 1's net heat from a 256-point Gauss–Legendre Nystrom solution of the radiosity integral equation (128 against 256 points within 1.2e-14; the kernel g^2/(2 r^3) is smooth to the plate ends because g > 0, so piecewise-constant radiosity should converge at second order) | w/g = 2: 6.6e-5 → 1.0e-6 (orders 1.99, 2.00, 2.00, Richardson 4.2e-10); 4: 2.3e-4 → 3.6e-6 (1.99, 2.00, 2.00; 2.4e-9); 8: 5.0e-4 → 8.4e-6 (1.92, 1.99, 2.00; 1.7e-8); **16: 7.5e-4 → 1.7e-5, orders 1.52, 1.93, 1.99 — the order gate is missed** (finest error and Richardson 1.4e-7 pass). After the result (report only, the verdict stands): 16–128 patches at w/g = 16 give orders 1.93, 2.00, 2.00 (Richardson 8.6e-9). Reported only: plate 1's net heat per width over the infinite-plate value is 1.109, 1.068, 1.037, 1.020 | 2e-3, >= 1.8, 2e-4 |
 | Enclosure E4 (registered: grey near-isothermal finite-k blocks against the three-node network to 1e-10) | — | cannot hold as registered (grey radiosity is not uniform along a plate and finite-k faces are not isothermal); E3a takes its place for discrete exactness (a correction after the results) | — |
 | Enclosure E5: closed 32-gon cavity in an annulus, outer edge 300 K, uneven source | conservation and balance | net exchange sum <= 1e-12 of its magnitude; heat balance <= 1e-10; Newton orders >= 1.8; emissivity 0 bit for bit | 1e-12, 1e-10, >= 1.8 |
+| Obstacle O1: regular N-gon wall (r 0.05 m) around a regular N-gon obstacle (r 0.03 m), N = 16, 64, 256, concentric and moved by 0.3 of the gap | closure, reciprocity; the obstacle's sides do not see each other; concentric F21 = P1/P2 | row sums <= 1.5e-13; reciprocity <= 5.5e-17 of the longest patch; obstacle-to-obstacle F exactly 0; F21 within 3.1e-15 | 1e-12, 1e-12, 0, 1e-12 |
+| Obstacle O3: every wall pair of a 28-gon cavity that an eccentric 6-gon obstacle shadows or partly blocks (276 pairs, 122 fully shadowed) | the direct double integral of cos_i cos_j / (2 r) with a visibility indicator (segment clipping), its transitions on j bisected to 1e-15, the outer kinks by a 513-point scan and bisection, adaptive quadrature; its own convergence (epsabs 1e-12 against 1e-14) 1.0e-13 | <= 2.4e-12 | 1e-9 (reference 1e-11) |
+| Obstacle O4: heated cylinder (r1 0.03 m, k 5 W/(m K), 2e5 W/m^3) radiating across a gap (emissivity 0.6, 0.8) to an annulus 0.05–0.08 m (k 2 W/(m K)) held at 300 K outside; 16–128 sides | `T(r2) = T_out + Q pi r1^2 ln(r3/r2)/(2 pi k2)`, `Q pi r1^2 = 2 pi r1 sigma (T1^4 - T2^4)/(1/eps1 + (r1/r2)(1/eps2 - 1))`, centre `T1 + Q r1^2/(4 k1)` | errors of the rise (centre, r1, r2) and of the gap heat: 7.2e-3, 9.4e-3, 3.2e-3, 2.6e-2 → 6.8e-5, 1.5e-4, 5.1e-5, 4.0e-4; last orders 2.28, 2.00, 2.00, 2.00; Richardson <= 1.9e-5 | 2e-3, >= 1.8, 2e-4 |
+| Obstacle O5: the O4 case (32 sides), concentric and eccentric | conservation, balance, Newton | net exchange sum <= 1.0e-15 of the generated heat; the disk radiates what it generates to 5.7e-14; Newton order 1.94; emissivity 0 bit for bit | 1e-12, 1e-10, >= 1.8 |
+| Obstacle method: 16 against 32 Gauss points (O1 at N = 64), and an obstacle corner 1e-3 to 1e-12 from a flat wall side (added after the results) | the 32-point rule; closure | <= 5.6e-17; near the wall row sums <= 3.3e-16 and 16 against 32 points <= 4.4e-16 | 1e-13; 1e-12 |
+| Two open convex bodies (12-gons, r 0.01 m, 0.03 m apart) | the direct double integral (no obstacle) | <= 6.2e-16; reciprocity 2.1e-17 | 1e-9, 1e-12 |
+| Obstacle O2: Howell closed forms (concentric and parallel cylinders, a cylinder obstacle) | the shared reference module of another piece | pending: that module has not landed | 2e-3, >= 1.8, 2e-4 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -258,3 +283,13 @@ rectangle and the box with a sine ambient on one radiating edge or face: 1.5e-15
 blocks exchanging radiation across an open gap with scikit-fem's conduction and view factors from
 adaptive quadrature (its own radiosity system and Newton loop): nodal temperatures agree to 1.3e-15
 (gate 1e-8, fixed before the result).
+[`test_crosscheck_skfem_thermal_enclosure_obstacle.py`](../../reference-comparisons.md) solves the
+heated cylinder inside the annulus (16 sides) with scikit-fem's conduction and view factors from the
+direct double integral of O3 (adjacent wall patches, whose kernel is not smooth at the shared corner,
+take the triangle closed form once the obstacle is shown clear of the triangle), with its own
+radiosity system and Newton loop: nodal temperatures agree to 3.5e-15 (gate 1e-8, fixed before the
+result). Three changes to that reference came after its first runs: rays leaving a patch on the
+obstacle skip the obstacle test (they only graze it, and round-off made the indicator flicker), the
+triangle closed form for adjacent pairs (adaptive quadrature took minutes there), and the obstacle's
+corners sorted by angle (the first run took them in storage order, which gave a wrong polygon and a
+difference of 1.5e-2).
