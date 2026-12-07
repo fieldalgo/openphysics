@@ -154,6 +154,8 @@ function apply(doc,step,ctx){
     ctx.planesChecked=(ctx.planesChecked??0)+1;
    }
    return doc;}
+  case 'remove_vertex':return D.removeVertex(doc,step.point,D.solvedPoints(doc,replay(doc)));
+  case 'insert_vertex':return D.insertVertex(doc,step.line,D.solvedPoints(doc,replay(doc)),step.t);
   case 'check_fresh_ids':{
    const split=doc.commands.filter(c=>c.op==='split_side').at(-1),fresh=[split.id,...split.children];
    const earlier=new Set();

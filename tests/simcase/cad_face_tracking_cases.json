@@ -562,10 +562,23 @@
   {
    "id": "T11",
    "criteria": [2, 3],
-   "status": "registered",
-   "blocked_on": "a delete operation for sketch lines or features (track B/C)",
+   "status": "wired",
+   "needs_worker": true,
    "title": "Real deletion: removing a sketch line whose side carried a temperature",
-   "expect_text": "Deleting a sketch line is the removal of one of its vertices (contract section 6 change record from [side:right, its neighbour] to [the surviving line]). The temperature becomes pending with reason merge and the surviving side as its only candidate. It is not moved to that side or any other, even though the surviving side now covers the same edge of the plate. A condition on the neighbouring parent also becomes pending (merge). Meshing is blocked until the user resolves or removes it."
+   "expect_text": "Deleting a sketch line is the removal of one of its vertices (contract section 6 change record from [side:right, its neighbour] to [the surviving line]). The temperature becomes pending with reason merge and the surviving side as its only candidate. It is not moved to that side or any other, even though the surviving side now covers the same edge of the plate. A condition on the neighbouring parent also becomes pending (merge). Meshing is blocked until the user resolves or removes it.",
+   "start": "plate_sides",
+   "steps": [
+    {"op": "set_temperature", "face": "side:right", "kelvin": 310},
+    {"op": "remove_vertex", "point": "c", "note": "deletes the corner between right and top; right ends at c and survives, running from b to d"}
+   ],
+   "expect": {
+    "v3_fixed": {"side:bottom": 300},
+    "v3_pending": [
+     {"kelvin": 320, "reason": "merge", "candidates": ["body1/extrude1/sketch1/side/right"]},
+     {"kelvin": 310, "reason": "merge", "candidates": ["body1/extrude1/sketch1/side/right"]}
+    ],
+    "mesh": "blocked"
+   }
   },
   {
    "id": "T12",

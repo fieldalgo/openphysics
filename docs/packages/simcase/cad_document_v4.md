@@ -355,5 +355,23 @@ These notes record how the implementation reads the rules above where they leave
   target unit is larger, so a power of ten or 25.4 is applied with one rounding. JSON keeps the
   shortest representation of each double, at most 17 significant digits. Until the history of
   section 7 lands, the change is recorded as one ordinary history entry after its replay succeeds.
+- **Outline vertices.** `insertVertex(doc, line, solved, t)` puts a vertex at fraction `t`
+  (default 0.5) of a line's solved length. The line keeps its ID on the segment from its authored
+  start to the new point. The new point `p<n>` and the new segment `l<n>` take IDs from `next_id`.
+  If the line is horizontal or vertical, the new segment gets the same direction constraint and a
+  length equal to its solved length. Otherwise the new point is fixed at its solved position. In
+  both cases the line's own length constraint, if any, takes the solved length of the remaining
+  segment. The shape and the degrees of freedom do not change.
+- **Removing a vertex.** `removeVertex(doc, point, solved)` joins the vertex's two lines. The line
+  that ends at the point survives (the first in authored order if neither or both end there) and
+  runs to the other line's far end. The other line, the point and every constraint on them are
+  removed. The survivor keeps a length constraint equal to its new solved length (under its own ID
+  if it had one), and a horizontal or vertical constraint only if its new ends still share y or x.
+  The replay decides whether the result is fully constrained. A refused replay records nothing.
+  Deleting a sketch line is removing the vertex at its end (acceptance case T11).
+- Both operations transfer conditions through `changeRecord(before, after)` in the same step.
+  Positions come from `points_mm`, the solved sketch points by ID that the worker adds to each
+  replay reply. Both refuse a line with a side split (`CAD_SKETCH_PROFILE`; merge the halves
+  first) and an outline of three vertices.
 - **Saved heat results.** Studio checks an embedded version 4 document with the full reader. Its
   `outward_w` keys are the faces of all its conditions.
