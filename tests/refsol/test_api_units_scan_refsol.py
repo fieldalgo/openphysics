@@ -243,6 +243,18 @@ _NONLINEAR = [
     ("magnetostatics_nonlinear", "solenoid_integrals", dict(_FR, position=(2e-3, 3e-3), current_density=1e6,
                                                             length=2e-3)),
 ]
+_VIEW = [
+    ("view_factors_2d", "concentric_cylinders", dict(radius=(0.1, 0.3))),
+    ("view_factors_2d", "concentric_arc", dict(radius=(0.1, 0.3), arc_angle=2.0)),
+    ("view_factors_2d", "eccentric_cylinder_arc", dict(radius=(0.1, 0.5), offset=0.1, arc_angle=(0.3, 1.9))),
+    ("view_factors_2d", "parallel_cylinders", dict(radius=(0.1, 0.2), gap=0.05)),
+    ("view_factors_2d", "cylinder_strip", dict(radius=0.1, separation=0.3, offset=(-0.2, 0.4))),
+    ("view_factors_2d", "parallel_strips", dict(length=(1.0, 2.0), separation=0.7, offset=0.9)),
+    ("view_factors_2d", "wedge", dict(length=(1.0, 0.6), included_angle=1.1)),
+    ("view_factors_2d", "strips_with_cylinder", dict(length=2.0, separation=1.0, radius=0.2, position=(0.0, 0.0))),
+    ("view_factors_2d", "strips_with_cylinder_enclosure", dict(length=2.0, separation=1.0, radius=0.2,
+                                                               position=(0.0, 0.0))),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -388,7 +400,7 @@ _ACOUSTICS = [
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
                 + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO
-                + _MAGNET + _ACOUSTICS}
+                + _MAGNET + _ACOUSTICS + _VIEW}
 
 
 @pytest.fixture(scope="module")
@@ -440,10 +452,17 @@ def test_clean_modules_refuse_strings_and_removed_names(rules):
     assert not problems, "\n".join(problems)
 
 
-def test_the_one_scoped_removed_name(rules):
+def test_the_scoped_removed_names(rules):
     # L3 commit 11d: radius is a registry name since L3 commit 11d0, and refsol.fiber takes it (the core radius);
-    # bent_slab's former radius (bend_radius since 11c) stays asserted absent from refsol.bent_slab, where it was
-    assert [(r.package, r.kind, r.name, r.scope) for r in rules.removed if r.scope] == [
+    # bent_slab's former radius (bend_radius since 11c) stays asserted absent from refsol.bent_slab, where it was.
+    # refsol.view_factors_2d: offset and gap are registry names since the 2D view factors; elasticity.affine's former
+    # offset (displacement since L2 commit 8) and the slabs' former gap (thickness since 11c) stay asserted absent
+    # from the modules that took them.
+    assert sorted((r.package, r.kind, r.name, r.scope) for r in rules.removed if r.scope) == [
+        ("refsol", "parameter", "gap", ("refsol.slab", "refsol.lossy_slab", "refsol.bent_slab")),
+        ("refsol", "parameter", "offset", ("refsol.elasticity",)),
         ("refsol", "parameter", "radius", ("refsol.bent_slab",))]
-    assert "api" in rules.registry["radius"][0]
-    assert "refsol.bent_slab" in api_scan.clean_modules(PACKAGE, ALLOWLIST, rules)
+    for name in ("radius", "offset", "gap"):
+        assert "api" in rules.registry[name][0]
+    for module in ("refsol.bent_slab", "refsol.slab", "refsol.lossy_slab", "refsol.elasticity"):
+        assert module in api_scan.clean_modules(PACKAGE, ALLOWLIST, rules)
