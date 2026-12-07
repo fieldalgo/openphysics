@@ -43,7 +43,8 @@ class _EdgeOwners:
 
 
 def scalar_boundary_geometry(mesh, p, t, prescribed, outward_flux, convection, *,
-                             flux_name="inward_heat_flux", prescribed_name="prescribed_temperature"):
+                             flux_name="inward_heat_flux", prescribed_name="prescribed_temperature",
+                             convection_name="convection"):
     """Validated geometry of the natural edges selected by ``outward_flux`` and ``convection``.
 
     Returns a list of (kind, tag, edges, points, normals, shape, weights) tuples,
@@ -55,7 +56,8 @@ def scalar_boundary_geometry(mesh, p, t, prescribed, outward_flux, convection, *
     not inspected. ``flux_name`` and ``prescribed_name`` are the public names the
     refusals give the flux and the prescribed values (the caller's solver; the flux
     is the public inward quantity, negated by the public layer, and no message prints
-    its values).
+    its values). ``convection_name`` is the name refusals give the ``convection`` mapping
+    (the surface radiation of ``galerkin._radiation`` reuses this validation as "radiation").
     """
     owners = _EdgeOwners(t, len(p))
     x, w = np.polynomial.legendre.leggauss(4)
@@ -65,7 +67,7 @@ def scalar_boundary_geometry(mesh, p, t, prescribed, outward_flux, convection, *
     for kind, data in (("outward_flux", outward_flux), ("convection", convection)):
         if data is None:
             continue
-        label = flux_name if kind == "outward_flux" else kind
+        label = flux_name if kind == "outward_flux" else convection_name
         if not isinstance(data, Mapping):
             raise ValueError(f"{label} must map boundary edge tags to conditions")
         seen = {}
