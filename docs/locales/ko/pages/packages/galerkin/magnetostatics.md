@@ -153,7 +153,7 @@ P1 라플라시안입니다. 요소별 상수 `J`의 하중은 정확합니다(�
 
 ### P2 검증
 
-조정 세션이 사전 등록했습니다(openphysics-lab). 시험은 `tests/galerkin/test_magnetostatics_p2.py`입니다.
+결과 전에 사전 등록했습니다(openphysics-lab). 시험은 `tests/galerkin/test_magnetostatics_p2.py`입니다.
 표는 가장 고운 메시의 에너지 상대 오차, 마지막 두 차수(에너지, L2, H1), 4차 Richardson 오차입니다.
 
 | 사례 | 측정 |

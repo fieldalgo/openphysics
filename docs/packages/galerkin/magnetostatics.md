@@ -162,7 +162,7 @@ triangles use a 12 x 12 Gauss product rule and may not touch the axis.
 
 ### P2 validation
 
-Pre-registered by the coordinating session (openphysics-lab). Tests:
+Pre-registered before the results (openphysics-lab). Tests:
 `tests/galerkin/test_magnetostatics_p2.py`. The table gives the finest relative energy error, the last two
 orders (energy, L2, H1) and the order-4 Richardson error.
 

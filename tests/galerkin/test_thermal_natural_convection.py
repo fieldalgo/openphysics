@@ -3,8 +3,7 @@
 
 """Steady 2D heat with natural convection h(T) = h0 |T - T_ambient|^n, planar and axisymmetric.
 
-Registered on 2026-12-07 before the results (HQ
-``work/openphysics-galerkin-thermal2d-convection-nonlinear.md``). k = 2 W/(m K), h0 = 5 W/(m^2 K^(5/4)),
+Criteria registered on 2026-12-07 before the results. k = 2 W/(m K), h0 = 5 W/(m^2 K^(5/4)),
 n = 1/4 (the default); closed forms are roots of scalar equations found with brentq (rtol 1e-15).
 Every convergence case refines both directions by the same ratio (rectangle_mesh n x n, n = 4, 8, 16,
 32; registered before the results). The L2 error is sqrt(int e^2 w / int w) over the rise, e the P1

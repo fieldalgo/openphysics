@@ -1,7 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadratic (P2) magnetostatics against its pre-registration (openphysics-lab, the P2 notes recorded by
-the coordinating session): Q1 the uniform-field patch, Q2 the layered slab (exact in P2), Q3/Q4 the
+"""Quadratic (P2) magnetostatics against its pre-registration (openphysics-lab, the P2 notes): Q1 the uniform-field patch, Q2 the layered slab (exact in P2), Q3/Q4 the
 planar and axisymmetric manufactured solutions and Q5 the long solenoid (orders 4 in energy, 3 in L2,
 2 in H1), Q6 the coax with circular interfaces (reported only: the polygonal interface limits it), the
 two inductance routes and the refusals.
