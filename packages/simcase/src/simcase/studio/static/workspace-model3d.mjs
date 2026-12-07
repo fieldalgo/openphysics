@@ -465,19 +465,37 @@ export function deleteParameter(doc,name,usedBy=[]){
 
 // ---- undo: one history of documents for the 3D model (no view state) ----------------------------
 
+// Every change of the current document, in any history, takes the next value of this clock as its
+// revision, so a revision names one document state for the whole page (a reply asked at another
+// revision, or for a model that was closed, is stale).
+let revisionClock=0;
+
+/**
+ * The model's Undo history: one entry per user action, each the document's exact JSON text with an
+ * English and Korean label ({en, ko}; null for an unlabelled entry). The first entry is the document
+ * opened. Undo and Redo return the stored text parsed, so its JSON is byte-identical to what was
+ * recorded. A new entry after an Undo discards the Redo branch. Not saved in files.
+ */
 export class Model3dHistory{
- constructor(doc,limit=100){this.items=[JSON.stringify(doc)];this.at=0;this.limit=limit;}
+ constructor(doc,limit=100,label=null){this.items=[JSON.stringify(doc)];this.labels=[label];this.at=0;this.limit=limit;this.revision=++revisionClock;}
  get doc(){return JSON.parse(this.items[this.at]);}
+ /** The exact JSON text of the current document. */
+ get text(){return this.items[this.at];}
  /** Record a new document; an equal one records nothing. Returns whether it was recorded. */
- record(doc){
+ record(doc,label=null){
   const text=JSON.stringify(doc);if(text===this.items[this.at])return false;
-  this.items=this.items.slice(0,this.at+1);this.items.push(text);
-  if(this.items.length>this.limit)this.items.shift();this.at=this.items.length-1;return true;
+  this.items=this.items.slice(0,this.at+1);this.labels=this.labels.slice(0,this.at+1);this.items.push(text);this.labels.push(label);
+  if(this.items.length>this.limit){this.items.shift();this.labels.shift();}
+  this.at=this.items.length-1;this.revision=++revisionClock;return true;
  }
  get canUndo(){return this.at>0;}
  get canRedo(){return this.at<this.items.length-1;}
- undo(){if(this.canUndo)this.at--;return this.doc;}
- redo(){if(this.canRedo)this.at++;return this.doc;}
+ /** The label of the entry Undo takes back, and of the entry Redo applies again (null when none). */
+ get undoLabel(){return this.canUndo?this.labels[this.at]:null;}
+ get redoLabel(){return this.canRedo?this.labels[this.at+1]:null;}
+ get length(){return this.items.length;}
+ undo(){if(this.canUndo){this.at--;this.revision=++revisionClock;}return this.doc;}
+ redo(){if(this.canRedo){this.at++;this.revision=++revisionClock;}return this.doc;}
 }
 
 // ---- refusals and messages -------------------------------------------------------------------
