@@ -7,7 +7,7 @@ The cases and thresholds were fixed before the solver was written (pre-registrat
 docs/packages/galerkin/eddy_current.md):
 
 1. convergence (E1-E3): four levels, each halving every mesh size; on the finest, R' and L'
-   each within 2e-3 of the closed form, the observed order of the last two levels >= 1.8,
+   each within 2e-3 of refsol.eddy_current's closed form, the observed order of the last two levels >= 1.8,
    and the Richardson value within 2e-4;
 2. loss and time-averaged energy, field integrals against 1/2 Re(I^H Z I) and 1/4 I^H L I:
    relative difference <= 1e-10;

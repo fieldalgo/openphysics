@@ -120,9 +120,8 @@ and PyTorch values are refused (`TypeError`).
 ## Validation
 
 The cases and criteria were registered before any code (pre-registration of the
-2D eddy-current piece, 2026-12-07). Tests in `tests/galerkin/test_eddy_current_solver.py` (closed
-forms in `tests/galerkin/eddy_current_cases.py`, which agree with the independent
-`refsol.eddy_current` to `3.5e-16`), `test_eddy_current_result_surface.py` and
+2D eddy-current piece, 2026-12-07). Tests in `tests/galerkin/test_eddy_current_solver.py` (reference values from the independent
+`refsol.eddy_current`; meshes in `tests/galerkin/eddy_current_cases.py`), `test_eddy_current_result_surface.py` and
 `test_crosscheck_skfem_eddy_current.py`. `sigma = 5.8e7 S/m`; four levels, each halving every
 mesh size; columns: finest relative error, last observed order and Richardson error, for
 `R'` then `L'`.
