@@ -52,6 +52,7 @@
 | 3D 고체의 2차 사면체 | `QuadraticMesh3D.from_mesh` | [변위·접합면 모멘트](quadratic_elasticity3d.md) | [히터 가열과 냉각](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 고체 내부의 임의 평면 단면 | `section_resultant` | [축력·전단·굽힘·비틀림](solid_section3d.md) | [히터의 자유물체 하중](../../../../../../examples/galerkin/elastic_interface_heater_3d.py) |
 | 3D 구조 고유진동 | `galerkin.structural_modes3d.solve_structural_modes_3d` | [계약과 외팔보 검증](structural_modes3d.md) | |
+| 3D 선형 좌굴: 정적 좌굴 전 응력의 기하 강성에서 구한 하중 배수와 모드, P1 또는 P2 | `galerkin.linear_buckling3d.solve_linear_buckling_3d` | [계약과 검증](linear_buckling3d.md) | |
 | 3D 구조 강제진동 | `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` | [사용법과 검증](structural_harmonic3d.md) | |
 | 3D 과도 구조동역학 | `galerkin.structural_transient3d.solve_structural_transient_3d` | [시간 이력과 에너지 수지](structural_transient3d.md) | [외팔보 펄스 및 자유 진동](../../../../../../examples/galerkin/structural_transient_3d.py) |
 | 탄성의 전역 Cartesian 경계 표면하중 | `galerkin.elasticity.solve_elasticity` | [계약](elasticity_traction.md), [검증](elasticity_traction_independent_validation.md) | [elasticity_traction.py](../../../../../../examples/galerkin/elasticity_traction.py) |
