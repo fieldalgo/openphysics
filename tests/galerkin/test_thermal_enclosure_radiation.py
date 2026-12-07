@@ -284,3 +284,13 @@ def test_e3b_grey_plates_wide_gap_error_and_richardson():
     relative, richardson = _e3b(16)
     assert relative[-1] <= 2e-3, relative
     assert richardson <= 2e-4, richardson
+
+
+def test_e3b_wide_gap_order_as_registered():
+    """The registered order gate at w/g = 16 (smallest observed order over 8/16/32/64 patches >= 1.8).
+
+    Expected to FAIL (orders 1.52, 1.93, 1.99): kept in a commit outside the batch as the record of
+    the registered verdict.
+    """
+    relative, _ = _e3b(16)
+    assert min(np.log2(a / b) for a, b in zip(relative, relative[1:])) >= 1.8, relative
