@@ -52,8 +52,9 @@ from scipy.constants import mu_0 as MU0
 from ._checks import pair, refuse_text
 
 __all__ = ["SphereMagnet", "MagnetFields", "FluxWallSphere", "TwoSpheres", "SphereAboveIron", "UniformFieldTorque",
-           "sphere", "sphere_energy", "sphere_in_flux_wall", "two_spheres", "two_spheres_fields",
-           "sphere_above_iron", "sphere_in_uniform_field"]
+           "CuboidMagnet", "TwoCuboids", "sphere", "sphere_energy", "sphere_in_flux_wall", "two_spheres",
+           "two_spheres_fields", "sphere_above_iron", "sphere_in_uniform_field", "cuboid", "two_cuboids",
+           "two_cuboids_fields"]
 
 
 @dataclass
@@ -355,3 +356,259 @@ def _coenergy_uniform_field(*, radius, remanent_flux_density, magnetic_flux_dens
     a, _, br, mu, b0 = _check_sphere(radius, (0.0, 0.0, 0.0), remanent_flux_density, recoil_relative_permeability,
                                      magnetic_flux_density)
     return float(4 * math.pi * a ** 3 * br / (MU0 * (2 + mu)) @ b0)
+
+
+# ---- rectangular blocks (axis-aligned cuboids, rigid magnetization) ------------------------------------------------
+#
+# A block with magnetization M = B_r/mu0 carries the face charge sigma = M.n on its faces (charge model). A face with
+# normal along axis k at coordinate z spanning the other two axes (p, q) = (k + 1, k + 2) mod 3 has the potential
+# phi = sigma/(4 pi) int 1/|x - x'| dS', and H = -grad phi:
+#   H_p = -sigma/(4 pi) S[ln(b + R)], H_q = -sigma/(4 pi) S[ln(a + R)], H_k = sigma/(4 pi) S[atan(a b/(c R))],
+# a = x_p - p', b = x_q - q', c = x_k - z, R = |(a, b, c)|, S[f] = sum over the face's corners of s_a s_b f with
+# s = +1 at the lower bound p' = p_lo and -1 at p_hi. Two faces interact with the energy U = mu0 sigma1 sigma2/(4 pi)
+# K, K = int int 1/|x - x'| dS dS', and the force on face 2 is -dU/d(position of face 2). K is a signed sum over the
+# corners of the difference coordinates of antiderivatives of 1/R:
+#   parallel faces (both normal to k; a, b in the face, c = z2 - z1):
+#     d2/da2 d2/db2 Psi_par = 1/R, Psi_par = a (b^2 - c^2)/2 ln(a + R) + b (a^2 - c^2)/2 ln(b + R)
+#                                            - a b c atan(a b/(c R)) + (2 c^2 - a^2 - b^2) R/6,
+#   perpendicular faces (normals k1 != k2; s1 along k1, s2 along k2, b along the third axis):
+#     d/ds1 d/ds2 d2/db2 Psi_perp = 1/R, Psi_perp(s1, b, s2) = (s1 b^2/2 - s1^3/6) ln(s2 + R)
+#         + (s2 b^2/2 - s2^3/6) ln(s1 + R) + s1 b s2 ln(b + R) - (s1^2 b/2) atan(b s2/(s1 R))
+#         - (b^3/6) atan(s1 s2/(b R)) - (b s2^2/2) atan(s1 b/(s2 R)) - s1 s2 R/3,
+# and the force uses their derivatives (each equal to the exact derivative up to terms the corner sum removes):
+#   dPsi_par/da = (b^2 - c^2)/2 ln(a + R) + a b ln(b + R) - b c atan(a b/(c R)) - a R/2,
+#   dPsi_par/dc = -a c ln(a + R) - b c ln(b + R) - a b atan(a b/(c R)) + c R,
+#   dPsi_perp/ds1 = (b^2 - s1^2)/2 ln(s2 + R) + b s2 ln(b + R) - s1 b atan(b s2/(s1 R)) - s2 R/2,
+#   dPsi_perp/db = s1 b ln(s2 + R) + b s2 ln(s1 + R) + s1 s2 ln(b + R) - (s1^2/2) atan(b s2/(s1 R))
+#                  - (b^2/2) atan(s1 s2/(b R)) - (s2^2/2) atan(s1 b/(s2 R))   (Nagy's prism kernel).
+# Stable forms: ln(x + R) = ln(y^2 + z^2) - ln(R - x) for x < 0; a term whose coefficient vanishes where its
+# logarithm or arctangent is singular is taken as 0 there (c ln c -> 0 and the like).
+
+def _lnp(x, y, z):
+    """ln(x + R), R = |(x, y, z)|, without cancellation for x < 0 (0 where it is singular: y = z = 0, x <= 0)."""
+    r = math.sqrt(x * x + y * y + z * z)
+    if x >= 0:
+        return math.log(x + r) if x + r > 0 else 0.0
+    rho2 = y * y + z * z
+    return (math.log(rho2) if rho2 > 0 else 0.0) - math.log(r - x)
+
+
+def _at(num, den):
+    """atan(num/den), 0 where den = 0 (every caller's coefficient vanishes there)."""
+    return math.atan(num / den) if den != 0 else 0.0
+
+
+def _psi_par(a, b, c):
+    r = math.sqrt(a * a + b * b + c * c)
+    return (a * (b * b - c * c) / 2 * _lnp(a, b, c) + b * (a * a - c * c) / 2 * _lnp(b, a, c)
+            - a * b * c * _at(a * b, c * r) + (2 * c * c - a * a - b * b) * r / 6)
+
+
+def _dpsi_par_da(a, b, c):
+    r = math.sqrt(a * a + b * b + c * c)
+    return (b * b - c * c) / 2 * _lnp(a, b, c) + a * b * _lnp(b, a, c) - b * c * _at(a * b, c * r) - a * r / 2
+
+
+def _dpsi_par_dc(a, b, c):
+    r = math.sqrt(a * a + b * b + c * c)
+    return -a * c * _lnp(a, b, c) - b * c * _lnp(b, a, c) - a * b * _at(a * b, c * r) + c * r
+
+
+def _psi_perp(s1, b, s2):
+    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    return ((s1 * b * b / 2 - s1 ** 3 / 6) * _lnp(s2, s1, b) + (s2 * b * b / 2 - s2 ** 3 / 6) * _lnp(s1, b, s2)
+            + s1 * b * s2 * _lnp(b, s1, s2) - s1 * s1 * b / 2 * _at(b * s2, s1 * r) - b ** 3 / 6 * _at(s1 * s2, b * r)
+            - b * s2 * s2 / 2 * _at(s1 * b, s2 * r) - s1 * s2 * r / 3)
+
+
+def _dpsi_perp_ds1(s1, b, s2):
+    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    return ((b * b - s1 * s1) / 2 * _lnp(s2, s1, b) + b * s2 * _lnp(b, s1, s2) - s1 * b * _at(b * s2, s1 * r)
+            - s2 * r / 2)
+
+
+def _dpsi_perp_db(s1, b, s2):
+    r = math.sqrt(s1 * s1 + b * b + s2 * s2)
+    return (s1 * b * _lnp(s2, s1, b) + b * s2 * _lnp(s1, b, s2) + s1 * s2 * _lnp(b, s1, s2)
+            - s1 * s1 / 2 * _at(b * s2, s1 * r) - b * b / 2 * _at(s1 * s2, b * r) - s2 * s2 / 2 * _at(s1 * b, s2 * r))
+
+
+def _faces(lo, hi, m):
+    """Charged faces of a block: (axis k, coordinate z, sigma) for sigma = +-M_k on the faces normal to k."""
+    return [(k, z, s * m[k]) for k in range(3) if m[k] != 0.0 for z, s in ((hi[k], 1.0), (lo[k], -1.0))]
+
+
+def _lnp_v(x, y, z):
+    """Vectorized _lnp."""
+    r = np.sqrt(x * x + y * y + z * z)
+    rho2 = y * y + z * z
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pos = np.where(x + r > 0, np.log(np.where(x >= 0, x + r, 1.0)), 0.0)
+        neg = np.where(rho2 > 0, np.log(np.where(rho2 > 0, rho2, 1.0)), 0.0) - np.log(np.where(x < 0, r - x, 1.0))
+    return np.where(x >= 0, pos, neg)
+
+
+def _block_h(x, lo, hi, m):
+    """H at the points x (N, 3) of a block [lo, hi] with magnetization m (A/m), from its face charges."""
+    x = np.atleast_2d(x)
+    h = np.zeros((len(x), 3))
+    for k, z, sigma in _faces(lo, hi, m):
+        p, q = (k + 1) % 3, (k + 2) % 3
+        c = x[:, k] - z
+        for pp, sa in ((lo[p], 1.0), (hi[p], -1.0)):
+            a = x[:, p] - pp
+            for qq, sb in ((lo[q], 1.0), (hi[q], -1.0)):
+                b = x[:, q] - qq
+                s = sa * sb * sigma / (4 * math.pi)
+                r = np.sqrt(a * a + b * b + c * c)
+                h[:, p] -= s * _lnp_v(b, a, c)
+                h[:, q] -= s * _lnp_v(a, b, c)
+                den = c * r
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    h[:, k] += s * np.where(den != 0, np.arctan(a * b / np.where(den != 0, den, 1.0)), 0.0)
+    return h
+
+
+def _double(lo2, hi2, lo1, hi1):
+    """Difference coordinates x2 - x1 at the corner pairs of two intervals, with the signs of a double integral."""
+    return [(x2 - x1, s2 * s1) for x2, s2 in ((hi2, 1.0), (lo2, -1.0)) for x1, s1 in ((hi1, -1.0), (lo1, 1.0))]
+
+
+def _pair(face1, face2, lo1, hi1, lo2, hi2):
+    """(K, dK/d(shift of face 2) as a 3-vector) of two charged faces (without sigma)."""
+    k1, z1, _ = face1
+    k2, z2, _ = face2
+    grad = np.zeros(3)
+    if k1 == k2:
+        k = k1
+        p, q = (k + 1) % 3, (k + 2) % 3
+        c = z2 - z1
+        total = 0.0
+        for a, sa in _double(lo2[p], hi2[p], lo1[p], hi1[p]):
+            for b, sb in _double(lo2[q], hi2[q], lo1[q], hi1[q]):
+                s = sa * sb
+                total += s * _psi_par(a, b, c)
+                grad[p] += s * _dpsi_par_da(a, b, c)
+                grad[q] += s * _dpsi_par_da(b, a, c)
+                grad[k] += s * _dpsi_par_dc(a, b, c)
+        return total, grad
+    m = 3 - k1 - k2
+    total = 0.0
+    for s1, t1 in ((hi2[k1] - z1, 1.0), (lo2[k1] - z1, -1.0)):          # face 2 spans axis k1, face 1 sits at z1
+        for s2, t2 in ((z2 - lo1[k2], 1.0), (z2 - hi1[k2], -1.0)):      # face 1 spans axis k2, face 2 sits at z2
+            for b, tb in _double(lo2[m], hi2[m], lo1[m], hi1[m]):
+                s = t1 * t2 * tb
+                total += s * _psi_perp(s1, b, s2)
+                grad[k1] += s * _dpsi_perp_ds1(s1, b, s2)
+                grad[k2] += s * _dpsi_perp_ds1(s2, b, s1)
+                grad[m] += s * _dpsi_perp_db(s1, b, s2)
+    return total, grad
+
+
+def _block_interaction(lo1, hi1, m1, lo2, hi2, m2):
+    """(U, force on block 2): U = mu0/(4 pi) sum sigma1 sigma2 K, F2 = -grad U."""
+    u, f = 0.0, np.zeros(3)
+    for face1 in _faces(lo1, hi1, m1):
+        for face2 in _faces(lo2, hi2, m2):
+            k, g = _pair(face1, face2, lo1, hi1, lo2, hi2)
+            w = MU0 * face1[2] * face2[2] / (4 * math.pi)
+            u += w * k
+            f -= w * g
+    return u, f
+
+
+@dataclass
+class CuboidMagnet:
+    magnetic_flux_density: np.ndarray       # (N, 3) T
+    magnetic_field: np.ndarray              # (N, 3) A/m
+    magnetic_moment: np.ndarray             # (3,) A m^2, M V
+
+
+@dataclass
+class TwoCuboids:
+    force: np.ndarray                       # (2, 3) N on block 1 and on block 2
+    magnetic_moment: np.ndarray             # (2, 3) A m^2
+
+
+def _check_block(box_size, position, remanent_flux_density, recoil_relative_permeability, shape=(3,)):
+    refuse_text(box_size=box_size, position=position, remanent_flux_density=remanent_flux_density,
+                recoil_relative_permeability=recoil_relative_permeability)
+    _rigid_block(recoil_relative_permeability)
+    size = _vector(box_size, "box_size", shape)
+    if not np.all(size > 0):
+        raise ValueError("box_size must be > 0 along every axis")
+    return size, _vector(position, "position", shape), _vector(remanent_flux_density, "remanent_flux_density", shape)
+
+
+def _rigid_block(value):
+    mu = _real(value, "recoil_relative_permeability", positive=True)
+    if mu != 1.0:
+        raise ValueError("recoil_relative_permeability must be 1 for a block: with mu_rec != 1 the magnetization of a "
+                         "block is not uniform and has no closed form")
+
+
+def _on_surface(x, lo, hi, tol):
+    inside_box = np.all((x >= lo - tol) & (x <= hi + tol), axis=1)
+    near_face = np.any((np.abs(x - lo) <= tol) | (np.abs(x - hi) <= tol), axis=1)
+    return inside_box & near_face
+
+
+def _block_fields(x, lo, hi, m, tol, what):
+    if np.any(_on_surface(x, lo, hi, tol)):
+        raise ValueError(f"points must not lie on the surface of {what} (the field jumps there or diverges at an "
+                         "edge): keep them more than 1e-12 of the longest side away")
+    h = _block_h(x, lo, hi, m)
+    inside = np.all((x > lo) & (x < hi), axis=1)
+    b = MU0 * h
+    b[inside] += MU0 * m
+    return b, h
+
+
+def cuboid(points, *, box_size, position, remanent_flux_density, recoil_relative_permeability=1.0) -> CuboidMagnet:
+    """Fields of a uniformly (rigidly) magnetized axis-aligned block, centre ``position``, edges ``box_size``."""
+    refuse_text(points=points)
+    size, c, br = _check_block(box_size, position, remanent_flux_density, recoil_relative_permeability)
+    x = _points(points)
+    lo, hi = c - size / 2, c + size / 2
+    m = br / MU0
+    b, h = _block_fields(x, lo, hi, m, 1e-12 * float(size.max()), "the block")
+    return CuboidMagnet(b, h, m * float(np.prod(size)))
+
+
+def _two_blocks(box_size, position, remanent_flux_density, recoil_relative_permeability):
+    size, c, br = _check_block(box_size, position, remanent_flux_density, recoil_relative_permeability, (2, 3))
+    lo, hi = c - size / 2, c + size / 2
+    gap = float(np.max(np.maximum(lo[1] - hi[0], lo[0] - hi[1])))
+    if not gap > 1e-12 * float(size.max()):
+        raise ValueError("the blocks must not touch or overlap: they must be separated along at least one axis by "
+                         "more than 1e-12 of the longest side")
+    return size, lo, hi, br / MU0
+
+
+def two_cuboids(*, box_size, position, remanent_flux_density, recoil_relative_permeability=1.0) -> TwoCuboids:
+    """Forces between two rigidly magnetized axis-aligned blocks (``box_size``, ``position``: (2, 3))."""
+    size, lo, hi, m = _two_blocks(box_size, position, remanent_flux_density, recoil_relative_permeability)
+    _, f2 = _block_interaction(lo[0], hi[0], m[0], lo[1], hi[1], m[1])
+    return TwoCuboids(np.array([-f2, f2]), m * np.prod(size, axis=1)[:, None])
+
+
+def two_cuboids_fields(points, *, box_size, position, remanent_flux_density,
+                       recoil_relative_permeability=1.0) -> MagnetFields:
+    """B and H of two rigidly magnetized blocks, superposed."""
+    refuse_text(points=points)
+    size, lo, hi, m = _two_blocks(box_size, position, remanent_flux_density, recoil_relative_permeability)
+    x = _points(points)
+    tol = 1e-12 * float(size.max())
+    b = np.zeros((len(x), 3))
+    h = np.zeros_like(b)
+    for i in range(2):
+        bi, hi_ = _block_fields(x, lo[i], hi[i], m[i], tol, f"block {i + 1}")
+        b += bi
+        h += hi_
+    return MagnetFields(b, h)
+
+
+def _coenergy_two_cuboids(*, box_size, position, remanent_flux_density):
+    """W' = -U, the interaction co-energy of two blocks: the force on block 2 is its gradient in block 2's position."""
+    _, lo, hi, m = _two_blocks(box_size, position, remanent_flux_density, 1.0)
+    return -_block_interaction(lo[0], hi[0], m[0], lo[1], hi[1], m[1])[0]
