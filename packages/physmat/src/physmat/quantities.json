@@ -299,6 +299,17 @@
    "hint": true,
    "description": {"en": "A length; the display group of every length and shape number.", "ko": "길이. 모든 길이와 형상 숫자의 표시 묶음."}
   },
+  "viscous_dissipation_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Viscous dissipation per metre of depth, int 2 mu eps(u):eps(u) (output).", "ko": "깊이 1 m당 점성 소산 int 2 mu eps(u):eps(u)(출력)."}
+  },
   "position": {
    "dimension": {"L": 1},
    "unit": "m",
@@ -2338,7 +2349,7 @@
    "domain": null,
    "band": null,
    "places": ["api", "result"],
-   "qualifiers": {"role": ["initial"]},
+   "qualifiers": {"role": ["initial", "prescribed"]},
    "description": {"en": "Nodal Cartesian velocity (solid or fluid).", "ko": "절점의 직교좌표계 속도(고체 또는 유체)."}
   },
   "acceleration": {
