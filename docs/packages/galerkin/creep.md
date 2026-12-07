@@ -225,6 +225,29 @@ refused for rigid modes, and the 1D reference Newton now stops on a correction a
 rounding level. One implementation fix was also needed: the equivalent-stress
 Newton could cycle between neighbouring floats, so it now stops within 16 eps.
 
+### Why B2(b) converges slowly (registered study C1–C3)
+
+A separate study was registered before its results to answer one question. Is the
+slow B2(b) rate the pre-asymptotic range of P1's first-order stress convergence, or a
+difference between the compared models? The analysis before the results found that,
+with the B2 supports, Timoshenko's field is an exact 3D solution. Only the polygonal
+face and the element-mean temperature differ, and both are O(h²) effects.
+`tests/galerkin/test_creep3d_b2_cause.py` and `test_creep3d_b2_cause_unmet.py` check it:
+
+| Check | Threshold | Result |
+|---|---|---|
+| C1 (a) P1 elastic cylinder, nr = 8–64 | stress order ≥ 0.9, displacement order ≥ 1.8 at 32 → 64 | met: stress 0.88, 0.92, 0.96; displacement 2.16 |
+| C1 (b) P2 elastic cylinder, nr = 8–32 | stress order ≥ 1.8 at 16 → 32 | met: 2.03, 2.01 |
+| C2 (a) P2 Saint-Venant pure bending, nr = 8 | ≤ 1e-9 | met: 3.7e-15 |
+| C2 (b) P1 pure bending, nr = 8–32 | order 1 ± 0.1 at 16 → 32 | met: 1.00, 1.00 |
+| C3 B2 with Garofalo, nr = 8–64 | order ≥ 0.9 at 32 → 64 | **not met**: errors 0.239, 0.155, 0.0908, 0.0492; orders 0.62, 0.77, 0.885 |
+
+By the reading registered with the criteria, C1 (a) and (b) both met means the cause
+is (i): P1's pre-asymptotic range, not a model difference. With creep, C3's order
+rises toward 1 and misses 0.9 by 0.015. The half cylinder of C2 is the half x ≥ 0
+(−90 to 90°). The registration's "0–180°, symmetry x = 0" was inconsistent and was
+corrected before the results; the two are equivalent by a rotation.
+
 A public entry point, with registry names and a units-scan entry, is the next
 piece. So are region tables, bonds and interfaces, and P2.
 
