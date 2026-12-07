@@ -96,7 +96,8 @@ exponent range was narrowed from n > 0 to n ≥ 1, the stricter of the two.
 **Global Newton on the six-tetrahedron cube does not meet the registered
 criterion.** One step (Δt = 600 s) gives residuals 226, 4.52, 1.81e-2, 2.82e-5 and
 3.74e-11 N, so the last two observed orders are 1.17 and 2.09 against ≥ 1.8. The
-test (`tests/galerkin/test_creep_cube_newton.py`) keeps the registered criterion and fails. After the result was seen, the
+test that asserts the registered criterion is in a separate commit (1fab54e), outside
+the landing scope, and fails there. After the result was seen, the
 assembled tangent was compared with central differences of the residual and
 agreed to 3.9e-11 relative, which points to a pre-asymptotic iterate. That
 diagnosis does not replace the criterion, and the outcome awaits a decision.
@@ -138,7 +139,8 @@ The tests use synthetic constants only. No published Anand set for a solder has
 been checked against its original table, so none is given here.
 
 Criteria A1–A10 were registered before the code. `tests/galerkin/test_creep_anand.py`
-and `tests/galerkin/test_creep_anand_cycle.py` check them:
+and the test asserting A3 as registered check them. That test is in a separate commit
+(93dcb4c), outside the landing scope:
 
 | Check | Reference | Threshold | Result |
 |---|---|---|---|
@@ -216,9 +218,8 @@ creep, the 3D elastic solution on the same meshes differs from Timoshenko's by
 0.88. So the P1 discretization on these meshes, not the creep coupling, sets the
 slow pre-asymptotic rate.
 
-The criteria not met stay at their registered thresholds, in
-`tests/galerkin/test_creep3d_unmet.py`, which a separate commit adds so that it can be
-kept or removed on its own.
+The criteria not met keep their registered thresholds. The tests that assert them
+are in separate commits (f41b1db, 9499bd2), outside the landing scope.
 
 Two test settings were fixed before any judged result. The B5 supports were
 refused for rigid modes, and the 1D reference Newton now stops on a correction at
@@ -232,7 +233,8 @@ slow B2(b) rate the pre-asymptotic range of P1's first-order stress convergence,
 difference between the compared models? The analysis before the results found that,
 with the B2 supports, Timoshenko's field is an exact 3D solution. Only the polygonal
 face and the element-mean temperature differ, and both are O(h²) effects.
-`tests/galerkin/test_creep3d_b2_cause.py` and `test_creep3d_b2_cause_unmet.py` check it:
+`tests/galerkin/test_creep3d_b2_cause.py` checks it. The test asserting C3 as registered
+is in a separate commit (6100a7d), outside the landing scope:
 
 | Check | Threshold | Result |
 |---|---|---|

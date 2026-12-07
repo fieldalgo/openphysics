@@ -155,7 +155,7 @@ def test_b3_assembled_tangent_matches_central_differences(name):
     assert best <= 1e-8, best
 
 
-@pytest.mark.parametrize("name", ["garofalo"])     # Anand does not meet it: test_creep3d_unmet.py
+@pytest.mark.parametrize("name", ["garofalo"])     # Anand does not meet it: asserted in f41b1db, outside the landing
 def test_b3_global_newton_converges_quadratically(name):
     t = np.array([0.0, 600.0])
     free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
@@ -288,4 +288,4 @@ def test_b6_forced_nonconvergence_raises_by_name():
     assert len(info.value.history) == 2
 
 
-# B7 (dissipation and energy balance) does not meet its registered order: test_creep3d_unmet.py.
+# B7 (dissipation and energy balance) does not meet its registered order: asserted in f41b1db, outside the landing.
