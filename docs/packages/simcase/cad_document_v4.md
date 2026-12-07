@@ -138,14 +138,42 @@ After each replay, every current face falls into one of two groups:
 
 ### Worker reply (protocol 3)
 
-Each `face_table` entry gains `sources`. This is the list of document-level origins
-that the kernel history reports for the face, for example
-`["sketch1/line/bottom"]`, `["extrude1/cap/end"]`, or several origins for a merged face.
-A reference is derived from `sources` and never from the kernel face index. The reply
-also lists `unresolved_sources`: sources that yield zero faces or more than one face in
-this replay. A refusal carries `code` and, where it applies, `path`, a JSON pointer into
+Each `face_table` entry gains `sources`. This is the sorted list of document-level
+origins that the kernel history reports for the face, or several origins for a merged
+face:
+
+| Source | Face |
+|---|---|
+| `<extrude>/cap/start`, `<extrude>/cap/end` | the cap on the sketch plane, the cap at the depth |
+| `<sketch>/line/<line>` | the side swept by a whole sketch line |
+| `<sketch>/line/<line>/<child>` | one half of a split side |
+
+A reference is derived from `sources` and never from the kernel face index. A face has a
+reference only when it has exactly one source and no other face carries that source.
+The source names the reference: `…/start`, `…/end` or `…/side/<last ID of the source>`.
+The reply also lists `unresolved_sources`. These are the sources that yield zero faces or
+more than one face in this replay, and the sources of a merged face, which yield a face
+they share. A refusal carries `code` and, where it applies, `path`, a JSON pointer into
 the document (section 8). Studio accepts protocol 3 only from a worker built at the
 pinned SolidCraft revision.
+
+`changeRecord(before, after)` in `workspace-cad-changes.mjs` builds the change record of
+section 6 for an edit from the two documents. It compares entity IDs, never positions or
+kernel face indices:
+
+- adding or removing a side split;
+- an outline edit that inserts or removes sketch vertices. The two outlines are cut at the
+  points that both contain. Each pair of arcs between the same two points that differs
+  becomes one item, from the faces of the old arc to the faces of the new one. Inserting
+  a vertex into `bottom` therefore gives `from [side/bottom]` and
+  `to [side/bottom, side/<new line>]`;
+- a split line whose direction is reversed. Each child is followed to the child that
+  touches the same point, so a condition stays on the same physical half;
+- deleting the extrusion: every face has no successor.
+
+Given the protocol 3 face tables of both replays, it also adds an item for each source
+whose faces differ. Items that share a parent or a child are joined, so each item lists
+complete sets.
 
 ## 6. Conditions and their face sets
 
@@ -290,7 +318,7 @@ through this page, not by editing those files directly.
 |---|---|---|
 | Schema and migration | `workspace-cad-document.mjs`, a new `workspace-cad-schema.mjs`, the `Document`/`Command` parsing in `tools/studio_cad/replay.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 4 read, validate and save; upgrades from versions 1–3; unit change; workplane records; refusal codes for document errors |
 | Commands and undo | `Model3dHistory` and its CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-history.mjs` | One entry per user action, labels, revision-tagged replies, byte-identical undo and redo |
-| Kernel face tracking | `tools/studio_cad/faces.rs` and new worker modules, protocol 3 replies, `cad_mesh.py` adapters | `sources` and `unresolved_sources`; change records for side split and merge, and for outline edits that add or remove a vertex; refusal codes for kernel errors |
+| Kernel face tracking | `tools/studio_cad/faces.rs` and new worker modules, protocol 3 replies, `cad_mesh.py` adapters, a new `workspace-cad-changes.mjs` | `sources` and `unresolved_sources`; change records for side split and merge, and for outline edits that add or remove a vertex; refusal codes for kernel errors |
 | Selection and conditions | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-selection.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs`, `cad_heat.py` condition input and the unresolved check at the start of `cad_mesh.generate` | Multi-face selections, the transfer rule in section 6, the overlap rule, reselection in English and Korean, the block before meshing and solving |
 
 The worker's `replay.rs` has two owners. The schema track owns the input types and the
