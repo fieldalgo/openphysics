@@ -95,6 +95,12 @@ of 334.3 K, where `2.2e-16 * 334.3 K * 1e6 W/(m K) = 7.4e-8 W/m`; on a residual 
 8.24 W/m that is 1.06e-8. The same body cooling from 1000 K to 500 K (the validation case
 below) converges at every step.
 
+The heat-balance check of a solve accepts `1e-10` of the throughput plus the rounding floor of its own sum, `4 eps`
+times the sum of the nodal residual scales ([steady 3D heat](thermal3d.md)). On such a conductive body the floor can
+dwarf the relative term: on the same lumped square cooling toward a near-zero ambient (transient 2D) it measured
+1252.13 times `1e-10` of the throughput, so there a result the relative test alone would refuse can be accepted by
+the floor.
+
 ## Steady 3D
 
 ```python
