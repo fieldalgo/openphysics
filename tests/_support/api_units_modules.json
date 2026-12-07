@@ -47,6 +47,7 @@
       "refsol.benchmarks",
       "refsol.bent_slab",
       "refsol.bimetal",
+      "refsol.buckling",
       "refsol.cavity",
       "refsol.eddy_current",
       "refsol.elasticity",
