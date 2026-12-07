@@ -1,6 +1,9 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // Only the server caches volume meshes. A document change invalidates the current view.
+import {meshBlock} from './workspace-cad-selection.mjs';
+import {refusalText} from './workspace-cad-boundaries.mjs';
+
 export function createCadMeshControls(){
  let current=null,size='2',generation=0,result=null,busy=false,visible=false,error='';
  function clear(){
@@ -26,6 +29,8 @@ export function createCadMeshControls(){
   form.onsubmit=async event=>{
    event.preventDefault();
    if(drafts.size){status.textContent=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');return;}
+   const blocked=doc.version===4&&meshBlock(doc);
+   if(blocked){status.textContent=refusalText(blocked,word);return;}
    const h=input.valueAsNumber;
    if(!(h>0)){status.textContent=word('Enter a positive size.','양수 크기를 입력하세요.');return;}
    const ticket=++generation;busy=true;error='';ctx.render();
