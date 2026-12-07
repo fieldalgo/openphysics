@@ -1,0 +1,168 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D eddy currents (A*-V) on Nedelec tetrahedra: gauge with conductors, impedance, DC limit.
+
+Cases follow the stage-2 pre-registration recorded in docs/packages/galerkin/eddy_current_3d.md;
+the tests run the coarse end of each series.
+"""
+import numpy as np
+import pytest
+from scipy.constants import mu_0
+
+from galerkin.core.spaces import EdgeSpace3D
+from galerkin.core.tets import tet_gradients
+from galerkin.eddy_current3d import Conductor, region_conductivity, solve_eddy_current_3d
+from galerkin.edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
+from galerkin.magnetostatics3d import _gauge, conduction_current_density, inductance_matrix_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+from magnetostatics3d_cases import (BOX_WALLS, faces_between, gmsh_command, wire_impedance_per_length,
+                                    wire_mesh)
+
+needs_gmsh = pytest.mark.skipif(gmsh_command() is None, reason="gmshio or Gmsh not found")
+SIGMA = 5.8e7
+
+
+def _box_with(conducting, n=(6, 6, 3)):
+    mesh = box_mesh(1.0, 1.0, 0.5, *n)
+    cen = mesh.nodes[mesh.tets].mean(axis=1)
+    mask = conducting(cen)
+    return Mesh3D(mesh.nodes, mesh.tets, regions=mask.astype(int), region_names=["air", "metal"],
+                  tagged_faces=mesh.tagged_faces), mask
+
+
+def _square_ring(c):
+    dx, dy = np.abs(c[:, 0] - 0.5), np.abs(c[:, 1] - 0.5)
+    return (np.maximum(dx, dy) < 0.34) & (np.maximum(dx, dy) > 0.17) & (np.abs(c[:, 2] - 0.25) < 0.09)
+
+
+def _block(c):
+    return (np.abs(c[:, 0] - 0.5) < 0.2) & (np.abs(c[:, 1] - 0.5) < 0.2) & (np.abs(c[:, 2] - 0.25) < 0.09)
+
+
+def _bar_to_walls(c):
+    return (np.abs(c[:, 0] - 0.5) < 0.2) & (np.abs(c[:, 1] - 0.5) < 0.2)
+
+
+@pytest.mark.parametrize("shape,walls", [(_block, BOX_WALLS), (_square_ring, BOX_WALLS), (_square_ring, []),
+                                         (_bar_to_walls, ["z0", "z1"]), (_block, ["x0"])])
+def test_tree_size_is_the_kernel_dimension_with_conductors(shape, walls):
+    """The nullity of K + sigma M on the free edges (dense eigenvalues) equals the tree size:
+    a block, a ring (a hole in the air around which the air is not simply connected), the ring
+    with no wall, a bar joining two walls, a block and one wall."""
+    mesh, mask = _box_with(shape)
+    assert mask.any()
+    space = EdgeSpace3D(mesh)
+    faces = np.concatenate([mesh.tagged_faces[w] for w in walls]) if walls else np.zeros((0, 3), int)
+    g = _gauge(space, faces, merged_edges=np.unique(space.tet_edges[mask]))
+    A = (assemble_curlcurl_3d(space) + assemble_edge_mass_3d(space, mask.astype(float))).toarray()
+    free = g.free_edges
+    ev = np.linalg.eigvalsh(A[np.ix_(free, free)])
+    nullity = int(np.count_nonzero(ev < 1e-9 * ev.max()))
+    assert nullity == g.kernel_dimension == len(g.tree_edges)
+    cot = g.cotree_edges
+    evc = np.linalg.eigvalsh(A[np.ix_(cot, cot)])
+    assert evc.min() > 1e-9 * evc.max()
+
+
+def _bars(mesh_n=(6, 6, 4)):
+    mesh = box_mesh(1.0, 1.0, 0.5, *mesh_n)
+    cen = mesh.nodes[mesh.tets].mean(axis=1)
+    one = (np.abs(cen[:, 0] - 0.3) < 0.12) & (np.abs(cen[:, 1] - 0.5) < 0.2)
+    two = (np.abs(cen[:, 0] - 0.7) < 0.12) & (np.abs(cen[:, 1] - 0.5) < 0.2)
+    regions = np.where(one, 1, np.where(two, 2, 0))
+    m = Mesh3D(mesh.nodes, mesh.tets, regions=regions, region_names=["air", "one", "two"],
+               tagged_faces=mesh.tagged_faces)
+
+    def term(name, x0):
+        f = m.tagged_faces[name]
+        q = m.nodes[f].mean(axis=1)
+        return f[(np.abs(q[:, 0] - x0) < 0.12) & (np.abs(q[:, 1] - 0.5) < 0.2)]
+
+    conductors = [Conductor("one", (term("z0", 0.3), term("z1", 0.3))),
+                  Conductor("two", (term("z0", 0.7), term("z1", 0.7)))]
+    return m, conductors
+
+
+def test_reciprocity_power_balance_and_gauge_independence():
+    m, conductors = _bars()
+    sigma = region_conductivity(m, {"one": SIGMA, "two": 2 * SIGMA})
+    kw = dict(angular_frequency=2 * np.pi * 5e3, electrical_conductivity=sigma, flux_walls=BOX_WALLS,
+              conductors=conductors)
+    r = solve_eddy_current_3d(m, **kw)
+    Z = r.impedance
+    assert abs(Z[0, 1] - Z[1, 0]) <= 1e-10 * np.abs(Z).max()
+    assert np.all(Z.diagonal().real > 0) and np.all(r.dissipated_power > 0)
+    # 1/2 Re(V I*) with V = 1 in column k equals the ohmic loss of that excitation
+    supplied = 0.5 * np.real(np.conj(np.diag(r.current)))
+    assert np.allclose(supplied, r.dissipated_power, rtol=1e-10, atol=0)
+    dfs = solve_eddy_current_3d(m, tree="dfs", **kw)
+    assert not np.array_equal(r.gauge.tree_edges, dfs.gauge.tree_edges)
+    B = r.magnetic_flux_density
+    assert np.abs(B - dfs.magnetic_flux_density).max() <= 1e-10 * np.abs(B).max()
+
+
+def test_refusals():
+    m, conductors = _bars()
+    sigma = region_conductivity(m, {"one": SIGMA, "two": SIGMA})
+    base = dict(angular_frequency=1e3, electrical_conductivity=sigma, flux_walls=BOX_WALLS, conductors=conductors)
+    with pytest.raises(ValueError, match="angular_frequency"):
+        solve_eddy_current_3d(m, **dict(base, angular_frequency=0.0))
+    with pytest.raises(ValueError, match=">= 0"):
+        solve_eddy_current_3d(m, **dict(base, electrical_conductivity=-sigma))
+    with pytest.raises(ValueError, match="finite real"):
+        solve_eddy_current_3d(m, **dict(base, electrical_conductivity=sigma * (1 + 1j)))
+    with pytest.raises(TypeError, match="region_conductivity"):
+        solve_eddy_current_3d(m, **dict(base, electrical_conductivity={"one": 1.0}))
+    with pytest.raises(ValueError, match="zero conductivity"):
+        solve_eddy_current_3d(m, **dict(base, electrical_conductivity=region_conductivity(m, {"one": SIGMA})))
+    with pytest.raises(ValueError, match="on flux walls"):
+        solve_eddy_current_3d(m, **dict(base, flux_walls=["x0", "x1", "y0", "y1"]))
+    with pytest.raises(ValueError, match="at least one"):
+        solve_eddy_current_3d(m, **dict(base, conductors=()))
+    with pytest.raises(TypeError, match="Conductor"):
+        solve_eddy_current_3d(m, **dict(base, conductors=[("one", None)]))
+
+
+def _wire(ratio, s, a=0.01, b=0.03):
+    delta = a / ratio
+    skin = delta / 4 * s
+    mesh = wire_mesh(a, b, skin, skin, a / 3 * s, 1)
+    term = (faces_between(mesh, "z0", 0, a), faces_between(mesh, "z1", 0, a))
+    return mesh, term, delta, skin
+
+
+@needs_gmsh
+@pytest.mark.parametrize("ratio,bound", [(1.0, 1.5e-2), (3.0, 1.0e-2)])
+def test_wire_internal_impedance(ratio, bound):
+    """E2 at s = 1 (the coarse end): R' and L' against the Bessel internal impedance plus the gap."""
+    a, b = 0.01, 0.03
+    mesh, term, delta, length = _wire(ratio, 1.0)
+    omega = 2 / (mu_0 * SIGMA * delta ** 2)
+    r = solve_eddy_current_3d(mesh, angular_frequency=omega,
+                              electrical_conductivity=region_conductivity(mesh, {"wire": SIGMA}),
+                              flux_walls=["z0", "z1", "side"], conductors=[Conductor("wire", term)])
+    Z = r.impedance[0, 0]
+    ref = wire_impedance_per_length(a, b, SIGMA, omega) * length
+    assert abs(Z.real / ref.real - 1) <= bound
+    assert abs(Z.imag / ref.imag - 1) <= bound
+    assert 0.5 * np.real(np.conj(r.current[0, 0])) == pytest.approx(r.dissipated_power[0], rel=1e-10)
+
+
+@needs_gmsh
+def test_dc_limit_matches_magnetostatics_and_dc_resistance():
+    """E3: at a/delta = 0.05 on one mesh, L(f) = stage-1 inductance and R(f) = length/(sigma area)
+    to 1e-6 (the analytic gap is (a/delta)^4/48 = 1.3e-7)."""
+    a = 0.01
+    mesh, term, _, length = _wire(1.0, 0.5)
+    J, _ = conduction_current_density(mesh, "wire", current=1.0, terminals=term)
+    L1, _, _ = inductance_matrix_3d(mesh, current_densities=[J], currents=[1.0], flux_walls=["z0", "z1", "side"])
+    _, vol = tet_gradients(mesh)
+    r_dc = length / (SIGMA * vol[mesh.regions == 0].sum() / length)
+    delta = a / 0.05
+    omega = 2 / (mu_0 * SIGMA * delta ** 2)
+    r = solve_eddy_current_3d(mesh, angular_frequency=omega,
+                              electrical_conductivity=region_conductivity(mesh, {"wire": SIGMA}),
+                              flux_walls=["z0", "z1", "side"], conductors=[Conductor("wire", term)])
+    Z = r.impedance[0, 0]
+    assert abs(Z.imag / omega / L1[0, 0] - 1) <= 1e-6
+    assert abs(Z.real / r_dc - 1) <= 1e-6
