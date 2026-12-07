@@ -1,5 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
+import {applyChangeRecord,takeId,CadRefusal} from './workspace-cad-selection.mjs';
 export function withTemperatures(doc,assigned,pending=doc.pending_temperatures||[]){
  const next={...doc,version:pending.length||doc.commands.some(c=>c.op==='split_side')?3:assigned.length?2:1};
  if(assigned.length)next.fixed_temperatures=assigned;else delete next.fixed_temperatures;
@@ -7,7 +8,8 @@ export function withTemperatures(doc,assigned,pending=doc.pending_temperatures||
  return next;
 }
 
-/** Operation history supplies the complete parent and child sets, including unassigned parents. */
+/** Version 1–3 documents. Version 4 conditions use transferConditions in workspace-cad-selection.mjs.
+ * Operation history supplies the complete parent and child sets, including unassigned parents. */
 export function transferTemperatures(before,after,changes){
  const successors=new Map(),parents=new Map();
  for(const {from,to} of changes)for(const old of from){
@@ -32,13 +34,27 @@ export function transferTemperatures(before,after,changes){
  return withTemperatures(after,assigned,pending);
 }
 
+/** Split an original extrusion side at its midpoint, or merge the two halves of a split side,
+ * with the condition transfer of the operation's change record in the same step. */
 export function partitionSide(doc,ref){
  const extrude=doc.commands.find(c=>c.op==='extrude'),sketch=doc.commands.find(c=>c.op==='sketch');
  const prefix=extrude&&sketch&&[extrude.body,extrude.id,sketch.id,'side',''].join('/');
- if(!prefix||!ref?.startsWith(prefix))throw new Error('Select an extrusion side.');
+ if(!prefix||!ref?.startsWith(prefix))throw new CadRefusal('CAD_REF_UNRESOLVED','Select an extrusion side.');
  const line=ref.slice(prefix.length);
  const splits=doc.commands.filter(c=>c.op==='split_side');
  const old=splits.find(c=>c.children.includes(line));
+ if(doc.version===4){
+  if(old){
+   const after={...doc,commands:doc.commands.filter(c=>c!==old)};
+   return applyChangeRecord(doc,after,[{from:old.children.map(id=>prefix+id),to:[prefix+old.line]}]);
+  }
+  if(!sketch.lines.some(l=>l.id===line)||splits.some(c=>c.line===line))
+   throw new CadRefusal('CAD_REF_UNRESOLVED','Select an original sketch side.');
+  // Child 0 is the half that touches the authored start point of the line (contract section 5).
+  const after=structuredClone(doc),id=takeId(after,'split'),children=[takeId(after,'part'),takeId(after,'part')];
+  after.commands.push({op:'split_side',id,line,children});
+  return applyChangeRecord(doc,after,[{from:[ref],to:children.map(c=>prefix+c)}]);
+ }
  if(old){
   const after={...doc,commands:doc.commands.filter(c=>c!==old)};
   return transferTemperatures(doc,after,[{from:old.children.map(id=>prefix+id),to:[prefix+old.line]}]);
