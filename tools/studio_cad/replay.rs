@@ -369,12 +369,6 @@ fn main() {
         .and_then(|doc| replay(doc, std::env::args().nth(1).as_deref() == Some("--plc")));
     println!(
         "{}",
-        result.unwrap_or_else(|e| {
-            let mut reply = json!({"ok":false,"code":e.code,"refused":e.message});
-            if let Some(path) = e.path.filter(|p| !p.is_empty()) {
-                reply["path"] = json!(path);
-            }
-            reply
-        })
+        result.unwrap_or_else(|e| e.reply())
     );
 }
