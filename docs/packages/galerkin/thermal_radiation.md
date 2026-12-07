@@ -163,6 +163,35 @@ scalar's solve bit for bit.
 radiation={"right": (0.8, lambda t: 400.0 + 100.0 * np.sin(2 * np.pi * t / 2000.0))}
 ```
 
+## Natural convection h(T), steady 3D
+
+```python
+result = solve_steady_heat_3d(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 350.0 for i in z0_nodes},
+    natural_convection={"z1": (5.0, 300.0)},     # {face tag: (h0, ambient K)} or (h0, ambient K, n)
+)
+result.outward_natural_convective_heat_rate     # (N,) W, positive leaves the body
+```
+
+`natural_convection` is a convection whose coefficient follows the temperature difference:
+the faces lose q = h0 |T - T_amb|^n (T - T_amb), so h(T) = h0 |T - T_amb|^n. The default
+exponent is n = 1/4 (laminar natural convection); a third tuple entry gives another n in
+[0, 1]. h0 >= 0 is in W/(m² K^(1+n)). Faces are validated as for `radiation`, and the rate and
+its tangent (1 + n) h0 |T - T_amb|^n are integrated with the same seven-point rule; the
+integrand is not a polynomial, so the rule is not exact on a face whose temperature varies.
+It may share faces with `convection`, `inward_heat_flux` and `radiation`; with radiation both
+enter one Newton solve (`galerkin._natural_convection3d.NonlinearFaces`).
+
+The Newton solve is the shared `galerkin._heat_newton` loop radiation uses, with its stopping rule; it
+raises `HeatNewtonError` (exported by `galerkin.thermal3d`, the base of `RadiationNewtonError`). The tangent
+is zero where T = T_amb, so the solve does not start from a linearization at the ambient. It
+starts from the solution with the constant coefficient h0 · ΔT_ref^n, where ΔT_ref is the
+largest |T_D − T_amb| over the prescribed temperatures T_D, and at least 1 K; it is 1 K without
+a prescribed temperature. A positive h0 holds a component without a prescribed temperature, as
+a positive emissivity does. `SteadyHeat3DResult` adds `outward_natural_convective_heat_rate`
+(W), which `relative_conservation_residual` subtracts too. Thermal contact and `motion=` are
+refused. Every h0 0 runs the solve without it bit for bit, with a zero rate.
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -208,3 +237,29 @@ temperature histories agree to 6.4e-16 and radiated rates to 2.1e-15 (gate 1e-9)
 [`test_crosscheck_skfem_thermal_radiation_ambient_time.py`](../../reference-comparisons.md) repeats a
 rectangle and the box with a sine ambient on one radiating edge or face: 1.5e-15 and 3.9e-15 (2D),
 6.4e-16 and 2.0e-15 (3D) for the temperature and radiated-rate histories (gate 1e-9).
+
+Natural convection, registered before the results
+(`tests/galerkin/test_thermal_natural_convection3d.py`): a 1 cm plate along z with insulated
+sides, k = 2 W/(m K), h0 = 5 W/(m² K^(5/4)), n = 1/4; closed forms are roots of the 1D surface
+balance (brentq).
+
+| Case | Reference | Measured | Gate |
+| --- | --- | --- | --- |
+| N1: 350 K on z0, natural convection to 300 K on z1 | root of k (T0 − Ts)/L = h0 (Ts − Ta)^(5/4) | max nodal error 1.1e-15 of T0 − Ta; outward rate 1e-15 relative; Newton 3 iterations, order 2.58 | 1e-10; <= 10 iterations, order >= 1.8 |
+| N2: N1 with radiation (emissivity 0.8) on the same face | root with εσ(Ts⁴ − Ta⁴) added | within 1e-10; Newton 4 iterations, order 2.58 | same |
+| N3: N1 with a source of 1e6 W/m³ | the parabola with the surface root | L2 error of the rise 6.17e-3, 1.59e-3, 4.02e-4, 1.01e-4 on n × n × n cells, n = 4–32 (uniform refinement: decided after the results, below); orders 1.96, 1.99, 2.00; 3 iterations, orders >= 2.0 | >= 1.8, finest 2e-3 |
+| N4: natural convection on both faces (300 K and 320 K), no fixed temperature, the same source | root of the two surface balances | 2.07e-2, 5.46e-3, 1.39e-3, 3.49e-4; orders 1.92, 1.98, 1.99; 6 iterations | >= 1.8, finest 2e-3; <= 20 iterations |
+| N5: z0 at Ta + 0.01 K | the N1 root | within 1e-10 of 0.01 K; 5 iterations (order 2.05, recorded only: q is not C² at T = Ta) | 1e-10; <= 20 iterations |
+
+N3 and N4 were registered as "box_mesh n = 4, 8, 16, 32". The test written before the results
+read that as 2 × 2 × n cells (refined along z only), and on those the L2 orders were 1.006, 1.002,
+1.001 (N3) and 1.011, 1.004, 1.001 (N4). The cause is the in-plane element size, which stays fixed:
+the same meshes with the exact heat flux instead of natural convection give 1.005 and 1.002, and
+with both faces fixed they are exact. **Reading the registration as uniform refinement
+(`box_mesh` n, n, n), as in the table, was decided after the results.** The gates 1.8 and 2e-3
+are unchanged.
+[`test_crosscheck_skfem_natural_convection3d.py`](../../reference-comparisons.md) solves a box
+with a fixed face, natural convection and convection on x1, natural convection on y1 and a flux
+on z0 with scikit-fem's P1 forms (facet rule of order 6) and its own Newton loop: temperatures
+agree to 9.8e-12 and natural convective rates to 4.2e-10 (gate 1e-9); the two face rules differ
+on the non-polynomial integrand.
