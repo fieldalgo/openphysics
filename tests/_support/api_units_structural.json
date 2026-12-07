@@ -112,6 +112,7 @@
     {"name": "pec_edges", "category": "mapping of tags", "source": "seed"},
     {"name": "pec_faces", "category": "mapping of tags", "source": "seed"},
     {"name": "conductors", "category": "mapping of tags", "source": "seed"},
+    {"name": "coils", "category": "mapping of tags", "source": "axisymmetric eddy currents (2026-12-07)", "scope": ["galerkin.eddy_current_axisymmetric"], "note": "{coil name: (region names or element ids, turns)}: named element selections with a winding count, as conductors names element selections", "reviewer_note": "axisymmetric eddy currents: the stranded coils of coil_impedance_matrix and solve_axisymmetric_eddy_current are named selections like conductors; the turns inside each tuple are a dimensionless count, not a parameter."},
     {"name": "ground", "category": "mapping of tags", "source": "seed"},
     {"name": "tags", "category": "mapping of tags", "source": "seed"},
     {"name": "convection", "category": "mapping of tags", "source": "M1 1.2", "scope": ["galerkin"], "note": "{tag: (heat transfer coefficient, ambient temperature)}"},

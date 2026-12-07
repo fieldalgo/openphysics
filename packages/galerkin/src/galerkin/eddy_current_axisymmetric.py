@@ -96,6 +96,7 @@ class CoilImpedanceMatrix(ResultSurface):
 
 
 def _frequencies(value, *, scalar):
+    refuse_text("frequency", value)
     if isinstance(value, (bool, np.bool_)) or is_live(value):
         raise ValueError("frequency must be a finite real number >= 0 in Hz (NumPy)")
     array = np.asarray(value)

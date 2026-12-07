@@ -68,6 +68,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [2D eddy currents: the series impedance matrix of long conductors, skin and proximity effects](../packages/galerkin/eddy_current.md)
 
+- [Axisymmetric eddy currents: coil impedance over conducting plates and cylinders](../packages/galerkin/eddy_current_axisymmetric.md)
+
 - [Homogeneous Laplace boundary panels: contract and validation](../packages/galerkin/laplace_boundary.md)
 
 - [Two-ground homogeneous Laplace panels](../packages/galerkin/two-ground.md)

@@ -1752,6 +1752,18 @@
    "places": ["api", "result"],
    "description": {"en": "Series impedance per unit line length Z' = R' - i omega L' (exp(-i omega t)).", "ko": "단위 길이당 직렬 임피던스 Z' = R' - i omega L'(exp(-i omega t))."}
   },
+  "impedance": {
+   "dimension": {"M": 1, "L": 2, "T": -3, "I": -2},
+   "unit": "Ohm",
+   "menu": ["Ohm"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Impedance matrix of coils or ports Z = R - i omega L (exp(-i omega t)) (output).", "ko": "코일·포트의 임피던스 행렬 Z = R - i omega L(exp(-i omega t))(출력)."}
+  },
   "conductance_per_length": {
    "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
    "unit": "S/m",

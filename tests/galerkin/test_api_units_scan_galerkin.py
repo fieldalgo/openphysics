@@ -398,6 +398,27 @@ def _eddy_current():
     return solve_eddy_current, dict(_eddy_current_inputs(), current={"wire": 1.0})
 
 
+def _axisymmetric_eddy_inputs():
+    import numpy as np
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1e-3, 1e-3, 4, 4)
+    mesh.regions = np.zeros(mesh.num_triangles, dtype=int)
+    mesh.region_names = ["coil"]
+    return dict(mesh=mesh, frequency=1e3, electrical_conductivity={"coil": 0.0}, relative_permeability=1.0,
+                coils={"coil": ("coil", 10)}, prescribed_magnetic_vector_potential={"right": 0.0})
+
+
+def _coil_impedance():
+    from galerkin.eddy_current_axisymmetric import coil_impedance_matrix
+    return coil_impedance_matrix, _axisymmetric_eddy_inputs()
+
+
+def _axisymmetric_eddy():
+    from galerkin.eddy_current_axisymmetric import solve_axisymmetric_eddy_current
+    return solve_axisymmetric_eddy_current, dict(_axisymmetric_eddy_inputs(), current={"coil": 1.0},
+                                                 current_density=2.0)
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -548,6 +569,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # the eddy-current solver (2026-12-07)
                 "galerkin.eddy_current:impedance_matrix": _impedance_matrix,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
+                # axisymmetric eddy currents (2026-12-07)
+                "galerkin.eddy_current_axisymmetric:coil_impedance_matrix": _coil_impedance,
+                "galerkin.eddy_current_axisymmetric:solve_axisymmetric_eddy_current": _axisymmetric_eddy,
                 # L3 commit 11b: the public mode functions (the others take no quantity)
                 "galerkin.waveguide:solve_waveguide_modes": _waveguide_modes,
                 # shape-derivative follow-up 4 (2026-11-21): the branch slopes of degenerate modes
