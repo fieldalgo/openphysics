@@ -89,10 +89,11 @@ _DIFFERENCE_STEP = np.finfo(float).eps**(1/3)
 
 
 class _ConductivityLaw:
-    """k(T) per triangle for a model or a region table of models and constants (NumPy)."""
+    """k(T) per cell (triangle, or tetrahedron with ``cells=mesh.tets``) for a model or a region table of
+    models and constants (NumPy); k is evaluated on each cell's mean nodal temperature."""
 
-    def __init__(self, mesh, conductivity):
-        cells = np.asarray(mesh.triangles)
+    def __init__(self, mesh, conductivity, cells=None):
+        cells = np.asarray(mesh.triangles if cells is None else cells)
         self.cells = cells
         if isinstance(conductivity, Mapping):
             names = getattr(mesh, "region_names", None)
@@ -120,6 +121,9 @@ class _ConductivityLaw:
 
     def models(self):
         return [(name, law) for name, _c, law in self.groups if isinstance(law, ThermalConductivityModel)]
+
+    def models_with_cells(self):
+        return [(name, cells, law) for name, cells, law in self.groups if isinstance(law, ThermalConductivityModel)]
 
     def admissible(self, temperature):
         for _name, cells, law in self.groups:

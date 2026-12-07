@@ -131,6 +131,12 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         if it does not converge); prescribed temperatures must be > 0 K, and thermal contact
         and motion are refused. Every emissivity 0 gives the solve without radiation bit for
         bit. See docs/packages/galerkin/thermal_radiation.md.
+    thermal_conductivity may also be a galerkin.thermal.ThermalConductivityModel, alone or per region
+        beside constants: k(T) on each tetrahedron's mean nodal temperature, solved by Newton's
+        method on the exact tangent with direct sparse solves (radiation and natural convection in
+        the same solve), from the linear solve at the mean prescribed temperature; HeatNewtonError
+        (RadiationNewtonError with radiation) if it does not converge; thermal contact and motion
+        are refused. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
     natural_convection: {exterior face tag: (h0, ambient_temperature K) or (h0, ambient K, n)},
         constants with h0 >= 0 in W/(m^2 K^(1+n)) and 0 <= n <= 1 (default n = 1/4, laminar
         natural convection): the faces also lose h0 |T - ambient|^n (T - ambient). Solved with
@@ -170,6 +176,10 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
         refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
         raise TypeError("solve_steady_heat_3d takes a galerkin.Mesh3D (use from_mesher)")
+    from .thermal import _has_model
+    if _has_model(thermal_conductivity):
+        return _model_3d(mesh, thermal_conductivity, prescribed_temperature, heat_source_density, motion,
+                         inward_heat_flux, convection, thermal_contact_conductance, radiation, natural_convection)
     if radiation is not None or natural_convection is not None:
         result = _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, heat_source_density,
                                motion, inward_heat_flux, convection, thermal_contact_conductance, radiation,
@@ -429,5 +439,51 @@ def _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, h
     radiative = None if radiant is None else radiant.outward(temperature)
     if radiative is None and radiation is not None:
         radiative = np.zeros(mesh.num_nodes)
+    return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
+                              outward, convective, None, radiative, history, natural_rate)
+
+
+def _model_3d(mesh, thermal_conductivity, prescribed_temperature, heat_source_density, motion, inward_heat_flux,
+              convection, thermal_contact_conductance, radiation, natural_convection):
+    """The steady solve with a thermal conductivity model (galerkin._conductivity_model3d), with radiation and
+    natural convection, when given, in the same Newton solve."""
+    from ._conductivity_model3d import solve_steady_model
+    from .thermal import _ConductivityLaw
+    if motion is not None:
+        raise ValueError("a thermal conductivity model is not supported with motion (a shape derivative of the "
+                         "nonlinear solve is not implemented)")
+    if thermal_contact_conductance is not None and (
+            not isinstance(thermal_contact_conductance, Mapping) or thermal_contact_conductance):
+        raise ValueError("a thermal conductivity model is not supported with thermal contact")
+    _refuse_subnormal_volumes(mesh.volumes())
+    law = _ConductivityLaw(mesh, thermal_conductivity, cells=mesh.tets)
+    source = element_source(mesh, 0.0 if heat_source_density is None else heat_source_density)
+    exterior_faces = mesh.boundary_faces()
+    prescribed = prescribed_nodes(mesh, exterior_faces, prescribed_temperature)
+    samples = list(natural_faces(mesh, exterior_faces, prescribed, inward_heat_flux, convection))
+    radiant = _surface_radiation_3d(mesh, exterior_faces, prescribed, radiation)
+    natural = _natural_convection_3d(mesh, exterior_faces, prescribed, natural_convection)
+    radiant = radiant if radiant is not None and radiant.active else None
+    natural = natural if natural is not None and natural.active else None
+    faces = radiant if natural is None else (natural if radiant is None else _NonlinearFaces(radiant, natural))
+    if radiant is not None and any(value <= 0 for value in prescribed.values()):
+        raise ValueError("radiation needs absolute temperatures > 0 K; prescribed_temperature gives "
+                         f"{min(prescribed.values())!r} K")
+    pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(mesh.num_nodes,) * 2)
+    count, labels = connected_components(graph, directed=False)
+    offsets, anchored = _reference_temperatures(count, labels, prescribed, samples)
+    load = _source_load_3d(mesh, source)
+    error = RadiationNewtonError if radiant is not None else HeatNewtonError
+    (temperature, flux, k, reaction, residual, outward, convective, radiative, balance_error, fixed,
+     history) = solve_steady_model(mesh, law, faces, load=load, prescribed=prescribed, samples=samples, labels=labels,
+                                   offsets=offsets, anchored=anchored, balance_tolerance=_BALANCE_TOLERANCE,
+                                   residual_tolerance=_RESIDUAL_TOLERANCE, error=error)
+    radiative = None if radiant is None else radiant.outward(temperature)
+    if radiative is None and radiation is not None:
+        radiative = np.zeros(mesh.num_nodes)
+    natural_rate = None if natural is None else natural.outward(temperature)
+    if natural_rate is None and natural_convection is not None:
+        natural_rate = np.zeros(mesh.num_nodes)
     return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
                               outward, convective, None, radiative, history, natural_rate)

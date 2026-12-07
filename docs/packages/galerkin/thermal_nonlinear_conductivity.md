@@ -1,11 +1,12 @@
-# Temperature-dependent conductivity in 2D steady heat
+# Temperature-dependent conductivity in steady heat
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/thermal_nonlinear_conductivity.md)
 
 `galerkin.thermal.solve_steady_heat` takes a temperature-dependent thermal conductivity k(T),
 −∇·(k(T)∇T) = Q, with every boundary condition of the [steady solve](thermal_flux_robin.md),
-[surface radiation](thermal_radiation.md) included, in planar and axisymmetric coordinates. The
-transient and 3D solvers do not take it yet.
+[surface radiation](thermal_radiation.md) included, in planar and axisymmetric coordinates;
+`galerkin.thermal3d.solve_steady_heat_3d` takes it on tetrahedra ([steady 3D](#steady-3d)). The
+transient solvers do not take it yet.
 
 ```python
 from galerkin.thermal import ThermalConductivityModel, solve_steady_heat
@@ -82,9 +83,42 @@ in both directions (ny = n/5) the slab converges at order 1.91, 1.94, 1.99 (2.0e
 alternating the diagonals does not help (1.5e-4 to 2.8e-5). The registered meshes, not the solve,
 limit N1, N2 and N4.
 
+## Steady 3D
+
+`solve_steady_heat_3d(mesh, thermal_conductivity=ThermalConductivityModel(...) or a region table, ...)`
+takes the same model on P1 tetrahedra: k on each tetrahedron's mean nodal temperature, the tangent
+K(k) + (dk/dT / 4)(E T) ⊗ 1, the same start, loop, stopping test and refusals as in 2D, with surface
+radiation and natural convection (`radiation=`, `natural_convection=`) in the same Newton solve.
+Direct sparse solves only, also above the 10,000 free unknowns where the constant-k solve iterates;
+thermal contact and `motion` are refused with a model. The result's `thermal_conductivity` holds k on
+the tetrahedra at the solution and `newton_residuals` the Newton record.
+
+Gates registered 2026-12-07 before the results (`tests/galerkin/test_thermal3d_nonlinear_conductivity.py`,
+`test_crosscheck_skfem_thermal3d_nonlinear_k.py`); every mesh refined in all directions together, ΔT the
+fixed temperature span:
+
+| Gate | Case | Threshold | Measured | |
+| --- | --- | --- | --- | --- |
+| M1 | Kirchhoff bar `box_mesh(1, 0.2, 0.2, 10m, 2m, 2m)`, m = 1, 2, 4, 8, 300 → 600 K, linear k | m = 8 ≤ 5e-6 ΔT, the last two orders ≥ 1.8 | 2.3e-6; 1.93, 1.98 | passed |
+| M2 | the same bar, exponential k | ≤ 1e-5 ΔT, the last two orders ≥ 1.8 | 1.7e-6; 1.97, 1.99 | passed |
+| M3 | unit cube, n = 4 … 32, U = 300 x + 200 y + 100 z W/m, every face at its Kirchhoff value, linear k | n = 32 ≤ 1e-4 ΔT, the last two orders ≥ 1.8 | 8.8e-9; 1.97, 1.99 | passed |
+| M4 | scikit-fem, the same discretization, convection and a source; and with radiation | ≤ 1e-9 of the span | 2.0e-14; 2.2e-14 | passed |
+| M5 | a constant model against constant k | ≤ 1e-12, ≤ 2 corrections | 2.1e-15, 2 | passed |
+| M6 | corrections (M1, M2 at their two finest, M3 at n = 16, M4) | ≤ 8 | 3 – 5 | passed |
+| M7 | quadratic, exact derivative: r_(k+1) ≤ 1e4 r_k² once r_k < 1e-3 (M1, M2, M4) | as stated | M2 up to 8865, M4 5.8 and 6.3, M1 up to m = 4: 3490 | passed |
+| M7 | the same on M1 at m = 8 | as stated | 16084 | **failed** |
+| M8 | without `derivative` (M2 bar, m = 4) | ≤ 12 corrections, ≤ 1e-9 ΔT from the derivative path | 5, 5.3e-15 | passed |
+| M9 | the 3D heat tests; constant-k, radiation and natural-convection results | unchanged, bit for bit | 338 passed; SHA-256 unchanged | passed |
+
+The tests run the passing gates at their thresholds; the failure is recorded here, not tested.
+Observed after the results, not a gate: the quadratic constant grows by about 4 to 5 per halving of h
+in normalized residual units, faster than the factor 1/h the registered 1e4 allowed for. M3's fixed
+temperatures span 56.8 K (the registration said 300 to about 790 K, an arithmetic slip; the gate is
+on the span). M1 and M2 at m = 8 (23,409 nodes) take about 10 s and M3 at n = 32 (35,937 nodes) 39 s.
+
 ## Limits
 
-- 2D steady only; one isotropic k(T) per triangle; the start is fixed (no continuation in the
+- Steady 2D and 3D only; one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
   temperature or the load), so a strongly varying k far from the start temperature may need
   halvings or fail.
 - Mesh refined in one direction only converges at first order for a varying k (above).
