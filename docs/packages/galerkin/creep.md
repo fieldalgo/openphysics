@@ -196,7 +196,7 @@ slow mark fixed in advance. `tests/galerkin/test_creep3d.py` and
 | Check | Reference | Threshold | Result |
 |---|---|---|---|
 | B1 bar under uniaxial stress, 12 tetrahedra, both laws | material-point history; Garofalo closed form under constant traction | ≤ 1e-10 | met |
-| B2 (a) elastic 1D reference | Timoshenko, generalized plane strain | ≤ 1e-8 | **not met**: 3.3e-6 (the P2 reference error is O(h²); 1e-8 was out of reach at 400 elements) |
+| B2 (a) elastic 1D reference | Timoshenko, generalized plane strain | ≤ 1e-8 | **not met**: 3.3e-6 (diagnosis after the result: the P2 reference error is O(h²), so 1e-8 was out of reach at 400 elements) |
 | B2 1D reference, 200 vs 400 elements | — | ≤ 1e-6 | **not met**: 2.5e-5 (Garofalo), 7.1e-5 (Anand) |
 | B2 (b) quarter cylinder, nr = 8, 16, 32, thermal cycling | 1D axisymmetric reference on the same time grid | order ≥ 0.9, ≤ 2e-2 at nr = 32 | pending (run in progress at this commit) |
 | B3 (a) assembled tangent, 96 tetrahedra | central differences of the internal force | ≤ 1e-8 | met (both laws) |
@@ -209,6 +209,10 @@ slow mark fixed in advance. `tests/galerkin/test_creep3d.py` and
 The B2 reference is a separate 1D code with P2 radial elements and Newton on
 (u_r, ε_zz). Its independence is limited, because it calls the same material-point
 update. That update's integration is checked independently by the point tests.
+
+The criteria not met stay at their registered thresholds, in
+`tests/galerkin/test_creep3d_unmet.py`, which a separate commit adds so that it can be
+kept or removed on its own.
 
 Two test settings were fixed before any judged result. The B5 supports were
 refused for rigid modes, and the 1D reference Newton now stops on a correction at
