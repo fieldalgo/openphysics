@@ -23,6 +23,7 @@
       "galerkin.section_convergence3d",
       "galerkin.structural_harmonic3d",
       "galerkin.structural_modes3d",
+      "galerkin.acoustics3d",
       "galerkin.structural_transient3d",
       "galerkin.thermoelasticity",
       "galerkin.thermoelasticity3d",

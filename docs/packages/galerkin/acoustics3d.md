@@ -1,0 +1,99 @@
+# Time-harmonic 3D acoustics
+
+[한국어](../../locales/ko/pages/packages/galerkin/acoustics3d.md)
+
+`galerkin.acoustics3d` solves the scalar Helmholtz equation for the complex pressure
+amplitude p (Pa) on linear (`Mesh3D`) or ten-node (`QuadraticMesh3D`) tetrahedra:
+
+−∇·((1/ρ)∇p) − ω²/(ρc²) p = 0.
+
+Complex amplitudes follow galerkin's public convention exp(−iωt). n is the outward
+normal of the fluid.
+
+## API
+
+- `solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
+  prescribed_acoustic_pressure=None, outward_normal_velocity=None,
+  specific_acoustic_impedance=None)` returns `AcousticPressure3DResult.acoustic_pressure`,
+  an (N,) complex array on every node of the mesh's space.
+- `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
+  prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
+  ascending, with real mode shapes of unit modal mass.
+
+`frequency` is in Hz. `mass_density` (kg/m³) and `speed_of_sound` (m/s) are positive
+real scalars or `{region name: value}` maps.
+
+Boundary values are constant per exterior face tag:
+
+| Input | Condition |
+|---|---|
+| `prescribed_acoustic_pressure` | p fixed (Pa) |
+| `outward_normal_velocity` v_n (m/s) | ∂p/∂n = iωρ v_n |
+| `specific_acoustic_impedance` Z = p/v_n (Pa s/m, nonzero) | ∂p/∂n = iωρ p/Z |
+
+A face that is not tagged is rigid (v_n = 0). Z = ρc is the first-order absorbing
+condition ∂p/∂n = ikp for a wave leaving along n. A tag may carry only one condition.
+
+A lossless system that is exactly singular, for example when the frequency is a
+resonance, is refused with "singular acoustic system". The test is a LU pivot at
+rounding level.
+
+## Discretization
+
+The weak form is
+
+∫ (1/ρ)∇p·∇q − ω²/(ρc²) p q dV − ∫ (iω/Z) p q dS = ∫ iω v_n q dS.
+
+- **P1:** the stiffness and mass of `assembly3d`.
+- **P2:** the ten-node basis of `_thermal3d_p2`. The element mass is integrated exactly
+  from barycentric monomials, ∫λ^a dV = 6V a!/(|a|+3)!.
+- **Faces:** exact 3-node and 6-node face mass and load.
+
+All of these are exact for coefficients constant per element and per face. The
+geometry is straight-sided, so a curved boundary is polygonal for both orders. The
+sparse system is solved directly with SuperLU. Modes use shift-invert just below the
+spectrum, so a rigid cavity's constant mode at 0 Hz comes first.
+
+## Validation
+
+Criteria (a)–(d) were registered before the code with these settings:
+
+- Medium: c = 343 m/s, ρ = 1.2 kg/m³, v0 = 1e-3 m/s.
+- M-box: `box_mesh`, Kuhn split.
+- M-oct: an octant shell built from cube-corner patches mapped to the sphere, with
+  each hexahedron split into 12 tetrahedra around its centre.
+- An order-free canonical hash (each tetrahedron's vertices sorted by (x, y, z), rows
+  sorted, (T, 12) float64 SHA-256) lets an independent tool rebuild the meshes.
+
+`tests/galerkin/test_acoustics3d.py` holds the criteria that are met. The tests that
+assert the unmet ones as registered are in a separate commit.
+
+| Criterion | Reference | Threshold | Result |
+|---|---|---|---|
+| (a) rigid box 1.0 × 0.8 × 0.6 m, first 10 modes, M-box (10,8,6)·s (P1), (5,4,3)·s (P2), s = 1, 2, 4 | f = (c/2)√(l² + (m/0.8)² + (n/0.6)²) | order (s 2 → 4) P1 2 ± 0.2, P2 4 ± 0.4; every frequency ≥ exact | met: P1 orders 1.97–1.99, finest errors 2.6e-4 to 2.2e-3; P2 orders 3.88–3.94, finest 4.1e-7 to 2.1e-5; all above exact. Closest pair (2.06 %) far larger than the finest error |
+| (b) tube 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i) | p = A e^{ikx} + B e^{−ikx} | nodal L2 order P1 2 ± 0.2 (N 80 → 160), P2 ≥ 2.7 (N 40 → 80) | **not met**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47 |
+| (b) matched end Z = ρc | R = 0 | order of the fitted R_h ≥ 1.8; P1 at N = 160 ≤ 1e-3 | met: P1 1.99, 5.8e-5; P2 2.00 |
+| (c) pulsating sphere, M-oct a = 0.1, R = 0.5 m, kR = 5, 10, s = 1, 2, 4 | truncated closed form (absorbing outer face) | order (s 2 → 4) ≥ 1.8 | met: P1 2.03 (kR 5), 1.82 (kR 10); P2 1.96, 1.96 |
+| (c) same, against the free field | p = ρc v0 (ika/(ika − 1)) (a/r) e^{ik(r−a)} | finest P2 within 0.5–2 × 1/(2kR) | met: 0.160 (kR 5, predicted 0.10), 0.077 (kR 10, predicted 0.05) |
+| (d) pollution, tube Z = ρc, kh fixed (P1 2π/16, P2 element 2π/8), k = 2π·1, 2, 4 | — | error grows with k, each ratio > 1.5 (2 ± 0.4 reported) | P1 met: ratios 1.89, 1.76; **P2 not met**: 1.36, 1.62 |
+| refusals, resonance | — | named exceptions | met |
+
+Diagnosis after the results, which does not replace the criteria: the registered tube mesh
+(N, 1, 1) has a one-cell cross-section. Its triangulated end faces load the four corner
+nodes unequally, so the discrete field varies across the section: relative variation
+0.034, 0.0087 and 0.0022 at N = 40, 160 and 640 (P1). That variation decays only as h,
+so it caps the observed order of (b) and the P2 ratios of (d). The matched-end reflection,
+which averages over the section, converges at second order.
+
+An independent scikit-fem solve on the same meshes with the same discretization agrees
+within 1e-13: eigenfrequencies and complex nodal pressures, all mesh hashes matched
+(`tests/galerkin/test_crosscheck_skfem_acoustics3d.py`).
+
+## Limits
+
+- Straight-sided geometry only: P2 on a curved boundary is limited by the O(h²)
+  geometry error.
+- Coefficients are constant per tetrahedron and boundary values constant per face tag.
+- First-order absorbing condition only: no PML in 3D.
+- No flow, viscous or thermal losses; no time domain; no structural coupling.
+- The direct solve limits the problem size. No iterative path is offered.
