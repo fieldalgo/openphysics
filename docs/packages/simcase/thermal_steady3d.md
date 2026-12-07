@@ -107,12 +107,13 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 
 | Key | Meaning |
 |---|---|
-| `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one. |
+| `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`. On the meshloom route a name is resolved by the [selector rules](geometry_document.md#selector-rules-frozen): a tag, a named boundary selection, a provenance name (`domain.z0`, `via.x1`, `stack.c.top`) or a feature id. On the extrude route it is one of the tags above. On the builder route it is a tag, an exterior part (`via.bottom`, `sa.surface`, `domain.z0`) or a feature id (all its parts). Required: at least one, unless a `convection` has a positive `heat_transfer_coefficient`. |
+| `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>"}}`, the names as for `prescribed_temperature` (as `joule.steady3d` and `mechanics.thermoelastic3d` take it): heat leaves at h (T − T∞) per area. Absent: no convection |
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m` |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
 
-Every exterior face that no `prescribed_temperature` names is insulated; each default tag
+Every exterior face that neither `prescribed_temperature` nor `convection` names is insulated; each default tag
 left unnamed is reported once as `I-DEFAULT-BOUNDARY`. A node fixed by two names must get one
 temperature.
 
@@ -128,7 +129,13 @@ Refused by name:
   face to a body that has one.` Before 2026-12-07 the solve refused it with galerkin's sentence, which named
   the body by a component number (`components [1] have neither`);
 - a source key that is unknown, that is both a region and a different feature's id, that selects only part of a region (`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), that selects no meshed cell, or that selects a region another key already selects (`E-SELECTION-UNKNOWN`, at the key). Region keys and boundary keys are reported the same way: an engine refusal of the name keeps its words, with `E-SELECTION-UNKNOWN` at the key. Off the meshloom route a named selection as a key is refused naming the route;
-- `inward_heat_flux`, `convection` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
+- no `prescribed_temperature` and no `convection` with a positive coefficient (`E-KEY-MISSING` at
+  `physics.<n>.prescribed_temperature`);
+- a `convection` name that is also a `prescribed_temperature` name (`E-CONTRACT`: `<name> has a fixed
+  temperature; a convection cannot act on a fully prescribed-temperature face`), or that names faces a
+  fixed name holds, checked on the mesh (`E-CONTRACT`: `<name> names faces that <fixed> holds at a fixed
+  temperature; …`);
+- `inward_heat_flux` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
   `thermal_conductivity` on the physics entry (it comes from `materials`);
 - a material without `thermal_conductivity` (`E-PROPERTY-MISSING`);
 - a `2d` or axisymmetric component, or more than one component;
@@ -163,6 +170,11 @@ counts and tags. Rates are totals in W, under the plain names (there is no depth
 | `heat_flux` | (T, 3) | W/m² | tetrahedron centroids |
 | `generated_heat_rate`, `reaction_heat_rate`, `residual_heat_rate` | (N,) | W | nodes |
 | `prescribed_node_ids`, `prescribed_temperature` | (P,) | —, K | prescribed nodes |
+
+A document with `convection` writes `thermal.steady3d-result-v3`: v2 plus `convection` (the inputs),
+`outward_convective_heat_rate` (W, out of the body) in `summary.json` and the (N,) array of the same
+name in `fields.npz`; its `heat_rate_imbalance` and `relative_conservation_residual` count the
+convective rate. A document without `convection` writes v2, byte for byte as before.
 
 `simcase export` does not take this layout yet; read `fields.npz`.
 
@@ -413,6 +425,20 @@ R0 amount. X1 on the graded mesh runs on pull requests. D1 and D2 are defined on
 `geometry3d-full-grading`, and the figures above are from local runs with that switch. There each mesh is also held to at least three times the ungraded card's
 tetrahedra, with a test that drops the gradings and must fail on that.
 
+### Convection (2026-12-07)
+
+`tests/simcase/test_thermal3d_convection.py` and `test_thermal3d_convection_source.py`, registered before the
+results (HQ `work/openphysics-thermal-steady3d-convection.md`). A 10 × 10 × 1 mm plate, insulated sides, so
+the answer is 1D in z; T0 = 300 K on `z0`, convection h = 5000 W/(m² K), T∞ = 350 K on `z1`.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| C1 | one layer k = 2 W/(m K), element size 0.25 mm: T = T0 + (T∞ − T0) h z / (k + h L) | nodes ≤ 1e-10 (T∞ − T0); convective rate against h A (T_s − T∞) and against the `z0` reaction, relative 1e-10 | 1.1e-15; about 1e-15 |
+| C2 | 0.2 mm k = 2 under 0.8 mm k = 150, piecewise linear; element size 0.25 mm (0.1 mm first planned, changed after running: 786,432 tetrahedra, over the 600,000 limit) | nodes ≤ 1e-10 (T∞ − T0) | passes |
+| C3 | convection on both faces (h = 1000 at 300 K, 5000 at 350 K), no fixed temperature: series resistances | nodes ≤ 1e-10 of the ambient difference | passes |
+| C4 | source q = 1e9 W/m³ with C1's faces, T = T0 + a z − q z² / (2k); element sizes 0.25, 0.125, 0.0625 mm on a 1 × 1 mm footprint (10 × 10 mm registered, changed after running: about 2.6 million tetrahedra at 0.0625 mm) | balance ≤ 1e-10; nodal error: when the finest exceeds 1e-10 of the rise, orders ≥ 1.8 and the finest ≤ 1e-3 of the rise | balance ≤ 3.6e-15; nodal error / rise 2.49e-2, 7.04e-3, 1.92e-3; orders 1.82, 1.87. **Misses the registered 1e-3; the user's decision is pending** ([limits](#limits)) |
+| C5 | C1 along x on the meshloom route (one box, `x0` fixed, convection on `x1`) | nodes ≤ 1e-10 (T∞ − T0) | passes |
+
 ## Limits
 
 - The heat rate of one fixed-temperature name carries the discretization error of the solution;
@@ -450,8 +476,15 @@ tetrahedra, with a test that drops the gradings and must fail on that.
   selection ([limits](geometry_engine3d.md#limits)): card 1 graded from its via no longer reports
   `SiO2`, although the oxide away from the via still has one tetrahedron layer through it.
 
-- Steady conduction with prescribed temperatures and volumetric sources only: no flux,
-  convection, transient or coupling yet. Studio's 3D view runs this kind; it does not yet run
+- **Convection with a volume source (C4 above):** the P1 temperature next to a convective face carries an
+  O(h²) error that a 1D model would not have: 2.49e-2, 7.04e-3 and 1.92e-3 of the rise at 0.25, 0.125
+  and 0.0625 mm (orders 1.82, 1.87), against the registered 1e-3 at the finest. This misses the
+  registered criterion, and the user's decision is pending. The same mesh with both faces fixed is
+  exact to 1e-14, and the same size of error appears with an exact heat flux instead of convection and
+  on galerkin's `box_mesh`. So it is the error of P1 tetrahedra for a quadratic field next to a natural
+  face, not of the convection term. The heat balance holds to 3.6e-15.
+- Steady conduction with prescribed temperatures, convection and volumetric sources: no heat
+  flux, transient or coupling yet. Studio's 3D view runs this kind; it does not yet run
   `thermal.transient3d` or `joule.steady3d`.
 - The meshloom route is experimental until meshloom's acceptance, and takes boxes, slab
   layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and

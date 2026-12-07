@@ -37,8 +37,10 @@ from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.steady3d"
 RESULT_FORMAT_03 = "thermal.steady3d-result-v2"     # v2: reaction_heat_rate_by_boundary splits shared nodes
+#: the format of a result with convection: v2 plus the convection inputs and the convective heat rate
+RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
-ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "heat_source_density"})
+ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "heat_source_density"})
 EXTRUDE_TAGS = ("left", "right", "bottom", "top", "z0", "z1")
 REACTION_SIGN = ("reaction_heat_rate: heat the prescribed-temperature constraint injects into the body; "
                  "outward_reaction_heat_rate = -sum(reaction_heat_rate)")
@@ -54,6 +56,7 @@ FIELDS = {
     "residual_heat_rate": ("residual_heat_rate", "nodes", None),
     "prescribed_node_ids": (None, "prescribed_nodes", None),
     "prescribed_temperature": ("prescribed_temperature", "prescribed_nodes", None),
+    "outward_convective_heat_rate": ("outward_convective_heat_rate", "nodes", None),     # with convection only
 }
 
 
@@ -104,7 +107,7 @@ def _slots():
     from .steady_boundary_contract import heat_slots
     keep = []
     for e in heat_slots(PHYSICS):
-        if ".inward_heat_flux" in e["pattern"] or ".convection" in e["pattern"]:
+        if ".inward_heat_flux" in e["pattern"]:
             continue
         keep.append(e)
     return tuple(keep)
@@ -174,7 +177,7 @@ def _entry(doc):
                 f"{path}.thermal_conductivity")
     extra = sorted(set(p) - ALLOWED_KEYS)
     if extra:
-        _refuse(f"thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature "
+        _refuse(f"thermal.steady3d does not take {extra[0]} yet; it takes prescribed_temperature, convection "
                 "and heat_source_density, and every other exterior face is insulated", f"{path}.{extra[0]}",
                 "E-KEY-UNKNOWN")
     return name, p, path
@@ -420,11 +423,16 @@ def validate_thermal3d(doc) -> None:
             _refuse(property_missing("thermal_conductivity", mname, region, PHYSICS), f"{where}.thermal_conductivity",
                     "E-PROPERTY-MISSING")
     prescribed = p.get("prescribed_temperature") or {}
-    if not prescribed:
-        _refuse("a steady heat document needs a prescribed temperature on at least "
-                "one outer face; pure Neumann is unsupported", f"{path}.prescribed_temperature", "E-KEY-MISSING")
-    for key in prescribed:
-        where = f"{path}.prescribed_temperature.{key}"
+    convection = p.get("convection") or {}
+    if not prescribed and not any(float(c["heat_transfer_coefficient"]) > 0 for c in convection.values()):
+        _refuse("a steady heat document needs a prescribed temperature on at least one outer face or a "
+                "convection with a positive heat_transfer_coefficient; pure Neumann is unsupported",
+                f"{path}.prescribed_temperature", "E-KEY-MISSING")
+    for group, key in [("prescribed_temperature", k) for k in prescribed] + [("convection", k) for k in convection]:
+        where = f"{path}.{group}.{key}"
+        if group == "convection" and key in prescribed:
+            _refuse(f"{where}: {key} has a fixed temperature; a convection cannot act on a fully "
+                    "prescribed-temperature face", where)
         if plan.route == "extrude":
             if key not in EXTRUDE_TAGS:
                 _refuse(f"no tag of that name on the extrude route; expected one of {plain(EXTRUDE_TAGS)}",
@@ -436,7 +444,7 @@ def validate_thermal3d(doc) -> None:
     source = p.get("heat_source_density")
     if isinstance(source, dict):
         source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
-    for tag in sorted(plan.tags - set(prescribed)):
+    for tag in sorted(plan.tags - set(prescribed) - set(convection)):
         where = f"{path}.prescribed_temperature.{tag}"
         found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
@@ -1028,11 +1036,19 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
-    check_anchors(doc, mesh, route, kwargs)
+    solver_mesh = mesh
+    convection = doc.si["physics"][name].get("convection")
+    if convection:
+        # each convection name becomes a face tag of exactly its faces, as joule.steady3d passes them
+        from . import thermal3d_natural
+        solver_mesh, _claims = thermal3d_natural.natural(doc, mesh, built, groups={"convection": "Convection"})
+        kwargs["convection"] = {key: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
+                                for key, c in convection.items()}
+    check_anchors(doc, solver_mesh, route, kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solution = solve_steady_heat_3d(mesh, **kwargs)
+        solution = solve_steady_heat_3d(solver_mesh, **kwargs)
     except ValueError as exc:
         raise solver_refusal(name, PHYSICS, exc) from exc
     t_solve = time.perf_counter() - t0
@@ -1056,7 +1072,6 @@ class Thermal3DRunResult:
     """The result of a ``thermal.steady3d`` run: the mesh (``galerkin.Mesh3D``, metres), the solution
     (``galerkin`` ``SteadyHeat3DResult``) and the route it was meshed on."""
 
-    result_format = RESULT_FORMAT_03
     field_layout = FIELD_LAYOUT_03
     #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
     heat_rate_rule = HEAT_RATE_RULE
@@ -1092,9 +1107,18 @@ class Thermal3DRunResult:
     def tetrahedra(self):
         return self.mesh.tets
 
+    @property
+    def convective(self) -> bool:
+        """Whether the document gives a convection (the result is then ``RESULT_FORMAT_CONVECTION``)."""
+        return "convection" in self.inputs
+
+    @property
+    def result_format(self):
+        return RESULT_FORMAT_CONVECTION if self.convective else RESULT_FORMAT_03
+
     def arrays(self) -> dict:
         fixed = self.inputs["prescribed_temperature"]
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                 "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "temperature": np.asarray(self.solution.temperature, dtype=float),
@@ -1104,6 +1128,9 @@ class Thermal3DRunResult:
                 "residual_heat_rate": np.asarray(self.solution.residual_heat_rate, dtype=float),
                 "prescribed_node_ids": np.array(sorted(fixed), dtype=np.int64),
                 "prescribed_temperature": np.array([fixed[k] for k in sorted(fixed)], dtype=float)}
+        if self.convective:
+            out["outward_convective_heat_rate"] = np.asarray(self.solution.outward_convective_heat_rate, dtype=float)
+        return out
 
     def heat_rates_by_boundary(self) -> dict:
         """W per ``prescribed_temperature`` key, in document order, positive into the body: the heat
@@ -1133,6 +1160,10 @@ class Thermal3DRunResult:
         reaction = np.asarray(self.solution.reaction_heat_rate)
         source_heat, outward = float(load.sum()), -float(reaction.sum())
         scale = max(float(np.abs(load).sum() + np.abs(reaction).sum()), np.finfo(float).tiny)
+        convective = None
+        if self.convective:
+            convective = np.asarray(self.solution.outward_convective_heat_rate)
+            scale = max(scale + float(np.abs(convective).sum()), np.finfo(float).tiny)
         k = np.asarray(self.solution.thermal_conductivity)
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
@@ -1167,6 +1198,13 @@ class Thermal3DRunResult:
         result["maximum_temperature"] = vo(self.solution.temperature.max(), "maximum_temperature")
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
         result["outward_reaction_heat_rate"] = vo(outward, "outward_reaction_heat_rate")
+        if convective is not None:
+            result["convection"] = {t: {"heat_transfer_coefficient": vo(c["heat_transfer_coefficient"],
+                                                                        "heat_transfer_coefficient"),
+                                        "ambient_temperature": vo(c["ambient_temperature"], "ambient_temperature")}
+                                    for t, c in p["convection"].items()}
+            result["outward_convective_heat_rate"] = vo(float(convective.sum()), "outward_convective_heat_rate")
+            outward += float(convective.sum())
         result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
         result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
                                                       "relative_conservation_residual")
@@ -1216,10 +1254,15 @@ def summary_thermal3d(doc) -> str:
            f"{_authored(doc, 'mesh.element_size')}"]
     temperatures = plain(f"{t} {authored_entry(doc, f'{where}.prescribed_temperature', t)}"
                          for t in (p.get("prescribed_temperature") or {}))
-    out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
+    if p.get("convection"):
+        out.append(f"  prescribed_temperature {temperatures}; convection on {plain(p['convection'])}; "
+                   "other exterior faces insulated")
+    else:
+        out.append(f"  prescribed_temperature {temperatures}; other exterior faces insulated")
     source = p.get("heat_source_density")
     out.append("  no heat_source_density" if source is None else "  heat_source_density given")
-    out.append(f"  result: {RESULT_FORMAT_03}; layout: {FIELD_LAYOUT_03}")
+    form = RESULT_FORMAT_CONVECTION if p.get("convection") else RESULT_FORMAT_03
+    out.append(f"  result: {form}; layout: {FIELD_LAYOUT_03}")
     return "\n".join(out)
 
 
