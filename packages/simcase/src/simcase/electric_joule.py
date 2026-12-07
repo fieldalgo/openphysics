@@ -123,7 +123,7 @@ def _refuse(message, path=None, code='E-CONTRACT'):
 # -- slots (format 0.3) ---------------------------------------------------------------------------
 
 _MODEL_REFUSED = ('this kind takes one constant value such as "2 S/m"; a conductivity model needs an evaluation '
-                  'temperature, which only joule.temperature2d and joule.transient3d have')
+                  'temperature, which only joule.temperature2d, joule.steady3d and joule.transient3d have')
 
 
 #: an outward flux as an input key: inputs are inward_ (the outward value negated)
