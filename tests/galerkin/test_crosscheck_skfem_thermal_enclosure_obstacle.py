@@ -12,6 +12,14 @@ adaptive quadrature; adjacent wall patches, whose kernel is not smooth at the sh
 the triangle closed form once the obstacle is shown clear of the triangle), computed for i < j and
 completed by reciprocity, with its own dense radiosity system and Newton loop on scikit-fem's P1
 conduction. The gate is 1e-8 on the nodal temperature, fixed before the results.
+
+Post-result (the reference was corrected after its first runs; galerkin was not changed): as
+registered it gave no value in 16 minutes (rays from obstacle patches graze the obstacle and the
+indicator flickered under round-off: they now skip the obstacle test); then none in 10 minutes
+(adjacent wall pairs, 50-110 s each under adaptive quadrature: they now take the triangle closed
+form); then an error in its own triangle check (np.cross of 2-vectors); then 1.5e-2 (the obstacle's
+corners in edge storage order, a wrong polygon: they are now sorted by angle). The 3.5e-15 measured
+since is against the corrected reference.
 Code-to-code evidence only; the analytical gates are in test_thermal_enclosure_obstacle.py.
 """
 

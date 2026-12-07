@@ -304,7 +304,7 @@ implementation was measured; the values below are the measured ones.
 | Obstacle O5: the O4 case (32 sides), concentric and eccentric | conservation, balance, Newton | net exchange sum <= 1.0e-15 of the generated heat; the disk radiates what it generates to 5.7e-14; Newton order 1.94; emissivity 0 bit for bit | 1e-12, 1e-10, >= 1.8 |
 | Obstacle method: 16 against 32 Gauss points (O1 at N = 64), and an obstacle corner 1e-3 to 1e-12 from a flat wall side (added after the results) | the 32-point rule; closure | <= 5.6e-17; near the wall row sums <= 3.3e-16 and 16 against 32 points <= 4.4e-16 | 1e-13; 1e-12 |
 | Two open convex bodies (12-gons, r 0.01 m, 0.03 m apart) | the direct double integral (no obstacle) | <= 6.2e-16; reciprocity 2.1e-17 | 1e-9, 1e-12 |
-| Obstacle O2: Howell closed forms (concentric and parallel cylinders, a cylinder obstacle) | the shared reference module of another piece | pending: that module has not landed | 2e-3, >= 1.8, 2e-4 |
+| Obstacle O2: Howell closed forms (concentric and parallel cylinders, a cylinder obstacle) | the shared reference module of another piece | pending: judged after the reference module (`refsol.view_factors_2d`) lands | 2e-3, >= 1.8, 2e-4 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -338,11 +338,24 @@ heated cylinder inside the annulus (16 sides) with scikit-fem's conduction and v
 direct double integral of O3 (adjacent wall patches, whose kernel is not smooth at the shared corner,
 take the triangle closed form once the obstacle is shown clear of the triangle), with its own
 radiosity system and Newton loop: nodal temperatures agree to 3.5e-15 (gate 1e-8, fixed before the
-result). Three changes to that reference came after its first runs: rays leaving a patch on the
-obstacle skip the obstacle test (they only graze it, and round-off made the indicator flicker), the
-triangle closed form for adjacent pairs (adaptive quadrature took minutes there), and the obstacle's
-corners sorted by angle (the first run took them in storage order, which gave a wrong polygon and a
-difference of 1.5e-2).
+result). **That value compares with the reference as corrected after its first runs** (the
+corrections are to the reference, not to galerkin). The reference as first written gave no value,
+and then a wrong one:
+
+1. As registered: stopped after 16 minutes without a result. Rays leaving a patch on the obstacle
+   only graze it, and round-off made the visibility indicator flicker, so the bisections multiplied.
+   Correction: such rays skip the obstacle test (a convex body cannot block its own sides).
+2. With that: stopped after 10 minutes. Adjacent wall patches took 50 to 110 s each, because the
+   kernel is not smooth at their shared corner and adaptive quadrature to 1e-14 crawls there.
+   Correction: the triangle closed form (L_i + L_j - L_3)/(2 L_i) for those pairs, once the obstacle
+   is shown clear of the triangle.
+3. With that: an error in the reference's own triangle check (np.cross of 2-vectors), no value.
+   Correction: a 2D cross product.
+4. With that: 1.5e-2 (max relative nodal difference). The obstacle's corners were taken in the
+   storage order of its edges, which does not follow the loop, so the polygon was wrong and wall
+   pairs across the obstacle were seen as unblocked (for example F = 0.098 where galerkin and the
+   geometry give 0). Correction: the corners sorted by angle about their centroid.
+5. With that: 3.5e-15.
 
 Natural convection, registered before the results
 (`tests/galerkin/test_thermal_natural_convection3d.py`): a 1 cm plate along z with insulated
