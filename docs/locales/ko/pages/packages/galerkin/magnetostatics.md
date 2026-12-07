@@ -266,7 +266,9 @@ Dunavant 차수 4 규칙의 6점에서 계산합니다(`B_q`는 P2 기울기, �
 못합니다. 판의 접선 미달은 유한차분 절단 오차입니다. 결과를 본 뒤 차가 `h^2`로 줄어드는 것을 확인했습니다
 (`h = 1e-7`에서 `9.4e-10`). 첫 실행 뒤에 찾은 것(사후, 구현 오류이며 기준 변경 아님): 곡선 삼각형 위 도체의
 밀도를 다각형 넓이로 계산해 전류가 넓이 비만큼 컸습니다(따로 고침, [위](#2차p2-요소); 그 전 N2 동축 가장
-거친 단계 에너지 오차 `1.3e-2`). 또 `incremental_inductance_matrix`에 `element_order`가 없었습니다. Q6(같은 이산의 독립 저장값)은 뒤따릅니다.
+거친 단계 에너지 오차 `1.3e-2`). 또 `incremental_inductance_matrix`에 `element_order`가 없었습니다. 같은 이산의 독립 scikit-fem 저장값(판 k = 1…4, 깊은
+솔레노이드 k = 1, 2, 4, 8, 메시 해시 동일)과 모든 할선·증분·쇄교 자속 값과 에너지가 `1e-9` 기준에 대해
+`9.0e-12` 안에서 일치합니다(`tests/galerkin/test_crosscheck_skfem_magnetostatics_p2_nonlinear.py`).
 
 ## 한계
 
