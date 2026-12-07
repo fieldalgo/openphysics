@@ -1294,17 +1294,23 @@ STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volume
                       "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 
 
+# The registry addition of refsol.view_factors_2d: the geometry of 2D view factors and the view factor (output).
+VIEW_FACTOR_MENUS = {"gap": L_MENU, "separation": L_MENU, "offset": L_MENU, "arc_angle": ("deg", "rad"),
+                     "included_angle": ("deg", "rad")}
+VIEW_FACTOR_OUTPUT_ONLY = {"view_factor": "1"}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
-              BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY)
+              BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS}.items():
+                       **STOKES_MENUS, **VIEW_FACTOR_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1312,7 +1318,7 @@ def test_r11_every_menu_equals_the_design_table():
     for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
-                       **STOKES_OUTPUT_ONLY}.items():
+                       **STOKES_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1597,7 +1603,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # outputs critical_force, critical_force_per_length, plate_buckling_coefficient, half_wave_count; refsol.stokes
     # adds pressure, dynamic_viscosity, volumetric_flow_rate(_per_depth), wall_shear_stress, pressure_gradient,
     # wall_velocity, angular_velocity, characteristic_velocity and moment_per_depth: 311 and 450 before both.
-    assert len(units._ENTRIES) == 329 and len(names) == 468
+    # refsol.view_factors_2d adds gap, separation, offset, arc_angle, included_angle and view_factor (output only):
+    # 329 and 468 until then.
+    assert len(units._ENTRIES) == 335 and len(names) == 474
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
