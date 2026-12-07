@@ -2572,6 +2572,7 @@
   "high_frequency_relative_permittivity": "high_frequency_relative_permittivity",
   "huray_sphere_radius": "huray_sphere_radius",
   "huray_surface_ratio": "huray_surface_ratio",
+  "impedance": "impedance",
   "impedance_per_length": "impedance_per_length",
   "incidence_angle": "incidence_angle",
   "inductance": "inductance",

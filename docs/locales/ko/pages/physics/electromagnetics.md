@@ -72,6 +72,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [2D 와전류: 긴 도체의 직렬 임피던스 행렬, 표피·근접 효과](../packages/galerkin/eddy_current.md)
 
+- [축대칭 와전류: 도체 판·원통 위 코일 임피던스](../packages/galerkin/eddy_current_axisymmetric.md)
+
 - [균질 Laplace 경계 패널: 계약과 검증](../packages/galerkin/laplace_boundary.md)
 
 - [양면 접지 균질 Laplace 패널](../packages/galerkin/two-ground.md)
