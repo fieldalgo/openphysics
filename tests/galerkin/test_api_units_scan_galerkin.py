@@ -484,6 +484,14 @@ _PANEL_CASES = {
                                          ground_indices=(1,)),
 }
 
+def _axisymmetric_inductance():
+    from galerkin.axisymmetric_inductance import solve_axisymmetric_inductance
+    from galerkin.mesh import layered_rectangle_mesh
+    mesh = layered_rectangle_mesh([1e-3, 3e-3], 2e-3, 2, 2, region_names=["wire", "gap"])
+    return solve_axisymmetric_inductance, dict(mesh=mesh, current=1.0, conductors=("wire",), enclosed_regions=("gap",),
+                                               electrical_conductivity=5.8e7, relative_permeability=1.0)
+
+
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.transient_heat:solve_transient_heat": _transient_heat,
                 "galerkin.thermal3d:solve_steady_heat_3d": _steady_heat_3d,
@@ -541,7 +549,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.material_cavity:solve_material_cavity_box": _material_cavity_box,
                 "galerkin.material_cavity:solve_material_cavity": _material_cavity,
                 # panel API (2026-11-26): the public panel solvers in SI (box_size is their one quantity)
-                **{f"galerkin.panel_electrostatics:{name}": case for name, case in _PANEL_CASES.items()}}
+                **{f"galerkin.panel_electrostatics:{name}": case for name, case in _PANEL_CASES.items()},
+                # axisymmetric H_phi inductance (2026-12-07)
+                "galerkin.axisymmetric_inductance:solve_axisymmetric_inductance": _axisymmetric_inductance}
 
 
 @pytest.fixture(scope="module")
