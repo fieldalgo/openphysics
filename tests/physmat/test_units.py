@@ -1279,13 +1279,16 @@ NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initi
 NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coenergy_per_depth": "J/m",
                                         "flux_linkage": "Wb", "flux_linkage_per_depth": "Wb/m",
                                         "relative_update": "1", "line_search_fraction": "1"}
+# The registry addition of axisymmetric eddy currents: the coil impedance matrix Z = R - i omega L (output only).
+AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 
 
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
-              NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY)
+              NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY,
+              AXISYMMETRIC_EDDY_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1296,7 +1299,8 @@ def test_r11_every_menu_equals_the_design_table():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
     for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
-                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY}.items():
+                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY,
+                       **AXISYMMETRIC_EDDY_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1571,11 +1575,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # Surface radiation adds radiative_heat_rate and its per-depth base (output only, each with an outward name):
     # 307 and 442 until then.
     # Natural convection (merged in the batch) adds natural_convective_heat_rate (output only, with its
-    # outward name): 309 and 446 until then.
+    # outward name): 309 and 446 until then. Axisymmetric eddy currents add impedance
+    # (AXISYMMETRIC_EDDY_OUTPUT_ONLY): 310 and 448 until then.
     assert (units.quantity("bond_force").unit, units.quantity("bond_force").places) == ("N", ("result",))
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
-    assert len(units._ENTRIES) == 310 and len(names) == 448
+    assert len(units._ENTRIES) == 311 and len(names) == 449
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
