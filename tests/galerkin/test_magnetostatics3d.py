@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D magnetostatics on Nedelec tetrahedra: gauge, sources, inductances and analytical cases.
 
-The convergence series behind the accuracy bounds below are in
-studies/magnetostatics3d_convergence.py and docs/packages/galerkin/magnetostatics_3d.md; the
-tests run the coarse end of each series so they stay quick, with bounds taken from that record.
+The convergence series behind the accuracy bounds below are recorded in
+docs/packages/galerkin/magnetostatics_3d.md; the tests run the coarse end of each series so they
+stay quick, with bounds taken from that record.
 """
 import numpy as np
 import pytest
@@ -244,7 +244,7 @@ def test_permeable_sphere_in_a_uniform_field():
 @needs_gmsh
 def test_two_rings_cut_sources_matrix_properties():
     """T5 coarse: cut-driven DC currents, symmetric positive definite 2x2 matrix, energy = linkage,
-    current through the cut = I; values within the study's box-1.5 errors of the Neumann reference."""
+    current through the cut = I; flux walls lower L and M (measured at this mesh: L11 -5.16e-2, M -5.11e-2)."""
     major, minor, dz, current = 0.5, 0.05, 0.2, 1.0
     mesh = rings_mesh(major, minor, 1.5, 0.04, 0.3, dz)
     J, cuts = [], []
@@ -288,7 +288,7 @@ def test_two_rings_cut_sources_matrix_properties():
     assert res.compatibility <= COMPATIBILITY_LIMIT
     L_ref = torus_self_inductance(major, minor, 12, 24, 12, 48)
     M_ref = torus_mutual_inductance(major, minor, dz, 12)
-    assert -0.08 <= link[0, 0] / L_ref - 1 <= 0       # flux walls lower L; study series in the docs
+    assert -0.08 <= link[0, 0] / L_ref - 1 <= 0       # flux walls lower L; series in the docs
     assert -0.10 <= link[0, 1] / M_ref - 1 <= 0
 
 
