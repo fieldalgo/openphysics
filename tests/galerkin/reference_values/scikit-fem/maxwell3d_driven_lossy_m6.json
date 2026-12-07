@@ -1,0 +1,148 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "maxwell3d_driven_lossy_m6",
+ "physics": "time-harmonic 3D Maxwell (E field, lowest-order Nedelec edges) in a rectangular waveguide driven by the TE10 mode through first-order port conditions, with a lossy dielectric block: S11, S21 and every edge integral of E on the m = 6 Kuhn mesh",
+ "comparison": "same-discretization",
+ "role": "report-only code-to-code value: the same mesh, element family, weak form, port terms and face rule solved by an independent scikit-fem assembly and direct solve",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "element": "ElementTetN0, complex128 assembly",
+    "volume quadrature": "intorder=4 (exact for mass and curl-curl)",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU), direct"
+   },
+   "discretization": {
+    "kind": "lowest-order Nedelec tetrahedra on the registered Kuhn mesh",
+    "m": 6
+   },
+   "arrays": [
+    "S11",
+    "S21",
+    "edge_integral",
+    "edge_lower_endpoint",
+    "edge_upper_endpoint"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "mesh built by the generator's own Kuhn split and matched to the product mesh by the canonical hash; assembly, port terms, face rule, solve and edge integrals are the generator's own"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "18feae82be3394284079f80b66d3791e9581b52eb5e2f031cd6d249b73af3df6",
+  "command": "python driven.py 6 OUTPUT.json --edges EDGES.npz; python roundoff.py FLOOR.json; python make_record.py RECORD_DIR",
+  "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T23:29:03Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "complex128",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 1.68,
+  "peak_rss_mb": null,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from wall time",
+   "peak memory",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "3D driven rectangular waveguide with a lossy dielectric block, independent scikit-fem comparison",
+  "geometry": "box [0, 0.02] x [0, 0.01] x [0, 0.04] m; ports z = 0 (driven) and z = 0.04",
+  "mesh": "2m x m x 4m cells with m = 6, each split into six tetrahedra by the Kuhn split of galerkin box_mesh; canonical SHA-256 (per tetrahedron the four vertices sorted by (x, y, z), 12 float64 per row, rows sorted, C order) 14d0a2e14441bc8da21400fef5c30d2712ba94e1a66cdab8e96b0b8857f63cfd",
+  "mesh_size": {
+   "nodes": 2275,
+   "tets": 10368,
+   "edges": 13650,
+   "free_edges": 11022
+  },
+  "material": "eps_r = 2.0 + 0.1i for tetrahedra with centroid z in (0.01, 0.03), 1 elsewhere; mu_r = 1",
+  "frequency_hz": 10000000000.0,
+  "c_m_per_s": 299792458.0,
+  "time_convention": "exp(-i omega t)",
+  "weak_form": "int curl E . curl F - k0^2 eps_r E . F dV - i beta int_{z=0} E_t . F_t dS - i beta int_{z=0.04} E_t . F_t dS = -2 i beta int_{z=0} E_inc . F_t dS; bilinear (no conjugation); E_t = 0 on the four side walls; beta = sqrt(k0^2 - (pi/0.02)^2); E_inc = y sin(pi x/0.02)",
+  "face_rule": "7-point degree-5 triangle rule for the load and port projections; mass and curl-curl integrated exactly",
+  "S": "S11 = P0 - 1, S21 = P1 with P = int E_t . y sin(pi x/0.02) dS divided by (0.02 x 0.01 divided by 2) on z = 0 and z = 0.04",
+  "edge_integral": "int E . t dl over every mesh edge with t from the lexicographically smaller endpoint (x, y, z) to the larger; edges keyed by their endpoint coordinates (match at 1e-12)",
+  "thresholds": {
+   "S11_relative": 1e-10,
+   "S21_relative": 1e-10,
+   "edge_integral_relative_to_max_magnitude": 1e-10
+  },
+  "independent_rounding_floor": {
+   "S11_rel": 2.2410752529917534e-14,
+   "S21_rel": 5.251445841411985e-15,
+   "edges_rel_to_max": 4.84994261391973e-14
+  }
+ },
+ "matched": [
+  "registered mesh (canonical SHA-256 matched by both sides)",
+  "registered weak form, port terms, face rule and edge orientation"
+ ],
+ "not_matched": [
+  "assembly, edge orientation inside the solver and linear solver are independent implementations"
+ ],
+ "reference_self_check": [
+  "solve relative residual 5.8e-14; matrix symmetry 0.0e+00",
+  "face rule exact on x^i y^j, i + j <= 5, to 5.5e-16",
+  "rounding floor over 8 node, tetrahedron and vertex-order reorderings: S11 2.2e-14, S21 5.3e-15, edge integrals 4.8e-14 of the largest magnitude",
+  "energy balance 1 - |S11|^2 - |S21|^2 = 0.2702 (absorbed by the lossy block; reported only)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "other mesh levels (only m = 6 is stored)"
+ ],
+ "payload": {
+  "file": "maxwell3d_driven_lossy_m6.npz",
+  "format": "npz",
+  "file_sha256": "de6b9714930db49435f5e8cff6574c3421ca68062c5b0f101dd4ec7929235d33",
+  "arrays": [
+   "S11",
+   "S21",
+   "edge_integral",
+   "edge_lower_endpoint",
+   "edge_upper_endpoint"
+  ]
+ },
+ "values_sha256": "451d274bb89ac54832e256bb19c015b773ef8448faed37329b1892ca48c47534",
+ "content_sha256": "ae1150428ab240ec523c76e14821fd0da6f16ae4a921fe8735f953861cf98310",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_maxwell3d_driven.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only wall time was recorded; source: generator output",
+  "cost.peak_rss_mb": "not measured; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
