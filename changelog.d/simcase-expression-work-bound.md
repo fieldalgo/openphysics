@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `simcase`: **Geometry expressions compute exactly within a bound, and a parameter that names many others is read once.** A ratio parameter squared again and again (`s1 = s0 * s0`, `s2 = s1 * s1`, …) doubled its digits at each step: twenty steps from `1.0001` did not answer within 20 s, in Python or on `/api/geometry-lab/evaluate`, `/api/multiphysics/validate` and `/api/model3d/check`. A product of 2,000 literals `1e1000` took 12 s to be refused, and a parameter naming 4,000 others took 26 s because it was evaluated again after each one. Now a result of `+ - × ÷` whose numerator or denominator needs more than 32,768 bits is `E-DOMAIN` at its path, and so is a geometry whose operations take more than 2^25 operand bits in all. A parameter naming many others is evaluated once after they are read, and the refusal it reports is unchanged. Every document in the repository reads exactly as before. Expressions that pass through such sizes are now refused: squaring `1.0001` twelve or more times (it read before, slowly), or `1.0000001` multiplied 20,000 times. [Parameters](docs/packages/simcase/geometry_document.md#parameters-frozen).
+
+## 한국어
+
+- `simcase`: **형상 식은 한도 안에서 정확히 계산되고, 다른 파라미터를 많이 가리키는 파라미터는 한 번 읽힙니다.** 비율 파라미터를 거듭 제곱하면(`s1 = s0 * s0`, `s2 = s1 * s1`, …) 단계마다 자릿수가 두 배가 되어, `1.0001`에서 스무 단계면 Python에서도 `/api/geometry-lab/evaluate`, `/api/multiphysics/validate`, `/api/model3d/check`에서도 20초 안에 답하지 않았습니다. 리터럴 `1e1000` 2,000개의 곱은 거부되기까지 12초가 걸렸고, 다른 파라미터 4,000개를 가리키는 파라미터는 그 하나하나 뒤에 다시 계산되어 26초가 걸렸습니다. 이제 `+ - × ÷`의 결과가 분자나 분모에 32,768비트보다 많이 필요하면 그 경로에서 `E-DOMAIN`이고, 형상의 연산이 모두 합쳐 피연산자 2^25비트보다 많이 쓰면 역시 `E-DOMAIN`입니다. 다른 파라미터를 많이 가리키는 파라미터는 그것들을 읽은 뒤 한 번 계산되며, 보고하는 거부는 바뀌지 않습니다. 저장소의 모든 문서는 전과 똑같이 읽힙니다. 이런 크기를 거치는 식은 이제 거부됩니다. `1.0001`을 열두 번 이상 제곱한 식(전에는 느리게 읽혔음)이나 `1.0000001`을 20,000번 곱한 식이 그렇습니다. [파라미터](packages/simcase/geometry_document.md#파라미터동결).

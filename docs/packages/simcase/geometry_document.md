@@ -277,7 +277,18 @@ thresholds.
   prefix sign being a level: `((…))` 65 deep or 65 signs in a row is `E-DOMAIN` *<path>: the
   expression nests more than 64 levels of parentheses and signs*. Its length is not bounded, and
   neither is a chain of parameters that name one another: a parameter is read before the one
-  that names it, in whatever order the keys are written.
+  that names it, in whatever order the keys are written. A parameter that names many others is
+  evaluated once more after they are read, not once per name.
+- **Exact arithmetic.** Values are exact fractions. A result of `+ - × ÷` whose numerator or
+  denominator needs more than 32,768 bits (about 9,860 digits) is `E-DOMAIN` *<path>: a value
+  inside "<expression>" needs more than 32,768 bits in its numerator or denominator; the reader
+  computes exactly and stops there*. A ratio squared again and again (`s1 = s0 * s0`, …) meets it
+  within a few steps (from `1.0001`, at the twelfth), and a literal never does: the widest one the
+  reader takes needs under 31,890 bits, so `<literal> + 0` computes. The operations of one
+  geometry may together take at most 2^25 operand bits (numerator and denominator of both
+  operands, summed); more is `E-DOMAIN` *the geometry's expressions need more exact arithmetic than
+  this reader does for one document*. Small numbers cost their few bits, so a sum of 200,000 ones
+  is read. The repository's documents use at most 703.
 - **Range.** The optional `range` bounds the parameter. Sweeps and derivatives use
   it, and so does a consumer that needs a static bounding box.
 
