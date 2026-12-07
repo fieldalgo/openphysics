@@ -26,6 +26,7 @@
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 Stokes 유동, 깊이 1 m당: 속도, 압력, 유량, 벽 전단, 점성 소산; 속도 고정, traction(무응력, 압력 출구), 영역 점도 | `galerkin.stokes.solve_stokes` | [계약과 검증](stokes.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
 | 최저차 Nédélec 사면체 위 3D 선형 정자기(공개 SI 표면이 들어오기 전까지 내부 모듈): 트리–코트리 게이지, 자속 벽과 자기 벽, 영역별 `mu_r`, 직류 전도(단자 또는 고리 절단면)나 `curl(Pi T)`로 만든 발산 0 원천, 쇄교·에너지 두 경로로 확인한 H 단위 인덕턴스 행렬 | `galerkin.magnetostatics3d.solve_magnetostatics_3d`, `inductance_matrix_3d` | [계약과 검증](magnetostatics_3d.md) | — |
+| 최저차 Nédélec 사면체 위 3D 시간 조화 와전류(A*–V; 내부 모듈, `exp(+j omega t)`): 전압 구동 고체 도체나 인가 벽 장, 임피던스 행렬 `Z = R + j omega L`, 손실과 B; 게이지 트리는 공기만 지남 | `galerkin.eddy_current3d.solve_eddy_current_3d` | [계약과 검증](eddy_current_3d.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | 벡터·스칼라 모드의 전력(Faraday 경로 Poynting 적분), 장 중첩, 정규화, 결합 효율, 구속 계수, 유효 면적 | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area`(SI, exp(−iωt)); `galerkin.kernels`의 `galerkin.mode_overlap` 커널(`vector_power`, `normalize_vector`, 스칼라 쌍) | [계약과 검증](mode_overlap.md) | — |
 | 3D 진공 직육면체 PEC 공진기 고유모드, SI 주파수와 원시 변 장 | `solve_cavity_box` | [공진기 API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -123,6 +124,7 @@ src/galerkin/
   stokes.py         # 2D steady Stokes flow (Taylor–Hood P2–P1)
   eddy_current.py   # 2D time-harmonic eddy currents and the series impedance matrix
   magnetostatics3d.py # 3D magnetostatics on Nedelec tetrahedra, tree-cotree gauge, inductance (internal)
+  eddy_current3d.py # 3D eddy currents (A*-V) on Nedelec tetrahedra and the impedance matrix (internal)
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -324,6 +326,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [고리 전류의 축대칭 인덕턴스: H_phi, 직류와 완전 도체](axisymmetric_inductance.md).
 
 [3D 정자기: Nédélec 사면체, 트리–코트리 게이지, 인덕턴스와 검증](magnetostatics_3d.md).
+
+[3D 와전류: Nédélec 사면체 위 A*–V, 임피던스와 검증](eddy_current_3d.md).
 
 [2차(P2) 정전기: 미지수, 결과와 관측 차수](electrostatics_p2.md).
 
