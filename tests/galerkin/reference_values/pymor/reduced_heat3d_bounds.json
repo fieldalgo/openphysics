@@ -60,7 +60,7 @@
    "independence": {
     "product_loaded": false,
     "inputs_from_product": true,
-    "note": "operators, parameters and basis were handed over by the engine session; the estimator evaluation is pyMOR's"
+    "note": "operators, parameters and basis were handed over by the product side; the estimator evaluation is pyMOR's"
    }
   }
  ],
@@ -71,7 +71,7 @@
   "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
   "clean": true
  },
- "generated_utc": "2026-12-07T22:36:12Z",
+ "generated_utc": "2026-12-07T22:44:03Z",
  "environment": {
   "python": "3.13.18",
   "numpy": "2.5.4",
@@ -95,7 +95,7 @@
   ]
  },
  "inputs": {
-  "case": "C15 reduced steady 3D heat, independent pyMOR comparison",
+  "case": "Reduced steady 3D heat, independent pyMOR comparison",
   "quantity": "Delta = ||f - A V c||_X' divided by sqrt(min_q theta_q/mu_bar_q) and by sqrt(c^T V^T A V c), at each test parameter and basis size N (first N columns of the handed basis)",
   "cases": {
    "R1": {
@@ -2289,7 +2289,7 @@
   }
  ],
  "values_sha256": "87a887d474fa6fa0894b577bdae5efdc9b5ae08d11e1af693159b20c6ef5df92",
- "content_sha256": "5c28e9e59b1c6b9b5fc034b3b304fb9d032ddf7e36693e4530986e5b69e5914e",
+ "content_sha256": "af95affe42d0096a37f12cc2feaf6158c3f66604b6e9a8872ccb001f086d6c24",
  "consumers": [
   "tests/galerkin/test_crosscheck_pymor_reduced_heat3d.py"
  ],
