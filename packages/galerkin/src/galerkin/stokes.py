@@ -51,9 +51,10 @@ class StokesResult(ResultSurface):
     (low, high) of those midpoints; pressure (N,) in Pa at the nodes;
     volumetric_flow_rate_per_depth, {tag: m^2/s} the outward flux ``int u . n ds`` through every
     boundary edge tag; wall_shear_stress, {tag: (E_tag,) Pa} the shear the fluid exerts on the
-    wall, ``-(2 mu eps(u) n) . s`` at the midpoints of the tag's edges in the order of
-    ``mesh.boundary_edges[tag]``, with n the fluid's outward normal and s = (-n_y, n_x) (on a lower
-    wall y = 0, s = +x and the value is +mu du/dy);
+    wall, the component of the wall traction ``-sigma n`` (n the fluid's outward normal) along each
+    edge as listed in ``mesh.boundary_edges[tag]`` (from its first node to its second), at the
+    edge midpoints in that order: with edges listed in +x, +mu du/dy on a lower wall and
+    -mu du/dy on an upper one (the drag along +x);
     viscous_dissipation_per_depth, ``int 2 mu eps(u):eps(u)`` in W/m. Arrays are read-only.
     """
     mesh: Mesh
@@ -160,10 +161,16 @@ class _Stokes:
             if not len(dofs):
                 raise ValueError(f"prescribed_velocity tag {tag!r} has no nodes")
             values = _vector_field(value, self.coords[dofs, 0], self.coords[dofs, 1], f"prescribed_velocity[{tag!r}]")
+            speed = float(np.max(np.abs(values))) if len(values) else 0.0
             for dof, v in zip(dofs.tolist(), values):
-                if dof in held and not np.array_equal(held[dof], v):
-                    raise ValueError(f"prescribed_velocity gives degree of freedom {dof} (at {self.coords[dof]}) "
-                                     "two different values")
+                if dof in held:
+                    # a point on two tags (a corner): the values must agree to 1e-12 of the larger of the two
+                    # and of this tag's largest boundary speed; the first value is kept
+                    scale = max(np.max(np.abs(held[dof])), np.max(np.abs(v)), speed)
+                    if np.max(np.abs(held[dof] - v)) > 1e-12 * scale:
+                        raise ValueError(f"prescribed_velocity gives degree of freedom {dof} (at {self.coords[dof]}) "
+                                         "two different values")
+                    continue
                 held[dof] = v
         vertex_held = np.zeros(self.n1, dtype=bool)
         vertex_held[[d for d in held if d < self.n1]] = True
@@ -304,9 +311,10 @@ class _Stokes:
             un = np.abs(un)
         return float(np.einsum("s,bs,b->", _EDGE_WEIGHTS, un, length))
 
-    def wall_shear(self, u, edges):
-        """-(2 mu eps(u) n) . s, the shear the fluid exerts on the wall, at each edge midpoint (the owning
-        triangle's P2 gradient; the pressure has no tangential part)."""
+    def wall_shear(self, u, edges, listed=None):
+        """The shear the fluid exerts on the wall, (-sigma n) . t, at each edge midpoint, t the unit tangent of
+        the edge as listed (``listed`` (E, 2); default: the counterclockwise orientation of ``edges``), from the
+        owning triangle's P2 gradient (the pressure has no tangential part)."""
         dofs, _values, _pts, _length, normal = self._edge_basis(edges)
         owner = {}
         for k, tri in enumerate(self.t.tolist()):
@@ -323,9 +331,12 @@ class _Stokes:
             cell = self.space.cells[k]
             du = np.stack([g.T @ u[cell + c * self.n2] for c in range(2)])  # du_c/dx_d
             strain = 0.5 * (du + du.T)
-            s = np.array([-n[1], n[0]])
+            s = np.array([-n[1], n[0]])                 # the counterclockwise tangent of the edge (a -> b)
             out.append(-2 * self.mu[k] * s @ strain @ n)
-        return np.array(out)
+        out = np.array(out)
+        if listed is not None:                          # +1 where the listed direction is the counterclockwise one
+            out = out * np.where(np.asarray(listed)[:, 0] == edges[:, 0], 1.0, -1.0)
+        return out
 
     def dissipation(self, u):
         return float(u @ (self.A @ u))
@@ -361,7 +372,8 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
     prescribed_velocity: {tag: velocity} in m/s on tags of mesh.boundary_edges (their nodes and
         edge midpoints) or mesh.boundary (the nodes, and the midpoints of exterior edges between
         two of them): a constant (u_x, u_y) or a callback (x, y) -> (..., 2) evaluated at those
-        points. A point given two different values is refused.
+        points. A point on two tags keeps its first value; values that differ by more than 1e-12 of
+        the larger of the two (or of the tag's largest boundary speed) are refused.
     traction: {tag: traction} in Pa on exterior boundary tags, sigma n with n outward: a constant
         or a callback (x, y) -> (..., 2). Zero is a stress-free boundary, -p_out n a pressure
         outlet. Boundaries in neither mapping are stress-free as well.
@@ -380,7 +392,8 @@ def solve_stokes(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=
         edges = problem._tag_edges(tag, "boundary_edges")
         if len(edges):
             flow[tag] = problem.boundary_flux(u, edges)
-            shear[tag] = readonly_copy(problem.wall_shear(u, edges))
+            listed = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+            shear[tag] = readonly_copy(problem.wall_shear(u, edges, listed))
     snapshot = Mesh(mesh.nodes.copy(), mesh.triangles.copy(), {k: v.copy() for k, v in mesh.boundary.items()},
                     {k: v.copy() for k, v in mesh.boundary_edges.items()},
                     None if mesh.regions is None else mesh.regions.copy(), mesh.region_names)
