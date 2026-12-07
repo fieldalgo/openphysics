@@ -151,8 +151,14 @@ The cases and gates were registered before any result, and the references are wr
   The measured orders are 2.9 and 2.8.
 - **Not-met clauses in the tests.** The clauses that are not met are asserted as written in
   a separate commit that is not part of the batch.
+- **Reference cross-check (added after the results).** The hand-written column and plate
+  references agree with `refsol.buckling` (`shear_column` with `shear_model="engesser"`,
+  `cowper_shear_correction`, `plate_simply_supported`) to ≤ 1e-12 in
+  `tests/galerkin/test_linear_buckling3d_refsol.py`; the measured differences are 0 for the
+  columns and Cowper's factor and 2.2e-16 for the plates. The registered references are
+  unchanged.
 - **Independent comparison.** The scikit-fem comparison with the same discretisation (B4)
-  is computed by another session. Its threshold per level is `max(1e-8, 10 ×` the rounding
+  is computed separately. Its threshold per level is `max(1e-8, 10 ×` the rounding
   floor recorded with the reference values`)`. The consumer test arrives with those
   records.
 - **Test runtime.** The B1 convergence tests run in the slow job. B2, the properties, the
