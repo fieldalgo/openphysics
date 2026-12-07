@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""refsol.view_factors_2d against the registered criteria (HQ work/openphysics-galerkin-thermal-radiation.md, B).
+"""refsol.view_factors_2d against criteria fixed before the results.
 
 (a) Howell catalogue formulas, transcribed here independently of the module (web edition read 2026-12-07,
     https://www.thermalradiation.net/sectionc/C-<n>.html; formulas only): relative 1e-13.
