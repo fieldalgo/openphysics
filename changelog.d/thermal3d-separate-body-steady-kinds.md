@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `simcase`: **`thermal.steady3d` and `joule.steady3d` name a separate body with no temperature by its regions, before the solve.** A body that has no prescribed temperature and no convection with a positive coefficient is refused with `E-CONTRACT` at `physics.<name>.prescribed_temperature`, in the words the thermal-stress kind already used ("b is a separate body with no fixed temperature and no convection, so its temperature is not set; …"). Both kinds used to reach galerkin, whose refusal at `physics.<name>` named the body by a component number ("components [1] have neither"); Studio keeps its own words ("Fixed temperature is missing on the connected group of regions …"), now from the region names the refusal carries. The check is `simcase.thermal3d.check_anchors`, shared with `mechanics.thermoelastic3d`. The transient kinds still solve such a body, which is well posed; a new test checks it against the exact uniform rise T0 + q t / C to 1e-10 of the rise. [Steady 3D heat](docs/packages/simcase/thermal_steady3d.md).
+
+## 한국어
+
+- `simcase`: **`thermal.steady3d`와 `joule.steady3d`가 온도가 정해지지 않은 따로 떨어진 몸체를 풀이 전에 영역 이름으로 부릅니다.** 고정 온도도, 계수가 양수인 대류도 없는 몸체는 `physics.<name>.prescribed_temperature`에서 `E-CONTRACT`로, 열응력 종류가 이미 쓰던 문구("b is a separate body with no fixed temperature and no convection, so its temperature is not set; …")로 거부됩니다. 두 종류는 전에는 galerkin까지 갔고, galerkin의 거부는 `physics.<name>`에서 몸체를 성분 번호로 불렀습니다("components [1] have neither"). Studio는 자기 문구("Fixed temperature is missing on the connected group of regions …")를 그대로 두고, 이제 거부가 지닌 영역 이름으로 씁니다. 검사는 `simcase.thermal3d.check_anchors`이며 `mechanics.thermoelastic3d`와 공유합니다. 일시 종류는 그런 몸체를 여전히 풉니다(잘 정의된 문제). 새 시험이 정확한 균일 상승 T0 + q t / C와 상승의 1e-10까지 비교합니다. [정상 3D 열](packages/simcase/thermal_steady3d.md).

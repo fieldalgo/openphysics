@@ -159,10 +159,13 @@ the server.
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. A steady run's solve cannot
   be interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.
-- **A connected group of regions with no fixed temperature** is refused naming its regions, from
-  galerkin's own check (connected components of the tetrahedra's edges): "Fixed temperature is
-  missing on the connected group of regions 'B': each connected group of regions needs one
-  (galerkin: each connected component of the mesh needs a Dirichlet node)". A fixed temperature on
+- **A connected group of regions with no fixed temperature** is refused naming its regions: "Fixed
+  temperature is missing on the connected group of regions 'B': each connected group of regions needs
+  one (galerkin: each connected component of the mesh needs a Dirichlet node)". Since 2026-12-07 the
+  kind finds it before the solve (`simcase.thermal3d.check_anchors`, shared with `joule.steady3d` and
+  the thermal-stress kind), and its refusal carries each body's region names
+  (`unanchored_regions`); a galerkin refusal that still reaches Studio is read back by
+  `heat3d_runs._unanchored` from the tetrahedra's connected components, as before. A fixed temperature on
   an interior face is refused by the reader ("Fixed temperature needs an outer face; …").
 
 Answers (`/api/model3d/runs/{run}/…`; positions are float32 from the view's `origin_m`, lengths in

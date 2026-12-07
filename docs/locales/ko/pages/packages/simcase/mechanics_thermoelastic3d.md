@@ -160,7 +160,8 @@ and z." 고정면 하나,
 "physics.s.prescribed_temperature: membrane is a separate body with no fixed temperature and no convection, so
 its temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it by a face
 to a body that has one." 그런 몸체가 여럿이면 한 메시지에 함께 부릅니다. 검사는
-`simcase.thermal3d.unanchored_bodies`이며, 지금은 이 종류만 부릅니다.
+`simcase.thermal3d.check_anchors`(몸체는 `simcase.thermal3d.unanchored_bodies`가 찾음)이며, `thermal.steady3d`와
+`joule.steady3d`도 같은 검사를 같은 문구로 부릅니다.
 
 **풀이 뒤에는** 자유 성분에 남은 가장 큰 불균형 힘이 열하중의 절점 힘 크기(사면체들 가운데 가장 큰
 3Kα|T − T₀|V^(2/3))의 1e-8 이하여야 합니다. 자유 운동을 거절하는 것은 풀이 전의 정확한 강체 운동 규칙이며, 이
