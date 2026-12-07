@@ -69,58 +69,77 @@ def _ground(a, p, charges, width, height, modes, order, direction):
     return -integrated @ charges
 
 
-def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolation_degree, extrapolate):
+def solve(polygons, *, width, height, panels_per_edge, ground_modes, interpolation_degree, extrapolate,
+          extrapolation_stages=3):
     """Internal implementation of the grounded-bottom corner-power solve."""
     from .laplace_boundary import RectangleBoundaryEdgesResult, RectangleBoundaryResult
     if not isinstance(polygons, (list, tuple)) or not 1 <= len(polygons) <= 16:
         raise ValueError('polygons must be a list or tuple of 1..16 convex conductor boundaries')
     if not isinstance(extrapolate, (bool, np.bool_)):
         raise ValueError('extrapolate must be True or False')
+    if isinstance(extrapolation_stages, (bool, np.bool_)) or extrapolation_stages not in (2, 3):
+        raise ValueError('extrapolation_stages must be 2 or 3')
     width, height = kernel.positive(width, 'width'), kernel.positive(height, 'height')
-    count = kernel.integer(panels_per_edge, 'panels_per_edge', 16, 256 if extrapolate else 512)
+    three = extrapolate and extrapolation_stages == 3
+    count = kernel.integer(panels_per_edge, 'panels_per_edge', 32 if three else 16, 256 if extrapolate else 512)
     modes = kernel.integer(ground_modes, 'ground_modes', 64, 4096)
     degree = kernel.integer(interpolation_degree, 'interpolation_degree', 24, 24)
     if count % 2 or modes % 2:
         raise ValueError('panel subdivisions and ground modes must be even')
+    if three and count % 4:
+        raise ValueError('panels_per_edge must be a multiple of 4 with three extrapolation stages')
     if extrapolate:
-        # Admission and the panel budget of the finer level, before any field is assembled.
+        # Admission and the panel budget of the finest level, before any field is assembled.
         _geometry(polygons, width, height, 2 * count)
     cache = {}
+    if three:
+        # Cancels the 1/n and 1/n**4 terms of the level error: (L(n/2) - 18 L(n) + 32 L(2n)) / 15.
+        half = _level(polygons, width, height, count // 2, modes, degree, cache)
     coarse = _level(polygons, width, height, count, modes, degree, cache)
     if not extrapolate:
         return coarse
     fine = _level(polygons, width, height, 2 * count, modes, degree, cache)
-    if not (np.array_equal(coarse.edge_owners, fine.edge_owners)
-            and np.array_equal(coarse.edge_starts, fine.edge_starts)
-            and np.array_equal(coarse.edge_ends, fine.edge_ends)):
-        raise ValueError('corner field edges differ between the two levels')
+    levels = (half, coarse, fine) if three else (coarse, fine)
+    for other in levels:
+        if not (np.array_equal(coarse.edge_owners, other.edge_owners)
+                and np.array_equal(coarse.edge_starts, other.edge_starts)
+                and np.array_equal(coarse.edge_ends, other.edge_ends)):
+            raise ValueError('corner field edges differ between the extrapolation levels')
 
-    def combine(name, a, b):
-        return 2 * getattr(b, name) - getattr(a, name)
+    if three:
+        def combine(name, a, b, h):
+            return (getattr(h, name) - 18 * getattr(a, name) + 32 * getattr(b, name)) / 15
+        wholes = (coarse.whole, fine.whole, half.whole)
+        edges = (coarse, fine, half)
+    else:
+        def combine(name, a, b):
+            return 2 * getattr(b, name) - getattr(a, name)
+        wholes = (coarse.whole, fine.whole)
+        edges = (coarse, fine)
     c, f = coarse.whole, fine.whole
-    capacitance = combine('capacitance_per_permittivity', c, f)
+    capacitance = combine('capacitance_per_permittivity', *wholes)
     capacitance = (capacitance + capacitance.T) / 2
     np.linalg.cholesky(capacitance)
-    parts = combine('current_gram', c, f)
-    integrals = combine('current_integrals', c, f)
-    edge_parts = combine('edge_current_gram', coarse, fine)
-    edge_integrals = combine('edge_current_integrals', coarse, fine)
+    parts = combine('current_gram', *wholes)
+    integrals = combine('current_integrals', *wholes)
+    edge_parts = combine('edge_current_gram', *edges)
+    edge_integrals = combine('edge_current_integrals', *edges)
     n = len(capacitance)
     owners = coarse.edge_owners
     combined = np.array([edge_parts[owners == j].sum(axis=0) for j in range(n)])
-    partition = max(kernel.entrywise_relative(combined, parts[:n]), coarse.partition_error, fine.partition_error)
+    partition = max(kernel.entrywise_relative(combined, parts[:n]), *(level.partition_error for level in levels))
     partition_current = float(np.max(abs(np.array([edge_integrals[owners == j].sum(axis=0)
                                                    for j in range(n)]) - integrals[:n])))
-    current_error = max(c.current_error, f.current_error, partition_current,
+    current_error = max(*(w.current_error for w in wholes), partition_current,
                         float(np.max(abs(integrals[:n] - np.eye(n)))),
                         float(np.max(abs(integrals[n] + integrals[:n].sum(axis=0)))))
     field.require(max(partition, current_error), 'extrapolated edge partition/current conservation failed')
     symmetry, _ = field.gram_checks(np.concatenate((parts, edge_parts)))
     whole = RectangleBoundaryResult(
-        capacitance, parts, integrals, f.panel_count, max(c.condition_bound, f.condition_bound),
-        max(c.reciprocity_error, f.reciprocity_error, symmetry), max(c.residual_error, f.residual_error),
-        current_error, max(c.matrix_refinement_error, f.matrix_refinement_error),
-        max(c.ground_refinement_error, f.ground_refinement_error))
+        capacitance, parts, integrals, f.panel_count, max(w.condition_bound for w in wholes),
+        max(*(w.reciprocity_error for w in wholes), symmetry), max(w.residual_error for w in wholes),
+        current_error, max(w.matrix_refinement_error for w in wholes),
+        max(w.ground_refinement_error for w in wholes))
     return RectangleBoundaryEdgesResult(whole, owners, coarse.edge_starts, coarse.edge_ends,
                                         edge_parts, edge_integrals, partition)
 

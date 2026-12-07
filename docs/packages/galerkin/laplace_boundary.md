@@ -827,11 +827,12 @@ physical measurement, fixed-ground, three-active-conductor or platform claim.
 ## Grounded-bottom corner field
 
 `solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per_edge=64,
-ground_modes=512, interpolation_degree=24, extrapolate=True)` adds corner-power densities to
+ground_modes=512, interpolation_degree=24, extrapolate=True, extrapolation_stages=3)` adds corner-power densities to
 this module's wall condition. It reuses the half-space part, power-panel quadratures and
 centred smooth projection of the two-ground corner field; only the smooth image correction
 and the grounded bottom's cosine series are this module's. By default it returns the
-two-level extrapolation 2·value(2n) − value(n). A cluster closer to the side or top walls
+three-level extrapolation (value(n/2) − 18·value(n) + 32·value(2n)) / 15;
+`extrapolation_stages=2` returns the earlier two-level 2·value(2n) − value(n). A cluster closer to the side or top walls
 than its own extent uses this module's wall-scaled boxes (`wall_labels`, at most 256). Contract,
 measured accuracy against the volume references and limits:
 [panel electrostatics, grounded corner panels](panel_electrostatics.md#grounded-corner-panels).
