@@ -40,6 +40,9 @@ test('the Korean CAD path has no English in its messages, footer, refusals and h
   assert.equal(korean('Saved Heater study to heater-study.json: Optical waveguide (2 runs, the comparison) and Blank 3D model (no runs).'),
     '저장 완료 · Heater study → heater-study.json · 광 도파로 (해석 결과 2개, 비교), 빈 3D 모델 (해석 결과 없음).');
   assert.equal(korean('3D model saved in the project file'), '3D 모델 · 프로젝트 파일에 저장됨');
+  assert.equal(korean('polygon, 6 vertices · z 0–32.4804 mm'), '다각형, 꼭짓점 6개 · z 0–32.4804 mm');
+  assert.equal(korean('rectangle 20 × 10 · z 0–5 mm'), '직사각형 20 × 10 · z 0–5 mm');
+  assert.equal(korean('trapezoid 20 / 12 × 10'), '사다리꼴 20 / 12 × 10');
   assert.equal(korean('3D model · not saved to a file · updating browser recovery'), '3D 모델 · 파일에 저장되지 않음 · 브라우저 복구본 갱신 중');
   assert.equal(korean('plate-demo · plate-demo.json · opened'), 'plate-demo · plate-demo.json · 열림');
   assert.equal(korean('plate-demo · plate-demo.json · changed since opened · not in browser recovery yet'),
