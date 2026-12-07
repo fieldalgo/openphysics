@@ -4,7 +4,8 @@
 
 [galerkin 개요](overview.md)
 
-정상 열전도(`galerkin.thermal.solve_steady_heat`), 정상 전기 전도
+정상 열전도(`galerkin.thermal.solve_steady_heat`, 그리고 `Mesh3D`에서
+`galerkin.thermal3d.solve_steady_heat_3d`), 정상 전기 전도
 (`galerkin.electric.solve_steady_electric`), 과도 열전도
 (`galerkin.transient_heat.solve_transient_heat`), 탄성(`galerkin.elasticity.solve_elasticity`),
 열탄성(`galerkin.thermoelasticity.solve_thermoelasticity`), 도파관 모드
@@ -23,6 +24,7 @@ NumPy는 미분하지 않습니다.
 | Solver | JAX·PyTorch 값으로 줄 수 있는 입력 |
 |---|---|
 | `solve_steady_heat` | `thermal_conductivity`(스칼라 또는 `{영역 이름: 값}`); `heat_source_density`(스칼라, 영역표, 또는 살아 있는 값을 돌려주는 콜백); `prescribed_temperature` 값; `inward_heat_flux`와 각 `convection` 쌍의 두 값(스칼라 또는 살아 있는 값을 돌려주는 콜백) |
+| `solve_steady_heat_3d` | `thermal_conductivity`(스칼라 또는 영역표); `heat_source_density`(스칼라, 영역표, (T,) 배열, 또는 살아 있는 값을 돌려주는 중심점 콜백); `prescribed_temperature` 값; `inward_heat_flux` 값과 각 `convection` 쌍의 두 값(면 태그마다 상수 하나). `radiation`, `natural_convection`, `thermal_contact_conductance`, `motion`과는 함께 쓸 수 없음([3D 정상 열](#3d-정상-열)) |
 | `solve_steady_electric` | `electrical_conductivity`(스칼라 또는 영역표); `prescribed_electric_potential`과 `reference_electric_potential` 전위(V); `inward_current_density`(스칼라 또는 살아 있는 값을 돌려주는 콜백) |
 | `solve_electrostatics`, `capacitance_matrix` | `relative_permittivity`(실수 스칼라 또는 영역표; 복소 유전율은 NumPy 전용); 도체·`reference_electric_potential` 전위(V); `free_charge_density`(스칼라, 영역표 또는 살아 있는 값을 돌려주는 콜백). 정전용량 행렬도 그 라이브러리로 돌아옵니다([계약](electrostatics.md)) |
 | `solve_transient_heat` | `thermal_conductivity`와 `volumetric_heat_capacity`(스칼라 또는 영역표); `heat_source_density`(스칼라, 영역표, 또는 살아 있는 값을 돌려주는 콜백 `(position, time)`); `prescribed_temperature` 값(스칼라 또는 살아 있는 값을 돌려주는 콜백 `(time)`); `initial_temperature` |
@@ -118,6 +120,42 @@ JAX 0.12.0.1, PyTorch 2.14.1 CPU). 결과 이력 자체는 O(Nt (N + M))이며 �
 
 한 기계에서 한 번 잰 값이며 한도가 아닙니다. 두 방식 모두 최대 메모리는 단계 수에
 비례해 늘어나고, checkpoint는 그 기울기를 낮춥니다.
+
+## 3D 정상 열
+
+`galerkin.thermal3d.solve_steady_heat_3d`는 위 표의 살아 있는 입력을 받습니다(2026-12-07).
+보통의 NumPy 풀이가 그 수로 돌며 모든 검사를 정합니다. 크기 한도 위의 반복 경로도 포함됩니다.
+그다음 3D 형상 미분 경로처럼 풀이를 한 번 더 해서 미분을 붙입니다. P1 계 K(k) + H(h)와 부하
+b(Q, q, h T_ambient)를 고정된 메시 위에서 입력의 라이브러리로 조립하고
+
+    u = u0 + A⁻¹(b − A r − A u0),   T = u + r
+
+을 풉니다. r은 보통 풀이가 같은 전도도 영역마다 쓰는 기준이고 u0은 그 증분입니다. Dirichlet 값은
+살아 있습니다. 결과 필드는 모두 그 라이브러리로 돌아오며 NumPy 풀이의 수와 1e-12 안에서 같습니다. 균형
+(`relative_conservation_residual`)과 `prescribed_node_ids`는 NumPy 풀이의 것입니다. 중심점 콜백은 NumPy
+중심점에서 한 번 불립니다. 살아 있는 값을 `radiation`이나 `natural_convection`(T에 비선형인 Newton
+풀이), `thermal_contact_conductance`(접촉 풀이는 미분하지 않음), `motion`(형상 미분은 NumPy 자료를 받음)과
+함께 주면 그 이유를 담은 `TypeError`입니다.
+
+미분 풀이는 크기와 상관없이 SciPy 희소 LU로 계 전체를 분해하고, NumPy 풀이는 큰 메시에서 반복합니다.
+3D에서는 분해의 채움이 비용을 정합니다. 단위 상자의 평균 온도에 대한 시간과 최대 상주 메모리(한 면에
+Dirichlet, 반대 면에 대류, 균일한 원천; 경우마다 별도 프로세스, BLAS 스레드 하나; 2026-12-07, Linux,
+JAX 0.12.0.1, PyTorch 2.14.1 CPU; 유휴 프로세스가 그중 430–690 MiB를 차지):
+
+| 절점 | NumPy 풀이 | JAX 순방향 | JAX gradient | PyTorch 순방향 | PyTorch gradient |
+|---|---|---|---|---|---|
+| 1,331 | 0.12 s, 439 MiB | 2.4 s, 549 MiB | 3.9 s, 572 MiB | 0.15 s, 462 MiB | 0.17 s, 467 MiB |
+| 9,261 | 0.70 s, 523 MiB | 4.4 s, 817 MiB | 5.8 s, 832 MiB | 1.3 s, 666 MiB | 1.7 s, 679 MiB |
+| 50,653 | 1.8 s, 720 MiB | 35 s, 3,277 MiB | 62 s, 3,323 MiB | 29 s, 2,954 MiB | 57 s, 3,018 MiB |
+| 103,823 | 4.1 s, 1,022 MiB | 156 s, 8,102 MiB | 306 s, 8,257 MiB | 141 s, 7,524 MiB | 284 s, 7,733 MiB |
+
+한 기계에서 한 번 잰 값이며 한도가 아닙니다. 거부하는 크기는 없습니다.
+`tests/galerkin/test_heat3d_derivatives.py`에 구현을 돌리기 전에 등록한 검사가 있습니다.
+- 슬래브 상자의 닫힌 꼴(T(L), 열류, 그리고 k, h, 주변 온도, Dirichlet 값에 대한 미분; 균일한 원천의
+  반력 −QV): 1e-10 안;
+- 두 영역 상자에서 입력 여덟 개의 중앙 차분: 1e-7 안;
+- 모든 필드를 NumPy 풀이와 비교: 1e-12 안;
+- 수반을 직접 민감도법(SciPy로 푼 접선계)과, JAX를 PyTorch와 비교: 1e-12 안.
 
 ## 도파관 모드: 고유값, 필드, 축퇴 모드
 
