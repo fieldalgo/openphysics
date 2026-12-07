@@ -1279,6 +1279,9 @@ NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initi
 NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coenergy_per_depth": "J/m",
                                         "flux_linkage": "Wb", "flux_linkage_per_depth": "Wb/m",
                                         "relative_update": "1", "line_search_fraction": "1"}
+# The registry addition of galerkin's Garofalo creep law (material constants).
+CREEP_MENUS = {"creep_coefficient": ("1/s",), "creep_stress_scale": ("1/Pa", "1/MPa"),
+               "creep_stress_exponent": ("1",), "activation_energy": ("J/mol", "kJ/mol")}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1299,12 +1302,12 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
-              BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY)
+              BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY, CREEP_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS}.items():
+                       **STOKES_MENUS, **CREEP_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1597,7 +1600,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # outputs critical_force, critical_force_per_length, plate_buckling_coefficient, half_wave_count; refsol.stokes
     # adds pressure, dynamic_viscosity, volumetric_flow_rate(_per_depth), wall_shear_stress, pressure_gradient,
     # wall_velocity, angular_velocity, characteristic_velocity and moment_per_depth: 311 and 450 before both.
-    assert len(units._ENTRIES) == 329 and len(names) == 468
+    # galerkin's Garofalo creep law (rebased onto the batch) adds creep_coefficient, creep_stress_scale,
+    # creep_stress_exponent and activation_energy (material and api places): 329 and 468 until then.
+    for name, unit in (("creep_coefficient", "1/s"), ("creep_stress_scale", "1/Pa"),
+                       ("creep_stress_exponent", "1"), ("activation_energy", "J/mol")):
+        assert (units.quantity(name).unit, units.quantity(name).places) == (unit, ("material", "api"))
+    assert units.q("0.0356 1/MPa", "creep_stress_scale") == 3.56e-08
+    assert units.q("67.9 kJ/mol", "activation_energy") == 67900.0
+    assert len(units._ENTRIES) == 333 and len(names) == 472
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
