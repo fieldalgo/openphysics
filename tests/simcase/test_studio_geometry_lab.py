@@ -310,7 +310,7 @@ def test_lengths_and_areas_are_in_the_document_unit(client):
         view = lab(client, rect_doc(unit, scale))
         assert view["domain"] == {"xmin": -2 * scale, "xmax": 2 * scale, "ymin": -1 * scale, "ymax": 1 * scale}
         r = next(x for x in view["regions"] if x["name"] == "r")
-        assert r["area"] == pytest.approx(0.375 * scale ** 2, rel=1e-15)
+        assert r["area"] == pytest.approx(0.375 * scale ** 2, rel=1e-15, abs=0)
         corners = {tuple(p) for k in view["curves"] if "r.left" in k["provenance"] for p in k["points"]}
         assert corners == {(-0.25 * scale, -0.5 * scale), (-0.25 * scale, 0.25 * scale)}
 
