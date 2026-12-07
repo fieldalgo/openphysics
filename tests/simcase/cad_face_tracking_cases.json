@@ -1019,10 +1019,16 @@
   {
    "id": "U2",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": "a DOM harness for the CAD view (track D)",
+   "status": "wired",
+   "needs_worker": true,
    "title": "A face drag is one undo step; Esc during the drag leaves no history entry",
-   "expect_text": "Drag the end face from 5 to 8 mm through many pointer moves; history grows by one; undo returns depth 5 with conditions unchanged; Esc restores the preview without recording."
+   "expect_text": "Drag the end face from 5 to 8 mm through many pointer moves; history grows by one; undo returns depth 5 with conditions unchanged; Esc restores the preview without recording.",
+   "start": "plate_caps",
+   "steps": [
+    {"op": "drag_face", "face": "end", "to_mm": 8},
+    {"op": "drag_face", "face": "end", "to_mm": 10, "escape": true}
+   ],
+   "expect": {"history": {"entries": 1, "depth_mm": 8, "undo_conditions_unchanged": true}}
   },
   {
    "id": "U3",
@@ -1040,6 +1046,20 @@
    "contract_dependent": true,
    "title": "A refused operation records nothing; undo restores byte-identical JSON including next_id",
    "expect_text": "A split of a cap, a zero width and an overlapping condition each leave the document, the history length and the selection unchanged. After U1's sequence in v4, every undo and redo restores the byte-identical document JSON including next_id."
+  },
+  {
+   "id": "U5",
+   "criteria": [6],
+   "status": "wired",
+   "needs_worker": true,
+   "title": "Version 1 to 3 part of U4: a refused operation records nothing in the history",
+   "start": "plate_split_pending",
+   "steps": [
+    {"op": "split", "face": "start", "refused": "extrusion side"},
+    {"op": "set_dimension", "name": "width", "value": 0, "refused": "Dimension must be between"},
+    {"op": "reselect", "kelvin": 300, "target": "side:top", "refused": true}
+   ],
+   "expect": {"history": {"entries": 0, "document_equals_start": true}}
   },
   {
    "id": "N1",

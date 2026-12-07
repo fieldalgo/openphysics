@@ -190,9 +190,10 @@ Registered cases name what they wait for.
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
 | U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document with byte-identical JSON, pending entries included. Redo walks forward the same way. The sequence ends in a pending state. |
-| U2 | registered (DOM harness for the CAD view) | O2's document | Drag the end face from 5 to 8 mm over many pointer moves; then Esc during a second drag | One history entry; undo returns depth 5 with the conditions unchanged; Esc records nothing. |
+| U2 | wired | O2's document | Drag the end face from 5 to 8 mm over many pointer moves; then Esc during a second drag | One history entry; undo returns depth 5 with the conditions unchanged; Esc records nothing. |
 | U3 | registered (stage 2 commands) | Stage 2 documents | Each new command kind | As U1. |
 | U4 | registered, *contract* (version 4 history) | O3's document | Split a cap, set width 0, add an overlapping condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
+| U5 | wired | O3's document | The version 1–3 part of U4: split the start cap, set width 0, reselect 300 K to `top`, which holds 320 K. Each operation goes through Studio's history entry point, which records a step only after the worker replays it. | The split and the reselection are refused before the worker, and the width is refused by the worker. The history gains no entry, and its text stays byte-identical to the input. The selection part of U4 needs the CAD view and stays in U4. |
 
 ### 7. Units and workplanes
 
@@ -253,8 +254,10 @@ CI logs of the exact commit for a current result.
   can express. The oracle handles polygons with axis-aligned sides only.
 - T5 and T6 drive the synthetic history function of the version 3 code directly. They
   test the transfer rule, not a real delete or rename command.
-- Wired cases cover the document and worker layers. The Studio view (selection,
-  buttons and drag gestures) is covered by U2 and the other registered cases, not by this
-  corpus today.
+- Wired cases cover the document and worker layers. U2 drives the drag gesture
+  through `bindProjectedPull` with synthetic pointer and key events and the real
+  worker reply. It does not use a browser. U2 and U5 record through Studio's history
+  entry point (`applyCadEdit`). The rest of the Studio view (selection and buttons)
+  is covered by registered cases, not by this corpus today.
 - The runner maps labels to version 3 references. When the stage 2 contract lands, the
   mapping in `studio_cad_face_tracking.cjs` changes. The expected outcomes do not.
