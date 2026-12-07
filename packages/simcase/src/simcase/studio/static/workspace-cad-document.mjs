@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION} from './workspace-cad-schema.mjs';
+import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION,CAD_UNITS,CadDocumentError} from './workspace-cad-schema.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
 export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
@@ -61,6 +61,28 @@ export function editCad(doc,dimensions,depth){
  }
  const extrusion=next.commands.find(c=>c.op==='extrude');
  if(extrusion&&depth!==undefined)extrusion.depth=depth;
+ return next;
+}
+
+/**
+ * The same geometry in another length unit (contract section 3): every stored length (sketch
+ * coordinates, length constraints, extrusion depths, workplane origins) is multiplied by the exact
+ * ratio of the unit factors. Directions, temperatures, IDs and references do not change.
+ */
+export function changeCadUnit(doc,unit){
+ if(!Object.hasOwn(CAD_UNITS,unit))throw new CadDocumentError('CAD_UNIT','/unit');
+ if(unit===doc.unit)return doc;
+ const from=CAD_UNITS[doc.unit],to=CAD_UNITS[unit];
+ // one rounding when the ratio is a power of ten or 25.4 itself, two otherwise; JSON keeps at most 17 digits
+ const convert=v=>from>to?v*(from/to):v/(to/from);
+ const next=structuredClone(doc);next.unit=unit;
+ for(const w of next.workplanes)w.origin=w.origin.map(convert);
+ for(const c of next.commands){
+  if(c.op==='sketch'){
+   for(const p of c.points)p.xy=p.xy.map(convert);
+   for(const r of c.constraints)if(r.kind==='length')r.value=convert(r.value);
+  }else if(c.op==='extrude')c.depth=convert(c.depth);
+ }
  return next;
 }
 

@@ -6,7 +6,8 @@ import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
-import {cadDimensions,editCad,extrudeCad} from './workspace-cad-document.mjs';
+import {cadDimensions,changeCadUnit,editCad,extrudeCad} from './workspace-cad-document.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
@@ -32,6 +33,13 @@ export function createCadPanel(){
   }
   if(reply && !extrude)mountCadPlane(host,doc,reply,{word,apply,drafts,onDraft,discard});
   if(reply && sketch){
+   // one unit change is one edit: it replays, then becomes one history entry
+   const unitLabel=document.createElement('label'),unit=document.createElement('select');
+   unitLabel.textContent=word('Length unit ','길이 단위 ');unit.id='cad-unit';
+   for(const u of Object.keys(CAD_UNITS))unit.add(new Option(u,u));
+   unit.value=doc.unit;unit.disabled=drafts.size>0;
+   unit.onchange=()=>{if(drafts.size){unit.value=doc.unit;return;}apply(changeCadUnit(doc,unit.value));};
+   unitLabel.append(unit);inspector.append(unitLabel);
    const form=document.createElement('form');form.className='cad-dimensions';
    const field=(container,caption,id,value,key)=>{
     const label=document.createElement('label'),input=document.createElement('input');

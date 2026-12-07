@@ -1062,11 +1062,24 @@
   {
    "id": "N2",
    "criteria": [7],
-   "status": "registered",
-   "blocked_on": "a unit-change command (track B/C)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "Changing a document from mm to m and back does not move geometry or conditions",
-   "expect_text": "For each unit pair among mm, cm, m and in: convert and convert back. Every replayed vertex, face area and the volume agree within 1e-12 relative; every condition and unresolved item is on the same face; the conversion is one undo step and undo restores the byte-identical document."
+   "expect_text": "For each unit pair among mm, cm, m and in: convert and convert back. Every replayed vertex, face area and the volume agree within 1e-12 relative; every condition and unresolved item is on the same face; the conversion is one undo step and undo restores the byte-identical document.",
+   "start": "plate_split_resolved",
+   "steps": [
+    {"op": "unit_round_trips", "units": ["mm", "cm", "m", "in"], "note": "for each ordered pair (a, b): the document in a, converted to b and back, replays with every vertex, face area, centroid and the volume within unit_change_rel, the same references and the same conditions as items; each conversion is one history entry whose undo is byte-identical. Returns the mm document after mm -> in -> mm."}
+   ],
+   "expect": {
+    "unit_round_trips": 12,
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320, "half:bottom:1": 300},
+    "pending": [],
+    "mesh": "allowed"
+   }
   },
   {
    "id": "N3",

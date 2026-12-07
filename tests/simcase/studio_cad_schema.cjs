@@ -228,3 +228,68 @@ test('the worker builds XY only and blocks meshing an unresolved condition',{ski
  const stale=structuredClone(pending);stale.conditions[1].unresolved[0].candidates=[side('gone')];
  const r=replay(stale);assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_REF_UNRESOLVED','/conditions/1/unresolved/0']);
 });
+
+const UNITS=['mm','cm','m','in'];
+const rel=(a,b)=>Math.abs(a-b)/Math.max(Math.abs(b),1e-300);
+/** Every stored length of a document, in document order, with its path. */
+function lengths(doc){
+ const out=[];
+ doc.workplanes.forEach((w,i)=>w.origin.forEach((v,k)=>out.push([`/workplanes/${i}/origin/${k}`,v])));
+ doc.commands.forEach((c,i)=>{
+  if(c.op==='sketch'){c.points.forEach((p,j)=>p.xy.forEach((v,k)=>out.push([`/commands/${i}/points/${j}/xy/${k}`,v])));
+   c.constraints.forEach((r,j)=>{if(r.kind==='length')out.push([`/commands/${i}/constraints/${j}/value`,r.value]);});}
+  else if(c.op==='extrude')out.push([`/commands/${i}/depth`,c.depth]);
+ });
+ return out;
+}
+
+test('a unit change multiplies every stored length by the exact factor ratio and nothing else',()=>{
+ const base=S.readCadDocument(legacyFixtures().pending);
+ base.workplanes.push({id:'wp9',origin:[1.5,-2,3e3],x_axis:[1,0,0],normal:[0,0,1]});
+ for(const to of UNITS){
+  const doc=D.changeCadUnit(base,to);S.validateCadDocument(doc);
+  assert.equal(doc.unit,to);
+  const k=S.CAD_UNITS.mm/S.CAD_UNITS[to];
+  for(const [[path,v],[,w]] of lengths(base).map((x,i)=>[x,lengths(doc)[i]]))
+   assert.ok(rel(w,v*k)<=2*Number.EPSILON||v===0,`${to} ${path}: ${w} vs ${v*k}`);
+  // directions, temperatures, IDs and references are unchanged
+  const strip=d=>JSON.stringify({...d,unit:null,workplanes:d.workplanes.map(w=>({...w,origin:null})),
+   commands:d.commands.map(c=>c.op==='sketch'?{...c,points:c.points.map(p=>({...p,xy:null})),
+    constraints:c.constraints.map(r=>r.kind==='length'?{...r,value:null}:r)}:c.op==='extrude'?{...c,depth:null}:c)});
+  assert.equal(strip(doc),strip(base),to);
+ }
+ assert.equal(D.changeCadUnit(base,'mm'),base,'the same unit is no edit');
+ assert.throws(()=>D.changeCadUnit(base,'ft'),e=>e.code==='CAD_UNIT');
+ for(const a of UNITS)for(const b of UNITS){
+  const there=D.changeCadUnit(base,a),back=D.changeCadUnit(D.changeCadUnit(there,b),a);
+  for(const [[path,v],[,w]] of lengths(there).map((x,i)=>[x,lengths(back)[i]]))
+   assert.ok(v===w||rel(w,v)<=1e-12,`${a}->${b}->${a} ${path}`);
+ }
+});
+
+test('a unit change is one undo step that restores the byte-identical document',async()=>{
+ const {Model3dHistory}=await import(root+'workspace-model3d.mjs');
+ const doc=S.readCadDocument(legacyFixtures().pending),history=new Model3dHistory(doc),text=JSON.stringify(doc);
+ const inches=D.changeCadUnit(doc,'in');assert.ok(history.record(inches));
+ assert.equal(JSON.stringify(history.undo()),text);assert.equal(history.canUndo,false);
+ assert.equal(JSON.stringify(history.redo()),JSON.stringify(inches));
+});
+
+test('the worker gives the same vertices, faces, volume and conditions in every unit',{skip:!WORKER},()=>{
+ const base=S.readCadDocument(legacyFixtures().split),mm=replay(base);assert.ok(mm.ok,mm.refused);
+ const close=(a,b,what)=>assert.ok(rel(a,b)<=1e-12||Math.abs(a-b)<=1e-12*Math.max(...mm.measure.bbox.max.map(Math.abs)),`${what}: ${a} vs ${b}`);
+ const same=(r,what)=>{
+  assert.ok(r.ok,r.refused);close(r.measure.volume,mm.measure.volume,what+' volume');
+  assert.deepEqual(r.prescribed_temperature,mm.prescribed_temperature,what);
+  assert.deepEqual(r.face_table.map(f=>f.reference),mm.face_table.map(f=>f.reference),what);
+  r.face_table.forEach((f,i)=>{close(f.area_mm2,mm.face_table[i].area_mm2,what+' area');
+   f.centroid_mm.forEach((c,k)=>close(c,mm.face_table[i].centroid_mm[k],what+' centroid'));});
+  assert.equal(r.mesh.vertices_mm.length,mm.mesh.vertices_mm.length,what);
+  const flat=x=>x.flat(Infinity),mine=flat(r.mesh.vertices_mm),ref=flat(mm.mesh.vertices_mm);
+  assert.equal(mine.length,ref.length,what);mine.forEach((v,i)=>close(v,ref[i],what+' vertex'));
+ };
+ for(const a of UNITS){
+  const there=D.changeCadUnit(base,a);same(replay(there),'mm->'+a);
+  for(const b of UNITS)same(replay(D.changeCadUnit(D.changeCadUnit(there,b),a)),`${a}->${b}->${a}`);
+ }
+});

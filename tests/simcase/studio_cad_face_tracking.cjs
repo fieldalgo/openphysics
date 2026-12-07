@@ -100,6 +100,27 @@ function apply(doc,step,ctx){
   case 'open_newer':{
    const file=JSON.parse(S.writeModel3dSession(doc));file.document={...file.document,version:step.version};
    return S.readModel3dSession(file).document;}
+  case 'unit_round_trips':{
+   const same=(mine,ref,what)=>{
+    assert.ok(mine.ok&&ref.ok,what);const close=(a,b,w)=>assert.ok(Math.abs(a-b)<=TOL.unit_change_rel*Math.max(1,Math.abs(b)),`${what} ${w}: ${a} vs ${b}`);
+    close(mine.measure.volume,ref.measure.volume,'volume');
+    assert.deepEqual(mine.face_table.map(f=>[f.reference,f.kelvin]),ref.face_table.map(f=>[f.reference,f.kelvin]),what);
+    mine.face_table.forEach((f,i)=>{close(f.area_mm2,ref.face_table[i].area_mm2,'area');f.centroid_mm.forEach((c,k)=>close(c,ref.face_table[i].centroid_mm[k],'centroid'));});
+    const a=mine.mesh.vertices_mm.flat(),b=ref.mesh.vertices_mm.flat();assert.equal(a.length,b.length,what);
+    a.forEach((v,i)=>close(v,b[i],'vertex'));
+   };
+   for(const a of step.units){
+    const there=D.changeCadUnit(doc,a),ref=replay(there);
+    for(const b of step.units){
+     if(a===b)continue;
+     const moved=D.changeCadUnit(there,b),back=D.changeCadUnit(moved,a),history=new H.Model3dHistory(there);
+     assert.ok(history.record(moved));assert.equal(JSON.stringify(history.undo()),JSON.stringify(there),`${a}->${b} undo`);
+     assert.deepEqual(items(back),items(there),`${a}->${b}->${a} conditions`);
+     same(replay(moved),ref,`${a}->${b}`);same(replay(back),ref,`${a}->${b}->${a}`);
+     ctx.unitRoundTrips=(ctx.unitRoundTrips??0)+1;
+    }
+   }
+   return D.changeCadUnit(D.changeCadUnit(doc,'in'),'mm');}
   case 'check_fresh_ids':{
    const split=doc.commands.filter(c=>c.op==='split_side').at(-1),fresh=[split.id,...split.children];
    const earlier=new Set();
@@ -202,6 +223,7 @@ for(const c of CORPUS.cases){
   for(const check of ctx.checks)assert.deepEqual(sortPending(geometricState(check.at,{geometry:c.expect?.geometry??c.expect_one_of[0].geometry}).pending),sortPending(check.pending));
   if(expect.document_equals_start)assert.deepEqual(doc,start);
   if(expect.runs_equal)assert.ok(ctx.runsChecked);
+  if(expect.unit_round_trips!==undefined)assert.equal(ctx.unitRoundTrips,expect.unit_round_trips);
   if(expect.files_checked!==undefined)assert.equal(ctx.filesChecked,expect.files_checked);
   if(expect.newer_replay_code){
    const r=replay({...doc,version:5});assert.equal(r.ok,false);assert.equal(r.code,expect.newer_replay_code);}
