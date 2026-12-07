@@ -48,6 +48,7 @@ result = solve_steady_heat_3d(
 | convection | `{face tag: (h, T_ambient)}`, h >= 0 in W/(m^2 K), ambient in K |
 | thermal_contact_conductance | Map each pair of matching face tags to its finite contact conductance per area in W/(m² K). Zero insulates the pair. |
 | radiation | `{face tag: (emissivity, T_ambient)}`, 0 <= emissivity <= 1, ambient > 0 K: surface radiation to the surroundings, solved by Newton ([surface radiation](thermal_radiation.md#steady-3d)) |
+| natural_convection | `{face tag: (h0, T_ambient)}` or `(h0, T_ambient, n)`, h0 >= 0, 0 <= n <= 1 (default 1/4): natural convection h0 \|T − T_ambient\|^n (T − T_ambient), solved by Newton ([natural convection](thermal_radiation.md#natural-convection-ht-steady-3d)) |
 
 Values are constant on each selected tag. Flux and convection on the same triangle
 are additive. Unknown, empty, or non-exterior selections and duplicate faces within

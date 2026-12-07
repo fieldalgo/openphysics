@@ -995,6 +995,19 @@
    "sign": {"outward_radiative_heat_rate": {"en": "Net surface radiation to the surroundings, the integral of emissivity sigma (T^4 - ambient_temperature^4) phi; positive leaves the body.", "ko": "주변으로의 알짜 표면 복사, emissivity sigma (T^4 - ambient_temperature^4) phi의 적분. 양수는 물체를 떠남."}},
    "description": {"en": "Nodal radiative heat rate (output).", "ko": "절점 복사 열 흐름률(출력)."}
   },
+  "natural_convective_heat_rate": {
+   "dimension": {"M": 1, "L": 2, "T": -3},
+   "unit": "W",
+   "menu": ["W"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["outward"]},
+   "sign": {"outward_natural_convective_heat_rate": {"en": "Net natural convective heat, the integral of h0 |T - ambient_temperature|^n (T - ambient_temperature) phi; positive leaves the body.", "ko": "알짜 자연 대류 열, h0 |T - ambient_temperature|^n (T - ambient_temperature) phi의 적분. 양수는 물체를 떠남."}},
+   "description": {"en": "Nodal natural convective heat rate, with the temperature-dependent coefficient h0 |T - ambient_temperature|^n (output).", "ko": "온도 의존 계수 h0 |T - ambient_temperature|^n의 절점 자연 대류 열 흐름률(출력)."}
+  },
   "radiative_heat_rate_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -3},
    "unit": "W/m",
