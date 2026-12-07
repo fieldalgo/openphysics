@@ -71,6 +71,7 @@
       "refsol.transient_heat",
       "refsol.transient_heat_multilayer",
       "refsol.transient_heat_robin",
+      "refsol.view_factors_2d",
       "refsol.wall_loss"
     ],
     "physmat": [

@@ -67,6 +67,8 @@
     {"module": "refsol.magnetostatics_nonlinear", "class": "AxisymmetricIntegrals", "reason": "returned by solenoid_integrals"},
     {"module": "refsol.magnetostatics_magnets", "class": "MagnetResponse", "reason": "returned by magnet_cylinder_response"},
     {"module": "refsol.material_cavity", "class": "SlabCavityMode", "reason": "one mode returned by slab_loaded_cavity_modes"},
+    {"module": "refsol.view_factors_2d", "class": "ViewFactors", "reason": "returned by concentric_cylinders, concentric_arc, parallel_strips, wedge and strips_with_cylinder_enclosure"},
+    {"module": "refsol.view_factors_2d", "class": "PairViewFactor", "reason": "returned by eccentric_cylinder_arc, parallel_cylinders, cylinder_strip and strips_with_cylinder"},
     {"module": "refsol.thermal", "class": "HeatFields", "reason": "returned by slab and sine_manufactured"},
     {"module": "refsol.thermal3d", "class": "HeatFields3D", "reason": "returned by sine_product and layered_slab"},
     {"module": "refsol.thermal_boundary", "class": "BoundarySlab", "reason": "returned by dirichlet_robin_slab and robin_only_slab"},

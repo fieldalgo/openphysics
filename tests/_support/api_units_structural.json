@@ -96,6 +96,7 @@
     {"name": "bend_axis", "category": "enum", "source": "seed"},
     {"name": "pol", "category": "enum", "source": "seed"},
     {"name": "kind", "category": "enum", "source": "seed"},
+    {"name": "surfaces", "category": "path or text", "source": "refsol.view_factors_2d", "scope": ["refsol.view_factors_2d"], "note": "the names of the surfaces of a 2D view-factor configuration, in the order of the rows of view_factor", "reviewer_note": "Labels of the rows and columns (strings), not a quantity."},
     {"name": "method", "category": "enum", "source": "seed"},
     {"name": "backend", "category": "enum", "source": "seed"},
     {"name": "convention", "category": "enum", "source": "seed"},
