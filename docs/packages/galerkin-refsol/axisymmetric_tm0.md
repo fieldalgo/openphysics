@@ -21,7 +21,7 @@ and `kind` are structural; a `str` raises `TypeError`.
 |---|---|---|
 | `coax_cascade` | T1 coax line, T2 sections in series (radii `position = (a, b)`, one `length` and medium per section) | `CoaxCascade`: `scattering_parameter` (2 x 2), per-section `characteristic_impedance` and `propagation_constant`, `reference_impedance` |
 | `tm0_cutoff_wavenumbers` | TM0n cutoffs of a coax | roots of `J0(x a) Y0(x b) - Y0(x a) J0(x b)` (rad/m) |
-| `coax_step` | T3 step of the outer radius `b1 -> b2` at fixed a, PEC step face | `CoaxStep`: TEM `scattering_parameter` on each side's Z0, by TM0n mode matching with `terms` modes |
+| `coax_step` | T3 step of the outer radius `b1 -> b2` at fixed a, PEC step face | `CoaxStep`: TEM `scattering_parameter` on each side's Z0, by TM0n mode matching with `terms` modes; optional port planes `length = (L1, L2)` |
 | `coax_step_capacitance` | T3 static limit | shunt capacitance (F) by a separate Laplace mode matching |
 | `radial_line` | T4 plates `thickness` d apart, `position = (r1, R)`, `kind` "matched" or "short" | `RadialLine`: `input_impedance`, `wave_impedance` (the port mode impedance), S11 |
 | `radial_outgoing_fields` | T4 outgoing radial wave | `E_z = H0^(1)(kr)`, `H_phi = -(i/eta) H1^(1)(kr)` |
