@@ -1,0 +1,385 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "buckling3d_b1a",
+ "physics": "3D linear buckling (C10): B1(a) Euler cantilever column, square section b x b, L = 40 b along z; z = 0 face fully fixed; uniform compressive traction p on the z = L face",
+ "comparison": "same-discretization",
+ "role": "code-to-code reference on the same mesh, elements, prestress and load (B4); the analytical acceptance is B1/B2",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "elasticity": "ElementVector(ElementTetP1 or ElementTetP2), lambda tr(eps) tr(eps') + 2 mu eps:eps', intorder 2 for P1 and 4 for P2, exact",
+    "prestress": "sigma0 = 2 mu eps + lambda tr(eps) I at the same quadrature points from the linear elastic solve (skfem.condense + skfem.solve, direct)",
+    "geometric_stiffness": "delta_ij int dN_a/dx_k sigma0_kl dN_b/dx_l, same quadrature (exact: degree 3 for P2)",
+    "load": "FacetBasis intorder 4 for the constant traction (exact)",
+    "eigen": "(-K_sigma) phi = mu K phi on the free DOFs, scipy eigsh which=LA with a seeded start vector and tol 0, then Rayleigh-Ritz on the returned vectors; lambda = 1/mu, the two smallest positive",
+    "rounding_floor": "largest relative change of either factor over reversed tetrahedron order, renumbered nodes (seed 20261207), shift-invert and (<= 3000 free DOFs) dense routes"
+   },
+   "discretization": {
+    "kind": "P1 and P2 Lagrange tetrahedra on the Kuhn box of galerkin.mesh3d.box_mesh (P2 mid-edge nodes at edge midpoints, straight edges)"
+   },
+   "arrays": [
+    "load_factor_*",
+    "rounding_floor_*"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": true,
+    "inputs_from_product": true,
+    "note": "only the mesh comes from the product (galerkin.mesh3d.box_mesh nodes and tetrahedra; SHA-256 per level in inputs.mesh_sha256); elasticity, prestress, geometric stiffness and eigen solve are scikit-fem and SciPy"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "56f0b79eeae617abb7ec09daf5492146d8b12b0dd7e0b3b78e63a3b697405ece",
+  "command": "python generate_buckling3d.py --write OUTPUT_DIR --cases b1a",
+  "product_commit": "12c97b47032ae71c6e7bc3a885d42468bd253ae2",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T21:15:44Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU and ARPACK"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 1431.4,
+  "wall_time_s": 1431.4,
+  "peak_rss_mb": 5894.7,
+  "threads": 1,
+  "not_measured": [],
+  "per_level": {
+   "P1 n=1": {
+    "nodes": 44,
+    "tetrahedra": 60,
+    "free_dofs": 120,
+    "solve_s": 0.0
+   },
+   "P1 n=2": {
+    "nodes": 189,
+    "tetrahedra": 480,
+    "free_dofs": 540,
+    "solve_s": 0.1
+   },
+   "P1 n=4": {
+    "nodes": 1025,
+    "tetrahedra": 3840,
+    "free_dofs": 3000,
+    "solve_s": 5.5
+   },
+   "P1 n=8": {
+    "nodes": 6561,
+    "tetrahedra": 30720,
+    "free_dofs": 19440,
+    "solve_s": 20.8
+   },
+   "P2 n=1": {
+    "nodes": 44,
+    "tetrahedra": 60,
+    "free_dofs": 540,
+    "solve_s": 0.2
+   },
+   "P2 n=2": {
+    "nodes": 189,
+    "tetrahedra": 480,
+    "free_dofs": 3000,
+    "solve_s": 5.6
+   },
+   "P2 n=4": {
+    "nodes": 1025,
+    "tetrahedra": 3840,
+    "free_dofs": 19440,
+    "solve_s": 18.3
+   },
+   "P2 n=8": {
+    "nodes": 6561,
+    "tetrahedra": 30720,
+    "free_dofs": 138720,
+    "solve_s": 1380.8
+   }
+  }
+ },
+ "inputs": {
+  "description": "B1(a) Euler cantilever column, square section b x b, L = 40 b along z; z = 0 face fully fixed; uniform compressive traction p on the z = L face",
+  "width_m": 0.01,
+  "length_m": 0.4,
+  "youngs_modulus_pa": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "reference_load_n": 1.0,
+  "compressive_traction_pa": 10000.0,
+  "axis": "z",
+  "fixed_face": "z0 (every node, P2 mid-edge nodes included; all three components)",
+  "loaded_face": "z1, traction [0, 0, -1/b^2] Pa (consistent nodal forces, exact for a constant traction)",
+  "mesh": "Kuhn box (galerkin.mesh3d.box_mesh rule) b x b x L with n x n x 10 n cells",
+  "mesh_sha256": {
+   "1x1x10": {
+    "nodes_<f8": "363cac22ecb77fd3558408dce281534806b4c6a377ddf04008db768d6c45bfc7",
+    "tetrahedra_<i8": "8c0766eb819cfb1f2adb9395f5daa0f8df6d64304f910e1774e77f50751bdc0f"
+   },
+   "2x2x20": {
+    "nodes_<f8": "85a1db54bcfa75af03d3be26c392c73f1884fe315eaf6a039874b78fff61b997",
+    "tetrahedra_<i8": "2a96df49c2f91125276348b219fed32938bf4a9739a15ea7cc5488bd9ca4d4c3"
+   },
+   "4x4x40": {
+    "nodes_<f8": "044020dbab30e9071bf078790211a1af1b822077cdb8fe4ee80ffbc7915f0d68",
+    "tetrahedra_<i8": "9f1e09cf5ef362d660bb10bdf05e9c83cc8fbcdf42f42a99334e9fb9b48b7c63"
+   },
+   "8x8x80": {
+    "nodes_<f8": "4a469296e3e424510e795f55ef41409f0326aeea316693f1c5cfe223c0c4a5c6",
+    "tetrahedra_<i8": "dd14b74ed965c1da5cf8a5bcacc7c996236f66661996d3ce466f81a4d088745e"
+   }
+  },
+  "element_orders": [
+   1,
+   2
+  ],
+  "levels_n": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "reported": 2,
+  "quantity": "the smallest load factors lambda of K phi = lambda (-K_sigma) phi, ascending"
+ },
+ "matched": [
+  "the mesh: galerkin.mesh3d.box_mesh nodes and tetrahedra per level (inputs.mesh_sha256)",
+  "P2 mid-edge nodes at edge midpoints (straight edges): the same space",
+  "material, supports, load and reference load as in inputs",
+  "exact quadrature of K, K_sigma and the traction in both codes",
+  "the quantity: the two smallest positive load factors, ascending"
+ ],
+ "not_matched": [
+  "DOF numbering (only eigenvalues are compared)",
+  "eigen solver",
+  "quadrature rules (both exact for these integrands)"
+ ],
+ "reference_self_check": [
+  "P1 n=1: rounding floor 2.202e-11 (largest relative change of either load factor; per route {'shift-invert': [1.3237189122605741e-11, 2.9172220195050613e-12], 'dense': [1.998412546555528e-11, 2.202438231790893e-11], 'reversed': [2.0650592347237762e-11, 3.7614356074300304e-13], 'renumbered': [1.5260459562682627e-11, 1.56846757803919e-11]})",
+  "P1 n=2: rounding floor 1.852e-10 (largest relative change of either load factor; per route {'shift-invert': [5.949440939900796e-11, 7.327694007130958e-12], 'dense': [3.498312750593868e-11, 1.2281597960850377e-10], 'reversed': [1.852290543169488e-10, 1.7182522071834683e-10], 'renumbered': [1.3530676579165402e-10, 5.783262757574903e-12]})",
+  "P1 n=4: rounding floor 3.554e-09 (largest relative change of either load factor; per route {'shift-invert': [1.6316925588455433e-10, 3.0356261948583096e-10], 'dense': [1.8542922752828872e-10, 1.7634491644713535e-09], 'reversed': [3.5544469589865457e-09, 2.985646840869549e-09], 'renumbered': [1.5630741145855609e-09, 1.7930974482993634e-09]})",
+  "P1 n=8: rounding floor 1.841e-08 (largest relative change of either load factor; per route {'shift-invert': [5.737466057809115e-10, 1.1125420584789936e-09], 'reversed': [1.8412740665496585e-08, 1.720629705381782e-08], 'renumbered': [5.49626921753088e-09, 7.749790809086221e-09]})",
+  "P2 n=1: rounding floor 1.116e-09 (largest relative change of either load factor; per route {'shift-invert': [1.869149279798421e-11, 2.040879687470465e-10], 'dense': [7.178241334671043e-10, 7.054308248655161e-10], 'reversed': [1.1163100444022689e-09, 1.0026561803044842e-09], 'renumbered': [2.463662607254946e-11, 6.177991451750131e-10]})",
+  "P2 n=2: rounding floor 3.183e-09 (largest relative change of either load factor; per route {'shift-invert': [1.6491782384164821e-09, 2.5930406710727993e-09], 'dense': [7.102577415096789e-10, 9.52207868110122e-10], 'reversed': [6.537583807642022e-10, 2.6444464396035983e-09], 'renumbered': [1.0407290584879547e-09, 3.182914376509416e-09]})",
+  "P2 n=4: rounding floor 2.362e-09 (largest relative change of either load factor; per route {'shift-invert': [2.3615694955125832e-09, 2.437341439787133e-10], 'reversed': [4.119347085662639e-10, 2.1303609987199934e-09], 'renumbered': [6.915739092505646e-10, 1.2102518986978339e-09]})",
+  "P2 n=8: rounding floor 7.097e-09 (largest relative change of either load factor; per route {'shift-invert': [5.475507824925785e-09, 5.685760973150877e-09], 'reversed': [5.512270417895593e-09, 4.017167709591263e-10], 'renumbered': [7.096854437449451e-09, 2.7241011668621695e-09]})",
+  "self_check.py: K_sigma on one P1 tetrahedron against the hand formula 1.2e-16; P2 K_sigma at quadrature orders 4 and 8 3.7e-15; doubling the load halves lambda 2.2e-16; eigsh against dense eigh <= 1.1e-11; the Kuhn box rebuilt independently equals box_mesh (nodes exact, tetrahedra row by row as vertex sets)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [],
+ "values": [
+  {
+   "name": "load_factor_p1_n1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    53515.19791745134,
+    56223.886086371596
+   ]
+  },
+  {
+   "name": "rounding_floor_p1_n1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    2.202438231790893e-11
+   ]
+  },
+  {
+   "name": "load_factor_p1_n2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    15420.510954868914,
+    16700.03985031924
+   ]
+  },
+  {
+   "name": "rounding_floor_p1_n2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.852290543169488e-10
+   ]
+  },
+  {
+   "name": "load_factor_p1_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    5810.181401745623,
+    6221.288176951874
+   ]
+  },
+  {
+   "name": "rounding_floor_p1_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    3.5544469589865457e-09
+   ]
+  },
+  {
+   "name": "load_factor_p1_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    3387.2704999986236,
+    3498.5341012007775
+   ]
+  },
+  {
+   "name": "rounding_floor_p1_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.8412740665496585e-08
+   ]
+  },
+  {
+   "name": "load_factor_p2_n1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    2609.3452578459496,
+    2616.4257713298907
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.1163100444022689e-09
+   ]
+  },
+  {
+   "name": "load_factor_p2_n2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    2583.284512355917,
+    2584.230895250554
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    3.182914376509416e-09
+   ]
+  },
+  {
+   "name": "load_factor_p2_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    2575.7216098525832,
+    2575.857661215981
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    2.3615694955125832e-09
+   ]
+  },
+  {
+   "name": "load_factor_p2_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    2573.136963191519,
+    2573.162534719337
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    7.096854437449451e-09
+   ]
+  }
+ ],
+ "values_sha256": "e8daf9560931ae487232475bd2006d08718efaffd04879ff0c1d0fcd5d4500dc",
+ "content_sha256": "4c7d1c89e91c95b8bf9cf0d2493227a73ef6b072a8409454f04a28e1f1d39f6b",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_buckling3d.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step (pure Python and SciPy)",
+  "references[0].install.lock": "exact versions in requirements.txt beside the generator in the private research repository; hashes not pinned"
+ },
+ "regeneration": []
+}

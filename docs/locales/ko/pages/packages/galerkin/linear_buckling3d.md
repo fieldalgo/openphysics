@@ -142,8 +142,15 @@ P1 `Mesh3D` 또는 곧은 변 P2 `QuadraticMesh3D`, 영역별 탄성 계수, `pr
   (`shear_model="engesser"`인 `shear_column`, `cowper_shear_correction`, `plate_simply_supported`)과
   ≤ 1e-12로 일치하는지 `tests/galerkin/test_linear_buckling3d_refsol.py`에서 확인합니다. 측정 차이는
   기둥과 Cowper 계수에서 0, 판에서 2.2e-16입니다. 등록한 기준값은 바꾸지 않았습니다.
-- **독립 비교.** 같은 이산화의 scikit-fem 비교(B4)는 따로 계산합니다. 단계별 문턱은
-  `max(1e-8, 10 ×` 기준값과 함께 기록한 반올림 바닥`)`이고, consumer 시험은 그 레코드와 함께
-  들어옵니다.
+- **독립 비교(B4).** 같은 이산화로 저장한 scikit-fem 12.0.2 하중 배수
+  (`tests/galerkin/reference_values/scikit-fem/buckling3d_*.json`)를
+  `tests/galerkin/test_crosscheck_skfem_buckling3d.py`가 읽습니다. 메시는 SHA-256으로 먼저 확인합니다.
+  단계별 문턱은 `max(1e-8, 10 ×` 값과 함께 기록한 반올림 바닥`)`이고 P2에만 적용하며, P1은 보고만
+  합니다. lambda_1과 lambda_2 상대 차이의 최댓값은 다음과 같습니다.
+  - B1(a) P2, n = 1, 2, 4, 8: 1.8e-9, 3.6e-9, 1.6e-8, 2.0e-8. 문턱은 1.1e-8, 3.2e-8, 2.4e-8,
+    7.1e-8입니다. n = 8 단계는 slow 작업에서 돕니다(약 6분).
+  - B2 P2, n = 4–32: b/t = 50에서 최대 1.4e-10, b/t = 100에서 최대 4.2e-9. 문턱은 1e-8입니다
+    (b/t = 100, n = 8에서는 1.04e-8).
+  - B1(a) P1(보고만): 최대 4.9e-8(n = 8).
 - **시험 시간.** B1 수렴 시험은 slow 작업에서 돕니다. B2, 성질, 사후 쌍 판정, 거부는 기본 실행에
   있고 B2는 약 31 s 걸립니다.

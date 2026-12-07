@@ -60,7 +60,7 @@ def column(case, n, order=2):
     return result, 1.0, engesser(np.pi**2, 1.5*B*B**3/12, 1.5*B*B)
 
 
-def plate(n, thickness, side=0.1):
+def plate(n, thickness, side=0.1, mode_count=1):
     """B2: a simply supported square plate (mid-plane edge lines held out of plane), uniaxial compression."""
     mesh = QuadraticMesh3D.from_mesh(box_mesh(side, side, thickness, n, n, 1))
     X = mesh.nodes
@@ -72,7 +72,8 @@ def plate(n, thickness, side=0.1):
     right = np.flatnonzero(mid & on(0, side) & on(1, side/2))[0]
     held[(int(left), 0)] = held[(int(left), 1)] = held[(int(right), 1)] = 0.0
     result = solve_linear_buckling_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=held,
-                                      traction={"x0": [1.0/thickness, 0.0, 0.0], "x1": [-1.0/thickness, 0.0, 0.0]})
+                                      traction={"x0": [1.0/thickness, 0.0, 0.0], "x1": [-1.0/thickness, 0.0, 0.0]},
+                                      mode_count=mode_count)
     rigidity = E*thickness**3/(12*(1 - NU**2))
     return result, 4*np.pi**2*rigidity/side**2
 

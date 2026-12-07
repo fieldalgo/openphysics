@@ -1,0 +1,261 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "buckling3d_b2",
+ "physics": "3D linear buckling (C10): B2 Bryan simply supported square plate a x a x t (b/t = 50), compressed along x: mid-surface edge nodes u_z = 0, (0, a/2, t/2) u_x = u_y = 0, (a, a/2, t/2) u_y = 0; traction +1/t on x0 and -1/t on x1 (N = 1 N/m)",
+ "comparison": "same-discretization",
+ "role": "code-to-code reference on the same mesh, elements, prestress and load (B4); the analytical acceptance is B1/B2",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "elasticity": "ElementVector(ElementTetP1 or ElementTetP2), lambda tr(eps) tr(eps') + 2 mu eps:eps', intorder 2 for P1 and 4 for P2, exact",
+    "prestress": "sigma0 = 2 mu eps + lambda tr(eps) I at the same quadrature points from the linear elastic solve (skfem.condense + skfem.solve, direct)",
+    "geometric_stiffness": "delta_ij int dN_a/dx_k sigma0_kl dN_b/dx_l, same quadrature (exact: degree 3 for P2)",
+    "load": "FacetBasis intorder 4 for the constant traction (exact)",
+    "eigen": "(-K_sigma) phi = mu K phi on the free DOFs, scipy eigsh which=LA with a seeded start vector and tol 0, then Rayleigh-Ritz on the returned vectors; lambda = 1/mu, the two smallest positive",
+    "rounding_floor": "largest relative change of either factor over reversed tetrahedron order, renumbered nodes (seed 20261207), shift-invert and (<= 3000 free DOFs) dense routes"
+   },
+   "discretization": {
+    "kind": "P1 and P2 Lagrange tetrahedra on the Kuhn box of galerkin.mesh3d.box_mesh (P2 mid-edge nodes at edge midpoints, straight edges)"
+   },
+   "arrays": [
+    "load_factor_*",
+    "rounding_floor_*"
+   ],
+   "execution": "separate-process",
+   "independence": {
+    "product_loaded": true,
+    "inputs_from_product": true,
+    "note": "only the mesh comes from the product (galerkin.mesh3d.box_mesh nodes and tetrahedra; SHA-256 per level in inputs.mesh_sha256); elasticity, prestress, geometric stiffness and eigen solve are scikit-fem and SciPy"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "56f0b79eeae617abb7ec09daf5492146d8b12b0dd7e0b3b78e63a3b697405ece",
+  "command": "python generate_buckling3d.py --write OUTPUT_DIR --cases b2",
+  "product_commit": "12c97b47032ae71c6e7bc3a885d42468bd253ae2",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T20:50:50Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU and ARPACK"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 61.4,
+  "wall_time_s": 61.4,
+  "peak_rss_mb": 699.2,
+  "threads": 1,
+  "not_measured": [],
+  "per_level": {
+   "P2 n=4": {
+    "nodes": 243,
+    "tetrahedra": 96,
+    "free_dofs": 694,
+    "solve_s": 0.4
+   },
+   "P2 n=8": {
+    "nodes": 867,
+    "tetrahedra": 384,
+    "free_dofs": 2534,
+    "solve_s": 4.6
+   },
+   "P2 n=16": {
+    "nodes": 3267,
+    "tetrahedra": 1536,
+    "free_dofs": 9670,
+    "solve_s": 6.7
+   },
+   "P2 n=32": {
+    "nodes": 12675,
+    "tetrahedra": 6144,
+    "free_dofs": 37766,
+    "solve_s": 49.6
+   }
+  }
+ },
+ "inputs": {
+  "description": "B2 Bryan simply supported square plate a x a x t (b/t = 50), compressed along x: mid-surface edge nodes u_z = 0, (0, a/2, t/2) u_x = u_y = 0, (a, a/2, t/2) u_y = 0; traction +1/t on x0 and -1/t on x1 (N = 1 N/m)",
+  "width_m": 0.1,
+  "thickness_m": 0.002,
+  "youngs_modulus_pa": 200000000000.0,
+  "poisson_ratio": 0.3,
+  "reference_load_n_per_m": 1.0,
+  "node_tolerance": "1e-12 a",
+  "mesh": "Kuhn box (galerkin.mesh3d.box_mesh) a x a x t with n x n x 1 cells, P2 (mid-edge nodes on straight edges)",
+  "mesh_sha256": {
+   "4x4x1": {
+    "nodes_<f8": "11bbc4cb878dbb1548cf7f0da8077dc270b26abba2239d1159113789f90fb5e0",
+    "tetrahedra_<i8": "f7ed91e879dcaf4ef771b40bbe7f03ce337d3c63fcfa80b4cde02f34d4f93c5f"
+   },
+   "8x8x1": {
+    "nodes_<f8": "24a39eaaf387fecb1353cc3231b09db228fa2383a84d1225c247fe960714e098",
+    "tetrahedra_<i8": "5c731aa8e58ec943a8ce17cf9a2b066bc57138206e80a5a745cd7215117d41ba"
+   },
+   "16x16x1": {
+    "nodes_<f8": "8081dd7430315af2e4cc1060bf9ba3079134a9408346aeff01a7f268f4ca2024",
+    "tetrahedra_<i8": "9821994b630455bf63cf9860a8ab4aa318ae0f055af4bf34be0e67c124fdc06c"
+   },
+   "32x32x1": {
+    "nodes_<f8": "37898c1814a19be59ce47ab4811358a86cfa940c4b93c1a26b6b17be7d5ee686",
+    "tetrahedra_<i8": "89a359f4b6a77b0f7b6f6c27cbb11a1821581921e62aed82448aa6aa2dd852b3"
+   }
+  },
+  "element_orders": [
+   2
+  ],
+  "levels_n": [
+   4,
+   8,
+   16,
+   32
+  ],
+  "reported": 2,
+  "quantity": "the smallest load factors lambda of K phi = lambda (-K_sigma) phi, ascending"
+ },
+ "matched": [
+  "the mesh: galerkin.mesh3d.box_mesh nodes and tetrahedra per level (inputs.mesh_sha256)",
+  "P2 mid-edge nodes at edge midpoints (straight edges): the same space",
+  "material, supports, load and reference load as in inputs",
+  "exact quadrature of K, K_sigma and the traction in both codes",
+  "the quantity: the two smallest positive load factors, ascending"
+ ],
+ "not_matched": [
+  "DOF numbering (only eigenvalues are compared)",
+  "eigen solver",
+  "quadrature rules (both exact for these integrands)"
+ ],
+ "reference_self_check": [
+  "P2 n=4: rounding floor 8.178e-11 (largest relative change of either load factor; per route {'shift-invert': [2.269251453412835e-11, 3.9757086511826856e-13], 'dense': [8.17823586629629e-11, 1.7670864771446304e-11], 'reversed': [1.957989326228926e-12, 5.10613773485602e-12], 'renumbered': [3.7921998874423934e-11, 1.1535217225855376e-12]})",
+  "P2 n=8: rounding floor 1.396e-10 (largest relative change of either load factor; per route {'shift-invert': [1.709787866843726e-11, 5.679900993982301e-12], 'dense': [1.3961076739121836e-10, 1.7951196085164156e-11], 'reversed': [5.0380588589860054e-11, 3.0940805473278488e-12], 'renumbered': [3.693689798467403e-11, 9.036105197424149e-13]})",
+  "P2 n=16: rounding floor 1.722e-11 (largest relative change of either load factor; per route {'shift-invert': [1.7222556714102666e-11, 4.190647828750116e-12], 'reversed': [1.2032264073980059e-11, 3.822719918389339e-12], 'renumbered': [2.829514400559674e-12, 2.313482738713901e-12]})",
+  "P2 n=32: rounding floor 2.298e-11 (largest relative change of either load factor; per route {'shift-invert': [4.083400284571326e-13, 3.949618410103994e-12], 'reversed': [2.1713852937921274e-11, 5.6669113845941865e-12], 'renumbered': [2.2980062297506265e-11, 3.796629677310648e-12]})",
+  "self_check.py: K_sigma on one P1 tetrahedron against the hand formula 1.2e-16; P2 K_sigma at quadrature orders 4 and 8 3.7e-15; doubling the load halves lambda 2.2e-16; eigsh against dense eigh <= 1.1e-11; the Kuhn box rebuilt independently equals box_mesh (nodes exact, tetrahedra row by row as vertex sets)"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [],
+ "values": [
+  {
+   "name": "load_factor_p2_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    1096020.497841856,
+    1727241.5978411466
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n4",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    8.17823586629629e-11
+   ]
+  },
+  {
+   "name": "load_factor_p2_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    624902.3472571519,
+    1036549.2329800136
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n8",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.3961076739121836e-10
+   ]
+  },
+  {
+   "name": "load_factor_p2_n16",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    577690.7568488391,
+    910991.7855271993
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n16",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    1.7222556714102666e-11
+   ]
+  },
+  {
+   "name": "load_factor_p2_n32",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2
+   ],
+   "data": [
+    570719.3630833668,
+    893563.7433177396
+   ]
+  },
+  {
+   "name": "rounding_floor_p2_n32",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    2.2980062297506265e-11
+   ]
+  }
+ ],
+ "values_sha256": "b6e7c0090f705a73503785647ab4ec18ecff93d445dbb31e4bfa540a7e5e8017",
+ "content_sha256": "6a16f3ffafbaf84dfcd7082ba14226151213c97970b0fdb4494ab34ccfe3e984",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_buckling3d.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step (pure Python and SciPy)",
+  "references[0].install.lock": "exact versions in requirements.txt beside the generator in the private research repository; hashes not pinned"
+ },
+ "regeneration": []
+}

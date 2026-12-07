@@ -157,9 +157,15 @@ The cases and gates were registered before any result, and the references are wr
   `tests/galerkin/test_linear_buckling3d_refsol.py`; the measured differences are 0 for the
   columns and Cowper's factor and 2.2e-16 for the plates. The registered references are
   unchanged.
-- **Independent comparison.** The scikit-fem comparison with the same discretisation (B4)
-  is computed separately. Its threshold per level is `max(1e-8, 10 ×` the rounding
-  floor recorded with the reference values`)`. The consumer test arrives with those
-  records.
+- **Independent comparison (B4).** Stored scikit-fem 12.0.2 load factors with the same
+  discretisation (`tests/galerkin/reference_values/scikit-fem/buckling3d_*.json`) are read by
+  `tests/galerkin/test_crosscheck_skfem_buckling3d.py`. The meshes are checked by SHA-256 first.
+  The threshold per level is `max(1e-8, 10 ×` the rounding floor recorded with the values`)`,
+  P2 only; P1 is reported. The largest relative differences of lambda_1 and lambda_2 are:
+  - B1(a) P2, n = 1, 2, 4, 8: 1.8e-9, 3.6e-9, 1.6e-8 and 2.0e-8, against thresholds of 1.1e-8,
+    3.2e-8, 2.4e-8 and 7.1e-8. The n = 8 level runs in the slow job (about 6 minutes).
+  - B2 P2, n = 4 to 32: at most 1.4e-10 for b/t = 50 and 4.2e-9 for b/t = 100, against 1e-8
+    (1.04e-8 for b/t = 100 at n = 8).
+  - B1(a) P1, reported: at most 4.9e-8 (n = 8).
 - **Test runtime.** The B1 convergence tests run in the slow job. B2, the properties, the
   post-hoc pair check and the refusals run by default; B2 takes about 31 s.
