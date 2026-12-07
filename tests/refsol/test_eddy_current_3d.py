@@ -124,9 +124,9 @@ def test_sphere_low_frequency_limit(mu_r):
 
 @pytest.mark.parametrize("ratio, mu_r", [(50.0, 1.0), (200.0, 1.0), (200.0, 10.0)])
 def test_sphere_skin_limit(ratio, mu_r):
-    # first order in eps = mu_r delta / a (pre-registered as a 2 delta/a bound on the zeroth order; the exact
-    # first-order coefficient of m is 3/sqrt(2) ~ 2.12, so the check compares the first-order forms instead,
-    # with a second-order bound; decided after the results, recorded as such)
+    # an added check (after the results), not a replacement: first order in eps = mu_r delta / a with a
+    # second-order bound. The pre-registered zeroth-order bound on m is test_sphere_skin_limit_preregistered_dipole
+    # below, which fails: the exact first-order term of m is -(3/2) eps (1 + i), of size 2.12 eps > 2 delta/a.
     kw = _kw(ratio, mu_r)
     r = e3.sphere_response(**kw)
     delta = A / ratio
@@ -138,6 +138,16 @@ def test_sphere_skin_limit(ratio, mu_r):
                                                      rel=2 * eps ** 2)
     if mu_r == 1.0:     # the pre-registered zeroth-order bound for the power holds as written
         assert r.absorbed_power == pytest.approx(3 * np.pi * A ** 2 * h0 ** 2 * rs, rel=2 * delta / A)
+
+
+@pytest.mark.parametrize("ratio", [50.0, 200.0])
+def test_sphere_skin_limit_preregistered_dipole(ratio):
+    # Pre-registered criterion (d), dipole part, as written: m -> -2 pi a^3 H0 within 2 delta/a (mu_r = 1).
+    # It is NOT met: measured |m/m_inf - 1| = 0.04200 at a/delta = 50 and 0.01058 at 200 (2.10 and 2.12 delta/a),
+    # because the exact first-order term is -(3/2)(delta/a)(1 + i). Kept as written; the outcome is for the user.
+    r = e3.sphere_response(**_kw(ratio))
+    h0 = B0 / mu_0
+    assert abs(r.magnetic_dipole_moment / (-2 * np.pi * A ** 3 * h0) - 1) <= 2 / ratio
 
 
 def test_sphere_far_skin_is_finite_and_center_is_regular():
