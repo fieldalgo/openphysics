@@ -239,6 +239,15 @@ _EDDY3D = [
     ("eddy_current_3d", "coaxial_loop_mutual_inductance", dict(position=(1.0, 0.7), length=0.3)),
     ("eddy_current_3d", "loop_inductance", dict(position=(1.0, 0.01))),
 ]
+_CYLCOIL = dict(position=(1e-3, 2e-3, 2.2e-3), length=0.5e-3, electrical_conductivity=5.8e7, frequency=1e3,
+                relative_permeability=1.0)
+_EDDYAX = [
+    ("eddy_current_axisymmetric", "coil_on_cylinder_impedance", _CYLCOIL),
+    ("eddy_current_axisymmetric", "coil_on_cylinder_fields", dict(_CYLCOIL, points=[[0.5e-3, 0.0]], current=1.0)),
+    ("eddy_current_axisymmetric", "coil_above_plate_impedance", dict(position=(2e-3, 4e-3), length=(0.5e-3, 2.5e-3),
+                                                                     thickness=[1e-3], electrical_conductivity=[3.5e7, 0.0],
+                                                                     frequency=1e3, relative_permeability=1.0)),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -308,7 +317,7 @@ _EM_CAVITY = [
 # metallic: each callable that takes a quantity has a case.
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _NONLINEAR + _EDDY3D}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _NONLINEAR + _EDDY3D + _EDDYAX}
 
 
 @pytest.fixture(scope="module")
