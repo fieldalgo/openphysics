@@ -66,6 +66,8 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [패널 정전기: 경계 패널 계산기의 공개 SI API](../packages/galerkin/panel_electrostatics.md)
 
+- [2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스 행렬](../packages/galerkin/magnetostatics.md)
+
 - [균질 Laplace 경계 패널: 계약과 검증](../packages/galerkin/laplace_boundary.md)
 
 - [양면 접지 균질 Laplace 패널](../packages/galerkin/two-ground.md)
