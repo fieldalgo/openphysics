@@ -31,8 +31,9 @@ Z = (E_k,1 - E_k,2) / I   (Ohm/m),   B = (dA/dy, -dA/dx)
 | 함수 | 형상과 경계 | 닫힌 식 |
 |---|---|---|
 | `wire_impedance`, `wire_fields` | 반지름 a 둥근 도선, 바깥 진공, 게이지 `A(a) = 0` | `Z_int = q I0(qa) / (2 pi a sigma I1(qa))` |
+| `wire_return_impedance`, `wire_return_fields` | `r = b`의 이상 귀로(`A = 0`) 안의 도선, 진공 틈 | `Z = Z_int + i omega mu0 ln(b/a)/(2 pi)` |
 | `coax_impedance`, `coax_fields` | `r < a`에 `+I`, 진공 틈, `b < r < c`에 `-I`, 게이지 `A(c) = 0` | `Z = Z_inner + i omega mu0/(2 pi) ln(b/a) + Z_outer` |
-| `slot_bar_impedance`, `slot_bar_fields` | 폭 w의 막대 `0 <= x <= d`, `x = d`에서 `A = 0`, 나머지 자연 경계 | `Z = q coth(q d) / (sigma w)` |
+| `slot_bar_impedance`, `slot_bar_fields` | 진공 틈 `-g <= x <= 0` 뒤의 폭 w 막대 `0 <= x <= t`(`thickness = t` 또는 `(t, g)`), `x = -g`에서 `A = 0`, 나머지 자연 경계 | `Z = q coth(q t) / (sigma w) + i omega mu0 g / w` |
 
 ## 유도 요약
 
@@ -46,9 +47,16 @@ Z = (E_k,1 - E_k,2) / I   (Ohm/m),   B = (dA/dy, -dA/dx)
   `H = (C1 I1 - C2 K1)/q`, `H(b) = I/(2 pi b)`, `H(c) = 0`(순전류 0). `Z_outer = -J(b)/(sigma I)`.
   틈은 `A(a) - A(b) = mu0 I/(2 pi) ln(b/a)`를 더합니다. 순전류가 0이라 `H_phi(c) = 0`이므로 `r = c`의
   자연 경계와 `A = 0`은 A의 상수만 다른 같은 장, 같은 Z를 줍니다.
-- **슬롯 막대.** 1차원: `H_y' = J`, `J' = q^2 H_y`, `H_y(0) = 0`(자연), 따라서 `J = C cosh(qx)`,
-  `H_y = C sinh(qx)/q`; 자속 벽에서 앙페르 법칙으로 `H_y(d) = I/w`. `A(d) = 0`이면
-  `Z = J(d)/(sigma I) = q coth(qd)/(sigma w)`; 작은 `qd`: `R -> 1/(sigma w d)`, `L -> mu d/(3 w)`.
+- **슬롯 막대.** 1차원: `H_y' = J`, `J' = q^2 H_y`, 자유면에서 `H_y(t) = 0`(자연), 따라서
+  `J = C cosh(q (t - x))`, `H_y = -C sinh(q (t - x))/q`; 앙페르 법칙으로 `x = 0`과 틈 전체에서 `H_y = -I/w`,
+  틈에서 `A = mu0 I (x + g)/w`. `Z = J(0)/(sigma I) + i omega A(0)/I = q coth(qt)/(sigma w) + i omega mu0 g/w`;
+  작은 `qt`: `R -> 1/(sigma w t)`, `L -> mu t/(3 w) + mu0 g/w`. `k = sqrt(-i omega mu sigma)`(`q = i k`)로 쓰면
+  도체 항은 `k coth(k t)`가 아니라 `k cot(k t)/(sigma w)`입니다(앞의 것은 음의 L을 줍니다).
+- **귀로가 있는 도선.** `r = b`의 `A = 0`은 도선 퍼텐셜을 `mu0 I ln(b/a)/(2 pi)`만큼 옮깁니다. 귀로는
+  `J = 0`, `A = 0`이라 `E_k`가 0이고 `Z = E_k,wire / I`입니다.
+- **J/Y 형태의 동축.** `k`로 쓰면 `Z_outer = -k [J0(kb) Y1(kc) - Y0(kb) J1(kc)] / (2 pi b sigma [J1(kb) Y1(kc) - Y1(kb) J1(kc)])`;
+  앞의 음부호가 필요합니다(없으면 직류 저항이 `R_in - R_out`). 축척하지 않은 `J`/`Y`는 `a/delta = 10` 근처에서
+  넘칩니다. 모듈은 축척한 `I`/`K`를 씁니다.
 - **수치.** `I_n`·`K_n`은 영역마다 지수를 빼낸 `scipy.special.ive`/`kve`로, `1 - exp(-2qd)`는 작은
   `qd`에서 `2 exp(-qd) sinh(qd)`로 계산해 큰 `a/delta`(`1e5`까지 시험)와 직류 극한 모두 정밀도를 잃지 않습니다.
 
@@ -58,8 +66,8 @@ Z = (E_k,1 - E_k,2) / I   (Ohm/m),   B = (dA/dy, -dA/dx)
 `B = curl A`, 도체마다 `Laplacian J = -i omega mu sigma J`와 하나의 `sigma E_k = J - i omega sigma A`;
 `r = a, b`에서 `A`·접선 `H` 연속; 경계 조건; 도체별 총전류; `scipy.integrate`로 손실
 `integral |J|^2/(2 sigma) = Re(Z)|I|^2/2`와 인덕턴스 `integral mu |H|^2 / |I|^2 = L`; 장의 `E_k`로 구한 `Z`;
-`refsol.magnetostatics`(얇은 귀환의 P1, P2, 한 층의 P3)와 직류 닫힌 식에 대한 직류 극한; 표면 임피던스 극한;
-교과서 `J0/J1` 식; 거부.
+`refsol.magnetostatics`(얇은 귀환의 P1, P2, 틈 층이 있는 P3)와 직류 닫힌 식에 대한 직류 극한; 표면 임피던스 극한;
+교과서 `J0/J1`, `J/Y`, `k cot(kt)` 식; 거부.
 
 ## 한계
 
