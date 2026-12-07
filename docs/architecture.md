@@ -128,7 +128,10 @@ and `galerkin.joule_heating.solve_steady_joule_heat_outward`: the internal outwa
 bodies outside `__all__`;
 the steady 3D temperature-dependent Joule solve takes the Newton pieces `COMPLEX_STEP`,
 `HALVINGS`, `conductivity_difference` and `merit_norm` of `galerkin.temperature_joule_heating`,
-also outside `__all__`). The cavity functions are thin public layers over private bodies
+also outside `__all__`;
+the axisymmetric eddy-current solve builds on the P1 operator of `galerkin.magnetostatics`
+(`MagnetostaticSystem`, `triangle_gradients`, `assemble_local`, `current_load` and
+`mesh_snapshot`, outside `__all__`)). The cavity functions are thin public layers over private bodies
 in their own modules (`galerkin.cavity._solve_cavity_box`, `_solve_cavity`,
 `galerkin.material_cavity._solve_material_cavity_box`, `_solve_material_cavity`), which
 `galerkin.kernels` does not export. Material lookup lives in
