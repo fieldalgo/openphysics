@@ -19,8 +19,17 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
   [3D magnetostatics](magnetostatics_3d.md)' conduction solve. Its current is the variationally
   consistent `I = int sigma (j omega A + V grad phi0) . grad phi0`. k conductors driven one at a time
   at 1 V give the admittance matrix Y and `Z = Y^-1`. Alternatively a complex field is imposed as the
-  tangential A of the flux walls (an applied AC field). Stranded coils, current-driven conductors
-  and nonlinear B–H are not offered.
+  tangential A of the flux walls (an applied AC field).
+- **Stranded coils and current drive.** A stranded coil is a region with `sigma = 0` (no eddy
+  current) carrying a given divergence-free current density w per ampere; its load is
+  `I int w . W_e`, its flux linkage `lambda = b_w . a` and its voltage `V = R_dc I + j omega lambda`
+  with a given DC resistance (losses inside the strands are not modelled). Each port is solved once
+  — a solid conductor at 1 V, a stranded coil at 1 A — and the hybrid matrix
+  `[I_solid; V_stranded] = H [V_solid; I_stranded]` gives the impedance Z with every port current
+  driven and `Y = Z^-1` with every port voltage driven. There is no bordered solve: a voltage-driven
+  stranded coil is available only through `Y = Z^-1`, and a current-driven solid conductor through Z.
+  `port_coefficients` turns port currents or voltages into the column weights of the superposed field
+  and `port_values` reads the port currents and voltages back.
 - **Boundaries** as in magnetostatics: flux walls (`n x A` given) and natural `n x H = 0` faces.
 - **Gauge.** `j omega sigma M` removes the gradient kernel inside conductors: a gradient is in the
   kernel only if its potential is constant on every connected group of conductors and flux walls.
@@ -37,15 +46,21 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
 ## API (internal module)
 
 `solve_eddy_current_3d(mesh, *, angular_frequency, electrical_conductivity, relative_permeability=1.0,
-flux_walls=(), conductors=(), wall_vector_potential=None, tree="bfs")` with
-`conductors=[Conductor(regions, (inflow faces, outflow faces)), ...]` and
+flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs")` with
+`conductors=[Conductor(regions, (inflow faces, outflow faces)), ...]`,
+`stranded_coils=[StrandedCoil(current_density, resistance), ...]` (current density (T, 3) per
+ampere, for example from `curl_current_density`) and
 `electrical_conductivity` a scalar or per-tetrahedron array (`region_conductivity`). Returns
 `EddyCurrent3DResult`: `vector_potential` and `electric_field` edge dofs (E, k), `magnetic_flux_density`
-(T, 3, k), `dissipated_power` (k,) W, `current` (n, k) A, `admittance` and `impedance` (n, n),
-the unit potentials and the matrices.
+(T, 3, k), `dissipated_power` (k,) W, `current` (n, k) A, `admittance` and `impedance` (p, p) over the
+p = n + m ports (solid conductors first), `hybrid`, `stranded_voltage` (m, k), the stranded loads
+and resistances, their `compatibility`, the unit potentials and the matrices. Columns: the n solid
+conductors at 1 V, the m stranded coils at 1 A, then the wall field if any.
 
 Refused: `omega <= 0`; `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
-tetrahedron or terminals off the flux walls; no excitation.
+tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
+`sigma > 0` (to 1e-9 of its largest value) or is not divergence free on the mesh (compatibility above
+1e-10); a negative or non-finite DC resistance; no excitation.
 
 ## Validation
 
@@ -82,6 +97,51 @@ the same B to 1e-10. scikit-fem `ElementTetN0` with `eps M` on the air edges, on
 s = 1, agrees to 1.1e-14 (R), 7.5e-12 (X) and 1.5e-11 (loss)
 ([reference comparisons](../../reference-comparisons.md#3d-eddy-currents)).
 
+## Stranded coils and current drive
+
+Registered before any code (lab `notes/eddy-current-3d-stranded-2026-12-07`, 1b473e7), with one
+erratum recorded before the judged runs: the registration gave the smallest mesh size both as a
+formula `min(delta_min/4, a/20) s` and as the number 0.003125 s (S1; 0.00125 s for S2, formula
+`min(delta_min/4, r_w/20) s`); the formula evaluates to 0.0025 s and 0.001 s. The written numbers,
+which also match the independent point's mesh text, are the registered meshes. Meshes s = 1, 0.8,
+0.63, 0.5 (disks graded towards the conductor surface, one layer as high as the smallest size);
+orders are of the error magnitude between neighbouring meshes; three-mesh extrapolations are
+reported only (registered so before results, because they were unstable in earlier pieces).
+
+| Case | Reference | Finest error | Last orders | Extrapolated (reported) | Criterion | Verdict |
+|---|---|---|---|---|---|---|
+| S1 infinite solenoid (winding 0.06–0.07 m, n = 1000 /m), core a = 0.05 m with sigma = 0 | `j omega mu0 n^2 (...)` (X' only; R' = 0 exactly) | X' 5.1e-4 | 1.69, 1.90 | X' 3.1e-4 | ≤ 1e-2, orders ≥ 1.0 | met |
+| S1, sigma = 1e6 S/m, delta/a = 1 | Bessel core flux `2 pi a B0 I1(gamma a)/(gamma I0(gamma a))` | Z' 5.0e-4 (R' 2.4e-4, X' 5.0e-4) | 1.67, 1.89 | R' 4.3e-6, X' 3.3e-4 | Z' ≤ 1e-2; R', X' ≤ 3e-2; orders ≥ 1.0 | met |
+| S1, delta/a = 0.5 | as above | Z' 5.9e-4 (R' 2.2e-4, X' 6.1e-4) | 1.61, 1.87 | R' -5.0e-8, X' 5.4e-4 | as above | met |
+| S1, delta/a = 0.25 | as above | Z' 9.5e-4 (R' 1.1e-3, X' 9.4e-4) | 1.71, 1.90 | R' 1.3e-4, X' 5.8e-4 | as above | met |
+| S2 current transformer: mutual Z21 (wire r_w = 0.02 m, return wall b = 0.1 m, stranded toroid N = 100 in 0.04–0.075 m), delta/r_w = 4, 1, 0.25 | `j omega M'`, `M' = mu0 N/(2 pi) int f/r dr`, independent of omega | 1.7e-5 (all three) | 7.32, 4.66 | 4.7e-5 | ≤ 1e-2, orders ≥ 1.0 | met |
+| S2 wire Z11, current-driven | `k J0(ka)/(2 pi a sigma J1(ka)) + j omega mu0 ln(b/a)/(2 pi)` | 1.6e-4, 2.2e-4, 3.2e-4 (R ≤ 1.6e-3, X ≤ 2.9e-4) | 1.99, 2.01 / 1.55, 1.61 / 1.77, 1.88 | R -4.6e-6 / -6.7e-7 / -1.2e-3 | as S1 | met |
+| S2 toroid Z22 | `j omega L'_t`, `L'_t = mu0 N^2/(2 pi) int f^2/r dr` | 4.3e-3 (all three) | **0.48, 1.13** | no fit | ≤ 1e-2, orders ≥ 1.0 | final met; **orders not met** |
+
+The mutual impedance is independent of frequency to 2.1e-9 across the three frequencies (the
+reference is exact: the wire's field in the air is `I/(2 pi r)` whatever its current distribution,
+because the toroid encloses the wire, its field stays inside 0.04–0.075 m, and the coaxial return
+passes outside it; the end flux walls make the toroid infinitely long). The toroid's own error is
+the same at all three frequencies (its field never reaches the wire), so its order miss is a
+property of the discretised winding shells (0.005 m thick, coarse against `h_f = 0.005 s`), not of
+the eddy currents.
+
+Structural checks on every mesh and frequency: stranded-load compatibility ≤ 6.0e-15; Z symmetric to
+4.9e-17; `1/2 Re(I^H Z I)` equals the loss to 7.3e-16; superposed fields reproduce the driven port
+currents and voltages to 1.1e-14; with `sigma = 0` the impedance is `j omega L` of
+`inductance_matrix_3d` on the same mesh to 2.2e-12 (criteria 1e-12, 1e-10, 1e-10, 1e-12, 1e-10);
+the current-driven wire equals `1/Y11` of the voltage-driven solve to 3.8e-15. Largest mesh 70,260
+complex unknowns, 9.3 s and 0.50 GB (S1, s = 0.5); 44,777 unknowns, 12.4 s with nine solves and
+0.57 GB (S2).
+
+Outside the registration, solved first (not used for the verdicts): one development run at s = 2,
+and the whole series on the formula meshes (0.0025 s and 0.001 s): S1 finest 3.6e-4 to 6.9e-4 with
+orders 1.56–1.91; S2 mutual 1.8e-5, wire 1.1e-4 to 2.6e-4, toroid 4.3e-3 with orders 0.48, 1.12 —
+the same verdicts.
+
+The criterion not met is asserted unchanged by `tests/galerkin/test_eddy_current3d_stranded_registered.py`,
+which fails on purpose and sits in its own commit at the tip of the branch.
+
 ## Size limits
 
 Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
@@ -111,4 +171,10 @@ of 51,745 unknowns took 677 s that way and a few seconds alone), so no times are
   is reported only.
 - A 16 GB machine holds about 2e5 complex unknowns (183,625 took 11.8 GB, above the ~8 GB the
   registration predicted for 250,000). No iterative or AMS-preconditioned solve.
-- Not offered: stranded coils, current-driven conductors, nonlinear B–H, displacement current.
+- **S2's toroid self-impedance misses its registered order bound** (last orders 0.48, 1.13 against
+  ≥ 1.0) while its finest error, 4.3e-3, meets ≤ 1e-2; see the stranded-coil section.
+- Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance
+  is an input. The validated cases are z-invariant; no closed form checks a winding that turns in 3D.
+  A voltage-driven stranded coil is available only through `Y = Z^-1` (no bordered solve).
+- Not offered: nonlinear B–H, displacement current, external circuit coupling, motion, a coil over a
+  conducting plate (Dodd–Deeds) reference.
