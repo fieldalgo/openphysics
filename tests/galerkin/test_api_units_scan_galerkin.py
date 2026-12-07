@@ -453,6 +453,24 @@ def _stokes():
                               traction={"bottom": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
 
 
+def _reduced_heat_3d():
+    import numpy as np
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    from galerkin.reduced_heat3d import build_reduced_steady_heat_3d
+    box = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    mesh = Mesh3D(box.nodes, box.tets, regions=np.zeros(len(box.tets), dtype=int), region_names=["solid"],
+                  tagged_faces=box.tagged_faces)
+    return build_reduced_steady_heat_3d, dict(
+        mesh=mesh, parameter_range={"thermal_conductivity": {"solid": (1.0, 2.0)},
+                                    "heat_transfer_coefficient": {"z1": (1.0, 2.0)}},
+        prescribed_temperature={int(i): 300.0 for i in box.boundary["z0"]}, ambient_temperature={"z1": 290.0})
+
+
+def _reduced_heat_3d_solve():
+    build, inputs = _reduced_heat_3d()
+    return build(**inputs).solve, dict(thermal_conductivity={"solid": 1.5}, heat_transfer_coefficient={"z1": 1.5})
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -616,6 +634,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
                 # 2D Stokes (2026-12-07)
                 "galerkin.stokes:solve_stokes": _stokes,
+                # reduced basis for 3D steady heat (2026-12-07)
+                "galerkin.reduced_heat3d:build_reduced_steady_heat_3d": _reduced_heat_3d,
+                "galerkin.reduced_heat3d:ReducedSteadyHeat3D.solve": _reduced_heat_3d_solve,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,

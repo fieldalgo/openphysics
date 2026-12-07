@@ -3890,6 +3890,28 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Index of a sweep point.", "ko": "스윕 점 번호."}
   },
+  "relative_error_bound": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Upper bound of a reduced solution's error relative to its own size, in the energy norm (output).", "ko": "에너지 노름에서 축소 해의 오차를 그 해의 크기로 나눈 상한(출력)."}
+  },
+  "reduced_basis_size": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "count",
+   "rank": ["scalar"],
+   "domain": {"min": "1"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Number of basis functions of a reduced model (output).", "ko": "축소 모델의 기저 함수 개수(출력)."}
+  },
   "relative_residual": {
    "dimension": {},
    "unit": "1",
