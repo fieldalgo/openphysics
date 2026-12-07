@@ -187,8 +187,12 @@ def _duct_levels(b, levels):
 
 
 @pytest.mark.parametrize("b", [1.0, 0.5])
-def test_d1_duct_converges(b, record_property):
-    _check_duct(b, (2, 4, 8), record_property, final_flow=False)
+def test_d1_duct_levels_reported(b, record_property):
+    # Default run, reported only: the registered gates are on the finest pair (8 -> 16, slow job).
+    rows = _duct_levels(b, (2, 4, 8))
+    record_property(f"duct_b{b}", rows)
+    for n in (2, 4, 8):
+        assert locked_tetrahedra(duct_mesh(n, b), ("y0", "y1", "z0", "z1")) == 0
 
 
 @pytest.mark.slow
@@ -347,15 +351,15 @@ def test_d2_manufactured_converges_to_n16(regions, record_property):
 # -- identities -----------------------------------------------------------------------------------------------
 
 def _identities(result):
-    """Relative global-divergence / net-flux mismatch, max weak divergence and the energy identity."""
-    from galerkin.stokes3d import _Problem
+    """Max weak divergence (relative to |B| |u|) and the global-divergence / net-flux mismatch relative to the
+    boundary flux scale int |u . n| dS."""
+    from galerkin.stokes3d import _Problem, _boundary_flux
     mesh = result.mesh
     problem = _Problem(mesh, np.ones(mesh.num_tets))
     u = result.velocity.ravel()
     weak = problem.B @ u
     scale_div = np.abs(problem.B) @ np.abs(u)
-    net = sum(result.volumetric_flow_rate.values())
-    flux_scale = sum(abs(v) for v in result.volumetric_flow_rate.values())
+    net, flux_scale = _boundary_flux(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u)
     return float(np.max(np.abs(weak))/max(np.max(scale_div), 1e-300)), \
         float(abs(-np.sum(weak) - net)/max(flux_scale, 1e-300))
 
@@ -515,8 +519,10 @@ def test_refusals_and_surface():
         solve_stokes_3d(mesh, dynamic_viscosity=1.0, prescribed_velocity=walls, element_order=1)
     with pytest.raises(ValueError, match="all four vertices"):
         solve_stokes_3d(box_mesh(1.0, 1.0, 1.0, 1, 1, 1), dynamic_viscosity=1.0, prescribed_velocity=walls)
+    expanding = lambda p: np.column_stack([p[:, 0], 0*p[:, 0], 0*p[:, 0]])          # noqa: E731  div u = 1
     with pytest.raises(ValueError, match="zero net flux"):
-        solve_stokes_3d(mesh, dynamic_viscosity=1.0, prescribed_velocity={**walls, "x0": (1.0, 0.0, 0.0)})
+        solve_stokes_3d(split_locked(mesh, tuple(walls)), dynamic_viscosity=1.0,
+                        prescribed_velocity={tag: expanding for tag in walls})
     with pytest.raises(TypeError, match="SI numbers only"):
         solve_stokes_3d(mesh, dynamic_viscosity="1 mPa s", prescribed_velocity=walls)
     with pytest.raises(TypeError, match="Mesh3D or a galerkin.QuadraticMesh3D"):

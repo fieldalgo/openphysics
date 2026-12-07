@@ -270,10 +270,10 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     u = np.zeros(3*problem.n2)
     u[keys] = [held[k] for k in keys.tolist()]
     free = np.setdiff1d(np.arange(3*problem.n2), keys)
-    exterior = np.unique(mesh.lift_faces(mesh.linear_mesh.boundary_faces()))
+    exterior = np.unique(mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()))
     enclosed = bool(np.all(full[exterior]))
     if enclosed:
-        flux, scale = _boundary_flux(problem, mesh.lift_faces(mesh.linear_mesh.boundary_faces()), u)
+        flux, scale = _boundary_flux(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u)
         if abs(flux) > 1e-10*max(scale, np.finfo(float).tiny):
             raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
                              f"(it carries {flux:.3e} m^3/s): incompressible flow has nowhere to go")
