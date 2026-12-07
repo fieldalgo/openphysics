@@ -3,8 +3,7 @@
 
 """Steady 3D heat with natural convection h(T) = h0 |T - T_ambient|^n, against 1D closed forms.
 
-Registered on 2026-12-07 before the results (HQ
-``work/openphysics-galerkin-thermal3d-convection-nonlinear.md``). Every case is a box_mesh plate
+Criteria registered on 2026-12-07 before the results. Every case is a box_mesh plate
 1 x 1 x 1 cm with insulated sides, so the answer is 1D in z; k = 2 W/(m K), h0 = 5 W/(m^2 K^(5/4)),
 n = 1/4 (the default). Closed forms are roots of scalar equations found with brentq (rtol 1e-15).
 

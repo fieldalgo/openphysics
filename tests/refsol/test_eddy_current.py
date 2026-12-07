@@ -203,7 +203,7 @@ def test_coax_impedance_from_fields(ratio):
 def test_coax_against_the_preregistered_e2_form(ratio):
     # E2 as pre-registered in J/Y (kernel convention, k = sqrt(-j omega mu sigma)). Its Z_tube enters
     # with the opposite sign: Z = Z_in + gap - Z_tube(as written); with + the DC resistance would be
-    # R_in - R_out. Reported to the coordinating session. Unscaled J/Y overflow near delta/a = 0.1.
+    # R_in - R_out. Unscaled J/Y overflow near delta/a = 0.1.
     from scipy.special import jv, yv
     a, b, c = COAX
     f = _freq(1 / ratio, a)
@@ -321,7 +321,7 @@ def test_slot_bar_equations_boundaries_and_identities(ratio, gap, mu_r):
     assert ek / I0 == _approx(z.impedance_per_length, rel=1e-10)
     # the pre-registered E3 form, kernel convention, k = sqrt(-j omega mu sigma). Written there as
     # k coth(k t), which has Im < 0 (a negative inductance); with q = j k the correct form is
-    # q coth(q t) = k cot(k t), used here. Reported to the coordinating session.
+    # q coth(q t) = k cot(k t), used here.
     k = np.sqrt(-1j * omega * mu_0 * mu_r * SIGMA)
     z_pre = k / np.tan(k * T) / (SIGMA * W) + 1j * omega * mu_0 * gap / W
     assert z.impedance_per_length == _approx(np.conj(z_pre), rel=1e-10)
