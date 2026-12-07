@@ -38,9 +38,9 @@ def test_single_line_quantities_are_consistent():
     assert p.names == ("sig",)
     assert 1.0 < p.eps_eff < 4.3
     assert p.z0 == pytest.approx(1.0 / (SPEED_OF_LIGHT * np.sqrt(p.C[0, 0] * p.C0[0, 0])), rel=1e-12)
-    assert p.L[0, 0] == pytest.approx(mu_0 * epsilon_0 / p.C0[0, 0], rel=1e-12)
+    assert p.L[0, 0] == pytest.approx(mu_0 * epsilon_0 / p.C0[0, 0], rel=1e-12, abs=0)
     assert p.phase_velocity == pytest.approx(SPEED_OF_LIGHT / np.sqrt(p.eps_eff), rel=1e-12)
-    assert p.delay == pytest.approx(1.0 / p.phase_velocity, rel=1e-12)
+    assert p.delay == pytest.approx(1.0 / p.phase_velocity, rel=1e-12, abs=0)
     assert np.all(p.C_loss == 0.0)
     assert np.all(p.G(1e9) == 0.0)
 
@@ -52,7 +52,7 @@ def test_dielectric_loss_scales_with_frequency_and_filling():
     # 0 and 0.02, weighted by the share of the electric energy in the substrate.
     assert 0.0 < p.loss_tangent() < 0.02
     lossless = microstrip().analyze()
-    assert p.C[0, 0] == pytest.approx(lossless.C[0, 0], rel=1e-3)
+    assert p.C[0, 0] == pytest.approx(lossless.C[0, 0], rel=1e-3, abs=0)
 
 
 def test_trace_thickness_lowers_the_impedance():

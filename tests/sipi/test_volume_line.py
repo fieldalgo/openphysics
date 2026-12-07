@@ -124,7 +124,7 @@ def test_material_interfaces_areas_and_identical_electrode_coordinates():
         lo,hi = max(y0,trace.y),min(y1,trace.y1)
         occupied = (hi-lo)*(trace.width_at(lo)+trace.width_at(hi))/2 if hi>lo else 0
         ids = volume.layer_triangles[layer.name]
-        assert areas[ids].sum() == pytest.approx(cs.width*(y1-y0)-occupied,rel=1e-10)
+        assert areas[ids].sum() == pytest.approx(cs.width*(y1-y0)-occupied,rel=1e-10,abs=0)
         coordinates = volume.mesh.nodes[volume.mesh.triangles[ids]]
         assert coordinates[:,:,1].min() >= y0-1e-14
         assert coordinates[:,:,1].max() <= y1+1e-14

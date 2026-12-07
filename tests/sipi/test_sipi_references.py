@@ -89,12 +89,12 @@ def test_v1_two_layer_parallel_plate_is_exact():
     e1, e2 = eps1 * (1 - 1j * tan1), eps2 * (1 - 1j * tan2)
     exact = epsilon_0 * width / (d1 / e1 + d2 / e2)
     exact0 = epsilon_0 * width / (d1 + d2)
-    assert p.C[0, 0] == pytest.approx(exact.real, rel=1e-9)
-    assert p.C_loss[0, 0] == pytest.approx(-exact.imag, rel=1e-9)
-    assert p.C0[0, 0] == pytest.approx(exact0, rel=1e-9)
+    assert p.C[0, 0] == pytest.approx(exact.real, rel=1e-9, abs=0)
+    assert p.C_loss[0, 0] == pytest.approx(-exact.imag, rel=1e-9, abs=0)
+    assert p.C0[0, 0] == pytest.approx(exact0, rel=1e-9, abs=0)
     assert p.eps_eff == pytest.approx(exact.real / exact0, rel=1e-9)
     assert p.G(1e9)[0, 0] == pytest.approx(2 * np.pi * 1e9 * -exact.imag, rel=1e-9)
-    assert p.L[0, 0] == pytest.approx(mu_0 * (d1 + d2) / width, rel=1e-9)
+    assert p.L[0, 0] == pytest.approx(mu_0 * (d1 + d2) / width, rel=1e-9, abs=0)
 
 
 def _coax(a, b, size):
