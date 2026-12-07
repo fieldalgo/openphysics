@@ -70,6 +70,9 @@ The mesh and the solve can run apart, for example the mesh in another process (S
 - `simcase.thermal3d_takes_selections(document, component=None)` says whether the run takes named
   selections and boundary tags on that component: `False` when it holds a cylinder or a sphere (in a
   builder shape or not), where the run refuses them. A component that is not `3d` is refused (`GeometryError`).
+- `simcase.heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction)` gives the heat rate in W of each
+  fixed-temperature name from the nodal reaction heat rate, the rule the run's summary uses (names that share
+  nodes are read through the consistent boundary heat flux). Studio's CAD heat route calls it on its own mesh.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself

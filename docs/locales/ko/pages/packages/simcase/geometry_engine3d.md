@@ -214,6 +214,10 @@ near 4 µm, 거리 50 µm인 경우가 2.052였습니다. 제한을 둔 형태�
 원통과 구는 `"builder"`, 그 밖은 `"meshloom"`(프리즘, 일반 원통과 구)입니다. `estimate_mesh3d`(그 `route`)와 3D
 종류가 쓰는 하나의 규칙이며, 파서가 거부하는 문서는 파서의 `GeometryError`를 그대로 냅니다.
 
+`simcase.DEFAULT_ELEMENT_COUNT_LIMIT`는 `mesh.element_count_limit`가 없는 문서의 사면체 한도,
+`simcase.TETRAHEDRA_PER_VOLUME`은 추정에 쓰는 요소 크기 세제곱당 사면체 수, `simcase.point_cap(limit)`은 사면체 한도에
+해당하는 meshloom의 `max_points`입니다. Studio의 CAD 메시 경로도 같은 세 값을 써서 거부와 상한이 이 엔진과 같습니다.
+
 `simcase.estimate_mesh3d(document, component=None)`는 메시하지 않고 추정만 줍니다.
 `component`, `tetrahedra`(정수로 반올림한 T), `limit`(적용되는 `mesh.element_count_limit`),
 `seconds`(추정 시간, 2 s에 추정 사면체당 0.26 ms를 더한 값, [메시 시간](#메시-시간)),

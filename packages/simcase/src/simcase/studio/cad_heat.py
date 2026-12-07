@@ -24,7 +24,7 @@ def _solve(volume_mesh, fixed, conductivity, heat_source_density):
     from galerkin import __version__ as solver_version
     from galerkin import from_mesher
     from galerkin.thermal3d import solve_steady_heat_3d
-    from simcase.thermal3d import heat_rates_by_name
+    from simcase import heat_rates_by_name
 
     mesh = from_mesher(dict(nodes=_array(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
                             tetrahedra=_array(volume_mesh["tetrahedra"], "<u4").reshape(-1, 4),

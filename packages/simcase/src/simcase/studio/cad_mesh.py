@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import numpy as np
 
-from simcase.geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
+from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
 from . import cad_replay, mesh3d_jobs
 
 ADAPTER_VERSION = 1
