@@ -106,6 +106,12 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `2d`나 축대칭 구성 요소, 구성 요소 둘 이상
 - `mesh.subdivision_count`, `minimum_angle`, `grading`
 - `{"type": "single"}`이 아닌 스터디와 `results.plots`
+- 온도가 정해지지 않은 따로 떨어진 몸체. 어느 풀이보다 먼저 메시에서 확인합니다(`physics.<n>.prescribed_temperature`에서
+  `E-CONTRACT`, [열응력 종류](mechanics_thermoelastic3d.md)와 같은 문구로 몸체를 영역 이름으로 부름):
+  `physics.<n>.prescribed_temperature: b is a separate body with no fixed temperature and no convection, so
+  its temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it by a
+  face to a body that has one.` 2026-12-07 전에는 풀이가 galerkin의 문장으로 거절했고, 그 문장은 몸체를 성분
+  번호로 불렀습니다(`components [1] have neither`).
 - 문서의 값을 쓸 수 없는 풀이, `physics.<n>`에서: galerkin의 문장이 열 수지를 맞추지 못했다고 하면
   `E-DOMAIN`(`the thermal.steady3d solve does not balance within its tolerance with these values (heat solve
   failed the normalized heat balance tolerance); check the material and boundary values for numbers far apart

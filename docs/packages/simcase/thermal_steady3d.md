@@ -110,6 +110,13 @@ Refused by name:
 - a fixed temperature on an interior face (`E-CONTRACT`): `Fixed temperature needs an outer
   face; <name> is inside.` — galerkin fixes exterior nodes only;
 - a name that selects no face (`E-SELECTION-UNKNOWN`);
+- a separate body with no fixed temperature, checked on the mesh before any solve (`E-CONTRACT` at
+  `physics.<n>.prescribed_temperature`, the words of
+  [the thermal-stress kind](mechanics_thermoelastic3d.md), naming the body by its regions):
+  `physics.<n>.prescribed_temperature: b is a separate body with no fixed temperature and no convection, so
+  its temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it by a
+  face to a body that has one.` Before 2026-12-07 the solve refused it with galerkin's sentence, which named
+  the body by a component number (`components [1] have neither`);
 - a source key that is unknown, that is both a region and a different feature's id, that selects only part of a region (`'<key>' selects part of region '<r>' (feature '<key>' shares it with '<other>'); a heat source key names whole regions`), that selects no meshed cell, or that selects a region another key already selects (`E-SELECTION-UNKNOWN`, at the key). Region keys and boundary keys are reported the same way: an engine refusal of the name keeps its words, with `E-SELECTION-UNKNOWN` at the key. Off the meshloom route a named selection as a key is refused naming the route;
 - `inward_heat_flux`, `convection` and the other keys of the 2D kind (`E-KEY-UNKNOWN`), and
   `thermal_conductivity` on the physics entry (it comes from `materials`);

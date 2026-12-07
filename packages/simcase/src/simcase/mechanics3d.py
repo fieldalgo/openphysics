@@ -475,23 +475,8 @@ def check_rigid_motions(doc, mesh, fixed, route):
 
 
 def check_anchors(doc, heat_mesh, route, heat_kwargs):
-    """Refuse, before any solve, a separate body whose temperature nothing sets (``thermal3d.unanchored_bodies``):
-    E-CONTRACT at ``physics.<name>.prescribed_temperature``, naming the bodies by their regions."""
-    name = next(iter(doc.si["physics"]))
-    loose = t3.unanchored_bodies(doc, heat_mesh, route, heat_kwargs["prescribed_temperature"],
-                                 heat_kwargs.get("convection"), lambda tag: heat_mesh.tagged_faces[tag])
-    if not loose:
-        return
-    if len(loose) == 1:
-        what, give = f"{loose[0]} is a separate body", "give one of its faces"
-    else:
-        what, give = f"{t3._names(loose)} are separate bodies", "give each one a face with"
-    where = f"physics.{name}.prescribed_temperature"
-    if len(loose) == 1:
-        _refuse(f"{where}: {what} with no fixed temperature and no convection, so its temperature is not set; "
-                f"{give} a prescribed_temperature or a convection, or join it by a face to a body that has one.", where)
-    _refuse(f"{where}: {what} with no fixed temperature and no convection, so their temperature is not set; "
-            f"{give} a prescribed_temperature or a convection, or join each by a face to a body that has one.", where)
+    """``thermal3d.check_anchors``: the separate-body refusal the steady 3D heat kinds share."""
+    t3.check_anchors(doc, heat_mesh, route, heat_kwargs)
 
 
 def mechanics_inputs(doc, mesh, fixed):

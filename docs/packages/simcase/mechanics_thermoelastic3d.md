@@ -168,7 +168,8 @@ body must have its temperature set: a node of a `prescribed_temperature`, or a f
 membrane is a separate body with no fixed temperature and no convection, so its temperature is not
 set; give one of its faces a prescribed_temperature or a convection, or join it by a face to a body
 that has one." Several such bodies are named in one message. The check is
-`simcase.thermal3d.unanchored_bodies`; only this kind calls it today.
+`simcase.thermal3d.check_anchors` (bodies found by `simcase.thermal3d.unanchored_bodies`); `thermal.steady3d`
+and `joule.steady3d` call the same check with the same words.
 
 **After the solve** the largest out-of-balance force at a free component must be at most 1e-8 of
 the thermal load's nodal force scale (the largest 3Kα|T − T₀|V^(2/3) over the tetrahedra). The
