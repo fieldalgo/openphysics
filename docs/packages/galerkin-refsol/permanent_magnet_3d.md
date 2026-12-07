@@ -111,6 +111,26 @@ The same file tests the refusals: text quantities, non-finite or non-positive ra
 spheres, a sphere touching the plane, mu_rec ≠ 1 for two spheres or above the plane, points below the plane or
 outside the wall.
 
+### Blocks
+
+`tests/refsol/test_permanent_magnet_3d_cuboid.py` rewrites the face-charge formulas in mpmath (50 digits). The gates
+were fixed before the results. A first implementation that summed the corners in double precision missed K1 and
+K5(a)(b) (1.07e-11, 1.9e-12 and 2.2e-12 against 1e-13), and its K3 was undecidable under its quadrature rule. That
+record stands. In registration R2, the mpmath rewrite first confirmed that the formulas themselves are symmetric
+(Newton 2.1e-47, mirror 2.5e-47). The corner sums then moved to 32-digit mpmath, with the gates unchanged.
+
+| check (registration R2) | measured | gate |
+|---|---|---|
+| K1: double against the rewrite, 200 points 0.05 L or more from the surface and within 10 L | 1.9e-16 | 1e-13 |
+| K2: div B, curl H (200 points); B.n and H × n continuous at 100 face points 0.05 L or more from edges | 1.2e-30, 8.8e-31; 2.2e-29 | 1e-12 |
+| K3: field against the face-charge Coulomb integral by mpmath quadrature at 20 and 30 digits, 50 points | 50 pass, 0 undecidable; identical doubles | 1e-12 |
+| K4: 1 : 0.6 : 0.3 block against the dipole at 10, 20, 40 L | orders 2.00, 2.00 (cube, reported: 4.00, 4.00) | ≥ 1.9 |
+| K5(a), (b): Newton's third law, mirror symmetry (20 arrangements, each axis pair of magnetization twice) | 0.0, 0.0 | 1e-13 |
+| K5(c): force against the co-energy's position derivative (mpmath, fourth order, h = 1e-8 L) | 9.1e-17 | 1e-10 |
+| K5(d): force against the quadrature of sigma2 mu0 H1 over block 2's faces (24 panels vs 48: 1.3e-13) | 9.9e-14 | 1e-10 |
+| K5(e): far force against dipole-dipole at 10, 20, 40 L | orders 2.02, 2.00 | ≥ 1.9 |
+| 32 against 50 digits (report): K1 fields, K5 forces | identical doubles | — |
+
 ## Limits
 
 - Nonlinear B-H and non-uniform magnetization are out of scope.
