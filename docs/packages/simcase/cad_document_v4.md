@@ -6,8 +6,9 @@
 
 **Status: contract, implemented in part.** Studio and the CAD worker read, validate and save
 version 4. They upgrade versions 1–3 in memory (section 9) and refuse document errors with the codes
-and JSON pointers of section 8. The worker builds `XY` sketches only (section 4). Not yet
-implemented: the unit-change operation, protocol 3 face sources, multi-face selection, the transfer
+and JSON pointers of section 8. The worker builds `XY` sketches only (section 4). Studio changes the
+unit as one edit (section 3). Not yet
+implemented: protocol 3 face sources, multi-face selection, the transfer
 rule of section 6 and the history of section 7. Until then a version 4 document follows the
 version 3 condition rules, as section 11 describes. A later change may amend this
 contract. The amending change must edit this page, its Korean counterpart and the
@@ -310,5 +311,10 @@ These notes record how the implementation reads the rules above where they leave
   the version 3 rules to these items, and the items are then grouped back into conditions by ID and
   value. A condition keeps its ID while it keeps its value. A face whose value changes on its own
   moves to a new condition.
+- **Unit change.** `changeCadUnit` multiplies sketch coordinates, length constraints, extrusion
+  depths and workplane origins by the ratio of the unit factors. It divides by the ratio when the
+  target unit is larger, so a power of ten or 25.4 is applied with one rounding. JSON keeps the
+  shortest representation of each double, at most 17 significant digits. Until the history of
+  section 7 lands, the change is recorded as one ordinary history entry after its replay succeeds.
 - **Saved heat results.** Studio checks an embedded version 4 document with the full reader. Its
   `outward_w` keys are the faces of all its conditions.
