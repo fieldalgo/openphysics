@@ -32,6 +32,8 @@ from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
 from ._natural_convection3d import NonlinearFaces as _NonlinearFaces
 from ._natural_convection3d import natural_convection_3d as _natural_convection_3d
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
+from ._thermal3d_live import live_leaves as _live_leaves
+from ._thermal3d_live import solve_steady_heat_3d_live as _solve_live
 from ._thermal3d import conductivity_regions as _conductivity_regions
 from ._thermal3d import convection_straddle as _convection_straddle
 from ._thermal3d import convective_subregions as _convective_subregions
@@ -146,10 +148,41 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         inputs stay NumPy constants or region tables, or a source callback, which is called
         again at the live centroids and must compute with the JAX or PyTorch array it gets.
 
-    NumPy only otherwise: JAX or PyTorch values raise TypeError, and so does a str for a
-    quantity (SI numbers only). Raises ValueError on invalid input, a singular
-    system, or a failed residual or heat-balance check.
+    JAX or PyTorch values (docs/packages/galerkin/differentiation.md): thermal_conductivity,
+        heat_source_density (a centroid callback may return them), the prescribed_temperature
+        values, the inward_heat_flux values and both members of each convection pair. The numbers
+        and every check come from the NumPy solve; one more solve in that library carries the
+        derivatives (galerkin._thermal3d_live). Live values with radiation, natural_convection or
+        thermal_contact_conductance raise TypeError, as do live data with a motion (only its t
+        carries a derivative), and so does a str for a quantity
+        (SI numbers only). Raises ValueError on invalid input, a singular system, or a failed
+        residual or heat-balance check.
     """
+    if motion is None and callable(heat_source_density) and not isinstance(heat_source_density, Mapping) \
+            and isinstance(mesh, Mesh3D):
+        # called once, here, so that its values can say whether the solve is live
+        centroids = mesh.nodes[mesh.tets].mean(axis=1)
+        centroids.flags.writeable = False
+        sampled = heat_source_density(centroids)
+        heat_source_density = sampled if _live_leaves(sampled) else (lambda _centroids: sampled)
+    data = dict(thermal_conductivity=thermal_conductivity, heat_source_density=heat_source_density,
+                prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
+                convection=convection)
+    # with a motion, its own path refuses live data (only the motion's t carries a derivative there)
+    live = [name for name, value in data.items() if _live_leaves(value)] if motion is None else []
+    if live:
+        for name, value, why in (
+                ("radiation", radiation, "its Newton solve is nonlinear in T"),
+                ("natural_convection", natural_convection, "its Newton solve is nonlinear in T"),
+                ("thermal_contact_conductance", thermal_contact_conductance,
+                 "the contact solve is not differentiated")):
+            if value is not None and not (isinstance(value, Mapping) and not value):
+                raise TypeError(f"solve_steady_heat_3d: JAX or PyTorch values ({', '.join(live)}) are not taken "
+                                f"with {name}: {why}; pass NumPy numbers")
+        if not isinstance(mesh, Mesh3D):
+            raise TypeError("solve_steady_heat_3d takes a galerkin.Mesh3D (use from_mesher)")
+        return _solve_live(mesh, solve=lambda mesh, **inputs: _solve_steady_heat_3d(mesh, iterate=True, **inputs),
+                           **data)
     return _solve_steady_heat_3d(
         mesh, iterate=True, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
         heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
