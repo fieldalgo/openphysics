@@ -61,7 +61,7 @@ def test_feature_strength(name, family, s):
     elif family == "close":
         p, a, b = pts[8], pts[4], pts[5]
         dist = np.linalg.norm(np.cross(b - a, p - a)) / np.linalg.norm(b - a)
-        assert dist / math.sqrt(3.0) == pytest.approx(s, rel=1e-9)
+        assert dist / math.sqrt(3.0) == pytest.approx(s, rel=1e-9, abs=0)
     else:
         bottom, slant = pts[1] - pts[0], pts[2] - pts[0]
         assert angle(bottom, slant) == pytest.approx(s, rel=1e-9)
