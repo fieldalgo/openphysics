@@ -58,7 +58,7 @@ on valid used-node geometry. Do not copy a steady mandatory-anchor rule.
 | Input | Contract |
 |---|---|
 | mesh | galerkin Mesh, finite coordinates in m; used-node, conforming, nonoverlapping manifold CCW triangles |
-| thermal_conductivity | finite positive scalar k, W/(m K), or `{region name: k}` |
+| thermal_conductivity | finite positive scalar k, W/(m K), or `{region name: k}`; or a `ThermalConductivityModel` k(T), alone or in the table ([k(T)](thermal_nonlinear_conductivity.md#transient-2d)) |
 | volumetric_heat_capacity | finite positive scalar c, J/(m³ K), or `{region name: c}` |
 | time | finite real 1D seconds, at least two, nonnegative, strictly increasing with finite positive differences |
 | initial_temperature | finite real exactly (N,) K at time[0] |
@@ -104,7 +104,7 @@ evolution need not preserve nonnegative nodes; no clamping, mass lumping or
 discrete maximum principle is promised. The separate heat-to-mechanics snapshot
 policy still rejects negative K; this module does not alter that transfer API.
 
-No radiation, temperature-dependent h, temperature-dependent or continuously varying material, changing mesh,
+No temperature-dependent h, temperature-dependent capacity (k(T) is [separate](thermal_nonlinear_conductivity.md#transient-2d)) or continuously varying material, changing mesh,
 adaptive time step, Crank–Nicolson, mechanics, schema/CLI/Studio, persistence or
 restart API is included. Unexpected keywords are not silently ignored.
 

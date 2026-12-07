@@ -5,7 +5,8 @@
 `galerkin.thermal.solve_steady_heat` takes a temperature-dependent thermal conductivity k(T),
 −∇·(k(T)∇T) = Q, with every boundary condition of the [steady solve](thermal_flux_robin.md),
 [surface radiation](thermal_radiation.md) included, in planar and axisymmetric coordinates;
-`galerkin.thermal3d.solve_steady_heat_3d` takes it on tetrahedra ([steady 3D](#steady-3d)). The
+`galerkin.thermal3d.solve_steady_heat_3d` takes it on tetrahedra ([steady 3D](#steady-3d)) and
+`galerkin.transient_heat.solve_transient_heat` in 2D transient heat ([transient 2D](#transient-2d)). The 3D
 transient solvers do not take it yet.
 
 ```python
@@ -117,9 +118,49 @@ registration's text said its temperatures run from 300 to about 790 K, a slip in
 definition (ΔT the span of the fixed temperatures) is unchanged and the fixed temperatures span
 56.8 K (300 to 356.8 K), inside the model's range of 200 to 900 K. M1 and M2 at m = 8 (23,409 nodes) take about 10 s and M3 at n = 32 (35,937 nodes) 39 s.
 
+## Transient 2D
+
+`galerkin.transient_heat.solve_transient_heat(mesh, thermal_conductivity=ThermalConductivityModel(...) or a
+region table, ...)` solves c ∂T/∂t − ∇·(k(T)∇T) = Q with c constant (a scalar or region table, as before):
+consistent mass, backward Euler, k on each triangle's mean nodal temperature, planar and axisymmetric, with
+every transient boundary condition (time callbacks included) and surface radiation. Every step is solved by
+Newton's method on the exact tangent M/Δt + K(k) + (dk/dT / 3)(E T) ⊗ 1 + H (+ the radiation tangent) from
+the previous step's state, radiation in the same Newton, with the shared loop, stopping test, halvings and
+finite-difference tangent of the steady solve; the step's normalized residual and heat-balance checks (1e-10)
+follow. The result's `thermal_conductivity` is then the (Nt, M) history of k on the triangles (the `heat_flux` history
+uses it) and `newton_residuals` the Newton record of every step. A scalar k computes exactly as before.
+
+| Case | Error |
+| --- | --- |
+| an initial temperature outside a model's range | `TransientHeatStepError` (index 0) from `ValueError` |
+| a prescribed temperature (a callback's value included) outside the range of a model whose triangle holds its node, at step i | `TransientHeatStepError` (index i) from `ValueError` |
+| a step whose Newton fails (an iterate outside the range after 30 halvings, no convergence in 50 iterations, a refused model value) | `TransientHeatStepError` (index i) from `HeatNewtonError`; with radiation `RadiationNewtonError` |
+| a model with `motion` | `ValueError` |
+| a JAX or PyTorch value with a model | `TypeError` |
+
+Gates registered 2026-12-07 before the results (`tests/galerkin/test_transient_heat_nonlinear_conductivity.py`,
+`test_crosscheck_skfem_transient_heat_nonlinear_k.py`); every mesh refined in all directions together:
+
+| Gate | Case | Threshold | Measured | |
+| --- | --- | --- | --- | --- |
+| T1 | travelling exact solution of k = k0 b (T + 200 K), w = T + 200 K = A + B (D B t − x), A 600 K, B 100 K/m, D 2e-6 m²/s; 1 × 0.1 m, (10, 2) and (20, 4), Δt 100 and 25 s to 1000 s | ≤ 1e-9 ΔT (100 K) at every stored time | 2.3e-15 at most | passed |
+| T2 | manufactured, T = 300 + (50 + 0.05 t) sin πx sin πy, exponential k, c 1e6, unit square n = 8 … 64, Δt 100 s to 1000 s | n = 64 ≤ 1e-3 ΔT (100 K), the last two orders ≥ 1.8 | 1.5e-4; 2.00, 2.00 | passed |
+| T3 | manufactured, T = 300 + 50 sin πx sin πy (1 + sin(t / 200 s)), (32, 32), Δt = 400/8 … 400/64 s | self-convergence orders ≥ 0.9 | 1.02, 1.01 | passed |
+| T4 | constant k; a constant model against constant k (T5's case) | bit for bit; ≤ 1e-12 | SHA-256 of the constant-k and radiation histories unchanged; 1.9e-16 | passed |
+| T4 | the same constant model's corrections | ≤ 2 per step | 3 in the first step (2.5e-1, 1.8e-16, 9.0e-17, 9.0e-17), 2 after | **failed** |
+| T5 | scikit-fem, the same discretization: 1 × 0.5 m (16, 8), 300 K left, h 20 to 280 K right, Q 5e3, exponential k, c 1e6, 10 × 100 s; and with radiation (ε 0.7, 280 K) on the top | ≤ 1e-9 of the span | 4.9e-14; 3.8e-14 | passed |
+| T6 | corrections on T2 (n = 32) and T5; quadratic, exact derivative, T5 without radiation: r_(k+1) ≤ 1e4 r_k² once r_k < 1e-3 | ≤ 6; as stated | 4; constants at most 2.5e-3 | passed |
+| T7 | without `derivative` (T5 without radiation) | ≤ 12 corrections, ≤ 1e-9 of the span from the derivative path | 4; 9.7e-15 | passed |
+| T8 | steady limit: exponential-k slab 1 × 0.1 m (20, 4) 300 / 600 K and axisymmetric shell r 0.5–1 m (20, 4) 600 / 300 K, 50 steps to 20 L² c / k0 | relative ≤ 1e-8 from the steady k(T) solve | 6.1e-15; 7.6e-16 | passed |
+| T9 | the transient-heat and radiation tests; radiation results | unchanged, bit for bit | all passed; SHA-256 unchanged | passed |
+
+The tests run the passing gates at their thresholds; the failure is recorded here, not tested. Observed after
+the result, not a gate: the first step's third correction is the shared loop's stopping rule at the rounding
+floor (the residual halved once more, 1.8e-16 to 9.0e-17, so the loop took one more correction).
+
 ## Limits
 
-- Steady 2D and 3D only; one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
+- Steady 2D and 3D and transient 2D only (c constant); one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
   temperature or the load), so a strongly varying k far from the start temperature may need
   halvings or fail.
 - Mesh refined in one direction only converges at first order for a varying k (above).

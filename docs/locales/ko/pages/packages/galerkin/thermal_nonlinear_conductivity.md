@@ -4,7 +4,8 @@
 
 `galerkin.thermal.solve_steady_heat`는 온도 의존 열전도도 k(T), −∇·(k(T)∇T) = Q를 [정상 풀이](thermal_flux_robin.md)의
 모든 경계 조건과 [표면 복사](thermal_radiation.md)까지 함께, 평면과 축대칭 좌표에서 받습니다.
-`galerkin.thermal3d.solve_steady_heat_3d`는 사면체에서 받습니다([정상 3D](#정상-3d)). 과도 풀이기는 아직 받지 않습니다.
+`galerkin.thermal3d.solve_steady_heat_3d`는 사면체에서, `galerkin.transient_heat.solve_transient_heat`는 2D 과도 열에서
+받습니다([정상 3D](#정상-3d), [과도 2D](#과도-2d)). 3D 과도 풀이기는 아직 받지 않습니다.
 
 ```python
 from galerkin.thermal import ThermalConductivityModel, solve_steady_heat
@@ -102,8 +103,47 @@ result.newton_residuals           # Newton 수렴 기록
 온도 폭은 56.8 K(300–356.8 K)이며 모델 범위 200–900 K 안입니다. M1·M2 m = 8(23,409 절점)은 약
 10 s, M3 n = 32(35,937 절점)는 39 s입니다.
 
+## 과도 2D
+
+`galerkin.transient_heat.solve_transient_heat(mesh, thermal_conductivity=ThermalConductivityModel(...) 또는
+영역표, ...)`는 c가 상수(스칼라나 영역표, 지금처럼)인 c ∂T/∂t − ∇·(k(T)∇T) = Q를 풉니다. 일관 질량, 후진 Euler,
+삼각형마다 절점 온도 평균의 k, 평면·축대칭, 과도의 모든 경계 조건(시간 콜백 포함)과 표면 복사. 걸음마다 이전 걸음
+상태에서 정확한 접선 M/Δt + K(k) + (dk/dT / 3)(E T) ⊗ 1 + H(+ 복사 접선)의 Newton으로 풀고, 복사도 같은 Newton에
+들어가며, 정상 풀이와 같은 공용 루프·정지 판정·반감·유한 차분 접선을 씁니다. 걸음의 정규화 잔차와 열 수지 검사(1e-10)가
+뒤따릅니다. 이때 결과의 `thermal_conductivity`는 삼각형 k의 (Nt, M) 이력(`heat_flux` 이력이 이것을 씀),
+`newton_residuals`는 걸음마다의 Newton 기록입니다. 스칼라 k는 전과
+똑같이 계산합니다.
+
+| 경우 | 오류 |
+| --- | --- |
+| 초기 온도가 모델 범위 밖 | `ValueError`에서 `TransientHeatStepError`(index 0) |
+| 걸음 i에서 고정 온도(콜백 값 포함)가 그 절점을 가진 삼각형의 모델 범위 밖 | `ValueError`에서 `TransientHeatStepError`(index i) |
+| 걸음의 Newton 실패(반감 30번 뒤에도 범위 밖, 50회 안에 수렴 못 함, 모델 값 거부) | `HeatNewtonError`에서 `TransientHeatStepError`(index i), 복사가 있으면 `RadiationNewtonError` |
+| 모델과 `motion` | `ValueError` |
+| 모델과 JAX·PyTorch 값 | `TypeError` |
+
+결과 전 2026-12-07에 등록한 관문(`tests/galerkin/test_transient_heat_nonlinear_conductivity.py`,
+`test_crosscheck_skfem_transient_heat_nonlinear_k.py`), 모든 메시는 모든 방향을 함께 세분:
+
+| 관문 | 사례 | 기준 | 측정 | |
+| --- | --- | --- | --- | --- |
+| T1 | k = k0 b (T + 200 K)의 이동 정확해, w = T + 200 K = A + B (D B t − x), A 600 K, B 100 K/m, D 2e-6 m²/s; 1 × 0.1 m, (10, 2)와 (20, 4), Δt 100·25 s, 1000 s까지 | 모든 저장 시각 ≤ 1e-9 ΔT(100 K) | 최대 2.3e-15 | 통과 |
+| T2 | 제조해 T = 300 + (50 + 0.05 t) sin πx sin πy, 지수 k, c 1e6, 단위 정사각형 n = 8 … 64, Δt 100 s, 1000 s까지 | n = 64 ≤ 1e-3 ΔT(100 K), 마지막 두 차수 ≥ 1.8 | 1.5e-4; 2.00, 2.00 | 통과 |
+| T3 | 제조해 T = 300 + 50 sin πx sin πy (1 + sin(t / 200 s)), (32, 32), Δt = 400/8 … 400/64 s | 자기 수렴 차수 ≥ 0.9 | 1.02, 1.01 | 통과 |
+| T4 | 상수 k; 상수 모델 대 상수 k(T5의 사례) | 비트 동일; ≤ 1e-12 | 상수 k와 복사 이력의 SHA-256 불변; 1.9e-16 | 통과 |
+| T4 | 같은 상수 모델의 보정 수 | 걸음당 ≤ 2 | 첫 걸음 3(2.5e-1, 1.8e-16, 9.0e-17, 9.0e-17), 이후 2 | **실패** |
+| T5 | 같은 이산화의 scikit-fem: 1 × 0.5 m (16, 8), 왼쪽 300 K, 오른쪽 h 20·280 K, Q 5e3, 지수 k, c 1e6, 100 s × 10; 위 변 복사(ε 0.7, 280 K) 추가 | 폭의 ≤ 1e-9 | 4.9e-14; 3.8e-14 | 통과 |
+| T6 | T2(n = 32)와 T5의 보정 수; 정확 도함수 2차, T5 무복사: r_k < 1e-3 뒤 r_(k+1) ≤ 1e4 r_k² | ≤ 6; 적힌 대로 | 4; 상수 최대 2.5e-3 | 통과 |
+| T7 | `derivative` 없음(T5 무복사) | 보정 ≤ 12, 도함수 경로와 폭의 ≤ 1e-9 | 4; 9.7e-15 | 통과 |
+| T8 | 정상 극한: 지수 k 판 1 × 0.1 m (20, 4) 300 / 600 K와 축대칭 껍질 r 0.5–1 m (20, 4) 600 / 300 K, 20 L² c / k0까지 50걸음 | 정상 k(T) 풀이와 상대 ≤ 1e-8 | 6.1e-15; 7.6e-16 | 통과 |
+| T9 | 과도 열·복사 시험; 복사 결과 | 그대로, 비트 동일 | 모두 통과; SHA-256 불변 | 통과 |
+
+시험은 통과한 관문을 그 기준으로 실행하며, 실패는 시험이 아니라 여기에 기록합니다. 결과 뒤 관찰(관문 아님): 첫 걸음의
+세 번째 보정은 반올림 바닥에서 공용 루프의 정지 규칙 때문입니다(잔차가 1.8e-16에서 9.0e-17로 한 번 더 반으로
+줄어 루프가 보정을 하나 더 했습니다).
+
 ## 한계
 
-- 정상 2D·3D만, 삼각형·사면체마다 등방 k(T) 하나, 3D는 직접 풀이만. 시작이 고정(온도·하중 연속법 없음)이라 시작 온도에서 멀리 크게 바뀌는 k는
+- 정상 2D·3D와 과도 2D(c 상수)만, 삼각형·사면체마다 등방 k(T) 하나, 3D는 직접 풀이만. 시작이 고정(온도·하중 연속법 없음)이라 시작 온도에서 멀리 크게 바뀌는 k는
   반감이 필요하거나 실패할 수 있습니다.
 - 한 방향으로만 세분한 메시는 변하는 k에서 1차로 수렴합니다(위).
