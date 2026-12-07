@@ -21,6 +21,7 @@
 | 개방 공간의 축대칭 정전기: 구면 또는 반구면(절연 또는 접지 평면)의 정확한 Dirichlet-to-Neumann 사상, 무한대에서 `V -> 0` | `solve_electrostatics(..., open_boundary=tag)`, `capacitance_matrix(..., open_boundary=tag)` | [계약과 검증](electrostatics_open_boundary.md) | — |
 | 평면·축대칭·개방 공간의 2차(P2) 정전기: 경계가 직선이면 정전용량이 4차로 수렴 | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [계약과 관측 차수](electrostatics_p2.md) | — |
 | P1 사면체 기반 3D 정전기: 노드 집합 도체, C 단위 전하, J 단위 에너지, 에너지 경로와 전하 경로로 확인하는 F 단위 Maxwell 정전용량 행렬, 실수 또는 손실 있는 복소 유전율 | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [계약과 검증](electrostatics_3d.md) | — |
+| 2D 선형 정자기, 평면 `A_z`(깊이 1 m당)와 축대칭 `A_phi`(전체 회전): `B`, `H`, 에너지, 에너지·쇄교 자속 두 경로로 확인한 인덕턴스 행렬; 자속 벽, 자기 벽, 영역별 `mu_r` | `galerkin.magnetostatics.solve_magnetostatics`, `inductance_matrix` | [계약과 검증](magnetostatics.md) | — |
 | 도파로 차단 모드와 유전체 도파 모드: 스칼라 P1, 혼합 Nédélec/절점 전체 벡터 | `solve_waveguide_modes`(SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; 커널 `galerkin.kernels.solve_modes` | [도파관 정식화](waveguide_formulation.md), [고유공간 신뢰성](eigenspace_reliability.md), [단계별 검증 결과](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
 | 벡터·스칼라 모드의 전력(Faraday 경로 Poynting 적분), 장 중첩, 정규화, 결합 효율, 구속 계수, 유효 면적 | `mode_power`, `cross_power`, `field_overlap`, `mode_coupling_efficiency`, `mode_confinement_factor`, `mode_effective_area`(SI, exp(−iωt)); `galerkin.kernels`의 `galerkin.mode_overlap` 커널(`vector_power`, `normalize_vector`, 스칼라 쌍) | [계약과 검증](mode_overlap.md) | — |
 | 3D 진공 직육면체 PEC 공진기 고유모드, SI 주파수와 원시 변 장 | `solve_cavity_box` | [공진기 API](cavity_solver.md) | `examples/galerkin/cavity_modes.py` |
@@ -111,6 +112,7 @@ src/galerkin/
   thermal3d.py    # Steady heat on tetrahedral meshes: P1, Dirichlet faces, insulation
   electric.py     # Steady electric conduction
   electrostatics.py # Electrostatics with node-set conductors and the capacitance matrix
+  magnetostatics.py # 2D magnetostatics (A_z, A_phi) and the inductance matrix
   electrostatics3d.py # 3D electrostatics on tetrahedra and the capacitance matrix in F
   _electrostatics_common.py # Conductor, gauge and permittivity inputs the 2D and 3D electrostatics share (package-private)
   materials.py    # Scalar or {region name: value} material lookup
@@ -302,6 +304,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [축대칭 정전기: (r, z) 메시, 축, F 단위 정전용량과 검증](electrostatics_axisymmetric.md).
 
 [개방 공간의 축대칭 정전기: 정확한 Dirichlet-to-Neumann 경계](electrostatics_open_boundary.md).
+
+[2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스와 검증](magnetostatics.md).
 
 [2차(P2) 정전기: 미지수, 결과와 관측 차수](electrostatics_p2.md).
 
