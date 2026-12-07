@@ -215,10 +215,13 @@ _MAGNETOSTATICS = [
 ]
 _WIRE = dict(radius=1e-3, electrical_conductivity=5.8e7, frequency=1e4, relative_permeability=1.0)
 _COAX3 = dict(position=(1e-3, 3e-3, 3.5e-3), electrical_conductivity=5.8e7, frequency=1e4, relative_permeability=1.0)
-_SLOT = dict(thickness=2e-3, length=5e-3, electrical_conductivity=5.8e7, frequency=1e4, relative_permeability=1.0)
+_WIRE_RETURN = dict(position=(1e-3, 3e-3), electrical_conductivity=5.8e7, frequency=1e4, relative_permeability=1.0)
+_SLOT = dict(thickness=(1e-3, 0.5e-3), length=0.5e-3, electrical_conductivity=5.8e7, frequency=1e4, relative_permeability=1.0)
 _EDDY = [
     ("eddy_current", "wire_impedance", _WIRE),
     ("eddy_current", "wire_fields", dict(_WIRE, points=[[0.5e-3, 0.0]], current=1.0 + 0.5j)),
+    ("eddy_current", "wire_return_impedance", dict(_WIRE_RETURN)),
+    ("eddy_current", "wire_return_fields", dict(_WIRE_RETURN, points=[[2e-3, 0.0]], current=1.0)),
     ("eddy_current", "coax_impedance", _COAX3),
     ("eddy_current", "coax_fields", dict(_COAX3, points=[[0.5e-3, 0.0]], current=1.0)),
     ("eddy_current", "slot_bar_impedance", _SLOT),

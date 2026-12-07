@@ -191,6 +191,24 @@ def test_coax_impedance_from_fields(ratio):
     assert z.impedance == pytest.approx(z.resistance_per_length - 1j * omega * z.inductance_per_length, rel=1e-15)
 
 
+@pytest.mark.parametrize("ratio", [3.0, 1.0])
+def test_coax_against_the_preregistered_e2_form(ratio):
+    # E2 as pre-registered in J/Y (kernel convention, k = sqrt(-j omega mu sigma)). Its Z_tube enters
+    # with the opposite sign: Z = Z_in + gap - Z_tube(as written); with + the DC resistance would be
+    # R_in - R_out. Reported to the coordinating session. Unscaled J/Y overflow near delta/a = 0.1.
+    from scipy.special import jv, yv
+    a, b, c = COAX
+    f = _freq(1 / ratio, a)
+    omega = 2 * np.pi * f
+    k = np.sqrt(-1j * omega * mu_0 * SIGMA)
+    z_in = k * jv(0, k * a) / (2 * np.pi * a * SIGMA * jv(1, k * a))
+    z_tube = k * (jv(0, k * b) * yv(1, k * c) - yv(0, k * b) * jv(1, k * c)) / (
+        2 * np.pi * b * SIGMA * (jv(1, k * b) * yv(1, k * c) - yv(1, k * b) * jv(1, k * c)))
+    z_pre = z_in + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi) - z_tube
+    z = ec.coax_impedance(position=COAX, electrical_conductivity=SIGMA, frequency=f)
+    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-12)
+
+
 def test_coax_limits():
     a, b, c = COAX
     dc = ec.coax_impedance(position=COAX, electrical_conductivity=SIGMA, frequency=_freq(1e-4, c - b))
@@ -207,49 +225,107 @@ def test_coax_limits():
                                          frequency=_freq(1e5, c - b)).impedance)
 
 
-# ---- slot bar ---------------------------------------------------------------------------------------------------
+# ---- wire with an ideal return (E1) ------------------------------------------------------------------------------
 
-D, W = 2 * MM, 5 * MM
+@pytest.mark.parametrize("ratio, mu_r", [(0.1, 1.0), (1.0, 1.0), (10.0, 1.0), (1.0, 50.0), (3.3, 50.0)])
+def test_wire_return_matches_the_preregistered_e1_form(ratio, mu_r):
+    from scipy.special import jv
+    a, b = A_W, 3 * A_W
+    f = _freq(ratio, a, mu_r)
+    omega = 2 * np.pi * f
+    kw = dict(position=(a, b), electrical_conductivity=SIGMA, frequency=f, relative_permeability=mu_r)
+    k = np.sqrt(-1j * omega * mu_0 * mu_r * SIGMA)                 # the pre-registered kernel form
+    z_pre = k * jv(0, k * a) / (2 * np.pi * a * SIGMA * jv(1, k * a)) + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi)
+    z = ec.wire_return_impedance(**kw)
+    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-12)
+    # fields: A = 0 on r = b, the wire's equations inside, and the energy identity over r <= b
+    g = ec.wire_return_fields(3 * MM * np.array([[1.0, 0.0], [0.0, -1.0]]), current=I0, **kw)
+    np.testing.assert_allclose(g.magnetic_vector_potential, 0.0, atol=1e-14)
+    for x, y, inside in [(0.3 * MM, 0.2 * MM, True), (1.6 * MM, 0.4 * MM, False)]:
+        _check_point(ec.wire_return_fields, x, y, 1e-4 * MM, SIGMA, mu_0 * (mu_r if inside else 1.0), omega, inside,
+                     current=I0, **kw)
+    h = lambda r: _ray(ec.wire_return_fields, r, current=I0, **kw)
+    ind = (_quad(lambda r: mu_0 * mu_r * abs(_hphi(h(r))) ** 2 * 2 * np.pi * r, 0, a).real
+           + _quad(lambda r: mu_0 * abs(_hphi(h(r))) ** 2 * 2 * np.pi * r, a, b).real) / abs(I0) ** 2
+    assert ind == pytest.approx(z.inductance_per_length, rel=1e-9)
+    ek = (g.current_density - 1j * omega * SIGMA * g.magnetic_vector_potential)
+    inner = ec.wire_return_fields(np.array([[0.2 * MM, 0.0]]), current=I0, **kw)
+    ek = (inner.current_density[0] - 1j * omega * SIGMA * inner.magnetic_vector_potential[0]) / SIGMA
+    assert ek / I0 == pytest.approx(z.impedance, rel=1e-10)        # the return's E_k is 0 (A = 0, J = 0 there)
 
 
-@pytest.mark.parametrize("ratio, mu_r", [(0.5, 1.0), (3.0, 1.0), (2.0, 20.0)])
-def test_slot_bar_equations_boundaries_and_identities(ratio, mu_r):
-    kw = dict(thickness=D, length=W, electrical_conductivity=SIGMA, frequency=_freq(ratio, D, mu_r),
+def test_wire_return_dc_limit():
+    a, b = A_W, 3 * A_W
+    dc = ec.wire_return_impedance(position=(a, b), electrical_conductivity=SIGMA, frequency=_freq(1e-3, a))
+    assert dc.resistance_per_length == pytest.approx(1 / (SIGMA * np.pi * a ** 2), rel=1e-6)
+    assert dc.inductance_per_length == pytest.approx(mu_0 / (8 * np.pi) + mu_0 * np.log(b / a) / (2 * np.pi), rel=1e-6)
+
+
+# ---- slot bar (E3) ----------------------------------------------------------------------------------------------
+
+T, W, G = 1 * MM, 0.5 * MM, 0.5 * MM
+
+
+@pytest.mark.parametrize("ratio, gap, mu_r", [(1 / 3, 0.0, 1.0), (1.0, G, 1.0), (10.0, G, 1.0), (2.0, G, 20.0)])
+def test_slot_bar_equations_boundaries_and_identities(ratio, gap, mu_r):
+    kw = dict(thickness=(T, gap), length=W, electrical_conductivity=SIGMA, frequency=_freq(ratio, T, mu_r),
               relative_permeability=mu_r)
     omega = 2 * np.pi * kw["frequency"]
-    for x in (0.3 * MM, 1.1 * MM, 1.8 * MM):
-        _check_point(ec.slot_bar_fields, x, 0.7 * MM, 1e-4 * MM, SIGMA, mu_0 * mu_r, omega, True, current=I0, **kw)
-    f = ec.slot_bar_fields(np.array([[0.0, 0.0], [D, 4 * MM], [0.9 * MM, 1 * MM]]), current=I0, **kw)
-    assert f.magnetic_field[0, 1] == 0                                # natural at x = 0
-    assert abs(f.magnetic_vector_potential[1]) < 1e-14                # A = 0 at x = d
-    assert f.magnetic_field[1, 1] == pytest.approx(I0 / W, rel=1e-12)  # Ampere at the flux wall
-    np.testing.assert_array_equal(f.magnetic_field[:, 0], 0)          # natural on the y faces
+    for x in (0.1 * MM, 0.5 * MM, 0.9 * MM):
+        _check_point(ec.slot_bar_fields, x, 0.2 * MM, 1e-3 * MM, SIGMA, mu_0 * mu_r, omega, True, current=I0, **kw)
+    if gap:
+        _check_point(ec.slot_bar_fields, -0.25 * MM, 0.2 * MM, 1e-4 * MM, SIGMA, mu_0, omega, False, current=I0, **kw)
+    f = ec.slot_bar_fields(np.array([[T, 0.0], [-gap, 0.4 * MM], [0.0, 0.1 * MM], [0.3 * MM, 0.0]]), current=I0, **kw)
+    assert abs(f.magnetic_field[0, 1]) < 1e-12 * abs(I0) / W            # natural at the free face x = t
+    assert abs(f.magnetic_vector_potential[1]) < 1e-14                  # A = 0 at x = -g
+    assert f.magnetic_field[2, 1] == pytest.approx(-I0 / W, rel=1e-12)   # Ampere at the conductor face
+    np.testing.assert_array_equal(f.magnetic_field[:, 0], 0)            # natural on the y faces
+    if gap:
+        lo, hi = (ec.slot_bar_fields(np.array([[x, 0.0]]), current=I0, **kw) for x in (-1e-12 * T, 1e-12 * T))
+        assert lo.magnetic_vector_potential[0] == pytest.approx(hi.magnetic_vector_potential[0], rel=1e-9)
+        assert lo.magnetic_field[0, 1] == pytest.approx(hi.magnetic_field[0, 1], rel=1e-9)
     z = ec.slot_bar_impedance(**kw)
     g = lambda x: ec.slot_bar_fields(np.array([[x, 0.0]]), current=I0, **kw)
-    assert _quad(lambda x: g(x).current_density[0] * W, 0, D) == pytest.approx(I0, rel=1e-10)
-    loss = _quad(lambda x: abs(g(x).current_density[0]) ** 2 / (2 * SIGMA) * W, 0, D).real
+    assert _quad(lambda x: g(x).current_density[0] * W, 0, T) == pytest.approx(I0, rel=1e-10)
+    loss = _quad(lambda x: abs(g(x).current_density[0]) ** 2 / (2 * SIGMA) * W, 0, T).real
     assert loss == pytest.approx(z.resistance_per_length * abs(I0) ** 2 / 2, rel=1e-10)
-    ind = _quad(lambda x: mu_0 * mu_r * abs(g(x).magnetic_field[0, 1]) ** 2 * W, 0, D).real / abs(I0) ** 2
+    ind = _quad(lambda x: mu_0 * mu_r * abs(g(x).magnetic_field[0, 1]) ** 2 * W, 0, T).real / abs(I0) ** 2
+    if gap:
+        ind += _quad(lambda x: mu_0 * abs(g(x).magnetic_field[0, 1]) ** 2 * W, -gap, 0).real / abs(I0) ** 2
     assert ind == pytest.approx(z.inductance_per_length, rel=1e-10)
-    ek = (f.current_density - 1j * omega * SIGMA * f.magnetic_vector_potential) / SIGMA
-    np.testing.assert_allclose(ek / I0, z.impedance, rtol=1e-10)
+    ek = (f.current_density[3] - 1j * omega * SIGMA * f.magnetic_vector_potential[3]) / SIGMA
+    assert ek / I0 == pytest.approx(z.impedance, rel=1e-10)
+    # the pre-registered E3 form, kernel convention, k = sqrt(-j omega mu sigma). Written there as
+    # k coth(k t), which has Im < 0 (a negative inductance); with q = j k the correct form is
+    # q coth(q t) = k cot(k t), used here. Reported to the coordinating session.
+    k = np.sqrt(-1j * omega * mu_0 * mu_r * SIGMA)
+    z_pre = k / np.tan(k * T) / (SIGMA * W) + 1j * omega * mu_0 * gap / W
+    assert z.impedance == pytest.approx(np.conj(z_pre), rel=1e-10)
+
+
+def test_slot_bar_scalar_thickness_is_no_gap():
+    kw = dict(length=W, electrical_conductivity=SIGMA, frequency=1e4)
+    assert ec.slot_bar_impedance(thickness=T, **kw).impedance == ec.slot_bar_impedance(thickness=(T, 0.0), **kw).impedance
 
 
 def test_slot_bar_limits():
-    dc = ec.slot_bar_impedance(thickness=D, length=W, electrical_conductivity=SIGMA, frequency=_freq(1e-4, D, 7.0),
-                               relative_permeability=7.0)
-    assert dc.resistance_per_length == pytest.approx(1 / (SIGMA * W * D), rel=1e-7)
-    assert dc.inductance_per_length == pytest.approx(7.0 * mu_0 * D / (3 * W), rel=1e-7)
-    # the same DC field as refsol.magnetostatics P3 with one layer (mirrored: A = 0 at the other face)
+    dc = ec.slot_bar_impedance(thickness=(T, G), length=W, electrical_conductivity=SIGMA,
+                               frequency=_freq(1e-4, T, 7.0), relative_permeability=7.0)
+    assert dc.resistance_per_length == pytest.approx(1 / (SIGMA * W * T), rel=1e-7)
+    assert dc.inductance_per_length == pytest.approx(7.0 * mu_0 * T / (3 * W) + mu_0 * G / W, rel=1e-7)
+    # the same DC field as refsol.magnetostatics P3: gap then conductor, A = 0 at the gap's outer face
     i = 1.0
-    w_ms = ms.layered_slab_energy_per_depth(position=[0.0, D], relative_permeability=[7.0],
-                                            current_density=i / (W * D), length=W)
+    w_ms = ms.layered_slab_energy_per_depth(position=[0.0, G, G + T], relative_permeability=[1.0, 7.0],
+                                            current_density=[0.0, i / (W * T)], length=W)
     assert dc.inductance_per_length == pytest.approx(2 * w_ms / i ** 2, rel=1e-7)
-    hf = ec.slot_bar_impedance(thickness=D, length=W, electrical_conductivity=SIGMA, frequency=_freq(50.0, D))
-    surface = 1 / (SIGMA * W * hf.skin_depth)
-    assert hf.impedance == pytest.approx(surface * (1 - 1j), rel=1e-12)   # coth(qd) = 1 to 1e-43
-    assert np.isfinite(ec.slot_bar_impedance(thickness=D, length=W, electrical_conductivity=SIGMA,
-                                             frequency=_freq(1e5, D)).impedance)
+    for ratio in (10.0, 33.3):    # the pre-registered half-space range delta/t in {0.1, 0.03}
+        hf = ec.slot_bar_impedance(thickness=(T, G), length=W, electrical_conductivity=SIGMA, frequency=_freq(ratio, T))
+        omega = 2 * np.pi * _freq(ratio, T)
+        surface = 1 / (SIGMA * W * hf.skin_depth)
+        assert hf.resistance_per_length == pytest.approx(surface, rel=1e-6)
+        assert hf.inductance_per_length == pytest.approx(surface / omega + mu_0 * G / W, rel=1e-6)
+    assert np.isfinite(ec.slot_bar_impedance(thickness=T, length=W, electrical_conductivity=SIGMA,
+                                             frequency=_freq(1e5, T)).impedance)
 
 
 # ---- refusals ---------------------------------------------------------------------------------------------------
@@ -262,7 +338,8 @@ WIRE = dict(radius=MM, electrical_conductivity=SIGMA, frequency=1e3)
     lambda: ec.wire_impedance(radius="1 mm", electrical_conductivity=SIGMA, frequency=1e3),
     lambda: ec.wire_fields(P, **WIRE, current="1 A"),
     lambda: ec.coax_impedance(position=COAX, electrical_conductivity=SIGMA, frequency="1 kHz"),
-    lambda: ec.slot_bar_impedance(thickness=D, length=W, electrical_conductivity="58 MS/m", frequency=1e3),
+    lambda: ec.slot_bar_impedance(thickness=T, length=W, electrical_conductivity="58 MS/m", frequency=1e3),
+    lambda: ec.wire_return_impedance(position=("1 mm", 3 * MM), electrical_conductivity=SIGMA, frequency=1e3),
 ])
 def test_text_is_refused(call):
     with pytest.raises(TypeError):
@@ -278,8 +355,13 @@ def test_text_is_refused(call):
     lambda: ec.coax_impedance(position=(1 * MM, 0.5 * MM, 2 * MM), electrical_conductivity=SIGMA, frequency=1e3),
     lambda: ec.coax_fields(np.array([[4 * MM, 0.0]]), position=COAX, electrical_conductivity=SIGMA, frequency=1e3,
                            current=1.0),
-    lambda: ec.slot_bar_fields(np.array([[3 * MM, 0.0]]), thickness=D, length=W, electrical_conductivity=SIGMA,
+    lambda: ec.slot_bar_fields(np.array([[3 * MM, 0.0]]), thickness=T, length=W, electrical_conductivity=SIGMA,
                                frequency=1e3, current=1.0),
+    lambda: ec.slot_bar_fields(np.array([[-0.1 * MM, 0.0]]), thickness=T, length=W, electrical_conductivity=SIGMA,
+                               frequency=1e3, current=1.0),
+    lambda: ec.slot_bar_impedance(thickness=(T, -G), length=W, electrical_conductivity=SIGMA, frequency=1e3),
+    lambda: ec.wire_return_fields(np.array([[4 * MM, 0.0]]), position=(MM, 3 * MM), electrical_conductivity=SIGMA,
+                                  frequency=1e3, current=1.0),
 ])
 def test_bad_values_are_refused(call):
     with pytest.raises(ValueError):
