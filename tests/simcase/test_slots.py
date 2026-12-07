@@ -281,3 +281,52 @@ def test_required_slots_and_value_forms(toy_kind):
     assert ("E-VALUE-FORM", "geometry.domain.xmax") in codes
     assert ("E-VALUE-FORM", "geometry.domain.ymin") in codes
     assert ("E-KEY-MISSING", "geometry.domain.ymax") in codes
+
+
+def _uncached(table, path, tree, below: bool) -> list:
+    """match (or children) evaluated pattern by pattern, as before the shape cache."""
+    pool = table._by_length.get(len(path) + (1 if below else 0), ())
+    out = []
+    for compiled, e in pool:
+        if below and compiled[-1].kind != "key":
+            continue
+        if all(s.matches(p) for s, p in zip(compiled, path)) and \
+                slots._guards_hold(compiled[:-1] if below else compiled, path, tree):
+            out.append(e)
+    return out
+
+
+def _paths(node, prefix=()):
+    yield list(prefix)
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _paths(v, prefix + (k,))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _paths(v, prefix + (i,))
+
+
+def test_the_shape_cache_gives_the_slots_of_pattern_by_pattern_matching():
+    """Every path of every repository document with a geometry (and Studio's): the cached match and
+    children are the uncached lists, in order, for the document's kind and for the shared table."""
+    skip = {".git", "node_modules", "target", "build", "dist"}
+    files = sorted({p for p in ROOT.rglob("*.json") if not skip & set(p.relative_to(ROOT).parts)}
+                   | set(STATIC.rglob("*.json")))
+    checked = 0
+    for path in files:
+        try:
+            tree = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if not isinstance(tree, dict) or not ({"geometry", "physics"} & set(tree)):
+            continue
+        try:
+            kind = registry.kind_of(tree)
+        except Exception:
+            kind = None
+        for table in {id(t): t for t in (slots.table_for(None), slots.table_for(kind))}.values():
+            for p in _paths(tree):
+                assert table.match(p, tree) == _uncached(table, p, tree, False), (path.name, p)
+                assert table.children(p, tree) == _uncached(table, p, tree, True), (path.name, p)
+                checked += 1
+    assert checked > 10_000
