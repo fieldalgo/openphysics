@@ -1703,9 +1703,9 @@
    "rank": ["vector"],
    "domain": null,
    "band": null,
-   "places": ["document", "result"],
+   "places": ["document", "api", "result"],
    "symbols": ["B"],
-   "description": {"en": "Magnetic flux density B (output).", "ko": "자속 밀도 B(출력)."}
+   "description": {"en": "Magnetic flux density B (a uniform field of a reference case as input; per element as output).", "ko": "자속 밀도 B(입력은 기준 사례의 균일 자기장, 출력은 요소별 값)."}
   },
   "magnetic_energy": {
    "dimension": {"M": 1, "L": 2, "T": -2},
