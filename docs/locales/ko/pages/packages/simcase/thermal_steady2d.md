@@ -9,6 +9,8 @@
 [경계 확장 가이드](thermal_steady_boundary2d.md)를 참조하세요.
 새 키가 존재하면 빈 매핑도 v2를 선택합니다. Dirichlet이 비어 있는 양수 Robin
 구속, 추가 raw 필드와 전체 외향 열수지는 그 가이드에 정의합니다.
+`radiation`과 `natural_convection` 키도 그 가이드에 있습니다
+([복사와 자연대류](thermal_steady_boundary2d.md#복사와-자연대류)).
 후보 구현과 아직 미완료인 P2 수치·설치 수용을 구분하세요.
 
 `thermal.steady2d`는 면외 방향 단위 두께를 갖는 단일 균질 2D 직사각형에서

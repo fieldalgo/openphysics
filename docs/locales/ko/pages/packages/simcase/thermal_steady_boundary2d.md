@@ -219,6 +219,80 @@ layout은 기본 layout의 `relative_residual`을 게시하지 않습니다. K�
 엔진의 guard가 아닙니다. Summary 검사가 엔진의 원래 물리 residual·열수지 guard나 독립 수용을
 대체하지 않습니다.
 
+## 복사와 자연대류
+
+`thermal.steady2d`(이 직사각형 경로, [영역 경로](thermal_regions2d.md#복사와-자연대류)와 그 축대칭 꼴)와
+[`thermal.steady3d`](thermal_steady3d.md#키)는 경계 키 두 개를 더 받습니다. 각각 변(여기서는
+left/right/bottom/top)이나 경계 이름을 객체 하나에 대응시킵니다.
+
+| 키 | 필드 | 값 | 기본값 |
+| --- | --- | --- | --- |
+| `radiation` | `emissivity` | [0, 1]의 JSON 수 | 필수 |
+| `radiation` | `ambient_temperature` | 0 K 초과, 예: `"300 K"`, `"25 degC"` | 필수 |
+| `natural_convection` | `heat_transfer_coefficient` | h_ref >= 0, 예: `"5 W/(m^2 K)"` | 필수 |
+| `natural_convection` | `ambient_temperature` | 0 K 초과 | 필수 |
+| `natural_convection` | `reference_temperature_difference` | ΔT_ref > 0, K 단위(`degC`는 거부) | `"1 K"` |
+| `natural_convection` | `exponent` | n, [0, 1]의 JSON 수 | 0.25 |
+
+복사 경계에서는 면적당 ε σ (T⁴ − T∞⁴)의 열이 나갑니다. T∞의 넓은 주변을 마주한 회색면이며, 면 사이 형상계수는
+없습니다. 자연대류 경계는 면적당 h (T − T∞)를 잃고
+
+```text
+h = h_ref * (|T - T∞| / ΔT_ref)^n
+```
+
+입니다. 곧 h_ref는 온도 차가 ΔT_ref일 때의 계수이며, n = 1/4은 층류 자연대류입니다. galerkin은
+h0 = h_ref / ΔT_ref^n을 받습니다(`natural_convection={tag: (h0, T∞, n)}`). ΔT_ref가 1 K이면 h0은 정확히
+h_ref입니다. 온도는 galerkin의 Newton 반복으로 비선형 수지를 풉니다. 두 항과 같은 경계의 `convection`,
+`inward_heat_flux`는 한 번의 풀이에서 더해집니다. 빈 객체는 키가 없는 것과 같습니다.
+
+단위: `emissivity`와 `exponent`는 무차원 수입니다. `"0.5"` 같은 문자열은 `E-UNIT-UNKNOWN`으로, `"50 %"`는
+`E-UNIT-NOT-ACCEPTED`로 거부합니다. 온도는 `degC`와 `°C`를 정확히 읽습니다(`"25 degC"`는 298.15 K). 섭씨
+온도 차는 거부합니다(`E-DEGC-NOT-ABSOLUTE`). `W/(m^2 K)`와 `W/(m^2*K)`는 같게 읽습니다.
+
+거부하는 것, 각각 그 키의 경로에서:
+- [0, 1] 밖의 방사율이나 지수, 음의 계수, 0 K 이하의 주변 온도나 고정 온도(`E-DOMAIN`, 판독기의 물리량
+  범위가 거부), 0 K 이하의 `reference_temperature_difference`(`E-DOMAIN`, `must be > 0`)
+- `prescribed_temperature` 이름이기도 한 이름, 또는 3D 경로에서 고정 이름이 붙든 면을 고르는 이름(메시에서 확인,
+  `E-CONTRACT`, `convection`과 같음)과 모르는 이름(같은 경로에서
+  모르는 `convection` 이름과 같은 코드·경로·문구)
+- 지정 온도가 없을 때 온도를 붙드는 키가 없음: `convection`이나 `natural_convection`의 양의
+  `heat_transfer_coefficient`, 또는 양의 `emissivity`(`physics.<n>.prescribed_temperature`에서
+  `E-KEY-MISSING`, 문구가 세 키를 부름)
+- 축대칭 경로에서 대칭축 위의 두 키, 값이 0이어도(그 키에서 `E-CONTRACT`, `convection`처럼: 축은 자연
+  정칙성을 가짐)
+- 수렴하지 않는 Newton 풀이(`physics.<n>`에서 `E-DOMAIN`, galerkin의 문장과 Newton 반복 횟수를 밝히고 복사·자연대류
+  값과 온도를 확인하라고 함)
+
+과도 종류는 이 키를 받지 않습니다(`E-KEY-UNKNOWN`). Studio의 열 양식은 이 변경에 들어 있지 않습니다.
+
+이 경로에서 비어 있지 않은 키는 `thermal.steady2d-result-v5`와 배치 `thermal2d-p1-node-cell-boundary-v4`를
+냅니다. 경계 배치에 더해 입력(`radiation`, `natural_convection`, 기본값 채움), 열수지 값
+`outward_radiative_heat_rate_per_depth`와 `outward_natural_convective_heat_rate_per_depth`(W/m, 몸체 밖이 양수),
+같은 이름의 (N,) NPZ 배열을 담습니다. 두 열률은 `outward_heat_rate_per_depth`, 불균형, 정규화 결손에 모두
+들어갑니다. 키가 없는 문서는 v3나 v4 그대로입니다. `export_fields`와 Studio의 열 경로는 아직 v5 배치를 받지
+않습니다. export는 지원하지 않는 배치로 거부하고, Studio는 문서를 푼 뒤 `invalid_result`(`unsupported public
+thermal result/layout pair`)를 알립니다.
+
+### 문서 경로의 검증
+
+결과 전에 등록했습니다(HQ `work/openphysics-simcase-thermal-radiation-natural-convection.md`).
+`tests/simcase/test_thermal_radiation_natural_convection.py`(시험 56개)에 있습니다. 두 항의 물리는 galerkin에서
+닫힌 해와 비교해 검증하며, 여기의 검사는 문서 경로만 다룹니다.
+
+| 검사 | 내용 | 결과 |
+| --- | --- | --- |
+| B1 | 직사각형, 영역, 축대칭, 3D 경로에서 복사, 자연대류, 둘 다와 대류: 온도, 열률, Newton 잔차가 같은 메시와 값으로 galerkin을 직접 부른 것과 같음 | 12개 모두 `np.array_equal` |
+| B2 | 읽기, 쓰기, 읽기가 문서를 유지함 | 4개 경로에서 같음 |
+| B3 | 저장소의 모든 문서가 전과 같은 수용, 코드, 경로, 문구, 정규 해시로 읽힘. 새 키가 없는 예제 결과는 시간 외에 바이트까지 같음. 슬롯 표는 두 정상 종류에서만 바뀜 | 문서 154개와 예제 결과 7개 불변. 슬롯 표: 20줄, steady2d와 steady3d만 |
+| B4 | 단위 표기: `"50 %"`, `"0.5"`, 0.5, `"25 degC"`/`"25 °C"`, ΔT_ref로 `"1 degC"`와 `"1 K"`, `W/(m^2 K)`와 `W/(m^2*K)` | 위와 같음. 298.15 K 정확 |
+| B5 | 위의 거부, 고정 이름이 붙든 면을 고르는 3D 이름(메시에서 확인), Newton 실패(반복 한도를 0으로 강제), 과도 종류 | 위의 코드와 경로 |
+
+두 항과 대류를 함께 준 예제 실행의 보존 잔차는 1.0e-14(직사각형), 3.9e-12(영역), 3.8e-16(축대칭),
+1.4e-16(3D)로 1e-10 기준 안입니다. 시험 하나는 등록 뒤에 더했습니다. 빈 `radiation`이나 `natural_convection` 객체가
+2D 실행을 `AttributeError`로 멈추게 했습니다(이 페이지를 쓰다가 찾음). 이제 네 경로 모두에서 그 키가 없는 문서와
+같은 형식, 요약 키, 온도를 냅니다.
+
 ## 형상·수명·검증 한계
 
 유한한 좌표만으로 side를 구분할 수 있다고 보장하지 않습니다. Helper는 축별

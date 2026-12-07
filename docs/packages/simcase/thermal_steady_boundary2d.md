@@ -229,6 +229,85 @@ replace the engine's unchanged physical residual/balance guards or independent
 acceptance. The reviewed implementation keeps the dimensional residual maximum of the
 boundary layout separate from the plain layout's normalization.
 
+## Radiation and natural convection
+
+`thermal.steady2d` (this rectangle route, the [regions route](thermal_regions2d.md#radiation-and-natural-convection)
+and its axisymmetric form) and [`thermal.steady3d`](thermal_steady3d.md#keys) take two further boundary keys.
+Each maps a side (here left/right/bottom/top) or boundary name to one object:
+
+| Key | Field | Value | Default |
+| --- | --- | --- | --- |
+| `radiation` | `emissivity` | bare JSON number in [0, 1] | required |
+| `radiation` | `ambient_temperature` | above 0 K, such as `"300 K"` or `"25 degC"` | required |
+| `natural_convection` | `heat_transfer_coefficient` | h_ref >= 0, such as `"5 W/(m^2 K)"` | required |
+| `natural_convection` | `ambient_temperature` | above 0 K | required |
+| `natural_convection` | `reference_temperature_difference` | ΔT_ref > 0, in K (`degC` is refused) | `"1 K"` |
+| `natural_convection` | `exponent` | n, bare JSON number in [0, 1] | 0.25 |
+
+Heat leaves a radiating boundary at ε σ (T⁴ − T∞⁴) per area: a gray surface facing large surroundings at
+T∞, without view factors between surfaces. A naturally convecting boundary loses h (T − T∞) per area with
+
+```text
+h = h_ref * (|T - T∞| / ΔT_ref)^n
+```
+
+so h_ref is the coefficient at a temperature difference of ΔT_ref; n = 1/4 is laminar natural convection.
+galerkin receives h0 = h_ref / ΔT_ref^n (`natural_convection={tag: (h0, T∞, n)}`), which is h_ref exactly
+when ΔT_ref is 1 K. The temperature solves the nonlinear balance with galerkin's Newton iteration, one
+solve for both terms and any `convection` or `inward_heat_flux` on the same boundary, which add. An empty
+object is the same as an absent key.
+
+Units: `emissivity` and `exponent` are dimensionless numbers. A string such as `"0.5"` is refused
+(`E-UNIT-UNKNOWN`), and `"50 %"` is refused (`E-UNIT-NOT-ACCEPTED`). Temperatures read `degC` and `°C` exactly
+(`"25 degC"` is 298.15 K). A Celsius temperature difference is refused (`E-DEGC-NOT-ABSOLUTE`).
+`W/(m^2 K)` and `W/(m^2*K)` read the same.
+
+Refused, each at its key's path:
+- an emissivity outside [0, 1], an exponent outside [0, 1], a negative coefficient, or an ambient or fixed
+  temperature at or below 0 K (`E-DOMAIN`, by the reader's quantity ranges); a
+  `reference_temperature_difference` at or below 0 K (`E-DOMAIN`, `must be > 0`);
+- a name that is also a `prescribed_temperature` name, or on the 3D route a name whose faces a fixed name
+  holds, checked on the mesh (`E-CONTRACT`, as for `convection`), and an unknown
+  name (the same code, path and words as an unknown `convection` name on the same route);
+- with no prescribed temperature, no key that holds the temperature: a positive `heat_transfer_coefficient`
+  of `convection` or `natural_convection`, or a positive `emissivity` (`E-KEY-MISSING` at
+  `physics.<n>.prescribed_temperature`, words naming the three keys);
+- on the axisymmetric route, either key on the symmetry axis, even with a zero value (`E-CONTRACT` at the
+  key, as for `convection`: the axis carries natural regularity);
+- a Newton solve that does not converge (`E-DOMAIN` at `physics.<n>`, naming galerkin's sentence and the
+  Newton iterations made, and asking to check the radiation and natural convection values and the
+  temperatures).
+
+The transient kinds do not take the keys (`E-KEY-UNKNOWN`). Studio's heat forms are not part of this change.
+
+On this route, a nonempty key gives `thermal.steady2d-result-v5` and layout
+`thermal2d-p1-node-cell-boundary-v4`: the boundary layout plus the inputs (`radiation`,
+`natural_convection`, defaults filled in), the balance values `outward_radiative_heat_rate_per_depth` and
+`outward_natural_convective_heat_rate_per_depth` (W/m, positive out of the body), and the (N,) NPZ arrays of
+the same names. Both rates count in `outward_heat_rate_per_depth`, the imbalance and the normalized defect.
+Documents without the keys keep v3 or v4 unchanged. `export_fields` and Studio's heat route do not take
+the v5 layout yet: export refuses it as an unsupported layout, and Studio solves the document and then
+reports `invalid_result` (`unsupported public thermal result/layout pair`).
+
+### Validation of the document route
+
+Registered before the results (HQ `work/openphysics-simcase-thermal-radiation-natural-convection.md`),
+in `tests/simcase/test_thermal_radiation_natural_convection.py` (56 tests). The physics of the two terms is
+validated in galerkin against closed forms; these checks are about the document route only.
+
+| Check | What | Result |
+| --- | --- | --- |
+| B1 | On the rectangle, regions, axisymmetric and 3D routes, with radiation, natural convection and both with convection: temperature, rates and Newton residuals equal galerkin called directly with the same mesh and values | `np.array_equal` on all 12 |
+| B2 | Read, write, read keeps the document | equal on the 4 routes |
+| B3 | Every repository document reads with the same acceptance, codes, paths, words and canonical hash as before; example results without the new keys are byte-identical apart from timing; the slot table changes only for the two steady kinds | 154 documents and 7 example results unchanged; slot table: 20 lines, steady2d and steady3d only |
+| B4 | Unit spellings: `"50 %"`, `"0.5"`, 0.5, `"25 degC"`/`"25 °C"`, `"1 degC"` and `"1 K"` as ΔT_ref, `W/(m^2 K)` and `W/(m^2*K)` | as listed above; 298.15 K exactly |
+| B5 | The refusals above, a 3D name whose faces a fixed name holds (checked on the mesh), a Newton failure (the iteration limit forced to 0) and the transient kinds | codes and paths as listed |
+
+The conservation residual of the example runs with both terms and convection was 1.0e-14 (rectangle),
+3.9e-12 (regions), 3.8e-16 (axisymmetric) and 1.4e-16 (3D), against the 1e-10 gate. One test was added after the registration: an empty `radiation` or `natural_convection`
+object stopped the 2D runs with an `AttributeError` (found while writing this page); it now gives the same format,
+summary keys and temperature as the document without it, on all four routes.
+
 ## Geometry, lifetime and validation limits
 
 Finite coordinates alone do not guarantee distinguishable sides. The helper

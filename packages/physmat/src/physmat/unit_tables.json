@@ -2679,6 +2679,7 @@
   "moment": "moment",
   "moment_origin": "moment_origin",
   "moment_tolerance": "moment_tolerance",
+  "natural_convection_exponent": "natural_convection_exponent",
   "natural_convective_heat_rate": "natural_convective_heat_rate",
   "natural_convective_heat_rate_per_depth": "natural_convective_heat_rate_per_depth",
   "node_coordinates": "node_coordinates",

@@ -180,6 +180,9 @@ RESULT_FORMAT_03 = 'thermal.steady2d-regions-result-v2'
 FIELD_LAYOUT_03 = 'thermal2d-p1-node-cell-regions-v2'
 AXISYMMETRIC_RESULT_FORMAT_03 = 'thermal.axisymmetric-regions-result-v2'
 AXISYMMETRIC_FIELD_LAYOUT_03 = 'thermal-axisymmetric-p1-node-cell-regions-v2'
+#: with radiation or natural convection: v2 plus their inputs and outward heat rates
+NONLINEAR_VERSIONS_03 = (('thermal.steady2d-regions-result-v3', 'thermal2d-p1-node-cell-regions-v3'),
+                         ('thermal.axisymmetric-regions-result-v3', 'thermal-axisymmetric-p1-node-cell-regions-v3'))
 #: the format 0.2 keys that the shared mesh-time checks name, under their format 0.3 names
 NAMES_03 = {'dirichlet_temperature_k': 'prescribed_temperature', 'outward_flux_w_m2': 'inward_heat_flux',
             'convection': 'convection', 'heat_source_w_m3': 'heat_source_density',
@@ -458,12 +461,21 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
                 _refuse(f'{path}.prescribed_temperature: conflicting corner temperatures on {a}/{b}',
                         f'{path}.prescribed_temperature.{b}')
     flux, robin = p.get('inward_heat_flux', {}), p.get('convection', {})
+    radiation, natural = p.get('radiation', {}), p.get('natural_convection', {})
     _named_sides_03(flux, set(allowed) | tags | outside, f'{path}.inward_heat_flux', inside)
     _named_sides_03(robin, set(allowed) | tags | outside, f'{path}.convection', inside)
-    if not prescribed and not any(c['heat_transfer_coefficient'] > 0 for c in robin.values()):
+    _named_sides_03(radiation, set(allowed) | tags | outside, f'{path}.radiation', inside)
+    _named_sides_03(natural, set(allowed) | tags | outside, f'{path}.natural_convection', inside)
+    from .thermal_nonlinear import anchoring, check_values, has_nonlinear
+    check_values(p, path, _refuse)
+    if not prescribed and has_nonlinear(p) and not anchoring(p):
+        _refuse('a steady region document requires a prescribed-temperature anchor, a positive convection or '
+                'natural_convection coefficient or a positive radiation emissivity; pure Neumann is unsupported',
+                f'{path}.prescribed_temperature', 'E-KEY-MISSING')
+    if not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0 for c in robin.values()):
         _refuse('a steady region document requires a prescribed-temperature or positive-convection anchor; pure '
                 'Neumann is unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
-    overlap = sorted(set(prescribed) & (set(flux) | set(robin)))
+    overlap = sorted(set(prescribed) & (set(flux) | set(robin) | set(radiation) | set(natural)))
     if overlap:
         _refuse(f'{path}: natural condition overlaps a fully prescribed-temperature side', f'{path}.{overlap[0]}')
 
@@ -471,7 +483,8 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
 def default_boundaries_03(doc, name, p, sides):
     """``I-DEFAULT-BOUNDARY`` for each exterior side that no condition names: it is insulated."""
     from physmat.units import Diagnostic
-    named = set(p.get('prescribed_temperature', {})) | set(p.get('inward_heat_flux', {})) | set(p.get('convection', {}))
+    named = (set(p.get('prescribed_temperature', {})) | set(p.get('inward_heat_flux', {})) | set(p.get('convection', {}))
+             | set(p.get('radiation', {})) | set(p.get('natural_convection', {})))
     for side in sides:
         if side not in named:
             where = f'physics.{name}.inward_heat_flux.{side}'
@@ -534,7 +547,8 @@ def _region_entry_03(doc, kind_label, allowed_keys):
 def validate_region_thermal_03(doc):
     """thermal.steady2d on regions and axisymmetric regions, format 0.3."""
     name, p, path = _region_entry_03(doc, 'steady heat', {'type', 'heat_source_density', 'prescribed_temperature',
-                                                          'inward_heat_flux', 'convection'})
+                                                          'inward_heat_flux', 'convection', 'radiation',
+                                                          'natural_convection'})
     region_mesh_settings_03(doc)
     h = handoff_03(doc)
     names = region_geometry_03(doc, h)
@@ -598,7 +612,11 @@ def region_summary_03(doc, label, lines, versions):
 
 def region_result_versions_03(doc):
     """The (result_format, field_layout) pair a format 0.3 steady region document saves."""
-    if is_axisymmetric(handoff_03(doc)):
+    from .thermal_nonlinear import has_nonlinear
+    axisymmetric = is_axisymmetric(handoff_03(doc))
+    if has_nonlinear(next(iter(doc.si['physics'].values()))):
+        return NONLINEAR_VERSIONS_03[1 if axisymmetric else 0]
+    if axisymmetric:
         return AXISYMMETRIC_RESULT_FORMAT_03, AXISYMMETRIC_FIELD_LAYOUT_03
     return RESULT_FORMAT_03, FIELD_LAYOUT_03
 
@@ -744,7 +762,9 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
     prescribed, prescribed_by = {}, {}
     for label, table, given in (('dirichlet_temperature_k', mesh.boundary, heat.dirichlet),
                                 ('outward_flux_w_m2', mesh.boundary_edges, heat.outward_flux),
-                                ('convection', mesh.boundary_edges, heat.convection)):
+                                ('convection', mesh.boundary_edges, heat.convection),
+                                ('radiation', mesh.boundary_edges, heat.radiation or {}),
+                                ('natural_convection', mesh.boundary_edges, heat.natural_convection or {})):
         for tag in given:
             if tag not in table:
                 raise DocumentError(f'{path}.{key(label)}.{tag}: no mesh edge lies on {tag!r} (a side or boundary '
@@ -762,16 +782,21 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
     # every connected part needs a fixed temperature or a positive convection coefficient
     # (galerkin.thermal refuses it by component number; here the regions are named)
     held = set(prescribed)
-    for tag, (h, _) in convection.items():
-        if h > 0:
+    holding = [*convection.items(), *(heat.radiation or {}).items(), *(heat.natural_convection or {}).items()]
+    for tag, value in holding:          # a positive coefficient or emissivity holds a part
+        if value[0] > 0:
             held.update(int(n) for n in np.asarray(mesh.boundary_edges[tag]).ravel())
     floating = unheld_regions(mesh, held)
     if floating:
         raise DocumentError(f'{path}.{key("dirichlet_temperature_k")}: a part with regions {floating} has no '
                             f'fixed temperature and no {key("convection")} with a positive coefficient (it is '
                             'surrounded by void); give one of its boundaries a temperature or a convection')
-    return dict(conductivity=conductivity, dirichlet=dict(sorted(prescribed.items())),
-                heat_source=source, outward_flux=flux, convection=convection)
+    out = dict(conductivity=conductivity, dirichlet=dict(sorted(prescribed.items())),
+               heat_source=source, outward_flux=flux, convection=convection)
+    for name_ in ('radiation', 'natural_convection'):       # steady only; absent keys change no call
+        if getattr(heat, name_, None):
+            out[name_] = dict(getattr(heat, name_))
+    return out
 
 
 def unheld_regions(mesh, held):
@@ -837,6 +862,7 @@ def per_depth_name(key):
 
 #: the plain names of the axisymmetric balance values (their planar names end in _per_depth)
 _PLAIN_TOTALS = ('generated_heat_rate', 'outward_prescribed_heat_rate', 'outward_convective_heat_rate',
+                 'outward_radiative_heat_rate', 'outward_natural_convective_heat_rate',
                  'outward_reaction_heat_rate', 'outward_heat_rate', 'heat_rate_imbalance', 'maximum_residual_heat_rate',
                  'heat_storage_rate', 'stored_heat', 'thermal_energy_functional')
 
@@ -950,6 +976,8 @@ class RegionThermalRunResult(ThermalRunResult):
                                                                       'heat_transfer_coefficient'),
                                       'ambient_temperature': vo(c['ambient_temperature'], 'ambient_temperature')}
                                 for tag, c in p.get('convection', {}).items()}
+        from .thermal_nonlinear import summary_inputs
+        result.update(summary_inputs(p, vo))
         result['prescribed_nodes'] = len(self.dirichlet_node_ids)
         result['minimum_thermal_conductivity'] = vo(k.min(), 'minimum_thermal_conductivity')
         result['maximum_thermal_conductivity'] = vo(k.max(), 'maximum_thermal_conductivity')
@@ -1070,9 +1098,13 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     calculation_json = doc.canonical_json(separators=(',', ':'))
     axisymmetric = is_axisymmetric(h)
     t0 = time.perf_counter()
+    from galerkin._heat_newton import HeatNewtonError
+    from .thermal_nonlinear import newton_refusal
     try:
         solution = solve_steady_heat(mesh, **views.galerkin_heat_arguments(kwargs),
                                      coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
+    except HeatNewtonError as exc:
+        raise newton_refusal(name, PHYSICS, exc) from exc
     except (ValueError, RuntimeError) as exc:
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
@@ -1083,9 +1115,12 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     C = views.heat_field(solution, 'outward_convective_heat_rate_per_depth')
     load = views.heat_field(solution, 'generated_heat_rate_per_depth')
     reaction = views.heat_field(solution, 'reaction_heat_rate_per_depth')
+    from .thermal_nonlinear import NONLINEAR_RATES
+    nonlinear = {field: views.heat_field(solution, field + '_per_depth') for key, field in NONLINEAR_RATES
+                 if doc.si['physics'][name].get(key)}
     source_heat = float(load.sum())
-    outward = float(G.sum())+float(C.sum())-float(reaction.sum())
-    scale = max(float(sum(np.sum(abs(a)) for a in (load, reaction, G, C))),
+    outward = float(G.sum())+float(C.sum())-float(reaction.sum())+sum(float(a.sum()) for a in nonlinear.values())
+    scale = max(float(sum(np.sum(abs(a)) for a in (load, reaction, G, C, *nonlinear.values()))),
                 np.finfo(float).tiny)
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
     rate = '' if axisymmetric else '_per_depth'
@@ -1093,6 +1128,7 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
                    f'outward_prescribed_heat_rate{rate}': float(G.sum()),
                    f'outward_convective_heat_rate{rate}': float(C.sum()),
                    f'outward_reaction_heat_rate{rate}': -float(reaction.sum()),
+                   **{f'{field}{rate}': float(a.sum()) for field, a in nonlinear.items()},
                    f'outward_heat_rate{rate}': outward,
                    f'heat_rate_imbalance{rate}': outward-source_heat,
                    'relative_conservation_residual': abs(outward-source_heat)/scale,
