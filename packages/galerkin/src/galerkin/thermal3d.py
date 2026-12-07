@@ -225,13 +225,11 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
         if thermal_contact_conductance is not None and (
                 not isinstance(thermal_contact_conductance, Mapping) or thermal_contact_conductance):
             raise ValueError("motion does not support thermal contact")
-        if any(data is not None and (not isinstance(data, Mapping) or data)
-               for data in (inward_heat_flux, convection)):
-            raise ValueError("motion does not support 3D flux or convection boundary data")
         from ._moving import solve_steady_heat_3d_moving
         return solve_steady_heat_3d_moving(mesh, motion, thermal_conductivity=thermal_conductivity,
                                            prescribed_temperature=prescribed_temperature,
                                            heat_source_density=heat_source_density,
+                                           inward_heat_flux=inward_heat_flux, convection=convection,
                                            direct_solve=lambda moved, **inputs: _solve_steady_heat_3d(
                                                moved, iterate=False, **inputs))
     _refuse_subnormal_volumes(mesh.volumes())
