@@ -29,6 +29,23 @@ Gradients of P1 functions lie in the edge space, so static fields and the TEM fi
 `E_r ~ 1/r` are represented without spurious stiffness. The 2 pi r weight keeps the axis
 regular: edges on the axis carry `E_z` and take no condition.
 
+**Low frequency.** The curl-curl part vanishes on gradients. Solving for the edge values
+directly therefore loses digits roughly as `1/(k h)^2`: on a 1 mm patch the error was
+2.3e-4 at 1 MHz and 9.2e-2 at 100 kHz, and the solve failed at 10 kHz. The solver instead
+uses the change of variables `e = C a' - G phi` with these parts:
+
+- `phi` is one value per vertex of the mesh graph contracted along the conducting walls, so
+  its gradient vanishes there.
+- `a'` lives on the cotree of a spanning forest of the free edges (tree-cotree gauge).
+- The `phi` columns are scaled by `s/omega`, with `s^2` balancing the curl and Laplace
+  diagonals.
+- A symmetric diagonal equilibration is applied.
+
+The map is one to one, so the discrete solution is the same, but as `omega -> 0` the
+system splits into a gauged curl-curl block and a Laplace block. Every solve estimates the
+1-norm condition number `kappa_1 = ||A||_1 onenormest(A^-1)` and is refused when
+`kappa_1 eps > 1e-3`.
+
 - **Conductors.** Perfect conductors are holes in the mesh. Every boundary edge that is not
   a port, the open boundary, a magnetic wall or on the axis holds tangential E = 0. A
   magnetic wall (`magnetic_walls`) is the natural condition `n x H = 0`.
@@ -101,12 +118,15 @@ quantity raises TypeError.
 - Single-mode ports only.
 - Re-entrant conductor corners slow the convergence (observed orders 1.3 to 1.6 below).
 - Plate-pair resonances are physical and not refused; avoid them when comparing values.
-- Low-frequency breakdown: the curl-curl part vanishes on gradients, so as `k h` falls the
-  direct solve loses digits roughly as `1/(k h)^2`. On the 1 mm axis patch below, the
-  static field is reproduced to 1.1e-6 at 100 MHz, with the physical `(k L)^2` term. The
-  error reaches 2.3e-4 at 1 MHz and 9.2e-2 at 100 kHz. Below a few MHz for millimetre
-  structures, use the static solvers (`axisymmetric_inductance`, axisymmetric
-  electrostatics) instead.
+- Low frequency is covered down to 1 Hz on the cases below. A solve whose estimated
+  condition number times eps exceeds 1e-3 is refused with a ValueError naming the
+  frequency.
+- The refusal's estimate is pessimistic. The registration predicted that the internal E
+  formulation would be accepted at 1 MHz on the 1 mm patch. It is refused (`kappa_1 eps`
+  5.2e-2), although its measured error there is 2.3e-4: the estimate is about 200 times the
+  loss.
+- The static check L1 at 1 GHz does not reach its registered 1e-8 after the `omega^2`
+  extrapolation: it leaves 3.7e-8, the `(kL)^4 ≈ 2e-7` remainder of the field itself.
 
 ## Validation
 
@@ -151,6 +171,28 @@ T6 patch against `refsol.axisymmetric_tm0`, the independent references, with the
   1.9e-3 at level 4.
 
 That file imports `refsol.axisymmetric_tm0`, which lands in the same batch.
+
+**Low-frequency piece** (registered before results; `tests/galerkin/test_axisymmetric_tm0_lowfreq.py`):
+
+| Case | Gate | Measured |
+|---|---|---|
+| L1 axis patch, V = z, f = 1 Hz to 1 GHz | after the `omega^2` extrapolation ≤ 1e-8; direct ≤ 2 (kL)^2 + 1e-8 | 3.6e-15 to 3.7e-12 up to 100 MHz; **3.7e-8 at 1 GHz, not met** (the O((kL)^4) remainder of the field); direct within the bound everywhere |
+| L2 A–φ against the E formulation, T1/T3/T4/T5(b)/T6, levels 0–2 | ≤ 1e-9; reciprocity, power ≤ 1e-10 | 1.8e-11 to 6.1e-10; ≤ 9.9e-12 |
+| L3 closed via, `L_eff = Z_in/(-i omega)` against the axisymmetric inductance, 1 kHz to 50 MHz | ≤ 2e-3 | 2.9e-5 to 3.4e-5 |
+| L4 open via, `C_eff = 1/(-i omega Z_in)` against the axisymmetric capacitance, 1 kHz to 50 MHz | ≤ 2e-3 | 2.5e-6 to 5.0e-6 |
+| L5 coax at 1 kHz and 1 MHz | ≤ 2e-3; reciprocity, power ≤ 1e-10 | `S21` 1.3e-12, 1.3e-9; `S11` 6.5e-12, 6.5e-9; ≤ 1.0e-14 |
+| Refusal `kappa_1 eps > 1e-3` | predicted for the E formulation: 1 MHz accepted, 100 kHz and 10 kHz refused | all three refused (`kappa_1` 2.2e14, 2.2e16, 1.5e22): **the 1 MHz prediction was wrong**, the estimate is about 200 times the measured error there; A–φ: `kappa_1 eps` ≤ 5.2e-7, nothing refused |
+
+The E formulation in that row is internal only (the equivalence check). Every public solve goes through A–φ, so no user-visible refusal list changes. A diagnosis made after the results, not a registered finding: the estimate is of the unscaled matrix, whose rows and columns differ in scale. A scaled estimate would need a new registration.
+
+Two implementation changes were made after a gated run, as post-hoc items:
+
+- The symmetric diagonal equilibration. Without it the open via at 1 kHz was refused at
+  `kappa_1` = 4.0e14, because the port's rank-one term grows as `1/(omega C Z0)` against the
+  Laplace block.
+- A symmetric minimum-degree ordering in the factorisation, chosen for fill.
+
+Rules and thresholds did not change.
 
 Two registered clauses are not met:
 
