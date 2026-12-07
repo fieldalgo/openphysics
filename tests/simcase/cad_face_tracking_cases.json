@@ -942,11 +942,21 @@
   {
    "id": "A13",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": "any stage 2 operation that reverses a line's authored direction (track B)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "Reversing the authored direction of a split line keeps each half's condition on the same physical half",
-   "expect_text": "Contract section 5: child 0 is the half touching the line's authored start. An operation that reverses a line keeps each child on the same physical half or reports it in the change record, which makes the condition unresolved. After the operation every condition is on the same half of the plate (by centroid) or unresolved; a silent swap is a criterion 5 failure. On main a raw file edit that reverses a split line swaps which physical half a child ID names."
+   "expect_text": "Contract section 5: child 0 is the half touching the line's authored start. An operation that reverses a line keeps each child on the same physical half or reports it in the change record, which makes the condition unresolved. After the operation every condition is on the same half of the plate (by centroid) or unresolved; a silent swap is a criterion 5 failure. On main a raw file edit that reverses a split line swaps which physical half a child ID names. Wired with the change record of workspace-cad-changes.mjs applied to a raw reversal of the bottom line; the 300 K on the half at (15, 0, 2.5) must stay on that half, which is now half 0.",
+   "start": "plate_split_resolved",
+   "steps": [{"op": "reverse_line", "line": "bottom"}],
+   "expect": {
+    "geometry": "plate_reversed_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320, "half:bottom:0": 300},
+    "pending": [],
+    "mesh": "allowed"
+   }
   },
   {
    "id": "A14",

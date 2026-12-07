@@ -1,0 +1,75 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Studio accepts only protocol 3 replies whose references follow their face sources."""
+import copy
+import json
+import subprocess
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from simcase.studio import cad_replay  # noqa: E402
+
+P = "body1/extrude1/sketch1/"
+
+
+def _reply(**changes):
+    table = [dict(index=0, reference=P + "start", sources=["extrude1/cap/start"]),
+             dict(index=1, reference=P + "end", sources=["extrude1/cap/end"]),
+             dict(index=2, reference=P + "side/bottom", sources=["sketch1/line/bottom"])]
+    reply = dict(ok=True, protocol=3, kernel_commit=cad_replay.REVISION, body="body1",
+                 stage=None, face_table=table, unresolved_sources=[], plc=dict(version=1))
+    reply.update(changes)
+    return reply
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    replies = []
+
+    def run(args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, json.dumps(replies.pop(0)).encode(), b"")
+    monkeypatch.setenv("OPENPHYSICS_CAD_WORKER", "/nonexistent/worker")
+    monkeypatch.setattr(cad_replay.subprocess, "run", run)
+    return replies
+
+
+def test_protocol_3_reply_with_consistent_sources_is_accepted(worker):
+    worker.append(_reply())
+    assert cad_replay.replay({}, for_mesh=True)["ok"] is True
+
+
+def test_protocol_2_worker_is_refused_by_version(worker):
+    worker.append(_reply(protocol=2))
+    assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_VERSION"
+
+
+def _broken(change):
+    reply = _reply()
+    change(reply)
+    return reply
+
+
+@pytest.mark.parametrize("reply", [
+    # A reference on a face with two sources (a merged face).
+    _broken(lambda r: r["face_table"][2]["sources"].append("sketch1/line/right")),
+    # Two faces carrying one source, the shared source not reported.
+    _broken(lambda r: r["face_table"].append(dict(copy.deepcopy(r["face_table"][2]), index=3, reference=None))),
+    # A reference whose source is reported unresolved.
+    _broken(lambda r: r["unresolved_sources"].append("sketch1/line/bottom")),
+    _broken(lambda r: r["face_table"][0].pop("sources")),
+    _broken(lambda r: r["face_table"][0].update(sources="extrude1/cap/start")),
+    _broken(lambda r: r.pop("unresolved_sources")),
+])
+def test_inconsistent_sources_are_refused(worker, reply):
+    worker.append(reply)
+    assert cad_replay.replay({}, for_mesh=True)["code"] == "CAD_WORKER"
+
+
+def test_reported_shared_source_leaves_its_faces_unnamed(worker):
+    reply = _reply()
+    reply["face_table"].append(dict(index=3, reference=None, sources=["sketch1/line/right", "sketch1/line/top"]))
+    reply["unresolved_sources"] = ["sketch1/line/right", "sketch1/line/top"]
+    worker.append(reply)
+    assert cad_replay.replay({}, for_mesh=True)["ok"] is True

@@ -124,11 +124,35 @@
 ### 작업기 응답(프로토콜 3)
 
 `face_table`의 각 항목에 `sources`가 더해집니다. 커널 이력이 그 면에 대해 알려 주는 문서 수준
-출처의 목록입니다. 예를 들면 `["sketch1/line/bottom"]`, `["extrude1/cap/end"]`이고, 병합된
-면에는 출처가 여러 개입니다. 참조는 `sources`에서 만들고, 커널 면 번호로는 만들지 않습니다.
-응답은 `unresolved_sources`도 줍니다. 이번 계산에서 면을 하나도 만들지 않았거나 둘 이상 만든
-출처입니다. 거부 응답에는 `code`가 있고, 해당하면 `path`(문서 안의 JSON pointer)도 있습니다
-(8절). Studio는 고정한 SolidCraft 리비전으로 빌드한 작업기의 프로토콜 3 응답만 받습니다.
+출처를 정렬한 목록이고, 병합된 면에는 출처가 여러 개입니다.
+
+| 출처 | 면 |
+|---|---|
+| `<extrude>/cap/start`, `<extrude>/cap/end` | 스케치 평면의 덮개, 깊이 끝의 덮개 |
+| `<sketch>/line/<line>` | 스케치 선 하나 전체가 쓸고 간 옆면 |
+| `<sketch>/line/<line>/<child>` | 분할된 옆면의 한 반쪽 |
+
+참조는 `sources`에서 만들고, 커널 면 번호로는 만들지 않습니다. 면에 출처가 정확히 하나이고
+다른 면이 그 출처를 갖지 않을 때에만 그 면에 참조가 있습니다. 참조는 출처가 정합니다:
+`…/start`, `…/end` 또는 `…/side/<출처의 마지막 ID>`. 응답은 `unresolved_sources`도 줍니다.
+이번 계산에서 면을 하나도 만들지 않았거나 둘 이상 만든 출처와, 병합된 면의 출처(함께 가진 면
+하나를 만드는 출처)입니다. 거부 응답에는 `code`가 있고, 해당하면 `path`(문서 안의 JSON
+pointer)도 있습니다(8절). Studio는 고정한 SolidCraft 리비전으로 빌드한 작업기의 프로토콜 3
+응답만 받습니다.
+
+`workspace-cad-changes.mjs`의 `changeRecord(before, after)`는 편집 전후 두 문서로 6절의 변경
+기록을 만듭니다. 위치나 커널 면 번호가 아니라 개체 ID를 비교합니다:
+
+- 옆면 분할을 더하거나 빼는 편집;
+- 스케치 꼭짓점을 끼우거나 빼는 윤곽 편집. 두 윤곽을 양쪽에 다 있는 점에서 자릅니다. 같은 두
+  점 사이의 호 한 쌍이 다르면 항목 하나가 되어, 옛 호의 면에서 새 호의 면으로 갑니다. 그래서
+  `bottom`에 꼭짓점을 끼우면 `from [side/bottom]`, `to [side/bottom, side/<새 선>]`이 됩니다;
+- 방향이 뒤집힌 분할 선. 각 자식을 같은 점에 닿는 자식으로 따라가므로, 조건이 같은 물리적
+  반쪽에 남습니다;
+- 돌출 삭제: 모든 면에 후속 면이 없습니다.
+
+두 계산의 프로토콜 3 면 표를 주면, 면이 달라진 출처마다 항목을 하나씩 더합니다. 부모나 자식을
+함께 가진 항목은 합쳐서, 각 항목이 완전한 집합을 적게 합니다.
 
 ## 6. 조건과 면 집합
 
@@ -250,7 +274,7 @@ Studio는 **편집 작업**과 **문서 명령**을 나눕니다. 편집 작업�
 |---|---|---|
 | 스키마·변환 | `workspace-cad-document.mjs`, 새 `workspace-cad-schema.mjs`, `tools/studio_cad/replay.rs`의 `Document`/`Command` 해석, `cad_replay.py` 입력 검사, `workspace-cad-heat-record.mjs` | 버전 4 읽기·검사·저장; 버전 1–3 올리기; 단위 변경; 작업면 기록; 문서 오류의 거부 코드 |
 | 명령·실행 취소 | `Model3dHistory`와 `workspace-model3d-view.mjs`의 CAD 연결, 새 `workspace-cad-history.mjs` | 사용자 동작마다 항목 하나, 이름, 리비전이 붙은 응답, 바이트까지 같은 실행 취소·다시 실행 |
-| 커널 면 추적 | `tools/studio_cad/faces.rs`와 새 작업기 모듈, 프로토콜 3 응답, `cad_mesh.py` 어댑터 | `sources`·`unresolved_sources`; 옆면 분할·병합과, 꼭짓점을 더하거나 빼는 윤곽 편집의 변경 기록; 커널 오류의 거부 코드 |
+| 커널 면 추적 | `tools/studio_cad/faces.rs`와 새 작업기 모듈, 프로토콜 3 응답, `cad_mesh.py` 어댑터, 새 `workspace-cad-changes.mjs` | `sources`·`unresolved_sources`; 옆면 분할·병합과, 꼭짓점을 더하거나 빼는 윤곽 편집의 변경 기록; 커널 오류의 거부 코드 |
 | 선택·조건 | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, 새 `workspace-cad-selection.mjs`, `cad_heat.py` 조건 입력 | 여러 면 선택, 6절의 이전 규칙, 겹침 규칙, 영어·한국어 재선택, 메시·계산 전 차단 |
 
 작업기 `replay.rs`에는 주인이 둘입니다. 스키마 갈래가 입력 형식과 명령 반복을 맡고, 면 추적
