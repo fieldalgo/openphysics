@@ -1008,6 +1008,19 @@
    "sign": {"outward_natural_convective_heat_rate": {"en": "Net natural convective heat, the integral of h0 |T - ambient_temperature|^n (T - ambient_temperature) phi; positive leaves the body.", "ko": "알짜 자연 대류 열, h0 |T - ambient_temperature|^n (T - ambient_temperature) phi의 적분. 양수는 물체를 떠남."}},
    "description": {"en": "Nodal natural convective heat rate, with the temperature-dependent coefficient h0 |T - ambient_temperature|^n (output).", "ko": "온도 의존 계수 h0 |T - ambient_temperature|^n의 절점 자연 대류 열 흐름률(출력)."}
   },
+  "natural_convective_heat_rate_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "qualifiers": {"direction": ["outward"]},
+   "sign": {"outward_natural_convective_heat_rate_per_depth": {"en": "Net natural convective heat, the integral of h0 |T - ambient_temperature|^n (T - ambient_temperature) phi; positive leaves the body.", "ko": "알짜 자연 대류 열, h0 |T - ambient_temperature|^n (T - ambient_temperature) phi의 적분. 양수는 물체를 떠남."}},
+   "description": {"en": "Nodal natural convective heat rate per metre of depth, with the temperature-dependent coefficient h0 |T - ambient_temperature|^n (output).", "ko": "깊이 1 m당, 온도 의존 계수 h0 |T - ambient_temperature|^n의 절점 자연 대류 열 흐름률(출력)."}
+  },
   "radiative_heat_rate_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -3},
    "unit": "W/m",

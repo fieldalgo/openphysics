@@ -150,6 +150,27 @@ a positive emissivity does. `SteadyHeat3DResult` adds `outward_natural_convectiv
 (W), which `relative_conservation_residual` subtracts too. Thermal contact and `motion=` are
 refused. Every h0 0 runs the solve without it bit for bit, with a zero rate.
 
+## Natural convection h(T), steady 2D
+
+```python
+result = solve_steady_heat(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 350.0 for i in left_nodes},
+    natural_convection={"right": (5.0, 300.0)},     # {edge tag: (h0, ambient K)} or (h0, ambient K, n)
+    coordinate_system="cartesian",                 # or "axisymmetric"
+)
+result.outward_natural_convective_heat_rate_per_depth   # (N,) W/m; W over the revolution when axisymmetric
+```
+
+The 2D form of the 3D term above: edges lose h0 |T − T_amb|^n (T − T_amb), n = 1/4 by default or a
+third entry in [0, 1]. h0 >= 0 and the ambient are scalars or callbacks(position, outward_normal)
+like radiation's pair; n is a constant. The edges are validated and integrated as radiation's
+(four-point Gauss, 2πr in axisymmetric coordinates, where a nonzero h0 on a symmetry-axis edge is
+refused). It shares edges with convection, flux and radiation; with radiation both enter one Newton
+solve (`galerkin._natural_convection.NonlinearEdges`). The solve starts from the constant coefficient
+h0 · max(1 K, largest |T_D − T_amb|)^n and raises `HeatNewtonError` if it does not converge. NumPy
+values only, steady only (`solve_transient_heat` does not take it), refused with `motion=`. Every h0 0
+gives the solve without it bit for bit, with a zero rate.
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -209,3 +230,23 @@ with a fixed face, natural convection and convection on x1, natural convection o
 on z0 with scikit-fem's P1 forms (facet rule of order 6) and its own Newton loop: temperatures
 agree to 9.8e-12 and natural convective rates to 4.2e-10 (gate 1e-9); the two face rules differ
 on the non-polynomial integrand.
+
+Natural convection in 2D, registered before the results
+(`tests/galerkin/test_thermal_natural_convection.py`): k = 2 W/(m K), h0 = 5 W/(m² K^(5/4)), n = 1/4.
+Every convergence case refines both directions by the same ratio (rectangle_mesh n × n, n = 4–32), and
+the L2 error is sqrt(∫e²w/∫w) over the rise with w = 1 or 2πr; both were fixed before the results.
+
+| Case | Reference | Measured | Gate |
+| --- | --- | --- | --- |
+| M1: planar 1 cm plate, 350 K / natural convection to 300 K | root of k (T0 − Ts)/L = h0 (Ts − Ta)^(5/4) | nodes 1.1e-15 of T0 − Ta; rate exact to rounding; 3 iterations, order 2.55 | 1e-10; <= 10, >= 1.8 |
+| M2: M1 with radiation (0.8) on the same edge | root with εσ(Ts⁴ − Ta⁴) | nodes 1.1e-15; 4 iterations, order 2.54 | same |
+| M3: axisymmetric solid cylinder, 1e6 W/m³, natural convection on the side only | Ts + Q (R² − r²)/(4k) with Q R/2 = h0 (Ts − Ta)^(5/4) | L2 of the rise 2.15e-3 (n = 8), 5.36e-4, 1.34e-4; orders 2.00, 2.00, 2.00; 6 iterations | >= 1.8, finest 2e-3; <= 20 |
+| M4: axisymmetric hollow cylinder, 400 K inside, natural convection outside | the logarithmic field with its surface root | 9.45e-4 (n = 8), 2.39e-4, 5.99e-5; orders 1.94, 1.98, 2.00; 3 iterations | >= 1.8, 2e-3; <= 10 |
+| M5: planar manufactured field, natural convection and a correcting flux on the right edge | the field | 4.68e-4 (n = 8), 1.21e-4, 3.05e-5; orders 1.81, 1.95, 1.99; 3 iterations | >= 1.8, 2e-3; <= 20 |
+| M6: M1 at Ta + 0.01 K | the M1 root | nodes 5.7e-12 of 0.01 K; 5 iterations (order recorded only) | 1e-10; <= 20 |
+
+Heat balances are at most 7.6e-14. [`test_crosscheck_skfem_natural_convection.py`](../../reference-comparisons.md)
+solves a square with a fixed edge, natural convection and convection on the right, natural convection on
+the top and a flux on the bottom with scikit-fem's P1 forms (facet intorder 7, the same four-point Gauss
+rule) and its own Newton loop: temperatures agree to 2.0e-15 and natural convective rates to 4.7e-15
+(gate 1e-9).

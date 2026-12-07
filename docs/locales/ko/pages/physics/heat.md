@@ -36,7 +36,7 @@ Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직
 - [사면체 메시의 과도 열전도와 열수지](../packages/galerkin/transient_heat3d.md)
 - [정상 2D 외향 열유속과 대류](../packages/galerkin/thermal_flux_robin.md)
 - [주변으로의 표면 복사, 정상·과도 2D, 정상 3D(Python)](../packages/galerkin/thermal_radiation.md)
-- [자연 대류 h(T) = h0 |T − T_amb|^n, 정상 3D(Python)](../packages/galerkin/thermal_radiation.md#자연-대류-ht-정상-3d)
+- [자연 대류 h(T) = h0 |T − T_amb|^n, 정상 2D(평면·축대칭)와 3D(Python)](../packages/galerkin/thermal_radiation.md#자연-대류-ht-정상-2d)
 - [고정 P1 메시의 과도 열전도](../packages/galerkin/transient_heat.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 
