@@ -81,20 +81,23 @@ registered before the code was written.
 | Consistent tangent | central differences, best step size (the test prints the sweep) | ≤ 1e-7 relative (Frobenius), Δt = 1e-6, 10 and 1e7 s |
 | Dissipation density | every step, cycle and relaxation histories | ≥ 0 and nondecreasing |
 | Units of the published table | NIST Eq. 38 in 1/MPa and kJ/mol against the SI constants used; the rate in both unit sets | equal; ≤ 1e-13 relative |
-| Global Newton (one tetrahedron) | observed order of the residual | last two orders ≥ 1.8 |
+| Global Newton (one tetrahedron; six-tetrahedron cube below) | observed order of the residual | last two orders ≥ 1.8 |
 | No creep, material point | λ tr(ε_el) I + 2G ε_el | bit-identical |
 | No creep, P1 step on a 2×2×2 box | `solve_thermoelasticity_3d` | ≤ 1e-12 relative |
 | Refusals | negative or zero constants, n < 1, T ≤ 0, Δt ≤ 0, text, complex, bool, NaN/inf, PyTorch arrays | named exception |
 
-The relaxation sweep starts at 800 steps. The pre-registration did not fix a step
-count, and at 400 steps the finest error was 1.096e-4, above the threshold.
+Two changes were made after results were seen, and are recorded as such. The
+relaxation sweep starts at 800 steps: the pre-registration fixed no step count, and
+a start at 400 steps gave a finest error of 1.096e-4, above the threshold. The
+exponent range was narrowed from n > 0 to n ≥ 1, the stricter of the two.
 
-On the six-tetrahedron cube, the global Newton residuals for one step (Δt = 600 s)
-are 226, 4.52, 1.81e-2, 2.82e-5 and 3.74e-11 N. The registered criterion, the last
-two observed orders ≥ 1.8, gives 1.17 and 2.09. The assembled tangent agrees with
-central differences of the residual to 3.9e-11 relative, so the 1.17 comes from
-the pre-asymptotic iterate. That case and its replacement criterion are under
-review and are not part of this record.
+**Global Newton on the six-tetrahedron cube does not meet the registered
+criterion.** One step (Δt = 600 s) gives residuals 226, 4.52, 1.81e-2, 2.82e-5 and
+3.74e-11 N, so the last two observed orders are 1.17 and 2.09 against ≥ 1.8. The
+test (`tests/galerkin/test_creep_cube_newton.py`) keeps the registered criterion and fails. After the result was seen, the
+assembled tangent was compared with central differences of the residual and
+agreed to 3.9e-11 relative, which points to a pre-asymptotic iterate. That
+diagnosis does not replace the criterion, and the outcome awaits a decision.
 
 ## Material constants
 
@@ -105,21 +108,10 @@ from ten bulk tensile datasets, at −55 to 150 °C and 2–100 MPa, with a scat
 band of a factor of √10 either side. The tests' elastic constants (E = 50 GPa,
 ν = 0.35, α_th = 22×10⁻⁶ 1/K) are illustrative round numbers, not material data.
 
-Other sets are often quoted. A primary source was checked only for the Sandia report:
-
-- Vianco, Rejent, Kilgo and Martin, [SAND2006-7358C][sandia]: bulk compression
-  fits for Sn-4.3Ag-0.2Cu, Sn-3.9Ag-0.6Cu (A = 4.41×10⁵ 1/s, α = 0.0050 1/MPa,
-  n = 4.18 ± 0.63, Q = 45 ± 7 kJ/mol) and Sn-3.8Ag-0.7Cu. The ± values are 63 %
-  confidence intervals.
-- Schubert et al., ECTC 2003 (doi:10.1109/ECTC.2003.1216343), Pang et al., ECTC 2004,
-  and a "SAC305" set credited to Vianco (ASM, 2005) appear only in citing papers.
-  The originals were not read, so those values are not used here.
-
-Citing papers disagree on attribution. One set credited to Lau (2003) equals
-the Sandia Sn-3.9Ag-0.6Cu fit. A "65.3 kJ/mol" attributed to Wiese (2001) appears
-to be Pang's Q/R = 6524.7 K misread; that Q/R is about 54.2 kJ/mol. Some papers
-fit shear stress rather than uniaxial stress. Check the stress measure and the
-units of α before using any set.
+Other constant sets for SAC alloys circulate in the literature, often
+copied between papers with inconsistent attribution, stress measures (uniaxial or
+shear) and units of α. They are not reproduced here. Before using any set, check its
+original table, its stress measure and the units of α and Q.
 
 ## Connection to the 3D elastic solver (not done)
 
@@ -149,4 +141,3 @@ connection would do the following:
 - Each element's temperature is its nodal mean.
 
 [nist]: https://www.metallurgy.nist.gov/solder/clech/Sn-Ag-Cu_SACAnalysis.htm
-[sandia]: https://www.osti.gov/servlets/purl/1264073
