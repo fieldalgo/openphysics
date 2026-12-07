@@ -104,7 +104,7 @@ def test_n1_slab_converges(level):
         l2.append(e[0])
         h1.append(e[1])
         iron = mesh.regions == 1
-        assert np.max(np.linalg.norm(result.magnetic_flux_density[iron], axis=1)) == pytest.approx(level, rel=0.1)
+        assert np.max(np.linalg.norm(result.magnetic_flux_density[iron], axis=1)) == pytest.approx(level, rel=0.1, abs=0)
     check_criterion_2(energies, reference, l2, h1)
 
 
@@ -347,7 +347,7 @@ def test_energy_identities_and_the_coenergy_derivative(case):
         h = 1e-4*current
         up = getattr(solve(which=name, step=h).result, "magnetic_coenergy" + suffix)
         down = getattr(solve(which=name, step=-h).result, "magnetic_coenergy" + suffix)
-        assert (up - down)/(2*h) == pytest.approx(linkage[name], rel=1e-6)
+        assert (up - down)/(2*h) == pytest.approx(linkage[name], rel=1e-6, abs=0)
 
 
 @pytest.mark.parametrize("case", ["planar", "axisymmetric"])
