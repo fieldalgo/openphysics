@@ -20,36 +20,30 @@ import numpy as np
 from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.sparse import coo_array
 
+from ._heat_newton import (  # noqa: F401 (re-exported)
+    MAX_HALVINGS,
+    STAGNATION_ACCEPT,
+    HeatNewtonError,
+)
+from ._heat_newton import newton as _newton
 from .core.boundary import scalar_boundary_geometry
-from .core.checks import readonly_copy, real_array
+from .core.checks import real_array
 
 __all__ = ["SIGMA", "RadiationNewtonError", "SurfaceRadiation", "surface_radiation", "newton",
            "refuse_nonpositive"]
 
-#: A residual this small that has stopped halving is at its rounding floor: a conductance k
-#: times the spacing eps*T of the temperatures themselves, which can exceed 1e-10 of the
-#: radiative scale near equilibrium. The solvers' own normalized free-residual and heat-balance
-#: checks (1e-10) decide afterwards.
-STAGNATION_ACCEPT = 1e-8
 MAX_ITERATIONS = 50
-MAX_HALVINGS = 30
 
 
-class RadiationNewtonError(RuntimeError):
+class RadiationNewtonError(HeatNewtonError):
     """No successful result; the Newton residuals and the failed state are retained.
 
-    The form of galerkin.temperature_joule_heating.JouleConvergenceError: ``reason`` is the
-    message, ``history`` the normalized free residuals of the completed iterates in order
-    (the first is that of the initial field, each divided by its own iterate's scale) and
-    ``last_temperature`` a read-only copy of the failed iterate's nodal temperature in K
-    (the keyword ``temperature``).
+    A ``galerkin._heat_newton.HeatNewtonError`` (the form of
+    galerkin.temperature_joule_heating.JouleConvergenceError): ``reason`` is the message, ``history``
+    the normalized free residuals of the completed iterates in order (the first is that of the
+    initial field, each divided by its own iterate's scale) and ``last_temperature`` a read-only
+    copy of the failed iterate's nodal temperature in K (the keyword ``temperature``).
     """
-
-    def __init__(self, reason, history, *, temperature):
-        super().__init__(reason)
-        self.reason = reason
-        self.history = tuple(float(r) for r in history)
-        self.last_temperature = readonly_copy(np.asarray(temperature, dtype=float))
 
 
 class SurfaceRadiation:
@@ -179,39 +173,11 @@ def newton(radiation, offsets, increment, fixed, free, residual_of, solve_increm
     would make a radiating node's temperature nonpositive are halved. Returns (u, history):
     the largest free residual of every iterate divided by the scale of the converged one (one
     common scale, so the history shows the order of convergence), or raises
-    RadiationNewtonError with the residuals normalized at each iterate.
+    RadiationNewtonError with the residuals normalized at each iterate. The loop and its
+    convergence judgment are ``galerkin._heat_newton.newton``'s.
     """
-    history, raw = [], []
-    for iteration in range(MAX_ITERATIONS+1):
-        absolute = increment+offsets
-        residual = residual_of(increment)
-        scale = scale_of(increment)
-        norm = float(np.max(np.abs(residual[free])))/scale if len(free) else 0.0
-        if not np.isfinite(norm):
-            raise RadiationNewtonError("nonfinite residual in the radiating heat solve", [*history, np.inf],
-                                       temperature=absolute)
-        history.append(norm)
-        raw.append(norm*scale)
-        # Iterate to the rounding floor: an exact zero, or a residual below the solvers'
-        # acceptance that no longer halves (the balance checks that follow are tighter
-        # than the free residual scale, which includes |A||u|).
-        if norm == 0.0 or (len(history) > 1 and norm <= STAGNATION_ACCEPT and norm > history[-2]/2):
-            return increment, [r/scale for r in raw]
-        if iteration == MAX_ITERATIONS:
-            break
-        correction = solve_increment(radiation.tangent(absolute), residual)
-        if not np.all(np.isfinite(correction)):
-            raise RadiationNewtonError("nonfinite Newton correction in the radiating heat solve", history,
-                                       temperature=absolute)
-        step = 1.0
-        for _ in range(MAX_HALVINGS):
-            trial = absolute+step*correction
-            if np.all(trial[radiation.nodes] > 0):
-                break
-            step /= 2
-        else:
-            raise RadiationNewtonError("Newton step keeps a radiating node at a nonpositive temperature",
-                                       history, temperature=absolute)
-        increment = increment+step*correction
-    raise RadiationNewtonError(f"radiating heat solve did not converge in {MAX_ITERATIONS} iterations; last "
-                               f"normalized free residual {history[-1]:.3e}", history, temperature=absolute)
+    return _newton(offsets, increment, fixed, free, residual_of, solve_increment, scale_of,
+                   tangent_of=radiation.tangent, admissible=lambda trial: bool(np.all(trial[radiation.nodes] > 0)),
+                   subject="radiating heat solve",
+                   inadmissible="Newton step keeps a radiating node at a nonpositive temperature",
+                   error=RadiationNewtonError, max_iterations=MAX_ITERATIONS)
