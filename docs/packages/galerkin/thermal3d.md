@@ -90,7 +90,13 @@ Nodal heat rates are watts, not per depth, so the fields have no `_per_depth`
 (asking for one raises an `AttributeError` that says why); `.units` maps each
 quantity field to its SI unit. The solver raises `ValueError` when
 the free residual exceeds `1e-10` of the system scale or the heat balance exceeds
-`1e-10`, so a returned result has passed both. The solver works with the increment from each
+`1e-10` of the heat throughput plus the rounding floor of its own sum, `4 eps` times the sum of the nodal residual
+scales `|K + H| |u| + |rhs|` (each rate comes from a residual rounded at that scale; with thermal contact each
+solid's balance keeps its `32 eps` term), so a returned result has passed both. The floor matters only where the
+conductance terms dwarf the throughput: an exact solution of a 4 m rod in 1 mm cells has a relative imbalance of
+2.3e-10 and is accepted. Where a refused balance leads to another solve in the same call (the solve from
+re-estimated references, or the direct solve after the iteration), the relative `1e-10` alone still decides whether
+it does; the floor decides only the solve that ends the call. The solver works with the increment from each
 connected component's reference temperature (with thermal contact, of each strongly linked
 region): its first prescribed temperature, or the ambient of a positive convection when it has none. The stiffness annihilates constants, so the shift is
 exact. The residual and the reactions then carry rounding of the increment instead of the
