@@ -96,3 +96,19 @@ def test_stored_skfem_piezoelectric(order, record_property):
     record_property(f"stored_piezoelectric_p{order}", {o["name"]: o["value"] for o in observables})
     for observable in observables:
         assert observable["passed"] is not False, observable
+
+
+def test_p2_displacement_gate_as_registered():
+    """The registered gate that misses: P2 displacement <= 1e-10 against the stored values (measured 1.18e-10).
+    Kept out of the landing batch; it fails as measured."""
+    ref = _record()
+    mesh = cases.box_mesh(0.02, 0.002, 20, 4, top_split=SPLIT)
+    assert canonical_sha256(mesh) == ref.inputs["mesh"]["canonical_sha256"]
+    result = solve_piezoelectric(
+        mesh, **cases.material(), element_order=2, prescribed_displacement={"left": (0.0, 0.0)},
+        electrodes={"ground": ("bottom", 0.0), "top_drive": ("top_drive", 100.0), "top_float": ("top_float", None)},
+        traction={"right": (0.0, -1e5)}, surface_charge_density={"right": 2e-5})
+    ours = _rows(cases.dof_points(result.mesh, result.edges), result.displacement)
+    stored = np.asarray(ref.arrays["displacement_p2"])
+    assert np.array_equal(ours[:, :2], stored[:, :2])
+    assert crosscheck.relative_difference(ours[:, 2:], stored[:, 2:]) <= 1e-10
