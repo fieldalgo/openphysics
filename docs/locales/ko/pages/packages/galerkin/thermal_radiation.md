@@ -110,6 +110,31 @@ result.outward_radiative_heat_rate              # (N,) W, 양수는 물체를 �
 motion은 거부). 모든 방사율이 0이면 복사 없는 풀이를 비트까지 같게 실행하고 복사 열량 0을
 보고합니다.
 
+## 자연 대류 h(T), 정상 3D
+
+```python
+result = solve_steady_heat_3d(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 350.0 for i in z0_nodes},
+    natural_convection={"z1": (5.0, 300.0)},     # {면 태그: (h0, 주변 K)} 또는 (h0, 주변 K, n)
+)
+result.outward_natural_convective_heat_rate     # (N,) W, 양수는 몸체를 떠남
+```
+
+`natural_convection`은 계수가 온도 차를 따르는 대류입니다. 면은 q = h0 |T - T_amb|^n (T - T_amb)를 잃고,
+h(T) = h0 |T - T_amb|^n입니다. 기본 지수는 n = 1/4(층류 자연 대류)이고, 튜플의 셋째 값으로 [0, 1] 안의 다른 n을
+줍니다. h0 >= 0의 단위는 W/(m² K^(1+n))입니다. 면은 `radiation`처럼 확인합니다. 열률과 그 접선
+(1 + n) h0 |T - T_amb|^n은 같은 7점 규칙으로 적분합니다. 피적분 함수가 다항식이 아니므로, 온도가 변하는
+면에서 규칙은 정확하지 않습니다. `convection`, `inward_heat_flux`, `radiation`과 면을 나눠 쓸 수 있습니다.
+복사와 함께면 둘이 한 Newton 풀이에 들어갑니다(`galerkin._natural_convection3d.NonlinearFaces`).
+
+Newton 풀이는 복사가 쓰는 공용 `galerkin._heat_newton` 반복이고 멈춤 규칙도 같습니다. 수렴하지 않으면
+`HeatNewtonError`(`galerkin.thermal3d`가 내보냄, `RadiationNewtonError`의 바탕)를 냅니다. T = T_amb에서 접선이 0이므로 주변
+온도에서의 선형화로 시작하지 않습니다. 상수 계수 h0 · ΔT_ref^n의 해에서 시작합니다. ΔT_ref는 지정 온도 T_D에
+대한 |T_D − T_amb|의 최댓값이되 1 K 이상이고, 지정 온도가 없으면 1 K입니다. 양수 h0는 지정 온도 없는 성분을
+붙듭니다(양수 방사율처럼). `SteadyHeat3DResult`에 `outward_natural_convective_heat_rate`(W)가 더해지고,
+`relative_conservation_residual`도 이를 뺍니다. 열 접촉과 `motion=`은 거부합니다. 모든 h0가 0이면 없는 풀이와
+비트까지 같고 열률은 0입니다.
+
 ## 검증
 
 `tests/galerkin/test_thermal_radiation.py`가 구현을 측정하기 전에 등록한 기준을 담습니다.
@@ -141,3 +166,23 @@ motion은 거부). 모든 방사율이 0이면 복사 없는 풀이를 비트까
 x1의 복사+대류, y1의 복사, z0의 유속이 있는 상자를 scikit-fem 사면체 P1 형식과 자체 Newton
 반복으로 풉니다. 온도는 1.5e-15, 복사 열량은 5.5e-15까지 일치합니다(기준 1e-9). 이 사례들의
 3D 열 균형은 최대 1.4e-13입니다.
+
+자연 대류. 결과 전에 등록했습니다(`tests/galerkin/test_thermal_natural_convection3d.py`). z 방향 1 cm 판이고
+옆면은 단열입니다. k = 2 W/(m K), h0 = 5 W/(m² K^(5/4)), n = 1/4입니다. 닫힌 해는 1D 면 균형의 근입니다(brentq).
+
+| 사례 | 기준 | 측정 | 문턱 |
+| --- | --- | --- | --- |
+| N1: z0 350 K, z1에서 300 K로 자연 대류 | k (T0 − Ts)/L = h0 (Ts − Ta)^(5/4)의 근 | 절점 최대 오차 T0 − Ta의 1.1e-15, 나가는 열률 상대 1e-15, Newton 3회, 차수 2.58 | 1e-10, 반복 <= 10, 차수 >= 1.8 |
+| N2: N1에 같은 면 복사(방사율 0.8) | εσ(Ts⁴ − Ta⁴)를 더한 근 | 1e-10 안, Newton 4회, 차수 2.58 | 같음 |
+| N3: N1에 원천 1e6 W/m³ | 면 근을 쓴 포물선 | n × n × n 셀(n = 4–32; 균일 세분은 결과 뒤 판단, 아래)에서 상승 대비 L2 오차 6.17e-3, 1.59e-3, 4.02e-4, 1.01e-4, 차수 1.96, 1.99, 2.00, 3회, 차수 >= 2.0 | >= 1.8, 가장 고운 것 2e-3 |
+| N4: 두 면 자연 대류(300 K, 320 K), 고정 온도 없음, 같은 원천 | 두 면 균형의 근 | 2.07e-2, 5.46e-3, 1.39e-3, 3.49e-4, 차수 1.92, 1.98, 1.99, 6회 | >= 1.8, 가장 고운 것 2e-3, 반복 <= 20 |
+| N5: z0가 Ta + 0.01 K | N1의 근 | 0.01 K의 1e-10 안, 5회(차수 2.05는 기록만: q가 T = Ta에서 C²가 아님) | 1e-10, 반복 <= 20 |
+
+N3·N4는 "box_mesh n = 4, 8, 16, 32"로 등록했습니다. 결과 전에 쓴 시험은 이를 2 × 2 × n 셀(z로만 세분)로
+읽었고, 그 메시에서 L2 차수는 1.006, 1.002, 1.001(N3)과 1.011, 1.004, 1.001(N4)이었습니다. 원인은 고정된 평면 방향
+요소 크기입니다. 같은 메시에서 자연 대류 대신 정확한 열유속을 줘도 1.005, 1.002이고, 두 면을 고정하면 정확합니다.
+**등록을 표처럼 균일 세분(`box_mesh` n, n, n)으로 읽은 것은 결과를 본 뒤의 판단입니다.** 문턱 1.8과 2e-3은
+그대로입니다.
+[`test_crosscheck_skfem_natural_convection3d.py`](../../reference-comparisons.md)는 한 면 고정, x1 자연 대류·대류,
+y1 자연 대류, z0 유속인 상자를 scikit-fem의 P1 형식(면 규칙 차수 6)과 자체 Newton 반복으로 풉니다. 온도는
+9.8e-12, 자연 대류 열률은 4.2e-10까지 맞습니다(문턱 1e-9). 다항식이 아닌 피적분 함수에서 두 면 규칙이 다릅니다.

@@ -181,8 +181,13 @@ def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, s
     def solve_increment(tangent, residual):
         return solve_free((system + tangent).tocsr(), -residual)
 
-    increment, history = newton(radiating, node_offsets, increment, fixed, free, residual_of, solve_increment,
-                                scale_of)
+    # natural convection (galerkin._natural_convection3d) brings its own call of the shared Newton loop
+    step = getattr(radiating, "newton", None)
+    if step is not None:
+        increment, history = step(node_offsets, increment, fixed, free, residual_of, solve_increment, scale_of)
+    else:
+        increment, history = newton(radiating, node_offsets, increment, fixed, free, residual_of, solve_increment,
+                                    scale_of)
     temperature = increment + node_offsets
     temperature[fixed] = [prescribed[node] for node in fixed]
     radiative = radiating.outward(temperature)

@@ -116,6 +116,7 @@
     {"name": "tags", "category": "mapping of tags", "source": "seed"},
     {"name": "convection", "category": "mapping of tags", "source": "M1 1.2", "scope": ["galerkin"], "note": "{tag: (heat transfer coefficient, ambient temperature)}"},
     {"name": "radiation", "category": "mapping of tags", "source": "galerkin thermal radiation", "scope": ["galerkin"], "note": "{tag: (emissivity, ambient temperature)}", "reviewer_note": "surface radiation to the surroundings: a mapping of boundary edge tags like convection, not a quantity."},
+    {"name": "natural_convection", "category": "mapping of tags", "source": "galerkin natural convection", "scope": ["galerkin"], "note": "{tag: (h0, ambient temperature) or (h0, ambient temperature, exponent)}", "reviewer_note": "convection with h(T) = h0 |T - T_amb|^n: a mapping of boundary face tags like convection, not a quantity."},
     {"name": "newton_residuals", "category": "object", "source": "galerkin thermal radiation", "scope": ["galerkin"], "note": "the normalized free residuals of a radiating heat solve's Newton iterations, in order", "reviewer_note": "a dimensionless convergence record, not a quantity (like history)."},
     {"name": "conductor_node_ids", "category": "mapping of tags", "source": "M1 2.9"},
     {"name": "physical", "category": "mapping of tags", "source": "M2 1.9, 3.4", "scope": ["galerkin.gmsh"], "note": "physical group tags by name"},
