@@ -11,6 +11,7 @@ Case names follow the pre-registration (docs/packages/galerkin/magnetostatics_3d
 - T4 permeable sphere in a uniform field, exact tangential A on the box.
 - T5 thin rings: Neumann integral of the DC distribution j ~ 1/rho of a torus.
 """
+import hashlib
 import subprocess
 import tempfile
 from pathlib import Path
@@ -591,3 +592,129 @@ def magnet_surface_load(space, mask, magnetisation):
             total += (area / 3) * (W @ K)
         np.add.at(load, space.tet_edges[t], total * space.signs[t])
     return load
+
+
+# ----------------------------------------------------------------------------- stranded coils (eddy currents)
+SOLENOID = dict(a=0.05, a_c=0.06, b_c=0.07, r_o=0.09, n=1000.0, sigma=1e6)
+TRANSFORMER = dict(r_w=0.02, r1=0.04, r2=0.045, r3=0.07, r4=0.075, b=0.1, turns=100.0, sigma=1e6)
+
+
+def disk_layer_geo(radii, rim, size_min, size_max, dist_min):
+    """(.geo text, clmax text) of the registered stranded-coil mesh rule: concentric disks of
+    ``radii``, a Threshold on the distance to the circle r = ``rim`` (SizeMin ``size_min`` within
+    ``dist_min``, SizeMax ``size_max`` beyond dist_min + 4 size_max), one extruded layer of height
+    size_min. Numbers as repr(round(x, 12))."""
+    f = _num
+    disks = " ".join(f"Disk({k + 1}) = {{0,0,0,{f(r)}}};" for k, r in enumerate(radii))
+    tags = ",".join(str(k + 1) for k in range(len(radii)))
+    box = ",".join(f(v) for v in (-1.01 * rim, -1.01 * rim, -0.01 * rim, 1.01 * rim, 1.01 * rim, 0.01 * rim))
+    geo = (f'SetFactory("OpenCASCADE");\n{disks}\n'
+           f"s() = BooleanFragments{{ Surface{{{tags}}}; Delete; }}{{}};\n"
+           f"rim() = Curve In BoundingBox{{{box}}};\n"
+           "Field[1] = Distance; Field[1].CurvesList = {rim()}; Field[1].Sampling = 400;\n"
+           f"Field[2] = Threshold; Field[2].InField = 1; Field[2].SizeMin = {f(size_min)}; "
+           f"Field[2].SizeMax = {f(size_max)};\n"
+           f"Field[2].DistMin = {f(dist_min)}; Field[2].DistMax = {f(dist_min + 4 * size_max)};\n"
+           "Background Field = 2;\n"
+           "Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;\n"
+           f"Extrude{{0,0,{f(size_min)}}}{{ Surface{{s()}}; Layers{{1}}; }}\n"
+           'Physical Volume("all") = Volume{:};\n')
+    return geo, f(size_max)
+
+
+def disk_layer_mesh(radii, names, rim, size_min, size_max, dist_min):
+    """The mesh of disk_layer_geo: region k = tetrahedra whose centroid radius lies below radii[k]
+    (and not below radii[k-1]); faces z0, z1 and side (the outer cylinder)."""
+    geo, clmax = disk_layer_geo(radii, rim, size_min, size_max, dist_min)
+    raw = run_geo_text(geo, clmax)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    regions = np.searchsorted(np.asarray(radii[:-1]), np.hypot(cen[:, 0], cen[:, 1]))
+    faces = outward_faces(p, raw.tets)
+    zc = p[faces][:, :, 2].mean(axis=1)
+    eps = 1e-6 * size_min
+    tags = {"z0": faces[zc < eps], "z1": faces[zc > size_min - eps],
+            "side": faces[(zc >= eps) & (zc <= size_min - eps)]}
+    return Mesh3D(p, raw.tets, regions=regions, region_names=list(names), tagged_faces=tags)
+
+
+def solenoid_mesh(s):
+    """S1: core / gap / winding / outer; h_b = min(delta_min/4, a/20) s with delta_min = a/4."""
+    g = SOLENOID
+    h_b = min(g["a"] / 16, g["a"] / 20) * s
+    return disk_layer_mesh((g["a"], g["a_c"], g["b_c"], g["r_o"]), ("core", "gap", "winding", "outer"),
+                           g["a"], h_b, 0.005 * s, g["a"] / 4)
+
+
+def transformer_mesh(s):
+    """S2: wire / air; h_b = min(delta_min/4, r_w/20) s with delta_min = r_w/4."""
+    g = TRANSFORMER
+    h_b = min(g["r_w"] / 16, g["r_w"] / 20) * s
+    radii = (g["r_w"], g["r1"], g["r2"], g["r3"], g["r4"], g["b"])
+    mesh = disk_layer_mesh(radii, ("wire", "air1", "air2", "air3", "air4", "air5"), g["r_w"], h_b, 0.005 * s,
+                           g["r_w"] / 4)
+    regions = np.where(mesh.regions == 0, 0, 1)
+    return Mesh3D(mesh.nodes, mesh.tets, regions=regions, region_names=["wire", "air"],
+                  tagged_faces=mesh.tagged_faces)
+
+
+def mesh_sha256(mesh):
+    return hashlib.sha256(np.ascontiguousarray(mesh.nodes, dtype="<f8").tobytes()
+                          + np.ascontiguousarray(mesh.tets, dtype="<i8").tobytes()).hexdigest()
+
+
+def solenoid_winding_field(p, n=SOLENOID["n"], a_c=SOLENOID["a_c"], b_c=SOLENOID["b_c"]):
+    """S1 T = z_hat tau(r) per ampere: n inside a_c, n (b_c - r)/(b_c - a_c) in the winding, 0 beyond."""
+    r = np.hypot(p[:, 0], p[:, 1])
+    tau = n * np.clip((b_c - r) / (b_c - a_c), 0.0, 1.0)
+    return np.stack([0.0 * tau, 0.0 * tau, tau], axis=1)
+
+
+def solenoid_impedance_per_length(omega, sigma, g=SOLENOID):
+    """Exact Z' = j omega lambda' (ohm/m) of the S1 winding per ampere, exp(+j omega t): core flux
+    2 pi a B0 I1(gamma a)/(gamma I0(gamma a)), gamma = sqrt(j omega mu0 sigma) (B0 pi a^2 if sigma = 0),
+    B linear across the winding, lambda' = int n/(b_c - a_c) Phi(r) dr."""
+    from scipy.special import ive
+    a, a_c, b_c, n = g["a"], g["a_c"], g["b_c"], g["n"]
+    B0 = mu_0 * n
+    if sigma == 0:
+        core = B0 * np.pi * a * a
+    else:
+        gam = np.sqrt(1j * omega * mu_0 * sigma)
+        core = 2 * np.pi * a * B0 * ive(1, gam * a) / (gam * ive(0, gam * a))
+    C = core + B0 * np.pi * (a_c ** 2 - a ** 2)
+    D = b_c - a_c
+    P = 2 * np.pi * B0 / D * (b_c / 2 * ((b_c ** 3 - a_c ** 3) / 3 - a_c ** 2 * D)
+                              - ((b_c ** 4 - a_c ** 4) / 4 - a_c ** 3 * D) / 3)
+    return 1j * omega * (n * C + n / D * P)
+
+
+def _transformer_f(r, g=TRANSFORMER):
+    r1, r2, r3, r4 = g["r1"], g["r2"], g["r3"], g["r4"]
+    return np.where(r < r1, 0.0, np.where(r < r2, (r * r - r1 * r1) / (r2 * r2 - r1 * r1),
+                    np.where(r <= r3, 1.0, np.where(r < r4, (r4 * r4 - r * r) / (r4 * r4 - r3 * r3), 0.0))))
+
+
+def transformer_winding_field(p, g=TRANSFORMER):
+    """S2 T_t = N f(r)/(2 pi r) phi_hat per ampere."""
+    x, y = p[:, 0], p[:, 1]
+    r2 = x * x + y * y
+    s = g["turns"] * _transformer_f(np.sqrt(r2), g) / (2 * np.pi * np.maximum(r2, 1e-300))
+    return np.stack([-y * s, x * s, 0.0 * s], axis=1)
+
+
+def transformer_mutual_per_length(g=TRANSFORMER):
+    """M' = mu0 N F1/(2 pi), F1 = int f/r dr in closed form (H/m)."""
+    r1, r2, r3, r4 = g["r1"], g["r2"], g["r3"], g["r4"]
+    F1 = (((r2 ** 2 - r1 ** 2) / 2 - r1 ** 2 * np.log(r2 / r1)) / (r2 ** 2 - r1 ** 2) + np.log(r3 / r2)
+          + (r4 ** 2 * np.log(r4 / r3) - (r4 ** 2 - r3 ** 2) / 2) / (r4 ** 2 - r3 ** 2))
+    return mu_0 * g["turns"] * F1 / (2 * np.pi)
+
+
+def transformer_self_inductance_per_length(g=TRANSFORMER):
+    """L'_t = mu0 N^2/(2 pi) int f^2/r dr (H/m), quad to 1e-13 on each piece."""
+    from scipy.integrate import quad
+    pieces = ((g["r1"], g["r2"]), (g["r2"], g["r3"]), (g["r3"], g["r4"]))
+    tot = sum(quad(lambda r: _transformer_f(np.array(r), g) ** 2 / r, lo, hi, epsabs=0.0, epsrel=1e-13,
+                   limit=200)[0] for lo, hi in pieces)
+    return mu_0 * g["turns"] ** 2 * tot / (2 * np.pi)
