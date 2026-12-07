@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Axisymmetric TM0 at low frequency: the A-phi formulation.
+"""Axisymmetric TM0 at low frequency: the A-phi formulation and the condition-number refusal.
 
 The cases L1-L5 and criteria 1-5 were registered before any result (the low-frequency piece of
 the TM0 fragment). References: the static field E = -z_hat (L1), the E formulation where it is
@@ -37,6 +37,23 @@ def test_l1_static_field_on_the_axis_patch(f):
     assert np.max(np.abs(fields[0] - [0.0, -1.0])) <= 2*kl**2 + 1e-8
     if f <= 1e8:
         assert np.max(np.abs((4*fields[0] - fields[1])/3 - [0.0, -1.0])) <= 1e-8
+
+
+@pytest.mark.parametrize("f", [1e4, 1e5, 1e6])
+def test_criterion5_refuses_the_e_formulation_at_low_frequency(f):
+    # Registered prediction: 1 MHz not refused, 100 kHz and 10 kHz refused. Measured: all three refused
+    # (kappa_1 2.2e14, 2.2e16, 1.5e22); the estimate exceeds the measured error at 1 MHz (2.3e-4) by about
+    # 200 times. The threshold is unchanged. Diagnosis after the results (not a registered finding): the
+    # estimate is of the unscaled matrix, whose rows and columns differ in scale. The A-phi path (public)
+    # passes every L1-L5 case under the same rule (kappa_1 eps <= 5.2e-7).
+    mesh, drive = _patch_drive()
+    with pytest.raises(ValueError, match="estimated condition number"):
+        tm._solve(mesh, frequency=f, ports=(), prescribed=drive, formulation="e")
+
+
+def test_criterion5_accepts_the_e_formulation_where_it_is_accurate():
+    mesh, drive = _patch_drive()
+    tm._solve(mesh, frequency=1e8, ports=(), prescribed=drive, formulation="e")
 
 
 _L2 = {
