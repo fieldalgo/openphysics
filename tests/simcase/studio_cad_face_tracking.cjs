@@ -10,10 +10,11 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,T,S,H,K,C,G,P,V;
+let D,T,S,H,K,C,G,P,V,X;
 test.before(async()=>{
  V=await import(STATIC+'workspace-cad-selection.mjs');
  D=await import(STATIC+'workspace-cad-document.mjs');T=await import(STATIC+'workspace-cad-topology.mjs');
+ X=await import(STATIC+'workspace-cad-changes.mjs');
  S=await import(STATIC+'workspace-model3d-session.mjs');H=await import(STATIC+'workspace-model3d.mjs');
  K=await import(STATIC+'workspace-cad-schema.mjs');
  C=await import(STATIC+'workspace-cad-history.mjs');G=await import(STATIC+'workspace-cad-drag.mjs');P=await import(STATIC+'workspace-sketch-drag.mjs');
@@ -83,6 +84,11 @@ function apply(doc,step,ctx){
   case 'reverse_winding':{
    const next=structuredClone(doc),sketch=next.commands.find(c=>c.op==='sketch');
    sketch.lines.reverse();for(const l of sketch.lines)[l.start,l.end]=[l.end,l.start];return next;}
+  case 'reverse_line':{
+   // A raw reversal of one line; its change record keeps each condition on its physical half.
+   const next=structuredClone(doc),line=next.commands.find(c=>c.op==='sketch').lines.find(l=>l.id===step.line);
+   [line.start,line.end]=[line.end,line.start];
+   return V.applyChangeRecord(doc,next,X.changeRecord(doc,next));}
   case 'rotate_lines':{
    const next=structuredClone(doc),sketch=next.commands.find(c=>c.op==='sketch');
    for(let i=0;i<step.by;i++)sketch.lines.push(sketch.lines.shift());return next;}

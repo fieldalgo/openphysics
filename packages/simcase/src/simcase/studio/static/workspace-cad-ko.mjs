@@ -10,6 +10,7 @@ const labels = new Map(Object.entries({
   'Finish or cancel the current CAD edit.': '현재 CAD 편집을 완료하거나 취소하세요.',
   'Dimension must be between 0.00001 and 1000000 mm': '치수는 0.00001 mm 이상 1,000,000 mm 이하로 입력하세요.',
   'CAD boundary reference does not resolve to one face': '경계조건이 참조하는 면을 하나로 식별할 수 없습니다.',
+  'Every CAD source must name exactly one face before meshing.': '메시를 만들기 전에 모든 CAD 출처가 면 하나씩을 가리켜야 합니다.',
   'Duplicate CAD boundary condition': '같은 면에 고정 온도가 두 번 지정되었습니다.',
   'Fixed temperature must be between 1 and 2000 K': '고정 온도는 1 K 이상 2,000 K 이하로 입력하세요.',
   'CAD model': 'CAD 모델',

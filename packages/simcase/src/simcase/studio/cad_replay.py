@@ -13,6 +13,7 @@ import numpy as np
 from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
+PROTOCOL = 3
 MAX_BYTES = 128 * 1024
 DOCUMENT_VERSION = 4  # docs/packages/simcase/cad_document_v4.md
 _slots = threading.BoundedSemaphore(2)
@@ -80,6 +81,26 @@ def check_document(doc):
     return None
 
 
+def _check_sources(result):
+    """Protocol 3: each reference is derived from the one source its face alone carries."""
+    table, unresolved = result["face_table"], result["unresolved_sources"]
+    if not (isinstance(unresolved, list) and all(isinstance(s, str) for s in unresolved)):
+        raise ValueError("Invalid unresolved CAD sources")
+    carried = {}
+    for face in table:
+        sources = face["sources"]
+        if not (isinstance(sources, list) and all(isinstance(s, str) for s in sources)
+                and sources == sorted(set(sources))):
+            raise ValueError("Invalid CAD face sources")
+        for source in sources:
+            carried[source] = carried.get(source, 0) + 1
+        if face["reference"] is not None and (len(sources) != 1 or sources[0] in unresolved):
+            raise ValueError("A CAD face reference lacks one unique source")
+    shared = {s for f in table if len(f["sources"]) > 1 for s in f["sources"]}
+    if not shared | {s for s, n in carried.items() if n > 1} <= set(unresolved):
+        raise ValueError("A shared CAD source is not reported as unresolved")
+
+
 def replay(doc, *, for_mesh=False):
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
@@ -101,8 +122,10 @@ def replay(doc, *, for_mesh=False):
         result = json.loads(job.stdout)
         if not result["ok"]:
             return result
-        if result["protocol"] != 2 or result["kernel_commit"] != REVISION:
+        if result["protocol"] != PROTOCOL or result["kernel_commit"] != REVISION:
             return refused("CAD_VERSION", "The installed CAD worker has an incompatible version.")
+        if result.get("stage") not in ("empty", "sketch"):
+            _check_sources(result)
         if for_mesh:
             if result.get("stage") in ("empty", "sketch"):
                 return refused("CAD_MESH", "Extrude a solid before meshing.")
