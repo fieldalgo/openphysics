@@ -219,6 +219,31 @@ JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 �
 1스레드와 4스레드: 증분의 1e-14; 보정을 넣기 전의 풀이로 2026-11-29에 측정). macOS와 Windows는 측정하지
 않았습니다.
 
+### 선택 AMG 전처리
+
+`solve_steady_heat_3d(..., preconditioner="amg")`는 위 반복의 대각 전처리를
+[PyAMG](https://github.com/pyamg/pyamg)(MIT)의 평활 집합(smoothed aggregation) 대수 다중격자 V-사이클
+한 번으로 바꿉니다. PyAMG는 선택 의존성입니다: `pip install "galerkin[amg]"`. 없으면 extra 이름을 알려 주는
+`ImportError`인 `galerkin._amg.AMGUnavailableError`가 납니다. 기본값 `"diagonal"`은 PyAMG를 불러오지
+않습니다. 다른 값은 `ValueError`를 냅니다.
+
+바뀌는 것은 전처리뿐입니다. 진입 검사, 2의 거듭제곱 크기 조정, 보정 회차, 반복 상한, 판정 문턱, 직접 풀이
+대체는 위 반복과 같으므로 결과는 같은 조건으로 받아들여집니다. 이 옵션은 반복이 쓰이는 곳에만 적용됩니다:
+자유 미지수 10,000개 초과, 접촉·복사·자연 대류·운동 없음. 그 밖에서는 직접 풀이이며 옵션이 없을 때와 비트가
+같습니다.
+
+계층은 `symmetry="hermitian"`, 상수 근영공간 벡터, 문턱 0의 대칭 연결 강도, 표준 집합, `omega = 4/3`과
+`weighting="local"`의 Jacobi 보간 평활, 대칭 블록 Gauss-Seidel 앞뒤 평활, 최대 10단, 의사역행렬 최하단
+풀이로 만듭니다. PyAMG 기본값 `"diagonal"`은 무작위 시작 벡터로 스펙트럼 반지름을 추정하므로
+`weighting="local"`을 골랐습니다. `"local"`에서는 설정이 난수를 뽑지 않고, 새로 띄운 1스레드 프로세스 두 개가
+같은 비트를 줍니다(`test_thermal3d_amg.py`가 확인). V-사이클은 켤레 기울기법에 필요한 대로 대칭입니다.
+
+`test_thermal3d_iterative_solve.py`의 11,638절점 상자(k = 130 W/(m K), 자유 미지수 10,001개)에서 AMG
+반복은 46회와 보정 한 번(마지막 보정 7.4e-14)으로 받아들여지고, 3단, 최대 증분 대비 오차 5.7e-15입니다.
+대각 전처리는 413회(마지막 보정 2.5e-13, 오차 같음)입니다(Linux x86_64, PyAMG 5.4.1,
+2026-12-07). PyAMG 휠은 Linux x86_64, macOS, Windows x86_64용만 있고 Linux aarch64, Windows ARM64용은
+없습니다. macOS와 Windows는 실행하지 않았습니다.
+
 ## 고체 사이의 유한한 열접촉
 
 접촉면 양쪽의 온도가 서로 달라질 수 있도록 같은 좌표에 별도 절점 번호를 둡니다. 각 고체의 바깥쪽을 향하는 면에 서로 다른 태그를 붙입니다. 두 면은 삼각형과 꼭짓점 좌표가 일치하고 외향 법선 방향이 반대여야 합니다. 솔버가 좌표로 삼각형을 짝지으므로 태그별로 면을 나열하는 순서는 자유입니다. 양쪽이 절점을 공유하면 완전 접합으로 온도가 연속입니다.

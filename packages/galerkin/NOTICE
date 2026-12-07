@@ -27,3 +27,9 @@ with, endorsed by, or supported by the Gmsh project or its authors.
 
 The optional test dependencies ``refsol``, ``meshine`` and ``gmshio`` are
 separate FieldAlgo packages under Apache-2.0; they are not required at runtime.
+
+PyAMG (https://github.com/pyamg/pyamg), MIT license, Copyright (c) 2008-2015
+PyAMG Developers, is an optional dependency through the `amg` extra
+(pip install "galerkin[amg]"). It is installed separately and is not bundled;
+galerkin imports it only when preconditioner="amg" is requested. Its license
+text is reproduced in docs/third-party.md of the repository.
