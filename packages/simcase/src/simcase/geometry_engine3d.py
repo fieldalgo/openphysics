@@ -114,6 +114,21 @@ def _refuse(message: str, path: str, code: str = CODE):
     raise GeometryError(message, path=path, code=code)
 
 
+def need_meshloom(comp: Component):
+    """meshloom, or the refusal by name when it is not installed (it is no simcase dependency): ``E-CONTRACT``
+    at the component, the words of the display's refusal (``display_shapes3d``). ``build_mesh3d`` gives it
+    after its pre-mesh refusals; the builder and general routes' estimates, which sample with meshloom, too."""
+    try:
+        import meshloom
+    except ModuleNotFoundError as exc:
+        if exc.name != "meshloom":
+            raise
+        raise GeometryError(f"component {comp.name!r}: meshing it needs meshloom, which is not installed "
+                            "(pip install meshloom)", path=f"geometry.components.{comp.name}",
+                            code="E-CONTRACT") from None
+    return meshloom
+
+
 # ----------------------------------------------------------------------------- prisms
 
 @dataclass(frozen=True)
@@ -1875,6 +1890,7 @@ def _build(document, component=None, *, through_meshloom: bool = False) -> Mesh3
     """``build_mesh3d``; ``through_meshloom`` (tests only) sends a lone slab ``layers`` feature through
     meshloom instead of refusing it for the extrude route."""
     cx, comp, ho, info = _prepare(document, component, through_meshloom=through_meshloom)
+    need_meshloom(comp)
     if cx is None:                                  # cylinders and spheres in a meshloom builder shape
         from . import geometry_builders3d as builders
         return builders.mesh(comp, ho, info)

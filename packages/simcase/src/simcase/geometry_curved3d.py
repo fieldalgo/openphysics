@@ -1967,6 +1967,7 @@ def prepare(comp, opts):
     from physmat.units import Diagnostic
     A, cx = analyse(comp, opts)
     check(A, cx, comp)
+    E.need_meshloom(comp)                       # the hand-off samples the surfaces: no meshloom, a named refusal
     ho = _handoff(A, cx)
     from .mesh3d_estimate import mesh_seconds_text
     info = Diagnostic("I-MESH-ESTIMATE", f"geometry.components.{comp.name}",
