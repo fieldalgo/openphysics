@@ -19,12 +19,14 @@ changes when it lands, but their expected outcomes do not.
 The corpus is [`tests/simcase/cad_face_tracking_cases.json`](../../../tests/simcase/cad_face_tracking_cases.json).
 Each case is either **wired** or **registered**:
 
-- A **wired** case runs today against the version 1 to 3 code in
+- A **wired** case runs today against the code on `main` in
   [`studio_cad_face_tracking.cjs`](../../../tests/simcase/studio_cad_face_tracking.cjs) (Node)
   or [`test_cad_face_tracking_corpus.py`](../../../tests/simcase/test_cad_face_tracking_corpus.py) (pytest).
   A wired case that needs the native CAD worker is skipped when
   `OPENPHYSICS_CAD_WORKER` is unset. A skip is not a pass. The required CI job builds
-  the worker, so there these cases run.
+  the worker, so there these cases run. Studio reads CAD version 4 since track A1: the runner opens
+  each fixture through the version 4 reader, as Studio opens a file, and reads conditions as
+  version 3 lists through Studio's per-face view. The expected results did not change.
 - A **registered** case has not been run by anything. The Node runner reports it as
   `todo`, not as a pass or a skip. The tracks that implement stage 2 wire it to their code.
 
@@ -121,8 +123,8 @@ Registered cases name what they wait for.
 | O5 | wired | Legacy polygon sketch solid (the format 0.3 document of *Blank 3D model*): an L-shaped `solid1`, 300 K on `solid1.bottom` and 320 K on `solid1.top` | Save and reopen | Document unchanged. |
 | O6 | wired | Version 2 plate with two saved steady-heat runs at 5 mm and 8 mm | Save the project and reopen | Session file version 2; document and both run records, including signed face rates of ±8 W and ±5 W, unchanged. |
 | O7 | registered (legacy face names through the server check) | O5's model | Check before and after reopen | Same boundary names (`solid1.top`, `solid1.bottom`, `solid1.e1` to `solid1.e6`) and the same areas. |
-| O8 | registered, *contract* (stage 2 reader) | Every fixture of this corpus | Open in the version 4 reader, then save | The reader upgrades versions 1–3 in memory. Each temperature becomes a one-face condition. Each pending temperature becomes a condition with no faces and one unresolved item that keeps its reason and candidates. The saved version 4 file replays with the same measures and references, and every condition is on the same face with the same value. A lost or moved condition fails. |
-| O9 | registered, *contract* (stage 2 format) | A file newer than the reader | Open it | Refused with `CAD_VERSION_NEWER`; the active project is kept. A Studio that reads versions 1–3 refuses version 4 by version. |
+| O8 | wired, *contract* (stage 2 reader) | Every CAD fixture of this corpus and every `legacy_files` entry: caps, split pending, split resolved, two dimension edits and merge pending, as Studio on `main` 8e12a38 wrote them | Open in the version 4 reader, then save. The runner compares the saved file's replay and boundary with the file's own and its conditions with the file's lists | The reader upgrades versions 1–3 in memory. Each temperature becomes a one-face condition. Each pending temperature becomes a condition with no faces and one unresolved item that keeps its reason and candidates. The saved version 4 file replays with the same measures and references, and every condition is on the same face with the same value. A lost or moved condition fails. |
+| O9 | wired, *contract* (stage 2 format) | O2's plate saved as version 5 | Open it; replay it | Refused with `CAD_VERSION_NEWER` by the reader and by the worker; the active project is kept. A Studio that reads versions 1–3 refuses version 4 by version. Checked by hand on 8e12a38: its reader refuses a version 4 session (*Invalid or unsupported CAD document.*) and its worker refuses the unknown key `next_id`. |
 
 ### 2. Face operations
 
@@ -181,7 +183,7 @@ Registered cases name what they wait for.
 | A11 | wired | Plate | Split bottom and right; 301 to 304 K on the four halves | Each value on its own half (8 faces). |
 | A12 | registered (topology-changing dimension edit) | Plate with conditions | A dimension edit that changes the number of kernel faces | Unique successors keep their conditions; split or vanished faces become pending; nothing moves because kernel indices were renumbered. |
 | A13 | registered, *contract* (any operation that reverses a line's authored direction) | O4's document | An operation that reverses the bottom line | Child 0 is the half that touches the authored start. The operation keeps each child on the same physical half, or reports the change so that the condition becomes unresolved. A silent swap fails criterion 5. On `main`, a raw file edit that reverses a split line swaps which physical half carries each child ID. |
-| A14 | registered, *contract* (`next_id`) | Plate | A5's steps | The right split's children get IDs never used before in the document, so no old reference, unresolved item or saved run names them. The 300 K item stays unresolved with candidate `side:bottom`. |
+| A14 | wired, *contract* (`next_id`) | Plate | A5's steps. The runner checks that the right split's ID and children occur in no earlier document of the sequence | The right split's children get IDs never used before in the document, so no old reference, unresolved item or saved run names them. The 300 K item stays unresolved with candidate `side:bottom`. |
 
 ### 6. Undo and redo
 

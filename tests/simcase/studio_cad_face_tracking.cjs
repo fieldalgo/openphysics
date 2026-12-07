@@ -10,10 +10,11 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,T,S,H;
+let D,T,S,H,K;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');T=await import(STATIC+'workspace-cad-topology.mjs');
  S=await import(STATIC+'workspace-model3d-session.mjs');H=await import(STATIC+'workspace-model3d.mjs');
+ K=await import(STATIC+'workspace-cad-schema.mjs');
 });
 
 function replay(doc,plc=false){
@@ -40,12 +41,16 @@ function heatRuns(doc,depths){
   values:{centre_k:310,centre_mm:[10,5,L/2],minimum_k:300,maximum_k:320,balance_w:0,outward_w:{[start]:40/L,[end]:-40/L}}}));
 }
 
+/** Conditions as version 3 lists: fixed {face, kelvin} and pending {face, kelvin, reason, candidates}. */
+const items=doc=>{const {fixed,pending}=K.conditionItems(doc);
+ return {fixed:fixed.map(({face,kelvin})=>({face,kelvin})),pending:pending.map(({id,...p})=>p)};};
+
 const reopen=doc=>S.readModel3dSession(JSON.parse(S.writeModel3dSession(doc))).document;
 
 /** One step: returns the next document; a step marked refused must throw or return null, keeping the document. */
 function apply(doc,step,ctx){
  const ref=label=>reference(doc,label);
- const pendingIndex=k=>{const i=(doc.pending_temperatures||[]).findIndex(p=>p.kelvin===k);assert.ok(i>=0,`no pending ${k} K`);return i;};
+ const pendingIndex=k=>{const i=items(doc).pending.findIndex(p=>p.kelvin===k);assert.ok(i>=0,`no pending ${k} K`);return i;};
  switch(step.op){
   case 'set_temperature':return D.setCadTemperature(doc,ref(step.face),step.kelvin);
   case 'remove_temperature':return D.setCadTemperature(doc,ref(step.face),null);
@@ -78,9 +83,34 @@ function apply(doc,step,ctx){
    for(const c of sketch.constraints)if(c.line===step.from)c.line=step.to;
    return next;}
   case 'drop_split':return {...doc,commands:doc.commands.filter(c=>!(c.op==='split_side'&&c.line===step.line))};
+  case 'open_save_every_file':{
+   // every CAD file of the corpus as written (versions 1-3): open, save as version 4, compare replays
+   const files=[...Object.entries(CORPUS.fixtures).filter(([,d])=>d.format==='openphysics-cad'),
+    ...Object.entries(CORPUS.legacy_files).filter(([name])=>name!=='about')];
+   for(const [name,file] of files){
+    const opened=K.readCadDocument(file),text=S.writeModel3dSession(opened),saved=JSON.parse(text).document;
+    assert.equal(saved.version,4,name);assert.deepEqual(S.readModel3dSession(JSON.parse(text)).document,opened,name);
+    assert.deepEqual(items(saved),{fixed:file.fixed_temperatures??[],pending:file.pending_temperatures??[]},name);
+    const before=replay(file);assert.ok(before.ok,name+': '+before.refused);
+    assert.deepEqual(replay(saved),before,name);
+    if(!['empty','sketch'].includes(before.stage))assert.deepEqual(replay(saved,true),replay(file,true),name+' boundary');
+    ctx.filesChecked=(ctx.filesChecked??0)+1;
+   }
+   return doc;}
+  case 'open_newer':{
+   const file=JSON.parse(S.writeModel3dSession(doc));file.document={...file.document,version:step.version};
+   return S.readModel3dSession(file).document;}
+  case 'check_fresh_ids':{
+   const split=doc.commands.filter(c=>c.op==='split_side').at(-1),fresh=[split.id,...split.children];
+   const earlier=new Set();
+   const collect=v=>{if(typeof v==='string')for(const part of v.split('/'))earlier.add(part);
+    else if(v&&typeof v==='object')Object.values(v).forEach(collect);};
+   ctx.history.slice(0,-1).forEach(collect);
+   for(const id of fresh)assert.ok(!earlier.has(id),`${id} occurs in an earlier document`);
+   return doc;}
   case 'check_pending':ctx.checks.push({at:structuredClone(doc),pending:step.pending});return doc;
   case 'check_reused_id':{
-   const splits=doc.commands.filter(c=>c.op==='split_side'),pending=doc.pending_temperatures||[];
+   const splits=doc.commands.filter(c=>c.op==='split_side'),pending=items(doc).pending;
    // precondition of the adversarial case in the v3 encoding: the stale pending name is now a live face
    assert.ok(pending.some(p=>splits.some(s=>p.face.endsWith('/'+s.children[0]))),'the ID was not reused; case precondition not met');
    return doc;}
@@ -91,10 +121,12 @@ function apply(doc,step,ctx){
 function run(start,steps,ctx){
  let doc=structuredClone(start);
  for(const step of steps){
+  ctx.history?.push(structuredClone(doc));
   if(step.refused!==undefined){
    const before=structuredClone(doc);let result;
    try{result=apply(doc,step,ctx);}catch(e){
     if(typeof step.refused==='string')assert.match(e.message,new RegExp(step.refused,'i'));
+    if(step.refused_code)assert.equal(e.code,step.refused_code);
     assert.deepEqual(doc,before,'a refused step changed the document');continue;}
    assert.equal(result,null,`${step.op} was not refused`);assert.deepEqual(doc,before);continue;
   }
@@ -105,7 +137,8 @@ function run(start,steps,ctx){
 
 const fixtures={...CORPUS.fixtures};
 function fixture(name){
- if(fixtures[name])return structuredClone(fixtures[name]);
+ // A fixture file is opened as Studio opens it: a CAD document of version 1-3 is upgraded to version 4.
+ if(fixtures[name])return fixtures[name].format==='openphysics-cad'?K.readCadDocument(fixtures[name]):structuredClone(fixtures[name]);
  const derived=CORPUS.derived_fixtures[name];assert.ok(derived,'unknown fixture '+name);
  fixtures[name]=run(fixture(derived.from),derived.steps,{checks:[]});return structuredClone(fixtures[name]);
 }
@@ -126,7 +159,7 @@ function geometricState(doc,expect){
  const labels=reply.face_table.map(f=>labelOf(f,faces));
  assert.equal(new Set(labels).size,labels.length,'two kernel faces have the same expected face');
  const conditions=Object.fromEntries(reply.face_table.filter(f=>f.kelvin!==null).map(f=>[labelOf(f,faces),f.kelvin]));
- const pending=(doc.pending_temperatures||[]).map(p=>({kelvin:p.kelvin,reason:p.reason,
+ const pending=items(doc).pending.map(p=>({kelvin:p.kelvin,reason:p.reason,
   candidates:p.candidates.map(r=>{assert.ok(byRef.has(r),'candidate '+r+' is not a face');return labelOf(byRef.get(r),faces);}).sort()}));
  return {reply,faces:reply.face_table.length,volume:reply.measure.volume,conditions,pending};
 }
@@ -154,7 +187,7 @@ for(const c of CORPUS.cases){
  const node=c.expect?.heat_code?{skip:'the Python half of this case runs in test_cad_face_tracking_corpus.py'}
   :c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{};
  test(name,node,()=>{
-  const ctx={checks:[]},start=fixture(c.start),expect=c.expect||{};
+  const ctx={checks:[],history:[]},start=fixture(c.start),expect=c.expect||{};
   if(c.id==='U1'){
    const history=new H.Model3dHistory(start),docs=[start];let doc=start;
    for(const step of c.steps){doc=apply(doc,step,ctx);assert.ok(history.record(doc),`${step.op} recorded nothing`);docs.push(doc);}
@@ -162,17 +195,20 @@ for(const c of CORPUS.cases){
    assert.equal(history.canUndo,false);
    for(let i=1;i<docs.length;i++)assert.equal(JSON.stringify(history.redo()),JSON.stringify(docs[i]));
    assert.equal(history.canRedo,false);
-   assert.ok(docs.at(-1).pending_temperatures?.length,'the history must cover a pending state');
+   assert.ok(items(docs.at(-1)).pending.length,'the history must cover a pending state');
    return;
   }
   const doc=run(start,c.steps,ctx);
   for(const check of ctx.checks)assert.deepEqual(sortPending(geometricState(check.at,{geometry:c.expect?.geometry??c.expect_one_of[0].geometry}).pending),sortPending(check.pending));
   if(expect.document_equals_start)assert.deepEqual(doc,start);
   if(expect.runs_equal)assert.ok(ctx.runsChecked);
+  if(expect.files_checked!==undefined)assert.equal(ctx.filesChecked,expect.files_checked);
+  if(expect.newer_replay_code){
+   const r=replay({...doc,version:5});assert.equal(r.ok,false);assert.equal(r.code,expect.newer_replay_code);}
   if(expect.v3_fixed){
-   assert.deepEqual(Object.fromEntries((doc.fixed_temperatures||[]).map(f=>[f.face,f.kelvin])),
+   assert.deepEqual(Object.fromEntries(items(doc).fixed.map(f=>[f.face,f.kelvin])),
     Object.fromEntries(Object.entries(expect.v3_fixed).map(([k,v])=>[reference(doc,k),v])));
-   assert.deepEqual((doc.pending_temperatures||[]).map(({kelvin,reason,candidates})=>({kelvin,reason,candidates})),expect.v3_pending);
+   assert.deepEqual(items(doc).pending.map(({kelvin,reason,candidates})=>({kelvin,reason,candidates})),expect.v3_pending);
   }
   if(expect.replay_refused){
    assert.ok(replay(start).ok,'the starting model must stay valid');

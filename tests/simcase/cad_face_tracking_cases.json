@@ -148,6 +148,14 @@
    "mesh": {"element_size": "4 mm"}
   }
  },
+ "legacy_files": {
+  "about": "CAD files exactly as Studio on main 8e12a38 (versions 1 to 3) wrote them, made with its own workspace-cad-document.mjs and workspace-cad-topology.mjs from the plate fixture: caps, split pending, split resolved, two dimension edits, merge pending. Case O8 opens each in the version 4 reader and compares the saved file's replay with the file's own.",
+  "plate_caps_v2": {"format": "openphysics-cad", "version": 2, "name": "Acceptance plate", "unit": "mm", "commands": [{"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}], "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}], "constraints": [{"id": "origin", "kind": "origin", "point": "a"}, {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"}, {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"}, {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]}, {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}], "fixed_temperatures": [{"face": "body1/extrude1/sketch1/start", "kelvin": 300}, {"face": "body1/extrude1/sketch1/end", "kelvin": 320}]},
+  "plate_split_pending_v3": {"format": "openphysics-cad", "version": 3, "name": "Acceptance plate", "unit": "mm", "commands": [{"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}], "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}], "constraints": [{"id": "origin", "kind": "origin", "point": "a"}, {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"}, {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"}, {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]}, {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}, {"op": "split_side", "line": "bottom", "children": ["part1", "part2"]}], "fixed_temperatures": [{"face": "body1/extrude1/sketch1/side/top", "kelvin": 320}], "pending_temperatures": [{"face": "body1/extrude1/sketch1/side/bottom", "kelvin": 300, "reason": "split", "candidates": ["body1/extrude1/sketch1/side/part1", "body1/extrude1/sketch1/side/part2"]}]},
+  "plate_split_resolved_v3": {"format": "openphysics-cad", "version": 3, "name": "Acceptance plate", "unit": "mm", "commands": [{"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}], "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}], "constraints": [{"id": "origin", "kind": "origin", "point": "a"}, {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"}, {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"}, {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]}, {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}, {"op": "split_side", "line": "bottom", "children": ["part1", "part2"]}], "fixed_temperatures": [{"face": "body1/extrude1/sketch1/side/top", "kelvin": 320}, {"face": "body1/extrude1/sketch1/side/part2", "kelvin": 300}]},
+  "plate_dimension_edits_v2": {"format": "openphysics-cad", "version": 2, "name": "Acceptance plate", "unit": "mm", "commands": [{"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}], "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}], "constraints": [{"id": "origin", "kind": "origin", "point": "a"}, {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"}, {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"}, {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]}, {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 8}, {"op": "set_dimension", "target": "width", "value": 25}, {"op": "set_dimension", "target": "height", "value": 7}], "fixed_temperatures": [{"face": "body1/extrude1/sketch1/start", "kelvin": 300}, {"face": "body1/extrude1/sketch1/end", "kelvin": 320}]},
+  "plate_merge_pending_v3": {"format": "openphysics-cad", "version": 3, "name": "Acceptance plate", "unit": "mm", "commands": [{"op": "sketch", "id": "sketch1", "plane": "XY", "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}], "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}], "constraints": [{"id": "origin", "kind": "origin", "point": "a"}, {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"}, {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"}, {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]}, {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}], "fixed_temperatures": [{"face": "body1/extrude1/sketch1/side/top", "kelvin": 320}], "pending_temperatures": [{"face": "body1/extrude1/sketch1/side/part2", "kelvin": 300, "reason": "merge", "candidates": ["body1/extrude1/sketch1/side/bottom"]}]}
+ },
  "derived_fixtures": {
   "plate_caps": {
    "from": "plate",
@@ -367,20 +375,30 @@
   {
    "id": "O8",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": "v4 contract (track 0) and reader (track A)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "Every fixture of this corpus opens in the stage 2 reader and re-saves without changing geometry, conditions or pending state",
-   "expect_text": "Version 1-3 files are upgraded in memory (contract section 9): fixed_temperatures become one-face conditions, pending_temperatures become conditions with empty faces and one unresolved item keeping reason and candidates, set_dimension is folded into its constraint. Saving writes version 4; the saved file replays with the same measures and resolved references, every condition on the same face with the same value. A lost or moved condition fails."
+   "expect_text": "Version 1-3 files are upgraded in memory (contract section 9): fixed_temperatures become one-face conditions, pending_temperatures become conditions with empty faces and one unresolved item keeping reason and candidates, set_dimension is folded into its constraint. Saving writes version 4; the saved file replays with the same measures and resolved references, every condition on the same face with the same value. A lost or moved condition fails.",
+   "start": "plate",
+   "steps": [
+    {"op": "open_save_every_file", "note": "every CAD fixture and every legacy file: the saved version 4 file replays (and gives its boundary) exactly as the file as written does, and its conditions as version 3 lists equal the file's"}
+   ],
+   "expect": {"files_checked": 9}
   },
   {
    "id": "O9",
    "criteria": [1],
-   "status": "registered",
-   "blocked_on": "v4 contract (track 0)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "A stage 2 file opened in a Studio that only reads versions 1 to 3 is refused with a version message and the active project is kept",
-   "expect_text": "A reader refuses a version newer than it supports with CAD_VERSION_NEWER and keeps the active project; a Studio that reads versions 1-3 refuses version 4 by version (the worker on main answers 'Unsupported CAD document version'). No partial model is loaded."
+   "expect_text": "A reader refuses a version newer than it supports with CAD_VERSION_NEWER and keeps the active project; a Studio that reads versions 1-3 refuses version 4 by version (the worker on main answers 'Unsupported CAD document version'). No partial model is loaded.",
+   "start": "plate_caps",
+   "steps": [
+    {"op": "open_newer", "version": 5, "refused": "newer than this Studio reads", "refused_code": "CAD_VERSION_NEWER"}
+   ],
+   "expect": {"document_equals_start": true, "newer_replay_code": "CAD_VERSION_NEWER"}
   },
   {
    "id": "T1",
@@ -951,11 +969,29 @@
   {
    "id": "A14",
    "criteria": [5],
-   "status": "registered",
-   "blocked_on": "v4 next_id (track A)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "IDs are never reused: A5's sequence gives the new split children fresh IDs",
-   "expect_text": "Run A5's steps in v4: the right split's children have IDs never used before in the document (next_id), so no old reference, unresolved face or saved run names them; the 300 K item stays unresolved with candidate side:bottom."
+   "expect_text": "Run A5's steps in v4: the right split's children have IDs never used before in the document (next_id), so no old reference, unresolved face or saved run names them; the 300 K item stays unresolved with candidate side:bottom.",
+   "start": "plate",
+   "steps": [
+    {"op": "split", "face": "side:bottom"},
+    {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300},
+    {"op": "merge", "face": "half:bottom:0"},
+    {"op": "split", "face": "side:right"},
+    {"op": "check_fresh_ids", "note": "the right split's ID and children occur in no earlier document of this sequence"}
+   ],
+   "expect": {
+    "geometry": "plate_split_right",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {},
+    "pending": [
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
   },
   {
    "id": "U1",
