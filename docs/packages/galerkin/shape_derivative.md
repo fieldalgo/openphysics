@@ -364,12 +364,17 @@ without a motion, and numbers for k0 and n_target.
 
 `solve_steady_heat_3d(mesh3d, ..., motion=MeshMotion(design_velocity=W, t=t))` takes a
 `Mesh3D` with an (N, 3) design velocity and the solver's own inputs. Those are a region
-or scalar conductivity, a region or scalar heat source, and Dirichlet values attached to
-their nodes (the 3D solver has no flux or convection).
+or scalar conductivity, a region or scalar heat source, Dirichlet values attached to
+their nodes, and `inward_heat_flux` and `convection` as constants per exterior face tag.
 - The numbers come from the ordinary solve on the moved `Mesh3D`.
 - The live correction assembles the P1 system from the live coordinates. The barycentric
   gradients are the cofactor rows (e₂ × e₃, e₃ × e₁, e₁ × e₂)/det and the volume is
   det/6. The stiffness is kV GGᵀ and the source load QV/4.
+- Flux and convection (2026-12-07) move with their triangles: the area A(t) = |e₁ × e₂|/2
+  of the live corners, the flux load qA/3 per node, the Robin matrix hA/12·(1 + δᵢⱼ) and
+  the ambient load hT∞A/3. A component held only by convection takes its ambient as
+  reference, as the ordinary solve does. Contact, radiation and natural convection are
+  refused with a motion.
 - As in 2D, the correction is solved on the increment over each component's first
   Dirichlet value, and over each equal-conductivity region's own reference as in the ordinary solve
   (a region without a prescribed node: its mean temperature in the base solve). The correction then
@@ -409,6 +414,29 @@ their nodes (the 3D solver has no flux or convection).
 | T8 extension | harmonic: linear data reproduced within 1e-12 | pass on a perturbed mesh; `"stiffened"` reproduces constants and differs from harmonic there (it does not reproduce linear data, by design) |
 | T9 refusals | a 2-column velocity, live conductivity or Dirichlet value, a source callback, a NumPy t | pass |
 | T10 unchanged | `motion=None` equals no keyword bit for bit | pass |
+
+`tests/galerkin/test_shape_derivative_3d_boundaries.py` holds the checks of flux and
+convection, fixed on 2026-12-07 before the implementation ran:
+
+| Check | Criterion | Result |
+|---|---|---|
+| Closed forms | a slab box stretched in length (T(L), Q, dT/dL, dQ/dL) and in width (dQ/dw = Q/w, d(q″A)/dw = q″w, dT/dw = 0), relative 1e-10 | pass, JAX and PyTorch |
+| Richardson | two-region box, convection on two faces, an inflow, a source, a smooth interior velocity: weighted temperature and total convective rate within 1e-8 | pass |
+| Order | central-difference error orders at steps 1e-3, 5e-4, 2.5e-4 in [1.8, 2.2] | weighted temperature: pass. Total convective rate: 1.996 and 2.301, **missed**: the last step sits near the rounding of a rate computed as H T − hT∞A/3 (at steps 4e-3 to 5e-4 the orders are 2.000, 1.996, 1.994); its derivative is checked by the Richardson row |
+| Numbers | every field against the ordinary solve on the moved mesh, 1e-12 | pass |
+| Direct method | the adjoint against closed-form derivatives of volumes, gradients and face areas (the tangent system solved by SciPy), 1e-12; JAX against PyTorch, 1e-12 | pass |
+
+Time and peak resident memory of a motion gradient (unit box stretched along x, Dirichlet,
+convection, an inflow and a source; each case in its own process, one BLAS thread; Linux,
+JAX 0.12.0.1, PyTorch 2.14.1 CPU; an idle process holds 360–690 MiB of it). The derivative
+solve factors the full system at every size:
+
+| Nodes | Ordinary solve (no motion) | JAX gradient | PyTorch gradient |
+|---|---|---|---|
+| 1,331 | 0.12 s, 368 MiB | 5.3 s, 551 MiB | 0.18 s, 393 MiB |
+| 9,261 | 0.61 s, 456 MiB | 7.0 s, 821 MiB | 1.8 s, 619 MiB |
+| 50,653 | 1.7 s, 652 MiB | 82 s, 3,538 MiB | 75 s, 2,963 MiB |
+| 103,823 | 3.8 s, 956 MiB | 356 s, 8,562 MiB | 351 s, 7,590 MiB |
 
 ## The mesh velocity
 
