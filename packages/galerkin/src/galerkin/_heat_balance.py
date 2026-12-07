@@ -17,14 +17,15 @@ discrete solution's imbalance is 0.10 to 0.20 of eps * sum(nodal scale).
 """
 import numpy as np
 
-__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "balance_accepted"]
+__all__ = ["BALANCE_TOLERANCE", "ROUNDING_FACTOR", "FloorOnlyAcceptance", "balance_accepted", "balance_decision"]
 
 BALANCE_TOLERANCE = 1e-10
 ROUNDING_FACTOR = 4
 
 
-def balance_accepted(imbalance, throughput, nodal_scale_sum) -> bool:
-    """Whether |imbalance| <= 1e-10 * throughput + 4 eps * nodal_scale_sum (False for a non-finite input).
+def balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance=BALANCE_TOLERANCE) -> bool:
+    """Whether |imbalance| <= tolerance * throughput + 4 eps * nodal_scale_sum (False for a non-finite input;
+    ``tolerance`` 1e-10 unless a solve passes its own).
 
     ``throughput`` is the sum of the absolute rates (floored at the smallest normal double, as the solves did);
     ``nodal_scale_sum`` the sum over the same nodes of each node's residual scale.
@@ -33,6 +34,27 @@ def balance_accepted(imbalance, throughput, nodal_scale_sum) -> bool:
     if not all(np.isfinite(v) for v in values):
         return False
     imbalance, throughput, nodal_scale_sum = values
-    limit = (BALANCE_TOLERANCE * max(throughput, np.finfo(float).tiny)
+    limit = (tolerance * max(throughput, np.finfo(float).tiny)
              + ROUNDING_FACTOR * np.finfo(float).eps * nodal_scale_sum)
     return bool(abs(imbalance) <= limit)
+
+
+class FloorOnlyAcceptance(ValueError):
+    """A balance the relative test refuses and only the rounding floor accepts, raised where another solve may
+    follow in the same call. A retry (a second reference, the direct solve after the iteration) runs on it exactly
+    as on the refusal it used to be; when none follows, the call returns ``result``."""
+
+    def __init__(self, result):
+        super().__init__("heat solve failed the normalized heat balance tolerance")
+        self.result = result
+
+
+def balance_decision(balance_error, balance_scale, imbalance, nodal_scale_sum, tolerance=BALANCE_TOLERANCE):
+    """The decision of a heat-balance gate that may be followed by another solve: ``"relative"`` when the relative
+    test of before accepts (``balance_error <= tolerance``, both finite), ``"floor"`` when only the rounding floor
+    accepts, None when refused."""
+    if not (np.isfinite(balance_scale) and np.isfinite(balance_error)):
+        return None
+    if balance_error <= tolerance:
+        return "relative"
+    return "floor" if balance_accepted(imbalance, balance_scale, nodal_scale_sum, tolerance) else None
