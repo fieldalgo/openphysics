@@ -190,7 +190,7 @@ def test_c2_the_derivative_matches_richardson_differences(name, which):
     assert abs(d - reference) <= 1e-8 * abs(reference), (d, reference)
 
 
-@pytest.mark.parametrize("which", [0], ids=["weighted temperature"])
+@pytest.mark.parametrize("which", [0, 1], ids=["weighted temperature", "convective heat rate"])
 def test_c2_prime_central_differences_converge_at_order_two(which):
     value, d = derivative("jax", lambda t: objectives(box_solve(t))[which])
     errors, kept = [], []
