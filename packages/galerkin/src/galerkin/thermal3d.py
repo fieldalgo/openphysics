@@ -102,7 +102,7 @@ class SteadyHeat3DResult(ResultSurface):
 def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_temperature,
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None, radiation=None,
-                         natural_convection=None) -> SteadyHeat3DResult:
+                         natural_convection=None, preconditioner="diagonal") -> SteadyHeat3DResult:
     """Solve -div(k grad T) = Q with Dirichlet, flux and Robin boundaries.
 
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
@@ -141,6 +141,14 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         Thermal contact and motion are refused; every h0 0 gives the solve without it bit for
         bit. See docs/packages/galerkin/thermal_radiation.md.
 
+    preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without
+        thermal contact, radiation, natural convection or motion, the solve is conjugate
+        gradients accepted by a correction, else the direct solve; "amg" preconditions those
+        iterations with one smoothed-aggregation V-cycle from PyAMG instead of the diagonal
+        (an optional dependency: pip install "galerkin[amg]"; AMGUnavailableError, an
+        ImportError, without it). The acceptance rule and the direct fallback are the same.
+        At or below 10,000 free unknowns, and on the other paths, it changes nothing. See
+        docs/packages/galerkin/thermal3d.md.
     motion: ``galerkin.shape.MeshMotion(design_velocity=W, t=t)`` with W (N, 3) solves on
         the nodes X0 + t W and carries the derivative with respect to the JAX or PyTorch
         scalar t (a shape derivative; docs/packages/galerkin/shape_derivative.md). The
@@ -155,14 +163,19 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         mesh, iterate=True, thermal_conductivity=thermal_conductivity, prescribed_temperature=prescribed_temperature,
         heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
         convection=convection, thermal_contact_conductance=thermal_contact_conductance, radiation=radiation,
-        natural_convection=natural_convection)
+        natural_convection=natural_convection, preconditioner=preconditioner)
 
 
 def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                           motion=None, inward_heat_flux=None, convection=None, thermal_contact_conductance=None,
-                          radiation=None, natural_convection=None):
+                          radiation=None, natural_convection=None, preconditioner="diagonal"):
     """``solve_steady_heat_3d``. ``iterate=False`` keeps the direct solve at every size: the base solve
     of the shape-derivative path (``_moving``) asks for it."""
+    if not (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg")):
+        raise ValueError('preconditioner must be "diagonal" or "amg"')
+    if preconditioner == "amg":
+        from . import _amg
+        _amg.require()
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
@@ -182,7 +195,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                                       prescribed_temperature=prescribed_temperature,
                                       heat_source_density=heat_source_density, motion=motion,
                                       inward_heat_flux=inward_heat_flux, convection=convection,
-                                      thermal_contact_conductance=thermal_contact_conductance)
+                                      thermal_contact_conductance=thermal_contact_conductance,
+                                      preconditioner=preconditioner)
         zeros = {}
         if radiation is not None:
             zeros["outward_radiative_heat_rate"] = np.zeros(mesh.num_nodes)
@@ -332,8 +346,10 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             # Above _spd_solve.ITERATIVE_ABOVE free unknowns: conjugate gradients, accepted by a correction on
             # the recomputed residual (the rule is in _spd_solve). When the iteration is not accepted, or a
             # check below fails on its result, the direct solve of smaller systems follows and decides.
+            # the default call is the one of earlier releases; "amg" adds only the keyword
+            extra = {} if preconditioner == "diagonal" else {"preconditioner": preconditioner}
             accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values,
-                                                    correction_limit=_CORRECTION_LIMIT)
+                                                    correction_limit=_CORRECTION_LIMIT, **extra)
             if accepted is not None:
                 try:
                     return finish(accepted, accepted, None, False)

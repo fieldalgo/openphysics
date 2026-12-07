@@ -253,6 +253,11 @@
     "pip": {"spdx": "MIT", "url": "https://github.com/pypa/pip",
             "bundled": "Vendors certifi's CA bundle (MPL-2.0), used unmodified, and other permissive pure-Python packages. Also ships distlib's Windows launcher executables (pip/_vendor/distlib/t*.exe, w*.exe; 32-bit, 64-bit, ARM64), built from distlib's PC/launcher.c (BSD-2-Clause); they import no C runtime DLL. Installed on every OS, run only on Windows. The wheel carries distlib's PSF-2.0 license text, not the launcher's BSD notice."},
     "pluggy": {"spdx": "MIT", "url": "https://github.com/pytest-dev/pluggy"},
+    "pyamg": {
+      "spdx": "MIT",
+      "url": "https://github.com/pyamg/pyamg",
+      "review": "galerkin[amg] optional extra (solve_steady_heat_3d(preconditioner=\"amg\")); imported only by galerkin._amg.require(). The 5.4.1 wheels carry no license file (dist-info holds METADATA, WHEEL and RECORD only) and declare 'License: MIT License' and the OSI MIT classifier; the MIT text (Copyright (c) 2008-2015 PyAMG Developers) is in the sdist's LICENSE.txt and quoted in docs/third-party.md. Native files of the cp312 manylinux x86_64, macOS (arm64, x86_64) and win_amd64 wheels are PyAMG's own pybind11 extension modules pyamg/amg_core/*.so or *.pyd (nine, one a test binding), linked to the system C++ runtime; no separate third-party shared library is bundled (the musllinux wheels, not a supported platform, bundle libstdc++ and libgcc_s). pyamg/_tools/_tester.py is a test helper adapted from NumPy (BSD-3-Clause). Checked 2026-12-07 on the PyPI files of 5.4.1."
+    },
     "pycparser": {"spdx": "BSD-3-Clause", "url": "https://github.com/eliben/pycparser"},
     "pydantic": {"spdx": "MIT", "url": "https://github.com/pydantic/pydantic"},
     "pydantic-core": {"spdx": "MIT", "url": "https://github.com/pydantic/pydantic-core",
