@@ -368,12 +368,17 @@ heat keys, `supports` and `stress_free_temperature`.
   Cancel discards the result. The mesh is `build_thermal3d_mesh`'s, so steady, time-dependent, Joule
   and stress runs of one geometry share the kept mesh.
 - **Size.** Studio has no stress limit of its own. The one limit is the engine's bound on
-  displacement unknowns (3 × nodes, 100,000;
+  displacement unknowns (3 × nodes, 340,000;
   [Limitations](mechanics_thermoelastic3d.md#limitations)), refused after the mesh step and before any
-  solve, in the engine's words: card 1 at 8 µm reads *mesh.element_size: 48,276 nodes × 3 = 144,828
-  displacement unknowns; the limit is 100,000. Use a larger mesh.element_size; the elastic solve's
-  memory and time grow quickly with size and depend on shape.* Card 1 at 10 µm (78,516 unknowns)
-  runs.
+  solve, in the engine's words: *mesh.element_size: 113,334 nodes × 3 = 340,002 displacement
+  unknowns; the limit is 340,000. Use a larger mesh.element_size; the elastic solve's memory and
+  time grow quickly with size and depend on shape.* Above 100,000 unknowns the engine solves by
+  iteration alone and refuses, in its words and under the same code, a model the iteration does not
+  solve. Card 1 at 10 µm (78,516 unknowns) runs as before. Card 1 at 8 µm (144,828 unknowns), which
+  the bound of 100,000 refused until 2026-12-08, runs by iteration alone: 26.1 s through the route,
+  the server process peaking at 1,964 MiB (an arm64 laptop, macOS, one BLAS thread, `ru_maxrss`,
+  the mesh child not counted; not measured on the Linux machine of the tables here). Card 1 at
+  6 µm is refused by `mesh.element_count_limit` before meshing.
   A Studio limit in tetrahedra was registered (PX5: the largest stress point that keeps within the
   time and memory of the largest steady point) and dropped after measuring, because the rule's
   premise changed. Its first points imported another checkout's older engine: stress at 10 µm
@@ -382,9 +387,9 @@ heat keys, `supports` and `stress_free_temperature`.
   BLAS thread, 2026-12-04 10:53–10:57 UTC): stress at 10 µm (129,462 tetrahedra) 11.20 s, 899.7 MiB;
   at 8 µm (246,398) 39.44 s, 1,616.9 MiB; steady at 6 µm 7.88 s, 711.6 MiB. The steady solve became
   16 times faster and the stress solve 5 times, so even 10 µm would fail that rule while its absolute
-  cost is small; the engine's bound, which refuses before any factorisation, falls between 10 µm
-  and 8 µm as the registered limit did.
-  **Absolute caps.** What a run just under the bound costs through this route (the server process,
+  cost is small; the engine's bound of that day (100,000 unknowns, since 2026-12-08 the bound on
+  what may be factored) fell between 10 µm and 8 µm as the registered limit did.
+  **Absolute caps.** What a run just under the factored bound of 100,000 unknowns costs through this route (the server process,
   its mesh child and the record) was registered on 2026-12-06 before any time or memory was read:
   each case must peak at 4,096 MiB or less and finish within 1,800 s, the two lines that set the
   engine's bound. The cases are card 1 at 9.5 µm (the smallest of 10, 9.5, 9 and 8.5 µm within the
@@ -665,7 +670,7 @@ Pre-registered (fixed before measuring; never loosened):
 | TS4 (S1) | the engine's four support sets that free a motion, by the check route on a kept mesh and by the run route; a missing material constant and ν = 0.5, −1, 0.7, −1.5 | refused in Studio's words, no solver call; 4/4 | 4/4 (*Supports leave Component 1 free to move or turn in 3 independent ways; fix one face, or add rollers on three faces, normal to x, y and z.*, with 3, 1, 1 and 3 ways); 6/6; 0 solver calls | same |
 | PX1 (S1) | Mesh, then steady, time-dependent, Joule and stress runs of one geometry | mesh child processes after the first: 0 | 0 | same |
 | TS5 (S1, study) | the engine's three-layer strip (TS5) through the route at 0.4, 0.2 and 0.1 mm | recorded, no gate; u equals the engine's bit for bit | curvature error 20.07 %, 9.14 %, 3.13 %, slope 1.339 (the engine's); equal | `test_studio_stress3d_study.py` |
-| Size (S1) | card 1 with Solid mechanics at 10 µm and at 8 µm through the route | 10 µm runs; 8 µm refused in the engine's words (`E-MESH-COUNT`), no solve | runs; refused, 0 solver calls | `test_studio_stress3d.py` |
+| Size (S1) | card 1 with Solid mechanics at 10 µm and at 8 µm through the route | 10 µm runs; 8 µm, with the size bound set one unknown below its count, refused in the engine's words (`E-MESH-COUNT`), no solve | runs; refused, 0 solver calls | `test_studio_stress3d.py` |
 | Caps (S1) | card 1 at 9.5 µm and the bound's cube (meshloom 0.32 mm, extrude 0.37 mm), each as Studio runs it and with the iteration off, through the route in one fresh process (registered 2026-12-06 before measuring) | peak memory ≤ 4,096 MiB, run time ≤ 1,800 s | 6 / 6; largest 3,958.1 MiB and 277.13 s (the extrude cube, iteration off) | `test_studio_stress3d_caps.py` (main-only job `studio-stress3d-caps`) |
 | PX3 (S1) | card 1's steady `/record` (run id removed) on main without thermal stress and with it | equal bytes | SHA-256 f0de2ff1…, 98,270 bytes, both | commit body |
 | PX4 (S1) | Save and Open of a project with a stress run; a Studio without thermal stress opening it | version 2, digest, document and values equal; refused in its words, tab unchanged | 2, equal; *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; …*, unchanged | `model3d_stress_browser.mjs` |

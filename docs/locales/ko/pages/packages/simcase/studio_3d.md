@@ -315,19 +315,24 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   않습니다.
 - **풀이**는 정상 열처럼 서버 스레드에서 `simcase.solve_thermoelastic3d`로 하므로 Cancel은 결과를 버립니다.
   메시는 `build_thermal3d_mesh`의 것이므로, 한 형상의 정상·시간 의존·줄·응력 실행은 보관된 메시를 함께 씁니다.
-- **크기.** Studio에는 응력 실행만의 한도가 없습니다. 한도는 엔진의 변위 미지수 경계(3 × 절점, 100,000;
+- **크기.** Studio에는 응력 실행만의 한도가 없습니다. 한도는 엔진의 변위 미지수 경계(3 × 절점, 340,000;
   [한계](mechanics_thermoelastic3d.md#한계)) 하나이며, 메시 단계 뒤 어느 풀이보다 먼저 엔진의 문구로 거절합니다:
-  8 µm의 카드 1은 *mesh.element_size: 48,276 nodes × 3 = 144,828 displacement unknowns; the limit is 100,000. Use a
-  larger mesh.element_size; the elastic solve's memory and time grow quickly with size and depend on shape.* 10 µm의
-  카드 1(미지수 78,516개)은 풀립니다.
+  *mesh.element_size: 113,334 nodes × 3 = 340,002 displacement unknowns; the limit is 340,000. Use a
+  larger mesh.element_size; the elastic solve's memory and time grow quickly with size and depend on shape.*
+  미지수 100,000개를 넘으면 엔진은 반복만으로 풀고, 반복이 풀지 못한 모델은 같은 코드로 엔진의 문구로 거절합니다.
+  10 µm의 카드 1(미지수 78,516개)은 전과 같이 풀립니다. 8 µm의 카드 1(미지수 144,828개)은 2026-12-08까지 100,000
+  경계가 거절했으나 이제 반복만으로 풀립니다: 경로로 26.1초, 서버 프로세스 최대 1,964 MiB(arm64 노트북, macOS, BLAS
+  스레드 하나, `ru_maxrss`, 메시 자식 프로세스는 세지 않음. 이 페이지 표의 Linux 기계에서는 재지 않았습니다).
+  6 µm의 카드 1은 메시 전에 `mesh.element_count_limit`가 거절합니다.
   사면체 수로 정하는 Studio 한도를 등록했으나(PX5: 가장 큰 정상 점의 시간과 메모리 안에 드는 가장 큰 응력 점),
   잰 뒤에 규칙의 전제가 바뀌어 버렸습니다. 처음 점들은 다른 체크아웃의 예전 엔진을 가져와 쟀습니다: 응력 10 µm
   56.75초, 1,937 MiB; 8 µm 269.87초, 5,495 MiB; 정상 6 µm(사면체 570,226개) 129.42초, 3,266.5 MiB. 이 페이지가
   설명하는 엔진에서 다시 재면(점마다 새 프로세스, BLAS 스레드 하나, 2026-12-04 10:53–10:57 UTC): 응력 10 µm(사면체
   129,462개) 11.20초, 899.7 MiB; 8 µm(246,398개) 39.44초, 1,616.9 MiB; 정상 6 µm 7.88초, 711.6 MiB. 정상 풀이는 16배,
   응력 풀이는 5배 빨라졌으므로 10 µm도 그 규칙을 넘지 못하지만 절대 비용은 작습니다. 어느 분해보다 먼저 거절하는
-  엔진의 경계는 등록했던 한도처럼 10 µm와 8 µm 사이에 있습니다.
-  **절대 상한.** 경계 바로 아래의 실행이 이 경로(서버 프로세스, 메시 자식, 기록)에서 얼마를 쓰는지를
+  그날 엔진의 경계(미지수 100,000개, 2026-12-08부터는 분해해도 되는 개수의 경계)는 등록했던 한도처럼 10 µm와 8 µm
+  사이에 있었습니다.
+  **절대 상한.** 분해 경계인 미지수 100,000개 바로 아래의 실행이 이 경로(서버 프로세스, 메시 자식, 기록)에서 얼마를 쓰는지를
   2026-12-06에 시간이나 메모리를 읽기 전에 등록했습니다: 사례마다 최대 메모리 4,096 MiB 이하, 1,800초 안에
   끝나야 합니다. 엔진의 경계를 정한 두 선과 같습니다. 사례는 9.5 µm의 카드 1(10, 9.5, 9, 8.5 µm 중 경계 안의
   가장 작은 크기; 9 µm는 미지수 105,336개)과 경계를 정한 조밀한 정육면체의 meshloom 경로 0.32 mm, extrude 경로
@@ -570,7 +575,7 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | TS4 (S1) | 운동을 풀어 두는 엔진의 지지 네 가지를 보관 메시의 검사 경로와 실행 경로로; 빠진 재료 상수와 ν = 0.5, −1, 0.7, −1.5 | Studio 문구로 거절, 풀이 호출 없음; 4/4 | 4/4(*Supports leave Component 1 free to move or turn in 3 independent ways; fix one face, or add rollers on three faces, normal to x, y and z.*, 방법 수 3, 1, 1, 3); 6/6; 풀이 호출 0 | 같은 곳 |
 | PX1 (S1) | Mesh 뒤 한 형상의 정상·시간 의존·줄·응력 실행 | 첫 뒤 메시 자식 프로세스: 0 | 0 | 같은 곳 |
 | TS5 (S1, 연구) | 엔진의 세 층 띠(TS5)를 경로로 0.4, 0.2, 0.1 mm에서 | 기록만, 게이트 없음; u가 엔진과 비트까지 같음 | 곡률 오차 20.07 %, 9.14 %, 3.13 %, 기울기 1.339(엔진과 같음); 같음 | `test_studio_stress3d_study.py` |
-| 크기 (S1) | 고체 역학을 더한 카드 1을 경로로 10 µm와 8 µm에서 | 10 µm는 풀림; 8 µm는 엔진 문구로 거절(`E-MESH-COUNT`), 풀이 없음 | 풀림; 거절, 풀이 호출 0 | `test_studio_stress3d.py` |
+| 크기 (S1) | 고체 역학을 더한 카드 1을 경로로 10 µm와 8 µm에서 | 10 µm는 풀림; 8 µm는 크기 경계를 그 미지수보다 하나 작게 두면 엔진 문구로 거절(`E-MESH-COUNT`), 풀이 없음 | 풀림; 거절, 풀이 호출 0 | `test_studio_stress3d.py` |
 | 상한 (S1) | 9.5 µm의 카드 1과 경계의 정육면체(meshloom 0.32 mm, extrude 0.37 mm), 각각 Studio가 돌리는 그대로와 반복을 끈 채, 경로로 새 프로세스 하나에서(2026-12-06 재기 전 등록) | 최대 메모리 ≤ 4,096 MiB, 실행 시간 ≤ 1,800초 | 6 / 6; 가장 큰 값 3,958.1 MiB, 277.13초(반복을 끈 extrude 정육면체) | `test_studio_stress3d_caps.py`(main 전용 job `studio-stress3d-caps`) |
 | PX3 (S1) | 열응력이 없는 main과 있는 트리에서 카드 1의 정상 `/record`(실행 id 뺌) | 같은 바이트 | SHA-256 f0de2ff1…, 98,270바이트, 둘 다 | 커밋 본문 |
 | PX4 (S1) | 응력 실행이 있는 프로젝트의 Save와 Open; 열응력이 없는 Studio가 그 파일을 엶 | 버전 2, 다이제스트·문서·값 같음; 그 Studio의 문구로 거절, 탭 그대로 | 2, 같음; *This model3d session holds a mechanics.thermoelastic3d document, which this Studio does not run; …*, 그대로 | `model3d_stress_browser.mjs` |

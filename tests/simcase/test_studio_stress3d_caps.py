@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Absolute caps on a Studio thermal stress run under the engine's unknowns bound ("(c)").
 
-Studio has no stress limit of its own (S1, decision (d)): the engine refuses a mesh over 100,000
-displacement unknowns before any solve, a bound set on 2026-11-29 where a compact cube's direct
-factorisation crossed 4,096 MiB with its elastic solve within 1,800 s. These checks ask what a run
-just under that bound costs through Studio's route (the server process, its mesh child and the
+Studio has no stress limit of its own (S1, decision (d)). The engine factors an elastic system of at
+most 100,000 displacement unknowns (``MAXIMUM_FACTORED_UNKNOWNS``; until 2026-12-08 also the size
+bound), a bound set on 2026-11-29 where a compact cube's direct factorisation crossed 4,096 MiB with
+its elastic solve within 1,800 s. These checks ask what a run just under that bound costs through Studio's route (the server process, its mesh child and the
 record).
 
 Pre-registered 2026-12-06 before any time or memory was read; never loosened. Unknown counts may be
@@ -96,8 +96,8 @@ def card(size: str) -> dict:
 def document(case: str) -> dict:
     """The case's document; AC1's size is chosen by unknown counts alone (no solve)."""
     if case == "AC1":
-        from simcase.mechanics3d import MAXIMUM_UNKNOWNS
-        admitted = [size for size in CARD_SIZES if unknowns(card(size)) <= MAXIMUM_UNKNOWNS]
+        from simcase.mechanics3d import MAXIMUM_FACTORED_UNKNOWNS      # the bound these caps were registered on
+        admitted = [size for size in CARD_SIZES if unknowns(card(size)) <= MAXIMUM_FACTORED_UNKNOWNS]
         return card(admitted[-1])
     return cube("meshloom" if case == "AC2" else "extrude")
 

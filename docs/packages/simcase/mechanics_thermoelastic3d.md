@@ -479,16 +479,18 @@ XS1–XS3 have no flux, so their values did not change.
   when that is not accepted or the iteration is not entered, and below that size it is always used
   (galerkin's [linear solve](../galerkin/elasticity3d.md#linear-solve) gives the conditions). The
   factorisation's memory and time grow quickly with the mesh, and a refused iteration falls back to
-  it, so it sets the bound. After meshing and before any solve, on every route, a mesh with more than
-  **100,000 displacement unknowns** (3 × nodes) is refused with `E-MESH-COUNT` at
-  `mesh.element_size`: "mesh.element_size: 37,320 nodes × 3 = 111,960 displacement unknowns; the
-  limit is 100,000. Use a larger mesh.element_size; …". The bound counts unknowns and is set by the
+  it, so it sets a bound on what may be factored: **100,000 displacement unknowns** (3 × nodes).
+  Up to that count a run solves as just described. Above it a run iterates and never factors (the
+  paragraphs after the first table), up to the size bound of **340,000 displacement unknowns**:
+  after meshing and before any solve, on every route, a larger mesh is refused with `E-MESH-COUNT`
+  at `mesh.element_size`: "mesh.element_size: 113,334 nodes × 3 = 340,002 displacement unknowns; the
+  limit is 340,000. Use a larger mesh.element_size; …". The rest of this paragraph and the first
+  table are about the factored bound. It counts unknowns and is set by the
   costliest shape, a compact cube. A thin part with the same unknowns needs much less (TS5's
   67,475-tetrahedron strip, 44,490 unknowns, factorised its elastic system in 4.6 s, the whole run in
-  17.7 s, on the same machine, 2026-12-01), so the bound refuses some meshes
-  that would fit. The bound stays while the factorisation is the fallback: the iteration lowers what
-  a run usually costs, not what it may cost. A change to the fallback edits this number and this
-  paragraph. The bound says where the measured compact cube, factorised, crossed 4 GiB on the
+  17.7 s, on the same machine, 2026-12-01), so the factored bound keeps some meshes
+  that would fit from being factored. It stays while the factorisation is the fallback: the iteration lowers what
+  a run usually costs, not what it may cost. The bound says where the measured compact cube, factorised, crossed 4 GiB on the
   machine below (its largest passing point uses
   3,939 MiB, 96 % of the line). It is not a promise that every model under it fits in 4 GiB, since
   another shape or mesh with more fill per unknown could need more, nor that a model over it would
@@ -543,3 +545,52 @@ XS1–XS3 have no flux, so their values did not change.
 
   The two routes' fill per unknown agrees where they meet: 1,818 (extrude, 0.55 mm) and 1,752
   (meshloom, 0.45 mm) at 32,700 and 36,915 unknowns.
+
+  **Above 100,000 unknowns** (2026-12-08) a static run passes `direct_fallback=False` to galerkin
+  ([Without a factorization](../galerkin/elasticity3d.md#without-a-factorization-direct_fallbackfalse)):
+  the iteration alone solves the elastic system, whatever the supports' reach, and nothing is
+  factored. A model the iteration does not solve is refused with `E-MESH-COUNT` at
+  `mesh.element_size`: "mesh.element_size: 107,537 nodes × 3 = 322,611 displacement unknowns are
+  above 100,000, where the elastic system is solved by iteration alone, and the iteration did not
+  solve this model. Use a larger mesh.element_size; very thin or soft layers, and parts far from
+  every support, make the iteration slow." So above 100,000 unknowns a run either returns a solution
+  the correction test accepted or stops in those words; its memory is the iteration's, not a
+  factorization's. Which models the iteration solves is not known before the run: the compact cube
+  and Studio's card 1 are solved (below), a package model with a stack of three dies and 50 µm bond layers at 322,611
+  unknowns is not (the message above is its refusal), and galerkin's table shows cantilevers of 7:1
+  and longer reaching the cap.
+
+  The size bound of **340,000 unknowns** is set by the same rule on the same cube, solved as a run
+  above 100,000 unknowns solves it: 343,332 → 340,000. The first failing points are 423,771
+  (meshloom, 4,439 MiB) and 545,025 (extrude, 4,595 MiB); time binds nowhere (79 s at most). The
+  extrude point at 507,000 unknowns passes (3,508 MiB) but lies above the first failing point of
+  the union, so it does not set the bound. This ladder ran on another machine than the table above:
+  an arm64 laptop, 16 GiB, macOS, Python 3.12, one BLAS thread, one fresh process per point, peak
+  memory by `ru_maxrss` (macOS has no VmHWM), 2026-12-08; it is not measured on the Linux machine.
+  Every point iterated and none factored. The meshloom points at 0.2 mm and below exceed the default
+  `mesh.element_count_limit` of 600,000 tetrahedra, which was raised for them, so a document reaches
+  the size bound on that route only with that limit raised. Studio's card 1 with solid mechanics,
+  through `simcase.run` on that laptop: 8 µm (144,828 unknowns) 24.7 s, 1,972 MiB; 7 µm (207,948)
+  37.7 s, 2,523 MiB; 6 µm is refused by the tetrahedron limit before meshing.
+
+| route | size | tetrahedra | unknowns 3N | iterations / cap | factorizations | run s | peak MiB | |
+|---|---|---|---|---|---|---|---|---|
+| meshloom | 0.45 mm | 58,682 | 36,915 | 1,222 / 3,252 | 0 | 5.4 | 650 | ✓ |
+| meshloom | 0.4 mm | 81,625 | 50,250 | 1,338 / 3,613 | 0 | 7.6 | 873 | ✓ |
+| meshloom | 0.36 mm | 109,365 | 65,667 | 1,470 / 3,959 | 0 | 9.7 | 1,128 | ✓ |
+| extrude | 0.45 mm | 141,312 | 78,408 | 1,711 / 4,220 | 0 | 3.8 | 1,067 | ✓ |
+| meshloom | 0.33 mm | 139,441 | 82,515 | 1,599 / 4,280 | 0 | 12.5 | 1,143 | ✓ |
+| extrude | 0.4 mm | 153,600 | 84,942 | 1,761 / 4,339 | 0 | 4.2 | 1,192 | ✓ |
+| meshloom | 0.3 mm | 188,509 | 111,960 | 1,741 / 4,736 | 0 | 17.6 | 1,509 | ✓ |
+| meshloom | 0.28 mm | 228,656 | 133,800 | 1,855 / 5,033 | 0 | 21.7 | 1,781 | ✓ |
+| meshloom | 0.26 mm | 281,386 | 162,516 | 1,963 / 5,378 | 0 | 25.2 | 2,202 | ✓ |
+| extrude | 0.36 mm | 344,064 | 183,831 | 2,362 / 5,620 | 0 | 11.8 | 1,989 | ✓ |
+| extrude | 0.33 mm | 380,928 | 202,848 | 2,418 / 5,814 | 0 | 13.4 | 2,311 | ✓ |
+| meshloom | 0.24 mm | 355,353 | 202,890 | 2,126 / 5,798 | 0 | 32.1 | 2,557 | ✓ |
+| extrude | 0.3 mm | 417,792 | 221,865 | 2,476 / 5,996 | 0 | 15.8 | 2,274 | ✓ |
+| extrude | 0.28 mm | 442,368 | 234,543 | 2,515 / 6,111 | 0 | 16.5 | 2,566 | ✓ |
+| meshloom | 0.22 mm | 463,298 | 263,865 | 2,298 / 6,331 | 0 | 43.5 | 2,674 | ✓ |
+| meshloom | 0.2 mm | 610,707 | 343,332 | 2,530 / 6,921 | 0 | 60.0 | 3,259 | ✓ |
+| meshloom | 0.185 mm | 762,496 | 423,771 | 2,712 / 7,433 | 0 | 78.6 | 4,439 | over 4 GiB |
+| extrude | 0.26 mm | 958,464 | 507,000 | 3,330 / 7,907 | 0 | 46.5 | 3,508 | ✓ (above the first failure) |
+| extrude | 0.24 mm | 1,032,192 | 545,025 | 3,362 / 8,105 | 0 | 49.4 | 4,595 | over 4 GiB |

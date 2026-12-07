@@ -122,7 +122,8 @@ class Elasticity3DResult(ResultSurface):
 
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                         body_force_density=None, traction=None, bonded_interfaces=None,
-                        interface_normal_stiffness=None, interface_tangential_stiffness=None):
+                        interface_normal_stiffness=None, interface_tangential_stiffness=None,
+                        direct_fallback=True):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -136,10 +137,14 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     tangential stiffness in Pa/m. Their displacement difference sets the
     traction on each side, including constrained nodes. Other face pairs
     can share displacement exactly through bonded_interfaces.
+    direct_fallback=False changes only a system of more than 10,000 free
+    unknowns: it is solved by the iteration alone, whatever its reach from the
+    supports, and a system the iteration does not accept (or cannot be given)
+    is refused with ValueError instead of being factored.
     """
     system = _solid_elasticity3d.equilibrium(
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
-        interface_tangential_stiffness=interface_tangential_stiffness)
+        interface_tangential_stiffness=interface_tangential_stiffness, direct_fallback=direct_fallback)
     return Elasticity3DResult(**system.fields())
