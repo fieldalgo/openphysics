@@ -263,3 +263,42 @@ def torus_mutual_inductance(major, minor, dz, n=16):
     w = ((wr[:, None] * rr[:, None]) * np.full_like(Tt, np.pi / n)).ravel() / (rho * C)
     return float(np.sum(w[:, None] * w[None, :]
                         * filament_mutual(rho[:, None], z[:, None], rho[None, :], z[None, :] + dz)))
+
+
+# ----------------------------------------------------------------------------- eddy currents (stage 2)
+
+def wire_mesh(a, b, length, skin, far, layers):
+    """Round wire r < a in a return cylinder r < b (side face 'side'), 0 < z < length.
+
+    Cross-section graded: size ``skin`` within 2 skin of the wire surface (both sides), ``far``
+    beyond; extruded in ``layers`` layers. Regions wire, air; faces z0, z1, side.
+    """
+    geo = f"""SetFactory("OpenCASCADE");
+Disk(1) = {{0,0,0,{a}}}; Disk(2) = {{0,0,0,{b}}};
+s() = BooleanFragments{{ Surface{{1,2}}; Delete; }}{{}};
+rim() = Curve In BoundingBox{{-{1.01 * a},-{1.01 * a},-{0.01 * a},{1.01 * a},{1.01 * a},{0.01 * a}}};
+Field[1] = Distance; Field[1].CurvesList = {{rim()}}; Field[1].Sampling = 400;
+Field[2] = Threshold; Field[2].InField = 1; Field[2].SizeMin = {skin}; Field[2].SizeMax = {far};
+Field[2].DistMin = {2 * skin}; Field[2].DistMax = {2 * skin + 4 * far};
+Background Field = 2;
+Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;
+Extrude{{0,0,{length}}}{{ Surface{{s()}}; Layers{{{layers}}}; }}
+Physical Volume("all") = Volume{{:}};
+"""
+    raw = run_geo(geo, far)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    regions = (np.hypot(cen[:, 0], cen[:, 1]) > a).astype(int)
+    faces = outward_faces(p, raw.tets)
+    zc = p[faces][:, :, 2].mean(axis=1)
+    eps = 1e-9 * length
+    tags = {"z0": faces[zc < eps], "z1": faces[zc > length - eps],
+            "side": faces[(zc >= eps) & (zc <= length - eps)]}
+    return Mesh3D(p, raw.tets, regions=regions, region_names=["wire", "air"], tagged_faces=tags)
+
+
+def wire_impedance_per_length(a, b, sigma, omega):
+    """Z' = k J0(ka) / (2 pi a sigma J1(ka)) + j omega mu0 ln(b/a) / (2 pi), exp(+j omega t), k^2 = -j omega mu0 sigma."""
+    from scipy.special import jv
+    k = np.sqrt(-1j * omega * mu_0 * sigma)
+    return k * jv(0, k * a) / (2 * np.pi * a * sigma * jv(1, k * a)) + 1j * omega * mu_0 * np.log(b / a) / (2 * np.pi)
