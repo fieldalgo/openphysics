@@ -371,6 +371,14 @@ def _small_disc_differences():
                 - free) for a in (0.1, 0.05, 0.025)]
 
 
+def test_d_small_disc_preregistered_halving():
+    # registered (d) VF7: (w, h) = (2, 1), centred disc, a = 0.1, 0.05, 0.025: the difference from the free strips
+    # (C-1) at most halves each time. Unmet: measured ratios 0.5105 and 0.5052 (the blocked measure is concave in
+    # a); kept as registered, see test_d_small_disc_added_check.
+    diffs = _small_disc_differences()
+    assert diffs[1] <= 0.5 * diffs[0] and diffs[2] <= 0.5 * diffs[1], diffs
+
+
 def test_d_small_disc_added_check():
     # added check (after the registered halving test, which is unmet): a small centred disc removes the lines
     # through it, measure 2a times the angle 2 atan(w/h) of the directions through the centre that meet both
