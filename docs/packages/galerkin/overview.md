@@ -62,6 +62,9 @@ references and fixed thresholds.
 | Piecewise-constant materials on named mesh regions for steady and transient heat, elasticity, thermoelasticity and both heat-to-mechanics workflows | `{region name: value}` in place of a scalar k, c, Q, E, nu or alpha | [Contract and validation](multimaterial.md) | — |
 | Public-reference benchmarks: Timoshenko (1925) bimetal strip and NAFEMS T4 | existing heat and mechanical stages; references `refsol.bimetal`, `refsol.thermal_convection` | [Validation](public_benchmarks.md) | [public_benchmarks.py](../../../examples/galerkin/public_benchmarks.py) |
 
+A private first step of material nonlinearity, Garofalo creep at a material point with its
+consistent tangent, is documented in [creep](creep.md); no public solver uses it yet.
+
 Units follow each contract: SI metres, seconds and Kelvin for heat and
 mechanics; heat flow per depth W/m, mechanical force per depth N/m and physical
 elastic energy per depth J/m. Vector modes retain complex transverse and
