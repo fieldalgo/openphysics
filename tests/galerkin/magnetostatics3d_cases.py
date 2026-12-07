@@ -444,3 +444,114 @@ def region_faces(mesh, region, tag):
     own = {tuple(sorted(f)) for q in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)) for f in tets[:, list(q)]}
     faces = mesh.tagged_faces[tag]
     return faces[[tuple(sorted(f)) in own for f in faces]]
+
+
+# ----------------------------------------------------------------------------- magnets and force
+
+def magnet_spheres_mesh(centres, radius, lo, hi, s=1.0):
+    """Spheres (regions sphere0, sphere1, ...) in the box [lo, hi], each with a Ball size field
+    h_in = radius/5 s, h_out = radius/2 s, Thickness radius/2 (the registered P-series rule);
+    one face tag per box side x0..z1."""
+    h_in, h_out = radius / 5 * s, radius / 2 * s
+    spheres = "".join(f"Sphere({k + 2}) = {{{c[0]},{c[1]},{c[2]},{radius}}}; " for k, c in enumerate(centres))
+    tags = ",".join(str(k + 2) for k in range(len(centres)))
+    fields = "".join(f"Field[{k + 1}] = Ball; Field[{k + 1}].Radius = {radius}; Field[{k + 1}].Thickness = {0.5 * radius};\n"
+                     f"Field[{k + 1}].XCenter = {c[0]}; Field[{k + 1}].YCenter = {c[1]}; Field[{k + 1}].ZCenter = {c[2]};\n"
+                     f"Field[{k + 1}].VIn = {h_in}; Field[{k + 1}].VOut = {h_out};\n" for k, c in enumerate(centres))
+    n = len(centres)
+    geo = f"""SetFactory("OpenCASCADE");
+Box(1) = {{{lo[0]},{lo[1]},{lo[2]},{hi[0] - lo[0]},{hi[1] - lo[1]},{hi[2] - lo[2]}}}; {spheres}
+v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{{tags}}}; Delete; }};
+Physical Volume("all") = Volume{{:}};
+{fields}Field[{n + 1}] = Min; Field[{n + 1}].FieldsList = {{{",".join(str(k + 1) for k in range(n))}}};
+Background Field = {n + 1};
+Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;
+"""
+    raw = run_geo(geo, h_out)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    regions = np.full(raw.num_tets, n)
+    for k, c in enumerate(centres):
+        regions[np.linalg.norm(cen - np.asarray(c), axis=1) < radius] = k
+    faces = outward_faces(p, raw.tets)
+    q = p[faces]
+    tags = {}
+    for name, axis, value in (("x0", 0, lo[0]), ("x1", 0, hi[0]), ("y0", 1, lo[1]), ("y1", 1, hi[1]),
+                              ("z0", 2, lo[2]), ("z1", 2, hi[2])):
+        tags[name] = faces[np.all(np.isclose(q[:, :, axis], value, atol=1e-9), axis=1)]
+    names = [f"sphere{k}" for k in range(n)] + ["air"]
+    return Mesh3D(p, raw.tets, regions=regions, region_names=names, tagged_faces=tags)
+
+
+def dipole_vector_potential(moment, centre):
+    """A(p) = mu0/(4 pi) m x r / |r|^3 of a point dipole m (A m^2) at centre."""
+    m, c = np.asarray(moment, dtype=float), np.asarray(centre, dtype=float)
+
+    def field(p):
+        r = p - c
+        return mu_0 / (4 * np.pi) * np.cross(np.broadcast_to(m, r.shape), r) / np.linalg.norm(r, axis=1)[:, None] ** 3
+    return field
+
+
+def dipole_flux_density(moment, centre):
+    m, c = np.asarray(moment, dtype=float), np.asarray(centre, dtype=float)
+
+    def field(p):
+        r = p - c
+        d = np.linalg.norm(r, axis=1)[:, None]
+        n = r / d
+        return mu_0 / (4 * np.pi) * (3 * n * (n @ m)[:, None] - m) / d ** 3
+    return field
+
+
+def sphere_moment(radius, remanence):
+    """m = 4 pi a^3 B_r / (3 mu0) of a uniformly magnetised sphere with mu_rec = 1."""
+    return 4 * np.pi * radius ** 3 * np.asarray(remanence, dtype=float) / (3 * mu_0)
+
+
+def dipole_force(m1, c1, m2, c2):
+    """Force on dipole m2 at c2 in the field of m1 at c1: grad(m2 . B1) (exact for rigid spheres)."""
+    m1, m2 = np.asarray(m1, float), np.asarray(m2, float)
+    r = np.asarray(c2, float) - np.asarray(c1, float)
+    d = np.linalg.norm(r)
+    n = r / d
+    return 3 * mu_0 / (4 * np.pi * d ** 4) * ((n @ m2) * m1 + (n @ m1) * m2 + (m1 @ m2) * n
+                                               - 5 * (n @ m1) * (n @ m2) * n)
+
+
+def magnet_surface_load(space, mask, magnetisation):
+    """The magnet load by the independent surface path: int (M x n) . W_e dS over the faceted surface
+    of the tetrahedra in ``mask`` (outward n), M constant (A/m); W_e is linear on a face, so the
+    three-point edge-midpoint rule is exact. Faces between two magnet tetrahedra are left out (M is
+    continuous across them). Equals int M . curl W_e dV exactly."""
+    from galerkin.core.tets import tet_gradients
+    mesh = space.mesh
+    g, _ = tet_gradients(mesh)
+    loc = [(0, 1, 2, 3), (0, 1, 3, 2), (0, 2, 3, 1), (1, 2, 3, 0)]
+    tets = np.flatnonzero(mask)
+    faces = np.concatenate([mesh.tets[tets][:, list(q[:3])] for q in loc])
+    owner = np.tile(tets, 4)
+    slot = np.repeat(np.arange(4), len(tets))
+    _, inv, cnt = np.unique(np.sort(faces, axis=1), axis=0, return_inverse=True, return_counts=True)
+    surface = cnt[inv] == 1
+    load = np.zeros(space.num_edges)
+    I = np.array([0, 0, 0, 1, 1, 2]); J = np.array([1, 2, 3, 2, 3, 3])
+    M = np.asarray(magnetisation, dtype=float)
+    for f, t, k in zip(faces[surface], owner[surface], slot[surface]):
+        p = mesh.nodes[f]
+        n = np.cross(p[1] - p[0], p[2] - p[0])
+        area = 0.5 * np.linalg.norm(n)
+        n = n / (2 * area)
+        opposite = mesh.nodes[mesh.tets[t, loc[k][3]]]
+        if n @ (opposite - p[0]) > 0:
+            n = -n
+        K = np.cross(M, n)
+        local = [list(mesh.tets[t]).index(v) for v in f]          # local vertex numbers of the face
+        total = np.zeros(6)
+        for a_, b_ in ((0, 1), (1, 2), (0, 2)):                    # edge midpoints of the face
+            lam = np.zeros(4)
+            lam[local[a_]] = lam[local[b_]] = 0.5
+            W = lam[I, None] * g[t, J] - lam[J, None] * g[t, I]      # (6, 3)
+            total += (area / 3) * (W @ K)
+        np.add.at(load, space.tet_edges[t], total * space.signs[t])
+    return load
