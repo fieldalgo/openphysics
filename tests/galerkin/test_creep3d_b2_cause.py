@@ -238,3 +238,6 @@ def test_c2b_p1_pure_bending_is_first_order():
         errors.append(bending(mesh, mesh))
     print(f"C2(b) P1 bending {errors} orders {order(errors)}")
     assert abs(order(errors)[-1] - 1.0) <= 0.1, (errors, order(errors))
+
+
+# C3 (creep coupling to nr = 64) does not meet its registered order: test_creep3d_b2_cause_unmet.py.
