@@ -33,7 +33,17 @@ CG_RTOL, still above the load's own, so the projection is repeated (at most PROJ
 the residual's kernel measure is at most the load's (``kernel_measure``); otherwise not accepted. The
 load itself is not projected. Because A is fixed only
 up to the kernel, a correction is accepted on B:
-max over tetrahedra |curl e| <= ACCEPT_B * max |B|. None (not accepted) when the cap is reached, a step
+max over tetrahedra |curl e| <= ACCEPT_B * max |B|.
+
+Projected iteration (registered fix R3/P1, chosen on selection meshes before the judged runs): on a
+system without flux walls the recursively updated residual drifts into the kernel by rounding
+(observed growth of |G^T r|/|r| from 1e-15 to 1e-1 near the target), the recurrence loses its
+consistency and the iteration stops before the target. Each iteration therefore projects, with one
+pass of the projection above, both the updated residual and the preconditioner output onto the range:
+r_0 = P b, z_0 = P M r_0, p_0 = z_0; then alpha = r.z / p.Ap, x += alpha p, r <- P(r - alpha A p),
+z <- P M r, p <- z + (r.z_new / r.z_old) p. The descent checks, the target ||r|| <= CG_RTOL ||b||
+(on the projected recursive residual) and the cap are those of ``_spd_solve._pcg``; corrections use the
+same iteration. Cost: two vertex-Laplacian solves per iteration (reported as laplacian_iterations). None (not accepted) when the cap is reached, a step
 is not a descent or a number is not finite, or no correction is accepted; the caller then solves
 directly.
 """
@@ -135,6 +145,46 @@ class KernelProjection:
         return r - self.G @ full
 
 
+def projected_pcg(A, b, maxiter, apply, project, counts):
+    """``(x, converged, iterations)``: conjugate gradients with the residual and the preconditioner
+    output projected onto the range each iteration (module docstring). ``project(v, counts)`` is one
+    pass of KernelProjection; None from it ends the iteration as not converged."""
+    x = np.zeros(len(b))
+    target = CG_RTOL * float(np.linalg.norm(b))
+    r = project(b, counts)
+    if r is None or not np.isfinite(target):
+        return x, False, 0
+    z = project(apply(r), counts)
+    if z is None:
+        return x, False, 0
+    p = z.copy()
+    rz = float(r @ z)
+    for iteration in range(1, maxiter + 1):
+        if not (rz > 0.0 and np.isfinite(rz)):
+            return x, False, iteration - 1
+        Ap = A @ p
+        curvature = float(p @ Ap)
+        if not (curvature > 0.0 and np.isfinite(curvature)):
+            return x, False, iteration - 1
+        step = rz / curvature
+        x = x + step * p
+        r = project(r - step * Ap, counts)
+        if r is None:
+            return x, False, iteration
+        norm = float(np.linalg.norm(r))
+        if not np.isfinite(norm):
+            return x, False, iteration
+        if norm <= target:
+            return x, True, iteration
+        z = project(apply(r), counts)
+        if z is None:
+            return x, False, iteration
+        rz_next = float(r @ z)
+        p = z + (rz_next / rz) * p
+        rz = rz_next
+    return x, False, maxiter
+
+
 def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
     """The accepted free-edge solutions (n_free, k) of K_f x = rhs, or None; ``counts`` receives
     unknowns, cap, iterations (summed), corrections, last_correction (on B), levels.
@@ -153,7 +203,6 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
     matrix_exponent = _spd_solve._exponent(float(diagonal.max()))
     A = K.copy().tocsr()
     A.data = np.ldexp(A.data, -matrix_exponent)
-    diagonal = np.ldexp(diagonal, -matrix_exponent)
     apply, counts["levels"] = hx_preconditioner(A, Pi)
     project = KernelProjection(incidence)
     out = np.zeros_like(rhs, dtype=float)
@@ -165,7 +214,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
         b = np.ldexp(rhs[:, k], -load_exponent)
         target = kernel_measure(project.G, b)
         left = cap - counts["iterations"]
-        x, converged, used = _spd_solve._pcg(A, diagonal, b, left, apply)
+        x, converged, used = projected_pcg(A, b, left, apply, project, counts)
         counts["iterations"] += used
         if not converged:
             return None
@@ -184,7 +233,7 @@ def solve(K, rhs, free, curl_of, *, Pi, counts, incidence):
                 if kernel_measure(project.G, residual) > target:
                     return None
             left = cap - counts["iterations"]
-            correction, converged, used = _spd_solve._pcg(A, diagonal, residual, left, apply)
+            correction, converged, used = projected_pcg(A, residual, left, apply, project, counts)
             counts["iterations"] += used
             counts["corrections"] += 1
             if not converged:
