@@ -51,6 +51,8 @@
     {"module": "galerkin.transient_thermal_mechanical", "class": "TransientThermoelasticStep", "reason": "one stored step of a TransientThermoelasticResult"},
     {"module": "galerkin.cavity", "class": "CavityResult", "reason": "returned by solve_cavity and solve_cavity_box"},
     {"module": "galerkin.material_cavity", "class": "MaterialCavityResult", "reason": "returned by solve_material_cavity and solve_material_cavity_box"},
+    {"module": "refsol.buckling", "class": "ColumnBuckling", "reason": "returned by euler_column and shear_column"},
+    {"module": "refsol.buckling", "class": "PlateBuckling", "reason": "returned by plate_simply_supported"},
     {"module": "refsol.bimetal", "class": "BimetalCurvature", "reason": "returned by curvature"},
     {"module": "refsol.bimetal", "class": "StripFields", "reason": "returned by strip_fields"},
     {"module": "refsol.benchmarks", "class": "RibWaveguide", "reason": "one published case returned by rib_waveguides (in SI from refsol._published, spec D44)"},
