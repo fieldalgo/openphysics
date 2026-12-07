@@ -233,6 +233,8 @@ run.
 ## Limits
 
 - One uniform initial temperature, and every fixed temperature equal to it.
+- A separate body with no fixed temperature and no convection is solved (`joule.steady3d` refuses it):
+  its Joule heat stays in it. The same test file checks it against T0 + σ E² t / C to 1e-10 of the rise.
 - The voltage is constant on each interval (taken at its midpoint); include the switch times
   in `study.time`. The window switches every fixed potential together.
 - σ(T) is the `linear_resistivity` model only; the coupling is Picard (no Newton).
