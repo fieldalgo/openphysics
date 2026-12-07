@@ -1296,18 +1296,26 @@ STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volume
 GALERKIN_STOKES_OUTPUT_ONLY = {"viscous_dissipation_per_depth": "W/m"}
 
 
+# The registry addition of refsol.piezoelectric: material constants of a piezoelectric (e-form and the strain-charge
+# datasheet form) and its outputs.
+PIEZO_MENUS = {"piezoelectric_stress_coefficient": ("C/m^2",), "piezoelectric_strain_coefficient": ("C/N",),
+               "elastic_compliance": ("m^2/N",)}
+PIEZO_OUTPUT_ONLY = {"surface_charge_density": "C/m^2", "electromechanical_coupling_squared": "1",
+                     "antiresonant_frequency": "Hz"}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
-              GALERKIN_STOKES_OUTPUT_ONLY)
+              GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
                        **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
-                       **STOKES_MENUS}.items():
+                       **STOKES_MENUS, **PIEZO_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1316,7 +1324,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
-                       **GALERKIN_STOKES_OUTPUT_ONLY}.items():
+                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1603,7 +1611,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # wall_velocity, angular_velocity, characteristic_velocity and moment_per_depth: 311 and 450 before both.
     # galerkin.stokes adds viscous_dissipation_per_depth and the role name prescribed_velocity: 329 and 468
     # until then.
-    assert len(units._ENTRIES) == 330 and len(names) == 470
+    # refsol.piezoelectric adds piezoelectric_stress_coefficient, piezoelectric_strain_coefficient,
+    # elastic_compliance and the outputs surface_charge_density, electromechanical_coupling_squared and
+    # antiresonant_frequency: 330 and 470 until then.
+    assert len(units._ENTRIES) == 336 and len(names) == 476
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
