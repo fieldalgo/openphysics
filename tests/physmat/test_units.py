@@ -1250,7 +1250,8 @@ PHASE3_L3_OUTPUT_ONLY = {"electric_flux_density": "C/m^2", "applied_charge_per_d
 #: output entries that also have an api place (P3_L3_NAMES and P3_L3_CAVITY_API pin their places); their menu is
 #: still checked. resonant_frequency and wavenumber_squared gain theirs in L3 commit 12b0.
 OUTPUT_AND_API = ("unnormalized_electric_field", "unnormalized_electric_field_line_integral", "resonant_frequency",
-                  "wavenumber_squared", "magnetic_field")       # magnetic_field: the H column of a BHCurve table
+                  "wavenumber_squared", "magnetic_field",       # magnetic_field: the H column of a BHCurve table
+                  "surface_charge_density")                     # also a boundary charge load of galerkin.piezoelectric
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
 PHASE3_L3_RADIUS_MENUS = {"radius": L_MENU}
@@ -1302,6 +1303,8 @@ PIEZO_MENUS = {"piezoelectric_stress_coefficient": ("C/m^2",), "piezoelectric_st
                "elastic_compliance": ("m^2/N",)}
 PIEZO_OUTPUT_ONLY = {"surface_charge_density": "C/m^2", "electromechanical_coupling_squared": "1",
                      "antiresonant_frequency": "Hz"}
+# The registry addition of galerkin.piezoelectric: the electrode potential (output; a floating electrode's is solved).
+GALERKIN_PIEZO_OUTPUT_ONLY = {"electrode_potential": "V"}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1310,7 +1313,7 @@ def test_r11_every_menu_equals_the_design_table():
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
               BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY,
-              GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY)
+              GALERKIN_STOKES_OUTPUT_ONLY, PIEZO_MENUS, PIEZO_OUTPUT_ONLY, GALERKIN_PIEZO_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1324,7 +1327,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
-                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY}.items():
+                       **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **GALERKIN_PIEZO_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1614,7 +1617,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # refsol.piezoelectric adds piezoelectric_stress_coefficient, piezoelectric_strain_coefficient,
     # elastic_compliance and the outputs surface_charge_density, electromechanical_coupling_squared and
     # antiresonant_frequency: 330 and 470 until then.
-    assert len(units._ENTRIES) == 336 and len(names) == 476
+    # galerkin.piezoelectric adds electrode_potential (output) and the api place of surface_charge_density:
+    # 336 and 476 until then.
+    assert len(units._ENTRIES) == 337 and len(names) == 477
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

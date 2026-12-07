@@ -2633,6 +2633,7 @@
   "electric_power_per_depth": "electric_power_per_depth",
   "electrical_conductivity": "electrical_conductivity",
   "electrical_resistivity": "electrical_resistivity",
+  "electrode_potential": "electrode_potential",
   "electromechanical_coupling_squared": "electromechanical_coupling_squared",
   "element_count_limit": "element_count_limit",
   "element_growth_rate": "element_growth_rate",
