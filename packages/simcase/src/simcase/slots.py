@@ -354,6 +354,10 @@ def _guards_hold(segments: tuple[Segment, ...], path, tree) -> bool:
     return True
 
 
+#: a path segment's shape when no pattern names it as a literal key there, and a list index's
+_OTHER_KEY, _INDEX = object(), object()
+
+
 class SlotTable:
     """The slots of one document kind: matching, siblings, requirements and defaults."""
 
@@ -372,24 +376,50 @@ class SlotTable:
         self._by_length: dict[int, list] = {}
         for compiled, e in self.entries:
             self._by_length.setdefault(len(compiled), []).append((compiled, e))
+        # the literal keys any pattern names at each position: a path segment that is none of them
+        # matches exactly the patterns that any string matches there
+        self._literals: dict[int, set] = {}
+        for compiled, _e in self.entries:
+            for i, seg in enumerate(compiled):
+                if seg.kind == "key":
+                    self._literals.setdefault(i, set()).add(seg.name)
+        self._matching: dict[tuple, list] = {}
+        self._below: dict[tuple, list] = {}
+
+    def _shape(self, path) -> tuple:
+        """``path`` as the segment patterns see it: a literal some pattern names at that position, or
+        any other string, or a list index. Two paths of one shape match the same patterns, guards aside."""
+        out = []
+        for i, p in enumerate(path):
+            if isinstance(p, str):
+                out.append(p if p in self._literals.get(i, ()) else _OTHER_KEY)
+            elif isinstance(p, int):
+                out.append(_INDEX)
+            else:
+                return None                          # not a document path: matched pattern by pattern
+        return tuple(out)
 
     def match(self, path, tree) -> list[dict]:
         """Every slot whose pattern matches ``path`` (a list of keys and indices) in ``tree``."""
-        found = []
-        for compiled, e in self._by_length.get(len(path), ()):
-            if all(s.matches(p) for s, p in zip(compiled, path)) and _guards_hold(compiled, path, tree):
-                found.append(e)
-        return found
+        shape = self._shape(path)
+        candidates = self._matching.get(shape) if shape is not None else None
+        if candidates is None:
+            candidates = [(compiled, e) for compiled, e in self._by_length.get(len(path), ())
+                          if all(s.matches(p) for s, p in zip(compiled, path))]
+            if shape is not None:
+                self._matching[shape] = candidates
+        return [e for compiled, e in candidates if _guards_hold(compiled, path, tree)]
 
     def children(self, path, tree) -> list[dict]:
         """The slots one segment below ``path`` that name a literal key."""
-        found = []
-        for compiled, e in self._by_length.get(len(path) + 1, ()):
-            last = compiled[-1]
-            if last.kind == "key" and all(s.matches(p) for s, p in zip(compiled, path)) \
-                    and _guards_hold(compiled[:-1], path, tree):
-                found.append(e)
-        return found
+        shape = self._shape(path)
+        candidates = self._below.get(shape) if shape is not None else None
+        if candidates is None:
+            candidates = [(compiled, e) for compiled, e in self._by_length.get(len(path) + 1, ())
+                          if compiled[-1].kind == "key" and all(s.matches(p) for s, p in zip(compiled, path))]
+            if shape is not None:
+                self._below[shape] = candidates
+        return [e for compiled, e in candidates if _guards_hold(compiled[:-1], path, tree)]
 
     def policy(self) -> dict:
         """The material policy of this kind: the ``materials.*`` slot with its overrides
