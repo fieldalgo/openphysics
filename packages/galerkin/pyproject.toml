@@ -47,6 +47,9 @@ figures = ["matplotlib>=3.8"]
 # precision needs jax.config.update("jax_enable_x64", True) before arrays are made.
 jax = ["jax>=0.12.0.1", "jaxlib>=0.12.0.1"]
 torch = ["torch>=2.14.1"]
+# Optional AMG preconditioner for the steady 3D heat iteration (solve_steady_heat_3d(preconditioner="amg")).
+# PyAMG (MIT) has wheels for Linux x86_64, macOS and Windows x86_64 only; elsewhere keep the default.
+amg = ["pyamg>=5.4.1,<6"]
 # Reference tools for code-to-code comparisons (tests/galerkin/test_crosscheck_*.py), test only.
 # Permissive licenses only, by choice; weak-copyleft or GPL reference tools run
 # separately and are never installed here. See docs/third-party.md in the repository.

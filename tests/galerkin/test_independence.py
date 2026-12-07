@@ -40,8 +40,10 @@ def test_engine_never_imports_refsol():
 def test_engine_dependencies_are_numpy_scipy_and_array_api_compat():
     # Python >=3.12 is required by this package; classify stdlib by Python itself.
     # array_api_compat (galerkin.core.backend) is the one addition; JAX and PyTorch are
-    # optional and reached through sys.modules, never imported by name.
-    allowed = {"numpy", "scipy", "array_api_compat", "galerkin"} | sys.stdlib_module_names
+    # optional and reached through sys.modules, never imported by name. pyamg is the optional
+    # extra galerkin[amg]: imported only inside galerkin._amg.require(), when a caller asks for
+    # preconditioner="amg" (tests/galerkin/test_thermal3d_amg.py checks the default never imports it).
+    allowed = {"numpy", "scipy", "array_api_compat", "galerkin", "pyamg"} | sys.stdlib_module_names
     extra = set()
     for p in ENGINE.rglob("*.py"):
         extra |= {m for m in _imported_modules(p)
