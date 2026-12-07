@@ -213,6 +213,22 @@ _MAGNETOSTATICS = [
     ("magnetostatics", "axisymmetric_sine_fields", dict(points=P2, relative_permeability=1.0)),
     ("magnetostatics", "axisymmetric_sine_energy", dict(relative_permeability=1.0)),
 ]
+_FR = dict(initial_relative_permeability=1000.0, saturation_flux_density=1.6)
+_NONLINEAR = [
+    ("magnetostatics_nonlinear", "froehlich_curve", dict(_FR, magnetic_flux_density=1.0)),
+    ("magnetostatics_nonlinear", "slab_fields", dict(_FR, points=[[1.5e-3, 0.0]], position=(0.0, 1e-3, 2e-3),
+                                                     current_density=1e6, relative_permeability=1.0)),
+    ("magnetostatics_nonlinear", "slab_integrals", dict(_FR, position=(0.0, 1e-3, 2e-3), current_density=1e6,
+                                                        length=1e-3, relative_permeability=1.0)),
+    ("magnetostatics_nonlinear", "coax_fields", dict(_FR, points=[[2e-3, 0.0]], position=(1e-3, 3e-3), current=10.0,
+                                                     relative_permeability=1.0)),
+    ("magnetostatics_nonlinear", "coax_integrals", dict(_FR, position=(1e-3, 3e-3), current=10.0,
+                                                        relative_permeability=1.0)),
+    ("magnetostatics_nonlinear", "solenoid_fields", dict(_FR, points=[[1e-3, 0.0]], position=(2e-3, 3e-3),
+                                                         current_density=1e6)),
+    ("magnetostatics_nonlinear", "solenoid_integrals", dict(_FR, position=(2e-3, 3e-3), current_density=1e6,
+                                                            length=2e-3)),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -282,7 +298,7 @@ _EM_CAVITY = [
 # metallic: each callable that takes a quantity has a case.
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _NONLINEAR}
 
 
 @pytest.fixture(scope="module")
