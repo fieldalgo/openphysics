@@ -89,7 +89,7 @@ def test_backward_euler_time_error_is_separate_from_space(plane, constrained):
         else:
             error = np.max(abs(step.mechanics.displacement-exact.displacement))
             predicted = ALPHA*expected_error*(1 if plane == 'stress' else 1+NU)
-        assert error == pytest.approx(predicted, rel=1e-8)
+        assert error == pytest.approx(predicted, rel=1e-8, abs=0)
         errors.append(error)
     orders = np.log2(np.array(errors[:-1])/errors[1:])
     assert np.all((orders >= .99) & (orders <= 1.01))
