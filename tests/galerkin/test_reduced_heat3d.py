@@ -193,3 +193,130 @@ def _floating_component():
     held = {int(i): T0 for i in one.boundary["x0"]}
     build_reduced_steady_heat_3d(mesh, parameter_range={"thermal_conductivity": {"s": (1.0, 2.0)}},
                                  prescribed_temperature=held)
+
+
+# -- R3: two regions, three parameters (registered after the R2 results) ------------------------------------
+
+R3_RANGE = {"thermal_conductivity": {"left": (0.5, 2.0), "right": (0.5, 2.0)},
+            "heat_transfer_coefficient": {"z1": (5.0, 50.0)}}
+R3_SOURCE = {"left": 1e5, "right": 0.0}
+
+
+def halves(n=16):
+    box = box_mesh(1.0, 1.0, 0.25, n, n, n//4)
+    centroid = box.nodes[box.tets].mean(axis=1)
+    return regioned(box, (centroid[:, 0] > 0.5).astype(int), ["left", "right"])
+
+
+def r3_build(mesh, **options):
+    return build_reduced_steady_heat_3d(mesh, parameter_range=R3_RANGE,
+                                        prescribed_temperature={int(i): T0 for i in mesh.boundary["z0"]},
+                                        heat_source_density=R3_SOURCE, ambient_temperature={"z1": 290.0}, **options)
+
+
+def r3_full(mesh, mu):
+    from galerkin.thermal3d import solve_steady_heat_3d
+    return solve_steady_heat_3d(mesh, thermal_conductivity={"left": mu[0], "right": mu[1]},
+                                prescribed_temperature={int(i): T0 for i in mesh.boundary["z0"]},
+                                heat_source_density=R3_SOURCE, convection={"z1": (mu[2], 290.0)}).temperature
+
+
+def compare(model, mesh, mu, full):
+    """Relative energy error (lift = 300 K; and the zero-extension lift of the registration's wording),
+    nodal relative error, the bound and its ceiling sqrt(gamma_UB/alpha_LB)."""
+    pieces = model._affine.pieces
+    matrix = sum(t*op for t, op in zip(mu, pieces.stiffness + pieces.face_mass))
+    result = model.solve(thermal_conductivity={"left": mu[0], "right": mu[1]}, heat_transfer_coefficient={"z1": mu[2]})
+    error = result.temperature - full
+    lifted = full - T0
+    literal = full.copy()
+    literal[pieces.fixed] = 0.0
+    energy = np.sqrt(error @ (matrix @ error))
+    ratios = mu/model.reference_parameter
+    reduced = result.temperature - T0
+    return {"relative": energy/np.sqrt(lifted @ (matrix @ lifted)),
+            "relative_literal": energy/np.sqrt(literal @ (matrix @ literal)),
+            "nodal": np.max(np.abs(error))/np.max(np.abs(lifted)),
+            "bound": result.relative_error_bound,
+            "eta": result.relative_error_bound*np.sqrt(reduced @ (matrix @ reduced))/energy if energy else np.inf,
+            "ceiling": np.sqrt(ratios.max()/ratios.min())}
+
+
+@pytest.fixture(scope="module")
+def r3():
+    mesh = halves()
+    return mesh, r3_build(mesh)
+
+
+def test_r3_accuracy_and_bound_on_the_test_set(r3, record_property):
+    # Registered (3) N <= 60 with the defaults (prediction N <= 20, reported); (1) every one of the 64 test
+    # parameters: relative energy error <= 1e-6 and nodal error / max|T_h - 300| <= 1e-5 against the public
+    # full solve; (2) 1 <= eta <= sqrt(gamma_UB/alpha_LB) (max <= sqrt(10)), excluding relative errors
+    # <= 1e-12 (counted). Failing parameters are listed with their values.
+    mesh, model = r3
+    assert model.reduced_basis_size <= 60
+    tests = sample_set(model.parameter_bounds)
+    assert not (tests[:, None, :] == model.training_parameters[None]).all(axis=2).any()
+    rows = [compare(model, mesh, mu, r3_full(mesh, mu)) for mu in tests]
+    failing = [(mu.tolist(), row) for mu, row in zip(tests, rows) if row["relative"] > 1e-6 or row["nodal"] > 1e-5]
+    kept = [row for row in rows if row["relative"] > 1e-12]
+    bad_eta = [row for row in kept if not 1.0 <= row["eta"] <= row["ceiling"]]
+    summary = {"basis_size": model.reduced_basis_size,
+               "relative_max": max(r["relative"] for r in rows),
+               "relative_literal_max": max(r["relative_literal"] for r in rows),
+               "nodal_max": max(r["nodal"] for r in rows),
+               "bound_max": max(r["bound"] for r in rows), "bound_median": float(np.median([r["bound"] for r in rows])),
+               "bound_above_tolerance": sum(r["bound"] > 1e-6 for r in rows),
+               "eta_min": min((r["eta"] for r in kept), default=None),
+               "eta_max": max((r["eta"] for r in kept), default=None),
+               "excluded": len(rows) - len(kept), "failing": failing}
+    record_property("r3", summary)
+    assert not failing, failing
+    assert not bad_eta, bad_eta
+    assert summary["eta_max"] is None or summary["eta_max"] <= np.sqrt(10.0)
+
+
+def test_r3_properties(r3):
+    mesh, model = r3
+    inner = model._affine.inner
+    gram = model.basis.T @ (inner @ model.basis)
+    assert np.max(np.abs(gram - np.eye(len(gram)))) <= 1e-12
+    for mu in model.chosen_parameters:
+        relative, *_ = _energy_errors(model, mu)
+        assert relative <= 1e-10, (mu, relative)
+    again = r3_build(mesh)
+    assert np.array_equal(model.basis, again.basis)
+    assert np.array_equal(model.chosen_parameters, again.chosen_parameters)
+    assert np.array_equal(model.training_bound, again.training_bound)
+
+
+@pytest.mark.slow
+def test_r3_speed_reported(record_property):
+    # Registered (4), reported only: median online (no reconstruction), reconstruction and full-order times over
+    # the test set on R3 and R3f (32 x 32 x 8), the offline time, and the R3f/R3 online ratio
+    # (predictions: full/online >= 100 on R3f, online ratio <= 2).
+    import platform
+    import time
+    report = {"platform": f"{platform.machine()} {platform.system()} Python {platform.python_version()}"}
+    for label, n in (("R3", 16), ("R3f", 32)):
+        mesh = halves(n)
+        start = time.perf_counter()
+        model = r3_build(mesh)
+        offline = time.perf_counter() - start
+        online, rebuilt, full = [], [], []
+        for mu in sample_set(model.parameter_bounds)[:16]:
+            kwargs = dict(thermal_conductivity={"left": mu[0], "right": mu[1]}, heat_transfer_coefficient={"z1": mu[2]})
+            start = time.perf_counter()
+            model.solve(**kwargs, reconstruct=False)
+            online.append(time.perf_counter() - start)
+            start = time.perf_counter()
+            model.solve(**kwargs)
+            rebuilt.append(time.perf_counter() - start)
+            start = time.perf_counter()
+            r3_full(mesh, mu)
+            full.append(time.perf_counter() - start)
+        report[label] = {"nodes": mesh.num_nodes, "basis_size": model.reduced_basis_size, "offline_s": offline,
+                         "online_s": float(np.median(online)), "reconstruct_s": float(np.median(rebuilt)),
+                         "full_s": float(np.median(full)), "full_over_online": float(np.median(full)/np.median(online))}
+    report["online_ratio_fine_over_coarse"] = report["R3f"]["online_s"]/report["R3"]["online_s"]
+    record_property("speed", report)
