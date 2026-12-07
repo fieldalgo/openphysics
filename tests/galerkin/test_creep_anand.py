@@ -195,7 +195,7 @@ def _cycle_temperature(t):
     return T_REF + 100.0 * _tri(t)            # stress free at t = 0: strain and temperature start at 0, T_REF
 
 
-# test_a3_cyclic_history_converges_first_order_to_radau: test_creep_anand_cycle.py (kept apart).
+# test_a3_cyclic_history_converges_first_order_to_radau: in 93dcb4c, outside the landing (kept apart).
 
 
 # A4 ----------------------------------------------------------------------------------------------
