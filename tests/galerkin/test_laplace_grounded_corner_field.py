@@ -7,9 +7,10 @@ copied to ``grounded_corner/evidence/volume-references.json`` for the installed-
 (scikit-fem quadratic structured grid, corner-tail fit and level extrapolation; not rerun here):
 each face value ``v`` with its uncertainty ``U_vol``. The pass criterion of the openphysics-lab
 study (grounded corner panel, 2026-12-06), fixed before its results, is that every one of the 28
-microstrip face entries at 64 subdivisions lies within ``U_vol`` of ``v``; the extrapolated solve
-(the default) met it with the largest error/U_vol ratio 0.48 (Linux, Python 3.13.18, NumPy 2.5.3),
-the single solve did not (wide faces up to 2.0e-3, one entry outside ``U_vol``).
+microstrip face entries at 64 subdivisions lies within ``U_vol`` of ``v``; the two-level extrapolated
+solve met it with the largest error/U_vol ratio 0.48 (Linux, Python 3.13.18, NumPy 2.5.3), the single
+solve did not (wide faces up to 2.0e-3, one entry outside ``U_vol``). The three-level combination (the
+default since the near-wall accuracy study, 2026-12-07) is held to the same criterion.
 """
 from functools import lru_cache
 import json
@@ -49,37 +50,54 @@ def references():
     return {(r['case'], r['conductor'], r['face'], *r['entry']): (r['v_per_m'], r['u_vol_per_m']) for r in rows}
 
 
-def calculated(name, count=64, extrapolate=True):
-    # Normalize the cache key: calculated(n) and calculated(n, 64, True) are the same solve.
-    return _calculated(name, count, extrapolate)
+def calculated(name, count=64, extrapolate=True, stages=3):
+    # Normalize the cache key: calculated(n) and calculated(n, 64, True, 3) are the same solve.
+    return _calculated(name, count, extrapolate, stages)
 
 
 @lru_cache(maxsize=16)
-def _calculated(name, count, extrapolate):
-    return solve(CASES[name], width=BOX[0], height=BOX[1], panels_per_edge=count, extrapolate=extrapolate)
+def _calculated(name, count, extrapolate, stages):
+    return solve(CASES[name], width=BOX[0], height=BOX[1], panels_per_edge=count, extrapolate=extrapolate,
+                 extrapolation_stages=stages)
 
 
+@pytest.mark.parametrize('stages', [3, 2])
 @pytest.mark.parametrize('name', list(CASES))
-def test_extrapolated_faces_within_stored_volume_uncertainty(name, record_property):
+def test_extrapolated_faces_within_stored_volume_uncertainty(name, stages, record_property):
     refs = {k: v for k, v in references().items() if k[0] == name}
     assert len(refs) == {'microstrip': 4, 'coupled microstrip': 24}[name]
-    result, worst = calculated(name), 0.0
+    result, worst = calculated(name, stages=stages), 0.0
     for (_, conductor, face, i, j), (v, u) in refs.items():
         value = result.edge_current_gram[4 * conductor + FACES.index(face), i, j]
         assert abs(value - v) <= u, (conductor, face, i, j, value, v, u)
         worst = max(worst, abs(value - v) / u)
-    assert worst <= .6                                    # measured 0.30 (single), 0.48 (coupled)
-    record_property('grounded_corner_volume', f'{name}: largest |G64 - v|/U_vol {worst:.3f}')
+    assert worst <= .6        # two levels: measured 0.30 (single), 0.48 (coupled); three levels: below both
+    record_property('grounded_corner_volume', f'{name}, {stages} levels: largest |G64 - v|/U_vol {worst:.3f}')
 
 
 @pytest.mark.parametrize('name', list(CASES))
 def test_extrapolation_is_two_fine_minus_coarse_of_the_single_solves(name):
-    combined = calculated(name)
+    combined = calculated(name, stages=2)
     coarse, fine = calculated(name, 64, False), calculated(name, 128, False)
     for get in (lambda r: r.whole.capacitance_per_permittivity, lambda r: r.whole.current_gram,
                 lambda r: r.whole.current_integrals, lambda r: r.edge_current_gram,
                 lambda r: r.edge_current_integrals):
         np.testing.assert_allclose(get(combined), 2 * get(fine) - get(coarse), rtol=1e-14, atol=1e-14)
+    assert np.array_equal(combined.edge_starts, coarse.edge_starts)
+    assert np.array_equal(combined.edge_ends, fine.edge_ends)
+    assert combined.whole.panel_count == fine.whole.panel_count
+
+
+@pytest.mark.parametrize('name', list(CASES))
+def test_default_extrapolation_combines_three_single_solves(name):
+    # (L(n/2) - 18 L(n) + 32 L(2n)) / 15 cancels the 1/n and 1/n**4 terms of the level error.
+    combined = calculated(name)
+    half, coarse, fine = (calculated(name, n, False) for n in (32, 64, 128))
+    for get in (lambda r: r.whole.capacitance_per_permittivity, lambda r: r.whole.current_gram,
+                lambda r: r.whole.current_integrals, lambda r: r.edge_current_gram,
+                lambda r: r.edge_current_integrals):
+        expected = (get(half) - 18 * get(coarse) + 32 * get(fine)) / 15
+        np.testing.assert_allclose(get(combined), expected, rtol=1e-14, atol=1e-14)
     assert np.array_equal(combined.edge_starts, coarse.edge_starts)
     assert np.array_equal(combined.edge_ends, fine.edge_ends)
     assert combined.whole.panel_count == fine.whole.panel_count
@@ -124,8 +142,8 @@ def test_mirror_faces_of_the_centred_strip():
 def test_coupled_pair_reflection_swaps_conductors_and_faces():
     polygons = [np.column_stack((BOX[0] - p[::-1, 0], p[::-1, 1]))[[1, 0, 3, 2]]
                 for p in CASES['coupled microstrip'][::-1]]
-    a = calculated('coupled microstrip', 16)
-    b = solve(polygons, width=BOX[0], height=BOX[1], panels_per_edge=16)
+    a = calculated('coupled microstrip', 32)
+    b = solve(polygons, width=BOX[0], height=BOX[1], panels_per_edge=32)
     # reflected conductor 1 is original conductor 0; its right/left faces are the original left/right
     order = [4 + f for f in (0, 3, 2, 1)] + [f for f in (0, 3, 2, 1)]
     assert relative(b.whole.capacitance_per_permittivity[::-1, ::-1], a.whole.capacitance_per_permittivity) <= 1e-10
@@ -134,9 +152,9 @@ def test_coupled_pair_reflection_swaps_conductors_and_faces():
 
 @pytest.mark.parametrize('scale', [2. ** -20, 2. ** 20])
 def test_physical_scale(scale):
-    expected = calculated('microstrip', 16)
+    expected = calculated('microstrip', 32)
     r = solve([p * scale for p in CASES['microstrip']], width=BOX[0] * scale, height=BOX[1] * scale,
-              panels_per_edge=16)
+              panels_per_edge=32)
     assert relative(r.whole.capacitance_per_permittivity, expected.whole.capacitance_per_permittivity) <= 1e-10
     assert relative(scale * r.edge_current_gram, expected.edge_current_gram) <= 1e-10
     assert relative(scale * r.whole.current_gram, expected.whole.current_gram) <= 1e-10
@@ -144,7 +162,7 @@ def test_physical_scale(scale):
 
 
 def test_immutable_result():
-    r = calculated('microstrip', 16)
+    r = calculated('microstrip', 32)
     for value in (r.edge_current_gram, r.edge_current_integrals, r.edge_starts, r.whole.current_gram,
                   r.whole.capacitance_per_permittivity):
         with pytest.raises(ValueError):
@@ -162,12 +180,25 @@ def test_immutable_result():
     ('ground_modes', 130, 'corner ground refinement/current conservation failed'),   # gate, no fallback
     ('ground_modes', 65, 'must be even'),
     ('interpolation_degree', 20, r'interpolation_degree must be an integer in \[24, 24\]'),
+    ('extrapolation_stages', 4, 'extrapolation_stages must be 2 or 3'),
+    ('extrapolation_stages', True, 'extrapolation_stages must be 2 or 3'),
 ])
 def test_invalid_options(option, value, message):
-    kwargs = dict(width=BOX[0], height=BOX[1], panels_per_edge=16)
+    # Two levels at 16 subdivisions: the smallest admitted extrapolation.
+    kwargs = dict(width=BOX[0], height=BOX[1], panels_per_edge=16, extrapolation_stages=2)
     kwargs[option] = value
     with pytest.raises(ValueError, match=message):
         solve(CASES['microstrip'], **kwargs)
+
+
+@pytest.mark.parametrize('count, message', [
+    (16, r'panels_per_edge must be an integer in \[32, 256\]'),
+    (258, r'panels_per_edge must be an integer in \[32, 256\]'),
+    (34, 'multiple of 4 with three extrapolation stages'),
+])
+def test_three_level_subdivision_limits(count, message):
+    with pytest.raises(ValueError, match=message):
+        solve(CASES['microstrip'], width=BOX[0], height=BOX[1], panels_per_edge=count)
 
 
 def test_single_solve_admits_512_subdivisions_but_not_more():
@@ -183,7 +214,7 @@ def test_single_solve_admits_512_subdivisions_but_not_more():
 ])
 def test_invalid_geometry(polygons):
     with pytest.raises(ValueError):
-        solve(polygons, width=BOX[0], height=BOX[1], panels_per_edge=16)
+        solve(polygons, width=BOX[0], height=BOX[1], panels_per_edge=16, extrapolation_stages=2)
 
 
 # Clusters closer to the side or top walls than their own extent (refused before openphysics-lab's
@@ -262,8 +293,8 @@ def test_coarse_extrapolation_that_loses_psd_is_refused_not_repaired():
     strips = [rect(x * MM, .2 * MM, w * MM) for x, w in ((5.85, .3), (5.15, .5), (6.35, .5))]
     box = (12 * MM, 6 * MM)
     with pytest.raises(ValueError, match='positive semidefinite'):
-        solve(strips, width=box[0], height=box[1], panels_per_edge=16)
+        solve(strips, width=box[0], height=box[1], panels_per_edge=16, extrapolation_stages=2)
     solve(strips, width=box[0], height=box[1], panels_per_edge=16, extrapolate=False)
-    r = solve(strips, width=box[0], height=box[1], panels_per_edge=32)
+    r = solve(strips, width=box[0], height=box[1], panels_per_edge=32, extrapolation_stages=2)
     assert r.partition_error <= 1e-10
 

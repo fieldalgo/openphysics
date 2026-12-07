@@ -446,7 +446,7 @@ _PANEL_CASES = {
     "solve_grounded_rectangle": _panel("solve_grounded_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_grounded_rectangle_edges": _panel("solve_grounded_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_grounded_corner_rectangle_edges": _panel("solve_grounded_corner_rectangle_edges", [_SQUARE],
-                                                    panels_per_edge=16),
+                                                    panels_per_edge=32),   # three-level minimum
     "solve_two_ground_rectangle": _panel("solve_two_ground_rectangle", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_rectangle_edges": _panel("solve_two_ground_rectangle_edges", [_SQUARE], panels_per_edge=8),
     "solve_two_ground_corner_rectangle_edges": _panel("solve_two_ground_corner_rectangle_edges", [_SQUARE],

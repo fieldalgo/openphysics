@@ -145,18 +145,22 @@ def solve_grounded_rectangle_edges(polygons, *, box_size, panels_per_edge=32, gr
 
 
 def solve_grounded_corner_rectangle_edges(polygons, *, box_size, panels_per_edge=64, ground_modes=512,
-                                          interpolation_degree=24, extrapolate=True) -> RectangleBoundaryEdgesResult:
+                                          interpolation_degree=24, extrapolate=True,
+                                          extrapolation_stages=3) -> RectangleBoundaryEdgesResult:
     """Grounded bottom, corner-power densities on every conductor edge, per-edge currents.
 
     The wall condition is that of ``solve_grounded_rectangle``. With ``extrapolate`` (the
-    default) the solve is repeated at twice ``panels_per_edge`` (then limited to 16..256) and
-    every capacitance, Gram and signed-integral entry is 2*value(2n) - value(n).
+    default) the solve is repeated at half and twice ``panels_per_edge`` (then a multiple of 4
+    in 32..256) and every capacitance, Gram and signed-integral entry is
+    (value(n/2) - 18*value(n) + 32*value(2n)) / 15; ``extrapolation_stages=2`` gives
+    2*value(2n) - value(n) (16..256), the earlier default, unchanged.
 
     As ``galerkin.laplace_boundary.solve_grounded_corner_rectangle_edges``.
     """
     return _call(_boundary.solve_grounded_corner_rectangle_edges, polygons, box_size,
                  panels_per_edge=panels_per_edge, ground_modes=ground_modes,
-                 interpolation_degree=interpolation_degree, extrapolate=extrapolate)
+                 interpolation_degree=interpolation_degree, extrapolate=extrapolate,
+                 extrapolation_stages=extrapolation_stages)
 
 
 def solve_two_ground_rectangle(polygons, *, box_size, panels_per_edge=32, ground_modes=128,

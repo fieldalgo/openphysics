@@ -723,9 +723,10 @@ a=.1m,h=.5m,W256m,H128m의 외접16/24각형은 감소하는.5% 이하 오차로
 ## 아래 접지 코너 장
 
 `solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per_edge=64,
-ground_modes=512, interpolation_degree=24, extrapolate=True)`는 이 모듈의 벽 조건에 코너 멱
+ground_modes=512, interpolation_degree=24, extrapolate=True, extrapolation_stages=3)`는 이 모듈의 벽 조건에 코너 멱
 밀도를 더한다. 반공간 부분, 멱 패널 구적, 중심 매끈 투영은 두 접지면 코너 장의 것을 그대로
-쓰고, 매끈 영상 보정과 아래 접지면의 코사인 급수만 이 모듈의 것이다. 기본값으로 두 단계 외삽
+쓰고, 매끈 영상 보정과 아래 접지면의 코사인 급수만 이 모듈의 것이다. 기본값으로 세 단계 외삽
+(값(n/2) − 18·값(n) + 32·값(2n)) / 15를 돌려주고, `extrapolation_stages=2`는 이전 두 단계
 2·값(2n) − 값(n)을 돌려준다. 옆 벽이나 위 벽에 자기 크기보다 가까운 묶음은 이 모듈의 벽 비례
 상자(`wall_labels`, 최대 256개)를 쓴다. 계약, 체적 기준과의 측정 정확도, 한계:
 [패널 정전기, 아래 접지 코너 패널](panel_electrostatics.md#아래-접지-코너-패널).
