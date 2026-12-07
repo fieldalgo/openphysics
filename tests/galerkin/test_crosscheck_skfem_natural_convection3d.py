@@ -7,8 +7,8 @@ A box with a fixed temperature on x0, natural convection and convection on x1, n
 alone on y1, an inward flux on z0 and a constant source. The reference assembles conduction,
 convection and flux with its own P1 tetrahedral forms and solves the natural convection by its own
 Newton loop (residual h0 |T - T_amb|^(1/4) (T - T_amb) v and tangent (5/4) h0 |T - T_amb|^(1/4) u v
-on the interpolated temperature, facet quadrature of order 6). Registered gate (before the results,
-HQ work/openphysics-galerkin-thermal3d-convection-nonlinear.md): 1e-9 relative on the temperature
+on the interpolated temperature, facet quadrature of order 6). Registered gate (fixed before the
+results): 1e-9 relative on the temperature
 and the outward natural convective rate. Unlike radiation's, the integrand is not a polynomial, so
 galerkin's seven-point rule and the reference's rule need not agree to rounding; a difference
 above 1e-9 is reported as a failure and the gate is not moved. Code-to-code evidence only; the
