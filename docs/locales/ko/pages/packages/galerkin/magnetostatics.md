@@ -135,10 +135,73 @@ P1 라플라시안입니다. 요소별 상수 `J`의 하중은 정확합니다(�
 차수 1.0, 1.6, 1.9, 2.0). 바깥의 `A = Phi / (2 pi r)`를 심의 투자율이 곱해지는 상대 정확도로
 나타내야 하므로 그 사례는 더 고운 메시를 씁니다.
 
+## 비선형 B-H 재료
+
+`solve_magnetostatics(..., magnetic_material={region: curve}, iteration_limit=50)`는 이름을 준
+영역에 `relative_permeability` 대신 단값·등방 B-H 곡선을 붙입니다.
+
+- `FrohlichBH(*, initial_relative_permeability, saturation_flux_density)`:
+  `B = mu0 H + H / (a + b H)`, `a = 1/(mu0 (mu_i - 1))`, `b = 1/B_s`. 초기 기울기는 `mu0 mu_i`이고
+  기울기는 `mu0`로 다가가며, `H(B)`는 닫힌 꼴의 근(매끄럽고 증가)입니다.
+- `BHCurve(*, magnetic_flux_density, magnetic_field)`: `(0, 0)`에서 엄격히 증가하는 3점 이상의
+  표입니다. 단조 PCHIP으로 보간하고, 마지막 점 뒤는 기울기 `mu0`로 잇습니다. 마지막 구간의
+  `dB/dH`는 `mu0` 이상이어야 합니다.
+
+이산 에너지는 `1/2 A^T K0 A + sum_e V_e [w(B_e) - nu0_e |B_e|^2 / 2] - f.A`이고
+`w(B) = int_0^B H dB'`입니다. 여기서 `K0`는 각 곡선의 초기 자기저항률 `nu0 = dH/dB(0)`을 쓴 정확한
+선형 연산자, `B_e`는 요소 무게중심의 자속 밀도, `V_e`는 요소 부피(넓이, 또는 `2 pi r_c` 넓이)입니다.
+평면 P1 요소에서는 `B`가 상수이므로 이 식이 정확한 에너지입니다. 축대칭에서는 보정 항만 1점
+규칙입니다. 선형 곡선은 선형 풀이를 정확히 재현합니다. Newton 방법이 접선
+`nu I + (dH/dB - nu) b b^T`(`b = B/|B|`)와 Armijo 선 탐색으로 이 에너지를 최소화하며, 시작값은
+`nu0`로 푼 선형 해입니다. 자유 잔차(하중 척도 대비)와 Newton 보정(최대 `|A|` 대비)이 둘 다
+`1e-10` 이하인 첫 반복에서 멈춥니다. 2차 에너지는 기울기로 요소마다 더합니다. 크게 늘어난
+요소에서는 조립된 `A^T K A`가 자릿수를 잃기 때문입니다.
+
+반복 한도를 다 쓰면 `MagnetostaticsConvergenceError`가 나며 `reason`, `history`(반복 기록),
+`last_magnetic_vector_potential`를 가집니다. 결과에 더해지는 것은 다음과 같습니다.
+
+- `magnetic_coenergy(_per_depth)`: `int int_0^H B dH'`
+- `flux_linkage(_per_depth)`: `{name: Wb 또는 Wb/m}`, `int J_unit A`
+- `secant_inductance(_per_depth)`: 쇄교 자속을 전류로 나눈 값
+- `history`(`MagnetostaticsIteration` 또는 `AxisymmetricMagnetostaticsIteration`:
+  `iteration_count`, `relative_residual`, `relative_update`, `line_search_fraction`, 에너지)
+- 비선형 영역의 `relative_permeability`는 할선 `B/(mu0 H)`
+
+`incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_material, conductors={name:
+(selection, current)}, ...)`는 작동점에서 `dLambda_i/dI_j = f_i^T T^-1 f_j`(`T`는 Newton 접선)를
+H/m 또는 H로 돌려줍니다. 재료가 선형이면 `inductance_matrix`와 같습니다.
+
+### 비선형 검증
+
+사전 등록은 openphysics-lab `notes/magnetostatics-nonlinear-2026-12-07/README.md`(lab `fdc07e6`),
+시험은 `tests/galerkin/test_magnetostatics_nonlinear.py`입니다. 모든 사례는
+`FrohlichBH(mu_i = 1000, B_s = 1.6 T)`를 쓰며, Ampère 법칙이 `H`를 정하는 사례는 두 수준(깊음:
+최대 |B| 약 `2 B_s`, 얕음: 약 `0.5 B_s`)에서 풉니다. 표는 가장 고운 메시의 상대 오차, 마지막 두
+단계 차수(에너지, L2, H1), Richardson 오차, 메시마다의 Newton 반복 수입니다.
+
+| 사례 | 측정 |
+|---|---|
+| N1 슬래브, 깊음 / 얕음 | `2.2e-5` / `1.5e-5`; 2.00, 2.01, 1.00; Richardson `5e-8`; 10 / 8–9회 |
+| N2 철 고리가 있는 동축, 에너지와 `Lambda'`, 깊음 / 얕음 | `2.7e-4`, `1.6e-4` / `8.1e-5`, `1.0e-4`; 약 2.0, 2.0, 1.0; 4 / 7–9회 |
+| N3 철심 솔레노이드, 에너지와 `Lambda`, 깊음 / 얕음 | `1.4e-4`, `7.1e-5` / `1.1e-6`, `1.8e-3`; 차수 `>= 2.0`(에너지, L2), `>= 1.0`(H1); 4 / 6–9회 |
+| N4 평면 제조해, 최대 |B| 약 `1.5 B_s`, 32…256 | `4.5e-5`; 2.05/2.00, 2.00, 1.00; Richardson `6e-8`; 13–14회 |
+| N5 축대칭 제조해, 8…64 | `2.4e-5`; `>= 2.98`, 2.00, 1.00; Richardson `3e-5`; 10–12회 |
+| N6 선형 표와 선형 풀이 | `<= 1e-12`, 1회 |
+| 에너지 항등식(철판 위 도선 두 개, N3 솔레노이드) | `W + W' = int B.H` `5e-15`; `dW'/dI = Lambda` `8e-11`; 증분 `L`과 `dLambda/dI` `4e-10`, 대칭, 고윳값 `>= 0` |
+| 200점 표와 `FrohlichBH`(N3) | 심 `B` `8e-11` |
+
+메시 두 가지는 첫 실행 뒤에 정했습니다. 판정 기준 자체는 그대로입니다.
+
+- **N1 쏠림.** 깊은 수준에서는 슬래브 철의 `H`가 자연 경계에서 0이 됩니다. 그래서 `B`가 그
+  경계에서 약 1 um 안에 0에서 `B_s` 근처까지 올라갑니다. 고른 메시에서는 이 층 때문에 H1 차수가
+  0.4 근처에 머물렀으므로, N1은 철 요소를 그 경계 쪽으로 쏠리게 합니다.
+- **N4 시작 단계.** 제조해의 `J`는 `|B|`가 무릎을 지나는 곳에서 뾰족합니다. 8에서 64칸까지
+  에너지 차수가 1.2, 4.3, 1.2였으므로 N4는 32칸부터 시작합니다.
+
 ## 한계
 
-- P1 삼각형, NumPy만(JAX/PyTorch 미분 없음), 선형 매질만: 복소 투자율, 비선형 B-H 곡선,
-  영구자석, 와전류, 변위전류는 없습니다.
+- P1 삼각형, NumPy만(JAX/PyTorch 미분 없음). 매질은 선형이거나 단값·등방 B-H 곡선을 가집니다.
+  복소 투자율, 이력, 이방성, 영구자석, 온도 의존, 와전류, 변위전류는 없습니다.
 - 면에 수직인 `A_z` 또는 고리 방향 `A_phi`만 다룹니다. 축대칭 물체의 축 방향·반지름 방향 전류
   (`H_phi` 문제, 예를 들어 비아의 인덕턴스)는 이 문제가 아니며 범위 밖입니다.
 - 곡선 경계는 메시의 다각형입니다. 도체는 요소 위의 균일한 직류 전류 분포(각각 1회 감기)입니다.
