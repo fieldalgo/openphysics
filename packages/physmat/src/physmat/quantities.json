@@ -1740,6 +1740,18 @@
    "places": ["api", "result"],
    "description": {"en": "Transmission-line resistance per unit line length R'.", "ko": "전송선 단위 길이당 저항 R'."}
   },
+  "impedance_per_length": {
+   "dimension": {"M": 1, "L": 1, "T": -3, "I": -2},
+   "unit": "Ohm/m",
+   "menu": ["Ohm/m", "mOhm/mm", "Ohm/mm"],
+   "kind": "ordinary",
+   "rank": ["matrix"],
+   "complex": true,
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "description": {"en": "Series impedance per unit line length Z' = R' - i omega L' (exp(-i omega t)).", "ko": "단위 길이당 직렬 임피던스 Z' = R' - i omega L'(exp(-i omega t))."}
+  },
   "conductance_per_length": {
    "dimension": {"M": -1, "L": -3, "T": 3, "I": 2},
    "unit": "S/m",
