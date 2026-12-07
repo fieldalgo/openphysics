@@ -99,7 +99,7 @@ s = 1, agrees to 1.1e-14 (R), 7.5e-12 (X) and 1.5e-11 (loss)
 
 ## Stranded coils and current drive
 
-Registered before any code (lab `notes/eddy-current-3d-stranded-2026-12-07`, 1b473e7), with one
+Registered before any code (the pre-registration), with one
 erratum recorded before the judged runs: the registration gave the smallest mesh size both as a
 formula `min(delta_min/4, a/20) s` and as the number 0.003125 s (S1; 0.00125 s for S2, formula
 `min(delta_min/4, r_w/20) s`); the formula evaluates to 0.0025 s and 0.001 s. The written numbers,

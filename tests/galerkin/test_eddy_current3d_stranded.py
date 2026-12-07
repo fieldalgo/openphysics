@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D eddy currents with stranded coils and current drive: the registered gates that were met.
 
-Registration lab 1b473e7 (2026-12-07) with the erratum of cd0c12e (the smallest mesh size is the
-written number, 0.003125 s for S1 and 0.00125 s for S2, not the "min(...)" formula). Full series
-and verdicts in docs/packages/galerkin/eddy_current_3d.md (stranded coils); the criterion not met
-is asserted in test_eddy_current3d_stranded_registered.py, kept out of batches.
+Registered before any code (the pre-registration, 2026-12-07; erratum recorded before results: the
+smallest mesh size is the written number, 0.003125 s for S1 and 0.00125 s for S2, not the "min(...)"
+formula). Full series and verdicts in docs/packages/galerkin/eddy_current_3d.md (stranded coils);
+the criterion not met is asserted in test_eddy_current3d_stranded_registered.py, kept out of
+batches.
 """
 import numpy as np
 import pytest

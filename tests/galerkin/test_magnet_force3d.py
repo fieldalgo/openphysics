@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """3D permanent magnets and magnetic force: registered gates that were met, at the coarse end.
 
-Registration lab a9a3cd1 (2026-12-07) with the mesh-definition supplement (numbers as
-repr(round(x, 12)), -clmax = h_out). Full series in docs/packages/galerkin/magnetostatics_3d.md
+Registered before any code (the pre-registration, 2026-12-07, with its mesh-definition supplement:
+numbers as repr(round(x, 12)), -clmax = h_out). Full series in docs/packages/galerkin/magnetostatics_3d.md
 (permanent magnets and force); criteria not met are asserted in test_magnet_force3d_registered.py,
 kept out of batches.
 """
