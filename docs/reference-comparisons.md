@@ -199,6 +199,21 @@ evidence is in `test_magnetostatics3d.py` ([3D magnetostatics](packages/galerkin
 |---|---|---|---|
 | T1 toroid, n = 8 | inductance (linkage, energy); B per tetrahedron | 1e-6 | passed (≤ 4.6e-12) |
 
+### 3D eddy currents
+
+`tests/galerkin/test_crosscheck_skfem_eddy_current3d.py` compares
+`galerkin.eddy_current3d.solve_eddy_current_3d` with scikit-fem `ElementTetN0` on the same mesh: case E2,
+a round wire (a = 10 mm, 5.8e7 S/m) at a/delta = 3 in a perfectly conducting return of radius 3a,
+driven at 1 V between terminals on the end walls. scikit-fem computes its own DC potential
+(`ElementTetP1` in the wire, terminals found by coordinate), assembles the same A*–V system with its
+own quadrature and fixes the gauge with `eps M` on the air edges (eps = 1e-10 nu / b^2) instead of the
+air tree. The 1e-6 gate was fixed before measuring. This is a code-to-code check; the analytical
+evidence is in `test_eddy_current3d.py` ([3D eddy currents](packages/galerkin/eddy_current_3d.md#validation)).
+
+| Case | Comparison | Gate | Result |
+|---|---|---|---|
+| E2 wire, a/delta = 3, s = 1 | resistance, reactance, loss | 1e-6 | passed (≤ 1.5e-11) |
+
 ### 3D solid mechanics with loads
 
 `tests/simcase/test_crosscheck_skfem_mechanics_elasticity3d.py` compares `mechanics.elasticity3d`,
