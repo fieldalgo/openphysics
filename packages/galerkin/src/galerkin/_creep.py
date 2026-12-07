@@ -143,14 +143,25 @@ class GarofaloCreep:
         return np.log(self.coefficient) - self.activation_energy / (GAS_CONSTANT * temperature)
 
     def rate_and_slope(self, q, log_prefactor):
-        """(rate, d rate / dq) at equivalent stress q >= 0 for a given log prefactor."""
+        """(rate, d rate / dq) at equivalent stress q >= 0 for a given log prefactor (scalar)."""
+        rate, slope = self.rates_and_slopes(np.array([q], dtype=float), np.array([log_prefactor], dtype=float))
+        return float(rate[0]), float(slope[0])
+
+    def rates_and_slopes(self, q, log_prefactor):
+        """Elementwise (rate, d rate / dq) for arrays q >= 0 and log prefactors of the same shape."""
         n, a = self.exponent, self.stress_scale
         x = a * q
-        if x == 0.0:
-            return 0.0, (float(np.exp(log_prefactor)) * a if n == 1.0 else 0.0)
-        log_sinh = x + np.log(-np.expm1(-2.0 * x)) - _LN2
-        rate = float(np.exp(log_prefactor + n * log_sinh))
-        return rate, rate * n * a / np.tanh(x)
+        rate = np.zeros_like(x)
+        slope = np.zeros_like(x)
+        zero = x == 0.0
+        if n == 1.0:
+            slope[zero] = np.exp(log_prefactor[zero]) * a
+        on = ~zero
+        xo = x[on]
+        log_sinh = xo + np.log(-np.expm1(-2.0 * xo)) - _LN2
+        rate[on] = np.exp(log_prefactor[on] + n * log_sinh)
+        slope[on] = rate[on] * n * a / np.tanh(xo)
+        return rate, slope
 
     def rate(self, q, temperature):
         """Equivalent creep strain rate in 1/s at equivalent stress q (Pa) and temperature (K)."""
@@ -159,9 +170,10 @@ class GarofaloCreep:
         return self.rate_and_slope(q, self.log_prefactor(temperature))[0]
 
     def stress_at_rate(self, rate, log_prefactor):
-        """The q >= 0 at which the rate equals ``rate`` (> 0); inf when it overflows."""
+        """Elementwise q >= 0 at which the rate equals ``rate`` (> 0); inf when it overflows."""
         y = (np.log(rate) - log_prefactor) / self.exponent      # log sinh(alpha q)
-        x = float(np.arcsinh(np.exp(y))) if y < 700.0 else y + _LN2
+        small = y < 700.0
+        x = np.where(small, np.arcsinh(np.exp(np.where(small, y, 0.0))), y + _LN2)
         return x / self.stress_scale
 
 
@@ -234,31 +246,114 @@ class CreepPointState:
 
 
 def _solve_equivalent_stress(law, q_trial, stiffness, log_prefactor):
-    """q in [0, q_trial] with q + stiffness * rate(q) = q_trial (stiffness = 3 G dt); Newton + bisection."""
-    lo, hi = 0.0, q_trial
-    bound = law.stress_at_rate(q_trial / stiffness, log_prefactor)
-    if bound < hi:
-        hi = bound
-    q = hi
+    """Elementwise q in [0, q_trial] (q_trial > 0) with q + stiffness * rate(q) = q_trial (stiffness 3 G dt,
+    a scalar or one per element).
+
+    Newton from the upper bound min(q_trial, rate^-1(q_trial / stiffness)) with a bisection guard; each
+    element iterates on its own until converged. Returns (q, iterations per element).
+    """
+    q_trial = np.asarray(q_trial, dtype=float)
+    log_prefactor = np.broadcast_to(np.asarray(log_prefactor, dtype=float), q_trial.shape)
+    stiffness = np.broadcast_to(np.asarray(stiffness, dtype=float), q_trial.shape)
+    lo = np.zeros_like(q_trial)
+    hi = np.minimum(q_trial, law.stress_at_rate(q_trial / stiffness, log_prefactor))
+    q = hi.copy()
+    result = np.full_like(q_trial, np.nan)
+    iterations = np.zeros(q_trial.shape, dtype=int)
+    active = np.ones(q_trial.shape, dtype=bool)
     history = []
     for iteration in range(1, _POINT_ITERATIONS + 1):
-        rate, slope = law.rate_and_slope(q, log_prefactor)
-        g = q + stiffness * rate - q_trial
-        history.append(g)
-        if g == 0.0:
-            return q, iteration
-        if g > 0.0:
-            hi = min(hi, q)
-        else:
-            lo = max(lo, q)
-        step = g / (1.0 + stiffness * slope)
-        candidate = q - step
-        if not lo <= candidate <= hi:
-            candidate = 0.5 * (lo + hi)
-        if abs(candidate - q) <= 2.0 * _EPS * q_trial or hi - lo <= 2.0 * _EPS * q_trial:
-            return candidate, iteration
-        q = candidate
-    raise CreepConvergenceError("equivalent stress: maximum iterations exceeded", history, equivalent_stress=q)
+        idx = np.flatnonzero(active)
+        qa, ta, la, ka = q[idx], q_trial[idx], log_prefactor[idx], stiffness[idx]
+        rate, slope = law.rates_and_slopes(qa, la)
+        g = qa + ka * rate - ta
+        history.append(float(np.max(np.abs(g) / ta)))
+        iterations[idx] = iteration
+        exact = g == 0.0
+        hi[idx] = np.where(g > 0.0, np.minimum(hi[idx], qa), hi[idx])
+        lo[idx] = np.where(g < 0.0, np.maximum(lo[idx], qa), lo[idx])
+        candidate = qa - g / (1.0 + ka * slope)
+        outside = ~((lo[idx] <= candidate) & (candidate <= hi[idx]))
+        candidate = np.where(outside, 0.5 * (lo[idx] + hi[idx]), candidate)
+        # 16 eps: g is evaluated to a few ulps of its terms, and a tighter stop can cycle between neighbours
+        done = (np.abs(candidate - qa) <= 16.0 * _EPS * ta) | (hi[idx] - lo[idx] <= 16.0 * _EPS * ta)
+        result[idx[exact]] = qa[exact]
+        finish = done & ~exact
+        result[idx[finish]] = candidate[finish]
+        q[idx] = candidate
+        active[idx[exact | done]] = False
+        if not active.any():
+            return result, iterations
+    raise CreepConvergenceError("equivalent stress: maximum iterations exceeded", history,
+                                equivalent_stress=q[active])
+
+
+@dataclass(frozen=True)
+class CreepBatch:
+    """Elementwise end-of-step state of many points: (P, 6) stress and creep_strain, (P,)
+    equivalent_stress, creep_increment, dissipation_increment and iterations, (P, 6, 6) tangent."""
+
+    stress: np.ndarray
+    creep_strain: np.ndarray
+    equivalent_stress: np.ndarray
+    creep_increment: np.ndarray
+    dissipation_increment: np.ndarray
+    tangent: np.ndarray
+    iterations: np.ndarray
+
+
+def update_points(solid, strain, creep_strain, temperature, time_step):
+    """``update_point`` for (P, 6) strains and creep strains and (P,) temperatures at one time step."""
+    if not isinstance(solid, CreepSolid):
+        raise TypeError("solid must be a CreepSolid")
+    strain = _array(strain, "strain", None)
+    if strain.ndim != 2 or strain.shape[1] != 6:
+        raise ValueError("strain must have shape (P, 6)")
+    creep_strain = _array(creep_strain, "creep_strain", strain.shape)
+    temperature = _array(temperature, "temperature", (len(strain),))
+    if not np.all(temperature > 0.0):
+        raise ValueError("temperature must be > 0 K")
+    time_step = _scalar(time_step, "time_step", positive=True)
+    return _update_many(solid, strain, creep_strain, temperature, time_step)
+
+
+def _update_many(solid, strain, creep_strain, temperature, time_step):
+    lam, g2 = solid.lame_lambda, 2.0 * solid.shear_modulus
+    count = len(strain)
+    elastic = strain - creep_strain - solid.linear_expansion_coefficient * (
+        temperature - solid.stress_free_temperature)[:, None] * _ONE
+    trial = lam * np.sum(elastic[:, :3], axis=1)[:, None] * _ONE + g2 * elastic
+    law = solid.creep
+    zeros = np.zeros(count)
+    if law is None:
+        tangent = np.broadcast_to(solid.elastic_tangent(), (count, 6, 6)).copy()
+        dev = trial - np.sum(trial[:, :3], axis=1)[:, None] / 3.0 * _ONE
+        return CreepBatch(trial, creep_strain.copy(), np.sqrt(1.5 * np.sum(dev * dev, axis=1)), zeros, zeros.copy(),
+                          tangent, np.zeros(count, dtype=int))
+    deviator = trial - np.sum(trial[:, :3], axis=1)[:, None] / 3.0 * _ONE
+    norm = np.sqrt(np.sum(deviator * deviator, axis=1))
+    q_trial = np.sqrt(1.5) * norm
+    stiffness = 1.5 * g2 * time_step                      # 3 G dt
+    log_prefactor = law.log_prefactor(temperature)
+    bulk = solid.bulk_modulus
+    flowing = q_trial > 0.0
+    q = np.zeros(count)
+    iterations = np.zeros(count, dtype=int)
+    if flowing.any():
+        q[flowing], iterations[flowing] = _solve_equivalent_stress(law, q_trial[flowing], stiffness,
+                                                                   log_prefactor[flowing])
+    rate, slope = law.rates_and_slopes(q, log_prefactor)
+    h = 1.0 / (1.0 + stiffness * slope)
+    safe = np.where(flowing, q_trial, 1.0)
+    ratio = np.where(flowing, q / safe, h)
+    direction = np.where(flowing[:, None], deviator / np.where(flowing, norm, 1.0)[:, None], 0.0)
+    dp = time_step * rate                                # not (q_trial - q) / 3G: that difference cancels
+    stress = trial - (1.0 - ratio)[:, None] * deviator
+    stress[~flowing] = trial[~flowing]
+    new_creep = creep_strain + (np.sqrt(1.5) * dp)[:, None] * direction
+    tangent = (bulk * np.outer(_ONE, _ONE) + (g2 * ratio)[:, None, None] * _P_DEV
+               + (g2 * (h - ratio))[:, None, None] * direction[:, :, None] * direction[:, None, :])
+    return CreepBatch(stress, new_creep, q, dp, q * dp, tangent, iterations)
 
 
 def update_point(solid, strain, creep_strain, temperature, time_step):
@@ -276,35 +371,10 @@ def update_point(solid, strain, creep_strain, temperature, time_step):
 
 
 def _update(solid, strain, creep_strain, temperature, time_step):
-    lam, g2 = solid.lame_lambda, 2.0 * solid.shear_modulus
-    elastic = strain - creep_strain - solid.thermal_strain(temperature)
-    trial = lam * np.sum(elastic[:3]) * _ONE + g2 * elastic
-    law = solid.creep
-    if law is None:
-        return CreepPointState(trial, creep_strain.copy(), _equivalent(trial), 0.0, 0.0,
-                               solid.elastic_tangent(), 0)
-    deviator = trial - np.sum(trial[:3]) / 3.0 * _ONE
-    norm = float(np.sqrt(deviator @ deviator))
-    q_trial = np.sqrt(1.5) * norm
-    stiffness = 1.5 * g2 * time_step                      # 3 G dt
-    log_prefactor = law.log_prefactor(temperature)
-    bulk = solid.bulk_modulus
-    if q_trial == 0.0:
-        _, slope = law.rate_and_slope(0.0, log_prefactor)
-        h = 1.0 / (1.0 + stiffness * slope)
-        tangent = bulk * np.outer(_ONE, _ONE) + g2 * h * _P_DEV
-        return CreepPointState(trial, creep_strain.copy(), 0.0, 0.0, 0.0, tangent, 0)
-    q, iterations = _solve_equivalent_stress(law, q_trial, stiffness, log_prefactor)
-    rate, slope = law.rate_and_slope(q, log_prefactor)
-    ratio = q / q_trial
-    h = 1.0 / (1.0 + stiffness * slope)
-    direction = deviator / norm
-    dp = time_step * rate                                # not (q_trial - q) / 3G: that difference cancels
-    stress = trial - (1.0 - ratio) * deviator
-    new_creep = creep_strain + np.sqrt(1.5) * dp * direction
-    tangent = (bulk * np.outer(_ONE, _ONE) + g2 * ratio * _P_DEV
-               + g2 * (h - ratio) * np.outer(direction, direction))
-    return CreepPointState(stress, new_creep, q, dp, q * dp, tangent, iterations)
+    """One point through the elementwise path, so that one point and a batch agree."""
+    b = _update_many(solid, strain[None, :], creep_strain[None, :], np.array([temperature], dtype=float), time_step)
+    return CreepPointState(b.stress[0], b.creep_strain[0], float(b.equivalent_stress[0]), float(b.creep_increment[0]),
+                           float(b.dissipation_increment[0]), b.tangent[0], int(b.iterations[0]))
 
 
 def _equivalent(stress):
