@@ -357,9 +357,20 @@ _PIEZO = [
     ("piezoelectric", "manufactured_plane_strain", dict(_PZ_MAT, points=[[1e-3, 5e-4]], length=(2e-3, 1e-3))),
     ("piezoelectric", "manufactured_plane_strain_boundary", dict(_PZ_MAT, points=[[0.0, 5e-4]], length=(2e-3, 1e-3))),
 ]
+_AC_FLUID = dict(speed_of_sound=343.0, mass_density=1.204, frequency=700.0, outward_normal_velocity=1e-3)
+_AC_DISP = dict(element_order=1, element_size=1e-3, frequency=1000.0, speed_of_sound=343.0, length=1.0)
+_ACOUSTICS = [
+    ("acoustics", "rigid_box_modes", dict(length=(1.0, 0.7, 0.5), speed_of_sound=343.0, frequency_limit=200.0)),
+    ("acoustics", "tube", dict(_AC_FLUID, points=[0.0, 0.4], length=0.8, specific_acoustic_impedance=413.0)),
+    ("acoustics", "pulsating_sphere", dict(_AC_FLUID, points=[[0.1, 0.0, 0.0]], radius=0.05)),
+    ("acoustics", "spherical_shell", dict(_AC_FLUID, points=[[0.1, 0.0, 0.0]], radius=(0.05, 0.4),
+                                          specific_acoustic_impedance=413.0)),
+    ("acoustics", "discrete_dispersion", _AC_DISP),
+    ("acoustics", "leading_phase_error", _AC_DISP),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO + _ACOUSTICS}
 
 
 @pytest.fixture(scope="module")
