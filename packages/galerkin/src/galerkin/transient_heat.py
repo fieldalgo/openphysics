@@ -48,10 +48,11 @@ from .core.sparse import CooMatrix
 from .core.triangles import triangle_geometry
 from .postprocess import element_gradient
 from ._heat_kernels import scalar_boundary_system as _scalar_boundary_system
+from ._radiation import RadiationNewtonError, newton as _radiation_newton, refuse_nonpositive, surface_radiation
 from ._public import ResultSurface, outward_from_inward, refuse_text
 
 __all__ = ["TransientHeatStepError", "TransientHeatResult", "PlanarTransientHeatResult",
-           "AxisymmetricTransientHeatResult", "solve_transient_heat"]
+           "AxisymmetricTransientHeatResult", "solve_transient_heat", "RadiationNewtonError"]
 
 
 class TransientHeatStepError(ValueError):
@@ -205,9 +206,13 @@ class TransientHeatResult(ResultSurface):
     the mesh; thermal_conductivity and volumetric_heat_capacity are floats, or
     {region name: float} copies for per-region materials. The outward prescribed
     (G_n) and outward convective (C_n = H_n*T_n-B_n) heat rates are (Nt-1,N) step
-    rates when inward_heat_flux or convection was given and None otherwise; then
-    storage_n = generated_n+reaction_n-G_n-C_n. ``.units`` maps every quantity field
-    to its SI unit. Read-only arrays are not a cryptographic tamper/provenance guarantee.
+    rates when inward_heat_flux or convection was given and None otherwise; the
+    outward radiative heat rate (R_n, emissivity*sigma*(T_n^4-T_ambient^4) against each
+    node's shape) is a (Nt-1,N) step rate when radiation was given and None otherwise;
+    then storage_n = generated_n+reaction_n-G_n-C_n-R_n. newton_residuals holds, per
+    step, the normalized free residuals of a radiating solve's Newton iterations (None
+    without radiation). ``.units`` maps every quantity field to its SI unit. Read-only
+    arrays are not a cryptographic tamper/provenance guarantee.
     """
 
     def __post_init__(self):
@@ -221,7 +226,7 @@ class TransientHeatResult(ResultSurface):
 
 
 _RATES = ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "heat_storage_rate",
-          "outward_prescribed_heat_rate", "outward_convective_heat_rate")
+          "outward_prescribed_heat_rate", "outward_convective_heat_rate", "outward_radiative_heat_rate")
 _COMMON_UNITS = {"time": "s", "temperature": "K", "heat_flux": "W/m^2", "prescribed_temperature": "K",
                  "node_coordinates": "m", "thermal_conductivity": "W/(m K)",
                  "volumetric_heat_capacity": "J/(m^3 K)"}
@@ -250,6 +255,8 @@ class PlanarTransientHeatResult(TransientHeatResult):
     volumetric_heat_capacity: float | dict
     outward_prescribed_heat_rate_per_depth: np.ndarray | None = None
     outward_convective_heat_rate_per_depth: np.ndarray | None = None
+    outward_radiative_heat_rate_per_depth: np.ndarray | None = None
+    newton_residuals: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -281,6 +288,8 @@ class AxisymmetricTransientHeatResult(TransientHeatResult):
     volumetric_heat_capacity: float | dict
     outward_prescribed_heat_rate: np.ndarray | None = None
     outward_convective_heat_rate: np.ndarray | None = None
+    outward_radiative_heat_rate: np.ndarray | None = None
+    newton_residuals: tuple | None = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -433,7 +442,8 @@ def _checkpointed(xp, block, sizes):
 
 def solve_transient_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
                          prescribed_temperature, heat_source_density=None, inward_heat_flux=None,
-                         convection=None, checkpoint_every=None, coordinate_system="cartesian", motion=None):
+                         convection=None, radiation=None, checkpoint_every=None, coordinate_system="cartesian",
+                         motion=None):
     """Solve c*dT/dt-div(k*grad T)=Q, backward Euler with consistent mass, in SI.
 
     thermal_conductivity k>0 W/(m K) and volumetric_heat_capacity c>0 J/(m^3 K),
@@ -455,6 +465,16 @@ def solve_transient_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     The form is decided by the number of required positional parameters (the
     callbacks are called positionally); other signatures are refused before
     sampling. A time-dependent h is refused with JAX or PyTorch inputs.
+    radiation maps tags to (emissivity, ambient_temperature) as in
+    galerkin.thermal.solve_steady_heat (0<=emissivity<=1, ambient>0 K, scalars or
+    callback(position, outward_normal); not time-dependent): the surface also loses
+    emissivity*sigma*(T^4-ambient^4). Every backward-Euler step is then solved by
+    Newton's method on the exact tangent from the previous state; a step that does not
+    converge raises TransientHeatStepError from RadiationNewtonError. Radiation takes
+    NumPy values only and is refused with motion; the initial temperature on radiating
+    nodes and every prescribed temperature must then be > 0 K. With every emissivity 0
+    the histories are those without radiation, bit for bit. See
+    docs/packages/galerkin/thermal_radiation.md.
     checkpoint_every, coordinate_system and motion are as below; an axisymmetric
     solve returns an AxisymmetricTransientHeatResult (rates in W and heat in J over
     the revolution), otherwise a PlanarTransientHeatResult (per metre of depth).
@@ -470,19 +490,19 @@ def solve_transient_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
                         ("initial_temperature", initial_temperature),
                         ("prescribed_temperature", prescribed_temperature),
                         ("heat_source_density", heat_source_density), ("inward_heat_flux", inward_heat_flux),
-                        ("convection", convection)):
+                        ("convection", convection), ("radiation", radiation)):
         refuse_text(name, value)
     return solve_transient_heat_outward(
         mesh, conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity, time_s=time,
         initial_temperature_k=initial_temperature, dirichlet=prescribed_temperature,
         heat_source=0.0 if heat_source_density is None else heat_source_density,
-        outward_flux=outward_flux, convection=convection,
+        outward_flux=outward_flux, convection=convection, radiation=radiation,
         checkpoint_every=checkpoint_every, coordinate_system=coordinate_system, motion=motion)
 
 
 def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity,
                           time_s, initial_temperature_k, dirichlet,
-                          heat_source=0.0, outward_flux=None, convection=None,
+                          heat_source=0.0, outward_flux=None, convection=None, radiation=None,
                           checkpoint_every=None, coordinate_system="cartesian", motion=None):
     """Solve c*dT/dt-div(k*grad T)=Q, BE with consistent mass, SI units (the outward form).
 
@@ -529,7 +549,12 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
     t*design_velocity; the initial and Dirichlet temperatures move with their nodes and
     every history carries the derivative with respect to the JAX or PyTorch
     scalar t (docs/packages/galerkin/shape_derivative.md).
+
+    radiation maps tags to (emissivity, ambient) as solve_transient_heat documents.
     """
+    if motion is not None and radiation is not None:
+        raise ValueError("radiation is not supported with motion (a shape derivative of the nonlinear "
+                         "radiating solve is not implemented)")
     if motion is not None:
         from ._moving import solve_transient_heat_moving
         return solve_transient_heat_moving(
@@ -667,6 +692,12 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         boundary_values = np.empty((nt, len(fixed)))
         convective_history = np.empty((nt-1, n)) if natural else None
         prescribed_history = np.empty((nt-1, n)) if natural else None
+        radiating = surface_radiation(private_mesh, p, t, conditions, radiation, measure)
+        rad_active = radiating is not None and radiating.active
+        radiative_history = np.empty((nt-1, n)) if radiating is not None else None
+        newton_history = []
+        if rad_active:
+            refuse_nonpositive(initial, radiating.nodes, "initial_temperature")
     except Exception as exc:
         raise TransientHeatStepError(0, time=times[0]) from exc
 
@@ -753,7 +784,35 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         current = np.empty(n)
         current[fixed] = bc-offsets[fixed]
         _finite(system.data, rhs, current[fixed])
-        if len(free):
+        steps_taken = None
+        if rad_active:
+            refuse_nonpositive(np.asarray(bc, dtype=float), slice(None), "prescribed_temperature")
+            start = previous.copy()
+            start[fixed] = current[fixed]
+
+            def robin_part(u):
+                return robin_matrix@u if natural else 0.0
+
+            def residual_of(u):
+                # The storage as M (u - previous)/dt and K on the centered field (K annihilates
+                # each component's constant): no cancellation of large terms.
+                return (mass@((u-previous)/step)+stiffness@centered(u)+robin_part(u)-forcing
+                        + radiating.outward(u+offsets))
+
+            def scale_of(u):
+                robin_terms = abs(robin_matrix)@abs(u) if natural else 0.0
+                return max(float(np.max(abs(mass)@abs((u-previous)/step)+abs(stiffness)@abs(centered(u))
+                                        + robin_terms+abs(forcing)+radiating.magnitude(u+offsets))),
+                           np.finfo(float).tiny)
+
+            def solve_increment(tangent, residual):
+                correction = np.zeros(n)
+                if len(free):
+                    correction[free] = splu((system+tangent)[free][:, free].tocsc()).solve(-residual[free])
+                return correction
+            current, steps_taken = _radiation_newton(radiating, offsets, start, fixed, free, residual_of,
+                                                     solve_increment, scale_of)
+        elif len(free):
             reduced_rhs = rhs[free]-system[free][:, fixed]@current[fixed]
             _finite(reduced_rhs)
             factor = splu(system[free][:, free].tocsc())
@@ -814,6 +873,11 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             convective, outward = natural_outward(current, boundary)
             residual = residual+outward
             terms = terms+abs(robin_matrix)@abs(current)+abs(shifted_ambient)+abs(outward_load)
+        radiative = None if radiating is None else radiating.outward(current+offsets)
+        if rad_active:
+            radiative_scale = radiating.magnitude(current+offsets)
+            residual = residual+radiative
+            terms = terms+radiative_scale
         reaction = np.zeros(n)
         reaction[fixed] = residual[fixed]
         _finite(current, rate, stored, spatial, residual, reaction)
@@ -830,9 +894,15 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             if natural:
                 balance += np.sum(outward[selected])
                 balance_scale += float(np.sum((abs(convective)+abs(outward_load))[selected]))
+            if rad_active:
+                balance += np.sum(radiative[selected])
+                balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
             if abs(balance) > 1e-10*balance_scale:
                 raise ValueError("transient solve failed component heat balance tolerance")
+        if radiating is not None:
+            radiative_history[len(newton_history)] = radiative
+            newton_history.append(None if steps_taken is None else tuple(steps_taken))
         return current, stored, residual, reaction, convective
 
     try:
@@ -850,6 +920,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         record(0, previous, to_numpy(load), to_numpy(bc))
     except Exception as exc:
         raise TransientHeatStepError(0, time=times[0]) from exc
+    if live and radiating is not None:
+        raise TypeError("radiation takes NumPy values only; a JAX or PyTorch input is not supported with it")
     if live:
         if timed_h:
             raise ValueError(
@@ -891,13 +963,19 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
 
     try:
         result = _transient_result(coordinate_system)
+        radiative_fields = {}
+        if radiating is not None:
+            name = ("outward_radiative_heat_rate" if coordinate_system == "axisymmetric"
+                    else "outward_radiative_heat_rate_per_depth")
+            radiative_fields = {name: radiative_history,
+                                "newton_residuals": tuple(newton_history) if rad_active else None}
         if not natural:
             return result(
                 times, temperature, flux, loads, reactions, residuals, storage,
-                content, quadratic, fixed, boundary_values, p, t, record_k, record_c)
+                content, quadratic, fixed, boundary_values, p, t, record_k, record_c, **radiative_fields)
         return result(
             times, temperature, flux, loads, reactions, residuals, storage,
             content, quadratic, fixed, boundary_values, p, t, record_k, record_c,
-            prescribed_history, convective_history)
+            prescribed_history, convective_history, **radiative_fields)
     except Exception as exc:
         raise TransientHeatStepError(nt-1, time=times[-1]) from exc
