@@ -1,0 +1,340 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_p2_nonlinear_c2_plate",
+ "physics": "magnetostatics.planar A_z, nonlinear P2: two 1.0 x 0.2 mm conductors, 5500 A each, in a 10 x 10 mm box with A = 0, above an 8 x 1 mm Froehlich plate; per-length secant and incremental inductance matrices",
+ "comparison": "same-discretization",
+ "role": "code-to-code reference: an independent scikit-fem solve on the registered meshes with the registered functional and quadrature; per level and quantity the product is expected to agree to 1e-9 relative (the agreement measured before this record was 9.0e-12 at most)",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "tools/requirements-py312-linux.txt pins scikit-fem==12.0.2"
+   },
+   "settings": {
+    "element": "ElementTriP2 on MeshTri (straight edges), Lagrange P2",
+    "functional": "E(A) = 1/2 A^T K0 A + sum_e sum_q w_q |J| m_q [w(|B_q|) - nu0 |B_q|^2/2] - f . A, w(B) = int_0^B H dB', nu0 = 1/mu0, m = 1 (planar) or 2 pi r (axisymmetric)",
+    "K0": "nu0 int B(u) . B(v) m by a collapsed Gauss-Legendre (Duffy) rule of 16 x 16 points; axisymmetric triangles with exactly one vertex on the axis take the rule collapsed at that vertex (matrix converged to 2e-15 relative from 10 x 10 points on a test mesh)",
+    "nonlinear quadrature": "Dunavant degree 4, 6 points, solved from its moment equations in 40-digit mpmath (every monomial of degree <= 4 exact to 1e-35), on the iron elements",
+    "Newton": "exact Hessian (K0 + (nu - nu0) B(u).B(v) + (H' - nu)(B^.B(u))(B^.B(v)), B^ = B/|B|); Armijo backtracking on E with a rounding margin of 1e-13 of the magnitude of its terms; stop when the relative free residual and the relative correction are both <= 1e-10",
+    "linear solver": "scipy.sparse.linalg.spsolve on the free block",
+    "incremental": "f_i^T T^-1 f_j at the converged (I, I) state, T the exact Hessian, symmetrised",
+    "Froehlich H(B)": "positive root of mu0 b H^2 + (mu0 a + 1 - b B) H - a B = 0 in the cancellation-free form"
+   },
+   "discretization": "the registered structured meshes (lines, split and counter-clockwise orientation as in inputs), P2 Lagrange, material by triangle centroid",
+   "arrays": [
+    "*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "written from the registered case description only; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "ab84f218707dc9dbf1238920e938f4d6777bdc8a80573b1ce90bcba52b1fb74d",
+  "command": "python make_record.py OUTDIR (solve.py sha256 c329a20c5d800590d01cf52ac391a9a7fd82e445fc554b1806fc5d2a5c58f36b)",
+  "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T23:22:14Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 sparse direct"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 445.5,
+  "peak_rss_mb": 5753.4,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ],
+  "per_level_s": [
+   1.3,
+   7.2,
+   43.6,
+   388.5
+  ]
+ },
+ "inputs": {
+  "case": "C2 (ii): two conductors over a Froehlich plate, P2 nonlinear, registered meshes k = 1..4",
+  "coordinates": "planar (x, y), per metre of depth",
+  "levels_k": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "grid_lines_mm": "xs = [-5, -4.5] + (-4 to 4 step 0.25, 4 excluded) + [4, 4.5, 5]; ys = linspace(-5, -2.5, 6) + linspace(-2.5, -1.5, 5) + linspace(-1.5, -0.1, 8) + linspace(-0.1, 0.1, 3) (each without its last point) + linspace(0.1, 5, 11); each line set bisected k - 1 times; metres = mm x 1e-3",
+  "split": "square (i, j) with a = (i, j), b = (i+1, j), c = (i+1, j+1), d = (i, j+1), node number i (ny + 1) + j; (i + j) odd: triangles [a, b, c], [a, c, d]; even: [a, b, d], [b, c, d]; a triangle with negative signed area has its vertices 1 and 2 swapped; edge midpoints are endpoint averages",
+  "regions": "by triangle centroid (mm): |x + 0.75| < 0.5 and |y| < 0.1 left conductor; |x - 0.75| < 0.5 and |y| < 0.1 right conductor; |x| < 4 and |y + 2| < 0.5 plate (Froehlich); air elsewhere",
+  "material": {
+   "model": "Froehlich: B = mu0 H + H/(a + b |H|), a = 1/(mu0 (mu_i - 1)), b = 1/B_s",
+   "mu_i": 1000.0,
+   "B_s_T": 1.6
+  },
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "dirichlet_A_zero": [
+   "left",
+   "right",
+   "bottom",
+   "top"
+  ],
+  "current_A": 5500.0,
+  "current_distribution": "uniform over each conductor, J = I/S_i with S_i the sum of its triangle areas",
+  "flux_linkage": "Lambda_i = (1/S_i) int over conductor i of A_z dS",
+  "secant_single": "L_ij = Lambda_i(I e_j)/I, conductor j alone at I; rows i, columns j",
+  "secant_operating": "Lambda_i(I, I)/I",
+  "incremental": "f_i^T T^-1 f_j at the converged (I, I) state, symmetrised; f_j the 1 A load of conductor j",
+  "mesh_hashes": {
+   "k1": {
+    "H_ord": "110199ebcdbef1cb89d61ace66aa4d781f7aecb55c8ed0cbef07b6a15ac2eb13",
+    "H_can": "7b7b72cc6a51583b5ed34aeb78b07ef27c5a7bfec35565bddde865ce8844fbab"
+   },
+   "k2": {
+    "H_ord": "b7d49eed56f915154e2a94da5dbe44e0503675c9d125fdffa7c28dd47a4d9bd3",
+    "H_can": "993827358a2b4fc5d338931aeae1951fcb8873124be9fb042e297ff8c10994e5"
+   },
+   "k3": {
+    "H_ord": "d8ad7c6a1a7f3603b2c91dac69a6c907e57ae396c5f66f041c752c113fb7b05d",
+    "H_can": "9823c33cab8b02038021b5b8d29536eabcb0160bb46dbdc305dc724a9d459720"
+   },
+   "k4": {
+    "H_ord": "165536a2f454bd9bc46c6b2d1b3a680124d901fe46f1fda97082998fcf5fbe5e",
+    "H_can": "72f58f6288474b3c83d7700aa6280f17f66ee9cad2117a256b75d61b70ca857c"
+   }
+  },
+  "hash_rule": {
+   "H_ord": "for each triangle in mesh order (counter-clockwise vertex order): its 3 vertices then the midpoints of the local edges (0,1), (1,2), (2,0), each point as x then y in metres, every value formatted with Python '%.12e'; the 12 strings of a triangle joined by ','; the rows joined by '\\n'; SHA-256 hex",
+   "H_can": "for each triangle: the 3 strings 'vx,vy,mx,my' (vertex k with the midpoint of the opposite edge), sorted, joined by ';'; all rows sorted and joined by '\\n'; SHA-256 hex"
+  }
+ },
+ "matched": [
+  "registered grid lines, split, orientation, centroid regions and mesh hashes (equal to the product's)",
+  "registered functional, Dunavant degree-4 nonlinear quadrature and exact K0",
+  "mu0 = scipy.constants.mu_0; Froehlich mu_i = 1000, B_s = 1.6 T",
+  "registered quantity definitions"
+ ],
+ "not_matched": [
+  "K0 quadrature: a high-order collapsed Gauss rule instead of the product's closed form (agreement to rounding)",
+  "Newton line search and linear solver"
+ ],
+ "reference_self_check": [
+  "Newton stopped at relative free residual and correction <= 1e-10 in 10 iterations per solve",
+  "rounding floor (2 further Newton steps; re-solve with the free dofs in reverse order): 3.6e-13 relative at most",
+  "secant L_12 against L_21 (mirror images): equal to 6e-14 relative at every level",
+  "this run reproduces bitwise the values computed before the comparison"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run on another machine"
+ ],
+ "values": [
+  {
+   "name": "L_secant_single",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    4,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.964118968517006e-07,
+      3.6136583449007096e-07
+     ],
+     [
+      3.6136583449006387e-07,
+      6.964118968517083e-07
+     ]
+    ],
+    [
+     [
+      6.969927199594121e-07,
+      3.614077607039265e-07
+     ],
+     [
+      3.6140776070393243e-07,
+      6.969927199594117e-07
+     ]
+    ],
+    [
+     [
+      6.970607397977799e-07,
+      3.614192377937481e-07
+     ],
+     [
+      3.614192377937679e-07,
+      6.970607397977588e-07
+     ]
+    ],
+    [
+     [
+      6.970675279857908e-07,
+      3.6142097029786834e-07
+     ],
+     [
+      3.6142097029784753e-07,
+      6.970675279858073e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_secant_operating",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    4,
+    2
+   ],
+   "data": [
+    [
+     9.769937573934485e-07,
+     9.769937573934487e-07
+    ],
+    [
+     9.775542102909822e-07,
+     9.77554210290981e-07
+    ],
+    [
+     9.776182051835017e-07,
+     9.776182051834972e-07
+    ],
+    [
+     9.776244966873457e-07,
+     9.776244966873508e-07
+    ]
+   ]
+  },
+  {
+   "name": "L_incremental",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    4,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      6.0574138758921e-07,
+      2.7477867998277734e-07
+     ],
+     [
+      2.7477867998277734e-07,
+      6.057413875892078e-07
+     ]
+    ],
+    [
+     [
+      6.062926021554132e-07,
+      2.747851222486379e-07
+     ],
+     [
+      2.747851222486379e-07,
+      6.062926021554061e-07
+     ]
+    ],
+    [
+     [
+      6.063568644236266e-07,
+      2.7478810381368456e-07
+     ],
+     [
+      2.7478810381368456e-07,
+      6.063568644236593e-07
+     ]
+    ],
+    [
+     [
+      6.063636167076758e-07,
+      2.7478885714999526e-07
+     ],
+     [
+      2.7478885714999526e-07,
+      6.0636361670762e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "conductor_area",
+   "unit": "m^2",
+   "dtype": "<f8",
+   "shape": [
+    4,
+    2
+   ],
+   "data": [
+    [
+     2.0000000000000002e-07,
+     2.0000000000000002e-07
+    ],
+    [
+     2e-07,
+     2.0000000000000002e-07
+    ],
+    [
+     2.0000000000000004e-07,
+     2e-07
+    ],
+    [
+     2e-07,
+     2e-07
+    ]
+   ]
+  },
+  {
+   "name": "dofs",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    4
+   ],
+   "data": [
+    4161,
+    16385,
+    65025,
+    259073
+   ]
+  }
+ ],
+ "values_sha256": "6852cc042f0dd77635de664fb0af10abe414550eb35f4cf320f58d5d58ea72c3",
+ "content_sha256": "6cef1020d431bf8a5c135c71eeb21de90fcda3053c7055922d906460587d862d",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_magnetostatics_p2_nonlinear.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}

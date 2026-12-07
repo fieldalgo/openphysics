@@ -1,0 +1,208 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_p2_nonlinear_n3_solenoid",
+ "physics": "magnetostatics.axisymmetric A_phi, nonlinear P2: Froehlich core r < 2 mm, coil 2-3 mm, air to 6 mm, height 2 mm, coil current setting |B| = 3.2 T; flux linkage per ampere and magnetic energy",
+ "comparison": "same-discretization",
+ "role": "code-to-code reference: an independent scikit-fem solve on the registered meshes with the registered functional and quadrature; per level and quantity the product is expected to agree to 1e-9 relative (the agreement measured before this record was 9.0e-12 at most)",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "tools/requirements-py312-linux.txt pins scikit-fem==12.0.2"
+   },
+   "settings": {
+    "element": "ElementTriP2 on MeshTri (straight edges), Lagrange P2",
+    "functional": "E(A) = 1/2 A^T K0 A + sum_e sum_q w_q |J| m_q [w(|B_q|) - nu0 |B_q|^2/2] - f . A, w(B) = int_0^B H dB', nu0 = 1/mu0, m = 1 (planar) or 2 pi r (axisymmetric)",
+    "K0": "nu0 int B(u) . B(v) m by a collapsed Gauss-Legendre (Duffy) rule of 16 x 16 points; axisymmetric triangles with exactly one vertex on the axis take the rule collapsed at that vertex (matrix converged to 2e-15 relative from 10 x 10 points on a test mesh)",
+    "nonlinear quadrature": "Dunavant degree 4, 6 points, solved from its moment equations in 40-digit mpmath (every monomial of degree <= 4 exact to 1e-35), on the iron elements",
+    "Newton": "exact Hessian (K0 + (nu - nu0) B(u).B(v) + (H' - nu)(B^.B(u))(B^.B(v)), B^ = B/|B|); Armijo backtracking on E with a rounding margin of 1e-13 of the magnitude of its terms; stop when the relative free residual and the relative correction are both <= 1e-10",
+    "linear solver": "scipy.sparse.linalg.spsolve on the free block",
+    "incremental": "f_i^T T^-1 f_j at the converged (I, I) state, T the exact Hessian, symmetrised",
+    "Froehlich H(B)": "positive root of mu0 b H^2 + (mu0 a + 1 - b B) H - a B = 0 in the cancellation-free form"
+   },
+   "discretization": "the registered structured meshes (lines, split and counter-clockwise orientation as in inputs), P2 Lagrange, material by triangle centroid",
+   "arrays": [
+    "*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "written from the registered case description only; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "ab84f218707dc9dbf1238920e938f4d6777bdc8a80573b1ce90bcba52b1fb74d",
+  "command": "python make_record.py OUTDIR (solve.py sha256 c329a20c5d800590d01cf52ac391a9a7fd82e445fc554b1806fc5d2a5c58f36b)",
+  "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T23:22:14Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 sparse direct"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 2.54,
+  "peak_rss_mb": 5753.4,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ],
+  "per_level_s": [
+   0.28,
+   0.15,
+   0.4,
+   1.6
+  ]
+ },
+ "inputs": {
+  "case": "deep solenoid: Froehlich core driven to |B| = 2 B_s, P2 nonlinear axisymmetric, registered meshes",
+  "coordinates": "axisymmetric (r, z), A_phi",
+  "levels_k": [
+   1,
+   2,
+   4,
+   8
+  ],
+  "grid_lines_mm": "r = linspace(0, 6, 12 k + 1), z = linspace(0, 2, 2 k + 1); metres = mm x 1e-3",
+  "split": "square (i, j) with a = (i, j), b = (i+1, j), c = (i+1, j+1), d = (i, j+1), node number i (ny + 1) + j; (i + j) odd: triangles [a, b, c], [a, c, d]; even: [a, b, d], [b, c, d]; a triangle with negative signed area has its vertices 1 and 2 swapped; edge midpoints are endpoint averages",
+  "regions": "by triangle centroid r (mm): r < 2 core (Froehlich); 2 <= r < 3 coil; r >= 3 air",
+  "material": {
+   "model": "Froehlich: B = mu0 H + H/(a + b |H|), a = 1/(mu0 (mu_i - 1)), b = 1/B_s",
+   "mu_i": 1000.0,
+   "B_s_T": 1.6
+  },
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "boundary": "A_phi = 0 on every axis dof (vertices at r = 0 and midpoints of edges with both ends on the axis); r = 6 mm, z = 0 and z = 2 mm natural",
+  "current_density": "J_phi = H*/(1 mm) uniform on the coil, H* the field with B(H*) = 3.2 T by Brent's method on [0, 1e10] A/m (xtol 1e-14, rtol 1e-15); I = J_phi (1 mm)(2 mm)",
+  "flux_linkage": "Lambda = (1/I) int A_phi J_phi 2 pi r dA",
+  "energy": "W = int w(|B|) dV, dV = 2 pi r dr dz",
+  "mesh_hashes": {
+   "k1": {
+    "H_ord": "5871e32cf1d3b5fd0d59026f706040479519f6dfdd6c3c0c99c36e6d957bf820",
+    "H_can": "29d87ee14ac81b99964ed2ce6469291a82a0aca09b50c2386bf158e4a56140ef"
+   },
+   "k2": {
+    "H_ord": "617a4576887197ec8301a04b35e3564e536d1280e5c7eaca21c5574326a775a8",
+    "H_can": "4687cc1b069caa55bd9455c149060a592d95fed48c12227565f5341d86d3442a"
+   },
+   "k4": {
+    "H_ord": "92ac9a11ff9e08d14c323d05705341b4e11213ac1386d320929ee70033808f7a",
+    "H_can": "39a39c92098fbd92de3794ee75c35531d87bd5ad3efe1f69368d87c260f270b1"
+   },
+   "k8": {
+    "H_ord": "517d3946617b24019c06ec761ef2d953d2ef1c9ef9e6b421148a2b539fde579c",
+    "H_can": "473a2106da141dbf5e8cf02b4e0a801b3dbe9b70538aec0792b8fe8c9ddbd8d9"
+   }
+  },
+  "hash_rule": {
+   "H_ord": "for each triangle in mesh order (counter-clockwise vertex order): its 3 vertices then the midpoints of the local edges (0,1), (1,2), (2,0), each point as x then y in metres, every value formatted with Python '%.12e'; the 12 strings of a triangle joined by ','; the rows joined by '\\n'; SHA-256 hex",
+   "H_can": "for each triangle: the 3 strings 'vx,vy,mx,my' (vertex k with the midpoint of the opposite edge), sorted, joined by ';'; all rows sorted and joined by '\\n'; SHA-256 hex"
+  }
+ },
+ "matched": [
+  "registered grid lines, split, orientation, centroid regions and mesh hashes (equal to the product's)",
+  "registered functional, Dunavant degree-4 nonlinear quadrature and exact K0",
+  "mu0 = scipy.constants.mu_0; Froehlich mu_i = 1000, B_s = 1.6 T",
+  "registered quantity definitions"
+ ],
+ "not_matched": [
+  "K0 quadrature: a high-order collapsed Gauss rule instead of the product's closed form (agreement to rounding)",
+  "Newton line search and linear solver"
+ ],
+ "reference_self_check": [
+  "Newton stopped at relative free residual and correction <= 1e-10",
+  "rounding floor (2 further Newton steps; reverse-order re-solve): 1.5e-13 relative at most",
+  "this run reproduces bitwise the values computed before the comparison"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run on another machine"
+ ],
+ "values": [
+  {
+   "name": "flux_linkage",
+   "unit": "Wb",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    4.7759702805186736e-05,
+    4.775973827595898e-05,
+    4.775974049185311e-05,
+    4.77597406304223e-05
+   ]
+  },
+  {
+   "name": "energy",
+   "unit": "J",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0.03557335267249982,
+    0.03557325420139715,
+    0.035573247572141906,
+    0.03557324714742863
+   ]
+  },
+  {
+   "name": "current",
+   "unit": "A",
+   "dtype": "<f8",
+   "shape": [],
+   "data": 2549.0230300338585
+  },
+  {
+   "name": "dofs",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    4
+   ],
+   "data": [
+    125,
+    441,
+    1649,
+    6369
+   ]
+  }
+ ],
+ "values_sha256": "21cdc84c8f3bfcc8dd7d170d8a71b103bf902c7ecd2283dc501cfab74476545f",
+ "content_sha256": "2819f561e0ec1d3ece91783298b3a4e6f0c24fc7a9be6a0283141bc639b7a94b",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_skfem_magnetostatics_p2_nonlinear.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}

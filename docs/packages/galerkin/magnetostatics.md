@@ -282,8 +282,10 @@ miss is finite-difference truncation: after the results the difference was seen 
 (`9.4e-10` at `h = 1e-7`). Found after the first run (post hoc, implementation errors, not
 thresholds): a conductor on curved triangles had its density from the polygonal area (fixed separately,
 [above](#quadratic-p2-elements); the N2 coax energy error was `1.3e-2` at the coarsest level before it),
-and `incremental_inductance_matrix` lacked `element_order`. Q6, an independent same-discretization record,
-follows.
+and `incremental_inductance_matrix` lacked `element_order`. Independent scikit-fem records of the same
+discretization (the plate at k = 1…4 and the deep solenoid at k = 1, 2, 4, 8, the same mesh hashes) agree
+with every secant, incremental and linkage value and energy within `9.0e-12` against `1e-9`
+(`tests/galerkin/test_crosscheck_skfem_magnetostatics_p2_nonlinear.py`).
 
 ## Limits
 
