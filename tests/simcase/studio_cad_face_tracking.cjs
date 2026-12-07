@@ -10,10 +10,11 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,T,S,H;
+let D,T,S,H,C,G,P;
 test.before(async()=>{
  D=await import(STATIC+'workspace-cad-document.mjs');T=await import(STATIC+'workspace-cad-topology.mjs');
  S=await import(STATIC+'workspace-model3d-session.mjs');H=await import(STATIC+'workspace-model3d.mjs');
+ C=await import(STATIC+'workspace-cad-history.mjs');G=await import(STATIC+'workspace-cad-drag.mjs');P=await import(STATIC+'workspace-sketch-drag.mjs');
 });
 
 function replay(doc,plc=false){
@@ -103,6 +104,63 @@ function run(start,steps,ctx){
  return doc;
 }
 
+
+/** The worker as Studio's replay request sees it (the server's {ok, code, refused} on a refusal). */
+const workerRequest=async(url,{doc})=>{assert.equal(url,D.CAD_REPLAY);return replay(doc);};
+
+/**
+ * History cases (track B): every step goes through applyCadEdit, so it is recorded only after the
+ * worker replayed it. A step marked refused must be refused, before the worker (throw or null) or
+ * by it, and leave the history's text and length unchanged.
+ */
+async function historyRun(c,start){
+ const history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL);
+ for(const step of c.steps){
+  const before={text:history.text,length:history.length};let next;
+  try{next=apply(JSON.parse(history.text),step,{checks:[]});}
+  catch(e){assert.ok(step.refused!==undefined,`${step.op} threw: ${e.message}`);
+   if(typeof step.refused==='string')assert.match(e.message,new RegExp(step.refused,'i'));
+   assert.deepEqual({text:history.text,length:history.length},before);continue;}
+  if(next===null){assert.ok(step.refused!==undefined,`${step.op} returned nothing`);assert.deepEqual({text:history.text,length:history.length},before);continue;}
+  const out=await C.applyCadEdit(history,workerRequest,next);
+  if(step.refused!==undefined){
+   assert.equal(out.status,'refused',`${step.op} was not refused`);
+   if(typeof step.refused==='string')assert.match(out.refused,new RegExp(step.refused,'i'));
+   assert.deepEqual({text:history.text,length:history.length},before);continue;}
+  assert.equal(out.status,'recorded',`${step.op}: ${out.refused??out.status}`);
+ }
+ return history;
+}
+
+/** Case U2: drag the end face through bindProjectedPull with pointer events, as the CAD view does. */
+async function dragCase(c,start){
+ const history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL),ref=reference(start,'end');let reply=replay(start);
+ // the display faces as cad_replay.py builds them from the worker's table: face i has id i
+ const faces=()=>reply.face_table.map((f,i)=>({id:i,names:f.reference?[f.reference]:[]}));
+ const index=()=>{const i=faces().findIndex(f=>f.names[0]===ref);assert.ok(i>=0,'the end face is not in the face table');return i;};
+ const canvas=new EventTarget();let captured=null;
+ Object.assign(canvas,{hasPointerCapture:id=>captured===id,setPointerCapture:id=>{captured=id;},releasePointerCapture:()=>{captured=null;},
+  classList:{add(){},remove(){}},focus(){},getBoundingClientRect:()=>({left:0,top:0})});
+ // a view where one pixel up is 0.1 mm along the end face's normal
+ const previews=[],viewer={canvas,get view(){return {faces:faces(),metres_per_unit:10};},pickAt:()=>index(),select(){},onPick(){},
+  previewSolid:p=>previews.push(p),frame:()=>({x:[1,0,0],y:[0,1,0],height:1,halfHeight:0.5})};
+ // like the panel's pull context: one object per document, so a drag finishes only on the document it began on
+ let shown=null;const context=()=>{if(shown?.text!==history.text)shown={text:history.text,document:JSON.parse(history.text),reply,word:en=>en,drafts:new Map()};return shown;};
+ const finished=[];
+ P.bindProjectedPull(viewer,context,G.cadPull,()=>{},next=>finished.push(next),'Face edit cancelled.');
+ const fire=(type,props={})=>{const e=new Event(type);Object.assign(e,{pointerId:1,button:0,isPrimary:true,shiftKey:false,clientX:0,clientY:0},props);canvas.dispatchEvent(e);};
+ for(const step of c.steps){
+  assert.equal(step.op,'drag_face');assert.equal(step.face,'end');
+  const pixels=Math.round(step.to_mm*10-reply.depth_mm*10);
+  fire('pointerdown');for(let i=1;i<=pixels;i++)fire('pointermove',{clientY:-i});
+  assert.ok(previews.at(-1),'no preview during the drag');
+  if(step.escape){fire('keydown',{key:'Escape'});assert.equal(previews.at(-1),null,'Esc left the preview');}
+  fire('pointerup',{clientY:-pixels});
+  while(finished.length){const out=await C.applyCadEdit(history,workerRequest,finished.shift());assert.equal(out.status,'recorded',out.refused);reply=out.reply;}
+ }
+ return history;
+}
+
 const fixtures={...CORPUS.fixtures};
 function fixture(name){
  if(fixtures[name])return structuredClone(fixtures[name]);
@@ -153,8 +211,20 @@ for(const c of CORPUS.cases){
  if(c.status!=='wired'){test(name,{todo:`registered, not wired: ${c.blocked_on}`});continue;}
  const node=c.expect?.heat_code?{skip:'the Python half of this case runs in test_cad_face_tracking_corpus.py'}
   :c.needs_worker&&!WORKER?{skip:'OPENPHYSICS_CAD_WORKER is not set'}:{};
- test(name,node,()=>{
+ test(name,node,async()=>{
   const ctx={checks:[]},start=fixture(c.start),expect=c.expect||{};
+  if(typeof expect.history==='object'){
+   const history=c.steps.some(s=>s.op==='drag_face')?await dragCase(c,start):await historyRun(c,start);
+   assert.equal(history.length-1,expect.history.entries,'history entries');
+   const last=JSON.parse(history.text);
+   if(expect.history.depth_mm!==undefined)assert.equal(last.commands.find(x=>x.op==='extrude').depth,expect.history.depth_mm);
+   if(expect.history.document_equals_start)assert.equal(history.text,JSON.stringify(start));
+   while(history.canUndo)history.undo();
+   assert.equal(history.text,JSON.stringify(start),'Undo must restore the starting document byte for byte');
+   if(expect.history.undo_conditions_unchanged){
+    assert.deepEqual(history.doc.fixed_temperatures,start.fixed_temperatures);assert.deepEqual(history.doc.pending_temperatures,start.pending_temperatures);}
+   return;
+  }
   if(c.id==='U1'){
    const history=new H.Model3dHistory(start),docs=[start];let doc=start;
    for(const step of c.steps){doc=apply(doc,step,ctx);assert.ok(history.record(doc),`${step.op} recorded nothing`);docs.push(doc);}
