@@ -64,7 +64,8 @@ disconnected mesh.
 6×6 Gauss–Duffy product rule of galerkin's quadratic elements (exact for the polynomial
 integrands with element-constant `mu`; a callback force is sampled at its points), traction
 loads by 5-point Gauss on each edge. The saddle-point system `[[A, B^T], [B, 0]]` (with the mean
-constraint when needed) is solved by sparse LU with a normalised residual check (`1e-10`).
+constraint when needed) is solved by sparse LU followed by two steps of iterative refinement,
+with a normalised residual check (`1e-10`).
 Because the constant is in the pressure space, `int div u_h = 0` holds exactly when the net
 boundary flux is zero; the mean-pressure multiplier `lambda` then vanishes
 (`int div u_h + lambda |Omega| = 0`). The dissipation equals the work of the body force and the
@@ -106,7 +107,13 @@ checked the upper wall against an expectation derived from that same tangent con
 with it. The value is now taken along each edge as listed. (2) Coinciding prescribed values at a corner
 are compared to a relative `1e-12` instead of exactly, so a callback such as `U y / h` that differs from
 the wall value `U` only by rounding is accepted (a usability change; a real conflict, e.g. `1e-9`
-relative, is still refused).
+relative, is still refused). (3) Two steps of iterative refinement follow the sparse LU solve. A
+round-off spread measurement made after the results found the problem: the S3 pressure (`n = 16`)
+moved by up to `3.9e-10` relative between SuperLU column orderings (`MMD_AT_PLUS_A` against the default
+`COLAMD`; velocity `5.4e-13`), so a platform with a different ordering could have come close to the
+`1e-10` stored-value gate. With refinement the spread is at most `1.3e-13` (velocity `1.4e-15`), and
+the refined pressure differs from the earlier solve by `6.5e-12`. No threshold changed; a post-result
+test holds the spread over four orderings to `1e-12` (a threshold set after that measurement).
 
 ## Limits
 

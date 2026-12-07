@@ -40,6 +40,8 @@ __all__ = ["StokesResult", "solve_stokes"]
 
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 _EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
+_ORDERING = "COLAMD"            # SuperLU column ordering of the saddle-point system
+_REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
 
 
 @dataclass(frozen=True)
@@ -285,7 +287,10 @@ class _Stokes:
             rhs.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(rhs)
-        x = splu(system).solve(b)
+        lu = splu(system, permc_spec=_ORDERING)
+        x = lu.solve(b)
+        for _ in range(_REFINEMENT_STEPS):          # iterative refinement: removes the fill-reducing ordering's
+            x += lu.solve(b - system @ x)           # round-off spread from the pressure (measured after results)
         residual = system @ x - b
         scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
         if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10 * scale:

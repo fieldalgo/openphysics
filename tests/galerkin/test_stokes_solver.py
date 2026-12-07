@@ -173,6 +173,28 @@ def test_divergence_mass_multiplier_and_energy(name, mesh, arguments):
     assert abs(dissipation - work) <= 1e-10 * dissipation
 
 
+# -- post-result: round-off spread across SuperLU orderings --------------------------------------
+
+def test_pressure_does_not_depend_on_the_column_ordering(monkeypatch):
+    """Post-result check (not registered). The round-off spread measured after the results: without
+    iterative refinement the S3 pressure (n = 16) moved by up to 3.9e-10 relative between SuperLU column
+    orderings (MMD_AT_PLUS_A against COLAMD); two refinement steps bring it to 1.3e-13. The 1e-12 threshold
+    was set after that measurement; the stored-value and registered thresholds are unchanged."""
+    import galerkin.stokes as stokes
+    mesh = cases.box_mesh(1.0, 1.0, 16, 16)
+    arguments = dict(dynamic_viscosity=1.0, body_force_density=cases.s3_force(),
+                     prescribed_velocity={t: (0.0, 0.0) for t in WALLS})
+    solved = {}
+    for ordering in ("COLAMD", "NATURAL", "MMD_ATA", "MMD_AT_PLUS_A"):
+        monkeypatch.setattr(stokes, "_ORDERING", ordering)
+        result = solve_stokes(mesh, **arguments)
+        solved[ordering] = result.velocity, result.pressure
+    velocity, pressure = solved["COLAMD"]
+    for ordering, (u, p) in solved.items():
+        assert _relative(p, pressure) <= 1e-12, (ordering, _relative(p, pressure))
+        assert _relative(u, velocity) <= 1e-12, (ordering, _relative(u, velocity))
+
+
 # -- criterion 5: refusals ---------------------------------------------------------------------
 
 def test_refusals():
