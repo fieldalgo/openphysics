@@ -5,8 +5,9 @@
 `galerkin.thermal.solve_steady_heat`와 `galerkin.transient_heat.solve_transient_heat`는
 `radiation=`을 받습니다. 지정한 외곽 변이 회색체 복사로 주변에 열을 잃으며, 같은 변에
 [유속과 대류](thermal_flux_robin.md)를 함께 둘 수 있습니다. 2D 평면·축대칭의 정상·과도
-풀이가 받고, 정상 3D 풀이 `galerkin.thermal3d.solve_steady_heat_3d`도 태그 면에서 받습니다
-([정상 3D](#정상-3d)). 과도 3D 풀이는 아직 받지 않습니다.
+풀이가 받고, 정상·과도 3D 풀이 `galerkin.thermal3d.solve_steady_heat_3d`와
+`galerkin.transient_heat3d.solve_transient_heat_3d`도 태그 면에서 받습니다([정상 3D](#정상-3d),
+[과도 3D](#과도-3d)).
 
 ## API와 단위
 
@@ -110,6 +111,25 @@ result.outward_radiative_heat_rate              # (N,) W, 양수는 물체를 �
 motion은 거부). 모든 방사율이 0이면 복사 없는 풀이를 비트까지 같게 실행하고 복사 열량 0을
 보고합니다.
 
+## 과도 3D
+
+`solve_transient_heat_3d(..., radiation={면 태그: (emissivity, ambient_temperature)})`는 같은 상수
+쌍을 받습니다. `TransientHeat3DResult`에 `outward_radiative_heat_rate` (S-1, N) W와
+`newton_residuals`(구간마다 기록 하나)가 더해지고, 각 구간은 `storage = generated + reaction -
+G - C - R`을 만족합니다. 방사율이 양수이면 후진 Euler 구간마다 공용 Newton 반복을 이전 상태에서
+돌립니다. 미지수는 연결 성분마다 기준 온도 하나(첫 절점의 초기 온도)에서의 증분이고, 저장항은
+`M (u - u_prev)/dt`, 전도는 성분 중심화 장에 적용하며, 반복마다 직접 희소 풀이를 씁니다. 호출
+가능한 열원은 선형 풀이처럼 구간 중점에서 평가합니다. Newton 뒤 각 구간은 선형 3D 풀이의 자유
+잔차 검사(절점 척도 `|M| |du|/dt + |K + H| |du| + |rhs|`에 복사 크기를 더한 것의 1e-10)와 성분별
+열 균형(1e-10)을 통과해야 합니다. 복사 절점의 초기 온도와 모든 지정 온도는 > 0 K여야 하고,
+열접촉은 거부하며, 구간 사이에 공유하는 분해와 선형 풀이의 영역별(고전도비) 기준은 쓰지
+않습니다. 모든 방사율이 0이면 선형 풀이와 비트까지 같고 복사 열량은 0입니다.
+
+1 cm 정육면체, `k = 1e6 W/(m K)`, 1000 K에서 500 K 냉각의 반올림 하한: Newton 잔차가 척도의
+1.4e-9–1.8e-9에서 멈추며(평균 501 K에서 1.65e-9 W, 요소 크기 h = 5 mm로
+`2.2e-16 * T * k * h` = 5.6e-10 W 수준), 1e-8 수용 기준 아래입니다. 그때 구간 열 균형은 최대
+2.2e-14입니다.
+
 ## 검증
 
 `tests/galerkin/test_thermal_radiation.py`가 구현을 측정하기 전에 등록한 기준을 담습니다.
@@ -125,6 +145,9 @@ motion은 거부). 모든 방사율이 0이면 복사 없는 풀이를 비트까
 | 1000 K에서 500 K까지 복사 집중 냉각(k = 1e6 W/(m K), Biot 약 5e-7) | 정확한 `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | 50–400걸음 오차 3.87, 1.95, 0.98, 0.49 K(차수 0.99, 0.99, 1.00), 0.49/500 = 9.8e-4, Richardson 4.4e-6 | 2e-3, >= 0.9, 2e-4 |
 | 3D 상자 슬래브(0.1 m, 8 x 2 x 2칸), x0 600 K, x1 복사+대류 | 2D와 같은 4차 근 | 최대 절점 오차 T_s의 1.5e-15, Newton 차수 1.99, 2.00 | 1e-10 |
 | x0·x1에서 복사하는 3D 발열 상자 슬래브 | 2D 닫힌 꼴 | 상승분 L2 오차(사면체 원뿔곱 Gauss) x 방향 4–32칸에서 5.4e-3, 1.5e-3, 3.8e-4, 9.5e-5, 차수 1.89, 1.96, 1.98, Richardson 평균 1.2e-6 | 2e-3, >= 1.8, 2e-4 |
+| 과도 3D: 여섯 면에서 복사하는 1 cm 정육면체, k = 1e6 W/(m K), 1000 K에서 500 K | A/V = 6/side인 정확한 `t(T)` | 50–400걸음 오차 3.87, 1.95, 0.98, 0.49 K(차수 0.99, 0.99, 1.00), 낙차의 9.8e-4, Richardson 4.4e-6, 균형 <= 2.2e-14 | 2e-3, >= 0.9, 2e-4, 1e-10 |
+| 과도 3D 정육면체, 사라지는 주변 온도(1e-12 K), 20 s | A/V = 6/side인 닫힌 꼴 | 1차, Richardson 2e-4 안 | >= 0.9, 2e-4 |
+| 과도 3D 상자 슬래브 대 2D 슬래브(같은 nx, 2000 s에 40걸음, x0 600 K, x1 복사+대류) | 2D 과도 복사 풀이 | 표면 온도 이력 차가 낙차의 7.7e-4, 1.8e-4, 3.7e-5, 1.0e-5(nx = 8–64, 차수 2.07, 2.29, 1.84), 1e7 s 뒤 상태가 정상 3D 복사 풀이와 5.7e-16, Newton 차수 2.03 | <= 2e-3, >= 1.8, 1e-8, >= 1.8 |
 | 사라지는 주변 온도(1e-12 K)로 1000 K에서 20 s 집중 냉각 | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | 100–400걸음 오차 2.22, 1.11, 0.56 K(차수 0.99, 1.00), Richardson 강하의 5.8e-6 | >= 0.9, 2e-4 |
 
 모든 풀이는 성분 열 균형(generated + reaction − G − C − R, 과도는 저장 열 제외)을 절댓값
@@ -141,3 +164,6 @@ motion은 거부). 모든 방사율이 0이면 복사 없는 풀이를 비트까
 x1의 복사+대류, y1의 복사, z0의 유속이 있는 상자를 scikit-fem 사면체 P1 형식과 자체 Newton
 반복으로 풉니다. 온도는 1.5e-15, 복사 열량은 5.5e-15까지 일치합니다(기준 1e-9). 이 사례들의
 3D 열 균형은 최대 1.4e-13입니다.
+[`test_crosscheck_skfem_thermal_radiation3d_transient.py`](../../reference-comparisons.md)는 같은
+상자를 700 K에서 후진 Euler 5걸음으로 scikit-fem의 질량과 자체 Newton 반복으로 풉니다. 온도
+이력은 6.4e-16, 복사 열량은 2.1e-15까지 일치합니다(기준 1e-9).
