@@ -402,6 +402,10 @@ Selected menus:
 | `vacuum_angular_wavenumber` (2π/λ₀) | rad/m | `rad/m rad/um` |
 | `angular_frequency` | rad/s | `rad/s` |
 | `decay_rate` | 1/s | `1/s` |
+| `acoustic_pressure` (+ `prescribed_`; complex, exp(-i omega t)) | Pa | `Pa kPa` |
+| `speed_of_sound` | m/s | `m/s` |
+| `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
+| `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 
