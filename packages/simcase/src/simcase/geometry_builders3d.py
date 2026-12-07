@@ -228,14 +228,15 @@ class Handoff:
 def prepare(data: dict, comp: Component, opts: dict):
     """Everything before meshloom for a builder-shaped component: recognition, refusals, the builder's
     input, ``I-MESH-ESTIMATE`` and the element-count limit. Returns ``(Handoff, diagnostic)``."""
-    from meshloom import builder
     from physmat.units import Diagnostic
 
-    from .geometry_engine3d import TETRAHEDRA_PER_VOLUME
+    from .geometry_engine3d import TETRAHEDRA_PER_VOLUME, need_meshloom
 
     shape, curved = recognise(comp)
     _check_clearance(comp, shape, curved)
     _sizes_refused(comp, opts)
+    need_meshloom(comp)                         # the builder samples the surfaces: no meshloom, a named refusal
+    from meshloom import builder
     feats, dom = comp.features, comp.domain
     h = _m(opts["size"])
     bg = comp.background.get("material")
