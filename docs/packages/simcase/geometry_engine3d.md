@@ -244,6 +244,11 @@ meshloom builder shape, `"meshloom"` otherwise (prisms, and general cylinders an
 rule `estimate_mesh3d` (its `route`) and the 3D kinds use; a document the parser refuses raises the
 parser's `GeometryError`.
 
+`simcase.DEFAULT_ELEMENT_COUNT_LIMIT` is the tetrahedron limit a document without `mesh.element_count_limit`
+gets, `simcase.TETRAHEDRA_PER_VOLUME` the estimate's tetrahedra per cubed element size, and
+`simcase.point_cap(limit)` meshloom's `max_points` for a tetrahedron limit. Studio's CAD mesh route uses
+the same three, so its refusals and caps match this engine's.
+
 `simcase.estimate_mesh3d(document, component=None)` gives the estimate without meshing:
 a `Mesh3DEstimate` with `component`, `tetrahedra` (T rounded to an integer), `limit` (the
 `mesh.element_count_limit` in effect), `seconds` (the estimated time, 2 s plus 0.26 ms per estimated

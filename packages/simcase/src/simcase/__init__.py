@@ -28,8 +28,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "build_domain", "build_mesh", "MeshedModel", "study_points", "solve_point",
            "run", "RunResult", "ElectricJouleRunResult", "JouleConvergenceError", "MechanicsRunResult", "CavityRunResult", "ThermalRunResult", "TransientThermalRunResult", "SubspaceSweepResult", "VectorField", "ModeTrackingError", "ModeSelectionError",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
-           "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
-           "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_thermoelastic3d", "thermoelastic3d_supports",
+           "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
+           "build_thermal3d_mesh", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_transient_thermal3d", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d", "solve_modes3d", "modes3d_supports", "check_modes3d", "mesh3d_to_arrays", "mesh3d_from_arrays", "reader", "quantities",
            "providers", "multiphysics", "result_types", "sweep_point", "sweep_values"]
 
@@ -73,10 +73,10 @@ def _import_runner() -> None:
     from .physics_pml_modes import ModeSelectionError
     from .geometry_document import GeometryError, parse as parse_geometry
     from .geometry_engine import evaluate as evaluate_geometry
-    from .geometry_engine3d import Mesh3DResult, build_mesh3d, display_complex3d
+    from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, Mesh3DResult, build_mesh3d, display_complex3d, point_cap
     from .geometry_display3d import Display3D, display_shapes3d
     from .mesh3d_estimate import Mesh3DEstimate, estimate_mesh3d, mesh3d_route
-    from .thermal3d import build_thermal3d_mesh, solve_thermal3d, thermal3d_mesh_route, thermal3d_takes_selections
+    from .thermal3d import build_thermal3d_mesh, heat_rates_by_name, solve_thermal3d, thermal3d_mesh_route, thermal3d_takes_selections
     from .joule3d import build_joule3d_mesh, solve_joule3d
     from .thermal_transient3d import solve_transient_thermal3d
     from .mechanics3d import check_thermoelastic3d_supports, solve_thermoelastic3d, thermoelastic3d_supports

@@ -63,6 +63,9 @@ result.save("out/")                               # summary.json, fields.npz, mo
   쓰는 경로를 답합니다: `"extrude"`, `"builder"`(builder 모양의 원기둥이나 구)나 `"meshloom"`(일반 원기둥과 구도). `simcase.estimate_mesh3d`와 실행도 같은 경로를 답합니다.
 - `simcase.thermal3d_takes_selections(document, component=None)`는 실행이 그 구성 요소에서 이름 있는 선택과 경계 태그를 받는지
   답합니다: 원기둥이나 구가 있으면(builder 모양이든 아니든) 실행이 그것들을 거부하므로 `False`입니다. `3d`가 아닌 구성 요소는 거부합니다(`GeometryError`).
+- `simcase.heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction)`는 절점 반작용 열유량에서 고정 온도 이름마다의
+  열전달률(W)을 줍니다. 실행 요약과 같은 규칙입니다(절점을 공유하는 이름은 일관 경계 열속으로 나눔). Studio의 CAD 열해석 경로가
+  자기 메시에 이 함수를 씁니다.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는
