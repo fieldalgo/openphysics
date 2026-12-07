@@ -1,0 +1,607 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_c2_plate",
+ "physics": "magnetostatics.planar A_z: the C2 conductors with a mu_r = 1000 plate 8 x 1 mm centred at (0, -2) mm; 2 x 2 per-length inductance matrix",
+ "comparison": "different-discretization",
+ "role": "report-only code-to-code reference: an independent scikit-fem solve on its own structured meshes, P1 and P2 series of five nested levels; L_reference is the P2 Richardson value from the last three levels, e_last_two its self uncertainty",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "unknown": "A_z",
+    "form": "nu grad A . grad v, load J v",
+    "nu": "1/(mu0 mu_r) per element, mu0 = scipy.constants.mu_0",
+    "quadrature": "Gauss order 2p + 2 on triangles (interior points)",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU) on the free DOFs",
+    "inductance": "flux linkage int A_j J_i and energy a(A_i, A_j), both stored",
+    "Richardson": "observed order p from the last three levels, L_R = L_5 + (L_5 - L_4)/(2^p - 1); e_last_two = |L_5 - L_4|"
+   },
+   "discretization": {
+    "kind": "Lagrange triangles P1 (ElementTriP1) and P2 (ElementTriP2) on structured tensor-product triangulations; every conductor and material edge is a mesh line",
+    "mesh": "graded base grid (cell h_fine at each conductor/material edge growing by 0.25 x distance to h_max), every base cell split into 2^k equal parts at level k = 0..4 (nested, cell size halves)",
+    "base_P1": {
+     "h_fine": 5e-05,
+     "h_max": 0.001,
+     "growth": 0.25
+    },
+    "base_P2": {
+     "h_fine": 0.0001,
+     "h_max": 0.002,
+     "growth": 0.25
+    },
+    "dofs_P1": [
+     4320,
+     17013,
+     67521,
+     269025,
+     1073985
+    ],
+    "dofs_P2": [
+     8175,
+     32333,
+     128601,
+     512945,
+     2048865
+    ]
+   },
+   "arrays": [
+    "cell_min_m_*",
+    "L_*",
+    "e_last_two_*",
+    "observed_order_*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "own meshes and assembly; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "e6f48426198487848af3dc183b6d14b5d10e6ca13425bf402031a6fe2a1fb642",
+  "command": "python generate.py --case c2_plate --out OUTPUT.json; python make_record.py OUTPUT.json RECORD.json",
+  "product_commit": "ece2f7f4635cb64af4b3b1086c9093606bd2ebfa",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T17:44:24Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 788.7,
+  "peak_rss_mb": 13624.1,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ],
+  "per_level_s_P1": [
+   0.05,
+   0.17,
+   0.96,
+   6.27,
+   35.56
+  ],
+  "per_level_s_P2": [
+   0.09,
+   0.47,
+   4.32,
+   45.68,
+   695.09
+  ]
+ },
+ "inputs": {
+  "case": "C2 (ii)",
+  "coordinates": "planar (x, y), per metre of depth",
+  "domain_m": {
+   "x0": -0.005,
+   "x1": 0.005,
+   "y0": -0.005,
+   "y1": 0.005
+  },
+  "conductors_m": [
+   {
+    "x0": -0.00125,
+    "x1": -0.00025,
+    "y0": -0.0001,
+    "y1": 0.0001
+   },
+   {
+    "x0": 0.00025,
+    "x1": 0.00125,
+    "y0": -0.0001,
+    "y1": 0.0001
+   }
+  ],
+  "conductor_current_A": 1.0,
+  "current_distribution": "uniform over each conductor cross-section",
+  "magnetic_regions_m_mu_r": [
+   [
+    {
+     "x0": -0.004,
+     "x1": 0.004,
+     "y0": -0.0025,
+     "y1": -0.0015
+    },
+    1000.0
+   ]
+  ],
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "dirichlet_A_zero": [
+   "left",
+   "right",
+   "bottom",
+   "top"
+  ],
+  "rect_order": "[x0, x1, y0, y1] (r and z for axisymmetric)",
+  "inductance": "flux linkage L_ij = int A_j J_i/(I_i I_j)"
+ },
+ "matched": [
+  "pre-registered geometry, mu_r, boundary conditions and 1 A uniform conductor currents",
+  "mu0 = scipy.constants.mu_0",
+  "flux-linkage inductance definition (energy definition stored alongside)"
+ ],
+ "not_matched": [
+  "discretization: scikit-fem P1/P2 on structured graded meshes against the product's own meshes and elements",
+  "linear solver"
+ ],
+ "reference_self_check": [
+  "flux-linkage and energy definitions agree to 6.1e-11 relative at every level",
+  "matrix asymmetry at most 1.1e-15 relative; solve residual at most 1.2e-10",
+  "same code on the pre-registered planar coax P1 (a = 1, b = 3 mm, polygonal circles): P1 order 2.00, Richardson error 3.0e-8 (i) and 1.2e-7 (ii, core mu_r = 50); P2 order about 3, error below 4e-9"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for bitwise determinism"
+ ],
+ "values": [
+  {
+   "name": "cell_min_m_P1",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    4.4948974309991075e-05,
+    2.247448715499553e-05,
+    1.1237243577497759e-05,
+    5.618621788748879e-06,
+    2.809310894374433e-06
+   ]
+  },
+  {
+   "name": "L_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      7.432470926509105e-07,
+      4.035329377126099e-07
+     ],
+     [
+      4.035329377126103e-07,
+      7.432497511161909e-07
+     ]
+    ],
+    [
+     [
+      7.464838428988537e-07,
+      4.0421254048752325e-07
+     ],
+     [
+      4.042125404875231e-07,
+      7.464845129210254e-07
+     ]
+    ],
+    [
+     [
+      7.473096227991488e-07,
+      4.0438962262506197e-07
+     ],
+     [
+      4.0438962262506197e-07,
+      7.473097906028835e-07
+     ]
+    ],
+    [
+     [
+      7.475195670856569e-07,
+      4.044365050901305e-07
+     ],
+     [
+      4.0443650509013046e-07,
+      7.475196090495545e-07
+     ]
+    ],
+    [
+     [
+      7.475732269419801e-07,
+      4.0444924598487465e-07
+     ],
+     [
+      4.044492459848748e-07,
+      7.475732374333574e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_energy_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      7.432470926509166e-07,
+      4.035329377126144e-07
+     ],
+     [
+      4.035329377126188e-07,
+      7.432497511161958e-07
+     ]
+    ],
+    [
+     [
+      7.464838428988423e-07,
+      4.042125404875158e-07
+     ],
+     [
+      4.042125404875204e-07,
+      7.464845129210181e-07
+     ]
+    ],
+    [
+     [
+      7.473096227991294e-07,
+      4.043896226250362e-07
+     ],
+     [
+      4.0438962262505244e-07,
+      7.473097906028647e-07
+     ]
+    ],
+    [
+     [
+      7.475195670855736e-07,
+      4.0443650509011495e-07
+     ],
+     [
+      4.044365050900744e-07,
+      7.475196090495427e-07
+     ]
+    ],
+    [
+     [
+      7.475732269418812e-07,
+      4.044492459847536e-07
+     ],
+     [
+      4.044492459847712e-07,
+      7.475732374332202e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_extrapolated_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     7.475916509153549e-07,
+     4.044540006109021e-07
+    ],
+    [
+     4.044540006109021e-07,
+     7.475916509194428e-07
+    ]
+   ]
+  },
+  {
+   "name": "e_last_two_P1",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     5.365985632314061e-11,
+     1.2740894744140686e-11
+    ],
+    [
+     1.2740894744140686e-11,
+     5.362838380283979e-11
+    ]
+   ]
+  },
+  {
+   "name": "observed_order_P1",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.9680914299061572,
+     1.879581832219021
+    ],
+    [
+     1.879581832219021,
+     1.9680728406741286
+    ]
+   ]
+  },
+  {
+   "name": "cell_min_m_P2",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    9.287638449721313e-05,
+    4.643819224860613e-05,
+    2.3219096124302632e-05,
+    1.1609548062151316e-05,
+    5.804774031075224e-06
+   ]
+  },
+  {
+   "name": "L_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      7.475061001349996e-07,
+      4.0442336535942683e-07
+     ],
+     [
+      4.0442336535942683e-07,
+      7.475061001349971e-07
+     ]
+    ],
+    [
+     [
+      7.475742758151866e-07,
+      4.0444194803497326e-07
+     ],
+     [
+      4.0444194803497337e-07,
+      7.475742758151735e-07
+     ]
+    ],
+    [
+     [
+      7.475863240913374e-07,
+      4.044494464414581e-07
+     ],
+     [
+      4.044494464414573e-07,
+      7.475863240911999e-07
+     ]
+    ],
+    [
+     [
+      7.475899104119867e-07,
+      4.044524258726899e-07
+     ],
+     [
+      4.044524258726898e-07,
+      7.475899104108751e-07
+     ]
+    ],
+    [
+     [
+      7.475912433533199e-07,
+      4.044536076895353e-07
+     ],
+     [
+      4.044536076895345e-07,
+      7.475912433508599e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_energy_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2,
+    2
+   ],
+   "data": [
+    [
+     [
+      7.475061001350097e-07,
+      4.0442336535943477e-07
+     ],
+     [
+      4.044233653594366e-07,
+      7.475061001350075e-07
+     ]
+    ],
+    [
+     [
+      7.47574275815144e-07,
+      4.0444194803492445e-07
+     ],
+     [
+      4.0444194803492673e-07,
+      7.475742758151119e-07
+     ]
+    ],
+    [
+     [
+      7.475863240906956e-07,
+      4.044494464407426e-07
+     ],
+     [
+      4.044494464407532e-07,
+      7.475863240903937e-07
+     ]
+    ],
+    [
+     [
+      7.475899104072303e-07,
+      4.044524258676847e-07
+     ],
+     [
+      4.0445242586775244e-07,
+      7.475899104050025e-07
+     ]
+    ],
+    [
+     [
+      7.475912433101701e-07,
+      4.044536076481101e-07
+     ],
+     [
+      4.044536076479114e-07,
+      7.475912433053012e-07
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "L_extrapolated_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     7.475920318280277e-07,
+     4.0445438465875994e-07
+    ],
+    [
+     4.0445438465875994e-07,
+     7.475920318238416e-07
+    ]
+   ]
+  },
+  {
+   "name": "e_last_two_P2",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.3329413331925334e-12,
+     1.1818168453771942e-12
+    ],
+    [
+     1.1818168453771942e-12,
+     1.3329399848219605e-12
+    ]
+   ]
+  },
+  {
+   "name": "observed_order_P2",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     1.4278911994908685,
+     1.334030480956705
+    ],
+    [
+     1.334030480956705,
+     1.4278922669903251
+    ]
+   ]
+  },
+  {
+   "name": "L_reference",
+   "unit": "H/m",
+   "dtype": "<f8",
+   "shape": [
+    2,
+    2
+   ],
+   "data": [
+    [
+     7.475920318280277e-07,
+     4.0445438465875994e-07
+    ],
+    [
+     4.0445438465875994e-07,
+     7.475920318238416e-07
+    ]
+   ]
+  }
+ ],
+ "values_sha256": "21f0fb3a3a524a16f01dcecbeec03ab8ae3ea62351302bcc8deff51b6d15ca97",
+ "content_sha256": "faa520d271e8e229b94684b33c69f9434516e529158b90b1a7d2fb7aa39f7a37",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_magnetostatics.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
