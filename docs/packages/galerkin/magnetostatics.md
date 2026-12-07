@@ -182,7 +182,7 @@ iterates) and `last_magnetic_vector_potential`. Results add:
 
 ### Nonlinear validation
 
-The cases and criteria were registered before the results. Tests: `tests/galerkin/test_magnetostatics_nonlinear.py`. All cases use
+The cases and criteria were registered before the results. Tests: `tests/galerkin/test_magnetostatics_nonlinear_solver.py`. All cases use
 `FrohlichBH(mu_i = 1000, B_s = 1.6 T)`, at two levels where Ampère's law fixes `H`: deep (max |B| about
 `2 B_s`) and light (about `0.5 B_s`). The table gives the finest relative error, the last two orders
 (energy, L2, H1), the Richardson error, and the Newton iterates per mesh.

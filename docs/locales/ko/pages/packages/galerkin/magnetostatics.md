@@ -173,7 +173,7 @@ H/m 또는 H로 돌려줍니다. 재료가 선형이면 `inductance_matrix`와 �
 ### 비선형 검증
 
 사례와 기준은 결과 전에 등록했고,
-시험은 `tests/galerkin/test_magnetostatics_nonlinear.py`입니다. 모든 사례는
+시험은 `tests/galerkin/test_magnetostatics_nonlinear_solver.py`입니다. 모든 사례는
 `FrohlichBH(mu_i = 1000, B_s = 1.6 T)`를 쓰며, Ampère 법칙이 `H`를 정하는 사례는 두 수준(깊음:
 최대 |B| 약 `2 B_s`, 얕음: 약 `0.5 B_s`)에서 풉니다. 표는 가장 고운 메시의 상대 오차, 마지막 두
 단계 차수(에너지, L2, H1), Richardson 오차, 메시마다의 Newton 반복 수입니다.
