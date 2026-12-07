@@ -18,7 +18,7 @@ skin depth `delta = sqrt(2/(omega mu sigma))`.
 
 **Phase convention.** Public complex values follow `exp(-i omega t)`, as the rest of refsol: the
 closed forms are computed in `exp(+i omega t)` and conjugated once through `refsol._conventions`.
-A public impedance is therefore `Z = R - i omega L`. `SeriesImpedance` also returns
+A public impedance (`SeriesImpedance.impedance_per_length`, Ohm/m) is therefore `Z = R - i omega L`. `SeriesImpedance` also returns
 `resistance_per_length` (Ohm/m) and `inductance_per_length` (H/m) as real numbers, which do not
 depend on the convention, and `skin_depth`. A complex `current` is a public phasor and the fields
 (`EddyCurrentFields`: `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_field`,

@@ -16,8 +16,8 @@ Z = (E_k,1 - E_k,2) / I   (Ohm/m),   B = (dA/dy, -dA/dx)
 `delta = sqrt(2/(omega mu sigma))`입니다.
 
 **위상 규약.** 공개 복소값은 refsol의 다른 모듈처럼 `exp(-i omega t)`를 따릅니다. 닫힌 식은
-`exp(+i omega t)`로 계산하고 `refsol._conventions`에서 한 번 켤레를 취합니다. 따라서 공개 임피던스는
-`Z = R - i omega L`입니다. `SeriesImpedance`는 규약과 무관한 실수 `resistance_per_length`(Ohm/m),
+`exp(+i omega t)`로 계산하고 `refsol._conventions`에서 한 번 켤레를 취합니다. 따라서 공개 임피던스
+(`SeriesImpedance.impedance_per_length`, Ohm/m)는 `Z = R - i omega L`입니다. `SeriesImpedance`는 규약과 무관한 실수 `resistance_per_length`(Ohm/m),
 `inductance_per_length`(H/m)와 `skin_depth`도 줍니다. 복소 `current`는 공개 페이저이고 장
 (`EddyCurrentFields`: `magnetic_vector_potential`, `magnetic_flux_density`, `magnetic_field`,
 `current_density`)은 그에 비례합니다. 페이저는 최댓값이라 미터당 손실은 `Re(Z) |I|^2 / 2`입니다.
