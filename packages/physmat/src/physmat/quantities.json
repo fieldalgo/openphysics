@@ -277,6 +277,16 @@
   "plate_buckling_coefficient": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["result"], "description": {"en": "Plate buckling coefficient k = N_cr b^2/(pi^2 D) (output).", "ko": "판 좌굴 계수 k = N_cr b^2/(pi^2 D)(출력)."}},
   "half_wave_count": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "count", "rank": ["scalar"], "domain": {"min": "1"}, "band": null, "places": ["api", "result"], "description": {"en": "Number of half-waves of a buckling mode along a side.", "ko": "한 변을 따른 좌굴 모드의 반파 개수."}},
   "load_ratio": {"dimension": {}, "unit": "1", "menu": ["1"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Ratio of two loads applied together, such as N_y/N_x for a biaxially compressed plate (negative for tension).", "ko": "함께 거는 두 하중의 비, 예를 들어 이축 압축 판의 N_y/N_x(인장이면 음수)."}},
+  "pressure": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Fluid pressure; the additive constant is fixed by the stated rule.", "ko": "유체 압력. 더하는 상수는 밝힌 규칙으로 정한다."}},
+  "dynamic_viscosity": {"dimension": {"M": 1, "L": -1, "T": -1}, "unit": "Pa s", "menu": ["Pa s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["material", "api"], "description": {"en": "Dynamic (shear) viscosity of a Newtonian fluid.", "ko": "뉴턴 유체의 (전단) 점성 계수."}},
+  "volumetric_flow_rate": {"dimension": {"L": 3, "T": -1}, "unit": "m^3/s", "menu": ["m^3/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate through a cross-section (output).", "ko": "단면을 지나는 부피 유량(출력)."}},
+  "volumetric_flow_rate_per_depth": {"dimension": {"L": 2, "T": -1}, "unit": "m^2/s", "menu": ["m^2/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Volumetric flow rate per metre of depth of a planar flow (output).", "ko": "평면 유동의 깊이 1 m당 부피 유량(출력)."}},
+  "wall_shear_stress": {"dimension": {"M": 1, "L": -1, "T": -2}, "unit": "Pa", "menu": ["Pa"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Wall shear stress: the tangential force per area that a wall exerts on the fluid, signed along the stated direction (output).", "ko": "벽 전단 응력: 벽이 유체에 주는 단위 면적당 접선 힘, 밝힌 방향으로 부호(출력)."}},
+  "pressure_gradient": {"dimension": {"M": 1, "L": -2, "T": -2}, "unit": "Pa/m", "menu": ["Pa/m"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Pressure drop per length along a duct, G = -dp/dx (positive drives flow forward).", "ko": "관로를 따른 길이당 압력 강하 G = -dp/dx(양수면 앞으로 흐름)."}},
+  "wall_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/s", "m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Tangential speed of a moving wall, signed along the stated direction.", "ko": "움직이는 벽의 접선 속력, 밝힌 방향으로 부호."}},
+  "angular_velocity": {"dimension": {"T": -1}, "unit": "rad/s", "menu": ["rad/s"], "kind": "ordinary", "rank": ["scalar"], "domain": null, "band": null, "places": ["api"], "description": {"en": "Angular velocity of a rotating body, counterclockwise positive.", "ko": "회전체의 각속도, 반시계 방향이 양수."}},
+  "characteristic_velocity": {"dimension": {"L": 1, "T": -1}, "unit": "m/s", "menu": ["mm/s", "m/s"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0"}, "band": null, "places": ["api"], "description": {"en": "Velocity scale of a flow (as in the Reynolds number rho U L/mu).", "ko": "유동의 속도 척도(레이놀즈 수 rho U L/mu의 U)."}},
+  "moment_per_depth": {"dimension": {"M": 1, "L": 1, "T": -2}, "unit": "N", "menu": ["N"], "kind": "ordinary", "rank": ["vector"], "domain": null, "band": null, "places": ["result"], "description": {"en": "Moment per metre of depth of a planar solve, N m/m (output).", "ko": "평면 풀이의 깊이 1 m당 모멘트, N m/m(출력)."}},
   "length": {
    "dimension": {"L": 1},
    "unit": "m",
@@ -2329,7 +2339,7 @@
    "band": null,
    "places": ["api", "result"],
    "qualifiers": {"role": ["initial"]},
-   "description": {"en": "Nodal Cartesian velocity of a solid.", "ko": "고체 절점의 직교좌표계 속도."}
+   "description": {"en": "Nodal Cartesian velocity (solid or fluid).", "ko": "절점의 직교좌표계 속도(고체 또는 유체)."}
   },
   "acceleration": {
    "dimension": {"L": 1, "T": -2},

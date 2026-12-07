@@ -1286,6 +1286,12 @@ NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coen
 BUCKLING_MENUS = {"second_moment_of_area": ("mm^4", "cm^4", "m^4"), "cross_section_area": ("mm^2", "cm^2", "m^2"),
                   "shear_correction_factor": ("1",), "load_ratio": ("1",), "half_wave_count": ("1",)}
 BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m", "plate_buckling_coefficient": "1"}
+# The registry addition of refsol.stokes: the viscosity, duct and wall loads, the fluid pressure and flow outputs.
+# moment_per_depth is the same entry as the planar magnetostatic moment (output, N m/m).
+STOKES_MENUS = {"dynamic_viscosity": ("Pa s",), "pressure_gradient": ("Pa/m",), "wall_velocity": ("mm/s", "m/s"),
+                "angular_velocity": ("rad/s",), "characteristic_velocity": ("mm/s", "m/s")}
+STOKES_OUTPUT_ONLY = {"pressure": "Pa", "volumetric_flow_rate": "m^3/s", "volumetric_flow_rate_per_depth": "m^2/s",
+                      "wall_shear_stress": "Pa", "moment_per_depth": "N"}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -1293,18 +1299,20 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
               AXISYMMETRIC_CHARGE_OUTPUT_ONLY, MAGNETOSTATICS_MENUS, MAGNETOSTATICS_OUTPUT_ONLY, EDDY_CURRENT_MENUS,
               NONLINEAR_MAGNETOSTATICS_MENUS, NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, BUCKLING_MENUS,
-              BUCKLING_OUTPUT_ONLY)
+              BUCKLING_OUTPUT_ONLY, STOKES_MENUS, STOKES_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
-                       **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS}.items():
+                       **EDDY_CURRENT_MENUS, **NONLINEAR_MAGNETOSTATICS_MENUS, **BUCKLING_MENUS,
+                       **STOKES_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
     for base, unit in {**OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
-                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY}.items():
+                       **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
+                       **STOKES_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1586,9 +1594,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     gross = units.quantity("largest_gross_heat_rate")
     assert (gross.unit, gross.places, dict(gross.domain)) == ("W", ("result",), {"min": "0"})
     # refsol.buckling adds second_moment_of_area, cross_section_area, shear_correction_factor, load_ratio and the
-    # outputs critical_force, critical_force_per_length, plate_buckling_coefficient, half_wave_count: 311 and 450
-    # until then.
-    assert len(units._ENTRIES) == 319 and len(names) == 458
+    # outputs critical_force, critical_force_per_length, plate_buckling_coefficient, half_wave_count; refsol.stokes
+    # adds pressure, dynamic_viscosity, volumetric_flow_rate(_per_depth), wall_shear_stress, pressure_gradient,
+    # wall_velocity, angular_velocity, characteristic_velocity and moment_per_depth: 311 and 450 before both.
+    assert len(units._ENTRIES) == 329 and len(names) == 468
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
