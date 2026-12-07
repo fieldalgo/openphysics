@@ -1,0 +1,381 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "magnetostatics_force_i1",
+ "physics": "magnetostatics.planar A_z with a permanent magnet: a 4 x 2 mm magnet (B_r = 1.2 T along y, mu_rec 1.05) 0.5 mm above an 8 x 2 mm mu_r 1000 block in a 40 x 40 mm box with A = 0; force per depth on the magnet",
+ "comparison": "different-discretization",
+ "role": "report-only code-to-code reference: an independent scikit-fem solve on its own structured meshes; F_y by moved-mesh virtual work (energy central difference), P1 and P2 series of five nested levels; Fy_reference is the P2 Richardson value, Fy_virtual_work_e_last_two_P2 its self uncertainty",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": "hash-pinned requirements kept in the private research repository"
+   },
+   "settings": {
+    "magnet load": "int over the magnet of nu_m B_r . curl v, curl v = (dv/dy, -dv/dx)",
+    "virtual work": "magnet vertices moved rigidly by +-delta along y, air-shell vertices by g delta (g = max(0, 1 - d/0.25 mm), d Chebyshev distance), re-solved; F_y = -(E(+delta) - E(-delta))/(2 delta), E = -f.u/2, delta = 4e-4 mm",
+    "checks": "volume Maxwell stress -int T grad g; closed-contour Maxwell line integral on two rectangles in air (offsets 0.1531 and 0.3417 mm) with B evaluated inside elements",
+    "linear solver": "scipy.sparse.linalg.splu (SuperLU)",
+    "Richardson": "observed order p from the last three levels, q_R = q_5 + (q_5 - q_4)/(2^p - 1); e_last_two = |q_5 - q_4|"
+   },
+   "discretization": {
+    "kind": "Lagrange triangles P1 and P2 on structured tensor-product triangulations; magnet, iron and shell edges are mesh lines",
+    "mesh": "graded base grid, every base cell split into 2^k equal parts at level k = 0..4",
+    "base_P1": {
+     "h_fine": 6.25e-05,
+     "h_max": 0.002,
+     "growth": 0.25
+    },
+    "base_P2": {
+     "h_fine": 0.0005,
+     "h_max": 0.016,
+     "growth": 0.25
+    },
+    "dofs_P1": [
+     6853,
+     27081,
+     107665,
+     429345,
+     1714753
+    ],
+    "dofs_P2": [
+     4623,
+     18221,
+     72345,
+     288305,
+     1151073
+    ]
+   },
+   "arrays": [
+    "cell_min_m_*",
+    "Fy_*",
+    "coenergy_*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "own meshes, assembly and force evaluation; no openphysics package imported or read"
+   }
+  }
+ ],
+ "generator": {
+  "path": "private research repository",
+  "sha256": "3b6a67f81578c806c1c51eb75500ae524f3185a044e0097ace65928c6d1a474b",
+  "command": "python force.py --case i1 --order 1 --out P1.json; python force.py --case i1 --order 2 --p2-scale 8 --out P2.json; python make_record.py P1.json P2.json RECORD.json",
+  "product_commit": "7c72ef7f5f0c6ae953d5148729fec999ed80da00",
+  "clean": true
+ },
+ "generated_utc": "2026-12-07T21:16:43Z",
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.5",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1 SuperLU"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": null,
+  "wall_time_s": 1008.4,
+  "peak_rss_mb": 10962.2,
+  "threads": null,
+  "not_measured": [
+   "compile time",
+   "compute time apart from per-level wall time",
+   "BLAS thread count"
+  ]
+ },
+ "inputs": {
+  "case": "I1: magnet above an iron block (magnet/force registration, criterion 5)",
+  "coordinates": "planar (x, y), per metre of depth",
+  "domain_m": [
+   -0.02,
+   0.02,
+   -0.02,
+   0.02
+  ],
+  "rect_order": "[x0, x1, y0, y1]",
+  "magnet_m": [
+   -0.002,
+   0.002,
+   0.0005,
+   0.0025
+  ],
+  "B_r_T": [
+   0.0,
+   1.2
+  ],
+  "mu_rec": 1.05,
+  "iron_m": [
+   -0.004,
+   0.004,
+   -0.002,
+   0.0
+  ],
+  "iron_mu_r": 1000.0,
+  "mu_r_elsewhere": 1.0,
+  "mu0": "scipy.constants.mu_0",
+  "dirichlet_A_zero": [
+   "left",
+   "right",
+   "bottom",
+   "top"
+  ],
+  "quantity": "F_y on the magnet (N/m, negative = attraction)"
+ },
+ "matched": [
+  "registered coordinates, materials and box",
+  "mu0 = scipy.constants.mu_0",
+  "force on the magnet along y"
+ ],
+ "not_matched": [
+  "force method: moved-mesh energy difference against the product's eggshell virtual work",
+  "discretization and meshes"
+ ],
+ "reference_self_check": [
+  "closed form S1 (same magnet, mu_rec 1, above a mu = infinity plane): P2 Richardson within 1.3e-8, P1 within 4.6e-8",
+  "closed-contour Maxwell line integrals against virtual work at the finest P2 level: 1.9e-05 relative at most",
+  "P1 vs P2 Richardson values: 7.8e-6 relative",
+  "magnet alone in a box centred on it: |F_y| <= 7e-8 N/m",
+  "round-off estimate eps |E|/(|F| delta) = 3.1e-12 at every level"
+ ],
+ "failed_or_discarded": [
+  "the registered P2 base (4x coarser than P1) ran out of memory at level 4; the stored P2 series uses an 8x coarser base"
+ ],
+ "not_run": [
+  "macOS and Windows",
+  "a repeated run for bitwise determinism"
+ ],
+ "values": [
+  {
+   "name": "cell_min_m_P1",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    5.6186217887488766e-05,
+    2.8093108943744383e-05,
+    1.4046554471872178e-05,
+    7.0232772359360754e-06,
+    3.5116386179680377e-06
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_P1",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    -311.90514707901684,
+    -311.09073659218996,
+    -310.8997460660179,
+    -310.8585274902431,
+    -310.85090432425574
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_extrapolated_P1",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    -310.8491745445019
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_e_last_two_P1",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    0.007623165987354241
+   ]
+  },
+  {
+   "name": "Fy_contour_P1",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2
+   ],
+   "data": [
+    [
+     -311.2412245481725,
+     -307.18270390377864
+    ],
+    [
+     -313.6526800133555,
+     -312.4215977068072
+    ],
+    [
+     -311.85907915349765,
+     -309.29304575881156
+    ],
+    [
+     -311.0145214308796,
+     -310.250531662205
+    ],
+    [
+     -310.6027773248537,
+     -310.3791960975562
+    ]
+   ]
+  },
+  {
+   "name": "coenergy_P1",
+   "unit": "J/m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    1.7381245660454099,
+    1.7432632898980327,
+    1.7446332421186612,
+    1.7449980686421562,
+    1.7450960341101027
+   ]
+  },
+  {
+   "name": "cell_min_m_P2",
+   "unit": "m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    0.00012499999999999968,
+    6.249999999999962e-05,
+    3.1249999999999594e-05,
+    1.562499999999958e-05,
+    7.812499999999573e-06
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_P2",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    -310.7617237482762,
+    -310.7067451510459,
+    -310.78240596449365,
+    -310.82275364857634,
+    -310.83957909711074
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_extrapolated_P2",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    -310.85161433575985
+   ]
+  },
+  {
+   "name": "Fy_virtual_work_e_last_two_P2",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    0.01682544853440504
+   ]
+  },
+  {
+   "name": "Fy_contour_P2",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    5,
+    2
+   ],
+   "data": [
+    [
+     -310.7033650303584,
+     -308.9651892787537
+    ],
+    [
+     -310.42386121359834,
+     -311.10157910360687
+    ],
+    [
+     -310.88011710721753,
+     -310.85654778972105
+    ],
+    [
+     -310.82461837041075,
+     -310.85721760008255
+    ],
+    [
+     -310.83391560293967,
+     -310.83370450383654
+    ]
+   ]
+  },
+  {
+   "name": "coenergy_P2",
+   "unit": "J/m",
+   "dtype": "<f8",
+   "shape": [
+    5
+   ],
+   "data": [
+    1.742181652527604,
+    1.7443621068926678,
+    1.744909496032317,
+    1.7450635468033224,
+    1.7451102564648537
+   ]
+  },
+  {
+   "name": "Fy_reference",
+   "unit": "N/m",
+   "dtype": "<f8",
+   "shape": [
+    1
+   ],
+   "data": [
+    -310.85161433575985
+   ]
+  }
+ ],
+ "values_sha256": "c31d4bf836871e0b1c37d9fb96c664602ce73ac4b3bb6bc7f24aa41a88c5f2cd",
+ "content_sha256": "34bb7556efa91567b948574b917791b79b76211895885334c23bb8c4a15c22d1",
+ "consumers": [
+  "tests/galerkin/test_crosscheck_magnetostatics_force.py"
+ ],
+ "provenance_status": "complete",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator output",
+  "cost.compute_s": "only per-level wall time was recorded; source: generator output",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator output"
+ },
+ "regeneration": []
+}
