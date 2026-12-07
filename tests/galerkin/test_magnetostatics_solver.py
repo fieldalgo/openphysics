@@ -227,7 +227,7 @@ def test_energy_and_flux_linkage_routes_agree_symmetric_psd(case):
                                   prescribed_magnetic_vector_potential=kwargs["prescribed_magnetic_vector_potential"],
                                   coordinate_system=kwargs.get("coordinate_system", "cartesian"))
     energy_of_solve = getattr(result, "magnetic_energy", None) or result.magnetic_energy_per_depth
-    assert energy_of_solve == pytest.approx(0.5*currents@L@currents, rel=1e-10)
+    assert energy_of_solve == pytest.approx(0.5*currents@L@currents, rel=1e-10, abs=0)
 
 
 # -- results ---------------------------------------------------------------------------------------
