@@ -40,6 +40,7 @@
 - [과도 열전도에서 준정적 역학으로](../packages/galerkin/transient_thermal_mechanical.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md)
+- [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
 
 
 ## 검증 기록
