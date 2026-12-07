@@ -334,9 +334,32 @@ _STOKES = [
                                  characteristic_velocity=0.04, length=1.0, lower_corner_position=(-0.5, -0.5),
                                  upper_corner_position=(1.0, 1.5))),
 ]
+_PZ_MAT = dict(elasticity_tensor=[[1.27e11, 8.0e10, 8.5e10, 0, 0, 0], [8.0e10, 1.27e11, 8.5e10, 0, 0, 0],
+                                  [8.5e10, 8.5e10, 1.17e11, 0, 0, 0], [0, 0, 0, 2.3e10, 0, 0],
+                                  [0, 0, 0, 0, 2.3e10, 0], [0, 0, 0, 0, 0, 2.35e10]],
+               piezoelectric_stress_coefficient=[[0, 0, 0, 0, 17.0, 0], [0, 0, 0, 17.0, 0, 0],
+                                                 [-6.6, -6.6, 23.2, 0, 0, 0]],
+               relative_permittivity=[[1700.0, 0, 0], [0, 1700.0, 0], [0, 0, 1430.0]])
+_PZ_PLANE = dict(_PZ_MAT, displacement_gradient=[[1e-4, 0.0], [0.0, -1e-4]], electric_field=(1e4, 0.0))
+_PIEZO = [
+    ("piezoelectric", "strain_charge_to_e_form", dict(
+        elastic_compliance=[[16.5e-12, -4.78e-12, -8.45e-12, 0, 0, 0], [-4.78e-12, 16.5e-12, -8.45e-12, 0, 0, 0],
+                            [-8.45e-12, -8.45e-12, 20.7e-12, 0, 0, 0], [0, 0, 0, 43.5e-12, 0, 0],
+                            [0, 0, 0, 0, 43.5e-12, 0], [0, 0, 0, 0, 0, 42.6e-12]],
+        piezoelectric_strain_coefficient=[[0, 0, 0, 0, 741e-12, 0], [0, 0, 0, 741e-12, 0, 0],
+                                          [-274e-12, -274e-12, 593e-12, 0, 0, 0]],
+        relative_permittivity=[[3130.0, 0, 0], [0, 3130.0, 0], [0, 0, 3400.0]])),
+    ("piezoelectric", "thickness_mode", dict(_PZ_MAT, points=[0.0, 5e-4], thickness=1e-3, kind="open", traction=1e6)),
+    ("piezoelectric", "thickness_mode_resonance", dict(_PZ_MAT, thickness=1e-3, mass_density=7500.0)),
+    ("piezoelectric", "uniform_plane_strain", dict(_PZ_PLANE, points=[[0.0, 0.0]])),
+    ("piezoelectric", "uniform_plane_strain_boundary", dict(_PZ_PLANE, points=[[0.0, 0.5]], lower_corner_position=(0.0, 0.0),
+                                                            upper_corner_position=(1.0, 1.0))),
+    ("piezoelectric", "manufactured_plane_strain", dict(_PZ_MAT, points=[[1e-3, 5e-4]], length=(2e-3, 1e-3))),
+    ("piezoelectric", "manufactured_plane_strain_boundary", dict(_PZ_MAT, points=[[0.0, 5e-4]], length=(2e-3, 1e-3))),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _BUCKLING + _STOKES + _PIEZO}
 
 
 @pytest.fixture(scope="module")
