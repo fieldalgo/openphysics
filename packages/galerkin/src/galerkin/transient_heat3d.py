@@ -10,7 +10,9 @@ import numpy as np
 from ._public import ResultSurface, refuse_text
 from ._radiation import RadiationNewtonError
 from ._radiation3d import integrate_radiating as _integrate_radiating
+from ._radiation3d import bound_radiation as _bound_radiation
 from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
+from ._radiation3d import timed_radiation as _timed_radiation
 from ._thermal3d import RATE_FIELDS, StepFactorizations, solve_transient_fields, time_steps
 from ._thermal3d import uniform_shift_terms as _uniform_shift_terms
 
@@ -70,8 +72,11 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     in seconds and returns one of those forms. Include every switch time in
     the time grid. Unspecified boundaries are insulated.
 
-    radiation maps exterior face tags to constant (emissivity, ambient_temperature K) pairs, as
-    solve_steady_heat_3d takes them: the faces also lose emissivity*sigma*(T^4-ambient^4). With
+    radiation maps exterior face tags to (emissivity, ambient_temperature K) pairs, as
+    solve_steady_heat_3d takes them, except that the ambient temperature may also be a
+    callback(time) -> scalar K, sampled at time[0] for validation and then at the END of every
+    interval (a thermal cycle of the surroundings): the faces also lose
+    emissivity*sigma*(T^4-ambient^4). With
     a positive emissivity every interval is solved by Newton's method on the exact tangent from
     the previous state, with direct sparse solves and one reference temperature per connected
     component (RadiationNewtonError, a RuntimeError, if an interval does not converge); the initial
@@ -128,7 +133,13 @@ def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, t
     fixed = np.array(list(prescribed), dtype=int)
     if not np.array_equal(initial[fixed], list(prescribed.values())):
         raise ValueError("initial_temperature must match prescribed_temperature at fixed nodes")
-    radiating = _surface_radiation_3d(mesh, exterior, prescribed, radiation)
+    timed = _timed_radiation(radiation)
+    if timed:
+        for tag, value in radiation.items():
+            if isinstance(value, (tuple, list)) and value and callable(value[0]):
+                raise ValueError(f"radiation on {tag!r} emissivity must be a constant")
+    radiating = _surface_radiation_3d(mesh, exterior, prescribed,
+                                      _bound_radiation(radiation, float(times[0])) if timed else radiation)
     if radiating is None or not radiating.active:
         fields = solve_transient_fields(mesh, **plain)
         steps = len(fields["time"]) - 1
@@ -150,7 +161,9 @@ def _radiating_transient(mesh, thermal_conductivity, volumetric_heat_capacity, t
     fields = _integrate_radiating(mesh, times=times, steps=steps, initial=initial, prescribed=prescribed,
                                   conduction=conduction, capacity_mass=assemble_mass_3d(mesh, capacity),
                                   samples=samples, radiating=radiating,
-                                  source=0.0 if heat_source_density is None else heat_source_density)
+                                  source=0.0 if heat_source_density is None else heat_source_density,
+                                  radiating_at=(lambda now: _surface_radiation_3d(
+                                      mesh, exterior, prescribed, _bound_radiation(radiation, now))) if timed else None)
     return TransientHeat3DResult(**fields)
 
 

@@ -466,8 +466,11 @@ def solve_transient_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     callbacks are called positionally); other signatures are refused before
     sampling. A time-dependent h is refused with JAX or PyTorch inputs.
     radiation maps tags to (emissivity, ambient_temperature) as in
-    galerkin.thermal.solve_steady_heat (0<=emissivity<=1, ambient>0 K, scalars or
-    callback(position, outward_normal); not time-dependent): the surface also loses
+    galerkin.thermal.solve_steady_heat (0<=emissivity<=1, ambient>0 K). The emissivity is a
+    scalar or callback(position, outward_normal); the ambient temperature may also take the
+    two time-dependent forms of the convection data, callback(time) -> scalar or
+    callback(position, outward_normal, time) -> (Q,), sampled at the END of every step like
+    them (a thermal cycle of the surroundings). The surface also loses
     emissivity*sigma*(T^4-ambient^4). Every backward-Euler step is then solved by
     Newton's method on the exact tangent from the previous state; a step that does not
     converge raises TransientHeatStepError from RadiationNewtonError. Radiation takes
@@ -692,7 +695,19 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         boundary_values = np.empty((nt, len(fixed)))
         convective_history = np.empty((nt-1, n)) if natural else None
         prescribed_history = np.empty((nt-1, n)) if natural else None
-        radiating = surface_radiation(private_mesh, p, t, conditions, radiation, measure)
+        radiation_forms = _boundary_forms(radiation, "radiation") if isinstance(radiation, Mapping) else {}
+        for tag, kinds in radiation_forms.items():
+            if kinds[:1] and kinds[0] in _TIMED:
+                raise ValueError(f"radiation[{tag!r}] emissivity must not depend on time (a scalar or "
+                                 "callback(position, outward_normal)); only the ambient temperature may")
+        timed_radiation = any(kind in _TIMED for kinds in radiation_forms.values() for kind in kinds)
+
+        def radiation_at(now):
+            """The radiating edges with the ambient temperature sampled at ``now``."""
+            bound = radiation if not timed_radiation else _bound(radiation, radiation_forms, "radiation", now)
+            return surface_radiation(private_mesh, p, t, conditions, bound, measure)
+
+        radiating = radiation_at(float(times[0]))
         rad_active = radiating is not None and radiating.active
         radiative_history = np.empty((nt-1, n)) if radiating is not None else None
         newton_history = []
@@ -943,6 +958,10 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
 
     for index, step in enumerate(steps, start=1):
         try:
+            if timed_radiation and rad_active:
+                # A time-dependent ambient temperature, at the end of the step (t_{n+1}), as every
+                # time-dependent boundary value.
+                radiating = radiation_at(float(times[index]))
             bc, load, boundary = sample(index)
             if is_live(bc) or is_live(load) or (
                     natural and any(is_live(a) for a in boundary[1:])):

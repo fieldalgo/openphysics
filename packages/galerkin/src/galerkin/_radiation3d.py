@@ -24,7 +24,8 @@ from ._thermal3d import boundary_system, fully_prescribed_tag
 from .core.checks import finite_scalar
 from .core.tets import tet_gradients
 
-__all__ = ["SurfaceRadiation3D", "surface_radiation_3d", "solve_steady_radiating", "integrate_radiating"]
+__all__ = ["SurfaceRadiation3D", "surface_radiation_3d", "solve_steady_radiating", "integrate_radiating",
+           "bound_radiation", "timed_radiation"]
 
 _R15 = np.sqrt(15.0)
 _A1, _B1 = (6 - _R15) / 21, (9 + 2 * _R15) / 21
@@ -111,6 +112,11 @@ def surface_radiation_3d(mesh, exterior_faces, prescribed, radiation):
         refuse_live_3d(value, label)
         if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, (tuple, list)) or len(value) != 2:
             raise ValueError(f"{label} must be an (emissivity, ambient_temperature) pair")
+        if callable(value[0]):
+            raise ValueError(f"{label} emissivity must be a constant")
+        if callable(value[1]):
+            raise ValueError(f"{label} ambient temperature: a callback(time) is taken by solve_transient_heat_3d "
+                             "only; a steady solve takes a constant")
         emissivity = finite_scalar(value[0], f"{label} emissivity")
         ambient = finite_scalar(value[1], f"{label} ambient temperature")
         if not 0 <= emissivity <= 1:
@@ -209,8 +215,41 @@ def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, s
     return temperature, flux, reaction, residual, outward, convective, radiative, balance_error, fixed, tuple(history)
 
 
+def bound_radiation(radiation, now):
+    """``radiation`` with every callback(time) ambient temperature evaluated at ``now`` (seconds).
+
+    A callable ambient must take exactly one required positional parameter, the time, and return a
+    finite real scalar; the result is then validated by ``surface_radiation_3d`` (> 0 K).
+    """
+    import inspect
+    out = {}
+    for tag, value in radiation.items():
+        if isinstance(value, (tuple, list)) and len(value) == 2 and callable(value[1]):
+            try:
+                parameters = inspect.signature(value[1]).parameters.values()
+            except (TypeError, ValueError):
+                raise ValueError(f"radiation on {tag!r} ambient temperature callback has no introspectable "
+                                 "signature; it must be callback(time) -> scalar") from None
+            required = [q for q in parameters if q.kind in (q.POSITIONAL_ONLY, q.POSITIONAL_OR_KEYWORD)
+                        and q.default is q.empty]
+            if len(required) != 1 or any(q.kind is q.VAR_POSITIONAL for q in parameters):
+                raise ValueError(f"radiation on {tag!r} ambient temperature callback must be callback(time) -> scalar")
+            sampled = value[1](now)
+            refuse_live_3d(sampled, f"radiation on {tag!r} ambient temperature")
+            out[tag] = (value[0], finite_scalar(sampled, f"radiation on {tag!r} ambient temperature at t = {now!r} s"))
+        else:
+            out[tag] = value
+    return out
+
+
+def timed_radiation(radiation):
+    """Whether any ambient temperature of ``radiation`` is a callback(time)."""
+    return isinstance(radiation, Mapping) and any(
+        isinstance(v, (tuple, list)) and len(v) == 2 and callable(v[1]) for v in radiation.values())
+
+
 def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, capacity_mass, samples,
-                        radiating, source):
+                        radiating, source, radiating_at=None):
     """Backward-Euler histories of a radiating tetrahedral solve, Newton at every interval.
 
     The fields of ``galerkin._thermal3d.solve_transient_fields`` plus ``outward_radiative_heat_rate``
@@ -220,7 +259,8 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
     ``galerkin._radiation.newton`` from u_prev, with the conduction applied to the field centered
     on the component's first node (K annihilates constants). A callable source is evaluated at
     each interval's midpoint, as in the linear solve. Then the 1e-10 free-residual and per-component
-    balance checks of the 2D radiating solve apply.
+    balance checks of the 2D radiating solve apply. ``radiating_at(t)``, when given, rebuilds the
+    radiating faces with the ambient temperature at the end of each interval (t_{n+1}).
     """
     from ._thermal3d import _source_load        # package-private: the linear solve's source load
     n = mesh.num_nodes
@@ -251,6 +291,8 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
     newton_history = []
     previous = initial - reference
     for i, dt in enumerate(steps):
+        if radiating_at is not None:
+            radiating = radiating_at(float(times[i + 1]))
         if dynamic:
             load = _source_load(mesh, source(float(times[i] + dt / 2)))
         forcing = load - outward + ambient
