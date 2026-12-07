@@ -453,6 +453,12 @@ def _stokes():
                               traction={"bottom": (0.0, 0.0)}, body_force_density=(1.0, 0.0))
 
 
+def _navier_stokes():
+    from galerkin.navier_stokes import solve_navier_stokes
+    solve, arguments = _stokes()
+    return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -616,6 +622,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.eddy_current:solve_eddy_current": _eddy_current,
                 # 2D Stokes (2026-12-07)
                 "galerkin.stokes:solve_stokes": _stokes,
+                # 2D Navier–Stokes (2026-12-07)
+                "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,
