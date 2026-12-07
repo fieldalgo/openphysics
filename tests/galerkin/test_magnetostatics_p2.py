@@ -263,3 +263,21 @@ def test_p2_refusals():
     with pytest.raises(ValueError, match="only on the symmetry axis"):
         solve_magnetostatics(mesh, relative_permeability=1.0, current_density=1.0, coordinate_system="axisymmetric",
                              element_order=2, prescribed_magnetic_vector_potential={"left": 0.0})
+
+
+def test_a_conductor_on_curved_triangles_carries_its_current():
+    """A conductor whose triangles have curved edges carries exactly its current: its uniform density is the
+    current over the curved area (the polygonal area made it larger by the area ratio)."""
+    a, b = 1e-3, 3e-3
+    for k in (1, 2, 4):
+        mesh = disk_mesh([a, b], [2*k, 4*k], 32*k, ["core", "gap"])
+        tri = np.asarray(mesh.triangles)
+        edges = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0)
+        on = np.abs(np.hypot(*np.asarray(mesh.nodes).T) - a) <= 1e-12*a
+        mesh = Mesh(mesh.nodes, mesh.triangles, mesh.boundary,
+                    {**mesh.boundary_edges, "interface": edges[on[edges[:, 0]] & on[edges[:, 1]]]},
+                    mesh.regions, mesh.region_names)
+        point = ms._operating_point(mesh, {"core": 1.0, "gap": 1.0}, {"core": ("core", 2.0)}, None,
+                                    {"outer": 0.0}, None, "cartesian", None, 50, element_order=2,
+                                    curved_edges={"outer": ((0.0, 0.0), b), "interface": ((0.0, 0.0), a)})
+        assert point.unit_loads["core"].sum() == pytest.approx(1.0, rel=1e-12, abs=0)      # 1 A of unit load

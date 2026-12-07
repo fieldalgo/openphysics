@@ -150,7 +150,8 @@ solve with quadratic Lagrange elements on straight-sided triangles, for linear m
 `magnetic_material` it is refused). The space, its dof numbering (the nodes, then one dof per edge) and
 the isoparametric `curved_edges` are those of [P2 electrostatics](electrostatics_p2.md). The result keeps
 its shape: `A` at the nodes, `B` and `H` at the element centroids, and the energy and flux linkage from
-every dof. Prescribed edge tags also hold their edges' midpoint dofs. In axisymmetry the axis dofs (the
+every dof. A conductor on curved triangles spreads its current over their curved area. Prescribed edge
+tags also hold their edges' midpoint dofs. In axisymmetry the axis dofs (the
 axis nodes and the midpoints of axis edges) are held at 0.
 
 The axisymmetric P2 operator adds `2 pi int (dphi_i/dr phi_j + phi_i dphi_j/dr)` (exact by the 6x6 product

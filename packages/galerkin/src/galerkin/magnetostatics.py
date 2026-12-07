@@ -1053,6 +1053,15 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
     sets = _conductor_sets(mesh, conductors, with_current=True)
     density, callback = _current_density(mesh, current_density, axisymmetric)
     _, area = _gradients(mesh.nodes, mesh.triangles)
+    if space is not None and space.geometry is not None:
+        # curved (isoparametric) triangles: a conductor's uniform density is its current over its curved area
+        from .core.quadrature import triangle_product_rule
+        bary, weights = triangle_product_rule()
+        curved = np.zeros(len(space.cells), dtype=bool)
+        for dof in space.moved:
+            curved |= np.any(space.cells == dof, axis=1)
+        area = area.copy()
+        area[curved] = np.sum(weights[None, :]*p2._iso(space.geometry[curved], bary)[2]/2, axis=1)
     element_j = density.copy()
     for ids, current in sets.values():
         element_j[ids] += current/area[ids].sum()
