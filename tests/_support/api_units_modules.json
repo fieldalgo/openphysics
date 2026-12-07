@@ -16,6 +16,7 @@
       "galerkin.magnetostatics",
       "galerkin.eddy_current",
       "galerkin.stokes",
+      "galerkin.navier_stokes",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
       "galerkin.elasticity",
