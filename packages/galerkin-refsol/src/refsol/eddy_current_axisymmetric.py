@@ -129,7 +129,7 @@ def coil_on_cylinder_impedance(*, position, length, electrical_conductivity, fre
     lam = (2 * np.pi * a * mu * ratio / k + np.pi * mu_0 * (b ** 2 - a ** 2)
            + 2 * np.pi * mu_0 * _winding_moment(b, c) / (c - b) ** 2) / h
     z = -1j * omega * lam
-    return CoilImpedance(complex(z), float(z.real), float(-z.imag / omega), delta)
+    return CoilImpedance(complex(z), float(z.real), float(lam.real), delta)            # L = Re(Lambda/I)
 
 
 def coil_on_cylinder_fields(points, *, position, length, electrical_conductivity, frequency, current,
@@ -258,4 +258,4 @@ def coil_above_plate_impedance(*, position, length, thickness, electrical_conduc
     t, s, m = _layers(thickness, electrical_conductivity, relative_permeability)
     omega = _omega(frequency)
     dz, air = _plate_integrals(r1, r2, l1, l2, omega, t, s, m)
-    return PlateImpedance(dz, float(dz.real), float(-dz.imag / omega), air)
+    return PlateImpedance(dz, float(dz.real), float((dz / (-1j * omega)).real), air)   # dZ = -i omega dL

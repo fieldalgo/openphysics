@@ -164,7 +164,9 @@ def sphere_response(*, radius, electrical_conductivity, frequency, magnetic_flux
                 magnetic_flux_density=magnetic_flux_density, relative_permeability=relative_permeability)
     a, sigma, omega, mu_r, k, delta, b0, m, fa, pa = _sphere(radius, electrical_conductivity, frequency,
                                                             magnetic_flux_density, relative_permeability)
-    return SphereResponse(m, float(omega / 2 * (m * np.conj(b0)).imag), delta)
+    b0 = complex(b0)
+    # Im(m B0*) written out: Im(m) Re(B0) - Re(m) Im(B0)
+    return SphereResponse(m, float(omega / 2 * (m.imag * b0.real - m.real * b0.imag)), delta)
 
 
 def sphere_fields(points, *, radius, electrical_conductivity, frequency, magnetic_flux_density,
