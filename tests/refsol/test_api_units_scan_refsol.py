@@ -183,6 +183,27 @@ _ELECTROSTATICS = [
     ("metallic", "coax_potential", dict(_COAX, points=P2)),
     ("metallic", "coax_field_magnitude", dict(_COAX, points=P2)),
 ]
+_TM0_COAX = dict(position=(0.2e-3, 0.5e-3), frequency=1e9)
+_TM0 = [
+    ("axisymmetric_tm0", "coax_cascade", dict(_TM0_COAX, length=[1e-2], relative_permittivity=4.0,
+                                              relative_permeability=1.0, reference_impedance=50.0)),
+    ("axisymmetric_tm0", "tm0_cutoff_wavenumbers", dict(position=(0.2e-3, 0.5e-3), terms=3)),
+    ("axisymmetric_tm0", "coax_step", dict(position=(0.2e-3, 0.5e-3, 1e-3), frequency=1e9, terms=5,
+                                           relative_permittivity=1.0, relative_permeability=1.0)),
+    ("axisymmetric_tm0", "coax_step_capacitance", dict(position=(0.2e-3, 0.5e-3, 1e-3), terms=5,
+                                                       relative_permittivity=1.0)),
+    ("axisymmetric_tm0", "radial_line", dict(position=(0.5e-3, 5e-3), thickness=0.2e-3, frequency=1e9,
+                                             relative_permittivity=1.0, relative_permeability=1.0,
+                                             reference_impedance=5.0)),
+    ("axisymmetric_tm0", "radial_outgoing_fields", dict(points=[[1e-3, 0.0]], frequency=1e9, relative_permittivity=1.0,
+                                                        relative_permeability=1.0)),
+    ("axisymmetric_tm0", "tm_multipole_fields", dict(points=[[1e-3, 1e-3]], l=1, frequency=1e9,
+                                                     relative_permittivity=1.0, relative_permeability=1.0)),
+    ("axisymmetric_tm0", "tm_multipole_radiated_power", dict(l=1, frequency=1e9, relative_permittivity=1.0,
+                                                             relative_permeability=1.0)),
+    ("axisymmetric_tm0", "tm_multipole_wave_impedance", dict(l=1, radius=1e-3, frequency=1e9,
+                                                             relative_permittivity=1.0, relative_permeability=1.0)),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -252,7 +273,7 @@ _EM_CAVITY = [
 # metallic: each callable that takes a quantity has a case.
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY}
+                + _EM_SCATTERING + _EM_CAVITY + _TM0}
 
 
 @pytest.fixture(scope="module")

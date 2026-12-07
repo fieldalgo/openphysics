@@ -41,6 +41,7 @@
     ],
     "refsol": [
       "refsol",
+      "refsol.axisymmetric_tm0",
       "refsol.benchmarks",
       "refsol.bent_slab",
       "refsol.bimetal",
