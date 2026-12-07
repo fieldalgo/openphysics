@@ -1,11 +1,13 @@
-# Surface radiation in 2D heat conduction
+# Surface radiation in heat conduction
 
 [한국어](../../locales/ko/pages/packages/galerkin/thermal_radiation.md)
 
 `galerkin.thermal.solve_steady_heat` and `galerkin.transient_heat.solve_transient_heat`
 take `radiation=`: exterior edges that lose heat to their surroundings by grey-body
 radiation, alone or together with [flux and convection](thermal_flux_robin.md) on the same
-edges. The 2D planar and axisymmetric solves take it; the 3D solvers do not yet.
+edges. The 2D planar and axisymmetric solves take it, steady and transient, and so does
+the steady 3D solve `galerkin.thermal3d.solve_steady_heat_3d` on tagged faces
+([steady 3D](#steady-3d)); the transient 3D solve does not yet.
 
 ## API and units
 
@@ -92,6 +94,33 @@ of 334.3 K, where `2.2e-16 * 334.3 K * 1e6 W/(m K) = 7.4e-8 W/m`; on a residual 
 8.24 W/m that is 1.06e-8. The same body cooling from 1000 K to 500 K (the validation case
 below) converges at every step.
 
+## Steady 3D
+
+```python
+result = solve_steady_heat_3d(
+    mesh, thermal_conductivity=2.0, prescribed_temperature={i: 600.0 for i in x0_nodes},
+    convection={"x1": (10.0, 290.0)},
+    radiation={"x1": (0.8, 300.0)},             # {face tag: (emissivity, ambient K)}
+)
+result.outward_radiative_heat_rate              # (N,) W, positive leaves the body
+```
+
+`radiation` maps `mesh.tagged_faces` tags to constant `(emissivity, ambient_temperature)`
+pairs, as 3D convection takes constants. Faces are validated as the convection faces are
+(nonempty exterior tag, no duplicate triangle within `radiation`, not every triangle fully
+prescribed). The radiated rate and its tangent are integrated with Radon's seven-point
+triangle rule, exact for the degree-5 integrands of a linear face temperature.
+`SteadyHeat3DResult` adds `outward_radiative_heat_rate` (W) and `newton_residuals`;
+`relative_conservation_residual` then also subtracts the radiated heat.
+
+With a positive emissivity the solve is the internal `galerkin._radiation3d` Newton solve,
+with the 2D stopping rule and `RadiationNewtonError`: one reference temperature per connected
+component (a component held by radiation alone takes the ambient of its first radiating face)
+and direct sparse solves at every size. The regional reference temperatures of high
+conductivity contrast, the conjugate-gradient path above 10,000 unknowns, thermal contact and
+`motion=` are not used with radiation (contact and motion are refused). Every emissivity 0
+runs the solve without radiation, bit for bit, and reports a zero radiative rate.
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -105,6 +134,8 @@ implementation was measured; the values below are the measured ones.
 | Manufactured 2D field: radiation, convection and a correcting flux on the right edge, radiation and flux on the top | the field itself | 4.4e-3 → 7.0e-5; orders 1.99, 2.00, 2.00; Richardson mean 4.5e-9 | same |
 | Small rises above ambient | Robin solve with `h_rad = 4 eps sigma T_amb^3` | relative gap 4.4e-3, 2.2e-3, 1.1e-3 for rises 6, 3, 1.5 K (halving); 2.2e-5 at rise/T_amb = 1e-4 | ratio 2 ± 10 %, 1e-3 |
 | Lumped cooling by radiation from 1000 K to 500 K (k = 1e6 W/(m K), Biot about 5e-7) | exact `t(T) = rho c V/(eps sigma A) · [ln((T0-a)(T+a)/((T0+a)(T-a))) - 2 (atan(T0/a) - atan(T/a))]/(4 a^3)` | error 3.87, 1.95, 0.98, 0.49 K for 50–400 steps (orders 0.99, 0.99, 1.00); 0.49/500 = 9.8e-4; Richardson 4.4e-6 | 2e-3, >= 0.9, 2e-4 |
+| 3D box slab (0.1 m, 8 x 2 x 2 cells), 600 K on x0, radiation and convection on x1 | the quartic root, as in 2D | max nodal error 1.5e-15 of T_s; Newton orders 1.99, 2.00 | 1e-10 |
+| 3D generating box slab radiating from x0 and x1 | the 2D closed form | L2 error of the rise (conical-product Gauss on the tetrahedra) 5.4e-3, 1.5e-3, 3.8e-4, 9.5e-5 on 4–32 cells along x; orders 1.89, 1.96, 1.98; Richardson mean 1.2e-6 | 2e-3, >= 1.8, 2e-4 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -119,3 +150,7 @@ steady, transient), and the refusals above are each tested.
 [`test_crosscheck_skfem_thermal_radiation.py`](../../reference-comparisons.md) solves the
 manufactured case with scikit-fem's P1 forms and its own Newton loop on the same mesh:
 temperatures agree to 2.1e-15 and radiated rates to 8.2e-15 (gate 1e-9).
+[`test_crosscheck_skfem_thermal_radiation3d.py`](../../reference-comparisons.md) solves a box
+with a fixed face, radiation and convection on x1, radiation alone on y1 and a flux on z0 with
+scikit-fem's tetrahedral P1 forms and its own Newton loop: temperatures agree to 1.5e-15 and
+radiated rates to 5.5e-15 (gate 1e-9). 3D heat balances are at most 1.4e-13 in these cases.
