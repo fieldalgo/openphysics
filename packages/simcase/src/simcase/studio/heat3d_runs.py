@@ -320,8 +320,13 @@ class Heat3DRuns:
                 words = answers.studio_words(run.doc, errors[0].message if len(errors) == 1 else str(exc))
                 self._finish(run, error={"message": words, "code": getattr(exc, "code", None)})
                 return
-            # the solve's refusal of an unanchored group (E-CONTRACT at physics.<n>) is said in region names
-            words = None if mesh is None else _unanchored(getattr(mesh, "mesh", mesh), str(exc))
+            # a refusal of an unanchored group is said in region names: the kind's own check before the solve
+            # (simcase.thermal3d.check_anchors, which carries them) or galerkin's (E-CONTRACT at physics.<n>)
+            loose = getattr(exc, "unanchored_regions", None)
+            if loose:
+                words = "; ".join(UNANCHORED.format(regions=", ".join(repr(n) for n in names)) for names in loose)
+            else:
+                words = None if mesh is None else _unanchored(getattr(mesh, "mesh", mesh), str(exc))
             self._finish(run, error={"message": words or str(exc),
                                      "code": "E-CONTRACT" if words else getattr(exc, "code", None)})
             return
