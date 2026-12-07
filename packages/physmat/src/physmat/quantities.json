@@ -1527,7 +1527,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
-   "description": {"en": "Electric flux density D = epsilon_0 epsilon_r E (the electric displacement; output).", "ko": "전기 선속 밀도 D = epsilon_0 epsilon_r E(전기 변위. 출력)."}
+   "description": {"en": "Electric flux density D, the electric displacement given by the constitutive law: epsilon_0 epsilon_r E in a dielectric, e S + epsilon^S E in a piezoelectric (output).", "ko": "전기 선속 밀도 D, 구성식이 주는 전기 변위: 유전체에서 epsilon_0 epsilon_r E, 압전체에서 e S + epsilon^S E(출력)."}
   },
   "free_charge_density": {
    "dimension": {"I": 1, "T": 1, "L": -3},
