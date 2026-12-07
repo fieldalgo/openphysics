@@ -1,10 +1,10 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-export function withTemperatures(doc,assigned,pending=doc.pending_temperatures||[]){
- const next={...doc,version:pending.length||doc.commands.some(c=>c.op==='split_side')?3:assigned.length?2:1};
- if(assigned.length)next.fixed_temperatures=assigned;else delete next.fixed_temperatures;
- if(pending.length)next.pending_temperatures=pending;else delete next.pending_temperatures;
- return next;
+// Version 3 condition semantics on version 4 documents, through the per-face items of
+// workspace-cad-schema.mjs, until the version 4 transfer rule replaces them.
+import {allocateIds,conditionItems,withConditionItems} from './workspace-cad-schema.mjs';
+export function withTemperatures(doc,assigned,pending=conditionItems(doc).pending){
+ return withConditionItems(doc,assigned,pending);
 }
 
 /** Operation history supplies the complete parent and child sets, including unassigned parents. */
@@ -18,9 +18,10 @@ export function transferTemperatures(before,after,changes){
    parents.get(name).add(old);
   }
  }
- const assigned=[],pending=(before.pending_temperatures||[]).map(p=>({...p,
+ const items=conditionItems(before);
+ const assigned=[],pending=items.pending.map(p=>({...p,
   candidates:[...new Set(p.candidates.flatMap(name=>[...(successors.get(name)??[name])]))]}));
- for(const bc of before.fixed_temperatures||[]){
+ for(const bc of items.fixed){
   if(!successors.has(bc.face)){assigned.push(bc);continue;}
   const candidates=[...successors.get(bc.face)];
   if(candidates.length===1&&parents.get(candidates[0]).size===1){
@@ -44,17 +45,14 @@ export function partitionSide(doc,ref){
   return transferTemperatures(doc,after,[{from:old.children.map(id=>prefix+id),to:[prefix+old.line]}]);
  }
  if(!sketch.lines.some(l=>l.id===line)||splits.some(c=>c.line===line))throw new Error('Select an original sketch side.');
- const ids=new Set([extrude.id,extrude.body,sketch.id,...[...sketch.lines,...sketch.points,...sketch.constraints].map(x=>x.id),
-  ...splits.flatMap(c=>c.children)]);
- const children=[];
- for(let i=1;children.length<2;i++)if(!ids.has('part'+i))children.push('part'+i);
- const after={...doc,commands:[...doc.commands,{op:'split_side',line,children}]};
+ const {doc:named,ids:[id,...children]}=allocateIds(doc,['split','part','part']);
+ const after={...named,commands:[...doc.commands,{op:'split_side',id,line,children}]};
  return transferTemperatures(doc,after,[{from:[ref],to:children.map(id=>prefix+id)}]);
 }
 
 export function reselectTemperature(doc,index,target){
- const pending=doc.pending_temperatures,condition=pending[index],assigned=doc.fixed_temperatures||[];
+ const {fixed:assigned,pending}=conditionItems(doc),condition=pending[index];
  const existing=assigned.find(c=>c.face===target);
  if(existing&&existing.kelvin!==condition.kelvin)return null;
- return withTemperatures(doc,existing?assigned:[...assigned,{face:target,kelvin:condition.kelvin}],pending.filter((_,i)=>i!==index));
+ return withTemperatures(doc,existing?assigned:[...assigned,{id:condition.id,face:target,kelvin:condition.kelvin}],pending.filter((_,i)=>i!==index));
 }

@@ -3,10 +3,11 @@
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
 import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
 import {MAX_RUNS} from './workspace-model3d-session.mjs';
+import {CAD_UNITS,conditionItems} from './workspace-cad-schema.mjs';
 
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 const format=n=>Number(n.toPrecision(9)).toString();
-function depth(doc){return doc.commands.find(c=>c.op==='extrude').depth*(doc.unit==='m'?1000:1);}
+function depth(doc){return doc.commands.find(c=>c.op==='extrude').depth*CAD_UNITS[doc.unit];}
 export function createCadHeatControls(){
  let active=null,generation=0,busy=false,error='',conductivity='10',source='0',shown=null,viewer=null,loaded=null;
  function reset(record){
@@ -26,7 +27,7 @@ export function createCadHeatControls(){
    if(!old&&records.length>=MAX_RUNS){
     error=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');ctx.render();return;
    }
-   if(!old&&doc.pending_temperatures?.length)return;
+   if(!old&&conditionItems(doc).pending.length)return;
    const settings=old?.settings??{conductivity:Number(conductivity),h_mm:meshSize(),heat_source_density:Number(source)};
    const ticket=++generation;busy=true;error='';ctx.render();
    try{
@@ -47,11 +48,12 @@ export function createCadHeatControls(){
    const q=document.createElement('input');q.name='heat_source_density';q.type='number';q.step='any';q.min='0';q.required=true;q.value=source;
    q.oninput=()=>{source=q.value;};sourceLabel.append(q);
    const button=element('button',busy?word('Solving…','계산 중…'):word('Run steady heat','정상 열해석 실행'));button.id='cad-heat-run';
-   button.disabled=busy||!!doc.pending_temperatures?.length||!doc.fixed_temperatures?.length;
+   const items=conditionItems(doc);
+   button.disabled=busy||!!items.pending.length||!items.fixed.length;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    form.append(label,sourceLabel,button);section.append(form);
-   if(doc.pending_temperatures?.length)section.append(element('p',word('Reselect all unresolved temperature faces to run.','해석하려면 미해결 온도 경계의 면을 다시 선택하세요.')));
-   else if(!doc.fixed_temperatures?.length)section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
+   if(items.pending.length)section.append(element('p',word('Reselect all unresolved temperature faces to run.','해석하려면 미해결 온도 경계의 면을 다시 선택하세요.')));
+   else if(!items.fixed.length)section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   for(const [i,r] of records.entries()){
@@ -60,7 +62,7 @@ export function createCadHeatControls(){
    article.append(element('h4',title));
    article.append(element('p',word('Centre','중앙')+' ('+v.centre_mm.map(format).join(', ')+' mm) · '+
      (v.centre_k===null?word('outside the body','바디 외부'):format(v.centre_k)+' K')));
-   for(const bc of r.document.fixed_temperatures){
+   for(const bc of conditionItems(r.document).fixed){
     const [, , ,role,side]=bc.face.split('/');
     const face=role==='start'?word('Start face','시작면'):role==='end'?word('End face','끝면'):word('Side','옆면')+' · '+side;
     const rate=v.outward_w[bc.face],line=element('p',face+' · '+bc.kelvin+' K · '+

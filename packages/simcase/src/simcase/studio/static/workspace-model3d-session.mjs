@@ -18,6 +18,7 @@ import {sessionJson,sha256Hex,byteLength,sizeText} from './workspace-multiphysic
 
 import {isCadHeatRecord} from './workspace-cad-heat-record.mjs';
 import {isCadDocument} from './workspace-cad-document.mjs';
+import {readCadDocument,validateCadDocument,CadDocumentError} from './workspace-cad-schema.mjs';
 
 export const MODEL3D_APPLICATION='model3d';
 /** The newest model3d session version this Studio reads and writes. */
@@ -104,18 +105,23 @@ export function writeModel3dSession(document,view=null,runs=[]){
  return text;
 }
 
-function checkDocument(document){
- if(!isObject(document))fail('The model3d session holds no document.');
- if(isCadDocument(document)){
-  const faceEdit=Array.isArray(document.pending_temperatures)&&document.pending_temperatures.length>0
-   ||Array.isArray(document.commands)&&document.commands.some(c=>c?.op==='split_side');
-  if(!(faceEdit?document.version===3:[1,2].includes(document.version))||!['mm','m'].includes(document.unit)||typeof document.name!=='string'
-      ||!Array.isArray(document.commands)||document.commands.length>128)fail('Invalid or unsupported CAD document.');
-  return;
+/** A CAD document is checked as version 4 when written; a read one of version 1-4 comes back as version 4. */
+function cadDocument(document,read){
+ try{return read?readCadDocument(document):validateCadDocument(document);}
+ catch(e){
+  if(!(e instanceof CadDocumentError))throw e;
+  const out=new Error(e.code==='CAD_VERSION_NEWER'?e.message:`Invalid or unsupported CAD document (${e.code}${e.path?' at '+e.path:''}): ${e.message}`);
+  out.code=e.code;out.path=e.path;throw out;
  }
+}
+
+function checkDocument(document,read=false){
+ if(!isObject(document))fail('The model3d session holds no document.');
+ if(isCadDocument(document))return cadDocument(document,read);
  if(document.openphysics!=='0.3')fail('The model3d session holds a document that is not format 0.3.');
  if(!isObject(document.geometry)||document.geometry.version!==1)fail('The model3d session holds a document without a version 1 geometry block.');
  const unknown=unknownKind(document);if(unknown)fail(unknown);
+ return document;
 }
 
 const HEX64=/^[0-9a-f]{64}$/;
@@ -145,7 +151,7 @@ export function readModel3dSession(doc){
   fail(`This model3d session is version ${doc.version}, newer than this Studio reads (version ${MODEL3D_SESSION_VERSION}). Open it in a newer Studio.`);
  if(doc.version!==1&&doc.version!==2)fail('Unsupported model3d session version.');
  const unknown=Object.keys(doc).find(k=>!KEYS.includes(k));if(unknown!==undefined)fail(`Unknown key ${JSON.stringify(unknown)} in the model3d session.`);
- checkDocument(doc.document);
+ const document=checkDocument(doc.document,true);
  if(Object.hasOwn(doc,'view')&&!isObject(doc.view))fail('The model3d session has an invalid view.');
  const runs=doc.runs??[];
  const cad=isCadDocument(doc.document);
@@ -155,5 +161,5 @@ export function readModel3dSession(doc){
  if(doc.version===1&&documentKind(doc.document)!==null&&documentKind(doc.document)!==STEADY_KIND)fail(`A version 1 model3d session holds no ${documentKind(doc.document)} document.`);
  runs.forEach((r,i)=>{if(cad&&!isCadHeatRecord(r))fail(`Invalid CAD heat record in Run ${i+1}.`);
   if(!cad&&!isRecord(r,doc.version))fail(`Run ${i+1} of the model3d session is not a ${recordWords(doc.version)} record.`);});
- return {application:MODEL3D_APPLICATION,version:doc.version,document:doc.document,view:doc.view??null,runs};
+ return {application:MODEL3D_APPLICATION,version:doc.version,document,view:doc.view??null,runs};
 }

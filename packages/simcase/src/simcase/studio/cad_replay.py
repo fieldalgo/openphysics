@@ -14,6 +14,7 @@ from simcase import reader
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
 MAX_BYTES = 128 * 1024
+DOCUMENT_VERSION = 4  # docs/packages/simcase/cad_document_v4.md
 _slots = threading.BoundedSemaphore(2)
 
 
@@ -55,10 +56,37 @@ def _display(result):
                 edge_faces=_packed(owners_of_edges, "<u4"))
 
 
+def conditions(doc):
+    """The fixed faces {reference: kelvin} of a version 1-4 document and whether any condition is unresolved.
+
+    The worker has checked the document before a caller relies on the faces."""
+    if not isinstance(doc, dict):
+        return {}, False
+    if "conditions" in doc:
+        items = doc["conditions"] if isinstance(doc["conditions"], list) else []
+        fixed = {face: c["kelvin"] for c in items if isinstance(c, dict) for face in c.get("faces") or []}
+        return fixed, any(isinstance(c, dict) and c.get("unresolved") for c in items)
+    fixed = {c["face"]: c["kelvin"] for c in doc.get("fixed_temperatures") or []}
+    return fixed, bool(doc.get("pending_temperatures"))
+
+
+def check_document(doc):
+    """Refuse a newer document version without starting a worker; the worker validates the rest."""
+    version = doc.get("version") if isinstance(doc, dict) else None
+    if isinstance(version, int) and not isinstance(version, bool) and version > DOCUMENT_VERSION:
+        return dict(ok=False, code="CAD_VERSION_NEWER", path="/version",
+                    refused=f"This CAD document is version {version}, newer than this Studio reads "
+                            f"(version {DOCUMENT_VERSION}). Open it in a newer Studio.")
+    return None
+
+
 def replay(doc, *, for_mesh=False):
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
+    problem = check_document(doc)
+    if problem:
+        return problem
     raw = reader.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
     if len(raw) > MAX_BYTES:
         return refused("CAD_SIZE", "The CAD document exceeds 128 KiB.")

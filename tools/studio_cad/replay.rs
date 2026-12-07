@@ -6,7 +6,6 @@ use kernel::api::{
     OpKind,
     record::{Plane, Seg2, Vec2},
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 use solidcraft_sketch::{ConstraintKind, Sketch, find_profiles_checked, solve};
@@ -14,99 +13,13 @@ use std::{
     collections::{HashMap, HashSet},
     io::{self, Read},
 };
+mod document;
+use document::{Command, Document, Error, Line, Point, Rule};
 
-type Error = String;
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Document {
-    format: String,
-    version: u32,
-    name: String,
-    unit: String,
-    commands: Vec<Command>,
-    #[serde(default)]
-    fixed_temperatures: Vec<FixedTemperature>,
-    #[serde(default)]
-    pending_temperatures: Vec<PendingTemperature>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FixedTemperature {
-    face: String,
-    kelvin: f64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PendingTemperature {
-    face: String,
-    kelvin: f64,
-    reason: String,
-    candidates: Vec<String>,
-}
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Command {
-    Sketch {
-        id: String,
-        plane: String,
-        points: Vec<Point>,
-        lines: Vec<Line>,
-        constraints: Vec<Rule>,
-    },
-    SplitSide {
-        line: String,
-        children: [String; 2],
-    },
-    SetDimension {
-        target: String,
-        value: f64,
-    },
-    Extrude {
-        id: String,
-        sketch: String,
-        body: String,
-        depth: f64,
-    },
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Point {
-    id: String,
-    xy: [f64; 2],
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Line {
-    id: String,
-    start: String,
-    end: String,
-}
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Rule {
-    Fixed {
-        id: String,
-        point: String,
-    },
-    Origin {
-        id: String,
-        point: String,
-    },
-    Horizontal {
-        id: String,
-        line: String,
-    },
-    Vertical {
-        id: String,
-        line: String,
-    },
-    Length {
-        id: String,
-        line: String,
-        value: f64,
-    },
+/// One fixed face of a condition, as faces.rs assigns it.
+pub struct FixedTemperature {
+    pub face: String,
+    pub kelvin: f64,
 }
 fn require(ok: bool, message: &str) -> Result<(), Error> {
     if ok { Ok(()) } else { Err(message.into()) }
@@ -131,39 +44,36 @@ fn length(value: f64, scale: f64) -> Result<f64, Error> {
     Ok(mm)
 }
 fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
-    require(
-        doc.format == "openphysics-cad" && (1..=3).contains(&doc.version),
-        "Unsupported CAD document version",
-    )?;
-    require(
-        !doc.name.is_empty() && doc.name.len() <= 256,
-        "Invalid CAD name",
-    )?;
-    let scale = match doc.unit.as_str() {
-        "mm" => 1.,
-        "m" => 1000.,
-        _ => return Err("Expected mm or m".into()),
-    };
-    require(doc.commands.len() <= 128, "Too many CAD commands")?;
-    let conditions = &doc.fixed_temperatures;
-    require(
-        conditions.len() + doc.pending_temperatures.len() <= 130
-            && (conditions.is_empty() || doc.version >= 2),
-        "Invalid CAD boundary condition list",
-    )?;
-    let pending = &doc.pending_temperatures;
-    let partitioned = doc
-        .commands
+    // document::read has checked the schema, IDs, ranges, planes and condition overlaps.
+    require(!doc.name.is_empty(), "Invalid CAD name")?;
+    let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
+    // Each face of a condition is assigned on its own; an unresolved item is checked below.
+    let conditions: Vec<FixedTemperature> = doc
+        .conditions
         .iter()
-        .any(|c| matches!(c, Command::SplitSide { .. }));
-    require(
-        (doc.version == 3) == (partitioned || !pending.is_empty()),
-        "Unsupported CAD document version for face edits",
-    )?;
-    if for_mesh && !pending.is_empty() {
-        return Err("Reselect unresolved temperature boundaries before meshing or solving".into());
+        .flat_map(|c| {
+            c.faces.iter().map(|face| FixedTemperature {
+                face: face.clone(),
+                kelvin: c.kelvin,
+            })
+        })
+        .collect();
+    let pending: Vec<(usize, usize, &document::Unresolved)> = doc
+        .conditions
+        .iter()
+        .enumerate()
+        .flat_map(|(i, c)| c.unresolved.iter().enumerate().map(move |(j, u)| (i, j, u)))
+        .collect();
+    if for_mesh {
+        if let Some((i, _, _)) = pending.first() {
+            return Err(Error::new(
+                "CAD_UNRESOLVED",
+                format!("/conditions/{i}/unresolved"),
+                "Reselect unresolved temperature boundaries before meshing or solving",
+            ));
+        }
     }
-    if !conditions.is_empty() || !pending.is_empty() {
+    if !doc.conditions.is_empty() {
         require(
             doc.commands
                 .iter()
@@ -185,7 +95,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
     let mut splits = HashMap::new();
     let mut dimensions = HashMap::new();
     let mut lengths = Vec::new();
-    for cmd in doc.commands {
+    for (index, cmd) in doc.commands.into_iter().enumerate() {
         match cmd {
             Command::Sketch {
                 id,
@@ -194,10 +104,14 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                 lines,
                 constraints,
             } => {
-                require(
-                    sketch_id.is_none() && plane == "XY",
-                    "Expected one XY sketch",
-                )?;
+                if plane != "XY" {
+                    return Err(Error::new(
+                        "CAD_PLANE_UNSUPPORTED",
+                        format!("/commands/{index}/plane"),
+                        "The CAD worker builds sketches on the XY plane only.",
+                    ));
+                }
+                require(sketch_id.is_none(), "Expected one XY sketch")?;
                 require(
                     (3..=64).contains(&points.len()) && lines.len() == points.len(),
                     "Expected a closed outline",
@@ -265,7 +179,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                     sk.add_constraint(kind, None).map_err(|e| e.to_string())?;
                 }
             }
-            Command::SplitSide { line, children } => {
+            Command::SplitSide { line, children, .. } => {
                 require(
                     extrusion.is_some() && sketch_lines.iter().any(|(id, _, _)| *id == line),
                     "Select an original extruded side",
@@ -277,11 +191,6 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                     splits.insert(line, children).is_none(),
                     "Side is already divided",
                 )?;
-            }
-            Command::SetDimension { target, value } => {
-                *dimensions
-                    .get_mut(&target)
-                    .ok_or("Unknown driving dimension")? = length(value, scale)?;
             }
             Command::Extrude {
                 id,
@@ -373,19 +282,19 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         "SolidCore mass properties unavailable",
     )?;
     let prefix = format!("{body_id}/{feature}/{}", sketch_id.ok_or("Missing sketch")?);
-    let face_table = faces::boundary_faces(body, &prefix, &sources, conditions)?;
-    for c in pending {
-        require(
-            c.face.starts_with(&format!("{prefix}/"))
-                && c.face.len() <= 300
-                && (1.0..=2000.0).contains(&c.kelvin)
-                && matches!(c.reason.as_str(), "split" | "merge" | "deleted")
-                && c.candidates.len() <= 128
-                && c.candidates
-                    .iter()
-                    .all(|r| face_table.iter().any(|f| f.reference.as_ref() == Some(r))),
-            "Invalid unresolved temperature boundary",
-        )?;
+    let face_table = faces::boundary_faces(body, &prefix, &sources, &conditions)?;
+    for (i, j, u) in pending {
+        if !(u.face.starts_with(&format!("{prefix}/"))
+            && u.candidates
+                .iter()
+                .all(|r| face_table.iter().any(|f| f.reference.as_ref() == Some(r))))
+        {
+            return Err(Error::new(
+                "CAD_REF_UNRESOLVED",
+                format!("/conditions/{i}/unresolved/{j}"),
+                "Invalid unresolved temperature boundary",
+            ));
+        }
     }
     // Same named-boundary input as thermal.steady3d; every key has resolved above.
     let prescribed_temperature: serde_json::Map<String, Value> = conditions
@@ -448,12 +357,24 @@ fn main() {
     let result = io::stdin()
         .take(131073)
         .read_to_end(&mut raw)
-        .map_err(|e| e.to_string())
-        .and_then(|n| require(n <= 131072, "CAD document too large"))
-        .and_then(|()| serde_json::from_slice(&raw).map_err(|e| e.to_string()))
+        .map_err(|e| Error::new("CAD_WORKER", "", e.to_string()))
+        .and_then(|n| {
+            if n <= 131072 {
+                Ok(())
+            } else {
+                Err(Error::new("CAD_SIZE", "", "CAD document too large"))
+            }
+        })
+        .and_then(|()| document::read(&raw))
         .and_then(|doc| replay(doc, std::env::args().nth(1).as_deref() == Some("--plc")));
     println!(
         "{}",
-        result.unwrap_or_else(|e| json!({"ok":false,"code":"CAD_REPLAY","refused":e}))
+        result.unwrap_or_else(|e| {
+            let mut reply = json!({"ok":false,"code":e.code,"refused":e.message});
+            if let Some(path) = e.path.filter(|p| !p.is_empty()) {
+                reply["path"] = json!(path);
+            }
+            reply
+        })
     );
 }

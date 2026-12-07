@@ -4,10 +4,12 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents)
 
-**Status: planned contract.** Studio and the CAD worker do not read or write version 4
-yet. This page fixes the file shape, rules and division of work that the version 4
-implementation must follow. Studio reads versions 1–3 as described in the
-[workspace page](workspace.md#dimensioned-cad-documents). A later change may amend this
+**Status: contract, implemented in part.** Studio and the CAD worker read, validate and save
+version 4. They upgrade versions 1–3 in memory (section 9) and refuse document errors with the codes
+and JSON pointers of section 8. The worker builds `XY` sketches only (section 4). Not yet
+implemented: the unit-change operation, protocol 3 face sources, multi-face selection, the transfer
+rule of section 6 and the history of section 7. Until then a version 4 document follows the
+version 3 condition rules, as section 11 describes. A later change may amend this
 contract. The amending change must edit this page, its Korean counterpart and the
 affected tests together.
 
@@ -283,3 +285,30 @@ The worker's `replay.rs` has two owners. The schema track owns the input types a
 command loop. The face-tracking track owns face naming and the reply. The track that
 lands second rebases onto the first. Acceptance cases and their independent expected
 values are pre-registered separately from all four tracks.
+
+## 11. Implementation notes
+
+These notes record how the implementation reads the rules above where they leave a choice.
+
+- **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and `tools/studio_cad/document.rs`
+  (worker) apply the same checks and the same upgrade. `tests/simcase/studio_cad_schema.cjs` checks
+  that both give the same code and pointer for each document error.
+- **Pointers into upgraded files.** A version 1–3 file is checked against the version 1–3 grammar
+  first, with pointers into the file as written. Errors found after the upgrade point into the
+  upgraded version 4 document.
+- **Integer suffixes.** A suffix larger than 2⁵³ − 1 does not raise `next_id`. It cannot equal a
+  generated name, because generated numbers stay below that bound and have no leading zeros.
+  Allocation also skips a name that the document already uses.
+- **Upgrade order.** The upgrade numbers `split_side` commands first, in command order, then the
+  `fixed_temperatures` entries, then the `pending_temperatures` entries.
+- **Template names.** The drawn rectangle keeps its descriptive point, line and constraint names
+  (`a`–`d`, `bottom`, `right`, `top`, `left`, `width`, `height`). Its sketch, extrusion, body,
+  split, split-child and condition IDs come from `next_id`. A sketch drawn in a blank document is
+  therefore `sketch1`, and its extrusion and body are `extrude2` and `body3`.
+- **Conditions until the transfer rule lands.** Studio edits conditions through a per-face view.
+  Each face of a condition and each unresolved item is one item with the condition's ID. Edits apply
+  the version 3 rules to these items, and the items are then grouped back into conditions by ID and
+  value. A condition keeps its ID while it keeps its value. A face whose value changes on its own
+  moves to a new condition.
+- **Saved heat results.** Studio checks an embedded version 4 document with the full reader. Its
+  `outward_w` keys are the faces of all its conditions.

@@ -48,15 +48,17 @@ def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
     if (isinstance(heat_source_density, bool) or not isinstance(heat_source_density, (int, float, Decimal))
             or not math.isfinite(float(heat_source_density)) or heat_source_density < 0):
         return dict(ok=False, code="CAD_HEAT_SOURCE", refused="Provide a nonnegative finite heat source in W/m³.")
-    if doc.get("pending_temperatures"):
+    # The mesh request replays the document, which refuses an unsupported version or shape.
+    fixed, unresolved = cad_replay.conditions(doc)
+    if unresolved:
         return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
-    if not doc.get("fixed_temperatures"):
+    if not fixed:
         return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
     built = cad_mesh.generate(doc, h_mm, jobs=jobs)
     if not built["ok"]:
         return built
     # The geometry worker has now checked the assignments against this document's face history.
-    fixed = {bc["face"]: float(bc["kelvin"]) for bc in doc["fixed_temperatures"]}
+    fixed = {face: float(kelvin) for face, kelvin in fixed.items()}
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
         return dict(ok=False, code="CAD_HEAT_BUSY", refused="A 3D computation is running. Try again when it finishes.")

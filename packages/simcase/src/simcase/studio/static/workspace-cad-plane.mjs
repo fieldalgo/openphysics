@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {sketchGrid,sketchPoint,svgNode} from './workspace-sketch-plane.mjs';
 import {drawCadRectangle} from './workspace-cad-document.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 
 const blankGrid={xmin:-10,xmax:40,ymin:-10,ymax:25};
 function fitSketch(lines){
@@ -50,7 +51,7 @@ export function mountCadPlane(host,doc,reply,{word,apply,drafts,onDraft,discard}
   if(first[0]===p[0]||first[1]===p[1]){
    hint.textContent=word('Choose a corner with a different X and Y.','X와 Y가 모두 다른 꼭짓점을 클릭하세요.');return;
   }
-  const toUnits=xy=>doc.unit==='m'?xy.map(v=>v/1000):xy;
+  const toUnits=xy=>xy.map(v=>v/CAD_UNITS[doc.unit]);
   apply(drawCadRectangle(doc,toUnits(first),toUnits(p)));
  };
 }

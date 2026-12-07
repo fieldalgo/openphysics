@@ -1,18 +1,19 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-import {withTemperatures} from './workspace-cad-topology.mjs';
+import {allocateIds,conditionItems,withConditionItems,CAD_DOCUMENT_VERSION} from './workspace-cad-schema.mjs';
 export const CAD_CARD=Object.freeze({id:'cad-sketch',title:'Dimensioned sketch'});
 export const isCadDocument=doc=>doc?.format==='openphysics-cad';
 export const CAD_REPLAY='/api/model3d/cad/replay';
 
 export const CAD_BLANK=Object.freeze({id:'cad-blank',title:'Blank CAD sketch'});
 export function blankCadDocument(){
- return {format:'openphysics-cad',version:1,name:'CAD model',unit:'mm',commands:[]};
+ return {format:'openphysics-cad',version:CAD_DOCUMENT_VERSION,name:'CAD model',unit:'mm',next_id:1,workplanes:[],commands:[],conditions:[]};
 }
 
-function rectangleSketch(seeds,width,height,anchor){
+/** The rectangle template keeps its descriptive point, line and constraint names in a fresh document. */
+function rectangleSketch(id,seeds,width,height,anchor){
  const corners=['a','b','c','d'],sides=['bottom','right','top','left'];
- return {op:'sketch',id:'sketch1',plane:'XY',
+ return {op:'sketch',id,plane:'XY',
   points:corners.map((id,i)=>({id,xy:seeds[i]})),
   lines:sides.map((id,i)=>({id,start:corners[i],end:corners[(i+1)%4]})),
   constraints:[{id:anchor,kind:anchor,point:'a'},
@@ -24,40 +25,39 @@ function rectangleSketch(seeds,width,height,anchor){
 export function drawCadRectangle(doc,first,opposite){
  const [x,y]=first,[u,v]=opposite;
  if(doc.commands.length||x===u||y===v)throw new Error('Choose two distinct corners with positive width and height.');
- const sketch=rectangleSketch([[x,y],[u,y],[u,v],[x,v]],Math.abs(u-x),Math.abs(v-y),x===0&&y===0?'origin':'fixed');
- return {...doc,commands:[sketch]};
+ const {doc:next,ids:[id]}=allocateIds(doc,['sketch']);
+ const sketch=rectangleSketch(id,[[x,y],[u,y],[u,v],[x,v]],Math.abs(u-x),Math.abs(v-y),x===0&&y===0?'origin':'fixed');
+ return {...next,commands:[sketch]};
 }
 
+/** New extrusion and body IDs come from next_id, so a deleted entity's ID is never reused. */
 export function extrudeCad(doc,depth){
  const sketch=doc.commands.find(c=>c.op==='sketch');
- // Imported sketch IDs may differ from Studio's defaults.
- const ids=new Set([sketch.id,...sketch.points.map(p=>p.id),...sketch.lines.map(l=>l.id),...sketch.constraints.map(r=>r.id)]);
- function unused(prefix){let n=1;while(ids.has(prefix+n))n++;return prefix+n;}
- return {...doc,commands:[...doc.commands,{op:'extrude',id:unused('extrude'),sketch:sketch.id,body:unused('body'),depth}]};
+ const {doc:next,ids:[id,body]}=allocateIds(doc,['extrude','body']);
+ return {...next,commands:[...doc.commands,{op:'extrude',id,sketch:sketch.id,body,depth}]};
 }
 
+/** The card model, written as a file would be: body1/extrude1/sketch1. */
 export function rectangleDocument(){
- const sketch=rectangleSketch([[0.4,-0.2],[17.2,0.9],[18.1,8.3],[-0.6,9.1]],20,10,'origin');
- return extrudeCad({...blankCadDocument(),name:CAD_CARD.title,commands:[sketch]},5);
+ const sketch=rectangleSketch('sketch1',[[0.4,-0.2],[17.2,0.9],[18.1,8.3],[-0.6,9.1]],20,10,'origin');
+ return {...blankCadDocument(),name:CAD_CARD.title,next_id:2,
+  commands:[sketch,{op:'extrude',id:'extrude1',sketch:'sketch1',body:'body1',depth:5}]};
 }
 
 export function cadDimensions(doc){
  const values=new Map();
- for(const command of doc.commands){
-  if(command.op==='sketch'){
-   for(const rule of command.constraints)if(rule.kind==='length')values.set(rule.id,rule.value);
-  }else if(command.op==='set_dimension')values.set(command.target,command.value);
- }
+ for(const command of doc.commands)
+  if(command.op==='sketch')for(const rule of command.constraints)if(rule.kind==='length')values.set(rule.id,rule.value);
  return values;
 }
 
-/** Commands refer to stable IDs. The extrusion keeps its own ID and its sketch/body references. */
+/** Dimensions are edited in place on their length constraints (version 4 has no set_dimension). */
 export function editCad(doc,dimensions,depth){
- const next=structuredClone(doc),previous=cadDimensions(doc);
+ const next=structuredClone(doc),rules=new Map();
+ for(const c of next.commands)if(c.op==='sketch')for(const r of c.constraints)if(r.kind==='length')rules.set(r.id,r);
  for(const [target,value] of dimensions){
-  if(value===previous.get(target))continue;
-  const last=next.commands.findLast(c=>c.op==='set_dimension'&&c.target===target);
-  if(last)last.value=value;else next.commands.push({op:'set_dimension',target,value});
+  if(!rules.has(target))throw new Error('Unknown driving dimension.');
+  rules.get(target).value=value;
  }
  const extrusion=next.commands.find(c=>c.op==='extrude');
  if(extrusion&&depth!==undefined)extrusion.depth=depth;
@@ -72,11 +72,14 @@ export async function replayCad(doc,request){
 
 /** The face name comes from native extrusion history and is also its analysis boundary tag. */
 export function setCadTemperature(doc,face,kelvin){
- const current=doc.fixed_temperatures||[],index=current.findIndex(c=>c.face===face);
- if((current[index]?.kelvin??null)===kelvin)return doc;
- const conditions=current.slice();
- if(kelvin===null)conditions.splice(index,1);
- else if(index===-1)conditions.push({face,kelvin});
- else conditions[index]={face,kelvin};
- return withTemperatures(doc,conditions);
+ const {fixed,pending}=conditionItems(doc),index=fixed.findIndex(c=>c.face===face);
+ if((fixed[index]?.kelvin??null)===kelvin)return doc;
+ if(kelvin===null)fixed.splice(index,1);
+ else if(index===-1)fixed.push({face,kelvin});
+ else{
+  // a face that shares its condition with other faces or unresolved items leaves it for a new one
+  const {id}=fixed[index],shared=[...fixed,...pending].filter(c=>c.id===id).length>1;
+  fixed[index]=shared?{face,kelvin}:{id,face,kelvin};
+ }
+ return withConditionItems(doc,fixed,pending);
 }
