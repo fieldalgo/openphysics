@@ -233,7 +233,9 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
   displacement.
 - Rollers only on plane faces normal to x, y or z, as in `mechanics.thermoelastic3d`. Bonded at
   every interface, small strain, constant isotropic materials.
-- The size bound of 100,000 displacement unknowns (`E-MESH-COUNT`) is that of
-  `mechanics.thermoelastic3d`.
+- The size bound of 340,000 displacement unknowns (`E-MESH-COUNT`) is that of
+  `mechanics.thermoelastic3d`, and so is the rule above 100,000 unknowns: the elastic system is
+  solved by iteration alone, and a model the iteration does not solve is refused
+  ([Limitations](mechanics_thermoelastic3d.md#limitations)).
 - Headless only: Studio does not open this kind, and the results are not exported to other
   formats.

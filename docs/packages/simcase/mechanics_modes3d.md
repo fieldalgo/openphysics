@@ -165,6 +165,7 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   4.0 GB scaled to the bound), whatever the mode count.
 - Supported bodies only, no free-free modes. Only the lowest modes. No damping, prestress, modal
   mass or participation factors. Bonded at every interface, small strain, constant isotropic materials.
-- The size bound of 100,000 displacement unknowns is that of the other 3D mechanics types; the eigen
-  solve factorizes the stiffness once, as the bound assumes.
+- The size bound is 100,000 displacement unknowns, the count up to which the other 3D mechanics
+  types may factor; the eigen solve factorizes the stiffness once, as that bound assumes. The static
+  types go on to 340,000 unknowns by iteration alone; this type does not.
 - Headless only: Studio does not open this type, and the results are not exported to other formats.
