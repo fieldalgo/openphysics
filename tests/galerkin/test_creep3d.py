@@ -1,0 +1,309 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D creep on linear tetrahedra (galerkin._creep3d): criteria B1 and B3-B7 registered before the code.
+
+B2 (the thermally cycled cylinder) is in test_creep3d_cylinder.py. Constants are synthetic (Garofalo:
+NIST Clech Eq. 38 creep constants; Anand: the synthetic set of test_creep_anand.py); elastic constants
+are illustrative round numbers.
+"""
+import numpy as np
+import pytest
+
+from galerkin import _anand as an
+from galerkin import _creep as cr
+from galerkin import _creep3d as c3
+from galerkin.mesh3d import box_mesh
+
+E, NU, CTE, T_REF = 50e9, 0.35, 22e-6, 298.15
+GAROFALO = cr.GarofaloCreep(7.925e5, 0.0356e-6, 6.0, 67.9e3)
+ANAND = an.AnandLaw(4e6, 74.8e3, 4.0, 0.25, 5e9, 1.4, 40e6, 0.02)
+S0 = 20e6
+LAWS = {"garofalo": (GAROFALO, None), "anand": (ANAND, S0)}
+ELASTIC = dict(youngs_modulus=E, poisson_ratio=NU, linear_expansion_coefficient=CTE, stress_free_temperature=T_REF)
+ONE = np.array([1.0, 1, 1, 0, 0, 0])
+
+
+def order(errors):
+    e = np.asarray(errors)
+    return np.log2(e[:-1] / e[1:])
+
+
+# B1: a bar under uniaxial stress -----------------------------------------------------------------
+
+BAR = box_mesh(2e-3, 1e-3, 1e-3, 2, 1, 1)
+LENGTH, T_BAR = 2e-3, 373.15
+FREE = CTE * (T_BAR - T_REF)
+
+
+def bar_supports(end):
+    """Three symmetry planes; the end x = L takes ``end`` (a value per instant) or is left free."""
+    fixed = {}
+    for i, x in enumerate(BAR.nodes):
+        if x[0] == 0.0:
+            fixed[(i, 0)] = 0.0
+        if x[1] == 0.0:
+            fixed[(i, 1)] = 0.0
+        if x[2] == 0.0:
+            fixed[(i, 2)] = 0.0
+        if end is not None and x[0] == LENGTH:
+            fixed[(i, 0)] = end
+    return fixed
+
+
+def bar_history(name, t, end=None, traction=None):
+    law, s0 = LAWS[name]
+    return c3.solve_creep_history_3d(
+        BAR, time=t, temperature=np.full((len(t), BAR.num_nodes), T_BAR), law=law, initial_resistance=s0,
+        prescribed_displacement=bar_supports(end), traction=traction, relative_tolerance=1e-12, **ELASTIC)
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b1_strain_driven_bar_is_the_material_point(name):
+    t = np.linspace(0.0, 3600.0, 61)
+    strain_xx = FREE + 1e-6 * t
+    h = bar_history(name, t, end=LENGTH * strain_xx)
+    # homogeneous: every element carries the same state, the displacement is linear
+    stress = h.stress
+    assert np.max(np.abs(stress - stress[:, :1])) <= 1e-10 * np.max(np.abs(stress))
+    x = BAR.nodes
+    lateral = h.strain[:, 0, 1]
+    linear = np.stack([strain_xx[:, None] * x[:, 0], lateral[:, None] * x[:, 1], h.strain[:, 0, 2][:, None] * x[:, 2]],
+                      axis=-1)
+    assert np.max(np.abs(h.displacement - linear)) <= 1e-10 * np.max(np.abs(h.displacement))
+    assert np.max(np.abs(stress[:, :, 1:])) <= 1e-10 * np.max(np.abs(stress[:, :, 0]))
+    if name == "garofalo":
+        # the point driven by the bar's strain history returns the bar's stress and creep strain
+        solid = cr.CreepSolid(E, NU, CTE, T_REF, GAROFALO)
+        point = cr.integrate_strain_history(solid, time=t, strain=h.strain[:, 0], temperature=np.full(len(t), T_BAR))
+        assert np.max(np.abs(point.stress - stress[:, 0])) <= 1e-10 * np.max(np.abs(stress))
+        assert np.max(np.abs(point.creep_strain - h.inelastic_strain[:, 0])) <= 1e-10 * np.max(
+            np.abs(h.inelastic_strain))
+    else:
+        strain = np.zeros((len(t), 6))
+        strain[:, 0] = strain_xx
+        point = an.integrate_history(cr.CreepSolid(E, NU, CTE, T_REF), ANAND, time=t, strain=strain,
+                                     stress=np.zeros((len(t), 6)), controlled=np.array([1, 0, 0, 0, 0, 0], bool),
+                                     temperature=np.full(len(t), T_BAR), initial_resistance=S0)
+        assert np.max(np.abs(point.stress - stress[:, 0])) <= 1e-10 * np.max(np.abs(stress))
+        assert np.max(np.abs(point.resistance - h.resistance[:, 0])) <= 1e-10 * S0
+        assert np.max(np.abs(point.plastic_strain - h.inelastic_strain[:, 0])) <= 1e-10 * np.max(
+            np.abs(h.inelastic_strain))
+
+
+def test_b1_garofalo_bar_under_constant_traction_is_the_closed_form():
+    t = np.linspace(0.0, 3600.0, 61)
+    sigma = 20e6
+    h = bar_history("garofalo", t, traction={"x1": [sigma, 0.0, 0.0]})
+    rate = GAROFALO.rate(sigma, T_BAR)
+    exact = sigma / E + FREE + rate * t
+    assert np.max(np.abs(h.strain[:, :, 0] - exact[:, None])) <= 1e-10 * exact[-1]
+    end = BAR.nodes[:, 0] == LENGTH
+    assert np.max(np.abs(h.displacement[:, end, 0] - LENGTH * exact[:, None])) <= 1e-10 * LENGTH * exact[-1]
+
+
+# B3: consistent tangent and quadratic convergence --------------------------------------------------
+
+BLOCK = box_mesh(4e-3, 2e-3, 2e-3, 4, 2, 2)
+BLOCK_T = 373.15 + 30.0 * BLOCK.nodes[:, 1] / 2e-3 + 10.0 * BLOCK.nodes[:, 2] / 2e-3
+
+
+def block_supports(stretch):
+    nodes = BLOCK.nodes
+    fixed = {}
+    for i, x in enumerate(nodes):
+        if x[0] == 0.0:
+            fixed[(i, 0)] = 0.0
+        if x[0] == 4e-3:
+            fixed[(i, 0)] = stretch
+    fixed[(0, 1)] = fixed[(0, 2)] = 0.0
+    on_y = int(np.flatnonzero((nodes[:, 0] == 0) & (nodes[:, 1] == 2e-3) & (nodes[:, 2] == 0))[0])
+    on_z = int(np.flatnonzero((nodes[:, 0] == 0) & (nodes[:, 1] == 0) & (nodes[:, 2] == 2e-3))[0])
+    fixed[(on_y, 2)] = 0.0
+    fixed[(on_z, 1)] = 0.0
+    return fixed
+
+
+def block_history(name, t, stretch, **options):
+    law, s0 = LAWS[name]
+    temperature = np.broadcast_to(BLOCK_T, (len(t), BLOCK.num_nodes))
+    return c3.solve_creep_history_3d(BLOCK, time=t, temperature=temperature, law=law, initial_resistance=s0,
+                                     prescribed_displacement=block_supports(stretch), **ELASTIC, **options)
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b3_assembled_tangent_matches_central_differences(name):
+    law, s0 = LAWS[name]
+    t = np.array([0.0, 600.0])
+    free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
+    h = block_history(name, t, np.array([free, free + 6e-6]))
+    u = h.displacement[-1].ravel()
+    cell_t = BLOCK_T[BLOCK.tets].mean(axis=1)
+    args = dict(law=law, inelastic=h.inelastic_strain[0],
+                resistance=(h.resistance[0] if name == "anand" else None), cell_temperature=cell_t,
+                time_step=600.0, **ELASTIC)
+    _, tangent = c3.residual_and_tangent(BLOCK, u, **args)
+    tangent = tangent.toarray()
+    best = np.inf
+    for step in 10.0 ** -np.arange(9.0, 13.0, 0.5):
+        fd = np.empty_like(tangent)
+        for j in range(len(u)):
+            d = np.zeros_like(u)
+            d[j] = step
+            fd[:, j] = (c3.residual_and_tangent(BLOCK, u + d, **args)[0]
+                        - c3.residual_and_tangent(BLOCK, u - d, **args)[0]) / (2 * step)
+        best = min(best, np.linalg.norm(fd - tangent) / np.linalg.norm(tangent))
+    assert best <= 1e-8, best
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b3_global_newton_converges_quadratically(name):
+    t = np.array([0.0, 600.0])
+    free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
+    h = block_history(name, t, np.array([free, free + 6e-6]), relative_tolerance=1e-10)
+    r = np.array(h.residual_history[1])
+    above = r[r > 1e-13 * r[0]]
+    assert len(above) >= 4, r
+    rates = np.log(above[2:] / above[1:-1]) / np.log(above[1:-1] / above[:-2])
+    assert rates[-1] >= 1.8, (r, rates)
+    e = above / r[0]
+    assert np.all(e[-2:] / e[-3:-1] ** 2 <= 1e3), (r, e[1:] / e[:-1] ** 2)
+
+
+# B4: step halving --------------------------------------------------------------------------------
+
+PROBES = np.array([1200.0, 2400.0, 3600.0])
+
+
+def _halving(run):
+    solutions = []
+    for k in range(5):
+        t = np.linspace(0.0, 3600.0, 10 * 2 ** k + 1)
+        h = run(t)
+        idx = np.searchsorted(t, PROBES)
+        solutions.append(h.displacement[idx])
+    diffs = [np.max(np.abs(a - b)) for a, b in zip(solutions[:-1], solutions[1:])]
+    return diffs, order(diffs)
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b4_bar_step_halving_is_first_order(name):
+    diffs, rates = _halving(lambda t: bar_history(name, t, end=LENGTH * (FREE + 1e-6 * t)))
+    assert np.all(np.abs(rates - 1.0) <= 0.05), (diffs, rates)
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b4_block_step_halving_is_first_order(name):
+    free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
+    diffs, rates = _halving(lambda t: block_history(name, t, free + 4e-6 * t / 3600.0))
+    assert np.all(np.abs(rates - 1.0) <= 0.05), (diffs, rates)
+
+
+# B5: without creep, the elastic solver; batches equal single points -------------------------------
+
+def test_b5_without_creep_equals_solve_thermoelasticity_3d_at_every_instant():
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    mesh = box_mesh(2e-3, 1e-3, 1e-3, 2, 2, 2)
+    t = np.linspace(0.0, 400.0, 5)
+    temperature = np.array([300.0 + (40.0 + 0.1 * tk) * mesh.nodes[:, 0] / 2e-3 + 15.0 * mesh.nodes[:, 2] / 1e-3
+                            for tk in t])
+    fixed = {}
+    for i, x in enumerate(mesh.nodes):
+        if x[0] == 0.0:
+            fixed[(i, 0)] = 0.0
+    corner = [int(np.flatnonzero(np.all(mesh.nodes == p, axis=1))[0])
+              for p in ([0.0, 0.0, 0.0], [0.0, 1e-3, 0.0], [0.0, 0.0, 1e-3])]
+    fixed[(corner[0], 1)] = fixed[(corner[0], 2)] = fixed[(corner[1], 2)] = fixed[(corner[2], 1)] = 0.0
+    h = c3.solve_creep_history_3d(mesh, time=t, temperature=temperature, law=None, prescribed_displacement=fixed,
+                                  relative_tolerance=1e-14, **ELASTIC)
+    for k in range(len(t)):
+        ref = solve_thermoelasticity_3d(mesh, temperature=temperature[k], youngs_modulus=E, poisson_ratio=NU,
+                                        linear_expansion_coefficient=CTE, stress_free_temperature=T_REF,
+                                        prescribed_displacement=fixed)
+        assert np.max(np.abs(h.displacement[k] - ref.displacement)) <= 1e-12 * np.max(np.abs(ref.displacement))
+        stress = cr.from_mandel(h.stress[k])
+        assert np.max(np.abs(stress - ref.stress)) <= 1e-12 * np.max(np.abs(ref.stress))
+
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b5_a_batch_equals_each_point_bit_for_bit(name):
+    t = np.array([0.0, 600.0])
+    free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
+    h = block_history(name, t, np.array([free, free + 6e-6]))
+    strain = h.strain[1]
+    cell_t = BLOCK_T[BLOCK.tets].mean(axis=1)
+    old = np.zeros_like(strain)
+    if name == "garofalo":
+        solid = cr.CreepSolid(E, NU, CTE, T_REF, GAROFALO)
+        batch = cr.update_points(solid, strain, old, cell_t, 600.0)
+        singles = [cr.update_point(solid, strain[e], old[e], cell_t[e], 600.0) for e in range(len(strain))]
+        stress_b, tangent_b = batch.stress, batch.tangent
+    else:
+        solid = cr.CreepSolid(E, NU, CTE, T_REF)
+        batch = an.update_points(solid, ANAND, strain, old, np.full(len(strain), S0), cell_t, 600.0)
+        singles = [an.update_point(solid, ANAND, strain[e], old[e], S0, cell_t[e], 600.0) for e in range(len(strain))]
+        stress_b, tangent_b = batch.stress, batch.tangent
+    assert np.array_equal(stress_b, np.array([p.stress for p in singles]))
+    assert np.array_equal(tangent_b, np.array([p.tangent for p in singles]))
+
+
+# B6: refusals --------------------------------------------------------------------------------------
+
+def _call(**changes):
+    t = np.array([0.0, 60.0])
+    args = dict(time=t, temperature=np.full((2, BAR.num_nodes), T_BAR), law=GAROFALO,
+                prescribed_displacement=bar_supports(LENGTH * FREE), **ELASTIC)
+    args.update(changes)
+    mesh = args.pop("mesh", BAR)
+    return c3.solve_creep_history_3d(mesh, **args)
+
+
+@pytest.mark.parametrize("changes,error", [
+    (dict(time=np.array([0.0, 0.0])), ValueError), (dict(time=np.array([60.0, 0.0])), ValueError),
+    (dict(temperature=np.zeros((2, 12))), ValueError), (dict(temperature="300 K"), TypeError),
+    (dict(youngs_modulus="50 GPa"), TypeError), (dict(poisson_ratio=0.3 + 0j), TypeError),
+    (dict(youngs_modulus=True), TypeError), (dict(linear_expansion_coefficient=float("nan")), ValueError),
+    (dict(law="garofalo"), TypeError), (dict(initial_resistance=S0), ValueError),
+    (dict(bonded_interfaces=[("a", "b")]), TypeError), (dict(mesh="mesh"), TypeError),
+    (dict(prescribed_displacement={}), ValueError), (dict(max_iterations=0), ValueError),
+    (dict(tied=[(np.array([0, 1]), 0)]), ValueError),
+])
+def test_b6_refuses_invalid_input(changes, error):
+    with pytest.raises(error):
+        _call(**changes)
+
+
+def test_b6_refuses_a_live_temperature():
+    torch = pytest.importorskip("torch")
+    with pytest.raises(TypeError):
+        _call(temperature=torch.full((2, BAR.num_nodes), T_BAR, dtype=torch.float64))
+
+
+def test_b6_forced_nonconvergence_raises_by_name():
+    t = np.array([0.0, 600.0])
+    free = CTE * (BLOCK_T.mean() - T_REF) * 4e-3
+    with pytest.raises(cr.CreepConvergenceError) as info:
+        block_history("garofalo", t, np.array([free, free + 6e-6]), max_iterations=1)
+    assert info.value.last_displacement.shape == (BLOCK.num_nodes, 3)
+    assert not info.value.last_displacement.flags.writeable
+    assert len(info.value.history) == 2
+
+
+# B7: dissipation and the energy balance --------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["garofalo", "anand"])
+def test_b7_dissipation_and_energy_balance(name):
+    compliance = np.linalg.inv(cr.CreepSolid(E, NU, CTE, T_REF).elastic_tangent())
+    volumes = np.abs(np.linalg.det(BAR.nodes[BAR.tets[:, 1:]] - BAR.nodes[BAR.tets[:, :1]])) / 6.0
+    residuals = []
+    for k in range(5):
+        t = np.linspace(0.0, 3600.0, 10 * 2 ** k + 1)
+        h = bar_history(name, t, end=LENGTH * (FREE + 1e-6 * t))
+        assert np.all(h.dissipation >= 0.0) and np.all(np.diff(h.dissipation, axis=0) >= 0.0)
+        force = h.reaction_force.reshape(len(t), -1)
+        du = np.diff(h.displacement.reshape(len(t), -1), axis=0)
+        work = np.sum(0.5 * (force[1:] + force[:-1]) * du)
+        elastic = 0.5 * np.einsum("ti,ij,tj,t->", h.stress[-1], compliance, h.stress[-1], volumes)
+        dissipated = np.sum(h.dissipation[-1] * volumes)
+        residuals.append(abs(work - elastic - dissipated) / work)
+    rates = order(residuals)
+    assert np.all(np.abs(rates - 1.0) <= 0.1), (residuals, rates)
