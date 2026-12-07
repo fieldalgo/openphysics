@@ -89,7 +89,7 @@ def test_exact_area_material_boundaries_and_polygon_boundary_nodes():
     assert a.sum() == pytest.approx(expected,rel=1e-12)
     mask=Polygon(cs.dielectric_regions[0].vertices).difference(Polygon(cs.traces[0].vertices))
     labels=np.asarray(m.mesh.region_names)[m.mesh.regions]
-    assert a[labels=='mask'].sum() == pytest.approx(mask.area,rel=1e-12)
+    assert a[labels=='mask'].sum() == pytest.approx(mask.area,rel=1e-12,abs=0)
     for nodes,label in zip(m.mesh.nodes[m.mesh.triangles],labels):
         triangle=Polygon(nodes)
         overlap=triangle.intersection(mask).area
@@ -195,10 +195,10 @@ def test_matched_volume_exact_metal_and_mask_areas_dc_and_saved_materials():
     a=areas(v.mesh)
     metal_area=Polygon(cs.traces[0].vertices).area
     mask_area=Polygon(cs.dielectric_regions[0].vertices).area-metal_area
-    assert a[v.signals['signal']].sum()==pytest.approx(metal_area,rel=1e-12)
-    assert a[v.layer_triangles['mask']].sum()==pytest.approx(mask_area,rel=1e-12)
+    assert a[v.signals['signal']].sum()==pytest.approx(metal_area,rel=1e-12,abs=0)
+    assert a[v.layer_triangles['mask']].sum()==pytest.approx(mask_area,rel=1e-12,abs=0)
     ground_area=2*cs.width*VOLUME['ground_thickness']
-    assert a[v.ground].sum()==pytest.approx(ground_area,rel=1e-12)
+    assert a[v.ground].sum()==pytest.approx(ground_area,rel=1e-12,abs=0)
     r=v.impedance([0],conductivity=SIGMA).R[0,0,0]
     assert r==pytest.approx((1/metal_area+1/ground_area)/SIGMA,rel=1e-9)
     doc=VolumeLineDocument(CrossSectionDocument(cs),[0],materials={'mask':ConstantDielectric(3,.03)},
