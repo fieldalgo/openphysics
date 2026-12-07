@@ -113,6 +113,58 @@ copied between papers with inconsistent attribution, stress measures (uniaxial o
 shear) and units of α. They are not reproduced here. Before using any set, check its
 original table, its stress measure and the units of α and Q.
 
+## Anand viscoplasticity (`galerkin._anand`, private)
+
+The same elastic part, thermal strain and radial return carry Anand's law with one
+internal variable, the deformation resistance s (Pa):
+
+- dp/dt = A′ [sinh(ξ q / s)]^(1/m), where A′ = A exp(−Q/(R T)), with flow (3/2) dp/dt s_dev/q;
+- ds/dt = h0 |1 − s/s*|^a sign(1 − s/s*) dp/dt, where s* = ŝ (dp/dt / A′)^N.
+
+The ranges are A > 0 (1/s), Q ≥ 0 (J/mol), ξ > 0, 0 < m ≤ 1, h0 ≥ 0 (Pa),
+a ≥ 1, ŝ > 0 (Pa), N ≥ 0 and s0 > 0 (Pa). For a < 1 the slope of the resistance
+law is infinite at s = s*, so those values are refused.
+
+Each backward Euler step solves for (q, s) together by a damped 2×2 Newton, with
+q in (0, q_tr] and s > 0. The consistent tangent has the Garofalo form, with h
+taken from the 2×2 linearization. Non-convergence raises `CreepConvergenceError`,
+which carries `last_iterate` = (q, s). `integrate_history` drives mixed strain and
+stress control. With h0 = 0 the resistance stays s0, and the law is Garofalo's
+with α = ξ/s0 and n = 1/m.
+
+The tests use synthetic constants only. No published Anand set for a solder has
+been checked against its original table, so none is given here.
+
+Criteria A1–A10 were registered before the code. `tests/galerkin/test_creep_anand.py`
+and `tests/galerkin/test_creep_anand_cycle.py` check them:
+
+| Check | Reference | Threshold | Result |
+|---|---|---|---|
+| A1 (i) steady saturation, Δt = 1, 2, 4 s, a = 1 | σ* = (s*/ξ) asinh((ε̇/A′)^m), s* = ŝ (ε̇/A′)^N | ≤ 1e-10 | met |
+| A1 (ii) transient stress | Radau on a separate uniaxial ODE | order 1 ± 0.05, ≤ 1e-3 | met |
+| A2 (i) resistance recursion, a = 1 and 1.4 | discrete closed form; 50-digit mpmath roots | ≤ 1e-10 | met |
+| A2 (ii) resistance at p = 0.02 | continuous closed form | order 1 ± 0.05, ≤ 1e-6 | met |
+| A3 two cycles of strain and temperature | Radau, split at the kinks | order 1 ± 0.05, ≤ 1e-3 | **not met**: orders 0.78, 0.87, 0.92, 0.95; finest 9.70e-5 |
+| A4 proportional multiaxial | uniaxial at equal q | ≤ 1e-12 | met |
+| A5 consistent tangent | central differences (the sweep is printed) | ≤ 1e-7 | met (about 1e-11) |
+| A6 h0 = 0 | `_creep` Garofalo with α = ξ/s0, n = 1/m | ≤ 1e-12 | met |
+| A7 dissipation, resistance | — | ≥ 0 and nondecreasing; s > 0 | met |
+| A8, A10 refusals; forced non-convergence | — | named exceptions | met |
+
+A1 (i) uses a = 1 because with a > 1 the resistance approaches s* only
+algebraically, as s* − s ~ p^(−1/(a−1)).
+
+Three test settings were changed after results were seen:
+
+- The prescribed axial strain of A1 now starts at free expansion. The first run
+  started from zero strain at 348 K, a −55 MPa jump at t = 0 that hid the order.
+- The A3 cycle now starts stress-free: 4e-3 of strain at T_ref + 100 K.
+- A2 (ii) now starts at 12 800 steps. At 400 steps the finest error was 2.2e-5,
+  with the order already 1.
+
+A3 is left failing as registered. Its orders rise toward 1 with refinement, which
+points to a pre-asymptotic range, but that diagnosis does not replace the criterion.
+
 ## Connection to the 3D elastic solver (not done)
 
 This step does not change `_elasticity3d.py` or `elasticity3d.py`. A later
@@ -135,7 +187,7 @@ connection would do the following:
 - The model covers small strain only, with isotropic elasticity that does not
   depend on temperature.
 - It covers steady-state (secondary) creep only. It has no primary creep, no
-  hardening and no damage, and Anand's model is not implemented.
+  hardening other than Anand's resistance, and no damage.
 - Backward Euler is first order in time. Accuracy follows the step, as the
   relaxation and cycle tests show.
 - Each element's temperature is its nodal mean.
