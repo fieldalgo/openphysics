@@ -4,7 +4,8 @@
 
 [galerkin overview](overview.md)
 
-Steady heat conduction (`galerkin.thermal.solve_steady_heat`), steady electric
+Steady heat conduction (`galerkin.thermal.solve_steady_heat`, and `galerkin.thermal3d.solve_steady_heat_3d`
+on a `Mesh3D`), steady electric
 conduction (`galerkin.electric.solve_steady_electric`), transient heat conduction
 (`galerkin.transient_heat.solve_transient_heat`), elasticity
 (`galerkin.elasticity.solve_elasticity`), thermoelasticity
@@ -24,6 +25,7 @@ Install an array library with the matching extra, `pip install "galerkin[jax]"` 
 | Solver | Inputs that may be JAX or PyTorch values |
 |---|---|
 | `solve_steady_heat` | `thermal_conductivity` (scalar or `{region name: value}`); `heat_source_density` (scalar, region table or a callback returning live values); `prescribed_temperature` values; `inward_heat_flux` and both members of each `convection` pair (scalars or callbacks returning live values) |
+| `solve_steady_heat_3d` | `thermal_conductivity` (scalar or region table); `heat_source_density` (scalar, region table, (T,) array or a centroid callback returning live values); `prescribed_temperature` values; `inward_heat_flux` values and both members of each `convection` pair (one constant per face tag). Not with `radiation`, `natural_convection`, `thermal_contact_conductance` or `motion` ([3D steady heat](#3d-steady-heat)) |
 | `solve_steady_electric` | `electrical_conductivity` (scalar or region table); `prescribed_electric_potential` and `reference_electric_potential` volts; `inward_current_density` (scalar or callback returning live values) |
 | `solve_electrostatics`, `capacitance_matrix` | `relative_permittivity` (real scalar or region table; complex permittivity is NumPy only); conductor and `reference_electric_potential` volts; `free_charge_density` (scalar, region table or a callback returning live values). The capacitance matrix is returned in that library ([contract](electrostatics.md)) |
 | `solve_transient_heat` | `thermal_conductivity` and `volumetric_heat_capacity` (scalars or region tables); `heat_source_density` (scalar, region table or a callback `(position, time)` returning live values); `prescribed_temperature` values (scalars or callbacks `(time)` returning live values); `initial_temperature` |
@@ -126,6 +128,51 @@ themselves take O(Nt (N + M)), the first row:
 
 These are single measurements on one machine, not limits. Peak memory grows
 linearly with the number of steps in both modes; checkpointing lowers the slope.
+
+## 3D steady heat
+
+`galerkin.thermal3d.solve_steady_heat_3d` takes the live inputs of the table above
+(2026-12-07). The ordinary NumPy solve runs on their numbers and decides every check,
+the iterative path above its size bound included. One more solve then attaches the
+derivative, as the 3D shape-derivative path does. The P1 system K(k) + H(h) and its
+load b(Q, q, h T_ambient) are assembled in the inputs' library on the fixed mesh, and
+
+    u = u0 + A⁻¹(b − A r − A u0),   T = u + r,
+
+with r the ordinary solve's reference per equal-conductivity region and u0 its
+increment. The Dirichlet values are live. Every result field is returned in that
+library, within 1e-12 of the NumPy solve's numbers. The balance
+(`relative_conservation_residual`) and `prescribed_node_ids` are the NumPy solve's.
+A centroid callback is called once, at NumPy centroids. Live values together with
+`radiation` or `natural_convection` (a Newton solve, nonlinear in T),
+or `thermal_contact_conductance` (the contact solve is not differentiated) raise
+`TypeError` with that reason; with `motion`, only the motion's t carries a derivative
+([shape derivatives](shape_derivative.md)) and live data are refused there.
+
+The derivative solve factors the full system with SciPy's sparse LU at every size,
+while the NumPy solve iterates on large meshes. In 3D the factor's fill makes this
+the cost. Time and peak resident memory for the mean temperature of a unit box (Dirichlet on
+one face, convection on the opposite one, a uniform source; each case in its own process,
+one BLAS thread; 2026-12-07, Linux, JAX 0.12.0.1, PyTorch 2.14.1 CPU; an idle process holds
+430–690 MiB of it):
+
+| Nodes | NumPy solve | JAX forward | JAX gradient | PyTorch forward | PyTorch gradient |
+|---|---|---|---|---|---|
+| 1,331 | 0.12 s, 439 MiB | 2.4 s, 549 MiB | 3.9 s, 572 MiB | 0.15 s, 462 MiB | 0.17 s, 467 MiB |
+| 9,261 | 0.70 s, 523 MiB | 4.4 s, 817 MiB | 5.8 s, 832 MiB | 1.3 s, 666 MiB | 1.7 s, 679 MiB |
+| 50,653 | 1.8 s, 720 MiB | 35 s, 3,277 MiB | 62 s, 3,323 MiB | 29 s, 2,954 MiB | 57 s, 3,018 MiB |
+| 103,823 | 4.1 s, 1,022 MiB | 156 s, 8,102 MiB | 306 s, 8,257 MiB | 141 s, 7,524 MiB | 284 s, 7,733 MiB |
+
+These are single measurements on one machine, not limits; no size is refused.
+`tests/galerkin/test_heat3d_derivatives.py` holds the checks, pre-registered before
+the implementation ran:
+- closed forms on a slab box (T(L), the heat rate and their derivatives with respect
+  to k, h, the ambient and the Dirichlet value; a uniform source's reaction −QV):
+  within 1e-10;
+- central differences of eight inputs on a two-region box: within 1e-7;
+- every field against the NumPy solve: within 1e-12;
+- the adjoint against the direct sensitivity method (the tangent system solved by
+  SciPy), and JAX against PyTorch: within 1e-12.
 
 ## Waveguide modes: eigenvalues, fields and degenerate modes
 
