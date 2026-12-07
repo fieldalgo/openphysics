@@ -1284,9 +1284,8 @@ NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coen
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
 # and the critical loads (output).
 BUCKLING_MENUS = {"second_moment_of_area": ("mm^4", "cm^4", "m^4"), "cross_section_area": ("mm^2", "cm^2", "m^2"),
-                  "shear_correction_factor": ("1",), "load_ratio": ("1",)}
-BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m", "plate_buckling_coefficient": "1",
-                        "half_wave_count": "1"}
+                  "shear_correction_factor": ("1",), "load_ratio": ("1",), "half_wave_count": ("1",)}
+BUCKLING_OUTPUT_ONLY = {"critical_force": "N", "critical_force_per_length": "N/m", "plate_buckling_coefficient": "1"}
 
 
 def test_r11_every_menu_equals_the_design_table():
