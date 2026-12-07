@@ -355,8 +355,16 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 | `outward_normal_velocity` (complex) | m/s | `mm/s m/s` |
 | `specific_acoustic_impedance` (complex) | Pa s/m | `Pa s/m` |
 | `pml_absorption_rate`(s = 1 + iσ/ω의 σ_max) | 1/s | `1/s` |
+| `creep_coefficient` (Garofalo A) | 1/s | `1/s` |
+| `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
+| `creep_stress_exponent` (Garofalo n) | 1 | `1` |
+| `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | 맨 숫자, `%` |
+
+Garofalo 크리프 상수(`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent`,
+`activation_energy`)는 등록한 재료 데이터입니다. 아직 이를 쓰는 공개 솔버는 없고, 이를 쓰는 크리프
+엔진은 `galerkin`의 비공개 모듈입니다.
 
 다른 메뉴는 `physmat.units.menu(name)`으로 봅니다. 데이터에 관한 메모:
 
