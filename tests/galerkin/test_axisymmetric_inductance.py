@@ -17,7 +17,8 @@ import numpy as np
 import pytest
 from scipy.constants import mu_0
 
-from galerkin.axisymmetric_inductance import AxisymmetricInductanceResult, solve_axisymmetric_inductance
+from galerkin.axisymmetric_inductance import (AxisymmetricInductanceResult, _inverse_radius_integral,
+                                              solve_axisymmetric_inductance)
 from galerkin.mesh import Mesh
 
 MM = 1e-3
@@ -166,17 +167,24 @@ def _via(level):
 
 def test_via_loop_perfect_conductor_is_exact_and_direct_current_is_bounded_and_converges():
     conductors = ("barrel", "plate", "return")
-    lower = mu_0*1*MM/(2*np.pi)*np.log(1.0/0.125)                    # field only in the gap: L_PEC
-    upper = mu_0/(2*np.pi)*(1*MM + 2*T)*np.log(1.1/0.100)            # psi = I/2pi over gap and conductors
+    exact_lower = mu_0*1*MM/(2*np.pi)*np.log(1.0/0.125)              # field only in the gap: L_PEC
+    exact_upper = mu_0/(2*np.pi)*(1*MM + 2*T)*np.log(1.1/0.100)      # psi = I/2pi over gap and conductors
     values = []
     for level in range(4):
         mesh = _via(level)
         perfect = solve_axisymmetric_inductance(mesh, current=1.0, conductors=conductors, enclosed_regions="gap",
                                                 limit="perfect_conductor")
-        assert rel(perfect.inductance, lower) <= 1e-10
+        assert rel(perfect.inductance, exact_lower) <= 1e-10
+        # both bounds on this mesh: perfect conductors with the gap, and with gap and conductors, enclosed. The
+        # solver refuses the second (a current sheet against the air), so it is summed from the same exact
+        # int 1/r per triangle: L = mu0/(2 pi) sum int dr dz / r.
+        names = np.array(mesh.region_names)[mesh.regions]
+        filled = np.isin(names, ("gap",) + conductors)
+        upper = mu_0/(2*np.pi)*np.sum(_inverse_radius_integral(mesh.nodes[mesh.triangles[filled]]))
+        assert rel(upper, exact_upper) <= 1e-10
         dc = solve_axisymmetric_inductance(mesh, current=1.0, conductors=conductors, enclosed_regions="gap",
                                            electrical_conductivity=SIGMA)
-        assert lower < dc.inductance < upper
+        assert perfect.inductance < dc.inductance < upper
         assert rel(dc.joule_power, dc.electric_power) <= 1e-10
         values.append(dc.inductance)
     assert rel(values[-1], values[-2]) <= 2e-3
