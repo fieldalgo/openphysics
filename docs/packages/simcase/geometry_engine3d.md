@@ -875,9 +875,11 @@ A component that holds only one `layers` feature keeps the `meshine.extrude` rou
 ## Validation
 
 Pre-registered checks, run by `tests/simcase/test_geometry_engine3d.py` (G1–G6, P1) and
-`tests/simcase/test_geometry_cavity3d.py` (P4, P5):
+`tests/simcase/test_geometry_cavity3d.py` (P4, P5).
+The G1, P1, P4 and P5 measurements, which depend on the mesher, were repeated on 2026-12-06 on Linux x86-64 (Python 3.12, one BLAS thread), using meshloom 0.0.2 built from main `153f66c` (`_kernel.abi3.so` SHA-256 `8e2f2c69…`);
+the other rows report the Linux measurements from 2026-11-27.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-27) |
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
 | G1 | 200 seeded later-wins sets of at most 8 boxes on a 4 × 3 × 2 grid (mm), with touches, nesting, shared planes, boxes beyond the domain and void, at h = 0.25 grid unit; a brute-force oracle (the last box containing a point) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 2.8e-16 (199 sets meshed, 496–12,664 tetrahedra; seed 69, one void box over a void background, has nothing to mesh and is refused by name) |
 | G2 | G1 sets and E1 | faces under a provenance name off the part's exact surface; complex faces on a part's surface that do not list it; mesh area per name against the exact faces (1e-12); exterior faces not in exactly one tag | 0 | 0 |
@@ -900,7 +902,7 @@ P1, measured:
 | meshloom | 0.8 | 4,891 | 1.6e-15 | 1.7e-15 |
 | meshloom | 0.4 | 28,284 | 2.3e-15 | 1.4e-14 |
 | `meshine.extrude` | 0.8 | 7,680 | 4.8e-15 | 8.8e-14 |
-| `meshine.extrude` | 0.4 | 49,152 | 9.4e-15 | 5.0e-15 |
+| `meshine.extrude` | 0.4 | 49,152 | 2.2e-15 | 2.1e-15 |
 
 E4 and E5 are cavities written as geometry documents and meshed by `build_mesh3d`; the tests
 call galerkin's public cavity solvers on the `Mesh3D` with every face PEC. E4 is one `3d`
@@ -911,16 +913,16 @@ against log h over the three sizes. The pairwise orders, the spurious-mode count
 more than 10% from every reference root) and the times are reported and not gated. The
 reference roots of E5 are k²/π² = 0.6907, 0.6979, 0.6979, 1.0021, then 1.4625 twice.
 
-P4 and P5, measured (one core; mesh and solve seconds):
+P4 and P5, measured (one core; mesh and solve seconds, 2026-12-06):
 
 | Case | h (m) | Nodes | Tetrahedra | Error | Spurious | Mesh (s) | Solve (s) |
 |---|---|---|---|---|---|---|---|
-| E4 | 0.24 | 243 | 682 | 1.5e-2 | 0 | 0.2 | 0.1 |
-| E4 | 0.12 | 1,072 | 3,897 | 1.9e-3 | 0 | 0.8 | 0.4 |
-| E4 | 0.06 | 5,867 | 26,122 | 3.8e-4 | 0 | 4.5 | 13 |
-| E5 | 0.24 | 270 | 753 | 1.1e-2 | 0 | 0.2 | 0.1 |
-| E5 | 0.12 | 1,145 | 4,197 | 2.8e-3 | 0 | 0.8 | 1.0 |
-| E5 | 0.06 | 6,189 | 27,775 | 9.0e-4 | 0 | 4.8 | 203 |
+| E4 | 0.24 | 243 | 682 | 1.5e-2 | 0 | 0.1 | 0.2 |
+| E4 | 0.12 | 1,072 | 3,897 | 1.9e-3 | 0 | 0.5 | 0.4 |
+| E4 | 0.06 | 5,867 | 26,122 | 3.8e-4 | 0 | 3.2 | 16 |
+| E5 | 0.24 | 270 | 753 | 1.1e-2 | 0 | 0.1 | 0.3 |
+| E5 | 0.12 | 1,145 | 4,197 | 2.8e-3 | 0 | 0.6 | 0.5 |
+| E5 | 0.06 | 6,189 | 27,775 | 9.0e-4 | 0 | 4.0 | 14 |
 
 The pairwise orders are 2.99 and 2.27 for P4, and 1.94 and 1.61 for P5.
 
@@ -954,9 +956,11 @@ vertices can meet it in G1-P seed 175 (the best is 300 µm against 500 µm) and 
 requests run 25 of the G1-P seeds; `geometry3d-full` runs all 200.
 
 Slice 5b, pre-registered (2026-11-29), run by
-`tests/simcase/test_geometry_engine3d_footprint.py`:
+`tests/simcase/test_geometry_engine3d_footprint.py`.
+The G1-L and E-L measurements were repeated on 2026-12-06 with the kernel of slice 1's repeat (main `153f66c`);
+the other rows report the Linux measurements from 2026-11-29.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
 | G1-L | 200 seeded later-wins sets: one `layers` feature of 1–3 layers, at least one a footprint layer over a 2D footprint of 1–4 rect, trapezoid and polygon features whose `map` sometimes sends a region to null and sometimes merges two regions by material, with 1–5 boxes and extrudes before and after it; 4 × 3 × 2 mm, 0.5 mm grid, h = 0.25 mm; a brute-force oracle (the last entry wins; a footprint layer answers with the footprint's own 2D later-wins through `map`) | (a) tetrahedra whose exact centroid the oracle puts in another region; (b) relative region volume error | (a) 0; (b) ≤ 1e-12 | all 200: (a) 0; (b) at most 4.5e-15 (all 200 meshed, 2,295–53,288 tetrahedra) |
 | G2, G3 | every G1-L mesh | as for G1-P | 0; all hold | 0; all hold |
@@ -971,7 +975,7 @@ E-L, measured:
 | meshloom | 0.8 | 4,891 | 1.6e-15 | 1.7e-15 |
 | meshloom | 0.4 | 28,284 | 2.3e-15 | 1.4e-14 |
 | `meshine.extrude` | 0.8 | 9,600 | 2.3e-15 | 1.3e-14 |
-| `meshine.extrude` | 0.4 | 59,424 | 3.2e-15 | 2.5e-14 |
+| `meshine.extrude` | 0.4 | 59,424 | 1.5e-15 | 2.3e-16 |
 
 E-L2, reported only: the same stack with the core layer mapping the pad (4 × 4 mm) to k = 1 and
 the rest to k = 0.01. It has no closed form; the top heat rates of the two routes differ by
@@ -982,11 +986,13 @@ footprint stack. Pull requests run 25 of the G1-L seeds; `geometry3d-full` runs 
 
 Slice 3, pre-registered with the adopted design (2026-11-27), run by
 `tests/simcase/test_geometry_engine3d_curved.py`; C1, C4, C5 and C11 are the
-[3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m):
+[3D validation plan](../meshine/validation3d.md)'s cases written as documents (in m).
+G7–G10 were measured again on 2026-12-06 with the kernel of slice 1's repeat (main `153f66c`);
+the other rows report the Linux measurements from 2026-11-27.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-27) |
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
-| G7 | C4 at h 0.2, 0.1; C5 at 0.24, 0.12; C11 at 0.2, 0.1, against `generate3d(**builder.<fn>(...))` | nodes, connectivity, regions; faces per renamed tag | bitwise identical | identical (4,134–26,445 tetrahedra) |
+| G7 | C4 at h 0.2, 0.1; C5 at 0.24, 0.12; C11 at 0.2, 0.1, against `generate3d(**builder.<fn>(...))` | nodes, connectivity, regions; faces per renamed tag | bitwise identical | identical (2,260–26,445 tetrahedra) |
 | G8 | C4 (r = 0.3 through [−1,1]² × [0,1]) at h 0.2, 0.1, 0.05 | e_V = \|V_via − πr²L\| / πr²L; least-squares slope against the ring chord s = 2πr/m | slope ≥ 1.8; e_V(finest) ≤ 5e-3 | slope 1.99; e_V 1.9e-2, 8.6e-3, 3.1e-3 (m = 16, 24, 40) |
 | G9 | C1 (unit ball) at h 0.2, 0.1, 0.05 | e = \|ΣV − 4π/3\| / (4π/3) (V6); slope against h | slope ≥ 1.8; e(0.05) ≤ 1.5e-3 | slope 1.87; e 1.5e-2, 4.6e-3, 1.1e-3 |
 | G10 | G7's meshes | V5's δ on every node of a curved surface, against the document's exact parameters in pm | ≤ 1e-15 | at most 1.9e-16 |
@@ -1012,9 +1018,12 @@ G1c's generator (`g1c_case(seed)`):
 - Over the 200 sets: 49, 72 and 79 sets with 1, 2 and 3 cylinders; 107 with a sphere; 105 with a
   stack; 2 with nesting; 122 with a ring; 35 with a void cylinder or sphere.
 
-| ID | Case | Metric | Threshold | Measured (Linux, 2026-11-29) |
+G1c, G10, P6 and X1 were measured again on 2026-12-06 with the kernel of slice 1's repeat (main `153f66c`);
+the other rows report the Linux measurements from 2026-11-29.
+
+| ID | Case | Metric | Threshold | Measured |
 |---|---|---|---|---|
-| G1c (a) | 200 G1c sets at h = 0.25 mm; oracle: the last feature containing the exact centroid (exact point-in-box, -disk and -ball) | tetrahedra in another region, except in the band of a curved surface (a cylinder within its z range with r cos(π/m) ≤ ρ ≤ r, a sphere between the sampled polyhedron's inradius and r, and only between the two regions that surface separates); caps and planar faces have no band | 0 | 0 on all 200 (678–14,501 tetrahedra); 25 tetrahedra in bands in all |
+| G1c (a) | 200 G1c sets at h = 0.25 mm; oracle: the last feature containing the exact centroid (exact point-in-box, -disk and -ball) | tetrahedra in another region, except in the band of a curved surface (a cylinder within its z range with r cos(π/m) ≤ ρ ≤ r, a sphere between the sampled polyhedron's inradius and r, and only between the two regions that surface separates); caps and planar faces have no band | 0 | 0 on all 200 (678–16,573 tetrahedra); 23 tetrahedra in bands in all |
 | G1c (a2) | the same, with every disk replaced by its sampled solid and every sphere by its polyhedron (exact half-space tests, per convex piece: a sphere's polyhedron, and each band between two consecutive rings of a side, the convex hull of the two rings) | tetrahedra in another region; exact convexity of every piece | 0; all convex | 0; all convex |
 | G1c (b1) | the same | \|V_mesh − V_exact\| per non-void region over Σ 2πr²(1 − cos(π/m)) L over its cylinders + Σ 4πr²(r − ρ_in) over its spheres + 1e-12 V_domain | ≤ 1 | at most 0.64 |
 | G1c (b2) | the same | \|V_mesh − V_poly\| / V_domain per non-void region, V_poly the exact volume with each disk and sphere replaced by its sampled solid | ≤ 1e-12 | at most 4.1e-16 |
@@ -1116,7 +1125,9 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
 - Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
 - The estimate with general cylinders and spheres is high for some shapes. The figures below are
   built / estimate measured on its test sets (2026-11-29 to 2026-12-01, kernel built from main
-  f3af49fd); on those sets it is never low by more than 2×, and other documents can lie lower than
+  f3af49fd; the band sets and G1c/141 and G1c/69 measured again on 2026-12-06 with the kernel of
+  main `153f66c`, the same to the digits shown; the independent check's values below were not
+  repeated); on those sets it is never low by more than 2×, and other documents can lie lower than
   these ranges:
   - Arrays and concentric cylinders: 0.81–0.91.
   - Concentric spheres: 0.60–0.62. The sampled triangles' mean edge is 1.144 times the estimate's

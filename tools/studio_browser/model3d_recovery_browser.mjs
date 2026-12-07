@@ -5,10 +5,14 @@
 //   node tools/studio_browser/model3d_recovery_browser.mjs http://127.0.0.1:8765 out-dir [RC6,...]
 // Pre-registered checks (thresholds fixed before measuring):
 //  RC6  card 1: two committed edits, Run twice, the footer reads "kept for recovery in this browser"; reload;
-//       restore (R2a: Workspace tools › Restore 3D model from this browser): the document digest, 2 runs, each
+//       restore (R3: the Library's #resume-model3d; R2a measured it through Workspace tools): the document digest, 2 runs, each
 //       run's canonicalDigest(values) and each map's SHA-256 equal the stored record's, read back from the
 //       tab's project file; 0 mesh or run requests from the reload to the end of the restore.
-//  RC7  card 2: two edits, no runs: the offer says "no runs"; the digest after restore equals the stored one.
+//  RC7  card 2: two edits, no runs: the offer (R3: #resume-model3d) says "no runs"; the digest after restore equals the stored one.
+//  RC11 (R3) card 1: an edit, File › Save, reload: #resume-model3d-detail is string 2 ("same as <file>, saved T") and
+//       the stored record's document digest equals the saved file's 3D entry's; restore, edit, reload: string 4
+//       ("newer than <file>, saved here T"); "Not now", choose the 3D card, edit: the record is listed under
+//       "Earlier copies in this browser (1)" and #resume-model3d is not offered (the tab holds a 3D model).
 //  RC10 a fresh tab (extends U6): tab A holds an optical and a 3D record; card 2's Open in a new tab; edit, Run,
 //       wait 3 s: the four keys (latest, earlier, model3d, model3d-earlier) with their revisions identical;
 //       the fresh tab offers nothing (no #resume-newest, #resume-other or #resume-model3d); its 3D recovery detail is FRESH_RECOVERY.
@@ -17,6 +21,13 @@
 //       recovery changed in another tab" with the record unchanged; after A's review (Use this tab's 3D model for
 //       recovery, Replace browser recovery; the review's title and rows) model3d is A's and the button is disabled again;
 //       the 2D keys stay as they were throughout.
+//  RC8  (R2c) the cap: card 1 at 6.4 µm, Run; the check opens a file of 9 copies of that record (distinct run
+//       ids), Run again (Run 10, shown): the footer names only Run 1 ("kept for recovery in this browser without
+//       the maps of Run 1") and Messages says "Browser recovery keeps Run 1's values, not its surface map (16 MiB
+//       limit)."; the record is at most 16,777,216 bytes; after a reload and the restore, Runs 2-10 have maps and
+//       Run 1 none; the document digest and each run's canonicalDigest(values) equal the stored record's.
+//  RC13 (R2c, recorded) the write cost in RC8's state: an edit to the footer's "kept" again, and the longest
+//       main-thread task in that time (PerformanceObserver longtask): recorded; gate: the longest task <= 5 s.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -87,6 +98,11 @@ async function fixedTo(page, value) {
   await page.waitForFunction(v => (document.getElementById('mp-messages')?.textContent || '').includes(`Fixed temperature ${v} K on z0.`), value, {timeout: 30000});
   await checked(page);
 }
+// R3: the Library's offer
+async function resume3d(page) {
+  await page.waitForSelector('#resume-model3d', {timeout: 30000});
+  await page.click('#resume-model3d');
+}
 async function restore3d(page) {
   await page.evaluate(() => { document.getElementById('workspace-tools').open = true; });
   await page.waitForFunction(() => document.getElementById('recover-model3d') && !document.getElementById('recover-model3d').disabled, null, {timeout: 30000});
@@ -97,6 +113,67 @@ const said = (page, text) => page.waitForFunction(t => document.body.innerText.i
 
 const only = process.argv[4] ? new Set(process.argv[4].split(',')) : null;
 const want = name => !only || only.has(name);
+async function rc8(browser) {
+  let {page, seen, ctx} = await open(browser);
+  await page.addInitScript(() => { window.__longest = 0; new PerformanceObserver(l => { for (const e of l.getEntries()) window.__longest = Math.max(window.__longest, e.duration); }).observe({type: 'longtask', buffered: true}); });
+  await page.reload();
+  let recordText = null;
+  page.on('response', async r => { if (/\/api\/model3d\/runs\/[^/]+\/record\?maps=kept$/.test(r.url())) recordText = await r.text().catch(() => null); });
+  await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+  await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+  await page.click('#tree [data-m3-node="mesh"]');
+  await page.fill('[data-m3-field="mesh.element_size"]', '6.4 um'); await page.press('[data-m3-field="mesh.element_size"]', 'Enter');
+  await checked(page);
+  const t0 = Date.now();
+  await page.click('#m3-run');
+  await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 1 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 900000});
+  await page.waitForFunction(() => true); const runSeconds = (Date.now() - t0) / 1000;
+  for (let i = 0; i < 100 && !recordText; i++) await page.waitForTimeout(100);
+  const one = JSON.parse(recordText);
+  const runs = Array.from({length: 9}, (_, k) => { const r = structuredClone(one), id = `${one.run}-copy${k + 1}`;
+    r.run = id; if (r.values && 'run' in r.values) r.values.run = id; if (r.surface && 'run' in r.surface) r.surface.run = id; return r; });
+  const file = JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: one.document, runs});
+  await page.setInputFiles('#session-file', {name: 'nine-runs.json', mimeType: 'application/json', buffer: Buffer.from(file)});
+  await page.waitForSelector('#leave-confirm[open]', {timeout: 15000}).then(() => page.click('#leave-go')).catch(() => {});
+  await checked(page);
+  // one edit before Run 10: the opened document equals the copies' document, so Run would show the newest kept
+  // run ("No need to run: Run 9 already has these results.", keptRunFor) instead of starting one; the edit
+  // changes a fixed temperature, not the mesh or the map sizes measured here
+  await fixedTo(page, '301');
+  await page.click('#m3-run');
+  await page.waitForFunction(() => (document.getElementById('mp-messages')?.textContent || '').includes('Run 10 complete') && document.getElementById('m3-result-canvas'), null, {timeout: 900000});
+  const capped = 'kept for recovery in this browser without the maps of Run 1';
+  const cappedSeen = await page.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), capped, {timeout: 120000}).then(() => true, () => false);
+  const footerText = await footer(page);
+  const message = await said(page, "Browser recovery keeps Run 1's values, not its surface map (16 MiB limit).");
+  const rec = (await stored(page, ['model3d'])).model3d;
+  const bytes = rec ? Buffer.byteLength(rec.session, 'utf8') : null;
+  const before = rec ? await digests(page, rec.session) : null;
+  // RC13: an edit in this state, to the footer's "kept" again; the longest main-thread task in that time
+  await page.evaluate(() => { window.__longest = 0; });
+  const e0 = Date.now();
+  await fixedTo(page, '302');
+  await page.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), capped, {timeout: 120000}).catch(() => {});
+  const writeSeconds = (Date.now() - e0) / 1000, longest = await page.evaluate(() => window.__longest) / 1000;
+  const afterEdit = (await stored(page, ['model3d'])).model3d, editBytes = afterEdit ? Buffer.byteLength(afterEdit.session, 'utf8') : null;
+  const storedNow = afterEdit ? await digests(page, afterEdit.session) : null;
+  await page.close();
+  ({page, seen} = await open(browser, ctx));
+  await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+  await restore3d(page); await checked(page);
+  const after = await digests(page, await tabSession(page));
+  const mapsOf = d => d ? d.maps.map(Boolean) : null;
+  const rows = [cappedSeen && footerText.endsWith(capped), message, bytes !== null && bytes <= 16777216 && editBytes <= 16777216,
+    JSON.stringify(mapsOf(after)) === JSON.stringify([false, ...Array(9).fill(true)]),
+    !!storedNow && after.document === storedNow.document && JSON.stringify(after.values) === JSON.stringify(storedNow.values) && JSON.stringify(after.maps) === JSON.stringify(storedNow.maps),
+    before && before.runs === 10];
+  record('RC8', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, runSeconds, footer: footerText, message, bytes, editBytes,
+    mapsStored: mapsOf(before), mapsRestored: mapsOf(after), pageErrors: seen.pageErrors});
+  // recorded; the one gate is the longest main-thread task
+  record('RC13', longest <= 5, {writeSeconds, longestTaskSeconds: longest, gate: 5});
+  await ctx.close();
+}
+
 const browser = await chromium.launch();
 try {
   if (want('RC6')) {
@@ -111,7 +188,7 @@ try {
     await page.close();
     ({page, seen} = await open(browser, ctx));
     await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
-    await restore3d(page);
+    await resume3d(page);
     const notice = await said(page, restoredText('Via in a layer stack (3D heat)', 2)); await checked(page);
     const requests = [...seen.requests];
     const after = await digests(page, await tabSession(page));
@@ -130,14 +207,51 @@ try {
     await page.close();
     ({page, seen} = await open(browser, ctx));
     await page.waitForSelector('[data-model3d-card="via-slab-3d"]');
-    await page.evaluate(() => { document.getElementById('workspace-tools').open = true; });
-    await page.waitForFunction(() => !document.getElementById('recover-model3d')?.disabled, null, {timeout: 30000}).catch(() => {});
-    const offer = await page.evaluate(() => document.getElementById('model3d-recovery-detail')?.textContent || '');
-    await restore3d(page);
+    await page.waitForSelector('#resume-model3d', {timeout: 30000}).catch(() => {});
+    const offer = await page.evaluate(() => document.getElementById('resume-model3d')?.textContent || '');
+    await resume3d(page);
     const notice = await said(page, restoredText('Copper via through a slab (3D heat)', 0)); await checked(page);
     const after = await digests(page, await tabSession(page));
-    const rows = [/· no runs\.$/.test(offer), before && before.runs === 0 && after.document === before.document, notice];
+    const rows = [offer === 'Restore from this browser: Copper via through a slab (3D heat) · no runs', before && before.runs === 0 && after.document === before.document, notice];
     record('RC7', rows.every(Boolean) && !seen.pageErrors.length, {passed: rows.filter(Boolean).length, of: rows.length, offer, before, after, notice, pageErrors: seen.pageErrors});
+    await ctx.close();
+  }
+  if (want('RC8') || want('RC13')) await rc8(browser);
+  if (want('RC11')) {
+    let {page, seen, ctx} = await open(browser);
+    const errors = [];
+    await page.waitForSelector('[data-model3d-card="layer-stack-3d"]');
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    await fixedTo(page, '301'); await waitKept(page).catch(() => {});
+    const file = JSON.parse(await download(page, async () => { await page.click('#file-menu-button'); await page.click('#menu-save'); }));
+    const entry = file.models.find(m => m.kind === 'model3d').session;
+    await page.waitForFunction(() => (document.getElementById('autosave-status')?.textContent || '') === '3D model saved in the project file', null, {timeout: 30000}).catch(() => {});
+    await page.waitForTimeout(1500);                                     // the record written again with the saved file
+    const saved = (await stored(page, ['model3d'])).model3d;
+    errors.push(...seen.pageErrors); await page.close();
+    ({page, seen} = await open(browser, ctx));
+    await page.waitForSelector('#resume-model3d-detail', {timeout: 30000}).catch(() => {});
+    const detail2 = await page.evaluate(() => document.getElementById('resume-model3d-detail')?.textContent || '');
+    const sameDoc = saved ? (await digests(page, saved.session)).document === (await digests(page, entry)).document : false;
+    await resume3d(page); await checked(page);
+    await fixedTo(page, '302'); await waitKept(page).catch(() => {});
+    errors.push(...seen.pageErrors); await page.close();
+    ({page, seen} = await open(browser, ctx));
+    await page.waitForSelector('#resume-model3d-detail', {timeout: 30000}).catch(() => {});
+    const detail4 = await page.evaluate(() => document.getElementById('resume-model3d-detail')?.textContent || '');
+    await page.click('#resume-start-new');
+    const collapsed = await page.evaluate(() => document.getElementById('resume-box')?.open === false);
+    await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
+    await fixedTo(page, '303'); await waitKept(page).catch(() => {});
+    await page.click('[data-page="Applications"]'); await page.waitForTimeout(500);
+    const listing = await page.evaluate(() => ({copies: document.querySelector('#earlier-copies > summary')?.textContent || null,
+      earlier: [...document.querySelectorAll('[data-resume-model3d-earlier]')].map(b => b.textContent), offered: !!document.getElementById('resume-model3d')}));
+    const fileName = file.name || null;
+    const rows = [/^Kept in this browser .+ · same as .+\.json, saved .+$/.test(detail2), sameDoc,
+      /^Kept in this browser .+ · newer than .+\.json, saved here .+$/.test(detail4), collapsed,
+      listing.copies === 'Earlier copies in this browser (1)' && listing.earlier.length === 1 && !listing.offered];
+    errors.push(...seen.pageErrors);
+    record('RC11', rows.every(Boolean) && !errors.length, {passed: rows.filter(Boolean).length, of: rows.length, detail2, sameDoc, detail4, collapsed, listing, fileName, pageErrors: errors});
     await ctx.close();
   }
   if (want('RC9')) {

@@ -309,7 +309,7 @@ follows it to within its size*가 붙음). Mesh 1과 Run은 카드 1처럼 받�
 document and its 1 run.*, 그다음 *It is not saved to any file, so all of it is lost unless you save first.*(또는 *It has changes
 since the last File › Save to study.json; …*, *It is saved in study.json with no changes since.*, 또는 16 MiB를 넘어 맵 일부를 빼고
 저장한 뒤에는 *It is saved in study.json without the surface maps of Run 1; if you replace this model, reopening that file gives
-Run 1 with values only, and Recompute brings its map back.*), *Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.*,
+Run 1 with values only, and Recompute brings its map back.*), *Browser recovery keeps its last copy; Library › Continue where you left off brings it back.*,
  다른 모델은 그대로라는 것. **Save and replace**(File › Save 뒤, 파일에 3D 모델이 저장된 것으로 읽힐 때만
 바꿈; 16 MiB를 넘으면 크기 질문의 답을 기다리며, 맵 없이 담은 실행을 밝히는 Keep의 파일은 저장된 것으로 칩니다; 저장이 Cancel을 포함해
 아무것도 쓰지 않고 끝나면 *Not replaced: the project file was not saved.*), **Replace without saving**, **Open in a new tab**, **Cancel**을
@@ -3096,6 +3096,26 @@ both. Current inputs, results and Undo stay in this tab.*, 그다음 *Stored rec
 Undo · Kept*, *Other tabs · Their next automatic save will detect this replacement*), **Replace browser recovery**는 이 탭의
 3D 모델을 씁니다. **Keep stored recovery**는 *Browser recovery replacement cancelled. Both 3D models kept.*라고 알립니다.
 **Retry 3D recovery**는 다시 쓰기를 시도합니다. 다른 탭이 바꾼 뒤에는 이 검토가 기록을 바꿀 때까지 다시 거부됩니다. 광학·다중물리의 충돌은 따로입니다.
+
+**16 MiB 한도를 넘을 때(R2c).** 기록이 일부 실행의 맵을 뺄 때(위) 바닥글이 그 실행을 밝힙니다: *3D model · not saved to a
+file · kept for recovery in this browser without the maps of Run 1*. Messages는 한 번 *Browser recovery keeps Run 1's
+values, not its surface map (16 MiB limit).*라고 알립니다(여럿이면 *the values of Run 1 and Run 2, not their surface
+maps*). 탭은 모든 맵을 그대로 가지고 기록만 일부를 빼며, 맵 없이 복원된 실행은 *Recompute this run to show its surface
+map.*라고 말합니다. 2026-12-06 측정(RC8, `tools/studio_browser/model3d_recovery_browser.mjs`): 6.4 µm의 카드 1 실행 열
+개, Run 10을 보일 때 Run 1의 맵만 빠집니다.
+
+**Library의 제안(R3).** 다시 불러온 뒤 *Continue where you left off* 상자는 탭에 3D 모델이 없을 때(광학 실행이 있어도)
+3D 기록을 따로 된 작업으로 제안합니다: **Restore from this browser: Via in a layer stack (3D heat) · 2 runs · Run 1, Run 2**
+(실행이 없으면 *· no runs*). 광학·다중물리 조각 뒤에 놓이고, 상자에 그런 조각이 없을 때만 주 버튼이며, 아래에 같은 설명
+줄이 붙습니다(예: *Kept in this browser T · same as study.json, saved F*, 또는 *· newer than study.json, saved here F*).
+이전 3D 사본은 다른 것과 함께 *Earlier copies in this browser (N)* 아래에 놓입니다. 보관된 기록의 3D 카드에는 *Kept in this
+browser · 2 runs · Restore at the top of the page*라고 적힙니다. 상자는 다른 두 읽기처럼 3D 읽기도 기다리므로
+(`recoveryReadGate(['model3d'])`) 처음 제안이 최종입니다. 복원은 Workspace tools › Restore 3D model from this browser처럼
+기록을 열고, 탭은 그 기록을 이어받습니다: 다음 쓰기는 그 기록을 이전 사본으로 남기지 않고 바꿉니다. 2D 복원처럼 기록이 저장된
+프로젝트 파일도 함께 돌아오므로, 편집한 뒤의 제안은 *newer than study.json, saved here F*로 읽힙니다. **Not now**는 상자를
+닫고, 3D 카드를 고르면 카드의 문서가 열립니다. 아무것도 지우지 않으며, 기록은 이 페이지의 첫 3D 쓰기가 이전 사본으로 옮길
+때까지 제안됩니다. Replace의 질문은 이제 *Browser recovery keeps its last copy; Library › Continue where you left off
+brings it back.*입니다. `?fresh=1` 탭은 아무것도 제안하지 않습니다.
 
 ## 기준 실행 고정
 

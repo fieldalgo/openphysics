@@ -32,6 +32,7 @@ result.capacitance_per_permittivity   # dimensionless; times permittivity in F/m
 |---|---|---|
 | `solve_grounded_rectangle` | grounded bottom; other walls zero normal flux | [`laplace_boundary`](laplace_boundary.md) |
 | `solve_grounded_rectangle_edges` | as above, with straight-edge currents | `laplace_boundary`; [edge currents](#edge-currents) |
+| `solve_grounded_corner_rectangle_edges` | as above, corner-power densities, two-level extrapolation | `laplace_boundary`; [grounded corner panels](#grounded-corner-panels) |
 | `solve_two_ground_rectangle` | grounded bottom and top; side walls zero normal flux | [`laplace_two_ground`](two-ground.md) |
 | `solve_two_ground_rectangle_edges` | as above, with straight-edge currents | [`laplace_two_ground`](two-ground-edges.md) |
 | `solve_two_ground_corner_rectangle_edges` | as above, corner-power densities, 1–2 active conductors | `laplace_two_ground` |
@@ -144,8 +145,9 @@ therefore not a two-ground result with a distant top plane, and the other way ro
 Limitations. The edge Grams are the constant-panel solve's own and carry its resolution:
 from 64 to 128 panels per edge the faces of the strip change by 2.4e-3 (bottom), 3.7e-3
 (top) and 6.8e-3 (sides), more than the whole conductor (7.0e-4), because the corner
-density is divided between two edges; refine `panels_per_edge` for the faces you use. No
-corner-power density is offered for these two wall conditions. The grounded wall's
+density is divided between two edges; refine `panels_per_edge` for the faces you use. For the
+grounded bottom, [`solve_grounded_corner_rectangle_edges`](#grounded-corner-panels) adds
+corner-power densities; none is offered for the open box. The grounded wall's
 current is one surface and has no spatial split. The checks above are
 closed relations and comparisons between the three panel kernels.
 
@@ -174,11 +176,93 @@ strips at 64 0.957 / 0.943 / 0.967, 1.6 mm strip at 128 0.869 / 0.870 / 0.867, o
 coplanar line at 64 0.738 / 0.701 / 0.715; the whole results are bit-identical before and
 after.
 
+## Grounded corner panels
+
+`solve_grounded_corner_rectangle_edges` has the grounded-bottom wall condition and the
+edge-result record of `solve_grounded_rectangle_edges`, with a corner-power density
+`p·u^(p−1)` (p = π/(2π − interior angle), 2/3 at a right-angled corner) on the first and
+last panel of every edge and constant panels between them. Each edge has `panels_per_edge`
+cubic subdivisions, the first and last four merged into the corner panels (n − 6 panels
+per edge, at most 4096 panels). A conductor cluster at least its own extent away from the
+side and top walls interpolates the smooth wall-image part of the kernel on one tensor box; a
+closer cluster uses the wall-scaled boxes of the constant-panel solver (each conductor split
+along x into boxes no wider than its wall distance, at most 256, as `wall_labels` does), with
+every box pair's block centred on one centre of the whole cluster
+([near the walls](#grounded-corner-panels-near-the-walls)). The internal gates are those of the constant-panel solvers
+(1e-10, condition < 1e10) plus interpolation degree 24 against 20 and bottom quadrature of
+order 16 against 32.
+
+The corner panels fix the side faces of a thin strip (observed order 3.0 – 3.3 in the panel
+count instead of 1), but the constant panels next to them keep a first-order error on the
+wide faces (observed order 0.6 – 1.2). With `extrapolate=True`, the default, the solve is
+therefore repeated at twice `panels_per_edge` (which is then limited to 16..256) and every
+capacitance, Gram and signed-integral entry is returned as 2·value(2n) − value(n). The
+combined record is checked again (symmetry, PSD, conservation, edge partition at 1e-10);
+its `panel_count` is the finer solve's and the other gates report the larger of the two
+solves. `extrapolate=False` returns the single solve.
+
+Against the stored volume references of the [edge-current study](../../../benchmarks/panel_edge_currents_volume.md),
+on its microstrip and coupled-microstrip cases (35 µm strips, 28 face entries), with a
+criterion committed before the results (openphysics-lab, grounded corner panel study,
+2026-12-06):
+
+| At `panels_per_edge` = 64 | Single solve | Extrapolated (default) | Criterion |
+|---|---|---|---|
+| Face entries within the volume uncertainty U_vol | 27 of 28 | 28 of 28 (largest error/U_vol 0.48) | all 28 |
+| Largest relative error, wide faces; side faces | 2.0e-3; 1.5e-4 | 5.8e-4; 5.2e-4 | — |
+| Largest change of the face values, 64 → 128 | 1.1e-3 | 3.6e-4 | 1e-3 |
+| Capacitance against the finest volume level | — | 1.6e-6 (at 128) | 2e-5 |
+
+The combination of two solves is not positive semidefinite by construction: where a
+face Gram is nearly rank one (a signal between two ground strips: scaled smallest
+eigenvalue about 1e-8), a coarse extrapolation can fall below the −1e-10 gate and is then
+refused, not repaired (measured: 16 subdivisions refused; 32 and 64 pass; single solves
+pass). The extrapolation was chosen after the single solve had failed that criterion and is
+disclosed as such; first-order extrapolation over-corrects the side faces (1.5e-4 → 5.2e-4),
+still within every criterion. The pass is against those references on those two cases, not
+a general accuracy statement. Time on a Linux x86_64 container (Python 3.13, NumPy 2.5):
+about 8 s for the single strip and 15 s for the coupled pair at the default 64 (two solves),
+against about 0.4 s and 1 s for the constant-panel `solve_grounded_rectangle_edges` at 64.
+A corner exponent holds only in a homogeneous exterior medium; dielectric-interface corners
+and finite-metal diffusion are not modelled, and the grounded bottom's current is one
+surface without a spatial split. Existing solvers, resolutions and defaults are unchanged.
+`tests/galerkin/test_laplace_grounded_corner_field.py` checks the 28 entries against the
+stored references (not rerun), the extrapolation against its two single solves, the gates,
+mirror symmetry, physical scale and the refusals.
+
+### Grounded corner panels near the walls
+
+Clusters closer to the side or top walls than their own extent, such as a grounded coplanar
+line in a box four times its signal-to-ground width, were refused until wall-scaled boxes were
+added; clusters away from the walls keep the one-box path, and their results are bit-for-bit
+those of the earlier solver (checked on the microstrip and coupled microstrip at 16, 64 and 128
+subdivisions). The near-wall path was evaluated against independent structured volume
+references on four cases (grounded coplanar and coupled grounded coplanar lines with SIPI's
+default boxes, a coupled microstrip in a 2 mm box and a microstrip 0.15 mm under the top wall;
+88 face entries), with criteria committed before the results (openphysics-lab, grounded corner
+wall-box study, 2026-12-06). The default fails one of them:
+
+| Criterion | Result |
+|---|---|
+| `\|G_64 − v\| ≤ U_vol`, every entry | pass, 88 of 88 (largest error/U_vol 0.62) |
+| `\|G_128 − G_64\|/\|v\| ≤ 1e-3`, every entry | **fail**, 84 of 88: the bottom faces of the two ground strips of the coupled grounded coplanar line reach 1.03e-3 and 1.11e-3 (small entries, 4 % of U_vol) |
+| `\|G_128 − L\|/\|v\| ≤ 1e-3` against the constant-panel limit, where it exists | pass, 28 of 28 (largest 2.0e-4) |
+| Capacitance at 128 against the finest volume level, within 2e-5 | pass (largest 9.3e-7) |
+| Closed checks at 64 and 128 within 1e-10 | pass (largest 4.7e-14) |
+| Clusters away from the walls bit-for-bit unchanged | pass |
+
+So near the walls the default 64 subdivisions are within the volume uncertainty on every entry,
+but the change from 64 to 128 slightly exceeds 1e-3 on four ground-face entries; the constant
+panels at 128 differ from the corner result by up to 1.1e-2 on the same cases. The near-wall
+path is slower: about 32 s for the grounded coplanar line and 58 s for the coupled line at the
+default (two solves, three and four wall boxes), 20 s for the narrow coupled microstrip, against
+about 1 s for the constant panels. A cluster that would need more than 256 boxes is refused.
+
 ## Validation
 
-`tests/galerkin/test_panel_electrostatics.py` runs the eight fast solvers through the
+`tests/galerkin/test_panel_electrostatics.py` runs the nine fast solvers through the
 public function and the internal solver on the same inputs and requires every array
-of the results to be equal byte for byte. For all eleven solvers it checks that the
+of the results to be equal byte for byte. For all twelve solvers it checks that the
 internal solver receives the caller's own `polygons`, width, height and counts (the
 same objects), and that the defaults match. The three harmonic corner solvers take
 about 27 s each at their smallest admitted size, so their numerical results are not

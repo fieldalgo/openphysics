@@ -253,3 +253,60 @@ def solve_grounded_rectangle_edges(polygons, *, width, height, panels_per_edge=3
     return RectangleBoundaryEdgesResult(whole, *kernel.edge_currents(
         raw['current'], raw['a'], raw['b'], raw['owners'], raw['count'], raw['unit'],
         whole.current_gram[:n], whole.current_integrals[:n]))
+
+
+def solve_grounded_corner_rectangle_edges(polygons, *, width, height, panels_per_edge=64, ground_modes=512,
+                                          interpolation_degree=24, extrapolate=True):
+    """Explicit corner-power field over a grounded bottom, with straight-edge currents.
+
+    The wall condition is that of :func:`solve_grounded_rectangle`: grounded
+    bottom, zero normal flux on the top and side walls; coordinates are
+    metres. Admission is that solver's (1..16 convex, disjoint conductors,
+    width/height in [0.25,4]) and the conductor cluster must be at least its own
+    extent away from the side and top walls (one interpolation box).
+
+    Each edge has even cubic subdivisions 16..512 (``panels_per_edge``), the
+    first and last four merged into one corner-power panel each, so n-6 panels
+    per edge, at most 4096 panels. The corner density is p*u**(p-1), with
+    p = pi/(2*pi - interior angle); interior panels are constant. The squared-
+    current moments of the normalized densities are integrated exactly per
+    edge. ``interpolation_degree`` is fixed at 24 and checked against 20 with
+    two more side-wall images; ``ground_modes`` is the even Fourier count of the
+    bottom's current, checked against half that count, and the power quadrature
+    of the bottom compares orders 16 and 32. Two residual corrections precede
+    unit-current normalization. Internal refinement, reciprocity, conservation,
+    energy, edge partition and PSD checks use 1e-10 and condition < 1e10.
+    Failure raises ValueError, without fallback. These gates do not estimate
+    discretization or outer-domain error.
+
+    With ``extrapolate`` (the default) the solve is repeated at 2n subdivisions
+    (so n is limited to 16..256) and every capacitance, Gram and signed-integral
+    entry is returned as 2*value(2n) - value(n): first-order Richardson
+    extrapolation, because the constant panels next to the corner panel leave a
+    first-order error in the wide faces' squared density. The combined result
+    is checked again (symmetry, PSD, conservation, edge partition at 1e-10);
+    ``panel_count`` is that of the 2n solve, and the other gates report the
+    larger of the two solves; a combination that is not positive semidefinite
+    is refused, not repaired (possible at coarse n where a face Gram is nearly
+    rank one). ``extrapolate=False`` returns the single solve at n. Volume comparison (openphysics-lab, grounded corner panel study, two
+    microstrip cases): extrapolated at 64 within the volume uncertainty on all
+    28 face entries, largest relative error 5.8e-4; single solve at 64 up to
+    2.0e-3 on the wide faces.
+
+    Return the :class:`RectangleBoundaryEdgesResult` contract of
+    :func:`solve_grounded_rectangle_edges`; the bottom is the last surface of
+    ``whole`` and is not split. A corner exponent is valid only in a homogeneous
+    exterior medium; metal/dielectric interface corners and finite-metal
+    diffusion are not modelled. Existing solvers, resolutions and defaults are
+    unchanged.
+    """
+    from ._laplace_grounded_corner_field import solve
+    try:
+        return solve(polygons, width=width, height=height, panels_per_edge=panels_per_edge,
+                     ground_modes=ground_modes, interpolation_degree=interpolation_degree, extrapolate=extrapolate)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError('corner boundary system must be positive definite and nonsingular') from exc
+
+
+# Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
+admit = _admit

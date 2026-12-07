@@ -87,4 +87,4 @@ The project file is JSON with *"format": "openphysics-studio-project"* and *"ver
   ([steady 3D heat](thermal_steady3d.md)); refine Mesh 1 before relying on Tmax (step 2).
 - Cut and surface CSV files are in metres (step 4).
 - The mesh estimate and its times are upper bounds, not measurements (step 5).
-- The mesh, the cut and the view are not saved; the runs are (step 7). Browser recovery keeps the 3D model's last copy (Workspace tools › Restore 3D model from this browser).
+- The mesh, the cut and the view are not saved; the runs are (step 7). Browser recovery keeps the 3D model's last copy (Library › Continue where you left off, or Workspace tools › Restore 3D model from this browser).

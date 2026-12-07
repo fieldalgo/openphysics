@@ -344,6 +344,10 @@ def solve(polygons, *, width, height, panels_per_edge, ground_modes,
 
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
+centered_projection = _centered_projection
 gram_checks = _gram_checks
+half = _half
 mixed_difference = _mixed_difference
+projection = _projection
 require = _require
+rule = _rule

@@ -1,0 +1,42 @@
+name: Notify documentation publisher
+
+on:
+  workflow_call:
+    inputs:
+      version_tag:
+        required: true
+        type: string
+      product:
+        type: string
+        default: openphysics
+    secrets:
+      FIELDALGO_DOCS_DISPATCH_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request documentation update
+        env:
+          GH_TOKEN: ${{ secrets.FIELDALGO_DOCS_DISPATCH_TOKEN }}
+          VERSION_TAG: ${{ inputs.version_tag }}
+          PRODUCT: ${{ inputs.product || 'openphysics' }}
+        shell: bash
+        run: |
+          args=(--repo fieldalgo/website --ref main)
+          version="${VERSION_TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.post[0-9]+)?$ ]]; then
+            echo "Stable documentation follows final PyPI releases."
+            exit 0
+          fi
+          args+=(-f "release_version=$version")
+          : "${GH_TOKEN:?Configure FIELDALGO_DOCS_DISPATCH_TOKEN for the documentation workflow}"
+          case "$PRODUCT" in
+            openphysics|sipi) args+=(-f "product=$PRODUCT") ;;
+            *) exit 1 ;;
+          esac
+          gh workflow run product-docs.yml "${args[@]}"

@@ -373,7 +373,7 @@ its 1 run.*, then *It is not saved to any file, so all of it is lost unless you 
 changes since the last File › Save to study.json; …*, or *It is saved in study.json with no changes
 since.*, or, after a save over 16 MiB that kept some maps out, *It is saved in study.json without the
 surface maps of Run 1; if you replace this model, reopening that file gives Run 1 with values only, and
-Recompute brings its map back.*), that *Browser recovery keeps its last copy; Workspace tools › Restore 3D model from this browser brings it back.*, and that the other models stay as they are.
+Recompute brings its map back.*), that *Browser recovery keeps its last copy; Library › Continue where you left off brings it back.*, and that the other models stay as they are.
 It offers **Save and replace** (File › Save, then Replace once the 3D model reads saved in the file;
 over 16 MiB it waits for the size question, and Keep's file, which names the runs it holds without
 maps, counts as saved; when the save ends without writing, Cancel included, *Not replaced: the project
@@ -3921,6 +3921,30 @@ automatic save will detect this replacement*), and **Replace browser recovery** 
 model; **Keep stored recovery** says *Browser recovery replacement cancelled. Both 3D models kept.*
 **Retry 3D recovery** tries the write again; after another tab's change it is refused again until this
 review replaces the record. The optical and multiphysics conflict is separate.
+
+**Over the 16 MiB limit (R2c).** When the record leaves out the maps of some runs (above), the footer
+names them: *3D model · not saved to a file · kept for recovery in this browser without the maps of Run 1*,
+and Messages says once *Browser recovery keeps Run 1's values, not its surface map (16 MiB limit).* (*the
+values of Run 1 and Run 2, not their surface maps* for several). The tab keeps every map; only the record
+leaves some out, and a restored run without its map says *Recompute this run to show its surface map.*
+Measured on 2026-12-06 (RC8, `tools/studio_browser/model3d_recovery_browser.mjs`): card 1 at 6.4 µm with
+ten runs, Run 10 shown, leaves out the map of Run 1 only.
+
+**The Library's offer (R3).** After a reload, the box *Continue where you left off* offers the 3D record
+as its own piece of work while the tab holds no 3D model (also while it holds optical runs):
+**Restore from this browser: Via in a layer stack (3D heat) · 2 runs · Run 1, Run 2** (*· no runs*
+without runs), after the optical and multiphysics pieces and primary only when the box has none, with
+the same detail line under it (for example *Kept in this browser T · same as study.json, saved F*, or
+*· newer than study.json, saved here F*). Earlier 3D copies are listed with the others under *Earlier
+copies in this browser (N)*. The 3D card of a kept record reads *Kept in this browser · 2 runs · Restore
+at the top of the page*. The box waits for the 3D read as for the other two (`recoveryReadGate(['model3d'])`),
+so its first offer is final. Restoring opens the record as Workspace tools › Restore 3D model from this
+browser does, and the tab adopts it: its next write replaces that record instead of keeping it as an
+earlier copy. The project file the record was saved to comes back with it, as a 2D restore names it, so
+after an edit the next offer reads *newer than study.json, saved here F*. **Not now** closes the box and choosing the 3D card opens the card's document; nothing is
+deleted, and the record stays offered until this page's first 3D write moves it to the earlier copies.
+Replace's question now reads *Browser recovery keeps its last copy; Library › Continue where you left
+off brings it back.* A `?fresh=1` tab offers nothing.
 
 ## Pin reference runs
 

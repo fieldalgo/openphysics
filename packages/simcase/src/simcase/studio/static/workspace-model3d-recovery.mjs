@@ -75,6 +75,19 @@ export function model3dRecoveryText(document,records=[],{shown=null,limit=MAX_RE
  const text=writeModel3dSession(document,null,chosen);
  return {ok:true,text,bytes:byteLength(text),notKept:records.map((r,i)=>r.maps==='kept'&&!keep.has(i)?runName(i):null).filter(Boolean)};
 }
+/** R2c (4.3): Messages, once, when the record leaves out maps: "Browser recovery keeps Run 1's values,
+ * not its surface map (16 MiB limit)." ('' when none is left out). */
+export const notKeptMessage=names=>!names.length?'':names.length===1?`Browser recovery keeps ${names[0]}'s values, not its surface map (16 MiB limit).`
+ :`Browser recovery keeps the values of ${andList(names)}, not their surface maps (16 MiB limit).`;
+/** R2c: the tab's capture for NotebookAutosave: a function giving model3dRecoveryText's text (or throwing
+ * its refusal with its code); once called it carries dropped (the runs written without their maps) and
+ * note (notKeptMessage), which the autosave hands to its 'saved' state as it does for 2D. */
+export function model3dRecoveryMake(document,records,{shown=null,limit=MAX_RECOVERY_BYTES}={}){
+ const make=()=>{const out=model3dRecoveryText(document,records,{shown,limit});
+  if(!out.ok)throw Object.assign(new Error(out.message),{code:out.code});
+  make.dropped=out.notKept;make.note=notKeptMessage(out.notKept);return out.text;};
+ return make;
+}
 // the session object writeModel3dSession writes (for its length only)
 const sessionOf=(document,runs)=>({format:'openphysics-studio-session',version:1,application:'model3d',document,...(runs.length?{runs}:{})});
 
@@ -120,7 +133,9 @@ export const model3dStamp=(content,{savedFile=null,openedCurrent=null,project=nu
 /** R2: the record's file fields from the project file ({name, how: 'saved'|'opened', savedAt?}) and
  * whether the project still matches it. */
 export function model3dRecordExtra({file,current,project}){
- const read=file&&(file.how==='opened'||file.how==='recovered');      // rememberFile's how: picker/download are saves
+ // rememberFile's how: picker/download are saves; a file brought back by a restore (R3) is the record's saved
+ // file while it has its save time, else the file the record was opened from
+ const read=file&&(file.how==='opened'||(file.how==='recovered'&&!file.savedAt));
  const saved=file&&!read?{name:file.name,savedAt:file.savedAt??null,current:!!current}:null;
  const opened=read?file.name:null;
  return {savedFile:saved,openedFile:opened,openedCurrent:opened?!!current:null,project:project??null};
@@ -135,6 +150,14 @@ export function model3dFooter({saved,recovery}){
  return '3D model · not saved to a file'+(words?' · '+words:'');
 }
 const runsWords=n=>n?`${n} ${n===1?'run':'runs'}`:'no runs';
+/** R3 (4.6): a stored 3D record as the Library offers it: {title, runs, names, savedAt, file, fileCurrent,
+ * fileSavedAt} (the file fields as the 2D offers read them: the saved file with its time and match, else
+ * the opened file and its match). offer: readModel3dRecovery's; title: the model's heading. */
+export function model3dOfferItem(offer,title){
+ const runs=offer.session.runs.length,saved=offer.savedFile;
+ return {title,runs,names:offer.session.runs.map((_,i)=>runName(i)),savedAt:offer.savedAt,
+  file:saved?.name??offer.openedFile??null,fileCurrent:saved?(typeof saved.current==='boolean'?saved.current:null):offer.openedCurrent??null,fileSavedAt:saved?.savedAt??null};
+}
 /** R2 (4.6): Messages after a restore. */
 export const restoredModel3dText=(title,runs)=>`Restored ${title} (${runsWords(runs)}) from this browser, not recomputed.`;
 

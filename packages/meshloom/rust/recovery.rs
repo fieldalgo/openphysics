@@ -73,8 +73,86 @@ struct Piece {
     toward: u32,
 }
 
+/// The most vertices a piece's walked stars may list before the split candidates are
+/// taken from the grid instead (a star of an ordinary vertex has tens).
+const STAR_CAP: usize = 512;
 const NONE_END: u32 = u32::MAX;
 const BOTH: u32 = u32::MAX - 1;
+
+/// The mesh's points by cell of a uniform grid over the input's bounding box, by
+/// approximate coordinates (`MixedPoints::near`): a query takes a margin far above
+/// their error, so it returns every point in its box, and others. Points are only
+/// added (recovery never removes one).
+struct Grid {
+    lo: P3,
+    h: f64,
+    k: [usize; 3],
+    margin: f64,
+    // per cell its last point, per point the cell's point before it (u32::MAX ends)
+    head: Vec<u32>,
+    next: Vec<u32>,
+}
+
+impl Grid {
+    /// About `cells` cells, cubes, over the bounding box of `points`.
+    fn new(points: &[P3], cells: usize) -> Grid {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for x in points {
+            for c in 0..3 {
+                lo[c] = lo[c].min(x[c]);
+                hi[c] = hi[c].max(x[c]);
+            }
+        }
+        let ext: [f64; 3] = std::array::from_fn(|c| (hi[c] - lo[c]).max(0.0));
+        let scale = (0..3).map(|c| lo[c].abs().max(hi[c].abs())).fold(0.0, f64::max);
+        let big = ext.iter().copied().fold(0.0, f64::max);
+        let cells = cells.clamp(1, 1 << 22);
+        let count = |h: f64| -> [usize; 3] {
+            std::array::from_fn(|c| if h > 0.0 { ((ext[c] / h).floor() as usize + 1).min(1 << 22) } else { 1 })
+        };
+        let mut h = if big > 0.0 { big } else { 1.0 };
+        for _ in 0..64 {
+            let k = count(h / 2.0);
+            if k[0].saturating_mul(k[1]).saturating_mul(k[2]) > cells {
+                break;
+            }
+            h /= 2.0;
+        }
+        let k = count(h);
+        Grid { lo, h, k, margin: 1e-7 * (scale + h), head: vec![u32::MAX; k[0] * k[1] * k[2]], next: Vec::new() }
+    }
+
+    fn index(&self, x: f64, c: usize) -> usize {
+        let i = ((x - self.lo[c]) / self.h).floor();
+        if i.is_nan() || i < 0.0 { 0 } else { (i as usize).min(self.k[c] - 1) }
+    }
+
+    fn add(&mut self, id: u32, x: &P3) {
+        let cell = self.index(x[0], 0) + self.k[0] * (self.index(x[1], 1) + self.k[1] * self.index(x[2], 2));
+        if self.next.len() <= id as usize {
+            self.next.resize(id as usize + 1, u32::MAX);
+        }
+        self.next[id as usize] = self.head[cell];
+        self.head[cell] = id;
+    }
+
+    /// The points in the cells that meet the box [lo, hi] grown by the margin.
+    fn query(&self, lo: &P3, hi: &P3, out: &mut Vec<u32>) {
+        let r: [(usize, usize); 3] = std::array::from_fn(|c| (self.index(lo[c] - self.margin, c), self.index(hi[c] + self.margin, c)));
+        for z in r[2].0..=r[2].1 {
+            for y in r[1].0..=r[1].1 {
+                for x in r[0].0..=r[0].1 {
+                    let mut id = self.head[x + self.k[0] * (y + self.k[1] * z)];
+                    while id != u32::MAX {
+                        out.push(id);
+                        id = self.next[id as usize];
+                    }
+                }
+            }
+        }
+    }
+}
 
 fn dist(a: &P3, b: &P3) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
@@ -207,6 +285,12 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
     // each piece's segment by its ends, for the pieces an insertion may have removed
     let mut seg_of_s: Vec<u32> = Vec::new();
     let mut piece_seg: HashMap<(u32, u32), u32> = HashMap::default();
+    // every point, for the split candidates near a piece
+    let mut grid = Grid::new(points, n);
+    for (i, x) in points.iter().enumerate() {
+        grid.add(i as u32, x);
+    }
+    let mut near_box: Vec<u32> = Vec::new();
     for (k, s) in segments.iter().enumerate() {
         piece_seg.insert((s[0].min(s[1]), s[0].max(s[1])), k as u32);
     }
@@ -379,13 +463,47 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
                         continue;
                     }
                     None
-                } else {
-                    let cand = mesh.star_union(&walked);
+                } else if let Some(cand) = mesh.star_union_within(&walked, STAR_CAP) {
                     let is_edge = cand.contains(&p.u) || cand.contains(&p.v);
                     debug_assert_eq!(is_edge, edge(&mut mesh, p.u, p.v));
                     if is_edge {
                         continue;
                     }
+                    Some(cand)
+                } else {
+                    if edge(&mut mesh, p.u, p.v) {
+                        continue;
+                    }
+                    // the stars are big (a fan's rim vertex has thousands of neighbours):
+                    // the neighbours of the walked ends that split_parameter keeps (those in
+                    // the open ball on the diameter u v; the other end is not one, the piece
+                    // not being an edge), found among the points near the ball instead
+                    let (xu, xv) = (mesh.g.near(p.u), mesh.g.near(p.v));
+                    let c: P3 = std::array::from_fn(|i| xu[i] + (xv[i] - xu[i]) / 2.0);
+                    let r = dist(&xu, &xv) / 2.0;
+                    near_box.clear();
+                    grid.query(&std::array::from_fn(|i| c[i] - r), &std::array::from_fn(|i| c[i] + r), &mut near_box);
+                    let inside: Vec<u32> = {
+                        let m = mesh.g.view();
+                        let (pu, pv) = (m.from_id(p.u), m.from_id(p.v));
+                        near_box.iter().copied()
+                            .filter(|&w| w != p.u && w != p.v && m.in_diametral_ball(m.from_id(w), pu, pv))
+                            .collect()
+                    };
+                    let cand: Vec<u32> = inside.into_iter()
+                        .filter(|&w| walked.iter().any(|&x| edge(&mut mesh, w, x)))
+                        .collect();
+                    debug_assert!({
+                        let mut a = cand.clone();
+                        a.sort_unstable();
+                        let all = mesh.star_union(&walked);
+                        let m = mesh.g.view();
+                        let (pu, pv) = (m.from_id(p.u), m.from_id(p.v));
+                        let mut b: Vec<u32> = all.into_iter()
+                            .filter(|&w| w != p.u && w != p.v && m.in_diametral_ball(m.from_id(w), pu, pv)).collect();
+                        b.sort_unstable();
+                        a == b
+                    }, "segment {k}: the candidates near the ball differ from the stars'");
                     Some(cand)
                 };
                 let (t, rule) = split_parameter(&mut mesh, points, s, &p, &acute, [degree(p.u), degree(p.v)], &hub_radius, &shell_w,
@@ -410,6 +528,7 @@ pub fn recover(points: &[P3], segments: &[[u32; 2]], max_depth: u32) -> Result<R
                     "segment {} needs more than {max_depth} halvings near t = {}", p.seg, p.t0)));
             }
             let id = insert_s(&mut mesh, SPoint::seg(s[0], s[1], t), &mut stats)?;
+            grid.add(id, &mesh.g.near(id));
             seg_of_s.push(k as u32);
             // a removed edge has both ends among the new point's neighbours: the
             // segments at each neighbour, except that at a vertex with many segments (a

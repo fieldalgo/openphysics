@@ -143,6 +143,18 @@ export function resumeChoices(latest,earlier=[],when=offerTime,{inTab=[]}={}){
   detail:'Older · '+resumeDetail({...second.item,pair:undefined,also:undefined},when).replace(/^Kept/,'kept')}:null;
  return {newest,other,earlier:rest.map(e=>({...own(e),label:'Restore '+plainLine(e.item),detail:olderCopyDetail(e.item,when,!!first&&time(e)>time(first))}))};
 }
+// R3 (3D recovery, 4.6): the 3D model's record is its own piece of work in the same box: a button after
+// the 2D pieces, "Restore from this browser: <title> · 2 runs · Run 1, Run 2" ("· no runs"), with the detail
+// line of the 2D offers (strings 1-6); earlier 3D copies are listed with the 2D ones. Items:
+// {title, runs, names, savedAt, file, fileCurrent, fileSavedAt} (earlier ones with their index).
+const model3dRunsWords=(runs,names=[])=>runs?runCount(runs)+(names.length?' · '+names.join(', '):''):'no runs';
+export function model3dResumeChoices(latest,earlier=[],when=offerTime){
+ const line=item=>`${item.title} · ${model3dRunsWords(item.runs,item.names)}`;
+ return {piece:latest?{label:`${RESTORE_TEXT}: ${line(latest)}`,detail:resumeDetail({...latest,pair:undefined,also:undefined},when)}:null,
+  earlier:earlier.map(item=>({index:item.index,label:'Restore '+line(item),detail:olderCopyDetail(item,when)}))};
+}
+/** R3: the 3D card's line while a kept record of it is offered. */
+export const model3dCardKeptText=runs=>`Kept in this browser · ${runs?runCount(runs):'no runs'} · Restore at the top of the page`;
 // resume: optional {latest, earlier, inTab, collapsed, onLatest(button), onEarlier(index, button),
 // onPair(index, button), onStartNew(), onToggle(open)}; shown above the templates when there is
 // something. The box is a disclosure whose summary is its heading, open whenever it is shown; Not now
@@ -156,12 +168,17 @@ function restoreButton(choice,resume){
  return button;
 }
 function detailLine(id,text){const p=document.createElement('p');p.className='resume-detail';if(id)p.id=id;p.textContent=text;return p;}
-function resumeCard(resume,earlierOpen=false){
- const {newest,other,earlier}=resumeChoices(resume.latest,resume.earlier,undefined,{inTab:resume.inTab||[]});
- if(!newest&&!other&&!earlier.length)return null;
- const card=document.createElement('details');card.className='resume-card';card.id='resume-box';card.open=!resume.collapsed;
+// m3 (R3): optional {latest, earlier, onRestore(button), onEarlier(index, button), collapsed, onToggle, onStartNew}
+// for the 3D record; with no 2D resume, its collapsed, onToggle and onStartNew drive the box.
+function model3dButton(label,id,data,onclick){const button=document.createElement('button');button.type='button';button.textContent=label;if(id)button.id=id;Object.assign(button.dataset,data);button.onclick=()=>onclick(button);return button;}
+function resumeCard(resume,earlierOpen=false,m3=null){
+ const {newest,other,earlier}=resume?resumeChoices(resume.latest,resume.earlier,undefined,{inTab:resume.inTab||[]}):{newest:null,other:null,earlier:[]};
+ const three=m3?model3dResumeChoices(m3.latest,m3.earlier||[]):{piece:null,earlier:[]};
+ if(!newest&&!other&&!earlier.length&&!three.piece&&!three.earlier.length)return null;
+ const lead=resume||m3;
+ const card=document.createElement('details');card.className='resume-card';card.id='resume-box';card.open=!lead.collapsed;
  const summary=document.createElement('summary'),heading=document.createElement('h3');heading.id='resume-heading';heading.textContent=RESUME_HEADING;summary.append(heading);
- card.addEventListener?.('toggle',()=>resume.onToggle?.(card.open));
+ card.addEventListener?.('toggle',()=>lead.onToggle?.(card.open));
  const note=document.createElement('p');note.className='resume-note';note.textContent=RESUME_NOTE;
  const actions=document.createElement('div');actions.className='resume-actions';
  for(const [choice,id] of [[newest,'resume-newest'],[other,'resume-other']]){
@@ -171,13 +188,21 @@ function resumeCard(resume,earlierOpen=false){
   button.setAttribute('aria-describedby',id+'-detail');
   const piece=document.createElement('div');piece.className='resume-piece';piece.append(button,detailLine(id+'-detail',choice.detail));actions.append(piece);
  }
- if(earlier.length){
+ // R3: the 3D piece after the 2D ones, primary only when the box has no 2D piece
+ if(three.piece){
+  const button=model3dButton(three.piece.label,'resume-model3d',{resumeModel3d:'-1'},b=>m3.onRestore(b));
+  if(!newest&&!other)button.className='primary';button.setAttribute('aria-describedby','resume-model3d-detail');
+  const piece=document.createElement('div');piece.className='resume-piece';piece.append(button,detailLine('resume-model3d-detail',three.piece.detail));actions.append(piece);
+ }
+ if(earlier.length||three.earlier.length){
   const copies=document.createElement('details');copies.id='earlier-copies';copies.open=earlierOpen;
-  const head=document.createElement('summary');head.textContent=earlierCopiesText(earlier.length);copies.append(head);
+  const head=document.createElement('summary');head.textContent=earlierCopiesText(earlier.length+three.earlier.length);copies.append(head);
   for(const choice of earlier){const piece=document.createElement('div');piece.className='resume-piece';piece.append(restoreButton(choice,resume),detailLine(null,choice.detail));copies.append(piece);}
+  for(const choice of three.earlier){const piece=document.createElement('div');piece.className='resume-piece';
+   piece.append(model3dButton(choice.label,null,{resumeModel3dEarlier:String(choice.index)},b=>m3.onEarlier(choice.index,b)),detailLine(null,choice.detail));copies.append(piece);}
   actions.append(copies);
  }
- const fresh=document.createElement('button');fresh.type='button';fresh.id='resume-start-new';fresh.textContent=RESUME_NOT_NOW_TEXT;fresh.onclick=()=>resume.onStartNew();
+ const fresh=document.createElement('button');fresh.type='button';fresh.id='resume-start-new';fresh.textContent=RESUME_NOT_NOW_TEXT;fresh.onclick=()=>lead.onStartNew();
  actions.append(fresh);card.append(summary,note,actions);return card;
 }
 // The Library page notes: what each model supports and what File › Save keeps of it. A session
@@ -240,12 +265,13 @@ function projectNameForm(project,draft=null){
 // reads "In this project · N runs", and choosing it shows that model (P3).
 export const inProjectText=runs=>`In this project · ${runs} ${runs===1?'run':'runs'}`;
 // returnTo: the cards whose model is in the project, shown or not, with its run count (round 18).
-export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},kept={}}={}){
+// model3d (R3): the 3D record's offer for the box (resumeCard's m3), or null.
+export function renderApplications(host,resume=null,_unused=null,{onOpenFile=null,project=null,inProject={},returnTo={},kept={},model3d=null}={}){
  // the earlier copies keep their open state across a re-render (a browser recovery update, for example)
  const earlierOpen=!!host.querySelector?.('#earlier-copies')?.open;
  const draft=projectNameDraft(host.ownerDocument);host.replaceChildren();
  if(onOpenFile)host.append(libraryFiles(onOpenFile,project?projectNameForm(project,draft):null));
- const card=resume?resumeCard(resume,earlierOpen):null;if(card)host.append(card);
+ const card=resume||model3d?resumeCard(resume,earlierOpen,model3d):null;if(card)host.append(card);
  const heading=document.createElement('h2');heading.textContent='Choose a starting model';
  const intro=document.createElement('p');intro.textContent='One workspace for model setup, studies and results. Check what can run before you start.';
  const cards=document.createElement('div');cards.className='cards';

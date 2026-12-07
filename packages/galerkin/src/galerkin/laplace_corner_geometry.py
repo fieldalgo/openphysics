@@ -8,9 +8,10 @@ of its public modules).
 import itertools
 from dataclasses import dataclass
 import numpy as np
+from .laplace_boundary import admit as _grounded_admit
 from .laplace_two_ground import admit as _admit, positive as _positive, integer as _integer
 
-__all__ = ['CornerPanelGeometry', 'prepare_two_ground_corner_panels']
+__all__ = ['CornerPanelGeometry', 'prepare_grounded_corner_panels', 'prepare_two_ground_corner_panels']
 
 
 def _immutable(value, dtype=float):
@@ -104,6 +105,38 @@ def prepare_two_ground_corner_panels(polygons, *, width, height, panels_per_edge
     count=_integer(panels_per_edge,'panels_per_edge',16,512)
     if count%2:raise ValueError('panels_per_edge must be even')
     admitted,unit,w,h=_admit(polygons,width,height,1)
+    return _prepared(admitted,unit,w,h,count)
+
+
+def prepare_grounded_corner_panels(polygons, *, width, height, panels_per_edge=32):
+    """Prepare corner densities over a grounded bottom; no field is assembled.
+
+    As :func:`prepare_two_ground_corner_panels`, with the grounded-bottom
+    admission of ``laplace_boundary`` (width/height in [0.25,4], zero-flux top
+    and side walls) and its single-box requirement: the conductor cluster must
+    be at least its own extent away from the side and top walls.
+    """
+    geometry,clear=_prepare_grounded(polygons,width,height,panels_per_edge)
+    if not clear:
+        raise ValueError('corner field requires the conductor cluster at least its own extent from the side and top walls')
+    return geometry
+
+
+def _prepare_grounded(polygons,width,height,panels_per_edge):
+    """Grounded-bottom corner geometry and whether the cluster clears the side and top walls.
+
+    A cluster that does not clear them is admitted when ``laplace_boundary``'s
+    wall-scaled boxes resolve it (at most 256 boxes; closer conductors are
+    refused there). Internal to galerkin's grounded corner field.
+    """
+    width,height=_positive(width,'width'),_positive(height,'height')
+    count=_integer(panels_per_edge,'panels_per_edge',16,512)
+    if count%2:raise ValueError('panels_per_edge must be even')
+    admitted,unit,w,h,clear=_grounded_admit(polygons,width,height,1)
+    return _prepared(admitted,unit,w,h,count),clear
+
+
+def _prepared(admitted,unit,w,h,count):
     if sum(map(len,admitted))*(count-6)>8192:
         raise ValueError('corner panel count exceeds 8192')
     _a,_b,owner,face,p,g=_basis(admitted,count)
@@ -118,3 +151,4 @@ def prepare_two_ground_corner_panels(polygons, *, width, height, panels_per_edge
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).
 immutable = _immutable
+prepare_grounded = _prepare_grounded
