@@ -19,6 +19,7 @@ outward form galerkin's own callers use (``joule_heating``, the workflows and th
 moving-mesh solve).
 """
 from dataclasses import dataclass
+import inspect
 from types import MappingProxyType
 from collections.abc import Mapping
 
@@ -267,6 +268,7 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             anchors[component] = value
             constrained[component] = True
     measure.check_axis_dirichlet(prescribed)
+    _refuse_timed_radiation(radiation)
     radiating = surface_radiation(mesh, p, t, prescribed, radiation, measure)
     active = radiating is not None and radiating.active
     if active and prescribed:
@@ -373,6 +375,29 @@ def solve_steady_heat_outward(mesh, *, conductivity, dirichlet, heat_source=0.0,
             result.outward_radiative_heat_rate_per_depth = radiative
         result.newton_residuals = None if history is None else tuple(history)
     return result
+
+
+def _refuse_timed_radiation(radiation):
+    """ValueError for a radiation value of a time-dependent form (one or three required parameters).
+
+    A steady solve has no time; solve_transient_heat takes an ambient temperature that depends on
+    time. Callbacks of the steady form take (position, outward_normal).
+    """
+    if not isinstance(radiation, Mapping):
+        return
+    for tag, condition in radiation.items():
+        for value in (condition if isinstance(condition, (tuple, list)) else ()):
+            if not callable(value):
+                continue
+            try:
+                parameters = inspect.signature(value).parameters.values()
+            except (TypeError, ValueError):
+                continue
+            required = [q for q in parameters if q.kind in (q.POSITIONAL_ONLY, q.POSITIONAL_OR_KEYWORD)
+                        and q.default is q.empty]
+            if len(required) in (1, 3):
+                raise ValueError(f"radiation[{tag!r}] depends on time, which a steady solve has not; "
+                                 "solve_transient_heat takes a time-dependent ambient temperature")
 
 
 def _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp, offsets, shifted_rhs, shifted_bc,
