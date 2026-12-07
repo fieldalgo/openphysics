@@ -72,3 +72,22 @@ def test_the_suggested_minute_is_the_documented_number_of_seconds():
     english, korean = (p.read_text(encoding="utf-8") for p in PAGES["studio_3d.md"])
     assert f"the smallest whose estimated time is at most {seconds:g} s" in english
     assert f"추정 시간이 {seconds:g} s 이하인 가장 작은 크기" in korean
+
+
+def test_the_reading_and_scaling_citations_point_at_physmat():
+    """The 1 pm grid section cited packages/simcase/src/simcase/units.py, retired in 4a30c1076."""
+    from fractions import Fraction
+    from physmat import units
+    source = (ROOT / "packages" / "physmat" / "src" / "physmat" / "units.py").read_text(encoding="utf-8").splitlines()
+    assert "float.__repr__" in "\n".join(source[465:470])                 # lines 466-470: a float by its repr
+    assert source[106].startswith("LENGTH_UNITS")                         # line 107
+    for page in PAGES["geometry_document.md"]:
+        text = page.read_text(encoding="utf-8")
+        assert "packages/simcase/src/simcase/units.py" not in text
+        assert "`packages/physmat/src/physmat/units.py:466-470`" in text
+        assert "`packages/physmat/src/physmat/units.py:107`" in text
+    for unit in units.LENGTH_UNITS:                                       # each unit is a whole number of pm
+        grid = units.length_to_pm(1, unit)
+        assert grid.error is None and Fraction(grid.picometres) == grid.exact, unit
+    assert units.length_to_pm(1, "in").picometres == 25_400_000_000
+    assert units.length_to_pm(1, "mil").picometres == 25_400_000

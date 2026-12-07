@@ -172,7 +172,7 @@ chosen separately. The grid is fixed and documents cannot change it.
 
 1. **Reading.** A JSON number is read as the shortest decimal that round-trips
    the parsed double. The unit conversion reads numbers this way today
-   (`packages/simcase/src/simcase/units.py:322-325`). So a literal with more than
+   (`packages/physmat/src/physmat/units.py:466-470`). So a literal with more than
    17 significant digits is read as its double.
 2. **Evaluation.** Expressions are evaluated in exact rational arithmetic. Each bare number and each
    literal in an expression is first read with `physmat.units.exact_number`, the quantity reader's bound:
@@ -185,9 +185,10 @@ chosen separately. The grid is fixed and documents cannot change it.
    by its text, an oversized integer by its size). If the text is longer than 40 characters, it shows the
    first 40, then an ellipsis and the length: `"0.1111…" (320,002 characters)`.
 3. **Scaling.** The result is multiplied by the exact ratio of the document
-   length unit to 1 pm. For decimal units (nm, um, mm, m and the others in
-   `packages/simcase/src/simcase/units.py:35-37`), an integer value in the
-   document unit is an integer number of pm.
+   length unit to 1 pm. Every length unit (`LENGTH_UNITS`,
+   `packages/physmat/src/physmat/units.py:107`; `in` and `mil` are 25,400,000,000 and
+   25,400,000 pm) is a whole number of pm, so an integer value in the document unit is
+   an integer number of pm.
 4. **Rounding, once.** A result that is not an integer is rounded half-to-even to
    the nearest pm, at reading time only. Each rounding is reported with its JSON
    path, the written value and the displacement. Nothing is rounded again later.
