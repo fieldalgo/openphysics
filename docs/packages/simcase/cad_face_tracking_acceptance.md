@@ -11,8 +11,10 @@ Studio CAD: projects and face tracking. It was registered on 2026-12-07 against 
 at `290dc0920`, which reads and writes CAD documents of versions 1 to 3. The stage 2
 implementation did not exist when the cases were written. The cases describe behavior
 and do not define the stage 2 file format. A case marked *contract* depends on the
-stage 2 document contract. Its encoding may change when that contract is fixed, but its
-expected outcome may not.
+stage 2 document contract, version 4, proposed in
+[#630](https://github.com/fieldalgo/openphysics/pull/630) (`cad_document_v4.md` at
+`e690532b4`). The expected outcomes of those cases follow that contract. Their encoding
+changes when it lands, but their expected outcomes do not.
 
 The corpus is [`tests/simcase/cad_face_tracking_cases.json`](../../../tests/simcase/cad_face_tracking_cases.json).
 Each case is either **wired** or **registered**:
@@ -116,11 +118,11 @@ Registered cases name what they wait for.
 | O2 | wired | Version 2 plate, `start` 300 K, `end` 320 K | Save and reopen | Identical reply; `start` 300 K and `end` 320 K on the caps at z = 0 and z = 5; meshing allowed. |
 | O3 | wired | Version 3 plate, bottom split, 300 K pending (split) with candidates both halves, `top` 320 K | Save and reopen | Identical reply; the split, the pending 300 K and both candidates survive; meshing blocked. |
 | O4 | wired | Version 3 plate, bottom split, 300 K on `half:bottom:1`, `top` 320 K | Save and reopen | 300 K on the half at (15, 0, 2.5); meshing allowed. |
-| O5 | wired | Legacy format 0.3 model with a polygon extrude whose edges are named `base`, `slope` and `back`, and a prescribed temperature on `z0` | Save and reopen | Document unchanged. |
+| O5 | wired | Legacy polygon sketch solid (the format 0.3 document of *Blank 3D model*): an L-shaped `solid1`, 300 K on `solid1.bottom` and 320 K on `solid1.top` | Save and reopen | Document unchanged. |
 | O6 | wired | Version 2 plate with two saved steady-heat runs at 5 mm and 8 mm | Save the project and reopen | Session file version 2; document and both run records, including signed face rates of ±8 W and ±5 W, unchanged. |
-| O7 | registered (legacy face names through the server check) | O5's model | Check before and after reopen | Same boundary names (`z0`, `z1` and the three named sides) and the same areas. |
-| O8 | registered, *contract* (stage 2 reader) | Every fixture of this corpus | Open in the stage 2 reader, then re-save | Same faces within tolerance; every condition on the same face; the same pending reasons and candidates. A version migration is allowed. A lost or moved condition is not. |
-| O9 | registered, *contract* (stage 2 format) | A stage 2 file | Open in a Studio that reads versions 1 to 3 only | Refused with a message that names the version; the active project is kept. |
+| O7 | registered (legacy face names through the server check) | O5's model | Check before and after reopen | Same boundary names (`solid1.top`, `solid1.bottom`, `solid1.e1` to `solid1.e6`) and the same areas. |
+| O8 | registered, *contract* (stage 2 reader) | Every fixture of this corpus | Open in the version 4 reader, then save | The reader upgrades versions 1–3 in memory. Each temperature becomes a one-face condition. Each pending temperature becomes a condition with no faces and one unresolved item that keeps its reason and candidates. The saved version 4 file replays with the same measures and references, and every condition is on the same face with the same value. A lost or moved condition fails. |
+| O9 | registered, *contract* (stage 2 format) | A file newer than the reader | Open it | Refused with `CAD_VERSION_NEWER`; the active project is kept. A Studio that reads versions 1–3 refuses version 4 by version. |
 
 ### 2. Face operations
 
@@ -138,17 +140,20 @@ Registered cases name what they wait for.
 | T10 | wired | Plate | `start` at 0 K | Replay refuses the temperature range. |
 | T11 | registered (delete operation) | Plate with a condition on `side:right` | Delete line `right` | Pending (deleted); never moved to a neighboring side, even one that now covers the same edge; meshing blocked. |
 | T12 | registered (feature deletion) | O2's document | Delete the extrusion | Every condition pending (deleted); undo restores them on their faces. |
-| T13 | registered (discard of a pending condition) | T5's result | Discard the pending condition | Allowed and undoable. On `main`, a pending condition can only be reassigned to some face, so a deleted face forces the user to place the temperature somewhere. |
+| T13 | registered (observed limitation of version 3) | T5's result | Discard the pending condition | Not possible on `main`: a pending condition can only be reassigned to some face, so a deleted face forces the user to place the temperature somewhere. T15 is the stage 2 requirement. |
 | T14 | registered (general split) | Plate | Split at a point other than the midpoint, then move that point | Each half keeps its condition while its successor is unique; areas follow the split position. |
+| T15 | registered, *contract* (version 4 condition editing) | T5's result | Delete the condition | Always allowed. No unresolved item remains, and no face carries the value. Meshing is allowed if nothing else is unresolved. Undo restores the condition and its unresolved item byte for byte. |
 
 ### 3. Unique successor and ambiguity
 
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
 | C1 | wired | Plate, `top` 330 K | Split bottom; 300 K on half 0, 320 K on half 1; merge; reselect 300 K to `side:bottom`; reselect 320 K to `side:bottom` | After the merge, both 300 K and 320 K are pending (merge) with candidate `side:bottom`. The first reselection applies. The second is refused because the side already holds 300 K. Final state: `side:bottom` 300 K, 320 K still pending, meshing blocked. |
-| C2 | wired, *contract* | Plate | Split bottom; 300 K on both halves; merge | One of two outcomes: `side:bottom` 300 K with nothing pending, or both 300 K entries pending (merge) with candidate `side:bottom`. Nothing else. `main` gives the second. |
+| C2 | wired | Plate | Split bottom; 300 K on half 0 and, separately, 300 K on half 1; merge | Both pending (merge) with candidate `side:bottom`. The decision depends on which condition holds the faces, not on equal values. Two separate conditions ask, as in contract rule 4. |
 | C3 | wired | Plate | Split bottom; 300 K on half 1 only; merge | 300 K pending (merge). |
 | C4 | wired | O2's document plus `side:right` 310 K | Split bottom | Unique successors: `start`, `end` and `right` keep their values; nothing pending; meshing allowed. |
+| C5 | registered, *contract* (multi-face conditions) | Plate, bottom split | One 300 K condition on both halves; merge | The condition moves to `side:bottom` without asking (rule 3); meshing allowed. |
+| C6 | registered, *contract* | Plate with `side:bottom` in one condition | Add it to a second condition, or resolve an unresolved item onto it | Refused with `CAD_CONDITION_OVERLAP`; the document, history and selection are unchanged. |
 
 ### 4. Blocking
 
@@ -156,7 +161,8 @@ Registered cases name what they wait for.
 |---|---|---|---|---|
 | B1 | wired (pytest) | O3's document | `POST /api/model3d/cad/heat` | `CAD_BOUNDARY_RESELECT`; the mesher is never called. |
 | B2 | wired | O3's document | Worker mesh replay (`--plc`) | Refused with *Reselect unresolved temperature boundaries before meshing or solving*. |
-| B3 | registered, *contract* (required-condition model) | A pending condition with reason deleted | Mesh, solve and Run | Each is refused; the message names the condition and its last face. |
+| B3 | registered, *contract* (required-condition model) | An unresolved condition of each reason: split, merge, deleted | Mesh, solve and Run | Every temperature condition is required. Each route is refused with `CAD_UNRESOLVED`, and the message names the condition and its last face. |
+| B4 | registered, *contract* (recompute route) | O6's project, then a split that leaves a condition unresolved | Recompute from the current model | Refused with `CAD_UNRESOLVED`; no run is replaced. Recomputing a run from its own saved document is unaffected. |
 
 ### 5. Adversarial cases
 
@@ -174,23 +180,25 @@ Registered cases name what they wait for.
 | A10 | wired | A1's input | Width 25, then merge | 290 K and 300 K both pending (merge); no value is kept silently. |
 | A11 | wired | Plate | Split bottom and right; 301 to 304 K on the four halves | Each value on its own half (8 faces). |
 | A12 | registered (topology-changing dimension edit) | Plate with conditions | A dimension edit that changes the number of kernel faces | Unique successors keep their conditions; split or vanished faces become pending; nothing moves because kernel indices were renumbered. |
-| A13 | registered, *contract* (any operation that reverses a line's authored direction) | O4's document | An operation that reverses the bottom line | Each condition stays on the same physical half (by centroid) or becomes pending. On `main`, a raw file edit that reverses a split line swaps which physical half carries each child ID. |
+| A13 | registered, *contract* (any operation that reverses a line's authored direction) | O4's document | An operation that reverses the bottom line | Child 0 is the half that touches the authored start. The operation keeps each child on the same physical half, or reports the change so that the condition becomes unresolved. A silent swap fails criterion 5. On `main`, a raw file edit that reverses a split line swaps which physical half carries each child ID. |
+| A14 | registered, *contract* (`next_id`) | Plate | A5's steps | The right split's children get IDs never used before in the document, so no old reference, unresolved item or saved run names them. The 300 K item stays unresolved with candidate `side:bottom`. |
 
 ### 6. Undo and redo
 
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
-| U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document exactly (deep equality, pending entries included). Redo walks forward the same way. The sequence ends in a pending state. |
+| U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document with byte-identical JSON, pending entries included. Redo walks forward the same way. The sequence ends in a pending state. |
 | U2 | registered (DOM harness for the CAD view) | O2's document | Drag the end face from 5 to 8 mm over many pointer moves; then Esc during a second drag | One history entry; undo returns depth 5 with the conditions unchanged; Esc records nothing. |
 | U3 | registered (stage 2 commands) | Stage 2 documents | Each new command kind | As U1. |
+| U4 | registered, *contract* (version 4 history) | O3's document | Split a cap, set width 0, add an overlapping condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
 
 ### 7. Units and workplanes
 
 | ID | Status | Input | Operation | Expected |
 |---|---|---|---|---|
 | N1 | wired | The plate written in metres | Save, reopen, replay | Identical reply after reopen. Every face matches the millimetre plate within 10⁻¹² relative. |
-| N2 | registered, *contract* (unit-change command) | O4's document | mm → m → mm | Faces within 10⁻¹² relative; every condition and pending entry on the same face; a second round trip is exact. |
-| N3 | registered, *contract* (workplanes other than XY) | Plate on XZ, YZ and an offset plane | Reopen, then a unit change | `start` stays the cap on the sketch plane and `end` the cap at plane + depth along the normal; sides keep their lines. |
+| N2 | registered, *contract* (unit-change command) | O4's document | Each pair of mm, cm, m and in, there and back | Every replayed vertex, area and the volume within 10⁻¹² relative. Every condition and unresolved item is on the same face. One undo step, and undo restores byte-identical JSON. |
+| N3 | registered, *contract* (workplanes other than XY) | Plate on YZ, ZX and a custom workplane | Replay, reopen, unit change | Workplanes are saved and validated. Until the worker builds them, a non-XY plane is refused with `CAD_PLANE_UNSUPPORTED` and the last valid model is kept. Once built, `start` stays the cap on the sketch plane and `end` the cap at plane + depth along the normal. Sides keep their lines. |
 
 ## Findings on main
 
@@ -199,16 +207,18 @@ not failures of the wired cases.
 
 - A pending condition cannot be discarded (T13). When its face was deleted and there
   are no candidates, the user can only unblock the solve by assigning the temperature to
-  some face.
+  some face. The version 4 contract always allows deleting a condition (T15).
 - Child IDs are reused after a merge (A5). `main` resolves this safely, because pending
   entries resolve only through their candidates. An implementation that resolved a
   pending entry by its own old face name would put the condition on the wrong face.
+  Version 4 forbids reuse with `next_id` (A14).
 - Half 0 is defined by the authored line direction (A2, A13). Any stage 2 operation that
-  can reverse a line must remap the halves or ask.
+  can reverse a line must remap the halves or ask. The version 4 contract states this.
 - *Use selected face* accepts any current face, not only the candidates. This is an
   explicit user choice and is allowed by criterion 5.
-- A merge of halves with equal temperatures asks (C2). Stage 2 may keep the value
-  instead; both outcomes are registered.
+- A merge of halves with equal temperatures asks (C2), as version 4 also requires when
+  the halves are in separate conditions. Only one condition that covers both halves
+  keeps its value (C5).
 
 ## Running the cases
 
@@ -228,8 +238,8 @@ pytest; its Node entry is skipped.
 
 On 2026-12-07, at `main` `290dc0920` plus this corpus, with a worker built by
 `tools/studio_cad/build.py` from SolidCraft `021f71592a29056834e713a49926b41980b15825`
-(Linux x86-64, Node.js and Python 3.12): the Node runner reported 49 tests, 34 pass,
-0 fail, 1 skipped (B1, which runs in pytest) and 14 todo. `test_cad_face_tracking_corpus.py`
+(Linux x86-64, Node.js and Python 3.12): the Node runner reported 55 tests, 34 pass,
+0 fail, 1 skipped (B1, which runs in pytest) and 20 todo. `test_cad_face_tracking_corpus.py`
 passed all 13 tests, B1 included. The largest centroid deviation from the closed form was
 3.6 × 10⁻¹⁵ mm, and the area, volume and metre-versus-millimetre differences were 0, so
 the tolerances above are not near their limits. This is a snapshot of one run; check the
