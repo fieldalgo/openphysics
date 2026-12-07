@@ -1669,7 +1669,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
-   "description": {"en": "Inductance matrix between conductors of an axisymmetric magnetostatic solve (output).", "ko": "축대칭 정자기 풀이의 도체 사이 인덕턴스 행렬(출력)."}
+   "description": {"en": "Inductance of a solve over a full body of revolution: the matrix between conductors of an axisymmetric magnetostatic solve, or the self-inductance of an axisymmetric loop current (output).", "ko": "회전체 전체에 대한 풀이의 인덕턴스: 축대칭 정자기 풀이의 도체 사이 행렬 또는 축대칭 고리 전류의 자기 인덕턴스(출력)."}
   },
   "inductance_per_depth": {
    "dimension": {"M": 1, "L": 1, "T": -2, "I": -2},
