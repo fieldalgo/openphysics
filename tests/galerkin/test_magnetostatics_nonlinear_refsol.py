@@ -86,7 +86,7 @@ def test_n3_solenoid_energy_coenergy_and_flux_linkage(level, levels, coenergy_le
     a, b, height = 2*MM, 3*MM, 2*MM
     J = field_at(level)/(b - a)
     expected = ref.solenoid_integrals(position=(a, b), current_density=J, length=height, **CURVE)
-    assert expected.current == pytest.approx(J*(b - a)*height, rel=1e-15)
+    assert expected.current == pytest.approx(J*(b - a)*height, rel=1e-15, abs=0)
     results = {}
     for k in sorted(set(levels) | set(coenergy_levels)):
         mesh, kwargs = _solenoid(k, IRON)
