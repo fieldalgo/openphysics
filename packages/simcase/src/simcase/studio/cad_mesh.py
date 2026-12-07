@@ -112,6 +112,9 @@ def generate(doc, h_mm=None, *, jobs):
     solid = cad_replay.replay(doc, for_mesh=True)
     if not solid["ok"]:
         return solid
+    if solid["unresolved_sources"]:
+        return dict(ok=False, code="CAD_REF_UNRESOLVED",
+                    refused="Every CAD source must name exactly one face before meshing.")
     if h < (solid["measure"]["volume"] * TETRAHEDRA_PER_VOLUME / DEFAULT_ELEMENT_COUNT_LIMIT) ** (1/3):
         return dict(ok=False, code="CAD_MESH_LIMIT", refused="Estimated tetrahedron count exceeds the Studio limit.")
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],

@@ -15,6 +15,10 @@ use std::{
 };
 mod document;
 use document::{Command, Document, Error, Line, Point, Rule};
+use document::check;
+
+/// Studio accepts this reply protocol only from a worker at the pinned revision.
+const PROTOCOL: u32 = 3;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {
@@ -81,7 +85,7 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             "A CAD boundary condition requires a solid",
         )?;
     }
-    let header = json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
+    let header = json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION")});
     if doc.commands.is_empty() {
         let mut reply = header;
         reply["stage"] = json!("empty");
@@ -144,8 +148,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
                     sketch_lines.push((id.clone(), a, b));
                     segments.insert(id, sk.add_line_pts(a, b, None).map_err(|e| e.to_string())?);
                 }
-                require(
+                check(
                     degree.len() == pts.len() && degree.values().all(|n| *n == 2),
+                    "CAD_SKETCH_OPEN",
                     "Open sketch outline",
                 )?;
                 for rule in constraints {
@@ -219,18 +224,21 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         .map_err(|e| e.to_string())?;
     }
     let solved = solve(&mut sk);
-    require(
+    check(
         solved.ok() && solved.dof == 0 && solved.failing.is_empty() && solved.redundant.is_empty(),
+        "CAD_SKETCH_CONSTRAINTS",
         "Sketch has conflicting, redundant or missing constraints",
     )?;
     let profiles = find_profiles_checked(&sk);
-    require(
+    check(
         !profiles.incomplete && profiles.profiles.len() == 1,
+        "CAD_SKETCH_PROFILE",
         "Expected one closed sketch profile",
     )?;
     let profile = &profiles.profiles[0];
-    require(
+    check(
         profile.hole_curves.is_empty() && profile.outer_curves.len() == sk.curves.len(),
+        "CAD_SKETCH_PROFILE",
         "Expected one simple closed outline",
     )?;
     let Some((feature, body_id, depth)) = extrusion else {
@@ -247,8 +255,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         reply["degrees_of_freedom"] = json!(solved.dof);
         return Ok(reply);
     };
-    require(
+    check(
         kernel::which(OpKind::Extrude) == kernel::Which::Solidcore,
+        "CAD_EXTRUDE",
         "SolidCore backend unavailable",
     )?;
     let source_lines = sketch_lines
@@ -259,7 +268,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             b: sk.points[b].pos,
         })
         .collect::<Vec<_>>();
-    let (region, sources) = faces::extrusion_profile(&profile.region, &source_lines, &splits)?;
+    let sketch_id = sketch_id.ok_or("Missing sketch")?;
+    let (region, sources) =
+        faces::extrusion_profile(&profile.region, &source_lines, &splits, &sketch_id)?;
     let outline: Vec<_> = region
         .outer
         .segs
@@ -270,19 +281,28 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         })
         .collect();
     let bodies = kernel::extrude(&Plane::XY, std::slice::from_ref(&region), 0., depth)
-        .map_err(|e| e.to_string())?;
-    require(
+        .map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
+    check(
         bodies.len() == 1 && bodies[0].validity().is_empty(),
+        "CAD_EXTRUDE",
         "Invalid extrusion",
     )?;
     let body = &bodies[0];
-    let measure = kernel::measure(body).map_err(|e| e.to_string())?;
-    require(
+    let measure =
+        kernel::measure(body).map_err(|e| Error::coded("CAD_EXTRUDE", e.to_string()))?;
+    check(
         measure.measured_by == "smlib" && measure.volume > 0.,
+        "CAD_EXTRUDE",
         "SolidCore mass properties unavailable",
     )?;
-    let prefix = format!("{body_id}/{feature}/{}", sketch_id.ok_or("Missing sketch")?);
-    let face_table = faces::boundary_faces(body, &prefix, &sources, &conditions)?;
+    let naming = faces::Naming {
+        body: &body_id,
+        feature: &feature,
+        sketch: &sketch_id,
+    };
+    let prefix = format!("{body_id}/{feature}/{sketch_id}");
+    let (face_table, unresolved_sources) =
+        faces::boundary_faces(body, &naming, &sources, &conditions)?;
     for (i, j, u) in pending {
         if !(u.face.starts_with(&format!("{prefix}/"))
             && u.candidates
@@ -313,8 +333,9 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             .collect::<Result<_, _>>()?;
         let mut facets = Vec::new();
         for f in &face_table {
-            require(
+            check(
                 f.reference.is_some(),
+                "CAD_REF_UNRESOLVED",
                 "Missing or ambiguous CAD face reference",
             )?;
             let mut facet = Vec::new();
@@ -336,8 +357,8 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
             facets.push(facet);
         }
         return Ok(
-            json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
-            "body":body_id,"measure":measure,"face_table":face_table,"depth_mm":depth,
+            json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
+            "body":body_id,"measure":measure,"face_table":face_table,"unresolved_sources":unresolved_sources,"depth_mm":depth,
             "plc":{"version":1,"vertices_mm":vertices,"facets":facets}}),
         );
     }
@@ -345,8 +366,8 @@ fn replay(doc: Document, for_mesh: bool) -> Result<Value, Error> {
         .mesh(&kernel::MeshTolerance::chord(0.01))
         .map_err(|e| e.to_string())?;
     Ok(
-        json!({"ok":true,"protocol":2,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
-        "body":body_id,"feature":feature,"degrees_of_freedom":solved.dof,"residual":solved.max_residual,
+        json!({"ok":true,"protocol":PROTOCOL,"kernel_commit":env!("SOLIDCRAFT_REVISION"),
+        "body":body_id,"feature":feature,"unresolved_sources":unresolved_sources,"degrees_of_freedom":solved.dof,"residual":solved.max_residual,
         "area_mm2":profile.area,"depth_mm":depth,"measure":measure,"face_table":face_table,"prescribed_temperature":prescribed_temperature,
         "outline_mm":outline,"mesh":{"vertices_mm":mesh.positions,"triangles":mesh.triangles,"owners":mesh.tri_face,
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces}}),
