@@ -7,13 +7,15 @@ q = emissivity * sigma * (T**4 - T_ambient**4) (absolute K, no view factors). ``
 ``mesh.tagged_faces`` tags to constant (emissivity, ambient_temperature) pairs, as 3D convection
 takes constants. The radiated rate and its exact tangent are integrated with Radon's seven-point
 triangle rule, exact for the degree-5 integrands of a linear face temperature.
-``solve_steady_radiating`` is the Newton solve of ``galerkin.thermal3d.solve_steady_heat_3d``
+``solve_steady_radiating`` is the Newton solve of ``galerkin.thermal3d.solve_steady_heat_3d`` and
+``integrate_radiating`` the backward-Euler histories of ``galerkin.transient_heat3d.solve_transient_heat_3d``
 when an emissivity is positive; internal, consistent SI units.
 """
 from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from ._radiation import SIGMA, newton
@@ -22,7 +24,7 @@ from ._thermal3d import boundary_system, fully_prescribed_tag
 from .core.checks import finite_scalar
 from .core.tets import tet_gradients
 
-__all__ = ["SurfaceRadiation3D", "surface_radiation_3d", "solve_steady_radiating"]
+__all__ = ["SurfaceRadiation3D", "surface_radiation_3d", "solve_steady_radiating", "integrate_radiating"]
 
 _R15 = np.sqrt(15.0)
 _A1, _B1 = (6 - _R15) / 21, (9 + 2 * _R15) / 21
@@ -205,3 +207,108 @@ def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, s
     local = increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
     flux = -k[:, None] * np.einsum("tnd,tn->td", gradients, local)
     return temperature, flux, reaction, residual, outward, convective, radiative, balance_error, fixed, tuple(history)
+
+
+def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, capacity_mass, samples,
+                        radiating, source):
+    """Backward-Euler histories of a radiating tetrahedral solve, Newton at every interval.
+
+    The fields of ``galerkin._thermal3d.solve_transient_fields`` plus ``outward_radiative_heat_rate``
+    and ``newton_residuals``. The increment u = T - T_ref takes one reference per connected
+    component (its first node's initial temperature); each interval solves
+    M (u - u_prev)/dt + K u + H u - f + G - B + R(u + T_ref) = 0 on the free nodes by
+    ``galerkin._radiation.newton`` from u_prev, with the conduction applied to the field centered
+    on the component's first node (K annihilates constants). A callable source is evaluated at
+    each interval's midpoint, as in the linear solve. Then the 1e-10 free-residual and per-component
+    balance checks of the 2D radiating solve apply.
+    """
+    from ._thermal3d import _source_load        # package-private: the linear solve's source load
+    n = mesh.num_nodes
+    pairs = mesh.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+    count, labels = connected_components(graph, directed=False)
+    _, first = np.unique(labels, return_index=True)
+    offsets = initial[first]
+    reference = offsets[labels]
+    robin, outward, ambient = boundary_system(samples, labels, offsets)
+    mass = capacity_mass.tocsr()
+    fixed = np.array(sorted(prescribed), dtype=int)
+    free = np.setdiff1d(np.arange(n), fixed)
+    abs_mass, abs_conduction, abs_robin = abs(mass), abs(conduction), abs(robin)
+
+    def centered(u):
+        return u - u[first][labels]
+
+    dynamic = callable(source)
+    load = None if dynamic else _source_load(mesh, source)
+    temperature = np.empty((len(times), n))
+    temperature[0] = initial
+    stored = np.empty(len(times))
+    stored[0] = (mass @ initial).sum()
+    names = ("generated_heat_rate", "outward_prescribed_heat_rate", "outward_convective_heat_rate",
+             "reaction_heat_rate", "heat_storage_rate", "residual_heat_rate", "outward_radiative_heat_rate")
+    histories = {name: np.empty((len(steps), n)) for name in names}
+    newton_history = []
+    previous = initial - reference
+    for i, dt in enumerate(steps):
+        if dynamic:
+            load = _source_load(mesh, source(float(times[i] + dt / 2)))
+        forcing = load - outward + ambient
+        if not np.all(np.isfinite(forcing)):
+            raise ValueError(f"nonfinite heat load on interval {i}")
+        system = (mass / dt + conduction + robin).tocsr()
+
+        def residual_of(u, previous=previous, forcing=forcing, dt=dt):
+            return (mass @ ((u - previous) / dt) + conduction @ centered(u) + robin @ u - forcing
+                    + radiating.outward(u + reference))
+
+        def scale_of(u, previous=previous, forcing=forcing, dt=dt):
+            return max(float(np.max(abs_mass @ np.abs((u - previous) / dt) + abs_conduction @ np.abs(centered(u))
+                                    + abs_robin @ np.abs(u) + np.abs(forcing)
+                                    + radiating.magnitude(u + reference))), np.finfo(float).tiny)
+
+        def solve_increment(tangent, residual, system=system):
+            correction = np.zeros(n)
+            if len(free):
+                correction[free] = splu((system + tangent)[free][:, free].tocsc()).solve(-residual[free])
+            return correction
+
+        current, history = newton(radiating, reference, previous.copy(), fixed, free, residual_of,
+                                  solve_increment, scale_of)
+        storage = mass @ (current - previous) / dt
+        convective = robin @ current - ambient
+        radiative = radiating.outward(current + reference)
+        residual = storage + conduction @ centered(current) + robin @ current - forcing + radiative
+        absolute = current + reference
+        absolute[fixed] = initial[fixed]
+        if not all(np.all(np.isfinite(a)) for a in (absolute, residual, convective, radiative)):
+            raise ValueError(f"nonfinite transient heat solution on interval {i}")
+        # The nodal scale of the linear 3D solve (galerkin._thermal3d._integrate): |M| |du| / dt +
+        # |K + H| |du| + |its right-hand side|, du the interval's increment, plus the radiated magnitude.
+        delta = current - previous
+        linear_rhs = forcing - conduction @ centered(previous) - robin @ previous
+        nodal_scale = (abs_mass @ np.abs(delta) / dt + (abs_conduction + abs_robin) @ np.abs(delta)
+                       + np.abs(linear_rhs) + radiating.magnitude(current + reference))
+        if len(free) and np.max(np.abs(residual[free])) > 1e-10 * max(float(np.max(nodal_scale)),
+                                                                        np.finfo(float).tiny):
+            raise ValueError(f"transient heat solve failed the free residual tolerance on interval {i}")
+        reaction = np.zeros(n)
+        reaction[fixed] = residual[fixed]
+        rates = (load, reaction, -outward, -convective, -radiative, -storage)
+        magnitude = radiating.magnitude(absolute)
+        for component in range(count):
+            nodes = labels == component
+            imbalance = sum(float(r[nodes].sum()) for r in rates)
+            throughput = sum(float(np.abs(r[nodes]).sum()) for r in rates) + float(magnitude[nodes].sum())
+            if not np.isfinite(imbalance) or abs(imbalance) > 1e-10 * max(throughput, np.finfo(float).tiny):
+                raise ValueError(f"transient heat solve failed the heat balance tolerance on interval {i}")
+        temperature[i + 1] = absolute
+        stored[i + 1] = stored[i] + dt * storage.sum()
+        for name, values in zip(names, (load, outward, convective, reaction, storage, residual, radiative)):
+            histories[name][i] = values
+        newton_history.append(tuple(history))
+        previous = current
+    for values in (times, temperature, stored, *histories.values()):
+        values.setflags(write=False)
+    return dict(time=times, temperature=temperature, stored_heat=stored, **histories,
+                newton_residuals=tuple(newton_history))
