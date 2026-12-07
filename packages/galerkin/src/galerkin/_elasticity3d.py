@@ -109,6 +109,24 @@ def _amg_builder(mesh, reduced, held, groups):
     return build
 
 
+_NO_FALLBACK = ("the elastic system of {unknowns:,} unknowns was not solved: {why}, and direct_fallback is off, "
+                "so nothing was factored")
+
+
+def _refuse_factor(unknowns):
+    """What stands in for the factorization when ``direct_fallback`` is off: the refusal, raised where the
+    factorization would have been built (``RepeatedSolve`` then raises it at every later solve)."""
+    raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="the iteration was not accepted (its cap, its "
+                                         "correction test or a check of the solve)"))
+
+
+def direct_fallback_option(value):
+    """``value`` as a bool if it is one, else TypeError."""
+    if not isinstance(value, (bool, np.bool_)):
+        raise TypeError("direct_fallback must be True or False")
+    return bool(value)
+
+
 def constrained_dofs(mesh, prescribed, bonds=None, *, allow_rigid_modes=False):
     if not isinstance(prescribed, Mapping):
         raise ValueError("prescribed_displacement must map (node, component) to metres")
@@ -535,10 +553,12 @@ class ElasticEquilibrium:
 
     def __init__(self, mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                  body_force_density=None, traction=None, bonded_interfaces=None,
-                 interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal"):
+                 interface_normal_stiffness=None, interface_tangential_stiffness=None, preconditioner="diagonal",
+                 direct_fallback=True):
         refuse_mechanical_text(youngs_modulus, poisson_ratio, prescribed_displacement, body_force_density, traction)
         self.preconditioner = preconditioner_option(preconditioner)
         self.mesh = mesh
+        self.direct_fallback = direct_fallback_option(direct_fallback)
         self.gradients, self.volumes = element_geometry(mesh)
         young, poisson, self.shear, self.lame = elastic_moduli(mesh, youngs_modulus, poisson_ratio)
         self.pressure_per_strain = young / (1 - 2 * poisson)
@@ -623,17 +643,26 @@ class ElasticEquilibrium:
         # than _REACH_LIMIT converges slowly and its factorization is cheap: it is factored here.
         # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
         # built once per operator); which systems are iterated, and everything that decides, is the same.
-        if (self.spring is None and self.free.size > _spd_solve.ITERATIVE_ABOVE
-                and support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT
+        #
+        # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
+        # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
+        # iteration does not accept, and an operator the iteration cannot be given, are refused.
+        unknowns = int(self.free.size)
+        no_fallback = not self.direct_fallback and unknowns > _spd_solve.ITERATIVE_ABOVE
+        if (self.spring is None and unknowns > _spd_solve.ITERATIVE_ABOVE
+                and (no_fallback or support_reach(mesh.nodes, self.supports) <= _REACH_LIMIT)
                 and (parts if springs is None    # the count on perfect ties alone, as before springs counted
                      else rigid_bodies(mesh, None if bonds is None else groups)) == components):
+            direct = (lambda: _refuse_factor(unknowns)) if no_fallback else (lambda: _factor(operator))
             if getattr(self, "preconditioner", "diagonal") == "amg":
                 build = _amg_builder(mesh, reduced, held, None if bonds is None else groups)
-                self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
-                                                       correction_limit=_CORRECTION_LIMIT, preconditioner=build)
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT,
+                                                       preconditioner=build)
             else:
-                self.factor = _spd_solve.RepeatedSolve(operator, lambda: _factor(operator),
-                                                       correction_limit=_CORRECTION_LIMIT)
+                self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=_CORRECTION_LIMIT)
+        elif no_fallback:
+            raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
+                                                 "iteration (a spring interface, or parts joined by less than a face)"))
         else:
             self.factor = _factor(operator) if self.free.size else None
 

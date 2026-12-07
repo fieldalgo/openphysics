@@ -126,7 +126,7 @@ class Elasticity3DResult(ResultSurface):
 def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
                         body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
-                        preconditioner="diagonal"):
+                        preconditioner="diagonal", direct_fallback=True):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -156,17 +156,25 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     accepted by a correction, else the direct solve; "amg" preconditions those iterations with one
     smoothed-aggregation V-cycle from PyAMG with the six rigid-body modes as near-null space, instead
     of the diagonal (an optional dependency: pip install "galerkin[amg]"; AMGUnavailableError, an
-    ImportError, without it). Which systems are iterated, the acceptance rule and the direct fallback
-    are the same. At or below 10,000 free unknowns, and on the other paths, it changes nothing. See
+    ImportError, without it). With the default direct_fallback=True, which systems are iterated,
+    the acceptance rule and the direct fallback are the same. At or below 10,000 free unknowns, and on the other paths, it changes nothing. See
     docs/packages/galerkin/elasticity3d.md.
+
+    direct_fallback=False changes only a system of more than 10,000 free
+    unknowns: it is solved by the iteration alone, whatever its reach from the
+    supports, and a system the iteration does not accept (or cannot be given)
+    is refused with ValueError instead of being factored. The two combine:
+    preconditioner="amg" with direct_fallback=False preconditions that iteration
+    with AMG and still never factors.
     """
     _elasticity3d.preconditioner_option(preconditioner)
     if (isinstance(mesh, Mesh3D) and bonded_interfaces is None and interface_normal_stiffness is None
             and interface_tangential_stiffness is None
             and any(_live_leaves(value) for value in (youngs_modulus, poisson_ratio, prescribed_displacement,
                                                        body_force_density, traction))):
-        # the live entry's NumPy solve keeps the caller's preconditioner
-        solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner, **inputs)
+        # the live entry's NumPy solve keeps the caller's preconditioner and direct_fallback
+        solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner,
+                                                           direct_fallback=direct_fallback, **inputs)
         return _solve_live(mesh, solve=solve, youngs_modulus=youngs_modulus,
                            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
                            body_force_density=body_force_density, traction=traction)
@@ -174,5 +182,6 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
         mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
-        interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner)
+        interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
+        direct_fallback=direct_fallback)
     return Elasticity3DResult(**system.fields())
