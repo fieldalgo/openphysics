@@ -1,0 +1,281 @@
+# CAD document version 4: identifiers, units, workplanes, conditions and face tracking
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v4.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents)
+
+**Status: planned contract.** Studio and the CAD worker do not read or write version 4
+yet. This page fixes the file shape, rules and division of work that the version 4
+implementation must follow. Studio reads versions 1–3 as described in the
+[workspace page](workspace.md#dimensioned-cad-documents). A later change may amend this
+contract. The amending change must edit this page, its Korean counterpart and the
+affected tests together.
+
+Version 4 makes four things explicit that versions 1–3 imply from the file's contents:
+
+- the identity of every entity;
+- the length unit and the sketch plane;
+- the set of faces that each boundary condition uses;
+- how a condition follows its faces when the topology changes.
+
+The geometry grammar is unchanged: one sketch with one closed straight-edged outline,
+one extrusion, and optional side splits. Arcs, other planes in the worker, revolves,
+holes, booleans and the feature tree come later. Version 4 is shaped so that they can
+be added without another change to identity or conditions.
+
+## 1. Document
+
+```json
+{
+  "format": "openphysics-cad",
+  "version": 4,
+  "name": "Plate",
+  "unit": "mm",
+  "next_id": 3,
+  "workplanes": [],
+  "commands": [
+    {"op": "sketch", "id": "sketch1", "plane": "XY",
+     "points": [{"id": "a", "xy": [0, 0]}, {"id": "b", "xy": [20, 0]},
+                {"id": "c", "xy": [20, 10]}, {"id": "d", "xy": [0, 10]}],
+     "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"},
+               {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
+     "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
+                     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+                     {"id": "align-right", "kind": "vertical", "line": "right"},
+                     {"id": "align-top", "kind": "horizontal", "line": "top"},
+                     {"id": "align-left", "kind": "vertical", "line": "left"},
+                     {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+                     {"id": "height", "kind": "length", "line": "right", "value": 10}]},
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}
+  ],
+  "conditions": [
+    {"id": "bc1", "kind": "fixed_temperature", "kelvin": 300,
+     "faces": ["body1/extrude1/sketch1/start"], "unresolved": []},
+    {"id": "bc2", "kind": "fixed_temperature", "kelvin": 320,
+     "faces": ["body1/extrude1/sketch1/end"], "unresolved": []}
+  ]
+}
+```
+
+Readers refuse unknown keys at every level, as versions 1–3 do. Readers also refuse a
+`version` greater than the newest one they support. In that case they keep the active
+project and report the code `CAD_VERSION_NEWER` (section 8). All top-level keys are
+required in a version 4 file. Empty lists are written as `[]`.
+
+## 2. Identifiers
+
+- **Syntax.** An ID is 1–64 ASCII characters from `A–Z a–z 0–9 _ . -`. The reference
+  separator `/` and `#` are excluded.
+- **One namespace.** IDs are unique across the whole document. This covers commands,
+  sketch points, lines, constraints, bodies, split children, workplanes and conditions.
+- **No reuse.** `next_id` is a positive integer. Studio names a new entity `<prefix><n>`
+  with `n = next_id`, then increments `next_id`. It never derives a name from the
+  smallest unused number. A deleted entity's ID is therefore never reused within the
+  document. An old reference or a saved result can never silently resolve to a newer
+  entity. Prefixes: `sketch`, `p` (point), `l` (line), `k` (constraint), `extrude`,
+  `body`, `split`, `part` (split child), `wp` (workplane), `bc` (condition).
+- **Imported IDs** that satisfy the syntax are kept as written. When a reader upgrades a
+  file, it sets `next_id` to one more than the largest integer suffix of any ID in it
+  (or 1 if none has one). This keeps `<prefix><n>` free of collisions.
+- **Every command has an `id`**, including `split_side`. Version 4 has no
+  `set_dimension` command (section 7).
+- **No positions.** Files, references and conditions never contain kernel face indices,
+  display triangle numbers or memory addresses.
+
+## 3. Units
+
+- `unit` is one of `mm`, `cm`, `m` and `in`. The exact factors are 1, 10, 1000 and
+  25.4 mm. Every length in `commands` and `workplanes` uses the document unit. Angles,
+  when added, use degrees. Temperatures use kelvin. The worker computes in millimetres.
+  Saved results stay in SI units as they are now.
+- **Changing the unit keeps the geometry.** Studio multiplies every stored length by the
+  exact factor ratio and writes the result with up to 17 significant digits. Converting
+  to another unit and back reproduces every replayed vertex, area and volume within a
+  relative 10⁻¹². It is a single undo step.
+- The existing value bounds still apply after conversion to millimetres:
+  10⁻⁵–10⁶ mm for lengths and |coordinate| ≤ 10⁶ mm.
+
+## 4. Workplanes
+
+- `sketch.plane` names either a built-in plane or a workplane ID. The built-in planes
+  are right-handed:
+  - `XY`: sketch x → +X, sketch y → +Y, normal +Z;
+  - `YZ`: sketch x → +Y, sketch y → +Z, normal +X;
+  - `ZX`: sketch x → +Z, sketch y → +X, normal +Y.
+- A workplane is `{"id", "origin": [x, y, z], "x_axis": [..3], "normal": [..3]}`.
+  - `origin` is in the document unit.
+  - `x_axis` and `normal` must be nonzero and perpendicular within 10⁻⁹ after
+    normalization.
+  - `y_axis = normal × x_axis`.
+- An extrusion goes from the sketch plane along +normal by `depth`. The faces at the
+  plane and at the far end are `start` and `end`.
+- **Worker scope in this contract.** The worker builds only `XY`. Any other plane is read,
+  validated and saved. The worker refuses to build it with `CAD_PLANE_UNSUPPORTED` and
+  keeps the last valid model. A face-attached plane (`{"id", "on_face": <reference>}`)
+  is reserved for later sketching on faces and is refused for now.
+
+## 5. Face references
+
+A face reference names a face by what created it:
+`<body>/<feature>/<sketch>/start`, `…/end` or `…/side/<line-or-split-child>`. This is
+the version 1–3 grammar, so mesh boundary names, saved results and `outward_w` keys are
+unchanged. Later features extend the last part. A later feature never changes the
+meaning of an existing reference.
+
+After each replay, every current face falls into one of two groups:
+
+- **Resolved.** Exactly one face carries the reference. Only a resolved reference can
+  hold a condition, be meshed or be solved.
+- **Ambiguous.** The face has no reference, or another face carries the same reference.
+  An ambiguous face shows as not uniquely identifiable and cannot take a condition. This
+  is the current rule.
+
+### Worker reply (protocol 3)
+
+Each `face_table` entry gains `sources`. This is the list of document-level origins
+that the kernel history reports for the face, for example
+`["sketch1/line/bottom"]`, `["extrude1/cap/end"]`, or several origins for a merged face.
+A reference is derived from `sources` and never from the kernel face index. The reply
+also lists `unresolved_sources`: sources that yield zero faces or more than one face in
+this replay. A refusal carries `code` and, where it applies, `path`, a JSON pointer into
+the document (section 8). Studio accepts protocol 3 only from a worker built at the
+pinned SolidCraft revision.
+
+## 6. Conditions and their face sets
+
+- A condition is `{"id", "kind", <value fields>, "faces": [references], "unresolved": [...]}`.
+- This contract has one kind: `fixed_temperature` with `kelvin` in [1, 2000]. Every
+  condition of this kind is required.
+- `faces` is a set of references (no duplicates). It is the selection the user made:
+  one face, or several faces, such as both halves of a split side.
+- A face may appear in at most one fixed-temperature condition. An overlap is refused
+  with `CAD_CONDITION_OVERLAP` and the active model is kept.
+- The worker turns the resolved faces into the existing named-boundary input:
+  `prescribed_temperature[reference] = "<kelvin> K"`.
+- `unresolved` holds `{"face", "reason", "candidates"}` items:
+  - `face` is a reference that no longer resolves.
+  - `reason` is `split`, `merge` or `deleted`.
+  - `candidates` are current resolved references, possibly none.
+- A condition with a nonempty `unresolved` list blocks meshing and solving. The block
+  covers every route, including recomputing a saved run from the current model. The
+  code is `CAD_UNRESOLVED`.
+
+### Transfer rule after a topology change
+
+A topology change provides a change record: a list of `{"from": [old refs], "to": [new refs]}`
+items. Each item lists the complete parent and child sets, including faces that carry no
+condition. Commands that change topology produce the record when they are applied,
+as `split_side` does now. The worker's `sources` provide it for changes that come from
+geometry.
+
+For each condition C and each reference r in C.faces:
+
+1. r is not in any `from`: keep r.
+2. r has no successor: move r to `unresolved` with `deleted` and no candidates.
+3. r has one successor n, and every parent of n is in C.faces: replace r by n. Several
+   parents that map to the same n become one entry.
+4. r has one successor n, and n has a parent outside C.faces: move r to `unresolved`
+   with `merge` and candidate n. Applying C to n would cover a surface the user did not
+   choose.
+5. r has more than one successor: move r to `unresolved` with `split` and all
+   successors as candidates. Studio may offer "use all candidates". It does not apply
+   that choice automatically.
+
+Existing `unresolved` candidates are mapped through the same record. A candidate that
+no longer exists is dropped. Resolving an item adds the chosen references to C.faces,
+subject to the overlap rule, and removes the item. Removing the last face of a condition
+without resolving it leaves the condition with empty `faces` and nonempty `unresolved`.
+It does not delete the condition. **No other path assigns a condition to a face.** The
+acceptance test counts the cases where a condition ends up on a face that this rule does
+not give it; the count must be zero.
+
+## 7. Editing operations and undo
+
+Studio separates **editing operations**, which are user actions, from **document
+commands**, which form the model's ordered construction steps. An editing operation
+maps one valid document to another.
+
+- **Dimensions are edited in place.** Applying dimensions writes `value` on the length
+  constraint. Version 4 has no `set_dimension`. When a reader upgrades a version 1–3
+  file, it applies the last `set_dimension` for each target and drops the commands.
+- **Transfer happens in the same step.** An operation that changes topology applies its
+  own change record (section 6) in the same step. Undoing the operation restores the
+  conditions and their `unresolved` lists exactly.
+- **One user action is one history entry.** Examples:
+  - a drag, recorded on release; Esc records nothing;
+  - one Apply that changes several dimensions;
+  - a unit change;
+  - a split or merge together with its condition transfer;
+  - resolving one unresolved item.
+  Each entry has an English and a Korean label.
+- **Only successful replays are recorded.** An operation is recorded after its replay
+  succeeds. A refused operation leaves the document, the history and the selection
+  unchanged and reports the refusal code.
+- **Undo and redo.**
+  - Undo or redo restores the byte-identical document JSON, including `next_id`.
+  - Replaying the restored document yields the same references and measures. With the
+    same worker binary, the floating-point values are identical.
+  - A new operation after an undo discards the redo branch.
+  - Replies carry the document revision that produced them. Studio ignores a reply for
+    an older revision.
+- **History belongs to the session.** It is not saved in the file. Opening a file starts
+  a new history whose first entry is the opened document.
+
+## 8. Refusal codes
+
+Refusals keep an English sentence for logs and a stable `code`. Studio picks the
+displayed text, including Korean, from the code and its parameters, and not from the
+English sentence. Initial codes:
+
+| Code | Meaning |
+|---|---|
+| `CAD_VERSION`, `CAD_VERSION_NEWER` | unsupported or newer document version, or a worker protocol or revision mismatch |
+| `CAD_SCHEMA` | unknown key, wrong type or missing key (`path` given) |
+| `CAD_ID_INVALID`, `CAD_ID_DUPLICATE`, `CAD_ID_UNKNOWN` | ID syntax, uniqueness or a dangling ID reference |
+| `CAD_UNIT`, `CAD_RANGE` | unknown unit, or a length or temperature outside its bounds |
+| `CAD_PLANE_UNSUPPORTED`, `CAD_PLANE_INVALID` | a plane the worker cannot yet build, or a degenerate workplane |
+| `CAD_SKETCH_OPEN`, `CAD_SKETCH_CONSTRAINTS`, `CAD_SKETCH_PROFILE` | open outline; conflicting, redundant or missing constraints; not one simple closed profile |
+| `CAD_EXTRUDE` | invalid extrusion or kernel failure |
+| `CAD_REF_UNRESOLVED`, `CAD_CONDITION_OVERLAP`, `CAD_UNRESOLVED` | a reference that does not resolve to one face; a face in two fixed-temperature conditions; an unresolved condition blocks meshing or solving |
+| `CAD_SIZE`, `CAD_BUSY`, `CAD_TIMEOUT`, `CAD_WORKER`, `CAD_MESH` | the existing server-side refusals |
+| `CAD_REPLAY` | the current catch-all for worker refusals; version 4 replaces it with the specific codes above |
+
+A change that adds a code adds it to this table in both languages.
+
+## 9. Compatibility
+
+- **Reading.** Readers accept versions 1–3 and upgrade them in memory:
+  - IDs are assigned to `split_side` commands, and `set_dimension` commands are folded
+    into their constraints (section 7);
+  - `next_id` is set as described in section 2, and `workplanes` is set to `[]`;
+  - each `fixed_temperatures` entry becomes one condition with one face;
+  - each `pending_temperatures` entry becomes one condition with empty `faces` and one
+    `unresolved` item that keeps its reason and candidates.
+- **Saving.** Saving writes version 4. The upgraded file must replay with the same
+  measures and resolved references as the original. Its conditions must map to the same
+  faces with the same values.
+- **Older Studio builds** refuse version 4 by version. They do not misread it.
+- **Saved CAD heat results.** The `cad-steady-heat-v1` and `cad-steady-heat-v2` records
+  keep their embedded document at the version it had when the run was made: 2, 3, or 4
+  for new runs. Recomputing a saved result upgrades its embedded document only in
+  memory. `outward_w` stays keyed by face reference.
+- **Legacy polygon solids** (`workspace-sketch-solid.mjs`) are a different format and
+  keep their current reader.
+
+## 10. Who changes what
+
+The stage that implements this contract runs in parallel tracks. Each track owns the
+files listed below. A track that needs a change in another track's files coordinates
+through this page, not by editing those files directly.
+
+| Track | Owns | Delivers |
+|---|---|---|
+| Schema and migration | `workspace-cad-document.mjs`, a new `workspace-cad-schema.mjs`, the `Document`/`Command` parsing in `tools/studio_cad/replay.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 4 read, validate and save; upgrades from versions 1–3; unit change; workplane records; refusal codes for document errors |
+| Commands and undo | `Model3dHistory` and its CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-history.mjs` | One entry per user action, labels, revision-tagged replies, byte-identical undo and redo |
+| Kernel face tracking | `tools/studio_cad/faces.rs` and new worker modules, protocol 3 replies, `cad_mesh.py` adapters | `sources` and `unresolved_sources`; change records for side split and merge, and for outline edits that add or remove a vertex; refusal codes for kernel errors |
+| Selection and conditions | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-selection.mjs`, `cad_heat.py` condition input | Multi-face selections, the transfer rule in section 6, the overlap rule, reselection in English and Korean, the block before meshing and solving |
+
+The worker's `replay.rs` has two owners. The schema track owns the input types and the
+command loop. The face-tracking track owns face naming and the reply. The track that
+lands second rebases onto the first. Acceptance cases and their independent expected
+values are pre-registered separately from all four tracks.

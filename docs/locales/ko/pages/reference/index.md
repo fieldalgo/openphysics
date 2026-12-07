@@ -79,6 +79,7 @@
 - [벡터 파장 sweep의 선택형 부분공간 추적](../packages/simcase/vector_subspace_tracking.md)
 
 - [실험적 workspace와 파일 계약](../packages/simcase/workspace.md)
+- [CAD 문서 버전 4 계약(계획)](../packages/simcase/cad_document_v4.md)
 
 ## SIPI 계약
 
