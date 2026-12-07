@@ -556,6 +556,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     emesh, ekw, hmesh, hkw, by_key, terminals, _natural = solver_inputs(doc, mesh, built)
+    t3.check_anchors(doc, hmesh, route, hkw)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
