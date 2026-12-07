@@ -67,6 +67,7 @@ velocity L2 / velocity H1 / pressure L2; the registered requirement is `>= 2.8 /
 | N3 Kovasznay on `[-0.5, 1] × [-0.5, 1.5]`, Re 10, 40 | last orders; finest velocity H1 and pressure L2 within `C ×` the interpolation bound (`C` = 3, 10) | 3.01 / 2.00 / 2.04 and 3.00 / 2.00 / 2.07; finest `2.70e-2 <= 7.41e-2`, `3.31e-3 <= 3.79e-2` (Re 10), `1.04e-2 <= 1.07e-1`, `8.68e-5 <= 7.32e-3` (Re 40) |
 | N4 manufactured solution with a traction boundary, `mu = 0.05` | last orders | 2.99 / 2.00 / 2.00 |
 | Jacobian against a central difference (exact for a quadratic residual) | `1e-10` | pass |
+| Lid-driven cavity, Re 100, `16 × 16`, against stored values of an independent scikit-fem Taylor–Hood Newton solve on the same mesh (computed blind; `tests/galerkin/test_crosscheck_navier_stokes.py`) | velocity at every P2 location and vertex pressure within `max(1e-10, 10 ×` the two round-off floors`)` = `1e-10` | velocity `9.24e-13`, pressure `3.62e-13` |
 | Newton's quadratic convergence (Kovasznay Re 40, `n = 32`) | last two steps above `1e-12`: `log r_{k+1} / log r_k >= 1.8` | **missed as registered**: 1.57, 1.77 (residuals `5.5e-3, 8.9e-4, 1.7e-5, 3.5e-9, 7e-16`) |
 | `rho = 0` against `solve_stokes`; small `rho` | `1e-12`; departure linear in `rho` (`1e-3`) | pass |
 | discrete energy identity `a(u, u) + c(u; u, u) = load . u + reactions . prescribed values`, four setups | `1e-10` | pass |
