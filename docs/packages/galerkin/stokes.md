@@ -24,7 +24,7 @@ from galerkin.stokes import solve_stokes
 | Argument | Meaning |
 |---|---|
 | `dynamic_viscosity` | `mu` in Pa s: a positive real scalar or an exact region table. |
-| `prescribed_velocity` | `{tag: velocity}` in m/s on tags of `mesh.boundary_edges` (their nodes and edge midpoints) or `mesh.boundary` (the nodes, and the midpoints of exterior edges between two of them): a constant `(u_x, u_y)` or a callback `(x, y) -> (..., 2)`. A point given two different values is refused. |
+| `prescribed_velocity` | `{tag: velocity}` in m/s on tags of `mesh.boundary_edges` (their nodes and edge midpoints) or `mesh.boundary` (the nodes, and the midpoints of exterior edges between two of them): a constant `(u_x, u_y)` or a callback `(x, y) -> (..., 2)`. A point on two tags (a corner) keeps its first value; values that differ by more than `1e-12` of the larger of the two (or of the tag's largest boundary speed) are refused. |
 | `traction` | `{tag: traction}` in Pa on exterior boundary tags: `sigma n`, `n` outward, constant or callback. Boundaries in neither mapping are stress-free. |
 | `body_force_density` | `f` in N/m³: a constant 2-vector or a callback `(x, y) -> (..., 2)`. |
 | `element_order` | `2`, Taylor–Hood, the only element offered. |
@@ -43,7 +43,7 @@ Otherwise any natural boundary fixes the pressure.
 | `edges` | `(E, 2)` | the node pairs (low, high) of those midpoints |
 | `pressure` | `(N,)` | Pa at the nodes |
 | `volumetric_flow_rate_per_depth` | dict | `{tag: m²/s}`, the outward flux `int u . n ds` through every boundary edge tag |
-| `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, the shear the fluid exerts on the wall, `-(2 mu eps(u) n) . s` at the midpoints of the tag's edges, `n` the fluid's outward normal, `s = (-n_y, n_x)` (a lower wall: `+mu du/dy`) |
+| `wall_shear_stress` | dict | `{tag: (E_tag,) Pa}`, the shear the fluid exerts on the wall: the component of the wall traction `-sigma n` (`n` the fluid's outward normal) along each edge as listed in `mesh.boundary_edges[tag]` (first node to second), at the edge midpoints. With edges listed along `+x`: `+mu du/dy` on a lower wall, `-mu du/dy` on an upper wall |
 | `viscous_dissipation_per_depth` | float | `int 2 mu eps(u):eps(u)`, W/m |
 
 ## Stability and refusals
@@ -54,7 +54,7 @@ and is not offered (`element_order=1` is refused). A triangle whose three vertic
 prescribed velocity — typically a corner triangle with two boundary edges — loses the condition
 locally and leaves a spurious pressure mode; it is refused with a message to split or flip it
 (`galerkin.mesh.rectangle_mesh` has such triangles at two corners). Also refused (`ValueError`;
-`TypeError` for text): `mu <= 0` or complex, a point with two prescribed values, a nonzero net
+`TypeError` for text): `mu <= 0` or complex, a point with two prescribed values (beyond the `1e-12` tolerance above), a nonzero net
 flux through a fully prescribed boundary, unknown tags, nonfinite data, JAX/PyTorch values, a
 disconnected mesh.
 
@@ -98,6 +98,15 @@ converged faster than its required order (2.98) on these structured meshes.
 `int |u . n|` over the boundary, is zero in S3 (the velocity vanishes on the boundary), so the
 registered criterion reads `0 <= 0` and cannot judge. A post-result check with the scale
 `int |div u_h|` passes (measured `|int div u_h| = 3.2e-16`); it is not the registered criterion.
+
+**Changes after results** (criteria unchanged): (1) the wall shear on an upper wall had the wrong
+sign — it was the component along the counterclockwise edge tangent, which runs `-x` there. The
+comparison with the independent `refsol.stokes` channel solutions found it; the registered tests had
+checked the upper wall against an expectation derived from that same tangent convention, so they agreed
+with it. The value is now taken along each edge as listed. (2) Coinciding prescribed values at a corner
+are compared to a relative `1e-12` instead of exactly, so a callback such as `U y / h` that differs from
+the wall value `U` only by rounding is accepted (a usability change; a real conflict, e.g. `1e-9`
+relative, is still refused).
 
 ## Limits
 
