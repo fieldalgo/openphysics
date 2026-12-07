@@ -22,6 +22,7 @@ references and fixed thresholds.
 | 2D electrostatics with conductors as node sets, free charge and insulated exterior; Maxwell capacitance matrix checked by the energy and charge routes, real or lossy complex permittivity | `solve_electrostatics`, `capacitance_matrix` | [Contract and gates](electrostatics.md) | — |
 | Axisymmetric electrostatics on (r, z) meshes: charges in C, energy in J and the capacitance matrix in F over the full revolution; no condition on the axis | `solve_electrostatics(..., coordinate_system="axisymmetric")` → `AxisymmetricElectrostaticsResult`, `capacitance_matrix(..., coordinate_system="axisymmetric")` | [Contract and validation](electrostatics_axisymmetric.md) | — |
 | Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann map on a sphere or hemisphere (insulated or grounded plane), `V -> 0` at infinity | `solve_electrostatics(..., open_boundary=tag)`, `capacitance_matrix(..., open_boundary=tag)` | [Contract and validation](electrostatics_open_boundary.md) | — |
+| Axisymmetric inductance of a current in the (r, z) plane (via barrel, plates, coaxial return): `H_phi = psi/r`, exact in current-free regions, P1 `H_phi` in conductors at direct current or perfect conductors; inductance in H and DC resistance in Ohm | `galerkin.axisymmetric_inductance.solve_axisymmetric_inductance` → `AxisymmetricInductanceResult` | [Contract and validation](axisymmetric_inductance.md) | — |
 | Quadratic (P2) electrostatics, planar, axisymmetric and in open space: capacitance at order 4 where boundaries are straight | `solve_electrostatics(..., element_order=2)`, `capacitance_matrix(..., element_order=2)` | [Contract and observed orders](electrostatics_p2.md) | — |
 | 3D electrostatics on P1 tetrahedra: conductors as node sets, charges in C, energy in J and the Maxwell capacitance matrix in F checked by the energy and charge routes, real or lossy complex permittivity | `galerkin.electrostatics3d.solve_electrostatics_3d`, `capacitance_matrix_3d` | [Contract and validation](electrostatics_3d.md) | — |
 | Waveguide cutoffs and dielectric waveguide modes: scalar P1 and full-vector mixed Nédélec/nodal | `solve_waveguide_modes` (SI, exp(−iωt); `ModalPML`, `Bend`) → `WaveguideModes`; the kernel `galerkin.kernels.solve_modes` | [Waveguide formulation](waveguide_formulation.md), [eigenspace reliability](eigenspace_reliability.md), [milestone validation](milestone_validation.md) | `examples/galerkin/fiber_modes.py`, `examples/galerkin/waveguide_modes.py` |
@@ -337,6 +338,8 @@ project.
 [Axisymmetric electrostatics: (r, z) meshes, the axis, capacitance in F and its validation](electrostatics_axisymmetric.md).
 
 [Axisymmetric electrostatics in open space: the exact Dirichlet-to-Neumann boundary](electrostatics_open_boundary.md).
+
+[Axisymmetric inductance of a loop current: H_phi, direct current and perfect conductors](axisymmetric_inductance.md).
 
 [Quadratic (P2) electrostatics: unknowns, results and observed orders](electrostatics_p2.md).
 

@@ -62,6 +62,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [Saved circuit inputs: extraction/network, sources, loads and crosstalk](../packages/sipi/circuit_document.md)
 
+- [Axisymmetric inductance of a loop current (H_phi): via barrel, plates and coaxial return](../packages/galerkin/axisymmetric_inductance.md)
+
 - [Panel electrostatics: the public SI API of the boundary-panel solvers](../packages/galerkin/panel_electrostatics.md)
 
 - [Homogeneous Laplace boundary panels: contract and validation](../packages/galerkin/laplace_boundary.md)

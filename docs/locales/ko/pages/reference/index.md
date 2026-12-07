@@ -107,6 +107,8 @@
 
 - [회로 입력 저장: 형상/네트워크·소스·부하·누화](../packages/sipi/circuit_document.md)
 
+- [고리 전류의 축대칭 인덕턴스(H_phi): 비아 barrel, 판, 동축 귀환](../packages/galerkin/axisymmetric_inductance.md)
+
 - [패널 정전기: 경계 패널 계산기의 공개 SI API](../packages/galerkin/panel_electrostatics.md)
 
 - [균질 Laplace 경계 패널: 계약과 검증](../packages/galerkin/laplace_boundary.md)
