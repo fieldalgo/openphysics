@@ -50,7 +50,7 @@ def test_p1_coax_inductance_converges(core):
         values.append(L[0, 0])
         result = solve_magnetostatics(mesh, relative_permeability=mu_r, conductors={"core": ("core", current)},
                                       prescribed_magnetic_vector_potential={"outer": 0.0})
-        assert 2*result.magnetic_energy_per_depth == pytest.approx(L[0, 0]*current**2, rel=1e-10)
+        assert 2*result.magnetic_energy_per_depth == pytest.approx(L[0, 0]*current**2, rel=1e-10, abs=0)
         e = norms(mesh, result.magnetic_vector_potential, exact, gradient)
         l2.append(e[0])
         h1.append(e[1])

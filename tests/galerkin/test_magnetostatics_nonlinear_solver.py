@@ -142,7 +142,7 @@ def test_n2_coax_flux_linkage_and_energy_converge(level):
         check_newton(result.history)
         energies.append(result.magnetic_energy_per_depth)
         linkages.append(result.flux_linkage_per_depth["core"])
-        assert result.secant_inductance_per_depth["core"] == pytest.approx(linkages[-1]/current, rel=1e-14)
+        assert result.secant_inductance_per_depth["core"] == pytest.approx(linkages[-1]/current, rel=1e-14, abs=0)
         e = norms(mesh, result.magnetic_vector_potential, exact, gradient)
         l2.append(e[0])
         h1.append(e[1])
@@ -295,7 +295,7 @@ def test_n6_linear_table_reproduces_the_linear_solve(coordinate_system):
     A, A_ref = table.magnetic_vector_potential, linear.magnetic_vector_potential
     assert np.max(np.abs(A - A_ref)) <= 1e-12*np.max(np.abs(A_ref))
     name = "magnetic_energy" if coordinate_system == "axisymmetric" else "magnetic_energy_per_depth"
-    assert getattr(table, name) == pytest.approx(getattr(linear, name), rel=1e-12)
+    assert getattr(table, name) == pytest.approx(getattr(linear, name), rel=1e-12, abs=0)
 
 
 # -- criterion 4: energy identities and inductances ------------------------------------------------
@@ -363,7 +363,7 @@ def test_incremental_inductance_matches_the_flux_linkage_derivative(case):
                    for d in (h, -h)]
         for i, other in enumerate(names):
             up, down = (getattr(r, "flux_linkage" + suffix)[other] for r in shifted)
-            assert (up - down)/(2*h) == pytest.approx(L[i, j], rel=1e-6)
+            assert (up - down)/(2*h) == pytest.approx(L[i, j], rel=1e-6, abs=0)
     point = ms._operating_point(mesh, kwargs["relative_permeability"], conductors, None,
                                 kwargs.get("prescribed_magnetic_vector_potential"), None,
                                 kwargs.get("coordinate_system", "cartesian"), kwargs["magnetic_material"], 50)
