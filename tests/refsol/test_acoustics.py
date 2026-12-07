@@ -27,7 +27,8 @@ from refsol import acoustics as ac
 
 mp.mp.dps = 50
 C, RHO = 343.0, 1.204
-V0 = 1e-3 * (1 + 0.5j)
+V0 = 1e-3 * (1 + 0.5j)       # outward_normal_velocity: along the outward normal of the fluid
+U0 = -V0                      # the velocity into the fluid (+x at x = 0, +r at r = a)
 I = mp.mpc(0, 1)
 
 
@@ -139,8 +140,8 @@ def _tube_mp(z):
     m21 = ep(LT) - zz * I * k * ep(LT) / (I * w * RHO)
     m22 = ep(-LT) + zz * I * k * ep(-LT) / (I * w * RHO)
     det = m11 * m22 - m12 * m21
-    a = mp.mpc(V0) * m22 / det
-    b = -mp.mpc(V0) * m21 / det
+    a = mp.mpc(U0) * m22 / det
+    b = -mp.mpc(U0) * m21 / det
     return (lambda x: a * ep(x) + b * ep(-x)), k, w
 
 
@@ -160,7 +161,7 @@ def test_tube(z):
     ps = max(abs(p(mp.mpf(x))) for x in xs)
     assert max(abs(complex(p(mp.mpf(x))) - rp) for x, rp in zip(xs, r.acoustic_pressure)) <= 1e-13 * float(ps)
     # (b)
-    assert abs(r.particle_velocity[0] - V0) <= 1e-13 * abs(V0)
+    assert abs(r.particle_velocity[0] - U0) <= 1e-13 * abs(U0)
     assert abs(r.acoustic_pressure[-1] - z * r.particle_velocity[-1]) <= 1e-13 * max(
         abs(r.acoustic_pressure[-1]), abs(z * r.particle_velocity[-1]), Z0 * abs(r.particle_velocity[-1]))
     # (c) R from the fields at x = L, input impedance in the tan form, intensity, |R| <= 1
@@ -195,11 +196,11 @@ def _sphere_mp(outer_z=None):
     vb = lambda r: mp.diff(fb, r) / (I * w * RHO)
     a_, b_ = mp.mpf(A_S), mp.mpf(B_S)
     if outer_z is None:
-        A, B = mp.mpc(V0) / va(a_), mp.mpc(0)
+        A, B = mp.mpc(U0) / va(a_), mp.mpc(0)
     else:
         z = mp.mpc(outer_z)
         m = mp.matrix([[va(a_), vb(a_)], [fa(b_) - z * va(b_), fb(b_) - z * vb(b_)]])
-        sol = mp.lu_solve(m, mp.matrix([mp.mpc(V0), 0]))
+        sol = mp.lu_solve(m, mp.matrix([mp.mpc(U0), 0]))
         A, B = sol[0], sol[1]
     p = lambda q: (A * fa(mp.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2)) + B * fb(mp.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2)))
     return p, k, w
@@ -225,7 +226,7 @@ def test_pulsating_sphere():
     p, k, w = _sphere_mp()
     _check_sphere(r, p, k, w, SPHERE_PTS)
     vr = r.particle_velocity[0] @ (SPHERE_PTS[0] / A_S)
-    assert abs(vr - V0) <= 1e-13 * abs(V0)
+    assert abs(vr - U0) <= 1e-13 * abs(U0)
     assert abs(r.acoustic_pressure[0] / vr - r.specific_acoustic_impedance) <= 1e-13 * abs(r.specific_acoustic_impedance)
     ka = float(k) * A_S
     assert abs(r.specific_acoustic_impedance - Z0 * 1j * ka / (1j * ka - 1)) <= 1e-13 * Z0
@@ -238,7 +239,7 @@ def test_spherical_shell(z):
     p, k, w = _sphere_mp(z)
     _check_sphere(r, p, k, w, SPHERE_PTS)
     vr_a = r.particle_velocity[0] @ (SPHERE_PTS[0] / A_S)
-    assert abs(vr_a - V0) <= 1e-13 * abs(V0)
+    assert abs(vr_a - U0) <= 1e-13 * abs(U0)
     n_b = SPHERE_PTS[4] / B_S
     vr_b = r.particle_velocity[4] @ n_b
     assert abs(r.acoustic_pressure[4] - z * vr_b) <= 1e-13 * max(abs(r.acoustic_pressure[4]), abs(z * vr_b))

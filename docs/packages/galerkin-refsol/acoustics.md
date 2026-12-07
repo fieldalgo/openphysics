@@ -17,11 +17,15 @@ They were derived independently of the solver.
 `k = omega/c` with `omega = 2 pi frequency`. The fluid is lossless: `speed_of_sound` c and `mass_density` rho are
 real and positive. `acoustic_pressure` and `particle_velocity` are complex amplitudes.
 
-**Source.** `outward_normal_velocity` v0 is the fluid velocity on the vibrating surface, along the normal that
-points out of the vibrating body into the fluid: +x at the driven end x = 0 of the tube, +r on the sphere r = a.
+**Source.** `outward_normal_velocity` is the normal velocity of the vibrating boundary, positive along the outward
+normal of the fluid domain (the registry's sign: positive leaves the fluid). The formulas below use
+`v0 = −outward_normal_velocity`, the velocity into the fluid: +x at the driven end x = 0 of the tube, +r on the
+sphere r = a. A sphere that expands therefore has a negative `outward_normal_velocity`.
 
 **Impedance.** `specific_acoustic_impedance` Z = p/v_n on the far boundary, with n pointing out of the fluid (+x at
-x = L, +r at r = b). It is complex with Re Z ≥ 0 (passive). Returned impedances are p/v along the direction of v0.
+x = L, +r at r = b). It is complex with Re Z ≥ 0 (passive). The returned impedances (the tube's input impedance and the sphere's
+radiation impedance) are p/v0, pressure over the velocity into the fluid, so their real part is ≥ 0. The boundary form
+p/`outward_normal_velocity` at the source is their negative.
 
 ## Functions
 

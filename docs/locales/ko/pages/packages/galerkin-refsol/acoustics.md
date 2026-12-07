@@ -17,11 +17,14 @@
 `k = omega/c`, `omega = 2 pi frequency`. 유체는 무손실이며 `speed_of_sound` c와 `mass_density` rho는 양의
 실수입니다. `acoustic_pressure`와 `particle_velocity`는 복소 진폭입니다.
 
-**음원.** `outward_normal_velocity` v0은 진동면의 유체 속도로, 진동체에서 유체 쪽으로 나가는 법선 방향입니다. 관의
-구동 끝 x = 0에서는 +x, 구 r = a에서는 +r입니다.
+**음원.** `outward_normal_velocity`는 진동 경계의 법선 속도이며, 유체 영역의 바깥 법선 방향이 양수입니다(등록부
+부호: 유체를 떠나면 양수). 아래 식은 유체 쪽으로 들어가는 속도 `v0 = −outward_normal_velocity`를 씁니다. 관의 구동
+끝 x = 0에서는 +x, 구 r = a에서는 +r입니다. 따라서 팽창하는 구의 `outward_normal_velocity`는 음수입니다.
 
 **임피던스.** `specific_acoustic_impedance` Z = p/v_n은 먼 쪽 경계 값이며, n은 유체 밖을 향합니다(x = L에서 +x,
-r = b에서 +r). 복소수이고 Re Z ≥ 0(수동)입니다. 돌려주는 임피던스는 v0 방향의 p/v입니다.
+r = b에서 +r). 복소수이고 Re Z ≥ 0(수동)입니다. 돌려주는 임피던스(관의 입력 임피던스, 구의 방사 임피던스)는 p/v0, 즉 압력을
+유체 쪽으로 들어가는 속도로 나눈 값이라 실수부가 0 이상입니다. 음원에서의 경계 꼴 p/`outward_normal_velocity`는 그
+음수입니다.
 
 ## 함수
 

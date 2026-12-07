@@ -9,11 +9,15 @@ and, on a boundary, dp/dn = i omega rho v_n. k = omega/c, omega = 2 pi ``frequen
 ``speed_of_sound`` c and ``mass_density`` rho real and positive. ``acoustic_pressure`` and ``particle_velocity``
 are complex amplitudes.
 
-Sources. ``outward_normal_velocity`` v0 is the fluid velocity on the vibrating surface along the normal that
-points out of the vibrating body into the fluid: +x at the driven end x = 0 of the tube, +r on the sphere r = a.
+Sources. ``outward_normal_velocity`` is the normal velocity of the vibrating boundary, positive along the outward
+normal of the fluid domain (the registry's sign: positive leaves the fluid). The formulas below use
+v0 = -outward_normal_velocity, the velocity into the fluid: +x at the driven end x = 0 of the tube, +r on the
+sphere r = a.
 
 Impedance. ``specific_acoustic_impedance`` Z = p/v_n on the far boundary (n out of the fluid: +x at x = L, +r
-at r = b), complex, Re Z >= 0 (passive). The returned impedances are p/v along the same direction as v0.
+at r = b), complex, Re Z >= 0 (passive). The returned impedances (input impedance of the tube, radiation
+impedance of the sphere) are p/v0, p over the velocity into the fluid, so that their real part is >= 0; the boundary
+form p/outward_normal_velocity at the source is their negative.
 
 rigid_box_modes     box [0, Lx] x [0, Ly] x [0, Lz] (``length``) with rigid walls dp/dn = 0: every mode
                     p = cos(l pi x/Lx) cos(m pi y/Ly) cos(n pi z/Lz) with f = (c/2) sqrt((l/Lx)^2 + (m/Ly)^2 +
@@ -179,7 +183,7 @@ def tube(points, *, length, speed_of_sound, mass_density, frequency, outward_nor
                 specific_acoustic_impedance=specific_acoustic_impedance)
     L = _positive(length, "length")
     c, rho, omega, k = _fluid(speed_of_sound, mass_density, frequency)
-    v0 = _complex(outward_normal_velocity, "outward_normal_velocity")
+    v0 = -_complex(outward_normal_velocity, "outward_normal_velocity")   # velocity into the fluid
     z = _impedance(specific_acoustic_impedance)
     x = _points(points, 1)
     if np.any(x < 0) or np.any(x > L):
@@ -220,7 +224,7 @@ def pulsating_sphere(points, *, radius, speed_of_sound, mass_density, frequency,
                 frequency=frequency, outward_normal_velocity=outward_normal_velocity)
     a = _positive(radius, "radius")
     c, rho, omega, k = _fluid(speed_of_sound, mass_density, frequency)
-    v0 = _complex(outward_normal_velocity, "outward_normal_velocity")
+    v0 = -_complex(outward_normal_velocity, "outward_normal_velocity")   # velocity into the fluid
     p3 = _points(points, 3)
     r = _radial(p3)
     if np.any(r < a):
@@ -240,7 +244,7 @@ def spherical_shell(points, *, radius, speed_of_sound, mass_density, frequency, 
     if a >= b:
         raise ValueError("radius must be (inner, outer) with inner < outer")
     c, rho, omega, k = _fluid(speed_of_sound, mass_density, frequency)
-    v0 = _complex(outward_normal_velocity, "outward_normal_velocity")
+    v0 = -_complex(outward_normal_velocity, "outward_normal_velocity")   # velocity into the fluid
     z = _impedance(specific_acoustic_impedance)
     p3 = _points(points, 3)
     r = _radial(p3)
