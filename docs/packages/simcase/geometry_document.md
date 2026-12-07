@@ -288,7 +288,10 @@ thresholds.
   geometry may together take at most 2^25 operand bits (numerator and denominator of both
   operands, summed); more is `E-DOMAIN` *the geometry's expressions need more exact arithmetic than
   this reader does for one document*. Small numbers cost their few bits, so a sum of 200,000 ones
-  is read. The repository's documents use at most 703.
+  is read. The repository's documents use at most 703. What this refuses that read before: an
+  expression whose value passes through more than 32,768 bits, even if it comes back down
+  (`1e1000` ten times, then divided ten times), and arithmetic on a Python `Decimal` of more than
+  4,300 digits (JSON text never gives one: its literals are bounded first).
 - **Range.** The optional `range` bounds the parameter. Sweeps and derivatives use
   it, and so does a consumer that needs a static bounding box.
 
