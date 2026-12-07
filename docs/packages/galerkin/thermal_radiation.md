@@ -8,7 +8,8 @@ radiation, alone or together with [flux and convection](thermal_flux_robin.md) o
 edges. The 2D planar and axisymmetric solves take it, steady and transient, and so does
 the steady and transient 3D solves `galerkin.thermal3d.solve_steady_heat_3d` and
 `galerkin.transient_heat3d.solve_transient_heat_3d` on tagged faces ([steady 3D](#steady-3d),
-[transient 3D](#transient-3d)).
+[transient 3D](#transient-3d)). Steady planar edges may also exchange radiation with each other
+([radiation between surfaces](#radiation-between-surfaces)).
 
 ## API and units
 
@@ -163,6 +164,45 @@ scalar's solve bit for bit.
 radiation={"right": (0.8, lambda t: 400.0 + 100.0 * np.sin(2 * np.pi * t / 2000.0))}
 ```
 
+## Radiation between surfaces
+
+`solve_steady_heat(..., enclosure_radiation={"surfaces": {tag: emissivity}, "ambient_temperature": T})`
+lets the named boundary edges exchange radiation with each other as a grey diffuse enclosure
+(steady, planar). Every edge is one patch i of length L_i; its emissive power uses the mean of
+T^4 over the edge (four-point Gauss, exact for P1). View factors come from Hottel's
+crossed-strings rule, `L_i F_ij = (crossed strings - uncrossed strings) / 2`, exact for patches
+that see each other completely. The radiosities solve
+`[I - diag(1 - eps) F] J = diag(eps) sigma <T^4> + diag(1 - eps) F_amb sigma T_amb^4`, and the net
+outward flux `q_i = J_i - (F J)_i - F_amb,i sigma T_amb^4` enters as the load `q_i L_i / 2` on each
+of the patch's two nodes; its tangent is exact. The term joins `outward_radiative_heat_rate_per_depth`
+and the shared Newton solve; the result adds `radiosity` (W/m^2 per patch), `view_factor` (N x N)
+and `enclosure_edges` (the patches' node pairs, oriented with the cavity on their left).
+
+- `ambient_temperature=None`: a closed cavity. The patches must form one loop, a convex polygon
+  facing into the cavity; every row of F must sum to 1 within 1e-10.
+- `ambient_temperature=T` (> 0 K): an open arrangement whose remaining view `F_amb = 1 - sum_j F_ij`
+  sees black surroundings at T. Every pair must see each other completely (each in front of the
+  other's line, no string crossing another patch).
+- Edges held at prescribed temperatures still emit. A component held only by the enclosure is
+  solved when another component (or the ambient) fixes the level. Every emissivity 0 gives the
+  solve without the enclosure bit for bit.
+- Refused by name: an obstacle inside a closed cavity (two loops), a non-convex cavity, a pair that
+  sees another only partly or is obstructed (open), an edge also in `radiation`, emissivity outside
+  [0, 1], ambient <= 0 K, unknown or duplicate edges, axisymmetric coordinates, `motion`, JAX or
+  PyTorch values, more than 2000 patches (dense matrices: F, the radiosity matrix and its LU and the
+  dense tangent block take about 32 MB each, about 130 MB in all, and the one LU about 2.7e9 flop).
+
+### Limits and the next piece
+
+An obstacle inside a cavity (for example a heated cylinder inside a ring) is not supported. It was
+in the approved scope of this step and failed its gate: two implementations of taut strings around
+one convex obstacle were tried and both broke the closure of F on concentric regular polygons
+(r1 = 1, r2 = 2): shortest-path strings gave a row-sum error of 0.5 and F = 0.5 on fully shadowed
+pairs (N = 16, 64, 256); strings fixed to one winding class per channel gave a row sum of 15.6
+(N = 16). The scope was then narrowed to obstacle-free enclosures, a decision taken after these
+results. An obstacle needs its own registered piece, including an independent view-factor reference
+that is not the method itself (an exact visible-interval integration would otherwise serve as both).
+
 ## Validation
 
 `tests/galerkin/test_thermal_radiation.py` holds the gates registered before the
@@ -184,6 +224,12 @@ implementation was measured; the values below are the measured ones.
 | Ambient(t), lumped 1 cm square (2D) and cube (3D), k = 1e6 W/(m K) (Biot <= 2.2e-7): manufactured T = 600 + 150 sin(2 pi t / 600 s) K over one period | the history itself, driven by `Ta = (T^4 + rho c (V/A) T' / (eps sigma))^(1/4)` (min of Ta^4 4.05e10 K^4 in 2D, 4.08e10 in 3D; Ta 449–750 K) | largest error 0.645, 0.324, 0.162, 0.081 K (2D) and 0.435, 0.218, 0.109, 0.055 K (3D) for 100–800 steps; orders 0.99–1.00; finest 2.7e-4 (2D) and 1.8e-4 (3D) of the swing; Richardson of the history 8.6e-7 and 5.6e-7 | >= 0.9, 2e-3, 2e-4 |
 | Ambient(t) step from 300 to 500 K at a grid time (2D and 3D, fixed edge, convection) | the two runs joined at the step, restarted from the state there | 1.6e-16 of the largest temperature (4–5 Newton iterations per step in both) | 1e-8 (the Newton acceptance) |
 | Ambient(t) thermal cycle 400 + 100 sin(2 pi t / 2000 s) K, 3D box slab against the 2D slab (80 steps over 4000 s) | the 2D transient radiating solve | gap of the surface histories 6.2e-4, 1.5e-4, 3.1e-5, 8.5e-6 of their swing for nx = 8–64 (orders 2.07, 2.27, 1.85); Newton orders 1.81–2.51; balances <= 2.5e-13 | >= 1.8, 2e-3, >= 1.8, 1e-10 |
+| Enclosure E1: regular 8-, 32-, 128-gon cavity; facing and perpendicular plates | closure, reciprocity; the closed forms sqrt(1+(h/w)^2) - h/w and (1 + h/w - sqrt(1+(h/w)^2))/2 | row sums and reciprocity <= 1e-12; plates <= 1e-13 | 1e-12, 1e-13 |
+| Enclosure E2: every pair without a shared end point (24-gon cavity; two facing blocks) | the point-to-segment view factor (sin b - sin a)/2 integrated over the patch by adaptive quadrature | <= 1e-10 | 1e-10 |
+| Enclosure E3a: black isothermal plates open to 300 K, w/g = 2, 4, 8, 16, 8–64 patches per plate | the three-node network with the exact F12 (exact for black plates) | <= 1.6e-16 | 1e-12 |
+| Enclosure E3b: grey plates (emissivity 0.6, 0.8), same arrangement | plate 1's net heat from a 256-point Gauss–Legendre Nystrom solution of the radiosity integral equation (128 against 256 points within 1.2e-14; the kernel g^2/(2 r^3) is smooth to the plate ends because g > 0, so piecewise-constant radiosity should converge at second order) | w/g = 2: 6.6e-5 → 1.0e-6 (orders 1.99, 2.00, 2.00, Richardson 4.2e-10); 4: 2.3e-4 → 3.6e-6 (1.99, 2.00, 2.00; 2.4e-9); 8: 5.0e-4 → 8.4e-6 (1.92, 1.99, 2.00; 1.7e-8); **16: 7.5e-4 → 1.7e-5, orders 1.52, 1.93, 1.99 — the order gate is missed** (finest error and Richardson 1.4e-7 pass). After the result (report only, the verdict stands): 16–128 patches at w/g = 16 give orders 1.93, 2.00, 2.00 (Richardson 8.6e-9). Reported only: plate 1's net heat per width over the infinite-plate value is 1.109, 1.068, 1.037, 1.020 | 2e-3, >= 1.8, 2e-4 |
+| Enclosure E4 (registered: grey near-isothermal finite-k blocks against the three-node network to 1e-10) | — | cannot hold as registered (grey radiosity is not uniform along a plate and finite-k faces are not isothermal); E3a takes its place for discrete exactness (a correction after the results) | — |
+| Enclosure E5: closed 32-gon cavity in an annulus, outer edge 300 K, uneven source | conservation and balance | net exchange sum <= 1e-12 of its magnitude; heat balance <= 1e-10; Newton orders >= 1.8; emissivity 0 bit for bit | 1e-12, 1e-10, >= 1.8 |
 | Lumped cooling to a vanishing ambient (1e-12 K), 20 s from 1000 K | `T = T0 (1 + 3 eps sigma (A/V) T0^3 t/(rho c))^(-1/3)` = 422.6 K | error 2.22, 1.11, 0.56 K for 100–400 steps (orders 0.99, 1.00); Richardson 5.8e-6 of the drop | >= 0.9, 2e-4 |
 
 Every solve also passes the component heat balance (generated + reaction − G − C − R,
@@ -208,3 +254,7 @@ temperature histories agree to 6.4e-16 and radiated rates to 2.1e-15 (gate 1e-9)
 [`test_crosscheck_skfem_thermal_radiation_ambient_time.py`](../../reference-comparisons.md) repeats a
 rectangle and the box with a sine ambient on one radiating edge or face: 1.5e-15 and 3.9e-15 (2D),
 6.4e-16 and 2.0e-15 (3D) for the temperature and radiated-rate histories (gate 1e-9).
+[`test_crosscheck_skfem_thermal_enclosure_radiation.py`](../../reference-comparisons.md) solves two
+blocks exchanging radiation across an open gap with scikit-fem's conduction and view factors from
+adaptive quadrature (its own radiosity system and Newton loop): nodal temperatures agree to 1.3e-15
+(gate 1e-8, fixed before the result).
