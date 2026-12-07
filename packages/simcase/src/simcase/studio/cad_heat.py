@@ -21,27 +21,15 @@ def _array(encoded, dtype):
 
 
 def _solve(volume_mesh, fixed, conductivity, heat_source_density):
-    from galerkin import __version__ as solver_version
-    from galerkin import from_mesher
-    from galerkin.thermal3d import solve_steady_heat_3d
-    from simcase import heat_rates_by_name
+    from simcase import mesh3d_from_mesher, solve_fixed_temperature_heat3d
 
-    mesh = from_mesher(dict(nodes=_array(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
-                            tetrahedra=_array(volume_mesh["tetrahedra"], "<u4").reshape(-1, 4),
-                            regions=_array(volume_mesh["regions"], "<u4"), region_names=volume_mesh["region_names"],
-                            boundary_faces={name: _array(a, "<u4").reshape(-1, 3)
-                                            for name, a in volume_mesh["boundary_faces"].items()}))
-    bc = {}
-    for name, kelvin in fixed.items():
-        for node in mesh.boundary[name]:
-            if node in bc and bc[node] != kelvin:
-                raise ValueError("Fixed faces that share a node must prescribe the same temperature.")
-            bc[node] = kelvin
-    solution = solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=bc,
-                                    heat_source_density=heat_source_density)
+    mesh = mesh3d_from_mesher(dict(nodes=_array(volume_mesh["nodes_m"], "<f8").reshape(-1, 3),
+                                   tetrahedra=_array(volume_mesh["tetrahedra"], "<u4").reshape(-1, 4),
+                                   regions=_array(volume_mesh["regions"], "<u4"), region_names=volume_mesh["region_names"],
+                                   boundary_faces={name: _array(a, "<u4").reshape(-1, 3)
+                                                   for name, a in volume_mesh["boundary_faces"].items()}))
+    solution, by_name, solver_version = solve_fixed_temperature_heat3d(mesh, fixed, conductivity, heat_source_density)
     # Reactions are positive into the solid. The reported boundary rates are positive outward.
-    by_name = heat_rates_by_name(mesh.nodes, mesh.tagged_faces, {name: mesh.boundary[name] for name in fixed},
-                                 solution.reaction_heat_rate)
     generated = math.fsum(solution.generated_heat_rate)
     T = solution.temperature
     centre = (mesh.nodes.min(axis=0) + mesh.nodes.max(axis=0)) / 2

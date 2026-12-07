@@ -72,7 +72,14 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   builder shape or not), where the run refuses them. A component that is not `3d` is refused (`GeometryError`).
 - `simcase.heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction)` gives the heat rate in W of each
   fixed-temperature name from the nodal reaction heat rate, the rule the run's summary uses (names that share
-  nodes are read through the consistent boundary heat flux). Studio's CAD heat route calls it on its own mesh.
+  nodes are read through the consistent boundary heat flux).
+- `simcase.mesh3d_from_mesher(arrays)` is the galerkin 3D mesh of a mesher's arrays (`nodes` in metres, `tetrahedra`,
+  `regions`, `region_names`, `boundary_faces`), as `meshloom.generate3d` returns them.
+- `simcase.solve_fixed_temperature_heat3d(mesh, fixed, conductivity, heat_source_density=0.0)` solves steady heat on
+  that mesh with one conductivity (W/(m K)), a uniform heat source density (W/m³) and a fixed temperature (K) per
+  boundary name of `fixed`, and returns `(solution, rates, solver_version)`: galerkin's solution, the heat rate into the
+  solid per name (`heat_rates_by_name`) and galerkin's version. Two names that share a node must give it the same
+  temperature (`ValueError`). Studio's CAD heat route uses these two on its CAD volume mesh.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)` solves a `thermal.steady3d` document on
   that mesh and returns the result `simcase.run` returns, bit for bit (nodes, tetrahedra,
   temperature, reaction heat rate and every summary value), with no mesh time. `run` itself
