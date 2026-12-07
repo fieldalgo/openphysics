@@ -298,3 +298,58 @@ def test_jax_and_pytorch_together_or_single_precision_are_refused():
               convection={"x1": (torch.tensor(5.0, dtype=torch.float64), 300.0)})
     with pytest.raises(TypeError, match="float64"):
         solve(SLAB, thermal_conductivity=torch.tensor(2.0, dtype=torch.float32), prescribed_temperature=HOT)
+
+
+# -- the public solver (thermal3d.solve_steady_heat_3d dispatches live data to the entry above) -----------
+
+@pytest.mark.parametrize("name", BACKENDS)
+def test_the_public_solver_gives_the_internal_entry_s_values_and_derivatives(name):
+    def far(k, h):
+        result = thermal3d.solve_steady_heat_3d(SLAB, thermal_conductivity=k, prescribed_temperature=HOT,
+                                                convection={"x1": (h, 300.0)})
+        return mean(result.temperature, FAR)
+
+    def internal(k, h):
+        result = solve(SLAB, thermal_conductivity=k, prescribed_temperature=HOT, convection={"x1": (h, 300.0)})
+        return mean(result.temperature, FAR)
+
+    assert value(name, far, [2.0, 5.0]) == value(name, internal, [2.0, 5.0])
+    assert list(gradient(name, far, [2.0, 5.0])) == list(gradient(name, internal, [2.0, 5.0]))
+
+
+@pytest.mark.parametrize("option, words", [
+    (dict(radiation={"x1": (0.5, 300.0)}), "radiation: its Newton solve is nonlinear in T"),
+    (dict(natural_convection={"x1": (2.0, 300.0)}), "natural_convection: its Newton solve is nonlinear in T"),
+    (dict(thermal_contact_conductance={("x1", "y1"): 1.0}), "thermal_contact_conductance: the contact solve"),
+])
+def test_live_data_with_a_nonlinear_or_contact_term_is_refused_with_its_reason(option, words):
+    jnp = _jax().numpy
+    with pytest.raises(TypeError, match=words):
+        thermal3d.solve_steady_heat_3d(SLAB, thermal_conductivity=jnp.asarray(2.0), prescribed_temperature=HOT,
+                                       **option)
+
+
+def test_live_data_with_a_motion_is_refused_with_its_reason():
+    jnp = _jax().numpy
+    from galerkin.shape import MeshMotion
+    motion = MeshMotion(design_velocity=np.zeros((SLAB.num_nodes, 3)), t=jnp.asarray(0.0))
+    with pytest.raises(TypeError, match="motion: thermal_conductivity is live; in this slice only the motion's t"):
+        thermal3d.solve_steady_heat_3d(SLAB, thermal_conductivity=jnp.asarray(2.0), prescribed_temperature=HOT,
+                                       motion=motion)
+
+
+def test_a_numpy_callback_is_called_once_and_the_numpy_solve_is_unchanged():
+    calls = []
+
+    def source(centroids):
+        calls.append(centroids.shape)
+        return 1e3 * centroids[:, 0]
+
+    with_callback = thermal3d.solve_steady_heat_3d(SLAB, thermal_conductivity=2.0, prescribed_temperature=HOT,
+                                                   heat_source_density=source, convection={"x1": (5.0, 300.0)})
+    assert calls == [(SLAB.num_tets, 3)]
+    centroids = SLAB.nodes[SLAB.tets].mean(axis=1)
+    with_array = ordinary(SLAB, thermal_conductivity=2.0, prescribed_temperature=HOT,
+                          heat_source_density=1e3 * centroids[:, 0], convection={"x1": (5.0, 300.0)})
+    assert np.array_equal(with_callback.temperature, with_array.temperature)
+    assert np.array_equal(with_callback.heat_source_density, with_array.heat_source_density)
