@@ -13,7 +13,7 @@ import numpy as np
 
 from .core.checks import readonly_copy
 
-__all__ = ["MAX_HALVINGS", "MAX_ITERATIONS", "STAGNATION_ACCEPT", "HeatNewtonError", "newton"]
+__all__ = ["MAX_HALVINGS", "MAX_ITERATIONS", "STAGNATION_ACCEPT", "HeatNewtonError", "MaterialStateError", "newton"]
 
 #: A residual this small that has stopped halving is at its rounding floor: a conductance k
 #: times the spacing eps*T of the temperatures themselves, which can exceed 1e-10 of the
@@ -41,6 +41,12 @@ class HeatNewtonError(RuntimeError):
         self.last_temperature = readonly_copy(np.asarray(temperature, dtype=float))
 
 
+class MaterialStateError(ValueError):
+    """A material law refused an iterate (a temperature outside its range, a value that is not finite and
+    positive, a derivative of the wrong shape). Raised by the caller's residual or tangent; ``newton``
+    turns it into its ``error`` with the history so far and the iterate, the original as the cause."""
+
+
 def newton(offsets, increment, fixed, free, residual_of, solve_increment, scale_of, *, tangent_of, admissible,
            subject, inadmissible, error=HeatNewtonError, max_iterations=MAX_ITERATIONS):
     """Newton's method for an increment u with absolute temperature u + offsets.
@@ -57,8 +63,11 @@ def newton(offsets, increment, fixed, free, residual_of, solve_increment, scale_
     history, raw = [], []
     for iteration in range(max_iterations+1):
         absolute = increment+offsets
-        residual = residual_of(increment)
-        scale = scale_of(increment)
+        try:
+            residual = residual_of(increment)
+            scale = scale_of(increment)
+        except MaterialStateError as exc:
+            raise error(f"{subject}: {exc}", history, temperature=absolute) from exc
         norm = float(np.max(np.abs(residual[free])))/scale if len(free) else 0.0
         if not np.isfinite(norm):
             raise error(f"nonfinite residual in the {subject}", [*history, np.inf], temperature=absolute)
@@ -71,7 +80,11 @@ def newton(offsets, increment, fixed, free, residual_of, solve_increment, scale_
             return increment, [r/scale for r in raw]
         if iteration == max_iterations:
             break
-        correction = solve_increment(tangent_of(absolute), residual)
+        try:
+            tangent = tangent_of(absolute)
+        except MaterialStateError as exc:
+            raise error(f"{subject}: {exc}", history, temperature=absolute) from exc
+        correction = solve_increment(tangent, residual)
         if not np.all(np.isfinite(correction)):
             raise error(f"nonfinite Newton correction in the {subject}", history, temperature=absolute)
         step = 1.0

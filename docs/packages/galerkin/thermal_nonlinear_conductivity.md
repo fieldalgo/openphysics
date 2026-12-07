@@ -1,0 +1,90 @@
+# Temperature-dependent conductivity in 2D steady heat
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/thermal_nonlinear_conductivity.md)
+
+`galerkin.thermal.solve_steady_heat` takes a temperature-dependent thermal conductivity k(T),
+−∇·(k(T)∇T) = Q, with every boundary condition of the [steady solve](thermal_flux_robin.md),
+[surface radiation](thermal_radiation.md) included, in planar and axisymmetric coordinates. The
+transient and 3D solvers do not take it yet.
+
+```python
+from galerkin.thermal import ThermalConductivityModel, solve_steady_heat
+
+k = ThermalConductivityModel(lambda t: 10*np.exp(2e-3*(t-300)), (200.0, 800.0),
+                             derivative=lambda t: 2e-2*np.exp(2e-3*(t-300)))
+result = solve_steady_heat(mesh, thermal_conductivity=k, prescribed_temperature=fixed)
+result.thermal_conductivity       # (M,) W/(m K) on the triangles, at the solution
+result.newton_residuals           # the Newton convergence record
+```
+
+## Model and discretization
+
+`ThermalConductivityModel(evaluate, temperature_range, derivative=None)`: `evaluate` takes a
+read-only one-dimensional array of temperatures in K and returns k > 0 in W/(m K) of that shape;
+`temperature_range` is the inclusive valid interval in K (0 ≤ min < max); `derivative`, optional,
+returns dk/dT in W/(m K²). `thermal_conductivity` is one model, or a region table whose values are
+models or constants. k is evaluated on each triangle's mean nodal temperature, once per triangle,
+after checking that its three nodes lie inside the range; no clipping or extrapolation occurs.
+Callbacks must be deterministic and must not change their input.
+
+## Solve
+
+Newton's method on the exact tangent of that discretization: K(k(T)) plus, per triangle,
+(dk/dT / 3)(E T) ⊗ 1, E the stiffness of k = 1. Without `derivative` the tangent uses central
+differences of `evaluate` (step eps^(1/3) max(1 K, |T|), one-sided at the ends of the range).
+There is no relaxation. The first iterate is the linear solve with k at the start temperature T_s:
+the mean of the prescribed temperatures or, without any, the mean of the components' anchors (the
+ambient temperature of their first convection or radiation edge); with radiation, the radiation is
+linearized at the ambient temperature as in the [radiation solve](thermal_radiation.md). The loop,
+its stopping test (the normalized free residual at its rounding floor, below 1e-8 and no longer
+halving), 50 iterations and 30 step halvings are shared with radiation (`galerkin._heat_newton`). A
+step is halved while a node of a model's triangles would leave the range (or a radiating node would
+reach 0 K). The solve's own normalized residual and heat-balance checks (1e-10) follow.
+
+## Refusals
+
+| Case | Error |
+| --- | --- |
+| a prescribed temperature outside the range of a model whose triangle holds its node; a start temperature T_s outside a model's range | `ValueError` before any solve |
+| an iterate outside the range (the first one, or after 30 halvings), a model value that is not finite and positive, a derivative of the wrong shape | `HeatNewtonError` (`reason`, `history`, `last_temperature`; the model's refusal is the `__cause__`) |
+| no convergence in 50 iterations | `HeatNewtonError` with its history |
+| a model with radiation that fails | `RadiationNewtonError`, a `HeatNewtonError` |
+| a model with `motion` | `ValueError` |
+| a JAX or PyTorch value with a model | `TypeError` |
+
+## Validation
+
+Gates registered 2026-12-07 before the results (`tests/galerkin/test_thermal_nonlinear_conductivity.py`,
+`test_crosscheck_skfem_thermal_nonlinear_k.py`). ΔT is the fixed temperature difference. N1, N2
+and N4 use `rectangle_mesh` with 2 cells across.
+
+| Gate | Case | Threshold | Measured | |
+| --- | --- | --- | --- | --- |
+| N1 | Kirchhoff slab 1 × 0.1 m, k = 10 (1 + 2e-3 (T − 300 K)), 300 → 600 K, (n, 2), n = 8 … 64 | finest ≤ 1e-6 ΔT and order ≥ 1.8, or ≤ 1e-9 ΔT at every n | 3.4e-6; orders 0.95, 0.92, 0.99 | **failed** |
+| N2 | the same slab, k = 10 exp(2e-3 (T − 300 K)) | finest ≤ 1e-5 ΔT, order ≥ 1.8 | 2.4e-6; orders 1.52, 1.28, 1.13 | **failed** (order) |
+| N3 | annulus r 0.5–1 m, n_r 8, 16, 32, 600 / 300 K, linear k (U = a ln r + b) | finest ≤ 5e-3 ΔT, average order ≥ 1.8 | 5.6e-6; 1.99 | passed |
+| N4 | axisymmetric shell r 0.5–1, z 0–0.1 m, (n, 2), the same log solution | n = 64 ≤ 1e-3 ΔT, order ≥ 1.8 | 1.06e-5; orders 1.51, 1.31, 1.17 | **failed** (order) |
+| N5 | scikit-fem, the same discretization, convection and a source; and with radiation | ≤ 1e-9 of the span | 7.8e-15; 1.9e-14 | passed |
+| N6 | a constant model against the constant-k solve | ≤ 1e-12, ≤ 2 corrections | 4.3e-15, 1 correction | passed |
+| N7 | corrections on N1, N2, N5 | ≤ 8 | 4, 5, 4 (5 with radiation) | passed |
+| N7 | quadratic, exact derivative: r_(k+1) ≤ 10 r_k² once r_k < 1e-2 | as stated | N5 (2.9, 7.6) | passed |
+| N7 | the same on N1, N2, N5 with radiation | as stated | constants up to 3650 (N1), 19 (radiation) | **failed** |
+| N7 | without `derivative` (N2 slab, n = 32) | converges, ≤ 12 corrections, ≤ 1e-9 ΔT from the derivative path | 5 corrections, 1.1e-15 | passed |
+| N8 | the constant-k, radiation and Joule 2D tests; radiation results | unchanged, bit for bit | 711 passed; the radiation temperatures' SHA-256 unchanged | passed |
+
+The tests run the passing gates at their thresholds; the failures are recorded here, not tested.
+Observed after the results, not gates: the tangent matches a central difference of the residual to
+1e-11, so the N7 failures are the constant in normalized residual units, not a wrong tangent. The
+slab's error lies on its top and bottom rows (± a few 1e-3 K, antisymmetric) and almost vanishes on
+the middle row: the two triangles of a cell take k at one third and two thirds of the cell, and the
+difference drives a flux across the strip that a mesh refined only along x does not reduce. Refined
+in both directions (ny = n/5) the slab converges at order 1.91, 1.94, 1.99 (2.0e-5 to 3.6e-7 ΔT);
+alternating the diagonals does not help (1.5e-4 to 2.8e-5). The registered meshes, not the solve,
+limit N1, N2 and N4.
+
+## Limits
+
+- 2D steady only; one isotropic k(T) per triangle; the start is fixed (no continuation in the
+  temperature or the load), so a strongly varying k far from the start temperature may need
+  halvings or fail.
+- Mesh refined in one direction only converges at first order for a varying k (above).
