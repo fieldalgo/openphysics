@@ -47,6 +47,7 @@ result = solve_steady_heat_3d(
 | inward_heat_flux | `{face tag: flux}` in W/m^2, positive into the body |
 | convection | `{face tag: (h, T_ambient)}`, h >= 0 in W/(m^2 K), ambient in K |
 | thermal_contact_conductance | Map each pair of matching face tags to its finite contact conductance per area in W/(m² K). Zero insulates the pair. |
+| radiation | `{face tag: (emissivity, T_ambient)}`, 0 <= emissivity <= 1, ambient > 0 K: surface radiation to the surroundings, solved by Newton ([surface radiation](thermal_radiation.md#steady-3d)) |
 
 Values are constant on each selected tag. Flux and convection on the same triangle
 are additive. Unknown, empty, or non-exterior selections and duplicate faces within
