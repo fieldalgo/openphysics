@@ -152,7 +152,7 @@ from [PyAMG](https://github.com/pyamg/pyamg) (MIT), an optional dependency: `pip
 Without it the call raises `galerkin._amg.AMGUnavailableError`, an `ImportError` that names the extra;
 the default `"diagonal"` never imports PyAMG. Any other value raises `ValueError`.
 
-Only the preconditioner changes. Which operators are iterated (more than 10,000 free unknowns, no
+Only the preconditioner changes. With the default `direct_fallback=True`, which operators are iterated (more than 10,000 free unknowns, no
 spring interface, a reach of at most 3.5, one rigid body per supported component), the scaling, the
 correction test, the cap, the summed-iteration budget and the factorization fallback are those above,
 so a result is accepted on the same terms. Elsewhere the solve is the factorization and gives the same
@@ -207,6 +207,28 @@ error: Kelvin's point force (10,125 unknowns, all boundary nodes prescribed) 1.1
 Lamé thick cylinder in plane strain with roller supports (11,687 unknowns) 0.0171 of 0.953 m, the two
 differing by 5e-17 and 5e-14. PyAMG has wheels for Linux x86_64, macOS and Windows x86_64, not for Linux
 aarch64 or Windows ARM64. macOS and Windows were not run.
+
+### Without a factorization (`direct_fallback=False`)
+
+`solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
+solve described above. With `False`, an operator of more than 10,000 free unknowns is solved by the
+iteration alone, whatever its reach from the supports, and nothing is factored at any point. The call
+raises `ValueError` ("the elastic system of N unknowns was not solved: …, and direct_fallback is off, so
+nothing was factored") when a right-hand side is not accepted (the cap, the correction test, or a
+check of the solve on an iterated result) and, at construction, when the operator cannot be given to
+the iteration (a spring interface, or parts joined by less than a face). At or below 10,000 free
+unknowns the argument changes nothing: the operator is factored and the results are the same bytes.
+A value that is not a bool is a `TypeError`.
+
+It is for a system too large to factor, where the alternative is no answer. What the rows above show
+still holds: a body that reaches far from its supports converges slowly (cantilevers of 7:1 and more
+reach the cap in that table), so such a model is refused after the iterations of the cap instead of
+being factored.
+
+The two options combine: `preconditioner="amg"` with `direct_fallback=False` preconditions that
+iteration with AMG and still never factors (`test_elasticity3d_direct_fallback.py` checks the
+refusal and that nothing is factored). The AMG measurements above are all within a reach of 3.5;
+AMG on a body that reaches further, which only `direct_fallback=False` iterates, is not validated.
 
 ## Limits
 
