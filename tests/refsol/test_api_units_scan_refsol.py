@@ -183,6 +183,36 @@ _ELECTROSTATICS = [
     ("metallic", "coax_potential", dict(_COAX, points=P2)),
     ("metallic", "coax_field_magnitude", dict(_COAX, points=P2)),
 ]
+_MAGNETOSTATICS = [
+    ("magnetostatics", "coax_fields", dict(points=[[0.5e-3, 0.0]], position=(1e-3, 3e-3), current=1.0,
+                                           relative_permeability=(50.0, 1.0))),
+    ("magnetostatics", "coax_inductance_per_depth", dict(position=(1e-3, 3e-3), relative_permeability=(50.0, 1.0))),
+    ("magnetostatics", "coax_energy_per_depth", dict(position=(1e-3, 3e-3), current=1.0,
+                                                     relative_permeability=(50.0, 1.0))),
+    ("magnetostatics", "thick_coax_fields", dict(points=[[0.5e-3, 0.0]], position=(1e-3, 3e-3, 3.5e-3), current=1.0,
+                                                 relative_permeability=1.0)),
+    ("magnetostatics", "thick_coax_inductance_per_depth", dict(position=(1e-3, 3e-3, 3.5e-3),
+                                                               relative_permeability=1.0)),
+    ("magnetostatics", "thick_coax_energy_per_depth", dict(position=(1e-3, 3e-3, 3.5e-3), current=1.0,
+                                                           relative_permeability=1.0)),
+    ("magnetostatics", "layered_slab_fields", dict(points=[[0.5e-3, 0.0]], position=[0.0, 1e-3, 2e-3],
+                                                   relative_permeability=[1.0, 100.0], current_density=1e6)),
+    ("magnetostatics", "layered_slab_energy_per_depth", dict(position=[0.0, 1e-3, 2e-3],
+                                                             relative_permeability=[1.0, 100.0], current_density=1e6,
+                                                             length=1e-3)),
+    ("magnetostatics", "sine_fields", dict(points=P2, relative_permeability=1.0)),
+    ("magnetostatics", "sine_energy_per_depth", dict(relative_permeability=1.0)),
+    ("magnetostatics", "uniform_patch_fields", dict(points=P2, magnetic_flux_density=1.0, relative_permeability=1.0)),
+    ("magnetostatics", "uniform_patch_energy", dict(magnetic_flux_density=1.0, length=(1.0, 1.0),
+                                                    relative_permeability=1.0)),
+    ("magnetostatics", "solenoid_fields", dict(points=[[1e-3, 0.0]], position=(2e-3, 3e-3), current_density=1e6,
+                                               relative_permeability=1000.0)),
+    ("magnetostatics", "solenoid_energy", dict(position=(2e-3, 3e-3), current_density=1e6, length=2e-3,
+                                               relative_permeability=1000.0)),
+    ("magnetostatics", "solenoid_inductance", dict(position=(2e-3, 3e-3), length=2e-3, relative_permeability=1000.0)),
+    ("magnetostatics", "axisymmetric_sine_fields", dict(points=P2, relative_permeability=1.0)),
+    ("magnetostatics", "axisymmetric_sine_energy", dict(relative_permeability=1.0)),
+]
 _SOI = dict(refractive_index=(1.444, 3.48, 1.444), thickness=0.22e-6, vacuum_wavelength=1.55e-6)
 _LOSSY = dict(relative_permittivity=[1.444 ** 2, 3.48 ** 2 + 0.07j, 1.444 ** 2], thickness=[0.22e-6],
               vacuum_wavelength=1.55e-6)
@@ -252,7 +282,7 @@ _EM_CAVITY = [
 # metallic: each callable that takes a quantity has a case.
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS}
 
 
 @pytest.fixture(scope="module")
