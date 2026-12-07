@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import numpy as np
 
-from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, point_cap
+from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, TETRAHEDRA_PER_VOLUME, mesh3d_from_mesher, point_cap
 from . import cad_replay, mesh3d_jobs
 
 ADAPTER_VERSION = 1
@@ -29,7 +29,6 @@ def _match(measured, reference):
 
 def _build(solid, settings, key):
     import meshloom
-    from galerkin import from_mesher
 
     points = np.asarray(solid["plc"]["vertices_mm"], dtype=float) * 1e-3
     facets = solid["plc"]["facets"]
@@ -57,7 +56,7 @@ def _build(solid, settings, key):
     volumes = np.linalg.det(xyz[:, 1:] - xyz[:, :1]) * (1e9 / 6)
     if not np.all(np.isfinite(volumes) & (volumes > 0)):
         raise ValueError("The CAD mesh contains a nonpositive or nonfinite tetrahedron.")
-    mesh = from_mesher(raw)
+    mesh = mesh3d_from_mesher(raw)
     if mesh.region_names != [body] or not np.all(mesh.regions == 0) or set(mesh.tagged_faces) != set(tags):
         raise ValueError("The CAD body or named exterior faces are missing from the mesh.")
     problems = mesh.validate()

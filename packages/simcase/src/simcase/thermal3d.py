@@ -742,6 +742,37 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction) -> dict:
     return {key: (out[key] if series else float(out[key][0])) for key in nodes}
 
 
+def mesh3d_from_mesher(arrays):
+    """The ``galerkin`` 3D mesh of a mesher's arrays: ``nodes`` (metres), ``tetrahedra``, ``regions``,
+    ``region_names`` and ``boundary_faces`` ({name: triangles}), as ``meshloom.generate3d`` returns them.
+    Studio's CAD routes check their volume mesh on it and solve on it."""
+    from galerkin import from_mesher
+    return from_mesher(arrays)
+
+
+def solve_fixed_temperature_heat3d(mesh, fixed: dict, conductivity, heat_source_density=0.0):
+    """Steady heat on ``mesh`` (``mesh3d_from_mesher``) with one thermal conductivity in W/(m K), a
+    uniform heat source density in W/m³ and a fixed temperature in K on each boundary name of
+    ``fixed``. Two names that share a node must give it the same temperature (``ValueError``).
+
+    Returns ``(solution, rates, solver_version)``: galerkin's steady solution (``temperature``,
+    ``reaction_heat_rate``, ``generated_heat_rate``), the heat rate into the solid per name of
+    ``fixed`` by ``heat_rates_by_name``, and galerkin's version."""
+    from galerkin import __version__ as solver_version
+    from galerkin.thermal3d import solve_steady_heat_3d
+    prescribed = {}
+    for name, kelvin in fixed.items():
+        for node in mesh.boundary[name]:
+            if node in prescribed and prescribed[node] != kelvin:
+                raise ValueError("Fixed faces that share a node must prescribe the same temperature.")
+            prescribed[node] = kelvin
+    solution = solve_steady_heat_3d(mesh, thermal_conductivity=conductivity, prescribed_temperature=prescribed,
+                                    heat_source_density=heat_source_density)
+    rates = heat_rates_by_name(mesh.nodes, mesh.tagged_faces, {name: mesh.boundary[name] for name in fixed},
+                               solution.reaction_heat_rate)
+    return solution, rates, solver_version
+
+
 def fixed_heat_rates(doc, mesh, built, by_key, reaction) -> dict:
     """``heat_rates_by_name`` of a 3D run: its ``prescribed_temperature`` names' faces on its mesh."""
     return heat_rates_by_name(mesh.nodes, prescribed_faces(doc, mesh, built), by_key, reaction)

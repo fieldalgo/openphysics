@@ -64,8 +64,13 @@ result.save("out/")                               # summary.json, fields.npz, mo
 - `simcase.thermal3d_takes_selections(document, component=None)`는 실행이 그 구성 요소에서 이름 있는 선택과 경계 태그를 받는지
   답합니다: 원기둥이나 구가 있으면(builder 모양이든 아니든) 실행이 그것들을 거부하므로 `False`입니다. `3d`가 아닌 구성 요소는 거부합니다(`GeometryError`).
 - `simcase.heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction)`는 절점 반작용 열유량에서 고정 온도 이름마다의
-  열전달률(W)을 줍니다. 실행 요약과 같은 규칙입니다(절점을 공유하는 이름은 일관 경계 열속으로 나눔). Studio의 CAD 열해석 경로가
-  자기 메시에 이 함수를 씁니다.
+  열전달률(W)을 줍니다. 실행 요약과 같은 규칙입니다(절점을 공유하는 이름은 일관 경계 열속으로 나눔).
+- `simcase.mesh3d_from_mesher(arrays)`는 메셔 배열(`nodes`(미터), `tetrahedra`, `regions`, `region_names`, `boundary_faces`,
+  `meshloom.generate3d`가 주는 형태)의 galerkin 3D 메시입니다.
+- `simcase.solve_fixed_temperature_heat3d(mesh, fixed, conductivity, heat_source_density=0.0)`는 그 메시에서 열전도율 하나(W/(m·K)),
+  균일한 체적 발열률(W/m³), `fixed`의 경계 이름마다 고정 온도(K)로 정상 열전도를 풀고 `(solution, rates, solver_version)`을
+  돌려줍니다: galerkin의 해, 이름별로 바디에 들어가는 열전달률(`heat_rates_by_name`), galerkin 버전. 절점을 공유하는 두 이름은
+  그 절점에 같은 온도를 줘야 합니다(`ValueError`). Studio의 CAD 열해석 경로가 CAD 체적 메시에 이 두 함수를 씁니다.
 - `simcase.solve_thermal3d(doc, mesh, verbose=True)`는 `thermal.steady3d` 문서를 그 메시에서 풀고,
   `simcase.run`이 주는 결과를 비트까지 같게(노드, 사면체, 온도, 반작용 열유량, 요약 값 전부) 메시 시간 없이
   돌려줍니다. 이제 `run` 자체가 메시 단계 다음에 이 풀이를 돌립니다. 다른 경로나 다른 구성 요소의 메시는
