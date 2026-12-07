@@ -112,7 +112,7 @@ def test_power_balance(case):
     slab = solve(case)
     v_a, v_b = case["prescribed_electric_potential"]
     # the dissipated power per face area is private (rule R(2) of the galerkin step: no registry name)
-    assert slab._joule_power == pytest.approx(slab.current_density * (v_a - v_b), rel=1e-14)
+    assert slab._joule_power == pytest.approx(slab.current_density * (v_a - v_b), rel=1e-14, abs=0)
     outflow = slab.thermal_conductivity * (slab.temperature_gradient(0.0) - slab.temperature_gradient(slab.length))
     assert outflow == pytest.approx(slab._joule_power, rel=1e-12, abs=1e-14)
     assert slab._joule_power >= 0
