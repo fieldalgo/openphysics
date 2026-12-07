@@ -402,6 +402,10 @@ Selected menus:
 | `vacuum_angular_wavenumber` (2π/λ₀) | rad/m | `rad/m rad/um` |
 | `angular_frequency` | rad/s | `rad/s` |
 | `decay_rate` | 1/s | `1/s` |
+| `creep_coefficient` (Garofalo A) | 1/s | `1/s` |
+| `creep_stress_scale` (Garofalo α) | 1/Pa | `1/Pa 1/MPa` |
+| `creep_stress_exponent` (Garofalo n) | 1 | `1` |
+| `activation_energy` (Arrhenius Q) | J/mol | `J/mol kJ/mol` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |
 

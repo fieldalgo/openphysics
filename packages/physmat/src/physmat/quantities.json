@@ -1989,6 +1989,54 @@
    "refused_aliases": ["thermal_expansion", "thermal_expansion_coefficient", "expansion_coefficient"],
    "description": {"en": "Instantaneous linear thermal expansion coefficient alpha = d(thermal strain)/dT.", "ko": "순간 선팽창 계수 alpha = d(열변형률)/dT."}
   },
+  "creep_coefficient": {
+   "dimension": {"T": -1},
+   "unit": "1/s",
+   "menu": ["1/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Prefactor A of the Garofalo steady creep rate A [sinh(alpha sigma)]^n exp(-Q/(R T)).", "ko": "Garofalo 정상 크리프 속도 A [sinh(alpha sigma)]^n exp(-Q/(R T))의 앞계수 A."}
+  },
+  "creep_stress_scale": {
+   "dimension": {"M": -1, "L": 1, "T": 2},
+   "unit": "1/Pa",
+   "menu": ["1/Pa", "1/MPa"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Stress scale alpha inside sinh(alpha sigma) of the Garofalo creep rate; tables often give it in 1/MPa.", "ko": "Garofalo 크리프 속도의 sinh(alpha sigma) 안 응력 척도 alpha. 표에서는 흔히 1/MPa 단위."}
+  },
+  "creep_stress_exponent": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Exponent n of [sinh(alpha sigma)]^n in the Garofalo creep rate.", "ko": "Garofalo 크리프 속도 [sinh(alpha sigma)]^n의 지수 n."}
+  },
+  "activation_energy": {
+   "dimension": {"M": 1, "L": 2, "T": -2, "N": -1},
+   "unit": "J/mol",
+   "menu": ["J/mol", "kJ/mol"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["material", "api"],
+   "hint": false,
+   "description": {"en": "Molar activation energy Q of an Arrhenius factor exp(-Q/(R T)).", "ko": "Arrhenius 인자 exp(-Q/(R T))의 몰 활성화 에너지 Q."}
+  },
   "mean_linear_expansion_coefficient": {
    "dimension": {"Theta": -1},
    "unit": "1/K",
