@@ -391,6 +391,7 @@ class Magnetostatics3DResult:
     reluctivity: np.ndarray | None = None             # (T,) nu = 1/(mu0 mu_r)
     current_density: np.ndarray | None = None         # (T, 3) or (T, 3, k), as given
     magnet_load: np.ndarray | None = None             # (E,) int nu B_r . curl W_e
+    solver_info: dict | None = None                   # solver="hx-pcg": path, iterations, corrections, levels
 
 
 def _nu(mesh, relative_permeability):
@@ -438,7 +439,7 @@ def _load(space, J):
 def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeability=1.0,
                             flux_walls=(), wall_vector_potential=None, tree="bfs",
                             space: EdgeSpace3D | None = None, magnetic_material=None,
-                            iteration_limit=50, permanent_magnet=None) -> Magnetostatics3DResult:
+                            iteration_limit=50, permanent_magnet=None, solver="direct") -> Magnetostatics3DResult:
     """curl(nu curl A) = J with n x A = n x A_wall on ``flux_walls`` and n x H = 0 elsewhere.
 
     current_density: (T, 3) A/m^2, or (T, 3, k) for k excitations solved with one factorisation.
@@ -452,7 +453,19 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     linear magnets B = mu0 mu_rec H + B_r with the load int nu B_r . curl v (exact: B_r and nu are
     constant per tetrahedron) and the energy 1/2 int nu |B - B_r|^2; relative_permeability must be 1
     on magnet regions. Not combinable with magnetic_material.
+    solver: "direct" (default: the tree-cotree gauge and SuperLU, unchanged) or "hx-pcg" (linear
+    problems without magnets: conjugate gradients on the ungauged free edges with an auxiliary-space
+    preconditioner, galerkin._curl_iterate; needs the optional PyAMG dependency, galerkin[amg]). An
+    iteration that is not accepted falls back to the direct solve; ``solver_info`` says which ran.
     """
+    if solver not in ("direct", "hx-pcg"):
+        raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
+    if solver == "hx-pcg" and (magnetic_material is not None or permanent_magnet is not None):
+        raise ValueError('solver="hx-pcg" takes linear problems without magnets (no magnetic_material '
+                         'or permanent_magnet)')
+    if solver == "hx-pcg":
+        from . import _amg
+        _amg.require()
     if magnetic_material is not None and permanent_magnet is not None:
         raise ValueError("permanent_magnet and magnetic_material cannot be combined (linear magnets only)")
     if magnetic_material is not None:
@@ -489,25 +502,58 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
     if wall_vector_potential is not None:
         dirichlet = _edge_line_integrals(space, wall_vector_potential)[gauge.wall_edges]
         a[gauge.wall_edges] = dirichlet[:, None]
-    cot = gauge.cotree_edges
-    rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
-    Kcc = K[cot][:, cot].tocsc()
-    lu = spla.splu(Kcc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
-                   options={"SymmetricMode": True})
-    a[cot] = lu.solve(rhs)
-    if not np.all(np.isfinite(a)):
-        raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+    info = None
+    if solver == "hx-pcg":
+        a, info = _solve_hx(space, gauge, K, a, b, curls)
+    if info is None or info["path"] == "direct-fallback":
+        cot = gauge.cotree_edges
+        rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
+        Kcc = K[cot][:, cot].tocsc()
+        lu = spla.splu(Kcc, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                       options={"SymmetricMode": True})
+        a[gauge.free_edges] = 0.0
+        a[cot] = lu.solve(rhs)
+        if not np.all(np.isfinite(a)):
+            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], curls)
     Ka = K @ a
     self_energy = 0.5 * float(np.sum(vol * nu * np.sum(remanence ** 2, axis=1)))
     energy = 0.5 * np.einsum("ek,ek->k", a, Ka) - magnet_load @ a + self_energy
     work = np.einsum("ek,ek->k", b - magnet_load[:, None], a)     # b_J . a: the linkage of the currents
     extra = dict(remanent_flux_density=remanence, reluctivity=nu, current_density=np.asarray(current_density),
-                 magnet_load=magnet_load)
+                 magnet_load=magnet_load, solver_info=info)
     if single:
         return Magnetostatics3DResult(mesh, space, gauge, a[:, 0], B[:, :, 0], b[:, 0], K,
                                       float(energy[0]), float(work[0]), compat, **extra)
     return Magnetostatics3DResult(mesh, space, gauge, a, B, b, K, energy, work, compat, **extra)
+
+
+def _solve_hx(space, gauge, K, a, b, curls):
+    """(a, info): conjugate gradients with the auxiliary-space preconditioner on the free edges
+    (galerkin._curl_iterate). info["path"] is "hx-pcg", or "direct-fallback" when the iteration is
+    not accepted (a is then returned with its wall values only, for the direct solve)."""
+    from . import _curl_iterate
+    free = gauge.free_edges
+    walls = gauge.wall_edges
+    Kf = K[free][:, free].tocsr()
+    rhs = b[free] - K[free][:, walls] @ a[walls]
+    Pi = _curl_iterate.nodal_interpolation(space, free)
+
+    def curl_of(x):
+        full = np.zeros(space.num_edges)
+        full[free] = x
+        return np.einsum("te,ted->td", full[space.tet_edges], curls)
+    counts = {}
+    x = _curl_iterate.solve(Kf, rhs, free, curl_of, Pi=Pi, counts=counts)
+    info = dict(counts, path="hx-pcg" if x is not None else "direct-fallback")
+    if x is None:
+        return a, info
+    a = a.copy()
+    a[free] = x
+    G = gauge.incidence
+    norm = np.linalg.norm(x, axis=0)
+    info["kernel_component"] = float(np.max(np.linalg.norm(G.T @ x, axis=0) / np.where(norm > 0, norm, 1.0)))
+    return a, info
 
 
 def _magnets(mesh, permanent_magnet, mur):
