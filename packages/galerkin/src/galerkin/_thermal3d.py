@@ -312,14 +312,23 @@ class FollowingReferences:
         return stiffness @ (increment - uniform) + self.robin @ uniform + cross_region_rates(
             self.conduction, uniform)[0]
 
+    def drift(self, shifted):
+        """Each region's move to the conductance-weighted mean of ``shifted`` (zero where it has a
+        prescribed value): the representable difference of the moved and the current reference."""
+        mean = np.bincount(self.labels, weights=self.weight * shifted, minlength=len(self.reference)) / self.total
+        return np.where(self.movable, self.reference + mean, self.reference) - self.reference
+
+    def move(self, drift):
+        """Move each region's reference by ``drift`` (one value per region)."""
+        if np.any(drift):
+            self._set(self.reference + drift)
+
     def follow(self, shifted):
         """``shifted`` relative to references moved to the regions' current mean temperatures."""
-        mean = np.bincount(self.labels, weights=self.weight * shifted, minlength=len(self.reference)) / self.total
-        moved = np.where(self.movable, self.reference + mean, self.reference)
-        drift = moved - self.reference
+        drift = self.drift(shifted)
         if not np.any(drift):
             return shifted
-        self._set(moved)
+        self.move(drift)
         return shifted - drift[self.labels]
 
 
@@ -690,6 +699,61 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
     if contact is not None:
         histories["contact_heat_rate"] = np.empty((len(steps), mesh.num_nodes))
     shifted = initial - reference
+    row_weight = np.asarray(absolute_stiffness.sum(axis=1)).ravel()
+    stiffness_to_fixed = stiffness[free][:, fixed]
+
+    def settle(i, dt, shifted, delta, load, residual, storage, ambient, next_jump, contact_rate):
+        """The interval in total form when its increment form rounds above 1e-12 of its heat rates.
+
+        The increment form computes K s0 and K delta, each rounding about eps |K| |.| per row, and
+        their sum K s1 keeps that rounding: an interval that brings a stiff region far from its
+        reference at the start (40 K from a cold start) close to it at the end left eps |K| |dT|
+        in its balance (1.6e-7 of the throughput at a conductivity ratio of 1e8, 3.3e-7 with a
+        thermal contact). When eps sum_i |K_i| (|s0_i| + |delta_i|) reaches 1e-12 of the interval's
+        absolute heat rates and the end state rounds less, the end state x1 is refined once against
+        the interval system (M/dt + K) x1 = f + M x0/dt (bordered by the contact rows, whose rate
+        follows the increment as in TransientContact.advance), relative to the references of the
+        end state (each region without a prescribed value at its weighted mean temperature,
+        FollowingReferences.drift): that residual holds no K s0, and the rates follow from K x1.
+        None keeps the increment form, bit for bit. A coupled step (Joule heating) keeps it too."""
+        through = (np.abs(load).sum() + np.abs(outward).sum() + np.abs(storage).sum()
+                   + np.abs(residual[fixed]).sum() + np.abs(robin @ (shifted + delta) - ambient).sum())
+        if contact is not None:
+            through += np.abs(contact_rate).sum()
+        eps = np.finfo(float).eps
+        bound = eps * float(row_weight @ (np.abs(shifted) + np.abs(delta)))
+        if not bound >= 1e-12 * through:
+            return None
+        moved = None if shift is None else shift.drift(shifted + delta)
+        drift = 0.0 if moved is None else moved[shift.labels]
+        x0, x1 = shifted - drift, (shifted + delta) - drift
+        if not eps * float(row_weight @ np.abs(x1)) < bound:
+            return None
+        if moved is not None:
+            shift.move(moved)
+        cross = 0.0 if shift is None else shift.cross
+        source = load - outward + (ambient if shift is None else shift.ambient) - cross
+        _, (lu, weak) = factor(float(dt), float(times[i + 1]))
+        known = source[free] + (mass_free @ x0[free]) / dt - stiffness_to_fixed @ x0[fixed]
+        bulk = known - (mass_free @ x1[free]) / dt - stiffness_free @ x1[free]
+        if contact is None:
+            x1[free] += lu.solve(bulk)
+        else:
+            # The bordered system: the contact's rows and its rate follow the increment as advance does.
+            amplitudes = next_jump[1][~weak] / contact.compliance[~weak]          # next_jump: (direct, jump)
+            _, next_jump, contact_rate = contact.finish(weak, (x1 - x0)[free], amplitudes, i)
+            change, extra = contact.correction(lu, weak, bulk - contact_rate[free], (x1 - x0)[free], amplitudes)
+            x1[free] += change
+            _, next_jump, contact_rate = contact.finish(weak, (x1 - x0)[free], amplitudes + extra, i)
+        delta = x1 - x0
+        storage = (mass @ delta) / dt
+        residual = storage + stiffness @ x1 - source
+        scale = np.abs(source) + absolute_stiffness @ np.abs(x1) + absolute_mass @ np.abs(x0) / dt
+        if contact is not None:
+            residual += contact_rate
+            scale += np.abs(contact_rate)
+        return x1, delta, storage, residual, scale, next_jump, contact_rate
+
     for i, dt in enumerate(steps):
         midpoint = float(times[i] + dt / 2)
         if shift is not None:
@@ -740,17 +804,27 @@ def _integrate(mesh, times, steps, initial, reference, free, fixed, mass, stiffn
         storage = (mass @ delta) / dt
         residual = storage + (stiffness @ delta if shift is None else shift.conducted(stiffness, delta)) - rhs
         if contact is not None:
-            contact.state = next_jump
             residual += contact_rate
+        settled = None
+        if coupled_step is None and free.size:
+            settled = settle(i, dt, shifted, delta, load, residual, storage, ambient, next_jump, contact_rate)
+        if settled is None:
+            shifted += delta
+            rhs_scale = np.abs(rhs)
+        else:
+            shifted, delta, storage, residual, rhs_scale, next_jump, contact_rate = settled
+            if shift is not None:
+                reference, ambient = shift.node, shift.ambient
+        if contact is not None:
+            contact.state = next_jump
             histories["contact_heat_rate"][i] = contact_rate
-        shifted += delta
         temperature[i + 1] = shifted + reference
         temperature[i + 1, fixed] = initial[fixed]
         stored[i + 1] = stored[i] + dt * storage.sum()
         convective = robin @ shifted - ambient
         if not all(np.all(np.isfinite(a)) for a in (temperature[i + 1], stored[i + 1], residual, convective)):
             raise ValueError(f"nonfinite transient heat solution on interval {i}")
-        nodal_scale = absolute_mass @ np.abs(delta) / dt + absolute_stiffness @ np.abs(delta) + np.abs(rhs)
+        nodal_scale = absolute_mass @ np.abs(delta) / dt + absolute_stiffness @ np.abs(delta) + rhs_scale
         if contact is not None:
             nodal_scale += np.abs(contact_rate)
         if shift is not None:

@@ -265,11 +265,26 @@ class TransientContact:
         if weak.any():
             rhs_free -= self.transfer_free[:, weak] @ (previous_jump[weak] / self.compliance[weak])
         solution = factor.solve(np.concatenate((rhs_free, -previous_jump[strong]))) if factor else np.empty(0)
-        delta = solution[:len(self.free)]
+        return self.finish(weak, solution[:len(self.free)], solution[len(self.free):], interval)
+
+    def correction(self, factor, weak, bulk_residual, delta, strong_amplitudes):
+        """One more solve of the bordered interval system: the bulk rows' residual is given (the
+        caller computes it in the form it trusts), the jump rows' is computed here from ``delta``
+        and the strong amplitudes. Returns the corrections of both."""
+        strong = ~weak
+        previous_jump = self.state[1][strong]
+        jump_residual = -previous_jump - (self.jump_free[strong] @ delta - self.compliance[strong] * strong_amplitudes)
+        solution = getattr(factor, "lu", factor).solve(np.concatenate((bulk_residual, jump_residual)))
+        return solution[:len(self.free)], solution[len(self.free):]
+
+    def finish(self, weak, delta, strong_amplitudes, interval):
+        """The interval's next state and contact rate from the bulk increment and the strong amplitudes."""
+        strong = ~weak
+        previous_direct, previous_jump = self.state
         change = self.jump_free @ delta
         amplitudes = np.empty_like(previous_jump)
         amplitudes[weak] = (previous_jump[weak] + change[weak]) / self.compliance[weak]
-        amplitudes[strong] = solution[len(self.free):]
+        amplitudes[strong] = strong_amplitudes
         next_jump = self.compliance * amplitudes
         scale = abs(self.jump_free) @ np.abs(delta) + np.abs(previous_jump) + np.abs(next_jump)
         if (not np.all(np.isfinite(scale)) or np.max(np.abs(change + previous_jump - next_jump), initial=0.)

@@ -141,11 +141,20 @@ once against that split (with contact the refinement takes its residual from the
 bordered system and that split's conduction, since the full interval matrix rounds as
 `eps |K| |dT|` itself). With geometric steps from 1e-3 to 1e3 s from 300 K inside, held by
 convection, every step now balances to 1.2e-11 of the throughput without contact and 1.3e-11 with it
-(before: up to 3.3e-8 and 3.8e-8 at k = 1e8 and h = 1e2, 2.4e-7 with a fixed reference). A step that
-moves prescribed nodes far from their neighbours still balances only to its own rounding, about
-`eps |K| |dT|`: the first 1e6 s step from 300 K inside with both ends prescribed (1.6e-7 of the
-throughput at k = 1e8, as before), or the first short step when the stiff body's end is prescribed
-(1.1e-10 to 1.4e-9). Because the references follow the solution, a heat sink hidden in the
+(before: up to 3.3e-8 and 3.8e-8 at k = 1e8 and h = 1e2, 2.4e-7 with a fixed reference). An
+interval that brings a stiff region far from its reference at its start close to it at its end
+(the first step from 300 K inside) computes `K s0` and `K dT`, each rounding as `eps |K| |dT|`, and
+their sum kept that rounding: the first 1e6 s step with both ends prescribed balanced to 1.6e-7 of
+the throughput at k = 1e8 without contact and 2.2e-7 with it, held by convection to 3.2e-9 and
+3.3e-7, and the first short step when the stiff body's end is prescribed to 1.4e-9. Since
+2026-12-07, when `eps sum_i |K_i| (|s0_i| + |dT_i|)` reaches 1e-12 of an interval's absolute heat
+rates and the end state rounds less, the interval is refined once in total form, `(M/dt + K) x1 =
+f + M x0/dt` (with the contact rows), relative to the references of its end state, and its rates
+follow from `K x1`: every first step of those 98 cases now balances to 1.4e-14 and the later steps
+to 1.1e-13 ([tests](../../../tests/galerkin/test_transient_heat3d_high_contrast.py), which now check
+the first step too). An interval below that bound keeps the increment form bit for bit (357 of the
+38,234 intervals of the transient 3D tests took the total form); a coupled step (Joule heating)
+keeps it always. Because the references follow the solution, a heat sink hidden in the
 conductance would balance against them: each row of the assembled conductance must sum to zero
 within `64 eps` of the row's absolute sum, or the solve is refused (before, a sink of 1e-6 to 1e-10
 of the diagonal on two solids held by convection, without contact, was accepted).

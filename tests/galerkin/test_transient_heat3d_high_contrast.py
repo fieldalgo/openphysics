@@ -36,11 +36,14 @@ checkable: the conductance's rows must sum to zero to 64 eps of their size, or t
 
 Checks (the steady criteria): nodal temperature <= 1e-10 x 40 K and each face reaction within
 1e-10 Q of +Q and -Q at every step from T*, and at the last step from a start away from it (300 K
-inside); every step's heat rates balance the stored heat to 1e-10 of their throughput, except
-the first step from the cold start: it warms the stiff half by about 40 K, and its balance is limited
-by that step's own rounding, about eps |K| |dT| (at r = 1e8, 1.2e-7 and 1.6e-7 of the throughput
-with 4 and 8 elements, the same before the change; the later steps were 5e-8 to 2.5e-7 before and
-are now below 1e-14).
+inside); every step's heat rates balance the stored heat to 1e-10 of their throughput, the first
+step from the cold start included. That step warms the stiff half by about 40 K: computed as
+K s0 + K dT it kept their rounding, about eps |K| |dT| (at r = 1e8, 1.2e-7 and 1.6e-7 of the
+throughput with 4 and 8 elements with both ends prescribed, up to 3.2e-9 held by convection), and it
+was left out of the check. Since 2026-12-07 an interval whose increment form rounds above 1e-12 of
+its heat rates is refined once in total form, (M/dt + K) x1 = f + M x0/dt relative to the
+references of its end state, and the first step balances to below 1.2e-14 (the later steps were
+5e-8 to 2.5e-7 before the following references and are below 1e-14).
 """
 
 import numpy as np
@@ -89,8 +92,7 @@ def test_two_solids_reach_and_keep_the_series_resistance(n, ratio, start):
              -result.outward_convective_heat_rate, -result.heat_storage_rate)
     imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
     throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)
-    balanced = slice(None) if start == "steady" else slice(1, None)
-    assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
+    assert np.all(imbalance <= 1e-10 * throughput)
 
 
 @pytest.mark.parametrize("start", ["steady", "cold inside"])
@@ -116,7 +118,7 @@ def held_by_convection(mesh, ratio, h, initial, time=np.linspace(0.0, 6e6, 7)):
                                    prescribed_temperature={}, convection={"x0": (h, 300.0), "x1": (h, 340.0)})
 
 
-def check_convective(mesh, result, Q, T, start, balanced=None):
+def check_convective(mesh, result, Q, T, start):
     hot = -result.outward_convective_heat_rate[:, mesh.boundary["x1"]].sum(axis=1)
     cold = -result.outward_convective_heat_rate[:, mesh.boundary["x0"]].sum(axis=1)
     checked = slice(None) if start == "steady" else slice(-1, None)
@@ -127,9 +129,7 @@ def check_convective(mesh, result, Q, T, start, balanced=None):
              -result.outward_convective_heat_rate, -result.heat_storage_rate)
     imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
     throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)
-    if balanced is None:
-        balanced = slice(None) if start == "steady" else slice(1, None)
-    assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
+    assert np.all(imbalance <= 1e-10 * throughput)
 
 
 @pytest.mark.parametrize("h", [1e2, 1e8])
@@ -139,7 +139,7 @@ def test_short_steps_balance_every_interval(n, ratio, h):
     mesh = two_solids(n)
     Q, T = convective_series(mesh, ratio, h)
     result = held_by_convection(mesh, ratio, h, np.full(mesh.num_nodes, 300.0), SHORT)
-    check_convective(mesh, result, Q, T, "cold inside", balanced=slice(None))
+    check_convective(mesh, result, Q, T, "cold inside")
 
 
 @pytest.mark.parametrize("size", [1e-6, 1e-8, 1e-10])

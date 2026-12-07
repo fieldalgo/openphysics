@@ -34,16 +34,19 @@ as eps |K| |dT|, up to 3.8e-8 of the throughput at r = 1e8 (8 elements) on the l
 7.8e-10 on the first. Now the interval increment is split into the conductance-weighted mean of each
 region without a prescribed value and the remainder, and the refinement takes its residual from the
 capacity rows of the bordered system with the conduction of that split (the full interval matrix
-rounds as eps |K| |dT| itself). Every step balances to below 1.4e-11, except the first when the hot
+rounds as eps |K| |dT| itself). Every step balanced to below 1.4e-11, except the first when the hot
 end is prescribed: its nodes jump 40 K above their neighbours, and that step's own rounding
-(eps |K| |dT|) is 1.1e-10 to 1.4e-9 at r = 1e8, as it was.
+(eps |K| |dT|) was 1.1e-10 to 1.4e-9 at r = 1e8. Since 2026-12-07 such an interval is refined once
+in total form (galerkin's transient solve, when its increment form rounds above 1e-12 of its heat
+rates), and every step balances to below 1.1e-13, the first included.
 
 Checks (the criteria of test_transient_heat3d_high_contrast.py, with the contact heat rate): nodal
 temperature <= 1e-10 x 40 K; each face's heat rate (reaction or convection) and the contact rate out
 of the left body within 1e-10 Q of their series values at every step from T*, and at the last step
-from 300 K inside; every step's heat rates balance to 1e-10 of their throughput, except the first
-step from 300 K inside, which is limited by its own rounding (eps |K| |dT|, up to 2.2e-7 at r = 1e8,
-as before). A hidden heat sink of 1e-6 of the stiffness diagonal is still refused by the contact
+from 300 K inside; every step's heat rates balance to 1e-10 of their throughput, the first step
+from 300 K inside included (it was left out while it kept its own rounding, eps |K| |dT|: up to
+2.2e-7 at r = 1e8 with both ends prescribed and 3.3e-7 held by convection; 1.4e-14 since the total
+form of 2026-12-07). A hidden heat sink of 1e-6 of the stiffness diagonal is still refused by the contact
 heat balance, with prescribed ends and with convection only.
 """
 
@@ -92,7 +95,7 @@ def face_rate(result, mesh, tag):
     return (result.reaction_heat_rate[:, nodes] - result.outward_convective_heat_rate[:, nodes]).sum(axis=1)
 
 
-def check(mesh, result, Q, T, start, balanced=None):
+def check(mesh, result, Q, T, start):
     hot, cold = face_rate(result, mesh, "right_x1"), face_rate(result, mesh, "left_x0")
     leaving_left = result.contact_heat_rate[:, mesh.boundary["left_x1"]].sum(axis=1)   # positive out of it
     checked = slice(None) if start == "steady" else slice(-1, None)
@@ -104,9 +107,7 @@ def check(mesh, result, Q, T, start, balanced=None):
              -result.outward_convective_heat_rate, -result.heat_storage_rate)
     imbalance = np.abs(sum(rate.sum(axis=1) for rate in rates))
     throughput = sum(np.abs(rate).sum(axis=1) for rate in rates)
-    if balanced is None:
-        balanced = slice(None) if start == "steady" else slice(1, None)
-    assert np.all(imbalance[balanced] <= 1e-10 * throughput[balanced])
+    assert np.all(imbalance <= 1e-10 * throughput)
 
 
 @pytest.mark.parametrize("start", ["steady", "cold inside"])
@@ -144,8 +145,7 @@ def test_short_steps_balance_every_interval(held, n, ratio, h, h_a):
     Q, T = series(mesh, ratio, h, held, h_a)
     result = solve(mesh, ratio, h, np.full(mesh.num_nodes, 300.0), held, h_a,
                    np.concatenate(([0.0], np.geomspace(1e-3, 1e3, 13))))
-    jump = held[1] == "prescribed"      # the hot end starts 40 K above its neighbours
-    check(mesh, result, Q, T, "cold inside", balanced=slice(1, None) if jump else slice(None))
+    check(mesh, result, Q, T, "cold inside")
 
 
 @pytest.mark.parametrize("held", [PRESCRIBED, ("convection", "convection")])
