@@ -140,7 +140,7 @@ Registered cases name what they wait for.
 | T8 | wired | Drawn rectangle, no extrusion | Split a side | Refused. |
 | T9 | wired | As T1 | Width 0 | Replay refuses the dimension; the previous document still replays. |
 | T10 | wired | Plate | `start` at 0 K | Replay refuses the temperature range. |
-| T11 | registered (delete operation) | Plate with a condition on `side:right` | Delete line `right` (recorded as the removal of one of its vertices) | Pending (merge) with the surviving side as candidate; never moved to it or to any other side, even though it now covers the same edge; a condition on the other merged parent also asks; meshing blocked. |
+| T11 | wired | Plate with `side:bottom` 300 K and `side:top` 320 K; then `side:right` 310 K | Delete line `right`: remove vertex `c`. `right` ends at `c`, survives and runs from `b` to `d` | Pending (merge) with the surviving side as candidate; never moved to it or to any other side, even though it now covers the same edge; a condition on the other merged parent also asks; meshing blocked. |
 | T12 | registered (feature deletion) | O2's document | Delete the extrusion | Every condition pending (deleted); undo restores them on their faces. |
 | T13 | registered (observed limitation of version 3) | T5's result | Discard the pending condition | Not possible on `main`: a pending condition can only be reassigned to some face, so a deleted face forces the user to place the temperature somewhere. T15 is the stage 2 requirement. |
 | T14 | registered (general split) | Plate | Split at a point other than the midpoint, then move that point | Each half keeps its condition while its successor is unique; areas follow the split position. |

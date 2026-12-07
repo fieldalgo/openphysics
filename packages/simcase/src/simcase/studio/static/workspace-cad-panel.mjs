@@ -6,7 +6,7 @@ import {createCadHeatControls} from './workspace-cad-heat.mjs';
 import {createCadMeshControls} from './workspace-cad-mesh.mjs';
 import {MeshView3D} from '/model3d-assets/model3d-mesh-view.mjs';
 import {View3D} from '/model3d-assets/model3d-view.mjs';
-import {cadDimensions,changeCadUnit,editCad,extrudeCad} from './workspace-cad-document.mjs';
+import {cadDimensions,changeCadUnit,editCad,extrudeCad,insertVertex,removeVertex,solvedPoints} from './workspace-cad-document.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {mountCadPlane} from './workspace-cad-plane.mjs';
 
@@ -40,6 +40,24 @@ export function createCadPanel(){
    unit.value=doc.unit;unit.disabled=drafts.size>0;
    unit.onchange=()=>{if(drafts.size){unit.value=doc.unit;return;}apply(changeCadUnit(doc,unit.value));};
    unitLabel.append(unit);inspector.append(unitLabel);
+   // outline vertices: insert at a side's midpoint, or remove the corner at a side's authored end
+   const vertices=document.createElement('fieldset');vertices.id='cad-vertices';
+   const legend=document.createElement('legend');legend.textContent=word('Outline vertices','윤곽 꼭짓점');
+   const pick=document.createElement('select');pick.id='cad-vertex-line';
+   for(const l of sketch.lines)pick.add(new Option(l.id,l.id));
+   const note=document.createElement('p');note.setAttribute('role','status');
+   const run=edit=>{
+    if(drafts.size){note.textContent=word('Apply or discard the current edit.','현재 편집을 적용하거나 취소하세요.');return;}
+    try{apply(edit(solvedPoints(doc,reply)));}catch(e){note.textContent=e.message;note.dataset.code=e.code??'';}
+   };
+   const add=document.createElement('button');add.type='button';add.id='cad-vertex-add';
+   add.textContent=word('Add vertex at midpoint','중점에 꼭짓점 추가');
+   add.onclick=()=>run(points=>insertVertex(doc,pick.value,points));
+   const remove=document.createElement('button');remove.type='button';remove.id='cad-vertex-remove';
+   remove.textContent=word('Remove end vertex','끝 꼭짓점 삭제');
+   remove.onclick=()=>run(points=>removeVertex(doc,sketch.lines.find(l=>l.id===pick.value).end,points));
+   add.disabled=remove.disabled=drafts.size>0||!reply.points_mm;
+   vertices.append(legend,pick,add,remove,note);inspector.append(vertices);
    const form=document.createElement('form');form.className='cad-dimensions';
    const field=(container,caption,id,value,key)=>{
     const label=document.createElement('label'),input=document.createElement('input');
