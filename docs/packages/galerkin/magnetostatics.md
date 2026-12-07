@@ -146,8 +146,8 @@ to a relative accuracy that the core permeability multiplies, so that case uses 
 ## Quadratic (P2) elements
 
 `solve_magnetostatics(..., element_order=2, curved_edges=None)` and `inductance_matrix(..., element_order=2)`
-solve with quadratic Lagrange elements on straight-sided triangles, for linear media only (with
-`magnetic_material` it is refused). The space, its dof numbering (the nodes, then one dof per edge) and
+solve with quadratic Lagrange elements on straight-sided triangles; nonlinear `magnetic_material` is
+described [below](#p2-with-nonlinear-b-h-materials). The space, its dof numbering (the nodes, then one dof per edge) and
 the isoparametric `curved_edges` are those of [P2 electrostatics](electrostatics_p2.md). The result keeps
 its shape: `A` at the nodes, `B` and `H` at the element centroids, and the energy and flux linkage from
 every dof. A conductor on curved triangles spreads its current over their curved area. Prescribed edge
@@ -247,9 +247,47 @@ Two meshes were chosen after the first runs; the criteria themselves are unchang
 - **N4 starting level.** The manufactured `J` peaks where `|B|` crosses the knee. From 8 to 64 cells
   the energy orders are 1.2, 4.3 and 1.2, so N4 starts at 32 cells.
 
+### P2 with nonlinear B-H materials
+
+`element_order=2` takes `magnetic_material` (planar and axisymmetric, straight-sided or with
+`curved_edges`), and `incremental_inductance_matrix` takes `element_order` and `curved_edges`. The energy
+functional is that of P1 with the exact P2 operator `K0`; its correction
+`sum W_q [w(|B_q|) - nu0 |B_q|^2/2]` is evaluated at the six points of Dunavant's degree-4 rule on every
+nonlinear element (`B_q` from the P2 gradients, axisymmetric `(-dA/dz, dA/dr + A/r_q)`; `W_q` the rule
+weight times the element's area, or `|det J|/2` on a curved element, times `2 pi r_q` axisymmetric). The
+tangent is its exact Hessian; Newton, the line search, the stopping test and the errors are P1's. `B` and
+`H` in the result are at the centroids (the curve at the centroid `B`).
+
+Pre-registered before the results; tests:
+`tests/galerkin/test_magnetostatics_p2_nonlinear.py` (the misses as registered in
+`test_magnetostatics_p2_nonlinear_misses.py`).
+
+| Gate | Threshold | Measured | |
+|---|---|---|---|
+| Q1 a linear `BHCurve` against linear P2 (plate, solenoid) | `1e-12`, at most one iterate | equal | passed |
+| Q2 planar manufactured, n = 16…128 | orders A `>= 2.8`, H1 `>= 1.8`, energy `>= 3.5`; H1 `<=` P1/10 | 3.06, 3.02; 2.04, 2.01; 4.50, 3.91; `9.9e-5` against `2.1e-2` | passed |
+| Q2 axisymmetric manufactured, n = 8…64 | as above | 3.00, 3.00; 2.01, 2.00; energy **2.77**, 3.92; `2.8e-4` against `2.9e-2` | energy order **failed** |
+| Q3 N1 slab, deep / light | orders `>= 3.5`, finest `<=` P1 finest/100 | deep `4.4e-12` (series changes sign at the floor: finest judged); light `2.7e-9`, 3.98, 3.95 | values passed; light Newton **failed** |
+| Q3 N2 coax, outer circle and interface curved, deep | as above | energy `2.4e-8`, 3.94, 3.97; `Lambda` `1.2e-8`, 3.95, 3.98 (straight-sided `Lambda` `3.0e-5`, reported) | passed |
+| Q3 N2 coax, light | as above | the line search finds no decrease at iteration 10 | **failed** |
+| Q3 N3 solenoid, deep / light | as above | deep energy `8.0e-10`, 3.97, 3.99, `Lambda` `1.9e-10`, 4.00, 4.00; light energy `1.7e-10`, `Lambda` `4.7e-8`, 3.98, 3.99 | values passed; light Newton **failed** |
+| Q4 identities, plate and solenoid | `W + W' = int B.H` `1e-10`; `int B.H - sum I Lambda <= A^T r`; FD `1e-6`; incremental `L` `1e-7`, symmetric `1e-12`, eigenvalues `>= 0` | hold; `A^T r / A^T f` `3.3e-15`, `2.1e-14` | passed |
+| Q5 tangent against central differences (`h = 1e-6`), solenoid / plate | `1e-7` | holds / **1.1e-7** | plate **failed** |
+| Q7 P1 nonlinear and P2 linear results | bit for bit | 28 cases identical | passed |
+
+At the light level Newton reaches the round-off floor of the residual (about `2e-16`) one iterate before
+its correction criterion, so the registered "last two residuals' ratio `<= 1e-2`" fails although the
+solution is converged; on the light N2 coax the line search then finds no decrease. The plate tangent
+miss is finite-difference truncation: after the results the difference was seen to fall as `h^2`
+(`9.4e-10` at `h = 1e-7`). Found after the first run (post hoc, implementation errors, not
+thresholds): a conductor on curved triangles had its density from the polygonal area (fixed separately,
+[above](#quadratic-p2-elements); the N2 coax energy error was `1.3e-2` at the coarsest level before it),
+and `incremental_inductance_matrix` lacked `element_order`. Q6, an independent same-discretization record,
+follows.
+
 ## Limits
 
-- P1 triangles, and P2 for linear media; NumPy only (no JAX/PyTorch derivatives). Interior circular
+- P1 and P2 triangles (P2 also with B-H materials); NumPy only (no JAX/PyTorch derivatives). Interior circular
   interfaces stay polygonal. Media are linear or carry
   single-valued, isotropic B-H curves. There is no complex permeability, hysteresis, anisotropy,
   permanent magnet, temperature dependence, eddy current or displacement current.
