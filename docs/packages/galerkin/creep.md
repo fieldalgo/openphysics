@@ -252,6 +252,22 @@ corrected before the results; the two are equivalent by a rotation.
 A public entry point, with registry names and a units-scan entry, is the next
 piece. So are region tables, bonds and interfaces, and P2.
 
+## Registered, not met (summary)
+
+Each criterion below was registered before its results and is not met. It is measured and
+reported here with its number, and it is not asserted by any test; the thresholds are unchanged.
+
+| Criterion | Registered | Measured |
+|---|---|---|
+| 6, global Newton on the six-tetrahedron cube (Garofalo) | last two observed orders ≥ 1.8 | 1.17, 2.09 (1.17 < 1.8) |
+| A3, Anand, two cycles against Radau | order 1 ± 0.05 | 0.78, 0.87, 0.92, 0.95 |
+| B2 (a), elastic 1D reference against Timoshenko | ≤ 1e-8 | 3.3e-6 |
+| B2, 1D reference, 200 against 400 elements | ≤ 1e-6 | 2.5e-5 (Garofalo), 7.1e-5 (Anand) |
+| B2 (b), 3D cylinder, nr = 8, 16, 32 | order ≥ 0.9, ≤ 2e-2 at nr = 32 | 0.239, 0.155, 0.0908, orders 0.62, 0.77 (Garofalo); 0.596, 0.420, 0.275, orders 0.51, 0.61 (Anand) |
+| B3 (b), global Newton, Anand | last observed order ≥ 1.8 | 1.783 |
+| B7, energy balance under halving | order 1 ± 0.1 | 1.79, 1.42, 1.31, 1.20 (Garofalo); 1.12, 1.19, 1.31, 1.37 (Anand) |
+| C3, B2 with Garofalo to nr = 64 | order ≥ 0.9 at 32 → 64 | 0.62, 0.77, 0.885 |
+
 ## Limits
 
 - The model covers small strain only, with isotropic elasticity that does not
