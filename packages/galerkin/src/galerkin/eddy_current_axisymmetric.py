@@ -126,7 +126,7 @@ class _Problem:
         nodes, t = system.nodes, system.triangles
         n_tri = len(t)
 
-        if not isinstance(coils, Mapping) or not coils:
+        if not isinstance(coils, Mapping):
             raise ValueError("coils must map coil names to (region names or element ids, turns)")
         selections, self.turns = {}, []
         for name, spec in coils.items():
@@ -149,7 +149,8 @@ class _Problem:
             density = np.zeros(n_tri)
             density[ids] = self.turns[k] / area[ids].sum()
             loads.append(_magnetostatics._load(nodes, t, density, True))
-        self.loads = np.stack(loads, axis=1)                # (N, n) = int (N_k/S_k) chi_k phi_i 2 pi r
+        # (N, n) = int (N_k/S_k) chi_k phi_i 2 pi r
+        self.loads = np.stack(loads, axis=1) if loads else np.zeros((len(nodes), 0))
         self.coil_density = np.zeros((n_tri, len(sets)))
         for k, (ids, _unit) in enumerate(sets.values()):
             self.coil_density[ids, k] = self.turns[k] / area[ids].sum()
@@ -183,6 +184,14 @@ class _Problem:
         out[free] = splu(block).solve(np.ascontiguousarray(rhs))
         return out
 
+    def solve(self, omega, load):
+        """Nodal A for a complex nodal load, exp(+i omega t)."""
+        k, free = self.system.K, self.free
+        block = (k + 1j * omega * self.mass)[free][:, free].tocsc()
+        out = np.zeros(k.shape[0], dtype=complex)
+        out[free] = splu(block).solve(np.ascontiguousarray(load[free]))
+        return out
+
     def impedance(self, omega):
         x = self.unit_potentials(omega)
         flux = self.loads.T @ x                             # flux linkage per unit current, exp(+i omega t)
@@ -190,6 +199,53 @@ class _Problem:
             return np.zeros_like(flux) + 0j, np.zeros_like(flux), flux
         z = 1j * omega * flux
         return z, z.real.copy(), z.imag / omega
+
+
+def _number(value, name):
+    """A finite real or complex scalar in the kernel convention."""
+    if isinstance(value, (bool, np.bool_)) or is_live(value) or np.ndim(value) != 0 \
+            or np.asarray(value).dtype.kind not in "iufc" or not np.isfinite(value):
+        raise ValueError(f"{name} must be a finite real or complex number")
+    return to_kernel(complex(value))
+
+
+def _source(problem, value):
+    """Impressed hoop current density (exp(-i omega t) in, kernel out): the nodal load
+    ``int J phi_i 2 pi r`` and the element value (centroid mean of the edge-midpoint samples)."""
+    nodes, t = problem.system.nodes, problem.system.triangles
+    n_tri = len(t)
+    if value is None:
+        return np.zeros(len(nodes), dtype=complex), np.zeros(n_tri, dtype=complex)
+    _, area = _magnetostatics._gradients(nodes, t)
+    local = np.zeros((n_tri, 3), dtype=complex)
+    if callable(value):
+        p = nodes[t]
+        element = np.zeros(n_tri, dtype=complex)
+        for a, b in ((0, 1), (1, 2), (2, 0)):         # edge midpoints: exact for quadratic integrands
+            mid = 0.5 * (p[:, a] + p[:, b])
+            raw = np.asarray(value(mid[:, 0], mid[:, 1]))
+            if raw.dtype.kind not in "iufc" or not np.all(np.isfinite(raw)):
+                raise ValueError("current_density callback must return finite real or complex numbers")
+            sample = to_kernel(np.broadcast_to(raw, (n_tri,)).astype(complex))
+            weight = area / 3.0 * sample * 0.5 * 2 * np.pi * mid[:, 0]
+            local[:, a] += weight
+            local[:, b] += weight
+            element += sample / 3.0
+    else:
+        if isinstance(value, Mapping):
+            regions, names = _magnetostatics._region_ids(problem.mesh)
+            unknown = [k for k in value if k not in names]
+            if unknown:
+                raise ValueError(f"current_density names regions {unknown} that are not in mesh.region_names")
+            element = np.array([_number(value.get(n, 0.0), f"current_density in region {n!r}")
+                                for n in names])[regions]
+        else:
+            element = np.full(n_tri, _number(value, "current_density"))
+        r = nodes[t, 0]
+        local += 2 * np.pi * (element * area)[:, None] * (r.sum(axis=1)[:, None] + r) / 12.0
+    load = np.zeros(len(nodes), dtype=complex)
+    np.add.at(load, t.ravel(), local.ravel())
+    return load, element
 
 
 def _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_permeability,
@@ -221,6 +277,8 @@ def coil_impedance_matrix(mesh, *, frequency, electrical_conductivity, coils, re
     R (Ohm) and L (H). Resolve the skin depth of the conducting bodies and refine.
     """
     f = _frequencies(frequency, scalar=False)
+    if isinstance(coils, Mapping) and not coils:
+        raise ValueError("coils must name at least one coil")
     problem = _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_permeability,
                             prescribed_magnetic_vector_potential)
     zs, rs, ls = [], [], []
@@ -234,17 +292,24 @@ def coil_impedance_matrix(mesh, *, frequency, electrical_conductivity, coils, re
 
 
 def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity, coils, current,
-                                    relative_permeability=1.0, prescribed_magnetic_vector_potential=None):
+                                    relative_permeability=1.0, prescribed_magnetic_vector_potential=None,
+                                    current_density=None):
     """The fields, loss and energy of given coil currents at one frequency, in SI.
 
     The arguments are those of ``coil_impedance_matrix`` (``frequency`` a single number) and
     current: {coil name: phasor in A} (exp(-i omega t)); a coil not named carries 0 A.
+    current_density: an additional impressed hoop current density in A/m^2 (exp(-i omega t),
+        real or complex): a scalar, a region table (regions left out carry none) or a callback
+        ``(r, z) -> J`` sampled at the edge midpoints. It drives the field like a coil but
+        has no voltage of its own; ``joule_power`` remains the induced loss only.
 
     Returns an AxisymmetricEddyCurrentResult.
     """
     f = float(_frequencies(frequency, scalar=True)[0])
     problem = _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_permeability,
                             prescribed_magnetic_vector_potential, current)
+    if current_density is not None and not callable(current_density):
+        refuse_text("current_density", current_density)
     if not isinstance(current, Mapping):
         raise ValueError("current must map coil names to phasors in A")
     unknown = [name for name in current if name not in problem.names]
@@ -257,11 +322,14 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
             raise ValueError(f"current[{name!r}] must be a finite number (A)")
         phasors[problem.names.index(name)] = to_kernel(complex(value))
     omega = 2 * np.pi * f
+    source, impressed = _source(problem, current_density)
     a = problem.unit_potentials(omega) @ phasors
+    if np.any(source != 0):
+        a = a + problem.solve(omega, source)
     system, t = problem.system, problem.system.triangles
     b = (problem.system.fields(a.real, problem.mu_r)[0]
          + 1j * problem.system.fields(a.imag, problem.mu_r)[0])
-    j = problem.coil_density @ phasors - 1j * omega * problem.sigma * a[t].mean(axis=1)
+    j = problem.coil_density @ phasors + impressed - 1j * omega * problem.sigma * a[t].mean(axis=1)
     k, m = system.K, problem.mass
     energy = 0.25 * float(a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
     loss = 0.5 * omega ** 2 * float(a.real @ (m @ a.real) + a.imag @ (m @ a.imag))
