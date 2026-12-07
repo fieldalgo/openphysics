@@ -209,9 +209,9 @@ def test_refusals():
         solve_steady_heat(tilted, thermal_conductivity=1.0,
                           prescribed_temperature={i: 500.0 for i in range(tilted.num_nodes)},
                           enclosure_radiation={"surfaces": good, "ambient_temperature": 300.0})
-    # a cavity with an obstacle (two loops) and a duplicate edge
+    # the outer circle of an annulus faces away from the hole: a body outside the wall; and a duplicate edge
     ring = annulus_mesh(0.05, 0.1, 2, 16)
-    with pytest.raises(ValueError, match="one convex wall loop"):
+    with pytest.raises(ValueError, match="strictly inside the wall"):
         solve_steady_heat(ring, thermal_conductivity=1.0, prescribed_temperature={0: 300.0},
                           enclosure_radiation={"surfaces": {"inner": 0.5, "outer": 0.5}, "ambient_temperature": None})
     ring.boundary_edges["again"] = np.asarray(ring.boundary_edges["inner"])
