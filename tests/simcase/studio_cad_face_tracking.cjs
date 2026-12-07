@@ -301,6 +301,10 @@ for(const c of CORPUS.cases){
    for(let i=1;i<docs.length;i++)assert.equal(JSON.stringify(history.redo()),JSON.stringify(docs[i]));
    assert.equal(history.canRedo,false);
    assert.ok(items(docs.at(-1)).pending.length,'the history must cover a pending state');
+   // U4's next_id half: the sequence runs on version 4 documents whose next_id moves, and the byte
+   // comparisons above include it
+   assert.ok(docs.every(d=>d.version===4),'U1 must run on version 4 documents');
+   assert.ok(new Set(docs.map(d=>d.next_id)).size>2,'next_id must change along the sequence');
    return;
   }
   const doc=run(start,c.steps,ctx);
