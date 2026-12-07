@@ -39,7 +39,8 @@
       "galerkin.waveguide",
       "galerkin.cavity",
       "galerkin.material_cavity",
-      "galerkin.panel_electrostatics"
+      "galerkin.panel_electrostatics",
+      "galerkin.axisymmetric_inductance"
     ],
     "refsol": [
       "refsol",
