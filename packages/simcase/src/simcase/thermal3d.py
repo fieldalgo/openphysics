@@ -949,13 +949,13 @@ def body_label(doc, mesh, route, which) -> str:
     return names[0] if len(names) == 1 else f"the body of {_names(names)}"
 
 
-def unanchored_bodies(doc, mesh, route, prescribed, convection, faces_of) -> list:
+def unanchored_bodies(doc, mesh, route, prescribed, convection, faces_of, masks=False) -> list:
     """The labels (``body_label``) of the bodies whose temperature nothing sets: no node of a prescribed
     temperature and no face of a convection with a positive heat transfer coefficient. galerkin's steady
     heat solve refuses such a mesh with bare text; a 3D heat kind calls this first, before any solve.
     ``prescribed`` is ``{node: T}``; ``convection`` ``{tag: (h, T_ambient)}``; ``faces_of(tag)`` the
     tag's triangles (node index triples). Thermal contact between bodies is not counted (the caller
-    takes none)."""
+    takes none). ``masks=True`` returns each such body's tetrahedra as a boolean mask instead."""
     labels, of_tet = bodies(mesh)
     anchored = np.zeros(int(labels.max(initial=-1)) + 1, dtype=bool)
     if prescribed:
@@ -965,7 +965,38 @@ def unanchored_bodies(doc, mesh, route, prescribed, convection, faces_of) -> lis
         if h > 0 and len(triangles):
             anchored[labels[triangles[:, 0]]] = True
     used = np.unique(of_tet)
-    return [body_label(doc, mesh, route, of_tet == b) for b in used if not anchored[b]]
+    loose = [of_tet == b for b in used if not anchored[b]]
+    if masks:
+        return loose
+    return [body_label(doc, mesh, route, which) for which in loose]
+
+
+def check_anchors(doc, heat_mesh, route, heat_kwargs):
+    """Refuse, before any solve, a separate body whose temperature nothing sets (``unanchored_bodies``):
+    E-CONTRACT at ``physics.<name>.prescribed_temperature``, naming the bodies by their regions. The
+    steady 3D heat kinds (thermal.steady3d, joule.steady3d, thermoelastic3d) call it; the transient kinds
+    do not, since a separate body's capacity sets its temperature from the initial one."""
+    name = next(iter(doc.si["physics"]))
+    which = unanchored_bodies(doc, heat_mesh, route, heat_kwargs["prescribed_temperature"],
+                              heat_kwargs.get("convection"), lambda tag: heat_mesh.tagged_faces[tag], masks=True)
+    if not which:
+        return
+    loose = [body_label(doc, heat_mesh, route, mask) for mask in which]
+    where = f"physics.{name}.prescribed_temperature"
+    if len(loose) == 1:
+        message = (f"{where}: {loose[0]} is a separate body with no fixed temperature and no convection, so its "
+                   "temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it "
+                   "by a face to a body that has one.")
+    else:
+        message = (f"{where}: {_names(loose)} are separate bodies with no fixed temperature and no convection, so "
+                   "their temperature is not set; give each one a face with a prescribed_temperature or a convection, "
+                   "or join each by a face to a body that has one.")
+    error = DocumentError(message, path=where, code="E-CONTRACT")
+    # each body's mesh region names, for Studio's words (studio.heat3d_runs)
+    table = list(heat_mesh.region_names or ())
+    error.unanchored_regions = [sorted({table[r] for r in np.unique(np.asarray(heat_mesh.regions)[mask])})
+                                for mask in which] if table else None
+    raise error
 
 
 #: the galerkin sentences that a test reaches through the real solver, each with the words of its class
@@ -1018,6 +1049,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
+    check_anchors(doc, mesh, route, kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:

@@ -69,6 +69,12 @@ face keeps its tag. So `domain.z1`, or a selection of it, gives the histories of
 written with `z1`, bit for bit. One name in both maps adds its flux and its convection on the same
 faces, as a tag does.
 
+A separate body with no fixed temperature and no convection is solved, not refused (the steady
+kinds refuse it): its capacity sets its temperature from the initial one, and its sources heat it
+alone. `tests/simcase/test_thermal3d_separate_bodies.py` checks a body 0.5 mm from the held one
+against the exact uniform rise T0 + q t / C, to 1e-10 of the rise at h = 0.5 and 0.25 mm (measured
+0 on 2026-12-07), and its stored heat against q V t.
+
 Every exterior face without a condition is insulated. Each default tag left unnamed is
 reported once as `I-DEFAULT-BOUNDARY`. The source sees each interval at its midpoint, as galerkin
 does. Because both ends of the window are study times, no interval is partly on. When the study

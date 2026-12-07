@@ -76,6 +76,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 | 면이 노드를 공유하는 고정 전위 이름 둘(실행할 때 메시에서 검사) | `E-CONTRACT`, 두 번째 이름 | `physics.<n>.prescribed_electric_potential.left: z0 and left share nodes; choose faces that do not touch.` |
 | `electrical_conductivity`가 없는 재료 | `E-PROPERTY-MISSING`, `materials.<m>.electrical_conductivity` | `Electrical conductivity is missing for SiO2; joule.steady3d needs it (an insulator takes a small positive value).` |
 | 고정 전위가 없는 연결된 사면체 묶음(실행할 때) | `E-CONTRACT`, `physics.<n>.prescribed_electric_potential` | `physics.<n>.prescribed_electric_potential: the connected group of regions via has no fixed potential.` |
+| 고정 온도도, 계수가 양수인 대류도 없는 따로 떨어진 몸체(메시에서, 어느 풀이보다 먼저) | `E-CONTRACT`, `physics.<n>.prescribed_temperature` | `physics.<n>.prescribed_temperature: b is a separate body with no fixed temperature and no convection, so its temperature is not set; give one of its faces a prescribed_temperature or a convection, or join it by a face to a body that has one.`(열응력 종류와 같은 문구, 여러 몸체는 한 메시지에) |
 | `heat_source_density` | `E-CONTRACT`, `physics.<n>.heat_source_density` | Joule 문서는 전류로만 가열됨 |
 | 고정 온도가 가진 면(전부든 일부든)의 열유속이나 대류 이름(같은 이름이든 다른 이름이든. 실행 때 메시에서, 한 면의 두 이름보다 먼저 검사) | `E-CONTRACT`, `physics.<n>.<inward_heat_flux 또는 convection>.<name>` | `<path>: domain.z1 names faces that z1 holds at a fixed temperature; a heat flux cannot act on a fully prescribed-temperature face` |
 
