@@ -45,6 +45,7 @@
       "refsol.bent_slab",
       "refsol.bimetal",
       "refsol.cavity",
+      "refsol.eddy_current_3d",
       "refsol.elasticity",
       "refsol.elasticity_multilayer",
       "refsol.elasticity_traction",
