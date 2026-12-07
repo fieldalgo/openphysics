@@ -459,6 +459,16 @@ def _navier_stokes():
     return solve_navier_stokes, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like: converges
 
 
+def _transient_navier_stokes():
+    import numpy as np
+    from galerkin import _electrostatics_p2 as p2
+    from galerkin.transient_navier_stokes import solve_transient_navier_stokes
+    _solve, arguments = _stokes()
+    size = p2.space(arguments["mesh"]).size
+    return solve_transient_navier_stokes, dict(arguments, mass_density=1e-6, time=np.array([0.0, 0.1, 0.2]),
+                                               initial_velocity=np.zeros((size, 2)))
+
+
 def _waveguide_modes():
     from galerkin.mesh import rectangle_mesh
     from galerkin.waveguide import solve_waveguide_modes
@@ -624,6 +634,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.stokes:solve_stokes": _stokes,
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
+                # 2D transient Navier–Stokes (2026-12-07)
+                "galerkin.transient_navier_stokes:solve_transient_navier_stokes": _transient_navier_stokes,
                 "galerkin.magnetostatics:incremental_inductance_matrix": _incremental_inductance,
                 "galerkin.magnetostatics:FrohlichBH": _frohlich,
                 "galerkin.magnetostatics:BHCurve": _bh_curve,
