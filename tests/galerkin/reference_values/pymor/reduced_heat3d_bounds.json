@@ -71,7 +71,7 @@
   "product_commit": "b9f51fb56d7945db6dcdcc69aeb1d56e9cf94751",
   "clean": true
  },
- "generated_utc": "2026-12-07T22:34:29Z",
+ "generated_utc": "2026-12-07T22:36:12Z",
  "environment": {
   "python": "3.13.18",
   "numpy": "2.5.4",
@@ -100,6 +100,12 @@
   "cases": {
    "R1": {
     "handoff_npz_sha256": "4e2cd7cafceb73eceba0ec9ded7077b6e9db336ca354dee99047843ba947a5e7",
+    "basis_sha256": "47b17e4dca071f5c671bbe3866011ae440689370bb166f645ef9cefde5096259",
+    "test_parameters_sha256": "87788db3fdeecb5d8ca3b00d921498889e18044d6e15151a04877ef0c10c798b",
+    "basis_shape": [
+     360,
+     2
+    ],
     "free_unknowns": 360,
     "parameter_order": [
      "thermal_conductivity:a",
@@ -114,6 +120,12 @@
    },
    "R2": {
     "handoff_npz_sha256": "b503c9de88bd24db7a92dee12c9b71569c3667265d93e686f9b76e1cccb2a932",
+    "basis_sha256": "ddb079e2858bbbfedf12dfa9ea97d815991f6a3175b791e80dabac2da312258e",
+    "test_parameters_sha256": "934598dd030dcf1e8d6d9310b24129eb319d930e8aa08eb6e469cb0c2f2d1e68",
+    "basis_shape": [
+     1156,
+     16
+    ],
     "free_unknowns": 1156,
     "parameter_order": [
      "thermal_conductivity:r1",
@@ -133,6 +145,12 @@
    },
    "R3": {
     "handoff_npz_sha256": "ca00295092f44dfa74263aca264e150c029fac8af4311de6726d530b4340c481",
+    "basis_sha256": "4ee5951cbb86d37d5aab0a7d1c719074c5fd06992cb7ee86f3e086a2fb5e0b57",
+    "test_parameters_sha256": "070bf107bf49517ecab8b66ddd42c55ab6064e484111aeb1463e941e2e011a96",
+    "basis_shape": [
+     1156,
+     32
+    ],
     "free_unknowns": 1156,
     "parameter_order": [
      "thermal_conductivity:left",
@@ -2271,7 +2289,7 @@
   }
  ],
  "values_sha256": "87a887d474fa6fa0894b577bdae5efdc9b5ae08d11e1af693159b20c6ef5df92",
- "content_sha256": "f0d3fc7b0c65cb261ee75a1924fb91a92922d7f988a872e54797cd0922a8ed82",
+ "content_sha256": "5c28e9e59b1c6b9b5fc034b3b304fb9d032ddf7e36693e4530986e5b69e5914e",
  "consumers": [
   "tests/galerkin/test_crosscheck_pymor_reduced_heat3d.py"
  ],
