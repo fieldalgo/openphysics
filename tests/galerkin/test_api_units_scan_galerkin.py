@@ -225,6 +225,21 @@ def _structural_modes_3d():
                                           mass_density=1000., prescribed_displacement=fixed, mode_count=2)
 
 
+
+def _maxwell_field_3d():
+    from galerkin.maxwell3d import solve_time_harmonic_electric_field_3d
+    from galerkin.mesh3d import box_mesh
+    return solve_time_harmonic_electric_field_3d, dict(mesh=box_mesh(.02, .01, .04, 2, 1, 4), frequency=10e9,
+                                                       relative_permittivity=1.0, port_faces=["z0"], driven_port="z0",
+                                                       absorbing_faces=["z1"])
+
+
+def _maxwell_scattering_3d():
+    from galerkin.maxwell3d import scattering_matrix_3d
+    from galerkin.mesh3d import box_mesh
+    return scattering_matrix_3d, dict(mesh=box_mesh(.02, .01, .04, 2, 1, 4), frequency=10e9, relative_permittivity=1.0,
+                                      port_faces=["z0", "z1"])
+
 def _snapshot():
     import numpy as np
     from galerkin.thermoelasticity import TemperatureSnapshot
@@ -590,6 +605,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,
+                "galerkin.maxwell3d:solve_time_harmonic_electric_field_3d": _maxwell_field_3d,
+                "galerkin.maxwell3d:scattering_matrix_3d": _maxwell_scattering_3d,
                 "galerkin.section_convergence3d:check_section_mesh_convergence_3d": _section_convergence_3d,
                 "galerkin.elasticity3d:Elasticity3DResult.section_resultant": _static_section_3d,
                 "galerkin.structural_transient3d:StructuralTransient3DResult.section_resultant": _transient_section_3d,
