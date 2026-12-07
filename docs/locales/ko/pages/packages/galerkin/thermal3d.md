@@ -46,6 +46,7 @@ result = solve_steady_heat_3d(
 | inward_heat_flux | `{면 태그: 열유속}`, W/m^2, 안쪽으로 향하는 값이 양수 |
 | convection | `{면 태그: (h, T_ambient)}`, h >= 0의 단위는 W/(m^2 K), 주위 온도는 K |
 | thermal_contact_conductance | 맞닿은 두 면 태그의 쌍마다 단위 면적당 접촉 열전달 계수(W/(m² K))를 지정합니다. 0은 단열입니다. |
+| radiation | `{면 태그: (emissivity, T_ambient)}`, 0 <= emissivity <= 1, 주변 > 0 K: 주변으로의 표면 복사, Newton으로 풂([표면 복사](thermal_radiation.md#정상-3d)) |
 
 각 태그에 지정한 값은 그 태그의 모든 면에서 일정합니다. 같은 삼각형의 열유속과 대류는
 합산합니다. 알 수 없거나 비어 있거나 외부가 아닌 면과 같은 조건에서 중복 지정한 면은
