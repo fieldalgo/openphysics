@@ -172,3 +172,24 @@ def test_joule_with_a_potential_on_the_hole_s_wall():
     result = run(Document.from_dict(d), verbose=False)
     v = np.asarray(result.electric_potential)
     assert np.all(np.isfinite(v)) and v.min() >= -1e-9 and v.max() <= 1 + 1e-9
+
+
+@pytest.mark.parametrize("ends", [("via.bottom", "via.top"), ("via.side", "x0")], ids=["hole's ends", "hole's wall"])
+def test_joule_transient3d_with_potentials_on_the_hole(ends):
+    """The transient Joule kind on card 2 with a void via (added 2026-12-07): potentials on the hole's ends are
+    refused by name (they select no face), and on its wall with a second terminal on x0 the kind runs."""
+    d = card2_void()
+    d["materials"]["slab"].update(electrical_conductivity="1 S/m", volumetric_heat_capacity="1e6 J/(m^3 K)")
+    d["physics"] = {"joule": {"type": "joule.transient3d",
+                              "prescribed_electric_potential": {ends[0]: "1 V", ends[1]: "0 V"},
+                              "initial_temperature": "300 K", "iteration": {"temperature_tolerance": "1e-6 K"},
+                              "prescribed_temperature": {"z0": "300 K"}}}
+    d["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}}
+    if ends[0] == "via.bottom":
+        with pytest.raises(DocumentError) as err:
+            run(Document.from_dict(d), verbose=False)
+        assert (err.value.code, err.value.path) == (
+            "E-SELECTION-UNKNOWN", "physics.joule.prescribed_electric_potential.via.bottom")
+        return
+    result = run(Document.from_dict(d), verbose=False)
+    assert type(result).__name__ == "TransientJoule3DRunResult"
