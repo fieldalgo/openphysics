@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`: **the grounded corner solve (`solve_grounded_corner_rectangle_edges`) takes 0.57–0.73 times its previous time, with bit-identical results.** The two extrapolation levels reuse one set of smooth image kernels, the kernel evaluates its vertical cosines and the shared exponential once, both Gauss orders of the constant half-space matrices are formed in one pass with the same operations, near pairs whose constant-panel values the corner integrals overwrite are skipped, and `bounded_dense_residual` and the pair offsets pass Python floats to `math.fsum`. Measured on Linux (4 CPUs, NumPy 2.5.4), median of three: microstrip 7.35 → 4.21 s, coupled microstrip 17.27 → 9.80 s, grounded coplanar in its v1 box 40.43 → 24.40 s and in a 16 mm box 21.56 → 15.70 s; peak memory 1.05–1.16 times. Every array and scalar of those four results is bit-for-bit unchanged. The goal committed beforehand, at most 0.5 times, was **not met**. Limitation: on the corner path the skipped near-pair formula's own convergence refusal no longer runs. Not checked: bit identity on other platforms. [Grounded corner solve time](docs/packages/galerkin/panel_electrostatics.md#grounded-corner-solve-time).
+
+## 한국어
+
+- `galerkin`: **아래 접지 코너 풀이(`solve_grounded_corner_rectangle_edges`)가 이전 시간의 0.57–0.73배로 줄고 결과는 비트 동일합니다.** 외삽의 두 단계가 평활 상 커널 한 벌을 함께 쓰고, 커널은 세로 코사인과 공유 지수를 한 번만 계산하며, 상수 반공간 행렬의 두 가우스 차수를 같은 연산으로 한 번에 만들고, 코너 적분이 덮어쓰는 근접쌍의 상수 패널 값은 건너뛰며, `bounded_dense_residual`과 쌍 offset은 `math.fsum`에 Python float를 넘깁니다. Linux(4 CPU, NumPy 2.5.4) 세 번 중앙값: microstrip 7.35 → 4.21초, 결합 microstrip 17.27 → 9.80초, 접지 coplanar는 v1 상자에서 40.43 → 24.40초, 16 mm 상자에서 21.56 → 15.70초; 최대 메모리 1.05–1.16배. 네 결과의 모든 배열과 스칼라가 비트 단위로 같습니다. 미리 커밋한 목표(0.5배 이하)는 **이루지 못했습니다**. 한계: 코너 경로에서 생략한 근접쌍 공식의 자체 수렴 거부는 더 돌지 않습니다. 미검증: 다른 플랫폼에서의 비트 동일성. [아래 접지 코너 풀이 시간](packages/galerkin/panel_electrostatics.md#아래-접지-코너-풀이-시간).

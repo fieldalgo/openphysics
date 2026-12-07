@@ -258,6 +258,34 @@ path is slower: about 32 s for the grounded coplanar line and 58 s for the coupl
 default (two solves, three and four wall boxes), 20 s for the narrow coupled microstrip, against
 about 1 s for the constant panels. A cluster that would need more than 256 boxes is refused.
 
+### Grounded corner solve time
+
+The two extrapolation levels reuse one set of smooth image kernels (their grids depend on the
+conductors' extent, not on the subdivision), the kernel evaluates its vertical cosines once per
+call, both Gauss orders of the constant half-space matrices are formed in one pass, near pairs
+whose constant-panel values the corner integrals replace are no longer computed, and
+`math.fsum` receives Python floats. Every operation that reaches the result is unchanged: on
+SIPI's four `/12` default inputs every array and scalar of the result is bit-for-bit that of the
+previous solver. One consequence: the skipped near-pair formula's own convergence refusal no
+longer runs on the corner path; those entries are computed and checked by the corner integrals.
+
+Measured on a Linux x86_64 container (4 CPUs, Python 3.12, NumPy 2.5.4, SciPy 1.18.1), median
+of three runs alternating with the previous solver, one solve with the defaults (64,
+extrapolated to 128):
+
+| Input | Before | After | Ratio | Peak memory |
+|---|---|---|---|---|
+| microstrip, 2 mm box (one box) | 7.35 s | 4.21 s | 0.57 | 1.05× |
+| coupled microstrip, 2 mm box (2 wall boxes) | 17.27 s | 9.80 s | 0.57 | 1.12× |
+| grounded coplanar, v1 default box (3 wall boxes) | 40.43 s | 24.40 s | 0.60 | 1.16× |
+| grounded coplanar, 16 mm box (one box) | 21.56 s | 15.70 s | 0.73 | 1.08× |
+
+The goal committed before these measurements, at most 0.5 times the previous time on each of
+the microstrip, the coupled microstrip and the 16 mm grounded coplanar line, was **not met**
+(the v1-box grounded coplanar line, SIPI's timing input, was measured afterwards); the
+bit-identity and memory (≤ 1.25×) criteria were met. Most of the remaining time is in the half-space pair integrals, which cannot
+be shortened further without changing the result's bits in one thread.
+
 ## Validation
 
 `tests/galerkin/test_panel_electrostatics.py` runs the nine fast solvers through the
