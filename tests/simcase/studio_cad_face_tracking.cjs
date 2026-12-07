@@ -10,14 +10,14 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
 const CORPUS=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_face_tracking_cases.json'),'utf8'));
 const TOL=CORPUS.tolerances,WORKER=process.env.OPENPHYSICS_CAD_WORKER;
-let D,T,S,H,K,C,G,P,V,X;
+let D,T,S,H,K,C,G,P,V,X,B;
 test.before(async()=>{
  V=await import(STATIC+'workspace-cad-selection.mjs');
  D=await import(STATIC+'workspace-cad-document.mjs');T=await import(STATIC+'workspace-cad-topology.mjs');
  X=await import(STATIC+'workspace-cad-changes.mjs');
  S=await import(STATIC+'workspace-model3d-session.mjs');H=await import(STATIC+'workspace-model3d.mjs');
  K=await import(STATIC+'workspace-cad-schema.mjs');
- C=await import(STATIC+'workspace-cad-history.mjs');G=await import(STATIC+'workspace-cad-drag.mjs');P=await import(STATIC+'workspace-sketch-drag.mjs');
+ C=await import(STATIC+'workspace-cad-history.mjs');B=await import(STATIC+'workspace-cad-boundaries.mjs');G=await import(STATIC+'workspace-cad-drag.mjs');P=await import(STATIC+'workspace-sketch-drag.mjs');
 });
 
 function replay(doc,plc=false){
@@ -265,6 +265,104 @@ async function dragCase(c,start){
  return history;
 }
 
+
+/**
+ * A minimal DOM for the CAD condition editor (workspace-cad-boundaries.mjs): elements with children,
+ * text, attributes, dataset and simple selectors (tag, #id, .class, [attr] and [attr="value"]).
+ * No browser: the editor's own code builds, draws and handles clicks on these nodes.
+ */
+function fakeDom(){
+ const camel=name=>name.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase());
+ class Node{
+  constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.dataset={};this.ownText='';this.classList={add(){},remove(){},toggle(){}};
+   if(tag==='select')this.value='';}
+  get textContent(){return this.ownText+this.children.map(c=>c.textContent).join('');}
+  set textContent(t){this.ownText=String(t);this.children=[];}
+  get className(){return this.attributes.class??'';}set className(v){this.attributes.class=v;}
+  get lastChild(){return this.children.at(-1)??null;}
+  get options(){return this.children.filter(c=>c.tagName==='OPTION');}
+  get valueAsNumber(){return this.value===''||this.value===undefined?NaN:Number(this.value);}
+  get elements(){return this.all().filter(n=>['INPUT','BUTTON','SELECT'].includes(n.tagName));}
+  setAttribute(k,v){this.attributes[k]=String(v);}getAttribute(k){return this.attr(k);}
+  attr(k){if(k.startsWith('data-'))return this.dataset[camel(k)]??null;if(k==='id')return this.id??null;return this.attributes[k]??null;}
+  append(...nodes){for(const n of nodes)this.children.push(typeof n==='string'?Object.assign(new Node('#text'),{ownText:n}):n);}
+  replaceChildren(...nodes){this.children=[];this.ownText='';this.append(...nodes);}
+  insertBefore(node,ref){const i=this.children.indexOf(ref);if(i<0)this.children.push(node);else this.children.splice(i,0,node);}
+  add(option){this.children.push(option);}
+  all(){return this.children.flatMap(c=>[c,...c.all()]);}
+  matches(sel){
+   const m=/^([a-z]+)?(?:#([\w-]+))?(?:\.([\w-]+))?((?:\[[^\]]+\])*)$/i.exec(sel.trim());
+   if(!m)throw new Error('fake DOM: unsupported selector '+sel);
+   if(m[1]&&this.tagName!==m[1].toUpperCase())return false;
+   if(m[2]&&this.id!==m[2])return false;
+   if(m[3]&&!this.className.split(/\s+/).includes(m[3]))return false;
+   for(const [,k,v] of m[4].matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)){const a=this.attr(k);if(a===null||a===undefined||(v!==undefined&&String(a)!==v))return false;}
+   return true;
+  }
+  querySelectorAll(sel){return this.all().filter(n=>n.matches(sel));}
+  querySelector(sel){return this.querySelectorAll(sel)[0]??null;}
+ }
+ const document={createElement:tag=>new Node(tag)};
+ const Option=function(text,value){const o=new Node('option');o.textContent=text;o.value=value;return o;};
+ return {document,Option,Node};
+}
+
+/**
+ * Case U4: the condition editor of the CAD view, mounted on the fake DOM with the worker's reply.
+ * Every edit it makes goes through applyCadEdit, as workspace-model3d-view.mjs does, and after each
+ * step the editor is mounted again with the same selection object, as the panel re-renders it.
+ */
+async function editorCase(c,start){
+ const dom=fakeDom(),saved={document:globalThis.document,Option:globalThis.Option};
+ globalThis.document=dom.document;globalThis.Option=dom.Option;
+ try{
+  const history=new H.Model3dHistory(start,undefined,C.OPEN_LABEL),selection={faces:[],camera:'iso'};
+  let doc=JSON.parse(history.text),section=null,pending=[];
+  const viewer={canvas:dom.document.createElement('canvas'),selected:null,mark(){},select(i){this.selected=i;},setView(){}};
+  const apply=(next,label=null)=>{pending.push(C.applyCadEdit(history,workerRequest,next,{label}));};
+  const mount=()=>{
+   const inspector=dom.document.createElement('div'),host=dom.document.createElement('div');host.append(viewer.canvas);
+   B.mountBoundaryEditor(inspector,host,viewer,doc,replay(doc),selection,{word:en=>en,apply,drafts:new Map(),onDraft(){},discard(){}});
+   section=inspector.querySelector('#cad-boundaries');
+  };
+  const settle=async()=>{const outs=await Promise.all(pending.splice(0));doc=JSON.parse(history.text);return outs;};
+  const click=b=>{assert.ok(b,'button not found');b.onclick({shiftKey:false,ctrlKey:false,metaKey:false});};
+  const status=()=>section.querySelector('p[role="status"]').textContent;
+  mount();
+  for(const step of c.steps){
+   const before={text:history.text,length:history.length,faces:selection.faces.slice()};
+   const kept=()=>{assert.deepEqual({text:history.text,length:history.length,faces:selection.faces},before,`${step.op} changed the document, history or selection`);
+    mount();assert.deepEqual(selection.faces,before.faces,`${step.op}: the selection did not survive the re-render`);
+    for(const f of before.faces)assert.equal(section.querySelector(`button[data-face="${f}"]`).getAttribute('aria-pressed'),'true');};
+   switch(step.op){
+    case 'select':
+     click(section.querySelector(`button[data-face="${reference(doc,step.face)}"]`));
+     assert.deepEqual(selection.faces,[reference(doc,step.face)]);break;
+    case 'split_selected':{
+     // a cap is never offered a split; the operation itself refuses it as well
+     assert.equal(section.querySelector('#cad-partition-side'),null,'a split was offered for '+selection.faces);
+     assert.throws(()=>T.partitionSide(doc,selection.faces[0]),new RegExp(step.refused,'i'));
+     await settle();kept();break;}
+    case 'set_dimension':{
+     // the dimensions form calls the same apply callback as the condition editor
+     apply(D.editCad(doc,[[step.name,step.value]]));
+     const [out]=await settle();
+     assert.equal(out.status,'refused');assert.match(out.refused,new RegExp(step.refused,'i'));assert.ok(out.code,'a refusal reports its code');
+     kept();break;}
+    case 'resolve_selected':{
+     const id=doc.conditions.find(x=>x.kelvin===step.kelvin&&x.unresolved.length).id;
+     const box=section.querySelector(`fieldset[data-condition="${id}"]`);
+     click(box.querySelectorAll('button').find(b=>b.textContent==='Use selected faces'));
+     assert.equal(pending.length,0,'a refused condition edit reached apply');
+     assert.match(status(),new RegExp(step.refused,'i'));
+     await settle();kept();break;}
+    default:throw new Error('unknown editor step '+step.op);
+   }
+  }
+  return history;
+ }finally{globalThis.document=saved.document;globalThis.Option=saved.Option;}
+}
+
 const fixtures={...CORPUS.fixtures};
 function fixture(name){
  // A fixture file is opened as Studio opens it: a CAD document of version 1-3 is upgraded to version 4.
@@ -319,7 +417,8 @@ for(const c of CORPUS.cases){
  test(name,node,async()=>{
   const ctx={checks:[],history:[]},start=fixture(c.start),expect=c.expect||{};
   if(typeof expect.history==='object'){
-   const history=c.steps.some(s=>s.op==='drag_face')?await dragCase(c,start):await historyRun(c,start);
+   const history=c.steps.some(s=>s.op==='drag_face')?await dragCase(c,start)
+    :c.steps.some(s=>['select','split_selected','resolve_selected'].includes(s.op))?await editorCase(c,start):await historyRun(c,start);
    assert.equal(history.length-1,expect.history.entries,'history entries');
    const last=JSON.parse(history.text);
    if(expect.history.depth_mm!==undefined)assert.equal(last.commands.find(x=>x.op==='extrude').depth,expect.history.depth_mm);
