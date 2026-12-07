@@ -152,8 +152,9 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         heat_source_density (a centroid callback may return them), the prescribed_temperature
         values, the inward_heat_flux values and both members of each convection pair. The numbers
         and every check come from the NumPy solve; one more solve in that library carries the
-        derivatives (galerkin._thermal3d_live). Live values with radiation, natural_convection,
-        thermal_contact_conductance or motion raise TypeError, and so does a str for a quantity
+        derivatives (galerkin._thermal3d_live). Live values with radiation, natural_convection or
+        thermal_contact_conductance raise TypeError, as do live data with a motion (only its t
+        carries a derivative), and so does a str for a quantity
         (SI numbers only). Raises ValueError on invalid input, a singular system, or a failed
         residual or heat-balance check.
     """
@@ -167,14 +168,14 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     data = dict(thermal_conductivity=thermal_conductivity, heat_source_density=heat_source_density,
                 prescribed_temperature=prescribed_temperature, inward_heat_flux=inward_heat_flux,
                 convection=convection)
-    live = [name for name, value in data.items() if _live_leaves(value)]
+    # with a motion, its own path refuses live data (only the motion's t carries a derivative there)
+    live = [name for name, value in data.items() if _live_leaves(value)] if motion is None else []
     if live:
         for name, value, why in (
                 ("radiation", radiation, "its Newton solve is nonlinear in T"),
                 ("natural_convection", natural_convection, "its Newton solve is nonlinear in T"),
                 ("thermal_contact_conductance", thermal_contact_conductance,
-                 "the contact solve is not differentiated"),
-                ("motion", motion, "a shape derivative takes NumPy data (one derivative at a time)")):
+                 "the contact solve is not differentiated")):
             if value is not None and not (isinstance(value, Mapping) and not value):
                 raise TypeError(f"solve_steady_heat_3d: JAX or PyTorch values ({', '.join(live)}) are not taken "
                                 f"with {name}: {why}; pass NumPy numbers")

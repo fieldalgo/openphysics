@@ -155,9 +155,14 @@ def test_m5_refusals(monkeypatch):
     class Array:
         pass
     monkeypatch.setitem(sys.modules, "jax", types.SimpleNamespace(Array=Array))
-    with pytest.raises(TypeError, match="carries no derivative"):
-        solve_steady_heat_3d(mesh, thermal_conductivity=Array(), prescribed_temperature=bc)
-    with pytest.raises(TypeError, match="carries no derivative"):
-        solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature={**bc, 0: Array()})
-    with pytest.raises(TypeError, match="carries no derivative"):
-        solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature=bc, heat_source_density={"box": Array()})
+    # live data are taken (tests/galerkin/test_heat3d_derivatives.py), except with a nonlinear or contact term
+    face = next(iter(mesh.tagged_faces))
+    with pytest.raises(TypeError, match="not taken with radiation"):
+        solve_steady_heat_3d(mesh, thermal_conductivity=Array(), prescribed_temperature=bc,
+                             radiation={face: (0.5, 300.0)})
+    with pytest.raises(TypeError, match="not taken with natural_convection"):
+        solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature={**bc, 0: Array()},
+                             natural_convection={face: (2.0, 300.0)})
+    with pytest.raises(TypeError, match="not taken with thermal_contact_conductance"):
+        solve_steady_heat_3d(mesh, thermal_conductivity=1.0, prescribed_temperature=bc,
+                             heat_source_density={"box": Array()}, thermal_contact_conductance={(face, face): 1.0})

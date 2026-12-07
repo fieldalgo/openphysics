@@ -333,7 +333,7 @@ def test_live_data_with_a_motion_is_refused_with_its_reason():
     jnp = _jax().numpy
     from galerkin.shape import MeshMotion
     motion = MeshMotion(design_velocity=np.zeros((SLAB.num_nodes, 3)), t=jnp.asarray(0.0))
-    with pytest.raises(TypeError, match="motion: a shape derivative takes NumPy data"):
+    with pytest.raises(TypeError, match="motion: thermal_conductivity is live; in this slice only the motion's t"):
         thermal3d.solve_steady_heat_3d(SLAB, thermal_conductivity=jnp.asarray(2.0), prescribed_temperature=HOT,
                                        motion=motion)
 

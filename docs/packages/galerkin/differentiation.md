@@ -145,8 +145,9 @@ library, within 1e-12 of the NumPy solve's numbers. The balance
 (`relative_conservation_residual`) and `prescribed_node_ids` are the NumPy solve's.
 A centroid callback is called once, at NumPy centroids. Live values together with
 `radiation` or `natural_convection` (a Newton solve, nonlinear in T),
-`thermal_contact_conductance` (the contact solve is not differentiated) or `motion`
-(a shape derivative takes NumPy data) raise `TypeError` with that reason.
+or `thermal_contact_conductance` (the contact solve is not differentiated) raise
+`TypeError` with that reason; with `motion`, only the motion's t carries a derivative
+([shape derivatives](shape_derivative.md)) and live data are refused there.
 
 The derivative solve factors the full system with SciPy's sparse LU at every size,
 while the NumPy solve iterates on large meshes. In 3D the factor's fill makes this

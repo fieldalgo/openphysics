@@ -134,8 +134,9 @@ b(Q, q, h T_ambient)를 고정된 메시 위에서 입력의 라이브러리로 
 살아 있습니다. 결과 필드는 모두 그 라이브러리로 돌아오며 NumPy 풀이의 수와 1e-12 안에서 같습니다. 균형
 (`relative_conservation_residual`)과 `prescribed_node_ids`는 NumPy 풀이의 것입니다. 중심점 콜백은 NumPy
 중심점에서 한 번 불립니다. 살아 있는 값을 `radiation`이나 `natural_convection`(T에 비선형인 Newton
-풀이), `thermal_contact_conductance`(접촉 풀이는 미분하지 않음), `motion`(형상 미분은 NumPy 자료를 받음)과
-함께 주면 그 이유를 담은 `TypeError`입니다.
+풀이), `thermal_contact_conductance`(접촉 풀이는 미분하지 않음)와 함께 주면 그 이유를 담은 `TypeError`입니다.
+`motion`과 함께라면 motion의 t만 미분을 나르고([형상 미분](shape_derivative.md)) 살아 있는 자료는 거기서
+거부됩니다.
 
 미분 풀이는 크기와 상관없이 SciPy 희소 LU로 계 전체를 분해하고, NumPy 풀이는 큰 메시에서 반복합니다.
 3D에서는 분해의 채움이 비용을 정합니다. 단위 상자의 평균 온도에 대한 시간과 최대 상주 메모리(한 면에
