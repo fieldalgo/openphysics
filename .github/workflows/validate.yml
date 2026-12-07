@@ -27,12 +27,57 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  cad-worker:
+    # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,
+    # test_studio_cad_mesh.py and studio_cad_document.cjs drive. It is built from the SolidCraft commit
+    # pinned in tools/studio_cad/build.py, kept in the Actions cache under a key of that folder's files,
+    # and handed to the test jobs as an artifact; without it those tests skip, and the installed parts
+    # fail on any skip. A pull request reads the cache main wrote, so only a change under
+    # tools/studio_cad/ (or an evicted entry) rebuilds it.
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    # A cache hit takes well under a minute; a rebuild compiles SolidCraft (5-6.5 min on an Apple M4,
+    # 2026-12-08, not yet measured on a hosted Linux runner). The limit only stops hung jobs.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - id: cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/cad-worker
+          key: cad-worker-${{ runner.os }}-rust1.99.1-${{ hashFiles('tools/studio_cad/**') }}
+      - name: Install the Rust toolchain the worker build pins
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: rustup toolchain install 1.99.1 --profile minimal --no-self-update
+      - name: Fetch the pinned SolidCraft commit
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          revision=$(python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); print(next(n.value.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == 'REVISION'))" tools/studio_cad/build.py)
+          git init --quiet "$RUNNER_TEMP/solidcraft"
+          git -C "$RUNNER_TEMP/solidcraft" remote add origin https://github.com/tangency-labs/solidcraft.git
+          git -C "$RUNNER_TEMP/solidcraft" fetch --quiet --depth 1 origin "$revision"
+          git -C "$RUNNER_TEMP/solidcraft" checkout --quiet FETCH_HEAD
+      - name: Build the worker
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python3 tools/studio_cad/build.py "$RUNNER_TEMP/solidcraft" "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+      - name: Record the worker's size and SHA-256
+        run: |
+          test -x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          ls -l "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          sha256sum "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: cad-worker
+          path: ${{ runner.temp }}/cad-worker/openphysics-cad-worker
+          if-no-files-found: error
+
   linux-py312:
     # Everything on Linux except the source suite, which linux-py312-tests runs in eighteen
     # parts at the same time: licenses, release version, meshloom's kernel, links, the
     # preflight groups, all nine distributions, Studio Node checks and the resource
     # observations.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: cad-worker
     runs-on: ubuntu-24.04
     # Without the source suite this job took 8.4 and 11.0 min on 2026-11-20 (runs
     # 44781086131 and 44710194170, the second on an AMD EPYC 7763); the limit only stops
@@ -44,6 +89,15 @@ jobs:
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cad-worker
+          path: ${{ runner.temp }}/cad-worker
+      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
+      - name: Point the CAD worker tests at the worker
+        run: |
+          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.14"
@@ -173,6 +227,7 @@ jobs:
     # exactly once. No test is selected by name.
     name: linux-py312 tests (${{ matrix.shard }}/18)
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: cad-worker
     runs-on: ubuntu-24.04
     # About 5.5 min of tests per part by the table, the floor being its largest file
     # (tools/tests/test_examples_smoke.py, 5.7 min); the whole suite took 44-70 min in one
@@ -194,6 +249,15 @@ jobs:
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cad-worker
+          path: ${{ runner.temp }}/cad-worker
+      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
+      - name: Point the CAD worker tests at the worker
+        run: |
+          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.14"
@@ -258,6 +322,7 @@ jobs:
     # parts together run every test file once. No test is selected by name.
     name: installed-tests (${{ matrix.shard }}/18)
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    needs: cad-worker
     runs-on: ubuntu-24.04
     # In one job the step took 39-71 min on 2026-11-20, following the runner CPU (EPYC
     # 9V45 39, Xeon 8573C 51, EPYC 7763 63 and over 74, Xeon 8370C 71); the eight parts of
@@ -275,6 +340,15 @@ jobs:
       OMP_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cad-worker
+          path: ${{ runner.temp }}/cad-worker
+      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
+      - name: Point the CAD worker tests at the worker
+        run: |
+          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.14"
@@ -586,7 +660,7 @@ jobs:
 
   tests:
     name: tests
-    needs: [linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
+    needs: [cad-worker, linux-py312, linux-py312-tests, installed-tests, blas-kernels, installed-platforms, studio-3d-faces-browser, main-only]
     # The required check runs on every event, drafts included, and never concludes skipped: a
     # skipped job counts as passing for a required check. On a pull_request event whose payload is
     # a draft every other job is skipped, so this gate fails with words instead; marking the pull
@@ -602,6 +676,7 @@ jobs:
           exit 1
       - name: Require complete Linux and installed-platform validation
         env:
+          CAD_WORKER_RESULT: ${{ needs.cad-worker.result }}
           VALIDATION_RESULT: ${{ needs.linux-py312.result }}
           SOURCE_TESTS_RESULT: ${{ needs.linux-py312-tests.result }}
           INSTALLED_RESULT: ${{ needs.installed-tests.result }}
@@ -614,6 +689,7 @@ jobs:
           # gate job fails unless every one of them succeeded
           MAIN_ONLY_EXPECTED: ${{ github.event_name == 'pull_request' && 'skipped' || 'success' }}
         run: |
+          test "$CAD_WORKER_RESULT" = success
           test "$VALIDATION_RESULT" = success
           test "$SOURCE_TESTS_RESULT" = success
           test "$INSTALLED_RESULT" = success

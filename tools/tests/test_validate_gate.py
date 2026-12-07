@@ -32,7 +32,7 @@ VALIDATE = ROOT / ".github" / "workflows" / "validate.yml"
 GATE = "tests"
 DRAFT_MESSAGE = ("This run was triggered while the pull request was a draft; "
                  "mark it ready for review to validate.")
-PR_JOBS = ["linux-py312", "linux-py312-tests", "installed-tests", "blas-kernels", "installed-platforms",
+PR_JOBS = ["cad-worker", "linux-py312", "linux-py312-tests", "installed-tests", "blas-kernels", "installed-platforms",
            "studio-3d-faces-browser"]
 # The caller of .github/workflows/main-only.yml, whose own gate fails it unless every main-only job
 # succeeded (tools/tests/test_main_only_split.py).
