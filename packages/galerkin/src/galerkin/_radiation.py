@@ -21,7 +21,7 @@ from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.sparse import coo_array
 
 from .core.boundary import scalar_boundary_geometry
-from .core.checks import real_array
+from .core.checks import readonly_copy, real_array
 
 __all__ = ["SIGMA", "RadiationNewtonError", "SurfaceRadiation", "surface_radiation", "newton",
            "refuse_nonpositive"]
@@ -35,19 +35,21 @@ MAX_ITERATIONS = 50
 MAX_HALVINGS = 30
 
 
-class RadiationNewtonError(ValueError):
-    """The Newton iteration of a radiating heat solve did not converge.
+class RadiationNewtonError(RuntimeError):
+    """No successful result; the Newton residuals and the failed state are retained.
 
-    ``newton_residuals`` are the normalized free residuals of the iterates in order (the
-    first is that of the initial field); ``iterations`` is the number of Newton steps taken.
-    A ValueError, as every other refusal of the heat solvers.
+    The form of galerkin.temperature_joule_heating.JouleConvergenceError: ``reason`` is the
+    message, ``history`` the normalized free residuals of the completed iterates in order
+    (the first is that of the initial field, each divided by its own iterate's scale) and
+    ``last_temperature`` a read-only copy of the failed iterate's nodal temperature in K
+    (the keyword ``temperature``).
     """
 
-    def __init__(self, reason, newton_residuals):
-        self.newton_residuals = tuple(float(r) for r in newton_residuals)
-        self.iterations = max(len(self.newton_residuals)-1, 0)
-        super().__init__(f"{reason} (after {self.iterations} Newton iterations; last normalized free "
-                         f"residuals {', '.join(f'{r:.3e}' for r in self.newton_residuals[-4:])})")
+    def __init__(self, reason, history, *, temperature):
+        super().__init__(reason)
+        self.reason = reason
+        self.history = tuple(float(r) for r in history)
+        self.last_temperature = readonly_copy(np.asarray(temperature, dtype=float))
 
 
 class SurfaceRadiation:
@@ -186,7 +188,8 @@ def newton(radiation, offsets, increment, fixed, free, residual_of, solve_increm
         scale = scale_of(increment)
         norm = float(np.max(np.abs(residual[free])))/scale if len(free) else 0.0
         if not np.isfinite(norm):
-            raise RadiationNewtonError("nonfinite residual in the radiating heat solve", [*history, np.inf])
+            raise RadiationNewtonError("nonfinite residual in the radiating heat solve", [*history, np.inf],
+                                       temperature=absolute)
         history.append(norm)
         raw.append(norm*scale)
         # Iterate to the rounding floor: an exact zero, or a residual below the solvers'
@@ -198,7 +201,8 @@ def newton(radiation, offsets, increment, fixed, free, residual_of, solve_increm
             break
         correction = solve_increment(radiation.tangent(absolute), residual)
         if not np.all(np.isfinite(correction)):
-            raise RadiationNewtonError("nonfinite Newton correction in the radiating heat solve", history)
+            raise RadiationNewtonError("nonfinite Newton correction in the radiating heat solve", history,
+                                       temperature=absolute)
         step = 1.0
         for _ in range(MAX_HALVINGS):
             trial = absolute+step*correction
@@ -207,6 +211,7 @@ def newton(radiation, offsets, increment, fixed, free, residual_of, solve_increm
             step /= 2
         else:
             raise RadiationNewtonError("Newton step keeps a radiating node at a nonpositive temperature",
-                                       history)
+                                       history, temperature=absolute)
         increment = increment+step*correction
-    raise RadiationNewtonError(f"radiating heat solve did not converge in {MAX_ITERATIONS} iterations", history)
+    raise RadiationNewtonError(f"radiating heat solve did not converge in {MAX_ITERATIONS} iterations; last "
+                               f"normalized free residual {history[-1]:.3e}", history, temperature=absolute)
