@@ -11,6 +11,7 @@ consistent SI units.
 """
 import numpy as np
 
+from ._public import refuse_text
 from .core.checks import readonly_copy
 
 __all__ = ["MAX_HALVINGS", "MAX_ITERATIONS", "STAGNATION_ACCEPT", "HeatNewtonError", "newton"]
@@ -35,6 +36,7 @@ class HeatNewtonError(RuntimeError):
     """
 
     def __init__(self, reason, history, *, temperature):
+        refuse_text("temperature", temperature)
         super().__init__(reason)
         self.reason = reason
         self.history = tuple(float(r) for r in history)
