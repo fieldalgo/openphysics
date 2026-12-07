@@ -192,8 +192,8 @@ Registered cases name what they wait for.
 | U1 | wired | Blank document | Draw, extrude, width, depth, two temperatures, split, reselect, temperature on a half, merge, reselect, remove a temperature: one history entry each | Undo walks back through every earlier document with byte-identical JSON, pending entries included. Redo walks forward the same way. The sequence ends in a pending state. Every document is version 4 and `next_id` changes along the sequence, so the byte comparison covers `next_id` (U4's second half). |
 | U2 | wired | O2's document | Drag the end face from 5 to 8 mm over many pointer moves; then Esc during a second drag | One history entry; undo returns depth 5 with the conditions unchanged; Esc records nothing. |
 | U3 | registered (stage 2 commands) | Stage 2 documents | Each new command kind | As U1. |
-| U4 | registered, *contract* (the selection half needs a CAD view harness; the refusals run in U5, and `next_id` in U1) | O3's document | Split a cap, set width 0, add an overlapping condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
-| U5 | wired | O3's document | U4 without its selection half, on the version 4 document Studio opens: split the start cap, set width 0, reselect 300 K to `top`, which holds 320 K. Each operation goes through Studio's history entry point, which records a step only after the worker replays it. | The split and the reselection are refused before the worker, and the width is refused by the worker. The history gains no entry, and its text stays byte-identical to the input. The selection part of U4 needs the CAD view and stays in U4. |
+| U4 | wired, *contract* (`next_id` runs in U1) | O3's document | In the condition editor: select the start cap, which is offered no split, and the split operation refuses it too; set width 0; select `top` and use it for the unresolved 300 K, which overlaps the 320 K condition | Each refusal leaves the document, the history length and the selection unchanged. Undo and redo in version 4 restore byte-identical JSON, including `next_id`. |
+| U5 | wired | O3's document | U4 without its selection half, on the version 4 document Studio opens: split the start cap, set width 0, reselect 300 K to `top`, which holds 320 K. Each operation goes through Studio's history entry point, which records a step only after the worker replays it. | The split and the reselection are refused before the worker, and the width is refused by the worker. The history gains no entry, and its text stays byte-identical to the input. U4 adds the selection, through the CAD view's condition editor. |
 
 ### 7. Units and workplanes
 
@@ -261,8 +261,12 @@ CI logs of the exact commit for a current result.
   test the transfer rule, not a real delete or rename command.
 - Wired cases cover the document and worker layers. U2 drives the drag gesture
   through `bindProjectedPull` with synthetic pointer and key events and the real
-  worker reply. It does not use a browser. U2 and U5 record through Studio's history
-  entry point (`applyCadEdit`). The rest of the Studio view (selection and buttons)
-  is covered by registered cases, not by this corpus today.
+  worker reply. It does not use a browser. U4 mounts the condition editor
+  (`mountBoundaryEditor`) on a minimal fake DOM with the real worker reply. It clicks
+  the editor's own buttons and mounts the editor again after each step with the same
+  selection object, as the panel does. U2, U4 and U5 record through Studio's history
+  entry point (`applyCadEdit`). The other parts of the Studio view, such as the
+  dimensions form and the 3D canvas, are not covered by this corpus today. U4 sends its
+  width step through the same `apply` callback that the dimensions form uses.
 - The runner maps labels to version 3 references. When the stage 2 contract lands, the
   mapping in `studio_cad_face_tracking.cjs` changes. The expected outcomes do not.

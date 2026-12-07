@@ -1086,11 +1086,20 @@
   {
    "id": "U4",
    "criteria": [6],
-   "status": "registered",
-   "blocked_on": "the selection half needs a CAD view harness (track D); the rest runs in U1 (next_id) and U5 (refusals)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
    "title": "A refused operation records nothing; undo restores byte-identical JSON including next_id",
-   "expect_text": "A split of a cap, a zero width and an overlapping condition each leave the document, the history length and the selection unchanged. After U1's sequence in v4, every undo and redo restores the byte-identical document JSON including next_id."
+   "expect_text": "A split of a cap, a zero width and an overlapping condition each leave the document, the history length and the selection unchanged. After U1's sequence in v4, every undo and redo restores the byte-identical document JSON including next_id.",
+   "start": "plate_split_pending",
+   "steps": [
+    {"op": "select", "face": "start"},
+    {"op": "split_selected", "refused": "extrusion side"},
+    {"op": "set_dimension", "name": "width", "value": 0, "refused": "Dimension must be between"},
+    {"op": "select", "face": "side:top"},
+    {"op": "resolve_selected", "kelvin": 300, "refused": "belongs to condition"}
+   ],
+   "expect": {"history": {"entries": 0, "document_equals_start": true}}
   },
   {
    "id": "U5",
