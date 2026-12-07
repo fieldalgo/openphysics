@@ -17,7 +17,14 @@ K4  far field of a 1 : 0.6 : 0.3 block against the dipole M V, d = 10, 20, 40 L,
 K5  forces, 20 arrangements (each of the 9 axis pairs of magnetization twice, 2 arbitrary), gap >= 0.1 l:
     (a) Newton's third law and (b) mirror symmetry <= 1e-13; (c) the force against the position derivative of the
     rewrite's co-energy <= 1e-10; (d) against the quadrature of sigma2 mu0 H1 over block 2's faces (double, as K3)
-    <= 1e-10 (registration R2: block 2's faces carry the private double field _block_h_fast); (e) against the dipole-dipole force at d = 10, 20, 40 L in the rewrite: observed order >= 1.9.
+    <= 1e-10 (registration R2: block 2's faces carry the private double field _block_h_fast); (e) against the dipole-dipole force at d = 10, 20, 40 L in the rewrite: observed order >= 1.9;
+K6  torques (registration R2-3), the same 20 arrangements: (a) the closed-form torque on block 2 about o = block 1's
+    centre and about o = block 2's centre against the quadrature of (r - o) x sigma2 mu0 H1 over block 2's faces with
+    K5(d)'s rule (double _block_h_fast, 24 and 48 panels of 10-point Gauss-Legendre; an arrangement whose two
+    quadratures differ by more than 1e-11, a tenth of the gate, is undecidable and not a pass): <= 1e-10 of |tau|;
+    (b) moving the reference point, tau(c2) = tau(c1) + (c1 - c2) x F: <= 1e-13; (c) block 1's torque from the
+    identity tau1 + tau2 = 0 against the closed form with the blocks swapped: <= 1e-13; (b) and (c) of |tau| + d |F|,
+    d = |c2 - c1|. Report only: the force from the exact derivatives against two_cuboids' force.
 """
 
 import math
@@ -450,6 +457,51 @@ def test_k5e_far_force_against_dipoles():
     orders = [math.log2(errs[0] / errs[1]), math.log2(errs[1] / errs[2])]
     print("K5e", errs, orders)
     assert orders[-1] >= 1.9, (errs, orders)
+
+
+# ---- K6 ---------------------------------------------------------------------------------------------------------------
+
+def quadrature_torque(lo, hi, m, o, panels, order):
+    """Torque on block 2 about o: sum over its charged faces of int (r - o) x sigma2 mu0 H1 dS (as quadrature_force)."""
+    total = np.zeros(3)
+    for k, z, sigma in pm._faces(lo[1], hi[1], m[1]):
+        pts, w = face_quadrature(lo[1], hi[1], k, panels, order)
+        pts[:, k] = z
+        h1 = pm._block_h_fast(pts, lo[0], hi[0], m[0])
+        total += np.cross(pts - o, pm.MU0 * sigma * w[:, None] * h1).sum(axis=0)
+    return total
+
+
+def test_k6_torques():
+    worst = dict(quadrature=0.0, quad_err=0.0, shift=0.0, swap=0.0, force=0.0)
+    counts = {"pass": 0, "undecidable": 0, "fail": 0}
+    for size, centre, br in arrangements():
+        lo, hi = centre - size / 2, centre + size / 2
+        m = br / pm.MU0
+        c = (lo + hi) / 2
+        result = pm.two_cuboids(box_size=size, position=centre, remanent_flux_density=br)
+        tau_c1, f_exact = pm._block_torque(lo[0], hi[0], m[0], lo[1], hi[1], m[1], c[0])
+        tau_c2 = result.torque[1]
+        f = result.force[1]
+        worst["force"] = max(worst["force"], float(np.linalg.norm(f_exact - f) / np.linalg.norm(f)))
+        for o, tau in ((c[0], tau_c1), (c[1], tau_c2)):
+            coarse = quadrature_torque(lo, hi, m, o, 24, 10)
+            fine = quadrature_torque(lo, hi, m, o, 48, 10)
+            q_err = float(np.linalg.norm(fine - coarse) / np.linalg.norm(fine))
+            err = float(np.linalg.norm(tau - fine) / np.linalg.norm(fine))
+            worst["quad_err"] = max(worst["quad_err"], q_err)
+            worst["quadrature"] = max(worst["quadrature"], err)
+            counts["undecidable" if q_err > 1e-11 else "pass" if err <= 1e-10 else "fail"] += 1
+        d = float(np.linalg.norm(c[1] - c[0]))
+        scale = float(np.linalg.norm(tau_c2)) + d * float(np.linalg.norm(f))
+        worst["shift"] = max(worst["shift"], float(np.linalg.norm(tau_c1 + np.cross(c[0] - c[1], f) - tau_c2)) / scale)
+        swapped = pm.two_cuboids(box_size=size[::-1], position=centre[::-1], remanent_flux_density=br[::-1])
+        scale1 = float(np.linalg.norm(result.torque[0])) + d * float(np.linalg.norm(f))
+        worst["swap"] = max(worst["swap"], float(np.linalg.norm(swapped.torque[1] - result.torque[0])) / scale1)
+    print("K6", worst, counts)
+    assert counts["fail"] == 0 and counts["undecidable"] == 0, (counts, worst)
+    assert worst["quadrature"] <= 1e-10, worst
+    assert worst["shift"] <= 1e-13 and worst["swap"] <= 1e-13, worst
 
 
 # ---- refusals ---------------------------------------------------------------------------------------------------------
