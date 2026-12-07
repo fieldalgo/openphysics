@@ -64,6 +64,8 @@ Waveguide documents and sweeps have JSON/CLI and Studio routes; 3D cavities have
 
 - [Panel electrostatics: the public SI API of the boundary-panel solvers](../packages/galerkin/panel_electrostatics.md)
 
+- [2D magnetostatics: planar A_z and axisymmetric A_phi, the inductance matrix](../packages/galerkin/magnetostatics.md)
+
 - [Homogeneous Laplace boundary panels: contract and validation](../packages/galerkin/laplace_boundary.md)
 
 - [Two-ground homogeneous Laplace panels](../packages/galerkin/two-ground.md)
