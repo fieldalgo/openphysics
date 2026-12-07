@@ -41,6 +41,65 @@ def _solve(volume_mesh, fixed, conductivity, heat_source_density):
                 surface_temperature=cad_replay._packed(T[surface_nodes], "<f4"))
 
 
+def _conditions(doc):
+    conditions = doc.get("conditions") if isinstance(doc, dict) else None
+    return [c for c in conditions if isinstance(c, dict)] if isinstance(conditions, list) else []
+
+
+def unresolved_refusal(doc):
+    """The CAD_UNRESOLVED refusal for a version 4 document with an unresolved condition, else None.
+
+    Meshing, solving and recomputing from the current model all refuse such a document
+    (cad_document_v4.md section 6). The message names the first such condition and its face.
+    The document need not be validated yet: this check only reads.
+    """
+    if not isinstance(doc, dict) or doc.get("version") != 4:
+        return None
+    for c in _conditions(doc):
+        if isinstance(c.get("unresolved"), list) and c["unresolved"]:
+            item = c["unresolved"][0]
+            face = item.get("face") if isinstance(item, dict) else None
+            return dict(ok=False, code="CAD_UNRESOLVED", condition=c.get("id"), face=face,
+                        refused=f"Condition {c.get('id')} has an unresolved face {face}; "
+                                "resolve or delete it before meshing or solving.")
+    return None
+
+
+def _precheck(doc):
+    """Refusals that need no geometry: an unresolved condition, or no fixed temperature at all."""
+    blocked = unresolved_refusal(doc)
+    if blocked:
+        return blocked
+    if isinstance(doc, dict) and doc.get("version") == 4:
+        anchored = any(isinstance(c.get("faces"), list) and c["faces"] for c in _conditions(doc))
+    else:
+        if isinstance(doc, dict) and doc.get("pending_temperatures"):
+            return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
+        anchored = isinstance(doc, dict) and bool(doc.get("fixed_temperatures"))
+    if not anchored:
+        return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
+    return None
+
+
+def fixed_temperatures(doc):
+    """The named-boundary input {reference: kelvin} of a validated document, and a refusal or None.
+
+    Every face of a version 4 condition gets its condition's temperature. A face in two
+    conditions is refused with CAD_CONDITION_OVERLAP.
+    """
+    if doc.get("version") != 4:
+        return {bc["face"]: float(bc["kelvin"]) for bc in doc["fixed_temperatures"]}, None
+    fixed, owner = {}, {}
+    for c in doc["conditions"]:
+        for face in c["faces"]:
+            if face in owner:
+                return None, dict(ok=False, code="CAD_CONDITION_OVERLAP", face=face,
+                                  refused=f"Face {face} is in conditions {owner[face]} and {c['id']}.")
+            owner[face] = c["id"]
+            fixed[face] = float(c["kelvin"])
+    return fixed, None
+
+
 def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
     if (isinstance(conductivity, bool) or not isinstance(conductivity, (int, float, Decimal))
             or not math.isfinite(float(conductivity)) or conductivity <= 0):
@@ -48,17 +107,16 @@ def run(doc, h_mm=None, conductivity=None, heat_source_density=0, *, jobs):
     if (isinstance(heat_source_density, bool) or not isinstance(heat_source_density, (int, float, Decimal))
             or not math.isfinite(float(heat_source_density)) or heat_source_density < 0):
         return dict(ok=False, code="CAD_HEAT_SOURCE", refused="Provide a nonnegative finite heat source in W/m³.")
-    # The mesh request replays the document, which refuses an unsupported version or shape.
-    fixed, unresolved = cad_replay.conditions(doc)
-    if unresolved:
-        return dict(ok=False, code="CAD_BOUNDARY_RESELECT", refused="Reselect every unresolved temperature face before solving.")
-    if not fixed:
-        return dict(ok=False, code="CAD_HEAT_ANCHOR", refused="Assign a fixed face temperature before running.")
+    refusal = _precheck(doc)
+    if refusal:
+        return refusal
     built = cad_mesh.generate(doc, h_mm, jobs=jobs)
     if not built["ok"]:
         return built
     # The geometry worker has now checked the assignments against this document's face history.
-    fixed = {face: float(kelvin) for face, kelvin in fixed.items()}
+    fixed, refusal = fixed_temperatures(doc)
+    if refusal:
+        return refusal
     run_id = uuid.uuid4().hex
     if not jobs.claim_slot(run_id):
         return dict(ok=False, code="CAD_HEAT_BUSY", refused="A 3D computation is running. Try again when it finishes.")

@@ -144,7 +144,7 @@ Registered cases name what they wait for.
 | T12 | registered (feature deletion) | O2's document | Delete the extrusion | Every condition pending (deleted); undo restores them on their faces. |
 | T13 | registered (observed limitation of version 3) | T5's result | Discard the pending condition | Not possible on `main`: a pending condition can only be reassigned to some face, so a deleted face forces the user to place the temperature somewhere. T15 is the stage 2 requirement. |
 | T14 | registered (general split) | Plate | Split at a point other than the midpoint, then move that point | Each half keeps its condition while its successor is unique; areas follow the split position. |
-| T15 | registered, *contract* (version 4 condition editing) | T5's result | Delete the condition | Always allowed. No unresolved item remains, and no face carries the value. Meshing is allowed if nothing else is unresolved. Undo restores the condition and its unresolved item byte for byte. |
+| T15 | wired, *contract* (no worker) | T5's result | Delete the condition | Always allowed. No unresolved item remains, and no face carries the value. Meshing is allowed if nothing else is unresolved. Undo restores the condition and its unresolved item byte for byte. |
 
 ### 3. Unique successor and ambiguity
 
@@ -154,8 +154,8 @@ Registered cases name what they wait for.
 | C2 | wired | Plate | Split bottom; 300 K on half 0 and, separately, 300 K on half 1; merge | Both pending (merge) with candidate `side:bottom`. The decision depends on which condition holds the faces, not on equal values. Two separate conditions ask, as in contract rule 4. |
 | C3 | wired | Plate | Split bottom; 300 K on half 1 only; merge | 300 K pending (merge). |
 | C4 | wired | O2's document plus `side:right` 310 K | Split bottom | Unique successors: `start`, `end` and `right` keep their values; nothing pending; meshing allowed. |
-| C5 | registered, *contract* (multi-face conditions) | Plate, bottom split | One 300 K condition on both halves; merge | The condition moves to `side:bottom` without asking (rule 3); meshing allowed. |
-| C6 | registered, *contract* | Plate with `side:bottom` in one condition | Add it to a second condition, or resolve an unresolved item onto it | Refused with `CAD_CONDITION_OVERLAP`; the document, history and selection are unchanged. |
+| C5 | wired, *contract* (no worker) | Plate, bottom split | One 300 K condition on both halves; merge | The condition moves to `side:bottom` without asking (rule 3); meshing allowed. |
+| C6 | wired, *contract* (no worker; selection with U4) | Plate with `side:bottom` in one condition | Add it to a second condition, or resolve an unresolved item onto it | Refused with `CAD_CONDITION_OVERLAP`; the document, history and selection are unchanged. |
 
 ### 4. Blocking
 
@@ -163,8 +163,8 @@ Registered cases name what they wait for.
 |---|---|---|---|---|
 | B1 | wired (pytest) | O3's document | `POST /api/model3d/cad/heat` | `CAD_BOUNDARY_RESELECT`; the mesher is never called. |
 | B2 | wired | O3's document | Worker mesh replay (`--plc`) | Refused with *Reselect unresolved temperature boundaries before meshing or solving*. |
-| B3 | registered, *contract* (required-condition model) | An unresolved condition of each reason: split, merge, deleted | Mesh, solve and Run | Every temperature condition is required. Each route is refused with `CAD_UNRESOLVED`, and the message names the condition and its last face. |
-| B4 | registered, *contract* (recompute route) | O6's project, then a split that leaves a condition unresolved | Recompute from the current model | Refused with `CAD_UNRESOLVED`; no run is replaced. Recomputing a run from its own saved document is unaffected. |
+| B3 | wired (pytest), *contract* | An unresolved condition of each reason: split, merge, deleted | Mesh, solve and Run | Every temperature condition is required. Each route is refused with `CAD_UNRESOLVED`, and the message names the condition and its last face. |
+| B4 | wired (pytest), *contract* (server half) | O6's project, then a split that leaves a condition unresolved | Recompute from the current model | Refused with `CAD_UNRESOLVED`; no run is replaced. Recomputing a run from its own saved document is unaffected. |
 
 ### 5. Adversarial cases
 
@@ -233,8 +233,12 @@ python -m pytest -q tests/simcase/test_cad_face_tracking_corpus.py
 ```
 
 Read the Node summary's `pass`, `skipped` and `todo` counts separately. Without the
-worker, only the cases that need no native replay run. B1 needs FastAPI and runs in
-pytest; its Node entry is skipped.
+worker, only the cases that need no native replay run. B1, B3 and B4 need FastAPI and run
+in pytest; their Node entries are skipped. C5, C6 and T15 check the conditions, their
+unresolved items and the meshing block, not replayed geometry, so they need no worker. Every
+case keeps a Studio history of its edits, and a refused step must record nothing. B3 and B4
+use the version 4 form of O3's document, written by hand in the test, because the server
+routes receive documents as Studio sends them.
 
 ## Registration run
 
