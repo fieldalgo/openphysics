@@ -1,0 +1,195 @@
+# 2D eddy currents and series impedance
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/eddy_current.md)
+
+`galerkin.eddy_current` solves planar time-harmonic eddy currents (the magnetoquasistatic
+diffusion equation) on conforming P1 triangles, in SI units, per metre of depth, and
+returns the series impedance per metre of long parallel conductors at each frequency:
+the skin and proximity effects of a transmission line's metal.
+
+```text
+-div((1/mu) grad A_z) + i omega sigma A_z = sigma E_k      in conductor k
+-div((1/mu) grad A_z)                     = 0               outside the conductors
+I_k = int_k sigma (E_k - i omega A_z) dS                    prescribed for every conductor
+```
+
+`A_z` is the out-of-plane vector potential (Wb/m), `B = (dA/dy, -dA/dx)`, `mu = mu0 mu_r`
+with `mu0 = scipy.constants.mu_0`, and `E_k` is one unknown constant per conductor: the
+longitudinal electric field, which is the voltage drop per metre of that conductor. The
+current density is `J_z = sigma (E_k - i omega A_z)`. Displacement current and radiation
+are absent (`sigma >> omega eps`); `mu_r` and `sigma` are real, linear and constant on
+each region.
+
+```python
+from galerkin.eddy_current import impedance_matrix, solve_eddy_current
+```
+
+## Phase convention
+
+Public complex values follow `exp(-i omega t)`, as the rest of galerkin: the impedance is
+`Z' = R' - i omega L'` (an inductive line has `Im Z' < 0`), and current phasors are read and
+returned in that convention. The solve computes in `exp(+i omega t)` and converts once on
+entry and once on exit through `galerkin._conventions`. `R'` (Ohm/m) and `L'` (H/m) are
+returned as real matrices too and do not depend on the convention. Phasors are peak
+values: the time-averaged loss is `Re(I^H Z' I) / 2`.
+
+## Inputs
+
+| Argument | Meaning |
+|---|---|
+| `frequency` | `f >= 0` in Hz: one number (`solve_eddy_current`) or a number or 1-D array (`impedance_matrix`). `0` is the direct-current limit: uniform current, the direct-current `R'` and the magnetostatic `L'`. |
+| `electrical_conductivity` | `sigma` in S/m: a scalar `> 0` for every conductor, or a region table with every region (`> 0` in the conductors, exactly `0` elsewhere: a conducting region must belong to a conductor). |
+| `conductors` | `{name: selection}` in matrix order: a region name, a list of region names or a 1-D array of element ids, as in `galerkin.magnetostatics`. Conductors must not share elements or nodes (touching conductors are one conductor). |
+| `relative_permeability` | `mu_r`: a positive real scalar or an exact region table (default 1). |
+| `prescribed_magnetic_vector_potential` | Flux walls `{tag: 0.0}` on tags of `mesh.boundary_edges` or `mesh.boundary`: `A_z = 0`, the surface of a perfectly conducting return. Every connected part of the mesh needs one. Other values are refused. |
+| `ground` | Instead of walls: the name of the conductor that carries the return current. Every exterior boundary is then natural (zero tangential `H`) and the mesh must be connected. |
+| `current` | `solve_eddy_current` only: `{conductor: phasor in A}`; a signal not named carries 0 A. With a return conductor its current may be omitted; if given it must equal minus the sum of the others. |
+
+Exactly one return path is given: walls (every conductor is then a signal) or a return
+conductor (the others are the signals, and their loop impedances are taken against it).
+
+## Results
+
+`impedance_matrix` returns a frozen `ImpedanceMatrix`:
+
+| Field | Shape | Unit / meaning |
+|---|---|---|
+| `conductors` | tuple | signal names in matrix order |
+| `frequency` | `(F,)` | Hz |
+| `impedance_per_length` | `(F, n, n)` | `Z' = R' - i omega L'`, Ohm/m: entry `(i, j)` is the voltage drop per metre of signal `i` for 1 A in signal `j` |
+| `resistance_per_length` | `(F, n, n)` | `R'`, Ohm/m |
+| `inductance_per_length` | `(F, n, n)` | `L'`, H/m (at 0 Hz equal to `galerkin.magnetostatics.inductance_matrix` on the same mesh) |
+
+`solve_eddy_current` returns a frozen `EddyCurrentResult` for given currents at one frequency:
+
+| Field | Shape | Unit / meaning |
+|---|---|---|
+| `mesh`, `frequency` | | read-only copy of the input; Hz |
+| `magnetic_vector_potential` | `(N,)` | nodal `A_z`, Wb/m |
+| `magnetic_flux_density` | `(M, 2)` | element `B = (dA/dy, -dA/dx)`, T |
+| `current_density` | `(M,)` | element mean of `J_z`, A/m² (0 outside the conductors) |
+| `electric_field` | dict | `{conductor: E_z}`, V/m: the voltage drop per metre (the return conductor's is the reference, 0) |
+| `current` | dict | `{conductor: A}`, the net current recovered from the field |
+| `joule_power_per_depth` | float | time-averaged loss `1/2 int |J|^2 / sigma`, W/m |
+| `magnetic_energy_per_depth` | float | time-averaged magnetic energy `1/4 int (1/mu) |grad A|^2`, J/m |
+| `relative_permeability`, `electrical_conductivity` | `(M,)` | per element |
+
+Complex fields are in `exp(-i omega t)`; `.units` maps each quantity field to its SI unit.
+
+## Formulation
+
+With the stiffness `K = int nu grad phi_i . grad phi_j`, the conductor mass
+`M = int sigma phi_i phi_j`, the conductor loads `Q[:, k] = int_k sigma phi_i` and the
+conductances `D = diag(sigma S_k)`, the discrete problem (`exp(+i omega t)`) is
+
+```text
+(K + i omega M) A = Q E,        D E - i omega Q^T A = I.
+```
+
+Eliminating `A` gives the admittance `Y = D - i omega Q^T (K + i omega M)^-1 Q` and `E = Y^-1 I`,
+so the impedance is `Z = Y^-1`: complex symmetric (reciprocal) because `K` and `M` are. With a
+return conductor and only natural boundaries, `Y` has the constant field `E_k = c` in its null
+space (a constant shift of `A`); fixing the return conductor's `E` at 0 gives the loop
+impedances as the inverse of `Y` without its row and column. At 0 Hz `E_k = I_k / (sigma S_k)` and
+`A` solves the magnetostatic problem of uniform current (with one gauge node in the return
+conductor when there are no walls).
+
+The loss is integrated from the local field `E_k - i omega A` with the consistent P1 mass
+form, and the energy from `A^H K A`; both equal the impedance forms
+`Re(I^H Z I)/2` and `I^H L I / 4` exactly in the discrete problem, which is checked.
+`B` and the element-mean `J` are post-processed per element.
+
+## Accuracy and mesh resolution
+
+The solver does not certify accuracy. The current is confined to a skin depth
+`delta = sqrt(2 / (omega mu sigma))` below each conducting surface, so the mesh must resolve
+it: in the validation below the element size normal to a surface is at most `delta/2`
+within `3 delta` of it on the coarsest mesh, and each refinement halves every size. Under
+that condition the observed order of `R'` and `L'` is 2.0. Refine and compare.
+
+## Refusals
+
+Each raises a `ValueError` (a `str` for a quantity raises `TypeError`): a negative,
+nonfinite or complex frequency; `sigma <= 0` in a conductor or `!= 0` outside; `mu_r <= 0`,
+complex or an element array; overlapping or touching conductors, unknown regions; no
+return path, both walls and a return conductor, a nonzero prescribed potential, an
+unknown tag, a part of the mesh without a wall; a return conductor with no other
+conductor; a current naming an unknown conductor or an unbalanced return current. JAX
+and PyTorch values are refused (`TypeError`).
+
+## Validation
+
+The cases and criteria were registered before any code (pre-registration of the
+2D eddy-current piece, 2026-12-07). Tests in `tests/galerkin/test_eddy_current_solver.py` (closed
+forms in `tests/galerkin/eddy_current_cases.py`, which agree with the independent
+`refsol.eddy_current` to `3.5e-16`), `test_eddy_current_result_surface.py` and
+`test_crosscheck_skfem_eddy_current.py`. `sigma = 5.8e7 S/m`; four levels, each halving every
+mesh size; columns: finest relative error, last observed order and Richardson error, for
+`R'` then `L'`.
+
+| Case | delta / size | `R'` finest, order, Richardson | `L'` finest, order, Richardson |
+|---|---|---|---|
+| E1 wire, `mu_r = 1` | `delta/a` 10 | `4.02e-04`, 2.00, `4.5e-07` | `3.18e-04`, 2.00, `2.1e-08` |
+| E1 wire, `mu_r = 1` | `delta/a` 3 | `4.01e-04`, 2.00, `4.6e-07` | `3.18e-04`, 2.00, `2.1e-08` |
+| E1 wire, `mu_r = 1` | `delta/a` 1 | `3.86e-04`, 2.00, `6.8e-07` | `3.16e-04`, 2.00, `7.8e-09` |
+| E1 wire, `mu_r = 1` | `delta/a` 0.3 | `3.44e-04`, 2.01, `2.3e-06` | `2.02e-04`, 2.00, `5.5e-08` |
+| E1 wire, `mu_r = 1` | `delta/a` 0.1 | `3.25e-04`, 2.00, `6.6e-07` | `2.41e-04`, 2.00, `1.0e-07` |
+| E1 wire, `mu_r = 50` | `delta/a` 1 | `3.86e-04`, 2.00, `8.1e-07` | `2.50e-04`, 2.01, `2.9e-06` |
+| E1 wire, `mu_r = 50` | `delta/a` 0.3 | `3.46e-04`, 2.01, `4.4e-06` | `4.02e-05`, 2.03, `9.6e-07` |
+| E2 coax, return conductor | `delta/a` 3 | `4.02e-04`, 2.00, `4.5e-07` | `2.38e-04`, 2.00, `2.9e-07` |
+| E2 coax, return conductor | `delta/a` 1 | `3.88e-04`, 2.00, `6.1e-07` | `2.36e-04`, 2.00, `3.1e-07` |
+| E2 coax, return conductor | `delta/a` 0.3 | `2.91e-04`, 2.01, `1.9e-06` | `1.85e-04`, 2.00, `8.8e-08` |
+| E2 coax, return conductor | `delta/a` 0.1 | `3.23e-04`, 2.00, `4.3e-07` | `2.10e-04`, 2.00, `7.0e-09` |
+| E3 slab | `delta/t` 3 | `2.76e-09`, 2.73, `2.4e-09` | `8.14e-05`, 2.00, `1.1e-07` |
+| E3 slab | `delta/t` 1 | `4.07e-06`, 2.05, `1.8e-07` | `7.57e-05`, 2.00, `1.0e-07` |
+| E3 slab | `delta/t` 0.3 | `2.54e-04`, 2.01, `2.8e-06` | `5.76e-05`, 2.00, `1.4e-07` |
+| E3 slab | `delta/t` 0.1 | `2.23e-04`, 2.01, `1.4e-06` | `2.01e-05`, 2.00, `2.3e-08` |
+| E3 slab | `delta/t` 0.03 | `2.18e-04`, 2.00, `3.0e-07` | `6.36e-06`, 2.00, `4.4e-09` |
+
+Criteria: finest `<= 2e-3`, order `>= 1.8`, Richardson `<= 2e-4` for each (E1–E3); and, every
+setup (one wire, the coax with a return conductor, two strips at 1 kHz-range skin depth
+and at 0 Hz):
+
+| Check | Criterion | Measured |
+|---|---|---|
+| loss `1/2 int |J|^2/sigma` vs `Re(I^H Z I)/2`; energy `1/4 int nu |grad A|^2` vs `I^H L I/4` | `<= 1e-10` | pass |
+| reciprocity `max|Z - Z^T| / max|Z|` | `<= 1e-12` | pass |
+| eigenvalues of `R'` `>= -1e-12 max|Z|`, of `L'` `>= 0`; recovered currents | `<= 1e-12` | pass |
+| E4 0 Hz `R' = 1/(sigma S)` (polygon area `S`) | `<= 1e-12` | pass |
+| E4 0 Hz `L'` vs `mu0/(8 pi) + mu0 ln(b/a)/(2 pi)` | criterion 1 | `3.18e-4`, order 2.00, Richardson `2.1e-8` |
+| E4 0 Hz `L'` vs `galerkin.magnetostatics.inductance_matrix`, same mesh | `<= 1e-10` | `4e-15` (wire), `8e-15` (two strips) |
+| E4 `delta/a = 1e3` vs 0 Hz, same mesh | `<= 1e-6` | pass |
+| E5 slope `d ln R'/d ln f`, `delta/a` 0.1 → 0.05, vs closed form | `<= 5e-3` | `0.48178` vs `0.48167` (difference `1.1e-4`) |
+| scikit-fem P1 forms and assembly, same mesh (two strips) | `<= 1e-10` | pass |
+
+Report only (not independent): `sipi.conductor_diffusion`, which holds the same
+formulation inside SIPI, gives the same loop impedance of the two strips on the same mesh
+to `5.7e-16` (`delta = 0.3 mm`) and `5.4e-16` (`delta = 0.1 mm`).
+
+The cases: E1 a round wire of radius `a = 1 mm` inside an ideal coaxial return `A = 0` at
+`b = 3 mm` (closed form `k J0(ka) / (2 pi a sigma J1(ka)) + i omega mu0 ln(b/a) / (2 pi)` in
+`exp(+i omega t)`, `k^2 = -i omega mu sigma`), (i) `mu_r = 1`, (ii) a `mu_r = 50` wire; E2 a
+coax `a = 1, b = 3, c = 3.5 mm` with skin effect in both conductors, the outer one as the
+return conductor and a natural boundary at `r = c`; E3 a bar `t = 1 mm` thick and
+`w = 0.5 mm` wide behind a `g = 0.5 mm` gap to a flux wall,
+`Z = gamma coth(gamma t) / (sigma w) + i omega mu0 g / w`, `gamma = sqrt(i omega mu0 sigma)`,
+down to the semi-infinite regime `delta/t = 0.03`, whose current density also follows
+`cosh(gamma (t - x))`.
+
+The pre-registered comparison with an independent tool on cases without a closed form
+(rectangular strips 1.0 × 0.2 mm in a 10 mm box: one strip at three skin depths, and the
+2×2 matrix of two strips) is research evidence run outside this repository: scikit-fem
+quadratic triangles on their own graded grid against galerkin's P1 series, with the
+extrapolated values compared.
+
+## Limits
+
+- P1, NumPy, planar only: no axisymmetric eddy currents, no 3D, no JAX/PyTorch derivatives.
+- Linear media: real `mu_r` and `sigma` per region; no nonlinear B-H, no complex
+  permeability, no permanent magnets.
+- Magnetoquasistatic: no displacement current, no radiation, no dielectric; the line's
+  capacitance and conductance come from a separate electrostatic solve.
+- Conductors are driven only by their net currents (no imposed source current density or
+  external field); touching conductors must be merged into one.
+- The finite exterior (walls or a closed natural boundary) is part of the model: refine
+  the domain as well as the mesh when the return path is an approximation of open space.
