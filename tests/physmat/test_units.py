@@ -1282,6 +1282,8 @@ NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY = {"magnetic_coenergy": "J", "magnetic_coen
                                         "relative_update": "1", "line_search_fraction": "1"}
 # The simcase natural convection input: the exponent n of h = h_ref (|dT| / dT_ref)^n (dimensionless, [0, 1]).
 NATURAL_CONVECTION_MENUS = {"natural_convection_exponent": BARE}
+# The registry addition of axisymmetric eddy currents: the coil impedance matrix Z = R - i omega L (output only).
+AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1356,7 +1358,7 @@ def test_r11_every_menu_equals_the_design_table():
               FRACTURE_OUTPUT_ONLY, VIEW_FACTOR_MENUS, VIEW_FACTOR_OUTPUT_ONLY,
               ACOUSTICS_PML_MENUS, STOKES3D_OUTPUT_ONLY,
               GALERKIN_PIEZO_OUTPUT_ONLY, NATURAL_CONVECTION_MENUS, GALERKIN_BUCKLING_MENUS,
-              GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY)
+              GALERKIN_BUCKLING_OUTPUT_ONLY, TM0_OUTPUT_ONLY, AXISYMMETRIC_EDDY_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1374,7 +1376,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
                        **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
-                       **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY}.items():
+                       **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -1687,7 +1689,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.buckling3d adds the input prestress_displacement and the outputs load_factor and
     # buckling_displacement: 366 and 509 until then.
     # Axisymmetric TM0 adds the 4 bases of TM0_OUTPUT_ONLY: 369 and 512 until then.
-    assert len(units._ENTRIES) == 373 and len(names) == 516
+    # Axisymmetric eddy currents add impedance (AXISYMMETRIC_EDDY_OUTPUT_ONLY): 373 and 516 until then.
+    assert len(units._ENTRIES) == 374 and len(names) == 517
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
