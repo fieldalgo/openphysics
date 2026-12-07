@@ -296,8 +296,11 @@ thresholds.
   it, and so does a consumer that needs a static bounding box.
 
 Any numeric geometry field may be an expression. That includes domain bounds,
-feature fields, layer thicknesses, `mesh_size` and `mesh.controls`. Physics
-fields are not geometry, and this page does not give them expressions.
+feature fields and layer thicknesses. An element size is not: `element_size` (of a
+feature, a background, `mesh` or a `mesh.controls` entry) is a length with its unit,
+such as `"0.5 um"`, read by the quantity reader, so `"2 * t_ox"` there is
+`E-UNIT-UNKNOWN`. Physics fields are not geometry, and this page does not give them
+expressions.
 
 ### Components (frozen)
 
@@ -787,9 +790,11 @@ A new optional list, `mesh.controls`, holds entries of these forms:
   linearly with distance from the selection, the gmshio Threshold field
   (`packages/gmshio/src/gmshio/geo.py:254-258`).
 
-**Studies.** A sweep may name `geometry.parameters.<p>.value`. Runners that build
-the mesh once keep refusing this
-(`packages/simcase/src/simcase/schema.py:367-371`) until they remesh at each point.
+**Studies.** A sweep may name `geometry.parameters.<p>.value` through
+`simcase.sweep_point`, which reads one document per point ([sweep points](sweep_point.md)).
+A study sweep (`study.type` `"sweep"`) is run on one mesh, so it names a physics value
+only: `geometry.parameters.<p>.value` there is `E-CONTRACT` at `study.parameter`
+(`packages/simcase/src/simcase/resolve.py:898-901`) until runners remesh at each point.
 
 ## Parameters, sweeps and derivatives (frozen)
 

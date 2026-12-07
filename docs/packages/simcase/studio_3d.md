@@ -534,7 +534,7 @@ heat rate is Q = ΔT/L · (k_v πr² + k_s (A − πr²)) = 31.99159 W.
     element count limit, a below-tolerance E-CONTRACT, or two values that round to one
     coordinate (E-3D-COMBINATION at `features[i]`). An E-MESH-ESTIMATE refusal also carries
     Studio's advice: `tetrahedra`, `limit`, `suggested_size` (the smallest size the limit takes)
-    and `suggested_minute` (the smallest whose estimated time is at most 60 s), each with its
+    and `suggested_minute` (the smallest whose estimated time is at most 45 s), each with its
     estimate (`suggested_tetrahedra`, `suggested_seconds`, `minute_tetrahedra`, `minute_seconds`;
     the engine's estimate, not a measured time). The shape is formed either way, so the
     answer stays `"ok": true`; on the card it adds about 7 ms to the check's 8 ms.
