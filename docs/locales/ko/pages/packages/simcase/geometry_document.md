@@ -144,7 +144,7 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 문서가 바꿀 수 없습니다.
 
 1. **읽기.** JSON 숫자는 파싱한 double을 왕복 재현하는 가장 짧은 십진수로 읽습니다. 지금의 단위 변환도
-   이렇게 읽습니다(`packages/simcase/src/simcase/units.py:322-325`). 따라서 유효숫자가 17자리를
+   이렇게 읽습니다(`packages/physmat/src/physmat/units.py:466-470`). 따라서 유효숫자가 17자리를
    넘는 리터럴은 그 double 값으로 읽힙니다.
 2. **계산.** 식은 정확한 유리수 산술로 계산합니다. 맨 숫자와 식의 리터럴은 먼저 물리량 읽기의 범위인
    `physmat.units.exact_number`로 읽으며, 10의 거듭제곱이 ±1000 밖이면 계산 전에 `E-DOMAIN` *<path>: <raw> is far
@@ -154,8 +154,9 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
    can be stored.*라고 씁니다. 매개변수의 정수는 그대로 읽으며, double 밖의 정수는 해석기가 거부합니다. 거부
    문구는 요청의 글을 큰따옴표로 보여 줍니다(숫자는 그 글로, 너무 큰 정수는 크기로). 글이 40자보다 길면 앞의
    40자, 줄임표, 길이를 보여 줍니다: `"0.1111…" (320,002 characters)`.
-3. **배율.** 결과에 문서 길이 단위와 1 pm의 정확한 비를 곱합니다. 십진 단위(nm, um, mm, m 등
-   `packages/simcase/src/simcase/units.py:35-37`)에서는 문서 단위의 정수 값이 정수 pm가 됩니다.
+3. **배율.** 결과에 문서 길이 단위와 1 pm의 정확한 비를 곱합니다. 모든 길이 단위(`LENGTH_UNITS`,
+   `packages/physmat/src/physmat/units.py:107`; `in`과 `mil`은 25,400,000,000 pm와 25,400,000 pm)가 pm의
+   정수배이므로 문서 단위의 정수 값은 정수 pm가 됩니다.
 4. **한 번만 반올림.** 정수가 아닌 결과는 읽을 때 한 번만 가장 가까운 pm로 반올림합니다(동률이면
    짝수 쪽). 반올림마다 JSON 경로, 쓴 값, 이동량을 보고합니다. 그 뒤에는 다시 반올림하지 않습니다.
 
