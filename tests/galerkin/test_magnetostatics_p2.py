@@ -255,11 +255,12 @@ def test_p2_refusals():
     with pytest.raises(ValueError, match="curved_edges needs element_order=2"):
         solve_magnetostatics(mesh, curved_edges={"right": ((0.0, 0.0), 1.0)}, **common)
     regions = grid(np.linspace(0, 1, 5), np.linspace(0, 1, 5), lambda x, y: (x > 0.5).astype(int), ["air", "iron"])
-    with pytest.raises(ValueError, match="needs element_order=1"):
-        solve_magnetostatics(regions, relative_permeability={"air": 1.0}, element_order=2,
-                             magnetic_material={"iron": FrohlichBH(initial_relative_permeability=100.0,
-                                                                   saturation_flux_density=1.6)},
-                             current_density=1.0, prescribed_magnetic_vector_potential={"right": 0.0})
+    # P2 takes magnetic_material since the nonlinear P2 slice (test_magnetostatics_p2_nonlinear.py): it solves
+    result = solve_magnetostatics(regions, relative_permeability={"air": 1.0}, element_order=2,
+                                  magnetic_material={"iron": FrohlichBH(initial_relative_permeability=100.0,
+                                                                        saturation_flux_density=1.6)},
+                                  current_density=1.0, prescribed_magnetic_vector_potential={"right": 0.0})
+    assert len(result.history) >= 1
     with pytest.raises(ValueError, match="only on the symmetry axis"):
         solve_magnetostatics(mesh, relative_permeability=1.0, current_density=1.0, coordinate_system="axisymmetric",
                              element_order=2, prescribed_magnetic_vector_potential={"left": 0.0})
