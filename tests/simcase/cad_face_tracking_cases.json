@@ -1084,11 +1084,25 @@
   {
    "id": "N3",
    "criteria": [7],
-   "status": "registered",
-   "blocked_on": "workplanes other than XY (track B)",
+   "status": "wired",
+   "needs_worker": true,
    "contract_dependent": true,
-   "title": "Sketching on XZ, YZ or an offset plane and reopening keeps start/end orientation and side identity",
-   "expect_text": "Workplanes are saved and validated (contract section 4; YZ: x->+Y, y->+Z, normal +X; ZX: x->+Z, y->+X, normal +Y). Until the worker builds them, a non-XY plane is refused with CAD_PLANE_UNSUPPORTED and the last valid model is kept. Once built: start is the cap on the sketch plane and end the cap at plane + depth along the normal; reopen and unit change keep both and keep side identity."
+   "title": "Sketching on XZ, YZ or an offset plane is saved, validated and refused by the worker; the last valid model is kept",
+   "expect_text": "Workplanes are saved and validated (contract section 4; YZ: x->+Y, y->+Z, normal +X; ZX: x->+Z, y->+X, normal +Y). Until the worker builds them, a non-XY plane is refused with CAD_PLANE_UNSUPPORTED and the last valid model is kept. (The clause for built planes is N3b.)",
+   "start": "plate",
+   "steps": [
+    {"op": "workplane_scope", "planes": ["YZ", "ZX", {"origin": [0, 0, 7.5], "x_axis": [1, 0, 0], "normal": [0, 0, 1]}], "note": "each plane: the document validates, saves and reopens byte-identical, keeps its plane through mm -> in -> mm, and the worker refuses it with CAD_PLANE_UNSUPPORTED at /commands/0/plane while the XY start still replays"}
+   ],
+   "expect": {"planes_checked": 3, "geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": []}
+  },
+  {
+   "id": "N3b",
+   "criteria": [7],
+   "status": "registered",
+   "blocked_on": "worker builds non-XY planes (stage 3)",
+   "contract_dependent": true,
+   "title": "Once the worker builds them, sketching on XZ, YZ or an offset plane and reopening keeps start/end orientation and side identity",
+   "expect_text": "Once built: start is the cap on the sketch plane and end the cap at plane + depth along the normal; reopen and unit change keep both and keep side identity."
   }
  ],
  "contract": "fieldalgo/openphysics#630, docs/packages/simcase/cad_document_v4.md at e690532b4"

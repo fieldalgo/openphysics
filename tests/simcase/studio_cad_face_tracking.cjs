@@ -121,6 +121,21 @@ function apply(doc,step,ctx){
     }
    }
    return D.changeCadUnit(D.changeCadUnit(doc,'in'),'mm');}
+  case 'workplane_scope':{
+   const good=replay(doc);assert.ok(good.ok,good.refused);
+   for(const plane of step.planes){
+    let d=structuredClone(doc),name=plane;
+    if(typeof plane==='object'){const made=K.allocateIds(d,['wp']);d=made.doc;name=made.ids[0];d.workplanes=[{id:name,...plane}];}
+    d.commands=d.commands.map(c=>c.op==='sketch'?{...c,plane:name}:c);
+    K.validateCadDocument(d);
+    const text=S.writeModel3dSession(d);assert.equal(JSON.stringify(S.readModel3dSession(JSON.parse(text)).document),JSON.stringify(d),name);
+    const back=D.changeCadUnit(D.changeCadUnit(d,'in'),'mm');
+    assert.equal(back.commands.find(c=>c.op==='sketch').plane,name);assert.deepEqual(back.workplanes.map(w=>w.id),d.workplanes.map(w=>w.id));
+    const r=replay(d);assert.deepEqual([r.ok,r.code,r.path],[false,'CAD_PLANE_UNSUPPORTED','/commands/0/plane'],name);
+    assert.deepEqual(replay(doc),good,'the last valid model is kept');
+    ctx.planesChecked=(ctx.planesChecked??0)+1;
+   }
+   return doc;}
   case 'check_fresh_ids':{
    const split=doc.commands.filter(c=>c.op==='split_side').at(-1),fresh=[split.id,...split.children];
    const earlier=new Set();
@@ -223,6 +238,7 @@ for(const c of CORPUS.cases){
   for(const check of ctx.checks)assert.deepEqual(sortPending(geometricState(check.at,{geometry:c.expect?.geometry??c.expect_one_of[0].geometry}).pending),sortPending(check.pending));
   if(expect.document_equals_start)assert.deepEqual(doc,start);
   if(expect.runs_equal)assert.ok(ctx.runsChecked);
+  if(expect.planes_checked!==undefined)assert.equal(ctx.planesChecked,expect.planes_checked);
   if(expect.unit_round_trips!==undefined)assert.equal(ctx.unitRoundTrips,expect.unit_round_trips);
   if(expect.files_checked!==undefined)assert.equal(ctx.filesChecked,expect.files_checked);
   if(expect.newer_replay_code){
