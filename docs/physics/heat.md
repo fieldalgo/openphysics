@@ -35,7 +35,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Steady heat conduction on tetrahedral meshes](../packages/galerkin/thermal3d.md)
 - [Transient heat conduction and energy balance on tetrahedral meshes](../packages/galerkin/transient_heat3d.md)
 - [Steady 2D outward heat flux and convection](../packages/galerkin/thermal_flux_robin.md)
-- [Surface radiation to the surroundings, steady and transient 2D, steady 3D (Python)](../packages/galerkin/thermal_radiation.md)
+- [Surface radiation to the surroundings, steady and transient 2D and 3D (Python)](../packages/galerkin/thermal_radiation.md)
 - [Transient heat on a fixed P1 mesh](../packages/galerkin/transient_heat.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 
