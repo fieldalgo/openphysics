@@ -124,6 +124,7 @@
       "galerkin.laplace_half_space",
       "galerkin.laplace_open_box",
       "galerkin.laplace_two_ground",
+      "galerkin.magnetostatics3d",
       "galerkin.materials",
       "galerkin.mode_coordinates",
       "galerkin.mode_overlap",

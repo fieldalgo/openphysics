@@ -1,0 +1,265 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Geometry, meshes and independent references of the 3D magnetostatic validation cases.
+
+Shared by tests/galerkin/test_magnetostatics3d.py and studies/magnetostatics3d_convergence.py.
+Case names follow the pre-registration (docs/packages/galerkin/magnetostatics_3d.md):
+
+- T1 toroid: an axisymmetric poloidal current with stream function psi = I f(r) g(z); its H is
+  exactly T = psi / (2 pi r) phi_hat, zero outside, so L = mu0/(2 pi) F (h + 2t/3) with no box error.
+- T2 coaxial line per unit length (and T3, its 2D A_z twin on the same cross-section).
+- T4 permeable sphere in a uniform field, exact tangential A on the box.
+- T5 thin rings: Neumann integral of the DC distribution j ~ 1/rho of a torus.
+"""
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from scipy.constants import mu_0
+from scipy.special import ellipe, ellipkm1
+
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+# ----------------------------------------------------------------------------- T1 toroid
+TOROID = dict(a=0.2, b=0.5, c=0.6, t=0.1, h=0.6)
+
+
+def coax_bracket(a, b, c):
+    """F = 1/4 + ln(b/a) + [c^4 ln(c/b) - (3c^2 - b^2)(c^2 - b^2)/4] / (c^2 - b^2)^2."""
+    return (0.25 + np.log(b / a)
+            + (c ** 4 * np.log(c / b) - (3 * c * c - b * b) * (c * c - b * b) / 4) / (c * c - b * b) ** 2)
+
+
+def toroid_inductance(a=0.2, b=0.5, c=0.6, t=0.1, h=0.6):
+    """Exact L of the T1 source (H); the gap share mu0 h ln(b/a) / (2 pi) is the textbook toroid."""
+    return mu_0 / (2 * np.pi) * coax_bracket(a, b, c) * (h + 2 * t / 3)
+
+
+def toroid_field(p, current=1.0, a=0.2, b=0.5, c=0.6, t=0.1, h=0.6):
+    """T(p) = I f(r) g(z) / (2 pi r) phi_hat in A/m, (P, 3)."""
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    r2 = x * x + y * y
+    r = np.sqrt(r2)
+    f = np.where(r < a, r2 / a ** 2, np.where(r <= b, 1.0,
+                 np.where(r < c, (c * c - r2) / (c * c - b * b), 0.0)))
+    g = np.clip(np.minimum((z + t) / t, (h + t - z) / t), 0.0, 1.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        s = np.where(r2 > 1e-30, current * f * g / (2 * np.pi * r2), current * g / (2 * np.pi * a * a))
+    return np.stack([-y * s, x * s, 0.0 * s], axis=1)
+
+
+def toroid_mesh(n):
+    """Kuhn box [-0.7, 0.7]^2 x [-0.2, 0.8] with n cells across x and y (z aligned with t = 0.1)."""
+    nz = max(1, round(n / 1.4))
+    mesh = box_mesh(1.4, 1.4, 1.0, n, n, nz)
+    mesh.nodes[:] -= np.array([0.7, 0.7, 0.2])
+    return mesh
+
+
+BOX_WALLS = ["x0", "x1", "y0", "y1", "z0", "z1"]
+
+# ----------------------------------------------------------------------------- Gmsh meshes
+
+
+def gmsh_command():
+    try:
+        import gmshio
+    except ImportError:
+        return None
+    return gmshio.gmsh_command()
+
+
+def run_geo(geo, clmax):
+    from galerkin.gmsh import read_msh
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / "m.geo", Path(d) / "m.msh"
+        src.write_text(geo)
+        proc = subprocess.run([*gmsh_command(), "-3", str(src), "-format", "msh41", "-o", str(out),
+                               "-v", "1", "-clmax", repr(float(clmax))], capture_output=True, text=True)
+        if proc.returncode:
+            raise RuntimeError(proc.stdout + proc.stderr)
+        return read_msh(out)
+
+
+def outward_faces(nodes, tets):
+    """Exterior faces of a tetrahedral mesh, wound with outward normals."""
+    loc = [(0, 1, 2, 3), (0, 1, 3, 2), (0, 2, 3, 1), (1, 2, 3, 0)]
+    faces = np.concatenate([tets[:, list(q[:3])] for q in loc])
+    other = np.concatenate([tets[:, q[3]] for q in loc])
+    _, idx, cnt = np.unique(np.sort(faces, axis=1), axis=0, return_index=True, return_counts=True)
+    keep = idx[cnt == 1]
+    faces, other = faces[keep], other[keep]
+    p = nodes
+    normal = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    flip = np.einsum("fd,fd->f", normal, p[other] - p[faces[:, 0]]) > 0
+    faces[flip] = faces[flip][:, [0, 2, 1]]
+    return faces
+
+
+def coax_mesh(a, b, c, length, clmax, layers):
+    """Coaxial line r < c, 0 < z < length: regions inner (r<a), gap, outer (b<r<c); faces z0, z1, side."""
+    geo = f"""SetFactory("OpenCASCADE");
+Disk(1) = {{0,0,0,{a}}}; Disk(2) = {{0,0,0,{b}}}; Disk(3) = {{0,0,0,{c}}};
+s() = BooleanFragments{{ Surface{{1,2,3}}; Delete; }}{{}};
+Extrude{{0,0,{length}}}{{ Surface{{s()}}; Layers{{{layers}}}; }}
+Physical Volume("all") = Volume{{:}};
+"""
+    raw = run_geo(geo, clmax)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+    r = np.hypot(cen[:, 0], cen[:, 1])
+    regions = np.where(r < a, 0, np.where(r < b, 1, 2))
+    faces = outward_faces(p, raw.tets)
+    zc = p[faces][:, :, 2].mean(axis=1)
+    eps = 1e-9 * length
+    tags = {"z0": faces[zc < eps], "z1": faces[zc > length - eps],
+            "side": faces[(zc >= eps) & (zc <= length - eps)]}
+    return Mesh3D(p, raw.tets, regions=regions, region_names=["inner", "gap", "outer"], tagged_faces=tags)
+
+
+def faces_between(mesh, name, rmin, rmax):
+    faces = mesh.tagged_faces[name]
+    q = mesh.nodes[faces].mean(axis=1)
+    r = np.hypot(q[:, 0], q[:, 1])
+    return faces[(r > rmin) & (r < rmax)]
+
+
+def sphere_box_mesh(radius, half, clmax):
+    geo = f"""SetFactory("OpenCASCADE");
+Box(1) = {{-{half},-{half},-{half},{2 * half},{2 * half},{2 * half}}}; Sphere(2) = {{0,0,0,{radius}}};
+v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
+Physical Volume("all") = Volume{{:}};
+"""
+    raw = run_geo(geo, clmax)
+    p = raw.nodes
+    regions = (np.linalg.norm(p[raw.tets].mean(axis=1), axis=1) > radius).astype(int)
+    return Mesh3D(p, raw.tets, regions=regions, region_names=["sphere", "air"],
+                  tagged_faces={"box": outward_faces(p, raw.tets)})
+
+
+def rings_mesh(major, minor, half, near, far, dz=None):
+    """Torus ring1 (and ring2 at height dz) made of two half tori, so y = 0 is a mesh plane."""
+    rings = (f"Torus(2) = {{0,0,0,{major},{minor},Pi}}; Torus(3) = {{0,0,0,{major},{minor},Pi}};\n"
+             "Rotate{{0,0,1},{0,0,0},Pi}{Volume{3};}\n")
+    tags = "2,3"
+    if dz is not None:
+        rings += (f"Torus(4) = {{0,0,{dz},{major},{minor},Pi}}; Torus(5) = {{0,0,{dz},{major},{minor},Pi}};\n"
+                  "Rotate{{0,0,1},{0,0,0},Pi}{Volume{5};}\n")
+        tags = "2,3,4,5"
+    geo = f"""SetFactory("OpenCASCADE");
+Box(1) = {{-{half},-{half},-{half},{2 * half},{2 * half},{2 * half}}};
+{rings}v() = BooleanFragments{{ Volume{{1}}; Delete; }}{{ Volume{{{tags}}}; Delete; }};
+Physical Volume("all") = Volume{{:}};
+ts() = Abs(Boundary{{ Volume{{{tags}}}; }});
+Field[1] = Distance; Field[1].SurfacesList = {{ts()}}; Field[1].Sampling = 40;
+Field[2] = Threshold; Field[2].InField = 1; Field[2].SizeMin = {near}; Field[2].SizeMax = {far};
+Field[2].DistMin = {minor / 2}; Field[2].DistMax = {major};
+Background Field = 2;
+Mesh.MeshSizeExtendFromBoundary = 0; Mesh.MeshSizeFromPoints = 0; Mesh.MeshSizeFromCurvature = 0;
+"""
+    raw = run_geo(geo, far)
+    p = raw.nodes
+    cen = p[raw.tets].mean(axis=1)
+
+    def inside(zc):
+        return np.hypot(np.hypot(cen[:, 0], cen[:, 1]) - major, cen[:, 2] - zc) < minor
+
+    regions = np.zeros(raw.num_tets, dtype=int)
+    regions[inside(0.0)] = 1
+    names = ["air", "ring1"]
+    if dz is not None:
+        regions[inside(dz)] = 2
+        names.append("ring2")
+    return Mesh3D(p, raw.tets, regions=regions, region_names=names,
+                  tagged_faces={"box": outward_faces(p, raw.tets)})
+
+
+def ring_cut_faces(mesh, region):
+    """Interior faces of a ring in the plane y = 0 at x > 0, wound with normal +y."""
+    tets = mesh.tets[mesh.regions == mesh.region_names.index(region)]
+    loc = [(0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)]
+    faces = np.concatenate([tets[:, list(q)] for q in loc])
+    p = mesh.nodes
+    on = (np.abs(p[faces][:, :, 1]).max(axis=1) < 1e-9) & (p[faces][:, :, 0].min(axis=1) > 0)
+    faces = faces[on]
+    _, idx = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
+    faces = faces[idx]
+    normal = np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+    faces[normal[:, 1] < 0] = faces[normal[:, 1] < 0][:, [0, 2, 1]]
+    return faces
+
+# ----------------------------------------------------------------------------- T4 sphere
+
+
+def sphere_fields(radius, mur, b0=1.0):
+    """(B inside, A outside (callable), B outside (callable)) of a sphere in B0 z_hat."""
+    k = radius ** 3 * (mur - 1) / (mur + 2) * b0
+    zhat = np.array([0.0, 0.0, 1.0])
+
+    def a_out(p):
+        r = np.linalg.norm(p, axis=1)[:, None]
+        zx = np.cross(np.broadcast_to(zhat, p.shape), p)
+        return 0.5 * b0 * zx + k * zx / r ** 3
+
+    def b_out(p):
+        r = np.linalg.norm(p, axis=1)[:, None]
+        n = p / r
+        return b0 * zhat + k * (3 * n * (n @ zhat)[:, None] - zhat) / r ** 3
+
+    return 3 * mur / (mur + 2) * b0, a_out, b_out
+
+# ----------------------------------------------------------------------------- T5 rings
+
+
+def filament_mutual(r1, z1, r2, z2):
+    """Mutual inductance of two coaxial circular filaments (H), elliptic-integral form."""
+    den = (r1 + r2) ** 2 + (z1 - z2) ** 2
+    m = 4 * r1 * r2 / den
+    m1 = ((r1 - r2) ** 2 + (z1 - z2) ** 2) / den
+    k = np.sqrt(m)
+    return mu_0 * np.sqrt(r1 * r2) * ((2 / k - k) * ellipkm1(m1) - 2 / k * ellipe(m))
+
+
+def _gauss(n, lo, hi):
+    x, w = np.polynomial.legendre.leggauss(n)
+    return 0.5 * (hi - lo) * (x + 1) + lo, 0.5 * (hi - lo) * w
+
+
+def torus_self_inductance(major, minor, n_r=24, n_t=48, n_s=24, n_p=96):
+    """L of a torus carrying its DC distribution j = I / (rho C): Neumann double integral.
+
+    The inner integral uses polar coordinates centred on the outer point, which removes the
+    logarithmic singularity (integrand s log s); the outer one Gauss in r, trapezoid in angle.
+    """
+    C = 2 * np.pi * (major - np.sqrt(major ** 2 - minor ** 2))
+    rr, wr = _gauss(n_r, 0.0, minor)
+    tt = np.arange(n_t) * 2 * np.pi / n_t
+    ss, ws = np.polynomial.legendre.leggauss(n_s)
+    ph = np.arange(n_p) * 2 * np.pi / n_p
+    u = np.stack([np.cos(ph), np.sin(ph)], axis=1)
+    total = 0.0
+    for r, w_r in zip(rr, wr):
+        for t in tt:
+            P = np.array([r * np.cos(t), r * np.sin(t)])
+            pu = u @ P
+            smax = -pu + np.sqrt(pu ** 2 - P @ P + minor ** 2)
+            s = 0.5 * smax[:, None] * (ss[None, :] + 1)
+            w = 0.5 * smax[:, None] * ws[None, :]
+            rho1, rho2 = major + P[0], major + P[0] + s * u[:, 0:1]
+            f = filament_mutual(rho1, P[1], rho2, P[1] + s * u[:, 1:2]) / (rho1 * rho2)
+            total += np.sum(f * s * w) * (2 * np.pi / n_p) * r * w_r * (2 * np.pi / n_t)
+    return total / C ** 2
+
+
+def torus_mutual_inductance(major, minor, dz, n=16):
+    """M of two coaxial tori (same radii, offset dz) with DC distributions; smooth integrand."""
+    rr, wr = _gauss(n, 0.0, minor)
+    tt = np.arange(2 * n) * np.pi / n
+    R, Tt = np.meshgrid(rr, tt, indexing="ij")
+    rho = (major + R * np.cos(Tt)).ravel()
+    z = (R * np.sin(Tt)).ravel()
+    C = 2 * np.pi * (major - np.sqrt(major ** 2 - minor ** 2))
+    w = ((wr[:, None] * rr[:, None]) * np.full_like(Tt, np.pi / n)).ravel() / (rho * C)
+    return float(np.sum(w[:, None] * w[None, :]
+                        * filament_mutual(rho[:, None], z[:, None], rho[None, :], z[None, :] + dz)))
