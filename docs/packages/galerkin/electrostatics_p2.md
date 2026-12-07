@@ -148,6 +148,19 @@ The patch tests assemble the engine's P2 space and stiffness directly, since the
 holds conductors at constant potentials. Reported, not a gate: the coax with one radial and three
 angular divisions is refused (a 120 degree edge folds its triangle).
 
+**Independent cross-check** (registered before the results, compared in C/eps0;
+`tests/galerkin/test_crosscheck_skfem_electrostatics_p2_curved.py`): stored scikit-fem MeshTri2 isoparametric
+P2 solves of the same polar meshes, midpoint rule and 6 x 6 Gauss-Duffy rule, for a planar coax (1 to 3)
+and an axisymmetric spherical capacitor (1 to 3), curved and straight-sided, n = 2, 4, 8, 16. The meshes
+are the same (order-free hash at every level). Capacitance and vertex potentials agree within the 1e-10
+gates at every straight-sided level and every curved level from n = 4 (at most 5.5e-14 and 7.4e-12 V);
+the coarsest curved coax gives 8.8e-11 and 2.9e-11 V. **Misses:** galerkin turns every triangle
+counter-clockwise while the registered polar rule (and the stored records) list them clockwise, so the
+vertex-ordered hash differs at every level, and the Gauss-Duffy points, which depend on that order,
+differ on curved triangles: the coarsest curved spherical capacitor gives 1.38e-10 in capacitance and
+2.3e-9 V in potential against 1e-10. Both are quadrature differences on the coarsest mesh; they are
+recorded, not re-registered.
+
 ## Limitations
 
 - **Curved boundaries.** Without `curved_edges`, straight-sided P2 on a polygonal
