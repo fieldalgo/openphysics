@@ -18,6 +18,7 @@
     {"name": "electrical", "category": "object", "source": "M1 2.5"},
     {"name": "thermal", "category": "object", "source": "M1 2.5"},
     {"name": "reference_mesh", "category": "object", "source": "M1 2.10"},
+    {"name": "heat_mesh", "category": "object", "source": "steady 3D Joule heating with sigma(T) (2026-12-07)", "scope": ["galerkin.steady_joule_heat3d"], "note": "the mesh the heat solve uses: the nodes, tetrahedra and regions of mesh with its own face tags", "reviewer_note": "solve_steady_temperature_joule_heat_3d solves the electric field on mesh (its potential tags) and the heat on heat_mesh (its flux and convection tags), as simcase joule.steady3d builds the two; a Mesh3D object, not a quantity."},
     {"name": "mechanics", "category": "object", "source": "M1 2.10"},
     {"name": "evaluate", "category": "object", "source": "M1 1.9, Q15; D27", "note": "a callable (ConductivityModel field)"},
     {"name": "derivative", "category": "object", "source": "M1 1.9, Q15; D27", "note": "a callable (ConductivityModel field)"},

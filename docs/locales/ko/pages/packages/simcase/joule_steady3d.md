@@ -6,7 +6,8 @@
 
 `joule.steady3d`는 형식 0.3 문서에서 버전 1 형상 블록의 `3d` 구성 요소 하나에 대해 정상 직류 전도
 −∇·(σ∇V) = 0을 푼 뒤 정상 열전도 −∇·(k∇T) = J·E를 풉니다. 결합은 한 방향입니다. 사면체마다의 Joule 전력 밀도
-J·E가 열 풀이를 가열하고, σ는 온도에 따라 바뀌지 않습니다. 형상, 메시 경로와 경계 이름은
+J·E가 열 풀이를 가열합니다. σ가 상수이면 결합은 한 방향이고, `linear_resistivity` 모델 σ(T)이면 두 풀이를
+반복합니다([온도 의존 전도도](#온도-의존-전도도)). 형상, 메시 경로와 경계 이름은
 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
 [`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
@@ -57,7 +58,9 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`, K |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 모델 안쪽이 양 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient", "ambient_temperature"}}` |
-| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼 |
+| `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼; 또는 `linear_resistivity` 모델([아래](#온도-의존-전도도)) |
+| `physics.<name>.initial_temperature` | K, Picard 반복의 시작; 전도도 모델이 있을 때 필수이고 그때만 받음 |
+| `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1]); 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
@@ -82,7 +85,7 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 고정 온도가 가진 면의 거부는 그 면 하나를 가진 고정 온도 이름 가운데 문서 순서로 첫 번째를 댑니다.
 면 공유 거부는 그보다 먼저 읽힌 이름 가운데 첫 번째를 댑니다. 열유속 이름을 문서 순서로 읽은 다음 대류 이름을 읽으므로, 대류를 먼저 적은 문서도 열유속 이름을 받습니다.
 
-또 거부합니다: 한 면에 `inward_heat_flux`나 `convection` 이름 둘(`E-CONTRACT`, [과도 3D 열](thermal_transient3d.md#키)과 같은 검사, 같은 말), 온도 의존 전도도 모델, physics 항목의
+또 거부합니다: 한 면에 `inward_heat_flux`나 `convection` 이름 둘(`E-CONTRACT`, [과도 3D 열](thermal_transient3d.md#키)과 같은 검사, 같은 말), physics 항목의
 `electrical_conductivity`나 `thermal_conductivity`, `inward_current_density`와 `inward_current`(아직 받지 않음),
 `outward_heat_flux`, `2d` 구성 요소, `{"type": "single"}`이 아닌 study, `results.plots`.
 
@@ -106,11 +109,61 @@ meshloom 경로에서는 태그, 이름 붙은 경계 선택, provenance 이름 
 `physics.<n>.prescribed_electric_potential`에서 `I-NO-CURRENT`를 알립니다(`Every fixed potential is 1 V: no current flows
 and nothing is heated.`). 두 Joule 3D 종류가 똑같이 받으므로 0을 지나는 전압 훑기도 실행됩니다.
 
+## 온도 의존 전도도
+
+재료는 `electrical_conductivity`를 [`joule.temperature2d`](electric_joule.md)의 `linear_resistivity` 모델로 줄 수
+있습니다: σ(T) = σ0 / (1 + α (T − T0)), 같은 키와 검사(`reference_resistivity`는 이름으로 거부,
+`valid.temperature` 전체에서 양수). 그러면 문서에 `initial_temperature`와 `iteration`(위 키)이 필요하고, 실행은
+[`galerkin.solve_steady_temperature_joule_heat_3d`](../galerkin/steady_joule_heat3d.md)로 풉니다: 완화 Picard 반복,
+사면체마다 절점 온도 평균에서 σ, 모든 절점에서 |H(T_i) − T_i| ≤ `temperature_tolerance` +
+`relative_tolerance` max(|T_i|, |H(T_i)|)이고 가장 큰 σ 상대 변화가 `relative_tolerance` 이하이면 멈춤
+(`joule.temperature2d`의 멈춤 시험). 결과는 σ(T_i)에서의 전기 풀이와 열 H(T_i)입니다. Picard만:
+`iteration.method`는 이름으로 거부합니다. 전도도가 모두 상수인 문서는 전과 같이 실행되고 결과는 바이트 하나
+바뀌지 않습니다(main과 문서 넷에서 측정).
+
+거부(2026-12-07), 전도도 모델이 있을 때:
+
+| 경우 | 코드, 경로 |
+|---|---|
+| `iteration` 없음 / `initial_temperature` 없음 | `E-KEY-MISSING`, `physics.<n>.iteration` / `physics.<n>.initial_temperature` |
+| 상수 전도도뿐인데 `iteration`이나 `initial_temperature` | 그 키에서 `E-CONTRACT` |
+| 초기·고정·주변 온도가 모델의 `valid.temperature` 밖 | 그 값에서 `E-OUTSIDE-VALID` |
+| 반복 중 시험 온도가 모델 범위 밖 | `E-OUTSIDE-VALID`, `materials.<m>.electrical_conductivity.valid.temperature` (`In Picard iteration 1 the temperature of material cu reached 350 K, outside the conductivity model's valid range [250, 320] K; …`) |
+| `iteration.relaxation_factor`가 1보다 큼 | 그 키에서 `E-DOMAIN` |
+| `iteration.method` | 그 키에서 `E-CONTRACT`(Picard만) |
+| `iteration_limit` 안에 수렴하지 않음 | `joule.temperature2d`처럼 galerkin의 `JouleConvergenceError`(기록 포함) |
+
+고정·주변 온도는 닿는 영역만이 아니라 모든 모델의 범위와 비교합니다(`joule.temperature2d`의 직사각형 하나처럼).
+
+**검증**(2026-12-07 사전 등록, `tests/simcase/test_joule_steady3d_temperature.py`). 재료 하나, 두 전극을 T0 = 기준
+온도로 고정하고 나머지 면을 모두 절연하면 Kohlrausch 관계 (k/σ0)(θ + αθ²/2) = φ (V − φ)/2, θ = T − T0가 어떤
+모양에서든 모든 점에서 성립합니다. 막대 1 × 1 × 10 mm, k = 400 W/(m K), σ0 = 5.8e7 S/m, α = 0.004 1/K, θ_max = 50 K가
+되는 V:
+
+| 관문 | 기준 | 측정 | |
+|---|---|---|---|
+| G-K1 extrude 경로, h = 1.25, 0.625, 0.3125 mm | 가장 고운 h에서 max \|θ_h − θ_K(φ_h)\| ≤ 1e-3 θ_max, 차수 ≥ 1.8 | 4.1e-5; 차수 1.98, 2.01 | 통과 |
+| G-K2 extrude 경로, 전류를 A/L ∫σ(T(φ))dφ와 비교 | ≤ 1e-3, 차수 ≥ 1.8 | 1.2e-4; 차수 2.00, 2.00 | 통과 |
+| G-K1 meshloom 경로(상자) | G-K1과 같음 | 8.6e-4; 차수 1.49, 1.91 | **실패**(첫 차수) |
+| G-K2 meshloom 경로 | G-K2와 같음 | 9.0e-5; 차수 1.32, 1.81 | **실패**(첫 차수) |
+| G-K3 void 구멍이 있는 4 × 4 × 2 mm 블록, h = 0.5, 0.25 mm | 감소; 0.25 mm에서 ≤ 5e-3 θ_max | 1.6e-2, 6.9e-3 | **실패** |
+| G-2D `joule.temperature2d`(10 × 1 mm, 64 × 8)와 비교 | 전류와 θ_max ≤ 2e-3 | 9.4e-5, 3.4e-5 | 통과 |
+| G-α0 α = 0을 상수 σ와 비교 | V와 T ≤ 1e-12; 반복 ≤ 2 | 정확히 같음; 반복 32 | 값 통과; **반복 실패** |
+| G-reg 상수 σ 그대로 | 바이트 동일 | 문서 넷 동일; 기존 Joule 시험 통과 | 통과 |
+
+시험은 통과한 관문을 그 기준으로 돌립니다. 실패는 여기 기록하고 시험하지 않습니다. 결과 뒤 관찰(관문 아님):
+G-K3는 h = 0.125 mm에서 2.9e-3; α = 0에 `relaxation_factor` 1이면 반복 2회(0.5에서는 반복마다 시작의 50 K 결함이
+반으로만 줆). meshloom 경로의 첫 쌍(1 mm 단면에 h = 1.25 mm)은 점근 전으로 보입니다(추측).
+
 ## 결과
 
 `summary.json`의 `result_format`은 `joule.steady3d-result-v2`(공유 모서리를 나누기 전은 v1, [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), `field_layout`은 `joule3d-p1-node-tet-regions-v1`이고,
 형식 0.3 결과가 공유하는 봉투, `mesh_route`, 영역(재료, 사면체, 부피, `electrical_conductivity`,
-`thermal_conductivity`), 재료, 주어진 경계 값, 그리고 값 객체로 된 `balance`를 담습니다.
+`thermal_conductivity`), 재료, 주어진 경계 값, 그리고 값 객체로 된 `balance`를 담습니다. 전도도 모델이 있으면
+영역의 `electrical_conductivity`는 레코드(SI)이고, summary에 Picard 반복마다 기록 하나인 `iterations`
+(`iteration_count`, `temperature_change`, `relative_electrical_conductivity_change`, `minimum_temperature`,
+`maximum_temperature`, `joule_power`, `inward_electric_power`)가, `fields.npz`에 σ를 계산한 T_i인
+`evaluation_temperature` (N,) K가 더해집니다.
 
 | 키 | 단위 | 뜻 |
 |---|---|---|
@@ -191,8 +244,8 @@ with these values (electric solve failed discrete power balance); …`). 시험�
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - 자유 온도 미지수가 10,000개를 넘는 열 단계는 [3D 정상 열](thermal_steady3d.md#한계)의 반복법으로 풀고,
   그것이 받아들여지지 않으면 직접 풀이로 풉니다. 전기 단계는 직접 풀이를 그대로 씁니다.
-- σ는 재료마다 상수 하나입니다. 온도 의존 종류는 아직 여기에 없습니다. 결합은 한 방향입니다. J·E가 가열하고
-  온도는 σ를 바꾸지 않습니다.
+- σ(T)는 `linear_resistivity` 모델만, Picard만(Newton 없음) 받습니다. 열전도도는 상수입니다. meshloom 경로와
+  구멍 둘레에서 측정 차수가 등록한 1.8보다 낮습니다(위 검증).
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
 - **도체 옆의 절연체**: 전도도 비 1e14까지는 직렬 전류로 실행되는지 검사합니다(위 측정. 세 층과 막대는 형상과 메시에

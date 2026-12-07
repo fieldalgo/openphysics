@@ -6,8 +6,9 @@
 
 `joule.steady3d` solves steady DC conduction, −∇·(σ∇V) = 0, and then steady heat conduction,
 −∇·(k∇T) = J·E, on one `3d` component of a version 1 geometry block, in format 0.3 documents.
-The coupling is one-way: the Joule power density J·E of each tetrahedron heats the heat solve,
-and σ does not depend on the temperature. The geometry, the mesh routes and the boundary names
+The Joule power density J·E of each tetrahedron heats the heat solve. With constant σ the coupling
+is one-way; with a `linear_resistivity` model σ(T) the two solves are iterated
+([temperature-dependent conductivity](#temperature-dependent-conductivity)). The geometry, the mesh routes and the boundary names
 are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are those of
 [`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
@@ -59,7 +60,9 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}` in K |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}` in W/m², positive into the model |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient", "ambient_temperature"}}` |
-| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m` |
+| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)) |
+| `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
+| `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]); required with a conductivity model and taken only then |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -88,8 +91,8 @@ faces.
 The shared refusal names the first name read before it, heat-flux names in document order and then
 convection names, so a document that lists convection first still gets the flux name.
 
-Also refused: two `inward_heat_flux` or `convection` names on one face (`E-CONTRACT`, the same words as [3D transient heat](thermal_transient3d.md#keys), from the same checks), a temperature-dependent
-conductivity model, `electrical_conductivity` or `thermal_conductivity` on the physics entry,
+Also refused: two `inward_heat_flux` or `convection` names on one face (`E-CONTRACT`, the same words as [3D transient heat](thermal_transient3d.md#keys), from the same checks),
+`electrical_conductivity` or `thermal_conductivity` on the physics entry,
 `inward_current_density` and `inward_current` (not taken yet), `outward_heat_flux`, a `2d`
 component, any study other than `{"type": "single"}` and `results.plots`.
 
@@ -115,12 +118,67 @@ and no Joule heat, and reports `I-NO-CURRENT` at `physics.<n>.prescribed_electri
 (`Every fixed potential is 1 V: no current flows and nothing is heated.`). Both Joule 3D kinds
 take it the same way, so a voltage sweep through zero runs.
 
+## Temperature-dependent conductivity
+
+A material may give `electrical_conductivity` as the `linear_resistivity` model of
+[`joule.temperature2d`](electric_joule.md): σ(T) = σ0 / (1 + α (T − T0)), with the same keys and
+checks (`reference_resistivity` refused by name, positivity over `valid.temperature`). The document
+then needs `initial_temperature` and `iteration` (keys above), and the run solves with
+[`galerkin.solve_steady_temperature_joule_heat_3d`](../galerkin/steady_joule_heat3d.md): relaxed
+Picard iteration, σ on each tetrahedron's mean nodal temperature, stopped when
+|H(T_i) − T_i| ≤ `temperature_tolerance` + `relative_tolerance` max(|T_i|, |H(T_i)|) at every node and
+the largest relative σ change is at most `relative_tolerance` (the stopping test of
+`joule.temperature2d`). The result holds the electric solve at σ(T_i) and the heat H(T_i). Picard
+only: `iteration.method` is refused by name. A document whose conductivities are all constant
+runs as before and its result is unchanged byte for byte (measured against main on four documents).
+
+Refused (2026-12-07), with a conductivity model:
+
+| Case | Code, path |
+|---|---|
+| no `iteration` / no `initial_temperature` | `E-KEY-MISSING`, `physics.<n>.iteration` / `physics.<n>.initial_temperature` |
+| `iteration` or `initial_temperature` with constant conductivities only | `E-CONTRACT` at that key |
+| an initial, fixed or ambient temperature outside a model's `valid.temperature` | `E-OUTSIDE-VALID` at that value |
+| a trial temperature of the iteration outside a model's range | `E-OUTSIDE-VALID`, `materials.<m>.electrical_conductivity.valid.temperature` (`In Picard iteration 1 the temperature of material cu reached 350 K, outside the conductivity model's valid range [250, 320] K; …`) |
+| `iteration.relaxation_factor` above 1 | `E-DOMAIN` at it |
+| `iteration.method` | `E-CONTRACT` at it (Picard only) |
+| no convergence within `iteration_limit` | galerkin's `JouleConvergenceError` with its records, as `joule.temperature2d` raises it |
+
+The fixed and ambient temperatures are checked against every model's range, not only the regions
+they touch (as `joule.temperature2d`'s one rectangle does).
+
+**Validation** (pre-registered 2026-12-07, `tests/simcase/test_joule_steady3d_temperature.py`). With one
+material, both electrodes held at T0 = the reference temperature and every other face insulated,
+the Kohlrausch relation (k/σ0)(θ + αθ²/2) = φ (V − φ)/2, θ = T − T0, holds at every point of any shape.
+A bar 1 × 1 × 10 mm, k = 400 W/(m K), σ0 = 5.8e7 S/m, α = 0.004 1/K, V for θ_max = 50 K:
+
+| Gate | Threshold | Measured | |
+|---|---|---|---|
+| G-K1 extrude route, h = 1.25, 0.625, 0.3125 mm | max \|θ_h − θ_K(φ_h)\| ≤ 1e-3 θ_max at the finest h, order ≥ 1.8 | 4.1e-5; orders 1.98, 2.01 | passed |
+| G-K2 extrude route, the current against A/L ∫σ(T(φ))dφ | ≤ 1e-3, order ≥ 1.8 | 1.2e-4; orders 2.00, 2.00 | passed |
+| G-K1 meshloom route (a box) | as G-K1 | 8.6e-4; orders 1.49, 1.91 | **failed** (first order) |
+| G-K2 meshloom route | as G-K2 | 9.0e-5; orders 1.32, 1.81 | **failed** (first order) |
+| G-K3 a 4 × 4 × 2 mm block with a void hole, h = 0.5, 0.25 mm | decreasing; ≤ 5e-3 θ_max at 0.25 mm | 1.6e-2, 6.9e-3 | **failed** |
+| G-2D against `joule.temperature2d` (10 × 1 mm, 64 × 8) | current and θ_max ≤ 2e-3 | 9.4e-5, 3.4e-5 | passed |
+| G-α0 α = 0 against constant σ | V and T ≤ 1e-12; ≤ 2 iterations | equal exactly; 32 iterations | values passed; **iterations failed** |
+| G-reg constant σ unchanged | byte for byte | four documents identical; the existing Joule tests pass | passed |
+
+The tests run the passing gates at their thresholds; the failures are recorded here, not tested.
+Observed after the results, not gates: G-K3 at h = 0.125 mm gives 2.9e-3; α = 0 with
+`relaxation_factor` 1 takes 2 iterations (at 0.5 each iteration halves the start's 50 K defect). On
+the meshloom route the first pair (h = 1.25 mm on a 1 mm cross-section) looks pre-asymptotic (a guess).
+
 ## Results
 
 `summary.json` has `result_format` `joule.steady3d-result-v2` (v1 before shared edges were split; [3D steady heat](thermal_steady3d.md#heat-rate-per-fixed-temperature-name)) and `field_layout`
 `joule3d-p1-node-tet-regions-v1`, with the shared envelope of format 0.3 results, `mesh_route`,
 the regions (material, tetrahedra, volume, `electrical_conductivity`, `thermal_conductivity`),
-the materials, the boundary values as given, and `balance`, in value objects:
+the materials, the boundary values as given, and `balance`, in value objects. With a conductivity
+model a region's `electrical_conductivity` is the record (SI) and the summary adds `iterations`, one
+record per Picard iteration (`iteration_count`, `temperature_change`,
+`relative_electrical_conductivity_change`, `minimum_temperature`, `maximum_temperature`,
+`joule_power`, `inward_electric_power`), and `fields.npz` adds `evaluation_temperature` (N,) K, the
+T_i σ was evaluated at:
 
 | Key | Unit | Meaning |
 |---|---|---|
@@ -211,8 +269,9 @@ of 1e21 (balance 1.2e-8 to 1.3e-8).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
   electric stage keeps its direct solve.
-- σ is one constant per material; the temperature-dependent kind is not here yet. The coupling
-  is one-way: J·E heats, and the temperature does not change σ.
+- σ(T) is the `linear_resistivity` model only, by Picard only (no Newton); thermal conductivity is
+  constant. On the meshloom route and around a hole the measured order is below the registered 1.8
+  (Validation above).
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
 - **An insulator next to a conductor**: conductivity ratios up to 1e14 are checked to run with
