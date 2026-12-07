@@ -15,8 +15,8 @@ export function createCadPanel(){
  let viewer,meshViewer,activeViewer,editor,pullEnabled=false,pullContext=null,stopPull=null,pullNote=null;
  const mesh=createCadMeshControls(),heat=createCadHeatControls();
  const controls={onPick:i=>editor?.pick(i),onCamera:kind=>editor?.camera(kind)};
- const selection={face:null,camera:'iso'};
- function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.camera='iso';}
+ const selection={face:null,faces:[],camera:'iso'};
+ function reset(latest){stopPull?.();pullContext=null;pullEnabled=false;mesh.reset(latest?.settings?.h_mm);heat.reset(latest);activeViewer=null;editor=null;selection.face=null;selection.faces=[];selection.camera='iso';}
  function render(ctx,doc,reply,message,apply,drafts,onDraft,discard,records,isChecking){
   const {$}=ctx,ko=document.documentElement.lang==='ko',word=(en,kr)=>ko?kr:en;
   stopPull?.();pullContext=null;mesh.documentChanged(doc);heat.documentChanged(doc);editor=null;

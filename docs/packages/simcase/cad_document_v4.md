@@ -155,6 +155,17 @@ pinned SolidCraft revision.
   one face, or several faces, such as both halves of a split side.
 - A face may appear in at most one fixed-temperature condition. An overlap is refused
   with `CAD_CONDITION_OVERLAP` and the active model is kept.
+- **One temperature for a selection.** Applying a temperature to a selection of faces is one
+  editing operation:
+  - no selected face belongs to a condition: a new condition holds the selection;
+  - the selection equals one condition's faces: that condition takes the new value;
+  - the selection is one condition's faces plus faces without a condition: that condition is
+    extended to the selection and takes the value;
+  - the selection is a proper subset of a condition's faces, or touches two conditions: the
+    operation is refused with `CAD_CONDITION_OVERLAP`. The user edits the whole condition or
+    first removes those faces from it.
+- **Removing faces.** Removing faces from their condition keeps the condition while it has
+  faces or `unresolved` items. A condition left with neither is deleted.
 - The worker turns the resolved faces into the existing named-boundary input:
   `prescribed_temperature[reference] = "<kelvin> K"`.
 - `unresolved` holds `{"face", "reason", "candidates"}` items:
@@ -279,7 +290,7 @@ through this page, not by editing those files directly.
 | Schema and migration | `workspace-cad-document.mjs`, a new `workspace-cad-schema.mjs`, the `Document`/`Command` parsing in `tools/studio_cad/replay.rs`, `cad_replay.py` input checks, `workspace-cad-heat-record.mjs` | Version 4 read, validate and save; upgrades from versions 1–3; unit change; workplane records; refusal codes for document errors |
 | Commands and undo | `Model3dHistory` and its CAD wiring in `workspace-model3d-view.mjs`, a new `workspace-cad-history.mjs` | One entry per user action, labels, revision-tagged replies, byte-identical undo and redo |
 | Kernel face tracking | `tools/studio_cad/faces.rs` and new worker modules, protocol 3 replies, `cad_mesh.py` adapters | `sources` and `unresolved_sources`; change records for side split and merge, and for outline edits that add or remove a vertex; refusal codes for kernel errors |
-| Selection and conditions | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-selection.mjs`, `cad_heat.py` condition input | Multi-face selections, the transfer rule in section 6, the overlap rule, reselection in English and Korean, the block before meshing and solving |
+| Selection and conditions | `workspace-cad-topology.mjs`, `workspace-cad-boundaries.mjs`, a new `workspace-cad-selection.mjs`, `workspace-cad-mesh.mjs`, `workspace-cad-heat.mjs`, `cad_heat.py` condition input and the unresolved check at the start of `cad_mesh.generate` | Multi-face selections, the transfer rule in section 6, the overlap rule, reselection in English and Korean, the block before meshing and solving |
 
 The worker's `replay.rs` has two owners. The schema track owns the input types and the
 command loop. The face-tracking track owns face naming and the reply. The track that
