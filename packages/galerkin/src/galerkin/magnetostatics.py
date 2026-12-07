@@ -1190,3 +1190,8 @@ def _exterior_nodes(triangles):
     edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
     edges, counts = np.unique(edges, axis=0, return_counts=True)
     return np.unique(edges[counts == 1])
+
+
+# Internal, outside __all__: the P1 operator and pieces galerkin.eddy_current_axisymmetric builds on.
+MagnetostaticSystem, triangle_gradients, assemble_local = _System, _gradients, _assemble
+current_load, mesh_snapshot = _load, _snapshot
