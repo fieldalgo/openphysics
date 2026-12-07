@@ -13,8 +13,8 @@ _anand), whose constitutive integration is checked independently by test_creep.p
 test_creep_anand.py. Reference values at each 3D element come from material points at the element's
 centroid radius driven by the 1D strain there.
 
-The registered checks of the 1D reference itself (against Timoshenko, and 200 against 400 elements) do
-not meet their tolerances and are in test_creep3d_unmet.py. Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
+None of the B2 criteria is met as registered; their tests are in test_creep3d_unmet.py, and this module
+holds the mesh, the 3D runs and the 1D reference they share. Registered before the code: meshes nr = 8, 16, 32 (384, 1536, 6144 tetrahedra), 40 steps per cycle,
 observed order >= 0.9 and relative L2 error <= 2e-2 at nr = 32; the elastic 1D solve against
 Timoshenko's closed form <= 1e-8; the 1D solution with 200 and 400 elements within 1e-6.
 """
@@ -281,18 +281,3 @@ def _study(name):
     fine = Radial(400, law, s0, probes).run()
     coarse = Radial(200, law, s0, probes).run()
     return runs, fine, coarse
-
-
-@pytest.mark.slow
-@pytest.mark.parametrize("name", ["garofalo", "anand"])
-def test_b2_cylinder_converges_to_the_radial_reference(name):
-    runs, (stress, p), _ = _study(name)
-    errors, start = [], 0
-    for mesh, h in runs:
-        sl = slice(start, start + mesh.num_tets)
-        start += mesh.num_tets
-        errors.append(_errors(mesh, h, stress[:, sl], p[:, sl]))
-    rates = np.log2(np.array(errors[:-1]) / np.array(errors[1:]))
-    print(f"B2 {name}: errors {errors}, orders {rates}")
-    assert np.all(rates >= 0.9), (errors, rates)
-    assert errors[-1] <= 2e-2, errors
