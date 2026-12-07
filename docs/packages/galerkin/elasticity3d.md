@@ -229,6 +229,8 @@ The two options combine: `preconditioner="amg"` with `direct_fallback=False` pre
 iteration with AMG and still never factors (`test_elasticity3d_direct_fallback.py` checks the
 refusal and that nothing is factored). The AMG measurements above are all within a reach of 3.5;
 AMG on a body that reaches further, which only `direct_fallback=False` iterates, is not validated.
+simcase's static 3D kinds pass `False` above their
+[factored bound](../simcase/mechanics_thermoelastic3d.md#limitations).
 
 ## Limits
 
