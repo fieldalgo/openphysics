@@ -5,11 +5,12 @@
 // Undo and Redo restore byte-identical document JSON. The worker is replaced by scripted replies.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
-let D,T,M,C,K,P;
+let D,T,M,C,K,P,V;
 test.before(async()=>{
  D=await import(root+'workspace-cad-document.mjs');T=await import(root+'workspace-cad-topology.mjs');
  M=await import(root+'workspace-model3d.mjs');C=await import(root+'workspace-cad-history.mjs');
  K=await import(root+'workspace-cad-ko.mjs');P=await import(root+'workspace-sketch-drag.mjs');
+ V=await import(root+'workspace-cad-selection.mjs');
 });
 const END='body1/extrude1/sketch1/end',BOTTOM='body1/extrude1/sketch1/side/bottom';
 const ok=async()=>({ok:true,stage:'solid'});
@@ -33,7 +34,7 @@ test('each kind of CAD edit is one entry with an English and a Korean label',asy
  step(D.setCadTemperature(doc,bottom,300));step(D.setCadTemperature(doc,end,320));
  step(T.partitionSide(doc,bottom));
  const half=prefix+'side/'+doc.commands.find(c=>c.op==='split_side').children[0];
- step(T.reselectTemperature(doc,0,half));
+ step(V.resolveItem(doc,doc.conditions.find(c=>c.unresolved.length).id,0,[half]));
  step(D.setCadTemperature(doc,end,null));
  step({...doc,unit:'m'});
  const expected=[['Draw rectangle','직사각형 그리기'],['Extrude solid','돌출하기'],['Change width','너비 변경'],
