@@ -160,7 +160,8 @@ def test_tube(z):
     assert max(abs(complex(v) - rv) for v, rv in zip(vel, r.particle_velocity)) <= 1e-12 * float(vs)
     ps = max(abs(p(mp.mpf(x))) for x in xs)
     assert max(abs(complex(p(mp.mpf(x))) - rp) for x, rp in zip(xs, r.acoustic_pressure)) <= 1e-13 * float(ps)
-    # (b)
+    # (b) sign: dp/dx(0) = i omega rho v0 with v0 = -outward_normal_velocity (the piston pushing into the fluid)
+    assert abs(_fd1(p, mp.mpf(0), h) - I * w * RHO * mp.mpc(-V0)) <= mp.mpf("1e-12") * abs(w * RHO * V0)
     assert abs(r.particle_velocity[0] - U0) <= 1e-13 * abs(U0)
     assert abs(r.acoustic_pressure[-1] - z * r.particle_velocity[-1]) <= 1e-13 * max(
         abs(r.acoustic_pressure[-1]), abs(z * r.particle_velocity[-1]), Z0 * abs(r.particle_velocity[-1]))
