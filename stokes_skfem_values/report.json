@@ -1,0 +1,53 @@
+{
+ "tool": {
+  "scikit-fem": "12.0.2",
+  "numpy": "2.5.4",
+  "scipy": "1.18.1"
+ },
+ "mesh": {
+  "n": 16,
+  "vertices": 289,
+  "triangles": 512,
+  "sha256_vertices": "1113a0479d0dc48b94abab5a343303a8afec0f0ad1102bc4bd69c70b35d433bc",
+  "sha256_triangles": "24549d8e6436630d20f2136580cb2eeb6de986276d91023975eaf8ad2a1f8f86",
+  "sha256_canonical": "b9c5a99383733b5c7ae80cd2f3dbf41b042091b01c7ca876a9ce59c61a20c45d"
+ },
+ "f_sympy_max_rel": 1.5467570456640853e-16,
+ "div_u_symbolic": "0",
+ "load_intorder": 12,
+ "load_order_history": [
+  [
+   8,
+   2.8036283919491068e-11
+  ],
+  [
+   10,
+   1.0396059129449758e-14
+  ],
+  [
+   12,
+   5.34322592128147e-15
+  ]
+ ],
+ "s3": {
+  "pressure_mean": -5.2891821003265053e-17,
+  "lagrange_multiplier": -4.0004957188811274e-14,
+  "discrete_divergence_max": 2.1305873731947145e-14,
+  "velocity_dofs": 2178,
+  "pressure_dofs": 289,
+  "velocity_max_err": 0.0024437633286570337,
+  "velocity_max_err_rel": 0.0007778740270049419,
+  "pressure_max_err": 0.10791853214518243
+ },
+ "cavity": {
+  "pressure_mean": -9.310694366287407e-17,
+  "lagrange_multiplier": 1.034599806796784e-14,
+  "discrete_divergence_max": 2.2526468537731326e-15,
+  "velocity_dofs": 2178,
+  "pressure_dofs": 289,
+  "centre_velocity": [
+   -0.2050621324357713,
+   -1.2027853658990782e-15
+  ]
+ }
+}
