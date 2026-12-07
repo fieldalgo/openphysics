@@ -62,6 +62,7 @@
       "refsol.metallic",
       "refsol.scattering",
       "refsol.slab",
+      "refsol.stokes",
       "refsol.thermal",
       "refsol.thermal3d",
       "refsol.thermal_boundary",

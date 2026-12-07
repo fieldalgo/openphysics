@@ -310,9 +310,20 @@ _EM_CAVITY = [
 # thermoelastic modules, L3 commit 10 electrostatics, L3 commit 11c slab, lossy_slab and bent_slab, L3 commit
 # 11d fiber, L3 commit 11e scattering and benchmarks and L3 commit 12 cavity, material_cavity, wall_loss and
 # metallic: each callable that takes a quantity has a case.
+_STOKES = [
+    ("stokes", "channel_flow", dict(points=[[0.5, 0.05]], dynamic_viscosity=1e-3, pressure_gradient=1.0,
+                                    wall_velocity=0.0, length=(1.0, 0.1))),
+    ("stokes", "pipe_flow", dict(points=[[0.0, 0.5]], dynamic_viscosity=1e-3, pressure_gradient=1.0, radius=0.1,
+                                 length=1.0)),
+    ("stokes", "taylor_couette", dict(points=[[1.5, 0.0]], dynamic_viscosity=1e-3, radius=(1.0, 2.0),
+                                      angular_velocity=(1.0, 0.0))),
+    ("stokes", "kovasznay", dict(points=[[0.0, 0.0]], dynamic_viscosity=1e-3, mass_density=1000.0,
+                                 characteristic_velocity=0.04, length=1.0, lower_corner_position=(-0.5, -0.5),
+                                 upper_corner_position=(1.0, 1.5))),
+]
 STRING_CASES = {f"refsol.{module}:{name}": _case(module, name, **kwargs)
                 for module, name, kwargs in _HEAT + _JOULE + _MECHANICS + _ELECTROSTATICS + _EM_PLANAR + _EM_FIBER
-                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR}
+                + _EM_SCATTERING + _EM_CAVITY + _MAGNETOSTATICS + _EDDY + _NONLINEAR + _STOKES}
 
 
 @pytest.fixture(scope="module")
