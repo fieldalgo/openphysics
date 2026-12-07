@@ -243,8 +243,10 @@ BSD-3-Clause입니다. 실행기 묶음은 shapely를 import하므로(`packages/
 - **범위.** 선택 필드 `range`는 파라미터의 범위를 정합니다. 스윕, 미분, 정적 경계 상자가 필요한
   소비자가 씁니다.
 
-숫자 형상 필드는 모두 식이 될 수 있습니다. 도메인 경계, 피처 필드, 층 두께, `mesh_size`,
-`mesh.controls`가 포함됩니다. 물리 필드는 형상이 아니며, 이 문서는 물리 필드에 식을 주지 않습니다.
+숫자 형상 필드는 모두 식이 될 수 있습니다. 도메인 경계, 피처 필드, 층 두께가 포함됩니다. 요소 크기는
+아닙니다. `element_size`(피처, 배경, `mesh`, `mesh.controls` 항목의 것)는 `"0.5 um"`처럼 단위가 붙은
+길이이며 수량 판독기가 읽으므로, 거기에 `"2 * t_ox"`를 쓰면 `E-UNIT-UNKNOWN`입니다. 물리 필드는 형상이
+아니며, 이 문서는 물리 필드에 식을 주지 않습니다.
 
 ### 구성 요소(동결)
 
@@ -654,8 +656,10 @@ part       := [A-Za-z0-9_-]+
 - `{"select": <name>, "near": h0, "far": h1, "distance": d}`: 선택에서 멀어질수록 선형으로 커지는 크기.
   gmshio Threshold 필드에 해당합니다(`packages/gmshio/src/gmshio/geo.py:254-258`).
 
-**스터디.** 스윕은 `geometry.parameters.<p>.value`를 가리킬 수 있습니다. 메시를 한 번만 만드는 러너는
-점마다 다시 메시할 때까지 이를 계속 거부합니다(`packages/simcase/src/simcase/schema.py:367-371`).
+**스터디.** 스윕은 점마다 문서 하나를 읽는 `simcase.sweep_point`로 `geometry.parameters.<p>.value`를
+가리킬 수 있습니다([스윕 점](sweep_point.md)). 스터디 스윕(`study.type` `"sweep"`)은 메시 하나에서
+돌므로 물리 값만 가리킵니다. 거기서 `geometry.parameters.<p>.value`는 러너가 점마다 다시 메시할 때까지
+`study.parameter`에서 `E-CONTRACT`입니다(`packages/simcase/src/simcase/resolve.py:898-901`).
 
 ## 파라미터, 스윕, 미분(동결)
 
