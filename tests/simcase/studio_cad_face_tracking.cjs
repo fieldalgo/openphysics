@@ -158,9 +158,9 @@ for(const c of CORPUS.cases){
   if(c.id==='U1'){
    const history=new H.Model3dHistory(start),docs=[start];let doc=start;
    for(const step of c.steps){doc=apply(doc,step,ctx);assert.ok(history.record(doc),`${step.op} recorded nothing`);docs.push(doc);}
-   for(let i=docs.length-2;i>=0;i--)assert.deepEqual(history.undo(),docs[i]);
+   for(let i=docs.length-2;i>=0;i--)assert.equal(JSON.stringify(history.undo()),JSON.stringify(docs[i]));
    assert.equal(history.canUndo,false);
-   for(let i=1;i<docs.length;i++)assert.deepEqual(history.redo(),docs[i]);
+   for(let i=1;i<docs.length;i++)assert.equal(JSON.stringify(history.redo()),JSON.stringify(docs[i]));
    assert.equal(history.canRedo,false);
    assert.ok(docs.at(-1).pending_temperatures?.length,'the history must cover a pending state');
    return;

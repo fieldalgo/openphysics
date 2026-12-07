@@ -5,55 +5,166 @@
  "registered_against": "main 290dc0920 (CAD document versions 1 to 3)",
  "page": "docs/packages/simcase/cad_face_tracking_acceptance.md",
  "about": "Pre-registered acceptance cases for CAD stage 2 (project and face tracking). Faces are named by behaviour: start, end, side:<line> and half:<line>:<0|1>, where half 0 touches the authored start point of the line. Expected areas and centroids are closed-form values checked by cad_face_tracking_oracle.py, never values read from the Studio or worker code. A case with status registered has not been run by anything; studio_cad_face_tracking.cjs reports it as todo.",
- "tolerances": {
-  "centroid_abs_mm": 1e-9,
-  "area_rel": 1e-9,
-  "volume_rel": 1e-9,
-  "unit_change_rel": 1e-12
- },
+ "tolerances": {"centroid_abs_mm": 1e-09, "area_rel": 1e-09, "volume_rel": 1e-09, "unit_change_rel": 1e-12},
  "fixtures": {
   "blank": {"format": "openphysics-cad", "version": 1, "name": "Acceptance plate", "unit": "mm", "commands": []},
-  "plate": {"format": "openphysics-cad", "version": 1, "name": "Acceptance plate", "unit": "mm", "commands": [
-   {"op": "sketch", "id": "sketch1", "plane": "XY",
-    "points": [{"id": "a", "xy": [0.4, -0.2]}, {"id": "b", "xy": [17.2, 0.9]}, {"id": "c", "xy": [18.1, 8.3]}, {"id": "d", "xy": [-0.6, 9.1]}],
-    "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
-    "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
-     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"},
-     {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"},
-     {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]},
-   {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}]},
-  "plate_m": {"format": "openphysics-cad", "version": 1, "name": "Acceptance plate", "unit": "m", "commands": [
-   {"op": "sketch", "id": "sketch1", "plane": "XY",
-    "points": [{"id": "a", "xy": [0.0004, -0.0002]}, {"id": "b", "xy": [0.0172, 0.0009]}, {"id": "c", "xy": [0.0181, 0.0083]}, {"id": "d", "xy": [-0.0006, 0.0091]}],
-    "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
-    "constraints": [{"id": "origin", "kind": "origin", "point": "a"},
-     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"},
-     {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"},
-     {"id": "width", "kind": "length", "line": "bottom", "value": 0.02}, {"id": "height", "kind": "length", "line": "right", "value": 0.01}]},
-   {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 0.005}]},
-  "offset_plate": {"format": "openphysics-cad", "version": 2, "name": "Acceptance plate", "unit": "mm", "commands": [
-   {"op": "sketch", "id": "sketch1", "plane": "XY",
-    "points": [{"id": "a", "xy": [3, 4]}, {"id": "b", "xy": [-17, 4]}, {"id": "c", "xy": [-17, -6]}, {"id": "d", "xy": [3, -6]}],
-    "lines": [{"id": "bottom", "start": "a", "end": "b"}, {"id": "right", "start": "b", "end": "c"}, {"id": "top", "start": "c", "end": "d"}, {"id": "left", "start": "d", "end": "a"}],
-    "constraints": [{"id": "fixed", "kind": "fixed", "point": "a"},
-     {"id": "align-bottom", "kind": "horizontal", "line": "bottom"}, {"id": "align-right", "kind": "vertical", "line": "right"},
-     {"id": "align-top", "kind": "horizontal", "line": "top"}, {"id": "align-left", "kind": "vertical", "line": "left"},
-     {"id": "width", "kind": "length", "line": "bottom", "value": 20}, {"id": "height", "kind": "length", "line": "right", "value": 10}]},
-   {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}],
-   "fixed_temperatures": [{"face": "body1/extrude1/sketch1/side/bottom", "kelvin": 300}]},
-  "legacy_polygon": {"openphysics": "0.3", "name": "Legacy polygon pad",
-   "materials": {"copper": {"thermal_conductivity": "400 W/(m K)"}},
-   "geometry": {"version": 1, "components": {"c": {"dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 2.5}, "background": {"material": "copper"},
-    "features": [{"name": "pad", "type": "extrude", "profile": {"type": "polygon", "points": [[1, 1], [6, 1], [3, 7]], "edges": ["base", "slope", "back"]}, "zmin": 0.5, "zmax": 2, "material": "copper"}]}}},
-   "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}},
-   "mesh": {"element_size": "0.8 mm"}}
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 1,
+   "name": "Acceptance plate",
+   "unit": "mm",
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [0.4, -0.2]},
+      {"id": "b", "xy": [17.2, 0.9]},
+      {"id": "c", "xy": [18.1, 8.3]},
+      {"id": "d", "xy": [-0.6, 9.1]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "constraints": [
+      {"id": "origin", "kind": "origin", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+      {"id": "height", "kind": "length", "line": "right", "value": 10}
+     ]
+    },
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}
+   ]
+  },
+  "plate_m": {
+   "format": "openphysics-cad",
+   "version": 1,
+   "name": "Acceptance plate",
+   "unit": "m",
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [0.0004, -0.0002]},
+      {"id": "b", "xy": [0.0172, 0.0009]},
+      {"id": "c", "xy": [0.0181, 0.0083]},
+      {"id": "d", "xy": [-0.0006, 0.0091]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "constraints": [
+      {"id": "origin", "kind": "origin", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 0.02},
+      {"id": "height", "kind": "length", "line": "right", "value": 0.01}
+     ]
+    },
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 0.005}
+   ]
+  },
+  "offset_plate": {
+   "format": "openphysics-cad",
+   "version": 2,
+   "name": "Acceptance plate",
+   "unit": "mm",
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {"id": "a", "xy": [3, 4]},
+      {"id": "b", "xy": [-17, 4]},
+      {"id": "c", "xy": [-17, -6]},
+      {"id": "d", "xy": [3, -6]}
+     ],
+     "lines": [
+      {"id": "bottom", "start": "a", "end": "b"},
+      {"id": "right", "start": "b", "end": "c"},
+      {"id": "top", "start": "c", "end": "d"},
+      {"id": "left", "start": "d", "end": "a"}
+     ],
+     "constraints": [
+      {"id": "fixed", "kind": "fixed", "point": "a"},
+      {"id": "align-bottom", "kind": "horizontal", "line": "bottom"},
+      {"id": "align-right", "kind": "vertical", "line": "right"},
+      {"id": "align-top", "kind": "horizontal", "line": "top"},
+      {"id": "align-left", "kind": "vertical", "line": "left"},
+      {"id": "width", "kind": "length", "line": "bottom", "value": 20},
+      {"id": "height", "kind": "length", "line": "right", "value": 10}
+     ]
+    },
+    {"op": "extrude", "id": "extrude1", "sketch": "sketch1", "body": "body1", "depth": 5}
+   ],
+   "fixed_temperatures": [{"face": "body1/extrude1/sketch1/side/bottom", "kelvin": 300}]
+  },
+  "legacy_sketch_solid": {
+   "openphysics": "0.3",
+   "name": "Blank 3D model",
+   "materials": {"Solid": {"thermal_conductivity": "1 W/(m K)"}},
+   "geometry": {
+    "version": 1,
+    "components": {
+     "model": {
+      "dimension": "3d",
+      "length_unit": "mm",
+      "domain": {"xmin": -50, "xmax": 50, "ymin": -50, "ymax": 50, "zmin": -50, "zmax": 50},
+      "background": {"material": null},
+      "features": [
+       {
+        "name": "solid1",
+        "type": "extrude",
+        "profile": {
+         "type": "polygon",
+         "points": [[0, 0], [8, 0], [8, 4], [4, 4], [4, 8], [0, 8]]
+        },
+        "material": "Solid",
+        "zmin": 0,
+        "zmax": 5
+       }
+      ]
+     }
+    }
+   },
+   "physics": {
+    "heat": {"type": "thermal.steady3d", "prescribed_temperature": {"solid1.bottom": "300 K", "solid1.top": "320 K"}}
+   },
+   "mesh": {"element_size": "4 mm"}
+  }
  },
  "derived_fixtures": {
-  "plate_caps": {"from": "plate", "steps": [{"op": "set_temperature", "face": "start", "kelvin": 300}, {"op": "set_temperature", "face": "end", "kelvin": 320}]},
-  "plate_sides": {"from": "plate", "steps": [{"op": "set_temperature", "face": "side:bottom", "kelvin": 300}, {"op": "set_temperature", "face": "side:top", "kelvin": 320}]},
-  "plate_split_pending": {"from": "plate_sides", "steps": [{"op": "split", "face": "side:bottom"}]},
-  "plate_split_resolved": {"from": "plate_split_pending", "steps": [{"op": "reselect", "kelvin": 300, "target": "half:bottom:1"}]}
+  "plate_caps": {
+   "from": "plate",
+   "steps": [{"op": "set_temperature", "face": "start", "kelvin": 300}, {"op": "set_temperature", "face": "end", "kelvin": 320}]
+  },
+  "plate_sides": {
+   "from": "plate",
+   "steps": [{"op": "set_temperature", "face": "side:bottom", "kelvin": 300}, {"op": "set_temperature", "face": "side:top", "kelvin": 320}]
+  },
+  "plate_split_pending": {
+   "from": "plate_sides",
+   "steps": [{"op": "split", "face": "side:bottom"}]
+  },
+  "plate_split_resolved": {
+   "from": "plate_split_pending",
+   "steps": [{"op": "reselect", "kelvin": 300, "target": "half:bottom:1"}]
+  }
  },
  "geometries": {
   "plate": {"anchor": [0, 0], "width": 20, "height": 10, "depth": 5},
@@ -69,254 +180,791 @@
  },
  "faces": {
   "plate": {
-   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]}, "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
-   "side:bottom": {"area_mm2": 100, "centroid_mm": [10, 0, 2.5]}, "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]},
-   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]}, "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_split_bottom": {
-   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]}, "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
-   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]}, "half:bottom:1": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]},
-   "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]}, "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
-   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_w25_split_bottom": {
-   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]}, "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 5]},
-   "half:bottom:0": {"area_mm2": 62.5, "centroid_mm": [6.25, 0, 2.5]}, "half:bottom:1": {"area_mm2": 62.5, "centroid_mm": [18.75, 0, 2.5]},
-   "side:right": {"area_mm2": 50, "centroid_mm": [25, 5, 2.5]}, "side:top": {"area_mm2": 125, "centroid_mm": [12.5, 10, 2.5]},
-   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_w25_d8": {
-   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]}, "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 8]},
-   "side:bottom": {"area_mm2": 200, "centroid_mm": [12.5, 0, 4]}, "side:right": {"area_mm2": 80, "centroid_mm": [25, 5, 4]},
-   "side:top": {"area_mm2": 200, "centroid_mm": [12.5, 10, 4]}, "side:left": {"area_mm2": 80, "centroid_mm": [0, 5, 4]}},
-  "plate_w25": {
-   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]}, "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 5]},
-   "side:bottom": {"area_mm2": 125, "centroid_mm": [12.5, 0, 2.5]}, "side:right": {"area_mm2": 50, "centroid_mm": [25, 5, 2.5]},
-   "side:top": {"area_mm2": 125, "centroid_mm": [12.5, 10, 2.5]}, "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_w5": {
-   "start": {"area_mm2": 50, "centroid_mm": [2.5, 5, 0]}, "end": {"area_mm2": 50, "centroid_mm": [2.5, 5, 5]},
-   "side:bottom": {"area_mm2": 25, "centroid_mm": [2.5, 0, 2.5]}, "side:right": {"area_mm2": 50, "centroid_mm": [5, 5, 2.5]},
-   "side:top": {"area_mm2": 25, "centroid_mm": [2.5, 10, 2.5]}, "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_reversed_split_bottom": {
-   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]}, "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
-   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]}, "half:bottom:1": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]},
-   "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]}, "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
-   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
-  "plate_split_right": {
-   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]}, "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
+   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]},
+   "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
    "side:bottom": {"area_mm2": 100, "centroid_mm": [10, 0, 2.5]},
-   "half:right:0": {"area_mm2": 25, "centroid_mm": [20, 2.5, 2.5]}, "half:right:1": {"area_mm2": 25, "centroid_mm": [20, 7.5, 2.5]},
-   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]}, "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
+   "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]},
+   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_split_bottom": {
+   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]},
+   "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
+   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]},
+   "half:bottom:1": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]},
+   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_w25_split_bottom": {
+   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]},
+   "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 5]},
+   "half:bottom:0": {"area_mm2": 62.5, "centroid_mm": [6.25, 0, 2.5]},
+   "half:bottom:1": {"area_mm2": 62.5, "centroid_mm": [18.75, 0, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [25, 5, 2.5]},
+   "side:top": {"area_mm2": 125, "centroid_mm": [12.5, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_w25_d8": {
+   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]},
+   "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 8]},
+   "side:bottom": {"area_mm2": 200, "centroid_mm": [12.5, 0, 4]},
+   "side:right": {"area_mm2": 80, "centroid_mm": [25, 5, 4]},
+   "side:top": {"area_mm2": 200, "centroid_mm": [12.5, 10, 4]},
+   "side:left": {"area_mm2": 80, "centroid_mm": [0, 5, 4]}
+  },
+  "plate_w25": {
+   "start": {"area_mm2": 250, "centroid_mm": [12.5, 5, 0]},
+   "end": {"area_mm2": 250, "centroid_mm": [12.5, 5, 5]},
+   "side:bottom": {"area_mm2": 125, "centroid_mm": [12.5, 0, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [25, 5, 2.5]},
+   "side:top": {"area_mm2": 125, "centroid_mm": [12.5, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_w5": {
+   "start": {"area_mm2": 50, "centroid_mm": [2.5, 5, 0]},
+   "end": {"area_mm2": 50, "centroid_mm": [2.5, 5, 5]},
+   "side:bottom": {"area_mm2": 25, "centroid_mm": [2.5, 0, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [5, 5, 2.5]},
+   "side:top": {"area_mm2": 25, "centroid_mm": [2.5, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_reversed_split_bottom": {
+   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]},
+   "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
+   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]},
+   "half:bottom:1": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [20, 5, 2.5]},
+   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
+  "plate_split_right": {
+   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]},
+   "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
+   "side:bottom": {"area_mm2": 100, "centroid_mm": [10, 0, 2.5]},
+   "half:right:0": {"area_mm2": 25, "centroid_mm": [20, 2.5, 2.5]},
+   "half:right:1": {"area_mm2": 25, "centroid_mm": [20, 7.5, 2.5]},
+   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
   "plate_split_bottom_right": {
-   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]}, "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
-   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]}, "half:bottom:1": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]},
-   "half:right:0": {"area_mm2": 25, "centroid_mm": [20, 2.5, 2.5]}, "half:right:1": {"area_mm2": 25, "centroid_mm": [20, 7.5, 2.5]},
-   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]}, "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}},
+   "start": {"area_mm2": 200, "centroid_mm": [10, 5, 0]},
+   "end": {"area_mm2": 200, "centroid_mm": [10, 5, 5]},
+   "half:bottom:0": {"area_mm2": 50, "centroid_mm": [5, 0, 2.5]},
+   "half:bottom:1": {"area_mm2": 50, "centroid_mm": [15, 0, 2.5]},
+   "half:right:0": {"area_mm2": 25, "centroid_mm": [20, 2.5, 2.5]},
+   "half:right:1": {"area_mm2": 25, "centroid_mm": [20, 7.5, 2.5]},
+   "side:top": {"area_mm2": 100, "centroid_mm": [10, 10, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [0, 5, 2.5]}
+  },
   "offset_w25_after": {
-   "start": {"area_mm2": 250, "centroid_mm": [-9.5, -1, 0]}, "end": {"area_mm2": 250, "centroid_mm": [-9.5, -1, 5]},
-   "half:bottom:0": {"area_mm2": 62.5, "centroid_mm": [-3.25, 4, 2.5]}, "half:bottom:1": {"area_mm2": 62.5, "centroid_mm": [-15.75, 4, 2.5]},
-   "side:right": {"area_mm2": 50, "centroid_mm": [-22, -1, 2.5]}, "side:top": {"area_mm2": 125, "centroid_mm": [-9.5, -6, 2.5]},
-   "side:left": {"area_mm2": 50, "centroid_mm": [3, -1, 2.5]}}
+   "start": {"area_mm2": 250, "centroid_mm": [-9.5, -1, 0]},
+   "end": {"area_mm2": 250, "centroid_mm": [-9.5, -1, 5]},
+   "half:bottom:0": {"area_mm2": 62.5, "centroid_mm": [-3.25, 4, 2.5]},
+   "half:bottom:1": {"area_mm2": 62.5, "centroid_mm": [-15.75, 4, 2.5]},
+   "side:right": {"area_mm2": 50, "centroid_mm": [-22, -1, 2.5]},
+   "side:top": {"area_mm2": 125, "centroid_mm": [-9.5, -6, 2.5]},
+   "side:left": {"area_mm2": 50, "centroid_mm": [3, -1, 2.5]}
+  }
  },
  "cases": [
-  {"id": "O1", "criteria": [1], "status": "wired", "needs_worker": true,
+  {
+   "id": "O1",
+   "criteria": [1],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Version 1 geometry-only plate reopens with identical geometry",
-   "start": "plate", "steps": [{"op": "save_reopen"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": [], "same_replay_as_start": true}},
-  {"id": "O2", "criteria": [1], "status": "wired", "needs_worker": true,
+   "start": "plate",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": [], "same_replay_as_start": true}
+  },
+  {
+   "id": "O2",
+   "criteria": [1],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Version 2 plate with cap temperatures reopens with the same faces carrying the same values",
-   "start": "plate_caps", "steps": [{"op": "save_reopen"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {"start": 300, "end": 320}, "pending": [], "same_replay_as_start": true, "mesh": "allowed"}},
-  {"id": "O3", "criteria": [1, 4], "status": "wired", "needs_worker": true,
+   "start": "plate_caps",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {"start": 300, "end": 320},
+    "pending": [],
+    "same_replay_as_start": true,
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "O3",
+   "criteria": [1, 4],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Version 3 plate with a split side and an unresolved temperature reopens with the split, the pending entry and its candidates",
-   "start": "plate_split_pending", "steps": [{"op": "save_reopen"}],
-   "expect": {"geometry": "plate_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:top": 320},
-    "pending": [{"kelvin": 300, "reason": "split", "candidates": ["half:bottom:0", "half:bottom:1"]}], "same_replay_as_start": true, "mesh": "blocked"}},
-  {"id": "O4", "criteria": [1], "status": "wired", "needs_worker": true,
+   "start": "plate_split_pending",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320},
+    "pending": [
+     {"kelvin": 300, "reason": "split", "candidates": ["half:bottom:0", "half:bottom:1"]}
+    ],
+    "same_replay_as_start": true,
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "O4",
+   "criteria": [1],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Version 3 plate with a resolved split reopens with the temperature on the chosen half",
-   "start": "plate_split_resolved", "steps": [{"op": "save_reopen"}],
-   "expect": {"geometry": "plate_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:top": 320, "half:bottom:1": 300}, "pending": [], "same_replay_as_start": true, "mesh": "allowed"}},
-  {"id": "O5", "criteria": [1], "status": "wired", "needs_worker": false,
-   "title": "Legacy format 0.3 polygon extrude with named edges and a prescribed temperature reopens unchanged",
-   "start": "legacy_polygon", "steps": [{"op": "save_reopen"}], "expect": {"document_equals_start": true}},
-  {"id": "O6", "criteria": [1], "status": "wired", "needs_worker": false,
+   "start": "plate_split_resolved",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320, "half:bottom:1": 300},
+    "pending": [],
+    "same_replay_as_start": true,
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "O5",
+   "criteria": [1],
+   "status": "wired",
+   "needs_worker": false,
+   "title": "Legacy polygon sketch solid (workspace-sketch-solid.mjs, format 0.3) with temperatures on solid1.bottom and solid1.top reopens unchanged",
+   "start": "legacy_sketch_solid",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {"document_equals_start": true}
+  },
+  {
+   "id": "O6",
+   "criteria": [1],
+   "status": "wired",
+   "needs_worker": false,
    "title": "A CAD project with two saved steady-heat runs (5 mm and 8 mm) reopens with the document, both runs and their face rates",
-   "start": "plate_caps", "steps": [{"op": "save_reopen_with_runs", "depths": [5, 8]}], "expect": {"document_equals_start": true, "runs_equal": true}},
-  {"id": "O7", "criteria": [1], "status": "registered", "blocked_on": "legacy face names through the server check",
-   "title": "Legacy polygon extrude: after reopen the server check names the same boundary faces (z0, z1, pad sides base/slope/back) with the same areas",
-   "expect_text": "Face names and areas from the check endpoint are identical before and after reopen."},
-  {"id": "O8", "criteria": [1], "status": "registered", "blocked_on": "v4 contract (track 0) and reader (track A)", "contract_dependent": true,
+   "start": "plate_caps",
+   "steps": [
+    {"op": "save_reopen_with_runs", "depths": [5, 8]}
+   ],
+   "expect": {"document_equals_start": true, "runs_equal": true}
+  },
+  {
+   "id": "O7",
+   "criteria": [1],
+   "status": "registered",
+   "blocked_on": "legacy face names through the server check (wiring planned; the 83-90-day Mac record legacy-edited.json is private and not in the repository)",
+   "title": "Legacy polygon sketch solid: after reopen the server check names the same boundary faces (solid1.top, solid1.bottom, solid1.e1 to solid1.e6) with the same areas",
+   "expect_text": "Face names and areas from the check endpoint are identical before and after reopen."
+  },
+  {
+   "id": "O8",
+   "criteria": [1],
+   "status": "registered",
+   "blocked_on": "v4 contract (track 0) and reader (track A)",
+   "contract_dependent": true,
    "title": "Every fixture of this corpus opens in the stage 2 reader and re-saves without changing geometry, conditions or pending state",
-   "expect_text": "For each fixture: same face table (areas, centroids within tolerance), same face for each condition, same pending reasons and candidates. A migration to a new version number is allowed; a lost or moved condition is not."},
-  {"id": "O9", "criteria": [1], "status": "registered", "blocked_on": "v4 contract (track 0)", "contract_dependent": true,
+   "expect_text": "Version 1-3 files are upgraded in memory (contract section 9): fixed_temperatures become one-face conditions, pending_temperatures become conditions with empty faces and one unresolved item keeping reason and candidates, set_dimension is folded into its constraint. Saving writes version 4; the saved file replays with the same measures and resolved references, every condition on the same face with the same value. A lost or moved condition fails."
+  },
+  {
+   "id": "O9",
+   "criteria": [1],
+   "status": "registered",
+   "blocked_on": "v4 contract (track 0)",
+   "contract_dependent": true,
    "title": "A stage 2 file opened in a Studio that only reads versions 1 to 3 is refused with a version message and the active project is kept",
-   "expect_text": "Refusal names the version; no partial model is loaded."},
-
-  {"id": "T1", "criteria": [2, 3], "status": "wired", "needs_worker": true,
+   "expect_text": "A reader refuses a version newer than it supports with CAD_VERSION_NEWER and keeps the active project; a Studio that reads versions 1-3 refuses version 4 by version (the worker on main answers 'Unsupported CAD document version'). No partial model is loaded."
+  },
+  {
+   "id": "T1",
+   "criteria": [2, 3],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Keep: a width and depth edit keeps every condition on its face",
-   "start": "plate_sides", "steps": [{"op": "set_dimension", "name": "width", "value": 25}, {"op": "set_depth", "value": 8}],
-   "expect": {"geometry": "plate_w25_d8", "face_count": 6, "volume_mm3": 2000, "conditions": {"side:bottom": 300, "side:top": 320}, "pending": [], "mesh": "allowed"}},
-  {"id": "T2", "criteria": [2, 3, 4], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "set_dimension", "name": "width", "value": 25}, {"op": "set_depth", "value": 8}],
+   "expect": {
+    "geometry": "plate_w25_d8",
+    "face_count": 6,
+    "volume_mm3": 2000,
+    "conditions": {"side:bottom": 300, "side:top": 320},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "T2",
+   "criteria": [2, 3, 4],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Split: the split side's temperature asks for a choice between both halves; the untouched side keeps its value",
-   "start": "plate_sides", "steps": [{"op": "split", "face": "side:bottom"}],
-   "expect": {"geometry": "plate_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:top": 320},
-    "pending": [{"kelvin": 300, "reason": "split", "candidates": ["half:bottom:0", "half:bottom:1"]}], "mesh": "blocked"}},
-  {"id": "T3", "criteria": [2, 3], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "split", "face": "side:bottom"}],
+   "expect": {
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320},
+    "pending": [
+     {"kelvin": 300, "reason": "split", "candidates": ["half:bottom:0", "half:bottom:1"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "T3",
+   "criteria": [2, 3],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Split then reselect: the temperature lands only on the half the user chose",
-   "start": "plate_sides", "steps": [{"op": "split", "face": "side:bottom"}, {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"}],
-   "expect": {"geometry": "plate_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:top": 320, "half:bottom:0": 300}, "pending": [], "mesh": "allowed"}},
-  {"id": "T4", "criteria": [2, 3], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "split", "face": "side:bottom"}, {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"}],
+   "expect": {
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320, "half:bottom:0": 300},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "T4",
+   "criteria": [2, 3],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Merge: a temperature on one half asks before it is put on the merged side",
-   "start": "plate_split_resolved", "steps": [{"op": "merge", "face": "half:bottom:0"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {"side:top": 320},
-    "pending": [{"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "T5", "criteria": [2, 3], "status": "wired", "needs_worker": false,
+   "start": "plate_split_resolved",
+   "steps": [{"op": "merge", "face": "half:bottom:0"}],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320},
+    "pending": [
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "T5",
+   "criteria": [2, 3],
+   "status": "wired",
+   "needs_worker": false,
    "title": "Delete (synthetic history): a face with no successor becomes pending with reason deleted and no candidates",
-   "start": "plate_sides", "steps": [{"op": "synthetic_history", "changes": [{"from": ["side:bottom"], "to": []}]}],
-   "expect": {"v3_fixed": {"side:top": 320}, "v3_pending": [{"kelvin": 300, "reason": "deleted", "candidates": []}]}},
-  {"id": "T6", "criteria": [2, 3], "status": "wired", "needs_worker": false,
+   "start": "plate_sides",
+   "steps": [
+    {
+     "op": "synthetic_history",
+     "changes": [
+      {"from": ["side:bottom"], "to": []}
+     ]
+    }
+   ],
+   "expect": {
+    "v3_fixed": {"side:top": 320},
+    "v3_pending": [
+     {"kelvin": 300, "reason": "deleted", "candidates": []}
+    ]
+   }
+  },
+  {
+   "id": "T6",
+   "criteria": [2, 3],
+   "status": "wired",
+   "needs_worker": false,
    "title": "Unique successor (synthetic history): a renamed face keeps its temperature without asking",
-   "start": "plate_sides", "steps": [{"op": "synthetic_history", "changes": [{"from": ["side:bottom"], "to": ["side:floor"]}]}],
-   "expect": {"v3_fixed": {"side:floor": 300, "side:top": 320}, "v3_pending": []}},
-  {"id": "T7", "criteria": [2], "status": "wired", "needs_worker": false,
+   "start": "plate_sides",
+   "steps": [
+    {
+     "op": "synthetic_history",
+     "changes": [
+      {"from": ["side:bottom"], "to": ["side:floor"]}
+     ]
+    }
+   ],
+   "expect": {"v3_fixed": {"side:floor": 300, "side:top": 320}, "v3_pending": []}
+  },
+  {
+   "id": "T7",
+   "criteria": [2],
+   "status": "wired",
+   "needs_worker": false,
    "title": "Failed operations are refused and leave the document unchanged",
-   "start": "plate_split_pending", "steps": [
+   "start": "plate_split_pending",
+   "steps": [
     {"op": "split", "face": "start", "refused": "extrusion side"},
     {"op": "split", "face": "side:bottom", "refused": "original sketch side"},
     {"op": "split_raw", "reference": "body1/extrude1/sketch1/side/nothing", "refused": "original sketch side"},
-    {"op": "reselect", "kelvin": 300, "target": "side:top", "refused": true}],
-   "expect": {"document_equals_start": true}},
-  {"id": "T8", "criteria": [2], "status": "wired", "needs_worker": false,
+    {"op": "reselect", "kelvin": 300, "target": "side:top", "refused": true}
+   ],
+   "expect": {"document_equals_start": true}
+  },
+  {
+   "id": "T8",
+   "criteria": [2],
+   "status": "wired",
+   "needs_worker": false,
    "title": "Splitting before an extrusion exists is refused",
-   "start": "blank", "steps": [{"op": "draw_rectangle", "first": [0, 0], "opposite": [20, 10]}, {"op": "split_raw", "reference": "body1/extrude1/sketch1/side/bottom", "refused": "extrusion side"}],
-   "expect": {}},
-  {"id": "T9", "criteria": [2, 5], "status": "wired", "needs_worker": true,
+   "start": "blank",
+   "steps": [
+    {"op": "draw_rectangle", "first": [0, 0], "opposite": [20, 10]},
+    {"op": "split_raw", "reference": "body1/extrude1/sketch1/side/bottom", "refused": "extrusion side"}
+   ],
+   "expect": {}
+  },
+  {
+   "id": "T9",
+   "criteria": [2, 5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "A zero width is refused by replay; the previous model stays valid",
-   "start": "plate_sides", "steps": [{"op": "set_dimension", "name": "width", "value": 0}],
-   "expect": {"replay_refused": "Dimension must be between"}},
-  {"id": "T10", "criteria": [2, 5], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "set_dimension", "name": "width", "value": 0}],
+   "expect": {"replay_refused": "Dimension must be between"}
+  },
+  {
+   "id": "T10",
+   "criteria": [2, 5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "An out-of-range temperature is refused by replay",
-   "start": "plate", "steps": [{"op": "set_temperature", "face": "start", "kelvin": 0}],
-   "expect": {"replay_refused": "between 1 and 2000"}},
-  {"id": "T11", "criteria": [2, 3], "status": "registered", "blocked_on": "a delete operation for sketch lines or features (track B/C)",
+   "start": "plate",
+   "steps": [{"op": "set_temperature", "face": "start", "kelvin": 0}],
+   "expect": {"replay_refused": "between 1 and 2000"}
+  },
+  {
+   "id": "T11",
+   "criteria": [2, 3],
+   "status": "registered",
+   "blocked_on": "a delete operation for sketch lines or features (track B/C)",
    "title": "Real deletion: removing a sketch line whose side carried a temperature",
-   "expect_text": "The temperature becomes pending with reason deleted. It is not moved to a neighbouring side, even if that side now covers the same edge of the plate. Meshing is blocked until the user resolves or removes it."},
-  {"id": "T12", "criteria": [2, 3], "status": "registered", "blocked_on": "feature deletion (track B/C)",
+   "expect_text": "The temperature becomes pending with reason deleted. It is not moved to a neighbouring side, even if that side now covers the same edge of the plate. Meshing is blocked until the user resolves or removes it."
+  },
+  {
+   "id": "T12",
+   "criteria": [2, 3],
+   "status": "registered",
+   "blocked_on": "feature deletion (track B/C)",
    "title": "Deleting the extrusion makes every face condition pending (deleted)",
-   "expect_text": "All cap and side conditions become pending with reason deleted and no candidates; undo restores them on their faces."},
-  {"id": "T13", "criteria": [3, 4], "status": "registered", "blocked_on": "an explicit discard for a pending condition (UI gap on main)",
-   "title": "The user can discard a pending condition instead of assigning it",
-   "expect_text": "On main a pending condition can only be reassigned to some face; a deleted face with no candidates forces the user to place it somewhere. Stage 2 must offer an explicit discard (undoable) and must not need a wrong assignment to unblock solving."},
-  {"id": "T14", "criteria": [2, 3], "status": "registered", "blocked_on": "general split (track B)",
+   "expect_text": "All cap and side conditions become pending with reason deleted and no candidates; undo restores them on their faces."
+  },
+  {
+   "id": "T13",
+   "criteria": [3, 4],
+   "status": "registered",
+   "blocked_on": "an explicit discard for a pending condition (UI gap on main)",
+   "title": "v3 limitation observed on main: a pending condition cannot be discarded, only reassigned",
+   "expect_text": "Observed on main: a deleted face with no candidates forces the user to place the temperature somewhere to unblock solving. Stage 2 requirement is T15."
+  },
+  {
+   "id": "T14",
+   "criteria": [2, 3],
+   "status": "registered",
+   "blocked_on": "general split (track B)",
    "title": "Split at a non-midpoint or by a sketch point, then move the split point by a dimension",
-   "expect_text": "Each half keeps its condition while its successor is unique; areas follow the new split position."},
-
-  {"id": "C1", "criteria": [3, 5], "status": "wired", "needs_worker": true,
+   "expect_text": "Each half keeps its condition while its successor is unique; areas follow the new split position."
+  },
+  {
+   "id": "T15",
+   "criteria": [2, 3, 4],
+   "status": "registered",
+   "blocked_on": "v4 condition editing (tracks A/C)",
+   "contract_dependent": true,
+   "title": "Deleting a condition that has unresolved items is always allowed and removes them",
+   "expect_text": "After T5's deletion the user deletes the condition: no unresolved item remains, no face carries its value, meshing is allowed if no other condition is unresolved; undo restores the condition with its unresolved item byte for byte."
+  },
+  {
+   "id": "C1",
+   "criteria": [3, 5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Merge of halves with different temperatures asks for both; the second cannot silently overwrite the first",
-   "start": "plate", "steps": [
+   "start": "plate",
+   "steps": [
     {"op": "set_temperature", "face": "side:top", "kelvin": 330},
     {"op": "split", "face": "side:bottom"},
     {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300},
     {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 320},
     {"op": "merge", "face": "half:bottom:1"},
-    {"op": "check_pending", "pending": [{"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}, {"kelvin": 320, "reason": "merge", "candidates": ["side:bottom"]}]},
+    {
+     "op": "check_pending",
+     "pending": [
+      {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]},
+      {"kelvin": 320, "reason": "merge", "candidates": ["side:bottom"]}
+     ]
+    },
     {"op": "reselect", "kelvin": 300, "target": "side:bottom"},
-    {"op": "reselect", "kelvin": 320, "target": "side:bottom", "refused": true}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {"side:top": 330, "side:bottom": 300},
-    "pending": [{"kelvin": 320, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "C2", "criteria": [3, 5], "status": "wired", "needs_worker": true, "contract_dependent": true,
-   "title": "Merge of halves with the same temperature either keeps it on the merged side or asks; it never lands anywhere else",
-   "start": "plate", "steps": [
+    {"op": "reselect", "kelvin": 320, "target": "side:bottom", "refused": true}
+   ],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 330, "side:bottom": 300},
+    "pending": [
+     {"kelvin": 320, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "C2",
+   "criteria": [3, 5],
+   "status": "wired",
+   "needs_worker": true,
+   "title": "Merge of halves carrying two separate conditions of the same temperature asks for both (contract rule 4: decided by condition membership, not by equal values)",
+   "start": "plate",
+   "steps": [
     {"op": "split", "face": "side:bottom"},
     {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300},
     {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 300},
-    {"op": "merge", "face": "half:bottom:0"}],
-   "expect_one_of": [
-    {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {"side:bottom": 300}, "pending": [], "mesh": "allowed"},
-    {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": [{"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}, {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}]},
-  {"id": "C3", "criteria": [3, 5], "status": "wired", "needs_worker": true,
+    {"op": "merge", "face": "half:bottom:0"}
+   ],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {},
+    "pending": [
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]},
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "C3",
+   "criteria": [3, 5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Merge where only one half had a temperature asks (an unconditioned parent counts as a different condition)",
-   "start": "plate", "steps": [
-    {"op": "split", "face": "side:bottom"},
-    {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 300},
-    {"op": "merge", "face": "half:bottom:0"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": [{"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "C4", "criteria": [3], "status": "wired", "needs_worker": true,
+   "start": "plate",
+   "steps": [{"op": "split", "face": "side:bottom"}, {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 300}, {"op": "merge", "face": "half:bottom:0"}],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {},
+    "pending": [
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "C4",
+   "criteria": [3],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Unique successors: splitting one side leaves cap conditions and other sides untouched",
-   "start": "plate_caps", "steps": [{"op": "set_temperature", "face": "side:right", "kelvin": 310}, {"op": "split", "face": "side:bottom"}],
-   "expect": {"geometry": "plate_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"start": 300, "end": 320, "side:right": 310}, "pending": [], "mesh": "allowed"}},
-
-  {"id": "B1", "criteria": [4], "status": "wired", "needs_worker": false,
+   "start": "plate_caps",
+   "steps": [{"op": "set_temperature", "face": "side:right", "kelvin": 310}, {"op": "split", "face": "side:bottom"}],
+   "expect": {
+    "geometry": "plate_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"start": 300, "end": 320, "side:right": 310},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "C5",
+   "criteria": [3],
+   "status": "registered",
+   "blocked_on": "v4 multi-face conditions (track A)",
+   "contract_dependent": true,
+   "title": "One condition covering both halves keeps its value on the merged side without asking",
+   "expect_text": "Split bottom; one condition of 300 K with faces {half:bottom:0, half:bottom:1}; merge. The condition has faces {side:bottom} and no unresolved item (contract rule 3); meshing allowed. Two separate conditions are C2, one conditioned half is C3: both ask."
+  },
+  {
+   "id": "C6",
+   "criteria": [3, 5],
+   "status": "registered",
+   "blocked_on": "v4 conditions (track A)",
+   "contract_dependent": true,
+   "title": "A face in two fixed-temperature conditions is refused",
+   "expect_text": "Adding side:bottom to a second condition, or resolving an unresolved item onto a face that already belongs to another condition, is refused with CAD_CONDITION_OVERLAP; document, history and selection are unchanged."
+  },
+  {
+   "id": "B1",
+   "criteria": [4],
+   "status": "wired",
+   "needs_worker": false,
    "title": "The heat endpoint refuses a document with a pending temperature before meshing",
-   "start": "plate_split_pending", "steps": [], "expect": {"heat_code": "CAD_BOUNDARY_RESELECT"}},
-  {"id": "B2", "criteria": [4], "status": "wired", "needs_worker": true,
+   "start": "plate_split_pending",
+   "steps": [],
+   "expect": {"heat_code": "CAD_BOUNDARY_RESELECT"}
+  },
+  {
+   "id": "B2",
+   "criteria": [4],
+   "status": "wired",
+   "needs_worker": true,
    "title": "The mesh endpoint refuses a document with a pending temperature",
-   "start": "plate_split_pending", "steps": [], "expect": {"mesh": "blocked"}},
-  {"id": "B3", "criteria": [4], "status": "registered", "blocked_on": "stage 2 required-condition model (track 0)", "contract_dependent": true,
+   "start": "plate_split_pending",
+   "steps": [],
+   "expect": {"mesh": "blocked"}
+  },
+  {
+   "id": "B3",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": "stage 2 required-condition model (track 0)",
+   "contract_dependent": true,
    "title": "A required condition that is unresolved for another reason (for example a deleted face) blocks meshing and solving, and Run names the condition",
-   "expect_text": "Same refusal for every pending reason; the message names the condition and its last face."},
-
-  {"id": "A1", "criteria": [5], "status": "wired", "needs_worker": true,
+   "expect_text": "Every fixed_temperature condition is required (contract section 6). An unresolved item of any reason (split, merge, deleted) refuses meshing and solving with CAD_UNRESOLVED; the message names the condition and its last face."
+  },
+  {
+   "id": "B4",
+   "criteria": [4],
+   "status": "registered",
+   "blocked_on": "v4 recompute route (tracks A/C)",
+   "contract_dependent": true,
+   "title": "Recomputing a saved run from a current model with an unresolved condition is refused",
+   "expect_text": "With O6's saved runs and the current model made unresolved by a split, recompute from the current model is refused with CAD_UNRESOLVED and no run is replaced. Recompute of a saved run from its own embedded document is unaffected."
+  },
+  {
+   "id": "A1",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Split, then a width edit: each half keeps its own temperature although both halves move",
-   "start": "plate_split_resolved", "steps": [{"op": "set_temperature", "face": "half:bottom:0", "kelvin": 290}, {"op": "set_dimension", "name": "width", "value": 25}],
-   "expect": {"geometry": "plate_w25_split_bottom", "face_count": 7, "volume_mm3": 1250, "conditions": {"side:top": 320, "half:bottom:0": 290, "half:bottom:1": 300}, "pending": [], "mesh": "allowed"}},
-  {"id": "A2", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_split_resolved",
+   "steps": [{"op": "set_temperature", "face": "half:bottom:0", "kelvin": 290}, {"op": "set_dimension", "name": "width", "value": 25}],
+   "expect": {
+    "geometry": "plate_w25_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1250,
+    "conditions": {"side:top": 320, "half:bottom:0": 290, "half:bottom:1": 300},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "A2",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Reversed sketch winding: whole-side conditions stay, and half 0 of a later split follows the authored start of the line, not the kernel's wire direction",
-   "start": "plate_sides", "steps": [{"op": "reverse_winding"}, {"op": "split", "face": "side:bottom"}, {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"}],
-   "expect": {"geometry": "plate_reversed_split_bottom", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:top": 320, "half:bottom:0": 300}, "pending": [], "mesh": "allowed"}},
-  {"id": "A3", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "reverse_winding"}, {"op": "split", "face": "side:bottom"}, {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"}],
+   "expect": {
+    "geometry": "plate_reversed_split_bottom",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320, "half:bottom:0": 300},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "A3",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Rotated line order with a dimension edit that makes the plate taller than wide: conditions follow lines, not kernel face order or size",
-   "start": "plate_sides", "steps": [{"op": "set_temperature", "face": "side:right", "kelvin": 310}, {"op": "rotate_lines", "by": 1}, {"op": "set_dimension", "name": "width", "value": 5}],
-   "expect": {"geometry": "plate_w5", "face_count": 6, "volume_mm3": 250, "conditions": {"side:bottom": 300, "side:top": 320, "side:right": 310}, "pending": [], "mesh": "allowed"}},
-  {"id": "A4", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [
+    {"op": "set_temperature", "face": "side:right", "kelvin": 310},
+    {"op": "rotate_lines", "by": 1},
+    {"op": "set_dimension", "name": "width", "value": 5}
+   ],
+   "expect": {
+    "geometry": "plate_w5",
+    "face_count": 6,
+    "volume_mm3": 250,
+    "conditions": {"side:bottom": 300, "side:top": 320, "side:right": 310},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "A4",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Negative drawing direction with a fixed anchor away from the origin, split then widened",
-   "start": "offset_plate", "steps": [{"op": "split", "face": "side:bottom"}, {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"}, {"op": "set_dimension", "name": "width", "value": 25}],
-   "expect": {"geometry": "offset_w25_after", "face_count": 7, "volume_mm3": 1250, "conditions": {"half:bottom:0": 300}, "pending": [], "mesh": "allowed"}},
-  {"id": "A5", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "offset_plate",
+   "steps": [
+    {"op": "split", "face": "side:bottom"},
+    {"op": "reselect", "kelvin": 300, "target": "half:bottom:0"},
+    {"op": "set_dimension", "name": "width", "value": 25}
+   ],
+   "expect": {"geometry": "offset_w25_after", "face_count": 7, "volume_mm3": 1250, "conditions": {"half:bottom:0": 300}, "pending": [], "mesh": "allowed"}
+  },
+  {
+   "id": "A5",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "ID reuse after merge: a new split reuses the child IDs of a merged split; the old pending entry must not resolve to the new face of the same name",
-   "start": "plate", "steps": [
+   "start": "plate",
+   "steps": [
     {"op": "split", "face": "side:bottom"},
     {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 300},
     {"op": "merge", "face": "half:bottom:0"},
     {"op": "split", "face": "side:right"},
-    {"op": "check_reused_id", "note": "v3: the new right half 0 has the ID that the merged bottom half 0 had"}],
-   "expect": {"geometry": "plate_split_right", "face_count": 7, "volume_mm3": 1000, "conditions": {}, "pending": [{"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "A6", "criteria": [5], "status": "wired", "needs_worker": true,
+    {"op": "check_reused_id", "note": "v3: the new right half 0 has the ID that the merged bottom half 0 had"}
+   ],
+   "expect": {
+    "geometry": "plate_split_right",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {},
+    "pending": [
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "A6",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Imported sketch with a line already named like a split child: new split children avoid the existing ID",
-   "start": "plate_sides", "steps": [{"op": "rename_line", "from": "bottom", "to": "part1"}, {"op": "split", "face": "side:right"}],
-   "expect": {"geometry": "plate_split_right", "face_count": 7, "volume_mm3": 1000, "conditions": {"side:bottom": 300, "side:top": 320}, "pending": [], "mesh": "allowed"}},
-  {"id": "A7", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_sides",
+   "steps": [{"op": "rename_line", "from": "bottom", "to": "part1"}, {"op": "split", "face": "side:right"}],
+   "expect": {
+    "geometry": "plate_split_right",
+    "face_count": 7,
+    "volume_mm3": 1000,
+    "conditions": {"side:bottom": 300, "side:top": 320},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "A7",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Stale candidates after another edit: an unresolved split followed by a merge points only at the merged side",
-   "start": "plate_split_pending", "steps": [{"op": "merge", "face": "half:bottom:0"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {"side:top": 320}, "pending": [{"kelvin": 300, "reason": "split", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "A8", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_split_pending",
+   "steps": [{"op": "merge", "face": "half:bottom:0"}],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {"side:top": 320},
+    "pending": [
+     {"kelvin": 300, "reason": "split", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "A8",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Stale candidates written into a file: a pending entry naming faces that no longer exist is refused, not guessed",
-   "start": "plate_split_pending", "steps": [{"op": "drop_split", "line": "bottom"}],
-   "expect": {"replay_refused": "Invalid unresolved temperature boundary"}},
-  {"id": "A9", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_split_pending",
+   "steps": [{"op": "drop_split", "line": "bottom"}],
+   "expect": {"replay_refused": "Invalid unresolved temperature boundary"}
+  },
+  {
+   "id": "A9",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Reselecting a stale reference after the face is gone is refused by replay",
-   "start": "plate_split_pending", "steps": [{"op": "merge", "face": "half:bottom:0"}, {"op": "reselect_raw", "kelvin": 300, "reference": "body1/extrude1/sketch1/side/part1"}],
-   "expect": {"replay_refused": "does not resolve"}},
-  {"id": "A10", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_split_pending",
+   "steps": [{"op": "merge", "face": "half:bottom:0"}, {"op": "reselect_raw", "kelvin": 300, "reference": "body1/extrude1/sketch1/side/part1"}],
+   "expect": {"replay_refused": "does not resolve"}
+  },
+  {
+   "id": "A10",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Split, width edit, then merge of halves at different temperatures: both values ask, none is kept silently",
-   "start": "plate_split_resolved", "steps": [{"op": "set_temperature", "face": "half:bottom:0", "kelvin": 290}, {"op": "set_dimension", "name": "width", "value": 25}, {"op": "merge", "face": "half:bottom:1"}],
-   "expect": {"geometry": "plate_w25", "face_count": 6, "volume_mm3": 1250, "conditions": {"side:top": 320},
-    "pending": [{"kelvin": 290, "reason": "merge", "candidates": ["side:bottom"]}, {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}], "mesh": "blocked"}},
-  {"id": "A11", "criteria": [5], "status": "wired", "needs_worker": true,
+   "start": "plate_split_resolved",
+   "steps": [
+    {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 290},
+    {"op": "set_dimension", "name": "width", "value": 25},
+    {"op": "merge", "face": "half:bottom:1"}
+   ],
+   "expect": {
+    "geometry": "plate_w25",
+    "face_count": 6,
+    "volume_mm3": 1250,
+    "conditions": {"side:top": 320},
+    "pending": [
+     {"kelvin": 290, "reason": "merge", "candidates": ["side:bottom"]},
+     {"kelvin": 300, "reason": "merge", "candidates": ["side:bottom"]}
+    ],
+    "mesh": "blocked"
+   }
+  },
+  {
+   "id": "A11",
+   "criteria": [5],
+   "status": "wired",
+   "needs_worker": true,
    "title": "Two split sides with conditions on each half: every half keeps its own value",
-   "start": "plate", "steps": [
-    {"op": "split", "face": "side:bottom"}, {"op": "split", "face": "side:right"},
-    {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 301}, {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 302},
-    {"op": "set_temperature", "face": "half:right:0", "kelvin": 303}, {"op": "set_temperature", "face": "half:right:1", "kelvin": 304}],
-   "expect": {"geometry": "plate_split_bottom_right", "face_count": 8, "volume_mm3": 1000,
-    "conditions": {"half:bottom:0": 301, "half:bottom:1": 302, "half:right:0": 303, "half:right:1": 304}, "pending": [], "mesh": "allowed"}},
-  {"id": "A12", "criteria": [5], "status": "registered", "blocked_on": "a dimension edit that changes topology (track B)",
+   "start": "plate",
+   "steps": [
+    {"op": "split", "face": "side:bottom"},
+    {"op": "split", "face": "side:right"},
+    {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 301},
+    {"op": "set_temperature", "face": "half:bottom:1", "kelvin": 302},
+    {"op": "set_temperature", "face": "half:right:0", "kelvin": 303},
+    {"op": "set_temperature", "face": "half:right:1", "kelvin": 304}
+   ],
+   "expect": {
+    "geometry": "plate_split_bottom_right",
+    "face_count": 8,
+    "volume_mm3": 1000,
+    "conditions": {"half:bottom:0": 301, "half:bottom:1": 302, "half:right:0": 303, "half:right:1": 304},
+    "pending": [],
+    "mesh": "allowed"
+   }
+  },
+  {
+   "id": "A12",
+   "criteria": [5],
+   "status": "registered",
+   "blocked_on": "a dimension edit that changes topology (track B)",
    "title": "A dimension edit that changes the number of kernel faces (for example a slot cut through) does not move any condition",
-   "expect_text": "Conditions on faces with a unique successor stay; faces that split or vanish become pending; no condition changes face because kernel indices were renumbered."},
-  {"id": "A13", "criteria": [5], "status": "registered", "blocked_on": "any stage 2 operation that reverses a line's authored direction (track B)", "contract_dependent": true,
+   "expect_text": "Conditions on faces with a unique successor stay; faces that split or vanish become pending; no condition changes face because kernel indices were renumbered."
+  },
+  {
+   "id": "A13",
+   "criteria": [5],
+   "status": "registered",
+   "blocked_on": "any stage 2 operation that reverses a line's authored direction (track B)",
+   "contract_dependent": true,
    "title": "Reversing the authored direction of a split line keeps each half's condition on the same physical half",
-   "expect_text": "On main half 0 is defined as the half at the line's authored start. A raw file edit that reverses a split line therefore swaps which physical half carries a child ID. No stage 2 operation may reverse a line without remapping or asking: after such an operation each condition is on the same half of the plate (by centroid) or pending."},
-
-  {"id": "U1", "criteria": [6], "status": "wired", "needs_worker": false,
+   "expect_text": "Contract section 5: child 0 is the half touching the line's authored start. An operation that reverses a line keeps each child on the same physical half or reports it in the change record, which makes the condition unresolved. After the operation every condition is on the same half of the plate (by centroid) or unresolved; a silent swap is a criterion 5 failure. On main a raw file edit that reverses a split line swaps which physical half a child ID names."
+  },
+  {
+   "id": "A14",
+   "criteria": [5],
+   "status": "registered",
+   "blocked_on": "v4 next_id (track A)",
+   "contract_dependent": true,
+   "title": "IDs are never reused: A5's sequence gives the new split children fresh IDs",
+   "expect_text": "Run A5's steps in v4: the right split's children have IDs never used before in the document (next_id), so no old reference, unresolved face or saved run names them; the 300 K item stays unresolved with candidate side:bottom."
+  },
+  {
+   "id": "U1",
+   "criteria": [6],
+   "status": "wired",
+   "needs_worker": false,
    "title": "Undo and redo of each command kind return the exact document, including pending state",
-   "start": "blank", "steps": [
+   "start": "blank",
+   "steps": [
     {"op": "draw_rectangle", "first": [0, 0], "opposite": [20, 10]},
     {"op": "extrude", "depth": 5},
     {"op": "set_dimension", "name": "width", "value": 25},
@@ -328,24 +976,71 @@
     {"op": "set_temperature", "face": "half:bottom:0", "kelvin": 290},
     {"op": "merge", "face": "half:bottom:0"},
     {"op": "reselect", "kelvin": 290, "target": "side:bottom"},
-    {"op": "remove_temperature", "face": "end"}],
-   "expect": {"history": "every step is one entry; undo walks back through every earlier document exactly, redo forward"}},
-  {"id": "U2", "criteria": [6], "status": "registered", "blocked_on": "a DOM harness for the CAD view (track D)",
+    {"op": "remove_temperature", "face": "end"}
+   ],
+   "expect": {"history": "every step is one entry; undo walks back through every earlier document with byte-identical JSON, redo forward"}
+  },
+  {
+   "id": "U2",
+   "criteria": [6],
+   "status": "registered",
+   "blocked_on": "a DOM harness for the CAD view (track D)",
    "title": "A face drag is one undo step; Esc during the drag leaves no history entry",
-   "expect_text": "Drag the end face from 5 to 8 mm through many pointer moves; history grows by one; undo returns depth 5 with conditions unchanged; Esc restores the preview without recording."},
-  {"id": "U3", "criteria": [6], "status": "registered", "blocked_on": "stage 2 commands (tracks B/C)",
+   "expect_text": "Drag the end face from 5 to 8 mm through many pointer moves; history grows by one; undo returns depth 5 with conditions unchanged; Esc restores the preview without recording."
+  },
+  {
+   "id": "U3",
+   "criteria": [6],
+   "status": "registered",
+   "blocked_on": "stage 2 commands (tracks B/C)",
    "title": "Undo and redo for every stage 2 command kind (delete, general split, unit change, workplane change)",
-   "expect_text": "Same as U1 for each new command kind."},
-
-  {"id": "N1", "criteria": [7], "status": "wired", "needs_worker": true,
+   "expect_text": "Same as U1 for each new command kind."
+  },
+  {
+   "id": "U4",
+   "criteria": [6],
+   "status": "registered",
+   "blocked_on": "v4 history (tracks C/D)",
+   "contract_dependent": true,
+   "title": "A refused operation records nothing; undo restores byte-identical JSON including next_id",
+   "expect_text": "A split of a cap, a zero width and an overlapping condition each leave the document, the history length and the selection unchanged. After U1's sequence in v4, every undo and redo restores the byte-identical document JSON including next_id."
+  },
+  {
+   "id": "N1",
+   "criteria": [7],
+   "status": "wired",
+   "needs_worker": true,
    "title": "The same plate written in metres has the same faces as in millimetres within the unit-change tolerance",
-   "start": "plate_m", "steps": [{"op": "save_reopen"}],
-   "expect": {"geometry": "plate", "face_count": 6, "volume_mm3": 1000, "conditions": {}, "pending": [], "same_replay_as_start": true, "compare_with_fixture": "plate"}},
-  {"id": "N2", "criteria": [7], "status": "registered", "blocked_on": "a unit-change command (track B/C)", "contract_dependent": true,
+   "start": "plate_m",
+   "steps": [{"op": "save_reopen"}],
+   "expect": {
+    "geometry": "plate",
+    "face_count": 6,
+    "volume_mm3": 1000,
+    "conditions": {},
+    "pending": [],
+    "same_replay_as_start": true,
+    "compare_with_fixture": "plate"
+   }
+  },
+  {
+   "id": "N2",
+   "criteria": [7],
+   "status": "registered",
+   "blocked_on": "a unit-change command (track B/C)",
+   "contract_dependent": true,
    "title": "Changing a document from mm to m and back does not move geometry or conditions",
-   "expect_text": "Face areas and centroids in mm agree within unit_change_rel; every condition and pending entry is on the same face; a second round trip is exact (idempotent)."},
-  {"id": "N3", "criteria": [7], "status": "registered", "blocked_on": "workplanes other than XY (track B)", "contract_dependent": true,
+   "expect_text": "For each unit pair among mm, cm, m and in: convert and convert back. Every replayed vertex, face area and the volume agree within 1e-12 relative; every condition and unresolved item is on the same face; the conversion is one undo step and undo restores the byte-identical document."
+  },
+  {
+   "id": "N3",
+   "criteria": [7],
+   "status": "registered",
+   "blocked_on": "workplanes other than XY (track B)",
+   "contract_dependent": true,
    "title": "Sketching on XZ, YZ or an offset plane and reopening keeps start/end orientation and side identity",
-   "expect_text": "Start is the cap on the sketch plane, end is the cap at plane + depth along the plane normal; reopen and unit change do not change either."}
- ]
+   "expect_text": "Workplanes are saved and validated (contract section 4; YZ: x->+Y, y->+Z, normal +X; ZX: x->+Z, y->+X, normal +Y). Until the worker builds them, a non-XY plane is refused with CAD_PLANE_UNSUPPORTED and the last valid model is kept. Once built: start is the cap on the sketch plane and end the cap at plane + depth along the normal; reopen and unit change keep both and keep side identity."
+  }
+ ],
+ "contract": "fieldalgo/openphysics#630, docs/packages/simcase/cad_document_v4.md at e690532b4"
 }
