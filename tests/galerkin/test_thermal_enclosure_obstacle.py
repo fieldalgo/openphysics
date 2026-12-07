@@ -7,8 +7,8 @@ O1 closure, reciprocity and the obstacle's faces not seeing each other (concentr
 regular polygons). O3 (the shadowed pairs against an independent direct double integral) is
 test_thermal_enclosure_obstacle_direct.py. O4 conduction in a heated cylinder radiating across a gap to a cooled annulus against the
 closed form. O5 conservation, balance, Newton order and emissivity 0. The 16-point rule of the
-visible-interval integral against 32 points. Refusals. O2 (Howell closed forms through the B
-reference module) is pending until that module lands; O6 (scikit-fem) is test_crosscheck_skfem_thermal_enclosure_obstacle.py.
+visible-interval integral against 32 points. Refusals. O2 (Howell closed forms) is
+test_thermal_enclosure_obstacle_howell.py; O6 (scikit-fem) is test_crosscheck_skfem_thermal_enclosure_obstacle.py.
 """
 
 import numpy as np
