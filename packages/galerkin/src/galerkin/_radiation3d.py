@@ -19,6 +19,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
 from ._radiation import SIGMA, newton
+from ._heat_balance import balance_accepted
 from ._tetra_materials import refuse_live_3d
 from ._thermal3d import boundary_system, fully_prescribed_tag
 from .core.checks import finite_scalar
@@ -211,8 +212,12 @@ def solve_steady_radiating(mesh, radiating, *, stiffness, k, load, prescribed, s
     rates = (load, reaction, -outward, -convective, -radiative)
     balance_scale = max(sum(float(np.abs(rate).sum()) for rate in rates)
                         + float(radiating.magnitude(temperature).sum()), np.finfo(float).tiny)
-    balance_error = abs(sum(float(rate.sum()) for rate in rates)) / balance_scale
-    if not np.isfinite(balance_error) or balance_error > balance_tolerance:
+    imbalance = sum(float(rate.sum()) for rate in rates)
+    balance_error = abs(imbalance) / balance_scale
+    # the solve's tolerance of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
+    nodal_scale = abs(system) @ np.abs(increment) + np.abs(rhs) + radiating.magnitude(temperature)
+    if not np.isfinite(balance_error) or not balance_accepted(imbalance, balance_scale, float(nodal_scale.sum()),
+                                                                balance_tolerance):
         raise ValueError("heat solve failed the normalized heat balance tolerance")
     gradients, _ = tet_gradients(mesh)
     local = increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
@@ -347,7 +352,8 @@ def integrate_radiating(mesh, *, times, steps, initial, prescribed, conduction, 
             nodes = labels == component
             imbalance = sum(float(r[nodes].sum()) for r in rates)
             throughput = sum(float(np.abs(r[nodes]).sum()) for r in rates) + float(magnitude[nodes].sum())
-            if not np.isfinite(imbalance) or abs(imbalance) > 1e-10 * max(throughput, np.finfo(float).tiny):
+            # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
+            if not balance_accepted(imbalance, throughput, float(nodal_scale[nodes].sum())):
                 raise ValueError(f"transient heat solve failed the heat balance tolerance on interval {i}")
         temperature[i + 1] = absolute
         stored[i + 1] = stored[i] + dt * storage.sum()

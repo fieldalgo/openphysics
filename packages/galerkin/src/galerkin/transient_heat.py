@@ -36,6 +36,7 @@ from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
 from .mesh import Mesh
+from ._heat_balance import balance_accepted
 from .materials import is_per_region, region_index, region_property
 from .core import forms, kernels
 from .core import solve as core_solve
@@ -913,7 +914,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 balance += np.sum(radiative[selected])
                 balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
-            if abs(balance) > 1e-10*balance_scale:
+            # 1e-10 of the throughput plus the rounding floor of the sum (galerkin._heat_balance)
+            if not balance_accepted(balance, balance_scale, float(np.sum(terms[selected]))):
                 raise ValueError("transient solve failed component heat balance tolerance")
         if radiating is not None:
             radiative_history[len(newton_history)] = radiative
