@@ -134,6 +134,20 @@ to `1e-10`. The JAX derivative through a curved DtN solve passes. The refusals a
 tested: `element_order=1`, an unknown tag, nodes off the circle, a malformed spec,
 an empty mapping and a node pair that is not a mesh edge.
 
+Gates registered before their results (with one amendment, also before the results), in
+`tests/galerkin/test_electrostatics_p2_curved_patch.py`; the gates above are unchanged:
+
+| Gate | Threshold | Measured |
+|---|---|---|
+| Planar patch: coax mesh, both circles curved, `u = 0.3 + 1.7x - 0.9y` on every boundary dof, n = 2, 4, 8 | dofs within `1e-11 max|u|`, centroid gradients within `1e-10` | at most `3.5e-15` and `2.9e-14` |
+| Axisymmetric patch: a spherical-capacitor half annulus (`rho` 1 to 3, 2n polar divisions), `u = 0.4 + 1.3z` on both arcs, the axis natural | as above | at most `4.1e-15` and `3.8e-14` |
+| Jacobian of every curved triangle on a 231-point barycentric lattice (the solve checks its 36 quadrature points), n = 2, 4, 8, 16 | `det J > 0` | smallest `det J / (2 straight area)` 0.506, 0.804, 0.913, 0.959 |
+| A folded triangle (annulus 1 to 1.05, three angular divisions) | refused, and a lattice point with `det J <= 0` | refused |
+
+The patch tests assemble the engine's P2 space and stiffness directly, since the public solve
+holds conductors at constant potentials. Reported, not a gate: the coax with one radial and three
+angular divisions is refused (a 120 degree edge folds its triangle).
+
 ## Limitations
 
 - **Curved boundaries.** Without `curved_edges`, straight-sided P2 on a polygonal
