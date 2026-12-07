@@ -263,10 +263,14 @@ BEYOND = "is far outside the range of a double; no value can be stored."
 def test_a_ratio_product_beyond_a_double_is_refused_before_the_range_compare(k):
     # "1e1000 * ... * 1e1000" (k factors) is 1e(1000 k): the range refusal printed it through Decimal, which
     # cost seconds and, past 1e999999, ended in a bare decimal.Overflow
+    # since the exact-arithmetic bound (MAX_EXACT_BITS), the product is refused while it is computed, at its
+    # tenth factor (1e10000 needs 33,220 bits), before the range compare
     d = ranged(" * ".join(["1e1000"] * k))
     e = refusal(d)
     assert e.code == "E-DOMAIN" and e.path == "geometry.parameters.r.value"
-    assert str(e) == f"geometry.parameters.r: value {BEYOND}"
+    assert str(e).startswith('geometry.parameters.r.value: a value inside "1e1000 * 1e1000 * ')
+    assert str(e).endswith(" needs more than 32,768 bits in its numerator or denominator; "
+                           "the reader computes exactly and stops there")
 
 
 def test_a_length_product_beyond_a_double_is_refused_the_same_way():
@@ -274,7 +278,8 @@ def test_a_length_product_beyond_a_double_is_refused_the_same_way():
     d["geometry"]["parameters"]["q"] = {"kind": "length", "value": "t_ox * " + " * ".join(["1e1000"] * 1000),
                                        "range": ["0 um", "1 um"]}
     e = refusal(d)
-    assert e.code == "E-DOMAIN" and str(e) == f"geometry.parameters.q: value {BEYOND}"
+    assert e.code == "E-DOMAIN" and e.path == "geometry.parameters.q.value"
+    assert "needs more than 32,768 bits" in str(e)          # refused while computed, as the ratio above
 
 
 def test_a_range_bound_beyond_a_double_is_named_at_its_own_path():
