@@ -21,7 +21,10 @@ class TransientHeat3DResult(ResultSurface):
     The six heat-rate arrays are nodal (S-1,N) in W, with one row per interval.
     Generation and reaction are positive into the body. Prescribed and convective
     rates are outward-positive. The change in stored heat is dt times the sum
-    of the nodal storage rates. Reaction is zero on free nodes.
+    of the nodal storage rates. Reaction is zero on free nodes. With a
+    ThermalConductivityModel, thermal_conductivity is the (S,M) history of k in
+    W/(m K) on the tetrahedra and newton_residuals one Newton record per interval
+    (both None otherwise).
     """
 
     time: np.ndarray
@@ -34,10 +37,13 @@ class TransientHeat3DResult(ResultSurface):
     heat_storage_rate: np.ndarray
     residual_heat_rate: np.ndarray
     contact_heat_rate: np.ndarray | None = None
+    thermal_conductivity: np.ndarray | None = None
+    newton_residuals: tuple | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "temperature": "K", "stored_heat": "J",
-                              **dict.fromkeys(RATE_FIELDS, "W"), "contact_heat_rate": "W"})
+                              **dict.fromkeys(RATE_FIELDS, "W"), "contact_heat_rate": "W",
+                              "thermal_conductivity": "W/(m K)"})
 
 
 def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity,
@@ -59,6 +65,16 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     tetrahedron. A callable is evaluated once per interval at its midpoint
     in seconds and returns one of those forms. Include every switch time in
     the time grid. Unspecified boundaries are insulated.
+
+    thermal_conductivity may also be a galerkin.thermal.ThermalConductivityModel
+    (alone or in the region table): k(T) on each tetrahedron's mean nodal
+    temperature, the capacity constant. Every interval is then solved by
+    Newton's method on the exact tangent from the previous state
+    (galerkin._heat_newton), with one reference temperature for the mesh. An
+    initial or prescribed temperature outside a model's range raises ValueError
+    before any interval; an interval whose Newton fails raises HeatNewtonError
+    naming it. Thermal contact is refused with a model; a JAX or PyTorch value
+    raises TypeError. See docs/packages/galerkin/thermal_nonlinear_conductivity.md.
     """
     fields = solve_transient_fields(
         mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,

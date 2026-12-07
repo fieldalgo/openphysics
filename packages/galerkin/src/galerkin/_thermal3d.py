@@ -544,6 +544,11 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     if not np.array_equal(initial[fixed], list(prescribed.values())):
         raise ValueError("initial_temperature must match prescribed_temperature at fixed nodes")
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
+    from .thermal import _ConductivityLaw, _has_model
+    if _has_model(thermal_conductivity):
+        return _transient_model(mesh, thermal_conductivity, volumetric_heat_capacity, times, steps, initial, exterior,
+                                prescribed, fixed, free, heat_source_density, inward_heat_flux, convection,
+                                thermal_contact_conductance, coupled_step, _ConductivityLaw)
     k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
     capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
 
@@ -593,6 +598,33 @@ def solve_transient_fields(mesh, *, thermal_conductivity, volumetric_heat_capaci
     return _integrate(mesh, times, steps, initial, offsets[body], free, fixed, mass, stiffness,
                       robin, outward, ambient, 0.0 if heat_source_density is None else heat_source_density,
                       coupled_step, contact, solid, shift)
+
+
+def _transient_model(mesh, conductivity, volumetric_heat_capacity, times, steps, initial, exterior, prescribed,
+                     fixed, free, heat_source_density, inward_heat_flux, convection, thermal_contact_conductance,
+                     coupled_step, law_class):
+    """The transient solve with a ThermalConductivityModel (galerkin._transient_model3d)."""
+    from ._transient_model3d import integrate_model, refuse_out_of_range
+    if thermal_contact_conductance:
+        raise ValueError("a thermal conductivity model is not supported with thermal contact")
+    if coupled_step is not None:
+        raise ValueError("a thermal conductivity model is not supported in the coupled transient Joule solve")
+    law = law_class(mesh, conductivity, cells=mesh.tets)       # a live constant: TypeError
+    refuse_out_of_range(law, np.asarray(mesh.tets), prescribed, initial)
+    capacity = region_property(mesh, volumetric_heat_capacity, "volumetric_heat_capacity", positive=True)
+    samples = list(natural_faces(mesh, exterior, prescribed, inward_heat_flux, convection))
+    robin, outward, ambient = boundary_system(samples, np.zeros(mesh.num_nodes, dtype=int), initial[:1])
+    mass = _assemble_mass_3d(mesh, capacity)
+    if not all(np.all(np.isfinite(a)) for a in (robin.data, mass.data, outward, ambient)):
+        raise ValueError("assembled heat system exceeds floating-point range")
+    source = 0.0 if heat_source_density is None else heat_source_density
+    static = None if callable(source) else _source_load(mesh, source)
+
+    def load_at(midpoint):
+        return _source_load(mesh, source(midpoint)) if callable(source) else static
+
+    return integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, outward, ambient, load_at,
+                           RATE_FIELDS)
 
 
 def _source_load(mesh, value):

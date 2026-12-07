@@ -6,8 +6,8 @@
 −∇·(k(T)∇T) = Q, with every boundary condition of the [steady solve](thermal_flux_robin.md),
 [surface radiation](thermal_radiation.md) included, in planar and axisymmetric coordinates;
 `galerkin.thermal3d.solve_steady_heat_3d` takes it on tetrahedra ([steady 3D](#steady-3d)) and
-`galerkin.transient_heat.solve_transient_heat` in 2D transient heat ([transient 2D](#transient-2d)). The 3D
-transient solvers do not take it yet.
+`galerkin.transient_heat.solve_transient_heat` in 2D transient heat ([transient 2D](#transient-2d)) and
+`galerkin.transient_heat3d.solve_transient_heat_3d` in 3D ([transient 3D](#transient-3d)).
 
 ```python
 from galerkin.thermal import ThermalConductivityModel, solve_steady_heat
@@ -158,9 +158,54 @@ The tests run the passing gates at their thresholds; the failure is recorded her
 the result, not a gate: the first step's third correction is the shared loop's stopping rule at the rounding
 floor (the residual halved once more, 1.8e-16 to 9.0e-17, so the loop took one more correction).
 
+## Transient 3D
+
+`galerkin.transient_heat3d.solve_transient_heat_3d(mesh, thermal_conductivity=ThermalConductivityModel(...) or a
+region table, ...)` solves c ∂T/∂t − ∇·(k(T)∇T) = Q with c constant on P1 tetrahedra: consistent capacity,
+backward Euler, k on each tetrahedron's mean nodal temperature, with the 3D transient boundary conditions
+(constant prescribed temperatures, inward flux, convection; thermal contact is refused with a model). Every
+interval is solved by Newton's method on the exact tangent M/Δt + K(k) + (dk/dT / 4)(E T) ⊗ 1 + H from the
+previous state, with the shared loop, stopping test, halvings and finite-difference tangent; the interval's free
+residual check (1e-10) follows. The whole mesh takes one reference temperature (the first initial value): the
+per-region references of the constant-k solve for high conductivity contrasts are not used with a model. The
+result's `thermal_conductivity` is the (S, M) history of k on the tetrahedra and `newton_residuals` the Newton
+record of every interval (both None without a model). A scalar or region-table k computes exactly as before.
+
+| Case | Error |
+| --- | --- |
+| an initial temperature, or a prescribed temperature of a model's tetrahedron, outside the model's range | `ValueError` before any interval |
+| an interval whose Newton fails | `HeatNewtonError` naming the interval |
+| a model with thermal contact | `ValueError` |
+| a JAX or PyTorch value with a model | `TypeError` |
+
+Gates registered 2026-12-07 before the results (`tests/galerkin/test_transient_heat3d_nonlinear_conductivity.py`,
+`test_crosscheck_skfem_transient_heat3d_nonlinear_k.py`); every mesh refined in all directions together. The 3D
+transient solve takes constant prescribed temperatures only, so 2D's travelling solution (T1) has no counterpart;
+X1 replaces it.
+
+| Gate | Case | Threshold | Measured | |
+| --- | --- | --- | --- | --- |
+| X1 | Kirchhoff steady limit: linear k, bar `box_mesh(1, 0.2, 0.2, 10m, 2m, 2m)`, m = 1, 2, 4, 300 / 600 K, 50 intervals to 20 L² c / k0 | m = 4 ≤ 2e-5 ΔT (300 K), order m 2 → 4 ≥ 1.8 (twice the steady M1 numbers) | 9.0e-6; 1.93 | passed |
+| X2 | manufactured, T = 300 + (50 + 0.05 t) sin πx sin πy sin πz, exponential k, c 1e6, unit cube n = 4, 8, 16, Δt 100 s to 1000 s, the source on the centroids at t_(i+1) | n = 16 ≤ 1e-2 ΔT (100 K), order 8 → 16 ≥ 1.8 | 1.07e-3; 1.86, 1.80 | passed |
+| X3 | manufactured, T = 300 + 50 sin πx sin πy sin πz (1 + sin(t / 200 s)), n = 8, Δt = 400/8 … 400/64 s, the solver's midpoint source | self-convergence orders ≥ 0.9 | 0.28, 0.74 | **failed** |
+| X4 | constant k (single region with convection and flux, a high-contrast region table, a thermal contact); a constant model against constant k | bit for bit; ≤ 1e-12, ≤ 3 corrections | SHA-256 unchanged; 1.9e-16, 3 | passed |
+| X5 | scikit-fem, the same discretization: `box_mesh(1, 0.5, 0.5, 8, 4, 4)`, 300 K x0, h 20 to 280 K x1, Q 5e3, exponential k, c 1e6, 10 × 100 s; and with 1e3 W/m² inward on y1 | ≤ 1e-9 of the span | 7.4e-14; 2.3e-14 | passed |
+| X6 | corrections (X2 n = 16, X5); quadratic, X5 only: r_(k+1) ≤ 1e4 r_k² once r_k < 1e-3 | ≤ 6; as stated | 5; constants at most 4.3e-3 | passed |
+| X7 | without `derivative` (X5) | ≤ 12 corrections, ≤ 1e-9 of the span from the derivative path | 5; 9.2e-15 | passed |
+| X8 | steady limit against `solve_steady_heat_3d`: exponential-k bar 300 / 600 K; and convection with a source | relative ≤ 1e-8 | 3.8e-16; 1.0e-15 | passed |
+| X9 | the 3D transient tests (heat, factorizations, shifts, high contrast, contact, Joule, thermoelasticity) | unchanged | all passed | passed |
+
+The tests run the passing gates at their thresholds; the failure is recorded here, not tested. The correction
+thresholds of X4 and X6 were set before the results from the 2D transient T4 and steady 3D M7 observations (the
+stopping rule may take up to two corrections at the rounding floor). Diagnosed after the results, not a gate: the
+solver samples the source at each interval's midpoint, and on this solution that error and backward Euler's
+nearly cancel (the differences are about 50 times smaller than with the source at the interval's end), so the
+registered steps are pre-asymptotic: continued to 400/256 s the orders rise to 0.89 and 0.95, and with the
+source at the interval's end they are 1.02, 1.01, 1.00, 1.00.
+
 ## Limits
 
-- Steady 2D and 3D and transient 2D only (c constant); one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
+- Steady and transient, 2D and 3D, with c constant; one isotropic k(T) per triangle or tetrahedron; 3D by direct solves only; the start is fixed (no continuation in the
   temperature or the load), so a strongly varying k far from the start temperature may need
   halvings or fail.
 - Mesh refined in one direction only converges at first order for a varying k (above).
