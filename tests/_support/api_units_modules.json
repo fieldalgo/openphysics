@@ -115,6 +115,7 @@
       "galerkin.coupling.chain",
       "galerkin.coupling.field",
       "galerkin.dense_residual",
+      "galerkin.eddy_current3d",
       "galerkin.edge",
       "galerkin.edge3d",
       "galerkin.heat_source",

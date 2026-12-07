@@ -125,24 +125,28 @@ class MagnetostaticGauge:
         return self.num_vertices - 1
 
 
-def _gauge(space: EdgeSpace3D, wall_faces, tree="bfs") -> MagnetostaticGauge:
+def _gauge(space: EdgeSpace3D, wall_faces, tree="bfs", merged_edges=None) -> MagnetostaticGauge:
+    """Tree-cotree split. ``merged_edges``: further edges whose endpoints join one super node (the
+    edges of conducting tetrahedra in an eddy-current problem, where sigma removes the kernel)."""
     mesh = space.mesh
     n = mesh.num_nodes
     wall_edges = _face_edges(space, wall_faces)
-    wall_nodes = np.unique(np.asarray(wall_faces, dtype=int))
+    extra = np.zeros(0, dtype=int) if merged_edges is None else np.unique(np.asarray(merged_edges, dtype=int))
+    join = np.union1d(wall_edges, extra)
+    super_nodes = np.unique(space.edges[join]) if len(join) else np.zeros(0, dtype=int)
     label = np.arange(n)
     ncomp = 0
-    if len(wall_nodes):
-        we = space.edges[wall_edges]
-        graph = sp.coo_array((np.ones(len(we)), (we[:, 0], we[:, 1])), shape=(n, n)).tocsr()
+    if len(super_nodes):
+        je = space.edges[join]
+        graph = sp.coo_array((np.ones(len(je)), (je[:, 0], je[:, 1])), shape=(n, n)).tocsr()
         _, comp = connected_components(graph, directed=False)
-        # renumber the components of the wall nodes only
-        _, wall_comp = np.unique(comp[wall_nodes], return_inverse=True)
-        ncomp = int(wall_comp.max()) + 1
-        free_nodes = np.setdiff1d(np.arange(n), wall_nodes)
+        # renumber the components of the joined nodes only
+        _, joined_comp = np.unique(comp[super_nodes], return_inverse=True)
+        ncomp = int(joined_comp.max()) + 1
+        free_nodes = np.setdiff1d(np.arange(n), super_nodes)
         label = np.empty(n, dtype=int)
         label[free_nodes] = np.arange(len(free_nodes))
-        label[wall_nodes] = len(free_nodes) + wall_comp
+        label[super_nodes] = len(free_nodes) + joined_comp
         nv = len(free_nodes) + ncomp
     else:
         nv = n
@@ -170,7 +174,10 @@ def _gauge(space: EdgeSpace3D, wall_faces, tree="bfs") -> MagnetostaticGauge:
                          "unreachable from the root (a mesh in several pieces)")
     child = order[1:]
     parent = pred[child]
-    tree_edges = np.sort(np.asarray(graph[parent, child]).ravel().astype(np.int64) - 1)
+    if len(child):
+        tree_edges = np.sort(np.asarray(graph[parent, child]).ravel().astype(np.int64) - 1)
+    else:                                      # a single vertex: nothing to fix
+        tree_edges = np.zeros(0, dtype=np.int64)
     is_tree = np.zeros(space.num_edges, dtype=bool)
     is_tree[tree_edges] = True
     cotree = np.flatnonzero(~is_wall & ~is_tree)
@@ -325,7 +332,12 @@ def conduction_current_density(mesh: Mesh3D, conductor, *, current: float,
         raise ValueError("the conductor carries no current: terminals or cut do not drive it")
     J = np.zeros((mesh.num_tets, 3))
     J[ctets] = -grad * (current / power)
-    return J, {"conductance_ratio": power, "current": current}
+    info = {"conductance_ratio": power, "current": current}
+    if terminals is not None:                  # the unit-voltage potential, 0 off the conductor
+        potential = np.zeros(mesh.num_nodes)
+        potential[nodes] = phi
+        info["potential"] = potential
+    return J, info
 
 
 def _edge_line_integrals(space: EdgeSpace3D, field) -> np.ndarray:
