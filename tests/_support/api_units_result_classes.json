@@ -23,6 +23,8 @@
     {"module": "galerkin.stokes", "class": "StokesResult", "reason": "returned by solve_stokes"},
     {"module": "galerkin.reduced_heat3d", "class": "ReducedSteadyHeat3DResult", "reason": "returned by ReducedSteadyHeat3D.solve"},
     {"module": "galerkin.reduced_heat3d", "class": "ReducedSteadyHeat3D", "reason": "returned by build_reduced_steady_heat_3d (the offline model; its solve is the online stage)"},
+    {"module": "galerkin.reduced_transient_heat3d", "class": "ReducedTransientHeat3DResult", "reason": "returned by ReducedTransientHeat3D.solve"},
+    {"module": "galerkin.reduced_transient_heat3d", "class": "ReducedTransientHeat3D", "reason": "returned by build_reduced_transient_heat_3d (the offline model; its solve is the online stage)"},
     {"module": "galerkin.axisymmetric_inductance", "class": "AxisymmetricInductanceResult", "reason": "returned by solve_axisymmetric_inductance"},
     {"module": "galerkin.magnetostatics", "class": "MagnetostaticsIteration", "reason": "the Newton records of a planar nonlinear solve (MagnetostaticsResult.history)"},
     {"module": "galerkin.magnetostatics", "class": "AxisymmetricMagnetostaticsIteration", "reason": "the Newton records of an axisymmetric nonlinear solve"},
