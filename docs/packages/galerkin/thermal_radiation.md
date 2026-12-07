@@ -214,6 +214,11 @@ shadow turns through nearly half a turn while x passes the corner's foot; breakp
 1e-13. Two attempts with taut strings around the obstacle broke the closure (shortest-path strings:
 a row-sum error of 0.5; strings fixed to one winding class: 15.6) and are not used.
 
+[`examples/galerkin/enclosure_radiation.py`](../../../examples/galerkin/enclosure_radiation.py) solves the heated cylinder
+inside a ring of case O4 against its closed form, then the same with the ring cooled by natural
+convection instead (enclosure radiation and natural convection in one Newton solve; only the heat
+balance is printed for that part).
+
 ### Limits
 
 Non-convex walls, obstacles or bodies, more than one obstacle, open arrangements of three or more
